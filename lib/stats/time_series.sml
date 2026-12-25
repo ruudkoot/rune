@@ -208,47 +208,12 @@ struct
     converged : bool
   }
 
-  val lim = StatsError.defaultLimits
+  val lim = StatsLimits.default
   val stdNormal = Dist.Normal {mu = 0.0, sigma = 1.0}
   val lnTwoPi = Math.ln (2.0 * Math.pi)
   val pi = Math.pi
 
-  fun translateBoundary (f : unit -> 'a) : 'a =
-    f ()
-    handle StatsError.Error e => raise StatsError.Error e
-         | TensorError.TensorError {code, message} =>
-             let
-               val sc =
-                 case code of
-                   TensorError.NonFiniteInput => StatsError.NonFiniteInput
-                 | TensorError.ShapeMismatch => StatsError.ShapeMismatch
-                 | TensorError.InvalidShape => StatsError.ShapeMismatch
-                 | TensorError.BroadcastError => StatsError.ShapeMismatch
-                 | TensorError.NotPositiveDefinite => StatsError.SingularMatrix
-                 | TensorError.NotSymmetric => StatsError.InvalidInput
-                 | TensorError.SingularMatrix => StatsError.SingularMatrix
-                 | TensorError.ConvergenceFailure => StatsError.ConvergenceFailure
-                 | TensorError.LimitExceeded => StatsError.LimitExceeded
-                 | _ => StatsError.InvalidInput
-             in
-               StatsError.fail (sc, message)
-             end
-         | Dist.DomainError msg => StatsError.fail (StatsError.InvalidDistribution, msg)
-         | MathError.Error {kind, msg, ...} =>
-             let
-               val sc =
-                 case kind of
-                   MathError.Singular => StatsError.SingularMatrix
-                 | MathError.DimensionMismatch => StatsError.ShapeMismatch
-                 | MathError.Budget => StatsError.LimitExceeded
-                 | MathError.Precision => StatsError.ConvergenceFailure
-                 | _ => StatsError.InvalidInput
-             in
-               StatsError.fail (sc, msg)
-             end
-         | Domain => StatsError.fail (StatsError.InvalidInput, "numerical domain error")
-         | Subscript => StatsError.fail (StatsError.ShapeMismatch, "index out of bounds")
-         | Size => StatsError.fail (StatsError.LimitExceeded, "size limit exceeded")
+  val translateBoundary = StatsInternal.translateBoundary
 
   (* ---- Common Validation & Vector/Matrix Helpers ---- *)
 
@@ -398,7 +363,7 @@ struct
           else if maxLag > #maxLag lim then
             StatsError.fail (StatsError.LimitExceeded, "acf: maxLag exceeds maxLag limit")
           else ()
-        val acov = StatsFft.autocovarianceFft yVec
+        val acov = StatsInternal.autocovarianceFft yVec
         val g0 = RealVector.sub (acov, 0)
         val () =
           if g0 <= 0.0 orelse not (Real.isFinite g0) then
@@ -450,7 +415,7 @@ struct
         val pacfVec =
           if meth = "yw" orelse meth = "yule-walker" orelse meth = "yulewalker" then
             let
-              val acov = StatsFft.autocovarianceFft yVec
+              val acov = StatsInternal.autocovarianceFft yVec
               val g0 = RealVector.sub (acov, 0)
               val () =
                 if g0 <= 0.0 then
@@ -609,7 +574,7 @@ struct
           else if h > #maxLag lim then
             StatsError.fail (StatsError.LimitExceeded, "ljungBox: lag exceeds maxLag limit")
           else Int.max (h, m)) 0 lags
-        val acov = StatsFft.autocovarianceFft yVec
+        val acov = StatsInternal.autocovarianceFft yVec
         val g0 = RealVector.sub (acov, 0)
         val () =
           if g0 <= 0.0 then
@@ -1374,9 +1339,7 @@ struct
       RealArray.vector arr
     end
 
-  fun medianRealVec (v : RealVector.vector) : real =
-    T.item (T.quantile {q = 0.5, axis = NONE, keepdims = false}
-              (T.fromRealVector ([RealVector.length v], v)))
+  val medianRealVec = StatsInternal.median
 
   fun stl {period, sWindow, tWindow, lWindow, sDegree, tDegree, lDegree, inner, outer, robust} y =
     translateBoundary (fn () =>
@@ -1569,62 +1532,33 @@ struct
         {trend = trendTen, cycle = cycleTen}
       end)
 
-  fun makeWindow (name : string, m : int) : RealVector.vector =
-    let
-      val wName = lowerString name
-      val denom = if m > 1 then Real.fromInt (m - 1) else 1.0
-    in
-      if wName = "hann" orelse wName = "hanning" then
-        RealVector.tabulate (m, fn i => 0.5 * (1.0 - Math.cos (2.0 * pi * Real.fromInt i / denom)))
-      else if wName = "hamming" then
-        RealVector.tabulate (m, fn i => 0.54 - 0.46 * Math.cos (2.0 * pi * Real.fromInt i / denom))
-      else if wName = "blackman" then
-        RealVector.tabulate (m, fn i =>
-          let val t = 2.0 * pi * Real.fromInt i / denom
-          in 0.42 - 0.5 * Math.cos t + 0.08 * Math.cos (2.0 * t) end)
-      else if wName = "rect" orelse wName = "boxcar" orelse wName = "rectangular" then
-        RealVector.tabulate (m, fn _ => 1.0)
-      else
-        StatsError.fail (StatsError.InvalidConfig, "unsupported spectral window: " ^ name)
-    end
-
   fun periodogram {detrend, window} y =
     translateBoundary (fn () =>
       let
-        val (n, yVec) = checkSeries1D ("periodogram", 1, y)
-        val yWork =
-          if detrend then
-            let val m = meanVec yVec
-            in RealVector.map (fn v => v - m) yVec end
-          else yVec
-        val winVec =
+        val _ = checkSeries1D ("periodogram", 1, y)
+        val wk =
           case window of
-            NONE => RealVector.tabulate (n, fn _ => 1.0)
-          | SOME w => makeWindow (w, n)
-        val s2 = RealVector.foldl (fn (w, acc) => acc + w * w) 0.0 winVec
-        val () =
-          if s2 <= 0.0 then StatsError.fail (StatsError.InvalidInput, "periodogram: window has zero energy")
-          else ()
-        val xWin = RealVector.tabulate (n, fn i => RealVector.sub (yWork, i) * RealVector.sub (winVec, i))
-        val rawPow = StatsFft.powerSpectrum xWin
-        val nFreq = RealVector.length rawPow
-        val freqs = RealVector.tabulate (nFreq, fn k => Real.fromInt k / Real.fromInt n)
-        val pwr = RealVector.tabulate (nFreq, fn k =>
-          let
-            val scale =
-              if k = 0 orelse (n mod 2 = 0 andalso k = nFreq - 1) then 1.0 / s2
-              else 2.0 / s2
-          in
-            RealVector.sub (rawPow, k) * scale
-          end)
+            NONE => SpectralWindow.Boxcar
+          | SOME w => StatsInternal.parseSpectralWindow w
+        val res = Spectral.periodogram {
+          fs = 1.0,
+          window = wk,
+          windowSym = SpectralWindow.Symmetric,
+          nfft = NONE,
+          detrend = if detrend then Spectral.DetrendConstant else Spectral.DetrendNone,
+          onesided = true,
+          scaling = Spectral.Density,
+          axis = 0,
+          limits = StatsInternal.fftLimits lim
+        } y
       in
-        {freqs = T.fromRealVector ([nFreq], freqs), power = T.fromRealVector ([nFreq], pwr)}
+        {freqs = #freqs res, power = #psd res}
       end)
 
   fun welchPsd {nPerSeg, nOverlap, window} y =
     translateBoundary (fn () =>
       let
-        val (n, yVec) = checkSeries1D ("welchPsd", 1, y)
+        val (n, _) = checkSeries1D ("welchPsd", 1, y)
         val () =
           if nPerSeg < 2 orelse nPerSeg > n then
             StatsError.fail (StatsError.InvalidConfig, "welchPsd: nPerSeg must satisfy 2 <= nPerSeg <= n")
@@ -1636,49 +1570,24 @@ struct
               if ov < 0 orelse ov >= nPerSeg then
                 StatsError.fail (StatsError.InvalidConfig, "welchPsd: nOverlap must lie in [0, nPerSeg)")
               else ov
-        val step = nPerSeg - overlap
-        val winVec = makeWindow (window, nPerSeg)
-        val s2 = RealVector.foldl (fn (w, acc) => acc + w * w) 0.0 winVec
-        val () =
-          if s2 <= 0.0 then StatsError.fail (StatsError.InvalidInput, "welchPsd: window has zero energy")
-          else ()
-        val nFreq = nPerSeg div 2 + 1
-        val accPow = RealArray.array (nFreq, 0.0)
-        fun segLoop (start, nSegs) =
-          if start + nPerSeg > n then nSegs
-          else
-            let
-              (* Constant detrend per segment matching scipy.signal.welch default *)
-              fun segMean (i, s) =
-                if i >= nPerSeg then s / Real.fromInt nPerSeg
-                else segMean (i + 1, s + RealVector.sub (yVec, start + i))
-              val muSeg = segMean (0, 0.0)
-              val seg = RealVector.tabulate (nPerSeg, fn i =>
-                (RealVector.sub (yVec, start + i) - muSeg) * RealVector.sub (winVec, i))
-              val pSeg = StatsFft.powerSpectrum seg
-              fun addK k =
-                if k >= nFreq then ()
-                else (
-                  RealArray.update (accPow, k, RealArray.sub (accPow, k) + RealVector.sub (pSeg, k));
-                  addK (k + 1)
-                )
-            in
-              addK 0;
-              segLoop (start + step, nSegs + 1)
-            end
-        val nSegs = segLoop (0, 0)
-        val invSegs = 1.0 / Real.fromInt (Int.max (1, nSegs))
-        val freqs = RealVector.tabulate (nFreq, fn k => Real.fromInt k / Real.fromInt nPerSeg)
-        val pwr = RealVector.tabulate (nFreq, fn k =>
-          let
-            val scale =
-              if k = 0 orelse (nPerSeg mod 2 = 0 andalso k = nFreq - 1) then 1.0 / s2
-              else 2.0 / s2
-          in
-            RealArray.sub (accPow, k) * invSegs * scale
-          end)
+        val wk = StatsInternal.parseSpectralWindow window
+        val res = Spectral.welch {
+          fs = 1.0,
+          window = wk,
+          windowSym = SpectralWindow.Symmetric,
+          nperseg = SOME nPerSeg,
+          noverlap = SOME overlap,
+          nfft = NONE,
+          detrend = Spectral.DetrendConstant,
+          onesided = true,
+          scaling = Spectral.Density,
+          average = Spectral.AvgMean,
+          ciAlpha = NONE,
+          axis = 0,
+          limits = StatsInternal.fftLimits lim
+        } y
       in
-        {freqs = T.fromRealVector ([nFreq], freqs), power = T.fromRealVector ([nFreq], pwr)}
+        {freqs = #freqs res, power = #psd res}
       end)
 
   (* ---- Section 2: Univariate Forecasting (ARIMA / SARIMAX / autoArima / ETS) ---- *)
@@ -3739,9 +3648,7 @@ struct
               val sigV = Math.sqrt sig2
               val sumSq = RealArray.array (horizon, 0.0)
               val sumM = RealArray.array (horizon, 0.0)
-              fun drawNorm g =
-                let val (u1, g1) = Random.real g val (u2, g2) = Random.real g1
-                in (Math.sqrt (~2.0 * Math.ln (Real.max (1.0e~15, u1))) * Math.cos (2.0 * pi * u2), g2) end
+              val drawNorm = StatsInternal.randn
               fun simOne (simIdx, g) =
                 if simIdx >= nSims then ()
                 else
@@ -4604,11 +4511,9 @@ struct
           val qLo = 0.5 * alpha
           val qHi = 1.0 - 0.5 * alpha
           val loVec = RealVector.tabulate (nEntries, fn i =>
-            let val dv = RealArray.vector (Array.sub (draws, i))
-            in T.item (T.quantile {q = qLo, axis = NONE, keepdims = false} (T.fromRealVector ([bootstrapReps], dv))) end)
+            StatsInternal.quantileR7 (RealArray.vector (Array.sub (draws, i)), qLo))
           val hiVec = RealVector.tabulate (nEntries, fn i =>
-            let val dv = RealArray.vector (Array.sub (draws, i))
-            in T.item (T.quantile {q = qHi, axis = NONE, keepdims = false} (T.fromRealVector ([bootstrapReps], dv))) end)
+            StatsInternal.quantileR7 (RealArray.vector (Array.sub (draws, i)), qHi))
         in
           {
             irf = T.fromRealVector ([horizon + 1, k, k], irfMain),

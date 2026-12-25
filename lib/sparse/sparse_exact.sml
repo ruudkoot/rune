@@ -10,20 +10,8 @@ struct
   structure T = Tensor
   structure DT = DynTensor
   structure E = SparseError
+  structure L = SparseLimits
   structure M = SparseMat
-
-  val smGamma : Word64.word = 0wx9E3779B97F4A7C15
-  val smMul1 : Word64.word = 0wxBF58476D1CE4E5B9
-  val smMul2 : Word64.word = 0wx94D049BB133111EB
-
-  fun splitMix64Next (state : Word64.word) : Word64.word * Word64.word =
-    let
-      val s = Word64.+ (state, smGamma)
-      val z1 = Word64.* (Word64.xorb (s, Word64.>> (s, 0w30)), smMul1)
-      val z2 = Word64.* (Word64.xorb (z1, Word64.>> (z1, 0w27)), smMul2)
-    in
-      (Word64.xorb (z2, Word64.>> (z2, 0w31)), s)
-    end
 
   type 'a lu_result = {
     rowPerm : int vector,
@@ -368,13 +356,13 @@ struct
       else loop (k, oneV, zeroV)
     end
 
-  fun randomFieldVal (dt : 'a D.dtype, fOps : 'a D.field_ops, nonzero : bool, st : Word64.word)
-      : 'a * Word64.word =
+  fun randomFieldVal (dt : 'a D.dtype, fOps : 'a D.field_ops, nonzero : bool, st : Random.gen)
+      : 'a * Random.gen =
     let
       val rOps = #ring fOps
       val zeroV = #zero rOps
       val oneV = #one rOps
-      val (w, st1) = splitMix64Next st
+      val (w, st1) = Random.word64 st
     in
       if isGf2Dtype dt then
         let
@@ -386,7 +374,7 @@ struct
         case D.id dt of
           D.Rational =>
             let
-              val (w2, st2) = splitMix64Next st1
+              val (w2, st2) = Random.word64 st1
               val numMag = IntInf.fromLarge (Word64.toLargeInt (Word64.mod (w, 0w97)))
               val denVal = IntInf.+ (intInfOne, IntInf.fromLarge (Word64.toLargeInt (Word64.mod (w2, 0w17))))
               val sign = if Word64.andb (Word64.>> (w, 0w62), 0w1) = 0w0 then 1 else ~1
@@ -404,7 +392,7 @@ struct
             (case primeOfDtype dt of
                SOME p =>
                  let
-                   val (w2, st2) = splitMix64Next st1
+                   val (w2, st2) = Random.word64 st1
                    val hi = Word64.toLargeInt w
                    val lo = Word64.toLargeInt w2
                    val combined = IntInf.+ (IntInf.<< (hi, 0w64), lo)
@@ -443,8 +431,8 @@ struct
                  end)
     end
 
-  fun randomFieldVec (dt : 'a D.dtype, fOps : 'a D.field_ops, n : int, nonzero : bool, st0 : Word64.word)
-      : 'a array * Word64.word =
+  fun randomFieldVec (dt : 'a D.dtype, fOps : 'a D.field_ops, n : int, nonzero : bool, st0 : Random.gen)
+      : 'a array * Random.gen =
     let
       val zeroV = #zero (#ring fOps)
       val arr = Array.array (n, zeroV)
@@ -545,82 +533,7 @@ struct
     end
 
   fun sortColPairsAsc (xs : (int * 'a) list) : (int * 'a) list =
-    let
-      val arr = Array.fromList xs
-      val n = Array.length arr
-      fun ins i =
-        if i >= n then ()
-        else
-          let
-            val key as (kc, _) = Array.sub (arr, i)
-            fun shift j =
-              if j <= 0 then Array.update (arr, 0, key)
-              else
-                let val prev as (pc, _) = Array.sub (arr, j - 1)
-                in
-                  if pc > kc then (Array.update (arr, j, prev); shift (j - 1))
-                  else Array.update (arr, j, key)
-                end
-          in
-            shift i;
-            ins (i + 1)
-          end
-      fun mergeSort (l, r) =
-        if r - l <= 24 then
-          let
-            fun insRange i =
-              if i >= r then ()
-              else
-                let
-                  val key as (kc, _) = Array.sub (arr, i)
-                  fun shift j =
-                    if j <= l then Array.update (arr, l, key)
-                    else
-                      let val prev as (pc, _) = Array.sub (arr, j - 1)
-                      in
-                        if pc > kc then (Array.update (arr, j, prev); shift (j - 1))
-                        else Array.update (arr, j, key)
-                      end
-                in
-                  shift i;
-                  insRange (i + 1)
-                end
-          in
-            insRange (l + 1)
-          end
-        else
-          let
-            val mid = l + (r - l) div 2
-            val () = mergeSort (l, mid)
-            val () = mergeSort (mid, r)
-            val left = Vector.tabulate (mid - l, fn k => Array.sub (arr, l + k))
-            val right = Vector.tabulate (r - mid, fn k => Array.sub (arr, mid + k))
-            val nl = Vector.length left
-            val nr = Vector.length right
-            fun mrg (il, ir, dst) =
-              if il >= nl andalso ir >= nr then ()
-              else if il >= nl then
-                (Array.update (arr, dst, Vector.sub (right, ir)); mrg (il, ir + 1, dst + 1))
-              else if ir >= nr then
-                (Array.update (arr, dst, Vector.sub (left, il)); mrg (il + 1, ir, dst + 1))
-              else
-                let
-                  val a as (ac, _) = Vector.sub (left, il)
-                  val b as (bc, _) = Vector.sub (right, ir)
-                in
-                  if ac <= bc then
-                    (Array.update (arr, dst, a); mrg (il + 1, ir, dst + 1))
-                  else
-                    (Array.update (arr, dst, b); mrg (il, ir + 1, dst + 1))
-                end
-          in
-            mrg (0, 0, l)
-          end
-    in
-      if n <= 1 then xs
-      else if n <= 24 then (ins 1; Array.foldr op :: [] arr)
-      else (mergeSort (0, n); Array.foldr op :: [] arr)
-    end
+    ListSort.sort (fn ((a, _), (b, _)) => Int.compare (a, b)) xs
 
   fun rowsArrayToCsr (dt : 'a D.dtype, m : int, n : int, rows : (int * 'a) list array) : 'a M.t =
     let
@@ -672,7 +585,7 @@ struct
       val divF = #div fOps
       val isZero = #isZero fOps
       val bitLenOpt = rationalBitLenFn dt
-      val maxFill = #maxFactorNnz E.defaultLimits
+      val maxFill = #maxFactorNnz L.default
       val (m, n, rows, initNnz) = extractCleanCsr (dt, fOps, a)
     in
       if m = 0 orelse n = 0 then
@@ -1446,7 +1359,7 @@ struct
       val mulF = #mul rOps
       val divF = #div fOps
       val isZero = #isZero fOps
-      val maxFill = #maxFactorNnz E.defaultLimits
+      val maxFill = #maxFactorNnz L.default
       val (m, n, rows, initNnz) = extractCleanCsr (dt, fOps, a)
     in
       if m = 0 orelse n = 0 then
@@ -2119,7 +2032,7 @@ struct
           val seqLen = 2 * n + 2
           val numProj = if isGf2Dtype dtA then 6 else 3
 
-          fun solveSingle (rhsVec : 'a vector, st0 : Word64.word) : 'a vector * Word64.word =
+          fun solveSingle (rhsVec : 'a vector, st0 : Random.gen) : 'a vector * Random.gen =
             let
               val rhsArr = Array.tabulate (n, fn i => Vector.sub (rhsVec, i))
             in
@@ -2233,14 +2146,14 @@ struct
                           end
                       end
                 in
-                  tryRound (0, seed)
+                  tryRound (0, Random.fromSeed seed)
                 end
             end
         in
           case T.shape b of
             [_] =>
               let
-                val (xVec, _) = solveSingle (Vector.sub (bColsVec, 0), seed)
+                val (xVec, _) = solveSingle (Vector.sub (bColsVec, 0), Random.fromSeed seed)
               in
                 T.fromVector dtB ([n], xVec)
               end
@@ -2251,7 +2164,7 @@ struct
                   else
                     let val (xc, st') = solveSingle (Vector.sub (bColsVec, c), st)
                     in loopCols (c + 1, st', xc :: accRev) end
-                val colsList = loopCols (0, seed, [])
+                val colsList = loopCols (0, Random.fromSeed seed, [])
                 val colsVec = Vector.fromList colsList
                 val xFlat = Vector.tabulate (n * k, fn idx =>
                   Vector.sub (Vector.sub (colsVec, idx mod k), idx div k))
@@ -2265,8 +2178,8 @@ struct
   (* Build square n x n operator for rectangular m x n matrices:
      if m = n -> A; if m < n -> pad zero rows; if m > n -> sparse random R * A. *)
   fun buildSquareNullOp (dt : 'a D.dtype, fOps : 'a D.field_ops,
-                         m : int, n : int, rows : (int * 'a) list array, st0 : Word64.word)
-      : ('a array -> 'a array) * Word64.word =
+                         m : int, n : int, rows : (int * 'a) list array, st0 : Random.gen)
+      : ('a array -> 'a array) * Random.gen =
     if m <= n then
       (fn x =>
          let
@@ -2289,8 +2202,7 @@ struct
                 if c >= kPerRow then (acc, stC)
                 else
                   let
-                    val (w, st1) = splitMix64Next stC
-                    val colIdx = Word64.toInt (Word64.mod (w, Word64.fromInt m))
+                    val (colIdx, st1) = Random.int (0, m - 1) stC
                     val (v, st2) = randomFieldVal (dt, fOps, true, st1)
                   in
                     pickCols (c + 1, st2, (colIdx, v) :: acc)
@@ -2715,7 +2627,7 @@ struct
               in
                 runRound (roundIdx + 1, npr, st3)
               end
-          val () = runRound (0, 0, seed)
+          val () = runRound (0, 0, Random.fromSeed seed)
           val () =
             if !basisCount < maxBasis andalso m <= 64 andalso n <= 64 then
               (* Small-matrix safeguard if small field / rank-deficient residual still has missing vectors *)
@@ -2859,7 +2771,7 @@ struct
               in
                 runRound (roundIdx + 1, npr, st3)
               end
-          val () = runRound (0, 0, seed)
+          val () = runRound (0, 0, Random.fromSeed seed)
           val () =
             if !basisCount < maxBasis then
               let
@@ -3224,7 +3136,7 @@ struct
                 else false
               end
 
-          fun mkGf2Op (st0 : Word64.word) : (Word64.word array -> Word64.word array) * Word64.word =
+          fun mkGf2Op (st0 : Random.gen) : (Word64.word array -> Word64.word array) * Random.gen =
             if m <= n then
               (fn x =>
                  let val yPart = gf2MatBlockMul (rows, m, x)
@@ -3244,8 +3156,8 @@ struct
                       fun pk (c, stC, acc) =
                         if c >= kPer then (acc, stC)
                         else
-                          let val (w, st1) = splitMix64Next stC
-                          in pk (c + 1, st1, Word64.toInt (Word64.mod (w, Word64.fromInt m)) :: acc) end
+                          let val (colIdx, st1) = Random.int (0, m - 1) stC
+                          in pk (c + 1, st1, colIdx :: acc) end
                       val (cols, st') = pk (0, st, [])
                     in
                       Array.update (rRows, i, cols);
@@ -3256,13 +3168,13 @@ struct
                 (fn x => gf2MatBlockMul (rRows, n, gf2MatBlockMul (rows, m, x)), stEnd)
               end
 
-          fun mkRandBlock64 (st0 : Word64.word) : Word64.word array * Word64.word =
+          fun mkRandBlock64 (st0 : Random.gen) : Word64.word array * Random.gen =
             let
               val arr = Array.array (n, 0w0)
               fun loop (i, st) =
                 if i >= n then st
                 else
-                  let val (w, st') = splitMix64Next st
+                  let val (w, st') = Random.word64 st
                   in Array.update (arr, i, w); loop (i + 1, st') end
               val stEnd = loop (0, st0)
             in
@@ -3439,7 +3351,7 @@ struct
               in
                 runRound (roundIdx + 1, npr, st3)
               end
-          val () = runRound (0, 0, seed)
+          val () = runRound (0, 0, Random.fromSeed seed)
           val () =
             if !basisCount < maxBasis andalso m <= 64 andalso n <= 64 then
               ((let
@@ -3578,7 +3490,7 @@ struct
                       qCheckMatOpt : Rational.t M.t option) : Rational.t vector vector =
     let
       val nCols = Vector.length zBCols
-      val maxFill = #maxFactorNnz E.defaultLimits
+      val maxFill = #maxFactorNnz L.default
 
       (* Compute Hadamard bounds: B_v = ceil(prod_i ||A_i||_2), B_u = ceil(prod_i sqrt(||A_i||_2^2 + ||b_i||_2^2)) *)
       val rowNormSqA = Array.tabulate (n, fn i =>

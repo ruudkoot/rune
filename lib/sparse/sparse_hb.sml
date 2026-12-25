@@ -10,6 +10,7 @@ struct
   structure T = Tensor
   structure DT = DynTensor
   structure E = SparseError
+  structure L = SparseLimits
   structure M = SparseMat
   structure DS = DynSparse
 
@@ -18,7 +19,7 @@ struct
       SOME m => IntInf.fromInt m
     | NONE => IntInf.fromInt 1073741823
 
-  fun validateNnzInf (lim : E.limits) (n : IntInf.int) : int =
+  fun validateNnzInf (lim : L.t) (n : IntInf.int) : int =
     if IntInf.< (n, IntInf.fromInt 0) then
       E.fail E.InvalidFormat ("negative nnz: " ^ IntInf.toString n)
     else if IntInf.> (n, IntInf.fromInt (#maxNnz lim)) orelse IntInf.> (n, maxIntInf) then
@@ -70,7 +71,7 @@ struct
     nextLine : unit -> string option
   }
 
-  fun makeLineReader (lim : E.limits) (src : ByteSource.source) : line_reader =
+  fun makeLineReader (lim : L.t) (src : ByteSource.source) : line_reader =
     let
       val total = ByteSource.size src
       val () =
@@ -471,7 +472,7 @@ struct
     rhsFmt : fortran_fmt option
   }
 
-  fun parseHeader (lim : E.limits) (lr : line_reader) : full_header =
+  fun parseHeader (lim : L.t) (lr : line_reader) : full_header =
     let
       fun reqLine msg =
         case #nextLine lr () of
@@ -654,7 +655,7 @@ struct
       }
     end
 
-  fun inspectSource (lim : E.limits) (src : ByteSource.source) : header =
+  fun inspectSource (lim : L.t) (src : ByteSource.source) : header =
     let
       val lr = makeLineReader lim src
       val fh = parseHeader lim lr
@@ -708,7 +709,7 @@ struct
         loop 0
       end
 
-  fun readSource (lim : E.limits) {expandSymmetry : bool} (src : ByteSource.source)
+  fun readSource (lim : L.t) {expandSymmetry : bool} (src : ByteSource.source)
       : {header : header, mat : DS.t, rhs : DT.t option} =
     let
       val lr = makeLineReader lim src
@@ -1076,7 +1077,7 @@ struct
       {header = h, mat = matDyn, rhs = rhsOpt}
     end
 
-  fun readFile (lim : E.limits) (opts : {expandSymmetry : bool}) (path : string)
+  fun readFile (lim : L.t) (opts : {expandSymmetry : bool}) (path : string)
       : {header : header, mat : DS.t, rhs : DT.t option} =
     let
       val src = ByteSource.fromFile path

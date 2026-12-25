@@ -1,4 +1,4 @@
-(* libraries: test/unit collections binary unicode io json tensor tensor/io math/float math/stats stats stats/io *)
+(* libraries: test/unit collections binary unicode io json tensor tensor/io math/float stats/core stats stats/io *)
 (* Black-box acceptance and regression tests for `lib/stats/io`:
    `StatsPersist` (.rstat across all 11 model variants + inspectHeader/Source/File),
    `StatsStanCsv` (streaming reader/writer, # metadata, diagnostics, param.1.2 shapes),
@@ -51,7 +51,7 @@ struct
       FileIo.removeTree dir
     end
 
-  fun withLimits (base : StatsError.limits, upd : {maxSamples : int, maxFeatures : int, maxChains : int, maxDraws : int, maxBytes : IntInf.int, maxJsonDepth : int}) : StatsError.limits = {
+  fun withLimits (base : StatsLimits.t, upd : {maxSamples : int, maxFeatures : int, maxChains : int, maxDraws : int, maxBytes : IntInf.int, maxJsonDepth : int}) : StatsLimits.t = {
     maxSamples = #maxSamples upd,
     maxFeatures = #maxFeatures upd,
     maxGroups = #maxGroups base,
@@ -185,10 +185,10 @@ struct
   fun roundTrip (m : StatsPersist.model) : StatsPersist.model =
     let
       val bytes = StatsPersist.encode m
-      val hdr = StatsPersist.inspectHeader StatsError.defaultLimits bytes
+      val hdr = StatsPersist.inspectHeader StatsLimits.default bytes
       val src = ByteSource.fromBytes bytes
-      val hdrSrc = StatsPersist.inspectSource StatsError.defaultLimits src
-      val backFromSrc = StatsPersist.readSource StatsError.defaultLimits src
+      val hdrSrc = StatsPersist.inspectSource StatsLimits.default src
+      val backFromSrc = StatsPersist.readSource StatsLimits.default src
       val () = ByteSource.close src
       val _ = backFromSrc
     in
@@ -198,7 +198,7 @@ struct
         andalso #version hdrSrc = #version hdr
         andalso #modelType hdrSrc = #modelType hdr
         andalso not (List.null (#tensors hdr)));
-      StatsPersist.decode StatsError.defaultLimits bytes
+      StatsPersist.decode StatsLimits.default bytes
     end
 
   fun testPersistAllVariants () =
@@ -290,16 +290,16 @@ struct
         val idata = sampleIdata ()
         val rstatPath = dir ^ "/ols.rstat"
         val () = StatsPersist.writeFile (rstatPath, StatsPersist.Ols (StatsPersist.snapshotOls olsFit))
-        val hdrFile = StatsPersist.inspectFile StatsError.defaultLimits rstatPath
-        val loadedFile = StatsPersist.readFile StatsError.defaultLimits rstatPath
+        val hdrFile = StatsPersist.inspectFile StatsLimits.default rstatPath
+        val loadedFile = StatsPersist.readFile StatsLimits.default rstatPath
         val idPath = dir ^ "/idata.rstat"
         val () = StatsPersist.writeInferenceDataFile (idPath, idata)
-        val idLoaded = StatsPersist.readInferenceDataFile StatsError.defaultLimits idPath
+        val idLoaded = StatsPersist.readInferenceDataFile StatsLimits.default idPath
       in
         (case roundTrip (StatsPersist.Ols (StatsPersist.snapshotOls olsFit)) of
            StatsPersist.Ols s2 =>
              let val s1 = StatsPersist.snapshotOls olsFit
-                 val s3 = StatsPersist.decodeOls StatsError.defaultLimits (StatsPersist.encodeOls olsFit)
+                 val s3 = StatsPersist.decodeOls StatsLimits.default (StatsPersist.encodeOls olsFit)
              in
                check ("Ols snapshot round-trip",
                  coefTableEq (#coefTable s1, #coefTable s2)
@@ -312,7 +312,7 @@ struct
         (case roundTrip (StatsPersist.Glm (StatsPersist.snapshotGlm glmFit)) of
            StatsPersist.Glm s2 =>
              let val s1 = StatsPersist.snapshotGlm glmFit
-                 val s3 = StatsPersist.decodeGlm StatsError.defaultLimits (StatsPersist.encodeGlm glmFit)
+                 val s3 = StatsPersist.decodeGlm StatsLimits.default (StatsPersist.encodeGlm glmFit)
              in
                check ("Glm snapshot round-trip (with NegBin theta)",
                  coefTableEq (#coefTable s1, #coefTable s2)
@@ -324,7 +324,7 @@ struct
         (case roundTrip (StatsPersist.Gam (StatsPersist.snapshotGam gamFit)) of
            StatsPersist.Gam s2 =>
              let val s1 = StatsPersist.snapshotGam gamFit
-                 val _ = StatsPersist.decodeGam StatsError.defaultLimits (StatsPersist.encodeGam gamFit)
+                 val _ = StatsPersist.decodeGam StatsLimits.default (StatsPersist.encodeGam gamFit)
              in
                check ("Gam snapshot round-trip",
                  coefTableEq (#coefTable s1, #coefTable s2)
@@ -336,7 +336,7 @@ struct
         (case roundTrip (StatsPersist.Lmer (StatsPersist.snapshotLmer lmerFit)) of
            StatsPersist.Lmer s2 =>
              let val s1 = StatsPersist.snapshotLmer lmerFit
-                 val _ = StatsPersist.decodeLmer StatsError.defaultLimits (StatsPersist.encodeLmer lmerFit)
+                 val _ = StatsPersist.decodeLmer StatsLimits.default (StatsPersist.encodeLmer lmerFit)
              in
                check ("Lmer snapshot round-trip",
                  tensorApprox (1.0e~12, #params s1, #params s2)
@@ -348,7 +348,7 @@ struct
         (case roundTrip (StatsPersist.Glmer (StatsPersist.snapshotGlmer glmerFit)) of
            StatsPersist.Glmer s2 =>
              let val s1 = StatsPersist.snapshotGlmer glmerFit
-                 val _ = StatsPersist.decodeGlmer StatsError.defaultLimits (StatsPersist.encodeGlmer glmerFit)
+                 val _ = StatsPersist.decodeGlmer StatsLimits.default (StatsPersist.encodeGlmer glmerFit)
              in
                check ("Glmer snapshot round-trip",
                  Vector.length (#fixedEffects s1) = Vector.length (#fixedEffects s2)
@@ -359,7 +359,7 @@ struct
         (case roundTrip (StatsPersist.Cox (StatsPersist.snapshotCox coxFit)) of
            StatsPersist.Cox s2 =>
              let val s1 = StatsPersist.snapshotCox coxFit
-                 val _ = StatsPersist.decodeCox StatsError.defaultLimits (StatsPersist.encodeCox coxFit)
+                 val _ = StatsPersist.decodeCox StatsLimits.default (StatsPersist.encodeCox coxFit)
              in
                check ("Cox snapshot round-trip",
                  tensorApprox (1.0e~12, #params s1, #params s2)
@@ -370,7 +370,7 @@ struct
         (case roundTrip (StatsPersist.Aft (StatsPersist.snapshotAft aftFit)) of
            StatsPersist.Aft s2 =>
              let val s1 = StatsPersist.snapshotAft aftFit
-                 val _ = StatsPersist.decodeAft StatsError.defaultLimits (StatsPersist.encodeAft aftFit)
+                 val _ = StatsPersist.decodeAft StatsLimits.default (StatsPersist.encodeAft aftFit)
              in
                check ("Aft snapshot round-trip",
                  tensorApprox (1.0e~12, #params s1, #params s2)
@@ -381,7 +381,7 @@ struct
         (case roundTrip (StatsPersist.Arima (StatsPersist.snapshotArima arimaFit)) of
            StatsPersist.Arima s2 =>
              let val s1 = StatsPersist.snapshotArima arimaFit
-                 val _ = StatsPersist.decodeArima StatsError.defaultLimits (StatsPersist.encodeArima arimaFit)
+                 val _ = StatsPersist.decodeArima StatsLimits.default (StatsPersist.encodeArima arimaFit)
              in
                check ("Arima snapshot round-trip",
                  tensorApprox (1.0e~12, #ar (#params s1), #ar (#params s2))
@@ -392,7 +392,7 @@ struct
         (case roundTrip (StatsPersist.Var (StatsPersist.snapshotVar varFit)) of
            StatsPersist.Var s2 =>
              let val s1 = StatsPersist.snapshotVar varFit
-                 val _ = StatsPersist.decodeVar StatsError.defaultLimits (StatsPersist.encodeVar varFit)
+                 val _ = StatsPersist.decodeVar StatsLimits.default (StatsPersist.encodeVar varFit)
              in
                check ("Var snapshot round-trip",
                  tensorApprox (1.0e~12, #coefs (#coefs s1), #coefs (#coefs s2))
@@ -403,7 +403,7 @@ struct
         (case roundTrip (StatsPersist.Garch (StatsPersist.snapshotGarch garchFit)) of
            StatsPersist.Garch s2 =>
              let val s1 = StatsPersist.snapshotGarch garchFit
-                 val _ = StatsPersist.decodeGarch StatsError.defaultLimits (StatsPersist.encodeGarch garchFit)
+                 val _ = StatsPersist.decodeGarch StatsLimits.default (StatsPersist.encodeGarch garchFit)
              in
                check ("Garch snapshot round-trip",
                  coefTableEq (#coefTable s1, #coefTable s2)
@@ -413,7 +413,7 @@ struct
          | _ => check ("Garch tag", false));
         (case roundTrip (StatsPersist.InferenceData idata) of
            StatsPersist.InferenceData d2 =>
-             let val d3 = StatsPersist.decodeInferenceData StatsError.defaultLimits (StatsPersist.encodeInferenceData idata)
+             let val d3 = StatsPersist.decodeInferenceData StatsLimits.default (StatsPersist.encodeInferenceData idata)
              in
                check ("InferenceData snapshot round-trip",
                  idataEqual (idata, d2) andalso idataEqual (idata, d3) andalso idataEqual (idata, idLoaded))
@@ -445,12 +445,12 @@ struct
           "-10.1,0.91,0.140,3,7,0,11.7,1.3,0.4,0.5,1.6,2.6,3.6,4.6\n"
 
         val s1 = ByteSource.fromBytes (Byte.stringToBytes csvChain1)
-        val parsed1 = StatsStanCsv.readSource StatsError.defaultLimits s1
+        val parsed1 = StatsStanCsv.readSource StatsLimits.default s1
         val () = ByteSource.close s1
 
         val sa = ByteSource.fromBytes (Byte.stringToBytes csvChain1)
         val sb = ByteSource.fromBytes (Byte.stringToBytes csvChain2)
-        val parsedMulti = StatsStanCsv.readSources StatsError.defaultLimits [sa, sb]
+        val parsedMulti = StatsStanCsv.readSources StatsLimits.default [sa, sb]
         val () = (ByteSource.close sa; ByteSource.close sb)
 
         val idMulti = #idata parsedMulti
@@ -463,19 +463,19 @@ struct
         val p1 = dir ^ "/chain1.csv"
         val p2 = dir ^ "/chain2.csv"
         val () = StatsStanCsv.writeStanCsvFiles ([p1, p2], parsedMulti)
-        val backMulti = StatsStanCsv.readFiles StatsError.defaultLimits [p1, p2]
+        val backMulti = StatsStanCsv.readFiles StatsLimits.default [p1, p2]
 
         (* Single-chain writeFile / readFile and writeSink *)
         val pSingle = dir ^ "/single.csv"
         val () = StatsStanCsv.writeStanCsvFile (pSingle, parsed1)
-        val backSingle = StatsStanCsv.readFile StatsError.defaultLimits pSingle
+        val backSingle = StatsStanCsv.readFile StatsLimits.default pSingle
 
         (* writeSink test *)
         val sinkPath = dir ^ "/sink.csv"
         val sink = ByteSink.toFile sinkPath
         val () = StatsStanCsv.writeSink {comments = ["sink_test = 1"]} (sink, #idata parsed1)
         val () = ByteSink.close sink
-        val backSink = StatsStanCsv.readFile StatsError.defaultLimits sinkPath
+        val backSink = StatsStanCsv.readFile StatsLimits.default sinkPath
       in
         check ("single-chain Stan CSV comments, diagnostics, and shapes",
           List.length (List.hd (#comments parsed1)) = 3
@@ -506,27 +506,27 @@ struct
         val idata = sampleIdata ()
         val compact = StatsArvizJson.encode idata
         val pretty = StatsArvizJson.encodePretty idata
-        val backCompact = StatsArvizJson.decode StatsError.defaultLimits compact
-        val backPretty = StatsArvizJson.decode StatsError.defaultLimits pretty
+        val backCompact = StatsArvizJson.decode StatsLimits.default compact
+        val backPretty = StatsArvizJson.decode StatsLimits.default pretty
 
         val jsonPath = dir ^ "/idata.json"
         val () = StatsArvizJson.writeFile (jsonPath, idata)
-        val backFile = StatsArvizJson.readFile StatsError.defaultLimits jsonPath
+        val backFile = StatsArvizJson.readFile StatsLimits.default jsonPath
 
         val bundleComp = StatsArvizJson.encodeNpz {compress = true} idata
         val bundleRaw = StatsArvizJson.encodeNpz {compress = false} idata
-        val backComp = StatsArvizJson.decodeNpz StatsError.defaultLimits bundleComp
-        val backRaw = StatsArvizJson.decodeNpz StatsError.defaultLimits bundleRaw
+        val backComp = StatsArvizJson.decodeNpz StatsLimits.default bundleComp
+        val backRaw = StatsArvizJson.decodeNpz StatsLimits.default bundleRaw
 
         val pairPaths = {jsonPath = dir ^ "/meta.json", npzPath = dir ^ "/data.npz"}
         val () = StatsArvizJson.writeNpzFiles {compress = true} (pairPaths, idata)
-        val backPair = StatsArvizJson.readNpzFiles StatsError.defaultLimits pairPaths
+        val backPair = StatsArvizJson.readNpzFiles StatsLimits.default pairPaths
 
         val archBytes = StatsArvizJson.encodeArchive {compress = true} idata
-        val backArch = StatsArvizJson.decodeArchive StatsError.defaultLimits archBytes
+        val backArch = StatsArvizJson.decodeArchive StatsLimits.default archBytes
         val archPath = dir ^ "/archive.npz"
         val () = StatsArvizJson.writeArchiveFile {compress = false} (archPath, idata)
-        val backArchFile = StatsArvizJson.readArchiveFile StatsError.defaultLimits archPath
+        val backArchFile = StatsArvizJson.readArchiveFile StatsLimits.default archPath
       in
         check ("ArviZ JSON compact, pretty, and file round-trip parity",
           idataEqual (idata, backCompact)
@@ -545,7 +545,7 @@ struct
 
   fun testIoErrorsAndLimits () =
     let
-      val lim = StatsError.defaultLimits
+      val lim = StatsLimits.default
       val idata = sampleIdata ()
       val rstatBytes = StatsPersist.encode (StatsPersist.InferenceData idata)
       val arvizJson = StatsArvizJson.encode idata

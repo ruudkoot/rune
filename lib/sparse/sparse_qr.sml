@@ -9,6 +9,7 @@ struct
   structure T = Tensor
   structure DT = DynTensor
   structure E = SparseError
+  structure L = SparseLimits
   structure M = SparseMat
   structure DS = DynSparse
   structure O = SparseOrder
@@ -16,13 +17,13 @@ struct
   type options = {
     ordering : O.ordering,
     rankTol : real option,
-    limits : E.limits
+    limits : L.t
   }
 
   val defaultOptions : options = {
     ordering = O.Colamd,
     rankTol = NONE,
-    limits = E.defaultLimits
+    limits = L.default
   }
 
   datatype num_values =
@@ -307,147 +308,29 @@ struct
     end
 
   fun sortIntsAsc (arr : int array, lo : int, hi : int) : unit =
-    let
-      val len = hi - lo
-    in
-      if len <= 1 then ()
-      else if len <= 32 then
-        let
-          fun ins i =
-            if i >= hi then ()
-            else
-              let
-                val key = Array.sub (arr, i)
-                fun shift j =
-                  if j <= lo orelse Array.sub (arr, j - 1) <= key then
-                    Array.update (arr, j, key)
-                  else
-                    (Array.update (arr, j, Array.sub (arr, j - 1));
-                     shift (j - 1))
-              in
-                shift i;
-                ins (i + 1)
-              end
-        in
-          ins (lo + 1)
-        end
-      else
-        let
-          fun siftDown (root, n) =
-            let
-              val left = 2 * root + 1
-            in
-              if left >= n then ()
-              else
-                let
-                  val right = left + 1
-                  val best =
-                    if right < n andalso Array.sub (arr, lo + right) > Array.sub (arr, lo + left) then
-                      right
-                    else left
-                in
-                  if Array.sub (arr, lo + best) > Array.sub (arr, lo + root) then
-                    let
-                      val tmp = Array.sub (arr, lo + root)
-                    in
-                      Array.update (arr, lo + root, Array.sub (arr, lo + best));
-                      Array.update (arr, lo + best, tmp);
-                      siftDown (best, n)
-                    end
-                  else ()
-                end
-            end
-          fun heapify i =
-            if i < 0 then ()
-            else (siftDown (i, len); heapify (i - 1))
-          fun sortDown endIdx =
-            if endIdx <= 1 then ()
-            else
-              let
-                val last = endIdx - 1
-                val tmp = Array.sub (arr, lo)
-              in
-                Array.update (arr, lo, Array.sub (arr, lo + last));
-                Array.update (arr, lo + last, tmp);
-                siftDown (0, last);
-                sortDown last
-              end
-        in
-          heapify (len div 2 - 1);
-          sortDown len
-        end
-    end
+    if hi - lo <= 1 then ()
+    else ArraySort.sortSlice Int.compare (arr, lo, hi - lo)
 
   fun sortPairsRealByRow (idxArr : int array, valArr : real array, lo : int, hi : int) : unit =
     let
       val len = hi - lo
     in
       if len <= 1 then ()
-      else if len <= 32 then
-        let
-          fun ins i =
-            if i >= hi then ()
-            else
-              let
-                val k = Array.sub (idxArr, i)
-                val v = Array.sub (valArr, i)
-                fun shift j =
-                  if j <= lo orelse Array.sub (idxArr, j - 1) <= k then
-                    (Array.update (idxArr, j, k);
-                     Array.update (valArr, j, v))
-                  else
-                    (Array.update (idxArr, j, Array.sub (idxArr, j - 1));
-                     Array.update (valArr, j, Array.sub (valArr, j - 1));
-                     shift (j - 1))
-              in
-                shift i;
-                ins (i + 1)
-              end
-        in
-          ins (lo + 1)
-        end
       else
         let
-          fun swap (a, b) =
-            let
-              val ki = Array.sub (idxArr, a)
-              val vi = Array.sub (valArr, a)
-            in
-              Array.update (idxArr, a, Array.sub (idxArr, b));
-              Array.update (valArr, a, Array.sub (valArr, b));
-              Array.update (idxArr, b, ki);
-              Array.update (valArr, b, vi)
-            end
-          fun siftDown (root, n) =
-            let val left = 2 * root + 1
-            in
-              if left >= n then ()
-              else
-                let
-                  val right = left + 1
-                  val best =
-                    if right < n andalso Array.sub (idxArr, lo + right) > Array.sub (idxArr, lo + left) then
-                      right
-                    else left
-                in
-                  if Array.sub (idxArr, lo + best) > Array.sub (idxArr, lo + root) then
-                    (swap (lo + root, lo + best); siftDown (best, n))
-                  else ()
-                end
-            end
-          fun heapify i = if i < 0 then () else (siftDown (i, len); heapify (i - 1))
-          fun sortDown endIdx =
-            if endIdx <= 1 then ()
+          val tmp = Array.tabulate (len, fn k => (Array.sub (idxArr, lo + k), Array.sub (valArr, lo + k)))
+          val () = ArraySort.sort (fn ((a, _), (b, _)) => Int.compare (a, b)) tmp
+          fun writeBack k =
+            if k >= len then ()
             else
-              let val last = endIdx - 1
+              let val (idx, v) = Array.sub (tmp, k)
               in
-                swap (lo, lo + last);
-                siftDown (0, last);
-                sortDown last
+                Array.update (idxArr, lo + k, idx);
+                Array.update (valArr, lo + k, v);
+                writeBack (k + 1)
               end
         in
-          heapify (len div 2 - 1);
-          sortDown len
+          writeBack 0
         end
     end
 
@@ -456,77 +339,23 @@ struct
       val len = hi - lo
     in
       if len <= 1 then ()
-      else if len <= 32 then
-        let
-          fun ins i =
-            if i >= hi then ()
-            else
-              let
-                val k = Array.sub (idxArr, i)
-                val vr = Array.sub (reArr, i)
-                val vi = Array.sub (imArr, i)
-                fun shift j =
-                  if j <= lo orelse Array.sub (idxArr, j - 1) <= k then
-                    (Array.update (idxArr, j, k);
-                     Array.update (reArr, j, vr);
-                     Array.update (imArr, j, vi))
-                  else
-                    (Array.update (idxArr, j, Array.sub (idxArr, j - 1));
-                     Array.update (reArr, j, Array.sub (reArr, j - 1));
-                     Array.update (imArr, j, Array.sub (imArr, j - 1));
-                     shift (j - 1))
-              in
-                shift i;
-                ins (i + 1)
-              end
-        in
-          ins (lo + 1)
-        end
       else
         let
-          fun swap (a, b) =
-            let
-              val ki = Array.sub (idxArr, a)
-              val vr = Array.sub (reArr, a)
-              val vi = Array.sub (imArr, a)
-            in
-              Array.update (idxArr, a, Array.sub (idxArr, b));
-              Array.update (reArr, a, Array.sub (reArr, b));
-              Array.update (imArr, a, Array.sub (imArr, b));
-              Array.update (idxArr, b, ki);
-              Array.update (reArr, b, vr);
-              Array.update (imArr, b, vi)
-            end
-          fun siftDown (root, n) =
-            let val left = 2 * root + 1
-            in
-              if left >= n then ()
-              else
-                let
-                  val right = left + 1
-                  val best =
-                    if right < n andalso Array.sub (idxArr, lo + right) > Array.sub (idxArr, lo + left) then
-                      right
-                    else left
-                in
-                  if Array.sub (idxArr, lo + best) > Array.sub (idxArr, lo + root) then
-                    (swap (lo + root, lo + best); siftDown (best, n))
-                  else ()
-                end
-            end
-          fun heapify i = if i < 0 then () else (siftDown (i, len); heapify (i - 1))
-          fun sortDown endIdx =
-            if endIdx <= 1 then ()
+          val tmp = Array.tabulate (len, fn k =>
+            (Array.sub (idxArr, lo + k), Array.sub (reArr, lo + k), Array.sub (imArr, lo + k)))
+          val () = ArraySort.sort (fn ((a, _, _), (b, _, _)) => Int.compare (a, b)) tmp
+          fun writeBack k =
+            if k >= len then ()
             else
-              let val last = endIdx - 1
+              let val (idx, vr, vi) = Array.sub (tmp, k)
               in
-                swap (lo, lo + last);
-                siftDown (0, last);
-                sortDown last
+                Array.update (idxArr, lo + k, idx);
+                Array.update (reArr, lo + k, vr);
+                Array.update (imArr, lo + k, vi);
+                writeBack (k + 1)
               end
         in
-          heapify (len div 2 - 1);
-          sortDown len
+          writeBack 0
         end
     end
 

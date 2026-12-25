@@ -1,4 +1,4 @@
-(* libraries: test/unit random digest calendar math/float math/stats tensor finance *)
+(* libraries: test/unit random digest calendar math/float stats/core tensor finance *)
 (* Deterministic QuickCheck-style randomized property laws for lib/finance
    (docs/plans/lib/finance.md, M11 & M12), driven by Random.gen:
      1. Money.bag Abelian group & linearity laws + Money.market_id_set

@@ -1,11 +1,10 @@
 - = = = - marked: :reload! comes back here
-- loaded lib/unicode, lib/pretty, lib/random, lib/collections, lib/binary, lib/rational, lib/io, lib/tensor, lib/math/float, lib/fft
+- loaded lib/collections, lib/unicode, lib/pretty, lib/random, lib/rational, lib/math/algebra, lib/math/float, lib/binary, lib/tensor, lib/stats/core, lib/fft
 - already loaded fft
 - val cp = C128Plan(n=24, alg=MixedRadix, factors=[8 * 3], mem=384 B)
   : FftPlan.c128_plan
 - val rp = RfftPlan(n=16, alg=MixedRadix, factors=[8 * 2], mem=208 B)
   : FftPlan.rfft_plan
-- val it = NttModulus(p=998244353, root=3, bits=30, arith=Word64) : Ntt.modulus
 - val wpt = WaveletPacketTree(depth=2, rootLen=8, leaves=4)
             L0: 1 node (len=8) [""]
             L1: 2 nodes (len=4) [a, d]
@@ -127,6 +126,6 @@ type optsNd
 - stdIn:1:1: error: unbound variable or constructor: FftKernels.factorize
 - back to the mark
 - stdIn:1:1: error: unbound variable or constructor: FftPlan.planC128
-- loaded lib/unicode, lib/pretty, lib/random, lib/collections, lib/binary, lib/rational, lib/io, lib/tensor, lib/math/float, lib/fft
+- loaded lib/collections, lib/unicode, lib/pretty, lib/random, lib/rational, lib/math/algebra, lib/math/float, lib/binary, lib/tensor, lib/stats/core, lib/fft
 - val it = 8 : int
 - 

@@ -240,7 +240,7 @@ val variances : variance_threshold -> Tensor.f64
 val fClassif : Tensor.f64 * Tensor.i64 -> {scores : Tensor.f64, pvalues : Tensor.f64}
 ```
 
-`fClassif (x, y)` computes one-way ANOVA F-statistics and [`Dist.FisherF`](../../math/stats/sig/DIST.md#con-fisherf) p-values per feature.
+`fClassif (x, y)` computes one-way ANOVA F-statistics and [`Dist.FisherF`](../../stats-core/sig/DIST.md#con-fisherf) p-values per feature.
 
 **Raises** [`MlError.MlError`](../sig/ML_ERROR.md#exn-mlerror) on fewer than 2 classes, insufficient samples, shape mismatch, or non-finite inputs.
 
@@ -255,7 +255,7 @@ val fClassif : Tensor.f64 * Tensor.i64 -> {scores : Tensor.f64, pvalues : Tensor
 val fRegression : Tensor.f64 * Tensor.f64 -> {scores : Tensor.f64, pvalues : Tensor.f64}
 ```
 
-`fRegression (x, y)` computes univariate linear regression F-statistics and [`Dist.FisherF`](../../math/stats/sig/DIST.md#con-fisherf) p-values.
+`fRegression (x, y)` computes univariate linear regression F-statistics and [`Dist.FisherF`](../../stats-core/sig/DIST.md#con-fisherf) p-values.
 
 **Raises** [`MlError.MlError`](../sig/ML_ERROR.md#exn-mlerror) on fewer than 3 samples, shape mismatch, or non-finite inputs.
 
@@ -270,7 +270,7 @@ val fRegression : Tensor.f64 * Tensor.f64 -> {scores : Tensor.f64, pvalues : Ten
 val chi2 : Tensor.f64 * Tensor.i64 -> {scores : Tensor.f64, pvalues : Tensor.f64}
 ```
 
-`chi2 (x, y)` computes Pearson chi-squared statistics and [`Dist.ChiSquare`](../../math/stats/sig/DIST.md#con-chisquare) p-values for non-negative `x`.
+`chi2 (x, y)` computes Pearson chi-squared statistics and [`Dist.ChiSquare`](../../stats-core/sig/DIST.md#con-chisquare) p-values for non-negative `x`.
 
 **Raises** [`MlError.MlError`](../sig/ML_ERROR.md#exn-mlerror) (`InvalidInput`) on negative entries in `x`, fewer than 2 classes, or non-finite inputs.
 

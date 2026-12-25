@@ -5,6 +5,7 @@
 structure SparseTensorCsfTests =
 struct
   structure E = SparseError
+  structure SL = SparseLimits
   structure D = TensorDtype
   structure T = Tensor
   structure EN = Einsum
@@ -157,7 +158,7 @@ struct
       })
       val stBoxed = ST.fromEntries boxedReal {shape = [2, 2], entries = [([0, 0], 1.0)]}
 
-      val tightLim : E.limits = {
+      val tightLim : SL.t = {
         maxDim = 4,
         maxNnz = 2,
         maxFactorNnz = 2,
@@ -366,9 +367,9 @@ struct
       val (sink, getBytes) = ByteSink.toBytes ()
       val () = STNS.writeSink (sink, orig)
       val bytes = getBytes ()
-      val hdr = STNS.inspectSource E.defaultLimits (ByteSource.fromBytes bytes)
-      val rt = STNS.readSource E.defaultLimits D.f64 {shape = SOME [3, 4, 2]} (ByteSource.fromBytes bytes)
-      val rtInferred = STNS.readSource E.defaultLimits D.f64 {shape = NONE} (ByteSource.fromBytes bytes)
+      val hdr = STNS.inspectSource SL.default (ByteSource.fromBytes bytes)
+      val rt = STNS.readSource SL.default D.f64 {shape = SOME [3, 4, 2]} (ByteSource.fromBytes bytes)
+      val rtInferred = STNS.readSource SL.default D.f64 {shape = NONE} (ByteSource.fromBytes bytes)
 
       (* Comments, blank lines, and FROSTT 1-based text *)
       val tnsText = String.concat [
@@ -378,14 +379,14 @@ struct
         "3 1 2 -1.25\n"
       ]
       val tnsBytes = Byte.stringToBytes tnsText
-      val parsed = STNS.readSource E.defaultLimits D.f64 {shape = NONE} (ByteSource.fromBytes tnsBytes)
+      val parsed = STNS.readSource SL.default D.f64 {shape = NONE} (ByteSource.fromBytes tnsBytes)
 
       (* Bomb / error inputs *)
       val zeroBasedBytes = Byte.stringToBytes "0 1 1 1.0\n"
       val nanBytes = Byte.stringToBytes "1 1 1 NaN\n"
       val rank4Bytes = Byte.stringToBytes "1 1 1 1 2.0\n"
       val bigDimBytes = Byte.stringToBytes "1 99 1 2.0\n"
-      val tightLim : E.limits = {
+      val tightLim : SL.t = {
         maxDim = 10,
         maxNnz = 2,
         maxFactorNnz = 2,
@@ -407,9 +408,9 @@ struct
         andalso Real.== (ST.sub (parsed, [0, 1, 0]), 2.5)
         andalso Real.== (ST.sub (parsed, [2, 0, 1]), ~1.25));
       expectSparseErr ("SparseTns rejects 0-based coordinate", E.IndexOutOfBounds,
-        fn () => STNS.readSource E.defaultLimits D.f64 {shape = NONE} (ByteSource.fromBytes zeroBasedBytes));
+        fn () => STNS.readSource SL.default D.f64 {shape = NONE} (ByteSource.fromBytes zeroBasedBytes));
       expectSparseErr ("SparseTns rejects NaN value", E.NonFiniteInput,
-        fn () => STNS.readSource E.defaultLimits D.f64 {shape = NONE} (ByteSource.fromBytes nanBytes));
+        fn () => STNS.readSource SL.default D.f64 {shape = NONE} (ByteSource.fromBytes nanBytes));
       expectSparseErr ("SparseTns inspectSource rejects maxTensorRank", E.LimitExceeded,
         fn () => STNS.inspectSource tightLim (ByteSource.fromBytes rank4Bytes));
       expectSparseErr ("SparseTns inspectSource rejects maxDim", E.LimitExceeded,

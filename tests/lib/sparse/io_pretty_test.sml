@@ -6,6 +6,7 @@
 structure SparseIoPrettyTests =
 struct
   structure E = SparseError
+  structure SL = SparseLimits
   structure D = TensorDtype
   structure T = Tensor
   structure DT = DynTensor
@@ -41,8 +42,8 @@ struct
       val (sink1, get1) = ByteSink.toBytes ()
       val () = MTX.writeSink {symmetry = MTX.General, comments = ["test comment"]} (sink1, DS.pack mGen)
       val b1 = get1 ()
-      val h1 = MTX.inspectSource E.defaultLimits (ByteSource.fromBytes b1)
-      val (h1b, d1) = MTX.readSource E.defaultLimits {expandSymmetry = true} (ByteSource.fromBytes b1)
+      val h1 = MTX.inspectSource SL.default (ByteSource.fromBytes b1)
+      val (h1b, d1) = MTX.readSource SL.default {expandSymmetry = true} (ByteSource.fromBytes b1)
       val m1 = DS.unpackExn D.f64 d1
 
       (* 2. Symmetric Coordinate Real: expandSymmetry true vs false *)
@@ -53,8 +54,8 @@ struct
       val (sinkSym, getSym) = ByteSink.toBytes ()
       val () = MTX.writeSink {symmetry = MTX.Symmetric, comments = []} (sinkSym, DS.pack mSym)
       val bSym = getSym ()
-      val (_, dSymExp) = MTX.readSource E.defaultLimits {expandSymmetry = true} (ByteSource.fromBytes bSym)
-      val (_, dSymRaw) = MTX.readSource E.defaultLimits {expandSymmetry = false} (ByteSource.fromBytes bSym)
+      val (_, dSymExp) = MTX.readSource SL.default {expandSymmetry = true} (ByteSource.fromBytes bSym)
+      val (_, dSymRaw) = MTX.readSource SL.default {expandSymmetry = false} (ByteSource.fromBytes bSym)
 
       (* 3. Skew-Symmetric Coordinate Real *)
       val mSkew = SM.fromTriplets D.f64 {
@@ -63,7 +64,7 @@ struct
       }
       val (sinkSkew, getSkew) = ByteSink.toBytes ()
       val () = MTX.writeSink {symmetry = MTX.SkewSymmetric, comments = []} (sinkSkew, DS.pack mSkew)
-      val (_, dSkew) = MTX.readSource E.defaultLimits {expandSymmetry = true} (ByteSource.fromBytes (getSkew ()))
+      val (_, dSkew) = MTX.readSource SL.default {expandSymmetry = true} (ByteSource.fromBytes (getSkew ()))
 
       (* 4. Hermitian Coordinate Complex *)
       val mHerm = SM.fromTriplets D.c128 {
@@ -77,20 +78,20 @@ struct
       }
       val (sinkH, getH) = ByteSink.toBytes ()
       val () = MTX.writeSink {symmetry = MTX.Hermitian, comments = []} (sinkH, DS.pack mHerm)
-      val (_, dHerm) = MTX.readSource E.defaultLimits {expandSymmetry = true} (ByteSource.fromBytes (getH ()))
+      val (_, dHerm) = MTX.readSource SL.default {expandSymmetry = true} (ByteSource.fromBytes (getH ()))
 
       (* 5. Integer & Pattern coordinate *)
       val mInt = SM.fromTriplets D.i64 {rows = 2, cols = 2, entries = [(0, 1, Int64.fromInt ~7), (1, 0, Int64.fromInt 42)]}
       val (sinkI, getI) = ByteSink.toBytes ()
       val () = MTX.writeSink {symmetry = MTX.General, comments = []} (sinkI, DS.pack mInt)
-      val (hI, dI) = MTX.readSource E.defaultLimits {expandSymmetry = false} (ByteSource.fromBytes (getI ()))
+      val (hI, dI) = MTX.readSource SL.default {expandSymmetry = false} (ByteSource.fromBytes (getI ()))
 
       val patText = "%%MatrixMarket matrix coordinate pattern general\n2 3 2\n1 2\n2 3\n"
-      val (hPat, dPat) = MTX.readSource E.defaultLimits {expandSymmetry = false} (ByteSource.fromBytes (Byte.stringToBytes patText))
+      val (hPat, dPat) = MTX.readSource SL.default {expandSymmetry = false} (ByteSource.fromBytes (Byte.stringToBytes patText))
 
       (* 6. Array Real (column-major dense) *)
       val arrText = "%%MatrixMarket matrix array real general\n2 3\n1.0\n2.0\n3.0\n4.0\n5.0\n6.0\n"
-      val (hArr, dArr) = MTX.readSource E.defaultLimits {expandSymmetry = false} (ByteSource.fromBytes (Byte.stringToBytes arrText))
+      val (hArr, dArr) = MTX.readSource SL.default {expandSymmetry = false} (ByteSource.fromBytes (Byte.stringToBytes arrText))
       val mArr = DS.unpackExn D.f64 dArr
 
       (* Error texts *)
@@ -101,7 +102,7 @@ struct
       val hermImagDiag = "%%MatrixMarket matrix coordinate complex hermitian\n2 2 1\n1 1 1.0 0.5\n"
       val nonSqSym = "%%MatrixMarket matrix coordinate real symmetric\n2 3 1\n1 1 1.0\n"
       val hugeArr = "%%MatrixMarket matrix array real general\n1000 1000\n"
-      val tightLim : E.limits = {
+      val tightLim : SL.t = {
         maxDim = 10000, maxNnz = 5, maxFactorNnz = 5,
         maxDenseBytes = IntInf.fromInt 128, maxFormatBytes = IntInf.fromInt 256,
         maxTensorRank = 4, maxBlockSize = 16
@@ -142,17 +143,17 @@ struct
         andalso Real.== (SM.sub (mArr, 0, 1), 3.0)
         andalso Real.== (SM.sub (mArr, 1, 2), 6.0));
       expectSparseErr ("MTX rejects NaN", E.NonFiniteInput,
-        fn () => MTX.readSource E.defaultLimits {expandSymmetry = false} (ByteSource.fromBytes (Byte.stringToBytes nanMtx)));
+        fn () => MTX.readSource SL.default {expandSymmetry = false} (ByteSource.fromBytes (Byte.stringToBytes nanMtx)));
       expectSparseErr ("MTX rejects Inf", E.NonFiniteInput,
-        fn () => MTX.readSource E.defaultLimits {expandSymmetry = false} (ByteSource.fromBytes (Byte.stringToBytes infMtx)));
+        fn () => MTX.readSource SL.default {expandSymmetry = false} (ByteSource.fromBytes (Byte.stringToBytes infMtx)));
       expectSparseErr ("MTX symmetric rejects upper triangle", E.InvalidFormat,
-        fn () => MTX.readSource E.defaultLimits {expandSymmetry = false} (ByteSource.fromBytes (Byte.stringToBytes upperSym)));
+        fn () => MTX.readSource SL.default {expandSymmetry = false} (ByteSource.fromBytes (Byte.stringToBytes upperSym)));
       expectSparseErr ("MTX skew-symmetric rejects nonzero diagonal", E.InvalidFormat,
-        fn () => MTX.readSource E.defaultLimits {expandSymmetry = false} (ByteSource.fromBytes (Byte.stringToBytes skewDiag)));
+        fn () => MTX.readSource SL.default {expandSymmetry = false} (ByteSource.fromBytes (Byte.stringToBytes skewDiag)));
       expectSparseErr ("MTX hermitian rejects imaginary diagonal", E.InvalidFormat,
-        fn () => MTX.readSource E.defaultLimits {expandSymmetry = false} (ByteSource.fromBytes (Byte.stringToBytes hermImagDiag)));
+        fn () => MTX.readSource SL.default {expandSymmetry = false} (ByteSource.fromBytes (Byte.stringToBytes hermImagDiag)));
       expectSparseErr ("MTX symmetric rejects non-square", E.NotSquare,
-        fn () => MTX.inspectSource E.defaultLimits (ByteSource.fromBytes (Byte.stringToBytes nonSqSym)));
+        fn () => MTX.inspectSource SL.default (ByteSource.fromBytes (Byte.stringToBytes nonSqSym)));
       expectSparseErr ("MTX array bomb rejected pre-allocation", E.LimitExceeded,
         fn () => MTX.inspectSource tightLim (ByteSource.fromBytes (Byte.stringToBytes hugeArr)));
       expectSparseErr ("MTX writeSink rejects out-of-range IntInf", E.LimitExceeded,
@@ -177,9 +178,9 @@ struct
       val () = HB.writeSink {title = "RectTest", key = "RECT01", symmetry = HB.HbRectangular}
         (sink1, DS.pack mRect, SOME (DT.pack rhs))
       val b1 = get1 ()
-      val hdr1 = HB.inspectSource E.defaultLimits (ByteSource.fromBytes b1)
+      val hdr1 = HB.inspectSource SL.default (ByteSource.fromBytes b1)
       val {header = hdr1b, mat = d1, rhs = rhsOpt1} =
-        HB.readSource E.defaultLimits {expandSymmetry = false} (ByteSource.fromBytes b1)
+        HB.readSource SL.default {expandSymmetry = false} (ByteSource.fromBytes b1)
 
       (* 2. Symmetric real (RSA) & Hermitian complex (CHA) *)
       val mSym = SM.fromTriplets D.f64 {
@@ -189,7 +190,7 @@ struct
       val (sinkS, getS) = ByteSink.toBytes ()
       val () = HB.writeSink {title = "SymTest", key = "SYM01", symmetry = HB.HbSymmetric}
         (sinkS, DS.pack mSym, NONE)
-      val {mat = dSym, ...} = HB.readSource E.defaultLimits {expandSymmetry = true} (ByteSource.fromBytes (getS ()))
+      val {mat = dSym, ...} = HB.readSource SL.default {expandSymmetry = true} (ByteSource.fromBytes (getS ()))
 
       val mHerm = SM.fromTriplets D.c128 {
         rows = 2, cols = 2,
@@ -203,7 +204,7 @@ struct
       val (sinkH, getH) = ByteSink.toBytes ()
       val () = HB.writeSink {title = "HermTest", key = "HERM01", symmetry = HB.HbHermitian}
         (sinkH, DS.pack mHerm, NONE)
-      val {mat = dHerm, ...} = HB.readSource E.defaultLimits {expandSymmetry = true} (ByteSource.fromBytes (getH ()))
+      val {mat = dHerm, ...} = HB.readSource SL.default {expandSymmetry = true} (ByteSource.fromBytes (getH ()))
 
       (* 3. Hand-crafted 4-line HB with Fortran D format & Pattern (PSA) *)
       val hb4LineD = String.concat [
@@ -216,7 +217,7 @@ struct
         "  1.50D+01 -2.50D+00\n"
       ]
       val {header = hD, mat = dD, rhs = rhsD} =
-        HB.readSource E.defaultLimits {expandSymmetry = false} (ByteSource.fromBytes (Byte.stringToBytes hb4LineD))
+        HB.readSource SL.default {expandSymmetry = false} (ByteSource.fromBytes (Byte.stringToBytes hb4LineD))
       val mD = DS.unpackExn D.f64 dD
 
       val hbPattern = String.concat [
@@ -228,7 +229,7 @@ struct
         " 1 2\n"
       ]
       val {header = hP, mat = dP, ...} =
-        HB.readSource E.defaultLimits {expandSymmetry = true} (ByteSource.fromBytes (Byte.stringToBytes hbPattern))
+        HB.readSource SL.default {expandSymmetry = true} (ByteSource.fromBytes (Byte.stringToBytes hbPattern))
 
       (* Error cases: non-monotonic pointer, OOB row, Fortran width bomb, NaN *)
       val badPtrHb = String.concat [
@@ -304,17 +305,17 @@ struct
         andalso approx (1.0e~12, SM.sub (mD, 1, 1), ~2.5)
         andalso #valueType hP = HB.HbPattern andalso DS.dtypeId dP = D.Bool);
       expectSparseErr ("HB rejects non-monotonic colPtr", E.InvalidFormat,
-        fn () => HB.readSource E.defaultLimits {expandSymmetry = false} (ByteSource.fromBytes (Byte.stringToBytes badPtrHb)));
+        fn () => HB.readSource SL.default {expandSymmetry = false} (ByteSource.fromBytes (Byte.stringToBytes badPtrHb)));
       expectSparseErr ("HB rejects OOB rowIdx", E.IndexOutOfBounds,
-        fn () => HB.readSource E.defaultLimits {expandSymmetry = false} (ByteSource.fromBytes (Byte.stringToBytes oobRowHb)));
+        fn () => HB.readSource SL.default {expandSymmetry = false} (ByteSource.fromBytes (Byte.stringToBytes oobRowHb)));
       expectSparseErr ("HB rejects Fortran width bomb", E.LimitExceeded,
-        fn () => HB.inspectSource E.defaultLimits (ByteSource.fromBytes (Byte.stringToBytes widthBombHb)));
+        fn () => HB.inspectSource SL.default (ByteSource.fromBytes (Byte.stringToBytes widthBombHb)));
       expectSparseErr ("HB rejects NaN", E.NonFiniteInput,
-        fn () => HB.readSource E.defaultLimits {expandSymmetry = false} (ByteSource.fromBytes (Byte.stringToBytes nanHb)));
+        fn () => HB.readSource SL.default {expandSymmetry = false} (ByteSource.fromBytes (Byte.stringToBytes nanHb)));
       expectSparseErr ("HB inspectSource NROW=0 NRHS=999999999999999999999 -> LimitExceeded", E.LimitExceeded,
-        fn () => HB.inspectSource E.defaultLimits (ByteSource.fromBytes (Byte.stringToBytes nrhsHugeHb1)));
+        fn () => HB.inspectSource SL.default (ByteSource.fromBytes (Byte.stringToBytes nrhsHugeHb1)));
       expectSparseErr ("HB inspectSource NROW=0 NRHS=200000000 -> LimitExceeded", E.LimitExceeded,
-        fn () => HB.inspectSource E.defaultLimits (ByteSource.fromBytes (Byte.stringToBytes nrhsHugeHb2)));
+        fn () => HB.inspectSource SL.default (ByteSource.fromBytes (Byte.stringToBytes nrhsHugeHb2)));
       expectSparseErr ("HB writeSink rejects out-of-range IntInf", E.LimitExceeded,
         fn () =>
           let val (sk, _) = ByteSink.toBytes ()

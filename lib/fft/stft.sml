@@ -3139,81 +3139,6 @@ struct
       fun lp (i, acc) = if i > k then acc else lp (i + 1, acc * Real.fromInt i)
     in lp (2, 1.0) end
 
-  (* Solve linear system M x = b (n x n) in place via Gaussian elimination with partial pivoting *)
-  fun solveLinearSystem (m : RealArray.array, b : RealArray.array, n : int) : RealVector.vector =
-    let
-      fun elim k =
-        if k >= n then ()
-        else
-          let
-            fun findPivot (i, pRow, pVal) =
-              if i >= n then pRow
-              else
-                let val v = Real.abs (RealArray.sub (m, i * n + k))
-                in if v > pVal then findPivot (i + 1, i, v) else findPivot (i + 1, pRow, pVal) end
-            val piv = findPivot (k + 1, k, Real.abs (RealArray.sub (m, k * n + k)))
-            val () =
-              if piv <> k then (
-                let
-                  fun swapC j =
-                    if j >= n then ()
-                    else
-                      let
-                        val t = RealArray.sub (m, k * n + j)
-                      in
-                        RealArray.update (m, k * n + j, RealArray.sub (m, piv * n + j));
-                        RealArray.update (m, piv * n + j, t);
-                        swapC (j + 1)
-                      end
-                  val tb = RealArray.sub (b, k)
-                in
-                  swapC k;
-                  RealArray.update (b, k, RealArray.sub (b, piv));
-                  RealArray.update (b, piv, tb)
-                end
-              ) else ()
-            val diag = RealArray.sub (m, k * n + k)
-            fun rows i =
-              if i >= n then ()
-              else
-                let
-                  val factor = RealArray.sub (m, i * n + k) / diag
-                  fun cols j =
-                    if j >= n then ()
-                    else (
-                      RealArray.update (m, i * n + j,
-                        RealArray.sub (m, i * n + j) - factor * RealArray.sub (m, k * n + j));
-                      cols (j + 1)
-                    )
-                in
-                  cols (k + 1);
-                  RealArray.update (m, i * n + k, 0.0);
-                  RealArray.update (b, i, RealArray.sub (b, i) - factor * RealArray.sub (b, k));
-                  rows (i + 1)
-                end
-          in
-            rows (k + 1);
-            elim (k + 1)
-          end
-      val () = elim 0
-      val x = RealArray.array (n, 0.0)
-      fun back i =
-        if i < 0 then ()
-        else
-          let
-            fun sumR (j, acc) =
-              if j >= n then acc
-              else sumR (j + 1, acc + RealArray.sub (m, i * n + j) * RealArray.sub (x, j))
-            val rhs = RealArray.sub (b, i) - sumR (i + 1, 0.0)
-          in
-            RealArray.update (x, i, rhs / RealArray.sub (m, i * n + i));
-            back (i - 1)
-          end
-      val () = back (n - 1)
-    in
-      RealArray.vector x
-    end
-
   (* Savitzky-Golay filter weights of length `width` and polynomial order `polyOrder = order` evaluated at `evalPos` *)
   fun savgolWeightsAt (width : int, polyOrder : int, derivOrder : int, evalPos : real) : RealVector.vector =
     let
@@ -3273,7 +3198,9 @@ struct
             fillRhs (j + 1)
           end
       val () = fillRhs 0
-      val cVec = solveLinearSystem (ata, rhs, p)
+      val ataTen = Tensor.fromRealVector ([p, p], RealArray.vector ata)
+      val rhsTen = Tensor.fromRealVector ([p], RealArray.vector rhs)
+      val cVec = Tensor.toRealVector (Lapack.solve (ataTen, rhsTen))
       (* Weight for sample i is sum_j A[i, j] * c[j] *)
       val wArr = RealArray.array (width, 0.0)
       fun fillW i =
@@ -3312,13 +3239,7 @@ struct
           FftError.fail (FftError.InvalidArgument, ctx,
             "order (" ^ Int.toString order ^ ") must be < width (" ^ Int.toString width ^ ")")
         else ()
-      val ax0 = #axis opts
-      val ax = if ax0 < 0 then rk + ax0 else ax0
-      val () =
-        if ax < 0 orelse ax >= rk then
-          FftError.fail (FftError.InvalidAxis, ctx,
-            "axis " ^ Int.toString ax0 ^ " is out of bounds for rank " ^ Int.toString rk)
-        else ()
+      val ax = FftUtil.normalizeAxis (ctx, rk, #axis opts)
       val shp = Tensor.shape feat
       val axisLen = List.nth (shp, ax)
       val () =

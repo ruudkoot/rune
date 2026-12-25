@@ -10,6 +10,7 @@ struct
   structure T = Tensor
   structure DT = DynTensor
   structure E = SparseError
+  structure L = SparseLimits
   structure S = SparseStorage
 
   datatype format =
@@ -50,7 +51,7 @@ struct
 
   (* ---- Shape, Limit & Permutation Validation ---- *)
 
-  fun validateTensorShape (lim : E.limits) (shape : int list) : unit =
+  fun validateTensorShape (lim : L.t) (shape : int list) : unit =
     let
       val r = List.length shape
       val () =
@@ -108,7 +109,7 @@ struct
       loop (0, xs)
     end
 
-  fun validateDenseTensorLimits (lim : E.limits) (dt : 'a D.dtype) (shape : int list) : int =
+  fun validateDenseTensorLimits (lim : L.t) (dt : 'a D.dtype) (shape : int list) : int =
     let
       val () = validateTensorShape lim shape
       val count = List.foldl (fn (d, acc) => IntInf.* (acc, IntInf.fromInt d)) (IntInf.fromInt 1) shape
@@ -154,59 +155,11 @@ struct
     let
       val perm = Array.tabulate (n, fn i => i)
       val r = Vector.length orderVec
-      fun cmp (i, j) = compareIndicesAt (coordArr, orderVec, i, j)
-      fun ins (lo, hi, i) =
-        if i >= hi then ()
-        else
-          let
-            val key = Array.sub (perm, i)
-            fun shift j =
-              if j <= lo then Array.update (perm, lo, key)
-              else
-                let
-                  val prev = Array.sub (perm, j - 1)
-                in
-                  if cmp (prev, key) = GREATER then
-                    (Array.update (perm, j, prev); shift (j - 1))
-                  else Array.update (perm, j, key)
-                end
-          in
-            shift i;
-            ins (lo, hi, i + 1)
-          end
-      fun mergeSort (lo, hi) =
-        if hi - lo <= 24 then ins (lo, hi, lo + 1)
-        else
-          let
-            val mid = lo + (hi - lo) div 2
-            val () = mergeSort (lo, mid)
-            val () = mergeSort (mid, hi)
-            val left = Vector.tabulate (mid - lo, fn k => Array.sub (perm, lo + k))
-            val right = Vector.tabulate (hi - mid, fn k => Array.sub (perm, mid + k))
-            val nl = Vector.length left
-            val nr = Vector.length right
-            fun mrg (il, ir, dst) =
-              if il >= nl andalso ir >= nr then ()
-              else if il >= nl then
-                (Array.update (perm, dst, Vector.sub (right, ir)); mrg (il, ir + 1, dst + 1))
-              else if ir >= nr then
-                (Array.update (perm, dst, Vector.sub (left, il)); mrg (il + 1, ir, dst + 1))
-              else
-                let
-                  val a = Vector.sub (left, il)
-                  val b = Vector.sub (right, ir)
-                in
-                  if cmp (a, b) <> GREATER then
-                    (Array.update (perm, dst, a); mrg (il + 1, ir, dst + 1))
-                  else
-                    (Array.update (perm, dst, b); mrg (il, ir + 1, dst + 1))
-                end
-          in
-            mrg (0, 0, lo)
-          end
     in
       if r = 0 orelse n <= 1 then perm
-      else (mergeSort (0, n); perm)
+      else
+        (ArraySort.sort (fn (i, j) => compareIndicesAt (coordArr, orderVec, i, j)) perm;
+         perm)
     end
 
   fun isStrictlySortedCoo (coords : int vector list, n : int) : bool =
@@ -541,7 +494,7 @@ struct
 
   fun empty (dt : 'a D.dtype) (sh : int list) : 'a t =
     let
-      val () = validateTensorShape E.defaultLimits sh
+      val () = validateTensorShape L.default sh
       val r = List.length sh
     in
       {
@@ -555,7 +508,7 @@ struct
       }
     end
 
-  fun fromCoordsWithLimits (lim : E.limits)
+  fun fromCoordsWithLimits (lim : L.t)
                            (dt : 'a D.dtype)
                            {shape = sh : int list, coords = cs : int vector list, values = vs : 'a vector}
       : 'a t =
@@ -612,9 +565,9 @@ struct
     end
 
   fun fromCoords (dt : 'a D.dtype) spec : 'a t =
-    fromCoordsWithLimits E.defaultLimits dt spec
+    fromCoordsWithLimits L.default dt spec
 
-  fun fromEntriesWithLimits (lim : E.limits)
+  fun fromEntriesWithLimits (lim : L.t)
                             (dt : 'a D.dtype)
                             {shape = sh : int list, entries : (int list * 'a) list}
       : 'a t =
@@ -685,7 +638,7 @@ struct
     end
 
   fun fromEntries (dt : 'a D.dtype) spec : 'a t =
-    fromEntriesWithLimits E.defaultLimits dt spec
+    fromEntriesWithLimits L.default dt spec
 
   fun toCoo (t : 'a t) : 'a t =
     case #repr t of
@@ -784,7 +737,7 @@ struct
     let
       val () = S.validateFiniteTol tol
       val sh = T.shape ten
-      val () = validateTensorShape E.defaultLimits sh
+      val () = validateTensorShape L.default sh
       val r = List.length sh
       val dt = T.dtype ten
       val id = D.id dt
@@ -810,7 +763,7 @@ struct
             if i >= total then cnt
             else countKept (i + 1, if keepAt i then cnt + 1 else cnt)
           val nnzCount = countKept (0, 0)
-          val () = S.validateNnz E.defaultLimits nnzCount
+          val () = S.validateNnz L.default nnzCount
         in
           if nnzCount = 0 then empty dt sh
           else
@@ -867,7 +820,7 @@ struct
         end
     end
 
-  fun toTensorWithLimits (lim : E.limits) (t : 'a t) : 'a T.t =
+  fun toTensorWithLimits (lim : L.t) (t : 'a t) : 'a T.t =
     let
       val dt = #dtype t
       val sh = #shape t
@@ -935,7 +888,7 @@ struct
         end
     end
 
-  fun toTensor (t : 'a t) : 'a T.t = toTensorWithLimits E.defaultLimits t
+  fun toTensor (t : 'a t) : 'a T.t = toTensorWithLimits L.default t
 
   (* ---- Element Lookup ---- *)
 
@@ -1285,7 +1238,7 @@ struct
                           | MapIdx _ => NONE
                           | MapRange (_, _, _, _, len) => SOME len
                           | MapNewAxis => SOME 1) maps
-      val () = validateTensorShape E.defaultLimits outShape
+      val () = validateTensorShape L.default outShape
       val canonT = canonicalize t
       val (cs, st) =
         case #repr canonT of
@@ -1429,7 +1382,7 @@ struct
           end
       val ncolsInf = loop (r - 1, IntInf.fromInt 1)
       val () =
-        if IntInf.> (ncolsInf, IntInf.fromInt (#maxDim E.defaultLimits)) orelse IntInf.> (ncolsInf, S.maxIntInf) then
+        if IntInf.> (ncolsInf, IntInf.fromInt (#maxDim L.default)) orelse IntInf.> (ncolsInf, S.maxIntInf) then
           E.fail E.LimitExceeded
             ("unfold/fold column dimension " ^ IntInf.toString ncolsInf ^ " exceeds maxDim")
         else ()
@@ -1493,7 +1446,7 @@ struct
   fun fold {mode : int, shape = sh : int list} (mat : 'a SparseMat.t) : 'a t =
     let
       val dt = SparseMat.dtype mat
-      val () = validateTensorShape E.defaultLimits sh
+      val () = validateTensorShape L.default sh
       val r = List.length sh
       val () =
         if r = 0 then E.fail E.DimensionMismatch "fold: requires rank >= 1"
@@ -1633,7 +1586,7 @@ struct
               | GREATER => countLoop (ia, ib + 1, if isHadamard then cnt else cnt + 1)
               | EQUAL => countLoop (ia + 1, ib + 1, cnt + 1)
           val outNnz = countLoop (0, 0, 0)
-          val () = S.validateNnz E.defaultLimits outNnz
+          val () = S.validateNnz L.default outNnz
         in
           if outNnz = 0 then empty dt shA
           else
@@ -1820,7 +1773,7 @@ struct
           E.fail E.DimensionMismatch
             ("ttm: U columns " ^ Int.toString kDim ^ " != tensor mode extent " ^ Int.toString dimMode)
         else ()
-      val () = S.validateDim E.defaultLimits "ttm output extent" jDim
+      val () = S.validateDim L.default "ttm output extent" jDim
       val outShape = List.tabulate (r, fn ax => if ax = mode then jDim else List.nth (sh, ax))
       val canon = canonicalize t
       val (cs, st) =
@@ -1865,7 +1818,7 @@ struct
           fun emitEntry (repIdx : int, j : int, v : 'a) : unit =
             let
               val nextN = !outNnzRef + 1
-              val () = S.validateNnz E.defaultLimits nextN
+              val () = S.validateNnz L.default nextN
               fun pushAx ax =
                 if ax >= r then ()
                 else
@@ -2587,7 +2540,7 @@ struct
       val outShape =
         List.map (fn i => Vector.sub (shArrA, i)) freeA
         @ List.map (fn i => Vector.sub (shArrB, i)) freeB
-      val () = validateTensorShape E.defaultLimits outShape
+      val () = validateTensorShape L.default outShape
       val ca = canonicalize a
       val cb = canonicalize b
       val (csA, stA) = case #repr ca of RCoo {coords, values, ...} => (coords, values) | _ => ([], S.empty dt)
@@ -2634,7 +2587,7 @@ struct
           fun emitPair (ia, ib, prodVal) =
             let
               val nextN = !outNnzRef + 1
-              val () = S.validateNnz E.defaultLimits nextN
+              val () = S.validateNnz L.default nextN
               fun pushA u =
                 if u >= nFA then ()
                 else
@@ -2736,7 +2689,7 @@ struct
       val outShape =
         List.map (fn i => Vector.sub (shArrA, i)) freeA
         @ List.map (fn i => Vector.sub (shArrB, i)) freeB
-      val outTotal = validateDenseTensorLimits E.defaultLimits dt outShape
+      val outTotal = validateDenseTensorLimits L.default dt outShape
       val ca = canonicalize a
       val (csA, stA) = case #repr ca of RCoo {coords, values, ...} => (coords, values) | _ => ([], S.empty dt)
       val nA = S.length dt stA

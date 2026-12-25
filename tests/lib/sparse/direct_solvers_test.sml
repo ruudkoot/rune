@@ -8,6 +8,7 @@
 structure SparseDirectSolversTests =
 struct
   structure E = SparseError
+  structure SLIM = SparseLimits
   structure SBK = SparseBackend
   structure D = TensorDtype
   structure T = Tensor
@@ -123,11 +124,11 @@ struct
 
       val optsSimp = {
         ordering = SO.Amd, supernodal = false, relaxMerge = 4,
-        refineSteps = 1, limits = E.defaultLimits
+        refineSteps = 1, limits = SLIM.default
       }
       val optsSup = {
         ordering = SO.Amd, supernodal = true, relaxMerge = 4,
-        refineSteps = 1, limits = E.defaultLimits
+        refineSteps = 1, limits = SLIM.default
       }
       val facSimp = SC.factorize (SC.analyze optsSimp grid81, grid81)
       val facSup = SC.factorize (SC.analyze optsSup grid81, grid81)
@@ -207,7 +208,7 @@ struct
       }
       val diffPat = SM.fromTriplets D.f64 {rows = 9, cols = 9, entries = List.tabulate (9, fn i => (i, i, 2.0))}
       val nanMat = SM.fromTriplets D.f64 {rows = 2, cols = 2, entries = [(0, 0, 0.0 / 0.0), (1, 1, 1.0)]}
-      val tightFill : E.limits = {
+      val tightFill : SLIM.t = {
         maxDim = 1000, maxNnz = 1000, maxFactorNnz = 5,
         maxDenseBytes = IntInf.fromInt 100000, maxFormatBytes = IntInf.fromInt 100000,
         maxTensorRank = 8, maxBlockSize = 16
@@ -227,7 +228,7 @@ struct
         andalso SC.nnzFactor facSup >= 81);
       List.app (fn ord =>
         let
-          val opts = {ordering = ord, supernodal = false, relaxMerge = 4, refineSteps = 1, limits = E.defaultLimits}
+          val opts = {ordering = ord, supernodal = false, relaxMerge = 4, refineSteps = 1, limits = SLIM.default}
           val x = SC.solve opts (spd5, b9)
         in
           check ("Chol ordering solve backward error",
@@ -290,12 +291,12 @@ struct
 
       val optsSimple = {
         mode = SL.LdltSimple, ordering = SO.Amd, pivTol = 0.0,
-        refineSteps = 1, limits = E.defaultLimits
+        refineSteps = 1, limits = SLIM.default
       }
       val optsIndef = SL.defaultOptions
       val optsIndefPiv0 = {
         mode = SL.LdltIndefinite, ordering = SO.Natural, pivTol = 0.0,
-        refineSteps = 1, limits = E.defaultLimits
+        refineSteps = 1, limits = SLIM.default
       }
 
       val facSad = SL.factorize (SL.analyze optsIndef saddle, saddle)
@@ -401,7 +402,7 @@ struct
 
       val optsGp = {
         ordering = SO.Colamd, btf = false, equilibrate = true,
-        pivTol = 0.1, refineSteps = 1, limits = E.defaultLimits
+        pivTol = 0.1, refineSteps = 1, limits = SLIM.default
       }
       val optsKlu = SLU.defaultOptions (* btf = true *)
 
@@ -456,7 +457,7 @@ struct
       (* Error guards *)
       val sing = SM.fromTriplets D.f64 {rows = 2, cols = 2, entries = [(0, 0, 1.0), (0, 1, 2.0), (1, 0, 2.0), (1, 1, 4.0)]}
       val rect = SM.fromTriplets D.f64 {rows = 2, cols = 3, entries = [(0, 0, 1.0)]}
-      val tightLim : E.limits = {
+      val tightLim : SLIM.t = {
         maxDim = 100, maxNnz = 100, maxFactorNnz = 3,
         maxDenseBytes = IntInf.fromInt 10000, maxFormatBytes = IntInf.fromInt 10000,
         maxTensorRank = 8, maxBlockSize = 16
@@ -470,7 +471,7 @@ struct
       val facExact = SLU.factorize (SLU.analyze optsGp a, a)
       val {l = exL, u = exU} = SLU.nnzFactor facExact
       val exactSum = exL + exU
-      fun limWith (mNnz, mFac) : E.limits = {
+      fun limWith (mNnz, mFac) : SLIM.t = {
         maxDim = 100, maxNnz = mNnz, maxFactorNnz = mFac,
         maxDenseBytes = IntInf.fromInt 10000, maxFormatBytes = IntInf.fromInt 10000,
         maxTensorRank = 8, maxBlockSize = 16
@@ -602,7 +603,7 @@ struct
         ]
       }
       val facRankDef = SQR.factorize (
-        SQR.analyze {ordering = SO.Colamd, rankTol = SOME 1.0e~10, limits = E.defaultLimits} rankDef,
+        SQR.analyze {ordering = SO.Colamd, rankTol = SOME 1.0e~10, limits = SLIM.default} rankDef,
         rankDef)
       val {v = nnzV, r = nnzR} = SQR.nnzFactor facRankDef
 
@@ -676,21 +677,21 @@ struct
         name = "mock-direct",
         minNnz = 4,
         minFlops = IntInf.fromInt 1,
-        spmvF64 = NONE, spmmF64 = NONE, spgemmF64 = NONE,
-        cholSolveF64 = SOME (fn (desc, _) =>
+        spmvF64 = fn _ => NONE, spmmF64 = fn _ => NONE, spgemmF64 = fn _ => NONE,
+        cholSolveF64 = fn (desc, _) =>
           (cholCalls := !cholCalls + 1;
-           SOME (RealVector.tabulate (#nrows desc, fn _ => 111.0)))),
-        luSolveF64 = SOME (fn (desc, _) =>
+           SOME (RealVector.tabulate (#nrows desc, fn _ => 111.0))),
+        luSolveF64 = fn (desc, _) =>
           (luCalls := !luCalls + 1;
-           SOME (RealVector.tabulate (#nrows desc, fn _ => 222.0)))),
-        qrSolveF64 = SOME (fn (desc, _) =>
+           SOME (RealVector.tabulate (#nrows desc, fn _ => 222.0))),
+        qrSolveF64 = fn (desc, _) =>
           (qrCalls := !qrCalls + 1;
-           SOME (RealVector.tabulate (#ncols desc, fn _ => 333.0)))),
-        eigshF64 = NONE, eigsF64 = NONE
+           SOME (RealVector.tabulate (#ncols desc, fn _ => 333.0))),
+        eigshF64 = fn _ => NONE, eigsF64 = fn _ => NONE
       }
       fun withMethod m = {
         method = m, ordering = SO.Amd, btf = true, equilibrate = true,
-        pivTol = 0.1, refineSteps = 1, limits = E.defaultLimits
+        pivTol = 0.1, refineSteps = 1, limits = SLIM.default
       }
     in
       check ("SparseDirect Auto solves SPD, Indef, Unsym, Rect, HPD",

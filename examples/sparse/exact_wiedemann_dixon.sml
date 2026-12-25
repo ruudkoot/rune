@@ -182,8 +182,8 @@ struct
       } (mtxPath, dynA)
       val () = SparseNpz.writeFile {compress = true} (npzPath, dynA)
 
-      val (_, dynMtxRt) = SparseMtx.readFile SparseError.defaultLimits {expandSymmetry = true} mtxPath
-      val dynNpzRt = SparseNpz.readFile SparseError.defaultLimits npzPath
+      val (_, dynMtxRt) = SparseMtx.readFile SparseLimits.default {expandSymmetry = true} mtxPath
+      val dynNpzRt = SparseNpz.readFile SparseLimits.default npzPath
       val mMtx = DynSparse.unpackExn TensorDtype.f64 dynMtxRt
       val mNpz = DynSparse.unpackExn TensorDtype.f64 dynNpzRt
       val () = need (SparseMat.shape mMtx = (nQ, nQ) andalso SparseMat.nnz mMtx = SparseMat.nnz aF64,

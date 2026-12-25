@@ -25,23 +25,23 @@ sig
 
      Raises: `StatsError.Error` on invalid syntax, non-finite draws, empty data, or exceeded limits, or `IO.Io` on read error.
 
-     Example: `let val csv = "# model = demo\nlp__,accept_stat__,mu\n-1.0,0.9,1.5\n-1.2,0.8,1.7\n" val src = ByteSource.fromBytes (Byte.stringToBytes csv) val res = readSource StatsError.defaultLimits src in #nChains (#idata res) = 1 andalso #nDraws (#idata res) = 2 end` *)
-  val readSource : StatsError.limits -> ByteSource.source -> stan_csv
+     Example: `let val csv = "# model = demo\nlp__,accept_stat__,mu\n-1.0,0.9,1.5\n-1.2,0.8,1.7\n" val src = ByteSource.fromBytes (Byte.stringToBytes csv) val res = readSource StatsLimits.default src in #nChains (#idata res) = 1 andalso #nDraws (#idata res) = 2 end` *)
+  val readSource : StatsLimits.t -> ByteSource.source -> stan_csv
 
   (* `readSources lim srcs` streams multi-chain CmdStan CSV draws from `srcs` into `[nChains, nDraws, ...]` tensors.
 
      Raises: `StatsError.Error` on empty sources, header/draw-count mismatch across chains, non-finite draws, or exceeded limits, or `IO.Io` on read error. *)
-  val readSources : StatsError.limits -> ByteSource.source list -> stan_csv
+  val readSources : StatsLimits.t -> ByteSource.source list -> stan_csv
 
   (* `readFile lim path` streams a single-chain CmdStan CSV file at `path` under `lim`.
 
      Raises: `StatsError.Error` on invalid or oversized data, or `IO.Io` if `path` cannot be opened. *)
-  val readFile : StatsError.limits -> string -> stan_csv
+  val readFile : StatsLimits.t -> string -> stan_csv
 
   (* `readFiles lim paths` streams multi-chain CmdStan CSV files at `paths` under `lim`.
 
      Raises: `StatsError.Error` on invalid, mismatched, or oversized data, or `IO.Io` if a file cannot be opened. *)
-  val readFiles : StatsError.limits -> string list -> stan_csv
+  val readFiles : StatsLimits.t -> string list -> stan_csv
 
   (* `writeChainSink opts (sink, idata)` streams chain `#chain opts` of `idata` in CmdStan CSV format to `sink`.
 

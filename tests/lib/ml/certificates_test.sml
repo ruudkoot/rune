@@ -1,4 +1,4 @@
-(* libraries: test/unit collections random tensor sparse math/float math/stats ml *)
+(* libraries: test/unit collections random tensor sparse math/float stats/core ml *)
 (* Exact mathematical optimality certificates for lib/ml:
    1. SVM KKT & dual feasibility certificates across Svc, NuSvc, Svr, NuSvr,
       and OneClassSvm (kktViolation <= tol, sum y_i alpha_i = 0, box bounds,

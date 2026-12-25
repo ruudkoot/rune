@@ -443,7 +443,7 @@ val makeLinearInference : {
 
 `makeLinearInference spec` generates a correlated Gaussian linear-model dataset with true `beta` and noise `sigma`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if dimensions, `noiseStd`, or `colinear` are invalid or exceed limits.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if dimensions, `noiseStd`, or `colinear` are invalid or exceed limits.
 
 **Example** `Tensor.shape (#x (makeLinearInference {nSamples = 20, nFeatures = 3, noiseStd = 0.5, colinear = 0.2, seed = 0w1})) = [20, 3]`
 
@@ -468,7 +468,7 @@ val makeGlmData : {
 
 `makeGlmData spec` generates synthetic generalized linear model data for `"gaussian"`, `"binomial"`, `"poisson"`, `"gamma"`, or `"negbin"`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `family` is unsupported or counts are invalid or exceed limits.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `family` is unsupported or counts are invalid or exceed limits.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -494,7 +494,7 @@ val makeMixedData : {
 
 `makeMixedData spec` generates balanced hierarchical grouped data with random intercepts and optional random slopes.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if group/sample/variance parameters are invalid or exceed limits.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if group/sample/variance parameters are invalid or exceed limits.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -522,7 +522,7 @@ val makeSurvivalData : {
 
 `makeSurvivalData spec` generates right-censored Weibull proportional-hazards survival times and covariates.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if dimensions, `censorRate`, or Weibull baseline parameters are invalid or exceed limits.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if dimensions, `censorRate`, or Weibull baseline parameters are invalid or exceed limits.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -549,7 +549,7 @@ val makeArimaSeries : {
 
 `makeArimaSeries spec` generates a synthetic `ARIMA(p, d, q)` series with Gaussian innovations.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `n <= 0`, `d < 0`, `sigma <= 0`, orders exceed limits, or AR/MA polynomials are invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `n <= 0`, `d < 0`, `sigma <= 0`, orders exceed limits, or AR/MA polynomials are invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -576,7 +576,7 @@ val makeGarchSeries : {
 
 `makeGarchSeries spec` generates a stationary `GARCH(p, q)` return series and conditional standard deviations.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `n <= 0`, parameters are non-positive/negative, or `sum alpha + sum beta >= 1`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `n <= 0`, parameters are non-positive/negative, or `sum alpha + sum beta >= 1`.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -600,7 +600,7 @@ val makeVarSeries : {
 
 `makeVarSeries spec` generates a stationary `VAR(p)` multivariate time series along with true coefficient matrices and covariance.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `n <= 0`, `nVars <= 0`, `lags <= 0`, or dimensions exceed limits.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `n <= 0`, `nVars <= 0`, `lags <= 0`, or dimensions exceed limits.
 
 | Field | Type | Description |
 | --- | --- | --- |

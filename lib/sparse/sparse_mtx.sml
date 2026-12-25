@@ -10,6 +10,7 @@ struct
   structure T = Tensor
   structure DT = DynTensor
   structure E = SparseError
+  structure L = SparseLimits
   structure M = SparseMat
   structure DS = DynSparse
 
@@ -18,7 +19,7 @@ struct
       SOME m => IntInf.fromInt m
     | NONE => IntInf.fromInt 1073741823
 
-  fun validateNnzInf (lim : E.limits) (n : IntInf.int) : int =
+  fun validateNnzInf (lim : L.t) (n : IntInf.int) : int =
     if IntInf.< (n, IntInf.fromInt 0) then
       E.fail E.InvalidFormat ("negative nnz: " ^ IntInf.toString n)
     else if IntInf.> (n, IntInf.fromInt (#maxNnz lim)) orelse IntInf.> (n, maxIntInf) then
@@ -59,7 +60,7 @@ struct
 
   (* ---- Streaming Line Reader via PullBuf ---- *)
 
-  fun sourceToPullBuf (lim : E.limits) (src : ByteSource.source) : PullBuf.t =
+  fun sourceToPullBuf (lim : L.t) (src : ByteSource.source) : PullBuf.t =
     let
       val total = ByteSource.size src
       val () =
@@ -94,7 +95,7 @@ struct
       PullBuf.fromChunks {nextChunk = nextChunk, maxBytes = SOME (#maxFormatBytes lim)}
     end
 
-  fun streamLines (lim : E.limits)
+  fun streamLines (lim : L.t)
                   (src : ByteSource.source)
                   (onLine : Word8Vector.vector * int * int -> bool) : unit =
     let
@@ -240,7 +241,7 @@ struct
       | NONE => E.fail E.InvalidFormat ("invalid MTX " ^ label ^ ": '" ^ tok ^ "'")
     end
 
-  fun parseDimInt (lim : E.limits) (label : string) (tok : string) : int =
+  fun parseDimInt (lim : L.t) (label : string) (tok : string) : int =
     let
       val v = parseNonNegIntInf label tok
     in
@@ -251,7 +252,7 @@ struct
         IntInf.toInt v
     end
 
-  fun parseNnzInt (lim : E.limits) (tok : string) : int =
+  fun parseNnzInt (lim : L.t) (tok : string) : int =
     let
       val v = parseNonNegIntInf "nnz" tok
     in
@@ -404,7 +405,7 @@ struct
       | _ => E.fail E.InvalidFormat ("invalid Matrix Market banner: '" ^ trimmed ^ "'")
     end
 
-  fun parseHeaderPhase (lim : E.limits)
+  fun parseHeaderPhase (lim : L.t)
                        (buf : Word8Vector.vector, s : int, e : int,
                         bannerOpt : (mtx_format * mtx_field * mtx_symmetry) option ref,
                         commentsRev : string list ref,
@@ -527,7 +528,7 @@ struct
 
   (* ---- Public `inspectSource` ---- *)
 
-  fun inspectSource (lim : E.limits) (src : ByteSource.source) : header =
+  fun inspectSource (lim : L.t) (src : ByteSource.source) : header =
     let
       val bannerOpt = ref NONE
       val commentsRev = ref []
@@ -543,7 +544,7 @@ struct
 
   (* ---- Public `readSource` & `readFile` ---- *)
 
-  fun readSource (lim : E.limits) {expandSymmetry : bool} (src : ByteSource.source) : header * DS.t =
+  fun readSource (lim : L.t) {expandSymmetry : bool} (src : ByteSource.source) : header * DS.t =
     let
       val bannerOpt = ref NONE
       val commentsRev = ref []
@@ -874,7 +875,7 @@ struct
           end
     end
 
-  fun readFile (lim : E.limits) (opts : {expandSymmetry : bool}) (path : string) : header * DS.t =
+  fun readFile (lim : L.t) (opts : {expandSymmetry : bool}) (path : string) : header * DS.t =
     let
       val src = ByteSource.fromFile path
     in

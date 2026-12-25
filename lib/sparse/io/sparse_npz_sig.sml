@@ -18,7 +18,7 @@ sig
   (* `inspectHeader lim bytes` inspects `.npz` metadata enforcing `lim` without decompressing data or index payloads.
 
      Raises: `SparseError.SparseError` (`InvalidFormat`, `InvalidDtype`, or `LimitExceeded`). *)
-  val inspectHeader : SparseError.limits -> Word8Vector.vector -> header
+  val inspectHeader : SparseLimits.t -> Word8Vector.vector -> header
 
   (* `decode lim bytes` decodes a SciPy-compatible sparse `.npz` buffer into `DynSparse.t`.
 
@@ -27,7 +27,7 @@ sig
 
      Raises: `SparseError.SparseError` (`InvalidFormat`, `InvalidDtype`, `DimensionMismatch`,
      `IndexOutOfBounds`, or `LimitExceeded`). *)
-  val decode : SparseError.limits -> Word8Vector.vector -> DynSparse.t
+  val decode : SparseLimits.t -> Word8Vector.vector -> DynSparse.t
 
   (* `encode {compress} dyn` serializes `dyn` into a SciPy-compatible `.npz` byte vector.
 
@@ -40,7 +40,7 @@ sig
   (* `readFile lim path` reads and decodes a sparse `.npz` file at `path` enforcing `lim`.
 
      Raises: `SparseError.SparseError` or `IO.Io` on file, format, or limit errors. *)
-  val readFile : SparseError.limits -> string -> DynSparse.t
+  val readFile : SparseLimits.t -> string -> DynSparse.t
 
   (* `writeFile {compress} (path, dyn)` writes `dyn` as a SciPy-compatible `.npz` file at `path`.
 
@@ -56,5 +56,5 @@ sig
 
      Raises: `SparseError.SparseError` (`InvalidFormat`, `InvalidDtype`, `DimensionMismatch`,
      `IndexOutOfBounds`, or `LimitExceeded`). *)
-  val decodeTensor : SparseError.limits -> 'a TensorDtype.dtype -> Word8Vector.vector -> 'a SparseTensor.t
+  val decodeTensor : SparseLimits.t -> 'a TensorDtype.dtype -> Word8Vector.vector -> 'a SparseTensor.t
 end

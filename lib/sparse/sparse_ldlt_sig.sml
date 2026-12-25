@@ -33,7 +33,7 @@ sig
     ordering : SparseOrder.ordering,  (* Fill-reducing permutation ordering (`Amd` recommended). *)
     pivTol : real,                    (* Bunch-Kaufman pivot threshold in `[0.0, 1.0]`. *)
     refineSteps : int,                (* Number of iterative refinement sweeps after solve (`>= 0`). *)
-    limits : SparseError.limits       (* Resource and fill-in limits (`maxFactorNnz`, etc.). *)
+    limits : SparseLimits.t       (* Resource and fill-in limits (`maxFactorNnz`, etc.). *)
   }
 
   (* Default options using `LdltIndefinite`, `Amd` ordering, and threshold `(1 + sqrt 17) / 8`. *)

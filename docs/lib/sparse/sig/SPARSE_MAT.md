@@ -62,22 +62,22 @@ sig
   val <a href="#val-eye">eye</a> : 'a TensorDtype.dtype -&gt; int -&gt; 'a t
   val <a href="#val-diags">diags</a> : 'a TensorDtype.dtype -&gt; {<a href="#fld-diags.shape">shape</a> : int * int, <a href="#fld-diags.offsets">offsets</a> : int vector, <a href="#fld-diags.diags">diags</a> : 'a Tensor.t list} -&gt; 'a t
   val <a href="#val-fromtriplets">fromTriplets</a> : 'a TensorDtype.dtype -&gt; {<a href="#fld-fromtriplets.rows">rows</a> : int, <a href="#fld-fromtriplets.cols">cols</a> : int, <a href="#fld-fromtriplets.entries">entries</a> : (int * int * 'a) list} -&gt; 'a t
-  val <a href="#val-fromtripletswithlimits">fromTripletsWithLimits</a> : SparseError.limits -&gt; 'a TensorDtype.dtype -&gt; {<a href="#fld-fromtripletswithlimits.rows">rows</a> : int, <a href="#fld-fromtripletswithlimits.cols">cols</a> : int, <a href="#fld-fromtripletswithlimits.entries">entries</a> : (int * int * 'a) list} -&gt; 'a t
+  val <a href="#val-fromtripletswithlimits">fromTripletsWithLimits</a> : SparseLimits.t -&gt; 'a TensorDtype.dtype -&gt; {<a href="#fld-fromtripletswithlimits.rows">rows</a> : int, <a href="#fld-fromtripletswithlimits.cols">cols</a> : int, <a href="#fld-fromtripletswithlimits.entries">entries</a> : (int * int * 'a) list} -&gt; 'a t
   val <a href="#val-fromcoo">fromCoo</a> : 'a TensorDtype.dtype -&gt; {<a href="#fld-fromcoo.rows">rows</a> : int, <a href="#fld-fromcoo.cols">cols</a> : int, <a href="#fld-fromcoo.rowidx">rowIdx</a> : int vector, <a href="#fld-fromcoo.colidx">colIdx</a> : int vector, <a href="#fld-fromcoo.values">values</a> : 'a vector} -&gt; 'a t
-  val <a href="#val-fromcoowithlimits">fromCooWithLimits</a> : SparseError.limits -&gt; 'a TensorDtype.dtype -&gt; {<a href="#fld-fromcoowithlimits.rows">rows</a> : int, <a href="#fld-fromcoowithlimits.cols">cols</a> : int, <a href="#fld-fromcoowithlimits.rowidx">rowIdx</a> : int vector, <a href="#fld-fromcoowithlimits.colidx">colIdx</a> : int vector, <a href="#fld-fromcoowithlimits.values">values</a> : 'a vector} -&gt; 'a t
+  val <a href="#val-fromcoowithlimits">fromCooWithLimits</a> : SparseLimits.t -&gt; 'a TensorDtype.dtype -&gt; {<a href="#fld-fromcoowithlimits.rows">rows</a> : int, <a href="#fld-fromcoowithlimits.cols">cols</a> : int, <a href="#fld-fromcoowithlimits.rowidx">rowIdx</a> : int vector, <a href="#fld-fromcoowithlimits.colidx">colIdx</a> : int vector, <a href="#fld-fromcoowithlimits.values">values</a> : 'a vector} -&gt; 'a t
   val <a href="#val-fromcsr">fromCsr</a> : 'a TensorDtype.dtype -&gt; {<a href="#fld-fromcsr.rows">rows</a> : int, <a href="#fld-fromcsr.cols">cols</a> : int, <a href="#fld-fromcsr.rowptr">rowPtr</a> : int vector, <a href="#fld-fromcsr.colidx">colIdx</a> : int vector, <a href="#fld-fromcsr.values">values</a> : 'a vector} -&gt; 'a t
-  val <a href="#val-fromcsrwithlimits">fromCsrWithLimits</a> : SparseError.limits -&gt; 'a TensorDtype.dtype -&gt; {<a href="#fld-fromcsrwithlimits.rows">rows</a> : int, <a href="#fld-fromcsrwithlimits.cols">cols</a> : int, <a href="#fld-fromcsrwithlimits.rowptr">rowPtr</a> : int vector, <a href="#fld-fromcsrwithlimits.colidx">colIdx</a> : int vector, <a href="#fld-fromcsrwithlimits.values">values</a> : 'a vector} -&gt; 'a t
+  val <a href="#val-fromcsrwithlimits">fromCsrWithLimits</a> : SparseLimits.t -&gt; 'a TensorDtype.dtype -&gt; {<a href="#fld-fromcsrwithlimits.rows">rows</a> : int, <a href="#fld-fromcsrwithlimits.cols">cols</a> : int, <a href="#fld-fromcsrwithlimits.rowptr">rowPtr</a> : int vector, <a href="#fld-fromcsrwithlimits.colidx">colIdx</a> : int vector, <a href="#fld-fromcsrwithlimits.values">values</a> : 'a vector} -&gt; 'a t
   val <a href="#val-fromcsrreal">fromCsrReal</a> : {<a href="#fld-fromcsrreal.rows">rows</a> : int, <a href="#fld-fromcsrreal.cols">cols</a> : int, <a href="#fld-fromcsrreal.rowptr">rowPtr</a> : int vector, <a href="#fld-fromcsrreal.colidx">colIdx</a> : int vector, <a href="#fld-fromcsrreal.values">values</a> : RealVector.vector} -&gt; f64
   val <a href="#val-fromcsc">fromCsc</a> : 'a TensorDtype.dtype -&gt; {<a href="#fld-fromcsc.rows">rows</a> : int, <a href="#fld-fromcsc.cols">cols</a> : int, <a href="#fld-fromcsc.colptr">colPtr</a> : int vector, <a href="#fld-fromcsc.rowidx">rowIdx</a> : int vector, <a href="#fld-fromcsc.values">values</a> : 'a vector} -&gt; 'a t
-  val <a href="#val-fromcscwithlimits">fromCscWithLimits</a> : SparseError.limits -&gt; 'a TensorDtype.dtype -&gt; {<a href="#fld-fromcscwithlimits.rows">rows</a> : int, <a href="#fld-fromcscwithlimits.cols">cols</a> : int, <a href="#fld-fromcscwithlimits.colptr">colPtr</a> : int vector, <a href="#fld-fromcscwithlimits.rowidx">rowIdx</a> : int vector, <a href="#fld-fromcscwithlimits.values">values</a> : 'a vector} -&gt; 'a t
+  val <a href="#val-fromcscwithlimits">fromCscWithLimits</a> : SparseLimits.t -&gt; 'a TensorDtype.dtype -&gt; {<a href="#fld-fromcscwithlimits.rows">rows</a> : int, <a href="#fld-fromcscwithlimits.cols">cols</a> : int, <a href="#fld-fromcscwithlimits.colptr">colPtr</a> : int vector, <a href="#fld-fromcscwithlimits.rowidx">rowIdx</a> : int vector, <a href="#fld-fromcscwithlimits.values">values</a> : 'a vector} -&gt; 'a t
   val <a href="#val-fromcscreal">fromCscReal</a> : {<a href="#fld-fromcscreal.rows">rows</a> : int, <a href="#fld-fromcscreal.cols">cols</a> : int, <a href="#fld-fromcscreal.colptr">colPtr</a> : int vector, <a href="#fld-fromcscreal.rowidx">rowIdx</a> : int vector, <a href="#fld-fromcscreal.values">values</a> : RealVector.vector} -&gt; f64
   val <a href="#val-frombsr">fromBsr</a> : 'a TensorDtype.dtype -&gt; {<a href="#fld-frombsr.rows">rows</a> : int, <a href="#fld-frombsr.cols">cols</a> : int, <a href="#fld-frombsr.blockshape">blockShape</a> : int * int, <a href="#fld-frombsr.blockptr">blockPtr</a> : int vector, <a href="#fld-frombsr.blockidx">blockIdx</a> : int vector, <a href="#fld-frombsr.blocks">blocks</a> : 'a Tensor.t} -&gt; 'a t
-  val <a href="#val-frombsrwithlimits">fromBsrWithLimits</a> : SparseError.limits -&gt; 'a TensorDtype.dtype -&gt; {<a href="#fld-frombsrwithlimits.rows">rows</a> : int, <a href="#fld-frombsrwithlimits.cols">cols</a> : int, <a href="#fld-frombsrwithlimits.blockshape">blockShape</a> : int * int, <a href="#fld-frombsrwithlimits.blockptr">blockPtr</a> : int vector, <a href="#fld-frombsrwithlimits.blockidx">blockIdx</a> : int vector, <a href="#fld-frombsrwithlimits.blocks">blocks</a> : 'a Tensor.t} -&gt; 'a t
+  val <a href="#val-frombsrwithlimits">fromBsrWithLimits</a> : SparseLimits.t -&gt; 'a TensorDtype.dtype -&gt; {<a href="#fld-frombsrwithlimits.rows">rows</a> : int, <a href="#fld-frombsrwithlimits.cols">cols</a> : int, <a href="#fld-frombsrwithlimits.blockshape">blockShape</a> : int * int, <a href="#fld-frombsrwithlimits.blockptr">blockPtr</a> : int vector, <a href="#fld-frombsrwithlimits.blockidx">blockIdx</a> : int vector, <a href="#fld-frombsrwithlimits.blocks">blocks</a> : 'a Tensor.t} -&gt; 'a t
   val <a href="#val-frombsc">fromBsc</a> : 'a TensorDtype.dtype -&gt; {<a href="#fld-frombsc.rows">rows</a> : int, <a href="#fld-frombsc.cols">cols</a> : int, <a href="#fld-frombsc.blockshape">blockShape</a> : int * int, <a href="#fld-frombsc.blockptr">blockPtr</a> : int vector, <a href="#fld-frombsc.blockidx">blockIdx</a> : int vector, <a href="#fld-frombsc.blocks">blocks</a> : 'a Tensor.t} -&gt; 'a t
   val <a href="#val-fromdia">fromDia</a> : 'a TensorDtype.dtype -&gt; {<a href="#fld-fromdia.rows">rows</a> : int, <a href="#fld-fromdia.cols">cols</a> : int, <a href="#fld-fromdia.offsets">offsets</a> : int vector, <a href="#fld-fromdia.diags">diags</a> : 'a Tensor.t} -&gt; 'a t
   val <a href="#val-fromtensor">fromTensor</a> : {<a href="#fld-fromtensor.tol">tol</a> : real} -&gt; 'a Tensor.t -&gt; 'a t
   val <a href="#val-totensor">toTensor</a> : 'a t -&gt; 'a Tensor.t
-  val <a href="#val-totensorwithlimits">toTensorWithLimits</a> : SparseError.limits -&gt; 'a t -&gt; 'a Tensor.t
+  val <a href="#val-totensorwithlimits">toTensorWithLimits</a> : SparseLimits.t -&gt; 'a t -&gt; 'a Tensor.t
   val <a href="#val-tocsr">toCsr</a> : 'a t -&gt; 'a t
   val <a href="#val-tocsc">toCsc</a> : 'a t -&gt; 'a t
   val <a href="#val-tocoo">toCoo</a> : 'a t -&gt; 'a t
@@ -144,7 +144,7 @@ sig
   val <a href="#val-axpby">axpby</a> : {<a href="#fld-axpby.alpha">alpha</a> : 'a, <a href="#fld-axpby.a">a</a> : 'a t, <a href="#fld-axpby.beta">beta</a> : 'a, <a href="#fld-axpby.b">b</a> : 'a t} -&gt; 'a t
   val <a href="#val-hadamard">hadamard</a> : 'a t * 'a t -&gt; 'a t
   val <a href="#val-matmul">matMul</a> : 'a t * 'a t -&gt; 'a t
-  val <a href="#val-matmulwithlimits">matMulWithLimits</a> : SparseError.limits -&gt; 'a t * 'a t -&gt; 'a t
+  val <a href="#val-matmulwithlimits">matMulWithLimits</a> : SparseLimits.t -&gt; 'a t * 'a t -&gt; 'a t
   val <a href="#val-matvec">matVec</a> : 'a t * 'a Tensor.t -&gt; 'a Tensor.t
   val <a href="#val-matvect">matVecT</a> : 'a t * 'a Tensor.t -&gt; 'a Tensor.t
   val <a href="#val-matvech">matVecH</a> : 'a t * 'a Tensor.t -&gt; 'a Tensor.t
@@ -266,7 +266,7 @@ val empty : 'a TensorDtype.dtype -> int * int -> 'a t
 
 `empty dt (rows, cols)` constructs an empty `rows x cols` CSR sparse matrix of dtype `dt`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) if `rows < 0`, `cols < 0`, or dimensions exceed `defaultLimits`.
+**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) if `rows < 0`, `cols < 0`, or dimensions exceed [`SparseLimits.default`](../sig/SPARSE_LIMITS.md#val-default).
 
 ### <a name="val-eye"></a>`eye`
 
@@ -276,7 +276,7 @@ val eye : 'a TensorDtype.dtype -> int -> 'a t
 
 `eye dt n` constructs an `n x n` sparse identity matrix in CSR format.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) if `n < 0`, exceeds `defaultLimits`, or `dt` has no identity `1`.
+**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) if `n < 0`, exceeds [`SparseLimits.default`](../sig/SPARSE_LIMITS.md#val-default), or `dt` has no identity `1`.
 
 ### <a name="val-diags"></a>`diags`
 
@@ -306,7 +306,7 @@ val fromTriplets : 'a TensorDtype.dtype -> {rows : int, cols : int, entries : (i
 
 Explicit structural zeros in `entries` are preserved.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) if dimensions or indices are out of bounds or exceed `defaultLimits`.
+**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) if dimensions or indices are out of bounds or exceed [`SparseLimits.default`](../sig/SPARSE_LIMITS.md#val-default).
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -317,7 +317,7 @@ Explicit structural zeros in `entries` are preserved.
 ### <a name="val-fromtripletswithlimits"></a>`fromTripletsWithLimits`
 
 ```sml
-val fromTripletsWithLimits : SparseError.limits -> 'a TensorDtype.dtype -> {rows : int, cols : int, entries : (int * int * 'a) list} -> 'a t
+val fromTripletsWithLimits : SparseLimits.t -> 'a TensorDtype.dtype -> {rows : int, cols : int, entries : (int * int * 'a) list} -> 'a t
 ```
 
 `fromTripletsWithLimits lim dt spec` builds a canonical CSR matrix enforcing resource limits `lim`.
@@ -351,7 +351,7 @@ val fromCoo : 'a TensorDtype.dtype -> {rows : int, cols : int, rowIdx : int vect
 ### <a name="val-fromcoowithlimits"></a>`fromCooWithLimits`
 
 ```sml
-val fromCooWithLimits : SparseError.limits -> 'a TensorDtype.dtype -> {rows : int, cols : int, rowIdx : int vector, colIdx : int vector, values : 'a vector} -> 'a t
+val fromCooWithLimits : SparseLimits.t -> 'a TensorDtype.dtype -> {rows : int, cols : int, rowIdx : int vector, colIdx : int vector, values : 'a vector} -> 'a t
 ```
 
 `fromCooWithLimits lim dt spec` builds a COO matrix enforcing resource limits `lim`.
@@ -387,7 +387,7 @@ val fromCsr : 'a TensorDtype.dtype -> {rows : int, cols : int, rowPtr : int vect
 ### <a name="val-fromcsrwithlimits"></a>`fromCsrWithLimits`
 
 ```sml
-val fromCsrWithLimits : SparseError.limits -> 'a TensorDtype.dtype -> {rows : int, cols : int, rowPtr : int vector, colIdx : int vector, values : 'a vector} -> 'a t
+val fromCsrWithLimits : SparseLimits.t -> 'a TensorDtype.dtype -> {rows : int, cols : int, rowPtr : int vector, colIdx : int vector, values : 'a vector} -> 'a t
 ```
 
 `fromCsrWithLimits lim dt spec` builds a validated CSR matrix enforcing resource limits `lim`.
@@ -410,7 +410,7 @@ val fromCsrReal : {rows : int, cols : int, rowPtr : int vector, colIdx : int vec
 
 `fromCsrReal {rows, cols, rowPtr, colIdx, values}` builds an [`f64`](#type-f64) CSR matrix in O(1) over unboxed [`RealVector`](../../basis/str/RealVector.md).
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) if CSR invariants or `defaultLimits` are violated.
+**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) if CSR invariants or [`SparseLimits.default`](../sig/SPARSE_LIMITS.md#val-default) are violated.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -441,7 +441,7 @@ val fromCsc : 'a TensorDtype.dtype -> {rows : int, cols : int, colPtr : int vect
 ### <a name="val-fromcscwithlimits"></a>`fromCscWithLimits`
 
 ```sml
-val fromCscWithLimits : SparseError.limits -> 'a TensorDtype.dtype -> {rows : int, cols : int, colPtr : int vector, rowIdx : int vector, values : 'a vector} -> 'a t
+val fromCscWithLimits : SparseLimits.t -> 'a TensorDtype.dtype -> {rows : int, cols : int, colPtr : int vector, rowIdx : int vector, values : 'a vector} -> 'a t
 ```
 
 `fromCscWithLimits lim dt spec` builds a validated CSC matrix enforcing resource limits `lim`.
@@ -464,7 +464,7 @@ val fromCscReal : {rows : int, cols : int, colPtr : int vector, rowIdx : int vec
 
 `fromCscReal {rows, cols, colPtr, rowIdx, values}` builds an [`f64`](#type-f64) CSC matrix in O(1) over unboxed [`RealVector`](../../basis/str/RealVector.md).
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) if CSC invariants or `defaultLimits` are violated.
+**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) if CSC invariants or [`SparseLimits.default`](../sig/SPARSE_LIMITS.md#val-default) are violated.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -496,7 +496,7 @@ val fromBsr : 'a TensorDtype.dtype -> {rows : int, cols : int, blockShape : int 
 ### <a name="val-frombsrwithlimits"></a>`fromBsrWithLimits`
 
 ```sml
-val fromBsrWithLimits : SparseError.limits -> 'a TensorDtype.dtype -> {rows : int, cols : int, blockShape : int * int, blockPtr : int vector, blockIdx : int vector, blocks : 'a Tensor.t} -> 'a t
+val fromBsrWithLimits : SparseLimits.t -> 'a TensorDtype.dtype -> {rows : int, cols : int, blockShape : int * int, blockPtr : int vector, blockIdx : int vector, blocks : 'a Tensor.t} -> 'a t
 ```
 
 `fromBsrWithLimits lim dt spec` builds a validated BSR matrix enforcing resource limits `lim`.
@@ -570,12 +570,12 @@ val toTensor : 'a t -> 'a Tensor.t
 
 `toTensor a` materializes sparse `a` as a dense `[rows a, cols a]` [`Tensor.t`](../../tensor/sig/TENSOR.md#type-t).
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`LimitExceeded`) if dense size exceeds `#maxDenseBytes defaultLimits`.
+**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`LimitExceeded`) if dense size exceeds `#maxDenseBytes SparseLimits.default`.
 
 ### <a name="val-totensorwithlimits"></a>`toTensorWithLimits`
 
 ```sml
-val toTensorWithLimits : SparseError.limits -> 'a t -> 'a Tensor.t
+val toTensorWithLimits : SparseLimits.t -> 'a t -> 'a Tensor.t
 ```
 
 `toTensorWithLimits lim a` materializes sparse `a` as a dense [`Tensor.t`](../../tensor/sig/TENSOR.md#type-t) enforcing limits `lim`.
@@ -1211,7 +1211,7 @@ val matMul : 'a t * 'a t -> 'a t
 ### <a name="val-matmulwithlimits"></a>`matMulWithLimits`
 
 ```sml
-val matMulWithLimits : SparseError.limits -> 'a t * 'a t -> 'a t
+val matMulWithLimits : SparseLimits.t -> 'a t * 'a t -> 'a t
 ```
 
 `matMulWithLimits lim (a, b)` computes sparse `A * B` enforcing pre-allocation limit `#maxNnz lim`.

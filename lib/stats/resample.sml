@@ -27,16 +27,10 @@ struct
     pseudoValues : RealVector.vector
   }
 
-  val lim = StatsError.defaultLimits
+  val lim = StatsLimits.default
   val stdNormal = Dist.Normal {mu = 0.0, sigma = 1.0}
 
-  fun translateBoundary (f : unit -> 'a) : 'a =
-    f ()
-    handle StatsError.Error e => raise StatsError.Error e
-         | Dist.DomainError msg => StatsError.fail (StatsError.InvalidDistribution, msg)
-         | Domain => StatsError.fail (StatsError.InvalidInput, "numerical domain error")
-         | Subscript => StatsError.fail (StatsError.ShapeMismatch, "index out of bounds")
-         | Size => StatsError.fail (StatsError.LimitExceeded, "size limit exceeded")
+  val translateBoundary = StatsInternal.translateBoundary
 
   fun checkFiniteReal (name : string, x : real) : unit =
     if not (Real.isFinite x) then
@@ -86,14 +80,7 @@ struct
       (m, sd)
     end
 
-  fun sortRealVec (xs : RealVector.vector) : RealVector.vector =
-    let
-      val n = RealVector.length xs
-      val arr = Array.tabulate (n, fn i => RealVector.sub (xs, i))
-    in
-      ArraySort.sortInPlace Real.compare arr;
-      RealVector.tabulate (n, fn i => Array.sub (arr, i))
-    end
+  val sortRealVec = StatsInternal.sortRealVec
 
   (* Normal-quantile interpolation matching R boot:::norm.inter. *)
   fun normInter (sorted : RealVector.vector, alpha : real) : real =
@@ -422,7 +409,7 @@ struct
         loop (0, 1)
       end
 
-  fun permutationTestWithLimits (lim : StatsError.limits) {exactOnly, nResamples, alternative, seed} stat (xs, ys) =
+  fun permutationTestWithLimits (lim : StatsLimits.t) {exactOnly, nResamples, alternative, seed} stat (xs, ys) =
     translateBoundary (fn () =>
       let
         val () = checkNonEmptyFinite ("permutationTest.xs", xs)

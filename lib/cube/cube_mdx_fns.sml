@@ -1350,7 +1350,7 @@ struct
 
   fun wrapStatsOp (f : unit -> CubeVal.cell_val) : CubeVal.cell_val =
     f ()
-    handle Stats.StatsError msg => CubeVal.VError (CubeVal.EvalError msg)
+    handle StatsError.Error {message, ...} => CubeVal.VError (CubeVal.EvalError message)
          | EvalFail msg => CubeVal.VError (CubeVal.EvalError msg)
 
   (* ---- Postfix Property & Method Evaluation ---- *)

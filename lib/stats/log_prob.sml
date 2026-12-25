@@ -16,38 +16,7 @@ struct
   val halfLnTwoOverPi = 0.5 * Math.ln (2.0 / Math.pi)
   val lnTwoOverPi = Math.ln (2.0 / Math.pi)
 
-  fun translateBoundary (f : unit -> 'a) : 'a =
-    f ()
-    handle StatsError.Error e => raise StatsError.Error e
-         | TensorError.TensorError {code, message} =>
-             let
-               val sc =
-                 case code of
-                   TensorError.NonFiniteInput => StatsError.NonFiniteInput
-                 | TensorError.SingularMatrix => StatsError.SingularMatrix
-                 | TensorError.NotPositiveDefinite => StatsError.SingularMatrix
-                 | TensorError.ShapeMismatch => StatsError.ShapeMismatch
-                 | TensorError.BroadcastError => StatsError.ShapeMismatch
-                 | TensorError.InvalidShape => StatsError.ShapeMismatch
-                 | TensorError.LimitExceeded => StatsError.LimitExceeded
-                 | _ => StatsError.InvalidInput
-             in
-               StatsError.fail (sc, message)
-             end
-         | AutogradError.AutogradError {code, message} =>
-             let
-               val sc =
-                 case code of
-                   AutogradError.ShapeMismatch => StatsError.ShapeMismatch
-                 | AutogradError.NonFiniteGradient => StatsError.NonFiniteInput
-                 | AutogradError.DegenerateSpectrum => StatsError.SingularMatrix
-                 | _ => StatsError.InvalidInput
-             in
-               StatsError.fail (sc, message)
-             end
-         | Domain => StatsError.fail (StatsError.InvalidInput, "numerical domain error")
-         | Subscript => StatsError.fail (StatsError.ShapeMismatch, "index out of bounds")
-         | Size => StatsError.fail (StatsError.LimitExceeded, "size limit exceeded")
+  val translateBoundary = StatsInternal.translateBoundary
 
   fun scalarC (r : real) : A.f64 =
     A.const (T.scalar D.f64 r)

@@ -1521,11 +1521,6 @@ slow	lib/math/realinf/special_ext	275.4
 slow	lib/math/realinf/special_part1	11.8
 slow	lib/math/realinf/special_part2	42.7
 slow	lib/math/realinf/special_part3	13.4
-slow	lib/math/stats/@examples	15.3
-slow	lib/math/stats/diff_scipy	17.2
-slow	lib/math/stats/dist_stats	5.7
-slow	lib/math/stats/nist_strd	4.9
-slow	lib/math/stats/props	7.0
 slow	lib/mathml/@bomb-bound	13.9
 slow	lib/mathml/@examples	31.0
 slow	lib/mathml/draw/bench	23.2
@@ -1812,6 +1807,11 @@ slow	lib/sqlite/vtab	29.2
 slow	lib/sqlite/wal	10.8
 slow	lib/sqlite/wal_regressions	27.1
 slow	lib/sqlite/window_cte	26.4
+slow	lib/stats/core/@examples	15.3
+slow	lib/stats/core/diff_scipy	17.2
+slow	lib/stats/core/dist_stats	5.7
+slow	lib/stats/core/nist_strd	4.9
+slow	lib/stats/core/props	7.0
 slow	lib/svg/@examples/1of3	27.8
 slow	lib/svg/@examples/2of3	16.3
 slow	lib/svg/@examples/3of3	47.6

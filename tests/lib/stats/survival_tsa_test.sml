@@ -1,4 +1,4 @@
-(* libraries: test/unit collections random tensor math/float math/stats autograd stats *)
+(* libraries: test/unit collections random tensor math/float stats/core autograd stats *)
 (* Unit tests for Survival, StateSpace, and TimeSeries. *)
 structure StatsSurvivalTsaTests =
 struct

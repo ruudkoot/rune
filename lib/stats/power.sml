@@ -10,25 +10,7 @@ struct
 
   val stdNormal = Dist.Normal {mu = 0.0, sigma = 1.0}
 
-  fun translateBoundary (f : unit -> 'a) : 'a =
-    f ()
-    handle StatsError.Error e => raise StatsError.Error e
-         | Dist.DomainError msg => StatsError.fail (StatsError.InvalidDistribution, msg)
-         | MathError.Error {kind, msg, ...} =>
-             let
-               val sc =
-                 case kind of
-                   MathError.Singular => StatsError.SingularMatrix
-                 | MathError.DimensionMismatch => StatsError.ShapeMismatch
-                 | MathError.Budget => StatsError.LimitExceeded
-                 | MathError.Precision => StatsError.ConvergenceFailure
-                 | _ => StatsError.InvalidInput
-             in
-               StatsError.fail (sc, msg)
-             end
-         | Domain => StatsError.fail (StatsError.InvalidInput, "numerical domain error")
-         | Subscript => StatsError.fail (StatsError.ShapeMismatch, "index out of bounds")
-         | Size => StatsError.fail (StatsError.LimitExceeded, "size limit exceeded")
+  val translateBoundary = StatsInternal.translateBoundary
 
   fun checkFinite (name : string, x : real) : unit =
     if not (Real.isFinite x) then

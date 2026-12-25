@@ -74,7 +74,7 @@ struct
     case exn of
       BioError.BioError _ => raise exn
     | TensorError.TensorError {message, ...} => failBio (BioError.InvalidArgument, "TENSOR_ERROR", message)
-    | Dist.DomainError msg => failBio (BioError.InvalidArgument, "DIST_DOMAIN_ERROR", msg)
+    | StatsError.Error {message, ...} => failBio (BioError.InvalidArgument, "DIST_DOMAIN_ERROR", message)
     | MathError.Error {msg, ...} => failBio (BioError.InvalidArgument, "OPTIMIZATION_ERROR", msg)
     | Subscript => failBio (BioError.Format, "SUBSCRIPT", "index out of bounds in BioPhyloInfer")
     | Size => failBio (BioError.LimitExceeded, "SIZE_EXCEEDED", "allocation size exceeded in BioPhyloInfer")

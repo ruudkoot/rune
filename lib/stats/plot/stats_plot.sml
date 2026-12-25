@@ -27,7 +27,7 @@ struct
     theme = StatsPlotTheme.publication
   }
 
-  val lim = StatsError.defaultLimits
+  val lim = StatsLimits.default
 
   (* ---- Boundary Translation & Validation Helpers ---- *)
 
@@ -50,7 +50,6 @@ struct
              in
                StatsError.fail (sc, message)
              end
-         | Dist.DomainError msg => StatsError.fail (StatsError.InvalidDistribution, msg)
          | MathError.Error {kind, msg, ...} =>
              let
                val sc =
@@ -63,7 +62,6 @@ struct
              in
                StatsError.fail (sc, msg)
              end
-         | Stats.StatsError msg => StatsError.fail (StatsError.InvalidInput, msg)
          | Domain => StatsError.fail (StatsError.InvalidInput, "numerical domain error")
          | Subscript => StatsError.fail (StatsError.ShapeMismatch, "index out of bounds")
          | Size => StatsError.fail (StatsError.LimitExceeded, "size limit exceeded")

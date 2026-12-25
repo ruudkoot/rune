@@ -38,13 +38,13 @@ sig
     <a href="#fld-header.nnz">nnz</a> : int,
     <a href="#fld-header.dtypename">dtypeName</a> : string
   }
-  val <a href="#val-inspectheader">inspectHeader</a> : SparseError.limits -&gt; Word8Vector.vector -&gt; header
-  val <a href="#val-decode">decode</a> : SparseError.limits -&gt; Word8Vector.vector -&gt; DynSparse.t
+  val <a href="#val-inspectheader">inspectHeader</a> : SparseLimits.t -&gt; Word8Vector.vector -&gt; header
+  val <a href="#val-decode">decode</a> : SparseLimits.t -&gt; Word8Vector.vector -&gt; DynSparse.t
   val <a href="#val-encode">encode</a> : {<a href="#fld-encode.compress">compress</a> : bool} -&gt; DynSparse.t -&gt; Word8Vector.vector
-  val <a href="#val-readfile">readFile</a> : SparseError.limits -&gt; string -&gt; DynSparse.t
+  val <a href="#val-readfile">readFile</a> : SparseLimits.t -&gt; string -&gt; DynSparse.t
   val <a href="#val-writefile">writeFile</a> : {<a href="#fld-writefile.compress">compress</a> : bool} -&gt; string * DynSparse.t -&gt; unit
   val <a href="#val-encodetensor">encodeTensor</a> : {<a href="#fld-encodetensor.compress">compress</a> : bool} -&gt; 'a SparseTensor.t -&gt; Word8Vector.vector
-  val <a href="#val-decodetensor">decodeTensor</a> : SparseError.limits -&gt; 'a TensorDtype.dtype -&gt; Word8Vector.vector -&gt; 'a SparseTensor.t
+  val <a href="#val-decodetensor">decodeTensor</a> : SparseLimits.t -&gt; 'a TensorDtype.dtype -&gt; Word8Vector.vector -&gt; 'a SparseTensor.t
 end
 </pre>
 
@@ -71,7 +71,7 @@ Metadata header extracted from a sparse `.npz` archive without decompressing arr
 ### <a name="val-inspectheader"></a>`inspectHeader`
 
 ```sml
-val inspectHeader : SparseError.limits -> Word8Vector.vector -> header
+val inspectHeader : SparseLimits.t -> Word8Vector.vector -> header
 ```
 
 `inspectHeader lim bytes` inspects `.npz` metadata enforcing `lim` without decompressing data or index payloads.
@@ -81,7 +81,7 @@ val inspectHeader : SparseError.limits -> Word8Vector.vector -> header
 ### <a name="val-decode"></a>`decode`
 
 ```sml
-val decode : SparseError.limits -> Word8Vector.vector -> DynSparse.t
+val decode : SparseLimits.t -> Word8Vector.vector -> DynSparse.t
 ```
 
 `decode lim bytes` decodes a SciPy-compatible sparse `.npz` buffer into [`DynSparse.t`](../../sparse/sig/DYN_SPARSE.md#type-t).
@@ -112,7 +112,7 @@ Uses Deflate when `compress = true` and Store otherwise. Converts `Bsc` to
 ### <a name="val-readfile"></a>`readFile`
 
 ```sml
-val readFile : SparseError.limits -> string -> DynSparse.t
+val readFile : SparseLimits.t -> string -> DynSparse.t
 ```
 
 `readFile lim path` reads and decodes a sparse `.npz` file at `path` enforcing `lim`.
@@ -150,7 +150,7 @@ val encodeTensor : {compress : bool} -> 'a SparseTensor.t -> Word8Vector.vector
 ### <a name="val-decodetensor"></a>`decodeTensor`
 
 ```sml
-val decodeTensor : SparseError.limits -> 'a TensorDtype.dtype -> Word8Vector.vector -> 'a SparseTensor.t
+val decodeTensor : SparseLimits.t -> 'a TensorDtype.dtype -> Word8Vector.vector -> 'a SparseTensor.t
 ```
 
 `decodeTensor lim dt bytes` decodes an N-D sparse tensor `.npz` archive and checks dtype `dt`.

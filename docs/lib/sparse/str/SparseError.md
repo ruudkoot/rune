@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`SPARSE_ERROR`](../sig/SPARSE_ERROR.md) |
 | Status | required |
-| Members | 9 |
+| Members | 6 |
 | Tests | not listed |
 | Source | [lib/sparse/sparse\_error.sml](../../../../lib/sparse/sparse_error.sml) |
 
@@ -16,8 +16,8 @@
 structure SparseError :> SPARSE_ERROR
 ```
 
-Structured diagnostic error codes, exception, and pre-allocation resource
-limits shared across `lib/sparse`, `lib/sparse/io`, and `lib/sparse/plot`.
+Structured diagnostic error codes and exception shared across
+`lib/sparse`, `lib/sparse/io`, and `lib/sparse/plot`.
 
 ## Members
 
@@ -27,13 +27,10 @@ What each means is on [`SPARSE_ERROR`](../sig/SPARSE_ERROR.md); the types are th
 | --- | --- | --- |
 | datatype | [`error_code`](../sig/SPARSE_ERROR.md#type-error_code) | `DimensionMismatch` &#124; `IndexOutOfBounds` &#124; `InvalidFormat` &#124; `InvalidDtype` &#124; `InvalidOption` &#124; `NonFiniteInput` &#124; `SingularMatrix` &#124; `NotPositiveDefinite` &#124; `NotSymmetric` &#124; `NotHermitian` &#124; `NotSquare` &#124; `Breakdown` &#124; `ConvergenceFailure` &#124; `PatternMismatch` &#124; `LimitExceeded` &#124; `FillLimitExceeded` &#124; `UnsupportedOperation` |
 | type | [`info`](../sig/SPARSE_ERROR.md#type-info) | `{code : error_code, message : string}` |
-| type | [`limits`](../sig/SPARSE_ERROR.md#type-limits) | `{maxBlockSize : int, maxDenseBytes : IntInf.int, maxDim : int, maxFactorNnz : int, maxFormatBytes : IntInf.int, maxNnz : int, maxTensorRank : int}` |
 | exception | [`SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) | `of info` |
 | val | [`codeName`](../sig/SPARSE_ERROR.md#val-codename) | `error_code -> string` |
-| val | [`defaultLimits`](../sig/SPARSE_ERROR.md#val-defaultlimits) | `limits` |
 | val | [`fail`](../sig/SPARSE_ERROR.md#val-fail) | `error_code -> string -> 'a` |
 | val | [`format`](../sig/SPARSE_ERROR.md#val-format) | `info -> string` |
-| val | [`strictLimits`](../sig/SPARSE_ERROR.md#val-strictlimits) | `limits` |
 
 ---
 

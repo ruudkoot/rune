@@ -416,11 +416,11 @@ struct
       val badKdeRejected =
         (ignore (Stats.kde1d {kernel = Stats.GaussianKernel, bandwidth = Stats.Silverman,
                               gridSize = 1, range = NONE} xs); false)
-        handle Stats.StatsError _ => true
+        handle StatsError.Error _ => true
       val nanKdeRejected =
         (ignore (Stats.kde1d {kernel = Stats.GaussianKernel, bandwidth = Stats.Silverman,
                               gridSize = 32, range = NONE} (Vector.fromList [nan, posInf, 1.0])); false)
-        handle Stats.StatsError _ => true
+        handle StatsError.Error _ => true
 
       (* 5c. Finite-time blowup ODE y' = y^2 with huge maxSteps=50M under both RK45 & Rosenbrock23 *)
       val blowDpOpts : Ode.options = {

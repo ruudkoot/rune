@@ -773,7 +773,7 @@ val stargazer : table_format -> (string * stargazer_model) list -> string
 
 `stargazer format models` formats a side-by-side multi-model regression table under [`defaultOptions`](#val-defaultoptions).
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `models` is empty or contains empty model names.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `models` is empty or contains empty model names.
 
 ### <a name="val-stargazerwith"></a>`stargazerWith`
 
@@ -783,7 +783,7 @@ val stargazerWith : print_options -> table_format -> (string * stargazer_model) 
 
 `stargazerWith opts format models` formats a side-by-side multi-model regression table using `opts`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `models` is empty or contains empty model names.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `models` is empty or contains empty model names.
 
 ---
 

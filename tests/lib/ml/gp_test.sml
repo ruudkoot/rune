@@ -1,4 +1,4 @@
-(* libraries: test/unit random tensor math/float math/stats ml *)
+(* libraries: test/unit random tensor math/float stats/core ml *)
 (* Unit tests for MlGp: composable kernels, GPR, Laplace GPC, and MlPipe adapters. *)
 structure MlGpTests =
 struct

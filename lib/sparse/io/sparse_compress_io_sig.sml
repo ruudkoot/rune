@@ -10,7 +10,7 @@ sig
      Enforces `#maxFormatBytes lim` on the decompressed byte stream before parsing.
 
      Raises: `SparseError.SparseError` or `IO.Io` on file, compression, limit, format, or non-finite errors. *)
-  val readMtxGzip : SparseError.limits -> {expandSymmetry : bool} -> string -> SparseMtx.header * DynSparse.t
+  val readMtxGzip : SparseLimits.t -> {expandSymmetry : bool} -> string -> SparseMtx.header * DynSparse.t
 
   (* `writeMtxGzip {symmetry, comments} (path, dyn)` writes `dyn` as Gzip-compressed Matrix Market to `path`.
 
@@ -22,7 +22,7 @@ sig
      Enforces `#maxFormatBytes lim` on the decompressed byte stream before parsing.
 
      Raises: `SparseError.SparseError` or `IO.Io` on file, compression, limit, format, or non-finite errors. *)
-  val readMtxZstd : SparseError.limits -> {expandSymmetry : bool} -> string -> SparseMtx.header * DynSparse.t
+  val readMtxZstd : SparseLimits.t -> {expandSymmetry : bool} -> string -> SparseMtx.header * DynSparse.t
 
   (* `writeMtxZstd {symmetry, comments} (path, dyn)` writes `dyn` as Zstandard-compressed Matrix Market to `path`.
 
@@ -32,7 +32,7 @@ sig
   (* `readHbGzip lim {expandSymmetry} path` streams and decompresses a `.hb.gz` file enforcing `lim`.
 
      Raises: `SparseError.SparseError` or `IO.Io` on file, compression, limit, format, or non-finite errors. *)
-  val readHbGzip : SparseError.limits -> {expandSymmetry : bool} -> string -> {
+  val readHbGzip : SparseLimits.t -> {expandSymmetry : bool} -> string -> {
     header : SparseHb.header,
     mat : DynSparse.t,
     rhs : DynTensor.t option
@@ -46,7 +46,7 @@ sig
   (* `readTnsGzip lim dt {shape} path` streams and decompresses a `.tns.gz` file into a canonical `SparseTensor.t`.
 
      Raises: `SparseError.SparseError` or `IO.Io` on file, compression, limit, format, or non-finite errors. *)
-  val readTnsGzip : SparseError.limits -> 'a TensorDtype.dtype -> {shape : int list option} -> string -> 'a SparseTensor.t
+  val readTnsGzip : SparseLimits.t -> 'a TensorDtype.dtype -> {shape : int list option} -> string -> 'a SparseTensor.t
 
   (* `writeTnsGzip (path, t)` writes `t` as Gzip-compressed FROSTT `.tns.gz` to `path`.
 
@@ -56,7 +56,7 @@ sig
   (* `readTnsZstd lim dt {shape} path` streams and decompresses a `.tns.zst` file into a canonical `SparseTensor.t`.
 
      Raises: `SparseError.SparseError` or `IO.Io` on file, compression, limit, format, or non-finite errors. *)
-  val readTnsZstd : SparseError.limits -> 'a TensorDtype.dtype -> {shape : int list option} -> string -> 'a SparseTensor.t
+  val readTnsZstd : SparseLimits.t -> 'a TensorDtype.dtype -> {shape : int list option} -> string -> 'a SparseTensor.t
 
   (* `writeTnsZstd (path, t)` writes `t` as Zstandard-compressed FROSTT `.tns.zst` to `path`.
 
@@ -66,5 +66,5 @@ sig
   (* `readAuto lim {expandSymmetry} path` dispatches by file extension to read `.mtx`, `.mtx.gz`, `.mtx.zst`, `.hb`, `.hb.gz`, `.rb`, `.rb.gz`, or `.npz`.
 
      Raises: `SparseError.SparseError` or `IO.Io` on unsupported extensions, limits, or format errors. *)
-  val readAuto : SparseError.limits -> {expandSymmetry : bool} -> string -> DynSparse.t
+  val readAuto : SparseLimits.t -> {expandSymmetry : bool} -> string -> DynSparse.t
 end

@@ -34,43 +34,11 @@ struct
     generated : ((string -> T.f64) * Random.gen -> (string * T.f64) list * Random.gen) option
   }
 
-  val lim = StatsError.defaultLimits
+  val lim = StatsLimits.default
   val nan = 0.0 / 0.0
   val halfLn2Pi = 0.5 * Math.ln (2.0 * Math.pi)
 
-  fun translateBoundary (f : unit -> 'a) : 'a =
-    f ()
-    handle StatsError.Error e => raise StatsError.Error e
-         | TensorError.TensorError {code, message} =>
-             let
-               val sc =
-                 case code of
-                   TensorError.NonFiniteInput => StatsError.NonFiniteInput
-                 | TensorError.ShapeMismatch => StatsError.ShapeMismatch
-                 | TensorError.InvalidShape => StatsError.ShapeMismatch
-                 | TensorError.BroadcastError => StatsError.ShapeMismatch
-                 | TensorError.NotPositiveDefinite => StatsError.SingularMatrix
-                 | TensorError.SingularMatrix => StatsError.SingularMatrix
-                 | TensorError.LimitExceeded => StatsError.LimitExceeded
-                 | _ => StatsError.InvalidInput
-             in
-               StatsError.fail (sc, message)
-             end
-         | AutogradError.AutogradError {code, message} =>
-             let
-               val sc =
-                 case code of
-                   AutogradError.ShapeMismatch => StatsError.ShapeMismatch
-                 | AutogradError.NonFiniteGradient => StatsError.NonFiniteInput
-                 | AutogradError.DegenerateSpectrum => StatsError.SingularMatrix
-                 | _ => StatsError.InvalidInput
-             in
-               StatsError.fail (sc, message)
-             end
-         | Dist.DomainError msg => StatsError.fail (StatsError.InvalidDistribution, msg)
-         | Domain => StatsError.fail (StatsError.InvalidInput, "numerical domain error")
-         | Subscript => StatsError.fail (StatsError.ShapeMismatch, "index out of bounds")
-         | Size => StatsError.fail (StatsError.LimitExceeded, "size limit exceeded")
+  val translateBoundary = StatsInternal.translateBoundary
 
   fun checkFiniteVec (name : string, v : RealVector.vector) : unit =
     let

@@ -80,8 +80,6 @@ struct
 
   val twoPi : real = 2.0 * Math.pi
   val ln2 : real = Math.ln 2.0
-  val lnPi : real = Math.ln Math.pi
-  val lnSqrtTwoPi : real = 0.5 * Math.ln twoPi
 
   val maxIntInf : IntInf.int =
     IntInf.fromInt (case Int.maxInt of SOME m => m | NONE => 1073741823)
@@ -166,88 +164,11 @@ struct
       IntInf.toInt elemsInf
     end
 
-  fun normalizeAxis (ctx : string, rk : int, ax : int) : int =
-    if rk = 0 then
-      FftError.fail (FftError.InvalidShape, ctx,
-        "cannot transform a 0-D scalar tensor")
-    else
-      let
-        val a = if ax < 0 then rk + ax else ax
-      in
-        if a < 0 orelse a >= rk then
-          FftError.fail (FftError.InvalidAxis, ctx,
-            "axis " ^ Int.toString ax ^ " is out of bounds for rank " ^ Int.toString rk)
-        else a
-      end
-
-  fun normalizeAxesList (ctx : string, rk : int, axes : int list) : int list =
-    let
-      val seen = Array.array (rk, false)
-      fun step ax =
-        let
-          val a = if ax < 0 then rk + ax else ax
-        in
-          if a < 0 orelse a >= rk then
-            FftError.fail (FftError.InvalidAxis, ctx,
-              "axis " ^ Int.toString ax ^ " is out of bounds for rank " ^ Int.toString rk)
-          else if Array.sub (seen, a) then
-            FftError.fail (FftError.InvalidAxis, ctx,
-              "duplicate axis " ^ Int.toString ax ^ " in axis list")
-          else (Array.update (seen, a, true); a)
-        end
-    in
-      List.map step axes
-    end
-
-  fun resolveNdSpecs (ctx : string, rk : int, sOpt : int list option, axesOpt : int list option)
-      : (int * int option) list =
-    case (sOpt, axesOpt) of
-      (NONE, NONE) => List.tabulate (rk, fn i => (i, NONE))
-    | (SOME sList, NONE) =>
-        let
-          val k = List.length sList
-        in
-          if k > rk then
-            FftError.fail (FftError.InvalidShape, ctx,
-              "shape list s of length " ^ Int.toString k
-              ^ " exceeds tensor rank " ^ Int.toString rk)
-          else
-            let
-              val startAx = rk - k
-              val axList = List.tabulate (k, fn i => startAx + i)
-            in
-              ListPair.zip (axList, List.map SOME sList)
-            end
-        end
-    | (NONE, SOME axList) =>
-        List.map (fn a => (a, NONE)) (normalizeAxesList (ctx, rk, axList))
-    | (SOME sList, SOME axList) =>
-        if List.length sList <> List.length axList then
-          FftError.fail (FftError.ShapeMismatch, ctx,
-            "s (length " ^ Int.toString (List.length sList)
-            ^ ") and axes (length " ^ Int.toString (List.length axList) ^ ") must have equal length")
-        else
-          ListPair.zip (normalizeAxesList (ctx, rk, axList), List.map SOME sList)
-
-  fun replaceAt (xs : 'a list, idx : int, v : 'a) : 'a list =
-    let
-      fun lp ([], _, acc) = List.rev acc
-        | lp (y :: ys, i, acc) =
-            lp (ys, i + 1, (if i = idx then v else y) :: acc)
-    in
-      lp (xs, 0, [])
-    end
-
-  fun splitShapeAround (shp : int list, ax : int) : int * int * int =
-    let
-      fun lp ([], _, outer, mid, inner) = (outer, mid, inner)
-        | lp (d :: ds, i, outer, mid, inner) =
-            if i < ax then lp (ds, i + 1, outer * d, mid, inner)
-            else if i = ax then lp (ds, i + 1, outer, d, inner)
-            else lp (ds, i + 1, outer, mid, inner * d)
-    in
-      lp (shp, 0, 1, 1, 1)
-    end
+  val normalizeAxis = FftUtil.normalizeAxis
+  val normalizeAxesList = FftUtil.normalizeAxesList
+  val resolveNdSpecs = FftUtil.resolveNdSpecs
+  val replaceAt = FftUtil.replaceAt
+  val splitShapeAround = FftUtil.splitShapeAround
 
   fun scaleFactor (n : int, forward : bool, nm : FftPlan.norm) : real =
     case nm of
@@ -1348,75 +1269,7 @@ struct
           end
     end
 
-  (* ---- Complex Lanczos ln Gamma & Hamilton FFTLog ---- *)
-
-  (* Godfrey Lanczos coefficients (g = 7, N = 9) matching scipy/libm precision. *)
-  val lanczosP : real vector = Vector.fromList [
-    0.99999999999980993,
-    676.5203681218851,
-    ~1259.1392167224028,
-    771.32342877765313,
-    ~176.61502916214059,
-    12.507343278686905,
-    ~0.13857109526572012,
-    9.9843695780195716e~6,
-    1.5056327351493116e~7
-  ]
-
-  fun lanczosLogGammaRight (z : Complex.t) : Complex.t =
-    let
-      val w = Complex.sub (z, Complex.one)
-      fun sumLoop (k, acc : Complex.t) =
-        if k >= 9 then acc
-        else
-          let
-            val pk = Vector.sub (lanczosP, k)
-            val denom = Complex.add (w, Complex.fromReal (Real.fromInt k))
-            val term = Complex.divide (Complex.fromReal pk, denom)
-          in
-            sumLoop (k + 1, Complex.add (acc, term))
-          end
-      val x = sumLoop (1, Complex.fromReal (Vector.sub (lanczosP, 0)))
-      val tVal = Complex.add (w, Complex.fromReal 7.5)
-      val wHalf = Complex.add (w, Complex.fromReal 0.5)
-    in
-      Complex.add (Complex.sub (Complex.mul (wHalf, Complex.ln tVal), tVal),
-                   Complex.add (Complex.fromReal lnSqrtTwoPi, Complex.ln x))
-    end
-
-  fun logGammaUpperHalf (z as {re = x, im = y} : Complex.t) : Complex.t =
-    if x >= 0.5 then lanczosLogGammaRight z
-    else
-      let
-        val k = Real.realFloor x
-        val r = x - k
-        val logSinBase =
-          if y > 20.0 then
-            let
-              val e = Complex.exp {re = ~twoPi * y, im = twoPi * r}
-              val corr = Complex.ln (Complex.sub (Complex.one, e))
-            in
-              Complex.add (
-                {re = Math.pi * y - ln2, im = 0.5 * Math.pi - Math.pi * r},
-                corr
-              )
-            end
-          else
-            let
-              val pr = Math.pi * r
-              val py = Math.pi * y
-              val s = {
-                re = Math.sin pr * Math.cosh py,
-                im = Math.cos pr * Math.sinh py
-              }
-            in
-              Complex.ln s
-            end
-        val logSin = Complex.sub (logSinBase, {re = 0.0, im = Math.pi * k})
-        val lgRef = lanczosLogGammaRight (Complex.sub (Complex.one, z))
-      in
-        Complex.sub (Complex.fromReal lnPi, Complex.add (logSin, lgRef))
-      end
+  (* ---- Complex ln Gamma & Hamilton FFTLog ---- *)
 
   fun isNonPosInt (r : real) : bool =
     r <= 0.0 andalso Real.== (r, Real.realFloor r)
@@ -1442,8 +1295,8 @@ struct
         0.0
       else
         let
-          val lgP = logGammaUpperHalf {re = xp, im = 0.0}
-          val lgM = logGammaUpperHalf {re = xm, im = 0.0}
+          val lgP = Special.clgamma {re = xp, im = 0.0}
+          val lgM = Special.clgamma {re = xm, im = 0.0}
           val z = Complex.exp {re = (#re lgP - #re lgM) + ln2 * q, im = #im lgP + #im lgM}
         in
           #re z
@@ -1462,8 +1315,8 @@ struct
         else
           let
             val ym = Math.pi * Real.fromInt m / denom
-            val up = logGammaUpperHalf {re = xp, im = ym}
-            val um = logGammaUpperHalf {re = xm, im = ym}
+            val up = Special.clgamma {re = xp, im = ym}
+            val um = Special.clgamma {re = xm, im = ym}
             val reLog = (#re up - #re um) + ln2 * bias
             val imLog = (#im up + #im um) + 2.0 * ym * (ln2 - offset)
             val mag = Math.exp reLog
@@ -1504,8 +1357,8 @@ struct
       val xp = 0.5 * (mu + 1.0 + bias)
       val xm = 0.5 * (mu + 1.0 - bias)
       val y = Math.pi / (2.0 * dln)
-      val zp = logGammaUpperHalf {re = xp, im = y}
-      val zm = logGammaUpperHalf {re = xm, im = y}
+      val zp = Special.clgamma {re = xp, im = y}
+      val zm = Special.clgamma {re = xm, im = y}
       val arg = (ln2 - initial) / dln + (#im zp + #im zm) / Math.pi
     in
       initial + (arg - Real.realRound arg) * dln

@@ -376,7 +376,7 @@
     {
      "kind": "type",
      "name": "backend",
-     "spec": "type backend = {\n  name : string,\n  minNnz : int,\n  minFlops : IntInf.int,\n  spmvF64 : (csr_f64_desc * RealVector.vector -> RealVector.vector option) option,\n  spmmF64 : (csr_f64_desc * Tensor.f64 -> Tensor.f64 option) option,\n  spgemmF64 : (csr_f64_desc * csr_f64_desc -> csr_f64_desc option) option,\n  cholSolveF64 : (csr_f64_desc * RealVector.vector -> RealVector.vector option) option,\n  luSolveF64 : (csr_f64_desc * RealVector.vector -> RealVector.vector option) option,\n  qrSolveF64 : (csr_f64_desc * RealVector.vector -> RealVector.vector option) option,\n  eigshF64 : ({mat : csr_f64_desc, k : int, which : string, tol : real} -> {values : RealVector.vector, vectors : Tensor.f64} option) option,\n  eigsF64 : ({mat : csr_f64_desc, k : int, which : string, tol : real} -> {values : Tensor.c128, vectors : Tensor.c128} option) option\n}",
+     "spec": "type backend = {\n  name : string,\n  minNnz : int,\n  minFlops : IntInf.int,\n  spmvF64 : csr_f64_desc * RealVector.vector -> RealVector.vector option,\n  spmmF64 : csr_f64_desc * Tensor.f64 -> Tensor.f64 option,\n  spgemmF64 : csr_f64_desc * csr_f64_desc -> csr_f64_desc option,\n  cholSolveF64 : csr_f64_desc * RealVector.vector -> RealVector.vector option,\n  luSolveF64 : csr_f64_desc * RealVector.vector -> RealVector.vector option,\n  qrSolveF64 : csr_f64_desc * RealVector.vector -> RealVector.vector option,\n  eigshF64 : {mat : csr_f64_desc, k : int, which : string, tol : real} -> {values : RealVector.vector, vectors : Tensor.f64} option,\n  eigsF64 : {mat : csr_f64_desc, k : int, which : string, tol : real} -> {values : Tensor.c128, vectors : Tensor.c128} option\n}",
      "doc": "Pluggable accelerator interface; returning `NONE` falls back cleanly to pure-SML kernels.\n\n",
      "page": "sig/SPARSE_BACKEND.md#type-backend"
     },
@@ -384,7 +384,7 @@
      "kind": "val",
      "name": "pureBackend",
      "spec": "val pureBackend : backend",
-     "doc": "Built-in 100% pure-SML sparse backend with all hooks disabled (`NONE`).\n\n",
+     "doc": "Built-in 100% pure-SML sparse backend with all hooks returning `NONE`.\n\n",
      "page": "sig/SPARSE_BACKEND.md#val-purebackend"
     },
     {
@@ -439,13 +439,13 @@
      "kind": "val",
      "name": "CooBuilder.create",
      "spec": "val create : 'a TensorDtype.dtype -> int * int -> 'a t",
-     "doc": "`create dt (rows, cols)` creates an empty builder for a `rows x cols` matrix of dtype `dt`.\n\n**Raises** `SparseError.SparseError` if dimensions are negative or exceed `defaultLimits`.\n\n",
+     "doc": "`create dt (rows, cols)` creates an empty builder for a `rows x cols` matrix of dtype `dt`.\n\n**Raises** `SparseError.SparseError` if dimensions are negative or exceed `SparseLimits.default`.\n\n",
      "page": "sig/SPARSE_BUILD.md#val-coobuilder.create"
     },
     {
      "kind": "val",
      "name": "CooBuilder.createWithLimits",
-     "spec": "val createWithLimits : SparseError.limits -> 'a TensorDtype.dtype -> int * int -> 'a t",
+     "spec": "val createWithLimits : SparseLimits.t -> 'a TensorDtype.dtype -> int * int -> 'a t",
      "doc": "`createWithLimits lim dt (rows, cols)` creates an empty builder enforcing resource limits `lim`.\n\n**Raises** `SparseError.SparseError` if dimensions are negative or exceed `#maxDim lim`.\n\n",
      "page": "sig/SPARSE_BUILD.md#val-coobuilder.createwithlimits"
     },
@@ -523,7 +523,7 @@
      "kind": "val",
      "name": "Dok.create",
      "spec": "val create : 'a TensorDtype.dtype -> int * int -> 'a t",
-     "doc": "`create dt (rows, cols)` creates an empty DOK builder of dtype `dt` and shape `(rows, cols)`.\n\n**Raises** `SparseError.SparseError` if dimensions are negative or exceed `defaultLimits`.\n\n",
+     "doc": "`create dt (rows, cols)` creates an empty DOK builder of dtype `dt` and shape `(rows, cols)`.\n\n**Raises** `SparseError.SparseError` if dimensions are negative or exceed `SparseLimits.default`.\n\n",
      "page": "sig/SPARSE_BUILD.md#val-dok.create"
     },
     {
@@ -682,7 +682,7 @@
     {
      "kind": "type",
      "name": "options",
-     "spec": "type options = {\n  ordering : SparseOrder.ordering,\n  supernodal : bool,\n  relaxMerge : int,\n  refineSteps : int,\n  limits : SparseError.limits\n}",
+     "spec": "type options = {\n  ordering : SparseOrder.ordering,\n  supernodal : bool,\n  relaxMerge : int,\n  refineSteps : int,\n  limits : SparseLimits.t\n}",
      "doc": "Configuration record controlling ordering, supernodal BLAS-3 execution, refinement, and limits.\n\n",
      "page": "sig/SPARSE_CHOL.md#type-options"
     },
@@ -793,7 +793,7 @@
     {
      "kind": "type",
      "name": "options",
-     "spec": "type options = {\n  method : method,\n  ordering : SparseOrder.ordering,\n  btf : bool,\n  equilibrate : bool,\n  pivTol : real,\n  refineSteps : int,\n  limits : SparseError.limits\n}",
+     "spec": "type options = {\n  method : method,\n  ordering : SparseOrder.ordering,\n  btf : bool,\n  equilibrate : bool,\n  pivTol : real,\n  refineSteps : int,\n  limits : SparseLimits.t\n}",
      "doc": "Configuration options controlling method dispatch, ordering, BTF, scaling, pivoting, and limits.\n\n",
      "page": "sig/SPARSE_DIRECT.md#type-options"
     },
@@ -1023,7 +1023,7 @@
    ]
   },
   "SPARSE_ERROR": {
-   "doc": "Structured diagnostic error codes, exception, and pre-allocation resource\nlimits shared across `lib/sparse`, `lib/sparse/io`, and `lib/sparse/plot`.\n\n",
+   "doc": "Structured diagnostic error codes and exception shared across\n`lib/sparse`, `lib/sparse/io`, and `lib/sparse/plot`.\n\n",
    "page": "sig/SPARSE_ERROR.md",
    "members": [
     {
@@ -1046,27 +1046,6 @@
      "spec": "exception SparseError of {code : error_code, message : string}",
      "doc": "Exception raised on all sparse domain, dimension, format, limit, and solver errors.\n\n",
      "page": "sig/SPARSE_ERROR.md#exn-sparseerror"
-    },
-    {
-     "kind": "type",
-     "name": "limits",
-     "spec": "type limits = {\n  maxDim : int,\n  maxNnz : int,\n  maxFactorNnz : int,\n  maxDenseBytes : IntInf.int,\n  maxFormatBytes : IntInf.int,\n  maxTensorRank : int,\n  maxBlockSize : int\n}",
-     "doc": "Pre-allocation and factorization resource bounds guarding against adversarial inputs and runaway fill.\n\n",
-     "page": "sig/SPARSE_ERROR.md#type-limits"
-    },
-    {
-     "kind": "val",
-     "name": "defaultLimits",
-     "spec": "val defaultLimits : limits",
-     "doc": "Default resource bounds allowing large scientific problems while rejecting shape/fill bombs.\n\n",
-     "page": "sig/SPARSE_ERROR.md#val-defaultlimits"
-    },
-    {
-     "kind": "val",
-     "name": "strictLimits",
-     "spec": "val strictLimits : limits",
-     "doc": "Conservative resource bounds suitable for untrusted file ingestion under tight memory limits.\n\n",
-     "page": "sig/SPARSE_ERROR.md#val-strictlimits"
     },
     {
      "kind": "val",
@@ -1313,21 +1292,21 @@
     {
      "kind": "val",
      "name": "inspectSource",
-     "spec": "val inspectSource : SparseError.limits -> ByteSource.source -> header",
+     "spec": "val inspectSource : SparseLimits.t -> ByteSource.source -> header",
      "doc": "`inspectSource lim src` reads and validates the 4-line/5-line Harwell-Boeing header in O(1) entry memory.\n\nEnforces `maxFormatBytes`, `maxDim`, `maxNnz`, Fortran format width bounds,\nand square shape for symmetric/Hermitian/skew matrices before allocating arrays.\n\n**Raises** `SparseError.SparseError` (`LimitExceeded`, `InvalidFormat`, `NotSquare`,\nor `UnsupportedOperation`).\n\n",
      "page": "sig/SPARSE_HB.md#val-inspectsource"
     },
     {
      "kind": "val",
      "name": "readSource",
-     "spec": "val readSource : SparseError.limits -> {expandSymmetry : bool} -> ByteSource.source -> {\n  header : header,\n  mat : DynSparse.t,\n  rhs : DynTensor.t option\n}",
+     "spec": "val readSource : SparseLimits.t -> {expandSymmetry : bool} -> ByteSource.source -> {\n  header : header,\n  mat : DynSparse.t,\n  rhs : DynTensor.t option\n}",
      "doc": "`readSource lim {expandSymmetry} src` parses a Harwell-Boeing source into `{header, mat, rhs}`.\n\nValidates 1-based monotonic column pointers, in-bounds row indices, and\nfinite scalar values, optionally expanding symmetric/Hermitian/skew triangles.\n\n**Raises** `SparseError.SparseError` (`LimitExceeded`, `InvalidFormat`, `IndexOutOfBounds`,\n`NotSquare`, `NonFiniteInput`, or `UnsupportedOperation`).\n\n",
      "page": "sig/SPARSE_HB.md#val-readsource"
     },
     {
      "kind": "val",
      "name": "readFile",
-     "spec": "val readFile : SparseError.limits -> {expandSymmetry : bool} -> string -> {\n  header : header,\n  mat : DynSparse.t,\n  rhs : DynTensor.t option\n}",
+     "spec": "val readFile : SparseLimits.t -> {expandSymmetry : bool} -> string -> {\n  header : header,\n  mat : DynSparse.t,\n  rhs : DynTensor.t option\n}",
      "doc": "`readFile lim {expandSymmetry} path` reads a Harwell-Boeing `.hb`/`.rb` file enforcing `lim`.\n\n**Raises** `SparseError.SparseError` or `IO.Io` on file, format, limit, or non-finite value errors.\n\n",
      "page": "sig/SPARSE_HB.md#val-readfile"
     },
@@ -1528,7 +1507,7 @@
     {
      "kind": "type",
      "name": "options",
-     "spec": "type options = {\n  mode : mode,\n  ordering : SparseOrder.ordering,\n  pivTol : real,\n  refineSteps : int,\n  limits : SparseError.limits\n}",
+     "spec": "type options = {\n  mode : mode,\n  ordering : SparseOrder.ordering,\n  pivTol : real,\n  refineSteps : int,\n  limits : SparseLimits.t\n}",
      "doc": "Configuration options for sparse `L D L^H` analysis, factorization, and refinement.\n\n",
      "page": "sig/SPARSE_LDLT.md#type-options"
     },
@@ -1611,6 +1590,47 @@
     }
    ]
   },
+  "SPARSE_LIMITS": {
+   "doc": "Pre-allocation and factorization resource limits shared across\n`lib/sparse`, `lib/sparse/io`, and `lib/sparse/plot`.\n\n",
+   "page": "sig/SPARSE_LIMITS.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t = {\n  maxDim : int,\n  maxNnz : int,\n  maxFactorNnz : int,\n  maxDenseBytes : IntInf.int,\n  maxFormatBytes : IntInf.int,\n  maxTensorRank : int,\n  maxBlockSize : int\n}",
+     "doc": "Pre-allocation and factorization resource bounds guarding against adversarial inputs and runaway fill.\n\n",
+     "page": "sig/SPARSE_LIMITS.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "default",
+     "spec": "val default : t",
+     "doc": "Default resource bounds allowing large scientific problems while rejecting shape/fill bombs.\n\n",
+     "page": "sig/SPARSE_LIMITS.md#val-default"
+    },
+    {
+     "kind": "val",
+     "name": "strict",
+     "spec": "val strict : t",
+     "doc": "Conservative resource bounds suitable for untrusted file ingestion under tight memory limits.\n\n",
+     "page": "sig/SPARSE_LIMITS.md#val-strict"
+    },
+    {
+     "kind": "val",
+     "name": "unlimited",
+     "spec": "val unlimited : t",
+     "doc": "Generous positive resource bounds for trusted large-scale problems within 31-bit integer range.\n\n",
+     "page": "sig/SPARSE_LIMITS.md#val-unlimited"
+    },
+    {
+     "kind": "val",
+     "name": "validate",
+     "spec": "val validate : t -> unit",
+     "doc": "`validate lim` checks that every resource bound in `lim` is strictly positive.\n\n**Raises** `SparseError.SparseError` (`InvalidOption`) if any bound in `lim` is `<= 0`.\n\n",
+     "page": "sig/SPARSE_LIMITS.md#val-validate"
+    }
+   ]
+  },
   "SPARSE_LU": {
    "doc": "Unsymmetric sparse LU factorization combining Gilbert-Peierls left-looking\nsparse LU with partial threshold pivoting and KLU-style BTF block-triangular\ndecomposition, optional MC64/Ruiz equilibration, symbolic/numeric reuse,\niterative refinement, and Hager-Higham 1-norm condition estimation.\n\nExternal equivalents: SciPy scipy.sparse.linalg.splu (SuperLU), SuiteSparse\nUMFPACK and KLU, R Matrix::lu, Julia SuiteSparse.UMFPACK.lu and KLU.jl,\nEigen SparseLU.\n\n",
    "page": "sig/SPARSE_LU.md",
@@ -1632,7 +1652,7 @@
     {
      "kind": "type",
      "name": "options",
-     "spec": "type options = {\n  ordering : SparseOrder.ordering,\n  btf : bool,\n  equilibrate : bool,\n  pivTol : real,\n  refineSteps : int,\n  limits : SparseError.limits\n}",
+     "spec": "type options = {\n  ordering : SparseOrder.ordering,\n  btf : bool,\n  equilibrate : bool,\n  pivTol : real,\n  refineSteps : int,\n  limits : SparseLimits.t\n}",
      "doc": "Configuration options controlling ordering, BTF, scaling, pivoting, refinement, and limits.\n\n",
      "page": "sig/SPARSE_LU.md#type-options"
     },
@@ -1807,14 +1827,14 @@
      "kind": "val",
      "name": "empty",
      "spec": "val empty : 'a TensorDtype.dtype -> int * int -> 'a t",
-     "doc": "`empty dt (rows, cols)` constructs an empty `rows x cols` CSR sparse matrix of dtype `dt`.\n\n**Raises** `SparseError.SparseError` if `rows < 0`, `cols < 0`, or dimensions exceed `defaultLimits`.\n\n",
+     "doc": "`empty dt (rows, cols)` constructs an empty `rows x cols` CSR sparse matrix of dtype `dt`.\n\n**Raises** `SparseError.SparseError` if `rows < 0`, `cols < 0`, or dimensions exceed `SparseLimits.default`.\n\n",
      "page": "sig/SPARSE_MAT.md#val-empty"
     },
     {
      "kind": "val",
      "name": "eye",
      "spec": "val eye : 'a TensorDtype.dtype -> int -> 'a t",
-     "doc": "`eye dt n` constructs an `n x n` sparse identity matrix in CSR format.\n\n**Raises** `SparseError.SparseError` if `n < 0`, exceeds `defaultLimits`, or `dt` has no identity `1`.\n\n",
+     "doc": "`eye dt n` constructs an `n x n` sparse identity matrix in CSR format.\n\n**Raises** `SparseError.SparseError` if `n < 0`, exceeds `SparseLimits.default`, or `dt` has no identity `1`.\n\n",
      "page": "sig/SPARSE_MAT.md#val-eye"
     },
     {
@@ -1828,13 +1848,13 @@
      "kind": "val",
      "name": "fromTriplets",
      "spec": "val fromTriplets : 'a TensorDtype.dtype -> {rows : int, cols : int, entries : (int * int * 'a) list} -> 'a t",
-     "doc": "`fromTriplets dt {rows, cols, entries}` builds a canonical CSR matrix summing duplicate coordinates.\n\nExplicit structural zeros in `entries` are preserved.\n\n**Raises** `SparseError.SparseError` if dimensions or indices are out of bounds or exceed `defaultLimits`.\n\n",
+     "doc": "`fromTriplets dt {rows, cols, entries}` builds a canonical CSR matrix summing duplicate coordinates.\n\nExplicit structural zeros in `entries` are preserved.\n\n**Raises** `SparseError.SparseError` if dimensions or indices are out of bounds or exceed `SparseLimits.default`.\n\n",
      "page": "sig/SPARSE_MAT.md#val-fromtriplets"
     },
     {
      "kind": "val",
      "name": "fromTripletsWithLimits",
-     "spec": "val fromTripletsWithLimits : SparseError.limits -> 'a TensorDtype.dtype -> {rows : int, cols : int, entries : (int * int * 'a) list} -> 'a t",
+     "spec": "val fromTripletsWithLimits : SparseLimits.t -> 'a TensorDtype.dtype -> {rows : int, cols : int, entries : (int * int * 'a) list} -> 'a t",
      "doc": "`fromTripletsWithLimits lim dt spec` builds a canonical CSR matrix enforcing resource limits `lim`.\n\n**Raises** `SparseError.SparseError` if limits, dimensions, or indices are violated.\n\n",
      "page": "sig/SPARSE_MAT.md#val-fromtripletswithlimits"
     },
@@ -1848,7 +1868,7 @@
     {
      "kind": "val",
      "name": "fromCooWithLimits",
-     "spec": "val fromCooWithLimits : SparseError.limits -> 'a TensorDtype.dtype -> {rows : int, cols : int, rowIdx : int vector, colIdx : int vector, values : 'a vector} -> 'a t",
+     "spec": "val fromCooWithLimits : SparseLimits.t -> 'a TensorDtype.dtype -> {rows : int, cols : int, rowIdx : int vector, colIdx : int vector, values : 'a vector} -> 'a t",
      "doc": "`fromCooWithLimits lim dt spec` builds a COO matrix enforcing resource limits `lim`.\n\n**Raises** `SparseError.SparseError` if limits, lengths, or indices are violated.\n\n",
      "page": "sig/SPARSE_MAT.md#val-fromcoowithlimits"
     },
@@ -1862,7 +1882,7 @@
     {
      "kind": "val",
      "name": "fromCsrWithLimits",
-     "spec": "val fromCsrWithLimits : SparseError.limits -> 'a TensorDtype.dtype -> {rows : int, cols : int, rowPtr : int vector, colIdx : int vector, values : 'a vector} -> 'a t",
+     "spec": "val fromCsrWithLimits : SparseLimits.t -> 'a TensorDtype.dtype -> {rows : int, cols : int, rowPtr : int vector, colIdx : int vector, values : 'a vector} -> 'a t",
      "doc": "`fromCsrWithLimits lim dt spec` builds a validated CSR matrix enforcing resource limits `lim`.\n\n**Raises** `SparseError.SparseError` if limits or CSR invariants are violated.\n\n",
      "page": "sig/SPARSE_MAT.md#val-fromcsrwithlimits"
     },
@@ -1870,7 +1890,7 @@
      "kind": "val",
      "name": "fromCsrReal",
      "spec": "val fromCsrReal : {rows : int, cols : int, rowPtr : int vector, colIdx : int vector, values : RealVector.vector} -> f64",
-     "doc": "`fromCsrReal {rows, cols, rowPtr, colIdx, values}` builds an `f64` CSR matrix in O(1) over unboxed `RealVector`.\n\n**Raises** `SparseError.SparseError` if CSR invariants or `defaultLimits` are violated.\n\n",
+     "doc": "`fromCsrReal {rows, cols, rowPtr, colIdx, values}` builds an `f64` CSR matrix in O(1) over unboxed `RealVector`.\n\n**Raises** `SparseError.SparseError` if CSR invariants or `SparseLimits.default` are violated.\n\n",
      "page": "sig/SPARSE_MAT.md#val-fromcsrreal"
     },
     {
@@ -1883,7 +1903,7 @@
     {
      "kind": "val",
      "name": "fromCscWithLimits",
-     "spec": "val fromCscWithLimits : SparseError.limits -> 'a TensorDtype.dtype -> {rows : int, cols : int, colPtr : int vector, rowIdx : int vector, values : 'a vector} -> 'a t",
+     "spec": "val fromCscWithLimits : SparseLimits.t -> 'a TensorDtype.dtype -> {rows : int, cols : int, colPtr : int vector, rowIdx : int vector, values : 'a vector} -> 'a t",
      "doc": "`fromCscWithLimits lim dt spec` builds a validated CSC matrix enforcing resource limits `lim`.\n\n**Raises** `SparseError.SparseError` if limits or CSC invariants are violated.\n\n",
      "page": "sig/SPARSE_MAT.md#val-fromcscwithlimits"
     },
@@ -1891,7 +1911,7 @@
      "kind": "val",
      "name": "fromCscReal",
      "spec": "val fromCscReal : {rows : int, cols : int, colPtr : int vector, rowIdx : int vector, values : RealVector.vector} -> f64",
-     "doc": "`fromCscReal {rows, cols, colPtr, rowIdx, values}` builds an `f64` CSC matrix in O(1) over unboxed `RealVector`.\n\n**Raises** `SparseError.SparseError` if CSC invariants or `defaultLimits` are violated.\n\n",
+     "doc": "`fromCscReal {rows, cols, colPtr, rowIdx, values}` builds an `f64` CSC matrix in O(1) over unboxed `RealVector`.\n\n**Raises** `SparseError.SparseError` if CSC invariants or `SparseLimits.default` are violated.\n\n",
      "page": "sig/SPARSE_MAT.md#val-fromcscreal"
     },
     {
@@ -1904,7 +1924,7 @@
     {
      "kind": "val",
      "name": "fromBsrWithLimits",
-     "spec": "val fromBsrWithLimits : SparseError.limits -> 'a TensorDtype.dtype -> {rows : int, cols : int, blockShape : int * int, blockPtr : int vector, blockIdx : int vector, blocks : 'a Tensor.t} -> 'a t",
+     "spec": "val fromBsrWithLimits : SparseLimits.t -> 'a TensorDtype.dtype -> {rows : int, cols : int, blockShape : int * int, blockPtr : int vector, blockIdx : int vector, blocks : 'a Tensor.t} -> 'a t",
      "doc": "`fromBsrWithLimits lim dt spec` builds a validated BSR matrix enforcing resource limits `lim`.\n\n**Raises** `SparseError.SparseError` if limits or BSR invariants are violated.\n\n",
      "page": "sig/SPARSE_MAT.md#val-frombsrwithlimits"
     },
@@ -1933,13 +1953,13 @@
      "kind": "val",
      "name": "toTensor",
      "spec": "val toTensor : 'a t -> 'a Tensor.t",
-     "doc": "`toTensor a` materializes sparse `a` as a dense `[rows a, cols a]` `Tensor.t`.\n\n**Raises** `SparseError.SparseError` (`LimitExceeded`) if dense size exceeds `#maxDenseBytes defaultLimits`.\n\n",
+     "doc": "`toTensor a` materializes sparse `a` as a dense `[rows a, cols a]` `Tensor.t`.\n\n**Raises** `SparseError.SparseError` (`LimitExceeded`) if dense size exceeds `#maxDenseBytes SparseLimits.default`.\n\n",
      "page": "sig/SPARSE_MAT.md#val-totensor"
     },
     {
      "kind": "val",
      "name": "toTensorWithLimits",
-     "spec": "val toTensorWithLimits : SparseError.limits -> 'a t -> 'a Tensor.t",
+     "spec": "val toTensorWithLimits : SparseLimits.t -> 'a t -> 'a Tensor.t",
      "doc": "`toTensorWithLimits lim a` materializes sparse `a` as a dense `Tensor.t` enforcing limits `lim`.\n\n**Raises** `SparseError.SparseError` (`LimitExceeded`) if dense size exceeds `maxDenseBytes`.\n\n",
      "page": "sig/SPARSE_MAT.md#val-totensorwithlimits"
     },
@@ -2408,7 +2428,7 @@
     {
      "kind": "val",
      "name": "matMulWithLimits",
-     "spec": "val matMulWithLimits : SparseError.limits -> 'a t * 'a t -> 'a t",
+     "spec": "val matMulWithLimits : SparseLimits.t -> 'a t * 'a t -> 'a t",
      "doc": "`matMulWithLimits lim (a, b)` computes sparse `A * B` enforcing pre-allocation limit `#maxNnz lim`.\n\n**Raises** `SparseError.SparseError` (`DimensionMismatch`, `InvalidDtype`, or `LimitExceeded`).\n\n",
      "page": "sig/SPARSE_MAT.md#val-matmulwithlimits"
     },
@@ -2540,21 +2560,21 @@
     {
      "kind": "val",
      "name": "inspectSource",
-     "spec": "val inspectSource : SparseError.limits -> ByteSource.source -> header",
+     "spec": "val inspectSource : SparseLimits.t -> ByteSource.source -> header",
      "doc": "`inspectSource lim src` streams the Matrix Market banner and size line in O(1) entry memory.\n\nEnforces `maxFormatBytes`, `maxDim`, `maxNnz`, and for `Array` format checks\n`rows * cols <= maxNnz` and `rows * cols <= maxDenseBytes` without allocating matrix arrays.\n\n**Raises** `SparseError.SparseError` (`LimitExceeded`, `InvalidFormat`, or `NotSquare`).\n\n",
      "page": "sig/SPARSE_MTX.md#val-inspectsource"
     },
     {
      "kind": "val",
      "name": "readSource",
-     "spec": "val readSource : SparseError.limits -> {expandSymmetry : bool} -> ByteSource.source -> header * DynSparse.t",
+     "spec": "val readSource : SparseLimits.t -> {expandSymmetry : bool} -> ByteSource.source -> header * DynSparse.t",
      "doc": "`readSource lim {expandSymmetry} src` streams a Matrix Market source into `header * DynSparse.t`.\n\nPreserves explicit structural zeros, enforces square shape and lower-triangle\nentries (`row >= col`) for symmetric/skew-symmetric/Hermitian inputs, enforces\n`2 * nnz <= maxNnz` when `expandSymmetry = true`, checks skew-symmetric zero diagonal\nand Hermitian real diagonal, and rejects `NaN`/`+/-Inf` with `NonFiniteInput`.\n\n**Raises** `SparseError.SparseError` (`LimitExceeded`, `InvalidFormat`, `IndexOutOfBounds`,\n`NotSquare`, or `NonFiniteInput`).\n\n",
      "page": "sig/SPARSE_MTX.md#val-readsource"
     },
     {
      "kind": "val",
      "name": "readFile",
-     "spec": "val readFile : SparseError.limits -> {expandSymmetry : bool} -> string -> header * DynSparse.t",
+     "spec": "val readFile : SparseLimits.t -> {expandSymmetry : bool} -> string -> header * DynSparse.t",
      "doc": "`readFile lim {expandSymmetry} path` reads a Matrix Market `.mtx` file enforcing limits `lim`.\n\n**Raises** `SparseError.SparseError` or `IO.Io` on file, format, limit, or non-finite value errors.\n\n",
      "page": "sig/SPARSE_MTX.md#val-readfile"
     },
@@ -2970,7 +2990,7 @@
     {
      "kind": "type",
      "name": "options",
-     "spec": "type options = {\n  ordering : SparseOrder.ordering,\n  rankTol : real option,\n  limits : SparseError.limits\n}",
+     "spec": "type options = {\n  ordering : SparseOrder.ordering,\n  rankTol : real option,\n  limits : SparseLimits.t\n}",
      "doc": "Configuration record controlling column ordering, rank threshold, and resource limits.\n\n",
      "page": "sig/SPARSE_QR.md#type-options"
     },
@@ -2978,7 +2998,7 @@
      "kind": "val",
      "name": "defaultOptions",
      "spec": "val defaultOptions : options",
-     "doc": "Default QR options (`Colamd`, `rankTol = NONE`, `limits = SparseError.defaultLimits`).\n\n",
+     "doc": "Default QR options (`Colamd`, `rankTol = NONE`, `limits = SparseLimits.default`).\n\n",
      "page": "sig/SPARSE_QR.md#val-defaultoptions"
     },
     {
@@ -3200,7 +3220,7 @@
      "kind": "val",
      "name": "empty",
      "spec": "val empty : 'a TensorDtype.dtype -> int list -> 'a t",
-     "doc": "`empty dt shape` constructs an empty COO sparse tensor of dtype `dt` and shape `shape`.\n\n**Raises** `SparseError.SparseError` if any extent is negative or `shape` exceeds `defaultLimits`.\n\n",
+     "doc": "`empty dt shape` constructs an empty COO sparse tensor of dtype `dt` and shape `shape`.\n\n**Raises** `SparseError.SparseError` if any extent is negative or `shape` exceeds `SparseLimits.default`.\n\n",
      "page": "sig/SPARSE_TENSOR.md#val-empty"
     },
     {
@@ -3213,7 +3233,7 @@
     {
      "kind": "val",
      "name": "fromEntriesWithLimits",
-     "spec": "val fromEntriesWithLimits : SparseError.limits -> 'a TensorDtype.dtype -> {shape : int list, entries : (int list * 'a) list} -> 'a t",
+     "spec": "val fromEntriesWithLimits : SparseLimits.t -> 'a TensorDtype.dtype -> {shape : int list, entries : (int list * 'a) list} -> 'a t",
      "doc": "`fromEntriesWithLimits lim dt spec` builds a canonical COO tensor enforcing resource limits `lim`.\n\n**Raises** `SparseError.SparseError` if `lim`, shape, or coordinate bounds are violated.\n\n",
      "page": "sig/SPARSE_TENSOR.md#val-fromentrieswithlimits"
     },
@@ -3221,13 +3241,13 @@
      "kind": "val",
      "name": "fromCoords",
      "spec": "val fromCoords : 'a TensorDtype.dtype -> {shape : int list, coords : int vector list, values : 'a vector} -> 'a t",
-     "doc": "`fromCoords dt {shape, coords, values}` constructs a COO tensor from per-axis coordinate vectors.\n\n**Raises** `SparseError.SparseError` if vector lengths disagree, indices are out of bounds, or `defaultLimits` is exceeded.\n\n",
+     "doc": "`fromCoords dt {shape, coords, values}` constructs a COO tensor from per-axis coordinate vectors.\n\n**Raises** `SparseError.SparseError` if vector lengths disagree, indices are out of bounds, or `SparseLimits.default` is exceeded.\n\n",
      "page": "sig/SPARSE_TENSOR.md#val-fromcoords"
     },
     {
      "kind": "val",
      "name": "fromCoordsWithLimits",
-     "spec": "val fromCoordsWithLimits : SparseError.limits -> 'a TensorDtype.dtype -> {shape : int list, coords : int vector list, values : 'a vector} -> 'a t",
+     "spec": "val fromCoordsWithLimits : SparseLimits.t -> 'a TensorDtype.dtype -> {shape : int list, coords : int vector list, values : 'a vector} -> 'a t",
      "doc": "`fromCoordsWithLimits lim dt spec` constructs a COO tensor enforcing resource limits `lim`.\n\n**Raises** `SparseError.SparseError` if limits, lengths, or coordinate bounds are violated.\n\n",
      "page": "sig/SPARSE_TENSOR.md#val-fromcoordswithlimits"
     },
@@ -3242,13 +3262,13 @@
      "kind": "val",
      "name": "toTensor",
      "spec": "val toTensor : 'a t -> 'a Tensor.t",
-     "doc": "`toTensor t` materializes sparse `t` as a dense `Tensor.t`.\n\n**Raises** `SparseError.SparseError` (`LimitExceeded`) if dense size exceeds `#maxDenseBytes defaultLimits`.\n\n",
+     "doc": "`toTensor t` materializes sparse `t` as a dense `Tensor.t`.\n\n**Raises** `SparseError.SparseError` (`LimitExceeded`) if dense size exceeds `#maxDenseBytes SparseLimits.default`.\n\n",
      "page": "sig/SPARSE_TENSOR.md#val-totensor"
     },
     {
      "kind": "val",
      "name": "toTensorWithLimits",
-     "spec": "val toTensorWithLimits : SparseError.limits -> 'a t -> 'a Tensor.t",
+     "spec": "val toTensorWithLimits : SparseLimits.t -> 'a t -> 'a Tensor.t",
      "doc": "`toTensorWithLimits lim t` materializes sparse `t` as a dense `Tensor.t` enforcing limits `lim`.\n\n**Raises** `SparseError.SparseError` (`LimitExceeded`) if dense size exceeds `#maxDenseBytes lim`.\n\n",
      "page": "sig/SPARSE_TENSOR.md#val-totensorwithlimits"
     },
@@ -3464,21 +3484,21 @@
     {
      "kind": "val",
      "name": "inspectSource",
-     "spec": "val inspectSource : SparseError.limits -> ByteSource.source -> header",
+     "spec": "val inspectSource : SparseLimits.t -> ByteSource.source -> header",
      "doc": "`inspectSource lim src` streams `.tns` lines in O(1) entry memory to return `header`.\n\n**Raises** `SparseError.SparseError` (`LimitExceeded`, `InvalidFormat`, or `IndexOutOfBounds`).\n\n",
      "page": "sig/SPARSE_TNS.md#val-inspectsource"
     },
     {
      "kind": "val",
      "name": "readSource",
-     "spec": "val readSource : SparseError.limits -> 'a TensorDtype.dtype -> {shape : int list option} -> ByteSource.source -> 'a SparseTensor.t",
+     "spec": "val readSource : SparseLimits.t -> 'a TensorDtype.dtype -> {shape : int list option} -> ByteSource.source -> 'a SparseTensor.t",
      "doc": "`readSource lim dt {shape} src` streams a `.tns` source into a canonical `SparseTensor.t`.\n\nWhen `shape` is `NONE`, mode extents are inferred from maximum 1-based coordinates.\n\n**Raises** `SparseError.SparseError` (`LimitExceeded`, `InvalidFormat`, `IndexOutOfBounds`, `NonFiniteInput`, or `InvalidDtype`).\n\n",
      "page": "sig/SPARSE_TNS.md#val-readsource"
     },
     {
      "kind": "val",
      "name": "readFile",
-     "spec": "val readFile : SparseError.limits -> 'a TensorDtype.dtype -> {shape : int list option} -> string -> 'a SparseTensor.t",
+     "spec": "val readFile : SparseLimits.t -> 'a TensorDtype.dtype -> {shape : int list option} -> string -> 'a SparseTensor.t",
      "doc": "`readFile lim dt {shape} path` reads a `.tns` file enforcing limits `lim`.\n\n**Raises** `SparseError.SparseError` or `IO.Io` on file, format, limit, or non-finite value errors.\n\n",
      "page": "sig/SPARSE_TNS.md#val-readfile"
     },
@@ -3513,6 +3533,7 @@
   "SparseHb": "SPARSE_HB",
   "SparseKrylov": "SPARSE_KRYLOV",
   "SparseLdlt": "SPARSE_LDLT",
+  "SparseLimits": "SPARSE_LIMITS",
   "SparseLu": "SPARSE_LU",
   "SparseMat": "SPARSE_MAT",
   "SparseMtx": "SPARSE_MTX",

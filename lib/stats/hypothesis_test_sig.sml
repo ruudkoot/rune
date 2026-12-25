@@ -246,7 +246,7 @@ sig
      When `exactOnly = true` and exact states exceed `#maxExactStates lim`, it raises `StatsError.LimitExceeded` before allocation.
 
      Raises: `StatsError.Error` (`LimitExceeded`, `InvalidInput`, or `ShapeMismatch`) on invalid table or exceeded exact state budget. *)
-  val fisherExactRxCWithLimits : StatsError.limits -> {exactOnly : bool, seed : Word64.word} -> int vector vector -> test_result
+  val fisherExactRxCWithLimits : StatsLimits.t -> {exactOnly : bool, seed : Word64.word} -> int vector vector -> test_result
 
   (* `mcnemarTest opts ((a, b), (c, d))` tests marginal homogeneity in a paired 2x2 table with optional Edwards continuity correction.
 

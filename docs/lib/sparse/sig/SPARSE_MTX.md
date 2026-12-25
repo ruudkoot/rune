@@ -56,9 +56,9 @@ sig
     <a href="#fld-header.nnz">nnz</a> : int,
     <a href="#fld-header.comments">comments</a> : string list
   }
-  val <a href="#val-inspectsource">inspectSource</a> : SparseError.limits -&gt; ByteSource.source -&gt; header
-  val <a href="#val-readsource">readSource</a> : SparseError.limits -&gt; {<a href="#fld-readsource.expandsymmetry">expandSymmetry</a> : bool} -&gt; ByteSource.source -&gt; header * DynSparse.t
-  val <a href="#val-readfile">readFile</a> : SparseError.limits -&gt; {<a href="#fld-readfile.expandsymmetry">expandSymmetry</a> : bool} -&gt; string -&gt; header * DynSparse.t
+  val <a href="#val-inspectsource">inspectSource</a> : SparseLimits.t -&gt; ByteSource.source -&gt; header
+  val <a href="#val-readsource">readSource</a> : SparseLimits.t -&gt; {<a href="#fld-readsource.expandsymmetry">expandSymmetry</a> : bool} -&gt; ByteSource.source -&gt; header * DynSparse.t
+  val <a href="#val-readfile">readFile</a> : SparseLimits.t -&gt; {<a href="#fld-readfile.expandsymmetry">expandSymmetry</a> : bool} -&gt; string -&gt; header * DynSparse.t
   val <a href="#val-writesink">writeSink</a> : {<a href="#fld-writesink.symmetry">symmetry</a> : mtx_symmetry, <a href="#fld-writesink.comments">comments</a> : string list} -&gt; ByteSink.sink * DynSparse.t -&gt; unit
   val <a href="#val-writefile">writeFile</a> : {<a href="#fld-writefile.symmetry">symmetry</a> : mtx_symmetry, <a href="#fld-writefile.comments">comments</a> : string list} -&gt; string * DynSparse.t -&gt; unit
 end
@@ -146,7 +146,7 @@ Parsed Matrix Market banner, comment lines, and dimension metadata.
 ### <a name="val-inspectsource"></a>`inspectSource`
 
 ```sml
-val inspectSource : SparseError.limits -> ByteSource.source -> header
+val inspectSource : SparseLimits.t -> ByteSource.source -> header
 ```
 
 `inspectSource lim src` streams the Matrix Market banner and size line in O(1) entry memory.
@@ -159,7 +159,7 @@ Enforces `maxFormatBytes`, `maxDim`, `maxNnz`, and for [`Array`](#con-array) for
 ### <a name="val-readsource"></a>`readSource`
 
 ```sml
-val readSource : SparseError.limits -> {expandSymmetry : bool} -> ByteSource.source -> header * DynSparse.t
+val readSource : SparseLimits.t -> {expandSymmetry : bool} -> ByteSource.source -> header * DynSparse.t
 ```
 
 `readSource lim {expandSymmetry} src` streams a Matrix Market source into `header * DynSparse.t`.
@@ -179,7 +179,7 @@ and Hermitian real diagonal, and rejects `NaN`/`+/-Inf` with `NonFiniteInput`.
 ### <a name="val-readfile"></a>`readFile`
 
 ```sml
-val readFile : SparseError.limits -> {expandSymmetry : bool} -> string -> header * DynSparse.t
+val readFile : SparseLimits.t -> {expandSymmetry : bool} -> string -> header * DynSparse.t
 ```
 
 `readFile lim {expandSymmetry} path` reads a Matrix Market `.mtx` file enforcing limits `lim`.

@@ -50,12 +50,12 @@ sig
 
   (* `empty dt (rows, cols)` constructs an empty `rows x cols` CSR sparse matrix of dtype `dt`.
 
-     Raises: `SparseError.SparseError` if `rows < 0`, `cols < 0`, or dimensions exceed `defaultLimits`. *)
+     Raises: `SparseError.SparseError` if `rows < 0`, `cols < 0`, or dimensions exceed `SparseLimits.default`. *)
   val empty : 'a TensorDtype.dtype -> int * int -> 'a t
 
   (* `eye dt n` constructs an `n x n` sparse identity matrix in CSR format.
 
-     Raises: `SparseError.SparseError` if `n < 0`, exceeds `defaultLimits`, or `dt` has no identity `1`. *)
+     Raises: `SparseError.SparseError` if `n < 0`, exceeds `SparseLimits.default`, or `dt` has no identity `1`. *)
   val eye : 'a TensorDtype.dtype -> int -> 'a t
 
   (* `diags dt {shape, offsets, diags}` constructs a sparse DIA matrix from 1-D diagonal tensors.
@@ -69,13 +69,13 @@ sig
 
      Explicit structural zeros in `entries` are preserved.
 
-     Raises: `SparseError.SparseError` if dimensions or indices are out of bounds or exceed `defaultLimits`. *)
+     Raises: `SparseError.SparseError` if dimensions or indices are out of bounds or exceed `SparseLimits.default`. *)
   val fromTriplets : 'a TensorDtype.dtype -> {rows : int, cols : int, entries : (int * int * 'a) list} -> 'a t
 
   (* `fromTripletsWithLimits lim dt spec` builds a canonical CSR matrix enforcing resource limits `lim`.
 
      Raises: `SparseError.SparseError` if limits, dimensions, or indices are violated. *)
-  val fromTripletsWithLimits : SparseError.limits -> 'a TensorDtype.dtype -> {rows : int, cols : int, entries : (int * int * 'a) list} -> 'a t
+  val fromTripletsWithLimits : SparseLimits.t -> 'a TensorDtype.dtype -> {rows : int, cols : int, entries : (int * int * 'a) list} -> 'a t
 
   (* `fromCoo dt {rows, cols, rowIdx, colIdx, values}` builds an immutable COO matrix preserving entries.
 
@@ -85,7 +85,7 @@ sig
   (* `fromCooWithLimits lim dt spec` builds a COO matrix enforcing resource limits `lim`.
 
      Raises: `SparseError.SparseError` if limits, lengths, or indices are violated. *)
-  val fromCooWithLimits : SparseError.limits -> 'a TensorDtype.dtype -> {rows : int, cols : int, rowIdx : int vector, colIdx : int vector, values : 'a vector} -> 'a t
+  val fromCooWithLimits : SparseLimits.t -> 'a TensorDtype.dtype -> {rows : int, cols : int, rowIdx : int vector, colIdx : int vector, values : 'a vector} -> 'a t
 
   (* `fromCsr dt {rows, cols, rowPtr, colIdx, values}` validates raw CSR arrays and wraps them.
 
@@ -95,11 +95,11 @@ sig
   (* `fromCsrWithLimits lim dt spec` builds a validated CSR matrix enforcing resource limits `lim`.
 
      Raises: `SparseError.SparseError` if limits or CSR invariants are violated. *)
-  val fromCsrWithLimits : SparseError.limits -> 'a TensorDtype.dtype -> {rows : int, cols : int, rowPtr : int vector, colIdx : int vector, values : 'a vector} -> 'a t
+  val fromCsrWithLimits : SparseLimits.t -> 'a TensorDtype.dtype -> {rows : int, cols : int, rowPtr : int vector, colIdx : int vector, values : 'a vector} -> 'a t
 
   (* `fromCsrReal {rows, cols, rowPtr, colIdx, values}` builds an `f64` CSR matrix in O(1) over unboxed `RealVector`.
 
-     Raises: `SparseError.SparseError` if CSR invariants or `defaultLimits` are violated. *)
+     Raises: `SparseError.SparseError` if CSR invariants or `SparseLimits.default` are violated. *)
   val fromCsrReal : {rows : int, cols : int, rowPtr : int vector, colIdx : int vector, values : RealVector.vector} -> f64
 
   (* `fromCsc dt {rows, cols, colPtr, rowIdx, values}` validates raw CSC arrays and wraps them.
@@ -110,11 +110,11 @@ sig
   (* `fromCscWithLimits lim dt spec` builds a validated CSC matrix enforcing resource limits `lim`.
 
      Raises: `SparseError.SparseError` if limits or CSC invariants are violated. *)
-  val fromCscWithLimits : SparseError.limits -> 'a TensorDtype.dtype -> {rows : int, cols : int, colPtr : int vector, rowIdx : int vector, values : 'a vector} -> 'a t
+  val fromCscWithLimits : SparseLimits.t -> 'a TensorDtype.dtype -> {rows : int, cols : int, colPtr : int vector, rowIdx : int vector, values : 'a vector} -> 'a t
 
   (* `fromCscReal {rows, cols, colPtr, rowIdx, values}` builds an `f64` CSC matrix in O(1) over unboxed `RealVector`.
 
-     Raises: `SparseError.SparseError` if CSC invariants or `defaultLimits` are violated. *)
+     Raises: `SparseError.SparseError` if CSC invariants or `SparseLimits.default` are violated. *)
   val fromCscReal : {rows : int, cols : int, colPtr : int vector, rowIdx : int vector, values : RealVector.vector} -> f64
 
   (* `fromBsr dt {rows, cols, blockShape, blockPtr, blockIdx, blocks}` builds a validated BSR matrix.
@@ -125,7 +125,7 @@ sig
   (* `fromBsrWithLimits lim dt spec` builds a validated BSR matrix enforcing resource limits `lim`.
 
      Raises: `SparseError.SparseError` if limits or BSR invariants are violated. *)
-  val fromBsrWithLimits : SparseError.limits -> 'a TensorDtype.dtype -> {rows : int, cols : int, blockShape : int * int, blockPtr : int vector, blockIdx : int vector, blocks : 'a Tensor.t} -> 'a t
+  val fromBsrWithLimits : SparseLimits.t -> 'a TensorDtype.dtype -> {rows : int, cols : int, blockShape : int * int, blockPtr : int vector, blockIdx : int vector, blocks : 'a Tensor.t} -> 'a t
 
   (* `fromBsc dt {rows, cols, blockShape, blockPtr, blockIdx, blocks}` builds a validated BSC matrix.
 
@@ -144,13 +144,13 @@ sig
 
   (* `toTensor a` materializes sparse `a` as a dense `[rows a, cols a]` `Tensor.t`.
 
-     Raises: `SparseError.SparseError` (`LimitExceeded`) if dense size exceeds `#maxDenseBytes defaultLimits`. *)
+     Raises: `SparseError.SparseError` (`LimitExceeded`) if dense size exceeds `#maxDenseBytes SparseLimits.default`. *)
   val toTensor : 'a t -> 'a Tensor.t
 
   (* `toTensorWithLimits lim a` materializes sparse `a` as a dense `Tensor.t` enforcing limits `lim`.
 
      Raises: `SparseError.SparseError` (`LimitExceeded`) if dense size exceeds `maxDenseBytes`. *)
-  val toTensorWithLimits : SparseError.limits -> 'a t -> 'a Tensor.t
+  val toTensorWithLimits : SparseLimits.t -> 'a t -> 'a Tensor.t
 
   (* `toCsr a` converts `a` to canonical CSR format (O(1) if already canonical CSR). *)
   val toCsr : 'a t -> 'a t
@@ -427,7 +427,7 @@ sig
   (* `matMulWithLimits lim (a, b)` computes sparse `A * B` enforcing pre-allocation limit `#maxNnz lim`.
 
      Raises: `SparseError.SparseError` (`DimensionMismatch`, `InvalidDtype`, or `LimitExceeded`). *)
-  val matMulWithLimits : SparseError.limits -> 'a t * 'a t -> 'a t
+  val matMulWithLimits : SparseLimits.t -> 'a t * 'a t -> 'a t
 
   (* `matVec (a, x)` computes `A * x` for 1-D `[cols a]` `Tensor.t` `x`.
 

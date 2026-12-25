@@ -77,7 +77,7 @@ val identity : int -> t
 
 `identity d` constructs the identity bijection on `R^d`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `d < 1`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `d < 1`.
 
 **Example** `unconstrainedDim (identity 3) = 3`
 
@@ -89,7 +89,7 @@ val exp : int -> t
 
 `exp d` maps `R^d` onto `(0, +inf)^d` via elementwise [`exp`](#val-exp).
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `d < 1`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `d < 1`.
 
 **Example** `Real.abs (logAbsDetJacobian (exp 2) (Tensor.fromList TensorDtype.f64 ([2], [1.0, 2.0])) - 3.0) < 1.0e~14`
 
@@ -101,7 +101,7 @@ val lowerBounded : real * int -> t
 
 `lowerBounded (lo, d)` maps `R^d` onto `(lo, +inf)^d` via `lo + exp(u)`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `lo` is non-finite or `d < 1`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `lo` is non-finite or `d < 1`.
 
 ### <a name="val-upperbounded"></a>`upperBounded`
 
@@ -111,7 +111,7 @@ val upperBounded : real * int -> t
 
 `upperBounded (hi, d)` maps `R^d` onto `(-inf, hi)^d` via `hi - exp(u)`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `hi` is non-finite or `d < 1`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `hi` is non-finite or `d < 1`.
 
 ### <a name="val-interval"></a>`interval`
 
@@ -121,7 +121,7 @@ val interval : real * real * int -> t
 
 `interval (lo, hi, d)` maps `R^d` onto `(lo, hi)^d` via scaled logistic sigmoid.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `lo >= hi`, bounds are non-finite, or `d < 1`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `lo >= hi`, bounds are non-finite, or `d < 1`.
 
 ### <a name="val-stickbreaking"></a>`stickBreaking`
 
@@ -131,7 +131,7 @@ val stickBreaking : int -> t
 
 `stickBreaking k` maps `R^(k - 1)` onto the `k`\-simplex using Stan's stick-breaking transform.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `k < 2`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `k < 2`.
 
 **Example** `constrainedShape (stickBreaking 4) = [4] andalso unconstrainedDim (stickBreaking 4) = 3`
 
@@ -143,7 +143,7 @@ val ordered : int -> t
 
 `ordered k` maps `R^k` onto strictly increasing vectors `x_0 < ... < x_{k-1}`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `k < 1`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `k < 1`.
 
 ### <a name="val-positiveordered"></a>`positiveOrdered`
 
@@ -153,7 +153,7 @@ val positiveOrdered : int -> t
 
 `positiveOrdered k` maps `R^k` onto positive increasing vectors `0 < x_0 < ... < x_{k-1}`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `k < 1`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `k < 1`.
 
 ### <a name="val-unitvector"></a>`unitVector`
 
@@ -163,7 +163,7 @@ val unitVector : int -> t
 
 `unitVector k` maps `R^k` onto the unit sphere `S^(k - 1)` with Stan's radial Jacobian `-0.5 * ||u||^2`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `k < 2`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `k < 2`.
 
 ### <a name="val-corrcholesky"></a>`corrCholesky`
 
@@ -173,7 +173,7 @@ val corrCholesky : int -> t
 
 `corrCholesky k` maps `R^(k*(k-1)/2)` onto `k x k` lower-triangular correlation Cholesky factors.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `k < 2`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `k < 2`.
 
 **Example** `unconstrainedDim (corrCholesky 3) = 3 andalso constrainedShape (corrCholesky 3) = [3, 3]`
 
@@ -187,7 +187,7 @@ val choleskyCov : int -> t
 
 Applies [`exp`](#val-exp) on the diagonal and identity strictly below the diagonal.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `k < 1`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `k < 1`.
 
 **Example** `unconstrainedDim (choleskyCov 3) = 6 andalso constrainedShape (choleskyCov 3) = [3, 3]`
 
@@ -199,7 +199,7 @@ val affine : {shift : Tensor.f64, scale : Tensor.f64} -> t
 
 `affine {shift, scale}` maps `u` to `shift + scale * u` on `R^d`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if shapes mismatch, entries are non-finite, or any scale is zero.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if shapes mismatch, entries are non-finite, or any scale is zero.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -214,7 +214,7 @@ val compose : t * t -> t
 
 `compose (outer, inner)` applies `inner` followed by `outer`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `constrainedShape inner <> [unconstrainedDim outer]`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `constrainedShape inner <> [unconstrainedDim outer]`.
 
 ### <a name="val-block"></a>`block`
 
@@ -224,7 +224,7 @@ val block : (string * t) list -> t
 
 `block named` combines named bijectors in parallel into a single flat vector bijection.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `named` is empty or contains empty or duplicate names.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `named` is empty or contains empty or duplicate names.
 
 ## Queries &amp; Transformations
 
@@ -252,7 +252,7 @@ val forward : t -> Tensor.f64 -> Tensor.f64
 
 `forward b u` maps unconstrained `[d]` tensor `u` to the constrained domain of `b`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on shape mismatch, non-finite input, or domain violation.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on shape mismatch, non-finite input, or domain violation.
 
 ### <a name="val-inverse"></a>`inverse`
 
@@ -262,7 +262,7 @@ val inverse : t -> Tensor.f64 -> Tensor.f64
 
 `inverse b x` maps constrained tensor `x` back to the unconstrained space of `b`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on shape mismatch, non-finite input, or constrained support violation.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on shape mismatch, non-finite input, or constrained support violation.
 
 ### <a name="val-logabsdetjacobian"></a>`logAbsDetJacobian`
 
@@ -272,7 +272,7 @@ val logAbsDetJacobian : t -> Tensor.f64 -> real
 
 `logAbsDetJacobian b u` computes `ln |det J_b(u)|` at unconstrained tensor `u`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on shape mismatch or non-finite input.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on shape mismatch or non-finite input.
 
 ### <a name="val-forwardvar"></a>`forwardVar`
 
@@ -282,7 +282,7 @@ val forwardVar : t -> Autograd.f64 -> Autograd.f64
 
 `forwardVar b u` computes the differentiable forward map `b(u)` over [`Autograd.f64`](../../autograd/sig/AUTOGRAD.md#type-f64).
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on shape mismatch or non-finite input.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on shape mismatch or non-finite input.
 
 ### <a name="val-logabsdetjacobianvar"></a>`logAbsDetJacobianVar`
 
@@ -292,7 +292,7 @@ val logAbsDetJacobianVar : t -> Autograd.f64 -> Autograd.f64
 
 `logAbsDetJacobianVar b u` computes differentiable `ln |det J_b(u)|` over [`Autograd.f64`](../../autograd/sig/AUTOGRAD.md#type-f64).
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on shape mismatch or non-finite input.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on shape mismatch or non-finite input.
 
 ---
 

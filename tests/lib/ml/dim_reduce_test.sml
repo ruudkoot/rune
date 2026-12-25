@@ -1,4 +1,4 @@
-(* libraries: test/unit random tensor sparse math/float math/stats ml *)
+(* libraries: test/unit random tensor sparse math/float stats/core ml *)
 (* Unit tests for MlDimReduce: PCA (Full/Auto/Randomized SVD + whitening +
    fromPcaSpec), IncrementalPCA (streaming partialFit), TruncatedSVD (dense +
    sparse CSR + fromTruncatedSvdSpec), KernelPCA (linear/RBF/poly/sigmoid/

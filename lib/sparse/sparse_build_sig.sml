@@ -21,13 +21,13 @@ sig
 
     (* `create dt (rows, cols)` creates an empty builder for a `rows x cols` matrix of dtype `dt`.
 
-       Raises: `SparseError.SparseError` if dimensions are negative or exceed `defaultLimits`. *)
+       Raises: `SparseError.SparseError` if dimensions are negative or exceed `SparseLimits.default`. *)
     val create : 'a TensorDtype.dtype -> int * int -> 'a t
 
     (* `createWithLimits lim dt (rows, cols)` creates an empty builder enforcing resource limits `lim`.
 
        Raises: `SparseError.SparseError` if dimensions are negative or exceed `#maxDim lim`. *)
-    val createWithLimits : SparseError.limits -> 'a TensorDtype.dtype -> int * int -> 'a t
+    val createWithLimits : SparseLimits.t -> 'a TensorDtype.dtype -> int * int -> 'a t
 
     (* `reserve (b, cap)` ensures `b` has capacity for at least `cap` entries without exceeding `maxNnz`.
 
@@ -74,7 +74,7 @@ sig
 
     (* `create dt (rows, cols)` creates an empty DOK builder of dtype `dt` and shape `(rows, cols)`.
 
-       Raises: `SparseError.SparseError` if dimensions are negative or exceed `defaultLimits`. *)
+       Raises: `SparseError.SparseError` if dimensions are negative or exceed `SparseLimits.default`. *)
     val create : 'a TensorDtype.dtype -> int * int -> 'a t
 
     (* `get (d, r, c)` returns the stored value at `(r, c)` or zero if absent.

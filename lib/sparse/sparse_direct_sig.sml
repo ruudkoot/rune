@@ -28,7 +28,7 @@ sig
     equilibrate : bool,              (* Enable MC64/Ruiz scaling when using `SparseLu`. *)
     pivTol : real,                   (* Pivoting threshold in `[0.0, 1.0]` for `SparseLdlt` and `SparseLu`. *)
     refineSteps : int,               (* Number of iterative refinement sweeps (`>= 0`). *)
-    limits : SparseError.limits      (* Resource and factor fill-in limits (`maxFactorNnz`). *)
+    limits : SparseLimits.t      (* Resource and factor fill-in limits (`maxFactorNnz`). *)
   }
 
   (* Default direct solver options (`Auto`, `Amd`, `btf = true`, `equilibrate = true`, `pivTol = 0.1`, `refineSteps = 1`). *)

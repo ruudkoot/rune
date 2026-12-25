@@ -85,7 +85,7 @@
 - `languages` (val): [HS_HEADER](../language/haskell/sig/HS_HEADER.md#val-languages) (`language/haskell`)
 - `LAPACK` (sig): [`tensor`](../tensor/sig/LAPACK.md)
 - `Lapack` (str): [`tensor`](../tensor/str/Lapack.md)
-- `Laplace` (con): [DIST](../math/stats/sig/DIST.md#con-laplace) (`math/stats`)
+- `Laplace` (con): [DIST](../stats-core/sig/DIST.md#con-laplace) (`stats/core`)
 - `laplace` (val): [LOG_PROB](../stats/sig/LOG_PROB.md#val-laplace) (`stats`), [POWER_SERIES_CTX](../math/poly/sig/POWER_SERIES_CTX.md#val-laplace) (`math/poly`)
 - `laplace_config` (type): [BAYESIAN](../stats/sig/BAYESIAN.md#type-laplace_config) (`stats`)
 - `laplace_result` (type): [BAYESIAN](../stats/sig/BAYESIAN.md#type-laplace_result) (`stats`)

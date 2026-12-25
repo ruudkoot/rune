@@ -10,7 +10,7 @@ regression, GLM, GAM, mixed-effects, survival, time-series, and `InferenceData`
 artifacts; [`StatsStanCsv`](str/StatsStanCsv.md) for constant-memory line-by-line streaming CmdStan
 CSV draws reading and writing into unboxed `RealArray.array` column buffers;
 and [`StatsArvizJson`](str/StatsArvizJson.md) for ArviZ-compatible `InferenceData` JSON and `.npz`
-archive interchange under strict pre-allocation `StatsError.limits`.
+archive interchange under strict pre-allocation `StatsLimits.t`.
 
 This library is Rune-only: compiled, documented, and executed exclusively with
 `rune` and `runevm` without non-Rune host compiler shims.
@@ -21,7 +21,7 @@ This library is Rune-only: compiled, documented, and executed exclusively with
 
 | Signature |  |
 | --- | --- |
-| [`STATS_ARVIZ_JSON`](sig/STATS_ARVIZ_JSON.md) | ArviZ-compatible `InferenceData` JSON and `.npz` archive interchange over `lib/json` and `lib/tensor/io` with pre-allocation `StatsError.limits` enforcement (`maxJsonDepth`, `maxChains`, `maxDraws`, `maxBytes`). |
+| [`STATS_ARVIZ_JSON`](sig/STATS_ARVIZ_JSON.md) | ArviZ-compatible `InferenceData` JSON and `.npz` archive interchange over `lib/json` and `lib/tensor/io` with pre-allocation `StatsLimits.t` enforcement (`maxJsonDepth`, `maxChains`, `maxDraws`, `maxBytes`). |
 | [`STATS_PERSIST`](sig/STATS_PERSIST.md) | Bomb-bounded versioned `.rstat` persistence combining RFC 8785 canonical JSON metadata with `.safetensors` tensor payloads across `lib/stats` models and `Mcmc.inference_data`. |
 | [`STATS_STAN_CSV`](sig/STATS_STAN_CSV.md) | Constant-memory streaming CmdStan-compatible CSV draws codec preserving `#` adaptation metadata comments, sampler diagnostics (`lp__`, `accept_stat__`, `stepsize__`, `treedepth__`, `n_leapfrog__`, `divergent__`, `energy__`), and multi-dimensional `param.1.2` parameter tensors. |
 

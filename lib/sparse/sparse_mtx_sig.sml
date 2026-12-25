@@ -45,7 +45,7 @@ sig
      `rows * cols <= maxNnz` and `rows * cols <= maxDenseBytes` without allocating matrix arrays.
 
      Raises: `SparseError.SparseError` (`LimitExceeded`, `InvalidFormat`, or `NotSquare`). *)
-  val inspectSource : SparseError.limits -> ByteSource.source -> header
+  val inspectSource : SparseLimits.t -> ByteSource.source -> header
 
   (* `readSource lim {expandSymmetry} src` streams a Matrix Market source into `header * DynSparse.t`.
 
@@ -56,12 +56,12 @@ sig
 
      Raises: `SparseError.SparseError` (`LimitExceeded`, `InvalidFormat`, `IndexOutOfBounds`,
      `NotSquare`, or `NonFiniteInput`). *)
-  val readSource : SparseError.limits -> {expandSymmetry : bool} -> ByteSource.source -> header * DynSparse.t
+  val readSource : SparseLimits.t -> {expandSymmetry : bool} -> ByteSource.source -> header * DynSparse.t
 
   (* `readFile lim {expandSymmetry} path` reads a Matrix Market `.mtx` file enforcing limits `lim`.
 
      Raises: `SparseError.SparseError` or `IO.Io` on file, format, limit, or non-finite value errors. *)
-  val readFile : SparseError.limits -> {expandSymmetry : bool} -> string -> header * DynSparse.t
+  val readFile : SparseLimits.t -> {expandSymmetry : bool} -> string -> header * DynSparse.t
 
   (* `writeSink {symmetry, comments} (sink, dyn)` writes `dyn` in Matrix Market coordinate format to `sink`.
 

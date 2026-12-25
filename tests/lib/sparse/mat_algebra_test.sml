@@ -6,6 +6,7 @@
 structure SparseMatAlgebraTests =
 struct
   structure E = SparseError
+  structure SL = SparseLimits
   structure SBK = SparseBackend
   structure D = TensorDtype
   structure T = Tensor
@@ -125,7 +126,7 @@ struct
       val zb = SM.fromTriplets D.f64 {rows = 2, cols = 1, entries = [(0, 0, 3.0), (1, 0, 3.0)]}
       val zc = SM.matMul (za, zb)
 
-      val tightLim : E.limits = {
+      val tightLim : SL.t = {
         maxDim = 100,
         maxNnz = 2,
         maxFactorNnz = 100,
@@ -541,13 +542,13 @@ struct
         name = "mock-sparse",
         minNnz = 3,
         minFlops = IntInf.fromInt 10,
-        spmvF64 = SOME (fn (desc, _) =>
+        spmvF64 = fn (desc, _) =>
           (spmvCalls := !spmvCalls + 1;
-           SOME (RealVector.tabulate (#nrows desc, fn _ => 99.0)))),
-        spmmF64 = SOME (fn (desc, x) =>
+           SOME (RealVector.tabulate (#nrows desc, fn _ => 99.0))),
+        spmmF64 = fn (desc, x) =>
           (spmmCalls := !spmmCalls + 1;
-           SOME (T.full D.f64 ([#nrows desc, T.dim (x, 1)], 88.0)))),
-        spgemmF64 = SOME (fn (aDesc, bDesc) =>
+           SOME (T.full D.f64 ([#nrows desc, T.dim (x, 1)], 88.0))),
+        spgemmF64 = fn (aDesc, bDesc) =>
           (spgemmCalls := !spgemmCalls + 1;
            SOME {
              nrows = #nrows aDesc,
@@ -555,25 +556,25 @@ struct
              rowPtr = Vector.tabulate (#nrows aDesc + 1, fn i => if i = 0 then 0 else 1),
              colIdx = Vector.fromList [0],
              values = RealVector.fromList [77.0]
-           })),
-        cholSolveF64 = NONE,
-        luSolveF64 = NONE,
-        qrSolveF64 = NONE,
-        eigshF64 = NONE,
-        eigsF64 = NONE
+           }),
+        cholSolveF64 = fn _ => NONE,
+        luSolveF64 = fn _ => NONE,
+        qrSolveF64 = fn _ => NONE,
+        eigshF64 = fn _ => NONE,
+        eigsF64 = fn _ => NONE
       }
       val declMock : SBK.backend = {
         name = "decline-sparse",
         minNnz = 1,
         minFlops = IntInf.fromInt 1,
-        spmvF64 = SOME (fn _ => NONE),
-        spmmF64 = SOME (fn _ => NONE),
-        spgemmF64 = SOME (fn _ => NONE),
-        cholSolveF64 = NONE,
-        luSolveF64 = NONE,
-        qrSolveF64 = NONE,
-        eigshF64 = NONE,
-        eigsF64 = NONE
+        spmvF64 = fn _ => NONE,
+        spmmF64 = fn _ => NONE,
+        spgemmF64 = fn _ => NONE,
+        cholSolveF64 = fn _ => NONE,
+        luSolveF64 = fn _ => NONE,
+        qrSolveF64 = fn _ => NONE,
+        eigshF64 = fn _ => NONE,
+        eigsF64 = fn _ => NONE
       }
       val smallA = SM.fromTriplets D.f64 {rows = 2, cols = 2, entries = [(0, 0, 2.0), (1, 1, 3.0)]}
       val bigA = SM.fromTriplets D.f64 {

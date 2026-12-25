@@ -48,7 +48,7 @@ sig
     <a href="#fld-options.equilibrate">equilibrate</a> : bool,
     <a href="#fld-options.pivtol">pivTol</a> : real,
     <a href="#fld-options.refinesteps">refineSteps</a> : int,
-    <a href="#fld-options.limits">limits</a> : SparseError.limits
+    <a href="#fld-options.limits">limits</a> : SparseLimits.t
   }
   val <a href="#val-defaultoptions">defaultOptions</a> : options
   val <a href="#val-factorize">factorize</a> : options -&gt; 'a SparseMat.t -&gt; 'a factor
@@ -97,7 +97,7 @@ type options = {
   equilibrate : bool,
   pivTol : real,
   refineSteps : int,
-  limits : SparseError.limits
+  limits : SparseLimits.t
 }
 ```
 
@@ -111,7 +111,7 @@ Configuration options controlling method dispatch, ordering, BTF, scaling, pivot
 | <a name="fld-options.equilibrate"></a>`equilibrate` | `bool` | Enable MC64/Ruiz scaling when using [`SparseLu`](../str/SparseLu.md). |
 | <a name="fld-options.pivtol"></a>`pivTol` | `real` | Pivoting threshold in `[0.0, 1.0]` for [`SparseLdlt`](../str/SparseLdlt.md) and [`SparseLu`](../str/SparseLu.md). |
 | <a name="fld-options.refinesteps"></a>`refineSteps` | `int` | Number of iterative refinement sweeps (`>= 0`). |
-| <a name="fld-options.limits"></a>`limits` | `SparseError.limits` | Resource and factor fill-in limits (`maxFactorNnz`). |
+| <a name="fld-options.limits"></a>`limits` | `SparseLimits.t` | Resource and factor fill-in limits (`maxFactorNnz`). |
 
 ### <a name="val-defaultoptions"></a>`defaultOptions`
 

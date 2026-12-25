@@ -1582,7 +1582,7 @@
     {
      "kind": "val",
      "name": "fisherExactRxCWithLimits",
-     "spec": "val fisherExactRxCWithLimits : StatsError.limits -> {exactOnly : bool, seed : Word64.word} -> int vector vector -> test_result",
+     "spec": "val fisherExactRxCWithLimits : StatsLimits.t -> {exactOnly : bool, seed : Word64.word} -> int vector vector -> test_result",
      "doc": "`fisherExactRxCWithLimits lim opts table` runs Freeman-Halton exact or Monte Carlo Fisher test on `table` under budget `lim`.\n\nWhen `exactOnly = true` and exact states exceed `#maxExactStates lim`, it raises `StatsError.LimitExceeded` before allocation.\n\n**Raises** `StatsError.Error` (`LimitExceeded`, `InvalidInput`, or `ShapeMismatch`) on invalid table or exceeded exact state budget.\n\n",
      "page": "sig/HYPOTHESIS_TEST.md#val-fisherexactrxcwithlimits"
     },
@@ -2822,13 +2822,13 @@
      "kind": "val",
      "name": "permutationTest",
      "spec": "val permutationTest : {nResamples : int, alternative : HypothesisTest.alternative, seed : Word64.word} -> (RealVector.vector * RealVector.vector -> real) -> RealVector.vector * RealVector.vector -> HypothesisTest.test_result",
-     "doc": "`permutationTest opts stat (xs, ys)` tests `stat (xs, ys)` via exact enumeration when small or Monte Carlo shuffles up to `defaultLimits`.\n\n**Raises** `StatsError.Error` if either sample is empty, contains non-finite values, or `#nResamples opts` is invalid.\n\n",
+     "doc": "`permutationTest opts stat (xs, ys)` tests `stat (xs, ys)` via exact enumeration when small or Monte Carlo shuffles up to `StatsLimits.default`.\n\n**Raises** `StatsError.Error` if either sample is empty, contains non-finite values, or `#nResamples opts` is invalid.\n\n",
      "page": "sig/RESAMPLE.md#val-permutationtest"
     },
     {
      "kind": "val",
      "name": "permutationTestWithLimits",
-     "spec": "val permutationTestWithLimits : StatsError.limits -> {exactOnly : bool, nResamples : int, alternative : HypothesisTest.alternative, seed : Word64.word} -> (RealVector.vector * RealVector.vector -> real) -> RealVector.vector * RealVector.vector -> HypothesisTest.test_result",
+     "spec": "val permutationTestWithLimits : StatsLimits.t -> {exactOnly : bool, nResamples : int, alternative : HypothesisTest.alternative, seed : Word64.word} -> (RealVector.vector * RealVector.vector -> real) -> RealVector.vector * RealVector.vector -> HypothesisTest.test_result",
      "doc": "`permutationTestWithLimits lim opts stat (xs, ys)` runs a two-sample permutation test for `stat` under state-budget limits `lim`.\n\nWhen `exactOnly = true` and combinations exceed `#maxExactStates lim`, it raises `StatsError.LimitExceeded` before allocation.\n\n**Raises** `StatsError.Error` (`LimitExceeded`, `EmptyData`, `NonFiniteInput`, or `InvalidConfig`) on invalid inputs or exceeded state limits.\n\n",
      "page": "sig/RESAMPLE.md#val-permutationtestwithlimits"
     }
@@ -3566,68 +3566,6 @@
     }
    ]
   },
-  "STATS_ERROR": {
-   "doc": "Structured diagnostic error codes, exception, and pre-allocation resource\nlimits shared across `lib/stats`, `lib/stats/relation`, `lib/stats/io`, and\n`lib/stats/plot`.\n\n",
-   "page": "sig/STATS_ERROR.md",
-   "members": [
-    {
-     "kind": "datatype",
-     "name": "error_code",
-     "spec": "datatype error_code =\n    InvalidConfig\n  | InvalidInput\n  | ShapeMismatch\n  | NonFiniteInput\n  | EmptyData\n  | InsufficientData\n  | RankDeficient\n  | SingularMatrix\n  | ConvergenceFailure\n  | NonStationary\n  | InvalidFormula\n  | InvalidDistribution\n  | LimitExceeded\n  | InvalidFormat\n  | UnsupportedOperation",
-     "doc": "Diagnostic error classification for statistical modeling, inference, and codecs.\n\n",
-     "page": "sig/STATS_ERROR.md#type-error_code"
-    },
-    {
-     "kind": "type",
-     "name": "info",
-     "spec": "type info = {code : error_code, message : string}",
-     "doc": "Structured error payload carried by `Error`.\n\n",
-     "page": "sig/STATS_ERROR.md#type-info"
-    },
-    {
-     "kind": "exception",
-     "name": "Error",
-     "spec": "exception Error of info",
-     "doc": "Exception raised on all `lib/stats*` domain, shape, convergence, formula, and limit errors.\n\n",
-     "page": "sig/STATS_ERROR.md#exn-error"
-    },
-    {
-     "kind": "type",
-     "name": "limits",
-     "spec": "type limits = {\n  maxSamples : int,\n  maxFeatures : int,\n  maxGroups : int,\n  maxChains : int,\n  maxDraws : int,\n  maxTreeDepth : int,\n  maxFormulaDepth : int,\n  maxFormulaTerms : int,\n  maxLag : int,\n  maxOrder : int,\n  maxIter : int,\n  maxExactStates : int,\n  maxBytes : IntInf.int,\n  maxJsonDepth : int\n}",
-     "doc": "Pre-allocation resource bounds protecting against formula, matrix, and codec bombs.\n\n",
-     "page": "sig/STATS_ERROR.md#type-limits"
-    },
-    {
-     "kind": "val",
-     "name": "defaultLimits",
-     "spec": "val defaultLimits : limits",
-     "doc": "Default resource bounds rejecting adversarial bombs while allowing large analyses.\n\n",
-     "page": "sig/STATS_ERROR.md#val-defaultlimits"
-    },
-    {
-     "kind": "val",
-     "name": "codeToString",
-     "spec": "val codeToString : error_code -> string",
-     "doc": "`codeToString code` returns the canonical human-readable name of `code`.\n\n**Example** `codeToString InvalidDistribution = \"InvalidDistribution\"`\n\n",
-     "page": "sig/STATS_ERROR.md#val-codetostring"
-    },
-    {
-     "kind": "val",
-     "name": "format",
-     "spec": "val format : info -> string",
-     "doc": "`format info` formats `info` as `\"[<codeToString>] <message>\"`.\n\n**Example** `format {code = EmptyData, message = \"empty\"} = \"[EmptyData] empty\"`\n\n",
-     "page": "sig/STATS_ERROR.md#val-format"
-    },
-    {
-     "kind": "val",
-     "name": "fail",
-     "spec": "val fail : error_code * string -> 'a",
-     "doc": "`fail (code, msg)` raises `Error {code = code, message = msg}`.\n\n**Raises** `Error` unconditionally.\n\n",
-     "page": "sig/STATS_ERROR.md#val-fail"
-    }
-   ]
-  },
   "STATS_FORMULA": {
    "doc": "Wilkinson/R/lme4/survival statistical formula AST, depth- and term-bounded\nparser, contrast matrices, and polynomial/spline basis builders.\n\n",
    "page": "sig/STATS_FORMULA.md",
@@ -3685,13 +3623,13 @@
      "kind": "val",
      "name": "parse",
      "spec": "val parse : string -> formula",
-     "doc": "`parse s` parses Wilkinson formula string `s` under `StatsError.defaultLimits`.\n\n**Raises** `StatsError.Error` with `InvalidFormula` or `LimitExceeded`.\n\n**Example** `fixedTermNames (parse \"y ~ (a + b)^2\") = [\"a\", \"b\", \"a:b\"]`\n\n",
+     "doc": "`parse s` parses Wilkinson formula string `s` under `StatsLimits.default`.\n\n**Raises** `StatsError.Error` with `InvalidFormula` or `LimitExceeded`.\n\n**Example** `fixedTermNames (parse \"y ~ (a + b)^2\") = [\"a\", \"b\", \"a:b\"]`\n\n",
      "page": "sig/STATS_FORMULA.md#val-parse"
     },
     {
      "kind": "val",
      "name": "parseWithLimits",
-     "spec": "val parseWithLimits : StatsError.limits -> string -> formula",
+     "spec": "val parseWithLimits : StatsLimits.t -> string -> formula",
      "doc": "`parseWithLimits lim s` parses `s` enforcing pre-allocation depth and term limits `lim`.\n\n**Raises** `StatsError.Error` with `InvalidFormula` or `LimitExceeded`.\n\n",
      "page": "sig/STATS_FORMULA.md#val-parsewithlimits"
     },
@@ -5172,14 +5110,14 @@
      "kind": "val",
      "name": "periodogram",
      "spec": "val periodogram : {detrend : bool, window : string option} -> Tensor.f64 -> {\n  freqs : Tensor.f64,\n  power : Tensor.f64\n}",
-     "doc": "`periodogram opts y` computes the one-sided FFT periodogram power spectral density using `StatsFft`.\n\n**Raises** `StatsError.Error` if `y` is empty, non-finite, or uses an unsupported window name.\n\n",
+     "doc": "`periodogram opts y` computes the one-sided FFT periodogram power spectral density via `Spectral.periodogram` (`lib/fft`).\n\n**Raises** `StatsError.Error` if `y` is empty, non-finite, or uses an unsupported window name.\n\n",
      "page": "sig/TIME_SERIES.md#val-periodogram"
     },
     {
      "kind": "val",
      "name": "welchPsd",
      "spec": "val welchPsd : {nPerSeg : int, nOverlap : int option, window : string} -> Tensor.f64 -> {\n  freqs : Tensor.f64,\n  power : Tensor.f64\n}",
-     "doc": "`welchPsd opts y` computes Welch's averaged modified periodogram power spectral density using `StatsFft`.\n\n**Raises** `StatsError.Error` if `y` is non-finite or shorter than `nPerSeg`, or if segment/window options are invalid.\n\n",
+     "doc": "`welchPsd opts y` computes Welch's averaged modified periodogram power spectral density via `Spectral.welch` (`lib/fft`).\n\n**Raises** `StatsError.Error` if `y` is non-finite or shorter than `nPerSeg`, or if segment/window options are invalid.\n\n",
      "page": "sig/TIME_SERIES.md#val-welchpsd"
     },
     {
@@ -5498,7 +5436,6 @@
   "StateSpace": "STATE_SPACE",
   "StatsDataset": "STATS_DATASET",
   "StatsDist": "STATS_DIST",
-  "StatsError": "STATS_ERROR",
   "StatsFormula": "STATS_FORMULA",
   "StatsPretty": "STATS_PRETTY",
   "StatsRepl": "STATS_REPL",

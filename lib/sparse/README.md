@@ -6,7 +6,7 @@ Pure Standard ML '97 multi-format sparse matrices, N-D sparse tensors,
 SuiteSparse-class direct solvers, Krylov and AMG iterative solvers, spectral
 solvers, matrix functions, and exact sparse linear algebra.
 
-Provides `SparseError` and `SparseBackend` for structured diagnostics,
+Provides `SparseError`, `SparseLimits`, and `SparseBackend` for structured diagnostics,
 pre-allocation limits, and native accelerator dispatch; `SparseMat`,
 `SparseBuild`, `DynSparse`, and `LinearOp` for CSR/CSC/COO/BSR/BSC/DIA
 matrices, incremental builders, sparse algebra, and matrix-free operators;

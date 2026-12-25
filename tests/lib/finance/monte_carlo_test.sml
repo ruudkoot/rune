@@ -1,4 +1,4 @@
-(* libraries: test/unit random calendar math/float math/stats tensor finance *)
+(* libraries: test/unit random calendar math/float stats/core tensor finance *)
 (* Unit tests for Milestone M9 (MonteCarlo) of lib/finance
    (docs/plans/lib/finance.md). *)
 structure FinanceMonteCarloTests =

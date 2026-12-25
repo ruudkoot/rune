@@ -12,7 +12,7 @@ regression, GLM, GAM, mixed-effects, survival, time-series, and `InferenceData`
 artifacts; `StatsStanCsv` for constant-memory line-by-line streaming CmdStan
 CSV draws reading and writing into unboxed `RealArray.array` column buffers;
 and `StatsArvizJson` for ArviZ-compatible `InferenceData` JSON and `.npz`
-archive interchange under strict pre-allocation `StatsError.limits`.
+archive interchange under strict pre-allocation `StatsLimits.t`.
 
 This library is Rune-only: compiled, documented, and executed exclusively with
 `rune` and `runevm` without non-Rune host compiler shims.

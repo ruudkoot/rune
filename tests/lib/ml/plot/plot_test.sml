@@ -1,4 +1,4 @@
-(* libraries: test/unit collections color geom2d font image draw viz plot svg svg/draw png tensor math/float math/stats ml ml/plot *)
+(* libraries: test/unit collections color geom2d font image draw viz plot svg svg/draw png tensor math/float stats/core ml ml/plot *)
 (* Unit tests for MlPlotTheme and all 16 MlPlot diagnostic visualizations. *)
 structure MlPlotTests =
 struct

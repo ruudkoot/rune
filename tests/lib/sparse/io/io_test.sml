@@ -6,6 +6,7 @@
 structure SparseIoTests =
 struct
   structure E = SparseError
+  structure SL = SparseLimits
   structure D = TensorDtype
   structure T = Tensor
   structure DT = DynTensor
@@ -105,8 +106,8 @@ struct
           let
             val m = SM.convert fmt mF64
             val enc = NPZ.encode {compress = true} (DS.pack m)
-            val hdr = NPZ.inspectHeader E.defaultLimits enc
-            val dec = DS.unpackExn D.f64 (NPZ.decode E.defaultLimits enc)
+            val hdr = NPZ.inspectHeader SL.default enc
+            val dec = DS.unpackExn D.f64 (NPZ.decode SL.default enc)
           in
             #format hdr = fname
             andalso #shape hdr = [4, 6]
@@ -119,7 +120,7 @@ struct
         runCheck ("SparseNpz dtype " ^ dname, fn () =>
           let
             val enc = NPZ.encode {compress = false} dyn
-            val dec = NPZ.decode E.defaultLimits enc
+            val dec = NPZ.decode SL.default enc
           in
             DS.dtypeId dec = DS.dtypeId dyn
             andalso DS.shape dec = DS.shape dyn
@@ -138,7 +139,7 @@ struct
             {header = Zip.makeEntryHeader "indices.npy", data = i32Indices},
             {header = Zip.makeEntryHeader "data.npy", data = f64Data}
           ]
-          val decI4 = DS.unpackExn D.f64 (NPZ.decode E.defaultLimits npzI4)
+          val decI4 = DS.unpackExn D.f64 (NPZ.decode SL.default npzI4)
         in
           SM.shape decI4 = (2, 3)
           andalso Real.== (SM.sub (decI4, 0, 0), 1.25)
@@ -150,13 +151,13 @@ struct
           (* 30,000x30,000 eye (~7.2 GB dense) inspected without materializing or full decompression *)
           val bigM = SM.eye D.f64 30000
           val bigEnc = NPZ.encode {compress = true} (DS.pack bigM)
-          val smallDenseLim : E.limits = {
+          val smallDenseLim : SL.t = {
             maxDim = 100000, maxNnz = 100000, maxFactorNnz = 100000,
             maxDenseBytes = IntInf.fromInt 1024,
             maxFormatBytes = IntInf.fromInt 1048576,
             maxTensorRank = 8, maxBlockSize = 16
           }
-          val tightFormatLim : E.limits = {
+          val tightFormatLim : SL.t = {
             maxDim = 100000, maxNnz = 100000, maxFactorNnz = 100000,
             maxDenseBytes = IntInf.fromInt 1048576,
             maxFormatBytes = IntInf.fromInt 65536,
@@ -180,8 +181,8 @@ struct
           val stCsf = ST.toCsf [2, 0, 1] st3
           val stCooEnc = NPZ.encodeTensor {compress = true} st3
           val stCsfEnc = NPZ.encodeTensor {compress = false} stCsf
-          val stCooDec = NPZ.decodeTensor E.defaultLimits D.f64 stCooEnc
-          val stCsfDec = NPZ.decodeTensor E.defaultLimits D.f64 stCsfEnc
+          val stCooDec = NPZ.decodeTensor SL.default D.f64 stCooEnc
+          val stCsfDec = NPZ.decodeTensor SL.default D.f64 stCsfEnc
         in
           ST.format stCooDec = ST.Coo
           andalso ST.format stCsfDec = ST.Csf [2, 0, 1]
@@ -215,7 +216,7 @@ struct
             entries = List.tabulate (20, fn k => ([k mod 3, (k div 3) mod 4, (k div 12) mod 3], Real.fromInt (k + 1)))
           }
           val stEnc = NPZ.encodeTensor {compress = false} stRank3
-          val limRankNnz : E.limits = {
+          val limRankNnz : SL.t = {
             maxDim = 40, maxNnz = 40, maxFactorNnz = 40,
             maxDenseBytes = IntInf.fromInt 100000, maxFormatBytes = IntInf.fromInt 100000,
             maxTensorRank = 8, maxBlockSize = 16
@@ -223,11 +224,11 @@ struct
           val stDec = NPZ.decodeTensor limRankNnz D.f64 stEnc
         in
           expectSparseErr ("NPZ inspectHeader large negative <i8 shape", E.InvalidFormat,
-            fn () => NPZ.inspectHeader E.defaultLimits negShapeNpz);
+            fn () => NPZ.inspectHeader SL.default negShapeNpz);
           expectSparseErr ("NPZ decode large negative <i8 shape", E.InvalidFormat,
-            fn () => NPZ.decode E.defaultLimits negShapeNpz);
+            fn () => NPZ.decode SL.default negShapeNpz);
           expectSparseErr ("NPZ decode large negative <i8 indptr", E.InvalidFormat,
-            fn () => NPZ.decode E.defaultLimits negIndptrNpz);
+            fn () => NPZ.decode SL.default negIndptrNpz);
           ST.nnz stDec = 20 andalso tensorCloseF64 1.0e~12 (ST.toTensor stRank3, ST.toTensor stDec)
         end)
     end
@@ -260,19 +261,19 @@ struct
         val () = SCI.writeTnsZstd (tnsZstPath, st)
         val () = NPZ.writeFile {compress = true} (npzPath, DS.pack m)
 
-        val (_, dMtxGz) = SCI.readMtxGzip E.defaultLimits {expandSymmetry = false} mtxGzPath
-        val (_, dMtxZst) = SCI.readMtxZstd E.defaultLimits {expandSymmetry = false} mtxZstPath
+        val (_, dMtxGz) = SCI.readMtxGzip SL.default {expandSymmetry = false} mtxGzPath
+        val (_, dMtxZst) = SCI.readMtxZstd SL.default {expandSymmetry = false} mtxZstPath
         val {header = hHb, mat = dHb, rhs = rHb} =
-          SCI.readHbGzip E.defaultLimits {expandSymmetry = false} hbGzPath
-        val stGz = SCI.readTnsGzip E.defaultLimits D.f64 {shape = SOME [2, 3, 2]} tnsGzPath
-        val stZst = SCI.readTnsZstd E.defaultLimits D.f64 {shape = SOME [2, 3, 2]} tnsZstPath
+          SCI.readHbGzip SL.default {expandSymmetry = false} hbGzPath
+        val stGz = SCI.readTnsGzip SL.default D.f64 {shape = SOME [2, 3, 2]} tnsGzPath
+        val stZst = SCI.readTnsZstd SL.default D.f64 {shape = SOME [2, 3, 2]} tnsZstPath
 
-        val autoMtxGz = SCI.readAuto E.defaultLimits {expandSymmetry = false} mtxGzPath
-        val autoMtxZst = SCI.readAuto E.defaultLimits {expandSymmetry = false} mtxZstPath
-        val autoHbGz = SCI.readAuto E.defaultLimits {expandSymmetry = false} hbGzPath
-        val autoNpz = SCI.readAuto E.defaultLimits {expandSymmetry = false} npzPath
+        val autoMtxGz = SCI.readAuto SL.default {expandSymmetry = false} mtxGzPath
+        val autoMtxZst = SCI.readAuto SL.default {expandSymmetry = false} mtxZstPath
+        val autoHbGz = SCI.readAuto SL.default {expandSymmetry = false} hbGzPath
+        val autoNpz = SCI.readAuto SL.default {expandSymmetry = false} npzPath
 
-        val tightBytes : E.limits = {
+        val tightBytes : SL.t = {
           maxDim = 100, maxNnz = 100, maxFactorNnz = 100,
           maxDenseBytes = IntInf.fromInt 1000, maxFormatBytes = IntInf.fromInt 16,
           maxTensorRank = 8, maxBlockSize = 16

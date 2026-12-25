@@ -1,5 +1,5 @@
 (* lib/fft REPL session: :mark, :load fft, idempotent :load fft, automatic
-   FftRepl pretty-printing across FftPlan, Ntt, Wavelet, PartitionedConv,
+   FftRepl pretty-printing across FftPlan, Wavelet, PartitionedConv,
    StftStream, Nufft, and Harmonic, open Fft, FftPretty formatting, internal
    symbol invisibility, and :reload! *);
 :mark
@@ -7,7 +7,6 @@
 :load fft
 val cp = FftPlan.planC128 24;
 val rp = FftPlan.planRfft 16;
-Ntt.prime998244353;
 val wpt = Wavelet.wpdec {wavelet = Wavelet.Haar, mode = Wavelet.Periodic, maxLevel = SOME 2, limits = FftError.defaultLimits} (Tensor.ones TensorDtype.f64 [8]);
 val pc = FftConv.PartitionedConv.init {ir = Tensor.ones TensorDtype.f64 [4], blockSize = 8, limits = FftError.defaultLimits};
 val sa = Stft.StftStream.initAnalyzer Stft.defaultStftOpts;

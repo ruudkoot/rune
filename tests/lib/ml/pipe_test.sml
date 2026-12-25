@@ -1,4 +1,4 @@
-(* libraries: test/unit random tensor math/float math/stats ml *)
+(* libraries: test/unit random tensor math/float stats/core ml *)
 (* Unit tests for MlPipe (pipelines, unions, column transformers, target
    transforms, multiclass/multioutput wrappers, voting, stacking, bagging). *)
 structure MlPipeTests =

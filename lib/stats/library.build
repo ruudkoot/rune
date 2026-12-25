@@ -1,9 +1,8 @@
 (* Pure Standard ML '97 statistical modeling, hypothesis testing, GLMs, GAMs,
    mixed-effects (lme4), econometrics, causal inference, survival analysis,
    state-space & time series, and Bayesian MCMC/NUTS/ADVI (docs/plans/lib/stats.md). *)
-requires collections random pretty tensor sparse math/algebra math/float math/stats autograd end
-exports (signature STATS_ERROR, structure StatsError,
-         signature STATS_DATASET, structure StatsDataset,
+requires collections random pretty tensor sparse math/algebra math/float fft stats/core autograd end
+exports (signature STATS_DATASET, structure StatsDataset,
          signature STATS_DIST, structure StatsDist,
          signature BIJECTOR, structure Bijector,
          signature LOG_PROB, structure LogProb,
@@ -27,9 +26,7 @@ exports (signature STATS_ERROR, structure StatsError,
          signature STATS_PRETTY, structure StatsPretty,
          signature STATS_REPL, structure StatsRepl)
 annotate "demand" in
-  stats_error_sig.sml
-  stats_error.sml
-  stats_fft.sml
+  stats_internal.sml
   stats_dataset_sig.sml
   stats_dataset.sml
   stats_dist_sig.sml

@@ -1671,36 +1671,6 @@ struct
 
   (* ---- Thresholding & Shrinkage Denoising ---- *)
 
-  fun sortReals (arr : RealArray.array, n : int) : unit =
-    let
-      fun swap (i, j) =
-        let
-          val tmp = RealArray.sub (arr, i)
-        in
-          RealArray.update (arr, i, RealArray.sub (arr, j));
-          RealArray.update (arr, j, tmp)
-        end
-      fun qsort (lo, hi) =
-        if lo >= hi then ()
-        else
-          let
-            val mid = lo + (hi - lo) div 2
-            val pivot = RealArray.sub (arr, mid)
-            val () = swap (mid, hi)
-            fun part (i, store) =
-              if i >= hi then store
-              else if RealArray.sub (arr, i) <= pivot then (swap (i, store); part (i + 1, store + 1))
-              else part (i + 1, store)
-            val pIdx = part (lo, lo)
-            val () = swap (pIdx, hi)
-          in
-            qsort (lo, pIdx - 1);
-            qsort (pIdx + 1, hi)
-          end
-    in
-      if n > 1 then qsort (0, n - 1) else ()
-    end
-
   fun medianAbs (v : RealVector.vector) : real =
     let
       val n = RealVector.length v
@@ -1708,11 +1678,11 @@ struct
       if n = 0 then 0.0
       else
         let
-          val arr = RealArray.tabulate (n, fn i => Real.abs (RealVector.sub (v, i)))
-          val () = sortReals (arr, n)
+          val arr = Array.tabulate (n, fn i => Real.abs (RealVector.sub (v, i)))
+          val () = ArraySort.sortInPlace Real.compare arr
         in
-          if n mod 2 = 1 then RealArray.sub (arr, n div 2)
-          else 0.5 * (RealArray.sub (arr, n div 2 - 1) + RealArray.sub (arr, n div 2))
+          if n mod 2 = 1 then Array.sub (arr, n div 2)
+          else 0.5 * (Array.sub (arr, n div 2 - 1) + Array.sub (arr, n div 2))
         end
     end
 
@@ -1771,10 +1741,10 @@ struct
       else
         let
           val invS2 = 1.0 / (sigma * sigma)
-          val u = RealArray.tabulate (m, fn i =>
+          val u = Array.tabulate (m, fn i =>
             let val x = RealVector.sub (v, i) in x * x * invS2 end)
-          val () = sortReals (u, m)
-          fun sumAll (i, acc) = if i >= m then acc else sumAll (i + 1, acc + RealArray.sub (u, i))
+          val () = ArraySort.sortInPlace Real.compare u
+          fun sumAll (i, acc) = if i >= m then acc else sumAll (i + 1, acc + Array.sub (u, i))
           val totalU = sumAll (0, 0.0)
           val dm = Real.fromInt m
           val eta = (totalU - dm) / dm
@@ -1789,7 +1759,7 @@ struct
                 if k >= m then Math.sqrt bestT2 * sigma
                 else
                   let
-                    val uk = RealArray.sub (u, k)
+                    val uk = Array.sub (u, k)
                     val pref' = prefSum + uk
                     val risk = dm - 2.0 * Real.fromInt (k + 1) + pref' + Real.fromInt (m - 1 - k) * uk
                   in

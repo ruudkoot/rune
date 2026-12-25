@@ -521,8 +521,6 @@ tests/lib/math/lfun/*	math/lfun
 examples/math/modular_forms_and_lfunctions*	math/lfun
 lib/math/float/*	math/float
 tests/lib/math/float/*	math/float
-lib/math/stats/*	math/stats
-tests/lib/math/stats/*	math/stats
 lib/net/*	net
 tests/lib/net/*	net
 examples/net/*	net
@@ -616,6 +614,8 @@ lib/sqlite/*	sqlite
 tests/lib/sqlite/*	sqlite
 examples/sqlite/*	sqlite
 tests/runner/sqlite*	sqlite
+lib/stats/core/*	stats/core
+tests/lib/stats/core/*	stats/core
 lib/stats/relation/*	stats/relation
 tests/lib/stats/relation/*	stats/relation
 lib/stats/io/*	stats/io

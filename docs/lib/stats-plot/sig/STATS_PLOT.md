@@ -207,7 +207,7 @@ val regressionDiagnostics4Panel : plot_opts -> Regression.ols_fit -> Plot.figure
 
 `regressionDiagnostics4Panel opts fit` plots a 2x2 OLS residual, Q-Q, scale-location, and Cook's distance figure.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on invalid `opts`, insufficient degrees of freedom, or non-finite diagnostics.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid `opts`, insufficient degrees of freedom, or non-finite diagnostics.
 
 ### <a name="val-coefforestplot"></a>`coefForestPlot`
 
@@ -221,7 +221,7 @@ val coefForestPlot : plot_opts -> {
 
 `coefForestPlot opts spec` plots a horizontal forest of regression estimates and CIs around `nullValue`.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on invalid `opts`, empty `rows`, or non-finite estimates or bounds.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid `opts`, empty `rows`, or non-finite estimates or bounds.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -242,7 +242,7 @@ val caterpillarPlot : plot_opts -> {
 
 `caterpillarPlot opts spec` plots sorted random-effect BLUPs and posterior intervals for column `colIdx`.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on invalid `opts`, out-of-range `colIdx`, invalid `zCrit`/`maxDisplay`, or shape mismatch.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid `opts`, out-of-range `colIdx`, invalid `zCrit`/`maxDisplay`, or shape mismatch.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -267,7 +267,7 @@ val gamSmoothPlot : plot_opts -> {
 
 `gamSmoothPlot opts spec` plots a fitted GAM smooth term over `xGrid` with confidence band and optional rug.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on invalid `opts`, invalid `smoothIdx`/`zCrit`, shape mismatch, or prediction error.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid `opts`, invalid `smoothIdx`/`zCrit`, shape mismatch, or prediction error.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -287,7 +287,7 @@ val eventStudyPlot : plot_opts -> Causal.event_study_result -> Plot.figure
 
 `eventStudyPlot opts res` plots dynamic event-study ATT estimates, CIs, and pre-trend p-value.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on invalid `opts`, empty `res`, shape mismatch, or non-finite entries.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid `opts`, empty `res`, shape mismatch, or non-finite entries.
 
 ### <a name="val-rddplot"></a>`rddPlot`
 
@@ -303,7 +303,7 @@ val rddPlot : plot_opts -> {
 
 `rddPlot opts spec` plots binned outcome means, local-linear fits, and cutoff jump for an RDD design.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on invalid `opts`, empty/non-finite inputs, `nBins < 2`, or shape mismatch.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid `opts`, empty/non-finite inputs, `nBins < 2`, or shape mismatch.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -329,7 +329,7 @@ val kaplanMeierPlot : plot_opts -> {
 
 `kaplanMeierPlot opts spec` plots step Kaplan-Meier survival curves with optional CI bands, censor ticks, and risk table.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on invalid `opts`, empty `curves`, invalid `pValue`, or non-finite fit tensors.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid `opts`, empty `curves`, invalid `pValue`, or non-finite fit tensors.
 
 **Example** `let val t = Tensor.fromRealVector ([4], RealVector.fromList [1.0, 2.0, 3.0, 4.0]) val e = Tensor.fromList TensorDtype.i64 ([4], [1, 0, 1, 1]) val km = Survival.kaplanMeier {time = t, event = e, entry = NONE, weights = NONE, confLevel = 0.95} val sc = Plot.toDraw (FontBook.default ()) (kaplanMeierPlot defaultOpts {curves = [("Arm A", km)], showCi = true, showCensorTicks = true, pValue = NONE, showRiskTable = true}) in #widthPt sc > 0.0 end`
 
@@ -353,7 +353,7 @@ val competingRisksPlot : plot_opts -> {
 
 `competingRisksPlot opts spec` plots Aalen-Johansen cumulative incidence step curves across competing causes.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on invalid `opts`, `causeNames` length mismatch, or non-finite fit tensors.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid `opts`, `causeNames` length mismatch, or non-finite fit tensors.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -373,7 +373,7 @@ val schoenfeldPlot : plot_opts -> {
 
 `schoenfeldPlot opts spec` plots scaled Schoenfeld residuals against transformed event time with trend smooth.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on invalid `opts`, out-of-range `varIdx`, empty events, or non-finite residuals.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid `opts`, out-of-range `varIdx`, empty events, or non-finite residuals.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -396,7 +396,7 @@ val correlogramPlot : plot_opts -> {
 
 `correlogramPlot opts spec` plots stacked ACF and PACF impulse stems with Bartlett and white-noise bands.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on invalid `opts`, invalid `maxLag`/`alpha`/`pacfMethod`, or non-finite `y`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid `opts`, invalid `maxLag`/`alpha`/`pacfMethod`, or non-finite `y`.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -418,7 +418,7 @@ val stlPlot : plot_opts -> {
 
 `stlPlot opts spec` plots a 4-panel vertical stack of observed, trend, seasonal, and remainder components.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on invalid `opts`, empty series, or mismatched component shapes.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid `opts`, empty series, or mismatched component shapes.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -439,7 +439,7 @@ val forecastFanPlot : plot_opts -> {
 
 `forecastFanPlot opts spec` plots historical series followed by mean forecast and 80%/95% fan intervals.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on invalid `opts`, empty/non-finite inputs, negative `se`, or shape mismatch.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid `opts`, empty/non-finite inputs, negative `se`, or shape mismatch.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -460,7 +460,7 @@ val irfGridPlot : plot_opts -> {
 
 `irfGridPlot opts spec` plots a k-by-k grid of impulse response functions with optional confidence ribbons.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on invalid `opts`, non-3-D `irf`, `varNames` mismatch, or non-finite entries.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid `opts`, non-3-D `irf`, `varNames` mismatch, or non-finite entries.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -481,7 +481,7 @@ val volatilityPlot : plot_opts -> {
 
 `volatilityPlot opts spec` plots returns with +/- 2\*sigma envelope above conditional volatility and optional forecast.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on invalid `opts`, empty/non-finite inputs, negative volatility, or shape mismatch.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid `opts`, empty/non-finite inputs, negative volatility, or shape mismatch.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -503,7 +503,7 @@ val tracePlot : plot_opts -> {
 
 `tracePlot opts spec` plots multi-chain MCMC parameter trace lines with optional divergence tick marks.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on invalid `opts`, empty/unknown `params`, invalid `maxParams`, or non-finite draws.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid `opts`, empty/unknown `params`, invalid `maxParams`, or non-finite draws.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -523,7 +523,7 @@ val rankHistPlot : plot_opts -> {
 
 `rankHistPlot opts spec` plots per-chain Vehtari rank histograms with uniform expectation band for `param`.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on invalid `opts`, unknown `param`, `nBins < 2`, or non-finite draws.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid `opts`, unknown `param`, `nBins < 2`, or non-finite draws.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -544,7 +544,7 @@ val posteriorRidgePlot : plot_opts -> {
 
 `posteriorRidgePlot opts spec` plots overlapping posterior density ridges across selected parameters.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on invalid `opts`, empty/unknown `params`, invalid `maxParams`, or non-finite draws.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid `opts`, empty/unknown `params`, invalid `maxParams`, or non-finite draws.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -565,7 +565,7 @@ val posteriorForestPlot : plot_opts -> {
 
 `posteriorForestPlot opts spec` plots posterior medians, means, 90% quantile intervals, and HDIs across parameters.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on invalid `opts`, empty `summaries`, invalid `maxDisplay`, or non-finite values.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid `opts`, empty `summaries`, invalid `maxDisplay`, or non-finite values.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -585,7 +585,7 @@ val pairDivergencePlot : plot_opts -> {
 
 `pairDivergencePlot opts spec` plots a bivariate scatter/KDE matrix highlighting NUTS divergent transitions.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on invalid `opts`, fewer than 2 selected parameters, or non-finite draws.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid `opts`, fewer than 2 selected parameters, or non-finite draws.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -603,7 +603,7 @@ val energyBfmiPlot : plot_opts -> {
 
 `energyBfmiPlot opts spec` plots overlaid marginal energy and energy transition densities with E-BFMI summary.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on invalid `opts`, missing `sampleStats`, insufficient draws, or non-finite energy.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid `opts`, missing `sampleStats`, insufficient draws, or non-finite energy.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -621,7 +621,7 @@ val ppcOverlayPlot : plot_opts -> {
 
 `ppcOverlayPlot opts spec` plots posterior predictive `yRep` densities overlaid with the observed `yObs` density.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on invalid `opts`, invalid `maxDraws`, shape mismatch, or non-finite inputs.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid `opts`, invalid `maxDraws`, shape mismatch, or non-finite inputs.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -639,7 +639,7 @@ val paretoKPlot : plot_opts -> {
 
 `paretoKPlot opts spec` plots PSIS-LOO Pareto-k diagnostics with 0.5 and 0.7 reliability threshold lines.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on invalid `opts`, empty `paretoK`, or non-finite values.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid `opts`, empty `paretoK`, or non-finite values.
 
 **Example** `let val loo : McmcDiag.loo_result = {elpdLoo = ~10.0, se = 1.2, pLoo = 1.5, looIc = 20.0, paretoK = Tensor.fromRealVector ([4], RealVector.fromList [0.1, 0.3, 0.6, 0.8]), badKCount = 1, pointwiseElpd = Tensor.fromRealVector ([4], RealVector.fromList [~2.0, ~2.5, ~2.5, ~3.0])} val sc = Plot.toDraw (FontBook.default ()) (paretoKPlot defaultOpts {loo = loo}) in #widthPt sc > 0.0 end`
 

@@ -9,6 +9,7 @@ struct
   structure T = Tensor
   structure DT = DynTensor
   structure E = SparseError
+  structure L = SparseLimits
   structure M = SparseMat
   structure DS = DynSparse
   structure ST = SparseTensor
@@ -65,7 +66,7 @@ struct
         end
     | mapTensorError ex = ex
 
-  fun toTensorLimitsWithMax (lim : E.limits) (maxElems : IntInf.int) : TensorError.limits =
+  fun toTensorLimitsWithMax (lim : L.t) (maxElems : IntInf.int) : TensorError.limits =
     {
       maxRank = Int.max (3, #maxTensorRank lim),
       maxElements = maxElems,
@@ -76,19 +77,19 @@ struct
       maxLapackIter = 1000
     }
 
-  fun dataLimits (lim : E.limits) : TensorError.limits =
+  fun dataLimits (lim : L.t) : TensorError.limits =
     toTensorLimitsWithMax lim (IntInf.fromInt (#maxNnz lim))
 
-  fun ptrLimits (lim : E.limits) : TensorError.limits =
+  fun ptrLimits (lim : L.t) : TensorError.limits =
     toTensorLimitsWithMax lim (IntInf.+ (IntInf.fromInt (#maxDim lim), IntInf.fromInt 1))
 
-  fun coordsLimits (lim : E.limits) : TensorError.limits =
+  fun coordsLimits (lim : L.t) : TensorError.limits =
     toTensorLimitsWithMax lim (IntInf.* (IntInf.fromInt (#maxTensorRank lim), IntInf.fromInt (#maxNnz lim)))
 
-  fun metaLimits (lim : E.limits) : TensorError.limits =
+  fun metaLimits (lim : L.t) : TensorError.limits =
     toTensorLimitsWithMax lim (IntInf.fromInt 64)
 
-  fun makeZipReadOpts (lim : E.limits) : Zip.read_options =
+  fun makeZipReadOpts (lim : L.t) : Zip.read_options =
     let
       val base = Zip.defaultReadOptions
       val baseLim = #limits base
@@ -369,7 +370,7 @@ struct
       SOME e => e
     | NONE => E.fail E.InvalidFormat ("npz: missing required entry '" ^ name ^ "'")
 
-  fun readSmallEntry (lim : E.limits) (arch : Zip.archive) (name : string) : Word8Vector.vector =
+  fun readSmallEntry (lim : L.t) (arch : Zip.archive) (name : string) : Word8Vector.vector =
     let
       val e = findEntryExn arch name
       val cap = IntInf.min (maxMetaEntryBytes, #maxFormatBytes lim)
@@ -482,7 +483,7 @@ struct
       (r, c, v)
     end
 
-  fun decodeShape (lim : E.limits) (arch : Zip.archive) : int list =
+  fun decodeShape (lim : L.t) (arch : Zip.archive) : int list =
     let
       val bytes = readSmallEntry lim arch "shape.npy"
       val v = decodeInt1D (metaLimits lim) (IntInf.fromInt (#maxDim lim)) bytes "shape.npy"
@@ -496,7 +497,7 @@ struct
 
   (* ---- Public `inspectHeader` ---- *)
 
-  fun inspectHeader (lim : E.limits) (bytes : Word8Vector.vector) : header =
+  fun inspectHeader (lim : L.t) (bytes : Word8Vector.vector) : header =
     let
       val dlim = dataLimits lim
       val plim = ptrLimits lim
@@ -599,7 +600,7 @@ struct
 
   (* ---- Decode Helpers ---- *)
 
-  fun readEntryBytesChecked (lim : E.limits) (arch : Zip.archive) (name : string) : Word8Vector.vector =
+  fun readEntryBytesChecked (lim : L.t) (arch : Zip.archive) (name : string) : Word8Vector.vector =
     let
       val e = findEntryExn arch name
       val cap = #maxFormatBytes lim
@@ -612,7 +613,7 @@ struct
       handle ex => raise mapZipError ex
     end
 
-  fun decodeSparseFromArchive (lim : E.limits) (arch : Zip.archive) : DS.t =
+  fun decodeSparseFromArchive (lim : L.t) (arch : Zip.archive) : DS.t =
     let
       val dlim = dataLimits lim
       val plim = ptrLimits lim
@@ -723,7 +724,7 @@ struct
       | _ => E.fail E.InvalidDtype "npz: unsupported scalar dtype in data.npy"
     end
 
-  fun decode (lim : E.limits) (bytes : Word8Vector.vector) : DS.t =
+  fun decode (lim : L.t) (bytes : Word8Vector.vector) : DS.t =
     let
       val arch =
         Zip.openBytesWith (makeZipReadOpts lim) bytes
@@ -733,7 +734,7 @@ struct
       handle ex => (Zip.close arch handle _ => (); raise ex)
     end
 
-  fun readFile (lim : E.limits) (path : string) : DS.t =
+  fun readFile (lim : L.t) (path : string) : DS.t =
     let
       val arch =
         Zip.openFileWith (makeZipReadOpts lim) path
@@ -910,7 +911,7 @@ struct
       handle ex => raise mapZipError ex
     end
 
-  fun decodeTensor (lim : E.limits) (dt : 'a D.dtype) (bytes : Word8Vector.vector) : 'a ST.t =
+  fun decodeTensor (lim : L.t) (dt : 'a D.dtype) (bytes : Word8Vector.vector) : 'a ST.t =
     let
       val dlim = dataLimits lim
       val clim = coordsLimits lim

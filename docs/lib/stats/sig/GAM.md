@@ -277,7 +277,7 @@ Supports all exponential-dispersion [`Glm.family`](../sig/GLM.md#type-family) di
 functions with optional prior weights, offsets, parametric covariates, and
 fixed or optimized smoothing parameters ([`TensorOptimize.lbfgsB`](../../tensor/sig/TENSOR_OPTIMIZE.md#val-lbfgsb)).
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on non-finite/empty inputs, shape mismatch, invalid config, unsupported family, or convergence failure.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on non-finite/empty inputs, shape mismatch, invalid config, unsupported family, or convergence failure.
 
 **Example** `let val x = Tensor.fromList TensorDtype.f64 ([5], [0.0, 0.25, 0.5, 0.75, 1.0]) val y = Tensor.fromList TensorDtype.f64 ([5], [0.0, 0.5, 1.0, 0.5, 0.0]) val fit = fitGam {family = Glm.FamGaussian, link = Glm.LinkCanonical, y = y, xParametric = NONE, parametricNames = NONE, smooths = [Cubic {name = "s(x)", x = x, k = 4}], weights = NONE, offset = NONE, criterion = CritReml, fixedLambda = NONE, maxIter = 50, tol = 1.0e~8, alpha = 0.05} in #converged (summary fit) end`
 
@@ -310,7 +310,7 @@ val predictGam : gam_fit -> {
 
 `predictGam fit spec` evaluates `"response"` or `"link"` predictions and Bayesian posterior SEs.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on invalid `kind`, shape mismatch, mismatched smooth predictors, or non-finite inputs.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid `kind`, shape mismatch, mismatched smooth predictors, or non-finite inputs.
 
 | Field | Type | Description |
 | --- | --- | --- |

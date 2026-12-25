@@ -12,50 +12,6 @@ struct
   val invSqrt2 = 0.70710678118654752440
   val invSqrt2Pi = 0.39894228040143267794
 
-  fun sigmoidReal (x : real) : real =
-    if x >= 0.0 then 1.0 / (1.0 + Math.exp (~x))
-    else
-      let val ex = Math.exp x
-      in ex / (1.0 + ex) end
-
-  fun softplusReal (x : real) : real =
-    Real.max (x, 0.0) + Special.log1p (Math.exp (~(Real.abs x)))
-
-  (* Trigamma function psi'(x) = d/dx digamma(x) *)
-  fun trigamma (x0 : real) : real =
-    if Real.isNan x0 then x0
-    else if x0 <= 0.0 andalso Real.== (x0, Real.realRound x0) then Real.posInf
-    else if x0 < 0.0 then
-      let
-        val s = Math.sin (Math.pi * x0)
-        val c = Math.pi / s
-      in
-        c * c - trigamma (1.0 - x0)
-      end
-    else
-      let
-        fun shift (x, acc) =
-          if x >= 8.0 then (x, acc)
-          else shift (x + 1.0, acc + 1.0 / (x * x))
-        val (x, acc) = shift (x0, 0.0)
-        val inv = 1.0 / x
-        val z = inv * inv
-        (* Asymptotic series:
-           1/x + 1/(2x^2) + sum_{k=1} B_{2k} / x^{2k+1}
-           B2=1/6, B4=-1/30, B6=1/42, B8=-1/30, B10=5/66, B12=-691/2730, B14=7/6 *)
-        val poly =
-          1.0
-          + z * (1.0 / 6.0
-          + z * (~1.0 / 30.0
-          + z * (1.0 / 42.0
-          + z * (~1.0 / 30.0
-          + z * (5.0 / 66.0
-          + z * (~691.0 / 2730.0
-          + z * (7.0 / 6.0)))))))
-      in
-        acc + 0.5 * z + inv * poly
-      end
-
   (* ---- First-Order Constructors & Accessors ---- *)
 
   fun const (x : real) : t = (x, 0.0)
@@ -166,11 +122,11 @@ struct
     (Special.lgamma x, Special.digamma x * dx)
 
   fun sigmoid ((x, dx) : t) : t =
-    let val s = sigmoidReal x
+    let val s = Special.expit x
     in (s, s * (1.0 - s) * dx) end
 
   fun softplus ((x, dx) : t) : t =
-    (softplusReal x, sigmoidReal x * dx)
+    (Special.log1pexp x, Special.expit x * dx)
 
   fun gelu ((x, dx) : t) : t =
     let
@@ -368,12 +324,12 @@ struct
 
   fun hyperLgamma (a : hyper) : hyper =
     hyperLift (fn x =>
-      (Special.lgamma x, Special.digamma x, trigamma x)) a
+      (Special.lgamma x, Special.digamma x, Special.trigamma x)) a
 
   fun hyperSigmoid (a : hyper) : hyper =
     hyperLift (fn x =>
       let
-        val s = sigmoidReal x
+        val s = Special.expit x
         val ds = s * (1.0 - s)
       in
         (s, ds, ds * (1.0 - 2.0 * s))
@@ -381,8 +337,8 @@ struct
 
   fun hyperSoftplus (a : hyper) : hyper =
     hyperLift (fn x =>
-      let val s = sigmoidReal x
-      in (softplusReal x, s, s * (1.0 - s)) end) a
+      let val s = Special.expit x
+      in (Special.log1pexp x, s, s * (1.0 - s)) end) a
 
   fun hyperGelu (a : hyper) : hyper =
     hyperLift (fn x =>

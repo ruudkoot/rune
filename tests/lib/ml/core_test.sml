@@ -1,4 +1,4 @@
-(* libraries: test/unit random tensor sparse math/float math/stats ml *)
+(* libraries: test/unit random tensor sparse math/float stats/core ml *)
 (* Unit tests for MlError, MlMatrix, and MlDataset. *)
 structure MlCoreTests =
 struct

@@ -246,7 +246,7 @@ struct
     converged : bool
   }
 
-  val lim = StatsError.defaultLimits
+  val lim = StatsLimits.default
   val nan = 0.0 / 0.0
   val ln2Pi = Math.ln (2.0 * Math.pi)
   val invSqrt2Pi = 1.0 / Math.sqrt (2.0 * Math.pi)
@@ -255,63 +255,9 @@ struct
   val sqrtPi = Math.sqrt Math.pi
   val stdNormal = Dist.Normal {mu = 0.0, sigma = 1.0}
 
-  fun translateBoundary (f : unit -> 'a) : 'a =
-    f ()
-    handle StatsError.Error e => raise StatsError.Error e
-         | TensorError.TensorError {code, message} =>
-             let
-               val sc =
-                 case code of
-                   TensorError.NonFiniteInput => StatsError.NonFiniteInput
-                 | TensorError.ShapeMismatch => StatsError.ShapeMismatch
-                 | TensorError.InvalidShape => StatsError.ShapeMismatch
-                 | TensorError.BroadcastError => StatsError.ShapeMismatch
-                 | TensorError.NotPositiveDefinite => StatsError.SingularMatrix
-                 | TensorError.NotSymmetric => StatsError.InvalidInput
-                 | TensorError.SingularMatrix => StatsError.SingularMatrix
-                 | TensorError.ConvergenceFailure => StatsError.ConvergenceFailure
-                 | TensorError.LimitExceeded => StatsError.LimitExceeded
-                 | _ => StatsError.InvalidInput
-             in
-               StatsError.fail (sc, message)
-             end
-         | SparseError.SparseError {code, message} =>
-             let
-               val sc =
-                 case code of
-                   SparseError.NonFiniteInput => StatsError.NonFiniteInput
-                 | SparseError.DimensionMismatch => StatsError.ShapeMismatch
-                 | SparseError.IndexOutOfBounds => StatsError.ShapeMismatch
-                 | SparseError.NotSquare => StatsError.ShapeMismatch
-                 | SparseError.NotPositiveDefinite => StatsError.SingularMatrix
-                 | SparseError.SingularMatrix => StatsError.SingularMatrix
-                 | SparseError.Breakdown => StatsError.SingularMatrix
-                 | SparseError.ConvergenceFailure => StatsError.ConvergenceFailure
-                 | SparseError.LimitExceeded => StatsError.LimitExceeded
-                 | SparseError.FillLimitExceeded => StatsError.LimitExceeded
-                 | _ => StatsError.InvalidInput
-             in
-               StatsError.fail (sc, message)
-             end
-         | Dist.DomainError msg => StatsError.fail (StatsError.InvalidDistribution, msg)
-         | MathError.Error {kind, msg, ...} =>
-             let
-               val sc =
-                 case kind of
-                   MathError.Singular => StatsError.SingularMatrix
-                 | MathError.DimensionMismatch => StatsError.ShapeMismatch
-                 | MathError.Budget => StatsError.LimitExceeded
-                 | MathError.Precision => StatsError.ConvergenceFailure
-                 | _ => StatsError.InvalidInput
-             in
-               StatsError.fail (sc, msg)
-             end
-         | Domain => StatsError.fail (StatsError.InvalidInput, "numerical domain error")
-         | Subscript => StatsError.fail (StatsError.ShapeMismatch, "index out of bounds")
-         | Size => StatsError.fail (StatsError.LimitExceeded, "size limit exceeded")
+  val translateBoundary = StatsInternal.translateBoundary
 
-  fun clamp (lo : real, hi : real, x : real) : real =
-    if x < lo then lo else if x > hi then hi else x
+  val clamp = StatsInternal.clamp
 
   fun safeExp x =
     if Real.isNan x then nan
@@ -3456,17 +3402,7 @@ struct
 
   (* ---- Shared GLM Family & Link Helpers for GLMER & GEE ---- *)
 
-  datatype eff_link =
-      ELIdentity
-    | ELLog
-    | ELLogit
-    | ELProbit
-    | ELCloglog
-    | ELCauchit
-    | ELInverse
-    | ELInverseSq
-    | ELSqrt
-    | ELPower of real
+  datatype eff_link = datatype StatsInternal.eff_link
 
   fun isUnitIntervalFamily (fam : Glm.family) : bool =
     case fam of
@@ -3512,43 +3448,8 @@ struct
         | _ => ()
     in el end
 
-  fun linkInv (el : eff_link, eta : real) : real option =
-    if not (Real.isFinite eta) then NONE
-    else
-      case el of
-        ELIdentity => SOME eta
-      | ELLog =>
-          if eta > 500.0 orelse eta < ~500.0 then NONE
-          else SOME (Math.exp eta)
-      | ELLogit => SOME (clamp (1.0e~15, 1.0 - 1.0e~15, Special.expit eta))
-      | ELProbit => SOME (clamp (1.0e~15, 1.0 - 1.0e~15, 0.5 * Special.erfc (~eta / sqrt2)))
-      | ELCloglog =>
-          if eta > 3.6 then SOME (1.0 - 1.0e~15)
-          else if eta < ~500.0 then SOME 1.0e~15
-          else SOME (clamp (1.0e~15, 1.0 - 1.0e~15, ~(Special.expm1 (~(Math.exp eta)))))
-      | ELCauchit => SOME (clamp (1.0e~15, 1.0 - 1.0e~15, 0.5 + Math.atan eta / Math.pi))
-      | ELInverse => if Real.abs eta <= 1.0e~300 then NONE else SOME (1.0 / eta)
-      | ELInverseSq => if eta <= 0.0 then NONE else SOME (1.0 / Math.sqrt eta)
-      | ELSqrt => if eta <= 0.0 then NONE else SOME (eta * eta)
-      | ELPower q =>
-          if eta <= 0.0 then NONE
-          else let val v = Math.pow (eta, 1.0 / q) in if Real.isFinite v andalso v > 0.0 then SOME v else NONE end
-
-  fun linkDeriv (el : eff_link, eta : real, mu : real) : real =
-    case el of
-      ELIdentity => 1.0
-    | ELLog => mu
-    | ELLogit => let val p = Special.expit eta in Real.max (1.0e~30, p * (1.0 - p)) end
-    | ELProbit => Real.max (1.0e~300, invSqrt2Pi * safeExp (~0.5 * eta * eta))
-    | ELCloglog =>
-        if eta > 3.6 then 1.0e~30
-        else if eta < ~500.0 then 0.0
-        else Real.max (1.0e~300, Math.exp (eta - Math.exp eta))
-    | ELCauchit => 1.0 / (Math.pi * (1.0 + eta * eta))
-    | ELInverse => ~(mu * mu)
-    | ELInverseSq => ~0.5 * mu * mu * mu
-    | ELSqrt => 2.0 * eta
-    | ELPower q => mu / (q * eta)
+  val linkInv = StatsInternal.linkInv
+  val linkDeriv = StatsInternal.linkDeriv
 
   fun varianceFn (fam : Glm.family, mu : real) : real =
     case fam of

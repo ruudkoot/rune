@@ -49,7 +49,7 @@ sig
     <a href="#fld-options.supernodal">supernodal</a> : bool,
     <a href="#fld-options.relaxmerge">relaxMerge</a> : int,
     <a href="#fld-options.refinesteps">refineSteps</a> : int,
-    <a href="#fld-options.limits">limits</a> : SparseError.limits
+    <a href="#fld-options.limits">limits</a> : SparseLimits.t
   }
   val <a href="#val-defaultoptions">defaultOptions</a> : options
   val <a href="#val-analyze">analyze</a> : options -&gt; 'a SparseMat.t -&gt; 'a symbolic
@@ -90,7 +90,7 @@ type options = {
   supernodal : bool,
   relaxMerge : int,
   refineSteps : int,
-  limits : SparseError.limits
+  limits : SparseLimits.t
 }
 ```
 
@@ -102,7 +102,7 @@ Configuration record controlling ordering, supernodal BLAS-3 execution, refineme
 | <a name="fld-options.supernodal"></a>`supernodal` | `bool` | Enable BLAS-3 left-looking supernodal kernel when beneficial. |
 | <a name="fld-options.relaxmerge"></a>`relaxMerge` | `int` | Zero-fill tolerance for amalgamating adjacent supernodes. |
 | <a name="fld-options.refinesteps"></a>`refineSteps` | `int` | Number of iterative refinement steps during solves. |
-| <a name="fld-options.limits"></a>`limits` | `SparseError.limits` | Resource and factor fill-in limits (`maxFactorNnz`). |
+| <a name="fld-options.limits"></a>`limits` | `SparseLimits.t` | Resource and factor fill-in limits (`maxFactorNnz`). |
 
 ### <a name="val-defaultoptions"></a>`defaultOptions`
 

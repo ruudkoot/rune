@@ -6,6 +6,7 @@
 structure SparseCompressIo :> SPARSE_COMPRESS_IO =
 struct
   structure E = SparseError
+  structure L = SparseLimits
   structure DS = DynSparse
   structure DT = DynTensor
   structure ST = SparseTensor
@@ -17,7 +18,7 @@ struct
           E.SparseError {code = E.InvalidFormat, message = "compressed stream error (" ^ code ^ "): " ^ message}
     | mapCompressError ex = ex
 
-  fun decompressGzipSource (lim : E.limits) (path : string) : ByteSource.source =
+  fun decompressGzipSource (lim : L.t) (path : string) : ByteSource.source =
     let
       val src = ByteSource.fromFile path
       val totalIn = ByteSource.size src
@@ -76,7 +77,7 @@ struct
       ByteSource.concatSources srcs
     end
 
-  fun decompressZstdSource (lim : E.limits) (path : string) : ByteSource.source =
+  fun decompressZstdSource (lim : L.t) (path : string) : ByteSource.source =
     let
       val src = ByteSource.fromFile path
       val totalIn = ByteSource.size src
@@ -190,7 +191,7 @@ struct
 
   (* ---- Public Functions ---- *)
 
-  fun readMtxGzip (lim : E.limits) (opts : {expandSymmetry : bool}) (path : string) : SparseMtx.header * DS.t =
+  fun readMtxGzip (lim : L.t) (opts : {expandSymmetry : bool}) (path : string) : SparseMtx.header * DS.t =
     let
       val src = decompressGzipSource lim path
     in
@@ -201,7 +202,7 @@ struct
   fun writeMtxGzip (opts : {symmetry : SparseMtx.mtx_symmetry, comments : string list}) (path : string, dyn : DS.t) : unit =
     writeGzipAtomic path (fn sink => SparseMtx.writeSink opts (sink, dyn))
 
-  fun readMtxZstd (lim : E.limits) (opts : {expandSymmetry : bool}) (path : string) : SparseMtx.header * DS.t =
+  fun readMtxZstd (lim : L.t) (opts : {expandSymmetry : bool}) (path : string) : SparseMtx.header * DS.t =
     let
       val src = decompressZstdSource lim path
     in
@@ -212,7 +213,7 @@ struct
   fun writeMtxZstd (opts : {symmetry : SparseMtx.mtx_symmetry, comments : string list}) (path : string, dyn : DS.t) : unit =
     writeZstdAtomic path (fn sink => SparseMtx.writeSink opts (sink, dyn))
 
-  fun readHbGzip (lim : E.limits) (opts : {expandSymmetry : bool}) (path : string)
+  fun readHbGzip (lim : L.t) (opts : {expandSymmetry : bool}) (path : string)
       : {header : SparseHb.header, mat : DS.t, rhs : DT.t option} =
     let
       val src = decompressGzipSource lim path
@@ -225,7 +226,7 @@ struct
                   (path : string, dyn : DS.t, rhsOpt : DT.t option) : unit =
     writeGzipAtomic path (fn sink => SparseHb.writeSink opts (sink, dyn, rhsOpt))
 
-  fun readTnsGzip (lim : E.limits) (dt : 'a TensorDtype.dtype) (opts : {shape : int list option}) (path : string) : 'a ST.t =
+  fun readTnsGzip (lim : L.t) (dt : 'a TensorDtype.dtype) (opts : {shape : int list option}) (path : string) : 'a ST.t =
     let
       val src = decompressGzipSource lim path
     in
@@ -236,7 +237,7 @@ struct
   fun writeTnsGzip (path : string, t : 'a ST.t) : unit =
     writeGzipAtomic path (fn sink => SparseTns.writeSink (sink, t))
 
-  fun readTnsZstd (lim : E.limits) (dt : 'a TensorDtype.dtype) (opts : {shape : int list option}) (path : string) : 'a ST.t =
+  fun readTnsZstd (lim : L.t) (dt : 'a TensorDtype.dtype) (opts : {shape : int list option}) (path : string) : 'a ST.t =
     let
       val src = decompressZstdSource lim path
     in
@@ -247,7 +248,7 @@ struct
   fun writeTnsZstd (path : string, t : 'a ST.t) : unit =
     writeZstdAtomic path (fn sink => SparseTns.writeSink (sink, t))
 
-  fun readAuto (lim : E.limits) (opts : {expandSymmetry : bool}) (path : string) : DS.t =
+  fun readAuto (lim : L.t) (opts : {expandSymmetry : bool}) (path : string) : DS.t =
     let
       val lower = String.map Char.toLower path
     in

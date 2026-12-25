@@ -138,7 +138,7 @@
 - `weekdayToIso` (val): [CIVIL_DATE](../calendar/sig/CIVIL_DATE.md#val-weekdaytoiso) (`calendar`)
 - `weekend_regime` (type): [BUSINESS_CALENDAR](../calendar/sig/BUSINESS_CALENDAR.md#type-weekend_regime) (`calendar`)
 - `Weekly` (con): [CALENDAR_RECURRENCE](../calendar/sig/CALENDAR_RECURRENCE.md#con-weekly) (`calendar`)
-- `Weibull` (con): [DIST](../math/stats/sig/DIST.md#con-weibull) (`math/stats`)
+- `Weibull` (con): [DIST](../stats-core/sig/DIST.md#con-weibull) (`stats/core`)
 - `weibull` (val): [LOG_PROB](../stats/sig/LOG_PROB.md#val-weibull) (`stats`)
 - `weierstrass` (type): [ELL](../math/curve/sig/ELL.md#type-weierstrass) (`math/curve`)
 - `weierstrassInvariants` (val): [COMPLEX_INF](../math/realinf/sig/COMPLEX_INF.md#val-weierstrassinvariants) (`math/realinf`), [SPECIAL_BALL](../math/realinf/sig/SPECIAL_BALL.md#val-weierstrassinvariants) (`math/realinf`)

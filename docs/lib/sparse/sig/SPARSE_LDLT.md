@@ -49,7 +49,7 @@ sig
     <a href="#fld-options.ordering">ordering</a> : SparseOrder.ordering,
     <a href="#fld-options.pivtol">pivTol</a> : real,
     <a href="#fld-options.refinesteps">refineSteps</a> : int,
-    <a href="#fld-options.limits">limits</a> : SparseError.limits
+    <a href="#fld-options.limits">limits</a> : SparseLimits.t
   }
   val <a href="#val-defaultoptions">defaultOptions</a> : options
   val <a href="#val-analyze">analyze</a> : options -&gt; 'a SparseMat.t -&gt; 'a symbolic
@@ -122,7 +122,7 @@ type options = {
   ordering : SparseOrder.ordering,
   pivTol : real,
   refineSteps : int,
-  limits : SparseError.limits
+  limits : SparseLimits.t
 }
 ```
 
@@ -134,7 +134,7 @@ Configuration options for sparse `L D L^H` analysis, factorization, and refineme
 | <a name="fld-options.ordering"></a>`ordering` | `SparseOrder.ordering` | Fill-reducing permutation ordering (`Amd` recommended). |
 | <a name="fld-options.pivtol"></a>`pivTol` | `real` | Bunch-Kaufman pivot threshold in `[0.0, 1.0]`. |
 | <a name="fld-options.refinesteps"></a>`refineSteps` | `int` | Number of iterative refinement sweeps after solve (`>= 0`). |
-| <a name="fld-options.limits"></a>`limits` | `SparseError.limits` | Resource and fill-in limits (`maxFactorNnz`, etc.). |
+| <a name="fld-options.limits"></a>`limits` | `SparseLimits.t` | Resource and fill-in limits (`maxFactorNnz`, etc.). |
 
 ### <a name="val-defaultoptions"></a>`defaultOptions`
 

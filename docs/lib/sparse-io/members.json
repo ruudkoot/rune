@@ -7,7 +7,7 @@
     {
      "kind": "val",
      "name": "readMtxGzip",
-     "spec": "val readMtxGzip : SparseError.limits -> {expandSymmetry : bool} -> string -> SparseMtx.header * DynSparse.t",
+     "spec": "val readMtxGzip : SparseLimits.t -> {expandSymmetry : bool} -> string -> SparseMtx.header * DynSparse.t",
      "doc": "`readMtxGzip lim {expandSymmetry} path` streams and decompresses a `.mtx.gz` file enforcing `lim`.\n\nEnforces `#maxFormatBytes lim` on the decompressed byte stream before parsing.\n\n**Raises** `SparseError.SparseError` or `IO.Io` on file, compression, limit, format, or non-finite errors.\n\n",
      "page": "sig/SPARSE_COMPRESS_IO.md#val-readmtxgzip"
     },
@@ -21,7 +21,7 @@
     {
      "kind": "val",
      "name": "readMtxZstd",
-     "spec": "val readMtxZstd : SparseError.limits -> {expandSymmetry : bool} -> string -> SparseMtx.header * DynSparse.t",
+     "spec": "val readMtxZstd : SparseLimits.t -> {expandSymmetry : bool} -> string -> SparseMtx.header * DynSparse.t",
      "doc": "`readMtxZstd lim {expandSymmetry} path` streams and decompresses a `.mtx.zst` file enforcing `lim`.\n\nEnforces `#maxFormatBytes lim` on the decompressed byte stream before parsing.\n\n**Raises** `SparseError.SparseError` or `IO.Io` on file, compression, limit, format, or non-finite errors.\n\n",
      "page": "sig/SPARSE_COMPRESS_IO.md#val-readmtxzstd"
     },
@@ -35,7 +35,7 @@
     {
      "kind": "val",
      "name": "readHbGzip",
-     "spec": "val readHbGzip : SparseError.limits -> {expandSymmetry : bool} -> string -> {\n  header : SparseHb.header,\n  mat : DynSparse.t,\n  rhs : DynTensor.t option\n}",
+     "spec": "val readHbGzip : SparseLimits.t -> {expandSymmetry : bool} -> string -> {\n  header : SparseHb.header,\n  mat : DynSparse.t,\n  rhs : DynTensor.t option\n}",
      "doc": "`readHbGzip lim {expandSymmetry} path` streams and decompresses a `.hb.gz` file enforcing `lim`.\n\n**Raises** `SparseError.SparseError` or `IO.Io` on file, compression, limit, format, or non-finite errors.\n\n",
      "page": "sig/SPARSE_COMPRESS_IO.md#val-readhbgzip"
     },
@@ -49,7 +49,7 @@
     {
      "kind": "val",
      "name": "readTnsGzip",
-     "spec": "val readTnsGzip : SparseError.limits -> 'a TensorDtype.dtype -> {shape : int list option} -> string -> 'a SparseTensor.t",
+     "spec": "val readTnsGzip : SparseLimits.t -> 'a TensorDtype.dtype -> {shape : int list option} -> string -> 'a SparseTensor.t",
      "doc": "`readTnsGzip lim dt {shape} path` streams and decompresses a `.tns.gz` file into a canonical `SparseTensor.t`.\n\n**Raises** `SparseError.SparseError` or `IO.Io` on file, compression, limit, format, or non-finite errors.\n\n",
      "page": "sig/SPARSE_COMPRESS_IO.md#val-readtnsgzip"
     },
@@ -63,7 +63,7 @@
     {
      "kind": "val",
      "name": "readTnsZstd",
-     "spec": "val readTnsZstd : SparseError.limits -> 'a TensorDtype.dtype -> {shape : int list option} -> string -> 'a SparseTensor.t",
+     "spec": "val readTnsZstd : SparseLimits.t -> 'a TensorDtype.dtype -> {shape : int list option} -> string -> 'a SparseTensor.t",
      "doc": "`readTnsZstd lim dt {shape} path` streams and decompresses a `.tns.zst` file into a canonical `SparseTensor.t`.\n\n**Raises** `SparseError.SparseError` or `IO.Io` on file, compression, limit, format, or non-finite errors.\n\n",
      "page": "sig/SPARSE_COMPRESS_IO.md#val-readtnszstd"
     },
@@ -77,7 +77,7 @@
     {
      "kind": "val",
      "name": "readAuto",
-     "spec": "val readAuto : SparseError.limits -> {expandSymmetry : bool} -> string -> DynSparse.t",
+     "spec": "val readAuto : SparseLimits.t -> {expandSymmetry : bool} -> string -> DynSparse.t",
      "doc": "`readAuto lim {expandSymmetry} path` dispatches by file extension to read `.mtx`, `.mtx.gz`, `.mtx.zst`, `.hb`, `.hb.gz`, `.rb`, `.rb.gz`, or `.npz`.\n\n**Raises** `SparseError.SparseError` or `IO.Io` on unsupported extensions, limits, or format errors.\n\n",
      "page": "sig/SPARSE_COMPRESS_IO.md#val-readauto"
     }
@@ -97,14 +97,14 @@
     {
      "kind": "val",
      "name": "inspectHeader",
-     "spec": "val inspectHeader : SparseError.limits -> Word8Vector.vector -> header",
+     "spec": "val inspectHeader : SparseLimits.t -> Word8Vector.vector -> header",
      "doc": "`inspectHeader lim bytes` inspects `.npz` metadata enforcing `lim` without decompressing data or index payloads.\n\n**Raises** `SparseError.SparseError` (`InvalidFormat`, `InvalidDtype`, or `LimitExceeded`).\n\n",
      "page": "sig/SPARSE_NPZ.md#val-inspectheader"
     },
     {
      "kind": "val",
      "name": "decode",
-     "spec": "val decode : SparseError.limits -> Word8Vector.vector -> DynSparse.t",
+     "spec": "val decode : SparseLimits.t -> Word8Vector.vector -> DynSparse.t",
      "doc": "`decode lim bytes` decodes a SciPy-compatible sparse `.npz` buffer into `DynSparse.t`.\n\nAccepts CSR, CSC, COO, BSR (`[nblocks, br, bc]` array data), and DIA formats\nwith `<i4` or `<i8` index and shape arrays while preserving explicit zeros.\n\n**Raises** `SparseError.SparseError` (`InvalidFormat`, `InvalidDtype`, `DimensionMismatch`,\n`IndexOutOfBounds`, or `LimitExceeded`).\n\n",
      "page": "sig/SPARSE_NPZ.md#val-decode"
     },
@@ -118,7 +118,7 @@
     {
      "kind": "val",
      "name": "readFile",
-     "spec": "val readFile : SparseError.limits -> string -> DynSparse.t",
+     "spec": "val readFile : SparseLimits.t -> string -> DynSparse.t",
      "doc": "`readFile lim path` reads and decodes a sparse `.npz` file at `path` enforcing `lim`.\n\n**Raises** `SparseError.SparseError` or `IO.Io` on file, format, or limit errors.\n\n",
      "page": "sig/SPARSE_NPZ.md#val-readfile"
     },
@@ -139,7 +139,7 @@
     {
      "kind": "val",
      "name": "decodeTensor",
-     "spec": "val decodeTensor : SparseError.limits -> 'a TensorDtype.dtype -> Word8Vector.vector -> 'a SparseTensor.t",
+     "spec": "val decodeTensor : SparseLimits.t -> 'a TensorDtype.dtype -> Word8Vector.vector -> 'a SparseTensor.t",
      "doc": "`decodeTensor lim dt bytes` decodes an N-D sparse tensor `.npz` archive and checks dtype `dt`.\n\n**Raises** `SparseError.SparseError` (`InvalidFormat`, `InvalidDtype`, `DimensionMismatch`,\n`IndexOutOfBounds`, or `LimitExceeded`).\n\n",
      "page": "sig/SPARSE_NPZ.md#val-decodetensor"
     }

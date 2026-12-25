@@ -63,7 +63,7 @@ sig
 
   (* ---- Parsing & Inspection ---- *)
 
-  (* `parse s` parses Wilkinson formula string `s` under `StatsError.defaultLimits`.
+  (* `parse s` parses Wilkinson formula string `s` under `StatsLimits.default`.
 
      Raises: `StatsError.Error` with `InvalidFormula` or `LimitExceeded`.
 
@@ -73,7 +73,7 @@ sig
   (* `parseWithLimits lim s` parses `s` enforcing pre-allocation depth and term limits `lim`.
 
      Raises: `StatsError.Error` with `InvalidFormula` or `LimitExceeded`. *)
-  val parseWithLimits : StatsError.limits -> string -> formula
+  val parseWithLimits : StatsLimits.t -> string -> formula
 
   (* `toString f` renders `f` in canonical Wilkinson formula syntax.
 

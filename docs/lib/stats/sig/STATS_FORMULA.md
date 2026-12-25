@@ -78,7 +78,7 @@ sig
     | <a href="#con-factorsmooth">FactorSmooth</a> of {<a href="#fld-factorsmooth.var">var</a> : string, <a href="#fld-factorsmooth.kind">kind</a> : smooth_kind, <a href="#fld-factorsmooth.df">df</a> : int}
   type <a href="#type-formula">formula</a>
   val <a href="#val-parse">parse</a> : string -&gt; formula
-  val <a href="#val-parsewithlimits">parseWithLimits</a> : StatsError.limits -&gt; string -&gt; formula
+  val <a href="#val-parsewithlimits">parseWithLimits</a> : StatsLimits.t -&gt; string -&gt; formula
   val <a href="#val-tostring">toString</a> : formula -&gt; string
   val <a href="#val-lhsof">lhsOf</a> : formula -&gt; lhs
   val <a href="#val-hasintercept">hasIntercept</a> : formula -&gt; bool
@@ -266,21 +266,21 @@ Parsed and expanded statistical formula.
 val parse : string -> formula
 ```
 
-`parse s` parses Wilkinson formula string `s` under [`StatsError.defaultLimits`](../sig/STATS_ERROR.md#val-defaultlimits).
+`parse s` parses Wilkinson formula string `s` under [`StatsLimits.default`](../../stats-core/sig/STATS_LIMITS.md#val-default).
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) with `InvalidFormula` or `LimitExceeded`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) with `InvalidFormula` or `LimitExceeded`.
 
 **Example** `fixedTermNames (parse "y ~ (a + b)^2") = ["a", "b", "a:b"]`
 
 ### <a name="val-parsewithlimits"></a>`parseWithLimits`
 
 ```sml
-val parseWithLimits : StatsError.limits -> string -> formula
+val parseWithLimits : StatsLimits.t -> string -> formula
 ```
 
 `parseWithLimits lim s` parses `s` enforcing pre-allocation depth and term limits `lim`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) with `InvalidFormula` or `LimitExceeded`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) with `InvalidFormula` or `LimitExceeded`.
 
 ### <a name="val-tostring"></a>`toString`
 
@@ -382,7 +382,7 @@ val contrastMatrix : contrast_kind -> int -> Tensor.f64
 
 `contrastMatrix kind k` constructs the `[k, k - 1]` contrast coding matrix for `k >= 2` levels.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `k < 2`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `k < 2`.
 
 **Example** `Tensor.shape (contrastMatrix ContrastSum 4) = [4, 3]`
 
@@ -394,7 +394,7 @@ val polyBasis : {degree : int, orthogonal : bool} -> Tensor.f64 -> Tensor.f64
 
 `polyBasis {degree, orthogonal} x` builds a `[n, degree]` polynomial basis matrix from 1-D `x`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on non-finite `x`, `degree < 1`, or insufficient distinct values.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on non-finite `x`, `degree < 1`, or insufficient distinct values.
 
 **Example** `Tensor.shape (polyBasis {degree = 2, orthogonal = true} (Tensor.fromList TensorDtype.f64 ([5], [1.0, 2.0, 3.0, 4.0, 5.0]))) = [5, 2]`
 
@@ -411,7 +411,7 @@ val bsplineBasis : {df : int, degree : int, knots : real vector option} -> Tenso
 
 `bsplineBasis {df, degree, knots} x` builds a `[n, df]` B-spline basis matrix from 1-D `x`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on non-finite `x`, invalid `df`/`degree`, or invalid `knots`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on non-finite `x`, invalid `df`/`degree`, or invalid `knots`.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -427,7 +427,7 @@ val naturalSplineBasis : {df : int, knots : real vector option} -> Tensor.f64 ->
 
 `naturalSplineBasis {df, knots} x` builds a `[n, df]` natural cubic spline basis matrix from 1-D `x`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on non-finite `x`, `df < 1`, or invalid `knots`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on non-finite `x`, `df < 1`, or invalid `knots`.
 
 | Field | Type | Description |
 | --- | --- | --- |

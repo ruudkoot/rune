@@ -18,19 +18,19 @@ sig
   (* `inspectSource lim src` streams `.tns` lines in O(1) entry memory to return `header`.
 
      Raises: `SparseError.SparseError` (`LimitExceeded`, `InvalidFormat`, or `IndexOutOfBounds`). *)
-  val inspectSource : SparseError.limits -> ByteSource.source -> header
+  val inspectSource : SparseLimits.t -> ByteSource.source -> header
 
   (* `readSource lim dt {shape} src` streams a `.tns` source into a canonical `SparseTensor.t`.
 
      When `shape` is `NONE`, mode extents are inferred from maximum 1-based coordinates.
 
      Raises: `SparseError.SparseError` (`LimitExceeded`, `InvalidFormat`, `IndexOutOfBounds`, `NonFiniteInput`, or `InvalidDtype`). *)
-  val readSource : SparseError.limits -> 'a TensorDtype.dtype -> {shape : int list option} -> ByteSource.source -> 'a SparseTensor.t
+  val readSource : SparseLimits.t -> 'a TensorDtype.dtype -> {shape : int list option} -> ByteSource.source -> 'a SparseTensor.t
 
   (* `readFile lim dt {shape} path` reads a `.tns` file enforcing limits `lim`.
 
      Raises: `SparseError.SparseError` or `IO.Io` on file, format, limit, or non-finite value errors. *)
-  val readFile : SparseError.limits -> 'a TensorDtype.dtype -> {shape : int list option} -> string -> 'a SparseTensor.t
+  val readFile : SparseLimits.t -> 'a TensorDtype.dtype -> {shape : int list option} -> string -> 'a SparseTensor.t
 
   (* `writeSink (sink, t)` writes sparse tensor `t` in 1-based FROSTT `.tns` text format to `sink`.
 

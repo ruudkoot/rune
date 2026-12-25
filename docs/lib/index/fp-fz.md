@@ -79,7 +79,7 @@
 - `freedesktop` (val): [INI_CONFIG](../ini/sig/INI_CONFIG.md#val-freedesktop) (`ini`)
 - `FreedesktopEscape` (con): [INI_CONFIG](../ini/sig/INI_CONFIG.md#con-freedesktopescape) (`ini`)
 - `FreedesktopGroup` (con): [INI_CONFIG](../ini/sig/INI_CONFIG.md#con-freedesktopgroup) (`ini`)
-- `FreedmanDiaconis` (con): [STATS](../math/stats/sig/STATS.md#con-freedmandiaconis) (`math/stats`)
+- `FreedmanDiaconis` (con): [STATS_DESC](../stats-core/sig/STATS_DESC.md#con-freedmandiaconis) (`stats/core`)
 - `freeIdentifierEq` (val): [SCM_EXPAND](../language/scheme/sig/SCM_EXPAND.md#val-freeidentifiereq) (`language/scheme`), [SCM_SYNTAX_OBJ](../language/scheme/sig/SCM_SYNTAX_OBJ.md#val-freeidentifiereq) (`language/scheme`)
 - `freeTyVars` (val): [CORE](../language/haskell/sig/CORE.md#val-freetyvars) (`language/haskell`)
 - `freeVars` (val): [CL_CORE](../language/lisp/sig/CL_CORE.md#val-freevars) (`language/lisp`), [HO_TERM](../logic/sig/HO_TERM.md#val-freevars) (`logic`), [SCM_CORE](../language/scheme/sig/SCM_CORE.md#val-freevars) (`language/scheme`)

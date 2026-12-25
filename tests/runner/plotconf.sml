@@ -1,6 +1,6 @@
 (* Pure-SML Numerical Analysis, Statistical Computing, and 2D/3D Plotting
    Conformance Runner (docs/plans/lib/plot.md, M15). Cross-checks lib/math/float,
-   lib/math/stats, and lib/plot against installed NumPy 1.26, SciPy 1.11,
+   lib/stats/core, and lib/plot against installed NumPy 1.26, SciPy 1.11,
    Matplotlib 3.6, librsvg-2, MuPDF, and Ghostscript 10.02:
      1. Numerical core (Complex, Special, Spline, Ode stiff VdP/Robertson,
         Dist all 10 families, Stats R1..R9 quantiles, KDE, OLS/LOESS, NIST StRD)
@@ -570,7 +570,7 @@ struct
                     andalso approxRel (1.0e~12, 1.0e~14, RealVector.sub (Vector.sub (cm, 0), 0), getRef "cov_00")
                     andalso approxRel (1.0e~12, 1.0e~14, RealVector.sub (Vector.sub (cm, 0), 1), getRef "cov_01")
                     andalso approxRel (1.0e~12, 1.0e~14, RealVector.sub (Vector.sub (cm, 1), 1), getRef "cov_11")
-                  val () = recordBool (c, "math/stats-r1-r9-kde-ols-loess", statsOk,
+                  val () = recordBool (c, "stats/core-r1-r9-kde-ols-loess", statsOk,
                     "Hyndman-Fan R1..R9 (63 checks), KDE, OLS + 95% CI, LOESS, Pearson/Spearman/Cov match NumPy/SciPy")
 
                   (* 2g. Plot algorithms vs Matplotlib: ticks, histogram, boxplot, ECDF/QQ, Marching Squares *)

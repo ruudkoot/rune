@@ -9,6 +9,7 @@ struct
   structure T = Tensor
   structure DT = DynTensor
   structure E = SparseError
+  structure L = SparseLimits
   structure B = SparseBackend
   structure M = SparseMat
   structure DS = DynSparse
@@ -194,13 +195,10 @@ struct
 
   fun cAbs (re : real, im : real) : real = S.hypot (re, im)
 
-  fun randReal (rng : Word64.word ref) : real =
+  fun randReal (rng : Random.gen ref) : real =
     let
-      val (w, st') = S.splitMix64Next (!rng)
-      val () = rng := st'
-      val hi = Word64.toInt (Word64.>> (w, 0w37))
-      val lo = Word64.toInt (Word64.andb (Word64.>> (w, 0w11), 0wx3FFFFFF))
-      val u = (Real.fromInt hi * 67108864.0 + Real.fromInt lo) / 9007199254740992.0
+      val (u, g') = Random.real (!rng)
+      val () = rng := g'
     in
       2.0 * u - 1.0
     end
@@ -400,21 +398,11 @@ struct
   fun sortIndicesBy (cmp : int * int -> bool) (m : int) : int list =
     let
       val arr = Array.tabulate (m, fn i => i)
-      fun ins i =
-        if i >= m then ()
-        else
-          let
-            val key = Array.sub (arr, i)
-            fun sh j =
-              if j <= 0 then Array.update (arr, 0, key)
-              else
-                let val prev = Array.sub (arr, j - 1)
-                in if cmp (key, prev) then (Array.update (arr, j, prev); sh (j - 1))
-                   else Array.update (arr, j, key)
-                end
-          in sh i; ins (i + 1) end
+      val () = ArraySort.sort (fn (a, b) =>
+        if cmp (a, b) then LESS
+        else if cmp (b, a) then GREATER
+        else EQUAL) arr
     in
-      ins 1;
       Array.foldr (op ::) [] arr
     end
 
@@ -460,7 +448,7 @@ struct
           SOME c => c
         | NONE => Int.min (n, Int.max (2 * k + 1, 20))
       val len = vLen (isCpx, n)
-      val rng = ref (if #seed opts = 0w0 then (0wx9E3779B97F4A7C15 : Word64.word) else #seed opts)
+      val rng = ref (Random.fromSeed (if #seed opts = 0w0 then (0wx9E3779B97F4A7C15 : Word64.word) else #seed opts))
 
       fun bDot (x : RealArray.array, y : RealArray.array) : real * real =
         case applyMOpt of
@@ -827,24 +815,26 @@ struct
       val bk = B.currentBackend ()
       val csr = M.toCsr a
       val hookRes =
-        case (b, #mode opts, D.id dt, #eigshF64 bk) of
-          (NONE, ModeRegular, D.F64, SOME hook) =>
-            let
-              val nnz = M.nnz csr
-              val flops = IntInf.* (IntInf.fromInt 2, IntInf.fromInt nnz)
-            in
-              if nnz >= #minNnz bk andalso IntInf.>= (flops, #minFlops bk) then
-                let
-                  val csr64 = case DS.pack csr of DS.F64 mf => mf | _ => E.fail E.InvalidDtype "internal"
-                  val desc : B.csr_f64_desc = {
-                    nrows = nr, ncols = nc,
-                    rowPtr = M.rowPtr csr64, colIdx = M.colIdx csr64, values = M.valuesReal csr64
-                  }
-                in
-                  hook {mat = desc, k = #k opts, which = whichSymToStr (#which opts), tol = #tol opts}
-                end
-              else NONE
-            end
+        case (b, #mode opts, D.id dt) of
+          (NONE, ModeRegular, D.F64) =>
+            if #name bk <> "pure-sml" then
+              let
+                val nnz = M.nnz csr
+                val flops = IntInf.* (IntInf.fromInt 2, IntInf.fromInt nnz)
+              in
+                if nnz >= #minNnz bk andalso IntInf.>= (flops, #minFlops bk) then
+                  let
+                    val csr64 = case DS.pack csr of DS.F64 mf => mf | _ => E.fail E.InvalidDtype "internal"
+                    val desc : B.csr_f64_desc = {
+                      nrows = nr, ncols = nc,
+                      rowPtr = M.rowPtr csr64, colIdx = M.colIdx csr64, values = M.valuesReal csr64
+                    }
+                  in
+                    #eigshF64 bk {mat = desc, k = #k opts, which = whichSymToStr (#which opts), tol = #tol opts}
+                  end
+                else NONE
+              end
+            else NONE
         | _ => NONE
     in
       case hookRes of
@@ -918,7 +908,7 @@ struct
 
             val dirOpts = {
               method = SD.Auto, ordering = O.Amd, btf = true, equilibrate = true,
-              pivTol = 0.1, refineSteps = 1, limits = E.defaultLimits
+              pivTol = 0.1, refineSteps = 1, limits = L.default
             }
 
             val applyA =
@@ -940,14 +930,14 @@ struct
                           let
                             val facB = SD.factorize {
                               method = SD.Chol, ordering = O.Amd, btf = false, equilibrate = false,
-                              pivTol = 0.1, refineSteps = 1, limits = E.defaultLimits
+                              pivTol = 0.1, refineSteps = 1, limits = L.default
                             } (valOf b64Opt)
                           in fn v => solveDir64 facB (applyA v) end
                         else
                           let
                             val facB = SD.factorize {
                               method = SD.Chol, ordering = O.Amd, btf = false, equilibrate = false,
-                              pivTol = 0.1, refineSteps = 1, limits = E.defaultLimits
+                              pivTol = 0.1, refineSteps = 1, limits = L.default
                             } (valOf b128Opt)
                           in fn v => solveDir128 facB (applyA v) end
                 in
@@ -1222,7 +1212,7 @@ struct
                E.fail E.DimensionMismatch "SparseEigen.lobpcg: x0 must have shape [n, k]"
              else checkFiniteTensor (xt, "SparseEigen.lobpcg"))
 
-      val rng = ref (if #seed opts = 0w0 then (0wx9E3779B97F4A7C15 : Word64.word) else #seed opts)
+      val rng = ref (Random.fromSeed (if #seed opts = 0w0 then (0wx9E3779B97F4A7C15 : Word64.word) else #seed opts))
       val len = vLen (isCpx, nr)
       val tol = #tol opts
 
@@ -1938,7 +1928,7 @@ struct
           SOME c => c
         | NONE => Int.min (n, Int.max (2 * k + 1, 20))
       val len = vLen (isCpx, n)
-      val rng = ref (if #seed opts = 0w0 then (0wx9E3779B97F4A7C15 : Word64.word) else #seed opts)
+      val rng = ref (Random.fromSeed (if #seed opts = 0w0 then (0wx9E3779B97F4A7C15 : Word64.word) else #seed opts))
 
       fun randUnit () =
         let
@@ -2398,24 +2388,26 @@ struct
       val bk = B.currentBackend ()
       val csr = M.toCsr a
       val hookRes =
-        case (b, #sigma opts, D.id dt, #eigsF64 bk) of
-          (NONE, NONE, D.F64, SOME hook) =>
-            let
-              val nnz = M.nnz csr
-              val flops = IntInf.* (IntInf.fromInt 2, IntInf.fromInt nnz)
-            in
-              if nnz >= #minNnz bk andalso IntInf.>= (flops, #minFlops bk) then
-                let
-                  val csr64 = case DS.pack csr of DS.F64 mf => mf | _ => E.fail E.InvalidDtype "internal"
-                  val desc : B.csr_f64_desc = {
-                    nrows = nr, ncols = nc,
-                    rowPtr = M.rowPtr csr64, colIdx = M.colIdx csr64, values = M.valuesReal csr64
-                  }
-                in
-                  hook {mat = desc, k = #k opts, which = whichGenToStr (#which opts), tol = #tol opts}
-                end
-              else NONE
-            end
+        case (b, #sigma opts, D.id dt) of
+          (NONE, NONE, D.F64) =>
+            if #name bk <> "pure-sml" then
+              let
+                val nnz = M.nnz csr
+                val flops = IntInf.* (IntInf.fromInt 2, IntInf.fromInt nnz)
+              in
+                if nnz >= #minNnz bk andalso IntInf.>= (flops, #minFlops bk) then
+                  let
+                    val csr64 = case DS.pack csr of DS.F64 mf => mf | _ => E.fail E.InvalidDtype "internal"
+                    val desc : B.csr_f64_desc = {
+                      nrows = nr, ncols = nc,
+                      rowPtr = M.rowPtr csr64, colIdx = M.colIdx csr64, values = M.valuesReal csr64
+                    }
+                  in
+                    #eigsF64 bk {mat = desc, k = #k opts, which = whichGenToStr (#which opts), tol = #tol opts}
+                  end
+                else NONE
+              end
+            else NONE
         | _ => NONE
     in
       case hookRes of
@@ -2646,7 +2638,7 @@ struct
         | NONE => Int.min (minDim, Int.max (2 * k + 1, 20))
       val lenM = vLen (isCpx, mRows)
       val lenN = vLen (isCpx, nCols)
-      val rng = ref (if #seed opts = 0w0 then (0wx9E3779B97F4A7C15 : Word64.word) else #seed opts)
+      val rng = ref (Random.fromSeed (if #seed opts = 0w0 then (0wx9E3779B97F4A7C15 : Word64.word) else #seed opts))
 
       fun randUnitN () =
         let
@@ -3131,7 +3123,7 @@ struct
       val () = checkFiniteSparse (a, "SparseEigen.svdsRandomized")
       val l = Int.min (minDim, k + oversampling)
       val csr = M.toCsr a
-      val rng = ref (if seed = 0w0 then 0wx9E3779B97F4A7C15 else seed)
+      val rng = ref (Random.fromSeed (if seed = 0w0 then 0wx9E3779B97F4A7C15 else seed))
     in
       if not isCpx then
         let
@@ -3215,7 +3207,7 @@ struct
         {value = 0.0, vector = T.zeros dt [0], iterations = 0, converged = true}
       else
         let
-          val rng = ref (if seed = 0w0 then 0wx9E3779B97F4A7C15 else seed)
+          val rng = ref (Random.fromSeed (if seed = 0w0 then 0wx9E3779B97F4A7C15 else seed))
           val len = vLen (isCpx, nr)
           val v0 = vZeros (isCpx, nr)
           val () =
@@ -3331,7 +3323,7 @@ struct
         else if maxIter < 1 then
           E.fail E.InvalidOption "SparseEigen.subspaceIteration: maxIter must be >= 1"
         else ()
-      val rng = ref (if seed = 0w0 then 0wx9E3779B97F4A7C15 else seed)
+      val rng = ref (Random.fromSeed (if seed = 0w0 then 0wx9E3779B97F4A7C15 else seed))
       val o64Opt = if not isCpx then SOME (opToF64 op1) else NONE
       val o128Opt = if isCpx then SOME (opToC128 op1) else NONE
       val l = Int.min (nr, k + Int.max (4, k))

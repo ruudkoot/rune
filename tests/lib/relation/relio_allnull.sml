@@ -1,4 +1,4 @@
-(* libraries: test/unit collections calendar math/float math/stats rational csv relation *)
+(* libraries: test/unit collections calendar math/float stats/core rational csv relation *)
 (* Regression tests for RelIo ingestion of all-null columns (AllNull sentinel)
    across CSV inference, typed CSV parsing, JSON, and NDJSON. *)
 structure RelationRelIoAllNullTest =

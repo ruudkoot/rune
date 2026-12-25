@@ -41,10 +41,10 @@ sig
     <a href="#fld-stan_csv.stepsizes">stepSizes</a> : Tensor.f64 option,
     <a href="#fld-stan_csv.idata">idata</a> : Mcmc.inference_data
   }
-  val <a href="#val-readsource">readSource</a> : StatsError.limits -&gt; ByteSource.source -&gt; stan_csv
-  val <a href="#val-readsources">readSources</a> : StatsError.limits -&gt; ByteSource.source list -&gt; stan_csv
-  val <a href="#val-readfile">readFile</a> : StatsError.limits -&gt; string -&gt; stan_csv
-  val <a href="#val-readfiles">readFiles</a> : StatsError.limits -&gt; string list -&gt; stan_csv
+  val <a href="#val-readsource">readSource</a> : StatsLimits.t -&gt; ByteSource.source -&gt; stan_csv
+  val <a href="#val-readsources">readSources</a> : StatsLimits.t -&gt; ByteSource.source list -&gt; stan_csv
+  val <a href="#val-readfile">readFile</a> : StatsLimits.t -&gt; string -&gt; stan_csv
+  val <a href="#val-readfiles">readFiles</a> : StatsLimits.t -&gt; string list -&gt; stan_csv
   val <a href="#val-writechainsink">writeChainSink</a> : {<a href="#fld-writechainsink.comments">comments</a> : string list, <a href="#fld-writechainsink.chain">chain</a> : int} -&gt; ByteSink.sink * Mcmc.inference_data -&gt; unit
   val <a href="#val-writesink">writeSink</a> : {<a href="#fld-writesink.comments">comments</a> : string list} -&gt; ByteSink.sink * Mcmc.inference_data -&gt; unit
   val <a href="#val-writefile">writeFile</a> : {<a href="#fld-writefile.comments">comments</a> : string list} -&gt; string * Mcmc.inference_data -&gt; unit
@@ -79,7 +79,7 @@ Parsed CmdStan CSV draws and metadata across one or more chains.
 ### <a name="val-readsource"></a>`readSource`
 
 ```sml
-val readSource : StatsError.limits -> ByteSource.source -> stan_csv
+val readSource : StatsLimits.t -> ByteSource.source -> stan_csv
 ```
 
 `readSource lim src` streams a single-chain CmdStan CSV from `src` directly into unboxed [`RealArray`](../../basis/str/RealArray.md) column buffers.
@@ -87,39 +87,39 @@ val readSource : StatsError.limits -> ByteSource.source -> stan_csv
 Enforces `lim` (`maxBytes`, `maxFeatures`, `maxDraws`, `maxChains`) during
 streaming and rejects non-finite draws without buffering lines or rows.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on invalid syntax, non-finite draws, empty data, or exceeded limits, or [`IO.Io`](../../basis/sig/IO.md#exn-io) on read error.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid syntax, non-finite draws, empty data, or exceeded limits, or [`IO.Io`](../../basis/sig/IO.md#exn-io) on read error.
 
-**Example** `let val csv = "# model = demo\nlp__,accept_stat__,mu\n-1.0,0.9,1.5\n-1.2,0.8,1.7\n" val src = ByteSource.fromBytes (Byte.stringToBytes csv) val res = readSource StatsError.defaultLimits src in #nChains (#idata res) = 1 andalso #nDraws (#idata res) = 2 end`
+**Example** `let val csv = "# model = demo\nlp__,accept_stat__,mu\n-1.0,0.9,1.5\n-1.2,0.8,1.7\n" val src = ByteSource.fromBytes (Byte.stringToBytes csv) val res = readSource StatsLimits.default src in #nChains (#idata res) = 1 andalso #nDraws (#idata res) = 2 end`
 
 ### <a name="val-readsources"></a>`readSources`
 
 ```sml
-val readSources : StatsError.limits -> ByteSource.source list -> stan_csv
+val readSources : StatsLimits.t -> ByteSource.source list -> stan_csv
 ```
 
 `readSources lim srcs` streams multi-chain CmdStan CSV draws from `srcs` into `[nChains, nDraws, ...]` tensors.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on empty sources, header/draw-count mismatch across chains, non-finite draws, or exceeded limits, or [`IO.Io`](../../basis/sig/IO.md#exn-io) on read error.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on empty sources, header/draw-count mismatch across chains, non-finite draws, or exceeded limits, or [`IO.Io`](../../basis/sig/IO.md#exn-io) on read error.
 
 ### <a name="val-readfile"></a>`readFile`
 
 ```sml
-val readFile : StatsError.limits -> string -> stan_csv
+val readFile : StatsLimits.t -> string -> stan_csv
 ```
 
 `readFile lim path` streams a single-chain CmdStan CSV file at `path` under `lim`.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on invalid or oversized data, or [`IO.Io`](../../basis/sig/IO.md#exn-io) if `path` cannot be opened.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid or oversized data, or [`IO.Io`](../../basis/sig/IO.md#exn-io) if `path` cannot be opened.
 
 ### <a name="val-readfiles"></a>`readFiles`
 
 ```sml
-val readFiles : StatsError.limits -> string list -> stan_csv
+val readFiles : StatsLimits.t -> string list -> stan_csv
 ```
 
 `readFiles lim paths` streams multi-chain CmdStan CSV files at `paths` under `lim`.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on invalid, mismatched, or oversized data, or [`IO.Io`](../../basis/sig/IO.md#exn-io) if a file cannot be opened.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid, mismatched, or oversized data, or [`IO.Io`](../../basis/sig/IO.md#exn-io) if a file cannot be opened.
 
 ### <a name="val-writechainsink"></a>`writeChainSink`
 
@@ -129,7 +129,7 @@ val writeChainSink : {comments : string list, chain : int} -> ByteSink.sink * Mc
 
 `writeChainSink opts (sink, idata)` streams chain `#chain opts` of `idata` in CmdStan CSV format to `sink`.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on out-of-range chain index, non-finite values, or invalid `idata` shapes.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on out-of-range chain index, non-finite values, or invalid `idata` shapes.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -144,7 +144,7 @@ val writeSink : {comments : string list} -> ByteSink.sink * Mcmc.inference_data 
 
 `writeSink opts (sink, idata)` streams single-chain `idata` (`nChains = 1`) in CmdStan CSV format to `sink`.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) if `nChains <> 1`, values are non-finite, or `idata` shapes are invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `nChains <> 1`, values are non-finite, or `idata` shapes are invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -158,7 +158,7 @@ val writeFile : {comments : string list} -> string * Mcmc.inference_data -> unit
 
 `writeFile opts (path, idata)` atomically writes single-chain `idata` (`nChains = 1`) in CmdStan CSV format to `path`.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) if `nChains <> 1` or values are non-finite, or [`IO.Io`](../../basis/sig/IO.md#exn-io) if `path` cannot be written.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `nChains <> 1` or values are non-finite, or [`IO.Io`](../../basis/sig/IO.md#exn-io) if `path` cannot be written.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -172,7 +172,7 @@ val writeFiles : {comments : string list} -> string list * Mcmc.inference_data -
 
 `writeFiles opts (paths, idata)` atomically writes one CmdStan CSV file per chain of `idata` to `paths`.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) if `List.length paths <> #nChains idata` or values are non-finite, or [`IO.Io`](../../basis/sig/IO.md#exn-io) on write failure.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `List.length paths <> #nChains idata` or values are non-finite, or [`IO.Io`](../../basis/sig/IO.md#exn-io) on write failure.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -186,7 +186,7 @@ val writeStanCsvFile : string * stan_csv -> unit
 
 `writeStanCsvFile (path, csv)` atomically writes single-chain `csv` preserving its `#` comments and `nLeapfrog`/`stepSizes`.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) if `nChains <> 1` or values are non-finite, or [`IO.Io`](../../basis/sig/IO.md#exn-io) on write failure.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `nChains <> 1` or values are non-finite, or [`IO.Io`](../../basis/sig/IO.md#exn-io) on write failure.
 
 ### <a name="val-writestancsvfiles"></a>`writeStanCsvFiles`
 
@@ -196,7 +196,7 @@ val writeStanCsvFiles : string list * stan_csv -> unit
 
 `writeStanCsvFiles (paths, csv)` atomically writes multi-chain `csv` preserving per-chain `#` comments.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) if `List.length paths <> #nChains (#idata csv)` or values are non-finite, or [`IO.Io`](../../basis/sig/IO.md#exn-io) on write failure.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `List.length paths <> #nChains (#idata csv)` or values are non-finite, or [`IO.Io`](../../basis/sig/IO.md#exn-io) on write failure.
 
 ---
 

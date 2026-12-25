@@ -1,0 +1,9 @@
+name	kind	signature	realisations	status	origin	source
+DIST	signature			required	declared	lib/stats/core/dist_sig.sml
+STATS_DESC	signature			required	declared	lib/stats/core/stats_sig.sml
+STATS_ERROR	signature			required	declared	lib/stats/core/stats_error_sig.sml
+STATS_LIMITS	signature			required	declared	lib/stats/core/stats_limits_sig.sml
+Dist	structure	DIST		required	claimed	lib/stats/core/dist.sml
+Stats	structure	STATS_DESC		required	claimed	lib/stats/core/stats.sml
+StatsError	structure	STATS_ERROR		required	claimed	lib/stats/core/stats_error.sml
+StatsLimits	structure	STATS_LIMITS		required	claimed	lib/stats/core/stats_limits.sml

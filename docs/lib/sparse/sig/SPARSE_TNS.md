@@ -38,9 +38,9 @@ sig
     <a href="#fld-header.shape">shape</a> : int list,
     <a href="#fld-header.nnz">nnz</a> : int
   }
-  val <a href="#val-inspectsource">inspectSource</a> : SparseError.limits -&gt; ByteSource.source -&gt; header
-  val <a href="#val-readsource">readSource</a> : SparseError.limits -&gt; 'a TensorDtype.dtype -&gt; {<a href="#fld-readsource.shape">shape</a> : int list option} -&gt; ByteSource.source -&gt; 'a SparseTensor.t
-  val <a href="#val-readfile">readFile</a> : SparseError.limits -&gt; 'a TensorDtype.dtype -&gt; {<a href="#fld-readfile.shape">shape</a> : int list option} -&gt; string -&gt; 'a SparseTensor.t
+  val <a href="#val-inspectsource">inspectSource</a> : SparseLimits.t -&gt; ByteSource.source -&gt; header
+  val <a href="#val-readsource">readSource</a> : SparseLimits.t -&gt; 'a TensorDtype.dtype -&gt; {<a href="#fld-readsource.shape">shape</a> : int list option} -&gt; ByteSource.source -&gt; 'a SparseTensor.t
+  val <a href="#val-readfile">readFile</a> : SparseLimits.t -&gt; 'a TensorDtype.dtype -&gt; {<a href="#fld-readfile.shape">shape</a> : int list option} -&gt; string -&gt; 'a SparseTensor.t
   val <a href="#val-writesink">writeSink</a> : ByteSink.sink * 'a SparseTensor.t -&gt; unit
   val <a href="#val-writefile">writeFile</a> : string * 'a SparseTensor.t -&gt; unit
 end
@@ -67,7 +67,7 @@ Metadata header inferred from streaming a FROSTT `.tns` file.
 ### <a name="val-inspectsource"></a>`inspectSource`
 
 ```sml
-val inspectSource : SparseError.limits -> ByteSource.source -> header
+val inspectSource : SparseLimits.t -> ByteSource.source -> header
 ```
 
 `inspectSource lim src` streams `.tns` lines in O(1) entry memory to return [`header`](#type-header).
@@ -77,7 +77,7 @@ val inspectSource : SparseError.limits -> ByteSource.source -> header
 ### <a name="val-readsource"></a>`readSource`
 
 ```sml
-val readSource : SparseError.limits -> 'a TensorDtype.dtype -> {shape : int list option} -> ByteSource.source -> 'a SparseTensor.t
+val readSource : SparseLimits.t -> 'a TensorDtype.dtype -> {shape : int list option} -> ByteSource.source -> 'a SparseTensor.t
 ```
 
 `readSource lim dt {shape} src` streams a `.tns` source into a canonical [`SparseTensor.t`](../sig/SPARSE_TENSOR.md#type-t).
@@ -93,7 +93,7 @@ When `shape` is `NONE`, mode extents are inferred from maximum 1-based coordinat
 ### <a name="val-readfile"></a>`readFile`
 
 ```sml
-val readFile : SparseError.limits -> 'a TensorDtype.dtype -> {shape : int list option} -> string -> 'a SparseTensor.t
+val readFile : SparseLimits.t -> 'a TensorDtype.dtype -> {shape : int list option} -> string -> 'a SparseTensor.t
 ```
 
 `readFile lim dt {shape} path` reads a `.tns` file enforcing limits `lim`.

@@ -655,7 +655,7 @@ val acf : {maxLag : int, alpha : real} -> Tensor.f64 -> {
 
 `acf opts y` computes sample autocorrelations at lags `0 .. maxLag` with Bartlett standard errors and confidence bands.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `y` is non-finite, constant, or too short, or if `opts` is invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `y` is non-finite, constant, or too short, or if `opts` is invalid.
 
 **Example** `Tensor.shape (#acf (acf {maxLag = 5, alpha = 0.05} (Tensor.fromRealVector ([20], RealVector.tabulate (20, fn i => Real.fromInt i))))) = [6]`
 
@@ -677,7 +677,7 @@ val pacf : {maxLag : int, alpha : real, method : string} -> Tensor.f64 -> {
 
 `pacf opts y` computes sample partial autocorrelations at lags `1 .. maxLag` using `"yw"` (Durbin-Levinson) or `"ols"`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `y` is non-finite, constant, or too short, or if `opts` is invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `y` is non-finite, constant, or too short, or if `opts` is invalid.
 
 **Example** `Tensor.shape (#pacf (pacf {maxLag = 4, alpha = 0.05, method = "yw"} (Tensor.fromRealVector ([20], RealVector.tabulate (20, fn i => Math.sin (Real.fromInt i)))))) = [4]`
 
@@ -700,7 +700,7 @@ val ccf : {maxLag : int, alpha : real} -> Tensor.f64 * Tensor.f64 -> {
 
 `ccf opts (x, y)` computes sample cross-correlations `Corr(x[t+k], y[t])` for lags `-maxLag .. +maxLag`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `x` and `y` differ in length, are non-finite or constant, or if `opts` is invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `x` and `y` differ in length, are non-finite or constant, or if `opts` is invalid.
 
 **Example** `Tensor.shape (#ccf (ccf {maxLag = 3, alpha = 0.05} (Tensor.arange {start = 0.0, stop = 20.0, step = 1.0}, Tensor.arange {start = 1.0, stop = 21.0, step = 1.0}))) = [7]`
 
@@ -721,7 +721,7 @@ val ljungBox : {lags : int list, fitDf : int} -> Tensor.f64 -> {
 
 `ljungBox opts y` computes Ljung-Box portmanteau Q-statistics and chi-square p-values at the specified `lags`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `y` is non-finite or too short, or if `lags` or `fitDf` is invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `y` is non-finite or too short, or if `lags` or `fitDf` is invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -744,7 +744,7 @@ val adfTest : {maxLag : int option, trend : trend_spec} -> Tensor.f64 -> {
 
 `adfTest opts y` runs the Augmented Dickey-Fuller unit-root test with MacKinnon critical values and p-value.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `y` is non-finite, too short, or `maxLag` is invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `y` is non-finite, too short, or `maxLag` is invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -766,7 +766,7 @@ val kpssTest : {trend : trend_spec, lags : int option} -> Tensor.f64 -> {
 
 `kpssTest opts y` runs the KPSS stationarity test using a Bartlett Newey-West long-run variance estimator.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `y` is non-finite or too short, or if `trend = TrendNone` or `lags` is invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `y` is non-finite or too short, or if `trend = TrendNone` or `lags` is invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -788,7 +788,7 @@ val phillipsPerron : {trend : trend_spec, lags : int option} -> Tensor.f64 -> {
 
 `phillipsPerron opts y` runs the Phillips-Perron Z\_tau unit-root test with Newey-West variance correction.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `y` is non-finite, too short, or `lags` is invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `y` is non-finite, too short, or `lags` is invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -811,7 +811,7 @@ val zivotAndrews : {trend : trend_spec, trim : real, maxLag : int option} -> Ten
 
 `zivotAndrews opts y` runs the Zivot-Andrews unit-root test allowing an endogenous structural break.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `y` is non-finite or too short, or if `trim` or `maxLag` is invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `y` is non-finite or too short, or if `trim` or `maxLag` is invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -833,7 +833,7 @@ val grangerCausality : {maxLag : int} -> {x : Tensor.f64, y : Tensor.f64} -> {
 
 `grangerCausality opts data` tests whether `x` Granger-causes `y` at lags `1 .. maxLag` via F and LR tests.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `x` and `y` differ in length, are non-finite or too short, or if `maxLag < 1`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `x` and `y` differ in length, are non-finite or too short, or if `maxLag < 1`.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -852,7 +852,7 @@ val decompose : {period : int, kind : decomp_kind} -> Tensor.f64 -> {
 
 `decompose opts y` performs classical additive or multiplicative moving-average seasonal decomposition.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `y` is non-finite, shorter than `2 * period`, non-positive for [`Multiplicative`](#con-multiplicative), or `period < 2`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `y` is non-finite, shorter than `2 * period`, non-positive for [`Multiplicative`](#con-multiplicative), or `period < 2`.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -884,7 +884,7 @@ val stl : {
 
 `stl opts y` performs Cleveland (1990) seasonal-trend LOESS decomposition with low-pass filtering and robustness weights.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `y` is non-finite or too short, or if window/degree/iteration options are invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `y` is non-finite or too short, or if window/degree/iteration options are invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -910,7 +910,7 @@ val hpFilter : {lambda : real} -> Tensor.f64 -> {
 
 `hpFilter opts y` extracts the Hodrick-Prescott trend and cyclical components in O(n) via pentadiagonal solve.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `y` is non-finite, shorter than `3`, or if `lambda <= 0.0`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `y` is non-finite, shorter than `3`, or if `lambda <= 0.0`.
 
 **Example** `Tensor.shape (#trend (hpFilter {lambda = 1600.0} (Tensor.arange {start = 1.0, stop = 21.0, step = 1.0}))) = [20]`
 
@@ -927,9 +927,9 @@ val periodogram : {detrend : bool, window : string option} -> Tensor.f64 -> {
 }
 ```
 
-`periodogram opts y` computes the one-sided FFT periodogram power spectral density using `StatsFft`.
+`periodogram opts y` computes the one-sided FFT periodogram power spectral density via [`Spectral.periodogram`](../../fft/sig/SPECTRAL.md#val-periodogram) (`lib/fft`).
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `y` is empty, non-finite, or uses an unsupported window name.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `y` is empty, non-finite, or uses an unsupported window name.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -945,9 +945,9 @@ val welchPsd : {nPerSeg : int, nOverlap : int option, window : string} -> Tensor
 }
 ```
 
-`welchPsd opts y` computes Welch's averaged modified periodogram power spectral density using `StatsFft`.
+`welchPsd opts y` computes Welch's averaged modified periodogram power spectral density via [`Spectral.welch`](../../fft/sig/SPECTRAL.md#val-welch) (`lib/fft`).
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `y` is non-finite or shorter than `nPerSeg`, or if segment/window options are invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `y` is non-finite or shorter than `nPerSeg`, or if segment/window options are invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -965,7 +965,7 @@ val fitArima : {order : arima_order, trend : bool} -> Tensor.f64 -> arima_fit
 
 `fitArima opts y` fits an `ARIMA(p, d, q)` model via CSS initialization and exact Kalman MLE.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `y` is non-finite or too short, [`order`](../../basis/sig/GENERAL.md#type-order) is invalid, or estimation fails.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `y` is non-finite or too short, [`order`](../../basis/sig/GENERAL.md#type-order) is invalid, or estimation fails.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -989,7 +989,7 @@ val fitSarimax : {
 
 Uses Jones/Monahan unconstrained PACF parameterization and [`StateSpace.kalmanFilter`](../sig/STATE_SPACE.md#val-kalmanfilter) exact likelihood.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `y` or `exog` is non-finite, shapes mismatch, orders are invalid, or estimation fails.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `y` or `exog` is non-finite, shapes mismatch, orders are invalid, or estimation fails.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -1020,7 +1020,7 @@ val autoArima : {
 
 `autoArima opts y` selects a SARIMAX model via Hyndman-Khandakar KPSS/OCSB differencing and stepwise search.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `y` or `exog` is non-finite, shapes mismatch, or bounds/`ic` are invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `y` or `exog` is non-finite, shapes mismatch, or bounds/`ic` are invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -1049,7 +1049,7 @@ val forecastArima : {horizon : int, alpha : real, exogFuture : Tensor.f64 option
 
 `forecastArima opts fit` computes `horizon`\-step ahead forecasts, standard errors, and `1 - alpha` intervals.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `horizon < 1`, `alpha` is outside `(0, 1)`, or `exogFuture` is missing or mismatched.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `horizon < 1`, `alpha` is outside `(0, 1)`, or `exogFuture` is missing or mismatched.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -1151,7 +1151,7 @@ val fitEts : {
 
 `fitEts opts y` fits an exponential smoothing (`ETS`) state-space model with optional automatic AICc selection.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `y` is non-finite or too short, non-positive for multiplicative modes, or options are invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `y` is non-finite or too short, non-positive for multiplicative modes, or options are invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -1174,7 +1174,7 @@ val forecastEts : {horizon : int, alpha : real} -> ets_fit -> {
 
 `forecastEts opts fit` computes `horizon`\-step ahead ETS forecasts, standard errors, and `1 - alpha` intervals.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `horizon < 1` or `alpha` is outside `(0, 1)`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `horizon < 1` or `alpha` is outside `(0, 1)`.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -1253,7 +1253,7 @@ val fitVar : {
 
 `fitVar opts y` fits a `VAR(p)` or `VARX(p)` model on `[n, k]` matrix `y` with optional IC lag selection.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `y` or `exog` is non-finite, shapes mismatch, sample size is insufficient, or `opts` is invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `y` or `exog` is non-finite, shapes mismatch, sample size is insufficient, or `opts` is invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -1332,7 +1332,7 @@ val forecastVar : {horizon : int, alpha : real, exogFuture : Tensor.f64 option} 
 
 `forecastVar opts fit` computes `horizon`\-step ahead VAR forecasts and `1 - alpha` forecast intervals.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `horizon < 1`, `alpha` is outside `(0, 1)`, or `exogFuture` is invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `horizon < 1`, `alpha` is outside `(0, 1)`, or `exogFuture` is invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -1354,7 +1354,7 @@ val fitSvar : {
 
 Mask tensors use `0.0` for zero restrictions and non-zero for free/diagonal elements.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if masks have wrong shape or non-finite entries, or if structural identification fails.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if masks have wrong shape or non-finite entries, or if structural identification fails.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -1401,7 +1401,7 @@ val irf : {
 
 `irf opts fit` computes reduced-form or Cholesky-orthogonalized impulse responses `[horizon + 1, k, k]` with bootstrap CIs.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `horizon < 0`, `bootstrapReps < 0`, or `alpha` is outside `(0, 1)`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `horizon < 0`, `bootstrapReps < 0`, or `alpha` is outside `(0, 1)`.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -1430,7 +1430,7 @@ val svarIrf : {
 
 `svarIrf opts fit` computes structural impulse responses `[horizon + 1, k, k]` with bootstrap confidence bands.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `horizon < 0`, `bootstrapReps < 0`, or `alpha` is outside `(0, 1)`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `horizon < 0`, `bootstrapReps < 0`, or `alpha` is outside `(0, 1)`.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -1448,7 +1448,7 @@ val fevd : {horizon : int} -> var_fit -> Tensor.f64
 
 `fevd opts fit` computes the `[horizon, k, k]` forecast error variance decomposition of `fit`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `horizon < 1` or `horizon` exceeds `maxOrder`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `horizon < 1` or `horizon` exceeds `maxOrder`.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -1478,7 +1478,7 @@ val johansenTest : {lags : int, detOrder : int} -> Tensor.f64 -> {
 
 `detOrder` selects deterministic terms: `~1` (none), `0` (restricted const), `1` (unrestricted const), `2` (restricted trend), `3` (unrestricted trend).
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `y` is non-finite or too short, or if `lags < 1` or `detOrder` is invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `y` is non-finite or too short, or if `lags < 1` or `detOrder` is invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -1493,7 +1493,7 @@ val fitVecm : {lags : int, rank : int, detOrder : int} -> Tensor.f64 -> vecm_fit
 
 `fitVecm opts y` fits a rank-`rank` vector error-correction model on `[n, k]` matrix `y` via Johansen ML.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `y` is non-finite or too short, or if `lags`, `rank`, or `detOrder` is invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `y` is non-finite or too short, or if `lags`, `rank`, or `detOrder` is invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -1548,7 +1548,7 @@ val forecastVecm : {horizon : int, alpha : real} -> vecm_fit -> {
 
 `forecastVecm opts fit` computes `horizon`\-step ahead VECM forecasts and `1 - alpha` intervals.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `horizon < 1` or `alpha` is outside `(0, 1)`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `horizon < 1` or `alpha` is outside `(0, 1)`.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -1569,7 +1569,7 @@ val archLmTest : {lags : int} -> Tensor.f64 -> {
 
 `archLmTest opts resid` performs Engle's ARCH-LM test for conditional heteroskedasticity up to `lags`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `resid` is non-finite or too short, or if `lags < 1` or exceeds limits.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `resid` is non-finite or too short, or if `lags < 1` or exceeds limits.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -1590,7 +1590,7 @@ val fitGarch : {
 
 `fitGarch opts y` fits a univariate `GARCH`/`EGARCH`/`GJR-GARCH`/`APARCH` model by MLE with QML sandwich SEs.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `y` is non-finite or too short, `(p, q, meanOrder)` is invalid, or estimation fails.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `y` is non-finite or too short, `(p, q, meanOrder)` is invalid, or estimation fails.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -1685,7 +1685,7 @@ val forecastGarch : {horizon : int} -> garch_fit -> {
 
 `forecastGarch opts fit` computes `horizon`\-step ahead conditional mean, variance, and volatility forecasts.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `horizon < 1` or exceeds limits.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `horizon < 1` or exceeds limits.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -1706,7 +1706,7 @@ val fitDccGarch : {
 
 `fitDccGarch opts y` fits a two-step Engle DCC-GARCH multivariate volatility model on `[n, k]` returns `y`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `y` is non-finite or too short, `k < 2`, or DCC estimation fails.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `y` is non-finite or too short, `k < 2`, or DCC estimation fails.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -1772,7 +1772,7 @@ val forecastDccGarch : {horizon : int} -> dcc_garch_fit -> {
 
 `forecastDccGarch opts fit` forecasts `horizon`\-step ahead `[horizon, k, k]` conditional correlation and covariance matrices.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `horizon < 1` or exceeds limits.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `horizon < 1` or exceeds limits.
 
 | Field | Type | Description |
 | --- | --- | --- |

@@ -93,48 +93,13 @@ struct
     dualityGap : real
   }
 
-  val lim = StatsError.defaultLimits
+  val lim = StatsLimits.default
   val stdNormal = Dist.Normal {mu = 0.0, sigma = 1.0}
   val ln2Pi = Math.ln (2.0 * Math.pi)
   val invSqrt2Pi = 1.0 / Math.sqrt (2.0 * Math.pi)
-  val madNormConst = 0.6744897501960817
+  val madNormConst = StatsInternal.madNormConst
 
-  fun translateBoundary (f : unit -> 'a) : 'a =
-    f ()
-    handle StatsError.Error e => raise StatsError.Error e
-         | TensorError.TensorError {code, message} =>
-             let
-               val sc =
-                 case code of
-                   TensorError.NonFiniteInput => StatsError.NonFiniteInput
-                 | TensorError.ShapeMismatch => StatsError.ShapeMismatch
-                 | TensorError.InvalidShape => StatsError.ShapeMismatch
-                 | TensorError.BroadcastError => StatsError.ShapeMismatch
-                 | TensorError.NotPositiveDefinite => StatsError.SingularMatrix
-                 | TensorError.NotSymmetric => StatsError.InvalidInput
-                 | TensorError.SingularMatrix => StatsError.SingularMatrix
-                 | TensorError.ConvergenceFailure => StatsError.ConvergenceFailure
-                 | TensorError.LimitExceeded => StatsError.LimitExceeded
-                 | _ => StatsError.InvalidInput
-             in
-               StatsError.fail (sc, message)
-             end
-         | Dist.DomainError msg => StatsError.fail (StatsError.InvalidDistribution, msg)
-         | MathError.Error {kind, msg, ...} =>
-             let
-               val sc =
-                 case kind of
-                   MathError.Singular => StatsError.SingularMatrix
-                 | MathError.DimensionMismatch => StatsError.ShapeMismatch
-                 | MathError.Budget => StatsError.LimitExceeded
-                 | MathError.Precision => StatsError.ConvergenceFailure
-                 | _ => StatsError.InvalidInput
-             in
-               StatsError.fail (sc, msg)
-             end
-         | Domain => StatsError.fail (StatsError.InvalidInput, "numerical domain error")
-         | Subscript => StatsError.fail (StatsError.ShapeMismatch, "index out of bounds")
-         | Size => StatsError.fail (StatsError.LimitExceeded, "size limit exceeded")
+  val translateBoundary = StatsInternal.translateBoundary
 
   (* ---- Input Validation Helpers ---- *)
 
@@ -749,118 +714,17 @@ struct
 
   (* Fast binary64 column-equilibrated Lapack.qrPivoted for very large matrices *)
   fun solveQrFast (n : int, p : int, xv : RealVector.vector, yv : RealVector.vector) : qr_solution =
-    let
-      val colScale = RealVector.tabulate (p, fn j =>
-        let
-          fun loop (i, ss) =
-            if i >= n then Math.sqrt ss
-            else let val v = RealVector.sub (xv, i * p + j) in loop (i + 1, ss + v * v) end
-          val s = loop (0, 0.0)
-        in if Real.== (s, 0.0) then 0.0 else s end)
-      val xScaled = T.fromRealVector ([n, p], RealVector.tabulate (n * p, fn idx =>
-        let val s = RealVector.sub (colScale, idx mod p)
-        in if Real.== (s, 0.0) then 0.0 else RealVector.sub (xv, idx) / s end))
-      val {q, r, perm} = L.qrPivoted {mode = L.QrReduced} xScaled
-      val permV = T.toVector perm
-      val permVec = Vector.tabulate (p, fn j => Int64.toInt (Vector.sub (permV, j)))
-      val rv = T.toRealVector r
-      val kMax = Int.min (n, p)
-      val r00Abs = Real.abs (RealVector.sub (rv, 0))
-      val rankTol = Real.max (1.0e~11, Real.fromInt (Int.max (n, p)) * 2.220446049250313e~14)
-      val rank =
-        if Real.== (r00Abs, 0.0) then 0
-        else
-          let
-            fun cnt k =
-              if k >= kMax then kMax
-              else if Real.abs (RealVector.sub (rv, k * p + k)) <= rankTol * r00Abs then k
-              else cnt (k + 1)
-          in cnt 0 end
-      val aliasedArr = Array.array (p, true)
-      val () =
-        let fun m j = if j >= rank then () else (Array.update (aliasedArr, Vector.sub (permVec, j), false); m (j + 1))
-        in m 0 end
-      val aliasedVec = Array.vector aliasedArr
-      val betaArr = RealArray.array (p, 0.0)
-      val bArr = RealArray.array (p * p, 0.0)
-      val levArr = RealArray.array (n, 0.0)
-      val () =
-        if rank = 0 then ()
-        else
-          let
-            val qRed = T.slice (q, [T.All, T.Range {start = SOME 0, stop = SOME rank, step = SOME 1}])
-            val rRed = T.slice (r, [T.Range {start = SOME 0, stop = SOME rank, step = SOME 1},
-                                     T.Range {start = SOME 0, stop = SOME rank, step = SOME 1}])
-            val yTen = T.fromRealVector ([n], yv)
-            val qty = B.mv (T.transpose2d qRed, yTen)
-            val bP = L.solveTriangular {uplo = L.Upper, trans = B.NoTrans, unitDiag = false} (rRed, qty)
-            val bpV = T.toRealVector bP
-            fun fillB j =
-              if j >= rank then ()
-              else
-                let
-                  val orig = Vector.sub (permVec, j)
-                  val s = RealVector.sub (colScale, orig)
-                in
-                  RealArray.update (betaArr, orig, if Real.== (s, 0.0) then 0.0 else RealVector.sub (bpV, j) / s);
-                  fillB (j + 1)
-                end
-            val () = fillB 0
-            val eyeR = T.identity D.f64 rank
-            val rInv = L.solveTriangular {uplo = L.Upper, trans = B.NoTrans, unitDiag = false} (rRed, eyeR)
-            val rInvV = T.toRealVector rInv
-            val rInvUnscaled = T.fromRealVector ([rank, rank], RealVector.tabulate (rank * rank, fn idx =>
-              let val row = idx div rank val s = RealVector.sub (colScale, Vector.sub (permVec, row))
-              in if Real.== (s, 0.0) then 0.0 else RealVector.sub (rInvV, idx) / s end))
-            val bActive = B.gemm {transA = B.NoTrans, transB = B.Trans, alpha = 1.0,
-                                  a = rInvUnscaled, b = rInvUnscaled, beta = 0.0, c = NONE}
-            val baV = T.toRealVector bActive
-            fun fillBMat a =
-              if a >= rank then ()
-              else
-                let
-                  val oa = Vector.sub (permVec, a)
-                  fun fillC b =
-                    if b >= rank then ()
-                    else
-                      let val ob = Vector.sub (permVec, b)
-                      in RealArray.update (bArr, oa * p + ob, RealVector.sub (baV, a * rank + b)); fillC (b + 1) end
-                in fillC 0; fillBMat (a + 1) end
-            val () = fillBMat 0
-            val qRedV = T.toRealVector qRed
-            fun fillLev i =
-              if i >= n then ()
-              else
-                let
-                  fun ss (k, acc) =
-                    if k >= rank then acc
-                    else let val v = RealVector.sub (qRedV, i * rank + k) in ss (k + 1, acc + v * v) end
-                in
-                  RealArray.update (levArr, i, Real.min (1.0, Real.max (0.0, ss (0, 0.0))));
-                  fillLev (i + 1)
-                end
-          in
-            fillLev 0
-          end
-      val betaVec = RealArray.vector betaArr
-      val fittedVec = RealVector.tabulate (n, fn i =>
-        let fun dot (j, acc) = if j >= p then acc else dot (j + 1, acc + RealVector.sub (xv, i * p + j) * RealVector.sub (betaVec, j))
-        in dot (0, 0.0) end)
-      val residVec = RealVector.tabulate (n, fn i => RealVector.sub (yv, i) - RealVector.sub (fittedVec, i))
-      val rss = RealVector.foldl (fn (r, acc) => acc + r * r) 0.0 residVec
-    in
-      {
-        rank = rank,
-        perm = permVec,
-        aliased = aliasedVec,
-        beta = betaVec,
-        bMat = RealArray.vector bArr,
-        leverage = RealArray.vector levArr,
-        fitted = fittedVec,
-        resid = residVec,
-        rss = rss
-      }
-    end
+    StatsInternal.qrLeastSquares {
+      n = n,
+      p = p,
+      x = xv,
+      y = yv,
+      sqrtWeights = NONE,
+      scaleMode = StatsInternal.ColNorm,
+      rankTolFloor = 1.0e~11,
+      checkR00Floor = false,
+      computeFit = true
+    }
 
   fun solveQr (n : int, p : int, xv : RealVector.vector, yv : RealVector.vector) : qr_solution =
     if IntInf.* (IntInf.fromInt n, IntInf.* (IntInf.fromInt p, IntInf.fromInt p)) <= IntInf.fromInt 2000000 then
@@ -895,17 +759,7 @@ struct
       checkCol 0
     end
 
-  fun isColConstant (n : int, p : int, xv : RealVector.vector, j : int) : bool =
-    let
-      val v0 = RealVector.sub (xv, j)
-      val tol = 1.0e~12 * Real.max (1.0, Real.abs v0)
-      fun loop i =
-        if i >= n then true
-        else if Real.abs (RealVector.sub (xv, i * p + j) - v0) <= tol then loop (i + 1)
-        else false
-    in
-      loop 1
-    end
+  val isColConstant = StatsInternal.isColConstant
 
   fun sandwichFromMeat (p : int, bMat : RealVector.vector, meat : RealVector.vector) : RealVector.vector =
     let
@@ -2242,30 +2096,9 @@ struct
       RealArray.vector arr
     end
 
-  fun medianSorted (sv : RealVector.vector) : real =
-    let val n = RealVector.length sv
-    in
-      if n = 0 then 0.0
-      else if n mod 2 = 1 then RealVector.sub (sv, n div 2)
-      else 0.5 * (RealVector.sub (sv, n div 2 - 1) + RealVector.sub (sv, n div 2))
-    end
-
-  fun madScale (r : RealVector.vector) : real =
-    let
-      val med = medianSorted (sortRealVec r)
-      val absDev = RealVector.map (fn v => Real.abs (v - med)) r
-      val mad = medianSorted (sortRealVec absDev)
-    in
-      Real.max (1.0e~12, mad / madNormConst)
-    end
-
-  fun madCenteredZero (r : RealVector.vector) : real =
-    let
-      val absR = RealVector.map Real.abs r
-      val med = medianSorted (sortRealVec absR)
-    in
-      Real.max (1.0e~12, med / madNormConst)
-    end
+  val medianSorted = StatsInternal.medianSorted
+  val madScale = StatsInternal.madScale
+  val madCenteredZero = StatsInternal.madCenteredZero
 
   fun validateRobustNorm (norm : robust_norm) : unit =
     case norm of

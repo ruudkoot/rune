@@ -45,7 +45,7 @@ sig
 
   (* `empty dt shape` constructs an empty COO sparse tensor of dtype `dt` and shape `shape`.
 
-     Raises: `SparseError.SparseError` if any extent is negative or `shape` exceeds `defaultLimits`. *)
+     Raises: `SparseError.SparseError` if any extent is negative or `shape` exceeds `SparseLimits.default`. *)
   val empty : 'a TensorDtype.dtype -> int list -> 'a t
 
   (* `fromEntries dt {shape, entries}` builds a canonical COO tensor summing duplicate coordinates.
@@ -58,17 +58,17 @@ sig
   (* `fromEntriesWithLimits lim dt spec` builds a canonical COO tensor enforcing resource limits `lim`.
 
      Raises: `SparseError.SparseError` if `lim`, shape, or coordinate bounds are violated. *)
-  val fromEntriesWithLimits : SparseError.limits -> 'a TensorDtype.dtype -> {shape : int list, entries : (int list * 'a) list} -> 'a t
+  val fromEntriesWithLimits : SparseLimits.t -> 'a TensorDtype.dtype -> {shape : int list, entries : (int list * 'a) list} -> 'a t
 
   (* `fromCoords dt {shape, coords, values}` constructs a COO tensor from per-axis coordinate vectors.
 
-     Raises: `SparseError.SparseError` if vector lengths disagree, indices are out of bounds, or `defaultLimits` is exceeded. *)
+     Raises: `SparseError.SparseError` if vector lengths disagree, indices are out of bounds, or `SparseLimits.default` is exceeded. *)
   val fromCoords : 'a TensorDtype.dtype -> {shape : int list, coords : int vector list, values : 'a vector} -> 'a t
 
   (* `fromCoordsWithLimits lim dt spec` constructs a COO tensor enforcing resource limits `lim`.
 
      Raises: `SparseError.SparseError` if limits, lengths, or coordinate bounds are violated. *)
-  val fromCoordsWithLimits : SparseError.limits -> 'a TensorDtype.dtype -> {shape : int list, coords : int vector list, values : 'a vector} -> 'a t
+  val fromCoordsWithLimits : SparseLimits.t -> 'a TensorDtype.dtype -> {shape : int list, coords : int vector list, values : 'a vector} -> 'a t
 
   (* `fromTensor {tol} t` builds a canonical COO tensor from dense `t`, keeping `|v| > tol` (or `<> 0` for exact/int/bool).
 
@@ -77,13 +77,13 @@ sig
 
   (* `toTensor t` materializes sparse `t` as a dense `Tensor.t`.
 
-     Raises: `SparseError.SparseError` (`LimitExceeded`) if dense size exceeds `#maxDenseBytes defaultLimits`. *)
+     Raises: `SparseError.SparseError` (`LimitExceeded`) if dense size exceeds `#maxDenseBytes SparseLimits.default`. *)
   val toTensor : 'a t -> 'a Tensor.t
 
   (* `toTensorWithLimits lim t` materializes sparse `t` as a dense `Tensor.t` enforcing limits `lim`.
 
      Raises: `SparseError.SparseError` (`LimitExceeded`) if dense size exceeds `#maxDenseBytes lim`. *)
-  val toTensorWithLimits : SparseError.limits -> 'a t -> 'a Tensor.t
+  val toTensorWithLimits : SparseLimits.t -> 'a t -> 'a Tensor.t
 
   (* `toCoo t` converts `t` to COO format (O(1) if already COO). *)
   val toCoo : 'a t -> 'a t

@@ -1,4 +1,4 @@
-(* Internal value storage abstraction, algebraic traits, SplitMix64 helpers,
+(* Internal value storage abstraction, algebraic traits, Rademacher PRNG helper,
    and IntInf-safe limit validation for `lib/sparse`. *)
 structure SparseStorage =
 struct
@@ -6,6 +6,7 @@ struct
   structure T = Tensor
   structure DT = DynTensor
   structure E = SparseError
+  structure L = SparseLimits
 
   datatype 'a storage =
       SReal64 of RealVector.vector
@@ -69,51 +70,67 @@ struct
 
   (* ---- IntInf-Safe Limit Validation ---- *)
 
-  fun validateDim (lim : E.limits) (name : string) (d : int) : unit =
-    if d < 0 then
-      E.fail E.DimensionMismatch ("negative " ^ name ^ ": " ^ Int.toString d)
-    else if d > #maxDim lim then
-      E.fail E.LimitExceeded
-        (name ^ " " ^ Int.toString d ^ " exceeds maxDim " ^ Int.toString (#maxDim lim))
-    else ()
+  fun validateDim (lim : L.t) (name : string) (d : int) : unit =
+    let
+      val () = L.validate lim
+    in
+      if d < 0 then
+        E.fail E.DimensionMismatch ("negative " ^ name ^ ": " ^ Int.toString d)
+      else if d > #maxDim lim then
+        E.fail E.LimitExceeded
+          (name ^ " " ^ Int.toString d ^ " exceeds maxDim " ^ Int.toString (#maxDim lim))
+      else ()
+    end
 
-  fun validateShape (lim : E.limits) (nrows : int, ncols : int) : unit =
+  fun validateShape (lim : L.t) (nrows : int, ncols : int) : unit =
     (validateDim lim "rows" nrows;
      validateDim lim "cols" ncols)
 
-  fun validateNnz (lim : E.limits) (n : int) : unit =
-    if n < 0 then
-      E.fail E.InvalidFormat ("negative nnz: " ^ Int.toString n)
-    else if n > #maxNnz lim then
-      E.fail E.LimitExceeded
-        ("nnz " ^ Int.toString n ^ " exceeds maxNnz " ^ Int.toString (#maxNnz lim))
-    else ()
+  fun validateNnz (lim : L.t) (n : int) : unit =
+    let
+      val () = L.validate lim
+    in
+      if n < 0 then
+        E.fail E.InvalidFormat ("negative nnz: " ^ Int.toString n)
+      else if n > #maxNnz lim then
+        E.fail E.LimitExceeded
+          ("nnz " ^ Int.toString n ^ " exceeds maxNnz " ^ Int.toString (#maxNnz lim))
+      else ()
+    end
 
-  fun validateNnzInf (lim : E.limits) (n : IntInf.int) : int =
-    if n < IntInf.fromInt 0 then
-      E.fail E.InvalidFormat ("negative nnz: " ^ IntInf.toString n)
-    else if IntInf.> (n, IntInf.fromInt (#maxNnz lim)) orelse IntInf.> (n, maxIntInf) then
-      E.fail E.LimitExceeded
-        ("nnz " ^ IntInf.toString n ^ " exceeds maxNnz " ^ Int.toString (#maxNnz lim))
-    else
-      IntInf.toInt n
+  fun validateNnzInf (lim : L.t) (n : IntInf.int) : int =
+    let
+      val () = L.validate lim
+    in
+      if n < IntInf.fromInt 0 then
+        E.fail E.InvalidFormat ("negative nnz: " ^ IntInf.toString n)
+      else if IntInf.> (n, IntInf.fromInt (#maxNnz lim)) orelse IntInf.> (n, maxIntInf) then
+        E.fail E.LimitExceeded
+          ("nnz " ^ IntInf.toString n ^ " exceeds maxNnz " ^ Int.toString (#maxNnz lim))
+      else
+        IntInf.toInt n
+    end
 
-  fun validateBlockSize (lim : E.limits) (br : int, bc : int) : unit =
-    if br <= 0 orelse bc <= 0 then
-      E.fail E.InvalidOption
-        ("blockShape must be positive, got (" ^ Int.toString br ^ ", " ^ Int.toString bc ^ ")")
-    else if br > #maxBlockSize lim orelse bc > #maxBlockSize lim then
-      E.fail E.LimitExceeded
-        ("blockShape (" ^ Int.toString br ^ ", " ^ Int.toString bc
-         ^ ") exceeds maxBlockSize " ^ Int.toString (#maxBlockSize lim))
-    else ()
+  fun validateBlockSize (lim : L.t) (br : int, bc : int) : unit =
+    let
+      val () = L.validate lim
+    in
+      if br <= 0 orelse bc <= 0 then
+        E.fail E.InvalidOption
+          ("blockShape must be positive, got (" ^ Int.toString br ^ ", " ^ Int.toString bc ^ ")")
+      else if br > #maxBlockSize lim orelse bc > #maxBlockSize lim then
+        E.fail E.LimitExceeded
+          ("blockShape (" ^ Int.toString br ^ ", " ^ Int.toString bc
+           ^ ") exceeds maxBlockSize " ^ Int.toString (#maxBlockSize lim))
+      else ()
+    end
 
   fun elemBytesForId (id : D.dtype_id) : int =
     case D.itemSize id of
       SOME b => b
     | NONE => 8
 
-  fun validateDenseBytes (lim : E.limits) (dt : 'a D.dtype) (nrows : int, ncols : int) : int =
+  fun validateDenseBytes (lim : L.t) (dt : 'a D.dtype) (nrows : int, ncols : int) : int =
     let
       val () = validateShape lim (nrows, ncols)
       val count = IntInf.* (IntInf.fromInt nrows, IntInf.fromInt ncols)
@@ -134,33 +151,13 @@ struct
       E.fail E.InvalidOption ("tolerance must be finite and non-negative, got " ^ Real.toString tol)
     else ()
 
-  (* ---- SplitMix64 Deterministic PRNG Helpers ---- *)
+  (* ---- Rademacher PRNG Helper ---- *)
 
-  val smGamma : Word64.word = 0wx9E3779B97F4A7C15
-  val smMul1 : Word64.word = 0wxBF58476D1CE4E5B9
-  val smMul2 : Word64.word = 0wx94D049BB133111EB
-
-  fun splitMix64Mix (z0 : Word64.word) : Word64.word =
+  fun rademacher (g : Random.gen) : real * Random.gen =
     let
-      val z1 = Word64.* (Word64.xorb (z0, Word64.>> (z0, 0w30)), smMul1)
-      val z2 = Word64.* (Word64.xorb (z1, Word64.>> (z1, 0w27)), smMul2)
+      val (b, g') = Random.bool g
     in
-      Word64.xorb (z2, Word64.>> (z2, 0w31))
-    end
-
-  fun splitMix64Next (state : Word64.word) : Word64.word * Word64.word =
-    let
-      val s = Word64.+ (state, smGamma)
-    in
-      (splitMix64Mix s, s)
-    end
-
-  fun splitMix64Rademacher (state : Word64.word) : real * Word64.word =
-    let
-      val (w, s) = splitMix64Next state
-      val bit = Word64.andb (Word64.>> (w, 0w63), 0w1)
-    in
-      (if bit = 0w0 then 1.0 else ~1.0, s)
+      (if b then ~1.0 else 1.0, g')
     end
 
   (* ---- Storage Length, Allocation & Bulk Conversions ---- *)

@@ -1,7 +1,7 @@
 (* Pure Standard ML '97 Fast Fourier Transforms, discrete trigonometric and
    harmonic transforms, NUFFT, spectral estimation,
    time-frequency analysis, and wavelets (docs/plans/lib/fft.md). *)
-requires pretty random math/float tensor end
+requires collections pretty random math/float tensor stats/core end
 exports (signature FFT_ERROR, structure FftError,
          signature FFT_BACKEND, structure FftBackend,
          signature FFT_PLAN, structure FftPlan,
@@ -21,6 +21,7 @@ annotate "demand" in
   fft_error.sml
   fft_backend_sig.sml
   fft_backend.sml
+  fft_util.sml
   fft_kernels.sml
   fft_plan_sig.sml
   fft_plan.sml

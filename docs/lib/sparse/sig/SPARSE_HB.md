@@ -55,13 +55,13 @@ sig
     <a href="#fld-header.nnz">nnz</a> : int,
     <a href="#fld-header.nrhs">nrhs</a> : int
   }
-  val <a href="#val-inspectsource">inspectSource</a> : SparseError.limits -&gt; ByteSource.source -&gt; header
-  val <a href="#val-readsource">readSource</a> : SparseError.limits -&gt; {<a href="#fld-readsource.expandsymmetry">expandSymmetry</a> : bool} -&gt; ByteSource.source -&gt; {
+  val <a href="#val-inspectsource">inspectSource</a> : SparseLimits.t -&gt; ByteSource.source -&gt; header
+  val <a href="#val-readsource">readSource</a> : SparseLimits.t -&gt; {<a href="#fld-readsource.expandsymmetry">expandSymmetry</a> : bool} -&gt; ByteSource.source -&gt; {
     header : header,
     mat : DynSparse.t,
     rhs : DynTensor.t option
   }
-  val <a href="#val-readfile">readFile</a> : SparseError.limits -&gt; {<a href="#fld-readfile.expandsymmetry">expandSymmetry</a> : bool} -&gt; string -&gt; {
+  val <a href="#val-readfile">readFile</a> : SparseLimits.t -&gt; {<a href="#fld-readfile.expandsymmetry">expandSymmetry</a> : bool} -&gt; string -&gt; {
     header : header,
     mat : DynSparse.t,
     rhs : DynTensor.t option
@@ -142,7 +142,7 @@ Parsed 4-line or 5-line Harwell-Boeing / Rutherford-Boeing header metadata.
 ### <a name="val-inspectsource"></a>`inspectSource`
 
 ```sml
-val inspectSource : SparseError.limits -> ByteSource.source -> header
+val inspectSource : SparseLimits.t -> ByteSource.source -> header
 ```
 
 `inspectSource lim src` reads and validates the 4-line/5-line Harwell-Boeing header in O(1) entry memory.
@@ -156,7 +156,7 @@ or `UnsupportedOperation`).
 ### <a name="val-readsource"></a>`readSource`
 
 ```sml
-val readSource : SparseError.limits -> {expandSymmetry : bool} -> ByteSource.source -> {
+val readSource : SparseLimits.t -> {expandSymmetry : bool} -> ByteSource.source -> {
   header : header,
   mat : DynSparse.t,
   rhs : DynTensor.t option
@@ -178,7 +178,7 @@ finite scalar values, optionally expanding symmetric/Hermitian/skew triangles.
 ### <a name="val-readfile"></a>`readFile`
 
 ```sml
-val readFile : SparseError.limits -> {expandSymmetry : bool} -> string -> {
+val readFile : SparseLimits.t -> {expandSymmetry : bool} -> string -> {
   header : header,
   mat : DynSparse.t,
   rhs : DynTensor.t option

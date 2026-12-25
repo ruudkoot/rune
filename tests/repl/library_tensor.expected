@@ -1,5 +1,5 @@
 - = = - marked: :reload! comes back here
-- loaded lib/binary, lib/collections, lib/rational, lib/random, lib/unicode, lib/pretty, lib/io, lib/tensor
+- loaded lib/binary, lib/collections, lib/rational, lib/random, lib/unicode, lib/pretty, lib/math/algebra, lib/math/float, lib/tensor
 - already loaded tensor
 - val t = tensor([[ 1.0000, -2.5000],
                 [ 3.2500,  4.0000]],
@@ -15,6 +15,6 @@
 - stdIn:1:1: error: unbound variable or constructor: TensorInternal.shape
 - back to the mark
 - stdIn:1:1: error: unbound variable or constructor: Tensor.zeros
-- loaded lib/binary, lib/collections, lib/rational, lib/random, lib/unicode, lib/pretty, lib/io, lib/tensor
+- loaded lib/binary, lib/collections, lib/rational, lib/random, lib/unicode, lib/pretty, lib/math/algebra, lib/math/float, lib/tensor
 - val it = tensor([1, 1], shape=[2], dtype=int64) : Int64.int Tensor.t
 - 

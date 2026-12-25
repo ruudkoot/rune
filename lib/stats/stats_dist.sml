@@ -54,7 +54,7 @@ struct
     | Gumbel of {theta : real}
     | Frank of {theta : real}
 
-  val lim = StatsError.defaultLimits
+  val lim = StatsLimits.default
   val nan = 0.0 / 0.0
   val lnTwo = Math.ln 2.0
   val twoPi = 2.0 * Math.pi
@@ -62,42 +62,7 @@ struct
   val lnSqrtTwoPi = 0.5 * Math.ln twoPi
   val eulerGamma = 0.57721566490153286061
 
-  fun translateBoundary (f : unit -> 'a) : 'a =
-    f ()
-    handle StatsError.Error e => raise StatsError.Error e
-         | Dist.DomainError msg => StatsError.fail (StatsError.InvalidDistribution, msg)
-         | MathError.Error {kind, msg, ...} =>
-             let
-               val sc =
-                 case kind of
-                   MathError.Singular => StatsError.SingularMatrix
-                 | MathError.DimensionMismatch => StatsError.ShapeMismatch
-                 | MathError.Budget => StatsError.LimitExceeded
-                 | MathError.Precision => StatsError.ConvergenceFailure
-                 | _ => StatsError.InvalidInput
-             in
-               StatsError.fail (sc, msg)
-             end
-         | TensorError.TensorError {code, message} =>
-             let
-               val sc =
-                 case code of
-                   TensorError.NonFiniteInput => StatsError.NonFiniteInput
-                 | TensorError.SingularMatrix => StatsError.SingularMatrix
-                 | TensorError.NotPositiveDefinite => StatsError.SingularMatrix
-                 | TensorError.NotSymmetric => StatsError.InvalidInput
-                 | TensorError.ConvergenceFailure => StatsError.ConvergenceFailure
-                 | TensorError.LimitExceeded => StatsError.LimitExceeded
-                 | TensorError.ShapeMismatch => StatsError.ShapeMismatch
-                 | TensorError.BroadcastError => StatsError.ShapeMismatch
-                 | TensorError.InvalidShape => StatsError.ShapeMismatch
-                 | _ => StatsError.InvalidInput
-             in
-               StatsError.fail (sc, message)
-             end
-         | Domain => StatsError.fail (StatsError.InvalidInput, "numerical domain error")
-         | Subscript => StatsError.fail (StatsError.ShapeMismatch, "index out of bounds")
-         | Size => StatsError.fail (StatsError.LimitExceeded, "size limit exceeded")
+  val translateBoundary = StatsInternal.translateBoundary
 
   fun safeExp x =
     if Real.isNan x then nan
@@ -2451,7 +2416,7 @@ struct
         in
           if Real.isFinite ll then ~ll else 1.0e100
         end
-        handle Dist.DomainError _ => 1.0e100
+        handle StatsError.Error _ => 1.0e100
       val opt = Optimize.lbfgs {
         objective = nllUnc,
         grad = fn u => fdGrad (nllUnc, u),

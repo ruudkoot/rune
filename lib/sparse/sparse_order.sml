@@ -10,6 +10,7 @@ struct
   structure T = Tensor
   structure DT = DynTensor
   structure E = SparseError
+  structure L = SparseLimits
   structure M = SparseMat
   structure DS = DynSparse
 
@@ -122,113 +123,18 @@ struct
       end
 
   fun sortByKeyAsc (arr : (int * int) array, lo : int, hi : int) : unit =
-    let
-      fun ins i =
-        if i >= hi then ()
-        else
-          let
-            val key as (ka, kb) = Array.sub (arr, i)
-            fun shift j =
-              if j <= lo then Array.update (arr, lo, key)
-              else
-                let
-                  val prev as (pa, pb) = Array.sub (arr, j - 1)
-                in
-                  if pa > ka orelse (pa = ka andalso pb > kb) then
-                    (Array.update (arr, j, prev); shift (j - 1))
-                  else
-                    Array.update (arr, j, key)
-                end
-          in
-            shift i;
-            ins (i + 1)
-          end
-      fun mergeSort (l, r) =
-        if r - l <= 24 then ins l
-        else
-          let
-            val mid = l + (r - l) div 2
-            val () = mergeSort (l, mid)
-            val () = mergeSort (mid, r)
-            val left = Vector.tabulate (mid - l, fn k => Array.sub (arr, l + k))
-            val right = Vector.tabulate (r - mid, fn k => Array.sub (arr, mid + k))
-            val nl = Vector.length left
-            val nr = Vector.length right
-            fun mrg (il, ir, dst) =
-              if il >= nl andalso ir >= nr then ()
-              else if il >= nl then
-                (Array.update (arr, dst, Vector.sub (right, ir)); mrg (il, ir + 1, dst + 1))
-              else if ir >= nr then
-                (Array.update (arr, dst, Vector.sub (left, il)); mrg (il + 1, ir, dst + 1))
-              else
-                let
-                  val a as (aa, ab) = Vector.sub (left, il)
-                  val b as (ba, bb) = Vector.sub (right, ir)
-                in
-                  if aa < ba orelse (aa = ba andalso ab <= bb) then
-                    (Array.update (arr, dst, a); mrg (il + 1, ir, dst + 1))
-                  else
-                    (Array.update (arr, dst, b); mrg (il, ir + 1, dst + 1))
-                end
-          in
-            mrg (0, 0, l)
-          end
-    in
-      if hi - lo <= 1 then () else mergeSort (lo, hi)
-    end
+    if hi - lo <= 1 then ()
+    else
+      ArraySort.sortSlice
+        (fn ((a1, b1), (a2, b2)) =>
+           case Int.compare (a1, a2) of
+             EQUAL => Int.compare (b1, b2)
+           | ord => ord)
+        (arr, lo, hi - lo)
 
   fun sortIntsAsc (arr : int array, lo : int, hi : int) : unit =
-    let
-      fun ins i =
-        if i >= hi then ()
-        else
-          let
-            val key = Array.sub (arr, i)
-            fun shift j =
-              if j <= lo then Array.update (arr, lo, key)
-              else
-                let val prev = Array.sub (arr, j - 1)
-                in
-                  if prev > key then (Array.update (arr, j, prev); shift (j - 1))
-                  else Array.update (arr, j, key)
-                end
-          in
-            shift i;
-            ins (i + 1)
-          end
-      fun mergeSort (l, r) =
-        if r - l <= 24 then ins l
-        else
-          let
-            val mid = l + (r - l) div 2
-            val () = mergeSort (l, mid)
-            val () = mergeSort (mid, r)
-            val left = Vector.tabulate (mid - l, fn k => Array.sub (arr, l + k))
-            val right = Vector.tabulate (r - mid, fn k => Array.sub (arr, mid + k))
-            val nl = Vector.length left
-            val nr = Vector.length right
-            fun mrg (il, ir, dst) =
-              if il >= nl andalso ir >= nr then ()
-              else if il >= nl then
-                (Array.update (arr, dst, Vector.sub (right, ir)); mrg (il, ir + 1, dst + 1))
-              else if ir >= nr then
-                (Array.update (arr, dst, Vector.sub (left, il)); mrg (il + 1, ir, dst + 1))
-              else
-                let
-                  val a = Vector.sub (left, il)
-                  val b = Vector.sub (right, ir)
-                in
-                  if a <= b then
-                    (Array.update (arr, dst, a); mrg (il + 1, ir, dst + 1))
-                  else
-                    (Array.update (arr, dst, b); mrg (il, ir + 1, dst + 1))
-                end
-          in
-            mrg (0, 0, l)
-          end
-    in
-      if hi - lo <= 1 then () else mergeSort (lo, hi)
-    end
+    if hi - lo <= 1 then ()
+    else ArraySort.sortSlice Int.compare (arr, lo, hi - lo)
 
   (* Build sorted unique undirected graph of A + A^T (no diagonal self-loops). *)
   fun symmetrizeGraph (a : 'a M.t) : int * int vector * int vector =
@@ -2843,28 +2749,19 @@ struct
       val adjncy = #adjncy g
       val ew = #ew g
       val order = Array.tabulate (n, fn i => i)
-      (* Deterministic Fisher-Yates shuffle via SplitMix64 *)
-      fun mix64 z0 =
-        let
-          val z1 = Word64.* (Word64.xorb (z0, Word64.>> (z0, 0w30)), 0wxBF58476D1CE4E5B9)
-          val z2 = Word64.* (Word64.xorb (z1, Word64.>> (z1, 0w27)), 0wx94D049BB133111EB)
-        in
-          Word64.xorb (z2, Word64.>> (z2, 0w31))
-        end
-      fun shuffle (i, s) =
+      (* Deterministic Fisher-Yates shuffle via Random *)
+      fun shuffle (i, rng) =
         if i <= 1 then ()
         else
           let
-            val s' = Word64.+ (s, 0wx9E3779B97F4A7C15)
-            val w = mix64 s'
-            val j = Word64.toInt (Word64.mod (w, Word64.fromInt (i + 1)))
+            val (j, rng') = Random.int (0, i) rng
             val tmp = Array.sub (order, i)
           in
             Array.update (order, i, Array.sub (order, j));
             Array.update (order, j, tmp);
-            shuffle (i - 1, s')
+            shuffle (i - 1, rng')
           end
-      val () = shuffle (n - 1, seed0)
+      val () = shuffle (n - 1, Random.fromSeed seed0)
 
       val cmap = Array.array (n, ~1)
       val partner = Array.array (n, ~1)
@@ -3636,7 +3533,7 @@ struct
           if #nv curG <= 64 orelse level >= 20 then (curG, acc)
           else
             let
-              val seed = Word64.+ (0wx243F6A8885A308D3, Word64.* (Word64.fromInt level, 0wx9E3779B97F4A7C15))
+              val seed = Random.hash (Word64.fromInt (level + 1))
               val (nextG, cmap) = coarsenHem (curG, seed)
             in
               if #nv nextG >= (#nv curG * 90) div 100 then (curG, acc)
@@ -3896,7 +3793,7 @@ struct
 
   fun checkFactorNnzInf (label : string, sum : IntInf.int) : int =
     let
-      val maxF = IntInf.fromInt (#maxFactorNnz E.defaultLimits)
+      val maxF = IntInf.fromInt (#maxFactorNnz L.default)
     in
       if IntInf.> (sum, maxF) orelse IntInf.> (sum, maxIntInf) then
         E.fail E.FillLimitExceeded

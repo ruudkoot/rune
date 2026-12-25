@@ -1,4 +1,4 @@
-(* libraries: test/unit random tensor math/float math/stats ml *)
+(* libraries: test/unit random tensor math/float stats/core ml *)
 (* Unit tests for MlSelect (12 CV splitters, CV scorers, OOF predictions,
    learning & validation curves) and MlHpo (Grid, Random, Successive Halving,
    and GP-surrogate Bayesian HPO with Sobol + L-BFGS-B acquisition maximization). *)

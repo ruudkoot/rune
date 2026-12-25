@@ -839,7 +839,7 @@
 - `MdxParse` (str): [`cube`](../cube/str/MdxParse.md)
 - `Mean` (con): [NN_LOSS](../nn/sig/NN_LOSS.md#con-mean) (`nn`)
 - `Agg.mean` (val): [REL_EXPR](../relation/sig/REL_EXPR.md#val-agg.mean) (`relation`)
-- `mean` (val): [AUTOGRAD](../autograd/sig/AUTOGRAD.md#val-mean) (`autograd`), [DIST](../math/stats/sig/DIST.md#val-mean) (`math/stats`), [QUANTITY_VEC](../units/sig/QUANTITY_VEC.md#val-mean) (`units`), [STATIC_QTY](../units/sig/STATIC_QTY.md#val-mean) (`units`), [TENSOR](../tensor/sig/TENSOR.md#val-mean) (`tensor`), [TENSOR_DUAL](../autograd/sig/TENSOR_DUAL.md#val-mean) (`autograd`), [UNIT_TENSOR](../units-tensor/sig/UNIT_TENSOR.md#val-mean) (`units/tensor`)
+- `mean` (val): [AUTOGRAD](../autograd/sig/AUTOGRAD.md#val-mean) (`autograd`), [DIST](../stats-core/sig/DIST.md#val-mean) (`stats/core`), [QUANTITY_VEC](../units/sig/QUANTITY_VEC.md#val-mean) (`units`), [STATIC_QTY](../units/sig/STATIC_QTY.md#val-mean) (`units`), [TENSOR](../tensor/sig/TENSOR.md#val-mean) (`tensor`), [TENSOR_DUAL](../autograd/sig/TENSOR_DUAL.md#val-mean) (`autograd`), [UNIT_TENSOR](../units-tensor/sig/UNIT_TENSOR.md#val-mean) (`units/tensor`)
 - `meanCol` (val): [UNIT_REL](../units-relation/sig/UNIT_REL.md#val-meancol) (`units/relation`)
 - `Agg.meanExpr` (val): [REL_EXPR](../relation/sig/REL_EXPR.md#val-agg.meanexpr) (`relation`)
 - `meaning` (type): [EXPECTATIONS](../test/runner/sig/EXPECTATIONS.md#type-meaning) (`test/runner`)

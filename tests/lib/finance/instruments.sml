@@ -1,4 +1,4 @@
-(* libraries: test/unit random calendar math/float math/stats finance *)
+(* libraries: test/unit random calendar math/float stats/core finance *)
 (* Unit tests for Instrument (M7) of lib/finance (docs/plans/lib/finance.md). *)
 structure FinanceInstrumentsTests =
 struct

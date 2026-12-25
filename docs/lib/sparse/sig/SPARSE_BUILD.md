@@ -40,7 +40,7 @@ sig
   sig
     type 'a <a href="#type-coobuilder.t">t</a>
     val <a href="#val-coobuilder.create">create</a> : 'a TensorDtype.dtype -&gt; int * int -&gt; 'a t
-    val <a href="#val-coobuilder.createwithlimits">createWithLimits</a> : SparseError.limits -&gt; 'a TensorDtype.dtype -&gt; int * int -&gt; 'a t
+    val <a href="#val-coobuilder.createwithlimits">createWithLimits</a> : SparseLimits.t -&gt; 'a TensorDtype.dtype -&gt; int * int -&gt; 'a t
     val <a href="#val-coobuilder.reserve">reserve</a> : 'a t * int -&gt; unit
     val <a href="#val-coobuilder.push">push</a> : 'a t * int * int * 'a -&gt; unit
     val <a href="#val-coobuilder.pushmany">pushMany</a> : 'a t * (int * int * 'a) list -&gt; unit
@@ -116,12 +116,12 @@ val create : 'a TensorDtype.dtype -> int * int -> 'a t
 
 `create dt (rows, cols)` creates an empty builder for a `rows x cols` matrix of dtype `dt`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) if dimensions are negative or exceed `defaultLimits`.
+**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) if dimensions are negative or exceed [`SparseLimits.default`](../sig/SPARSE_LIMITS.md#val-default).
 
 #### <a name="val-coobuilder.createwithlimits"></a>`createWithLimits`
 
 ```sml
-val createWithLimits : SparseError.limits -> 'a TensorDtype.dtype -> int * int -> 'a t
+val createWithLimits : SparseLimits.t -> 'a TensorDtype.dtype -> int * int -> 'a t
 ```
 
 `createWithLimits lim dt (rows, cols)` creates an empty builder enforcing resource limits `lim`.
@@ -224,7 +224,7 @@ val create : 'a TensorDtype.dtype -> int * int -> 'a t
 
 `create dt (rows, cols)` creates an empty DOK builder of dtype `dt` and shape `(rows, cols)`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) if dimensions are negative or exceed `defaultLimits`.
+**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) if dimensions are negative or exceed [`SparseLimits.default`](../sig/SPARSE_LIMITS.md#val-default).
 
 #### <a name="val-dok.get"></a>`get`
 

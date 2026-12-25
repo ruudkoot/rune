@@ -8,6 +8,7 @@ struct
   structure T = Tensor
   structure DT = DynTensor
   structure E = SparseError
+  structure L = SparseLimits
   structure B = SparseBackend
   structure M = SparseMat
   structure DS = DynSparse
@@ -35,7 +36,7 @@ struct
     equilibrate : bool,
     pivTol : real,
     refineSteps : int,
-    limits : E.limits
+    limits : L.t
   }
 
   val defaultOptions : options = {
@@ -45,7 +46,7 @@ struct
     equilibrate = true,
     pivTol = 0.1,
     refineSteps = 1,
-    limits = E.defaultLimits
+    limits = L.default
   }
 
   (* ---- Dtype, Option & Input Validation ---- *)
@@ -161,7 +162,7 @@ struct
       else E.fail E.NonFiniteInput (who ^ ": non-finite value in right-hand side")
     end
 
-  fun checkMatrixLimits (lim : E.limits, a : 'a M.t, who : string) : unit =
+  fun checkMatrixLimits (lim : L.t, a : 'a M.t, who : string) : unit =
     let
       val m = M.rows a
       val n = M.cols a
@@ -399,35 +400,34 @@ struct
                   case #method opts of
                     Auto => resolveAutoMethod (csr, isCpx)
                   | mtd => mtd
-                val hookOpt =
+                val hook =
                   case effMethod of
                     Chol => #cholSolveF64 bk
                   | Lu => #luSolveF64 bk
                   | Qr => #qrSolveF64 bk
-                  | _ => NONE
+                  | _ => fn _ => NONE
               in
-                case hookOpt of
-                  SOME hook =>
-                    let
-                      val csr64 =
-                        case DS.pack csr of
-                          DS.F64 mf => mf
-                        | _ => E.fail E.InvalidDtype "internal F64 mismatch"
-                      val desc : B.csr_f64_desc = {
-                        nrows = m,
-                        ncols = n,
-                        rowPtr = M.rowPtr csr64,
-                        colIdx = M.colIdx csr64,
-                        values = M.valuesReal csr64
-                      }
-                      val bRv =
-                        case DT.pack (T.contiguous b) of
-                          DT.F64 tf => T.toRealVector tf
-                        | _ => E.fail E.InvalidDtype "internal F64 mismatch"
-                    in
-                      hook (desc, bRv)
-                    end
-                | NONE => NONE
+                if #name bk = "pure-sml" then NONE
+                else
+                  let
+                    val csr64 =
+                      case DS.pack csr of
+                        DS.F64 mf => mf
+                      | _ => E.fail E.InvalidDtype "internal F64 mismatch"
+                    val desc : B.csr_f64_desc = {
+                      nrows = m,
+                      ncols = n,
+                      rowPtr = M.rowPtr csr64,
+                      colIdx = M.colIdx csr64,
+                      values = M.valuesReal csr64
+                    }
+                    val bRv =
+                      case DT.pack (T.contiguous b) of
+                        DT.F64 tf => T.toRealVector tf
+                      | _ => E.fail E.InvalidDtype "internal F64 mismatch"
+                  in
+                    hook (desc, bRv)
+                  end
               end
             else NONE
           end

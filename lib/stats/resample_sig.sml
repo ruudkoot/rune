@@ -59,7 +59,7 @@ sig
      Example: `Real.abs (#estimate (jackknife (fn v => RealVector.foldl (op +) 0.0 v / Real.fromInt (RealVector.length v)) (RealVector.fromList [1.0, 2.0, 3.0])) - 2.0) < 1.0e~14` *)
   val jackknife : (RealVector.vector -> real) -> RealVector.vector -> jackknife_result
 
-  (* `permutationTest opts stat (xs, ys)` tests `stat (xs, ys)` via exact enumeration when small or Monte Carlo shuffles up to `defaultLimits`.
+  (* `permutationTest opts stat (xs, ys)` tests `stat (xs, ys)` via exact enumeration when small or Monte Carlo shuffles up to `StatsLimits.default`.
 
      Raises: `StatsError.Error` if either sample is empty, contains non-finite values, or `#nResamples opts` is invalid. *)
   val permutationTest : {nResamples : int, alternative : HypothesisTest.alternative, seed : Word64.word} -> (RealVector.vector * RealVector.vector -> real) -> RealVector.vector * RealVector.vector -> HypothesisTest.test_result
@@ -69,5 +69,5 @@ sig
      When `exactOnly = true` and combinations exceed `#maxExactStates lim`, it raises `StatsError.LimitExceeded` before allocation.
 
      Raises: `StatsError.Error` (`LimitExceeded`, `EmptyData`, `NonFiniteInput`, or `InvalidConfig`) on invalid inputs or exceeded state limits. *)
-  val permutationTestWithLimits : StatsError.limits -> {exactOnly : bool, nResamples : int, alternative : HypothesisTest.alternative, seed : Word64.word} -> (RealVector.vector * RealVector.vector -> real) -> RealVector.vector * RealVector.vector -> HypothesisTest.test_result
+  val permutationTestWithLimits : StatsLimits.t -> {exactOnly : bool, nResamples : int, alternative : HypothesisTest.alternative, seed : Word64.word} -> (RealVector.vector * RealVector.vector -> real) -> RealVector.vector * RealVector.vector -> HypothesisTest.test_result
 end

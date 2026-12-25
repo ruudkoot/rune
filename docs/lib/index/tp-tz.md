@@ -231,7 +231,7 @@
 - `triangles` (val): [GRAPH_COMMUNITY](../graph/sig/GRAPH_COMMUNITY.md#val-triangles) (`graph`)
 - `TriangleStrip` (con): [SHAPEFILE](../gis-io/sig/SHAPEFILE.md#con-trianglestrip) (`gis/io`)
 - `Triangular` (con): [SPECTRAL_WINDOW](../fft/sig/SPECTRAL_WINDOW.md#con-triangular) (`fft`)
-- `TriangularKernel` (con): [STATS](../math/stats/sig/STATS.md#con-triangularkernel) (`math/stats`)
+- `TriangularKernel` (con): [STATS_DESC](../stats-core/sig/STATS_DESC.md#con-triangularkernel) (`stats/core`)
 - `triangulate_mode` (type): [POLY_MESH](../mesh/sig/POLY_MESH.md#type-triangulate_mode) (`mesh`)
 - `triangulatePolygon` (val): [GEOM2D_MESH](../geom2d/sig/GEOM2D_MESH.md#val-triangulatepolygon) (`geom2d`)
 - `trie` (type): [REL_WCOJ](../relation/sig/REL_WCOJ.md#type-trie) (`relation`)

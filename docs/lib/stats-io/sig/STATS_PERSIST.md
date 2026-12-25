@@ -278,13 +278,13 @@ sig
   }
   val <a href="#val-formatversion">formatVersion</a> : int
   val <a href="#val-modeltypename">modelTypeName</a> : model -&gt; string
-  val <a href="#val-inspectheader">inspectHeader</a> : StatsError.limits -&gt; Word8Vector.vector -&gt; rstat_header
-  val <a href="#val-inspectsource">inspectSource</a> : StatsError.limits -&gt; ByteSource.source -&gt; rstat_header
-  val <a href="#val-inspectfile">inspectFile</a> : StatsError.limits -&gt; string -&gt; rstat_header
+  val <a href="#val-inspectheader">inspectHeader</a> : StatsLimits.t -&gt; Word8Vector.vector -&gt; rstat_header
+  val <a href="#val-inspectsource">inspectSource</a> : StatsLimits.t -&gt; ByteSource.source -&gt; rstat_header
+  val <a href="#val-inspectfile">inspectFile</a> : StatsLimits.t -&gt; string -&gt; rstat_header
   val <a href="#val-encode">encode</a> : model -&gt; Word8Vector.vector
-  val <a href="#val-decode">decode</a> : StatsError.limits -&gt; Word8Vector.vector -&gt; model
-  val <a href="#val-readsource">readSource</a> : StatsError.limits -&gt; ByteSource.source -&gt; model
-  val <a href="#val-readfile">readFile</a> : StatsError.limits -&gt; string -&gt; model
+  val <a href="#val-decode">decode</a> : StatsLimits.t -&gt; Word8Vector.vector -&gt; model
+  val <a href="#val-readsource">readSource</a> : StatsLimits.t -&gt; ByteSource.source -&gt; model
+  val <a href="#val-readfile">readFile</a> : StatsLimits.t -&gt; string -&gt; model
   val <a href="#val-writefile">writeFile</a> : string * model -&gt; unit
   val <a href="#val-snapshotols">snapshotOls</a> : Regression.ols_fit -&gt; ols_snapshot
   val <a href="#val-snapshotglm">snapshotGlm</a> : Glm.glm_fit -&gt; glm_snapshot
@@ -297,28 +297,28 @@ sig
   val <a href="#val-snapshotvar">snapshotVar</a> : TimeSeries.var_fit -&gt; var_snapshot
   val <a href="#val-snapshotgarch">snapshotGarch</a> : TimeSeries.garch_fit -&gt; garch_snapshot
   val <a href="#val-encodeols">encodeOls</a> : Regression.ols_fit -&gt; Word8Vector.vector
-  val <a href="#val-decodeols">decodeOls</a> : StatsError.limits -&gt; Word8Vector.vector -&gt; ols_snapshot
+  val <a href="#val-decodeols">decodeOls</a> : StatsLimits.t -&gt; Word8Vector.vector -&gt; ols_snapshot
   val <a href="#val-encodeglm">encodeGlm</a> : Glm.glm_fit -&gt; Word8Vector.vector
-  val <a href="#val-decodeglm">decodeGlm</a> : StatsError.limits -&gt; Word8Vector.vector -&gt; glm_snapshot
+  val <a href="#val-decodeglm">decodeGlm</a> : StatsLimits.t -&gt; Word8Vector.vector -&gt; glm_snapshot
   val <a href="#val-encodegam">encodeGam</a> : Gam.gam_fit -&gt; Word8Vector.vector
-  val <a href="#val-decodegam">decodeGam</a> : StatsError.limits -&gt; Word8Vector.vector -&gt; gam_snapshot
+  val <a href="#val-decodegam">decodeGam</a> : StatsLimits.t -&gt; Word8Vector.vector -&gt; gam_snapshot
   val <a href="#val-encodelmer">encodeLmer</a> : MixedEffects.lmer_fit -&gt; Word8Vector.vector
-  val <a href="#val-decodelmer">decodeLmer</a> : StatsError.limits -&gt; Word8Vector.vector -&gt; lmer_snapshot
+  val <a href="#val-decodelmer">decodeLmer</a> : StatsLimits.t -&gt; Word8Vector.vector -&gt; lmer_snapshot
   val <a href="#val-encodeglmer">encodeGlmer</a> : MixedEffects.glmer_fit -&gt; Word8Vector.vector
-  val <a href="#val-decodeglmer">decodeGlmer</a> : StatsError.limits -&gt; Word8Vector.vector -&gt; glmer_snapshot
+  val <a href="#val-decodeglmer">decodeGlmer</a> : StatsLimits.t -&gt; Word8Vector.vector -&gt; glmer_snapshot
   val <a href="#val-encodecox">encodeCox</a> : Survival.cox_fit -&gt; Word8Vector.vector
-  val <a href="#val-decodecox">decodeCox</a> : StatsError.limits -&gt; Word8Vector.vector -&gt; cox_snapshot
+  val <a href="#val-decodecox">decodeCox</a> : StatsLimits.t -&gt; Word8Vector.vector -&gt; cox_snapshot
   val <a href="#val-encodeaft">encodeAft</a> : Survival.aft_fit -&gt; Word8Vector.vector
-  val <a href="#val-decodeaft">decodeAft</a> : StatsError.limits -&gt; Word8Vector.vector -&gt; aft_snapshot
+  val <a href="#val-decodeaft">decodeAft</a> : StatsLimits.t -&gt; Word8Vector.vector -&gt; aft_snapshot
   val <a href="#val-encodearima">encodeArima</a> : TimeSeries.arima_fit -&gt; Word8Vector.vector
-  val <a href="#val-decodearima">decodeArima</a> : StatsError.limits -&gt; Word8Vector.vector -&gt; arima_snapshot
+  val <a href="#val-decodearima">decodeArima</a> : StatsLimits.t -&gt; Word8Vector.vector -&gt; arima_snapshot
   val <a href="#val-encodevar">encodeVar</a> : TimeSeries.var_fit -&gt; Word8Vector.vector
-  val <a href="#val-decodevar">decodeVar</a> : StatsError.limits -&gt; Word8Vector.vector -&gt; var_snapshot
+  val <a href="#val-decodevar">decodeVar</a> : StatsLimits.t -&gt; Word8Vector.vector -&gt; var_snapshot
   val <a href="#val-encodegarch">encodeGarch</a> : TimeSeries.garch_fit -&gt; Word8Vector.vector
-  val <a href="#val-decodegarch">decodeGarch</a> : StatsError.limits -&gt; Word8Vector.vector -&gt; garch_snapshot
+  val <a href="#val-decodegarch">decodeGarch</a> : StatsLimits.t -&gt; Word8Vector.vector -&gt; garch_snapshot
   val <a href="#val-encodeinferencedata">encodeInferenceData</a> : Mcmc.inference_data -&gt; Word8Vector.vector
-  val <a href="#val-decodeinferencedata">decodeInferenceData</a> : StatsError.limits -&gt; Word8Vector.vector -&gt; Mcmc.inference_data
-  val <a href="#val-readinferencedatafile">readInferenceDataFile</a> : StatsError.limits -&gt; string -&gt; Mcmc.inference_data
+  val <a href="#val-decodeinferencedata">decodeInferenceData</a> : StatsLimits.t -&gt; Word8Vector.vector -&gt; Mcmc.inference_data
+  val <a href="#val-readinferencedatafile">readInferenceDataFile</a> : StatsLimits.t -&gt; string -&gt; Mcmc.inference_data
   val <a href="#val-writeinferencedatafile">writeInferenceDataFile</a> : string * Mcmc.inference_data -&gt; unit
 end
 </pre>
@@ -771,32 +771,32 @@ val modelTypeName : model -> string
 ### <a name="val-inspectheader"></a>`inspectHeader`
 
 ```sml
-val inspectHeader : StatsError.limits -> Word8Vector.vector -> rstat_header
+val inspectHeader : StatsLimits.t -> Word8Vector.vector -> rstat_header
 ```
 
 `inspectHeader lim bytes` parses and validates the `.rstat` header and tensor directory without decoding payloads.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on invalid container header, malformed JSON, or exceeded limits.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid container header, malformed JSON, or exceeded limits.
 
 ### <a name="val-inspectsource"></a>`inspectSource`
 
 ```sml
-val inspectSource : StatsError.limits -> ByteSource.source -> rstat_header
+val inspectSource : StatsLimits.t -> ByteSource.source -> rstat_header
 ```
 
 `inspectSource lim src` reads and validates only the `.rstat` header and `.safetensors` directory from `src`.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on invalid format or exceeded limits, or [`IO.Io`](../../basis/sig/IO.md#exn-io) on read error.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid format or exceeded limits, or [`IO.Io`](../../basis/sig/IO.md#exn-io) on read error.
 
 ### <a name="val-inspectfile"></a>`inspectFile`
 
 ```sml
-val inspectFile : StatsError.limits -> string -> rstat_header
+val inspectFile : StatsLimits.t -> string -> rstat_header
 ```
 
 `inspectFile lim path` inspects the `.rstat` header at `path` in bounded memory.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on invalid format or exceeded limits, or [`IO.Io`](../../basis/sig/IO.md#exn-io) if `path` cannot be opened.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid format or exceeded limits, or [`IO.Io`](../../basis/sig/IO.md#exn-io) if `path` cannot be opened.
 
 ### <a name="val-encode"></a>`encode`
 
@@ -806,39 +806,39 @@ val encode : model -> Word8Vector.vector
 
 `encode m` serializes `m` as a versioned `.rstat` byte vector combining canonical JSON and `.safetensors` weights.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) if `m` contains non-finite values or cannot be serialized.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `m` contains non-finite values or cannot be serialized.
 
-**Example** `let val idata = {nChains = 1, nDraws = 2, posterior = [("mu", Tensor.fromList TensorDtype.f64 ([1, 2], [1.0, 2.0]))], logLikelihood = NONE, posteriorPredictive = [], sampleStats = NONE} val bytes = encode (InferenceData idata) val hdr = inspectHeader StatsError.defaultLimits bytes in #version hdr = 1 andalso #modelType hdr = "InferenceData" end`
+**Example** `let val idata = {nChains = 1, nDraws = 2, posterior = [("mu", Tensor.fromList TensorDtype.f64 ([1, 2], [1.0, 2.0]))], logLikelihood = NONE, posteriorPredictive = [], sampleStats = NONE} val bytes = encode (InferenceData idata) val hdr = inspectHeader StatsLimits.default bytes in #version hdr = 1 andalso #modelType hdr = "InferenceData" end`
 
 ### <a name="val-decode"></a>`decode`
 
 ```sml
-val decode : StatsError.limits -> Word8Vector.vector -> model
+val decode : StatsLimits.t -> Word8Vector.vector -> model
 ```
 
 `decode lim bytes` validates limits and reconstructs a [`model`](#type-model) from `.rstat` `bytes`.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on invalid format, exceeded limits, non-finite weights, or shape mismatch.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid format, exceeded limits, non-finite weights, or shape mismatch.
 
 ### <a name="val-readsource"></a>`readSource`
 
 ```sml
-val readSource : StatsError.limits -> ByteSource.source -> model
+val readSource : StatsLimits.t -> ByteSource.source -> model
 ```
 
 `readSource lim src` validates limits and reconstructs a [`model`](#type-model) from random-access `src`.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on invalid or oversized payload, or [`IO.Io`](../../basis/sig/IO.md#exn-io) on truncated input.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid or oversized payload, or [`IO.Io`](../../basis/sig/IO.md#exn-io) on truncated input.
 
 ### <a name="val-readfile"></a>`readFile`
 
 ```sml
-val readFile : StatsError.limits -> string -> model
+val readFile : StatsLimits.t -> string -> model
 ```
 
 `readFile lim path` reads and reconstructs a [`model`](#type-model) from `.rstat` file `path` under `lim`.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on invalid or oversized payload, or [`IO.Io`](../../basis/sig/IO.md#exn-io) if `path` cannot be opened.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid or oversized payload, or [`IO.Io`](../../basis/sig/IO.md#exn-io) if `path` cannot be opened.
 
 ### <a name="val-writefile"></a>`writeFile`
 
@@ -848,7 +848,7 @@ val writeFile : string * model -> unit
 
 `writeFile (path, m)` atomically encodes and writes `m` as `.rstat` to `path`.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on serialization failure, or [`IO.Io`](../../basis/sig/IO.md#exn-io) if `path` cannot be written.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on serialization failure, or [`IO.Io`](../../basis/sig/IO.md#exn-io) if `path` cannot be written.
 
 ## Snapshot Extractors &amp; Per-Model Conveniences
 
@@ -940,17 +940,17 @@ val encodeOls : Regression.ols_fit -> Word8Vector.vector
 
 `encodeOls fit` encodes `fit` directly into `.rstat` bytes.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on non-finite values or serialization failure.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on non-finite values or serialization failure.
 
 ### <a name="val-decodeols"></a>`decodeOls`
 
 ```sml
-val decodeOls : StatsError.limits -> Word8Vector.vector -> ols_snapshot
+val decodeOls : StatsLimits.t -> Word8Vector.vector -> ols_snapshot
 ```
 
 `decodeOls lim bytes` decodes an OLS `.rstat` payload into [`ols_snapshot`](#type-ols_snapshot).
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on invalid format, wrong model type, exceeded limits, or non-finite values.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid format, wrong model type, exceeded limits, or non-finite values.
 
 ### <a name="val-encodeglm"></a>`encodeGlm`
 
@@ -960,17 +960,17 @@ val encodeGlm : Glm.glm_fit -> Word8Vector.vector
 
 `encodeGlm fit` encodes `fit` directly into `.rstat` bytes.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on non-finite values or serialization failure.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on non-finite values or serialization failure.
 
 ### <a name="val-decodeglm"></a>`decodeGlm`
 
 ```sml
-val decodeGlm : StatsError.limits -> Word8Vector.vector -> glm_snapshot
+val decodeGlm : StatsLimits.t -> Word8Vector.vector -> glm_snapshot
 ```
 
 `decodeGlm lim bytes` decodes a GLM `.rstat` payload into [`glm_snapshot`](#type-glm_snapshot).
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on invalid format, wrong model type, exceeded limits, or non-finite values.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid format, wrong model type, exceeded limits, or non-finite values.
 
 ### <a name="val-encodegam"></a>`encodeGam`
 
@@ -980,17 +980,17 @@ val encodeGam : Gam.gam_fit -> Word8Vector.vector
 
 `encodeGam fit` encodes `fit` directly into `.rstat` bytes.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on non-finite values or serialization failure.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on non-finite values or serialization failure.
 
 ### <a name="val-decodegam"></a>`decodeGam`
 
 ```sml
-val decodeGam : StatsError.limits -> Word8Vector.vector -> gam_snapshot
+val decodeGam : StatsLimits.t -> Word8Vector.vector -> gam_snapshot
 ```
 
 `decodeGam lim bytes` decodes a GAM `.rstat` payload into [`gam_snapshot`](#type-gam_snapshot).
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on invalid format, wrong model type, exceeded limits, or non-finite values.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid format, wrong model type, exceeded limits, or non-finite values.
 
 ### <a name="val-encodelmer"></a>`encodeLmer`
 
@@ -1000,17 +1000,17 @@ val encodeLmer : MixedEffects.lmer_fit -> Word8Vector.vector
 
 `encodeLmer fit` encodes `fit` directly into `.rstat` bytes.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on non-finite values or serialization failure.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on non-finite values or serialization failure.
 
 ### <a name="val-decodelmer"></a>`decodeLmer`
 
 ```sml
-val decodeLmer : StatsError.limits -> Word8Vector.vector -> lmer_snapshot
+val decodeLmer : StatsLimits.t -> Word8Vector.vector -> lmer_snapshot
 ```
 
 `decodeLmer lim bytes` decodes an `lmer` `.rstat` payload into [`lmer_snapshot`](#type-lmer_snapshot).
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on invalid format, wrong model type, exceeded limits, or non-finite values.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid format, wrong model type, exceeded limits, or non-finite values.
 
 ### <a name="val-encodeglmer"></a>`encodeGlmer`
 
@@ -1020,17 +1020,17 @@ val encodeGlmer : MixedEffects.glmer_fit -> Word8Vector.vector
 
 `encodeGlmer fit` encodes `fit` directly into `.rstat` bytes.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on non-finite values or serialization failure.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on non-finite values or serialization failure.
 
 ### <a name="val-decodeglmer"></a>`decodeGlmer`
 
 ```sml
-val decodeGlmer : StatsError.limits -> Word8Vector.vector -> glmer_snapshot
+val decodeGlmer : StatsLimits.t -> Word8Vector.vector -> glmer_snapshot
 ```
 
 `decodeGlmer lim bytes` decodes a `glmer` `.rstat` payload into [`glmer_snapshot`](#type-glmer_snapshot).
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on invalid format, wrong model type, exceeded limits, or non-finite values.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid format, wrong model type, exceeded limits, or non-finite values.
 
 ### <a name="val-encodecox"></a>`encodeCox`
 
@@ -1040,17 +1040,17 @@ val encodeCox : Survival.cox_fit -> Word8Vector.vector
 
 `encodeCox fit` encodes `fit` directly into `.rstat` bytes.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on non-finite values or serialization failure.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on non-finite values or serialization failure.
 
 ### <a name="val-decodecox"></a>`decodeCox`
 
 ```sml
-val decodeCox : StatsError.limits -> Word8Vector.vector -> cox_snapshot
+val decodeCox : StatsLimits.t -> Word8Vector.vector -> cox_snapshot
 ```
 
 `decodeCox lim bytes` decodes a Cox PH `.rstat` payload into [`cox_snapshot`](#type-cox_snapshot).
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on invalid format, wrong model type, exceeded limits, or non-finite values.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid format, wrong model type, exceeded limits, or non-finite values.
 
 ### <a name="val-encodeaft"></a>`encodeAft`
 
@@ -1060,17 +1060,17 @@ val encodeAft : Survival.aft_fit -> Word8Vector.vector
 
 `encodeAft fit` encodes `fit` directly into `.rstat` bytes.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on non-finite values or serialization failure.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on non-finite values or serialization failure.
 
 ### <a name="val-decodeaft"></a>`decodeAft`
 
 ```sml
-val decodeAft : StatsError.limits -> Word8Vector.vector -> aft_snapshot
+val decodeAft : StatsLimits.t -> Word8Vector.vector -> aft_snapshot
 ```
 
 `decodeAft lim bytes` decodes an AFT `.rstat` payload into [`aft_snapshot`](#type-aft_snapshot).
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on invalid format, wrong model type, exceeded limits, or non-finite values.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid format, wrong model type, exceeded limits, or non-finite values.
 
 ### <a name="val-encodearima"></a>`encodeArima`
 
@@ -1080,17 +1080,17 @@ val encodeArima : TimeSeries.arima_fit -> Word8Vector.vector
 
 `encodeArima fit` encodes `fit` directly into `.rstat` bytes.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on non-finite values or serialization failure.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on non-finite values or serialization failure.
 
 ### <a name="val-decodearima"></a>`decodeArima`
 
 ```sml
-val decodeArima : StatsError.limits -> Word8Vector.vector -> arima_snapshot
+val decodeArima : StatsLimits.t -> Word8Vector.vector -> arima_snapshot
 ```
 
 `decodeArima lim bytes` decodes an ARIMA/SARIMAX `.rstat` payload into [`arima_snapshot`](#type-arima_snapshot).
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on invalid format, wrong model type, exceeded limits, or non-finite values.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid format, wrong model type, exceeded limits, or non-finite values.
 
 ### <a name="val-encodevar"></a>`encodeVar`
 
@@ -1100,17 +1100,17 @@ val encodeVar : TimeSeries.var_fit -> Word8Vector.vector
 
 `encodeVar fit` encodes `fit` directly into `.rstat` bytes.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on non-finite values or serialization failure.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on non-finite values or serialization failure.
 
 ### <a name="val-decodevar"></a>`decodeVar`
 
 ```sml
-val decodeVar : StatsError.limits -> Word8Vector.vector -> var_snapshot
+val decodeVar : StatsLimits.t -> Word8Vector.vector -> var_snapshot
 ```
 
 `decodeVar lim bytes` decodes a VAR/VARX `.rstat` payload into [`var_snapshot`](#type-var_snapshot).
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on invalid format, wrong model type, exceeded limits, or non-finite values.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid format, wrong model type, exceeded limits, or non-finite values.
 
 ### <a name="val-encodegarch"></a>`encodeGarch`
 
@@ -1120,17 +1120,17 @@ val encodeGarch : TimeSeries.garch_fit -> Word8Vector.vector
 
 `encodeGarch fit` encodes `fit` directly into `.rstat` bytes.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on non-finite values or serialization failure.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on non-finite values or serialization failure.
 
 ### <a name="val-decodegarch"></a>`decodeGarch`
 
 ```sml
-val decodeGarch : StatsError.limits -> Word8Vector.vector -> garch_snapshot
+val decodeGarch : StatsLimits.t -> Word8Vector.vector -> garch_snapshot
 ```
 
 `decodeGarch lim bytes` decodes a GARCH `.rstat` payload into [`garch_snapshot`](#type-garch_snapshot).
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on invalid format, wrong model type, exceeded limits, or non-finite values.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid format, wrong model type, exceeded limits, or non-finite values.
 
 ### <a name="val-encodeinferencedata"></a>`encodeInferenceData`
 
@@ -1140,27 +1140,27 @@ val encodeInferenceData : Mcmc.inference_data -> Word8Vector.vector
 
 `encodeInferenceData idata` encodes `idata` directly into `.rstat` bytes.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on non-finite values, shape mismatch, or serialization failure.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on non-finite values, shape mismatch, or serialization failure.
 
 ### <a name="val-decodeinferencedata"></a>`decodeInferenceData`
 
 ```sml
-val decodeInferenceData : StatsError.limits -> Word8Vector.vector -> Mcmc.inference_data
+val decodeInferenceData : StatsLimits.t -> Word8Vector.vector -> Mcmc.inference_data
 ```
 
 `decodeInferenceData lim bytes` decodes an [`InferenceData`](#con-inferencedata) `.rstat` payload into [`Mcmc.inference_data`](../../stats/sig/MCMC.md#type-inference_data).
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on invalid format, wrong model type, exceeded limits, or non-finite values.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid format, wrong model type, exceeded limits, or non-finite values.
 
 ### <a name="val-readinferencedatafile"></a>`readInferenceDataFile`
 
 ```sml
-val readInferenceDataFile : StatsError.limits -> string -> Mcmc.inference_data
+val readInferenceDataFile : StatsLimits.t -> string -> Mcmc.inference_data
 ```
 
 `readInferenceDataFile lim path` reads and decodes [`Mcmc.inference_data`](../../stats/sig/MCMC.md#type-inference_data) from `.rstat` file `path`.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on invalid or oversized payload, or [`IO.Io`](../../basis/sig/IO.md#exn-io) if `path` cannot be opened.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid or oversized payload, or [`IO.Io`](../../basis/sig/IO.md#exn-io) if `path` cannot be opened.
 
 ### <a name="val-writeinferencedatafile"></a>`writeInferenceDataFile`
 
@@ -1170,7 +1170,7 @@ val writeInferenceDataFile : string * Mcmc.inference_data -> unit
 
 `writeInferenceDataFile (path, idata)` atomically writes `idata` as `.rstat` to `path`.
 
-**Raises** [`StatsError.Error`](../../stats/sig/STATS_ERROR.md#exn-error) on serialization failure, or [`IO.Io`](../../basis/sig/IO.md#exn-io) if `path` cannot be written.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on serialization failure, or [`IO.Io`](../../basis/sig/IO.md#exn-io) if `path` cannot be written.
 
 ---
 

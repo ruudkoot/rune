@@ -45,7 +45,7 @@ sig
   type <a href="#type-options">options</a> = {
     <a href="#fld-options.ordering">ordering</a> : SparseOrder.ordering,
     <a href="#fld-options.ranktol">rankTol</a> : real option,
-    <a href="#fld-options.limits">limits</a> : SparseError.limits
+    <a href="#fld-options.limits">limits</a> : SparseLimits.t
   }
   val <a href="#val-defaultoptions">defaultOptions</a> : options
   val <a href="#val-analyze">analyze</a> : options -&gt; 'a SparseMat.t -&gt; 'a symbolic
@@ -85,7 +85,7 @@ Numeric sparse Householder QR factorization `A P = Q R` supporting [`applyQ`](#v
 type options = {
   ordering : SparseOrder.ordering,
   rankTol : real option,
-  limits : SparseError.limits
+  limits : SparseLimits.t
 }
 ```
 
@@ -95,7 +95,7 @@ Configuration record controlling column ordering, rank threshold, and resource l
 | --- | --- | --- |
 | <a name="fld-options.ordering"></a>`ordering` | `SparseOrder.ordering` | Fill-reducing column permutation strategy (default [`SparseOrder.Colamd`](../sig/SPARSE_ORDER.md#con-colamd)). |
 | <a name="fld-options.ranktol"></a>`rankTol` | `real option` | Optional absolute pivot threshold below which columns are rank-deficient. |
-| <a name="fld-options.limits"></a>`limits` | `SparseError.limits` | Resource and factor fill-in limits (`maxFactorNnz`). |
+| <a name="fld-options.limits"></a>`limits` | `SparseLimits.t` | Resource and factor fill-in limits (`maxFactorNnz`). |
 
 ### <a name="val-defaultoptions"></a>`defaultOptions`
 
@@ -103,7 +103,7 @@ Configuration record controlling column ordering, rank threshold, and resource l
 val defaultOptions : options
 ```
 
-Default QR options (`Colamd`, `rankTol = NONE`, `limits = SparseError.defaultLimits`).
+Default QR options (`Colamd`, `rankTol = NONE`, `limits = SparseLimits.default`).
 
 ## Symbolic &amp; Numeric Factorization
 

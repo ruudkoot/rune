@@ -9,6 +9,7 @@ struct
   structure T = Tensor
   structure DT = DynTensor
   structure E = SparseError
+  structure L = SparseLimits
   structure S = SparseStorage
   structure ST = SparseTensor
 
@@ -22,7 +23,7 @@ struct
 
   (* ---- Streaming Line Reader via PullBuf ---- *)
 
-  fun sourceToPullBuf (lim : E.limits) (src : ByteSource.source) : PullBuf.t =
+  fun sourceToPullBuf (lim : L.t) (src : ByteSource.source) : PullBuf.t =
     let
       val total = ByteSource.size src
       val () =
@@ -57,7 +58,7 @@ struct
       PullBuf.fromChunks {nextChunk = nextChunk, maxBytes = SOME (#maxFormatBytes lim)}
     end
 
-  fun streamLines (lim : E.limits)
+  fun streamLines (lim : L.t)
                   (src : ByteSource.source)
                   (onLine : Word8Vector.vector * int * int -> unit) : unit =
     let
@@ -182,7 +183,7 @@ struct
   fun sliceStr (buf : Word8Vector.vector, s : int, e : int) : string =
     Byte.bytesToString (Word8VectorSlice.vector (Word8VectorSlice.slice (buf, s, SOME (e - s))))
 
-  fun parsePositiveCoord (lim : E.limits) (shapeBoundOpt : int option) (buf : Word8Vector.vector, s : int, e : int) : int =
+  fun parsePositiveCoord (lim : L.t) (shapeBoundOpt : int option) (buf : Word8Vector.vector, s : int, e : int) : int =
     if s >= e then E.fail E.InvalidFormat "empty TNS coordinate token"
     else
       let
@@ -449,7 +450,7 @@ struct
 
   (* ---- Public `inspectSource` ---- *)
 
-  fun inspectSource (lim : E.limits) (src : ByteSource.source) : header =
+  fun inspectSource (lim : L.t) (src : ByteSource.source) : header =
     let
       val rankRef = ref (~1 : int)
       val maxDimsRef = ref (Array.array (0, 0))
@@ -550,7 +551,7 @@ struct
       next
     end
 
-  fun readSource (lim : E.limits)
+  fun readSource (lim : L.t)
                  (dt : 'a D.dtype)
                  {shape = shapeOpt : int list option}
                  (src : ByteSource.source) : 'a ST.t =
@@ -740,7 +741,7 @@ struct
         end
     end
 
-  fun readFile (lim : E.limits)
+  fun readFile (lim : L.t)
                (dt : 'a D.dtype)
                (opts : {shape : int list option})
                (path : string) : 'a ST.t =

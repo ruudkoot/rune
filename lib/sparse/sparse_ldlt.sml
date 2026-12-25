@@ -10,6 +10,7 @@ struct
   structure T = Tensor
   structure DT = DynTensor
   structure E = SparseError
+  structure L = SparseLimits
   structure M = SparseMat
   structure O = SparseOrder
   structure S = SparseStorage
@@ -29,7 +30,7 @@ struct
     ordering : O.ordering,
     pivTol : real,
     refineSteps : int,
-    limits : E.limits
+    limits : L.t
   }
 
   val bkAlpha : real = (1.0 + Math.sqrt 17.0) / 8.0
@@ -39,7 +40,7 @@ struct
     ordering = O.Amd,
     pivTol = bkAlpha,
     refineSteps = 0,
-    limits = E.defaultLimits
+    limits = L.default
   }
 
   datatype scalar_kind =
@@ -242,110 +243,14 @@ struct
     end
 
   fun sortTriplesAsc (arr : (int * real * real) array, lo : int, hi : int) : unit =
-    let
-      fun ins i =
-        if i >= hi then ()
-        else
-          let
-            val key as (kr, _, _) = Array.sub (arr, i)
-            fun shift j =
-              if j <= lo then Array.update (arr, lo, key)
-              else
-                let val prev as (pr, _, _) = Array.sub (arr, j - 1)
-                in
-                  if pr > kr then (Array.update (arr, j, prev); shift (j - 1))
-                  else Array.update (arr, j, key)
-                end
-          in
-            shift i;
-            ins (i + 1)
-          end
-      fun msort (l, r) =
-        if r - l <= 24 then ins l
-        else
-          let
-            val mid = l + (r - l) div 2
-            val () = msort (l, mid)
-            val () = msort (mid, r)
-            val left = Vector.tabulate (mid - l, fn k => Array.sub (arr, l + k))
-            val right = Vector.tabulate (r - mid, fn k => Array.sub (arr, mid + k))
-            val nl = Vector.length left
-            val nr = Vector.length right
-            fun mrg (il, ir, dst) =
-              if il >= nl andalso ir >= nr then ()
-              else if il >= nl then
-                (Array.update (arr, dst, Vector.sub (right, ir)); mrg (il, ir + 1, dst + 1))
-              else if ir >= nr then
-                (Array.update (arr, dst, Vector.sub (left, il)); mrg (il + 1, ir, dst + 1))
-              else
-                let
-                  val al as (rl, _, _) = Vector.sub (left, il)
-                  val ar as (rr, _, _) = Vector.sub (right, ir)
-                in
-                  if rl <= rr then
-                    (Array.update (arr, dst, al); mrg (il + 1, ir, dst + 1))
-                  else
-                    (Array.update (arr, dst, ar); mrg (il, ir + 1, dst + 1))
-                end
-          in
-            mrg (0, 0, l)
-          end
-    in
-      if hi - lo > 1 then msort (lo, hi) else ()
-    end
+    if hi - lo > 1 then
+      ArraySort.sortSlice (fn ((rl, _, _), (rr, _, _)) => Int.compare (rl, rr)) (arr, lo, hi - lo)
+    else ()
 
   fun sortIntsAsc (arr : int array, lo : int, hi : int) : unit =
-    let
-      fun ins i =
-        if i >= hi then ()
-        else
-          let
-            val key = Array.sub (arr, i)
-            fun shift j =
-              if j <= lo then Array.update (arr, lo, key)
-              else
-                let val prev = Array.sub (arr, j - 1)
-                in
-                  if prev > key then (Array.update (arr, j, prev); shift (j - 1))
-                  else Array.update (arr, j, key)
-                end
-          in
-            shift i;
-            ins (i + 1)
-          end
-      fun msort (l, r) =
-        if r - l <= 24 then ins l
-        else
-          let
-            val mid = l + (r - l) div 2
-            val () = msort (l, mid)
-            val () = msort (mid, r)
-            val left = Vector.tabulate (mid - l, fn k => Array.sub (arr, l + k))
-            val right = Vector.tabulate (r - mid, fn k => Array.sub (arr, mid + k))
-            val nl = Vector.length left
-            val nr = Vector.length right
-            fun mrg (il, ir, dst) =
-              if il >= nl andalso ir >= nr then ()
-              else if il >= nl then
-                (Array.update (arr, dst, Vector.sub (right, ir)); mrg (il, ir + 1, dst + 1))
-              else if ir >= nr then
-                (Array.update (arr, dst, Vector.sub (left, il)); mrg (il + 1, ir, dst + 1))
-              else
-                let
-                  val al = Vector.sub (left, il)
-                  val ar = Vector.sub (right, ir)
-                in
-                  if al <= ar then
-                    (Array.update (arr, dst, al); mrg (il + 1, ir, dst + 1))
-                  else
-                    (Array.update (arr, dst, ar); mrg (il, ir + 1, dst + 1))
-                end
-          in
-            mrg (0, 0, l)
-          end
-    in
-      if hi - lo > 1 then msort (lo, hi) else ()
-    end
+    if hi - lo > 1 then
+      ArraySort.sortSlice Int.compare (arr, lo, hi - lo)
+    else ()
 
   (* Build symmetrized permuted pattern (full CSR bool matrix) for etree/colCounts. *)
   fun buildSymPermutedBool (n : int, rp : int vector, ci : int vector, invPerm : int vector) : M.bool_t =

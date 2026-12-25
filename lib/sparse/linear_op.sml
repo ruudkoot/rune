@@ -9,6 +9,7 @@ struct
   structure T = Tensor
   structure DT = DynTensor
   structure E = SparseError
+  structure L = SparseLimits
   structure M = SparseMat
   structure S = SparseStorage
 
@@ -128,7 +129,7 @@ struct
   fun fromFn (dt : 'a D.dtype)
       {shape = (nrows, ncols), matvec = mv, rmatvec = rmv, matmat = mm, rmatmat = rmm} : 'a t =
     let
-      val () = S.validateShape E.defaultLimits (nrows, ncols)
+      val () = S.validateShape L.default (nrows, ncols)
     in
       {
         dtype = dt,
@@ -159,7 +160,7 @@ struct
           E.fail E.DimensionMismatch ("LinearOp.fromDense requires rank-2 tensor, got rank " ^ Int.toString (T.rank a))
         else ()
       val (nrows, ncols) = case T.shape a of [r, c] => (r, c) | _ => (0, 0)
-      val () = S.validateShape E.defaultLimits (nrows, ncols)
+      val () = S.validateShape L.default (nrows, ncols)
       val dt = T.dtype a
       val id = D.id dt
       val useBlas = D.isFloat id orelse D.isComplex id
@@ -225,7 +226,7 @@ struct
           E.fail E.DimensionMismatch ("LinearOp.fromDiag requires 1-D tensor, got rank " ^ Int.toString (T.rank d))
         else ()
       val n = T.size d
-      val () = S.validateDim E.defaultLimits "n" n
+      val () = S.validateDim L.default "n" n
       val dt = T.dtype d
       val dConj = T.conj d
       val d2 = T.unsqueeze (d, 1)
@@ -244,7 +245,7 @@ struct
 
   fun identity (dt : 'a D.dtype) (n : int) : 'a t =
     let
-      val () = S.validateDim E.defaultLimits "n" n
+      val () = S.validateDim L.default "n" n
       val () =
         if D.id dt <> D.Bool andalso not (Option.isSome (D.ringOps dt)) then
           E.fail E.InvalidDtype ("LinearOp.identity: dtype " ^ D.name dt ^ " has no identity")
@@ -263,7 +264,7 @@ struct
 
   fun zero (dt : 'a D.dtype) (nrows : int, ncols : int) : 'a t =
     let
-      val () = S.validateShape E.defaultLimits (nrows, ncols)
+      val () = S.validateShape L.default (nrows, ncols)
     in
       {
         dtype = dt,
@@ -681,9 +682,9 @@ struct
             end
           else
             let
-              val rngState = ref (S.splitMix64Mix (if seed = 0w0 then (0wx9E3779B97F4A7C15 : Word64.word) else seed))
+              val rngState = ref (Random.fromSeed (Random.hash (if seed = 0w0 then (0wx9E3779B97F4A7C15 : Word64.word) else seed)))
               fun nextSign () =
-                let val (s, st') = S.splitMix64Rademacher (!rngState)
+                let val (s, st') = S.rademacher (!rngState)
                 in rngState := st'; s end
 
               val invN = 1.0 / Real.fromInt n
@@ -908,19 +909,11 @@ struct
               fun topUnvisited (h : real vector) : int list =
                 let
                   val pairs = List.tabulate (n, fn i => (i, Vector.sub (h, i)))
-                  fun split ([], a, b) = (a, b)
-                    | split (x :: xs, a, b) = split (xs, b, x :: a)
-                  fun merge ([], ys) = ys
-                    | merge (xs, []) = xs
-                    | merge (x :: xs, y :: ys) =
-                        if #2 x >= #2 y then x :: merge (xs, y :: ys)
-                        else y :: merge (x :: xs, ys)
-                  fun msort [] = []
-                    | msort [x] = [x]
-                    | msort l =
-                        let val (a, b) = split (l, [], [])
-                        in merge (msort a, msort b) end
-                  val sorted = msort pairs
+                  val sorted =
+                    ListSort.sort
+                      (fn ((_, a), (_, b)) =>
+                         if a > b then LESS else if a < b then GREATER else EQUAL)
+                      pairs
                   fun pick ([], _, acc) = List.rev acc
                     | pick ((idx, _) :: rest, rem, acc) =
                         if rem <= 0 then List.rev acc

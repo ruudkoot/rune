@@ -43,7 +43,7 @@ sig
 
      Raises: `SparseError.SparseError` (`LimitExceeded`, `InvalidFormat`, `NotSquare`,
      or `UnsupportedOperation`). *)
-  val inspectSource : SparseError.limits -> ByteSource.source -> header
+  val inspectSource : SparseLimits.t -> ByteSource.source -> header
 
   (* `readSource lim {expandSymmetry} src` parses a Harwell-Boeing source into `{header, mat, rhs}`.
 
@@ -52,7 +52,7 @@ sig
 
      Raises: `SparseError.SparseError` (`LimitExceeded`, `InvalidFormat`, `IndexOutOfBounds`,
      `NotSquare`, `NonFiniteInput`, or `UnsupportedOperation`). *)
-  val readSource : SparseError.limits -> {expandSymmetry : bool} -> ByteSource.source -> {
+  val readSource : SparseLimits.t -> {expandSymmetry : bool} -> ByteSource.source -> {
     header : header,
     mat : DynSparse.t,
     rhs : DynTensor.t option
@@ -61,7 +61,7 @@ sig
   (* `readFile lim {expandSymmetry} path` reads a Harwell-Boeing `.hb`/`.rb` file enforcing `lim`.
 
      Raises: `SparseError.SparseError` or `IO.Io` on file, format, limit, or non-finite value errors. *)
-  val readFile : SparseError.limits -> {expandSymmetry : bool} -> string -> {
+  val readFile : SparseLimits.t -> {expandSymmetry : bool} -> string -> {
     header : header,
     mat : DynSparse.t,
     rhs : DynTensor.t option

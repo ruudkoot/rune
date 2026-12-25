@@ -274,7 +274,7 @@ val fitOls : {
 
 `fitOls spec` fits OLS (or WLS when `weights` is `SOME`) via rank-revealing column-pivoted QR.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on empty/non-finite inputs, shape mismatch, invalid weights/`alpha`, or invalid `covType`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on empty/non-finite inputs, shape mismatch, invalid weights/`alpha`, or invalid `covType`.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -299,7 +299,7 @@ val fitGls : {
 
 `fitGls spec` fits generalized least squares `(X^T Sigma^{-1} X)^{-1} X^T Sigma^{-1} y` via Cholesky whitening.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on empty/non-finite inputs, shape mismatch, invalid `alpha`, or non-SPD `sigma`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on empty/non-finite inputs, shape mismatch, invalid `alpha`, or non-SPD `sigma`.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -317,7 +317,7 @@ val withCovType : cov_type -> ols_fit -> ols_fit
 
 `withCovType cov fit` recomputes the parameter covariance and inference table of `fit` using `cov`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `cov` has mismatched cluster/time dimensions or invalid HAC parameters.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `cov` has mismatched cluster/time dimensions or invalid HAC parameters.
 
 ### <a name="val-coeftable"></a>`coefTable`
 
@@ -412,7 +412,7 @@ val predict : ols_fit -> {xNew : Tensor.f64, alpha : real} -> {
 
 `predict fit spec` computes predictions, `1 - alpha` mean confidence intervals, and prediction intervals at `xNew`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `xNew` has wrong shape, non-finite values, or `alpha` is outside `(0, 1)`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `xNew` has wrong shape, non-finite values, or `alpha` is outside `(0, 1)`.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -436,7 +436,7 @@ val diagnostics : ols_fit -> {
 
 `diagnostics fit` computes hat leverages, Cook's distances, DFFITS, externally studentized residuals, VIFs, and Durbin-Watson.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if residual degrees of freedom are insufficient for influence statistics.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if residual degrees of freedom are insufficient for influence statistics.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -455,7 +455,7 @@ val breuschPagan : ols_fit -> {stat : real, df : int, pValue : real}
 
 `breuschPagan fit` performs the Koenker studentized Breusch-Pagan test for heteroskedasticity.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if sample size is insufficient for the auxiliary regression.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if sample size is insufficient for the auxiliary regression.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -471,7 +471,7 @@ val whiteTest : ols_fit -> {stat : real, df : int, pValue : real}
 
 `whiteTest fit` performs White's general heteroskedasticity test with squared and cross-product terms.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if sample size is insufficient for the auxiliary regression.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if sample size is insufficient for the auxiliary regression.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -487,7 +487,7 @@ val ramseyReset : {power : int} -> ols_fit -> {fStat : real, df1 : int, df2 : in
 
 `ramseyReset spec fit` performs Ramsey's RESET F-test for functional-form misspecification up to `power >= 2`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `power < 2`, `power` exceeds limits, or residual degrees of freedom are insufficient.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `power < 2`, `power` exceeds limits, or residual degrees of freedom are insufficient.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -501,7 +501,7 @@ val breuschGodfrey : {lags : int} -> ols_fit -> {stat : real, df : int, pValue :
 
 `breuschGodfrey spec fit` performs the Breusch-Godfrey LM test for serial correlation up to `lags >= 1`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `lags < 1`, `lags` exceeds limits, or sample size is insufficient.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `lags < 1`, `lags` exceeds limits, or sample size is insufficient.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -515,7 +515,7 @@ val waldLinear : {rMat : Tensor.f64, qVec : Tensor.f64} -> ols_fit -> {stat : re
 
 `waldLinear spec fit` tests the linear restriction `R * beta = q` via Wald chi-square using `fit`'s covariance.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on shape mismatch, non-finite inputs, restrictions on aliased terms, or singular covariance.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on shape mismatch, non-finite inputs, restrictions on aliased terms, or singular covariance.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -536,7 +536,7 @@ val fitRobustM : {norm : robust_norm, maxIter : int, tol : real} -> {
 
 `fitRobustM cfg data` fits a robust M-estimator by IRLS with `norm` and MAD scale updates.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on invalid `norm`/`maxIter`/`tol`, non-finite/empty inputs, or shape mismatch.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid `norm`/`maxIter`/`tol`, non-finite/empty inputs, or shape mismatch.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -556,7 +556,7 @@ val fitRobustMm : {seed : Word64.word} -> {
 
 `fitRobustMm cfg data` fits a high-breakdown Yohai MM-estimator initialized by Fast-S with deterministic `seed`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on non-finite/empty inputs, shape mismatch, or insufficient data.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on non-finite/empty inputs, shape mismatch, or insufficient data.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -590,7 +590,7 @@ val fitQuantile : {
 
 Supports `"nid"` (Hendricks-Koenker sparsity), `"ker"` (Powell kernel), and `"boot"` (xy-pair bootstrap) standard errors.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on invalid `tau`/`seMethod`/`alpha`/`bootstrapReps`, non-finite/empty data, or convergence failure.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on invalid `tau`/`seMethod`/`alpha`/`bootstrapReps`, non-finite/empty data, or convergence failure.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -616,7 +616,7 @@ val quantilePredict : quantile_fit -> Tensor.f64 -> Tensor.f64
 
 `quantilePredict fit xNew` predicts conditional `tau`\-quantiles at design matrix `xNew`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on shape mismatch or non-finite values in `xNew`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) on shape mismatch or non-finite values in `xNew`.
 
 ### <a name="val-quantiledualitygap"></a>`quantileDualityGap`
 

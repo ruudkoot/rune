@@ -380,7 +380,6 @@ struct
 
   fun exnText (StatsError.Error info) = "StatsError: " ^ StatsError.format info
     | exnText (TensorError.TensorError info) = "TensorError: " ^ TensorError.format info
-    | exnText (Dist.DomainError s) = "Dist.DomainError: " ^ s
     | exnText ex = General.exnMessage ex
 
   fun runTier1 (c : ctx, name : string, f : unit -> bool * string) : unit =
@@ -448,7 +447,7 @@ struct
     let
       (* 1. StatsError + StatsDataset *)
       val errMsg = StatsError.format {code = StatsError.InvalidInput, message = "bad"}
-      val errOk = errMsg = "[InvalidInput] bad" andalso #maxChains StatsError.defaultLimits = 64
+      val errOk = errMsg = "[InvalidInput] bad" andalso #maxChains StatsLimits.default = 64
       val norris = StatsDataset.nistNorris ()
       val eight = StatsDataset.eightSchools ()
       val dsOk = T.shape (#x norris) = [36, 2] andalso T.shape (#y eight) = [8]
@@ -970,11 +969,11 @@ struct
         }
       }
       val rstatOls = StatsPersist.encodeOls olsFit
-      val hdrOls = StatsPersist.inspectHeader StatsError.defaultLimits rstatOls
-      val decOls = StatsPersist.decodeOls StatsError.defaultLimits rstatOls
+      val hdrOls = StatsPersist.inspectHeader StatsLimits.default rstatOls
+      val decOls = StatsPersist.decodeOls StatsLimits.default rstatOls
       val rstatId = StatsPersist.encodeInferenceData idata0
-      val decId = StatsPersist.decodeInferenceData StatsError.defaultLimits rstatId
-      val tinyLim : StatsError.limits = {
+      val decId = StatsPersist.decodeInferenceData StatsLimits.default rstatId
+      val tinyLim : StatsLimits.t = {
         maxSamples = 1, maxFeatures = 1, maxGroups = 1, maxChains = 1, maxDraws = 1,
         maxTreeDepth = 1, maxFormulaDepth = 1, maxFormulaTerms = 1, maxLag = 1,
         maxOrder = 1, maxIter = 1, maxExactStates = 1, maxBytes = 10, maxJsonDepth = 1
@@ -994,7 +993,7 @@ struct
       val csv1 = joinPath (dir, "chain1.csv")
       val csv2 = joinPath (dir, "chain2.csv")
       val () = StatsStanCsv.writeFiles {comments = ["model = demo"]} ([csv1, csv2], idata0)
-      val stanRead = StatsStanCsv.readFiles StatsError.defaultLimits [csv1, csv2]
+      val stanRead = StatsStanCsv.readFiles StatsLimits.default [csv1, csv2]
       val stanOk =
         #nChains (#idata stanRead) = 2
         andalso #nDraws (#idata stanRead) = 4
@@ -1002,9 +1001,9 @@ struct
 
       (* 3. StatsArvizJson JSON + .npz archive round-trip *)
       val azJson = StatsArvizJson.encode idata0
-      val azDec = StatsArvizJson.decode StatsError.defaultLimits azJson
+      val azDec = StatsArvizJson.decode StatsLimits.default azJson
       val azArch = StatsArvizJson.encodeArchive {compress = true} idata0
-      val azArchDec = StatsArvizJson.decodeArchive StatsError.defaultLimits azArch
+      val azArchDec = StatsArvizJson.decodeArchive StatsLimits.default azArch
       val arvizOk =
         #nChains azDec = 2 andalso #nDraws azDec = 4
         andalso #nChains azArchDec = 2 andalso #nDraws azArchDec = 4
@@ -1311,7 +1310,7 @@ struct
 
       val f22 = HypothesisTest.fisherExact2x2 {orNull = 1.0, confLevel = 0.95, alternative = HypothesisTest.TwoSided} ((12, 5), (4, 11))
       val tblRxC = Vector.fromList [Vector.fromList [3, 1, 2], Vector.fromList [1, 4, 2]]
-      val frxc = HypothesisTest.fisherExactRxCWithLimits StatsError.defaultLimits {exactOnly = true, seed = 0w1} tblRxC
+      val frxc = HypothesisTest.fisherExactRxCWithLimits StatsLimits.default {exactOnly = true, seed = 0w1} tblRxC
       val chi2 = HypothesisTest.chiSqCont {correct = true, simulatePValue = false, nSim = 0, seed = 0w1}
                    (Vector.fromList [Vector.fromList [18, 12], Vector.fromList [9, 21]])
       val mcn = HypothesisTest.mcnemarTest {correct = true} ((20, 12), (4, 18))

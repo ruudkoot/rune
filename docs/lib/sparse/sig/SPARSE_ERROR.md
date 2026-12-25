@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 9 of 9 entries documented |
+| Documentation | 6 of 6 entries documented |
 | Tests | not listed |
 | Source | [lib/sparse/sparse\_error\_sig.sml](../../../../lib/sparse/sparse_error_sig.sml) |
 
@@ -19,10 +19,10 @@ structure SparseError :> SPARSE_ERROR
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`SparseError`](../str/SparseError.md) | Structured diagnostic error codes, exception, and pre-allocation resource limits shared across `lib/sparse`, `lib/sparse/io`, and `lib/sparse/plot`. | [lib/sparse/sparse\_error.sml](../../../../lib/sparse/sparse_error.sml) |
+| [`SparseError`](../str/SparseError.md) | Structured diagnostic error codes and exception shared across `lib/sparse`, `lib/sparse/io`, and `lib/sparse/plot`. | [lib/sparse/sparse\_error.sml](../../../../lib/sparse/sparse_error.sml) |
 
-Structured diagnostic error codes, exception, and pre-allocation resource
-limits shared across `lib/sparse`, `lib/sparse/io`, and `lib/sparse/plot`.
+Structured diagnostic error codes and exception shared across
+`lib/sparse`, `lib/sparse/io`, and `lib/sparse/plot`.
 
 ## Interface
 
@@ -49,17 +49,6 @@ sig
     | <a href="#con-unsupportedoperation">UnsupportedOperation</a>
   type <a href="#type-info">info</a> = {<a href="#fld-info.code">code</a> : error_code, <a href="#fld-info.message">message</a> : string}
   exception <a href="#exn-sparseerror">SparseError</a> of {<a href="#fld-sparseerror.code">code</a> : error_code, <a href="#fld-sparseerror.message">message</a> : string}
-  type <a href="#type-limits">limits</a> = {
-    <a href="#fld-limits.maxdim">maxDim</a> : int,
-    <a href="#fld-limits.maxnnz">maxNnz</a> : int,
-    <a href="#fld-limits.maxfactornnz">maxFactorNnz</a> : int,
-    <a href="#fld-limits.maxdensebytes">maxDenseBytes</a> : IntInf.int,
-    <a href="#fld-limits.maxformatbytes">maxFormatBytes</a> : IntInf.int,
-    <a href="#fld-limits.maxtensorrank">maxTensorRank</a> : int,
-    <a href="#fld-limits.maxblocksize">maxBlockSize</a> : int
-  }
-  val <a href="#val-defaultlimits">defaultLimits</a> : limits
-  val <a href="#val-strictlimits">strictLimits</a> : limits
   val <a href="#val-codename">codeName</a> : error_code -&gt; string
   val <a href="#val-format">format</a> : {<a href="#fld-format.code">code</a> : error_code, <a href="#fld-format.message">message</a> : string} -&gt; string
   val <a href="#val-fail">fail</a> : error_code -&gt; string -&gt; 'a
@@ -136,48 +125,6 @@ Exception raised on all sparse domain, dimension, format, limit, and solver erro
 | --- | --- | --- |
 | <a name="fld-sparseerror.code"></a>`code` | `error_code` |  |
 | <a name="fld-sparseerror.message"></a>`message` | `string` |  |
-
-### <a name="type-limits"></a>`limits`
-
-```sml
-type limits = {
-  maxDim : int,
-  maxNnz : int,
-  maxFactorNnz : int,
-  maxDenseBytes : IntInf.int,
-  maxFormatBytes : IntInf.int,
-  maxTensorRank : int,
-  maxBlockSize : int
-}
-```
-
-Pre-allocation and factorization resource bounds guarding against adversarial inputs and runaway fill.
-
-| Field | Type | Description |
-| --- | --- | --- |
-| <a name="fld-limits.maxdim"></a>`maxDim` | `int` | Maximum allowed matrix or tensor dimension extent. |
-| <a name="fld-limits.maxnnz"></a>`maxNnz` | `int` | Maximum allowed stored non-zeros in a sparse matrix or tensor. |
-| <a name="fld-limits.maxfactornnz"></a>`maxFactorNnz` | `int` | Maximum allowed non-zeros in a direct factorization. |
-| <a name="fld-limits.maxdensebytes"></a>`maxDenseBytes` | `IntInf.int` | Maximum dense materialization byte count. |
-| <a name="fld-limits.maxformatbytes"></a>`maxFormatBytes` | `IntInf.int` | Maximum decompressed or parsed file payload byte count. |
-| <a name="fld-limits.maxtensorrank"></a>`maxTensorRank` | `int` | Maximum allowed sparse tensor rank. |
-| <a name="fld-limits.maxblocksize"></a>`maxBlockSize` | `int` | Maximum allowed BSR/BSC block dimension. |
-
-### <a name="val-defaultlimits"></a>`defaultLimits`
-
-```sml
-val defaultLimits : limits
-```
-
-Default resource bounds allowing large scientific problems while rejecting shape/fill bombs.
-
-### <a name="val-strictlimits"></a>`strictLimits`
-
-```sml
-val strictLimits : limits
-```
-
-Conservative resource bounds suitable for untrusted file ingestion under tight memory limits.
 
 ### <a name="val-codename"></a>`codeName`
 

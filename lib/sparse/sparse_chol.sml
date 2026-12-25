@@ -11,6 +11,7 @@ struct
   structure T = Tensor
   structure DT = DynTensor
   structure E = SparseError
+  structure L = SparseLimits
   structure M = SparseMat
   structure DS = DynSparse
   structure O = SparseOrder
@@ -20,7 +21,7 @@ struct
     supernodal : bool,
     relaxMerge : int,
     refineSteps : int,
-    limits : E.limits
+    limits : L.t
   }
 
   val defaultOptions : options = {
@@ -28,7 +29,7 @@ struct
     supernodal = true,
     relaxMerge = 4,
     refineSteps = 1,
-    limits = E.defaultLimits
+    limits = L.default
   }
 
   datatype num_kind = KReal | KComplex
@@ -123,7 +124,7 @@ struct
         ("SparseChol: refineSteps must be >= 0, got " ^ Int.toString (#refineSteps opts))
     else ()
 
-  fun checkLimitsMatrix (lim : E.limits, a : 'a M.t) : int =
+  fun checkLimitsMatrix (lim : L.t, a : 'a M.t) : int =
     let
       val nr = M.rows a
       val nc = M.cols a
@@ -218,7 +219,7 @@ struct
 
   (* ---- Symmetry / Hermitian Verification & Symmetrized CSR ---- *)
 
-  fun checkSymAndBuild (kind : num_kind, isSingle : bool, lim : E.limits, a : 'a M.t)
+  fun checkSymAndBuild (kind : num_kind, isSingle : bool, lim : L.t, a : 'a M.t)
       : int * int vector * int vector * RealVector.vector =
     let
       val n = checkLimitsMatrix (lim, a)
@@ -370,183 +371,57 @@ struct
 
   fun sortIntRealAsc (idxArr : int array, valArr : RealArray.array, lo : int, hi : int) : unit =
     let
-      fun ins i =
-        if i >= hi then ()
-        else
-          let
-            val k = Array.sub (idxArr, i)
-            val v = RealArray.sub (valArr, i)
-            fun shift j =
-              if j <= lo then
-                (Array.update (idxArr, lo, k); RealArray.update (valArr, lo, v))
-              else
-                let val pk = Array.sub (idxArr, j - 1)
-                in
-                  if pk > k then
-                    (Array.update (idxArr, j, pk);
-                     RealArray.update (valArr, j, RealArray.sub (valArr, j - 1));
-                     shift (j - 1))
-                  else
-                    (Array.update (idxArr, j, k); RealArray.update (valArr, j, v))
-                end
-          in
-            shift i;
-            ins (i + 1)
-          end
-      fun msort (l, r) =
-        if r - l <= 24 then ins l
-        else
-          let
-            val mid = l + (r - l) div 2
-            val () = msort (l, mid)
-            val () = msort (mid, r)
-            val li = Vector.tabulate (mid - l, fn p => Array.sub (idxArr, l + p))
-            val lv = RealVector.tabulate (mid - l, fn p => RealArray.sub (valArr, l + p))
-            val ri = Vector.tabulate (r - mid, fn p => Array.sub (idxArr, mid + p))
-            val rv = RealVector.tabulate (r - mid, fn p => RealArray.sub (valArr, mid + p))
-            val nl = Vector.length li
-            val nr = Vector.length ri
-            fun mrg (il, ir, dst) =
-              if il >= nl andalso ir >= nr then ()
-              else if il >= nl then
-                (Array.update (idxArr, dst, Vector.sub (ri, ir));
-                 RealArray.update (valArr, dst, RealVector.sub (rv, ir));
-                 mrg (il, ir + 1, dst + 1))
-              else if ir >= nr then
-                (Array.update (idxArr, dst, Vector.sub (li, il));
-                 RealArray.update (valArr, dst, RealVector.sub (lv, il));
-                 mrg (il + 1, ir, dst + 1))
-              else if Vector.sub (li, il) <= Vector.sub (ri, ir) then
-                (Array.update (idxArr, dst, Vector.sub (li, il));
-                 RealArray.update (valArr, dst, RealVector.sub (lv, il));
-                 mrg (il + 1, ir, dst + 1))
-              else
-                (Array.update (idxArr, dst, Vector.sub (ri, ir));
-                 RealArray.update (valArr, dst, RealVector.sub (rv, ir));
-                 mrg (il, ir + 1, dst + 1))
-          in
-            mrg (0, 0, l)
-          end
+      val len = hi - lo
     in
-      if hi - lo <= 1 then () else msort (lo, hi)
+      if len <= 1 then ()
+      else
+        let
+          val tmp = Array.tabulate (len, fn k => (Array.sub (idxArr, lo + k), RealArray.sub (valArr, lo + k)))
+          val () = ArraySort.sort (fn ((a, _), (b, _)) => Int.compare (a, b)) tmp
+          fun writeBack k =
+            if k >= len then ()
+            else
+              let val (idx, v) = Array.sub (tmp, k)
+              in
+                Array.update (idxArr, lo + k, idx);
+                RealArray.update (valArr, lo + k, v);
+                writeBack (k + 1)
+              end
+        in
+          writeBack 0
+        end
     end
 
   fun sortIntCpxAsc (idxArr : int array, valArr : RealArray.array, lo : int, hi : int) : unit =
     let
-      fun ins i =
-        if i >= hi then ()
-        else
-          let
-            val k = Array.sub (idxArr, i)
-            val vr = RealArray.sub (valArr, 2 * i)
-            val vi = RealArray.sub (valArr, 2 * i + 1)
-            fun shift j =
-              if j <= lo then
-                (Array.update (idxArr, lo, k);
-                 RealArray.update (valArr, 2 * lo, vr);
-                 RealArray.update (valArr, 2 * lo + 1, vi))
-              else
-                let val pk = Array.sub (idxArr, j - 1)
-                in
-                  if pk > k then
-                    (Array.update (idxArr, j, pk);
-                     RealArray.update (valArr, 2 * j, RealArray.sub (valArr, 2 * (j - 1)));
-                     RealArray.update (valArr, 2 * j + 1, RealArray.sub (valArr, 2 * (j - 1) + 1));
-                     shift (j - 1))
-                  else
-                    (Array.update (idxArr, j, k);
-                     RealArray.update (valArr, 2 * j, vr);
-                     RealArray.update (valArr, 2 * j + 1, vi))
-                end
-          in
-            shift i;
-            ins (i + 1)
-          end
-      fun msort (l, r) =
-        if r - l <= 24 then ins l
-        else
-          let
-            val mid = l + (r - l) div 2
-            val () = msort (l, mid)
-            val () = msort (mid, r)
-            val li = Vector.tabulate (mid - l, fn p => Array.sub (idxArr, l + p))
-            val lv = RealVector.tabulate (2 * (mid - l), fn p => RealArray.sub (valArr, 2 * l + p))
-            val ri = Vector.tabulate (r - mid, fn p => Array.sub (idxArr, mid + p))
-            val rv = RealVector.tabulate (2 * (r - mid), fn p => RealArray.sub (valArr, 2 * mid + p))
-            val nl = Vector.length li
-            val nr = Vector.length ri
-            fun mrg (il, ir, dst) =
-              if il >= nl andalso ir >= nr then ()
-              else if il >= nl then
-                (Array.update (idxArr, dst, Vector.sub (ri, ir));
-                 RealArray.update (valArr, 2 * dst, RealVector.sub (rv, 2 * ir));
-                 RealArray.update (valArr, 2 * dst + 1, RealVector.sub (rv, 2 * ir + 1));
-                 mrg (il, ir + 1, dst + 1))
-              else if ir >= nr then
-                (Array.update (idxArr, dst, Vector.sub (li, il));
-                 RealArray.update (valArr, 2 * dst, RealVector.sub (lv, 2 * il));
-                 RealArray.update (valArr, 2 * dst + 1, RealVector.sub (lv, 2 * il + 1));
-                 mrg (il + 1, ir, dst + 1))
-              else if Vector.sub (li, il) <= Vector.sub (ri, ir) then
-                (Array.update (idxArr, dst, Vector.sub (li, il));
-                 RealArray.update (valArr, 2 * dst, RealVector.sub (lv, 2 * il));
-                 RealArray.update (valArr, 2 * dst + 1, RealVector.sub (lv, 2 * il + 1));
-                 mrg (il + 1, ir, dst + 1))
-              else
-                (Array.update (idxArr, dst, Vector.sub (ri, ir));
-                 RealArray.update (valArr, 2 * dst, RealVector.sub (rv, 2 * ir));
-                 RealArray.update (valArr, 2 * dst + 1, RealVector.sub (rv, 2 * ir + 1));
-                 mrg (il, ir + 1, dst + 1))
-          in
-            mrg (0, 0, l)
-          end
+      val len = hi - lo
     in
-      if hi - lo <= 1 then () else msort (lo, hi)
+      if len <= 1 then ()
+      else
+        let
+          val tmp = Array.tabulate (len, fn k =>
+            (Array.sub (idxArr, lo + k),
+             RealArray.sub (valArr, 2 * (lo + k)),
+             RealArray.sub (valArr, 2 * (lo + k) + 1)))
+          val () = ArraySort.sort (fn ((a, _, _), (b, _, _)) => Int.compare (a, b)) tmp
+          fun writeBack k =
+            if k >= len then ()
+            else
+              let val (idx, vr, vi) = Array.sub (tmp, k)
+              in
+                Array.update (idxArr, lo + k, idx);
+                RealArray.update (valArr, 2 * (lo + k), vr);
+                RealArray.update (valArr, 2 * (lo + k) + 1, vi);
+                writeBack (k + 1)
+              end
+        in
+          writeBack 0
+        end
     end
 
   fun sortIntsAsc (arr : int array, lo : int, hi : int) : unit =
-    let
-      fun ins i =
-        if i >= hi then ()
-        else
-          let
-            val k = Array.sub (arr, i)
-            fun shift j =
-              if j <= lo then Array.update (arr, lo, k)
-              else
-                let val p = Array.sub (arr, j - 1)
-                in if p > k then (Array.update (arr, j, p); shift (j - 1)) else Array.update (arr, j, k) end
-          in
-            shift i;
-            ins (i + 1)
-          end
-      fun msort (l, r) =
-        if r - l <= 24 then ins l
-        else
-          let
-            val mid = l + (r - l) div 2
-            val () = msort (l, mid)
-            val () = msort (mid, r)
-            val left = Vector.tabulate (mid - l, fn p => Array.sub (arr, l + p))
-            val right = Vector.tabulate (r - mid, fn p => Array.sub (arr, mid + p))
-            val nl = Vector.length left
-            val nr = Vector.length right
-            fun mrg (il, ir, dst) =
-              if il >= nl andalso ir >= nr then ()
-              else if il >= nl then
-                (Array.update (arr, dst, Vector.sub (right, ir)); mrg (il, ir + 1, dst + 1))
-              else if ir >= nr then
-                (Array.update (arr, dst, Vector.sub (left, il)); mrg (il + 1, ir, dst + 1))
-              else if Vector.sub (left, il) <= Vector.sub (right, ir) then
-                (Array.update (arr, dst, Vector.sub (left, il)); mrg (il + 1, ir, dst + 1))
-              else
-                (Array.update (arr, dst, Vector.sub (right, ir)); mrg (il, ir + 1, dst + 1))
-          in
-            mrg (0, 0, l)
-          end
-    in
-      if hi - lo <= 1 then () else msort (lo, hi)
-    end
+    if hi - lo <= 1 then ()
+    else ArraySort.sortSlice Int.compare (arr, lo, hi - lo)
 
   (* ---- Symbolic Pattern & Supernode Amalgamation ---- *)
 
@@ -3047,20 +2922,8 @@ struct
               merge (idxList, valList, extra, [], [])
             end
 
-      fun sortExtra [] = []
-        | sortExtra [x] = [x]
-        | sortExtra xs =
-            let
-              fun split ([], a, b) = (a, b)
-                | split (x :: r, a, b) = split (r, b, x :: a)
-              fun mrg ([], ys) = ys
-                | mrg (xs, []) = xs
-                | mrg ((a as (ia, _)) :: xs, (b as (ib, _)) :: ys) =
-                    if ia <= ib then a :: mrg (xs, b :: ys) else b :: mrg (a :: xs, ys)
-              val (a, b) = split (xs, [], [])
-            in
-              mrg (sortExtra a, sortExtra b)
-            end
+      fun sortExtra xs =
+        ListSort.sort (fn ((ia, _), (ib, _)) => Int.compare (ia, ib)) xs
 
       fun processLoop () =
         if !hSize = 0 then ()
@@ -3282,20 +3145,8 @@ struct
           else curNnzRef := nxt
         end
 
-      fun sortExtra [] = []
-        | sortExtra [x] = [x]
-        | sortExtra xs =
-            let
-              fun split ([], a, b) = (a, b)
-                | split (x :: r, a, b) = split (r, b, x :: a)
-              fun mrg ([], ys) = ys
-                | mrg (xs, []) = xs
-                | mrg ((a as (ia, _)) :: xs, (b as (ib, _)) :: ys) =
-                    if ia <= ib then a :: mrg (xs, b :: ys) else b :: mrg (a :: xs, ys)
-              val (a, b) = split (xs, [], [])
-            in
-              mrg (sortExtra a, sortExtra b)
-            end
+      fun sortExtra xs =
+        ListSort.sort (fn ((ia, _), (ib, _)) => Int.compare (ia, ib)) xs
 
       fun mergeInsert (idxList : int list, valList : (real * real) list,
                        extra : (int * (real * real)) list) : int list * (real * real) list =

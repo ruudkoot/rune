@@ -1,4 +1,4 @@
-(* libraries: test/unit collections color geom2d font image draw viz plot tensor math/float math/stats stats stats/plot svg svg/draw png *)
+(* libraries: test/unit collections color geom2d font image draw viz plot tensor math/float stats/core stats stats/plot svg svg/draw png *)
 (* Black-box acceptance and regression tests for `lib/stats/plot`:
    `StatsPlotTheme` (`publication`, `dark`, `bayesplotTheme`, `withPlotTheme`,
    `withSizePt`) and all 22 `StatsPlot` figure constructors rendered to SVG & PNG. *)

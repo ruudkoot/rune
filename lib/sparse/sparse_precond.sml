@@ -9,6 +9,7 @@ struct
   structure T = Tensor
   structure DT = DynTensor
   structure E = SparseError
+  structure L = SparseLimits
   structure M = SparseMat
   structure DS = DynSparse
   structure LO = LinearOp
@@ -1290,27 +1291,9 @@ struct
     end
 
   fun sortAscWithValsReal (arr : (int * real) array, len : int) : unit =
-    let
-      fun ins i =
-        if i >= len then ()
-        else
-          let
-            val key as (kc, _) = Array.sub (arr, i)
-            fun sh j =
-              if j <= 0 then Array.update (arr, 0, key)
-              else
-                let val prev as (pc, _) = Array.sub (arr, j - 1)
-                in
-                  if pc > kc then (Array.update (arr, j, prev); sh (j - 1))
-                  else Array.update (arr, j, key)
-                end
-          in
-            sh i;
-            ins (i + 1)
-          end
-    in
-      ins 1
-    end
+    if len > 1 then
+      ArraySort.sortSlice (fn ((c1, _), (c2, _)) => Int.compare (c1, c2)) (arr, 0, len)
+    else ()
 
   fun selectTopKByMag (items : (int * real) list, maxK : int) : (int * real) list =
     let
@@ -1320,25 +1303,13 @@ struct
       else
         let
           val arr = Array.fromList items
-          fun ins i =
-            if i >= len then ()
-            else
-              let
-                val key as (_, kv) = Array.sub (arr, i)
-                val ak = Real.abs kv
-                fun sh j =
-                  if j <= 0 then Array.update (arr, 0, key)
-                  else
-                    let val prev as (_, pv) = Array.sub (arr, j - 1)
-                    in
-                      if Real.abs pv < ak then (Array.update (arr, j, prev); sh (j - 1))
-                      else Array.update (arr, j, key)
-                    end
-              in
-                sh i;
-                ins (i + 1)
-              end
-          val () = ins 1
+          val () = ArraySort.sort (fn ((_, av), (_, bv)) =>
+            let
+              val aa = Real.abs av
+              val ab = Real.abs bv
+            in
+              if aa > ab then LESS else if aa < ab then GREATER else EQUAL
+            end) arr
           val kept = Array.tabulate (maxK, fn i => Array.sub (arr, i))
           val () = sortAscWithValsReal (kept, maxK)
         in
@@ -1354,44 +1325,18 @@ struct
       else
         let
           val arr = Array.fromList items
-          fun ins i =
-            if i >= len then ()
-            else
-              let
-                val key as (_, kr, ki) = Array.sub (arr, i)
-                val ak = cAbs (kr, ki)
-                fun sh j =
-                  if j <= 0 then Array.update (arr, 0, key)
-                  else
-                    let val prev as (_, pr, pi) = Array.sub (arr, j - 1)
-                    in
-                      if cAbs (pr, pi) < ak then (Array.update (arr, j, prev); sh (j - 1))
-                      else Array.update (arr, j, key)
-                    end
-              in
-                sh i;
-                ins (i + 1)
-              end
-          val () = ins 1
+          val () = ArraySort.sort (fn ((_, ar, ai), (_, br, bi)) =>
+            let
+              val aa = cAbs (ar, ai)
+              val ab = cAbs (br, bi)
+            in
+              if aa > ab then LESS else if aa < ab then GREATER else EQUAL
+            end) arr
           val kept = Array.tabulate (maxK, fn i => Array.sub (arr, i))
-          fun sortCol i =
-            if i >= maxK then ()
-            else
-              let
-                val key as (kc, _, _) = Array.sub (kept, i)
-                fun sh j =
-                  if j <= 0 then Array.update (kept, 0, key)
-                  else
-                    let val prev as (pc, _, _) = Array.sub (kept, j - 1)
-                    in
-                      if pc > kc then (Array.update (kept, j, prev); sh (j - 1))
-                      else Array.update (kept, j, key)
-                    end
-              in
-                sh i;
-                sortCol (i + 1)
-              end
-          val () = sortCol 1
+          val () =
+            if maxK > 1 then
+              ArraySort.sortSlice (fn ((c1, _, _), (c2, _, _)) => Int.compare (c1, c2)) (kept, 0, maxK)
+            else ()
         in
           Array.foldr (op ::) [] kept
         end
@@ -2334,21 +2279,7 @@ struct
                 val () = drain ()
                 val uList = List.map (fn c => (c, Array.sub (levArr, c))) (!touchedU)
                 val uArr = Array.fromList uList
-                val uLen = Array.length uArr
-                fun sortU idx =
-                  if idx >= uLen then ()
-                  else
-                    let
-                      val key as (kc, _) = Array.sub (uArr, idx)
-                      fun sh p =
-                        if p <= 0 then Array.update (uArr, 0, key)
-                        else
-                          let val prev as (pc, _) = Array.sub (uArr, p - 1)
-                          in if pc > kc then (Array.update (uArr, p, prev); sh (p - 1))
-                             else Array.update (uArr, p, key)
-                          end
-                    in sh idx; sortU (idx + 1) end
-                val () = sortU 1
+                val () = ArraySort.sort (fn ((c1, _), (c2, _)) => Int.compare (c1, c2)) uArr
                 val () = Array.update (lCols, i, List.rev (!keptL))
                 val () = Array.update (uCols, i, Array.foldr (op ::) [] uArr)
               in
@@ -3134,20 +3065,7 @@ struct
                     val uMapped = List.map (fn (oc, vr, vi) => (Array.sub (invPerm2, oc), vr, vi)) (Array.sub (uRowsOrig2, i))
                     val uArr = Array.fromList uMapped
                     val lenU = Array.length uArr
-                    fun sortU idx =
-                      if idx >= lenU then ()
-                      else
-                        let
-                          val key as (kc, _, _) = Array.sub (uArr, idx)
-                          fun sh p =
-                            if p <= 0 then Array.update (uArr, 0, key)
-                            else
-                              let val prev as (pc, _, _) = Array.sub (uArr, p - 1)
-                              in if pc > kc then (Array.update (uArr, p, prev); sh (p - 1))
-                                 else Array.update (uArr, p, key)
-                              end
-                        in sh idx; sortU (idx + 1) end
-                    val () = sortU 1
+                    val () = ArraySort.sort (fn ((c1, _, _), (c2, _, _)) => Int.compare (c1, c2)) uArr
                     fun putU (idx, p) =
                       if idx >= lenU then p
                       else
@@ -3189,7 +3107,7 @@ struct
         let
           val isCpx = D.isComplex (D.id dt)
           val m = Int.min (steps, n)
-          val rng = ref (0wx9E3779B97F4A7C15 : Word64.word)
+          val rng = ref (Random.fromSeed (0wx9E3779B97F4A7C15 : Word64.word))
           fun mkInit () =
             if not isCpx then
               let
@@ -3197,7 +3115,7 @@ struct
                 fun fill i =
                   if i >= n then ()
                   else
-                    let val (r, st') = S.splitMix64Rademacher (!rng)
+                    let val (r, st') = S.rademacher (!rng)
                     in rng := st'; RealArray.update (arr, i, r); fill (i + 1) end
                 val () = fill 0
                 val t0 = fromF64Vec (dt, RealArray.vector arr)
@@ -3212,7 +3130,7 @@ struct
                 fun fill i =
                   if i >= n then ()
                   else
-                    let val (r, st') = S.splitMix64Rademacher (!rng)
+                    let val (r, st') = S.rademacher (!rng)
                     in rng := st'; RealArray.update (arr, 2 * i, r); fill (i + 1) end
                 val () = fill 0
                 val t0 = fromC128Interleaved (dt, RealArray.vector arr)
@@ -4658,7 +4576,7 @@ struct
               let
                 val dirOpts = {
                   method = SD.Auto, ordering = O.Amd, btf = true, equilibrate = true,
-                  pivTol = 0.1, refineSteps = 0, limits = E.defaultLimits
+                  pivTol = 0.1, refineSteps = 0, limits = L.default
                 }
                 val fac =
                   SD.factorize dirOpts coarsestMat
@@ -4668,7 +4586,7 @@ struct
                     in
                       SD.factorize {
                         method = SD.Lu, ordering = O.Amd, btf = true, equilibrate = true,
-                        pivTol = 0.1, refineSteps = 0, limits = E.defaultLimits
+                        pivTol = 0.1, refineSteps = 0, limits = L.default
                       } reg
                     end
               in
@@ -4770,7 +4688,7 @@ struct
               let
                 val dirOpts = {
                   method = SD.Auto, ordering = O.Amd, btf = true, equilibrate = true,
-                  pivTol = 0.1, refineSteps = 0, limits = E.defaultLimits
+                  pivTol = 0.1, refineSteps = 0, limits = L.default
                 }
                 val fac =
                   SD.factorize dirOpts coarsestMat
@@ -4780,7 +4698,7 @@ struct
                     in
                       SD.factorize {
                         method = SD.Lu, ordering = O.Amd, btf = true, equilibrate = true,
-                        pivTol = 0.1, refineSteps = 0, limits = E.defaultLimits
+                        pivTol = 0.1, refineSteps = 0, limits = L.default
                       } reg
                     end
               in

@@ -73,8 +73,10 @@ struct
   fun wrapExn (exn : exn) : 'a =
     case exn of
       BioError.BioError _ => raise exn
-    | Dist.DomainError msg => failBio (BioError.InvalidArgument, "DIST_DOMAIN_ERROR", msg)
-    | Stats.StatsError msg => failBio (BioError.InvalidArgument, "STATS_ERROR", msg)
+    | StatsError.Error {code = StatsError.InvalidDistribution, message} =>
+        failBio (BioError.InvalidArgument, "DIST_DOMAIN_ERROR", message)
+    | StatsError.Error {message, ...} =>
+        failBio (BioError.InvalidArgument, "STATS_ERROR", message)
     | Overflow => failBio (BioError.Coordinate, "NUMERIC_OVERFLOW", "integer overflow in popgen calculation")
     | Subscript => failBio (BioError.Format, "POPGEN_BOUNDS", "index out of bounds in popgen calculation")
     | Size => failBio (BioError.LimitExceeded, "SIZE_LIMIT", "allocation size exceeded in popgen")

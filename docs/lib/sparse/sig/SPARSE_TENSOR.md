@@ -54,12 +54,12 @@ sig
   type <a href="#type-q_t">q_t</a> = Rational.t t
   val <a href="#val-empty">empty</a> : 'a TensorDtype.dtype -&gt; int list -&gt; 'a t
   val <a href="#val-fromentries">fromEntries</a> : 'a TensorDtype.dtype -&gt; {<a href="#fld-fromentries.shape">shape</a> : int list, <a href="#fld-fromentries.entries">entries</a> : (int list * 'a) list} -&gt; 'a t
-  val <a href="#val-fromentrieswithlimits">fromEntriesWithLimits</a> : SparseError.limits -&gt; 'a TensorDtype.dtype -&gt; {<a href="#fld-fromentrieswithlimits.shape">shape</a> : int list, <a href="#fld-fromentrieswithlimits.entries">entries</a> : (int list * 'a) list} -&gt; 'a t
+  val <a href="#val-fromentrieswithlimits">fromEntriesWithLimits</a> : SparseLimits.t -&gt; 'a TensorDtype.dtype -&gt; {<a href="#fld-fromentrieswithlimits.shape">shape</a> : int list, <a href="#fld-fromentrieswithlimits.entries">entries</a> : (int list * 'a) list} -&gt; 'a t
   val <a href="#val-fromcoords">fromCoords</a> : 'a TensorDtype.dtype -&gt; {<a href="#fld-fromcoords.shape">shape</a> : int list, <a href="#fld-fromcoords.coords">coords</a> : int vector list, <a href="#fld-fromcoords.values">values</a> : 'a vector} -&gt; 'a t
-  val <a href="#val-fromcoordswithlimits">fromCoordsWithLimits</a> : SparseError.limits -&gt; 'a TensorDtype.dtype -&gt; {<a href="#fld-fromcoordswithlimits.shape">shape</a> : int list, <a href="#fld-fromcoordswithlimits.coords">coords</a> : int vector list, <a href="#fld-fromcoordswithlimits.values">values</a> : 'a vector} -&gt; 'a t
+  val <a href="#val-fromcoordswithlimits">fromCoordsWithLimits</a> : SparseLimits.t -&gt; 'a TensorDtype.dtype -&gt; {<a href="#fld-fromcoordswithlimits.shape">shape</a> : int list, <a href="#fld-fromcoordswithlimits.coords">coords</a> : int vector list, <a href="#fld-fromcoordswithlimits.values">values</a> : 'a vector} -&gt; 'a t
   val <a href="#val-fromtensor">fromTensor</a> : {<a href="#fld-fromtensor.tol">tol</a> : real} -&gt; 'a Tensor.t -&gt; 'a t
   val <a href="#val-totensor">toTensor</a> : 'a t -&gt; 'a Tensor.t
-  val <a href="#val-totensorwithlimits">toTensorWithLimits</a> : SparseError.limits -&gt; 'a t -&gt; 'a Tensor.t
+  val <a href="#val-totensorwithlimits">toTensorWithLimits</a> : SparseLimits.t -&gt; 'a t -&gt; 'a Tensor.t
   val <a href="#val-tocoo">toCoo</a> : 'a t -&gt; 'a t
   val <a href="#val-tocsf">toCsf</a> : int list -&gt; 'a t -&gt; 'a t
   val <a href="#val-rank">rank</a> : 'a t -&gt; int
@@ -188,7 +188,7 @@ val empty : 'a TensorDtype.dtype -> int list -> 'a t
 
 `empty dt shape` constructs an empty COO sparse tensor of dtype `dt` and shape `shape`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) if any extent is negative or `shape` exceeds `defaultLimits`.
+**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) if any extent is negative or `shape` exceeds [`SparseLimits.default`](../sig/SPARSE_LIMITS.md#val-default).
 
 ### <a name="val-fromentries"></a>`fromEntries`
 
@@ -210,7 +210,7 @@ Explicit structural zeros in `entries` are preserved.
 ### <a name="val-fromentrieswithlimits"></a>`fromEntriesWithLimits`
 
 ```sml
-val fromEntriesWithLimits : SparseError.limits -> 'a TensorDtype.dtype -> {shape : int list, entries : (int list * 'a) list} -> 'a t
+val fromEntriesWithLimits : SparseLimits.t -> 'a TensorDtype.dtype -> {shape : int list, entries : (int list * 'a) list} -> 'a t
 ```
 
 `fromEntriesWithLimits lim dt spec` builds a canonical COO tensor enforcing resource limits `lim`.
@@ -230,7 +230,7 @@ val fromCoords : 'a TensorDtype.dtype -> {shape : int list, coords : int vector 
 
 `fromCoords dt {shape, coords, values}` constructs a COO tensor from per-axis coordinate vectors.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) if vector lengths disagree, indices are out of bounds, or `defaultLimits` is exceeded.
+**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) if vector lengths disagree, indices are out of bounds, or [`SparseLimits.default`](../sig/SPARSE_LIMITS.md#val-default) is exceeded.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -241,7 +241,7 @@ val fromCoords : 'a TensorDtype.dtype -> {shape : int list, coords : int vector 
 ### <a name="val-fromcoordswithlimits"></a>`fromCoordsWithLimits`
 
 ```sml
-val fromCoordsWithLimits : SparseError.limits -> 'a TensorDtype.dtype -> {shape : int list, coords : int vector list, values : 'a vector} -> 'a t
+val fromCoordsWithLimits : SparseLimits.t -> 'a TensorDtype.dtype -> {shape : int list, coords : int vector list, values : 'a vector} -> 'a t
 ```
 
 `fromCoordsWithLimits lim dt spec` constructs a COO tensor enforcing resource limits `lim`.
@@ -276,12 +276,12 @@ val toTensor : 'a t -> 'a Tensor.t
 
 `toTensor t` materializes sparse `t` as a dense [`Tensor.t`](../../tensor/sig/TENSOR.md#type-t).
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`LimitExceeded`) if dense size exceeds `#maxDenseBytes defaultLimits`.
+**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`LimitExceeded`) if dense size exceeds `#maxDenseBytes SparseLimits.default`.
 
 ### <a name="val-totensorwithlimits"></a>`toTensorWithLimits`
 
 ```sml
-val toTensorWithLimits : SparseError.limits -> 'a t -> 'a Tensor.t
+val toTensorWithLimits : SparseLimits.t -> 'a t -> 'a Tensor.t
 ```
 
 `toTensorWithLimits lim t` materializes sparse `t` as a dense [`Tensor.t`](../../tensor/sig/TENSOR.md#type-t) enforcing limits `lim`.

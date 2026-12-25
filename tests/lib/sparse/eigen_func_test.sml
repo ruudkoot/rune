@@ -390,20 +390,20 @@ struct
         name = "mock-eigen",
         minNnz = 5,
         minFlops = IntInf.fromInt 1,
-        spmvF64 = NONE, spmmF64 = NONE, spgemmF64 = NONE,
-        cholSolveF64 = NONE, luSolveF64 = NONE, qrSolveF64 = NONE,
-        eigshF64 = SOME (fn {mat, k, ...} =>
+        spmvF64 = fn _ => NONE, spmmF64 = fn _ => NONE, spgemmF64 = fn _ => NONE,
+        cholSolveF64 = fn _ => NONE, luSolveF64 = fn _ => NONE, qrSolveF64 = fn _ => NONE,
+        eigshF64 = fn {mat, k, ...} =>
           (eigshCalls := !eigshCalls + 1;
            SOME {
              values = RealVector.tabulate (k, fn _ => 77.0),
              vectors = T.zeros D.f64 [#nrows mat, k]
-           })),
-        eigsF64 = SOME (fn {mat, k, ...} =>
+           }),
+        eigsF64 = fn {mat, k, ...} =>
           (eigsCalls := !eigsCalls + 1;
            SOME {
              values = T.full D.c128 ([k], {re = 88.0, im = 0.0}),
              vectors = T.zeros D.c128 [#nrows mat, k]
-           }))
+           })
       }
     in
       check ("svds SvdLargest & svdsOp match top-3 Lapack.svdvals",

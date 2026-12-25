@@ -35,32 +35,11 @@ struct
     pointwiseElpd : T.f64
   }
 
-  val lim = StatsError.defaultLimits
+  val lim = StatsLimits.default
   val halfLn2Pi = 0.5 * Math.ln (2.0 * Math.pi)
   val twoPi = 2.0 * Math.pi
 
-  fun translateBoundary (f : unit -> 'a) : 'a =
-    f ()
-    handle StatsError.Error e => raise StatsError.Error e
-         | TensorError.TensorError {code, message} =>
-             let
-               val sc =
-                 case code of
-                   TensorError.NonFiniteInput => StatsError.NonFiniteInput
-                 | TensorError.ShapeMismatch => StatsError.ShapeMismatch
-                 | TensorError.InvalidShape => StatsError.ShapeMismatch
-                 | TensorError.BroadcastError => StatsError.ShapeMismatch
-                 | TensorError.NotPositiveDefinite => StatsError.SingularMatrix
-                 | TensorError.SingularMatrix => StatsError.SingularMatrix
-                 | TensorError.LimitExceeded => StatsError.LimitExceeded
-                 | _ => StatsError.InvalidInput
-             in
-               StatsError.fail (sc, message)
-             end
-         | Dist.DomainError msg => StatsError.fail (StatsError.InvalidDistribution, msg)
-         | Domain => StatsError.fail (StatsError.InvalidInput, "numerical domain error")
-         | Subscript => StatsError.fail (StatsError.ShapeMismatch, "index out of bounds")
-         | Size => StatsError.fail (StatsError.LimitExceeded, "size limit exceeded")
+  val translateBoundary = StatsInternal.translateBoundary
 
   (* ---- Validation & Array Utilities ---- *)
 
@@ -183,20 +162,7 @@ struct
       else (heapify ((n - 2) div 2); drain (n - 1))
     end
 
-  fun sortedQuantileR7 (sorted : RealArray.array, n : int, p : real) : real =
-    if n <= 0 then 0.0
-    else if n = 1 then RealArray.sub (sorted, 0)
-    else
-      let
-        val pos = p * Real.fromInt (n - 1)
-        val lo = Real.floor pos
-        val hi = Int.min (n - 1, lo + 1)
-        val frac = pos - Real.fromInt lo
-        val vlo = RealArray.sub (sorted, lo)
-        val vhi = RealArray.sub (sorted, hi)
-      in
-        vlo + frac * (vhi - vlo)
-      end
+  val sortedQuantileR7 = StatsInternal.quantileSortedArrR7
 
   fun isExactConstantArr (arr : RealArray.array, n : int) : bool =
     if n <= 1 then true
@@ -415,7 +381,7 @@ struct
       else Real.max (rBulk, rTail)
     end
 
-  (* Geyer initial positive + initial monotone sequence ESS on split chains via StatsFft.autocovarianceFft. *)
+  (* Geyer initial positive + initial monotone sequence ESS on split chains via StatsInternal.autocovarianceFft. *)
   fun geyerEssFromArray (nChains : int, nDraws : int, arr : RealArray.array) : real =
     let
       val half = nDraws div 2
@@ -437,7 +403,7 @@ struct
           val sliceV = RealVector.tabulate (half, fn k => RealArray.sub (arr, baseOff + k))
           val sum = RealVector.foldl (op +) 0.0 sliceV
           val mean = sum / nReal
-          val acov = StatsFft.autocovarianceFft sliceV
+          val acov = StatsInternal.autocovarianceFft sliceV
           val s2 = RealVector.sub (acov, 0) * scaleBias
           fun accL t =
             if t >= half then ()
@@ -772,7 +738,7 @@ struct
       else
         let
           val mean = RealVector.foldl (op +) 0.0 seg / Real.fromInt n
-          val acov = StatsFft.autocovarianceFft seg
+          val acov = StatsInternal.autocovarianceFft seg
           val g0 = RealVector.sub (acov, 0)
           val maxLag = Int.min (n - 1, Int.max (1, Real.floor (2.0 * Math.pow (Real.fromInt n, 1.0 / 3.0))))
           val denom = Real.fromInt (maxLag + 1)

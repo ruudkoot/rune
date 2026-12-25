@@ -63,26 +63,7 @@ struct
     hasDot : bool
   }
 
-  fun translateBoundary (f : unit -> 'a) : 'a =
-    f ()
-    handle StatsError.Error e => raise StatsError.Error e
-         | TensorError.TensorError {code, message} =>
-             let
-               val sc =
-                 case code of
-                   TensorError.NonFiniteInput => StatsError.NonFiniteInput
-                 | TensorError.ShapeMismatch => StatsError.ShapeMismatch
-                 | TensorError.BroadcastError => StatsError.ShapeMismatch
-                 | TensorError.InvalidShape => StatsError.ShapeMismatch
-                 | TensorError.SingularMatrix => StatsError.SingularMatrix
-                 | TensorError.LimitExceeded => StatsError.LimitExceeded
-                 | _ => StatsError.InvalidInput
-             in
-               StatsError.fail (sc, message)
-             end
-         | Domain => StatsError.fail (StatsError.InvalidInput, "numerical domain error")
-         | Subscript => StatsError.fail (StatsError.ShapeMismatch, "index out of bounds")
-         | Size => StatsError.fail (StatsError.LimitExceeded, "size limit exceeded")
+  val translateBoundary = StatsInternal.translateBoundary
 
   (* ---- Lexer ---- *)
 
@@ -114,7 +95,7 @@ struct
   fun isIdentCont (c : char) : bool =
     Char.isAlphaNum c orelse c = #"_" orelse c = #"."
 
-  fun tokenize (lim : StatsError.limits) (src : string) : tok list =
+  fun tokenize (lim : StatsLimits.t) (src : string) : tok list =
     let
       val n = String.size src
       val () =
@@ -335,7 +316,7 @@ struct
 
   (* ---- `I(...)` Expression Parser ---- *)
 
-  fun parseIdentExpr (lim : StatsError.limits) (src : string) (toks : tok list) : ident_expr * tok list =
+  fun parseIdentExpr (lim : StatsLimits.t) (src : string) (toks : tok list) : ident_expr * tok list =
     let
       val maxD = #maxFormulaDepth lim
       fun chkD d =
@@ -787,7 +768,7 @@ struct
       go (toks, 0, [])
     end
 
-  fun parseWithLimits (lim : StatsError.limits) (src : string) : formula =
+  fun parseWithLimits (lim : StatsLimits.t) (src : string) : formula =
     let
       val maxT = #maxFormulaTerms lim
       val maxD = #maxFormulaDepth lim
@@ -1133,7 +1114,7 @@ struct
     end
 
   fun parse (s : string) : formula =
-    parseWithLimits StatsError.defaultLimits s
+    parseWithLimits StatsLimits.default s
 
   fun lhsToString (l : lhs) : string =
     case l of
@@ -1215,7 +1196,7 @@ struct
         val () =
           if k < 2 then
             StatsError.fail (StatsError.InvalidInput, "contrastMatrix requires k >= 2 levels")
-          else if k > #maxFeatures StatsError.defaultLimits then
+          else if k > #maxFeatures StatsLimits.default then
             StatsError.fail (StatsError.LimitExceeded, "contrastMatrix k exceeds maxFeatures")
           else ()
         val km1 = k - 1
@@ -1358,87 +1339,10 @@ struct
 
   (* ---- Spline Helpers ---- *)
 
-  fun sortRealVec (v : RealVector.vector) : RealVector.vector =
-    let
-      val n = RealVector.length v
-    in
-      if n <= 1 then v
-      else
-        let
-          val a = RealArray.tabulate (n, fn i => RealVector.sub (v, i))
-          val tmp = RealArray.array (n, 0.0)
-          fun merge (lo, mid, hi) =
-            let
-              fun copy i =
-                if i > hi then ()
-                else (RealArray.update (tmp, i, RealArray.sub (a, i)); copy (i + 1))
-              fun loop (i, j, k) =
-                if i > mid andalso j > hi then ()
-                else if i > mid then
-                  (RealArray.update (a, k, RealArray.sub (tmp, j)); loop (i, j + 1, k + 1))
-                else if j > hi then
-                  (RealArray.update (a, k, RealArray.sub (tmp, i)); loop (i + 1, j, k + 1))
-                else
-                  let
-                    val vi = RealArray.sub (tmp, i)
-                    val vj = RealArray.sub (tmp, j)
-                  in
-                    if vi <= vj then
-                      (RealArray.update (a, k, vi); loop (i + 1, j, k + 1))
-                    else
-                      (RealArray.update (a, k, vj); loop (i, j + 1, k + 1))
-                  end
-            in
-              copy lo;
-              loop (lo, mid + 1, lo)
-            end
-          fun msort (lo, hi) =
-            if hi - lo <= 16 then
-              let
-                fun ins i =
-                  if i > hi then ()
-                  else
-                    let
-                      val key = RealArray.sub (a, i)
-                      fun shift j =
-                        if j >= lo andalso RealArray.sub (a, j) > key then
-                          (RealArray.update (a, j + 1, RealArray.sub (a, j)); shift (j - 1))
-                        else RealArray.update (a, j + 1, key)
-                    in
-                      shift (i - 1);
-                      ins (i + 1)
-                    end
-              in
-                ins (lo + 1)
-              end
-            else
-              let val mid = lo + (hi - lo) div 2
-              in
-                msort (lo, mid);
-                msort (mid + 1, hi);
-                if RealArray.sub (a, mid) <= RealArray.sub (a, mid + 1) then ()
-                else merge (lo, mid, hi)
-              end
-          val () = msort (0, n - 1)
-        in
-          RealArray.vector a
-        end
-    end
-
-  fun sortedQuantile (sorted : RealVector.vector, p : real) : real =
-    let
-      val n = RealVector.length sorted
-      val pos = p * Real.fromInt (n - 1)
-      val lo = Real.floor pos
-      val hi = Real.ceil pos
-      val frac = pos - Real.fromInt lo
-    in
-      if lo = hi then RealVector.sub (sorted, lo)
-      else (1.0 - frac) * RealVector.sub (sorted, lo) + frac * RealVector.sub (sorted, hi)
-    end
+  val sortRealVec = StatsInternal.sortRealVec
 
   fun buildKnots (sorted : RealVector.vector, nInt : int, degree : int, knotsOpt : real vector option)
-    : real * real * RealVector.vector =
+    : real * real * real vector =
     let
       val n = RealVector.length sorted
       val xMin = RealVector.sub (sorted, 0)
@@ -1450,8 +1354,8 @@ struct
       val interior =
         case knotsOpt of
           NONE =>
-            RealVector.tabulate (nInt, fn j =>
-              sortedQuantile (sorted, Real.fromInt (j + 1) / Real.fromInt (nInt + 1)))
+            Vector.tabulate (nInt, fn j =>
+              StatsInternal.quantileSortedR7 (sorted, Real.fromInt (j + 1) / Real.fromInt (nInt + 1)))
         | SOME ks =>
             let
               val lk = Vector.length ks
@@ -1470,79 +1374,11 @@ struct
                   end
               val () = chk (0, Real.negInf)
             in
-              RealVector.tabulate (lk, fn i => Vector.sub (ks, i))
+              ks
             end
-      val m = 2 * (degree + 1) + nInt
-      val full = RealVector.tabulate (m, fn i =>
-        if i <= degree then xMin
-        else if i < degree + 1 + nInt then RealVector.sub (interior, i - degree - 1)
-        else xMax)
+      val full = Spline.clampedKnotVector {interiorKnots = interior, degree = degree, lo = xMin, hi = xMax}
     in
       (xMin, xMax, full)
-    end
-
-  (* Evaluate all B-spline basis functions of order `0 .. degree` at scalar `x`.
-     Returns array of values for order `degree` (length `m - degree - 1`), and
-     optionally order `degree - 1` and `degree - 2` if needed for derivatives. *)
-  fun evalBsplineAt (knots : RealVector.vector, xMin : real, xMax : real, degree : int, xi : real)
-    : RealVector.vector * RealVector.vector * RealVector.vector =
-    let
-      val m = RealVector.length knots
-      val n0 = m - 1 (* number of degree-0 intervals *)
-      val b0 = RealArray.array (n0, 0.0)
-      val () =
-        if Real.== (xi, xMax) then
-          let
-            fun findLast j =
-              if j < 0 then ()
-              else if RealVector.sub (knots, j) < RealVector.sub (knots, j + 1) then
-                RealArray.update (b0, j, 1.0)
-              else findLast (j - 1)
-          in
-            findLast (n0 - 1)
-          end
-        else
-          let
-            fun findSpan j =
-              if j >= n0 then ()
-              else if xi >= RealVector.sub (knots, j) andalso xi < RealVector.sub (knots, j + 1) then
-                RealArray.update (b0, j, 1.0)
-              else findSpan (j + 1)
-          in
-            findSpan 0
-          end
-      val _ = xMin
-      fun step (p, prevVec, prev2Vec, curVec) =
-        if p > degree then (curVec, prevVec, prev2Vec)
-        else
-          let
-            val np = m - p - 1
-            val fp = Real.fromInt p
-            val nextArr = RealArray.array (np, 0.0)
-            fun fill j =
-              if j >= np then ()
-              else
-                let
-                  val d1 = RealVector.sub (knots, j + p) - RealVector.sub (knots, j)
-                  val d2 = RealVector.sub (knots, j + p + 1) - RealVector.sub (knots, j + 1)
-                  val t1 =
-                    if d1 > 0.0 then ((xi - RealVector.sub (knots, j)) / d1) * RealVector.sub (curVec, j)
-                    else 0.0
-                  val t2 =
-                    if d2 > 0.0 then ((RealVector.sub (knots, j + p + 1) - xi) / d2) * RealVector.sub (curVec, j + 1)
-                    else 0.0
-                  val _ = fp
-                in
-                  RealArray.update (nextArr, j, t1 + t2);
-                  fill (j + 1)
-                end
-            val () = fill 0
-          in
-            step (p + 1, curVec, prevVec, RealArray.vector nextArr)
-          end
-      val init = RealArray.vector b0
-    in
-      step (1, init, init, init)
     end
 
   fun bsplineBasis {df : int, degree : int, knots : real vector option} (x : T.f64) : T.f64 =
@@ -1558,17 +1394,18 @@ struct
           else ()
         val nInt = df - degree
         val sorted = sortRealVec xv
-        val (xMin, xMax, fullKnots) = buildKnots (sorted, nInt, degree, knots)
+        val (_, _, fullKnots) = buildKnots (sorted, nInt, degree, knots)
+        val evalFn = Spline.bsplineBasis {knots = fullKnots, degree = degree, extrap = Spline.ExtrapClamp}
         val arr = RealArray.array (n * df, 0.0)
         fun fillRow i =
           if i >= n then ()
           else
             let
-              val (vals, _, _) = evalBsplineAt (fullKnots, xMin, xMax, degree, RealVector.sub (xv, i))
+              val vals = evalFn (RealVector.sub (xv, i))
               fun fillCol j =
                 if j >= df then ()
                 else
-                  (RealArray.update (arr, i * df + j, RealVector.sub (vals, j + 1));
+                  (RealArray.update (arr, i * df + j, Vector.sub (vals, j + 1));
                    fillCol (j + 1))
             in
               fillCol 0;
@@ -1578,34 +1415,6 @@ struct
       in
         T.fromRealVector ([n, df], RealArray.vector arr)
       end)
-
-  fun bsplineSecondDerivRow (knots : RealVector.vector, xMin : real, xMax : real, xi : real, nBasis : int)
-    : RealVector.vector =
-    let
-      (* Evaluate B-spline of degree 3 and grab degree-1 values `b1` (via evalBsplineAt (_, _, _, 3, xi)) *)
-      val (_, _, b1) = evalBsplineAt (knots, xMin, xMax, 3, xi)
-      (* First derivative of degree-2 splines `d1[j] = 2 * (b1[j]/(t_{j+2}-t_j) - b1[j+1]/(t_{j+3}-t_{j+1}))` *)
-      val n2 = nBasis + 1
-      val d1 = RealVector.tabulate (n2, fn j =>
-        let
-          val da = RealVector.sub (knots, j + 2) - RealVector.sub (knots, j)
-          val db = RealVector.sub (knots, j + 3) - RealVector.sub (knots, j + 1)
-          val ta = if da > 0.0 then RealVector.sub (b1, j) / da else 0.0
-          val tb = if db > 0.0 then RealVector.sub (b1, j + 1) / db else 0.0
-        in
-          2.0 * (ta - tb)
-        end)
-    in
-      RealVector.tabulate (nBasis, fn j =>
-        let
-          val da = RealVector.sub (knots, j + 3) - RealVector.sub (knots, j)
-          val db = RealVector.sub (knots, j + 4) - RealVector.sub (knots, j + 1)
-          val ta = if da > 0.0 then RealVector.sub (d1, j) / da else 0.0
-          val tb = if db > 0.0 then RealVector.sub (d1, j + 1) / db else 0.0
-        in
-          3.0 * (ta - tb)
-        end)
-    end
 
   fun naturalSplineBasis {df : int, knots : real vector option} (x : T.f64) : T.f64 =
     translateBoundary (fn () =>
@@ -1619,18 +1428,18 @@ struct
         val nInt = df - 1
         val sorted = sortRealVec xv
         val (xMin, xMax, fullKnots) = buildKnots (sorted, nInt, 3, knots)
-        val nFull = df + 3
+        val evalFn = Spline.bsplineBasis {knots = fullKnots, degree = 3, extrap = Spline.ExtrapClamp}
         val nSub = df + 2 (* after dropping column 0 *)
         val bArr = RealArray.array (n * nSub, 0.0)
         fun fillRow i =
           if i >= n then ()
           else
             let
-              val (vals, _, _) = evalBsplineAt (fullKnots, xMin, xMax, 3, RealVector.sub (xv, i))
+              val vals = evalFn (RealVector.sub (xv, i))
               fun fillCol j =
                 if j >= nSub then ()
                 else
-                  (RealArray.update (bArr, i * nSub + j, RealVector.sub (vals, j + 1));
+                  (RealArray.update (bArr, i * nSub + j, Vector.sub (vals, j + 1));
                    fillCol (j + 1))
             in
               fillCol 0;
@@ -1639,11 +1448,13 @@ struct
         val () = fillRow 0
         val bSub = T.fromRealVector ([n, nSub], RealArray.vector bArr)
         (* Second derivative constraints at xMin and xMax for columns 1 .. nSub *)
-        val d2Min = bsplineSecondDerivRow (fullKnots, xMin, xMax, xMin, nFull)
-        val d2Max = bsplineSecondDerivRow (fullKnots, xMin, xMax, xMax, nFull)
+        val d2MinTbl = Spline.bsplineBasisAndDerivs {knots = fullKnots, degree = 3, maxDeriv = 2, extrap = Spline.ExtrapClamp} xMin
+        val d2MaxTbl = Spline.bsplineBasisAndDerivs {knots = fullKnots, degree = 3, maxDeriv = 2, extrap = Spline.ExtrapClamp} xMax
+        val d2Min = Vector.sub (d2MinTbl, 2)
+        val d2Max = Vector.sub (d2MaxTbl, 2)
         val ct = T.tabulate D.f64 ([nSub, 2], fn [j, c] =>
-          if c = 0 then RealVector.sub (d2Min, j + 1)
-          else RealVector.sub (d2Max, j + 1)
+          if c = 0 then Vector.sub (d2Min, j + 1)
+          else Vector.sub (d2Max, j + 1)
           | _ => 0.0)
         val {q, ...} = Lapack.qr {mode = Lapack.QrComplete} ct
         val qNull = T.slice (q, [T.All, T.Range {start = SOME 2, stop = NONE, step = NONE}])

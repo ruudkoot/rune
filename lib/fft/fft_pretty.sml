@@ -606,26 +606,6 @@ struct
         v
       end
 
-  fun mergeSortPeaks ([] : spectral_peak list) : spectral_peak list = []
-    | mergeSortPeaks [x] = [x]
-    | mergeSortPeaks xs =
-        let
-          val mid = List.length xs div 2
-          val left = mergeSortPeaks (List.take (xs, mid))
-          val right = mergeSortPeaks (List.drop (xs, mid))
-          fun cmp (a : spectral_peak, b : spectral_peak) =
-            if Real.> (#magnitude a, #magnitude b) then true
-            else if Real.< (#magnitude a, #magnitude b) then false
-            else #bin a <= #bin b
-          fun merge ([], ys) = ys
-            | merge (xs, []) = xs
-            | merge (x :: xs', y :: ys') =
-                if cmp (x, y) then x :: merge (xs', y :: ys')
-                else y :: merge (x :: xs', ys')
-        in
-          merge (left, right)
-        end
-
   val ln10 : real = Math.ln 10.0
 
   fun extractPeaks {freqs : Tensor.f64, spectrum : Tensor.f64, isPower : bool,
@@ -699,7 +679,11 @@ struct
                 else collect (i + 1, acc)
               end
             else collect (i + 1, acc)
-          val sorted = mergeSortPeaks (collect (0, []))
+          fun cmpPeak (a : spectral_peak, b : spectral_peak) : order =
+            case Real.compare (#magnitude b, #magnitude a) of
+              EQUAL => Int.compare (#bin a, #bin b)
+            | ord => ord
+          val sorted = ListSort.sort cmpPeak (collect (0, []))
         in
           if List.length sorted > maxPeaks then List.take (sorted, maxPeaks)
           else sorted

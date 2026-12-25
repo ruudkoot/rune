@@ -20,10 +20,10 @@ sig
   type options = {
     ordering : SparseOrder.ordering, (* Fill-reducing column permutation strategy (default `SparseOrder.Colamd`). *)
     rankTol : real option,           (* Optional absolute pivot threshold below which columns are rank-deficient. *)
-    limits : SparseError.limits      (* Resource and factor fill-in limits (`maxFactorNnz`). *)
+    limits : SparseLimits.t      (* Resource and factor fill-in limits (`maxFactorNnz`). *)
   }
 
-  (* Default QR options (`Colamd`, `rankTol = NONE`, `limits = SparseError.defaultLimits`). *)
+  (* Default QR options (`Colamd`, `rankTol = NONE`, `limits = SparseLimits.default`). *)
   val defaultOptions : options
 
   (* ---- Symbolic & Numeric Factorization ---- *)

@@ -23,7 +23,7 @@ sig
     supernodal : bool,               (* Enable BLAS-3 left-looking supernodal kernel when beneficial. *)
     relaxMerge : int,                (* Zero-fill tolerance for amalgamating adjacent supernodes. *)
     refineSteps : int,               (* Number of iterative refinement steps during solves. *)
-    limits : SparseError.limits      (* Resource and factor fill-in limits (`maxFactorNnz`). *)
+    limits : SparseLimits.t      (* Resource and factor fill-in limits (`maxFactorNnz`). *)
   }
 
   (* Default Cholesky options (`Amd`, `supernodal = true`, `relaxMerge = 4`, `refineSteps = 1`). *)

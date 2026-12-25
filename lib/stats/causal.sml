@@ -167,45 +167,10 @@ struct
     converged : bool
   }
 
-  val lim = StatsError.defaultLimits
+  val lim = StatsLimits.default
   val stdNormal = Dist.Normal {mu = 0.0, sigma = 1.0}
 
-  fun translateBoundary (f : unit -> 'a) : 'a =
-    f ()
-    handle StatsError.Error e => raise StatsError.Error e
-         | TensorError.TensorError {code, message} =>
-             let
-               val sc =
-                 case code of
-                   TensorError.NonFiniteInput => StatsError.NonFiniteInput
-                 | TensorError.ShapeMismatch => StatsError.ShapeMismatch
-                 | TensorError.InvalidShape => StatsError.ShapeMismatch
-                 | TensorError.BroadcastError => StatsError.ShapeMismatch
-                 | TensorError.NotPositiveDefinite => StatsError.SingularMatrix
-                 | TensorError.NotSymmetric => StatsError.InvalidInput
-                 | TensorError.SingularMatrix => StatsError.SingularMatrix
-                 | TensorError.ConvergenceFailure => StatsError.ConvergenceFailure
-                 | TensorError.LimitExceeded => StatsError.LimitExceeded
-                 | _ => StatsError.InvalidInput
-             in
-               StatsError.fail (sc, message)
-             end
-         | Dist.DomainError msg => StatsError.fail (StatsError.InvalidDistribution, msg)
-         | MathError.Error {kind, msg, ...} =>
-             let
-               val sc =
-                 case kind of
-                   MathError.Singular => StatsError.SingularMatrix
-                 | MathError.DimensionMismatch => StatsError.ShapeMismatch
-                 | MathError.Budget => StatsError.LimitExceeded
-                 | MathError.Precision => StatsError.ConvergenceFailure
-                 | _ => StatsError.InvalidInput
-             in
-               StatsError.fail (sc, msg)
-             end
-         | Domain => StatsError.fail (StatsError.InvalidInput, "numerical domain error")
-         | Subscript => StatsError.fail (StatsError.ShapeMismatch, "index out of bounds")
-         | Size => StatsError.fail (StatsError.LimitExceeded, "size limit exceeded")
+  val translateBoundary = StatsInternal.translateBoundary
 
   (* ---- Shared Validation & Linear Algebra Helpers ---- *)
 
@@ -341,22 +306,7 @@ struct
       RealVector.tabulate (n, fn k => RealVector.sub (v, Array.sub (order, k)))
     end
 
-  fun quantileSorted (sorted : RealVector.vector, q : real) : real =
-    let
-      val n = RealVector.length sorted
-    in
-      if n = 0 then 0.0
-      else if n = 1 then RealVector.sub (sorted, 0)
-      else
-        let
-          val pos = q * Real.fromInt (n - 1)
-          val lo = Int.max (0, Int.min (n - 1, Real.floor pos))
-          val hi = Int.min (n - 1, lo + 1)
-          val frac = pos - Real.fromInt lo
-        in
-          (1.0 - frac) * RealVector.sub (sorted, lo) + frac * RealVector.sub (sorted, hi)
-        end
-    end
+  val quantileSorted = StatsInternal.quantileSortedR7
 
   fun symmetrize (p : int, v : RealVector.vector) : RealVector.vector =
     RealVector.tabulate (p * p, fn idx =>

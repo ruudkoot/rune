@@ -23,7 +23,7 @@ sig
     equilibrate : bool,              (* Enable MC64/Ruiz row and column equilibration before factoring. *)
     pivTol : real,                   (* Partial threshold pivoting factor in `[0.0, 1.0]`. *)
     refineSteps : int,               (* Number of iterative refinement steps per solve. *)
-    limits : SparseError.limits      (* Resource and factor fill-in limits. *)
+    limits : SparseLimits.t      (* Resource and factor fill-in limits. *)
   }
 
   (* Default options: `Colamd`, `btf = true`, `equilibrate = true`, `pivTol = 0.1`, `refineSteps = 1`. *)

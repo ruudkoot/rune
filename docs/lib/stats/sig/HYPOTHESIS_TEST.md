@@ -140,7 +140,7 @@ sig
   val <a href="#val-gtest">gTest</a> : {<a href="#fld-gtest.williams">williams</a> : bool} -&gt; int vector vector -&gt; test_result
   val <a href="#val-fisherexact2x2">fisherExact2x2</a> : {<a href="#fld-fisherexact2x2.ornull">orNull</a> : real, <a href="#fld-fisherexact2x2.conflevel">confLevel</a> : real, <a href="#fld-fisherexact2x2.alternative">alternative</a> : alternative} -&gt; (int * int) * (int * int) -&gt; test_result
   val <a href="#val-fisherexactrxc">fisherExactRxC</a> : {<a href="#fld-fisherexactrxc.seed">seed</a> : Word64.word} -&gt; int vector vector -&gt; test_result
-  val <a href="#val-fisherexactrxcwithlimits">fisherExactRxCWithLimits</a> : StatsError.limits -&gt; {<a href="#fld-fisherexactrxcwithlimits.exactonly">exactOnly</a> : bool, <a href="#fld-fisherexactrxcwithlimits.seed">seed</a> : Word64.word} -&gt; int vector vector -&gt; test_result
+  val <a href="#val-fisherexactrxcwithlimits">fisherExactRxCWithLimits</a> : StatsLimits.t -&gt; {<a href="#fld-fisherexactrxcwithlimits.exactonly">exactOnly</a> : bool, <a href="#fld-fisherexactrxcwithlimits.seed">seed</a> : Word64.word} -&gt; int vector vector -&gt; test_result
   val <a href="#val-mcnemartest">mcnemarTest</a> : {<a href="#fld-mcnemartest.correct">correct</a> : bool} -&gt; (int * int) * (int * int) -&gt; test_result
   val <a href="#val-cochranmantelhaenszel">cochranMantelHaenszel</a> : {<a href="#fld-cochranmantelhaenszel.correct">correct</a> : bool, <a href="#fld-cochranmantelhaenszel.conflevel">confLevel</a> : real, <a href="#fld-cochranmantelhaenszel.alternative">alternative</a> : alternative} -&gt; ((int * int) * (int * int)) vector -&gt; test_result
   val <a href="#val-shapirowilk">shapiroWilk</a> : real vector -&gt; test_result
@@ -426,7 +426,7 @@ val tTestOneSample : {mu : real, confLevel : real, alternative : alternative} ->
 
 `tTestOneSample opts xs` performs a one-sample Student's t-test against `#mu opts`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `xs` has fewer than 2 points, zero variance, non-finite inputs, or invalid `opts`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `xs` has fewer than 2 points, zero variance, non-finite inputs, or invalid `opts`.
 
 **Example** `Real.abs (#pValue (tTestOneSample {mu = 2.0, confLevel = 0.95, alternative = TwoSided} (Vector.fromList [1.0, 2.0, 3.0])) - 1.0) < 1.0e~12`
 
@@ -444,7 +444,7 @@ val tTestTwoSample : {mu : real, equalVar : bool, confLevel : real, alternative 
 
 `tTestTwoSample opts (xs, ys)` performs a two-sample Student (`equalVar = true`) or Welch (`equalVar = false`) t-test.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if either sample has fewer than 2 points, zero pooled/combined variance, non-finite inputs, or invalid `opts`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if either sample has fewer than 2 points, zero pooled/combined variance, non-finite inputs, or invalid `opts`.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -461,7 +461,7 @@ val tTestPaired : {mu : real, confLevel : real, alternative : alternative} -> re
 
 `tTestPaired opts (xs, ys)` performs a paired-sample Student's t-test on `xs - ys`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if lengths differ, fewer than 2 pairs exist, difference variance is zero, or inputs are invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if lengths differ, fewer than 2 pairs exist, difference variance is zero, or inputs are invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -477,7 +477,7 @@ val zTestOneSample : {mu : real, sigma : real, confLevel : real, alternative : a
 
 `zTestOneSample opts xs` performs a one-sample Gaussian z-test with known standard deviation `#sigma opts`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `xs` is empty, contains non-finite values, or `#sigma opts <= 0`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `xs` is empty, contains non-finite values, or `#sigma opts <= 0`.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -494,7 +494,7 @@ val zTestTwoSample : {mu : real, sigmaX : real, sigmaY : real, confLevel : real,
 
 `zTestTwoSample opts (xs, ys)` performs a two-sample Gaussian z-test with known standard deviations.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if either sample is empty, contains non-finite values, or standard deviations are non-positive.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if either sample is empty, contains non-finite values, or standard deviations are non-positive.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -512,7 +512,7 @@ val anovaOneWay : real vector vector -> test_result
 
 `anovaOneWay groups` performs classical equal-variance one-way ANOVA across two or more groups.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if fewer than 2 groups exist, any group is empty, within-group MS is zero, or values are non-finite.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if fewer than 2 groups exist, any group is empty, within-group MS is zero, or values are non-finite.
 
 ### <a name="val-anovawelch"></a>`anovaWelch`
 
@@ -522,7 +522,7 @@ val anovaWelch : real vector vector -> test_result
 
 `anovaWelch groups` performs Welch's heteroscedastic one-way ANOVA across two or more groups.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if fewer than 2 groups exist, any group has fewer than 2 points or zero variance, or values are non-finite.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if fewer than 2 groups exist, any group has fewer than 2 points or zero variance, or values are non-finite.
 
 ### <a name="val-anovafactorial"></a>`anovaFactorial`
 
@@ -532,7 +532,7 @@ val anovaFactorial : {ssType : anova_ss_type} -> {y : real vector, factors : int
 
 `anovaFactorial opts data` computes Type I, II, or III factorial ANOVA across integer-coded factor columns.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if factors are empty, lengths mismatch, residual df is 0, or inputs are invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if factors are empty, lengths mismatch, residual df is 0, or inputs are invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -546,7 +546,7 @@ val anovaRepeatedMeasures : real vector vector -> rm_anova_result
 
 `anovaRepeatedMeasures subjects` runs one-way within-subjects repeated-measures ANOVA on a `[nSubjects, kConditions]` table.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if fewer than 2 subjects or 2 conditions exist, rows differ in length, or values are non-finite.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if fewer than 2 subjects or 2 conditions exist, rows differ in length, or values are non-finite.
 
 ### <a name="val-tukeyhsd"></a>`tukeyHsd`
 
@@ -556,7 +556,7 @@ val tukeyHsd : {confLevel : real} -> real vector vector -> posthoc_pair vector
 
 `tukeyHsd opts groups` computes Tukey-Kramer HSD all-pairs comparisons with exact Studentized range p-values and CIs.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if fewer than 2 groups exist, any group is empty, MSE is zero, or `confLevel` is invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if fewer than 2 groups exist, any group is empty, MSE is zero, or `confLevel` is invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -570,7 +570,7 @@ val dunnettTest : {control : int, confLevel : real, alternative : alternative} -
 
 `dunnettTest opts groups` compares each treatment group against control group index `#control opts`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `#control opts` is out of bounds, fewer than 2 groups exist, MSE is zero, or `opts` are invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `#control opts` is out of bounds, fewer than 2 groups exist, MSE is zero, or `opts` are invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -586,7 +586,7 @@ val gamesHowell : {confLevel : real} -> real vector vector -> posthoc_pair vecto
 
 `gamesHowell opts groups` performs Games-Howell unequal-variance pairwise comparisons using Welch df and Studentized range q.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if fewer than 2 groups exist, any group has `< 2` points or zero variance, or `confLevel` is invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if fewer than 2 groups exist, any group has `< 2` points or zero variance, or `confLevel` is invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -600,7 +600,7 @@ val fTestVar : {ratio : real, confLevel : real, alternative : alternative} -> re
 
 `fTestVar opts (xs, ys)` tests equality of variance ratio `var(xs) / var(ys)` against `#ratio opts`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if either sample has `< 2` points, zero variance, non-finite values, or invalid `opts`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if either sample has `< 2` points, zero variance, non-finite values, or invalid `opts`.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -616,7 +616,7 @@ val leveneTest : {center : levene_center} -> real vector vector -> test_result
 
 `leveneTest opts groups` tests homogeneity of variance across groups using mean or median (Brown-Forsythe) centering.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if fewer than 2 groups exist, total points are insufficient, or values are non-finite.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if fewer than 2 groups exist, total points are insufficient, or values are non-finite.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -630,7 +630,7 @@ val bartlettTest : real vector vector -> test_result
 
 `bartlettTest groups` performs Bartlett's chi-square test of homogeneity of variances across groups.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if fewer than 2 groups exist, any group has `< 2` points or zero variance, or values are non-finite.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if fewer than 2 groups exist, any group has `< 2` points or zero variance, or values are non-finite.
 
 ### <a name="val-flignerkilleentest"></a>`flignerKilleenTest`
 
@@ -640,7 +640,7 @@ val flignerKilleenTest : real vector vector -> test_result
 
 `flignerKilleenTest groups` performs the non-parametric median-centered Fligner-Killeen test of equal variances.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if fewer than 2 groups exist, total points are insufficient, or values are non-finite.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if fewer than 2 groups exist, total points are insufficient, or values are non-finite.
 
 ### <a name="val-proptest"></a>`propTest`
 
@@ -650,7 +650,7 @@ val propTest : {p0 : real, confLevel : real, alternative : alternative, correct 
 
 `propTest opts (successes, trials)` performs an asymptotic one-sample proportion score test with Wilson CI.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `trials <= 0`, `successes` is outside `[0, trials]`, or `opts` are invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `trials <= 0`, `successes` is outside `[0, trials]`, or `opts` are invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -667,7 +667,7 @@ val propTestTwoSample : {confLevel : real, alternative : alternative, correct : 
 
 `propTestTwoSample opts ((x1, n1), (x2, n2))` tests equality of two binomial proportions with optional Yates continuity correction.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if counts are out of range, sample sizes are non-positive, or `confLevel` is invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if counts are out of range, sample sizes are non-positive, or `confLevel` is invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -683,7 +683,7 @@ val binomTestExact : {p : real, confLevel : real, alternative : alternative} -> 
 
 `binomTestExact opts (successes, trials)` runs an exact two-sided or one-sided binomial test with Clopper-Pearson CI.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `trials <= 0`, `successes` is outside `[0, trials]`, or `opts` are invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `trials <= 0`, `successes` is outside `[0, trials]`, or `opts` are invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -699,7 +699,7 @@ val propCi : prop_ci_method -> {confLevel : real} -> int * int -> real * real
 
 `propCi method opts (successes, trials)` computes a binomial proportion confidence interval `(lo, hi)`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `trials <= 0`, `successes` is outside `[0, trials]`, or `confLevel` is outside `(0, 1)`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `trials <= 0`, `successes` is outside `[0, trials]`, or `confLevel` is outside `(0, 1)`.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -713,7 +713,7 @@ val corTest : {method : cor_method, confLevel : real, alternative : alternative}
 
 `corTest opts (xs, ys)` tests correlation between `xs` and `ys` under Pearson, Spearman, Kendall tau-b, or tau-c.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if lengths differ, sample size is too small, vectors are constant, or values are non-finite.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if lengths differ, sample size is too small, vectors are constant, or values are non-finite.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -731,7 +731,7 @@ val chiSqTest : {probs : real vector option} -> int vector -> test_result
 
 `chiSqTest opts counts` performs a one-way Pearson chi-square goodness-of-fit test against `#probs opts` (uniform when `NONE`).
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `counts` is empty, has negative counts, sums to 0, or `probs` is invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `counts` is empty, has negative counts, sums to 0, or `probs` is invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -745,7 +745,7 @@ val chiSqCont : {correct : bool, simulatePValue : bool, nSim : int, seed : Word6
 
 `chiSqCont opts table` performs a Pearson chi-square independence test on an `r x c` count table, with optional Yates or Monte Carlo p-value.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `table` is smaller than `2 x 2`, ragged, negative, has zero marginals, or `nSim` exceeds limits.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `table` is smaller than `2 x 2`, ragged, negative, has zero marginals, or `nSim` exceeds limits.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -762,7 +762,7 @@ val gTest : {williams : bool} -> int vector vector -> test_result
 
 `gTest opts table` performs a log-likelihood ratio G-test of independence on an `r x c` table with optional Williams' correction.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `table` is smaller than `2 x 2`, ragged, negative, or has zero marginals.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `table` is smaller than `2 x 2`, ragged, negative, or has zero marginals.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -776,7 +776,7 @@ val fisherExact2x2 : {orNull : real, confLevel : real, alternative : alternative
 
 `fisherExact2x2 opts ((a, b), (c, d))` runs Fisher's exact 2x2 test matching R `stats::fisher.test` ordering, conditional MLE OR, and exact CI.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if any cell is negative, marginals are zero, or `opts` are invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if any cell is negative, marginals are zero, or `opts` are invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -792,7 +792,7 @@ val fisherExactRxC : {seed : Word64.word} -> int vector vector -> test_result
 
 `fisherExactRxC opts table` runs Freeman-Halton exact Fisher test for small tables or deterministic Monte Carlo Patefield simulation above `defaultLimits`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `table` is smaller than `2 x 2`, ragged, negative, or has zero marginals.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `table` is smaller than `2 x 2`, ragged, negative, or has zero marginals.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -801,14 +801,14 @@ val fisherExactRxC : {seed : Word64.word} -> int vector vector -> test_result
 ### <a name="val-fisherexactrxcwithlimits"></a>`fisherExactRxCWithLimits`
 
 ```sml
-val fisherExactRxCWithLimits : StatsError.limits -> {exactOnly : bool, seed : Word64.word} -> int vector vector -> test_result
+val fisherExactRxCWithLimits : StatsLimits.t -> {exactOnly : bool, seed : Word64.word} -> int vector vector -> test_result
 ```
 
 `fisherExactRxCWithLimits lim opts table` runs Freeman-Halton exact or Monte Carlo Fisher test on `table` under budget `lim`.
 
-When `exactOnly = true` and exact states exceed `#maxExactStates lim`, it raises [`StatsError.LimitExceeded`](../sig/STATS_ERROR.md#con-limitexceeded) before allocation.
+When `exactOnly = true` and exact states exceed `#maxExactStates lim`, it raises [`StatsError.LimitExceeded`](../../stats-core/sig/STATS_ERROR.md#con-limitexceeded) before allocation.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) (`LimitExceeded`, `InvalidInput`, or `ShapeMismatch`) on invalid table or exceeded exact state budget.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) (`LimitExceeded`, `InvalidInput`, or `ShapeMismatch`) on invalid table or exceeded exact state budget.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -823,7 +823,7 @@ val mcnemarTest : {correct : bool} -> (int * int) * (int * int) -> test_result
 
 `mcnemarTest opts ((a, b), (c, d))` tests marginal homogeneity in a paired 2x2 table with optional Edwards continuity correction.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if any cell count is negative.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if any cell count is negative.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -837,7 +837,7 @@ val cochranMantelHaenszel : {correct : bool, confLevel : real, alternative : alt
 
 `cochranMantelHaenszel opts strata` runs the Cochran-Mantel-Haenszel stratified 2x2 test and Mantel-Haenszel common odds ratio.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `strata` is empty, any cell is negative, or total informative variance is zero.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `strata` is empty, any cell is negative, or total informative variance is zero.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -853,7 +853,7 @@ val shapiroWilk : real vector -> test_result
 
 `shapiroWilk xs` performs the Royston AS R94 Shapiro-Wilk normality test for `3 <= n <= 5000`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `n < 3`, `n > 5000`, `xs` is constant, or `xs` contains non-finite values.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `n < 3`, `n > 5000`, `xs` is constant, or `xs` contains non-finite values.
 
 ### <a name="val-andersondarling"></a>`andersonDarling`
 
@@ -863,7 +863,7 @@ val andersonDarling : real vector -> test_result
 
 `andersonDarling xs` performs the Stephens-corrected Anderson-Darling normality test.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `n < 4`, `xs` has zero variance, or `xs` contains non-finite values.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `n < 4`, `xs` has zero variance, or `xs` contains non-finite values.
 
 ### <a name="val-jarquebera"></a>`jarqueBera`
 
@@ -873,7 +873,7 @@ val jarqueBera : real vector -> test_result
 
 `jarqueBera xs` performs the Jarque-Bera skewness-kurtosis normality test.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `n < 3`, `xs` has zero variance, or `xs` contains non-finite values.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `n < 3`, `xs` has zero variance, or `xs` contains non-finite values.
 
 ### <a name="val-dagostinopearson"></a>`dagostinoPearson`
 
@@ -883,7 +883,7 @@ val dagostinoPearson : real vector -> test_result
 
 `dagostinoPearson xs` performs the D'Agostino-Pearson `K^2` omnibus normality test.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `n < 8`, `xs` has zero variance, or `xs` contains non-finite values.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `n < 8`, `xs` has zero variance, or `xs` contains non-finite values.
 
 ### <a name="val-lilliefors"></a>`lilliefors`
 
@@ -893,7 +893,7 @@ val lilliefors : real vector -> test_result
 
 `lilliefors xs` performs the Lilliefors (Kolmogorov-Smirnov with estimated mean/sd) normality test.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `n < 5`, `xs` has zero variance, or `xs` contains non-finite values.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `n < 5`, `xs` has zero variance, or `xs` contains non-finite values.
 
 ### <a name="val-kstest1sample"></a>`ksTest1Sample`
 
@@ -903,7 +903,7 @@ val ksTest1Sample : {cdf : real -> real, alternative : alternative} -> real vect
 
 `ksTest1Sample opts xs` performs an exact Marsaglia-Tsang-Wang (two-sided) or Birnbaum-Tingey (one-sided) one-sample Kolmogorov-Smirnov test.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `xs` is empty, contains non-finite values, or `cdf` returns non-finite or out-of-range values.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `xs` is empty, contains non-finite values, or `cdf` returns non-finite or out-of-range values.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -918,7 +918,7 @@ val ksTest2Sample : {alternative : alternative, exact : bool option} -> real vec
 
 `ksTest2Sample opts (xs, ys)` performs a two-sample Kolmogorov-Smirnov test using Kim-Jennrich exact DP when tie-free or asymptotic series.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if either sample is empty or contains non-finite values.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if either sample is empty or contains non-finite values.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -933,7 +933,7 @@ val cramerVonMises : {cdf : real -> real} -> real vector -> test_result
 
 `cramerVonMises opts xs` performs a one-sample Cramer-von Mises goodness-of-fit test against continuous `#cdf opts`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `xs` is empty, contains non-finite values, or `cdf` returns invalid values.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `xs` is empty, contains non-finite values, or `cdf` returns invalid values.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -949,7 +949,7 @@ val mannWhitneyU : {confLevel : real, alternative : alternative, exact : bool op
 
 `mannWhitneyU opts (xs, ys)` computes the Mann-Whitney U test (exact DP for `n1 + n2 <= 60` tie-free) and Hodges-Lehmann location shift &amp; CI.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if either sample is empty, contains non-finite values, or `confLevel` is invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if either sample is empty, contains non-finite values, or `confLevel` is invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -966,7 +966,7 @@ val wilcoxonSignedRank : {mu : real, confLevel : real, alternative : alternative
 
 `wilcoxonSignedRank opts xs` runs the one-sample Wilcoxon signed-rank test around `#mu opts` with Hodges-Lehmann pseudomedian &amp; CI.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `xs` is empty, all values equal `#mu opts`, or inputs are non-finite or invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `xs` is empty, all values equal `#mu opts`, or inputs are non-finite or invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -984,7 +984,7 @@ val wilcoxonSignedRankPaired : {mu : real, confLevel : real, alternative : alter
 
 `wilcoxonSignedRankPaired opts (xs, ys)` runs the paired Wilcoxon signed-rank test on `xs - ys`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if lengths differ, samples are empty, all differences equal `#mu opts`, or inputs are invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if lengths differ, samples are empty, all differences equal `#mu opts`, or inputs are invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -1002,7 +1002,7 @@ val kruskalWallis : real vector vector -> test_result
 
 `kruskalWallis groups` performs the tie-corrected Kruskal-Wallis rank-sum test across two or more groups.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if fewer than 2 groups exist, any group is empty, all values are tied, or inputs are non-finite.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if fewer than 2 groups exist, any group is empty, all values are tied, or inputs are non-finite.
 
 ### <a name="val-dunntest"></a>`dunnTest`
 
@@ -1012,7 +1012,7 @@ val dunnTest : {adjust : adjust_method} -> real vector vector -> posthoc_pair ve
 
 `dunnTest opts groups` performs Dunn's tie-corrected pairwise post-hoc rank-sum comparisons with [`pAdjust`](#val-padjust) correction.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if fewer than 2 groups exist, any group is empty, all values are tied, or inputs are non-finite.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if fewer than 2 groups exist, any group is empty, all values are tied, or inputs are non-finite.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -1026,7 +1026,7 @@ val friedmanTest : real vector vector -> test_result
 
 `friedmanTest blocks` performs Friedman's rank-sum test across `nBlocks >= 2` rows and `kTreatments >= 2` columns.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if fewer than 2 blocks or 2 treatments exist, rows differ in length, or values are non-finite.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if fewer than 2 blocks or 2 treatments exist, rows differ in length, or values are non-finite.
 
 ### <a name="val-signtest"></a>`signTest`
 
@@ -1036,7 +1036,7 @@ val signTest : {mu : real, confLevel : real, alternative : alternative} -> real 
 
 `signTest opts xs` performs an exact binomial sign test for the median around `#mu opts`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if `xs` is empty, contains non-finite values, or `#confLevel opts` is invalid.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if `xs` is empty, contains non-finite values, or `#confLevel opts` is invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -1052,7 +1052,7 @@ val runsTest : {alternative : alternative} -> real vector -> test_result
 
 `runsTest opts xs` performs the Wald-Wolfowitz runs test around the sample median.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if fewer than 2 observations exist above/below the median or inputs are non-finite.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if fewer than 2 observations exist above/below the median or inputs are non-finite.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -1066,7 +1066,7 @@ val moodsMedianTest : real vector vector -> test_result
 
 `moodsMedianTest groups` performs Mood's median chi-square test across two or more groups.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if fewer than 2 groups exist, any group is empty, or values are non-finite.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if fewer than 2 groups exist, any group is empty, or values are non-finite.
 
 ### <a name="val-padjust"></a>`pAdjust`
 
@@ -1076,7 +1076,7 @@ val pAdjust : adjust_method -> real vector -> real vector
 
 `pAdjust method ps` adjusts a vector of raw p-values in `[0, 1]` for multiple testing under `method`.
 
-**Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) if any p-value is non-finite or outside `[0, 1]`.
+**Raises** [`StatsError.Error`](../../stats-core/sig/STATS_ERROR.md#exn-error) if any p-value is non-finite or outside `[0, 1]`.
 
 **Example** `Real.abs (Vector.sub (pAdjust Bonferroni (Vector.fromList [0.01, 0.04]), 0) - 0.02) < 1.0e~14`
 
