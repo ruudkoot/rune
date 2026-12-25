@@ -1,0 +1,57 @@
+#= levels pu+core+l1d+l1i=5 l2=2 l3+die+node+package+machine=1
+#hwloc master
+#: threads 0-4
+#: core 0 1 2 3 4
+#: l1d 0 1 2 3 4
+#: l1i 0 1 2 3 4
+#: l2 0-3 4
+#: l3 0-4
+#: package 0-4
+#: node 0: 0-4
+sys/devices/system/cpu/online	0-4
+sys/devices/system/cpu/possible	0-4
+sys/devices/system/node/online	0
+proc/self/cgroup	12:pids:/user.slice/user-0.slice/session-199.scope\n11:cpuset:/\n10:devices:/user.slice\n9:memory:/\n8:freezer:/\n7:perf_event:/\n6:rdma:/\n5:net_cls,net_prio:/\n4:hugetlb:/\n3:cpu,cpuacct:/user.slice/user-0.slice/session-199.scope\n2:blkio:/\n1:name=systemd:/user.slice/user-0.slice/session-199.scope\n0::/user.slice/user-0.slice/session-199.scope
+sys/fs/cgroup/cpuset/cpuset.effective_cpus	0-4
+proc/mounts	sysfs /sys sysfs rw,nosuid,nodev,noexec,relatime 0 0\nproc /proc proc rw,nosuid,nodev,noexec,relatime 0 0\nudev /dev devtmpfs rw,nosuid,relatime,size=1904264k,nr_inodes=476066,mode=755 0 0\ndevpts /dev/pts devpts rw,nosuid,noexec,relatime,gid=5,mode=620,ptmxmode=000 0 0\ntmpfs /run tmpfs rw,nosuid,noexec,relatime,size=385716k,mode=755 0 0\n/dev/nvme0n1p2 / ext4 rw,relatime,errors=remount-ro 0 0\nsecurityfs /sys/kernel/security securityfs rw,nosuid,nodev,noexec,relatime 0 0\ntmpfs /dev/shm tmpfs rw,nosuid,nodev 0 0\ntmpfs /run/lock tmpfs rw,nosuid,nodev,noexec,relatime,size=5120k 0 0\ntmpfs /sys/fs/cgroup tmpfs ro,nosuid,nodev,noexec,mode=755 0 0\ncgroup /sys/fs/cgroup/unified cgroup2 rw,nosuid,nodev,noexec,relatime,nsdelegate 0 0\ncgroup /sys/fs/cgroup/systemd cgroup rw,nosuid,nodev,noexec,relatime,xattr,name=systemd 0 0\npstore /sys/fs/pstore pstore rw,nosuid,nodev,noexec,relatime 0 0\nefivarfs /sys/firmware/efi/efivars efivarfs rw,nosuid,nodev,noexec,relatime 0 0\ncgroup /sys/fs/cgroup/blkio cgroup rw,nosuid,nodev,noexec,relatime,blkio 0 0\ncgroup /sys/fs/cgroup/cpu,cpuacct cgroup rw,nosuid,nodev,noexec,relatime,cpu,cpuacct 0 0\ncgroup /sys/fs/cgroup/hugetlb cgroup rw,nosuid,nodev,noexec,relatime,hugetlb 0 0\ncgroup /sys/fs/cgroup/net_cls,net_prio cgroup rw,nosuid,nodev,noexec,relatime,net_cls,net_prio 0 0\ncgroup /sys/fs/cgroup/rdma cgroup rw,nosuid,nodev,noexec,relatime,rdma 0 0\ncgroup /sys/fs/cgroup/perf_event cgroup rw,nosuid,nodev,noexec,relatime,perf_event 0 0\ncgroup /sys/fs/cgroup/freezer cgroup rw,nosuid,nodev,noexec,relatime,freezer 0 0\ncgroup /sys/fs/cgroup/memory cgroup rw,nosuid,nodev,noexec,relatime,memory 0 0\ncgroup /sys/fs/cgroup/devices cgroup rw,nosuid,nodev,noexec,relatime,devices 0 0\ncgroup /sys/fs/cgroup/cpuset cgroup rw,nosuid,nodev,noexec,relatime,cpuset 0 0\ncgroup /sys/fs/cgroup/pids cgroup rw,nosuid,nodev,noexec,relatime,pids 0 0\nsystemd-1 /proc/sys/fs/binfmt_misc autofs rw,relatime,fd=26,pgrp=1,timeout=0,minproto=5,maxproto=5,direct,pipe_ino=2810 0 0\nhugetlbfs /dev/hugepages hugetlbfs rw,relatime,pagesize=2M 0 0\ndebugfs /sys/kernel/debug debugfs rw,relatime 0 0\nmqueue /dev/mqueue mqueue rw,relatime 0 0\ntracefs /sys/kernel/debug/tracing tracefs rw,relatime 0 0\nconfigfs /sys/kernel/config configfs rw,relatime 0 0\nfusectl /sys/fs/fuse/connections fusectl rw,relatime 0 0\n/dev/loop0 /snap/gnome-system-monitor/127 squashfs ro,nodev,relatime 0 0\n/dev/nvme0n1p1 /boot/efi vfat rw,relatime,fmask=0077,dmask=0077,codepage=437,iocharset=iso8859-1,shortname=mixed,errors=remount-ro 0 0\n/dev/loop1 /snap/gnome-characters/399 squashfs ro,nodev,relatime 0 0\n/dev/loop2 /snap/gtk-common-themes/1440 squashfs ro,nodev,relatime 0 0\n/dev/loop3 /snap/gnome-3-28-1804/116 squashfs ro,nodev,relatime 0 0\n/dev/loop4 /snap/gnome-calculator/544 squashfs ro,nodev,relatime 0 0\n/dev/loop5 /snap/gnome-logs/81 squashfs ro,nodev,relatime 0 0\n/dev/loop6 /snap/core18/1668 squashfs ro,nodev,relatime 0 0\n/dev/loop7 /snap/core/8268 squashfs ro,nodev,relatime 0 0\ntmpfs /run/user/121 tmpfs rw,nosuid,nodev,relatime,size=385712k,mode=700,uid=121,gid=125 0 0\ntmpfs /run/user/1000 tmpfs rw,nosuid,nodev,relatime,size=385712k,mode=700,uid=1000,gid=1000 0 0\ngvfsd-fuse /run/user/1000/gvfs fuse.gvfsd-fuse rw,nosuid,nodev,relatime,user_id=1000,group_id=1000 0 0\ntmpfs /run/user/1001 tmpfs rw,nosuid,nodev,relatime,size=385712k,mode=700,uid=1001,gid=1001 0 0\ntmpfs /run/user/0 tmpfs rw,nosuid,nodev,relatime,size=385712k,mode=700 0 0
+sys/devices/system/cpu/cpu0/topology/core_cpus	01
+sys/devices/system/cpu/cpu{0-4}/topology/package_cpus	1f
+sys/devices/system/cpu/cpu{0-4}/topology/die_cpus	1f
+sys/devices/system/cpu/cpu{0-4}/cache/index*	3,1,0,2
+sys/devices/system/cpu/cpu{0-4}/cache/index3/shared_cpu_map	1f
+sys/devices/system/cpu/cpu0/cache/index3/type	Unified
+sys/devices/system/cpu/cpu0/cache/index3/level	3
+sys/devices/system/cpu/cpu0/cache/index3/size	4096K
+sys/devices/system/cpu/cpu0/cache/index3/coherency_line_size	64
+sys/devices/system/cpu/cpu0/cache/index1/shared_cpu_map	01
+sys/devices/system/cpu/cpu{0-4}/cache/index1/type	Instruction
+sys/devices/system/cpu/cpu{0-4}/cache/index1/level	1
+sys/devices/system/cpu/cpu{0-4}/cache/index1/size	32K
+sys/devices/system/cpu/cpu{0-4}/cache/index1/coherency_line_size	64
+sys/devices/system/cpu/cpu0/cache/index0/shared_cpu_map	01
+sys/devices/system/cpu/cpu{0-4}/cache/index0/type	Data
+sys/devices/system/cpu/cpu{0-4}/cache/index0/level	1
+sys/devices/system/cpu/cpu{0-3}/cache/index0/size	32K
+sys/devices/system/cpu/cpu{0-4}/cache/index0/coherency_line_size	64
+sys/devices/system/cpu/cpu{0-3}/cache/index2/shared_cpu_map	0f
+sys/devices/system/cpu/cpu{0,4}/cache/index2/type	Unified
+sys/devices/system/cpu/cpu{0,4}/cache/index2/level	2
+sys/devices/system/cpu/cpu0/cache/index2/size	1536K
+sys/devices/system/cpu/cpu{0,4}/cache/index2/coherency_line_size	64
+sys/devices/system/cpu/cpu1/topology/core_cpus	02
+sys/devices/system/cpu/cpu1/cache/index1/shared_cpu_map	02
+sys/devices/system/cpu/cpu1/cache/index0/shared_cpu_map	02
+sys/devices/system/cpu/cpu2/topology/core_cpus	04
+sys/devices/system/cpu/cpu2/cache/index1/shared_cpu_map	04
+sys/devices/system/cpu/cpu2/cache/index0/shared_cpu_map	04
+sys/devices/system/cpu/cpu3/topology/core_cpus	08
+sys/devices/system/cpu/cpu3/cache/index1/shared_cpu_map	08
+sys/devices/system/cpu/cpu3/cache/index0/shared_cpu_map	08
+sys/devices/system/cpu/cpu4/topology/core_cpus	10
+sys/devices/system/cpu/cpu4/cache/index1/shared_cpu_map	10
+sys/devices/system/cpu/cpu4/cache/index0/shared_cpu_map	10
+sys/devices/system/cpu/cpu4/cache/index0/size	48K
+sys/devices/system/cpu/cpu4/cache/index2/shared_cpu_map	10
+sys/devices/system/cpu/cpu4/cache/index2/size	512K
+sys/devices/system/node/node0/cpumap	1f
+sys/devices/system/node/node0/meminfo	MemTotal:        3857124 kB

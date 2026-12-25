@@ -1,0 +1,126 @@
+#= levels pu+core+l1d+l1i+l2=20 cluster+l3=2 node+package+machine=1
+#hwloc master release
+#: threads 0-19
+#: core 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19
+#: l1d 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19
+#: l1i 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19
+#: l2 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19
+#: l3 0-9 10-19
+#: package 0-19
+#: node 0: 0-19
+sys/devices/system/cpu/online	0-19
+sys/devices/system/cpu/possible	0-19
+sys/devices/system/node/online	0
+proc/self/cgroup	0::/user.slice/user-61469.slice/session-3210.scope
+proc/mounts	sysfs /sys sysfs rw,nosuid,nodev,noexec,relatime 0 0\nproc /proc proc rw,nosuid,nodev,noexec,relatime 0 0\nudev /dev devtmpfs rw,nosuid,relatime,size=62640356k,nr_inodes=15660089,mode=755,inode64 0 0\ndevpts /dev/pts devpts rw,nosuid,noexec,relatime,gid=5,mode=620,ptmxmode=000 0 0\ntmpfs /run tmpfs rw,nosuid,nodev,noexec,relatime,size=12550848k,mode=755,inode64 0 0\nefivarfs /sys/firmware/efi/efivars efivarfs rw,nosuid,nodev,noexec,relatime 0 0\n/dev/nvme0n1p2 / ext4 rw,relatime,errors=remount-ro 0 0\nsecurityfs /sys/kernel/security securityfs rw,nosuid,nodev,noexec,relatime 0 0\ntmpfs /dev/shm tmpfs rw,nosuid,nodev,inode64 0 0\ntmpfs /run/lock tmpfs rw,nosuid,nodev,noexec,relatime,size=5120k,inode64 0 0\ncgroup2 /sys/fs/cgroup cgroup2 rw,nosuid,nodev,noexec,relatime,nsdelegate,memory_recursiveprot 0 0\nnone /sys/fs/pstore pstore rw,nosuid,nodev,noexec,relatime 0 0\nbpf /sys/fs/bpf bpf rw,nosuid,nodev,noexec,relatime,mode=700 0 0\nsystemd-1 /proc/sys/fs/binfmt_misc autofs rw,relatime,fd=32,pgrp=1,timeout=0,minproto=5,maxproto=5,direct,pipe_ino=28387 0 0\nmqueue /dev/mqueue mqueue rw,nosuid,nodev,noexec,relatime 0 0\nhugetlbfs /dev/hugepages hugetlbfs rw,nosuid,nodev,relatime,pagesize=2M 0 0\ntracefs /sys/kernel/tracing tracefs rw,nosuid,nodev,noexec,relatime 0 0\ndebugfs /sys/kernel/debug debugfs rw,nosuid,nodev,noexec,relatime 0 0\nfusectl /sys/fs/fuse/connections fusectl rw,nosuid,nodev,noexec,relatime 0 0\nconfigfs /sys/kernel/config configfs rw,nosuid,nodev,noexec,relatime 0 0\ntmpfs /run/qemu tmpfs rw,nosuid,nodev,relatime,mode=755,inode64 0 0\n/dev/loop0 /snap/core22/2340 squashfs ro,nodev,relatime,errors=continue,threads=single 0 0\n/dev/loop1 /snap/bare/5 squashfs ro,nodev,relatime,errors=continue,threads=single 0 0\n/dev/loop2 /snap/core24/1500 squashfs ro,nodev,relatime,errors=continue,threads=single 0 0\n/dev/loop3 /snap/core22/2412 squashfs ro,nodev,relatime,errors=continue,threads=single 0 0\n/dev/loop5 /snap/firmware-updater/222 squashfs ro,nodev,relatime,errors=continue,threads=single 0 0\n/dev/loop6 /snap/gnome-46-2404/154 squashfs ro,nodev,relatime,errors=continue,threads=single 0 0\n/dev/loop7 /snap/firefox/7965 squashfs ro,nodev,relatime,errors=continue,threads=single 0 0\n/dev/loop9 /snap/firmware-updater/217 squashfs ro,nodev,relatime,errors=continue,threads=single 0 0\n/dev/loop8 /snap/gnome-42-2204/245 squashfs ro,nodev,relatime,errors=continue,threads=single 0 0\n/dev/loop10 /snap/gtk-common-themes/1535 squashfs ro,nodev,relatime,errors=continue,threads=single 0 0\n/dev/loop11 /snap/snap-store/1217 squashfs ro,nodev,relatime,errors=continue,threads=single 0 0\n/dev/loop12 /snap/snap-store/1271 squashfs ro,nodev,relatime,errors=continue,threads=single 0 0\n/dev/loop14 /snap/snapd/26383 squashfs ro,nodev,relatime,errors=continue,threads=single 0 0\n/dev/loop13 /snap/mesa-2404/1166 squashfs ro,nodev,relatime,errors=continue,threads=single 0 0\n/dev/loop16 /snap/snapd/25939 squashfs ro,nodev,relatime,errors=continue,threads=single 0 0\n/dev/loop15 /snap/snapd-desktop-integration/346 squashfs ro,nodev,relatime,errors=continue,threads=single 0 0\n/dev/loop17 /snap/snapd-desktop-integration/316 squashfs ro,nodev,relatime,errors=continue,threads=single 0 0\n/dev/loop19 /snap/thunderbird/1037 squashfs ro,nodev,relatime,errors=continue,threads=single 0 0\n/dev/loop18 /snap/thunderbird/1027 squashfs ro,nodev,relatime,errors=continue,threads=single 0 0\n/dev/nvme0n1p1 /boot/efi vfat rw,relatime,fmask=0022,dmask=0022,codepage=437,iocharset=iso8859-1,shortname=mixed,errors=remount-ro 0 0\nbinfmt_misc /proc/sys/fs/binfmt_misc binfmt_misc rw,nosuid,nodev,noexec,relatime 0 0\nsunrpc /run/rpc_pipefs rpc_pipefs rw,relatime 0 0\ntracefs /sys/kernel/debug/tracing tracefs rw,nosuid,nodev,noexec,relatime 0 0\ntmpfs /run/user/126 tmpfs rw,nosuid,nodev,relatime,size=12550844k,nr_inodes=3137711,mode=700,uid=126,gid=125,inode64 0 0\nportal /run/user/126/doc fuse.portal rw,nosuid,nodev,relatime,user_id=126,group_id=125 0 0\ntmpfs /run/snapd/ns tmpfs rw,nosuid,nodev,noexec,relatime,size=12550848k,mode=755,inode64 0 0\nnsfs /run/snapd/ns/snapd-desktop-integration.mnt nsfs rw 0 0\ntmpfs /run/user/61018 tmpfs rw,nosuid,nodev,relatime,size=12550844k,nr_inodes=3137711,mode=700,uid=61018,gid=1019,inode64 0 0\nportal /run/user/61018/doc fuse.portal rw,nosuid,nodev,relatime,user_id=61018,group_id=1019 0 0\nnsfs /run/snapd/ns/firmware-updater.mnt nsfs rw 0 0\n/dev/loop20 /snap/firefox/8051 squashfs ro,nodev,relatime,errors=continue,threads=single 0 0\nnsfs /run/snapd/ns/firefox.mnt nsfs rw 0 0\ntmpfs /run/user/0 tmpfs rw,nosuid,nodev,relatime,size=12550844k,nr_inodes=3137711,mode=700,inode64 0 0\nportal /run/user/0/doc fuse.portal rw,nosuid,nodev,relatime,user_id=0,group_id=0 0 0\ntmpfs /run/user/61469 tmpfs rw,nosuid,nodev,relatime,size=12550844k,nr_inodes=3137711,mode=700,uid=61469,gid=1470,inode64 0 0\nportal /run/user/61469/doc fuse.portal rw,nosuid,nodev,relatime,user_id=61469,group_id=1470 0 0
+sys/devices/system/cpu/cpu0/topology/core_cpus	00001
+sys/devices/system/cpu/cpu{0-19}/topology/package_cpus	fffff
+sys/devices/system/cpu/cpu{0-9}/topology/cluster_cpus	003ff
+sys/devices/system/cpu/cpu{0-19}/cache/index*	3,1,0,2
+sys/devices/system/cpu/cpu{0-9}/cache/index3/shared_cpu_map	003ff
+sys/devices/system/cpu/cpu{0,10}/cache/index3/type	Unified
+sys/devices/system/cpu/cpu{0,10}/cache/index3/level	3
+sys/devices/system/cpu/cpu0/cache/index3/size	8192K
+sys/devices/system/cpu/cpu{0,10}/cache/index3/coherency_line_size	64
+sys/devices/system/cpu/cpu0/cache/index1/shared_cpu_map	00001
+sys/devices/system/cpu/cpu{0-19}/cache/index1/type	Instruction
+sys/devices/system/cpu/cpu{0-19}/cache/index1/level	1
+sys/devices/system/cpu/cpu{0-19}/cache/index1/size	64K
+sys/devices/system/cpu/cpu{0-19}/cache/index1/coherency_line_size	64
+sys/devices/system/cpu/cpu0/cache/index0/shared_cpu_map	00001
+sys/devices/system/cpu/cpu{0-19}/cache/index0/type	Data
+sys/devices/system/cpu/cpu{0-19}/cache/index0/level	1
+sys/devices/system/cpu/cpu{0-19}/cache/index0/size	64K
+sys/devices/system/cpu/cpu{0-19}/cache/index0/coherency_line_size	64
+sys/devices/system/cpu/cpu0/cache/index2/shared_cpu_map	00001
+sys/devices/system/cpu/cpu{0-19}/cache/index2/type	Unified
+sys/devices/system/cpu/cpu{0-19}/cache/index2/level	2
+sys/devices/system/cpu/cpu{0-4,10-14}/cache/index2/size	512K
+sys/devices/system/cpu/cpu{0-19}/cache/index2/coherency_line_size	64
+sys/devices/system/cpu/cpu{0-4}/cpu_capacity	718
+sys/devices/system/cpu/cpu1/topology/core_cpus	00002
+sys/devices/system/cpu/cpu1/cache/index1/shared_cpu_map	00002
+sys/devices/system/cpu/cpu1/cache/index0/shared_cpu_map	00002
+sys/devices/system/cpu/cpu1/cache/index2/shared_cpu_map	00002
+sys/devices/system/cpu/cpu2/topology/core_cpus	00004
+sys/devices/system/cpu/cpu2/cache/index1/shared_cpu_map	00004
+sys/devices/system/cpu/cpu2/cache/index0/shared_cpu_map	00004
+sys/devices/system/cpu/cpu2/cache/index2/shared_cpu_map	00004
+sys/devices/system/cpu/cpu3/topology/core_cpus	00008
+sys/devices/system/cpu/cpu3/cache/index1/shared_cpu_map	00008
+sys/devices/system/cpu/cpu3/cache/index0/shared_cpu_map	00008
+sys/devices/system/cpu/cpu3/cache/index2/shared_cpu_map	00008
+sys/devices/system/cpu/cpu4/topology/core_cpus	00010
+sys/devices/system/cpu/cpu4/cache/index1/shared_cpu_map	00010
+sys/devices/system/cpu/cpu4/cache/index0/shared_cpu_map	00010
+sys/devices/system/cpu/cpu4/cache/index2/shared_cpu_map	00010
+sys/devices/system/cpu/cpu5/topology/core_cpus	00020
+sys/devices/system/cpu/cpu5/cache/index1/shared_cpu_map	00020
+sys/devices/system/cpu/cpu5/cache/index0/shared_cpu_map	00020
+sys/devices/system/cpu/cpu5/cache/index2/shared_cpu_map	00020
+sys/devices/system/cpu/cpu{5-9,15-19}/cache/index2/size	2048K
+sys/devices/system/cpu/cpu{5-9}/cpu_capacity	997
+sys/devices/system/cpu/cpu6/topology/core_cpus	00040
+sys/devices/system/cpu/cpu6/cache/index1/shared_cpu_map	00040
+sys/devices/system/cpu/cpu6/cache/index0/shared_cpu_map	00040
+sys/devices/system/cpu/cpu6/cache/index2/shared_cpu_map	00040
+sys/devices/system/cpu/cpu7/topology/core_cpus	00080
+sys/devices/system/cpu/cpu7/cache/index1/shared_cpu_map	00080
+sys/devices/system/cpu/cpu7/cache/index0/shared_cpu_map	00080
+sys/devices/system/cpu/cpu7/cache/index2/shared_cpu_map	00080
+sys/devices/system/cpu/cpu8/topology/core_cpus	00100
+sys/devices/system/cpu/cpu8/cache/index1/shared_cpu_map	00100
+sys/devices/system/cpu/cpu8/cache/index0/shared_cpu_map	00100
+sys/devices/system/cpu/cpu8/cache/index2/shared_cpu_map	00100
+sys/devices/system/cpu/cpu9/topology/core_cpus	00200
+sys/devices/system/cpu/cpu9/cache/index1/shared_cpu_map	00200
+sys/devices/system/cpu/cpu9/cache/index0/shared_cpu_map	00200
+sys/devices/system/cpu/cpu9/cache/index2/shared_cpu_map	00200
+sys/devices/system/cpu/cpu10/topology/core_cpus	00400
+sys/devices/system/cpu/cpu{10-19}/topology/cluster_cpus	ffc00
+sys/devices/system/cpu/cpu{10-19}/cache/index3/shared_cpu_map	ffc00
+sys/devices/system/cpu/cpu10/cache/index3/size	16384K
+sys/devices/system/cpu/cpu10/cache/index1/shared_cpu_map	00400
+sys/devices/system/cpu/cpu10/cache/index0/shared_cpu_map	00400
+sys/devices/system/cpu/cpu10/cache/index2/shared_cpu_map	00400
+sys/devices/system/cpu/cpu{10-14}/cpu_capacity	731
+sys/devices/system/cpu/cpu11/topology/core_cpus	00800
+sys/devices/system/cpu/cpu11/cache/index1/shared_cpu_map	00800
+sys/devices/system/cpu/cpu11/cache/index0/shared_cpu_map	00800
+sys/devices/system/cpu/cpu11/cache/index2/shared_cpu_map	00800
+sys/devices/system/cpu/cpu12/topology/core_cpus	01000
+sys/devices/system/cpu/cpu12/cache/index1/shared_cpu_map	01000
+sys/devices/system/cpu/cpu12/cache/index0/shared_cpu_map	01000
+sys/devices/system/cpu/cpu12/cache/index2/shared_cpu_map	01000
+sys/devices/system/cpu/cpu13/topology/core_cpus	02000
+sys/devices/system/cpu/cpu13/cache/index1/shared_cpu_map	02000
+sys/devices/system/cpu/cpu13/cache/index0/shared_cpu_map	02000
+sys/devices/system/cpu/cpu13/cache/index2/shared_cpu_map	02000
+sys/devices/system/cpu/cpu14/topology/core_cpus	04000
+sys/devices/system/cpu/cpu14/cache/index1/shared_cpu_map	04000
+sys/devices/system/cpu/cpu14/cache/index0/shared_cpu_map	04000
+sys/devices/system/cpu/cpu14/cache/index2/shared_cpu_map	04000
+sys/devices/system/cpu/cpu15/topology/core_cpus	08000
+sys/devices/system/cpu/cpu15/cache/index1/shared_cpu_map	08000
+sys/devices/system/cpu/cpu15/cache/index0/shared_cpu_map	08000
+sys/devices/system/cpu/cpu15/cache/index2/shared_cpu_map	08000
+sys/devices/system/cpu/cpu{15-18}/cpu_capacity	1017
+sys/devices/system/cpu/cpu16/topology/core_cpus	10000
+sys/devices/system/cpu/cpu16/cache/index1/shared_cpu_map	10000
+sys/devices/system/cpu/cpu16/cache/index0/shared_cpu_map	10000
+sys/devices/system/cpu/cpu16/cache/index2/shared_cpu_map	10000
+sys/devices/system/cpu/cpu17/topology/core_cpus	20000
+sys/devices/system/cpu/cpu17/cache/index1/shared_cpu_map	20000
+sys/devices/system/cpu/cpu17/cache/index0/shared_cpu_map	20000
+sys/devices/system/cpu/cpu17/cache/index2/shared_cpu_map	20000
+sys/devices/system/cpu/cpu18/topology/core_cpus	40000
+sys/devices/system/cpu/cpu18/cache/index1/shared_cpu_map	40000
+sys/devices/system/cpu/cpu18/cache/index0/shared_cpu_map	40000
+sys/devices/system/cpu/cpu18/cache/index2/shared_cpu_map	40000
+sys/devices/system/cpu/cpu19/topology/core_cpus	80000
+sys/devices/system/cpu/cpu19/cache/index1/shared_cpu_map	80000
+sys/devices/system/cpu/cpu19/cache/index0/shared_cpu_map	80000
+sys/devices/system/cpu/cpu19/cache/index2/shared_cpu_map	80000
+sys/devices/system/cpu/cpu19/cpu_capacity	1024
+sys/devices/system/node/node0/cpumap	fffff
+sys/devices/system/node/node0/meminfo	MemTotal:       125508468 kB

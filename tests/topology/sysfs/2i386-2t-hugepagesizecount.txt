@@ -1,0 +1,26 @@
+#= levels pu=2 core+l1d+l2+node+package+machine=1
+#hwloc master release
+#: threads 0-1
+#: core 0-1
+#: l1d 0-1
+#: l2 0-1
+#: package 0-1
+#: node 0: 0-1
+sys/devices/system/cpu/online	0-1
+sys/devices/system/cpu/possible	0-7
+proc/self/cpuset	/
+proc/mounts	rootfs / rootfs rw 0 0\nsysfs /sys sysfs rw,nosuid,nodev,noexec,relatime 0 0\nproc /proc proc rw,nosuid,nodev,noexec,relatime 0 0\nudev /dev devtmpfs rw,relatime,size=511848k,nr_inodes=127962,mode=755 0 0\ndevpts /dev/pts devpts rw,nosuid,noexec,relatime,gid=5,mode=620,ptmxmode=000 0 0\ntmpfs /run tmpfs rw,nosuid,noexec,relatime,size=103356k,mode=755 0 0\n/dev/disk/by-uuid/c0c48d10-c8a6-44a6-939f-6c8aff6476de / ext3 rw,relatime,errors=remount-ro,barrier=0,data=ordered 0 0\ntmpfs /lib/init/rw tmpfs rw,nosuid,relatime,size=5120k,mode=755 0 0\ntmpfs /run/lock tmpfs rw,nosuid,nodev,noexec,relatime,size=5120k 0 0\ntmpfs /run/shm tmpfs rw,nosuid,nodev,relatime,size=206712k 0 0\n/dev/sda3 /mnt/scratch ext3 rw,noatime,errors=continue,barrier=0,data=ordered 0 0\nnfsd /proc/fs/nfsd nfsd rw,relatime 0 0\nautomount(pid1415) /net autofs rw,relatime,fd=4,pgrp=1415,timeout=300,minproto=2,maxproto=4,indirect 0 0\nbor-nas1:/vol/bor1_runtime2/ /net/inria nfs rw,relatime,vers=3,rsize=65536,wsize=65536,namlen=255,hard,proto=tcp,timeo=600,retrans=2,sec=sys,mountaddr=193.50.111.132,mountvers=3,mountport=4046,mountproto=udp,local_lock=none,addr=193.50.111.132 0 0\nmorris:/exports/home/ /net/home nfs rw,relatime,vers=3,rsize=1048576,wsize=1048576,namlen=255,hard,proto=tcp,timeo=600,retrans=2,sec=sys,mountaddr=10.0.0.253,mountvers=3,mountport=45880,mountproto=udp,local_lock=none,addr=10.0.0.253 0 0\nmorris:/exports/soft/ /net/soft nfs rw,relatime,vers=3,rsize=1048576,wsize=1048576,namlen=255,hard,proto=tcp,timeo=600,retrans=2,sec=sys,mountaddr=10.0.0.253,mountvers=3,mountport=45880,mountproto=udp,local_lock=none,addr=10.0.0.253 0 0\nbor-nas1:/vol/bor1_runtime/ /net/runtime nfs rw,relatime,vers=3,rsize=65536,wsize=65536,namlen=255,hard,proto=tcp,timeo=600,retrans=2,sec=sys,mountaddr=193.50.111.132,mountvers=3,mountport=4046,mountproto=udp,local_lock=none,addr=193.50.111.132 0 0
+sys/devices/system/cpu/cpu{0-1}/topology/thread_siblings	00000003
+sys/devices/system/cpu/cpu{0-1}/topology/core_siblings	00000003
+sys/devices/system/cpu/cpu{0-1}/cache/index*	1,0
+sys/devices/system/cpu/cpu{0-1}/cache/index1/shared_cpu_map	00000003
+sys/devices/system/cpu/cpu0/cache/index1/type	Unified
+sys/devices/system/cpu/cpu0/cache/index1/level	2
+sys/devices/system/cpu/cpu0/cache/index1/size	2048K
+sys/devices/system/cpu/cpu0/cache/index1/coherency_line_size	64
+sys/devices/system/cpu/cpu{0-1}/cache/index0/shared_cpu_map	00000003
+sys/devices/system/cpu/cpu0/cache/index0/type	Data
+sys/devices/system/cpu/cpu0/cache/index0/level	1
+sys/devices/system/cpu/cpu0/cache/index0/size	16K
+sys/devices/system/cpu/cpu0/cache/index0/coherency_line_size	64
+proc/meminfo	MemTotal:   400016779264 kB

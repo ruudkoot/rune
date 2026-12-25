@@ -9368,7 +9368,7 @@
      "kind": "val",
      "name": "processors",
      "spec": "val processors : unit -> int",
-     "doc": "`processors ()` is the number of processors this program may run on,\nat least 1.\n\nOn Linux it counts the processors of the program's affinity mask, as\n`nproc` does, and elsewhere the system's.\n\n**Example** `processors () >= 1 = true`\n\n",
+     "doc": "`processors ()` is the number of processors this program may use at\nonce, at least 1.\n\nIt counts the hardware threads the program may run on: those that are\nonline, in its cpuset and in its affinity mask, on Windows also in its\nCPU sets. Where the system also limits its time, by the quota of a\ncontrol group or the rate of a job on Windows, it is no more than that\nquota in processors, rounded up. A program held to 250 % of a processor\non a machine of 16 has 3.\n\n`runevm --processors=N`, or the environment variable\n`RUNEVM_PROCESSORS`, says another number, and `cores` in place of the\nnumber counts the cores the program may use rather than their hardware\nthreads.\n\nThe machine is read at the first call, and every later one gives the\nsame answer. A program that never asks reads nothing.\n\n**Example** `processors () >= 1 = true`\n\n",
      "page": "sig/RUNTIME.md#val-processors"
     },
     {

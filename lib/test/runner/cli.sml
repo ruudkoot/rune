@@ -64,7 +64,7 @@ struct
     let val r = Time.toReal t
     in (if Real.== (r, Real.realFloor r) then Real.fmt (StringCvt.FIX (SOME 0)) r else Time.toString t) ^ " s" end
 
-  (* the processors of the machine less its load from outside, but at
+  (* the processors this program may use less the machine's load, but at
      least half of them: the load is a minute's mean, which still counts
      the work that has just ended (the tools make check builds first), and
      on a busy machine it alone would leave a run a single processor *)

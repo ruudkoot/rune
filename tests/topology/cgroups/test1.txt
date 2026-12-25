@@ -1,0 +1,5 @@
+#= usable 10: 1-6,10,12-14
+sys/devices/system/cpu/online	0-15
+proc/self/cpuset	/dummy
+proc/mounts	none /dev/cpuset cpuset rw 0 0
+dev/cpuset/dummy/cpus	1-6,10,12-14

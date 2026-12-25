@@ -430,7 +430,7 @@ term_read        3  int * int * int -> string option   At most n bytes typed at 
 
 # --- what a test runner needs of the system (Runtime.clock, Runtime.processors, Subprocess; docs/plans/unit-testing.md, M2) ---
 rt_clock_ns      1  unit -> int              A monotonic clock, in nanoseconds from a start the system chooses; 0 where it has none.
-rt_processors    1  unit -> int              The processors this process may run on; at least 1.
+rt_processors    1  unit -> int              The processors this process may use at once: the hardware threads of its cpuset and its affinity mask, and no more than its quota rounded up; at least 1. What --processors= says takes their place. The machine is read at the first call.
 proc_spawn       7  string * string list * string list * int * int list * string * int list -> int   Start a program as posix_spawn does (path, arguments, environment, flags, descriptors), in a directory ("": this process's), with flags bit 2 a process group of its own (a job on Windows) and bit 3 the signals at their default actions, and limits [address space bytes, processor seconds, file bytes, core bytes], ~1 leaving one as it is; its process, or ~1.
 proc_wait        2  int * int -> int list    Wait for a child (~1: any), not at all when bit 0 of the flags is set: [process (0 when none has ended), 0 exited or 1 signalled or 2 stopped, status or signal, user microseconds, system microseconds, peak resident kilobytes]; [] on failure.
 proc_kill        2  int * int -> int         Send a signal to a child's process group, or end its job on Windows; 0, or ~1.

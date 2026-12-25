@@ -121,6 +121,9 @@ tests/runner/portability.sml	runtime
 tests/runner/concurrency.sml	runtime
 tests/runner/models.sml	runtime
 tests/runner/runtimemutants.sml	runtime
+tools/topology/*	runtime
+tests/topology/*	runtime
+tests/runner/topology.sml	runtime
 runtime/heap.c	runtime/gc
 runtime/gc/*	runtime/gc
 runtime/census/*	runtime/gc

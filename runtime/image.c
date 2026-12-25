@@ -1056,6 +1056,7 @@ int vm_become(VM *vm, const char *path) {
     next->intinf_max_bits = vm->intinf_max_bits;
     next->intinf_gmp_memory = vm->intinf_gmp_memory;
     next->intinf_mode = vm->intinf_mode;
+    next->processors = vm->processors;      /* the same process, on the same machine */
     next->intinf_stats = vm->intinf_stats;
     fflush(NULL);
     if (!read_image(next, sys_fopen(path, "rb"), IMAGE_SAVE, &floor, err, sizeof err)) {

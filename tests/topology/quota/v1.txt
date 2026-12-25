@@ -1,0 +1,14 @@
+# Version 1, a hierarchy for each controller, the group unlimited around the one with the quota.
+#= usable 8: 0-3,8-11
+#= quota 300000/100000
+#= processors 3, by cores 3
+sys/devices/system/cpu/online	0-15
+proc/self/cgroup	4:memory:/docker/abc\n3:cpu,cpuacct:/docker/abc\n2:cpuset:/docker/abc\n1:name=systemd:/docker/abc
+sys/fs/cgroup/cpu/cpu.cfs_quota_us	-1
+sys/fs/cgroup/cpu/cpu.cfs_period_us	100000
+sys/fs/cgroup/cpu/docker/cpu.cfs_quota_us	-1
+sys/fs/cgroup/cpu/docker/cpu.cfs_period_us	100000
+sys/fs/cgroup/cpu/docker/abc/cpu.cfs_quota_us	300000
+sys/fs/cgroup/cpu/docker/abc/cpu.cfs_period_us	100000
+sys/fs/cgroup/cpuset/docker/abc/cpuset.effective_cpus	0-3,8-11
+sys/fs/cgroup/cpuset/docker/abc/cpuset.cpus	0-3,8-11

@@ -822,7 +822,7 @@ struct
         [{name = "rt_clock_ns", arity = 1, ty = "unit -> int", effects = anything,
           doc = "A monotonic clock, in nanoseconds from a start the system chooses; 0 where it has none."},
          {name = "rt_processors", arity = 1, ty = "unit -> int", effects = anything,
-          doc = "The processors this process may run on; at least 1."},
+          doc = "The processors this process may use at once: the hardware threads of its cpuset and its affinity mask, and no more than its quota rounded up; at least 1. What --processors= says takes their place. The machine is read at the first call."},
          {name = "proc_spawn", arity = 7, ty = "string * string list * string list * int * int list * string * int list -> int", effects = anything,
           doc = "Start a program as posix_spawn does (path, arguments, environment, flags, descriptors), in a directory (\"\": this process's), with flags bit 2 a process group of its own (a job on Windows) and bit 3 the signals at their default actions, and limits [address space bytes, processor seconds, file bytes, core bytes], ~1 leaving one as it is; its process, or ~1."},
          {name = "proc_wait", arity = 2, ty = "int * int -> int list", effects = anything,

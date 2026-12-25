@@ -669,11 +669,23 @@ For `Runtime`, in [tests/basis/runtime.sml](../../../../tests/basis/runtime.sml)
 val processors : unit -> int
 ```
 
-`processors ()` is the number of processors this program may run on,
-at least 1.
+`processors ()` is the number of processors this program may use at
+once, at least 1.
 
-On Linux it counts the processors of the program's affinity mask, as
-`nproc` does, and elsewhere the system's.
+It counts the hardware threads the program may run on: those that are
+online, in its cpuset and in its affinity mask, on Windows also in its
+CPU sets. Where the system also limits its time, by the quota of a
+control group or the rate of a job on Windows, it is no more than that
+quota in processors, rounded up. A program held to 250 % of a processor
+on a machine of 16 has 3.
+
+`runevm --processors=N`, or the environment variable
+`RUNEVM_PROCESSORS`, says another number, and `cores` in place of the
+number counts the cores the program may use rather than their hardware
+threads.
+
+The machine is read at the first call, and every later one gives the
+same answer. A program that never asks reads nothing.
 
 **Example** `processors () >= 1 = true`
 

@@ -15,6 +15,7 @@
    the suite fail, and docs/building.md (Windows) how this is built and
    tested. */
 #include "sys.h"
+#include "topology.h"
 
 #include <errno.h>
 #include <string.h>
@@ -4512,11 +4513,162 @@ int sys_kill_group(int64_t pid, int signal) {
     return sys_kill(pid, signal);
 }
 
-int sys_processors(void) {
-    DWORD n = GetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
-    if (n == 0) { SYSTEM_INFO si; GetSystemInfo(&si); n = si.dwNumberOfProcessors; }
-    return n > 0 ? (int)n : 1;
+/* ---- the machine (topology.h) */
+
+/* What GetLogicalProcessorInformationEx gives, a record after another: what
+   it is about, its size, and one of these. They are written out here since
+   an older header lacks the later fields. */
+typedef struct { BYTE flags, class_, unused[20]; WORD masks; GROUP_AFFINITY mask[1]; } CoreRecord;     /* a package, a die, a module too */
+typedef struct { DWORD number; BYTE unused[18]; WORD masks; GROUP_AFFINITY mask[1]; } NodeRecord;
+typedef struct { BYTE level, ways; WORD line; DWORD bytes, type; BYTE unused[18]; WORD masks; GROUP_AFFINITY mask[1]; } CacheRecord;
+enum { ABOUT_CORE, ABOUT_NODE, ABOUT_CACHE, ABOUT_PACKAGE, ABOUT_GROUP, ABOUT_DIE, ABOUT_NODE_WHOLE, ABOUT_MODULE, ABOUT_ALL = 0xffff };
+
+/* A hardware thread's number is 64 times its group's and its own in it. */
+static void add_mask(Topology *t, TopoSet set, int group, KAFFINITY mask) {
+    for (int i = 0; i < 64; i++) if ((uint64_t)mask >> i & 1) topo_set_add(t, set, group * 64 + i);
 }
+/* (a system older than a record's count of masks leaves it zero, and has one) */
+static TopoSet of_masks(Topology *t, const GROUP_AFFINITY *mask, int n) {
+    TopoSet set = topo_set(t);
+    for (int i = 0; i < (n ? n : 1); i++) add_mask(t, set, mask[i].Group, mask[i].Mask);
+    topo_set_keep(t, set, t->online);
+    return set;
+}
+static void read_record(Topology *t, int about, const void *record) {
+    const CoreRecord *core = record;
+    const NodeRecord *node = record;
+    const CacheRecord *cache = record;
+    switch (about) {
+    case ABOUT_CORE: {
+        TopoSet set = of_masks(t, core->mask, core->masks);
+        topo_group(t, TOPO_CORE, set);
+        for (int i = topo_set_next(t, set, 0); i >= 0; i = topo_set_next(t, set, i + 1)) t->capacity[i] = core->class_ + 1;
+        break;
+    }
+    case ABOUT_PACKAGE: topo_group(t, TOPO_PACKAGE, of_masks(t, core->mask, core->masks)); break;
+    case ABOUT_DIE: topo_group(t, TOPO_DIE, of_masks(t, core->mask, core->masks)); break;
+    case ABOUT_MODULE: topo_group(t, TOPO_CLUSTER, of_masks(t, core->mask, core->masks)); break;
+    case ABOUT_NODE: case ABOUT_NODE_WHOLE:
+        topo_set_join(t, topo_node(t, (int)node->number)->threads, of_masks(t, node->mask, node->masks));
+        break;
+    case ABOUT_CACHE: {
+        static const int kinds[4][2] = { { TOPO_L1D, TOPO_L1I }, { TOPO_L2, TOPO_L2I }, { TOPO_L3, TOPO_L3 }, { TOPO_L4, TOPO_L4 } };
+        if (cache->level < 1 || cache->level > 4) break;
+        TopoGroup *g = topo_group(t, kinds[cache->level - 1][cache->type == CacheInstruction], of_masks(t, cache->mask, cache->masks));
+        if (g) { g->bytes = cache->bytes; g->line = cache->line; }
+        break;
+    }
+    default: break;
+    }
+}
+/* the records about something, malloc'd; NULL */
+static BYTE *records(int about, DWORD *size) {
+    BYTE *all = NULL;
+    *size = 0;
+    while (!GetLogicalProcessorInformationEx((LOGICAL_PROCESSOR_RELATIONSHIP)about, (PSYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX)(void *)all, size)) {
+        free(all);
+        if (GetLastError() != ERROR_INSUFFICIENT_BUFFER || !(all = malloc(*size))) return NULL;
+    }
+    return all;
+}
+
+/* The CPU sets (Windows 10) the process is told to stay in, and those that
+   are another process's alone. */
+typedef BOOL (WINAPI *CpuSetsOf)(HANDLE process, ULONG *ids, ULONG room, ULONG *n);
+typedef BOOL (WINAPI *CpuSets)(void *sets, ULONG room, ULONG *size, HANDLE process, ULONG flags);
+typedef struct { DWORD size, type, id; WORD group; BYTE thread, core, cache, node, class_, flags; } CpuSet;    /* as far as it is read */
+static void keep_cpu_sets(Topology *t) {
+    HMODULE kernel = GetModuleHandleW(L"kernel32.dll");
+    CpuSetsOf chosen = (CpuSetsOf)(void (*)(void))GetProcAddress(kernel, "GetProcessDefaultCpuSets");
+    CpuSets sets = (CpuSets)(void (*)(void))GetProcAddress(kernel, "GetSystemCpuSetInformation");
+    HANDLE self = GetCurrentProcess();
+    ULONG n = 0, size = 0;
+    if (!chosen || !sets) return;
+    sets(NULL, 0, &size, self, 0);
+    if (!size) return;
+    BYTE *all = topo_room(t, size);
+    if (!sets(all, size, &size, self, 0)) return;
+    chosen(self, NULL, 0, &n);
+    ULONG *ids = topo_room(t, (size_t)n * sizeof *ids);
+    if (n && !chosen(self, ids, n, &n)) n = 0;
+    TopoSet may = topo_set(t);
+    for (ULONG at = 0; at + sizeof(CpuSet) <= size; ) {
+        CpuSet s;
+        memcpy(&s, all + at, sizeof s);
+        int in = n == 0;
+        for (ULONG i = 0; i < n && !in; i++) in = ids[i] == s.id;
+        /* bit 1: given to one process alone; bit 2: to this one */
+        if (in && (s.flags & 6) != 2) topo_set_add(t, may, s.group * 64 + s.thread);
+        if (!s.size) break;
+        at += s.size;
+    }
+    if (topo_set_next(t, may, 0) >= 0) topo_set_keep(t, t->usable, may);
+}
+
+/* The processors the process is given. Its affinity mask is one group's: on
+   a machine of several its threads may go to every group, and the mask says
+   nothing of the others, so it counts on a machine of one. */
+static void read_limits(Topology *t, int groups) {
+    DWORD_PTR mask = 0, all = 0;
+    if (groups == 1 && GetProcessAffinityMask(GetCurrentProcess(), &mask, &all) && mask) {
+        TopoSet set = topo_set(t);
+        add_mask(t, set, 0, mask);
+        topo_set_keep(t, t->usable, set);
+    }
+    keep_cpu_sets(t);
+    /* a job's cap, in hundredths of a percent of the whole machine: its own
+       or the greatest of a range. Of jobs in jobs the innermost is asked. */
+    JOBOBJECT_CPU_RATE_CONTROL_INFORMATION job;
+    memset(&job, 0, sizeof job);
+    if (QueryInformationJobObject(NULL, JobObjectCpuRateControlInformation, &job, sizeof job, NULL) && (job.ControlFlags & 1)) {
+        DWORD rate = job.ControlFlags & 0x10 ? job.CpuRate >> 16 : job.ControlFlags & 4 ? job.CpuRate : 0;
+        if (rate > 0 && rate < 10000) {
+            t->quota = (int64_t)rate * topo_set_count(t, t->online);
+            t->period = 10000;
+        }
+    }
+}
+
+int sys_topology(Topology *t, int what) {
+    int groups = GetActiveProcessorGroupCount();
+    DWORD size = 0;
+    BYTE *all = groups > 0 ? records(what == TOPO_USABLE ? ABOUT_GROUP : ABOUT_ALL, &size) : NULL;
+    topo_init(t, (groups > 0 ? groups : 1) * 64 - 1);
+    /* the threads there are first, which every other record is held to */
+    for (int pass = 0; all && pass < 2; pass++) {
+        DWORD head[2];      /* what it is about and its size */
+        for (DWORD at = 0; at + sizeof head <= size; at += head[1]) {
+            memcpy(head, all + at, sizeof head);
+            if (!head[1]) break;
+            const void *record = all + at + sizeof head;
+            if (head[0] != ABOUT_GROUP) { if (pass) read_record(t, (int)head[0], record); continue; }
+            const GROUP_RELATIONSHIP *g = record;
+            for (int i = 0; !pass && i < g->ActiveGroupCount; i++) {
+                add_mask(t, t->online, i, g->GroupInfo[i].ActiveProcessorMask);
+                for (int k = 0; k < g->GroupInfo[i].MaximumProcessorCount; k++) topo_set_add(t, t->possible, i * 64 + k);
+            }
+        }
+    }
+    free(all);
+    if (topo_set_next(t, t->online, 0) < 0) {
+        SYSTEM_INFO si;
+        GetSystemInfo(&si);
+        topo_free(t);
+        topo_plain(t, (int)si.dwNumberOfProcessors, what);
+        read_limits(t, 1);
+        return 0;
+    }
+    topo_set_join(t, t->usable, t->online);
+    read_limits(t, groups);
+    if (what != TOPO_ALL) return 0;
+    MEMORYSTATUSEX memory;
+    memory.dwLength = sizeof memory;
+    if (t->nnodes == 0) topo_set_join(t, topo_node(t, 0)->threads, t->online);
+    if (t->nnodes == 1 && GlobalMemoryStatusEx(&memory)) t->nodes[0].bytes = (int64_t)memory.ullTotalPhys;
+    topo_build(t);
+    return 0;
+}
+char *sys_topology_file(const char *root, const char *path) { (void)root; (void)path; last = ENOSYS; return NULL; }
 
 /* kill: the default action of the signal. 0 asks whether the process is
    there; CHLD and CONT do nothing to a process that runs; the signals that

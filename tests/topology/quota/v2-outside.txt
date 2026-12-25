@@ -1,0 +1,8 @@
+# A process whose group lies outside its namespace: only the namespace's root can be seen.
+#= usable 16: 0-15
+#= quota 350000/100000
+#= processors 4, by cores 4
+sys/devices/system/cpu/online	0-15
+sys/fs/cgroup/cgroup.controllers	cpuset cpu io memory pids
+proc/self/cgroup	0::/../other/job
+sys/fs/cgroup/cpu.max	350000 100000

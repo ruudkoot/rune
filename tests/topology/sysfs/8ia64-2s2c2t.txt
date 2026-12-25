@@ -1,0 +1,57 @@
+#= levels pu=8 core+l1d+l1i+l2+l2i+l3=4 package=2 node+machine=1
+#hwloc master release
+#: threads 0-7
+#: core 0-1 2-3 4-5 6-7
+#: l1d 0-1 2-3 4-5 6-7
+#: l1i 0-1 2-3 4-5 6-7
+#: l2 0-1 2-3 4-5 6-7
+#: l2i 0-1 2-3 4-5 6-7
+#: l3 0-1 2-3 4-5 6-7
+#: package 0-3 4-7
+#: node 0: 0-7
+sys/devices/system/cpu/cpu*	4,2,3,5,6,0,7,1
+sys/devices/system/node/node*	0
+sys/devices/system/cpu/cpu{4,2-3,5-6,0,7,1}/online	1
+sys/devices/system/cpu/cpu{0-1}/topology/thread_siblings	00000003
+sys/devices/system/cpu/cpu{0-3}/topology/core_siblings	0000000f
+sys/devices/system/cpu/cpu{0-7}/cache/index*	3,4,1,0,2
+sys/devices/system/cpu/cpu{0-7}/cache/index3/shared_cpu_map	00000000
+sys/devices/system/cpu/cpu{0,2,4,6}/cache/index3/type	Instruction
+sys/devices/system/cpu/cpu{0,2,4,6}/cache/index3/level	2
+sys/devices/system/cpu/cpu{0,2,4,6}/cache/index3/size	1024K
+sys/devices/system/cpu/cpu{0,2,4,6}/cache/index3/coherency_line_size	128
+sys/devices/system/cpu/cpu{0-7}/cache/index4/shared_cpu_map	00000000
+sys/devices/system/cpu/cpu{0,2,4,6}/cache/index4/type	Unified
+sys/devices/system/cpu/cpu{0,2,4,6}/cache/index4/level	3
+sys/devices/system/cpu/cpu{0,2,4,6}/cache/index4/size	9216K
+sys/devices/system/cpu/cpu{0,2,4,6}/cache/index4/coherency_line_size	128
+sys/devices/system/cpu/cpu{0-1}/cache/index1/shared_cpu_map	00000003
+sys/devices/system/cpu/cpu{0,2,4,6}/cache/index1/type	Instruction
+sys/devices/system/cpu/cpu{0,2,4,6}/cache/index1/level	1
+sys/devices/system/cpu/cpu{0,2,4,6}/cache/index1/size	16K
+sys/devices/system/cpu/cpu{0,2,4,6}/cache/index1/coherency_line_size	64
+sys/devices/system/cpu/cpu{0-1}/cache/index0/shared_cpu_map	00000003
+sys/devices/system/cpu/cpu{0,2,4,6}/cache/index0/type	Data
+sys/devices/system/cpu/cpu{0,2,4,6}/cache/index0/level	1
+sys/devices/system/cpu/cpu{0,2,4,6}/cache/index0/size	16K
+sys/devices/system/cpu/cpu{0,2,4,6}/cache/index0/coherency_line_size	64
+sys/devices/system/cpu/cpu{0-1}/cache/index2/shared_cpu_map	00000003
+sys/devices/system/cpu/cpu{0,2,4,6}/cache/index2/type	Data
+sys/devices/system/cpu/cpu{0,2,4,6}/cache/index2/level	2
+sys/devices/system/cpu/cpu{0,2,4,6}/cache/index2/size	256K
+sys/devices/system/cpu/cpu{0,2,4,6}/cache/index2/coherency_line_size	128
+sys/devices/system/cpu/cpu{2-3}/topology/thread_siblings	0000000c
+sys/devices/system/cpu/cpu{2-3}/cache/index1/shared_cpu_map	0000000c
+sys/devices/system/cpu/cpu{2-3}/cache/index0/shared_cpu_map	0000000c
+sys/devices/system/cpu/cpu{2-3}/cache/index2/shared_cpu_map	0000000c
+sys/devices/system/cpu/cpu{4-5}/topology/thread_siblings	00000030
+sys/devices/system/cpu/cpu{4-7}/topology/core_siblings	000000f0
+sys/devices/system/cpu/cpu{4-5}/cache/index1/shared_cpu_map	00000030
+sys/devices/system/cpu/cpu{4-5}/cache/index0/shared_cpu_map	00000030
+sys/devices/system/cpu/cpu{4-5}/cache/index2/shared_cpu_map	00000030
+sys/devices/system/cpu/cpu{6-7}/topology/thread_siblings	000000c0
+sys/devices/system/cpu/cpu{6-7}/cache/index1/shared_cpu_map	000000c0
+sys/devices/system/cpu/cpu{6-7}/cache/index0/shared_cpu_map	000000c0
+sys/devices/system/cpu/cpu{6-7}/cache/index2/shared_cpu_map	000000c0
+sys/devices/system/node/node0/cpumap	000000ff
+sys/devices/system/node/node0/meminfo	MemTotal:     16709376 kB

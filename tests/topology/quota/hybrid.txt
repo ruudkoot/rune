@@ -1,0 +1,9 @@
+# Version 2 mounted for systemd alone, its controllers in version 1.
+#= usable 16: 0-15
+#= quota 400000/100000
+#= processors 4, by cores 4
+sys/devices/system/cpu/online	0-15
+sys/fs/cgroup/unified/cgroup.controllers	
+proc/self/cgroup	2:cpu,cpuacct:/user.slice\n1:name=systemd:/user.slice/session-1.scope\n0::/user.slice/session-1.scope
+sys/fs/cgroup/cpu/user.slice/cpu.cfs_quota_us	400000
+sys/fs/cgroup/cpu/user.slice/cpu.cfs_period_us	100000

@@ -1343,6 +1343,100 @@ The floor only advances after successful validation; identity exhaustion
 rejects allocation without wrapping. Version 14 images must be recreated;
 the bytecode format is unchanged.
 
+## The machine
+
+`Runtime.processors` answers how many processors the program may use at
+once. That is less than what the machine has wherever a mask, a cpuset or a
+quota holds the program to a part of it, and a program that starts a worker
+for each processor of the machine there runs slower for it.
+
+The answer is the number of hardware threads the process may run on, and no
+more than its quota of time, rounded up to a whole processor; at least 1. On
+Linux the threads are those that are online, in the cpuset of the process's
+control group and in its affinity mask, and the quota is the tightest one of
+that group and of every group around it that can be seen, by `cpu.max` or,
+where the hierarchy is version 1's, by `cpu.cfs_quota_us`. On Windows they
+are those of the process's affinity mask and of the CPU sets it was given,
+and the quota is the hard cap of its job (or the most of a pair of rates).
+A system layer that knows neither says 1, and one that knows only a number of
+processors that number.
+
+`runevm --processors=N` says another number, and `--processors=cores` counts
+the cores that have a usable hardware thread instead of the threads;
+`--processors=threads` is the default. The environment variable
+`RUNEVM_PROCESSORS` takes the same three, for a program that is started
+some other way, and the option goes before it. A quota limits cores as it
+does threads; a number is taken as it is.
+
+The machine is read when the program first asks, and the VM keeps the answer:
+a program whose affinity changes while it runs goes on with the first one,
+and one that never asks opens no file and pays nothing. Asking costs a
+handful of files on Linux, those of the control groups around the process,
+whatever number of processors the machine has.
+
+### The topology
+
+Behind the number is a reader of the whole machine (`runtime/topology.h`),
+which the runtime runs only when it is asked. What it knows is a set of
+hardware threads for each core, cache, cluster, die, memory node, package,
+book and drawer, and for each group of memory nodes within one distance of
+each other. Of those sets it makes
+
+* the *tree*: every distinct set once, inside the smallest set that holds
+  it, with the kinds that name it. No order of the kinds is assumed, since
+  machines differ in it: an L3 cache lies inside a memory node on one, holds
+  two of them on another, and is the same set as a die on a third;
+* the *order*: the hardware threads as the tree has them from left to
+  right, so that every set of it is a range of numbers. The system's own
+  numbers have no such property -- on a machine with two threads to a core
+  they often number the first threads of all cores before the second ones;
+* the chain of *levels*: the kinds that cut the machine into the same sets
+  are one level under all their names, from the hardware thread to the
+  machine. A kind some of whose sets cross another's, or that lies inside
+  another on one side of the machine and around it on the other, is left
+  out of the chain but not out of the tree;
+* the table of *memory nodes*, with the distances the firmware gives. A node
+  of memory alone, which has no hardware thread, is in the table and in no
+  level, with the nearest node that has threads.
+
+On Linux all of it is read from `/sys/devices/system` and the control
+groups' files. Each hardware thread has files of its own there, so that the
+whole costs 275 files on a machine of 16 threads and 3,373 on one of 256. On
+Windows it is `GetLogicalProcessorInformationEx` and the CPU sets, which say
+it in two calls. A machine that contradicts itself is read all the same: the
+reader leaves out what cannot be and says what it found odd.
+
+`bin/rune-topology` (`make bin/rune-topology`, `tools/topology`) prints what
+the reader makes of the machine it runs on:
+
+```
+$ bin/rune-topology
+threads    16: 0-15
+usable     16: 0-15
+quota      none
+processors 16, by cores 8
+levels     pu=16 core+l1d+l1i+l2+cluster=8 l3+die+node+package+machine=1
+cache      l1d: 8 of 32 KB, line 64, for 2
+cache      l1i: 8 of 32 KB, line 64, for 2
+cache      l2: 8 of 256 KB, line 64, for 2
+cache      l3: 1 of 20480 KB, line 64, for 16
+node       0: 0-15, 32045 MB
+asked      275 files
+l3+die+node+package+machine 0-15
+  core+l1d+l1i+l2+cluster 0-1
+  core+l1d+l1i+l2+cluster 2-3
+  ...
+```
+
+`--root DIR` reads the copy of another machine's files beneath DIR in the
+place of `/`, `--record` writes what the reader asked and what it was
+answered as one file of text, and `--from FILE` reads such a recording, on
+any system. `--sets` prints the sets for a program to compare. The machines
+of `tests/topology` are such recordings, most of them made from hwloc's
+tests and its collection of machines, each with what hwloc makes of the same
+files; `bin/rune-test run topology` holds the reader to them, and
+`tests/topology/differences.txt` lists where the two differ and why.
+
 ## Asking from inside
 
 Most of this page is visible to a program through `Runtime`, which is Rune's
@@ -1408,7 +1502,7 @@ loading goes on loading. A native executable loads units as `runevm` does, and r
 The whole command line -- `--disasm`, `--trace`, `--stats`, `--count`,
 `--gc-stress`, `--gc-stress-cycles`, `--gc-stress-full`, `--gc-verify`, `--checked`, `--check-bytecode`, `--heap-size`, `--heap-limit`,
 `--heap-fill`, `--heap-stack`, `--nursery`, `--gc`, `--old-space`, `--caf-tables`, `--stack-size`, `--equality-work`, `--gc-log`,
-`--emulate-fork`, `--restore`, `--name`, `--version` -- is described in
+`--emulate-fork`, `--restore`, `--name`, `--processors`, `--version` -- is described in
 [bytecode.md](bytecode.md).
 
 ## Native code made ahead of time
