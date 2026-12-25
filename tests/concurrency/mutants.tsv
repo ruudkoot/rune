@@ -12,7 +12,8 @@
 #   file, text, replacement   the one edit of the C: the text is in the file exactly once (\n a line break, \t a tab, \\ a
 #                backslash)
 #   tier         what sees it, or is to: workers, heap, tsan, queues, directed or knob, the tiers of tests for workers,
-#                suite, a test on one worker, or io, tests/runtime/io_test.c under the address sanitizer
+#                suite, a test on one worker, io, tests/runtime/io_test.c under the address sanitizer, or windows, the same
+#                test on Windows
 #   runs, run    how many runs may be needed; the program, whose .args and .expected are beside it, and the options of runevm
 mutant	rule	state	model	file	text	replacement	tier	runs	run	note
 card-mark	a pointer into the nursery stored in an old object marks the card of its field	killed	-	runtime/vm.h	if (vm->gc.nursery && val_is_ptr(v) && heap_is_young(vm, val_ptr(v)) && !heap_is_young(vm, o)) gc_write(o, f);	(void)v;	heap	1	tests/thunks/barrier.sml --jit=off --gc-verify --heap-size 65536 --nursery 8192 --nursery-max 0	V4 is the same rule in a compare-and-swap
@@ -78,3 +79,16 @@ io-outlive	a record that nobody waits for keeps its buffer until the system has 
 io-lent	a buffer of the backend's goes back to it	killed	-	runtime/io.c	if (!op->own_data && op->io->backend->release)	if (0)	io	1	tests/runtime/io_test --backend late --only lazy	-
 io-far	a completion that comes to another context goes to its own	killed	-	runtime/io.c	if (op->io != io) { far(io, op, r); return; }	;	io	5	tests/runtime/io_test --backend late --only closed-elsewhere	a port gives it to who used the descriptor first; epoll to its own always
 io-rung-out	a context is freed once nobody is in the middle of waking it	killed	-	runtime/io.c	while (__atomic_load_n(&io->ringing, __ATOMIC_SEQ_CST)) sys_time_sleep(20);	;	tsan	1	tests/runtime/io_test --only short-lived	-
+io-port-guest	a socket that is tied to another context's port is not received into from this one	killed	-	runtime/sys/io_win.c	k->tied = s; else k->untied = 1;	k->tied = s; else k->tied = s;	windows	1	tests/runtime/io_test --backend port --only moves	-
+io-port-turn	what reads a descriptor is begun in the order it was asked, and so is what writes it	killed	-	runtime/sys/io_win.c	{ own(op)->how = TURN; return IO_BEGUN; }	;	windows	1	tests/runtime/io_test --backend port --only in-turn	-
+io-port-turn-over	who waits for its turn hears of one before it that ended as it was begun again	killed	-	runtime/sys/io_win.c	{ own(op)->how = OVER; return IO_BEGUN; }	;	windows	1	tests/runtime/io_test --backend port --only pipe-ends	-
+io-port-one-poll	a context has one poll under way on a socket, for all that wait on it	killed	-	runtime/sys/io_win.c	if (!k->asks) return ask(io, op, k);	return ask(io, op, k);	windows	1	tests/runtime/io_test --backend port --only both-ways	of two that a thread has on one handle the second is never told
+io-port-wider	a poll that does not ask for what one more wants is called back	killed	-	runtime/sys/io_win.c	if (wanted(op) & ~k->asked) call_back(io, k->asks);	;	windows	1	tests/runtime/io_test --backend port --only both-ways	-
+io-port-copy	a context beside the first asks about a socket by a copy of its handle	killed	-	runtime/sys/io_win.c	if (!op->desc->first && DuplicateHandle(	if (0 && DuplicateHandle(	windows	1	tests/runtime/io_test --backend port --only listeners	the same thread may have the other one
+io-port-again	who was told that a socket is ready, and finds that another was first, waits again	killed	-	runtime/sys/io_win.c	else if (told && try_once(o)) own(o)->u.told = 0;	else if (told) { try_once(o); own(o)->u.told = 0; }	windows	2	tests/runtime/io_test --backend port --only listeners	-
+io-port-stale	what is known of a number is forgotten once the number was closed past the interface and given again	killed	-	runtime/sys/io_win.c	if (k && k->given == given) return k;	if (k) return k;	windows	1	tests/runtime/io_test --backend port --only positions	-
+io-port-position	a read by the descriptor's position gives back what did not come	killed	-	runtime/sys/io_win.c	if (q->u.read.placed && n < q->u.read.n) sys_lseek_fd(op->h, (int64_t)n - q->u.read.n, 1);	;	windows	1	tests/runtime/io_test --backend port --only positions	-
+io-port-lock	a read that a lock of the process's own keeps out is made on the descriptor	killed	-	runtime/sys/io_win.c	if (!ok && e != ERROR_HANDLE_EOF && e != ERROR_OPERATION_ABORTED && !op->why) {	if (0) {	windows	1	tests/runtime/io_test --backend port --only positions	-
+io-port-parts	a pipe is written in parts, so that no more than the last may have gone untold when it is given up	killed	-	runtime/sys/io_win.c	op->kind == IO_WRITE ? 65536 : 1 << 30	1 << 30	windows	1	tests/runtime/io_test --backend port --only pipe-ends	-
+io-port-timer	a sleep to another time than the timer is set for sets it again	killed	-	runtime/sys/io_win.c	if (p->due <= at + 20000 && p->due >= at - 100000) return INFINITE;	return INFINITE;	windows	1	tests/runtime/io_test --backend port --only deadlines	-
+io-port-console	the handle of a console's read that was called off is closed, or the console gives that read the next line	killed	-	runtime/sys/io_win.c	{ CloseHandle(q->h); k->second = NULL; }	;	windows	1	tests/runtime/io_test --backend port --only terminals	-

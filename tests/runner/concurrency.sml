@@ -121,7 +121,7 @@ struct
       fun one (m : RuntimeMutants.mutant) =
         (* the build's name, for the supervisor, which gives a sanitizer's job
            the address space it reserves *)
-        Test.requires (if #tier m = "tsan" then ["cc", "tsan"] else ["cc"])
+        Test.requires (case #tier m of "tsan" => ["cc", "tsan"] | "windows" => ["windows"] | _ => ["cc"])
           (Test.needs ["bin/rune", RuntimeMutants.built m]
              (ourselves (#id m, ["concurrency-mutant", #id m, RuntimeMutants.built m], 600, 1)))
     in

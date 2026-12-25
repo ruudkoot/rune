@@ -1625,21 +1625,21 @@ where no thread can be had, the calls are made in place.
 
 ### What each system does
 
-| The interface | Linux, `epoll` | Linux, the ring (M12) | Windows, the port (M13) | in place, `place` |
+| The interface | Linux, `epoll` | Linux, the ring (M12) | Windows, `port` | in place, `place` |
 |---|---|---|---|---|
-| a context | an epoll set and an eventfd in it | a ring (one issuer, completions run when it waits), and an eventfd the ring reads | a completion port | a bell (an eventfd, a pipe, an event) |
-| which it is | wherever there is Linux | `open` tries the ring and what it needs of it; where it is refused, the hub asks the next, `epoll` | wherever there is Windows of 64 bits | what every other system, a VM without threads and one for Windows of 32 bits have, and Windows until M13 |
-| `io_submit` of a socket's kind | a call that does not wait; if it would have, the descriptor is armed for one event and the call is made again when it comes | an entry of the queue, handed over by the next `io_wait` or `io_flush`; its `user_data` is the record. It may try the call first, as `epoll` does | the overlapped call, whose `OVERLAPPED`, addresses and the socket `AcceptEx` wants beforehand are in the backend's part of the record (`op->own`) | the call, which waits as long as it does, to the deadline or the user's interrupt; always over at once |
-| `IO_READ`, `IO_WRITE` of a file | the call, in place: a file is always ready, and what the page cache has is quicker read than handed over (the roadmap's D30); `IO_SLOW` goes to a helper | `READ`, `WRITE` | overlapped, at an offset; a descriptor's own position is the runtime's to keep | the call |
-| of a pipe, a terminal | as a socket, by a call that does not wait whatever the descriptor's mode (`sys_try_fd`) | `READ`, `WRITE` | a pipe this process made: overlapped; one it was given, and a console: a helper | the call |
+| a context | an epoll set and an eventfd in it | a ring (one issuer, completions run when it waits), and an eventfd the ring reads | a completion port, a timer that posts to it, and handles of AFD's, the driver under Winsock | a bell (an eventfd, a pipe, an event) |
+| which it is | wherever there is Linux | `open` tries the ring and what it needs of it; where it is refused, the hub asks the next, `epoll` | wherever there is Windows of 64 bits | what every other system, a VM without threads and one for Windows of 32 bits have |
+| `io_submit` of a socket's kind | a call that does not wait; if it would have, the descriptor is armed for one event and the call is made again when it comes | an entry of the queue, handed over by the next `io_wait` or `io_flush`; its `user_data` is the record. It may try the call first, as `epoll` does | a receive into a buffer: overlapped, on a socket tied to this port. All else as `epoll` has it: a call that does not wait, and where it would, AFD's poll and the call again | the call, which waits as long as it does, to the deadline or the user's interrupt; always over at once |
+| `IO_READ`, `IO_WRITE` of a file | the call, in place: a file is always ready, and what the page cache has is quicker read than handed over (the roadmap's D30); `IO_SLOW` goes to a helper | `READ`, `WRITE` | two reads in place, then overlapped, by a second handle of the context's; a write in place, `IO_SLOW` by a helper | the call |
+| of a pipe, a terminal | as a socket, by a call that does not wait whatever the descriptor's mode (`sys_try_fd`) | `READ`, `WRITE` | an end that this process keeps (`sys_pipe_kept`): overlapped. Any other, and a console: a thread of the system's pool | the call |
 | files' and paths' other kinds (`IO_OPEN`, `IO_STAT`, ...) | as a file's read | the operation of the same name; those that a kernel lacks as with `epoll` | a helper | the call |
-| `IO_POLL` | the event | `POLL_ADD` | what a port does not have: a receive of no bytes, or a helper in `WSAPoll`; M13's to choose | `sys_net_wait`, `sys_poll` |
+| `IO_POLL` | the event | `POLL_ADD` | a socket's: AFD's poll. A pipe or a console is looked at every 10 ms | `sys_net_wait`, `sys_poll` |
 | `IO_CHILD` | the process' descriptor in the set; before Linux 5.3 it is asked every 5 ms | `WAITID`, or as with `epoll` | a wait on its handle by a thread of the system's pool (`RegisterWaitForSingleObject`), which posts to the port | the wait |
 | `IO_CALL` | a helper | a helper | a helper | a helper, or here where there is none |
-| `io_cancel` | the record is over at once: nothing of it is in the kernel | `ASYNC_CANCEL`; the record comes with its completion | `CancelIoEx`; the same | nothing is in flight but what a helper has |
-| `io_wait` | `epoll_pwait2` (`epoll_wait` before Linux 5.11, in milliseconds) | one `io_uring_enter` that submits and waits, with the time as its argument | `GetQueuedCompletionStatusEx`; the source of its short times is M13's to find | the bell |
+| `io_cancel` | the record is over at once: nothing of it is in the kernel | `ASYNC_CANCEL`; the record comes with its completion | `CancelIoEx`, for a thread `CancelSynchronousIo`; the same | nothing is in flight but what a helper has |
+| `io_wait` | `epoll_pwait2` (`epoll_wait` before Linux 5.11, in milliseconds) | one `io_uring_enter` that submits and waits, with the time as its argument | `GetQueuedCompletionStatusEx`; a time is a timer of high resolution | the bell |
 | `io_wake` | a write to the eventfd | `MSG_RING`, where the caller has a ring too (`from`); else a write to the eventfd | `PostQueuedCompletionStatus` | the bell |
-| `IO_LAZY` | a buffer is made for a try, and given back if there was nothing | a buffer of the ring's own, given back when the record is submitted again or freed (`release`) | a receive of no bytes first | a buffer |
+| `IO_LAZY` | a buffer is made for a try, and given back if there was nothing | a buffer of the ring's own, given back when the record is submitted again or freed (`release`) | as `epoll` | a buffer |
 | `IO_REPEATS` | nothing: the descriptor stays in the set in any case | multishot `ACCEPT` and `RECV`; what comes before the record does is kept, and closed if it never does | nothing | nothing |
 | `IO_CLOSE` | the system takes it out of the set | the core cancels each; a registered file is let go of (`forget`) | the same as `CancelIoEx` for each | the call; it waits for a call another thread is in |
 | the end of a context (`io_free`) | what is in flight ends at once | waits until the kernel has let go of every record | the same | nothing to do |
@@ -1650,14 +1650,79 @@ same: they share descriptors through the hub, not through their backends.
 Who wants them all alike (the roadmap's D25) looks at `io_backend` and makes
 the hub anew by the name of the one that all can have.
 
-What the ring and the port need of the core is there: `start` may leave an
-operation in flight whose completion says how many bytes went (`io_finish`,
+What a backend of completions needs of the core is there: `start` may leave
+an operation in flight whose completion says how many bytes went (`io_finish`,
 which starts the rest of an `IO_ALL`); a completion of -`ECANCELED` that was
-asked for says who asked; a completion that arrives at another context's
-port -- a handle belongs to the port of the context that used it first,
-`IoDesc.first` -- is handed to its owner by `io_finish` too; and
+asked for says who asked; a completion that arrives at another context
+(`IoDesc.first` is who used the descriptor first) is handed to its owner by
+`io_finish` too; and
 `sys_net_addr_system` and `sys_net_addr_encoded` are the addresses in the
 form the kernel wants.
+
+### Windows' port
+
+A packet of the port can say that a socket was read, and not that it could
+be. What is asked of the port itself, and what goes another way
+(`runtime/sys/io_win.c`), is as it is for these reasons; the figures are of
+Windows 11 (22000) on a busy machine, so they compare and no more.
+
+* *A receive is overlapped, a send is not.* A round of a byte there and back
+  on a Unix socket is 18,500 cycles where the receive is overlapped, 21,500
+  by AFD's poll and a call after it, and 10,900 where nothing is waited for.
+  A send that is overlapped and called off says that it sent nothing, and all
+  of its bytes arrive, so `op->moved` could not be told: it is made by a call
+  that does not wait. An accept and a connection bring no bytes, and by
+  readiness cost what `AcceptEx` and `ConnectEx` do (736,000 cycles and
+  758,000).
+* *A handle has one port for good*, so a socket is received from by overlapped
+  calls in the context that did so first (`tie`). In any other -- a listener
+  that all workers share, a connection that moved -- it is asked about by
+  AFD's poll, which is no handle's of the socket's port.
+* *AFD's poll* is what `select` and `WSAPoll` are made of; it is not
+  documented, and libuv, mio and wepoll ask it as this does. Of two polls
+  that a thread has under way on one handle the system tells the first of what
+  either asked for, and the second of nothing, ever. So a context has one on a
+  socket, for all that wait there, and calls it back when one more comes that
+  wants something else; and a context beside the socket's first asks by a copy
+  of the handle, since a thread may have had both. 32 polls share a handle of
+  AFD's: to call one off, the system looks through all of the handle's
+  (76 us each with 4,000 on one, 5 us with 32).
+* *A file is read by a second handle*, since one that is overlapped has no
+  position and the calls that a program makes now want one. The descriptor
+  stays what it was: the C library's, inherited, copied, locked as before. A
+  context's own handle on the same file (`ReOpenFile`) is overlapped and tied
+  to its port. Its reads take the descriptor's position, move it past what
+  they ask for, and give back what did not come, so reads of both sorts, in
+  any context, take turns. The handle costs as much as opening the file
+  (300,000 cycles, a cached read of 4 KiB 20,000 in place and 31,000 by the
+  port), and most files are read by one read and one that finds the end:
+  those are made in place. Where Windows refuses the handle, or a lock of the
+  process's own keeps it out, so are the rest. A write is a copy into the
+  cache, or, where the file grows, done before Windows returns from it however
+  it is asked: in place.
+* *A pipe* that `_pipe` makes, or that was inherited, cannot be overlapped, and
+  a thread in a read of it holds up every other call on that end, also one
+  that asks whether there is something, and its closing. So a thread of the
+  system's pool reads it for the context, `sys_poll` takes such an end for
+  empty meanwhile, and an `IO_CLOSE` calls the thread off first; who closes it
+  past the interface waits for a byte. `sys_pipe_kept` makes a pipe whose ends
+  that this process keeps are overlapped, and the other one as a child expects
+  it.
+* *A console* is read by a thread too, by a handle of the context's own, that
+  goes when a read is given up: the console goes on with that read, and gives
+  it the next line. What was typed of a line that nobody has ended goes with
+  it.
+* *A write to a pipe that is given up* does not say how much of it was read
+  meanwhile. It is asked for in parts of 64 KiB, so `op->moved` may be short
+  by the last of them; everywhere else it is exact.
+* *A time* given to the port's wait is rounded up to the system's tick: a
+  sleep of 1 ms ends 14 ms late. A timer of high resolution for which a packet
+  waits (`NtAssociateWaitCompletionPacket`) ends it 0.8 ms late, and changes
+  no setting of the system, as `timeBeginPeriod` would. The timer is set again
+  only where the time is another one.
+
+Without the wait packets (before Windows 8) `port` does not open, and the
+calls are made in place.
 
 ### What is settled by it
 
@@ -1674,7 +1739,8 @@ rest had wrong or open, and that a context has not:
   and what waited could end up on a stranger's. By `IO_CLOSE` it is an end
   like the others. A descriptor closed past the interface (`sys_close_fd`)
   is still the caller's fault: `epoll` finds it out only when the number is
-  used again, and then ends what waited with `-EBADF`.
+  used again, and then ends what waited with `-EBADF`; `port` does so then at
+  the latest.
 * *Two threads on one socket disturb each other on Windows*, where a call
   that is not to wait (`NET_MSG_DONTWAIT`) switches the mode of the socket
   and back. A context never does that: the hub makes a socket non-blocking
@@ -1711,11 +1777,13 @@ full pool, a descriptor closed under operations of several threads -- and
 says nothing of a backend but its name (`--backend`), so that the ring and
 the port are held to the same file. `io/*` runs it on each backend, on an old
 Linux (`--old`, whose filter takes the newer calls away), without threads,
-and under the sanitizers; `tests/runtime/timer_test.c` holds the heap of
-timers to a plain list.
+under the sanitizers, and on Windows, where a console is a pseudo-console
+with the test itself at its other end; `tests/runtime/timer_test.c` holds the
+heap of timers to a plain list. `--late NS N` is no test: it reports how late
+N sleeps end.
 
-What epoll never does and those two do, the core is held to before they are
-there, by a backend of the tests (`late`, `tests/runtime/io_late.c`): nothing
+What epoll never does and those two do, the core is held to under the
+sanitizers too, by a backend of the tests (`late`, `tests/runtime/io_late.c`): nothing
 is over as it is submitted, a completion comes some looks after its
 operation, that of a cancelled one too, the system touches the buffer until
 then, some completions come to another context than their operation's, and the

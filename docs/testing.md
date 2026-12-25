@@ -3720,12 +3720,15 @@ everything of the interface alone, once for each backend: `io/epoll`,
 (a build without threads), all of the tag `check`; under the address and the
 thread sanitizer (`io/asan/*`, `concurrency/tsan/io/*`), where the tests' own
 backend `late` (`tests/runtime/io_late.c`) completes as a ring or a port does;
-on Windows (`io/windows/*`) and on the machines of `make portability`
-(`io/portability/*`), in the profile `vm` and the nightly. A new backend adds
+on Windows (`io/windows/port`, `io/windows/place` and `io/windows/32`) and on
+the machines of `make portability` (`io/portability/*`), in the profile `vm`
+and the nightly. A new backend adds
 its name here and nothing to the test. By hand it is `build/io_test --backend
 NAME --only TEST` (`--list` names the tests), and `build/io_test --count WHAT
 N` does one thing N times (`timer`, `read`, `helped-read`, `echo`, `wake`), for
-a measure from outside: `strace -f -c`, `perf stat`.
+a measure from outside: `strace -f -c`, `perf stat`; `build/io_test --late NS N`
+reports how late N sleeps of NS nanoseconds end. On Windows the test works in
+a directory of its own under `%TEMP%`, which goes with it.
 
 ### The protocol models
 
@@ -3796,7 +3799,8 @@ a mutant. `concurrency/mutants/ID` (the nightly) builds the VM with the edit
 (`make MUTANT=DIR DIR/runevm`, in the test's own directory; under
 ThreadSanitizer where the row's tier is `tsan`; where the program is
 `tests/runtime/io_test`, that C test on the edited runtime, under
-AddressSanitizer or the other) and runs the row's program
+AddressSanitizer or the other, or for Windows where the tier is `windows`,
+whose sources `mutants-compile` leaves to this run) and runs the row's program
 up to `runs` times: one run that goes wrong is enough, and a mutant that
 none does fails the test, as does a program that goes wrong on the VM
 without the edit. By hand it is `bin/rune-test concurrency-mutant ID`.
