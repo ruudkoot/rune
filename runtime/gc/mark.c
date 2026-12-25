@@ -198,7 +198,7 @@ static inline void caf_late_value(VM *vm, Value *v, int guard) {
 /* The large objects of the length escape (value.h), from the huge queue,
    and what they reach, after the queue's loop has emptied the queue: as
    mark_with_tables_as's first loop (mode 0), its second (1), or
-   mark_full's (2). Out of line, called after the loop, so that the loops
+   mark_queue's (2). Out of line, called after the loop, so that the loops
    are compiled as they were (a call in them cost a register). */
 static inline void mark_fields_of(VM *vm, Obj *o, uint64_t n, int mode, int guard) {
     if (mode == 0 && caf_runs(o) && caf_code_due(vm, o)) caf_code(vm, o, mark_value);
@@ -253,10 +253,32 @@ static inline void mark_with_tables_as(VM *vm, int guard) {
     if (vm->gc_nhuge) mark_huge(vm, 1, guard);   /* of the length escape */
     caf_end(vm);
 }
-/* a loop of its own for each guard, as mark_full's (reruns: lazy ML's) */
+
+/* a loop of its own for each guard, as mark_queue's (reruns: lazy ML's) */
 static void mark_with_tables(VM *vm) {
     if (vm->prog.reruns) mark_with_tables_as(vm, 1);
     else mark_with_tables_as(vm, 0);
+}
+
+/* The marking of a program whose globals are roots, every one: the queue's
+   objects and what they reach. Out of line, so that the C compiler's
+   registers are the loop's alone. */
+static inline void mark_queue_as(VM *vm, int guard) {
+    GcState *g = &vm->gc;
+    while (g->nqueue) {
+        Obj *o = g->queue[--g->nqueue];
+        Value *f = obj_fields(o);
+        uint32_t n = obj_scanned_fields(o);   /* every field; of an indirection, the first */
+        for (uint32_t i = 0; i < n; i++) mark_field(vm, &f[i], guard);
+    }
+    if (vm->gc_nhuge) mark_huge(vm, 2, guard);   /* of the length escape */
+}
+#if defined(__GNUC__)
+__attribute__((noinline))
+#endif
+static void mark_queue(VM *vm) {
+    if (vm->prog.reruns) mark_queue_as(vm, 1);
+    else mark_queue_as(vm, 0);
 }
 
 /* Whether a full collection compacts the old space: where --heap-limit is
@@ -324,14 +346,7 @@ void mark_full(VM *vm) {
     } else {
         gc_stack_roots(vm, mark_value);
         OTHER_ROOTS(vm, MARK_VALUE, MARK_OBJ);
-        while (g->nqueue) {
-            Obj *o = g->queue[--g->nqueue];
-            Value *f = obj_fields(o);
-            uint32_t n = obj_scanned_fields(o);   /* every field; of an indirection, the first */
-            if (vm->prog.reruns) for (uint32_t i = 0; i < n; i++) mark_field(vm, &f[i], 1);
-            else for (uint32_t i = 0; i < n; i++) mark_field(vm, &f[i], 0);
-        }
-        if (vm->gc_nhuge) mark_huge(vm, 2, vm->prog.reruns);   /* of the length escape */
+        mark_queue(vm);
     }
 
     switch (g->old_kind) {
@@ -357,10 +372,9 @@ void mark_full(VM *vm) {
     }
     for (Chunk *c = g->first; c; c = c->next) chunk_cards_clear(c);
     los_sweep(vm);
-    vm->alloc.used = 0;
+    alloc_emptied(vm);
     g->nborn = 0;
     g->old_boxes = g->to_boxes;
-    vm->box_bytes_live = g->to_boxes;
     vm_frames_mark_low(vm, vm_frame_id(vm));
     g->fulls++;
     vm->shared->gc_count++;

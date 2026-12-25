@@ -63,13 +63,13 @@ static FILE *copy_file(Copy *c, const char *path, const char *mode) {
 static void copy_ready(VMHost *host, VM *vm) {
     Copy *c = (Copy *)host;
     char path[4096];
-    vm->shared->files[0] = c->in = copy_file(c, c->o->in ? c->o->in : "/dev/null", "rb");
+    vm_file(vm, 0)->f = c->in = copy_file(c, c->o->in ? c->o->in : "/dev/null", "rb");
     if (!c->in) vm_stop(vm, 2);
     if (c->o->out) {
         snprintf(path, sizeof path, "%s.%zu", c->o->out, c->index);
         c->out = copy_file(c, path, "wb");
         if (!c->out) vm_stop(vm, 2);
-        vm->shared->files[1] = c->out;
+        vm_file(vm, 1)->f = c->out;
     }
     wait_for_all(c);
 }
@@ -79,17 +79,18 @@ static void copy_over(VMHost *host, VM *vm, int status, int ended) {
     Copy *c = (Copy *)host;
     c->status = status;
     c->ended = ended;
-    c->counts[INSTRUCTIONS] = vm->instructions;
-    c->counts[BYTES] = vm->bytes_allocated;
-    c->counts[OBJECTS] = vm->objects_allocated;
+    Totals made = vm_totals(vm);
+    c->counts[INSTRUCTIONS] = made.instructions;
+    c->counts[BYTES] = made.bytes;
+    c->counts[OBJECTS] = made.objects;
     c->counts[COLLECTIONS] = vm->shared->gc_count;
     c->counts[MINORS] = vm->gc.minors;
     c->counts[FULLS] = vm->gc.fulls;
     c->counts[PROMOTED] = vm->gc.promoted;
     c->jit = vm->shared->jit_program;
     /* its standard files, where the program has not closed them itself */
-    if (c->in && vm->shared->files[0] == c->in) fclose(c->in);
-    if (c->out && vm->shared->files[1] == c->out && fclose(c->out) != 0) c->status = 2;
+    if (c->in && vm_file(vm, 0)->f == c->in) fclose(c->in);
+    if (c->out && vm_file(vm, 1)->f == c->out && fclose(c->out) != 0) c->status = 2;
     /* a VM that was stopped where it was is as the error found it: left */
     if (ended && vm_destroy(vm)) foreign_abandon(vm->shared->foreign);
     wait_for_all(c);

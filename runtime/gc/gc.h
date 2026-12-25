@@ -179,6 +179,7 @@ void heap_chunks_release(VM *vm);           /* every chunk the VM has, at its en
    the nursery's, or, with none, the heap's last chunk's, as far as the
    heap's size allows */
 void alloc_view(VM *vm);
+void alloc_emptied(VM *vm);   /* a collection over: nothing in any worker's alloc */
 /* with no nursery: the heap's last chunk is full; the next, or a run of its
    own for an object larger than a chunk; the object's place, or NULL and
    nothing changed where may_fail and the run cannot be had (vm_try_alloc) */
@@ -624,7 +625,7 @@ static inline void minor_globals(VM *vm, void (*take)(VM *, Value *)) {
             if ((vm)->limit_exn[i_]) O(&(vm)->limit_exn[i_]); \
         if ((vm)->loop_exn) O(&(vm)->loop_exn); \
         for (size_t i_ = 0; i_ < (vm)->shared->nhandles; i_++) V(&(vm)->shared->handles[i_]); \
-        for (int i_ = 0; i_ < VM_RETS; i_++) V(&(vm)->rets[i_]); \
+        FOR_WORKERS((vm), w_) for (int i_ = 0; i_ < VM_RETS; i_++) V(&w_->rets[i_]); \
     } while (0)
 #define OTHER_ROOTS_FROM(vm, V, O, frame0) \
     do { \
@@ -650,7 +651,7 @@ static inline void minor_globals(VM *vm, void (*take)(VM *, Value *)) {
             if ((vm)->limit_exn[i_]) O(&(vm)->limit_exn[i_]); \
         if ((vm)->loop_exn) O(&(vm)->loop_exn); \
         for (size_t i_ = 0; i_ < (vm)->shared->nhandles; i_++) V(&(vm)->shared->handles[i_]); \
-        for (int i_ = 0; i_ < VM_RETS; i_++) V(&(vm)->rets[i_]); \
+        FOR_WORKERS((vm), w_) for (int i_ = 0; i_ < VM_RETS; i_++) V(&w_->rets[i_]); \
     } while (0)
 
 #endif

@@ -2148,7 +2148,7 @@ static int p_utf8_decode(VM *vm) {
    themselves: what owns the slot owns all the program writes there
    (docs/plans/repl.md, D18 and M10) */
 static FILE *std_slot(VM *vm, int fd) {
-    FILE *f = (size_t)fd < vm->shared->nfiles ? vm->shared->files[fd] : NULL;
+    FILE *f = vm_file(vm, (uint64_t)fd)->f;   /* (never no handle: vm_init) */
     return f ? f : fd == 1 ? stdout : stderr;
 }
 static int p_print(VM *vm) {
@@ -2223,16 +2223,15 @@ static int read_all(VM *vm, FILE *f, int arity) {
     return ret(vm, arity, mk_ptr(s));
 }
 /* the VM's standard input, which is the process's but in one of several VMs (runtime/copies.c) */
-static FILE *std_in(VM *vm) { return vm->shared->files[0] ? vm->shared->files[0] : stdin; }
+static FILE *std_in(VM *vm) { FILE *f = vm_file(vm, 0)->f; return f ? f : stdin; }
 static int p_input_line(VM *vm) { return read_line(vm, std_in(vm), 1); }
 static int p_input_all(VM *vm) { return read_all(vm, std_in(vm), 1); }
 
-/* --- files: handles index vm->files; invalid or closed handles yield NULL --- */
+/* --- files: handles are vm_file's; invalid or closed handles yield NULL --- */
 static FILE *file_of(VM *vm, Value h, const char *prim) {
     check_tag(vm, h, T_INT, prim);
-    int64_t i = val_imm(h);
-    if (i < 0 || (uint64_t)i >= vm->shared->nfiles) return NULL;
-    return vm->shared->files[i];
+    const OpenFile *o = vm_file(vm, (uint64_t)val_imm(h));   /* (of a negative one, none) */
+    return o ? o->f : NULL;
 }
 /* A file opened to read and to write (mode 3) goes from writing to
    reading, or back, through a seek to where it is, as a C stream wants
@@ -2240,11 +2239,10 @@ static FILE *file_of(VM *vm, Value h, const char *prim) {
    which it did last. A seek (file_seek) says neither. */
 enum { FILE_MODE = 0x0f, FILE_READ = 0x10, FILE_WROTE = 0x20 };
 static void file_turn(VM *vm, Value h, int to) {
-    int64_t i = val_imm(h);
-    if (i < 0 || (uint64_t)i >= vm->shared->nfiles || !vm->shared->files[i] || (vm->file_modes[i] & FILE_MODE) != 3) return;
-    uint8_t m = vm->file_modes[i];
-    if (to && (m & (FILE_READ | FILE_WROTE)) && !(m & to)) sys_fseek(vm->shared->files[i], 0, SEEK_CUR);
-    vm->file_modes[i] = (uint8_t)((m & FILE_MODE) | to);
+    OpenFile *o = vm_file(vm, (uint64_t)val_imm(h));
+    if (!o || !o->f || (o->mode & FILE_MODE) != 3) return;
+    if (to && (o->mode & (FILE_READ | FILE_WROTE)) && !(o->mode & to)) sys_fseek(o->f, 0, SEEK_CUR);
+    o->mode = (uint8_t)((o->mode & FILE_MODE) | to);
 }
 static int p_file_open(VM *vm) {
     Obj *s = check_obj(vm, ARG(1), K_STRING, "file_open");
@@ -2261,21 +2259,15 @@ static int p_file_open(VM *vm) {
     if (strlen(path) != obj_length(s)) vm->io_errno = EINVAL;   /* embedded NUL */
     else { f = mode == 3 ? sys_fopen_rw(path) : sys_fopen(path, m); if (!f) vm->io_errno = errno; }
     if (!f) { free(path); return ret(vm, 2, mk_con0(0)); }
-    char *kept = path;
-    if (vm->shared->nfiles == vm->files_cap) {
-        vm->files_cap *= 2;
-        vm->shared->files = realloc(vm->shared->files, vm->files_cap * sizeof(FILE *));
-        vm->file_modes = realloc(vm->file_modes, vm->files_cap);
-        vm->file_paths = realloc(vm->file_paths, vm->files_cap * sizeof(char *));
-        if (!vm->shared->files || !vm->file_modes || !vm->file_paths) vm_limit(vm, "out of memory");
-    }
-    int64_t h = (int64_t)vm->shared->nfiles;
-    vm->file_modes[vm->shared->nfiles] = (uint8_t)mode;
+    size_t h;
+    OpenFile *o = vm_file_new(vm, &h);
+    if (!o) vm_limit(vm, "out of memory");
+    o->mode = (uint8_t)mode;
     /* kept so that Runtime.save can name the file again: a saved image is
        read by a process that inherited no descriptor from this one */
-    vm->file_paths[vm->shared->nfiles] = kept;
-    vm->shared->files[vm->shared->nfiles++] = f;
-    Value r = mk_some(vm, mk_int(h));   /* may collect; the path string is no longer needed */
+    o->path = path;
+    o->f = f;
+    Value r = mk_some(vm, mk_int((int64_t)h));   /* may collect; the path string is no longer needed */
     return ret(vm, 2, r);
 }
 /* false where fclose fails (the last of the buffer not written: a full
@@ -2284,11 +2276,12 @@ static int p_file_close(VM *vm) {
     check_tag(vm, ARG(0), T_INT, "file_close");
     int64_t i = val_imm(ARG(0));
     int ok = 1;
-    if (i >= 3 && (uint64_t)i < vm->shared->nfiles && vm->shared->files[i]) {
-        if (fclose(vm->shared->files[i]) != 0) { vm->io_errno = errno; ok = 0; }
-        vm->shared->files[i] = NULL;
-        free(vm->file_paths[i]);
-        vm->file_paths[i] = NULL;
+    OpenFile *o = i >= 3 ? vm_file(vm, (uint64_t)i) : NULL;
+    if (o && o->f) {
+        if (fclose(o->f) != 0) { vm->io_errno = errno; ok = 0; }
+        o->f = NULL;
+        free(o->path);
+        o->path = NULL;
     }
     return ret(vm, 1, mk_bool(ok));
 }
@@ -2685,11 +2678,11 @@ static int p_command_name(VM *vm) {
 /* The counters the VM keeps for the program it is running. None of these
    allocates, so a program reading all six sees one consistent set: only an
    allocation can move the numbers of the heap. */
-static int p_rt_instructions(VM *vm) { return ret(vm, 1, mk_int((int64_t)vm->instructions)); }
-static int p_rt_bytes(VM *vm) { return ret(vm, 1, mk_int((int64_t)vm->bytes_allocated)); }
-static int p_rt_objects(VM *vm) { return ret(vm, 1, mk_int((int64_t)vm->objects_allocated)); }
+static int p_rt_instructions(VM *vm) { return ret(vm, 1, mk_int((int64_t)vm_totals(vm).instructions)); }
+static int p_rt_bytes(VM *vm) { return ret(vm, 1, mk_int((int64_t)vm_totals(vm).bytes)); }
+static int p_rt_objects(VM *vm) { return ret(vm, 1, mk_int((int64_t)vm_totals(vm).objects)); }
 static int p_rt_collections(VM *vm) { return ret(vm, 1, mk_int((int64_t)vm->shared->gc_count)); }
-static int p_rt_live(VM *vm) { return ret(vm, 1, mk_int((int64_t)(heap_used(vm) - vm->box_bytes_live))); }
+static int p_rt_live(VM *vm) { return ret(vm, 1, mk_int((int64_t)(heap_used(vm) - heap_boxes(vm)))); }
 static int p_rt_heap_size(VM *vm) { return ret(vm, 1, mk_int((int64_t)vm->gc.size)); }
 /* the collector's counters (Runtime.stats; docs/plans/garbage-collector-v2.md,
    D12): every collection not a minor one is of the whole heap */

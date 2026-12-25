@@ -751,6 +751,61 @@ int main(void) {
         free(mine);
     }
 
+    {
+        /* Two workers of one program (vm.h, The state, in three): what each
+           holds of its own -- its result slots, its counts, its alloc -- is
+           seen by the collector, the totals and the check, and what each
+           copies of the shared part is made again for both */
+        VM *one = new_vm(1 << 20), *two = calloc(1, sizeof *two);
+        if (!two) return 2;
+        two->shared = one->shared;
+        for (int i = 0; i < VM_RETS; i++) two->rets[i] = mk_unit();
+        one->next_worker = two;
+        heap_nursery(one, 1 << 14);
+        CHECK("both workers have the nursery's range", two->view.young_from == one->view.young_from && two->view.young_size == 1 << 14);
+        two->view.marking = 1;
+        CHECK("a copy of the second that is not what it copies is found", vm_view_stale(one) && heap_check(one, NULL) != NULL);
+        vm_view(one);
+        CHECK("and vm_view makes it again", heap_check(one, NULL) == NULL);
+        one->rets[1] = tuple(one, 2, 100);
+        two->rets[1] = tuple(one, 2, 200);
+        Obj *mine = val_ptr(one->rets[1]), *its = val_ptr(two->rets[1]);
+        collect_minor(one);
+        CHECK("a minor collection takes the result slots of each",
+              val_ptr(one->rets[1]) != mine && val_ptr(two->rets[1]) != its && !heap_is_young(one, val_ptr(two->rets[1])));
+        vm_gc(one, 0);
+        CHECK("and so does a full one, each its own",
+              obj_field(val_ptr(one->rets[1]), 0) == mk_imm(100) && obj_field(val_ptr(two->rets[1]), 0) == mk_imm(200));
+        CHECK("the check takes them", heap_check(one, NULL) == NULL);
+        Value was = two->rets[1];
+        two->rets[1] = mk_ptr((Obj *)((char *)val_ptr(was) + 8));
+        CHECK("and finds one that is no object's", heap_check(one, NULL) != NULL);
+        two->rets[1] = was;
+        size_t boxes = heap_boxes(one), used = heap_used(one);
+        Totals before = vm_totals(one);
+        two->instructions += 3;
+        two->bytes_allocated += 16;
+        two->objects_allocated += 1;
+        two->young_boxes += 16;
+        two->alloc.used += 16;
+        Totals after = vm_totals(one);
+        CHECK("the counts are summed", after.instructions == before.instructions + 3 && after.bytes == before.bytes + 16
+                                       && after.objects == before.objects + 1);
+        CHECK("and what their allocs hold", heap_boxes(one) == boxes + 16 && heap_used(one) == used + 16);
+        two->alloc.used = 0;
+        collect_minor(one);
+        CHECK("which a collection empties", two->young_boxes == 0 && heap_boxes(one) == boxes);
+        /* a file the program opened is where it was while others are opened */
+        size_t h;
+        OpenFile *out = vm_file(one, 1), *first = vm_file_new(one, &h);
+        int kept = first && h == 3;
+        for (size_t i = 4; i < 100; i++) kept = kept && vm_file_new(one, &h) == vm_file(one, i) && h == i;
+        CHECK("the files stay where they are", kept && vm_file(one, 1) == out && out->f == stdout && vm_file(one, 3) == first);
+        CHECK("and no other handle is one", !vm_file(one, 100) && !vm_file(one, UINT64_MAX));
+        one->next_worker = NULL;
+        free(two);
+    }
+
 #ifdef RUNE_BARRIER_CARDS
     /* the measuring barrier: a store into an object marks the card of its field, a fill of a fresh one does not */
     memset(rune_cards, 0, CARD_COUNT);

@@ -221,9 +221,10 @@ static void write_image(VM *vm, Stream *s, int kind) {
     put_u64(s, (uint64_t)vm->shared->gc_count);
     put_u64(s, (uint64_t)vm->gc_user_us);
     put_u64(s, (uint64_t)vm->gc_sys_us);
-    put_u64(s, vm->bytes_allocated);
-    put_u64(s, vm->objects_allocated);
-    put_u64(s, vm->instructions);
+    Totals made = vm_totals(vm);
+    put_u64(s, made.bytes);
+    put_u64(s, made.objects);
+    put_u64(s, made.instructions);
     put_u32(s, vm->pc);
     put_u32(s, (uint32_t)vm->io_errno);
 
@@ -383,12 +384,13 @@ static void write_image(VM *vm, Stream *s, int kind) {
        file is opened again where it was left. */
     put_u64(s, (uint64_t)vm->shared->nfiles);
     for (size_t i = 0; i < vm->shared->nfiles; i++) {
-        int fd = vm->shared->files[i] ? sys_fileno(vm->shared->files[i]) : -1;
+        const OpenFile *o = vm_file(vm, i);
+        int fd = o->f ? sys_fileno(o->f) : -1;
         put_u32(s, (uint32_t)fd);
-        put_u8(s, vm->file_modes[i]);
+        put_u8(s, o->mode);
         if (kind == IMAGE_SAVE) {
-            const char *path = i >= 3 && vm->shared->files[i] && vm->file_paths[i] ? vm->file_paths[i] : "";
-            int64_t at = i >= 3 && vm->shared->files[i] ? sys_ftell(vm->shared->files[i]) : -1;
+            const char *path = i >= 3 && o->f && o->path ? o->path : "";
+            int64_t at = i >= 3 && o->f ? sys_ftell(o->f) : -1;
             put_string(s, path);
             put_u64(s, (uint64_t)at);
         }
@@ -422,8 +424,8 @@ int64_t vm_fork(VM *vm) {
     if (has_escaped(vm)) { vm->io_errno = EOVERFLOW; sys_set_errno(EOVERFLOW); return -1; }
     fflush(NULL);
     for (size_t i = 0; i < vm->shared->nfiles; i++) {
-        FILE *f = vm->shared->files[i];
-        if (f && ((vm->file_modes[i] & 0x0f) == 0 || (vm->file_modes[i] & 0x0f) == 3) && sys_ftell(f) >= 0) sys_fseek(f, 0, SEEK_CUR);
+        const OpenFile *o = vm_file(vm, i);
+        if (o->f && ((o->mode & 0x0f) == 0 || (o->mode & 0x0f) == 3) && sys_ftell(o->f) >= 0) sys_fseek(o->f, 0, SEEK_CUR);
     }
     SysFork child;
     FILE *out = sys_fork_start(&child);
@@ -552,7 +554,7 @@ static Value get_value(Stream *s) {
    pointers. */
 static int get_heap(Stream *s, VM *vm, size_t used) {
     size_t scan = 0;
-    vm->box_bytes_live = 0;
+    vm->gc.old_boxes = 0;   /* every object read is old */
     while (scan < used) {
         if (used - scan < OBJ_HEADER_SIZE) return 0;
         int kind = get_u8(s);
@@ -568,7 +570,7 @@ static int get_heap(Stream *s, VM *vm, size_t used) {
         if (obj_kind(o) == K_REAL || obj_kind(o) == K_BOX) {
             uint64_t bits = get_u64(s);
             memcpy(obj_bytes(o), &bits, 8);
-            vm->box_bytes_live += size;
+            vm->gc.old_boxes += size;
         } else if (obj_kind(o) == K_REALS) {
             for (uint32_t i = 0; i < obj_len(o); i++) {
                 uint64_t bits = get_u64(s);
@@ -582,7 +584,6 @@ static int get_heap(Stream *s, VM *vm, size_t used) {
         }
         scan += size;
     }
-    vm->gc.old_boxes = vm->box_bytes_live;   /* every object read is old */
     alloc_view(vm);
     return s->ok;
 }
@@ -913,25 +914,19 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
     }
 
     uint64_t nfiles = get_u64(&s);
-    if (!s.ok || nfiles < 3 || !fits(nfiles, sizeof(FILE *))) return failed(&s, err, errlen, "the image is cut short");
-    vm->files_cap = nfiles < 8 ? 8 : (size_t)nfiles;
-    vm->shared->files = calloc(vm->files_cap, sizeof(FILE *));
-    vm->file_modes = calloc(vm->files_cap, 1);
-    vm->file_paths = calloc(vm->files_cap, sizeof(char *));
-    if (!vm->shared->files || !vm->file_modes || !vm->file_paths) return failed(&s, err, errlen, "out of memory");
-    vm->shared->nfiles = (size_t)nfiles;
-    vm->shared->files[0] = stdin;
-    vm->shared->files[1] = stdout;
-    vm->shared->files[2] = stderr;
-    for (size_t i = 0; i < vm->shared->nfiles && s.ok; i++) {
+    if (!s.ok || nfiles < 3) return failed(&s, err, errlen, "the image is cut short");
+    for (uint64_t k = 0; k < nfiles && s.ok; k++) {
+        size_t i;
+        OpenFile *o = vm_file_new(vm, &i);
+        if (!o) return failed(&s, err, errlen, "out of memory");
+        if (i < 3) o->f = i == 0 ? stdin : i == 1 ? stdout : stderr;
         int fd = (int)get_u32(&s);
         /* the mode of file_open, without what a file of mode 3 did last */
-        vm->file_modes[i] = get_u8(&s) & 0x0f;
-        uint8_t mode = vm->file_modes[i];
+        uint8_t mode = o->mode = get_u8(&s) & 0x0f;
         if (kind == IMAGE_FORK) {
             /* the descriptors came with the child */
             if (i >= 3 && fd >= 0 && s.ok)
-                vm->shared->files[i] = sys_fdopen(fd, mode == 0 ? "rb" : mode == 1 ? "wb" : mode == 3 ? "r+b" : "ab");
+                o->f = sys_fdopen(fd, mode == 0 ? "rb" : mode == 1 ? "wb" : mode == 3 ? "r+b" : "ab");
         } else {
             /* nothing was inherited: open the file again where it was left.
                A file written to is opened for update, not truncated. */
@@ -945,8 +940,8 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
                     return failed(&s, err, errlen, "a file the image was saved with cannot be opened again");
                 }
                 if (at >= 0 && mode != 2) sys_fseek(f, at, SEEK_SET);
-                vm->shared->files[i] = f;
-                vm->file_paths[i] = path;
+                o->f = f;
+                o->path = path;
             } else {
                 free(path);
             }
@@ -1105,6 +1100,7 @@ int vm_become(VM *vm, const char *path) {
     free(next);
     vm->shared = shared;
     vm->fiber = fiber;
+    shared->workers = vm;
     vm_view(vm);
     interrupt_again(vm);
     return 1;

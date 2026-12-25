@@ -299,7 +299,7 @@ typedef struct GcState {
     size_t pooled;
     void *hint;          /* where the next chunk is asked for (sys_mem_reserve) */
     size_t to_used;      /* during a collection: the bytes copied */
-    size_t to_boxes;     /* of them, the boxes (box_bytes_live) */
+    size_t to_boxes;     /* of them, the boxes (old_boxes, once the collection is over) */
     size_t to_used_stock;   /* the census VM's count of to_used by the stock sizes */
     int reloc_ok;        /* heap_relocate */
     /* The nursery (runtime/gc/minor.c; docs/plans/garbage-collector-v2.md,
@@ -333,14 +333,13 @@ typedef struct GcState {
        1 from the cycle's start to its end; the
        objects marked whose fields are still to be marked; the bytes it has
        marked, the most it may mark (the heap's at its start), and of what
-       it marked the boxes (box_bytes_live) */
+       it marked the boxes (old_boxes, once it ends) */
     uint64_t marking;
     int cycle_cafs;        /* the cycle keeps its globals by the CAF tables (runtime/gc/caf.c, caf_cycle_begin) */
     Obj **gray;
     size_t ngray, gray_cap;
     size_t cycle_marked, cycle_work, cycle_boxes;
     double cycle_rate;     /* the bytes a slice marks for every byte allocated since the last (cycle.c) */
-    size_t slice_from;     /* alloc.used at the last slice point or minor collection */
     size_t slice_every;    /* the bytes allocated between two slices, less where they fall behind */
     uint64_t cycle_alloc;  /* the bytes the program had allocated at the last minor collection */
     Obj *gray_part;        /* an object of many fields scanned in part, from field gray_at */
@@ -362,7 +361,7 @@ typedef struct GcState {
     size_t nqueue, queue_cap;
     uint64_t minors, fulls, promoted, large_objects, large_bytes;
     size_t promoted_last;   /* the bytes the last minor collection promoted (heap.c, full_cheaper) */
-    size_t old_boxes;    /* of box_bytes_live, the old space's (the nursery's die with it) */
+    size_t old_boxes;    /* the old space's bytes that are boxes (heap_boxes) */
     /* --heap-stack (runtime/gc/copy.c, grown's callers): what of the stack
        the heap's sizing counts as live data beside the heap's -- nothing
        (HEAP_STACK_OFF, the default), the slots the last walk of the whole
@@ -548,6 +547,15 @@ typedef struct View {
     int checked;
 } View;
 
+/* A file the program opened, by its handle (vm_file) */
+typedef struct OpenFile {
+    FILE *f;                 /* NULL once closed */
+    char *path;              /* what it was opened by, for an image that a process does not inherit
+                                descriptors from (Runtime.save); NULL for the standard streams */
+    uint8_t mode;            /* its mode of file_open, which an image of the VM carries */
+} OpenFile;
+#define FILE_BLOCKS 40       /* 8 files in the first block, twice as many in each after it */
+
 struct VMShared;
 
 typedef struct VM {
@@ -717,6 +725,9 @@ typedef struct VM {
        same on every engine and under every layout; --stats reports them. */
     uint64_t boxes_allocated;
     uint64_t box_bytes_allocated;
+    size_t young_boxes;      /* the bytes of the boxes alloc took since the last collection (heap_boxes) */
+    size_t alloc_room;       /* the bytes alloc has: alloc.size, or more while a slice point comes first (gc/cycle.c, slice_point) */
+    size_t slice_from;       /* alloc.used at the last slice point or minor collection */
     uint64_t barrier_runs;   /* the returns through the return barrier (--jit-stats) */
     size_t intinf_gmp_live, intinf_gmp_peak;   /* GMP's memory (runtime/intinf.c) */
     uint64_t intinf_gmp_allocated, intinf_gmp_allocations, intinf_gmp_calls;
@@ -728,12 +739,16 @@ typedef struct VM {
        frames reads in line; NULL with VMShared.jit_program */
     struct LandingSeen *jit_seen;
 
+    struct VM *next_worker;  /* (FOR_WORKERS) */
+
     /* ---- runevm-stack's, which runs no fibers */
     Frame *frames;
     size_t frames_cap;
 } VM;
 
 typedef struct VMShared {
+    VM *workers;             /* every worker of the program's (FOR_WORKERS); one today */
+
     /* ---- the program */
     Program prog;
     Value *globals;          /* (each worker's View has these, and all below that View names) */
@@ -823,7 +838,6 @@ typedef struct VMShared {
     size_t gc_count;
     size_t live_last;        /* bytes the last collection kept, and the one before it: */
     size_t live_before;      /* vm_gc guesses from them whether the heap must grow */
-    size_t box_bytes_live;   /* of alloc.used, what is boxes: Runtime.stats's live leaves them out, as its bytes do */
     int64_t gc_user_us;      /* processor time spent collecting, in microseconds */
     int64_t gc_sys_us;
     int64_t gc_longest_us;   /* the longest of the collections, both times together (--stats): what the program waited at once */
@@ -908,13 +922,12 @@ typedef struct VMShared {
     char **argv;             /* arguments after the bytecode file */
     const char *progname;
     int owns_args;           /* argv and progname were read from an image (runtime/image.c) */
-    /* open files indexed by handle: 0 stdin, 1 stdout, 2 stderr (never closed);
-       handles are never reused, a closed slot is NULL */
-    FILE **files;
-    uint8_t *file_modes;     /* each file's mode of file_open, which an image of the VM carries */
-    char **file_paths;       /* the path each was opened by, for an image that a process does not
-                                inherit descriptors from (Runtime.save); NULL for the standard streams */
-    size_t nfiles, files_cap;
+    /* The open files by handle (vm_file): 0 stdin, 1 stdout, 2 stderr (never
+       closed); handles are never reused. In blocks, each twice the one
+       before, that stay where they are once made, so that a worker uses a
+       file while another opens one. */
+    OpenFile *files[FILE_BLOCKS];
+    size_t nfiles;           /* the handles given */
     struct Foreign *foreign; /* process-local native resources; never part of an image */
     int (*callback_loop)(struct VM *); /* process-local engine entry, never serialized */
     struct SysShm *shm;      /* the files mapped by OS primitives' shm_map, by number (runtime/sys/sys.h); NULL before the first */
@@ -954,7 +967,6 @@ typedef struct VMShared {
 #define gc_run           shared->gc_run
 #define live_last        shared->live_last
 #define live_before      shared->live_before
-#define box_bytes_live   shared->box_bytes_live
 #define gc_user_us       shared->gc_user_us
 #define gc_sys_us        shared->gc_sys_us
 #define gc_longest_us    shared->gc_longest_us
@@ -970,9 +982,6 @@ typedef struct VMShared {
 #define addresses_used   shared->addresses_used
 #define progname         shared->progname
 #define owns_args        shared->owns_args
-#define file_modes       shared->file_modes
-#define file_paths       shared->file_paths
-#define files_cap        shared->files_cap
 #define callback_loop    shared->callback_loop
 #define interrupt_mask   fiber->interrupt_mask
 #define limit_pending    fiber->limit_pending
@@ -990,6 +999,23 @@ VM *vm_new(void);
 void vm_view(VM *vm);
 void heap_view(const VM *vm, View *view);
 int vm_view_stale(const VM *vm);
+/* The file of a handle, NULL where it is none; and a new one, its handle in
+   *handle, NULL where there is no memory. */
+OpenFile *vm_file(const VM *vm, uint64_t handle);
+OpenFile *vm_file_new(VM *vm, size_t *handle);
+
+/* Every worker of the program's: what is each one's own and yet the
+   collector's or the statistics' to see -- the roots a worker holds by
+   value, the objects its alloc holds, its counts -- is taken through this,
+   and so is every worker's View. */
+#define FOR_WORKERS(vm, w) for (VM *w = (vm)->shared->workers; w; w = w->next_worker)
+/* The workers' counts, summed: what --count, --stats, the collector's log
+   and Runtime.stats report, and an image keeps. */
+typedef struct Totals {
+    uint64_t instructions, bytes, objects;
+    uint64_t boxes, box_bytes, barrier_runs;
+} Totals;
+Totals vm_totals(const VM *vm);
 
 /* Whether p points into the nursery: nothing does where there is none.
    Young and old are told apart by address, not by a bit of the header
@@ -999,8 +1025,19 @@ static inline int heap_is_young(const VM *vm, const void *p) {
     return (uintptr_t)p - (uintptr_t)vm->view.young_from < vm->view.young_size;
 }
 /* The bytes of objects in the heap (boxes too), as the collector counts them:
-   the old space's chunks, the large objects and alloc's room */
-static inline size_t heap_used(const VM *vm) { return vm->gc.closed + vm->gc.los_bytes + vm->alloc.used; }
+   the old space's chunks, the large objects and what is in the workers' allocs */
+static inline size_t allocs_used(const VM *vm) {
+    size_t used = 0;
+    FOR_WORKERS(vm, w) used += w->alloc.used;
+    return used;
+}
+static inline size_t heap_used(const VM *vm) { return vm->gc.closed + vm->gc.los_bytes + allocs_used(vm); }
+/* of them, the boxes', which Runtime.stats's live leaves out, as its bytes do */
+static inline size_t heap_boxes(const VM *vm) {
+    size_t boxes = vm->gc.old_boxes;
+    FOR_WORKERS(vm, w) boxes += w->young_boxes;
+    return boxes;
+}
 
 /* THE BARRIER's body (runtime/value.h, obj_set_field;
    docs/plans/garbage-collector-v2.md, D6, D7): where there is a nursery, a

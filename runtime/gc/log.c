@@ -10,11 +10,12 @@
    the bytes in the heap and the clocks. The thread's processor time is
    read where there is a log alone. */
 void log_pass_begin(VM *vm, PassMark *m) {
-    m->bytes = vm->bytes_allocated;
-    m->objects = vm->objects_allocated;
-    m->instrs = vm->instructions;
-    m->boxes = vm->boxes_allocated;
-    m->box_bytes = vm->box_bytes_allocated;
+    Totals made = vm_totals(vm);
+    m->bytes = made.bytes;
+    m->objects = made.objects;
+    m->instrs = made.instructions;
+    m->boxes = made.boxes;
+    m->box_bytes = made.box_bytes;
     m->used_before = USED_STOCK(vm);
     m->cpu0 = vm->shared->gc_log ? sys_thread_time_ns() : 0;
     m->t0 = sys_clock_ns();
@@ -67,11 +68,12 @@ void heap_log_close(VM *vm) {
     if (!vm->shared->gc_log) return;
     uint64_t resident, peak_resident, peak_virtual;
     sys_mem_usage(&resident, &peak_resident, &peak_virtual);
+    Totals made = vm_totals(vm);
     fprintf(vm->shared->gc_log, "# end bytes %llu objects %llu instrs %llu boxes %llu box_bytes %llu collections %llu gc_ns %llu "
             "vmpeak_kb %llu vmhwm_kb %llu\n",
-            (unsigned long long)vm->bytes_allocated, (unsigned long long)vm->objects_allocated,
-            (unsigned long long)vm->instructions, (unsigned long long)vm->boxes_allocated,
-            (unsigned long long)vm->box_bytes_allocated, (unsigned long long)vm->shared->gc_count,
+            (unsigned long long)made.bytes, (unsigned long long)made.objects,
+            (unsigned long long)made.instructions, (unsigned long long)made.boxes,
+            (unsigned long long)made.box_bytes, (unsigned long long)vm->shared->gc_count,
             (unsigned long long)vm->gc_ns, (unsigned long long)(peak_virtual / 1024),
             (unsigned long long)(peak_resident / 1024));
     fprintf(vm->shared->gc_log, "# wall_ns %lld\n", (long long)(sys_clock_ns() - vm->gc_log_t0));

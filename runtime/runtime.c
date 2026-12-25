@@ -891,6 +891,7 @@ VM *vm_new(void) {
     VM *vm = &made->vm;
     vm->shared = &made->shared;
     vm->fiber = &made->fiber;
+    vm->shared->workers = vm;
     vm->shared->ret_word = 1;   /* an immediate, until the JIT's region has the interpreter's return stub */
     vm_view(vm);
     return vm;
@@ -912,24 +913,67 @@ static void view_make(const VM *vm, View *v) {
     v->checked = s->checked;
     heap_view(vm, v);
 }
-void vm_view(VM *vm) { view_make(vm, &vm->view); }
+void vm_view(VM *vm) { FOR_WORKERS(vm, w) view_make(w, &w->view); }
 int vm_view_stale(const VM *vm) {
     View v;
     memset(&v, 0, sizeof v);
     view_make(vm, &v);
-    return memcmp(&v, &vm->view, offsetof(View, checked) + sizeof v.checked) != 0;
+    FOR_WORKERS(vm, w)
+        if (memcmp(&v, &w->view, offsetof(View, checked) + sizeof v.checked) != 0) return 1;
+    return 0;
+}
+
+Totals vm_totals(const VM *vm) {
+    Totals t = {0, 0, 0, 0, 0, 0};
+    FOR_WORKERS(vm, w) {
+        t.instructions += w->instructions;
+        t.bytes += w->bytes_allocated;
+        t.objects += w->objects_allocated;
+        t.boxes += w->boxes_allocated;
+        t.box_bytes += w->box_bytes_allocated;
+        t.barrier_runs += w->barrier_runs;
+    }
+    return t;
+}
+
+/* The block of a handle, and its place there: block k has 8 * 2^k files,
+   those from 8 * (2^k - 1) on. */
+static int file_block(uint64_t handle, size_t *at) {
+    int k = 0;
+    while (handle >= (uint64_t)8 << k) handle -= (uint64_t)8 << k++;
+    *at = (size_t)handle;
+    return k;
+}
+OpenFile *vm_file(const VM *vm, uint64_t handle) {
+    if (handle >= __atomic_load_n(&vm->shared->nfiles, __ATOMIC_ACQUIRE)) return NULL;
+    size_t at;
+    OpenFile *b = __atomic_load_n(&vm->shared->files[file_block(handle, &at)], __ATOMIC_ACQUIRE);
+    return b ? &b[at] : NULL;
+}
+OpenFile *vm_file_new(VM *vm, size_t *handle) {
+    size_t at, n = *handle = __atomic_fetch_add(&vm->shared->nfiles, 1, __ATOMIC_ACQ_REL);
+    int k = file_block(n, &at);
+    OpenFile **block = &vm->shared->files[k], *b = __atomic_load_n(block, __ATOMIC_ACQUIRE);
+    if (!b) {
+        /* two workers may both make it: the first's is taken */
+        OpenFile *made = calloc((size_t)8 << k, sizeof *made);
+        if (!made) return NULL;
+        if (__atomic_compare_exchange_n(block, &b, made, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) b = made;
+        else free(made);
+    }
+    return &b[at];
 }
 
 /* A VM about to load a program: the three standard files, and a heap whose
    semispace is `heap` bytes. */
 void vm_init(VM *vm, size_t heap) {
-    vm->files_cap = 8;
-    vm->shared->files = calloc(vm->files_cap, sizeof(FILE *));
-    vm->file_modes = calloc(vm->files_cap, 1);
-    vm->file_paths = calloc(vm->files_cap, sizeof(char *));
-    vm->shared->files[0] = stdin; vm->shared->files[1] = stdout; vm->shared->files[2] = stderr;
-    vm->file_modes[1] = vm->file_modes[2] = 1;
-    vm->shared->nfiles = 3;
+    for (int i = 0; i < 3; i++) {
+        size_t handle;
+        OpenFile *o = vm_file_new(vm, &handle);
+        if (!o) vm_no_memory(vm, NULL);
+        o->f = i == 0 ? stdin : i == 1 ? stdout : stderr;
+        o->mode = i != 0;
+    }
     if (!vm->shared->stack_limit) vm->shared->stack_limit = STACK_LIMIT_DEFAULT;
     vm->unit_return = UINT32_MAX;
     vm->apply_stubs = NULL;
@@ -972,11 +1016,12 @@ int vm_release(VM *vm) {
     free(vm->shared->handles);
     heap_chunks_release(vm);
     sys_shm_free(&vm->shared->shm);
-    for (size_t i = 3; i < vm->shared->nfiles; i++) if (vm->shared->files[i]) fclose(vm->shared->files[i]);
-    for (size_t i = 0; vm->file_paths && i < vm->shared->nfiles; i++) free(vm->file_paths[i]);
-    free(vm->shared->files);
-    free(vm->file_modes);
-    free(vm->file_paths);
+    for (size_t i = 0; i < vm->shared->nfiles; i++) {
+        OpenFile *o = vm_file(vm, i);
+        if (o && i >= 3 && o->f) fclose(o->f);
+        if (o) free(o->path);
+    }
+    for (int k = 0; k < FILE_BLOCKS; k++) free(vm->shared->files[k]);
     if (vm->owns_args) {
         for (int i = 0; vm->shared->argv && i < vm->shared->argc; i++) free(vm->shared->argv[i]);
         free(vm->shared->argv);
@@ -999,14 +1044,15 @@ void vm_exit(VM *vm, int status) {
     pccov_flush();
 #endif
     if (vm->shared->intinf_stats) vm_intinf_report(vm, stderr);
+    Totals made = vm_totals(vm);
     if (vm->shared->count)
         fprintf(stderr, "runevm: count: %llu instructions, %llu bytes, %llu objects\n",
-                (unsigned long long)vm->instructions, (unsigned long long)vm->bytes_allocated,
-                (unsigned long long)vm->objects_allocated);
+                (unsigned long long)made.instructions, (unsigned long long)made.bytes,
+                (unsigned long long)made.objects);
     if (vm->shared->stats)
         fprintf(stderr, "runevm: %zu collections, %llu bytes allocated, semispace %zu bytes, %zu live, "
                 "copied %llu, max live %zu, gc %lld us, longest %lld us\n",
-                vm->shared->gc_count, (unsigned long long)vm->bytes_allocated, vm->gc.size, heap_used(vm),
+                vm->shared->gc_count, (unsigned long long)made.bytes, vm->gc.size, heap_used(vm),
                 (unsigned long long)vm->shared->copied, vm->max_live, (long long)(vm->gc_user_us + vm->gc_sys_us),
                 (long long)vm->gc_longest_us);
     if (vm->shared->stats && vm->shared->caf) caf_stats(vm, stderr);
@@ -1019,9 +1065,9 @@ void vm_exit(VM *vm, int status) {
     if (vm->shared->stats && vm->gc.cycles + vm->gc.slices)   /* the low-pause collector's (runtime/gc/cycle.c) */
         fprintf(stderr, "runevm: %llu cycles of incremental marking, in %llu slices\n",
                 (unsigned long long)vm->gc.cycles, (unsigned long long)vm->gc.slices);
-    if (vm->shared->stats && vm->boxes_allocated)   /* the representation's own, which --count leaves out (vm.h) */
+    if (vm->shared->stats && made.boxes)   /* the representation's own, which --count leaves out (vm.h) */
         fprintf(stderr, "runevm: %llu boxes, %llu bytes\n",
-                (unsigned long long)vm->boxes_allocated, (unsigned long long)vm->box_bytes_allocated);
+                (unsigned long long)made.boxes, (unsigned long long)made.box_bytes);
     /* for measuring the collector: the process's peaks, and the
        collector's time on the monotonic clock (docs/runtime.md) */
     char *memstat = sys_getenv("RUNE_MEMSTAT");

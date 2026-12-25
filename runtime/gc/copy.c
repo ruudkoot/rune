@@ -443,15 +443,14 @@ static void collect_into(VM *vm, size_t new_size) {
         /* the nursery is empty, the old space all that was copied, and no
            large object is new any more */
         vm->gc.closed = vm->gc.to_used;
-        vm->alloc.used = 0;
         vm->gc.nborn = 0;
         los_sweep(vm);
-        vm->gc.old_boxes = vm->gc.to_boxes;
         vm_frames_mark_low(vm, vm_frame_id(vm));   /* nothing young is left on the stack */
         vm->gc.fulls++;
     } else vm->gc.closed = vm->gc.to_used - vm->gc.last->used;
-    alloc_view(vm);
-    vm->box_bytes_live = vm->gc.to_boxes;
+    alloc_emptied(vm);
+    alloc_view(vm);   /* (with no nursery, alloc the room of the last chunk, past what was copied into it) */
+    vm->gc.old_boxes = vm->gc.to_boxes;
 #ifdef RUNE_CENSUS
     USED_STOCK(vm) = vm->gc.to_used_stock;
 #endif
@@ -604,7 +603,7 @@ static size_t grown_to(const VM *vm, size_t size, size_t used, size_t needed) {
 /* the adaptive nursery (docs/plans/garbage-collector-v2.md, D2): half of
    what the heap has room for, within --nursery and --nursery-max */
 static void nursery_adapt(VM *vm) {
-    if (vm->gc.nursery && vm->gc.nursery_max && vm->alloc.used == 0) {
+    if (vm->gc.nursery && vm->gc.nursery_max && !allocs_used(vm)) {
         size_t room = vm->gc.size > USED_STOCK(vm) ? (vm->gc.size - USED_STOCK(vm)) / 2 : 0;
         size_t want = room < vm->gc.nursery_min ? vm->gc.nursery_min : room > vm->gc.nursery_max ? vm->gc.nursery_max : room;
         want &= ~(size_t)65535;

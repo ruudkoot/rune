@@ -1543,6 +1543,14 @@ worker holds are not its own:
   worker's copies again. `--gc-verify` finds a copy that is not what it
   copies. None is a root: what the collector moves has one home.
 
+What is each worker's and yet for everyone to see is taken through the list
+of the workers (`FOR_WORKERS`): a collection takes the return area of each
+for roots, empties the room each allocates in, and makes the copies of each
+again; `--count`, `--stats`, `Runtime.stats` and an image have the sum of
+their counts (`vm_totals`). An open file stays where it is from the first
+use of its handle on, so that a worker may use one while another opens the
+next (`vm_file`).
+
 What compiled code reads of the other two apart from these costs it a load
 more: the constructors of the built-in exceptions, when it raises one.
 

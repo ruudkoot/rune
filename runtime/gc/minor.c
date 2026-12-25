@@ -56,7 +56,8 @@ void nursery_start(VM *vm, size_t bytes) {
         vm->gc.last->used = vm->alloc.used;
         if (bytes) {
             vm->gc.closed += vm->alloc.used;
-            vm->gc.old_boxes = vm->box_bytes_live;
+            vm->gc.old_boxes += vm->young_boxes;
+            vm->young_boxes = 0;
             if (vm->gc.old_kind != OLD_COPY) mark_adopt(vm);
             else
                 for (Chunk *k = vm->gc.first; k; k = k->next)   /* (a huge run's object needs none: scan_card) */
@@ -442,10 +443,9 @@ static void minor_into(VM *vm) {
        to one left anywhere -- a home of compiled code not loaded again
        after the collection (performance M7) -- is no object's at once, and
        not one that reads as before until the nursery fills again */
-    if (vm->shared->gc_verify) memset(vm->alloc.from, 0xdb, vm->alloc.used);
-    vm->alloc.used = 0;
+    if (vm->shared->gc_verify) FOR_WORKERS(vm, w) memset(w->alloc.from, 0xdb, w->alloc.used);
+    alloc_emptied(vm);
     vm_frames_mark_low(vm, vm_frame_id(vm));
-    vm->box_bytes_live = g->old_boxes;
     vm->shared->gc_count++;
     g->minors++;
     g->promoted += vm->gc_counts.promoted;

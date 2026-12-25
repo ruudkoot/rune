@@ -96,7 +96,8 @@ void heap_init(VM *vm, size_t size) {
     vm->objects_allocated = 0;
     vm->boxes_allocated = 0;
     vm->box_bytes_allocated = 0;
-    vm->box_bytes_live = 0;
+    vm->gc.old_boxes = 0;
+    vm->young_boxes = 0;
     vm->shared->copied = 0;
     vm->max_live = 0;
 #ifdef RUNE_BARRIER_CARDS
@@ -175,7 +176,7 @@ static Obj *alloc_young(VM *vm, size_t size, int stress, int *large, uint8_t kin
     if (minor || stress || size > vm->alloc.size - vm->alloc.used) {
         /* a slice point of the low-pause collector's cycle, where the object
            fits the nursery: a slice of the cycle's marking (cycle.c) */
-        if (!minor && !stress && vm->alloc.size < vm->gc.nursery_size && size <= vm->gc.nursery_size - vm->alloc.used) cycle_slice(vm);
+        if (!minor && !stress && vm->alloc.size < vm->alloc_room && size <= vm->alloc_room - vm->alloc.used) cycle_slice(vm);
         else if (USED_STOCK(vm) > vm->gc.size || (stress && vm->gc.stress_full) || (!stress && !minor && full_cheaper(vm))) {
             if (!full_for(vm, 0, may_fail)) return NULL;
         }
@@ -209,7 +210,7 @@ static Obj *allocate(VM *vm, uint8_t kind, uint16_t contag, uint32_t len, size_t
     }
     if (!o) return NULL;
     ADD_STOCK(vm, size);
-    if (kind == K_REAL || kind == K_BOX) { vm->box_bytes_allocated += STOCK(size); vm->boxes_allocated++; vm->box_bytes_live += size; }
+    if (kind == K_REAL || kind == K_BOX) { vm->box_bytes_allocated += STOCK(size); vm->boxes_allocated++; vm->young_boxes += size; }
     else { vm->bytes_allocated += STOCK(size); vm->objects_allocated++; }
 #if LEN_ESCAPE != UINT32_C(0xFFFFFFFF)
     /* the escape's test VMs (value.h): a length of 2^21 or more takes the

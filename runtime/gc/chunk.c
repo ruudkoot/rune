@@ -237,7 +237,7 @@ void heap_chunks_release(VM *vm) {
     vm->gc.sf_nfree = vm->gc.sf_free_cap = 0;
     vm->gc.sf_bump = vm->gc.sf_bump_limit = NULL;
     vm->alloc.from = NULL;
-    vm->alloc.size = vm->alloc.used = 0;
+    vm->alloc.size = vm->alloc.used = vm->alloc_room = 0;
     vm_alloc_limit(vm);
     vm_view(vm);
 }
@@ -252,7 +252,7 @@ void heap_chunks_release(VM *vm) {
 void alloc_view(VM *vm) {
     if (vm->gc.nursery) {
         vm->alloc.from = chunk_payload(vm->gc.nursery);
-        vm->alloc.size = vm->gc.nursery_size;
+        vm->alloc.size = vm->alloc_room = vm->gc.nursery_size;
         vm_alloc_limit(vm);
         return;
     }
@@ -264,9 +264,11 @@ void alloc_view(VM *vm) {
     size_t left = vm->gc.size > vm->gc.closed ? vm->gc.size - vm->gc.closed : 0;
     if (left < room) room = left < c->used ? c->used : left;
 #endif
-    vm->alloc.size = room;
+    vm->alloc.size = vm->alloc_room = room;
     vm_alloc_limit(vm);
 }
+
+void alloc_emptied(VM *vm) { FOR_WORKERS(vm, w) w->alloc.used = w->young_boxes = 0; }
 
 void heap_view(const VM *vm, View *view) {
     view->young_from = vm->gc.nursery ? chunk_payload(vm->gc.nursery) : NULL;
@@ -338,7 +340,7 @@ void heap_number(VM *vm) {
 }
 
 uint64_t heap_offset_of(VM *vm, const void *p) {
-    if (heap_is_young(vm, p)) return vm->gc.nursery->base + (uint64_t)((const char *)p - vm->alloc.from);
+    if (heap_is_young(vm, p)) return vm->gc.nursery->base + (uint64_t)((const char *)p - vm->view.young_from);
     Chunk *c = chunk_of(p);
     if (c->kind == CHUNK_MARK) {
         /* its line's first object's offset, and the objects of the line before it */

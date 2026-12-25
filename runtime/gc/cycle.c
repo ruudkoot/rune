@@ -177,6 +177,9 @@ static size_t mark_some(VM *vm, size_t want, size_t most) {
 }
 static int gray_left(const VM *vm) { return vm->gc.ngray || vm->gc.gray_part; }
 
+/* the bytes the program has allocated since it began, the boxes among them */
+static uint64_t allocated_ever(const VM *vm) { Totals made = vm_totals(vm); return made.bytes + made.box_bytes; }
+
 /* The cycle begun: the roots marked (the nursery is empty) */
 static void cycle_begin(VM *vm) {
     vm->gc.marking = 1;
@@ -184,7 +187,7 @@ static void cycle_begin(VM *vm) {
     vm->gc.cycle_marked = 0;
     vm->gc.cycle_boxes = 0;
     vm->gc.cycle_work = USED_STOCK(vm);
-    vm->gc.cycle_alloc = vm->bytes_allocated + vm->box_bytes_allocated;
+    vm->gc.cycle_alloc = allocated_ever(vm);
     vm->gc.gray_part = NULL;
     for (Chunk *c = vm->gc.first; c; c = c->next) c->marked = 0;
     /* a program with suspensions: a global kept only where live code
@@ -223,10 +226,9 @@ static void cycle_finish(VM *vm) {
     vm->gc.closed = closed;
     los_sweep(vm);
     vm->gc.old_boxes = vm->gc.cycle_boxes;
-    vm->box_bytes_live = vm->gc.old_boxes;
     vm->gc.marking = 0;
     vm_view(vm);
-    vm->alloc.size = vm->gc.nursery_size;   /* no slice point (slice_point) */
+    vm->alloc.size = vm->alloc_room;   /* no slice point (slice_point) */
     vm_alloc_limit(vm);
     vm->gc.cycles++;
     vm->shared->gc_count++;
@@ -244,14 +246,14 @@ static size_t cycle_room(const VM *vm) {
 /* Where the next slice is: CYCLE_EVERY bytes more of the nursery, at most
    its end. While a cycle marks, alloc's room (vm.h, AllocState) ends there,
    so that the allocation that reaches it takes the slow path, which marks
-   the slice (heap.c, alloc_young; cycle_slice); the nursery is still
-   gc.nursery_size bytes, and nothing young lies past alloc.used. */
+   the slice (heap.c, alloc_young; cycle_slice); its room is still
+   alloc_room bytes, and nothing young lies past alloc.used. */
 static void slice_point(VM *vm) {
     size_t every = vm->gc.stress_cycles && vm->gc_stress ? CYCLE_STRESS_EVERY : vm->gc.slice_every;
-    size_t room = vm->gc.nursery_size - vm->alloc.used;
-    vm->alloc.size = vm->gc.marking && gray_left(vm) && every < room ? vm->alloc.used + every : vm->gc.nursery_size;
+    size_t room = vm->alloc_room - vm->alloc.used;
+    vm->alloc.size = vm->gc.marking && gray_left(vm) && every < room ? vm->alloc.used + every : vm->alloc_room;
     vm_alloc_limit(vm);
-    vm->gc.slice_from = vm->alloc.used;
+    vm->slice_from = vm->alloc.used;
 }
 
 /* After a minor collection (collect_minor), in its pause: where the low-
@@ -267,7 +269,7 @@ void cycle_step(VM *vm) {
     if (vm->gc.old_kind != OLD_SEGFIT || !vm->gc.nursery) return;
     pool_trim(vm, CYCLE_TRIM);
     int stress = vm->gc.stress_cycles && vm->gc_stress;
-    uint64_t now = vm->bytes_allocated + vm->box_bytes_allocated;
+    uint64_t now = allocated_ever(vm);
     size_t allocated = (size_t)(now - vm->gc.cycle_alloc), promoted = vm->gc_counts.promoted;
     vm->gc.cycle_alloc = now;
     const char *kind = NULL;
@@ -288,11 +290,12 @@ void cycle_step(VM *vm) {
     log_pass_begin(vm, &m);
     memset(&vm->gc_counts, 0, sizeof vm->gc_counts);
     size_t marked0 = vm->gc.marking ? vm->gc.cycle_marked : 0;
-    if (kind[5] == 'b') vm->gc.slice_every = CYCLE_EVERY;
-    if (kind[4] == 0) {
+    int begins = strcmp(kind, "mark-begin") == 0;
+    if (begins) vm->gc.slice_every = CYCLE_EVERY;
+    if (strcmp(kind, "mark") == 0) {
         mark_some(vm, CYCLE_STRESS_SLICE, CYCLE_STRESS_SLICE);
         vm->gc.slices++;
-    } else if (kind[5] == 'b') {
+    } else if (begins) {
         cycle_begin(vm);
         size_t left = vm->gc.cycle_work, room = cycle_room(vm);
         double survival = allocated ? (double)promoted / (double)allocated : 1.0;
@@ -329,7 +332,7 @@ void cycle_slice(VM *vm) {
         /* where the slice's work ran out before its bytes, the next comes
            sooner -- pauses as long, more of them -- and where it had work
            to spare, later again */
-        double want = vm->gc.cycle_rate * (double)(vm->alloc.used - vm->gc.slice_from);
+        double want = vm->gc.cycle_rate * (double)(vm->alloc.used - vm->slice_from);
         size_t w = want > (double)SIZE_MAX / 2 ? SIZE_MAX / 2 : want < (double)CYCLE_SLICE_LEAST ? CYCLE_SLICE_LEAST : (size_t)want;
         size_t done = mark_some(vm, w, CYCLE_SLICE);
         if (vm->gc.cycle_marked - marked0 < w && gray_left(vm)) {
