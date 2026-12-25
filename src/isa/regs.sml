@@ -225,7 +225,7 @@ struct
      "Value w = vm->stack[at - 1], info = vm->stack[at - 3];",
      "/* the frame at the stack's watermark returns through its barrier,",
      "   which lowers the watermark (native-frames.md, M5) */",
-     "if (w == vm->barrier_stub && at == vm->barrier_at) w = reg_barrier_pass(vm);",
+     "if (w == p->barrier_stub && at == vm->barrier_at) w = reg_barrier_pass(vm);",
      "uint32_t cf, back;",
      "size_t head = at - FRAME_HEADER, cb;",
      "if (reg_interp_word(vm, w)) {",
@@ -271,11 +271,11 @@ struct
      rinst ("CON0", [("d", Writes (Is RCon0)), ("t", K Tag)], Next, "Register d := the nullary constructor with tag t.")
        ["R(a) = mk_con0(b);"],
      rinst ("GLOBAL", [("d", Writes (GlobalOf "g")), ("g", K Global)], Next, "Register d := global g.")
-       ["if (!vm->global_set[b]) FATAL(\"global %d read before initialization\", b);",
-        "R(a) = vm->globals[b];"],
+       ["if (!p->global_set[b]) FATAL(\"global %d read before initialization\", b);",
+        "R(a) = p->globals[b];"],
      rinst ("SETGLOBAL", [("g", K Global), ("s", Reads (GlobalOf "g"))], Next, "Global g := register s.")
-       ["vm->globals[a] = R(b);",
-        "vm->global_set[a] = 1;"],
+       ["p->globals[a] = R(b);",
+        "p->global_set[a] = 1;"],
      implicitly [ReadsClosure]
        (rinst ("ENV", [("d", Writes (EnvOf "e")), ("e", K EnvSlot)], Next, "Register d := slot e of the current closure's environment.")
           ["/* the header's closure: a closure, a suspension whose code has not",
@@ -374,7 +374,7 @@ struct
      rinst ("DECON", [("d", Writes any), ("s", Reads (Is RPtr)), ("t", K Tag)], Next,
             "Register d := the argument of the constructor value, of tag t, in register s; --checked stops where the tag is another.")
        ["Obj *o = EXPECT(R(b), K_CON, \"constructor with argument\");",
-        "if (vm->checked && obj_contag(o) != c) FATAL(\"DECON of a constructor of tag %d where %d is wanted\", (int)obj_contag(o), (int)c);",
+        "if (p->checked && obj_contag(o) != c) FATAL(\"DECON of a constructor of tag %d where %d is wanted\", (int)obj_contag(o), (int)c);",
         "R(a) = obj_field(o, 0);"],
      rinst ("CONTAG", [("d", Writes (Is RInt)), ("s", Reads (Is RCon))], Next, "Register d := the tag of the constructor value in register s, as an int.")
        ["Value v = R(b);",
@@ -389,7 +389,7 @@ struct
         "R(a) = mk_ptr(o);"],
      rinst ("BUILTINEXN", [("d", Writes (Is RPtr)), ("i", K BuiltinExn)], Next,
             "Register d := built-in exception constructor i (see docs/bytecode.md).")
-       ["R(a) = mk_ptr(vm->builtin_exns[b]);"],
+       ["R(a) = mk_ptr(vm->shared->builtin_exns[b]);"],
      rinst ("MKEXN", [("d", Writes (Is RPtr)), ("c", Reads (Is RPtr)), ("x", Reads any)], Next,
             "Register d := the exception of the constructor in register c and the payload in register x.")
        ["SYNC();",
@@ -511,7 +511,7 @@ struct
      rinst ("FIELD", [("d", Writes any), ("s", Reads (Is RPtr)), ("t", K Tag), ("i", K Field)], Next,
             "Register d := field i of the constructor value that CONN made, of tag t, in register s; --checked stops where the tag is another.")
        ["Obj *o = EXPECT(R(b), K_CON, \"constructor with fields\");",
-        "if (vm->checked && obj_contag(o) != c) FATAL(\"FIELD of a constructor of tag %d where %d is wanted\", (int)obj_contag(o), (int)c);",
+        "if (p->checked && obj_contag(o) != c) FATAL(\"FIELD of a constructor of tag %d where %d is wanted\", (int)obj_contag(o), (int)c);",
         "if ((uint32_t)d >= obj_len(o)) FATAL(\"constructor field %d out of range\", d);",
         "R(a) = obj_field(o, d);"],
      (* Suspensions (docs/ir.md, Suspensions; docs/plans/language/haskell98.md,

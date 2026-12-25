@@ -105,12 +105,14 @@ void mark_adopt(VM *vm) {
 /* ---- the full collection ---- */
 
 static Obj *mark_obj(VM *vm, Obj *o) {
-    if (gc_in_nursery(vm, o)) {
+    if (heap_is_young(vm, o)) {
         /* a young object reached: promoted, as a minor collection would */
         if (obj_forwarded(o)) return obj_forwarding(o);
+        GcState *g = &vm->gc;
+        GcCounts *count = &vm->gc_counts;
         size_t size = obj_size(o);
         Obj *n;
-        if (size >= vm->gc.los_min) {
+        if (size >= g->los_min) {
             n = los_alloc(vm, size, obj_has_fields(o));
             memcpy(n, o, size);
             los_mark(vm, n);
@@ -119,9 +121,9 @@ static Obj *mark_obj(VM *vm, Obj *o) {
             memcpy(n, o, size);
             if (obj_has_fields(n)) gc_queue(vm, n);
         }
-        if (obj_kind(o) == K_REAL || obj_kind(o) == K_BOX) vm->gc.to_boxes += size;
-        vm->gc_counts.objects++;
-        vm->gc.to_used += size;
+        if (obj_kind(o) == K_REAL || obj_kind(o) == K_BOX) g->to_boxes += size;
+        count->objects++;
+        g->to_used += size;
         obj_forward(o, n);
         return n;
     }
@@ -130,23 +132,25 @@ static Obj *mark_obj(VM *vm, Obj *o) {
     size_t off = (size_t)((char *)o - (char *)c);
     if (!chunk_bit(c, off)) {
         if (obj_forwarded(o)) return obj_forwarding(o);   /* evacuated already (immix.c) */
+        GcState *g = &vm->gc;
+        GcCounts *count = &vm->gc_counts;
         size_t size = obj_size(o);
-        if (vm->gc.old_kind == OLD_IMMIX) {
+        if (g->old_kind == OLD_IMMIX) {
             Obj *n = immix_marked(vm, c, o, size);
             if (n != o) {
                 /* evacuated: placed, its bit set, to be scanned there */
-                if (obj_kind(n) == K_REAL || obj_kind(n) == K_BOX) vm->gc.to_boxes += size;
-                vm->gc_counts.objects++;
-                vm->gc.to_used += size;
+                if (obj_kind(n) == K_REAL || obj_kind(n) == K_BOX) g->to_boxes += size;
+                count->objects++;
+                g->to_used += size;
                 if (obj_has_fields(n)) gc_queue(vm, n);
                 return n;
             }
         }
         chunk_bit_set(c, off);
         c->used += size;
-        vm->gc.closed += size;
-        if (obj_kind(o) == K_REAL || obj_kind(o) == K_BOX) vm->gc.to_boxes += size;
-        vm->gc_counts.objects++;
+        g->closed += size;
+        if (obj_kind(o) == K_REAL || obj_kind(o) == K_BOX) g->to_boxes += size;
+        count->objects++;
         if (obj_has_fields(o)) gc_queue(vm, o);
     }
     return o;
@@ -207,11 +211,12 @@ static inline void mark_fields_of(VM *vm, Obj *o, uint64_t n, int mode, int guar
 __attribute__((noinline, cold))
 #endif
 static void mark_huge(VM *vm, int mode, int guard) {
+    GcState *g = &vm->gc;
     while (vm->gc_nhuge) {
         Obj *o = vm->gc_huge[--vm->gc_nhuge];
         mark_fields_of(vm, o, obj_scanned_fields_huge(o), mode, guard);
-        while (vm->gc.nqueue) {
-            o = vm->gc.queue[--vm->gc.nqueue];
+        while (g->nqueue) {
+            o = g->queue[--g->nqueue];
             mark_fields_of(vm, o, obj_scanned_fields(o), mode, guard);
         }
     }
@@ -220,8 +225,9 @@ static void mark_huge(VM *vm, int mode, int guard) {
 __attribute__((always_inline))
 #endif
 static inline void mark_with_tables_as(VM *vm, int guard) {
-    while (vm->gc.nqueue) {
-        Obj *o = vm->gc.queue[--vm->gc.nqueue];
+    GcState *g = &vm->gc;
+    while (g->nqueue) {
+        Obj *o = g->queue[--g->nqueue];
         if (caf_runs(o) && caf_code_due(vm, o)) caf_code(vm, o, mark_value);
         Value *f = obj_fields(o);
         uint32_t n = obj_scanned_fields(o);
@@ -237,8 +243,8 @@ static inline void mark_with_tables_as(VM *vm, int guard) {
         if (o && caf_runs(o)) caf_only_add(o);
     }
     caf_aside_bits(vm, mark_value);
-    while (vm->gc.nqueue) {
-        Obj *o = vm->gc.queue[--vm->gc.nqueue];
+    while (g->nqueue) {
+        Obj *o = g->queue[--g->nqueue];
         if (caf_runs(o) && !caf_only_has(o) && caf_code_due(vm, o)) caf_code(vm, o, caf_late_global);
         Value *f = obj_fields(o);
         uint32_t n = obj_scanned_fields(o);
@@ -263,20 +269,21 @@ static void mark_with_tables(VM *vm) {
    full collection near it, 18 s each; M7). */
 static int at_limit(const VM *vm) {
     if (vm->gc.compact_always) return 1;
-    if (!vm->heap_limit) return 0;
+    if (!vm->shared->heap_limit) return 0;
     size_t footprint = 0;
     for (const Chunk *c = vm->gc.first; c; c = c->next) footprint += c->size;
-    return footprint - footprint / 5 > vm->heap_limit;   /* footprint > limit * 5/4, wrapping nowhere */
+    return footprint - footprint / 5 > vm->shared->heap_limit;   /* footprint > limit * 5/4, wrapping nowhere */
 }
 
 /* The frame's sweep: a chunk with nothing marked in it given back (but
    the one it places into, which starts again from its payload) */
 static void mark_sweep(VM *vm) {
-    Chunk **at = &vm->gc.first, *last = NULL;
+    GcState *g = &vm->gc;
+    Chunk **at = &g->first, *last = NULL;
     while (*at) {
         Chunk *c = *at;
         if (!c->used) {
-            if (c != vm->gc.last) {
+            if (c != g->last) {
                 *at = c->next;
                 chunk_give(vm, c);
                 continue;
@@ -286,20 +293,21 @@ static void mark_sweep(VM *vm) {
         last = c;
         at = &c->next;
     }
-    vm->gc.last = last;
+    g->last = last;
 }
 
 /* Every object reached marked, every young one promoted; then the old
    space swept by its own sweep, the large objects not reached freed, and
    the cards cleared: nothing young is left. */
 void mark_full(VM *vm) {
-    vm->gc.closed = 0;
-    vm->gc.to_used = 0;
-    vm->gc.to_boxes = 0;
-    vm->gc.nqueue = 0;
-    if (vm->gc.old_kind == OLD_IMMIX) immix_full_begin(vm);
-    if (vm->gc.old_kind == OLD_SEGFIT) segfit_full_begin(vm);
-    for (Chunk *c = vm->gc.first; c; c = c->next) {
+    GcState *g = &vm->gc;
+    g->closed = 0;
+    g->to_used = 0;
+    g->to_boxes = 0;
+    g->nqueue = 0;
+    if (g->old_kind == OLD_IMMIX) immix_full_begin(vm);
+    if (g->old_kind == OLD_SEGFIT) segfit_full_begin(vm);
+    for (Chunk *c = g->first; c; c = c->next) {
         bits_clear(c);
         c->used = 0;
     }
@@ -316,8 +324,8 @@ void mark_full(VM *vm) {
     } else {
         gc_stack_roots(vm, mark_value);
         OTHER_ROOTS(vm, MARK_VALUE, MARK_OBJ);
-        while (vm->gc.nqueue) {
-            Obj *o = vm->gc.queue[--vm->gc.nqueue];
+        while (g->nqueue) {
+            Obj *o = g->queue[--g->nqueue];
             Value *f = obj_fields(o);
             uint32_t n = obj_scanned_fields(o);   /* every field; of an indirection, the first */
             if (vm->prog.reruns) for (uint32_t i = 0; i < n; i++) mark_field(vm, &f[i], 1);
@@ -326,12 +334,12 @@ void mark_full(VM *vm) {
         if (vm->gc_nhuge) mark_huge(vm, 2, vm->prog.reruns);   /* of the length escape */
     }
 
-    switch (vm->gc.old_kind) {
+    switch (g->old_kind) {
     case OLD_IMMIX:
         if (at_limit(vm)) {
             /* at the limit: slid down, its lines and blocks made again (D4) */
             compact_old(vm);
-            vm->gc.ix_in_full = 0;
+            g->ix_in_full = 0;
             immix_adopted(vm);
         } else immix_sweep(vm);
         break;
@@ -340,22 +348,22 @@ void mark_full(VM *vm) {
             /* at the limit: slid down into blocks of no class, which empty
                as their objects die (D4) */
             compact_old(vm);
-            vm->gc.sf_in_full = 0;
+            g->sf_in_full = 0;
             segfit_adopted(vm);
         } else segfit_sweep(vm, 0);
         break;
     case OLD_COMPACT: compact_old(vm); break;
     default: mark_sweep(vm); break;
     }
-    for (Chunk *c = vm->gc.first; c; c = c->next) chunk_cards_clear(c);
+    for (Chunk *c = g->first; c; c = c->next) chunk_cards_clear(c);
     los_sweep(vm);
     vm->alloc.used = 0;
-    vm->gc.nborn = 0;
-    vm->gc.old_boxes = vm->gc.to_boxes;
-    vm->box_bytes_live = vm->gc.to_boxes;
+    g->nborn = 0;
+    g->old_boxes = g->to_boxes;
+    vm->box_bytes_live = g->to_boxes;
     vm_frames_mark_low(vm, vm_frame_id(vm));
-    vm->gc.fulls++;
-    vm->gc_count++;
-    vm->copied += vm->gc.to_used;
+    g->fulls++;
+    vm->shared->gc_count++;
+    vm->shared->copied += g->to_used;
     if (heap_used(vm) > vm->max_live) vm->max_live = heap_used(vm);
 }

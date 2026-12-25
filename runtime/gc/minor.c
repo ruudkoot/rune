@@ -11,15 +11,12 @@
 
 void gc_write(Obj *o, Value *f) { gc_remember(o, f); }
 
-void gc_queue(VM *vm, Obj *o) {
-    if (vm->gc.nqueue == vm->gc.queue_cap) {
-        size_t cap = vm->gc.queue_cap ? 2 * vm->gc.queue_cap : 64;
-        Obj **q = realloc(vm->gc.queue, cap * sizeof *q);
-        if (!q) vm_no_memory(vm, NULL);
-        vm->gc.queue = q;
-        vm->gc.queue_cap = cap;
-    }
-    vm->gc.queue[vm->gc.nqueue++] = o;
+void gc_queue_grow(VM *vm) {
+    size_t cap = vm->gc.queue_cap ? 2 * vm->gc.queue_cap : 64;
+    Obj **q = realloc(vm->gc.queue, cap * sizeof *q);
+    if (!q) vm_no_memory(vm, NULL);
+    vm->gc.queue = q;
+    vm->gc.queue_cap = cap;
 }
 
 void gc_queue_huge(VM *vm, Obj *o) {
@@ -76,6 +73,7 @@ void nursery_start(VM *vm, size_t bytes) {
         vm->alloc.used = 0;
     }
     alloc_view(vm);
+    vm_view(vm);
 }
 
 /* ---- the minor collection ---- */
@@ -97,17 +95,19 @@ static inline void copy_small(Obj *n, const Obj *o, size_t size) {
 /* A young object reached: its copy in the old space, made once */
 static Obj *promote(VM *vm, Obj *o) {
     if (obj_forwarded(o)) return obj_forwarding(o);
-    vm->gc_counts.objects++;
+    GcState *g = &vm->gc;
+    GcCounts *count = &vm->gc_counts;
+    count->objects++;
     size_t size = obj_size(o);
     Obj *n;
-    if (size >= vm->gc.los_min) {
+    if (size >= g->los_min) {
         /* a large object made in the nursery (by compiled code, which knows
            no large-object space) goes there now, and is scanned with the
            objects promoted */
         n = los_alloc(vm, size, obj_has_fields(o));
         memcpy(n, o, size);
         gc_queue(vm, n);
-    } else if (vm->gc.old_kind == OLD_IMMIX) {
+    } else if (g->old_kind == OLD_IMMIX) {
         /* bumped into a hole of the old space, and scanned from the queue,
            the last promoted first: approximately depth first, so that an
            object's fields are promoted near it (D11, M7: the bootstrap's
@@ -115,19 +115,19 @@ static Obj *promote(VM *vm, Obj *o) {
         n = immix_place_fast(vm, size);
         copy_small(n, o, size);
         if (obj_has_fields(n)) gc_queue(vm, n);
-    } else if (vm->gc.old_kind == OLD_SEGFIT) {
+    } else if (g->old_kind == OLD_SEGFIT) {
         /* a cell of its class, scanned from the queue */
         n = segfit_place_fast(vm, size);
         copy_small(n, o, size);
-        if (vm->gc.marking) cycle_black(vm, n, size);   /* newer than the cycle's snapshot (cycle.c) */
+        if (g->marking) cycle_black(vm, n, size);   /* newer than the cycle's snapshot (cycle.c) */
         if (obj_has_fields(n)) gc_queue(vm, n);
-    } else if (vm->gc.old_kind != OLD_COPY) {
+    } else if (g->old_kind != OLD_COPY) {
         /* placed where the old space has room, and scanned from the queue */
         n = old_place(vm, size);
         memcpy(n, o, size);
         if (obj_has_fields(n)) gc_queue(vm, n);
     } else {
-        Chunk *to = vm->gc.last;
+        Chunk *to = g->last;
         if (size > chunk_room(to) - to->used) {
             to = chunk_take(vm, 0, CHUNK_OLD, 1);
             chunk_append(vm, to);
@@ -136,17 +136,17 @@ static Obj *promote(VM *vm, Obj *o) {
         copy_small(n, o, size);
         chunk_note(to, to->used, size);
         to->used += size;
-        vm->gc.closed += size;
+        g->closed += size;
     }
-    if (obj_kind(o) == K_REAL || obj_kind(o) == K_BOX) vm->gc.old_boxes += size;
+    if (obj_kind(o) == K_REAL || obj_kind(o) == K_BOX) g->old_boxes += size;
 #ifdef RUNE_GC_BITS
     {
         int age = obj_gc_bits(n) & OBJ_GC_AGE;
         if (age != OBJ_GC_AGE) age += OBJ_GC_AGE_ONE;
-        obj_set_gc_bits(n, age | ((size & 8) ? OBJ_GC_REMEMBERED : 0) | ((vm->gc_count & 1) ? OBJ_GC_PINNED : 0));
+        obj_set_gc_bits(n, age | ((size & 8) ? OBJ_GC_REMEMBERED : 0) | ((vm->shared->gc_count & 1) ? OBJ_GC_PINNED : 0));
     }
 #endif
-    vm->gc_counts.promoted += size;
+    count->promoted += size;
     obj_forward(o, n);
     return n;
 }
@@ -168,10 +168,10 @@ static Obj *promote(VM *vm, Obj *o) {
 __attribute__((always_inline))
 #endif
 static inline int promote_field(VM *vm, Value *v, int guard) {
-    if (!val_is_ptr(*v) || !gc_in_nursery(vm, val_ptr(*v))) return 0;
+    if (!val_is_ptr(*v) || !heap_is_young(vm, val_ptr(*v))) return 0;
     if (obj_kind(val_ptr(*v)) >= K_THUNK) {
         gc_shortcut_walk(vm, v, 1, 1, guard);
-        if (!val_is_ptr(*v) || !gc_in_nursery(vm, val_ptr(*v))) return 0;
+        if (!val_is_ptr(*v) || !heap_is_young(vm, val_ptr(*v))) return 0;
     }
     *v = mk_ptr(promote(vm, val_ptr(*v)));
     return 1;
@@ -187,7 +187,7 @@ static void promote_global(VM *vm, Value *v) {
 }
 
 static void promote_obj(VM *vm, Obj **o) {
-    if (*o && gc_in_nursery(vm, *o)) *o = promote(vm, *o);
+    if (*o && heap_is_young(vm, *o)) *o = promote(vm, *o);
 }
 
 /* The stack, as the full collection takes it (copy.c, stack_roots): the
@@ -209,7 +209,7 @@ static void promote_obj(VM *vm, Obj **o) {
 __attribute__((always_inline))
 #endif
 static inline size_t minor_frames(VM *vm, const FrameRef *fr, size_t nf, size_t at, size_t rec, int record) {
-    uint64_t *bits = vm->gc.stack_roots;
+    uint64_t *bits = vm->fiber->seen.roots;
     size_t live = 0;
 #define MINOR_VISIT(vm_, v_) (live++, promote_value((vm_), (v_)), record ? gc_stack_bit((vm_), (v_), rec) : (void)0)
     for (size_t k = 0; k + 1 < nf; k++) {
@@ -226,8 +226,8 @@ static inline size_t minor_frames(VM *vm, const FrameRef *fr, size_t nf, size_t 
                 if (record) bits[at >> 6] |= (uint64_t)1 << (at & 63);   /* (a waiting frame's registers: below rec) */
             } else if (val_is_ptr(vm->stack[at])) vm->stack[at] = mk_unit();
         }
-        vm->gc_counts.frames++;
     }
+    if (nf) vm->gc_counts.frames += nf - 1;
     if (nf && vm_frame_top_live(vm, &fr[nf - 1])) {
         /* the frame that runs, where compiled code said what of it is live
            (VM.top_live, M6): as a frame that waits */
@@ -260,15 +260,15 @@ static void minor_stack(VM *vm, size_t low) {
     FrameRef *fr = NULL;
     size_t nf = vm_frames_from(vm, low, &fr);   /* the frames from the watermark's up (native-frames.md, M3) */
     size_t at = nf && low ? fr[0].head : 0, live = 0, from = at, rec = 0;
-    if (!vm->frame_live) {
-        vm->gc.stack_valid = 0;   /* every slot a root: no summary */
+    if (!vm->shared->frame_live) {
+        vm->fiber->seen.valid = 0;   /* every slot a root: no summary */
         for (; at < vm->sp; at++) { live++; promote_value(vm, &vm->stack[at]); }
     } else {
-        if ((vm->gc.fulls || vm->gc.cycles) && low <= vm->gc.stack_low && from <= vm->gc.stack_valid)
+        if ((vm->gc.fulls || vm->gc.cycles) && low <= vm->fiber->seen.low && from <= vm->fiber->seen.valid)
             rec = gc_stack_record(vm, fr, nf, from);
         live = rec ? minor_frames_kept(vm, fr, nf, at, rec) : minor_frames_bare(vm, fr, nf, at);
     }
-    if (!rec && low < vm->gc.stack_low) vm->gc.stack_low = low;
+    if (!rec && low < vm->fiber->seen.low) vm->fiber->seen.low = low;
     vm_clean_stack(vm);   /* the stack's clean part, above sp (gc_stack_roots, M6) */
     if (rec) {
         caf_record(vm, fr, nf, from, rec);
@@ -284,18 +284,19 @@ static void minor_stack(VM *vm, size_t low) {
 __attribute__((always_inline))   /* a copy in each of the two below, as scan_range alone was */
 #endif
 static inline int scan_fields_in(VM *vm, Obj *o, size_t n, const char *lo, const char *hi) {
+    GcCounts *count = &vm->gc_counts;
     Value *f = obj_fields(o);
     size_t first = (const char *)f < lo ? (size_t)(lo - (const char *)f) / sizeof(Value) : 0;
     size_t end = (const char *)(f + n) > hi ? (size_t)(hi - (const char *)f) / sizeof(Value) : n;
     int young = 0;
     if (vm->prog.reruns)
         for (size_t i = first; i < end; i++) {
-            vm->gc_counts.fields++;
+            count->fields++;
             young |= promote_field(vm, &f[i], 1);
         }
     else
         for (size_t i = first; i < end; i++) {
-            vm->gc_counts.fields++;
+            count->fields++;
             young |= promote_field(vm, &f[i], 0);
         }
     return young;
@@ -351,6 +352,7 @@ static void scan_dirty(VM *vm, Chunk *c) {
        looked at, whatever its size (gc.h) */
     if (!c->dirty_any) return;
     c->dirty_any = 0;
+    GcCounts *count = &vm->gc_counts;
     uint8_t *dirty = chunk_dirty(c), *cards = chunk_cards(c);
     size_t blocks = c->size >> GC_BLOCK_SHIFT, per = (size_t)1 << (GC_BLOCK_SHIFT - GC_CARD_SHIFT);
     for (size_t b = 0; b < blocks; b++) {
@@ -363,11 +365,11 @@ static void scan_dirty(VM *vm, Chunk *c) {
         }
         if (!dirty[b]) continue;
         dirty[b] = 0;
-        vm->gc_counts.cards_scanned += per;
+        count->cards_scanned += per;
         for (size_t k = b * per; k < (b + 1) * per; k++) {
             if (!cards[k]) continue;
             cards[k] = 0;
-            vm->gc_counts.cards_dirty++;
+            count->cards_dirty++;
             scan_card(vm, c, k);
         }
     }
@@ -393,9 +395,10 @@ static void scan_huge(VM *vm, Obj *o, uint64_t n) {
 }
 
 static void minor_into(VM *vm) {
-    Chunk *start = vm->gc.last;
+    GcState *g = &vm->gc;
+    Chunk *start = g->last;
     size_t start_at = start->used;
-    vm->gc.nqueue = 0;
+    g->nqueue = 0;
     size_t low = vm_frames_low(vm);
     if (low > vm_frame_id(vm)) low = vm_frame_id(vm);
     gc_pin_running(vm, low);
@@ -406,20 +409,20 @@ static void minor_into(VM *vm) {
     MINOR_ROOTS(vm, PROMOTE_ROOT_VALUE, PROMOTE_ROOT_OBJ, promote_global, low);
 #undef PROMOTE_ROOT_VALUE
 #undef PROMOTE_ROOT_OBJ
-    for (Chunk *c = vm->gc.first; c; c = c->next) scan_dirty(vm, c);
-    for (Chunk *c = vm->gc.los; c; c = c->next) scan_dirty(vm, c);
-    for (size_t i = 0; i < vm->gc.nborn; i++) {
+    for (Chunk *c = g->first; c; c = c->next) scan_dirty(vm, c);
+    for (Chunk *c = g->los; c; c = c->next) scan_dirty(vm, c);
+    for (size_t i = 0; i < g->nborn; i++) {
         vm->gc_counts.remembered++;
         /* a born object may be a huge one's, of the length escape */
-        uint64_t n = obj_has_fields(vm->gc.born[i]) ? obj_scanned_fields_huge(vm->gc.born[i]) : 0;
+        uint64_t n = obj_has_fields(g->born[i]) ? obj_scanned_fields_huge(g->born[i]) : 0;
         vm->gc_counts.fields += n;
-        if (n) scan_huge(vm, vm->gc.born[i], n);
+        if (n) scan_huge(vm, g->born[i], n);
     }
-    vm->gc.nborn = 0;
+    g->nborn = 0;
     /* Cheney's scan of what was promoted: the copying old space from where
        it ended, and the large objects that were made of young ones, until
        neither has more; a non-moving space's from the queue, last first */
-    Chunk *c = vm->gc.old_kind == OLD_COPY ? start : NULL;
+    Chunk *c = g->old_kind == OLD_COPY ? start : NULL;
     size_t at = start_at;
     for (;;) {
         while (c) {
@@ -432,29 +435,29 @@ static void minor_into(VM *vm) {
             c = c->next;
             at = 0;
         }
-        if (!vm->gc.nqueue) break;
-        scan_object(vm, vm->gc.queue[--vm->gc.nqueue]);
+        if (!g->nqueue) break;
+        scan_object(vm, g->queue[--g->nqueue]);
     }
     /* --gc-verify: the nursery's old copies made garbage, so that a pointer
        to one left anywhere -- a home of compiled code not loaded again
        after the collection (performance M7) -- is no object's at once, and
        not one that reads as before until the nursery fills again */
-    if (vm->gc_verify) memset(vm->alloc.from, 0xdb, vm->alloc.used);
+    if (vm->shared->gc_verify) memset(vm->alloc.from, 0xdb, vm->alloc.used);
     vm->alloc.used = 0;
     vm_frames_mark_low(vm, vm_frame_id(vm));
-    vm->box_bytes_live = vm->gc.old_boxes;
-    vm->gc_count++;
-    vm->gc.minors++;
-    vm->gc.promoted += vm->gc_counts.promoted;
-    vm->gc.promoted_last = vm->gc_counts.promoted;
-    vm->gc.fulls_chosen = 0;
-    vm->copied += vm->gc_counts.promoted;
+    vm->box_bytes_live = g->old_boxes;
+    vm->shared->gc_count++;
+    g->minors++;
+    g->promoted += vm->gc_counts.promoted;
+    g->promoted_last = vm->gc_counts.promoted;
+    g->fulls_chosen = 0;
+    vm->shared->copied += vm->gc_counts.promoted;
     if (heap_used(vm) > vm->max_live) vm->max_live = heap_used(vm);
 }
 
 /* A minor collection, as --gc-log and --gc-verify see it (copy.c, collect_pass) */
 void minor_pass(VM *vm) {
-    if (vm->gc_verify) heap_verify(vm, "before");
+    if (vm->shared->gc_verify) heap_verify(vm, "before");
     PassMark m;
     log_pass_begin(vm, &m);
     memset(&vm->gc_counts, 0, sizeof vm->gc_counts);
@@ -462,7 +465,7 @@ void minor_pass(VM *vm) {
     int64_t pause = sys_clock_ns() - m.t0;
     vm->gc_ns += pause;
     log_pass_end(vm, &m, "minor", pause);
-    if (vm->gc_verify) heap_verify(vm, "after");
+    if (vm->shared->gc_verify) heap_verify(vm, "after");
 }
 
 /* A minor collection, a vm_gc call of its own (log.c's vmgc), and the low-

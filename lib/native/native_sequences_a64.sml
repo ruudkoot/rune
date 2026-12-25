@@ -11,9 +11,9 @@ struct
   fun alloc (a, kind, contag, n, x, slow) =
     (N.movRR (a, x, N.heap);
      N.addRI (a, N.heap, (8 + 8 * n));
-     N.cmpRM (a, N.heap, N.vm, 88);
+     N.cmpRM (a, N.heap, N.vm, 80);
      N.jcc (a, N.Above, slow);
-     N.addMI (a, N.vm, 104, 1);
+     N.addMI (a, N.vm, 96, 1);
      N.st32i (a, x, 0, (0 + kind + 65536 * contag));
      N.st32i (a, x, 4, (0 + n)))
   fun allocUndo (a, kind, n) =
@@ -28,16 +28,14 @@ struct
      N.testRI (a, r, 1);
      N.jcc (a, N.NotEqual, l_a);
      N.movRR (a, s, r);
-     N.ld64 (a, u, N.vm, 64);
+     N.ld64 (a, u, N.vm, 168);
      N.subRR (a, s, u);
-     N.cmpRM (a, s, N.vm, 72);
+     N.cmpRM (a, s, N.vm, 176);
      N.jcc (a, N.AboveEq, l_a);
      N.movRR (a, t, b);
      N.subRR (a, t, u);
-     N.cmpRM (a, t, N.vm, 72);
+     N.cmpRM (a, t, N.vm, 176);
      N.jcc (a, N.Below, l_a);
-     N.cmpMI (a, N.vm, 680, 0);
-     N.jcc (a, N.Equal, l_a);
      N.movRR (a, t, b);
      N.andRI (a, t, ~2097152);
      N.lea (a, s, b, (8 + 8 * i));
@@ -64,16 +62,14 @@ struct
      N.testRI (a, r, 1);
      N.jcc (a, N.NotEqual, l_a);
      N.movRR (a, s, r);
-     N.ld64 (a, u, N.vm, 64);
+     N.ld64 (a, u, N.vm, 168);
      N.subRR (a, s, u);
-     N.cmpRM (a, s, N.vm, 72);
+     N.cmpRM (a, s, N.vm, 176);
      N.jcc (a, N.AboveEq, l_a);
      N.movRR (a, t, b);
      N.subRR (a, t, u);
-     N.cmpRM (a, t, N.vm, 72);
+     N.cmpRM (a, t, N.vm, 176);
      N.jcc (a, N.Below, l_a);
-     N.cmpMI (a, N.vm, 680, 0);
-     N.jcc (a, N.Equal, l_a);
      N.movRR (a, t, b);
      N.andRI (a, t, ~2097152);
      N.lea (a, s, ix, 8);
@@ -95,7 +91,7 @@ struct
     (N.leax (a, ix, b, ix, 8, 0);
      N.st64 (a, ix, 8, r))
   fun needUnmarked (a, slow) =
-    (N.cmpMI (a, N.vm, 5232, 0);
+    (N.cmp32MI (a, N.vm, 220, 0);
      N.jcc (a, N.NotEqual, slow))
   fun loadField (a, r, b, i) =
     (N.ld64 (a, r, b, (8 + 8 * i)))
@@ -191,7 +187,8 @@ struct
      N.shlRI (a, t, 2);
      N.cmpRR (a, r, t);
      N.jcc (a, N.NotEqual, slow);
-     N.ld64 (a, r, N.vm, 6616);
+     N.ld64 (a, r, N.vm, 112);
+     N.ld64 (a, r, r, 624);
      N.bind (a, l_a))
     end
   fun decodeReal (a, f, r, t) =

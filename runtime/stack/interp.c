@@ -111,7 +111,7 @@ int vm_jit_env(const char *mode, int *out) { (void)mode; (void)out; return 1; }
 int vm_loop(VM *vm) {
     vm->callback_loop = vm_callback_loop;
     make_room(vm);
-    return vm->trace ? loop_traced(vm) : loop_fast(vm);
+    return vm->shared->trace ? loop_traced(vm) : loop_fast(vm);
 }
 
 #endif /* ordinary stack driver */
@@ -119,5 +119,5 @@ int vm_loop(VM *vm) {
    RET returns 3 before touching the parked caller's return word. */
 int vm_callback_loop(VM *vm) {
     make_room(vm);
-    return vm->trace ? loop_traced(vm) : loop_fast(vm);
+    return vm->shared->trace ? loop_traced(vm) : loop_fast(vm);
 }

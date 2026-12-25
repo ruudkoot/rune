@@ -153,10 +153,10 @@ static int linked_same(const VM *world, const LinkedProgram *lp) {
     uint32_t flags = 0;
     if (lp->table_size >= 44) memcpy(&flags, LINKED_AT(lp, table) + 40, 4);   /* little-endian: x86-64 alone */
     if (flags & 1) return 0;
-    VM *mine = calloc(1, sizeof(VM));
+    VM *mine = vm_new();
     if (!mine) return 0;
     vm_init(mine, 1u << 16);
-    mine->check_bytecode = world->check_bytecode;
+    mine->shared->check_bytecode = world->shared->check_bytecode;
     char err[256];
     /* the constants as a program starts with them: a real is read by
        strtod, which rounds as the mode is, and the image has put its own */
@@ -364,7 +364,9 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
     }
     free(named);
     VM arithmetic = {0};
-    arithmetic.intinf_mode = intinf_mode;
+    VMShared options = {0};
+    arithmetic.shared = &options;
+    options.intinf_mode = intinf_mode;
     if (!vm_intinf_configure(&arithmetic)) return 2;
     if (jit_check) return vm_jit_check();
     /* the low-pause collector's nursery stays --nursery N, 1 MiB unless it
@@ -375,30 +377,31 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
     if (restore) {
         /* a world Runtime.save wrote: it carries on from that call, which
            gives it `Restored` */
-        VM *vm = calloc(1, sizeof(VM));
+        VM *vm = vm_new();
         char err[256];
-        if (vm) vm->stack_limit = stack_given ? stack : 0;   /* before the image's stack is made; 0: the image's */
-        if (vm) { vm->heap_limit = heap_limit; vm->equality_work = equality_work; vm->gc.nursery_size = vm->gc.nursery_min = nursery; vm->gc.nursery_max = nursery_max; vm->gc.old_kind = old_kind; vm->gc.compact_always = gc_compact; vm->gc.stress_cycles = gc_stress_cycles; vm->gc.stress_full = gc_stress_full; vm->caf_mode = caf_mode; }
+        if (vm) vm->shared->stack_limit = stack_given ? stack : 0;   /* before the image's stack is made; 0: the image's */
+        if (vm) { vm->shared->heap_limit = heap_limit; vm->shared->equality_work = equality_work; vm->gc.nursery_size = vm->gc.nursery_min = nursery; vm->gc.nursery_max = nursery_max; vm->gc.old_kind = old_kind; vm->gc.compact_always = gc_compact; vm->gc.stress_cycles = gc_stress_cycles; vm->gc.stress_full = gc_stress_full; vm->shared->caf_mode = caf_mode; }
         if (vm) {
-            vm->intinf_max_bits = intinf_bits; vm->intinf_gmp_memory = intinf_memory;
-            vm->intinf_mode = intinf_mode; vm->intinf_stats = intinf_stats;
-            vm->processors = processors;
+            vm->shared->intinf_max_bits = intinf_bits; vm->shared->intinf_gmp_memory = intinf_memory;
+            vm->shared->intinf_mode = intinf_mode; vm->shared->intinf_stats = intinf_stats;
+            vm->shared->processors = processors;
         }
         if (!vm || !vm_restore(vm, restore, err, sizeof err)) {
             fprintf(stderr, "runevm: --restore: %s\n", vm ? err : "out of memory");
             if (vm) vm_destroy(vm);
             return 2;
         }
-        vm->checked = checked;
-        vm->jit = jit;
-        vm->check_bytecode = check_bytecode;
+        vm->shared->checked = checked;
+        vm_view(vm);
+        vm->shared->jit = jit;
+        vm->shared->check_bytecode = check_bytecode;
 #ifdef RUNE_EMBEDDED
-        vm->linked = linked && linked_same(vm, linked) ? linked : NULL;
+        vm->shared->linked = linked && linked_same(vm, linked) ? linked : NULL;
 #endif
-        vm->gc_verify = gc_verify;
+        vm->shared->gc_verify = gc_verify;
         /* --count as without --restore: the command line's, not the
            image's; the counts go on from those the image was saved with */
-        vm->count = count;
+        vm->shared->count = count;
         if (gc_log) heap_log_open(vm, gc_log);
         /* arguments after the file take the place of those the world was
            saved with (CommandLine.arguments), and after `--` even none: a
@@ -418,11 +421,11 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
                 memcpy(args[k - i], argv[k], n + 1);
             }
             if (vm->owns_args) {
-                for (int k = 0; vm->argv && k < vm->argc; k++) free(vm->argv[k]);
-                free(vm->argv);
+                for (int k = 0; vm->shared->argv && k < vm->shared->argc; k++) free(vm->shared->argv[k]);
+                free(vm->shared->argv);
             }
-            vm->argv = args;
-            vm->argc = argc - i;
+            vm->shared->argv = args;
+            vm->shared->argc = argc - i;
             vm->owns_args = 1;
         }
         /* and --name the name it was saved with */
@@ -439,55 +442,56 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
     if (resume) {
         /* the child of a fork by a second VM: its state, flags included, is
            the parent's, and it carries on where the parent forked */
-        VM *vm = calloc(1, sizeof(VM));
+        VM *vm = vm_new();
         char err[256];
-        if (vm) vm->stack_limit = stack_given ? stack : 0;
-        if (vm) { vm->heap_limit = heap_limit; vm->equality_work = equality_work; vm->gc.nursery_size = vm->gc.nursery_min = nursery; vm->gc.nursery_max = nursery_max; vm->gc.old_kind = old_kind; vm->gc.compact_always = gc_compact; vm->gc.stress_cycles = gc_stress_cycles; vm->gc.stress_full = gc_stress_full; vm->caf_mode = caf_mode; }
+        if (vm) vm->shared->stack_limit = stack_given ? stack : 0;
+        if (vm) { vm->shared->heap_limit = heap_limit; vm->shared->equality_work = equality_work; vm->gc.nursery_size = vm->gc.nursery_min = nursery; vm->gc.nursery_max = nursery_max; vm->gc.old_kind = old_kind; vm->gc.compact_always = gc_compact; vm->gc.stress_cycles = gc_stress_cycles; vm->gc.stress_full = gc_stress_full; vm->shared->caf_mode = caf_mode; }
         if (vm) {
-            vm->intinf_max_bits = intinf_bits; vm->intinf_gmp_memory = intinf_memory;
-            vm->intinf_mode = intinf_mode; vm->intinf_stats = intinf_stats;
-            vm->processors = processors;
+            vm->shared->intinf_max_bits = intinf_bits; vm->shared->intinf_gmp_memory = intinf_memory;
+            vm->shared->intinf_mode = intinf_mode; vm->shared->intinf_stats = intinf_stats;
+            vm->shared->processors = processors;
         }
         if (!vm || !vm_resume(vm, resume, err, sizeof err)) {
             fprintf(stderr, "runevm: --resume: %s\n", vm ? err : "out of memory");
             if (vm) vm_destroy(vm);
             return 2;
         }
-        vm->jit = jit;
-        vm->check_bytecode = check_bytecode;
+        vm->shared->jit = jit;
+        vm->shared->check_bytecode = check_bytecode;
 #ifdef RUNE_EMBEDDED
-        vm->linked = linked && linked_same(vm, linked) ? linked : NULL;
+        vm->shared->linked = linked && linked_same(vm, linked) ? linked : NULL;
 #endif
         vm_exit(vm, vm_loop(vm));   /* does not return */
     }
     if (!linked && i >= argc) { usage(); return 2; }
 
-    VM *vm = calloc(1, sizeof(VM));
+    VM *vm = vm_new();
     if (!vm) { fprintf(stderr, "runevm: out of memory\n"); return 2; }
-    vm->host = host;
-    vm->trace = trace;
-    vm->stats = stats;
-    vm->count = count;
+    vm->shared->host = host;
+    vm->shared->trace = trace;
+    vm->shared->stats = stats;
+    vm->shared->count = count;
     vm->gc_stress = gc_stress;
     vm_alloc_limit(vm);
-    vm->gc_verify = gc_verify;
-    vm->emulate_fork = emulate_fork;
-    vm->checked = checked;
-    vm->jit = jit;
-    vm->linked = linked;
-    vm->check_bytecode = check_bytecode;
-    vm->jit.native_rbc = linked ? NULL : argv[i];
+    vm->shared->gc_verify = gc_verify;
+    vm->shared->emulate_fork = emulate_fork;
+    vm->shared->checked = checked;
+    vm_view(vm);
+    vm->shared->jit = jit;
+    vm->shared->linked = linked;
+    vm->shared->check_bytecode = check_bytecode;
+    vm->shared->jit.native_rbc = linked ? NULL : argv[i];
     vm->progname = name ? name : linked ? argv[0] : argv[i];
-    vm->argc = linked ? pargc : argc - i - 1;
-    vm->argv = linked ? pargv : argv + i + 1;
-    vm->stack_limit = stack;
-    vm->heap_limit = heap_limit;
-    vm->equality_work = equality_work;
-    vm->intinf_max_bits = intinf_bits; vm->intinf_gmp_memory = intinf_memory;
-    vm->intinf_mode = intinf_mode; vm->intinf_stats = intinf_stats;
-    vm->processors = processors;
+    vm->shared->argc = linked ? pargc : argc - i - 1;
+    vm->shared->argv = linked ? pargv : argv + i + 1;
+    vm->shared->stack_limit = stack;
+    vm->shared->heap_limit = heap_limit;
+    vm->shared->equality_work = equality_work;
+    vm->shared->intinf_max_bits = intinf_bits; vm->shared->intinf_gmp_memory = intinf_memory;
+    vm->shared->intinf_mode = intinf_mode; vm->shared->intinf_stats = intinf_stats;
+    vm->shared->processors = processors;
     vm_init(vm, heap);
-    vm->heap_fill = (unsigned)heap_fill;
+    vm->shared->heap_fill = (unsigned)heap_fill;
 #ifdef RUNE_CENSUS
     nursery = 0;   /* the census VM traces the heap as the copier makes it */
 #endif
@@ -496,7 +500,7 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
     vm->gc.compact_always = gc_compact;
     vm->gc.stress_cycles = gc_stress_cycles;
     vm->gc.stress_full = gc_stress_full;
-    vm->caf_mode = caf_mode;
+    vm->shared->caf_mode = caf_mode;
     vm->gc.heap_stack = heap_stack;
     heap_nursery(vm, nursery);
     if (gc_log) heap_log_open(vm, gc_log);
@@ -504,11 +508,11 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
     /* the census VM interprets everything: the JIT allocates in line
        (runtime/register/jit/masm.c) with its own idea of the header */
     if (jit.mode != JIT_OFF) fprintf(stderr, "runevm-census: --jit ignored: the interpreter alone runs\n");
-    vm->jit.mode = JIT_OFF;
+    vm->shared->jit.mode = JIT_OFF;
     if (census_dir) census_init(vm, census_dir, (uint64_t)census_every_arg, (int)census_fields, census_summary, (uint64_t)census_ids, census_graph);
 #endif
 #ifdef RUNE_PCCOV
-    if (getenv("RUNE_PCCOV")) vm->jit.mode = JIT_OFF;   /* the interpreter alone marks what runs */
+    if (getenv("RUNE_PCCOV")) vm->shared->jit.mode = JIT_OFF;   /* the interpreter alone marks what runs */
 #endif
 
     char err[256];

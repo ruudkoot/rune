@@ -16,7 +16,7 @@ Value mk_real(VM *vm, double d) {
     Value v;
     if (mk_real_imm(d, &v)) return v;
     int k = real_box_of(real_bits(d));
-    if (k >= 0 && vm->real_boxes[k]) return mk_ptr(vm->real_boxes[k]);
+    if (k >= 0 && vm->shared->real_boxes[k]) return mk_ptr(vm->shared->real_boxes[k]);
     return alloc_box(vm, K_REAL, real_bits(d));
 }
 /* the VM's boxes of zero, the infinities and NaN (value.h): made as the VM
@@ -31,7 +31,7 @@ static void real_boxes_make(VM *vm) {
        first allocation), and --stats counts the boxes the program makes */
     size_t stress = vm->gc_stress;
     vm->gc_stress = 0;
-    for (int k = 0; k < REAL_BOXES; k++) vm->real_boxes[k] = val_ptr(alloc_box(vm, K_REAL, bits[k]));
+    for (int k = 0; k < REAL_BOXES; k++) vm->shared->real_boxes[k] = val_ptr(alloc_box(vm, K_REAL, bits[k]));
     vm->gc_stress = stress;
     vm_alloc_limit(vm);
     vm->boxes_allocated = 0;
@@ -67,12 +67,12 @@ uint8_t *rune_cards;   /* the measuring barrier's table (value.h): written, neve
 void heap_cards(VM *vm) {
     if (!rune_cards) rune_cards = calloc(CARD_COUNT, 1);
     if (!rune_cards) { fprintf(stderr, "runevm: cannot allocate the cards\n"); vm_stop(vm, 2); }
-    vm->jit_cards = rune_cards;
+    vm->shared->jit_cards = rune_cards;
 }
 #endif
 
 void heap_init(VM *vm, size_t size) {
-    if (vm->heap_limit && size > vm->heap_limit) size = vm->heap_limit;
+    if (vm->shared->heap_limit && size > vm->shared->heap_limit) size = vm->shared->heap_limit;
     vm->gc.first = vm->gc.last = vm->gc.pool = NULL;
     vm->gc.pooled = 0;
     vm->gc.closed = 0;
@@ -82,8 +82,8 @@ void heap_init(VM *vm, size_t size) {
 #ifdef RUNE_CENSUS
     vm->census_used_stock = 0;
 #endif
-    vm->heap_fill = 50;
-    vm->gc_count = 0;
+    vm->shared->heap_fill = 50;
+    vm->shared->gc_count = 0;
     vm->live_last = 0;
     vm->live_before = 0;
     vm->gc_user_us = 0;
@@ -97,7 +97,7 @@ void heap_init(VM *vm, size_t size) {
     vm->boxes_allocated = 0;
     vm->box_bytes_allocated = 0;
     vm->box_bytes_live = 0;
-    vm->copied = 0;
+    vm->shared->copied = 0;
     vm->max_live = 0;
 #ifdef RUNE_BARRIER_CARDS
     heap_cards(vm);
@@ -153,7 +153,7 @@ static int full_for(VM *vm, size_t needed, int may_fail) {
 __attribute__((noinline))
 #endif
 static int full_cheaper(VM *vm) {
-    size_t full = vm->live_last + vm->gc.stack_root_bytes;
+    size_t full = vm->live_last + vm->fiber->seen.root_bytes;
     if (vm->gc.old_kind == OLD_SEGFIT || !vm->gc.fulls || vm->gc.promoted_last <= full) return 0;
     if ((uint64_t)vm->gc.fulls_chosen * full >= 8 * (uint64_t)vm->gc.nursery_size) return 0;
     vm->gc.fulls_chosen++;
@@ -333,27 +333,27 @@ Obj *vm_string_from(VM *vm, const char *s, uint32_t len) {
 
 /* ---- the handles: what C holds across a collection (vm.h) ---- */
 size_t vm_handle_new(VM *vm, Value v) {
-    if (vm->handles_free) {
-        size_t h = vm->handles_free - 1;
-        vm->handles_free = (size_t)val_imm(vm->handles[h]);
-        vm->handles[h] = v;
+    if (vm->shared->handles_free) {
+        size_t h = vm->shared->handles_free - 1;
+        vm->shared->handles_free = (size_t)val_imm(vm->shared->handles[h]);
+        vm->shared->handles[h] = v;
         return h;
     }
-    if (vm->nhandles == vm->handles_cap) {
-        size_t cap = vm->handles_cap ? vm->handles_cap * 2 : 16;
-        Value *t = realloc(vm->handles, cap * sizeof *t);
+    if (vm->shared->nhandles == vm->shared->handles_cap) {
+        size_t cap = vm->shared->handles_cap ? vm->shared->handles_cap * 2 : 16;
+        Value *t = realloc(vm->shared->handles, cap * sizeof *t);
         if (!t) vm_no_memory(vm, NULL);
-        vm->handles = t; vm->handles_cap = cap;
+        vm->shared->handles = t; vm->shared->handles_cap = cap;
     }
-    vm->handles[vm->nhandles] = v;
-    return vm->nhandles++;
+    vm->shared->handles[vm->shared->nhandles] = v;
+    return vm->shared->nhandles++;
 }
-Value vm_handle_get(const VM *vm, size_t h) { return h < vm->nhandles ? vm->handles[h] : mk_unit(); }
-void vm_handle_set(VM *vm, size_t h, Value v) { if (h < vm->nhandles) vm->handles[h] = v; }
+Value vm_handle_get(const VM *vm, size_t h) { return h < vm->shared->nhandles ? vm->shared->handles[h] : mk_unit(); }
+void vm_handle_set(VM *vm, size_t h, Value v) { if (h < vm->shared->nhandles) vm->shared->handles[h] = v; }
 void vm_handle_free(VM *vm, size_t h) {
-    if (h >= vm->nhandles) return;
-    vm->handles[h] = mk_imm((int64_t)vm->handles_free);
-    vm->handles_free = h + 1;
+    if (h >= vm->shared->nhandles) return;
+    vm->shared->handles[h] = mk_imm((int64_t)vm->shared->handles_free);
+    vm->shared->handles_free = h + 1;
 }
 
 /* the array of bytes or of reals a handle names, or NULL */
@@ -365,7 +365,7 @@ static Obj *raw_array(const VM *vm, size_t h) {
 }
 /* whether o is in the large-object space, where nothing moves */
 static int in_place(const VM *vm, const Obj *o) {
-    return vm->gc.nursery && !gc_in_nursery(vm, o) && chunk_of(o)->kind == CHUNK_LOS;
+    return vm->gc.nursery && !heap_is_young(vm, o) && chunk_of(o)->kind == CHUNK_LOS;
 }
 void *vm_pin(VM *vm, size_t h, size_t *bytes) {
     Obj *o = raw_array(vm, h);

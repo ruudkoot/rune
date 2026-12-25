@@ -204,10 +204,10 @@ void heap_chunks_release(VM *vm) {
     vm->gc.ngray = vm->gc.gray_cap = 0;
     vm->gc.marking = 0;
     free(vm->gc.segs);
-    free(vm->gc.stack_roots);   /* the stack's summary (copy.c) */
-    free(vm->gc.stack_aside);
-    vm->gc.stack_roots = vm->gc.stack_aside = NULL;
-    vm->gc.stack_words = vm->gc.stack_valid = vm->gc.stack_aside_valid = vm->gc.stack_low = 0;
+    free(vm->fiber->seen.roots);   /* the stack's summary (copy.c) */
+    free(vm->fiber->seen.aside);
+    vm->fiber->seen.roots = vm->fiber->seen.aside = NULL;
+    vm->fiber->seen.words = vm->fiber->seen.valid = vm->fiber->seen.aside_valid = vm->fiber->seen.low = 0;
     vm->gc.born = vm->gc.queue = NULL;
     free(vm->gc_huge);
     vm->gc_huge = NULL;
@@ -239,6 +239,7 @@ void heap_chunks_release(VM *vm) {
     vm->alloc.from = NULL;
     vm->alloc.size = vm->alloc.used = 0;
     vm_alloc_limit(vm);
+    vm_view(vm);
 }
 
 /* The fast paths bump alloc.used against alloc.size. With a nursery, its
@@ -265,6 +266,12 @@ void alloc_view(VM *vm) {
 #endif
     vm->alloc.size = room;
     vm_alloc_limit(vm);
+}
+
+void heap_view(const VM *vm, View *view) {
+    view->young_from = vm->gc.nursery ? chunk_payload(vm->gc.nursery) : NULL;
+    view->young_size = vm->gc.nursery ? vm->gc.nursery_size : 0;
+    view->marking = vm->gc.marking != 0;
 }
 
 Obj *alloc_next(VM *vm, size_t size, int fields, int may_fail) {
@@ -331,7 +338,7 @@ void heap_number(VM *vm) {
 }
 
 uint64_t heap_offset_of(VM *vm, const void *p) {
-    if (gc_in_nursery(vm, p)) return vm->gc.nursery->base + (uint64_t)((const char *)p - vm->alloc.from);
+    if (heap_is_young(vm, p)) return vm->gc.nursery->base + (uint64_t)((const char *)p - vm->alloc.from);
     Chunk *c = chunk_of(p);
     if (c->kind == CHUNK_MARK) {
         /* its line's first object's offset, and the objects of the line before it */

@@ -342,7 +342,7 @@ Obj *jit_h_alloc(VM *vm, int kind, int contag, uint32_t n) {
 }
 
 /* compiled code's RET into a caller that is not compiled code, through
-   the return trampoline (VM.ret_tramp, M6), with the value and the frame
+   the return trampoline (VMShared.ret_tramp, M6), with the value and the frame
    that returns (VM.fp, the stub's): the frame popped as its header says
    -- the top level's too, which has no caller (native-frames.md, M4) --
    and on as the loop's RET goes on (src/isa/regs.sml): the watermark
@@ -831,7 +831,7 @@ void jit_fill(Jit *j, int kind, int fill, uint32_t n, int32_t d, int32_t a, int3
         break;
     case FILL_NEWEXN:
         /* field 0 is the constant a, the name */
-        as_ld64(&m->a, R_S1, VMR, (int32_t)offsetof(VM, prog.consts));
+        as_ld64(&m->a, R_S1, VMR, (int32_t)offsetof(VM, view.consts));
         ms_field_from_nth(m, R_S0, 0, R_S1, (uint32_t)a);
         break;
     case FILL_SUSP: {
@@ -1022,7 +1022,7 @@ static void emit_slow(Masm *m, Slow *sp) {
         /* a known call to function s.a, which had no code when this was
            compiled, through the table of calls (M6) -- until it has some,
            when the jump here becomes a jump there (patch_pending) */
-        as_ld64(&m->a, R_S0, VMR, (int32_t)offsetof(VM, jit_calls));
+        as_ld64(&m->a, R_S0, VMR, (int32_t)offsetof(VM, view.jit_calls));
         as_ld64(&m->a, R_S0, R_S0, (int32_t)((size_t)s.a * sizeof(CallInfo) + offsetof(CallInfo, entry)));
         as_mov_ri(&m->a, R_S6, 2 * (int64_t)s.a + 1);   /* the callee's word, for the stub of the interpreter (ms_emit_call_interp) */
         as_jmp_r(&m->a, R_S0);
@@ -1262,7 +1262,7 @@ int jit_region_init(VM *vm, JitProgram *jit) {
     size_t cap = (size_t)64 << 20;
     /* a native executable's own, in its bss, where its native code and
        the JIT's reach each other (LinkedProgram); else the system's */
-    const LinkedProgram *lp = vm->linked;
+    const LinkedProgram *lp = vm->shared->linked;
     uint8_t *mem = lp && lp->region_size >= cap && (uintptr_t)LINKED_AT(lp, region) % sys_code_page() == 0
                  ? (uint8_t *)(uintptr_t)LINKED_AT(lp, region) : sys_code_alloc(cap);
     if (!mem) return 0;
@@ -1319,13 +1319,14 @@ int jit_region_init(VM *vm, JitProgram *jit) {
     /* compiled code's RET goes where a frame's return word says, which for
        a frame not pushed by compiled code -- every one there is so far --
        is here (M6; native-frames.md, M4) */
-    vm->ret_tramp = jit->ret_tramp = mem + ret_at;
-    vm->ret_word = (Value)(uintptr_t)vm->ret_tramp + JIT_RET_BIAS;
+    vm->shared->ret_tramp = jit->ret_tramp = mem + ret_at;
+    vm->shared->ret_word = (Value)(uintptr_t)vm->shared->ret_tramp + JIT_RET_BIAS;
     if (vm->frames_active) reg_frames_ret_word(vm);
     /* and the stack's watermark is kept by the barrier from here on (M5) */
     jit->barrier = mem + barrier_at;
     jit->select = mem + select_at;
-    vm->barrier_stub = (Value)(uintptr_t)jit->barrier + JIT_RET_BIAS;
+    vm->shared->barrier_stub = (Value)(uintptr_t)jit->barrier + JIT_RET_BIAS;
+    vm_view(vm);
     reg_barrier_arm(vm);
     /* and a call to a function with no code goes here (M6) */
     jit->call_interp = mem + call_interp_at;
@@ -1355,10 +1356,10 @@ int jit_compile_tier(VM *vm, JitProgram *jit, uint32_t f, int tier) {
     ms_init(&j.m, fn->nlocals, fn->maxstack, JIT_WIN, jit->leave_at);
     j.m.func = f;
     j.m.alloc_reg = 1;   /* the allocation pointer in a register (native-frames.md, M8) */
-    j.m.verify = vm->gc_verify || vm->gc_stress;   /* the homes checked against their slots (ms_reload, M7) */
+    j.m.verify = vm->shared->gc_verify || vm->gc_stress;   /* the homes checked against their slots (ms_reload, M7) */
     j.m.home_fails = home_fails;
     MsMarks marks = { NULL, 0, 0 };
-    if (vm->jit.dump) j.m.marks = &marks;   /* the roles of the code, for --jit-dump (performance M1) */
+    if (vm->shared->jit.dump) j.m.marks = &marks;   /* the roles of the code, for --jit-dump (performance M1) */
 #ifdef RUNE_JIT_CONV
     j.m.conv_code = vm->prog.code;
     j.m.conv_prim_op = ROP_PRIM;
@@ -1387,7 +1388,7 @@ int jit_compile_tier(VM *vm, JitProgram *jit, uint32_t f, int tier) {
     if (ok) for (uint32_t i = 0; i <= len; i++) as_label_init(&j.labels[i]);
     ok = ok && scan(&j, &sc);
     j.target = sc.target;
-    if (ok && vm->jit.profile && j.sites_cap) {
+    if (ok && vm->shared->jit.profile && j.sites_cap) {
         j.sites = calloc(j.sites_cap, sizeof(Site));
         if (!j.sites) ok = 0;
     }

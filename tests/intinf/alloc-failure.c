@@ -13,8 +13,10 @@ static void *test_realloc(void *p, size_t n) { return fail_realloc ? NULL : real
 int main(int argc, char **argv) {
 #if defined(RUNE_HAVE_GMP) && RUNE_HAVE_GMP
     VM vm = {0};
-    vm.intinf_mode = INTINF_GMP;
-    vm.intinf_gmp_memory = 32;
+    VMShared shared = {0};
+    vm.shared = &shared;
+    shared.intinf_mode = INTINF_GMP;
+    shared.intinf_gmp_memory = 32;
     fail_malloc = argc > 1 && strcmp(argv[1], "malloc") == 0;
     fail_realloc = argc > 1 && strcmp(argv[1], "realloc") == 0;
     enter(&vm);

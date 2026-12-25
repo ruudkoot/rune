@@ -300,10 +300,10 @@ static void big_divmod(VM *vm, Big *q, Big *r, const Big *a, const Big *b, int f
 }
 
 size_t vm_intinf_max_bits(const VM *vm) {
-    return vm->intinf_max_bits ? vm->intinf_max_bits : INTINF_DEFAULT_BITS;
+    return vm->shared->intinf_max_bits ? vm->shared->intinf_max_bits : INTINF_DEFAULT_BITS;
 }
 size_t vm_intinf_gmp_memory(const VM *vm) {
-    return vm->intinf_gmp_memory ? vm->intinf_gmp_memory : INTINF_DEFAULT_GMP_MEMORY;
+    return vm->shared->intinf_gmp_memory ? vm->shared->intinf_gmp_memory : INTINF_DEFAULT_GMP_MEMORY;
 }
 int vm_intinf_within(const VM *vm, uint64_t bits) {
     return bits <= vm_intinf_max_bits(vm);
@@ -660,10 +660,10 @@ int vm_intinf_decimal(VM *vm, Value a, Value *out) {
 #endif
 
 int vm_intinf_available(const VM *vm) {
-    return vm->intinf_mode != INTINF_SML && supported();
+    return vm->shared->intinf_mode != INTINF_SML && supported();
 }
 int vm_intinf_configure(VM *vm) {
-    if (vm->intinf_mode == INTINF_GMP && !supported()) {
+    if (vm->shared->intinf_mode == INTINF_GMP && !supported()) {
         fputs("runevm: requested GMP backend is unavailable or unsupported\n", stderr);
         return 0;
     }

@@ -10,8 +10,9 @@
    is to the start of an object of the heap; and every field of an old
    object that holds a pointer into the nursery is in a card the barrier
    marked, in a block marked dirty, or in a large object made since the
-   last minor collection (D6); and no slot or frame below the stack's
-   watermark holds a young pointer (D9). heap_check says what does not hold, or NULL
+   last minor collection (D6); no slot or frame below the stack's
+   watermark holds a young pointer (D9); and the VM's copies of the shared
+   part are what they copy (vm.h, View). heap_check says what does not hold, or NULL
    (tests/runtime/heap_test.c breaks a heap to see it); a collection under
    --gc-verify stops on it. */
 #include "gc/gc.h"
@@ -53,7 +54,7 @@ static int bit(const uint8_t *bits, uint64_t at) { return bits[at / 64] >> (at /
 static void check_ptr(Check *c, const void *p, const char *what) {
     if (!p || c->failed) return;
     VM *vm = c->vm;
-    if (gc_in_nursery(vm, p)) {
+    if (heap_is_young(vm, p)) {
         uintptr_t at = (uintptr_t)((const char *)p - vm->alloc.from);
         if (at >= vm->alloc.used || at % 8 != 0 || !bit(c->young, at)) check_fail(c, what, p);
         return;
@@ -87,7 +88,7 @@ static void check_old(Check *c, Obj *o, int born) {
     Chunk *k = chunk_of(o);
     for (uint64_t i = 0; i < obj_scanned_fields_huge(o) && !c->failed; i++) {
         check_value(c, &f[i], "a field that is no object's");
-        if (!born && val_is_ptr(f[i]) && gc_in_nursery(c->vm, val_ptr(f[i]))) {
+        if (!born && val_is_ptr(f[i]) && heap_is_young(c->vm, val_ptr(f[i]))) {
             uintptr_t at = (uintptr_t)((char *)&f[i] - (char *)k);
             if (!chunk_cards(k)[at >> GC_CARD_SHIFT] || !chunk_dirty(k)[at >> GC_BLOCK_SHIFT] || !k->dirty_any)
                 check_fail(c, "an old object's field that holds a young pointer, not remembered", &f[i]);
@@ -156,6 +157,7 @@ const char *heap_check(VM *vm, const void **at) {
     for (Chunk *k = heap_first(vm); k; k = k->next) c.chunks[c.n++] = k;
     for (Chunk *k = vm->gc.los; k; k = k->next) c.chunks[c.n++] = k;
     qsort(c.chunks, c.n, sizeof *c.chunks, by_address);
+    if (vm_view_stale(vm)) check_fail(&c, "the VM's copies of the shared part not what they copy", NULL);
     if (closed != vm->gc.closed) check_fail(&c, "the chunks hold other than the heap counts", NULL);
     if (vm->gc.nursery ? vm->alloc.from != chunk_payload(vm->gc.nursery) || vm->alloc.size > vm->gc.nursery_size
                          || (vm->alloc.size != vm->gc.nursery_size && !vm->gc.marking)
@@ -208,12 +210,12 @@ const char *heap_check(VM *vm, const void **at) {
         FrameRef w;
         size_t below = low && low <= top && vm_frame_find(vm, low, &w) ? w.head : 0;
         for (size_t i = 0; i < below && i < vm->sp && !c.failed; i++)
-            if (val_is_ptr(vm->stack[i]) && gc_in_nursery(vm, val_ptr(vm->stack[i])))
+            if (val_is_ptr(vm->stack[i]) && heap_is_young(vm, val_ptr(vm->stack[i])))
                 check_fail(&c, "a slot below the stack's watermark that holds a young pointer", &vm->stack[i]);
         FrameRef *fr;
         size_t nf = vm_frames_from(vm, 0, &fr);
         for (size_t k = 0; k < nf && fr[k].id < low && !c.failed; k++)
-            if (fr[k].closure_root && *fr[k].closure_root && gc_in_nursery(vm, *fr[k].closure_root))
+            if (fr[k].closure_root && *fr[k].closure_root && heap_is_young(vm, *fr[k].closure_root))
                 check_fail(&c, "a frame below the stack's watermark whose closure is young", fr[k].closure_root);
         const char *why = c.failed ? NULL : vm_frames_check(vm);   /* runtime/register's barrier at it (native-frames.md, M5) */
         if (why) check_fail(&c, why, NULL);
@@ -260,6 +262,6 @@ void heap_verify(VM *vm, const char *when) {
     const void *at;
     const char *failed = heap_check(vm, &at);
     if (!failed) return;
-    fprintf(stderr, "runevm: --gc-verify: %s collection %zu: %s (%p)\n", when, vm->gc_count + 1, failed, at);
+    fprintf(stderr, "runevm: --gc-verify: %s collection %zu: %s (%p)\n", when, vm->shared->gc_count + 1, failed, at);
     vm_stop(vm, 2);
 }

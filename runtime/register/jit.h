@@ -50,10 +50,10 @@ enum RunResult {
    again, so that the processor predicts the return (JIT_RET_CALL). */
 enum { JIT_RET_DEFAULT = 0, JIT_RET_JMP, JIT_RET_CALL };
 #define JIT_RETURNS_DEFAULT JIT_RET_JMP
-#define JIT_CALLS_RET(vm) (((vm)->jit.returns ? (vm)->jit.returns : JIT_RETURNS_DEFAULT) == JIT_RET_CALL)
+#define JIT_CALLS_RET(vm) (((vm)->shared->jit.returns ? (vm)->shared->jit.returns : JIT_RETURNS_DEFAULT) == JIT_RET_CALL)
 /* A frame's return word (vm.h, isa_frame_header; native-frames.md, M4):
    where compiled code's RET goes, an odd number, which the collector takes
-   for an immediate -- the interpreter's return stub (VM.ret_word) or a
+   for an immediate -- the interpreter's return stub (VMShared.ret_word) or a
    landing in compiled code, at its address plus JIT_RET_BIAS (asm.h,
    as_ret_addr): 0 where the landing is at an odd address (x86-64), 1
    where instructions are words (aarch64). */
@@ -133,7 +133,7 @@ enum { REG_ARG_SLOT = -1, REG_ARG_DEAD = -2 };
    function (2f + 1: the entry at 8 times it less 8, the room at 8 times
    it), a known call to a function that had no code when the call was
    compiled its entry; compiling a function puts its entry here,
-   invalidating it the stub. VM.jit_calls is the table, which a unit
+   invalidating it the stub. VMShared.jit_calls is the table, which a unit
    loaded grows (jit_grow). */
 typedef struct CallInfo {
     const void *entry;
@@ -167,7 +167,7 @@ typedef struct JitFatalSite {
 
 typedef struct JitProgram {
     const uint8_t *code;    /* the program these belong to */
-    uint64_t epoch;         /* its VM.prog_epoch, the same while units are loaded into it */
+    uint64_t epoch;         /* its VMShared.prog_epoch, the same while units are loaded into it */
     uint32_t nfuncs;
     CodeObject *codes;
     const void *at;         /* where native code is entered next (RUN_NATIVE) */
@@ -229,10 +229,10 @@ typedef struct JitProgram {
     uint32_t *fill_from;
     int all_meta;               /* every function has its arity in the section: a callee's code fills its own registers (M10) */
     struct JitDump *dump;       /* --jit-dump=DIR: where the code goes (jit/dump.c); NULL until the first function */
-    CallInfo *calls;            /* per function, where calls go in (M6); VM.jit_calls */
+    CallInfo *calls;            /* per function, where calls go in (M6); VMShared.jit_calls */
     const void *call_interp;    /* the stub a call goes to where the callee has no code (M6), in the region */
-    const void *ret_tramp;      /* the return trampoline (VM.ret_tramp, M6), in the region: a new world's VM is given it again (jit_make) */
-    const void *barrier;        /* the stack's return barrier (VM.barrier_stub; native-frames.md, M5), in the region: and the barrier too */
+    const void *ret_tramp;      /* the return trampoline (VMShared.ret_tramp, M6), in the region: a new world's VM is given it again (jit_make) */
+    const void *barrier;        /* the stack's return barrier (VMShared.barrier_stub; native-frames.md, M5), in the region: and the barrier too */
     const void *select;         /* the select stub (masm.h, ms_emit_select; D17's C), in the region */
     uint32_t deopt_stress;      /* --deopt-stress=N (M11): the code counts instruction boundaries here and leaves at every Nth */
     uint64_t deopt_count;
@@ -254,7 +254,7 @@ typedef struct JitProgram {
 /* the lowest register of function f a call must fill with unit */
 uint32_t jit_fill_from(VM *vm, JitProgram *jit, uint32_t f);
 
-/* The state of the VM's JIT (VM.jit_program), made of its program where it
+/* The state of the VM's JIT (VMShared.jit_program), made of its program where it
    is not yet, or NULL where the VM is built without one (RUNE_JIT=0). */
 JitProgram *jit_program(VM *vm);
 /* Everything of it given back: its VM is gone, and no thread runs its code
@@ -321,7 +321,7 @@ void jit_perf_map(VM *vm, JitProgram *jit, uint32_t f);
 /* runtime/register/isa_regs.c: the frames whose return word is a landing
    in the code at [lo, hi) made to return to the interpreter, each told
    its caller's function and pc in its info word; and every frame that
-   returns to the interpreter given VM.ret_word, which the region's return
+   returns to the interpreter given VMShared.ret_word, which the region's return
    stub became */
 void reg_frames_to_interpreter(VM *vm, uintptr_t lo, uintptr_t hi);
 void reg_frames_ret_word(VM *vm);

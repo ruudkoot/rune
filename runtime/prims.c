@@ -2148,7 +2148,7 @@ static int p_utf8_decode(VM *vm) {
    themselves: what owns the slot owns all the program writes there
    (docs/plans/repl.md, D18 and M10) */
 static FILE *std_slot(VM *vm, int fd) {
-    FILE *f = (size_t)fd < vm->nfiles ? vm->files[fd] : NULL;
+    FILE *f = (size_t)fd < vm->shared->nfiles ? vm->shared->files[fd] : NULL;
     return f ? f : fd == 1 ? stdout : stderr;
 }
 static int p_print(VM *vm) {
@@ -2223,7 +2223,7 @@ static int read_all(VM *vm, FILE *f, int arity) {
     return ret(vm, arity, mk_ptr(s));
 }
 /* the VM's standard input, which is the process's but in one of several VMs (runtime/copies.c) */
-static FILE *std_in(VM *vm) { return vm->files[0] ? vm->files[0] : stdin; }
+static FILE *std_in(VM *vm) { return vm->shared->files[0] ? vm->shared->files[0] : stdin; }
 static int p_input_line(VM *vm) { return read_line(vm, std_in(vm), 1); }
 static int p_input_all(VM *vm) { return read_all(vm, std_in(vm), 1); }
 
@@ -2231,8 +2231,8 @@ static int p_input_all(VM *vm) { return read_all(vm, std_in(vm), 1); }
 static FILE *file_of(VM *vm, Value h, const char *prim) {
     check_tag(vm, h, T_INT, prim);
     int64_t i = val_imm(h);
-    if (i < 0 || (uint64_t)i >= vm->nfiles) return NULL;
-    return vm->files[i];
+    if (i < 0 || (uint64_t)i >= vm->shared->nfiles) return NULL;
+    return vm->shared->files[i];
 }
 /* A file opened to read and to write (mode 3) goes from writing to
    reading, or back, through a seek to where it is, as a C stream wants
@@ -2241,9 +2241,9 @@ static FILE *file_of(VM *vm, Value h, const char *prim) {
 enum { FILE_MODE = 0x0f, FILE_READ = 0x10, FILE_WROTE = 0x20 };
 static void file_turn(VM *vm, Value h, int to) {
     int64_t i = val_imm(h);
-    if (i < 0 || (uint64_t)i >= vm->nfiles || !vm->files[i] || (vm->file_modes[i] & FILE_MODE) != 3) return;
+    if (i < 0 || (uint64_t)i >= vm->shared->nfiles || !vm->shared->files[i] || (vm->file_modes[i] & FILE_MODE) != 3) return;
     uint8_t m = vm->file_modes[i];
-    if (to && (m & (FILE_READ | FILE_WROTE)) && !(m & to)) sys_fseek(vm->files[i], 0, SEEK_CUR);
+    if (to && (m & (FILE_READ | FILE_WROTE)) && !(m & to)) sys_fseek(vm->shared->files[i], 0, SEEK_CUR);
     vm->file_modes[i] = (uint8_t)((m & FILE_MODE) | to);
 }
 static int p_file_open(VM *vm) {
@@ -2262,19 +2262,19 @@ static int p_file_open(VM *vm) {
     else { f = mode == 3 ? sys_fopen_rw(path) : sys_fopen(path, m); if (!f) vm->io_errno = errno; }
     if (!f) { free(path); return ret(vm, 2, mk_con0(0)); }
     char *kept = path;
-    if (vm->nfiles == vm->files_cap) {
+    if (vm->shared->nfiles == vm->files_cap) {
         vm->files_cap *= 2;
-        vm->files = realloc(vm->files, vm->files_cap * sizeof(FILE *));
+        vm->shared->files = realloc(vm->shared->files, vm->files_cap * sizeof(FILE *));
         vm->file_modes = realloc(vm->file_modes, vm->files_cap);
         vm->file_paths = realloc(vm->file_paths, vm->files_cap * sizeof(char *));
-        if (!vm->files || !vm->file_modes || !vm->file_paths) vm_limit(vm, "out of memory");
+        if (!vm->shared->files || !vm->file_modes || !vm->file_paths) vm_limit(vm, "out of memory");
     }
-    int64_t h = (int64_t)vm->nfiles;
-    vm->file_modes[vm->nfiles] = (uint8_t)mode;
+    int64_t h = (int64_t)vm->shared->nfiles;
+    vm->file_modes[vm->shared->nfiles] = (uint8_t)mode;
     /* kept so that Runtime.save can name the file again: a saved image is
        read by a process that inherited no descriptor from this one */
-    vm->file_paths[vm->nfiles] = kept;
-    vm->files[vm->nfiles++] = f;
+    vm->file_paths[vm->shared->nfiles] = kept;
+    vm->shared->files[vm->shared->nfiles++] = f;
     Value r = mk_some(vm, mk_int(h));   /* may collect; the path string is no longer needed */
     return ret(vm, 2, r);
 }
@@ -2284,9 +2284,9 @@ static int p_file_close(VM *vm) {
     check_tag(vm, ARG(0), T_INT, "file_close");
     int64_t i = val_imm(ARG(0));
     int ok = 1;
-    if (i >= 3 && (uint64_t)i < vm->nfiles && vm->files[i]) {
-        if (fclose(vm->files[i]) != 0) { vm->io_errno = errno; ok = 0; }
-        vm->files[i] = NULL;
+    if (i >= 3 && (uint64_t)i < vm->shared->nfiles && vm->shared->files[i]) {
+        if (fclose(vm->shared->files[i]) != 0) { vm->io_errno = errno; ok = 0; }
+        vm->shared->files[i] = NULL;
         free(vm->file_paths[i]);
         vm->file_paths[i] = NULL;
     }
@@ -2469,14 +2469,14 @@ static void free_array(char **a) {
    is a second VM handed this one's state (runtime/image.c), which is written
    while the argument is still on the stack. */
 static int p_posix_fork(VM *vm) {
-    if (foreign_live(vm->foreign) || vm->addresses_used) { vm->io_errno = EBUSY; sys_set_errno(EBUSY); return ret(vm, 1, mk_int(-1)); }
+    if (foreign_live(vm->shared->foreign) || vm->addresses_used) { vm->io_errno = EBUSY; sys_set_errno(EBUSY); return ret(vm, 1, mk_int(-1)); }
     fflush(stdout);
     fflush(stderr);
-    if (vm->gc_log) fflush(vm->gc_log);
-    if (vm->emulate_fork || !sys_has_fork()) return ret(vm, 1, mk_int(vm_fork(vm)));
+    if (vm->shared->gc_log) fflush(vm->shared->gc_log);
+    if (vm->shared->emulate_fork || !sys_has_fork()) return ret(vm, 1, mk_int(vm_fork(vm)));
     int64_t pid = sys_fork();
     if (pid == 0) CENSUS_FORK_CHILD();   /* the child traces nothing: the parent's files are its */
-    if (pid == 0) vm->gc_log = NULL;     /* nor does it log: the parent's log is the parent's */
+    if (pid == 0) vm->shared->gc_log = NULL;     /* nor does it log: the parent's log is the parent's */
     return ret(vm, 1, mk_int(pid));
 }
 
@@ -2668,8 +2668,8 @@ static int p_posix_exit(VM *vm) {
 }
 static int p_command_args(VM *vm) {
     vm_push(vm, mk_nil());
-    for (int i = vm->argc; i > 0; i--) {
-        Obj *s = vm_string_from(vm, vm->argv[i - 1], (uint32_t)strlen(vm->argv[i - 1]));
+    for (int i = vm->shared->argc; i > 0; i--) {
+        Obj *s = vm_string_from(vm, vm->shared->argv[i - 1], (uint32_t)strlen(vm->shared->argv[i - 1]));
         vm_push(vm, mk_ptr(s));
         vm_cons(vm);
     }
@@ -2688,13 +2688,13 @@ static int p_command_name(VM *vm) {
 static int p_rt_instructions(VM *vm) { return ret(vm, 1, mk_int((int64_t)vm->instructions)); }
 static int p_rt_bytes(VM *vm) { return ret(vm, 1, mk_int((int64_t)vm->bytes_allocated)); }
 static int p_rt_objects(VM *vm) { return ret(vm, 1, mk_int((int64_t)vm->objects_allocated)); }
-static int p_rt_collections(VM *vm) { return ret(vm, 1, mk_int((int64_t)vm->gc_count)); }
+static int p_rt_collections(VM *vm) { return ret(vm, 1, mk_int((int64_t)vm->shared->gc_count)); }
 static int p_rt_live(VM *vm) { return ret(vm, 1, mk_int((int64_t)(heap_used(vm) - vm->box_bytes_live))); }
 static int p_rt_heap_size(VM *vm) { return ret(vm, 1, mk_int((int64_t)vm->gc.size)); }
 /* the collector's counters (Runtime.stats; docs/plans/garbage-collector-v2.md,
    D12): every collection not a minor one is of the whole heap */
 static int p_rt_minor_collections(VM *vm) { return ret(vm, 1, mk_int((int64_t)vm->gc.minors)); }
-static int p_rt_major_collections(VM *vm) { return ret(vm, 1, mk_int((int64_t)(vm->gc_count - vm->gc.minors))); }
+static int p_rt_major_collections(VM *vm) { return ret(vm, 1, mk_int((int64_t)(vm->shared->gc_count - vm->gc.minors))); }
 static int p_rt_promoted(VM *vm) { return ret(vm, 1, mk_int((int64_t)vm->gc.promoted)); }
 
 /* A collection on demand. It moves every object, so nothing of the heap may
@@ -2963,7 +2963,7 @@ static int p_rt_debug_break(VM *vm) {
    puts debug mode on */
 static int p_rt_debug_step(VM *vm) {
     INT1("rt_debug_step");
-    Debugger *d = vm->dbg;
+    Debugger *d = vm->shared->dbg;
     int began = 0;
     if (d && d->in_hook) {
         if (x == DBG_ABORT) d->resume = DBG_ABORT;
@@ -2982,7 +2982,7 @@ static int p_rt_debug_step(VM *vm) {
    stopped, in f; 0 where there is none, or it is the REPL's own (the walk
    of vm.h; native-frames.md, M3) */
 static int stop_frame(VM *vm, int64_t k, FrameRef *f) {
-    const Debugger *d = vm->dbg;
+    const Debugger *d = vm->shared->dbg;
     if (!d || !d->in_hook || k < 0 || !vm_frame_find(vm, d->stop_fp, f)) return 0;
     for (int64_t j = 0; j < k; j++) if (!vm_frame_down(vm, f)) return 0;
     if (d->stop_floor && f->id <= d->stop_floor) return 0;
@@ -2990,7 +2990,7 @@ static int stop_frame(VM *vm, int64_t k, FrameRef *f) {
 }
 /* the pc a trace reads for a frame of the stop: in the instruction it is at */
 static uint32_t stop_pc_in(const VM *vm, const FrameRef *f) {
-    const Debugger *d = vm->dbg;
+    const Debugger *d = vm->shared->dbg;
     if (f->id == d->stop_fp)
         return d->event == DBG_RAISE || d->event == DBG_UNCAUGHT ? (d->stop_pc ? d->stop_pc - 1 : 0) : d->stop_pc;
     return f->pc ? f->pc - 1 : 0;
@@ -3051,9 +3051,9 @@ static int p_rt_debug_live(VM *vm) {
     int found = stop_frame(vm, val_imm(ARG(1)), &fr);
     int64_t r = val_imm(ARG(0));
     if (!found || r < 0 || (uint64_t)r >= vm->prog.funcs[fr.func].nlocals) return ret(vm, 2, mk_int(0));
-    uint64_t live = vm->frame_live ? vm->frame_live(vm, fr.func, fr.pc) : ~(uint64_t)0;
+    uint64_t live = vm->shared->frame_live ? vm->shared->frame_live(vm, fr.func, fr.pc) : ~(uint64_t)0;
     if (r >= 64) {   /* a dead one past the 64th is as another: the collector made it unit (vm_frame_far) */
-        const uint64_t *more = vm->frame_live ? vm->frame_more(vm, fr.func, fr.pc) : NULL;
+        const uint64_t *more = vm->shared->frame_live ? vm->shared->frame_more(vm, fr.func, fr.pc) : NULL;
         live = more ? more[(r >> 6) - 1] : ~(uint64_t)0;
     }
     if (!((live >> (r & 63)) & 1)) return ret(vm, 2, mk_int(0));
@@ -3085,7 +3085,7 @@ static int p_rt_debug_env(VM *vm) {
 }
 
 static int p_rt_debug_exn(VM *vm) {
-    const Debugger *d = vm->dbg;
+    const Debugger *d = vm->shared->dbg;
     if (!d || !d->in_hook) vm_fatal(vm, "rt_debug_exn where nothing stopped");
     /* in register 3 of <debug>'s frame, the one above the frame that stopped */
     FrameRef fr, above;
@@ -3100,7 +3100,7 @@ static int p_rt_debug_exn(VM *vm) {
    exception x, or with the interrupt's where the REPL said so; the loop
    takes the VM up as after a raise (1) */
 static int p_rt_debug_return(VM *vm) {
-    Debugger *d = vm->dbg;
+    Debugger *d = vm->shared->dbg;
     FrameRef f;
     if (!d || !d->in_hook || !vm_frame_top(vm, &f) || f.func != d->func)
         vm_fatal(vm, "rt_debug_return outside <debug>");
@@ -3286,9 +3286,9 @@ static int p_rt_limit_heap(VM *vm) {
     check_tag(vm, ARG(1), T_INT, "rt_limit_heap");
     Obj *e = check_obj(vm, ARG(0), K_EXN, "rt_limit_heap");
     int64_t n = val_imm(ARG(1));
-    if (n <= 0 || (uint64_t)n > SIZE_MAX || (vm->heap_limit && (size_t)n >= vm->heap_limit))
+    if (n <= 0 || (uint64_t)n > SIZE_MAX || (vm->shared->heap_limit && (size_t)n >= vm->shared->heap_limit))
         return ret(vm, 2, mk_bool(0));
-    vm->heap_soft = (size_t)n;
+    vm->shared->heap_soft = (size_t)n;
     vm_limit_rearm(vm, LIMIT_HEAP, e);
     return ret(vm, 2, mk_bool(1));
 }
@@ -3495,14 +3495,14 @@ static int p_rt_clock_ns(VM *vm) { return ret(vm, 1, mk_int(sys_clock_ns())); }
 /* the machine is read when it is first asked of, and what the process may
    use of it is then what it was */
 static int p_rt_processors(VM *vm) {
-    if (vm->processors <= 0) {
-        int cores = vm->processors == PROCESSORS_CORES;
+    if (vm->shared->processors <= 0) {
+        int cores = vm->shared->processors == PROCESSORS_CORES;
         Topology t;
         topo_read(&t, cores ? TOPO_CORES : TOPO_USABLE);
-        vm->processors = topo_processors(&t, cores);
+        vm->shared->processors = topo_processors(&t, cores);
         topo_free(&t);
     }
-    return ret(vm, 1, mk_int(vm->processors));
+    return ret(vm, 1, mk_int(vm->shared->processors));
 }
 
 /* rt_max_length n: the longest object of elements of n bytes each the heap
@@ -3860,14 +3860,14 @@ static int p_shm_map(VM *vm) {
     int64_t writable = val_imm(ARG(0));
     if (writable < 0 || writable > 1) vm_fatal(vm, "primitive shm_map: invalid boolean");
     int fd = fd64 >= 0 && fd64 <= INT_MAX ? (int)fd64 : -1;
-    int token = sys_shm_map(&vm->shm, fd, off, len, (int)writable);
+    int token = sys_shm_map(&vm->shared->shm, fd, off, len, (int)writable);
     return ret(vm, 4, mk_int(token));
 }
 static int p_shm_unmap(VM *vm) {
     check_tag(vm, ARG(0), T_INT, "shm_unmap");
     int64_t tok64 = val_imm(ARG(0));
     int tok = tok64 >= 0 && tok64 <= INT_MAX ? (int)tok64 : -1;
-    return ret(vm, 1, mk_int(sys_shm_unmap(vm->shm, tok)));
+    return ret(vm, 1, mk_int(sys_shm_unmap(vm->shared->shm, tok)));
 }
 static int p_shm_read(VM *vm) {
     check_tag(vm, ARG(2), T_INT, "shm_read");
@@ -3880,7 +3880,7 @@ static int p_shm_read(VM *vm) {
     int tok = tok64 >= 0 && tok64 <= INT_MAX ? (int)tok64 : -1;
     char *buf = malloc(len > 0 ? (size_t)len : 1);
     if (!buf) return raise_with(vm, 3, EXN_SIZE);
-    int64_t n = sys_shm_read(vm->shm, tok, off, buf, len);
+    int64_t n = sys_shm_read(vm->shared->shm, tok, off, buf, len);
     if (n < 0) {
         free(buf);
         return raise_with(vm, 3, EXN_SUBSCRIPT);
@@ -3901,7 +3901,7 @@ static int p_shm_write(VM *vm) {
         sys_set_errno(EINVAL);
         return ret(vm, 3, mk_int(-1));
     }
-    return ret(vm, 3, mk_int(sys_shm_write(vm->shm, tok, off, obj_bytes(s), (int64_t)len)));
+    return ret(vm, 3, mk_int(sys_shm_write(vm->shared->shm, tok, off, obj_bytes(s), (int64_t)len)));
 }
 static int p_shm_load32(VM *vm) {
     check_tag(vm, ARG(1), T_INT, "shm_load32");
@@ -3910,7 +3910,7 @@ static int p_shm_load32(VM *vm) {
     int64_t off = val_imm(ARG(0));
     int tok = tok64 >= 0 && tok64 <= INT_MAX ? (int)tok64 : -1;
     uint32_t w = 0;
-    if (sys_shm_load32(vm->shm, tok, off, &w) < 0)
+    if (sys_shm_load32(vm->shared->shm, tok, off, &w) < 0)
         return raise_with(vm, 2, (off < 0 || (off & 3) != 0) ? EXN_DOMAIN : EXN_SUBSCRIPT);
     return ret(vm, 2, mk_word((uint64_t)w));
 }
@@ -3922,7 +3922,7 @@ static int p_shm_store32(VM *vm) {
     int64_t off = val_imm(ARG(1));
     uint32_t w = (uint32_t)val_word(ARG(0));
     int tok = tok64 >= 0 && tok64 <= INT_MAX ? (int)tok64 : -1;
-    return ret(vm, 3, mk_int(sys_shm_store32(vm->shm, tok, off, w)));
+    return ret(vm, 3, mk_int(sys_shm_store32(vm->shared->shm, tok, off, w)));
 }
 static int p_shm_fence(VM *vm) {
     check_tag(vm, ARG(0), T_UNIT, "shm_fence");
