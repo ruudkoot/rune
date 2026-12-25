@@ -1578,6 +1578,15 @@ objects than it may; the test `measurement/operations` holds this tree to them.
 | `TextIO.output` of a line | 46 | 1,816 | 575 | 454 | 372 |
 | `TextIO.output1` of a character | 37 | 1,302 | 386 | 289 | 220 |
 | `print` of a line | 9 | 464 | 254 | 246 | 230 |
+| a read and a compare-and-swap (`Atomic`), `+ 1` | 17 | 685 | 95 | 71 | 38 |
+| the same on an element of an array | 18 | 755 | 131 | 89 | 49 |
+| `Atomic.fetchAdd` | 9 | 339 | 55 | 41 | 24 |
+| `Atomic.exchange` | 8 | 317 | 50 | 35 | 18 |
+| `r := !r + 1` in a lock, an exchange and a store | 20 | 869 | 119 | 79 | 45 |
+| `Runtime.maskInterrupt`, set and put back | 16 | 439 | 89 | 69 | 46 |
+
+The atomic operations are locked instructions, whose price in cycles their number
+does not show; each figure is of its loop, as the assignment's is.
 
 A price in cycles or seconds is not among them: it takes a quiet machine and a
 loop long enough to time.

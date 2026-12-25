@@ -45,6 +45,12 @@ the system answer on Windows only.
 | [`VECTOR`](sig/VECTOR.md) | Vectors: immutable sequences of a fixed length, of any element type. | required |
 | [`VECTOR_SLICE`](sig/VECTOR_SLICE.md) | A stretch of a vector, without a copy of it: a base vector and a start and a length inside it. | required |
 
+## Concurrency
+
+| Signature |  | Status |
+| --- | --- | --- |
+| [`ATOMIC`](sig/ATOMIC.md) | Cells whose every operation is one step, for a value that several fibers read and write. | extension |
+
 ## Input and output
 
 | Signature |  | Status |

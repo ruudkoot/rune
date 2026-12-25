@@ -190,6 +190,95 @@ val () = List.app (fn i => show ("aupdate " ^ Int.toString i)
                                 (fn () => (Array.update (arr, i, i * 2); Int.toString (Array.sub (arr, 0)))))
                   [0, 2, 3, ~1, minInt]
 
+(* ---- cells that fibers share: atomic_get atomic_set atomic_exchange
+   atomic_ticket ticket_value atomic_swap atomic_add atomic_array_get
+   atomic_array_set atomic_array_exchange atomic_array_ticket
+   atomic_array_swap: values of each representation, a swap that stores and
+   one that does not, as a value and as the test of a branch, a sum past
+   either end, and an index before the first and past the last *)
+fun cells (name, text, x, y, z) =
+  let
+    val c = Atomic.new x
+    val k = Atomic.ticket c
+    val old = Atomic.exchange (c, y)
+    val l = Atomic.ticket c
+    val stale = Atomic.compareAndSet (c, k, z)
+    val good = Atomic.compareAndSet (c, l, z)
+    val branch = if Atomic.compareAndSet (c, l, x) then "stored" else "kept"
+    val again = if Atomic.compareAndSet (c, Atomic.ticket c, x) then "stored" else "kept"
+    val last = Atomic.get c
+    val () = Atomic.set (c, y)
+  in
+    show ("cell " ^ name) (fn () => String.concatWith " "
+      [text old, text (Atomic.value k), text (Atomic.value l), b stale, b good, branch, again, text last, text (Atomic.get c)])
+  end
+structure A = Atomic.Array
+fun elements (name, text, x, y, z) =
+  let
+    val a = A.array (3, x)
+    val k = A.ticket (a, 1)
+    val old = A.exchange (a, 1, y)
+    val l = A.ticket (a, 1)
+    val stale = A.compareAndSet (a, 1, k, z)
+    val good = A.compareAndSet (a, 1, l, z)
+    val branch = if A.compareAndSet (a, 1, l, x) then "stored" else "kept"
+    val again = if A.compareAndSet (a, 2, A.ticket (a, 0), z) then "stored" else "kept"
+    val () = A.set (a, 0, y)
+  in
+    show ("element " ^ name) (fn () => String.concatWith " "
+      ([text old, text (Atomic.value k), b stale, b good, branch, again] @ List.map (fn i => text (A.get (a, i))) [0, 1, 2]));
+    List.app (fn i =>
+      let val p = "element " ^ name ^ " " ^ Int.toString i
+      in
+        show (p ^ " get") (fn () => text (A.get (a, i)));
+        show (p ^ " set") (fn () => (A.set (a, i, x); "set"));
+        show (p ^ " exchange") (fn () => text (A.exchange (a, i, y)));
+        show (p ^ " ticket") (fn () => text (Atomic.value (A.ticket (a, i))));
+        show (p ^ " swap") (fn () => b (A.compareAndSet (a, i, k, z)))
+      end) [~1, 3, minInt, maxInt]
+  end
+fun both (name, text, x, y, z) = (cells (name, text, x, y, z); elements (name, text, x, y, z))
+val () = both ("int", Int.toString, 1, maxInt, minInt)
+val () = both ("char", Char.toString, #"a", #"\255", #"z")
+val () = both ("bool", b, true, false, true)
+val () = both ("word", Word.toString, 0w1, Word.notb 0w0, 0w0)
+val () = both ("real", Real.toString, 0.5, 1.0E300, ~0.0)
+val () = both ("int64", Int64.toString, 1, valOf Int64.maxInt, valOf Int64.minInt)
+val () = both ("string", fn s => s, "one", "", "two")
+val () = both ("pair", fn (i, x) => Int.toString i ^ "/" ^ Real.toString x, (1, 0.25), (2, 1.0E99), (3, 0.0))
+val () = both ("option", fn NONE => "NONE" | SOME i => Int.toString i, NONE, SOME 1, SOME 2)
+val () = both ("function", fn f => Int.toString (f 10), fn x => x, fn x => x - 20, fn x => x * 2)
+fun added (x, y) =
+  let
+    val c = Atomic.new x
+    val p = "fetchAdd " ^ Int.toString x ^ " " ^ Int.toString y
+  in
+    show p (fn () => Int.toString (Atomic.fetchAdd (c, y)));
+    show (p ^ " holds") (fn () => Int.toString (Atomic.get c))
+  end
+val () = List.app (fn x => List.app (fn y => added (x, y)) ints) ints
+(* loops, in which compiled code keeps what it can in registers *)
+val () = show "atomic loops" (fn () =>
+  let
+    val c = Atomic.new 0
+    val total = Atomic.new 0.0
+    val a = Atomic.Array.array (8, 0)
+    fun go (0, lost) = lost
+      | go (n, lost) =
+          let
+            val was = Atomic.fetchAdd (c, n)
+            val k = Atomic.ticket total
+            val i = n mod 8
+            val l = Atomic.Array.ticket (a, i)
+          in
+            if Atomic.compareAndSet (total, k, Atomic.value k + real n * 1.0E100)
+               andalso Atomic.Array.compareAndSet (a, i, l, Atomic.value l + n) andalso was + n = Atomic.get c
+            then go (n - 1, lost) else go (n - 1, lost + 1)
+          end
+    val lost = go (3000, 0)
+    fun sum (8, s) = s | sum (i, s) = sum (i + 1, s + Atomic.Array.get (a, i))
+  in String.concatWith " " [Int.toString lost, Int.toString (Atomic.get c), Real.toString (Atomic.get total), Int.toString (sum (0, 0))] end)
+
 (* ---- the interrupt's mask: rt_interrupt_mask, as a value and as the test
    of a branch; one that an interrupt waits for is rt.interrupt_self's *)
 val () = show "mask" (fn () =>

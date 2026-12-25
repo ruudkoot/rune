@@ -333,6 +333,7 @@
 - `ferro` (val): [CRS](../gis/sig/CRS.md#val-ferro) (`gis`)
 - `FeSpecularLighting` (con): [SVG](../svg/sig/SVG.md#con-fespecularlighting) (`svg`)
 - `fetch` (val): [BIO_FASTA](../bio/sig/BIO_FASTA.md#val-fetch) (`bio`)
+- `fetchAdd` (val): [ATOMIC](../basis/sig/ATOMIC.md#val-fetchadd) (`basis`), [NATIVE_SEQUENCES](../native/sig/NATIVE_SEQUENCES.md#val-fetchadd) (`native`)
 - `FeTile` (con): [SVG](../svg/sig/SVG.md#con-fetile) (`svg`)
 - `FeTurbulence` (con): [SVG](../svg/sig/SVG.md#con-feturbulence) (`svg`)
 - `fevd` (val): [TIME_SERIES](../stats/sig/TIME_SERIES.md#val-fevd) (`stats`)
