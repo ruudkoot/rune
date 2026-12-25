@@ -2366,9 +2366,9 @@ of `tests/hs` the table shares, under the same flag, to the same siblings, their
 accepted programs the level milestone's for one program in `HsLang.sharedOneIn` (4), by the hash of ruling 47's
 sample, and their compiles and runs nightly, since the milestone checks every one of them in 98 mode with the same
 checker (D41): so a change to rhc is likely to fail the milestone quickly, and the level campaign runs every job of
-both (the owner, 2026-12-14). Every job of both is listed and pending until `bin/rhc --language=haskell2010
---typecheck-only` accepts a Main of `main` alone (the probe's answer is kept in `tests/out/hs2010-probe` while
-`bin/rhc.rbc` and `share/rhc/haskell2010` are as they were), and a program's while every row it names is `Planned`.
+both (the owner, 2026-12-14). A program's jobs are pending while every row it names is `Planned`, and never for want
+of `bin/rhc`, which they name, so that the runner makes it: until 2026-12-25 they were held too where `bin/rhc` was not
+there as the list of the tests was made, which skipped 1,674 of them in a tree fresh from git.
 Its new programs of `tests/hs2010/lang` are named apart from 98's (`NAME_h2010`, or a 2010 row's id), and
 `tests/hs/lang-nightly.txt` lists them, nightly by the lead's word on the budget: the 2010 clause families stood near
 D41's 2,259 s in `make check`.
