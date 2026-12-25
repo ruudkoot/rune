@@ -21,7 +21,7 @@ bytecode's part (`runtime/stack/isa_stack.c`); `runtime/register/isa_regs.c` is 
 it and takes its place: the fingerprint an `.rbc` and an image carry, the
 check of a program, the disassembler. The Windows, 32-bit and PowerPC
 builds (`bin/runevm.exe`, `bin/runevm32.exe`, `bin/runevm32`,
-`bin/runevm-ppc64`) and the sanitiser build are made from the same
+`bin/runevm-ppc64`) and the sanitiser builds are made from the same
 sources with `runtime/stack/isa_stack.c` left out (`NEW_SRCS`, `WIN_NEW_SRCS`).
 
 The generated files -- `runtime/register/regs.def`, `regops.h`, `reg_cases.h`,

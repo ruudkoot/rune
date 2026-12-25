@@ -124,7 +124,7 @@ struct
           (command ("oracle-win" ^ bits) [executable])
     in ignore (command ("oracle-gui" ^ bits) [gui]) end
   fun runtime mode =
-    let val ()=need(List.exists(fn value=>value=mode)["native","asan","windows32","windows64"],"unknown runtime mode")
+    let val ()=need(List.exists(fn value=>value=mode)["native","asan","tsan","windows32","windows64"],"unknown runtime mode")
         val compilerRune = env ("RUNE", "bin/rune")
         val library = directory ^ "/subject.so"
         val bytecode = directory ^ "/calls"
@@ -213,26 +213,29 @@ struct
          let val ()=ignore(command "compile-subject" (compiler "CC" @ flags @ ["-shared","-fPIC","tests/ffi/fixture.c","tests/ffi/variadic.c","tests/ffi/ownership.c","tests/ffi/callback-fixture.c","tests/ffi/namespace.c","-pthread","-o",library]))
              val ffiFlags=String.tokens Char.isSpace(command "runtime-pkg-config" ["pkg-config","--cflags","--libs","libffi"])
              val unit=directory ^ "/unit"
-             val sanitize=if mode="asan" then ["-fsanitize=address,undefined","-fno-omit-frame-pointer"] else []
-             val ()=ignore(command "compile-runtime-unit" (compiler "CC" @ flags @ sanitize @
+             val sanitize=if mode="asan" then ["-fsanitize=address,undefined","-fno-omit-frame-pointer"]
+                          else if mode="tsan" then ["-fsanitize=thread","-fno-omit-frame-pointer","-g"] else []
+             (* ThreadSanitizer is clang's (Makefile, vm-tsan); a program with a report exits with 66 *)
+             val cc=if mode="tsan" then String.tokens Char.isSpace (env ("TSAN_CC","clang")) else compiler "CC"
+             val ()=ignore(command "compile-runtime-unit" (cc @ flags @ sanitize @
                ["-DRUNE_FFI=1","-Iruntime","tests/runtime/foreign_test.c","runtime/foreign.c","runtime/sys/sys_posix.c",
                 "-Wl,--wrap=calloc","-Wl,--wrap=realloc","-o",unit,"-ldl","-lm"] @ ffiFlags))
              val ()=ignore(command "runtime-unit" [unit,library])
              val disposal=directory ^ "/disposal-unit"
-             val ()=ignore(command "compile-disposal-unit" (compiler "CC" @ flags @ sanitize @
+             val ()=ignore(command "compile-disposal-unit" (cc @ flags @ sanitize @
                ["-DRUNE_FFI=1","-Iruntime","tests/runtime/foreign_dispose_test.c","runtime/foreign.c","runtime/sys/sys_posix.c",
                 "-Wl,--wrap=calloc","-Wl,--wrap=realloc","-o",disposal,"-ldl","-lm"] @ ffiFlags))
              val ()=ignore(command "disposal-unit" [disposal,library])
              val callbackUnit=directory ^ "/callback-unit"
-             val ()=ignore(command "compile-callback-unit" (compiler "CC" @ flags @ sanitize @
+             val ()=ignore(command "compile-callback-unit" (cc @ flags @ sanitize @
                ["-DRUNE_FFI=1","-Iruntime","tests/runtime/foreign_callback_test.c","runtime/foreign.c","runtime/sys/sys_posix.c",
                 "-Wl,--wrap=calloc","-pthread","-o",callbackUnit,"-ldl","-lm"] @ ffiFlags))
              val ()=ignore(command "callback-unit" [callbackUnit,library])
              val shutdownLibrary=directory ^ "/shutdown-provider.so"
-             val ()=ignore(command "compile-shutdown-provider" (compiler "CC" @ flags @ sanitize @
+             val ()=ignore(command "compile-shutdown-provider" (cc @ flags @ sanitize @
                ["-shared","-fPIC","tests/runtime/foreign_shutdown_fixture.c","-o",shutdownLibrary]))
              val shutdownUnit=directory ^ "/shutdown-unit"
-             val ()=ignore(command "compile-shutdown-unit" (compiler "CC" @ flags @ sanitize @
+             val ()=ignore(command "compile-shutdown-unit" (cc @ flags @ sanitize @
                ["-DRUNE_FFI=1","-Iruntime","tests/runtime/foreign_shutdown_test.c","runtime/foreign.c","runtime/sys/sys_posix.c",
                 "-pthread","-o",shutdownUnit,"-ldl","-lm"] @ ffiFlags))
              val ()=ignore(command "shutdown-unit" [shutdownUnit,shutdownLibrary])
@@ -259,13 +262,15 @@ struct
                    val ()=compile target "tests/ffi/address-null.mid" nullOutput
                    val ()=nullPage ("address-null-" ^ target) ([vm] @ options @ [nullOutput])
                    val life=bytecode ^ target ^ "-life.rbc"
-               in if mode="asan" then () else
+               in if mode="asan" orelse mode="tsan" then () else
                     (compile target "tests/ffi/lifecycle.sml" life;lifecycle vm life;
                      compile target "tests/ffi/stale-image.sml" (bytecode ^ target ^ "-stale.rbc");
                      staleImage vm (bytecode ^ target ^ "-stale.rbc") library (bytecode ^ target ^ "-stale.image");
                      compile target "tests/ffi/shutdown-exit.sml" (bytecode ^ target ^ "-shutdown.rbc");
                      ignore(command ("shutdown-exit-" ^ target) [vm,bytecode ^ target ^ "-shutdown.rbc",shutdownLibrary])) end
-         in if mode="asan" then
+         in if mode="tsan" then
+              (one("registers","bin/runevm-tsan",["--jit=off"]);one("registers","bin/runevm-tsan",["--jit=all","--jit-tier=2"]))
+            else if mode="asan" then
               (one("stack","bin/runevm-stack-asan",[]);one("registers","bin/runevm-asan",["--jit=all","--jit-tier=2"]))
             else (one("stack","bin/runevm-stack",[]);
                   one("registers","bin/runevm",[]);

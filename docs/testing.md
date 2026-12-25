@@ -408,7 +408,7 @@ A tier or a profile is a tag (`--tier T`, `--profile P`, the old names of
 | `quick` | a smoke test of under a minute (*The tier quick* below; `make quick`): `tests/lang` and `tests/errors` compiled by `bin/rune-stack` and run on `bin/runevm-stack`, each library's cheapest suite, a sample of rhc's programs, the documentation generator's tests, the canaries, and every test that failed last time or whose verdict changed among its last five runs (the history; `--informed` adds those to any selection) |
 | `check` | all that `make check` ran until the levels; with `--level`, `--tier` or `--profile`, the level campaign besides (*Levels*) |
 | `test`, `test-heap`, `test-gc`, `test-all`, `test-register`, `test-register-jit`, `test-register-native` | the ways of `tests/lang` of that make target |
-| `vm` | `make test-register-asan`, `test-stress`, `test-windows` and `test-portability`, for a change to `runtime/register` or the VMs |
+| `vm` | `make test-register-asan`, `test-tsan`, `test-stress`, `test-windows` and `test-portability`, for a change to `runtime/register` or the VMs |
 | `layout` | `tests/lang` in `test-heap`'s ways, `make test-heap-steps` and `check-layouts`, for the heap, the headers and the emitters |
 | `library` | the Basis Library suite on Rune and on Rune's library compiled by each host (`make matrix-quick`) and the libraries on the hosts (`make test-lib-hosts`): but for Rune's configuration of the matrix (`matrix/rune/*`), the hosts' suites (*Hosts*), which need the hosts (`make hosts HOSTS=all`); after a change to a library, `--level milestone --changed` runs its suites |
 | `windows`, `portability` | `make test-windows`, `test-portability` |
@@ -3607,6 +3607,47 @@ Library suite, `tests/ir` (at `--lint=3`) and the other directories of
 programs, the unit files of the programs with a datatype compiled in units,
 and the bootstrap's, at lint 0 and 2 and in units; the two files must be
 the same (`cmp`).
+
+## Tests of the concurrent runtime
+
+What the concurrent-runtime roadmap
+([plans/concurrent-runtime/concurrent-runtime.md](plans/concurrent-runtime/concurrent-runtime.md))
+is tested with beside the suites every VM has: `tests/concurrency`,
+`tests/runner/concurrency.sml`.
+
+### ThreadSanitizer
+
+`make vm-tsan` builds `bin/runevm-tsan`, the register VM compiled by clang
+with `-fsanitize=thread -O1` (`TSAN_CC` names another clang), and `make
+test-tsan` runs the tag `test-tsan`: `tests/lang` interpreted and with
+every function compiled at tier 2 (`lang/register-tsan/*`,
+`lang/register-tsan-opt/*`), the C tests of `tests/runtime`
+(`concurrency/tsan/heap`, `ffi/runtime-tsan`), the refusals of the loader
+and the options (`concurrency/tsan/refusals`), and
+`concurrency/tsan/planted-race`. The tests are in the profile `vm` and the
+nightly, not in the tag `check`, and need the capability `tsan`, clang with
+its sanitizers' runtime (`make doctor` reports it).
+
+A report of any process of a test fails it, whatever it printed. The
+reports are in files `tsan.PID` of the test's directory (`TSAN_OPTIONS`,
+`log_path`); the failure names each race's place and how often it came. No
+kind of report is expected or suppressed: the build is held clean.
+
+`concurrency/tsan/planted-race` is the control. `bin/runevm-tsan-race` is
+the same objects with `tests/concurrency/planted_race.c` linked in, whose
+second thread reads the count of bytes allocated while the program's thread
+writes it; the test wants that race reported on each engine, with the
+allocator on its other side, and nothing from the VM without it. So a clean
+run says that the runtime's C was watched.
+
+What it does not see: compiled code, which carries no instrumentation (a run
+under the JIT is a statement about the helpers and the collector alone);
+GMP and libffi; and two accesses no run made at once.
+
+The sanitizer reserves terabytes of address space, so no limit on address
+space may be set for such a VM (`ulimit -v`; the runner sets none for a
+command that names `tsan`, *Running the tests*): its runs are bounded by
+their time alone, and by the runner's account of their memory.
 
 ## An instrumented VM
 

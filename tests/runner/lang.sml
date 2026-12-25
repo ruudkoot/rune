@@ -190,7 +190,12 @@ struct
        way ("register-asan", "register", "bin/runevm-asan", "test-register-asan"),
        way ("register-asan-jit", "register", "bin/runevm-asan --jit=all", "test-register-asan"),
        way ("register-asan-opt", "register", "bin/runevm-asan --jit=all --jit-tier=2", "test-register-asan"),
-       way ("register-asan-deopt", "register", "bin/runevm-asan --jit=all --jit-tier=2 --deopt-stress=1", "test-register-asan")]
+       way ("register-asan-deopt", "register", "bin/runevm-asan --jit=all --jit-tier=2 --deopt-stress=1", "test-register-asan"),
+       (* under ThreadSanitizer, which sees the runtime's C: interpreted,
+          where the loop is C too, and with the helpers compiled code calls
+          (docs/testing.md, Tests of the concurrent runtime) *)
+       way ("register-tsan", "register", "bin/runevm-tsan --jit=off", "test-tsan"),
+       way ("register-tsan-opt", "register", "bin/runevm-tsan --jit=all --jit-tier=2", "test-tsan")]
     (* the VMs of other machines (make test-portability), which are not
        make check's: a 32-bit x86, a big-endian PowerPC and an aarch64 under
        qemu, each also with a cycle of incremental marking always under way *)
@@ -333,6 +338,7 @@ struct
       val parent = OS.Path.dir (#lang s)
       val start = tz ^ "mkdir -p tests/out" ^ (if parent = "tests" then "" else " " ^ parent)
                   ^ " && ln -sfn \"$RUNE_TEST_ROOT\"/" ^ #lang s ^ " " ^ #lang s ^ " && "
+                  ^ (if #tag w = "test-tsan" then LangChecks.tsanOptions else "")
       val isHost = List.exists (fn h => h = #compiler w) hosts
       (* the host compilers' bytes that are the stack compiler's: the stack
          way's run, which this one waits for *)
@@ -346,9 +352,10 @@ struct
     in
       Test.it name
         ({program = "/bin/sh", args = ["sh", "-c", script], env = NONE, dir = NONE, stdin = stdin,
-          timeout = Time.fromSeconds 900, cap = 0, cpus = 1, memory = if isSome (#skip w) then 300 else 100, pools = [],
+          timeout = Time.fromSeconds 900, cap = 0, cpus = 1, memory = if #tag w = "test-tsan" then 600 else if isSome (#skip w) then 300 else 100, pools = [],
           exclusive = false, after = after,
-          judge = runJudge (#name w = #writerWay s orelse (#name w="suite" andalso env ("RUNE_SUITE_UPDATE","0")="1"), base)}
+          judge = (if #tag w = "test-tsan" then LangChecks.tsanJudge else fn judge => judge)
+                    (runJudge (#name w = #writerWay s orelse (#name w="suite" andalso env ("RUNE_SUITE_UPDATE","0")="1"), base))}
          : Run.command)
     end
 
@@ -415,7 +422,7 @@ struct
     in if isHost compiler then Test.requires [compiler] t else t end
   fun extraTags tag = (if tag = "test-heap" then ["layout"] else [])
                       @ (if tag = "test-portability" then ["portability", "vm", "nightly"]
-                         else if tag = "test-stress" orelse tag = "test-register-asan" then ["vm", "nightly"]
+                         else if tag = "test-stress" orelse tag = "test-register-asan" orelse tag = "test-tsan" then ["vm", "nightly"]
                          else [])
   (* a way of another machine is not make check's, and one under qemu needs qemu *)
   fun portable (w : way) = #tag w = "test-portability"
@@ -434,7 +441,7 @@ struct
   fun isGcWay (w : way) = List.exists (fn n => n = #name w) gcWays
   fun wayTags (w : way) =
     (if List.exists (fn tag => tag = #tag w)
-        ["test-portability", "test-stress", "test-register-asan"]
+        ["test-portability", "test-stress", "test-register-asan", "test-tsan"]
         orelse isGcWay w
      then [] else tier (#compiler w)) @ [#tag w] @ extraTags (#tag w)
   (* a program's own tier in a way of gcWays: nightly where it is listed
@@ -452,7 +459,8 @@ struct
       val t = Test.needs made t
     in
       if portable w andalso (String.isSubstring "ppc64" (#vm w) orelse String.isSubstring "aarch64" (#vm w))
-      then Test.requires ["qemu"] t else t
+      then Test.requires ["qemu"] t
+      else if #tag w = "test-tsan" then Test.requires ["tsan"] t else t
     end
   (* the tags of a compiler's programs of tests/errors *)
   fun errorTags (c, _, tag) =

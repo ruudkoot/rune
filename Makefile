@@ -709,6 +709,8 @@ doctor:
 	@PORTCC32="$(PORTCC32)" PPCCC="$(PPCCC)" PPCROOT="$(PPCROOT)" QEMUPPC="$(QEMUPPC)" \
 	  sh scripts/doctor.sh --scope portability || \
 	  echo "doctor: these are optional too: only make portability and make test-portability need them"
+	@TSAN_CC="$(TSAN_CC)" sh scripts/doctor.sh --scope tsan || \
+	  echo "doctor: optional too: only make vm-tsan and make test-tsan need it"
 
 # ENVCHECK passes options to scripts/envcheck.sh: --slow, --commit-test,
 # --json FILE, --markdown.
@@ -717,7 +719,7 @@ envcheck:
 
 build/.doctor-%: scripts/doctor.sh
 	@mkdir -p build
-	@[ "$(DOCTOR)" = no ] || { CC="$(CC)" WINCC="$(WINCC)" WINCC32="$(WINCC32)" sh scripts/doctor.sh --quiet --scope $* && touch $@; }
+	@[ "$(DOCTOR)" = no ] || { CC="$(CC)" TSAN_CC="$(TSAN_CC)" WINCC="$(WINCC)" WINCC32="$(WINCC32)" sh scripts/doctor.sh --quiet --scope $* && touch $@; }
 
 # ---------------------------------------------------------------- generated
 gen: $(BUILDGEN)
@@ -1298,6 +1300,41 @@ NEW_SRCS_X64 := runtime/main.c runtime/register/interp.c runtime/register/debug_
 bin/runevm-asan: build/foreign-selected $(NEW_SRCS) $(VM_HDRS) $(NEW_HDRS) $(GMP_DIR)/config.mk build/gmp/selected | build/.doctor-asan
 	@mkdir -p bin
 	$(CC) -std=c17 -g -O1 -Wall -Wextra -fsanitize=address,undefined -fno-omit-frame-pointer $(RT_INC) $(GMP_FLAGS) $(FFI_FLAGS) -o $@ $(NEW_SRCS) $(GMP_LDLIBS) $(VM_LIBS)
+
+# The register VM under ThreadSanitizer (docs/testing.md, Tests of the concurrent
+# runtime): clang's, whose report of a race names both accesses, the threads
+# and their stacks. It instruments the runtime's C, not GMP nor what the JIT
+# makes. It reserves terabytes of address space, so nothing runs it under a
+# limit on that; -O1 as its manual asks. In objects, since bin/runevm-tsan-race
+# is the same VM with a race planted in it (tests/concurrency/planted_race.c):
+# what says that a clean run means something. Neither is part of make check.
+TSAN_CC ?= clang
+TSAN_CFLAGS := -std=c17 -g -O1 -Wall -Wextra -fsanitize=thread -fno-omit-frame-pointer -pthread
+TSAN_OBJS = $(patsubst runtime/%.c,build/tsan/%.o,$(NEW_SRCS))
+.PHONY: vm-tsan test-tsan
+vm-tsan: bin/runevm-tsan bin/runevm-tsan-race build/heap_test-tsan
+test-tsan: vm-tsan $(RUNE) bin/rune-test
+	$(RUNE_TEST) --tier test-tsan
+build/tsan/%.o: runtime/%.c $(RT_HDRS) $(NEW_HDRS) $(JIT_HDRS) build/foreign-selected build/gmp/selected $(GMP_DIR)/config.mk Makefile | build/.doctor-tsan
+	@mkdir -p $(dir $@)
+	$(TSAN_CC) $(TSAN_CFLAGS) $(RT_INC) $(GMP_FLAGS) $(FFI_FLAGS) -c -o $@ $<
+build/tsan/main.o build/tsan/prims.o: runtime/version.h
+build/tsan/foreign.o: $(FFI_INPUTS)
+build/tsan/planted_race.o: tests/concurrency/planted_race.c $(RT_HDRS) Makefile | build/.doctor-tsan
+	@mkdir -p $(dir $@)
+	$(TSAN_CC) $(TSAN_CFLAGS) $(RT_INC) -c -o $@ $<
+# the C test of the heap (tests/runtime/heap_test.c), on the runtime as it is there
+build/tsan/heap_test.o: tests/runtime/heap_test.c $(RT_HDRS) Makefile | build/.doctor-tsan
+	@mkdir -p $(dir $@)
+	$(TSAN_CC) $(TSAN_CFLAGS) $(RT_INC) -c -o $@ $<
+build/heap_test-tsan: build/tsan/heap_test.o $(patsubst runtime/%.c,build/tsan/%.o,$(RT_SRCS) runtime/sys/sys_$(SYS).c)
+	$(TSAN_CC) $(TSAN_CFLAGS) -o $@ $^ $(GMP_LDLIBS) $(VM_LIBS)
+bin/runevm-tsan: $(TSAN_OBJS)
+	@mkdir -p bin
+	$(TSAN_CC) $(TSAN_CFLAGS) -o $@ $(TSAN_OBJS) $(GMP_LDLIBS) $(VM_LIBS)
+bin/runevm-tsan-race: $(TSAN_OBJS) build/tsan/planted_race.o
+	@mkdir -p bin
+	$(TSAN_CC) $(TSAN_CFLAGS) -Wl,--wrap=vm_run -o $@ $^ $(GMP_LDLIBS) $(VM_LIBS)
 
 # The word's switches (docs/plans/heap-layout.md, D2 and D3), each a VM of its
 # own for measurements: ints and words that keep 64 bits (D2 A; a compiler
@@ -3191,7 +3228,7 @@ check test test-all test-register test-register-jit test-stress test-heap test-w
 # The test runner (docs/plans/unit-testing.md, M3; docs/testing.md, Running
 # the tests): the inventory of tests/runner over lib/test/runner, compiled
 # by $(RUNE) and run on the register VM with its JIT.
-RUNNER_SRCS := tests/runner/sh.sml tests/runner/canary.sml tests/runner/langchecks.sml tests/runner/lang.sml tests/runner/hosts.sml tests/runner/children.sml tests/runner/matrixmodel.sml tests/runner/basis.sml tests/runner/laws.sml \
+RUNNER_SRCS := tests/runner/sh.sml tests/runner/canary.sml tests/runner/langchecks.sml tests/runner/lang.sml tests/runner/concurrency.sml tests/runner/hosts.sml tests/runner/children.sml tests/runner/matrixmodel.sml tests/runner/basis.sml tests/runner/laws.sml \
                tests/runner/hostsuites.sml tests/runner/hostoutputs.sml tests/runner/libhosts.sml tests/runner/hostchecks.sml \
                tests/runner/migration.sml \
                tests/runner/librarymodel.sml tests/runner/buildchecks.sml tests/runner/bytecode.sml tests/runner/windowsdir.sml tests/runner/nativechecks.sml tests/runner/nativefaults.sml tests/runner/native.sml \
