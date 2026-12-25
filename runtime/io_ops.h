@@ -223,8 +223,8 @@ int io_wait(Io *io, int64_t until);
 /* a record that is over, in the order they ended, or NULL */
 IoOp *io_take(Io *io);
 /* any thread, or a signal's handler, but not once io_free has begun: the
-   owner's io_wait returns, the one it is in or the next. from: the caller's
-   own context, or NULL */
+   owner's io_wait returns, the one it is in or the next. from: the context
+   the calling thread owns, or NULL, which it is for a signal's handler */
 void io_wake(Io *io, Io *from);
 
 /* ---- timers of the caller's, in the heap of the deadlines */

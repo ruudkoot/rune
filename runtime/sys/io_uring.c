@@ -79,7 +79,7 @@ typedef struct {
 enum {
     OP_FSYNC = 3, OP_POLL_ADD = 6, OP_SENDMSG = 9, OP_RECVMSG = 10, OP_ACCEPT = 13, OP_ASYNC_CANCEL = 14, OP_CONNECT = 16,
     OP_OPENAT = 18, OP_STATX = 21, OP_READ = 22, OP_WRITE = 23, OP_SEND = 26, OP_RECV = 27, OP_RENAMEAT = 35,
-    OP_UNLINKAT = 36, OP_MKDIRAT = 37, OP_SYMLINKAT = 38, OP_LINKAT = 39,
+    OP_UNLINKAT = 36, OP_MKDIRAT = 37, OP_SYMLINKAT = 38, OP_LINKAT = 39, OP_MSG_RING = 40,
     OP_WAITID = 50,        /* Linux 6.7 */
     OP_FTRUNCATE = 55      /* 6.9 */
 };
@@ -120,7 +120,7 @@ enum { STAT_BASIC = 0x7ff, STAT_NO_MOUNT = 0x800 };         /* (what stat asks f
    no more than these: -DURING_FLOOR) */
 static const uint8_t needed[] = {
     OP_FSYNC, OP_POLL_ADD, OP_SENDMSG, OP_RECVMSG, OP_ACCEPT, OP_ASYNC_CANCEL, OP_CONNECT, OP_OPENAT, OP_STATX, OP_READ,
-    OP_WRITE, OP_SEND, OP_RECV, OP_RENAMEAT, OP_UNLINKAT, OP_MKDIRAT, OP_SYMLINKAT, OP_LINKAT
+    OP_WRITE, OP_SEND, OP_RECV, OP_RENAMEAT, OP_UNLINKAT, OP_MKDIRAT, OP_SYMLINKAT, OP_LINKAT, OP_MSG_RING
 };
 enum {
     FEATURES = FEATURE_SINGLE_MMAP | FEATURE_NODROP | FEATURE_SUBMIT_STABLE | FEATURE_RW_CUR_POS | FEATURE_FAST_POLL |
@@ -221,7 +221,7 @@ static UringOp *own(const IoOp *op) { return op->own; }
 
 /* what comes back with a completion: a record, a Many (with its lowest bits
    set), or one of these, which no address is */
-enum { NOBODYS = 1, THE_BELL = 2, A_MANY = 3 };
+enum { NOBODYS = 1, THE_BELL = 2, A_MANY = 3, A_MESSAGE = 5 };
 static uint64_t of_op(const IoOp *op) { return (uint64_t)(uintptr_t)op; }
 static uint64_t address(const void *p) { return (uint64_t)(uintptr_t)p; }
 
@@ -851,7 +851,7 @@ static void reap(Io *io) {
         Cqe c = p->cqes[p->head & p->cq_mask];
         /* release: the entry is the kernel's again once it has been read */
         __atomic_store_n(p->cq_head, ++p->head, __ATOMIC_RELEASE);
-        if (c.user_data == NOBODYS) continue;
+        if (c.user_data == NOBODYS || c.user_data == A_MESSAGE) continue;
         if (c.user_data == THE_BELL) {
             if (!(c.flags & CQE_MORE)) ask(p, &p->bell_ask);
             continue;
@@ -900,11 +900,35 @@ static void uring_flush(Io *io) {
         if (n == 0 || enter(p, n, 0, 0, 0) <= 0) return;
     } while (p->asks);
 }
+/* p, which the caller owns, puts a completion into another ring, which ends
+   its wait: 1, or 0 where the kernel did not */
+static int message(Uring *p, const Uring *to) {
+    uint32_t head = __atomic_load_n(p->sq_head, __ATOMIC_ACQUIRE), at = __atomic_load_n(p->cq_tail, __ATOMIC_ACQUIRE);
+    if (p->tail - head > p->sq_mask) return 0;
+    Sqe *s = &p->sqes[p->tail & p->sq_mask];
+    memset(s, 0, sizeof *s);
+    s->op = OP_MSG_RING;
+    s->fd = to->fd;
+    s->offset = NOBODYS;             /* what it is there */
+    s->flags = SQE_CQE_SKIP_SUCCESS;
+    s->user_data = A_MESSAGE;        /* and here, where it fails */
+    __atomic_store_n(p->sq_tail, ++p->tail, __ATOMIC_RELEASE);
+    uint32_t n = p->tail - head;
+    if (enter(p, n, 0, 0, 0) < (long)n) {
+        /* taken out again, if the kernel has not got so far */
+        if (__atomic_load_n(p->sq_head, __ATOMIC_ACQUIRE) != p->tail) __atomic_store_n(p->sq_tail, --p->tail, __ATOMIC_RELEASE);
+        return 0;
+    }
+    if (__atomic_load_n(p->sq_flags, __ATOMIC_RELAXED) & SQ_CQ_OVERFLOW) return 0;   /* it may say so where we do not see it */
+    for (uint32_t end = __atomic_load_n(p->cq_tail, __ATOMIC_ACQUIRE); at != end; at++)
+        if (p->cqes[at & p->cq_mask].user_data == A_MESSAGE) return 0;
+    return 1;
+}
 static void uring_wake(Io *io, Io *from) {
     static const uint64_t one = 1;
     int e = errno;
-    (void)from;
-    while (write(((Uring *)io->own)->bell, &one, sizeof one) < 0 && errno == EINTR) { }
+    if (!from || from == io || from->backend != &io_uring || !message(from->own, io->own))
+        while (write(((Uring *)io->own)->bell, &one, sizeof one) < 0 && errno == EINTR) { }
     errno = e;
 }
 

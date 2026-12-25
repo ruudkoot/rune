@@ -1638,7 +1638,7 @@ where no thread can be had, the calls are made in place.
 | `IO_CALL` | a helper | a helper | a helper | a helper, or here where there is none |
 | `io_cancel` | the record is over at once: nothing of it is in the kernel | `ASYNC_CANCEL`, handed over as the others are; the record comes with its completion. One that was not handed over yet is over at once | `CancelIoEx`; the same | nothing is in flight but what a helper has |
 | `io_wait` | `epoll_pwait2` (`epoll_wait` before Linux 5.11, in milliseconds) | one `io_uring_enter` that hands over what was gathered and waits, with the time as its argument; none where something is over already and nothing is to be handed over | `GetQueuedCompletionStatusEx`; the source of its short times is M13's to find | the bell |
-| `io_wake` | a write to the eventfd | a write to the eventfd | `PostQueuedCompletionStatus` | the bell |
+| `io_wake` | a write to the eventfd | `MSG_RING`, a completion put into the other ring, where the caller has a ring too (`from`); else, or where that fails, a write to the eventfd | `PostQueuedCompletionStatus` | the bell |
 | `IO_LAZY` | a buffer is made for a try, and given back if there was nothing | a buffer of the ring's own, which the kernel chooses as the bytes come (`BUFFER_SELECT`; 256 of 16 KiB, made when a context first asks for one), given back when the record is submitted again or freed (`release`), by whichever thread. Where all are out, or more is wanted than one holds: `POLL_ADD`, then a buffer and the call | a receive of no bytes first | a buffer |
 | `IO_REPEATS` | nothing: the descriptor stays in the set in any case | with `IO_LAZY`, a receive on a stream: one multishot `RECV` for the descriptor, which goes on for as long as somebody takes what it brings. An `ACCEPT` stays an operation each time, since a multishot one does not say who connected | nothing | nothing |
 | `IO_CLOSE` | the system takes it out of the set | the core cancels each. A multishot receive is given up, and the kernel called for it, before the descriptor is closed (`forget`): what the kernel receives from stays open | the same as `CancelIoEx` for each | the call; it waits for a call another thread is in |
@@ -1662,7 +1662,7 @@ must have, all of it in Linux 6.1:
 |---|---|
 | to be made with (`io_uring_setup`) | `SINGLE_ISSUER` and `DEFER_TASKRUN`, `TASKRUN_FLAG`, `SUBMIT_ALL` |
 | features | `SINGLE_MMAP`, `NODROP`, `SUBMIT_STABLE`, `RW_CUR_POS`, `FAST_POLL`, `POLL_32BITS`, `EXT_ARG`, `NATIVE_WORKERS`, `CQE_SKIP` |
-| operations (`REGISTER_PROBE`) | `RECV`, `SEND`, `RECVMSG`, `SENDMSG`, `ACCEPT`, `CONNECT`, `READ`, `WRITE`, `POLL_ADD`, `ASYNC_CANCEL`, `OPENAT`, `STATX`, `FSYNC`, `UNLINKAT`, `MKDIRAT`, `RENAMEAT`, `LINKAT`, `SYMLINKAT` |
+| operations (`REGISTER_PROBE`) | `RECV`, `SEND`, `RECVMSG`, `SENDMSG`, `ACCEPT`, `CONNECT`, `READ`, `WRITE`, `POLL_ADD`, `ASYNC_CANCEL`, `OPENAT`, `STATX`, `FSYNC`, `UNLINKAT`, `MKDIRAT`, `RENAMEAT`, `LINKAT`, `SYMLINKAT`, `MSG_RING` |
 | to be entered | the first `io_uring_enter` hands over the poll of the context's eventfd |
 | used where it is there | `WAITID` (Linux 6.7), `FTRUNCATE` (6.9); a number of the thread's for the ring (`REGISTER_RING_FDS`), which saves each call a look-up and of which a thread has 16; buffers to choose from (`REGISTER_PBUF_RING`), when they are first wanted |
 

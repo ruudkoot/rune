@@ -1296,6 +1296,46 @@ static void many_wakes(void) {
     for (int i = 0; i < CALLERS; i++) sys_thread_join(t[i]);
     io_wait(io, 0);
 }
+/* two contexts wake each other, each by its own */
+typedef struct { Io *mine, *other; int rounds, lost; } Player;
+static int rally(Player *a, int first) {
+    for (int i = 0; i < a->rounds; i++) {
+        if (first || i > 0) io_wake(a->other, a->mine);
+        if (io_wait(a->mine, io_now(a->mine) + 20000 * MS) != IO_WOKEN) { a->lost = i + 1; return 0; }
+    }
+    if (!first) io_wake(a->other, a->mine);
+    return 1;
+}
+static void plays(SysThread *self, void *arg) {
+    Player *a = arg;
+    (void)self;
+    Io *mine = context(hub);
+    __atomic_store_n(&a->mine, mine, __ATOMIC_SEQ_CST);
+    while (!__atomic_load_n(&a->other, __ATOMIC_SEQ_CST)) sys_time_sleep(50);
+    rally(a, 0);
+}
+static void wakes_each_other(void) {
+    Player a = { NULL, NULL, 5000, 0 }, b = { NULL, NULL, 5000, 0 };
+    SysThread *t = sys_thread_start(plays, &b, 1 << 17);
+    if (!t) return;
+    while (!(a.other = __atomic_load_n(&b.mine, __ATOMIC_SEQ_CST))) sys_time_sleep(50);
+    /* what this one has gathered meanwhile is not in the way */
+    int s[2];
+    pair(NET_STREAM, s);
+    IoOp *r = op_on(IO_RECV, s[1], 8);
+    if (flies()) io_submit(io, r);
+    a.mine = io;
+    __atomic_store_n(&b.other, io, __ATOMIC_SEQ_CST);
+    rally(&a, 1);
+    SAME("no wake lost here", a.lost, 0);
+    sys_thread_join(t);
+    SAME("nor there", b.lost, 0);
+    put(s[0], "still");
+    if (flies()) CHECK("what was in flight is", until_over(r) == r);
+    io_op_free(r);
+    io_free(b.mine);
+    shut(s[0]); shut(s[1]);
+}
 #if UNIX
 static Io *signalled;
 static volatile sig_atomic_t signals;
@@ -1934,6 +1974,7 @@ static const Test tests[] = {
     { "calls", calls }, { "full-pool", full_pool }, { "left-calls", left_calls }, { "cancels", cancels },
     { "deadlines", deadlines }, { "races", races }, { "abandoned", abandoned }, { "closes", closes }, { "copies", copies },
     { "close-waits", close_waits }, { "timers", timers }, { "wakes", wakes }, { "many-wakes", many_wakes },
+    { "wakes-each-other", wakes_each_other },
     { "signals", signals_wake }, { "hundred", hundred }, { "closed-elsewhere", closed_elsewhere }, { "closing", closing }, { "numbers", numbers },
     { "moves", moves },
     { "shared", shared },
