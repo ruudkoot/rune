@@ -15008,6 +15008,19 @@ be taken.
   new `runtime/topology.c`, `runtime/prims.c`, `lib/basis/runtime_sig.sml`, `lib/test/runner/cli.sml`, a new command
   under `tools/`, new fixtures under `tests/`, `Makefile`, `docs/runtime.md`.
 
+**Done** (2026-12-25, `7abd876b85` to `7bc579eb36`).
+- *Where it is:* `runtime/topology.c` and `runtime/sys/sysfs.c`, `sys_topology` in `runtime/sys/sys_win.c`, the tool
+  `bin/rune-topology`, the recordings in `tests/topology`; `docs/runtime.md` says what `Runtime.processors` counts.
+- *`Runtime.processors`* follows the affinity mask, the cpuset and the quota, on Windows the mask and the job's rate;
+  `--processors=N` or `RUNEVM_PROCESSORS` overrides it.
+- *The corpus* is in the tree as 191 recordings, which make 209 readings: 178 agree with hwloc, in 22 one side leaves
+  something out by a rule, and 9 differ, each with its line and reason in `differences.txt`. The nine are of seven
+  recordings, not of six as said above. The 60 recordings of hwloc's collection of XML files, which has no licence file
+  of its own, are in by the owner's word that they are taken to be under hwloc's.
+- *What it costs:* a program that does not ask opens nothing for it and runs 409 to 488 user instructions more at its
+  start `[counted]`; asking for the tree opens 275 files on this machine, where the prototype opened 684 `[counted]`.
+- *Left to M19:* what only grouping would use.
+
 ### M3. A ThreadSanitizer build, the protocol models, mutants for concurrency (T; S, about 250 lines [estimate]: the build, the tiers and the table's checker; at once)
 
 * **What:**
