@@ -218,6 +218,20 @@ struct
       fun go i = if i < n then (Array.update (b, i, Array.sub (a, i)); go (i + 1)) else ()
     in go 0; b end
 
+  (* the opcode of an instruction in any of its forms, ~1 for what is none:
+     Regs makes an Op of one that names no label, and a unit read back has an
+     Ops of each (UnitFile), so a rule that knows one form alone holds a
+     program fresh from the compiler and not the same one linked from the
+     cache *)
+  fun opcodeOf (it : C.item) : int =
+    case it of
+      C.Op (opc, _) => opc
+    | C.Ops (opc, _) => opc
+    | C.OpLab (opc, _) => opc
+    | C.OpLabImm (opc, _, _) => opc
+    | C.Lab _ => ~1
+    | C.Pos _ => ~1
+
   (* ---- the check of a program ---- *)
 
   (* What holds on the ways into a label that comes after them: the cells of
@@ -334,7 +348,7 @@ struct
              the ways into a label hold two values or the code comes back.
              Kept only in a function that takes a tag, since no other
              compares two *)
-          val numbering = List.exists (fn C.Op (opc, _) => opc = R.CONTAG | _ => false) (#code f)
+          val numbering = List.exists (fn it => opcodeOf it = R.CONTAG) (#code f)
           val nfresh = ref 0
           fun fresh () = (nfresh := !nfresh - 1; !nfresh)
           val defs : def array ref = ref (Array.array (8, Small 0))
