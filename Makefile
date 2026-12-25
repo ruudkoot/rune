@@ -1957,9 +1957,9 @@ build/heap_test-cards: tests/runtime/heap_test.c $(RT_SRCS) runtime/sys/sys_$(SY
 	$(CC) $(CFLAGS) -DRUNE_BARRIER_CARDS $(RT_INC) -o $@ tests/runtime/heap_test.c $(RT_SRCS) runtime/sys/sys_$(SYS).c $(VM_LIBS)
 # The C tests of operations that wait and of the heap of timers
 # (docs/runtime.md, Operations that wait): on the runtime's files they stand
-# on, IO_TEST_RT, with no VM; with a ring of 4 entries that knows no more
-# than the oldest kernel it is used on; under the address sanitizer and, in vm-tsan,
-# the thread sanitizer, both with the test's own backend beside the system's
+# on, IO_TEST_RT, with no VM; with a ring of 4 entries and 2 buffers that
+# knows no more than the oldest kernel it is used on; under the address
+# sanitizer and, in vm-tsan, the thread sanitizer, both with the test's own backend beside the system's
 # (IO_LATE_RT); as in a build without threads, on io_none.c and
 # threads_none.c; for Windows; and for the machines of make portability.
 LOW_LEVEL_BINS += build/timer_test build/io_test build/io_test-small build/io_test-alone
@@ -1971,7 +1971,7 @@ build/io_test: tests/runtime/io_test.c $(IO_TEST_RT) $(RT_HDRS) Makefile
 	$(CC) $(CFLAGS) $(RT_INC) -o $@ tests/runtime/io_test.c $(IO_TEST_RT) $(VM_LIBS)
 build/io_test-small: tests/runtime/io_test.c $(IO_TEST_RT) $(RT_HDRS) Makefile
 	@mkdir -p build
-	$(CC) $(CFLAGS) -DURING_ENTRIES=4 -DURING_FLOOR $(RT_INC) -o $@ tests/runtime/io_test.c $(IO_TEST_RT) $(VM_LIBS)
+	$(CC) $(CFLAGS) -DURING_ENTRIES=4 -DURING_BUFFERS=2 -DURING_FLOOR $(RT_INC) -o $@ tests/runtime/io_test.c $(IO_TEST_RT) $(VM_LIBS)
 build/io_test-asan: tests/runtime/io_test.c tests/runtime/io_late.c $(IO_TEST_RT) $(RT_HDRS) Makefile | build/.doctor-asan
 	@mkdir -p build
 	$(CC) $(ASAN_CFLAGS) $(RT_INC) -o $@ tests/runtime/io_test.c $(IO_LATE_RT) $(VM_LIBS)

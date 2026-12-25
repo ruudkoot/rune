@@ -76,8 +76,6 @@ typedef struct {
     uint32_t rest2[3];
     struct { uint8_t op, rest1; uint16_t flags; uint32_t rest2; } ops[64];
 } Probe;
-_Static_assert(sizeof(Sqe) == 64 && sizeof(Cqe) == 16 && sizeof(Params) == 120 && sizeof(Probe) == 16 + 64 * 8,
-               "the kernel's structures");
 enum {
     OP_FSYNC = 3, OP_POLL_ADD = 6, OP_SENDMSG = 9, OP_RECVMSG = 10, OP_ACCEPT = 13, OP_ASYNC_CANCEL = 14, OP_CONNECT = 16,
     OP_OPENAT = 18, OP_STATX = 21, OP_READ = 22, OP_WRITE = 23, OP_SEND = 26, OP_RECV = 27, OP_RENAMEAT = 35,
@@ -93,10 +91,17 @@ enum {
     ENTER_GETEVENTS = 1 << 0, ENTER_EXT_ARG = 1 << 3, ENTER_REGISTERED_RING = 1 << 4,
     REGISTER_PROBE = 8, REGISTER_RING_FDS = 20, UNREGISTER_RING_FDS = 21,
     SQ_CQ_OVERFLOW = 1 << 1, SQ_TASKRUN = 1 << 2,        /* (what the kernel says in the ring) */
-    SQE_CQE_SKIP_SUCCESS = 1 << 6,
-    CQE_MORE = 1 << 1,
-    POLL_ADD_MULTI = 1, RECVSEND_POLL_FIRST = 1
+    REGISTER_PBUF_RING = 22,
+    SQE_BUFFER_SELECT = 1 << 5, SQE_CQE_SKIP_SUCCESS = 1 << 6,
+    CQE_BUFFER = 1 << 0, CQE_MORE = 1 << 1, CQE_BUFFER_AT = 16,
+    POLL_ADD_MULTI = 1, RECVSEND_POLL_FIRST = 1, RECV_MULTISHOT = 1 << 1
 };
+/* a buffer for the kernel to choose; the first one's `tail` is the ring's */
+typedef struct { uint64_t address; uint32_t length; uint16_t number, tail; } BufferEntry;
+typedef struct { uint64_t address; uint32_t n; uint16_t group, flags; uint64_t rest[3]; } BufferRing;
+_Static_assert(sizeof(Sqe) == 64 && sizeof(Cqe) == 16 && sizeof(Params) == 120 && sizeof(Probe) == 16 + 64 * 8 &&
+               sizeof(BufferEntry) == 16 && sizeof(BufferRing) == 40,
+               "the kernel's structures");
 #define MAP_AT_SQES INT64_C(0x10000000)
 typedef struct {
     uint32_t mask, block;
@@ -128,11 +133,20 @@ enum {
 #if !defined(URING_ENTRIES)
 #define URING_ENTRIES 256
 #endif
+/* the buffers for IO_LAZY: how many, and how long each is. They take address
+   space until they are used. (A test's build has 2) */
+#if !defined(URING_BUFFERS)
+#define URING_BUFFERS 256
+#endif
+enum { BUFFER = 16384 };
+/* how many of them the kernel may fill on one descriptor before anybody asks
+   for them: then it is told to stop (Many) */
+enum { AHEAD = 4 };
 
 /* something for the kernel that is not in the ring yet */
 typedef struct Ask {
     struct Ask *next, **link;    /* link: NULL where it is not on the list */
-    IoOp *op;                    /* it, or its end; NULL: the bell */
+    IoOp *op;                    /* it, or its end; NULL: the bell, or a Many, whose first field this is */
 } Ask;
 /* what the kernel reads or writes beside the bytes of an operation, while it
    is in flight */
@@ -145,6 +159,24 @@ typedef struct Block {
         Statx stat;
     } is;
 } Block;
+/* a buffer that is out: with a record, on its way back, or in a Many */
+typedef struct {
+    int32_t after;               /* the next that has come back, or that waits in the Many; -1: none */
+    int32_t at, n;               /* in a Many: the bytes that wait */
+} Lent;
+/* a receive that the kernel goes on with by itself: what comes on a stream is
+   put into one buffer after another, for a record that is submitted again and
+   again (IO_LAZY and IO_REPEATS), and waits here where that is not back yet.
+   Whoever receives from the descriptor by this context is served from it */
+typedef struct Many {
+    Ask ask;
+    struct Many *next, **link;   /* the context's */
+    IoDesc *desc;                /* NULL: let go of, and the kernel not done yet */
+    int at;                      /* as a record's (UringOp): NOT_HERE, ASKED, GIVEN or GIVEN_UP */
+    int32_t first, last, n;      /* the buffers that wait, by number; first -1: none */
+    int32_t end;                 /* NOT_HERE: how it ended. 0: the stream's end; -errno: a failure; STOPPED: more may come */
+} Many;
+enum { STOPPED = -ECANCELED };
 typedef struct {
     int fd, bell;                /* the ring; what wakes, which the ring reads */
     int entered;                 /* what io_uring_enter is given: a number for fd that the thread has registered */
@@ -161,6 +193,13 @@ typedef struct {
     Ask *asks, **asks_last, bell_ask;
     Block *blocks;               /* for the next to use */
     int waits_for_children, truncates;
+    int lends;                   /* 1: it has buffers; 0: nobody wanted one yet; -1: it cannot have them */
+    char *buffers;
+    BufferEntry *lending;        /* the ring of those that the kernel may take */
+    uint16_t lending_tail;
+    Lent *lent;
+    int32_t back;                /* atomic: those that came back, put there by any thread; -1: none */
+    Many *manys;
 } Uring;
 typedef struct {
     Ask ask;
@@ -168,19 +207,21 @@ typedef struct {
     enum {
         NOT_HERE,                /* nothing of the backend's */
         BEHIND,                  /* another has the descriptor, for the same (op->wants), and it is not begun */
+        AWAITS,                  /* a Many's bytes */
         LATER,                   /* io_later will start it again */
         ASKED,                   /* on the list */
         GIVEN,                   /* the kernel's */
         GIVEN_UP                 /* the kernel's, which is told to give it up, or will be: then ask is on the list */
     } at;
     enum { WHOLE, TRIES } by;
+    int borrows;                 /* WHOLE: the kernel chooses the buffer */
     int process;                 /* an IO_CHILD's that TRIES */
 } UringOp;
 static UringOp *own(const IoOp *op) { return op->own; }
 
-/* what comes back with a completion: a record, or one of these, which no
-   address is */
-enum { NOBODYS = 1, THE_BELL = 2 };
+/* what comes back with a completion: a record, a Many (with its lowest bits
+   set), or one of these, which no address is */
+enum { NOBODYS = 1, THE_BELL = 2, A_MANY = 3 };
 static uint64_t of_op(const IoOp *op) { return (uint64_t)(uintptr_t)op; }
 static uint64_t address(const void *p) { return (uint64_t)(uintptr_t)p; }
 
@@ -216,6 +257,149 @@ static void let_go(Uring *p, UringOp *o) {
     if (o->process >= 0) { close(o->process); o->process = -1; }
 }
 
+/* ---------------------------------------------------------------- buffers for who has none yet */
+/* the kernel may take buffer i (again) */
+static void lend(Uring *p, int32_t i) {
+    BufferEntry *e = &p->lending[p->lending_tail++ & (URING_BUFFERS - 1)];
+    e->address = address(p->buffers + (size_t)i * BUFFER);
+    e->length = BUFFER;
+    e->number = (uint16_t)i;
+    /* release: the entry is written before the tail says that it is */
+    __atomic_store_n(&p->lending[0].tail, p->lending_tail, __ATOMIC_RELEASE);
+}
+static int lends(Uring *p) {
+    if (p->lends) return p->lends > 0;
+    BufferRing r;
+    /* shared: after a fork the page that the kernel knows is still the
+       parent's, whoever writes first. The kernel writes the buffers by their
+       addresses */
+    void *ring = mmap(NULL, URING_BUFFERS * sizeof(BufferEntry), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+    void *all = mmap(NULL, (size_t)URING_BUFFERS * BUFFER, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+    p->lent = malloc(URING_BUFFERS * sizeof *p->lent);
+    memset(&r, 0, sizeof r);
+    r.address = address(ring);
+    r.n = URING_BUFFERS;
+    p->lends = -1;
+    if (ring != MAP_FAILED && all != MAP_FAILED && p->lent && syscall(SYS_io_uring_register, p->fd, REGISTER_PBUF_RING, &r, 1) == 0) {
+        p->lends = 1;
+        p->lending = ring;
+        p->buffers = all;
+        for (int32_t i = 0; i < URING_BUFFERS; i++) lend(p, i);
+        return 1;
+    }
+    if (ring != MAP_FAILED) munmap(ring, URING_BUFFERS * sizeof(BufferEntry));
+    if (all != MAP_FAILED) munmap(all, (size_t)URING_BUFFERS * BUFFER);
+    return 0;
+}
+/* by any thread. release: what it read of the buffer, it read before the
+   owner has it again */
+static void uring_release(Io *io, IoOp *op) {
+    Uring *p = io->own;
+    uint64_t i = (address(op->data) - address(p->buffers)) / BUFFER;
+    if (i >= URING_BUFFERS) return;   /* of the ring that a fork has left behind */
+    int32_t was = __atomic_load_n(&p->back, __ATOMIC_RELAXED);
+    do p->lent[i].after = was;
+    while (!__atomic_compare_exchange_n(&p->back, &was, (int32_t)i, 0, __ATOMIC_RELEASE, __ATOMIC_RELAXED));
+}
+static void take_back(Uring *p) {
+    if (__atomic_load_n(&p->back, __ATOMIC_RELAXED) < 0) return;
+    int32_t i = __atomic_exchange_n(&p->back, -1, __ATOMIC_ACQUIRE);
+    while (i >= 0) { int32_t next = p->lent[i].after; lend(p, i); i = next; }
+}
+
+/* ---- a receive that goes on */
+static Many *many_of(const IoDesc *d) { return (Many *)(intptr_t)d->mark; }
+static int is_stream(IoDesc *d) {
+    enum { STREAM = 1, OTHER };
+    if (!d->state) {
+        int type = 0;
+        socklen_t n = sizeof type;
+        d->state = getsockopt(d->h, SOL_SOCKET, SO_TYPE, &type, &n) == 0 && type == SOCK_STREAM ? STREAM : OTHER;
+    }
+    return d->state == STREAM;
+}
+static void many_ask(Uring *p, Many *m) {
+    m->at = ASKED;
+    ask(p, &m->ask);
+}
+static void many_stop(Uring *p, Many *m) {
+    m->at = GIVEN_UP;
+    ask(p, &m->ask);
+}
+/* 0, or -1 for want of memory */
+static int many_new(Uring *p, IoDesc *d) {
+    Many *m = calloc(1, sizeof *m);
+    if (!m) return -1;
+    m->desc = d;
+    m->first = -1;
+    m->next = p->manys;
+    m->link = &p->manys;
+    if (m->next) m->next->link = &m->next;
+    p->manys = m;
+    d->mark = (int64_t)(intptr_t)m;
+    many_ask(p, m);
+    return 0;
+}
+static void many_free(Many *m) {
+    if (m->desc) m->desc->mark = 0;
+    *m->link = m->next;
+    if (m->next) m->next->link = m->link;
+    free(m);
+}
+/* some of what waits in m, for op: how much, or -ENOMEM */
+static int64_t many_take(Uring *p, Many *m, IoOp *op) {
+    int32_t i = m->first;
+    Lent *l = &p->lent[i];
+    char *from = p->buffers + (size_t)i * BUFFER + l->at;
+    int64_t n = io_left(op) < l->n ? io_left(op) : l->n;
+    int whole = n == l->n && (op->how & IO_LAZY) && !(op->how & IO_ALL);
+    if (whole) op->data = from;
+    else {
+        if (io_give_room(op) != 0) return -ENOMEM;
+        memcpy(io_at(op), from, (size_t)n);
+        l->at += (int32_t)n;
+        l->n -= (int32_t)n;
+        if (l->n > 0) return n;
+    }
+    m->first = l->after;
+    m->n--;
+    if (!whole) lend(p, i);
+    return n;
+}
+/* what op, whose turn it is, asks for may be there, or come by a Many: 1
+   where it is over, as op->result says; 0 where it waits for that; -1 where
+   it has to ask for itself */
+static int many_serves(Uring *p, IoOp *op) {
+    UringOp *o = own(op);
+    Many *m;
+    if (!(op->kind == IO_RECV || op->kind == IO_READ) || op->desc->what != 5 ||
+        (op->kind == IO_RECV && (op->flags & ~(NET_MSG_WAITALL | NET_MSG_DONTWAIT)))) return -1;
+    m = many_of(op->desc);
+    if (!m) {
+        if (!o->borrows || !(op->how & IO_REPEATS) || !is_stream(op->desc) || many_new(p, op->desc) != 0) return -1;
+        o->at = AWAITS;
+        return 0;
+    }
+    while (m->first >= 0) if (io_moved(op, many_take(p, m, op))) return 1;
+    if (m->at == NOT_HERE) {
+        int32_t end = m->end;
+        if (end == STOPPED && o->borrows && (op->how & IO_REPEATS)) many_ask(p, m);
+        else {
+            many_free(m);
+            /* every buffer is out: it gets one of its own when there is
+               something */
+            if (end == -ENOBUFS && o->borrows) { o->borrows = 0; o->by = TRIES; }
+            if (end == STOPPED || end == -ENOBUFS) return -1;
+            return io_moved(op, end);
+        }
+    } else if (m->at == GIVEN_UP && m->ask.link) {   /* not told yet that it is to stop */
+        unask(p, &m->ask);
+        m->at = GIVEN;
+    }
+    o->at = AWAITS;
+    return 0;
+}
+
 /* ---------------------------------------------------------------- into the ring */
 /* the events of a poll, which the kernel reads as two halves */
 static uint32_t poll_events(int events) {
@@ -225,6 +409,21 @@ static uint32_t poll_events(int events) {
     e = e << 16 | e >> 16;
 #endif
     return e;
+}
+static void write_many(const Many *m, Sqe *s) {
+    if (m->at == GIVEN_UP) {
+        s->op = OP_ASYNC_CANCEL;
+        s->fd = -1;
+        s->address = address(m) | A_MANY;
+        s->flags = SQE_CQE_SKIP_SUCCESS;
+        s->user_data = NOBODYS;
+        return;
+    }
+    s->op = OP_RECV;
+    s->fd = m->desc->h;
+    s->how = RECV_MULTISHOT;
+    s->flags = SQE_BUFFER_SELECT;
+    s->user_data = address(m) | A_MANY;
 }
 static void write_op(const IoOp *op, Sqe *s) {
     const UringOp *o = own(op);
@@ -242,8 +441,8 @@ static void write_op(const IoOp *op, Sqe *s) {
     }
     switch (op->kind) {
     case IO_READ: case IO_WRITE: case IO_RECV: case IO_SEND:
-        s->address = address(io_at(op));
         s->length = (uint32_t)(io_left(op) < 0x7ffff000 ? io_left(op) : 0x7ffff000);
+        if (o->borrows) s->flags = SQE_BUFFER_SELECT; else s->address = address(io_at(op));
         if (op->desc->what != 5) {
             s->op = op->kind == IO_READ ? OP_READ : OP_WRITE;
             s->offset = op->offset < 0 ? ~(uint64_t)0 : (uint64_t)(op->offset + op->moved);
@@ -319,7 +518,11 @@ static uint32_t fill(Uring *p) {
         Sqe *s = &p->sqes[p->tail++ & p->sq_mask];
         unask(p, a);
         memset(s, 0, sizeof *s);
-        if (!a->op) {
+        if (!a->op && a != &p->bell_ask) {
+            Many *m = (Many *)(void *)a;
+            write_many(m, s);
+            if (m->at == ASKED) m->at = GIVEN;
+        } else if (!a->op) {
             s->op = OP_POLL_ADD;
             s->fd = p->bell;
             s->with = poll_events(NET_EV_READ);
@@ -361,15 +564,28 @@ static int behind(const IoOp *op) {
     if (op->wants) for (const IoOp *o = op->desc->ops; o != op; o = o->next) if (o->wants & op->wants) return 1;
     return 0;
 }
-/* op is over, with r, or as op->result says (said). Who was behind it has its
-   turn, unless op goes on, for the rest of an IO_ALL */
+static void over(Io *io, IoOp *op, int64_t r, int said);
+/* op has its turn: 1 where it is over at once, as op->result says */
+static int begin(Uring *p, IoOp *op) {
+    int served = many_serves(p, op);
+    if (served < 0) ask_op(p, op);
+    return served > 0;
+}
+/* who was behind one that is over, from `next` on, may have a turn now */
+static void turns(Io *io, IoOp *next) {
+    for (; next; next = next->next)
+        if (own(next)->at == BEHIND && !behind(next) && begin(io->own, next)) { over(io, next, 0, 1); return; }
+}
+/* op is over, with r, or as op->result says (said) -- or goes on, for the
+   rest of an IO_ALL, and then still has its turn */
 static void over(Io *io, IoOp *op, int64_t r, int said) {
     IoOp *next = op->wants ? op->next : NULL;
+    while (next && own(next)->at != BEHIND) next = next->next;
     unask(io->own, &own(op)->ask);
     let_go(io->own, own(op));
-    while (next && own(next)->at != BEHIND) next = next->next;
+    own(op)->at = NOT_HERE;
     if (said) io_ended(io, op); else io_finish(io, op, r);
-    for (; next; next = next->next) if (own(next)->at == BEHIND && !behind(next)) ask_op(io->own, next);
+    turns(io, next);
 }
 /* op is asked again, if nobody wants its end */
 static void again(Io *io, IoOp *op) {
@@ -433,9 +649,15 @@ static int64_t with_the_rest(IoOp *op, int64_t r) {
     }
     return k < 0 ? k : r;
 }
-/* the kernel is done with op: r is what it gave */
-static void done(Io *io, IoOp *op, int64_t r) {
+/* the kernel is done with op: r is what it gave, and in which buffer, where
+   that was its to choose */
+static void done(Io *io, IoOp *op, int64_t r, uint32_t flags) {
     UringOp *o = own(op);
+    Uring *p = io->own;
+    if (flags & CQE_BUFFER) {
+        int32_t i = (int32_t)(flags >> CQE_BUFFER_AT);
+        if (r > 0) op->data = p->buffers + (size_t)i * BUFFER; else lend(p, i);
+    }
     if (op->kind == IO_POLL) { over(io, op, r < 0 ? r : events_seen((int32_t)r), 0); return; }
     if (r >= 0) {
         if (o->by == TRIES) try_now(io, op);
@@ -445,10 +667,16 @@ static void done(Io *io, IoOp *op, int64_t r) {
     if (r == -EAGAIN && (op->wants == NET_EV_READ || op->wants == NET_EV_WRITE) && o->by == WHOLE) {
         /* a stream that is not to wait, and says so instead */
         o->by = TRIES;
-        let_go(io->own, o);
+        let_go(p, o);
         if (op->kind == IO_ACCEPT || op->kind == IO_CONNECT) r = io_nonblocking(io, op->desc);
         if (r == -EAGAIN) r = 0;
         if (r < 0) over(io, op, r, 0); else again(io, op);
+        return;
+    }
+    if (r == -ENOBUFS && o->borrows) {   /* every buffer is out: it gets one of its own when there is something */
+        o->borrows = 0;
+        o->by = TRIES;
+        again(io, op);
         return;
     }
     /* a signal of nobody's; a peer that was gone before it was accepted */
@@ -456,7 +684,61 @@ static void done(Io *io, IoOp *op, int64_t r) {
     else over(io, op, r, 0);
 }
 
-static int uring_start(Io *io, IoOp *op) {
+/* something came by a Many, or its end */
+static void many_done(Io *io, Many *m, int32_t r, uint32_t flags) {
+    Uring *p = io->own;
+    IoDesc *d = m->desc;
+    if (flags & CQE_BUFFER) {
+        int32_t i = (int32_t)(flags >> CQE_BUFFER_AT);
+        if (r > 0 && d) {
+            p->lent[i].after = -1;
+            p->lent[i].at = 0;
+            p->lent[i].n = r;
+            if (m->first < 0) m->first = i; else p->lent[m->last].after = i;
+            m->last = i;
+            m->n++;
+        } else lend(p, i);
+    }
+    if (!(flags & CQE_MORE)) {
+        unask(p, &m->ask);
+        m->at = NOT_HERE;
+        m->end = r > 0 ? STOPPED : r;
+    }
+    if (!d) {
+        if (m->at == NOT_HERE) many_free(m);
+        return;
+    }
+    IoOp *op = d->ops;
+    while (op && own(op)->at != AWAITS) op = op->next;
+    if (op && begin(p, op)) over(io, op, 0, 1);
+    m = many_of(d);
+    if (m && m->at == GIVEN && m->n > AHEAD) many_stop(p, m);
+}
+static void uring_forget(Io *io, IoDesc *d) {
+    Uring *p = io->own;
+    Many *m = many_of(d);
+    if (!m) return;
+    while (m->first >= 0) { int32_t i = m->first; m->first = p->lent[i].after; lend(p, i); }
+    if (m->at == ASKED) { unask(p, &m->ask); m->at = NOT_HERE; }
+    if (m->at == NOT_HERE) { many_free(m); return; }
+    d->mark = 0;
+    m->desc = NULL;
+    if (m->at == GIVEN) many_stop(p, m);
+    /* the kernel keeps what it receives from open, and the descriptor is
+       about to be closed: it is done with it when this has returned, though
+       it is heard of later */
+    do {
+        uint32_t n = fill(p);
+        if (enter(p, n, 0, ENTER_GETEVENTS, 0) < (long)n) break;
+    } while (m->ask.link);
+}
+
+/* op gets its buffer when there is something to put into it: the kernel's
+   choice, or its own */
+static void borrow(Uring *p, IoOp *op) {
+    if (!(op->how & IO_ALL) && op->n > 0 && op->n <= BUFFER && lends(p)) own(op)->borrows = 1; else own(op)->by = TRIES;
+}
+static int start(Io *io, IoOp *op) {
     Uring *p = io->own;
     UringOp *o = own(op);
     int64_t r = 0;
@@ -466,6 +748,7 @@ static int uring_start(Io *io, IoOp *op) {
     o->process = -1;
     o->at = NOT_HERE;
     o->by = WHOLE;
+    o->borrows = 0;
     op->wants = 0;
     if (op->kind <= IO_SENDMSG && op->kind != IO_POLL && io_left(op) < 0) { op->result = -EINVAL; return IO_ENDED; }
     switch (op->kind) {
@@ -477,9 +760,10 @@ static int uring_start(Io *io, IoOp *op) {
         op->wants = r == 0 || r == 1 ? NET_EV_READ | NET_EV_WRITE : op->kind == IO_READ ? NET_EV_READ : NET_EV_WRITE;
         /* a terminal or a device that waits would have a thread of the
            kernel's wait for it */
-        if (r != 0 && r != 1 && ((op->how & IO_LAZY) || (r != 4 && r != 5))) o->by = TRIES;
+        if (r != 0 && r != 1 && r != 4 && r != 5) o->by = TRIES;
+        else if ((op->how & IO_LAZY) && op->kind == IO_READ && r >= 4) borrow(p, op);
         break;
-    case IO_RECV: op->wants = NET_EV_READ; if (op->how & IO_LAZY) o->by = TRIES; break;
+    case IO_RECV: op->wants = NET_EV_READ; if (op->how & IO_LAZY) borrow(p, op); break;
     case IO_SEND: op->wants = NET_EV_WRITE; break;
     case IO_RECVFROM: case IO_RECVMSG: case IO_ACCEPT: op->wants = NET_EV_READ; break;
     case IO_SENDTO: case IO_SENDMSG: case IO_CONNECT: op->wants = NET_EV_WRITE; break;
@@ -504,7 +788,7 @@ static int uring_start(Io *io, IoOp *op) {
     }
     if (op->begun) o->by = TRIES;         /* a connection that is under way */
     if (o->by == WHOLE) {
-        if (io_give_room(op) != 0) { op->result = -ENOMEM; return IO_ENDED; }
+        if (!o->borrows && io_give_room(op) != 0) { op->result = -ENOMEM; return IO_ENDED; }
         int needs = op->kind >= IO_RECVFROM && op->kind <= IO_CONNECT;
         if (needs || op->kind == IO_STAT) {
             o->block = block_new(p);
@@ -540,8 +824,14 @@ static int uring_start(Io *io, IoOp *op) {
         }
         if (r < 0) { let_go(p, o); op->result = r; return IO_ENDED; }
     }
-    if (behind(op)) o->at = BEHIND; else ask_op(p, op);
+    if (behind(op)) o->at = BEHIND; else if (begin(p, op)) return IO_ENDED;
     return IO_BEGUN;
+}
+static int uring_start(Io *io, IoOp *op) {
+    int s = start(io, op);
+    /* one that is started again may have others behind it */
+    if (s == IO_ENDED && op->next) { op->wants = 0; turns(io, op->next); }
+    return s;
 }
 static void uring_cancel(Io *io, IoOp *op) {
     UringOp *o = own(op);
@@ -566,12 +856,14 @@ static void reap(Io *io) {
             if (!(c.flags & CQE_MORE)) ask(p, &p->bell_ask);
             continue;
         }
-        done(io, (IoOp *)(uintptr_t)c.user_data, c.result);
+        if ((c.user_data & A_MANY) == A_MANY) many_done(io, (Many *)(uintptr_t)(c.user_data & ~(uint64_t)A_MANY), c.result, c.flags);
+        else done(io, (IoOp *)(uintptr_t)c.user_data, c.result, c.flags);
     }
 }
 static int uring_wait(Io *io, int64_t ns) {
     Uring *p = io->own;
     int signal = 0;
+    take_back(p);
     /* what did not fit into the ring has not waited in vain, but not for ever */
     for (int rounds = 0; rounds < 16; rounds++, ns = 0) {
         uint32_t n = fill(p), flags = __atomic_load_n(p->sq_flags, __ATOMIC_RELAXED);
@@ -602,6 +894,7 @@ static int uring_wait(Io *io, int64_t ns) {
 }
 static void uring_flush(Io *io) {
     Uring *p = io->own;
+    take_back(p);
     do {
         uint32_t n = fill(p);
         if (n == 0 || enter(p, n, 0, 0, 0) <= 0) return;
@@ -616,6 +909,7 @@ static void uring_wake(Io *io, Io *from) {
 }
 
 /* ---------------------------------------------------------------- a ring, made and given back */
+/* (The buffers stay in a fork's child, where a record may still have one) */
 static void uring_forked(Io *io) {
     Uring *p = io->own;
     if (p->rings) munmap(p->rings, p->rings_size);
@@ -623,6 +917,9 @@ static void uring_forked(Io *io) {
     if (p->fd >= 0) close(p->fd);
     if (p->bell >= 0) close(p->bell);
     for (Block *b = p->blocks, *next; b; b = next) { next = b->next; free(b); }
+    for (Many *m = p->manys, *next; m; m = next) { next = m->next; free(m); }
+    if (p->lending) munmap(p->lending, URING_BUFFERS * sizeof(BufferEntry));
+    free(p->lent);
 }
 typedef struct { uint32_t at, rest; uint64_t fd; } RingFd;
 static void uring_close(Io *io) {
@@ -635,6 +932,7 @@ static void uring_close(Io *io) {
         syscall(SYS_io_uring_register, p->fd, UNREGISTER_RING_FDS, &r, 1);
     }
     uring_forked(io);
+    if (p->buffers) munmap(p->buffers, (size_t)URING_BUFFERS * BUFFER);
 }
 static void *ring_map(const Uring *p, size_t size, int64_t at) {
     void *m = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_POPULATE, p->fd, (off_t)at);
@@ -697,6 +995,7 @@ static int uring_open(Io *io) {
     Uring *p = io->own;
     p->fd = p->bell = -1;
     p->asks_last = &p->asks;
+    p->back = -1;
     int r = make(p);
     if (r != 0) uring_close(io);
     return r;
@@ -704,7 +1003,7 @@ static int uring_open(Io *io) {
 
 const IoBackend io_uring = {
     "uring", sizeof(Uring), sizeof(UringOp), uring_open, uring_close, uring_forked, uring_start, uring_cancel, uring_wait,
-    uring_wake, uring_flush, NULL, NULL
+    uring_wake, uring_flush, uring_release, uring_forget
 };
 #else
 static int uring_open(Io *io) { (void)io; return -ENOSYS; }

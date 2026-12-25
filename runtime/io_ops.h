@@ -88,9 +88,12 @@ enum {
     IO_TRIED = 2,        /* the caller has just tried and it would have waited: do not try first. Of a CONNECT: the
                             connection is under way */
     IO_LAZY = 4,         /* READ, RECV: no buffer until there is something to put in it. data is NULL until the
-                            operation is over, and then holds the bytes, until the record is submitted again or
-                            freed: a connection that says nothing holds a record and no buffer */
-    IO_REPEATS = 8,      /* the record will be submitted again as it is: the backend may stay ready for that */
+                            operation is over, and then holds the bytes, if any came, until the record is submitted
+                            again or freed: a connection that says nothing holds a record and no buffer */
+    IO_REPEATS = 8,      /* the record will be submitted again as it is, to this context: the backend may stay ready
+                            for that. With IO_LAZY, on a stream, it may receive meanwhile, and what came is then
+                            for the READs and RECVs of this context alone: no other, no POLL, no NET_MSG_PEEK and
+                            no call past the interface finds it */
     IO_SLOW = 16,        /* a file's or a path's: it may take long, so a helper's, where the thread itself would do it */
     IO_MAY_LEAVE = 32    /* CALL: nobody needs to know how it ends. Cancelled, or past its deadline, it is over at
                             once, though the helper is still in it; data stays with the helper and is NULL here */
@@ -173,7 +176,7 @@ Io *io_new(IoHub *hub, const volatile int *interrupt);
 /* cancels what is in flight, waits for what cannot be, and is gone. A call
    of a helper is left to it. Records the caller holds are to be freed first */
 void io_free(Io *io);
-/* which backend: "epoll", "place" */
+/* which backend: "uring", "epoll", "place" */
 const char *io_backend(const Io *io);
 /* the clock of deadlines, in nanoseconds: sys_clock_ns's */
 int64_t io_now(Io *io);
