@@ -5,11 +5,15 @@
    sys_topology_file.
 
    Nothing is bounded but by HIGHEST: the sets are as wide as the greatest
-   number the system names, and a path is as long as it is. */
+   number the system names, and a path is as long as it is.
+
+   A native executable binds every function of the C library it names when it
+   starts, at some 2,400 instructions each, whether the machine is asked of
+   or not. So what the VM does not name elsewhere (strstr, strrchr, vsnprintf)
+   is not named here. */
 #include "topology.h"
 #include "sys/sys.h"
 
-#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -27,21 +31,11 @@ typedef struct Reader {
     long opened;
     int64_t quota, period;      /* the tightest so far; quota -1: none */
     char *mounts;               /* the mount table once it was asked for */
+    char *path;                 /* that of the file asked for last, */
+    size_t room;                /* in so many bytes */
 } Reader;
 
 static void *no_memory(void) { fprintf(stderr, "runevm: out of memory\n"); exit(2); }
-
-/* the text a format and its arguments make, malloc'd */
-static char *text_of(const char *format, va_list args) {
-    va_list again;
-    va_copy(again, args);
-    int n = vsnprintf(NULL, 0, format, again);
-    va_end(again);
-    char *s = n < 0 ? NULL : malloc((size_t)n + 1);
-    if (!s) return no_memory();
-    vsnprintf(s, (size_t)n + 1, format, args);
-    return s;
-}
 
 static char *copy_of(const char *s) {
     char *copy = malloc(strlen(s) + 1);
@@ -49,14 +43,18 @@ static char *copy_of(const char *s) {
     return strcpy(copy, s);
 }
 
-/* a file's text, malloc'd, without the end of its last line; NULL */
-static char *ask(Reader *r, const char *format, ...) {
-    va_list args;
-    va_start(args, format);
-    char *path = text_of(format, args);
-    va_end(args);
-    char *s = r->files->read(r->files, path);
-    free(path);
+/* A file's text, malloc'd, without the end of its last line; NULL. The path
+   is a format and its arguments, which are worked out twice. */
+#define ask(r, ...) \
+    (path_room(r, snprintf(NULL, 0, __VA_ARGS__)), snprintf((r)->path, (r)->room, __VA_ARGS__), ask_path(r))
+static void path_room(Reader *r, int length) {
+    if ((size_t)length < r->room) return;
+    free(r->path);
+    r->room = (size_t)length + 256;
+    if (!(r->path = malloc(r->room))) no_memory();
+}
+static char *ask_path(Reader *r) {
+    char *s = r->files->read(r->files, r->path);
     r->opened++;
     if (s) for (size_t n = strlen(s); n > 0 && (s[n - 1] == '\n' || s[n - 1] == ' '); ) s[--n] = 0;
     return s;
@@ -134,11 +132,13 @@ static int64_t bytes_of(char *s) {
 }
 /* the memory in the text of a meminfo; -1 */
 static int64_t memory_of(char *s) {
-    const char *p = s ? strstr(s, "MemTotal:") : NULL;
+    static const char name[] = "MemTotal:";
     int64_t n = -1;
-    if (p) {
-        for (p += strlen("MemTotal:"); *p == ' ' || *p == '\t'; ) p++;
+    for (const char *p = s ? s : ""; *p && n < 0; p++) {
+        if (strncmp(p, name, sizeof name - 1) != 0) continue;
+        for (p += sizeof name - 1; *p == ' ' || *p == '\t'; ) p++;
         n = number_at(&p);
+        break;
     }
     free(s);
     return n < 0 || n > INT64_MAX >> 10 ? -1 : n << 10;
@@ -165,9 +165,7 @@ static int among(const char *list, const char *name) {
    outside what the process sees of the hierarchy begins with .., and is
    nowhere beneath the mount but at its root. */
 static char *group_of(const char *groups, const char *controller) {
-    char *copy = malloc(strlen(groups) + 1), *found = NULL;
-    if (!copy) return no_memory();
-    strcpy(copy, groups);
+    char *copy = copy_of(groups), *found = NULL;
     for (char *line = copy, *next; *line && !found; line = next) {
         char *rest, *list, *path;
         part(line, '\n', &next);
@@ -175,11 +173,10 @@ static char *group_of(const char *groups, const char *controller) {
         list = part(rest, ':', &path);
         if (*controller ? among(list, controller) : !*list && *path) found = path;
     }
-    if (!found) { free(copy); return NULL; }
-    int outside = strncmp(found, "/..", 3) == 0 && (found[3] == '/' || !found[3]);
-    if (outside) strcpy(copy, "/");
-    else memmove(copy, found, strlen(found) + 1);
-    return copy;
+    int outside = found && strncmp(found, "/..", 3) == 0 && (found[3] == '/' || !found[3]);
+    char *group = found ? copy_of(outside ? "/" : found) : NULL;
+    free(copy);
+    return group;
 }
 
 /* Where a hierarchy is mounted, from the mount table, when it is not where
@@ -215,9 +212,10 @@ static char *mount_of(Reader *r, const char *type, const char *controller) {
 
 /* up from a group to the group around it; 0 at the root */
 static int go_up(char *group) {
-    char *slash = strrchr(group, '/');
-    if (!slash) return 0;
-    *slash = 0;
+    size_t n = strlen(group);
+    while (n > 0 && group[n - 1] != '/') n--;
+    if (n == 0) return 0;
+    group[n - 1] = 0;
     return 1;
 }
 
@@ -486,7 +484,7 @@ static void find_online(Reader *r, const char *list) {
 }
 
 int topo_read_linux(Topology *t, TopoFiles *files, int what) {
-    Reader reader = { t, files, 0, -1, 0, NULL }, *r = &reader;
+    Reader reader = { t, files, 0, -1, 0, NULL, NULL, 0 }, *r = &reader;
     char *online = ask(r, CPU "/online"), *directories = NULL, *possible = NULL, *nodes = NULL;
     if (online && !is_digit(*online)) { free(online); online = NULL; }
     if (!online) directories = ask(r, CPU "/cpu*");
@@ -524,7 +522,7 @@ int topo_read_linux(Topology *t, TopoFiles *files, int what) {
         topo_build(t);
     }
     t->opened = r->opened;
-    free(online); free(directories); free(possible); free(nodes); free(r->mounts);
+    free(online); free(directories); free(possible); free(nodes); free(r->mounts); free(r->path);
     return highest >= 0 ? 0 : -1;
 }
 

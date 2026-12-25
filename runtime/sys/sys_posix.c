@@ -879,8 +879,10 @@ static char *numbered_names(const char *directory, const char *prefix) {
     if (list) *list = 0;
     for (struct dirent *entry; list && (entry = readdir(d)); ) {
         const char *digits = entry->d_name + begin;
-        if (strncmp(entry->d_name, prefix, begin) != 0 || !*digits || digits[strspn(digits, "0123456789")]) continue;
-        size_t more = strlen(digits);
+        size_t more = 0;
+        if (strncmp(entry->d_name, prefix, begin) != 0) continue;
+        while (digits[more] >= '0' && digits[more] <= '9') more++;
+        if (!more || digits[more]) continue;
         if (n + more + 2 > room) {
             char *wider = realloc(list, room = (n + more + 2) * 2);
             if (!wider) { free(list); list = NULL; break; }
@@ -906,13 +908,12 @@ static char *affinity_list(void) {
             return NULL;
         }
         const size_t width = 8 * sizeof *mask;
-        char *list = malloc(n * width * 9 + 1), *to = list;     /* (a comma, 7 digits and to spare for each) */
+        size_t room = n * width * 9 + 1, at = 0;    /* (a comma, 7 digits and to spare for each) */
+        char *list = malloc(room);
         if (list) {
-            *to = 0;
-            for (size_t i = 0; i < n * width; i++) {
-                if (!(mask[i / width] >> i % width & 1)) continue;
-                to += sprintf(to, "%s%lu", to > list ? "," : "", (unsigned long)i);
-            }
+            *list = 0;
+            for (size_t i = 0; i < n * width; i++)
+                if (mask[i / width] >> i % width & 1) at += (size_t)snprintf(list + at, room - at, "%s%lu", at ? "," : "", (unsigned long)i);
         }
         free(mask);
         return list;
@@ -928,13 +929,14 @@ char *sys_topology_file(const char *root, const char *path) {
     size_t base = strlen(root) + 1, n = base + strlen(path);
     char *name = malloc(n + 1);
     if (!name) return NULL;
-    sprintf(name, "%s/%s", root, path);
+    snprintf(name, n + 1, "%s/%s", root, path);
     char *text = NULL;
     if (n > base && name[n - 1] == '*') {
         name[n - 1] = 0;
-        char *last = strrchr(name, '/');
-        *last = 0;
-        text = numbered_names(name, last + 1);
+        size_t last = n - 1;
+        while (name[last - 1] != '/') last--;
+        name[last - 1] = 0;
+        text = numbered_names(name, name + last);
     } else {
         int fd = open(name, O_RDONLY | O_CLOEXEC);
         size_t room = 512, have = 0;
