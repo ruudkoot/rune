@@ -1,0 +1,40 @@
+#= levels pu=16 core+l3=8 node+package=2 machine=1
+#hwloc xml
+#: threads 0-1,8-9,16-17,24-25,80-81,88-89,96-97,104-105
+#: core 0-1 8-9 16-17 24-25 80-81 88-89 96-97 104-105
+#: l3 0-1 8-9 16-17 24-25 80-81 88-89 96-97 104-105
+#: package 0-1,8-9,16-17,24-25 80-81,88-89,96-97,104-105
+#: node 0: 0-1,8-9,16-17,24-25
+#: node 1: 80-81,88-89,96-97,104-105
+#: distance 0: 10 40
+#: distance 1: 40 10
+sys/devices/system/cpu/online	0-1,8-9,16-17,24-25,80-81,88-89,96-97,104-105
+sys/devices/system/node/online	0-1
+sys/devices/system/cpu/cpu{0-1}/topology/core_cpus_list	0-1
+sys/devices/system/cpu/cpu{8-9}/topology/core_cpus_list	8-9
+sys/devices/system/cpu/cpu{16-17}/topology/core_cpus_list	16-17
+sys/devices/system/cpu/cpu{24-25}/topology/core_cpus_list	24-25
+sys/devices/system/cpu/cpu{80-81}/topology/core_cpus_list	80-81
+sys/devices/system/cpu/cpu{88-89}/topology/core_cpus_list	88-89
+sys/devices/system/cpu/cpu{96-97}/topology/core_cpus_list	96-97
+sys/devices/system/cpu/cpu{104-105}/topology/core_cpus_list	104-105
+sys/devices/system/cpu/cpu{0-1,8-9,16-17,24-25}/topology/package_cpus_list	0-1,8-9,16-17,24-25
+sys/devices/system/cpu/cpu{80-81,88-89,96-97,104-105}/topology/package_cpus_list	80-81,88-89,96-97,104-105
+sys/devices/system/cpu/cpu{0-1,8-9,16-17,24-25,80-81,88-89,96-97,104-105}/cache/index*	0
+sys/devices/system/cpu/cpu{0-1}/cache/index0/shared_cpu_list	0-1
+sys/devices/system/cpu/cpu{8-9}/cache/index0/shared_cpu_list	8-9
+sys/devices/system/cpu/cpu{16-17}/cache/index0/shared_cpu_list	16-17
+sys/devices/system/cpu/cpu{24-25}/cache/index0/shared_cpu_list	24-25
+sys/devices/system/cpu/cpu{80-81}/cache/index0/shared_cpu_list	80-81
+sys/devices/system/cpu/cpu{88-89}/cache/index0/shared_cpu_list	88-89
+sys/devices/system/cpu/cpu{96-97}/cache/index0/shared_cpu_list	96-97
+sys/devices/system/cpu/cpu{104-105}/cache/index0/shared_cpu_list	104-105
+sys/devices/system/cpu/cpu{0-1,8-9,16-17,24-25,80-81,88-89,96-97,104-105}/cache/index0/level	3
+sys/devices/system/cpu/cpu{0-1,8-9,16-17,24-25,80-81,88-89,96-97,104-105}/cache/index0/type	Unified
+sys/devices/system/cpu/cpu{0-1,8-9,16-17,24-25,80-81,88-89,96-97,104-105}/cache/index0/size	8192K
+sys/devices/system/node/node0/cpulist	0-1,8-9,16-17,24-25
+sys/devices/system/node/node0/meminfo	MemTotal: 66950016 kB
+sys/devices/system/node/node0/distance	10 40
+sys/devices/system/node/node1/cpulist	80-81,88-89,96-97,104-105
+sys/devices/system/node/node1/meminfo	MemTotal: 66846400 kB
+sys/devices/system/node/node1/distance	40 10

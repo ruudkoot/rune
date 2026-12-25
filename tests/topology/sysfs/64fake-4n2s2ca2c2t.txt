@@ -1,0 +1,167 @@
+#= levels pu=64 core+l1d+l1i=32 l2=16 l3+package=8 node=4 machine=1
+#hwloc master release
+#: threads 0-63
+#: core 0,4 1,5 2,6 3,7 8,12 9,13 10,14 11,15 16,20 17,21 18,22 19,23 24,28 25,29 26,30 27,31 32,36 33,37 34,38 35,39 40,44 41,45 42,46 43,47 48,52 49,53 50,54 51,55 56,60 57,61 58,62 59,63
+#: l1d 0,4 1,5 2,6 3,7 8,12 9,13 10,14 11,15 16,20 17,21 18,22 19,23 24,28 25,29 26,30 27,31 32,36 33,37 34,38 35,39 40,44 41,45 42,46 43,47 48,52 49,53 50,54 51,55 56,60 57,61 58,62 59,63
+#: l1i 0,4 1,5 2,6 3,7 8,12 9,13 10,14 11,15 16,20 17,21 18,22 19,23 24,28 25,29 26,30 27,31 32,36 33,37 34,38 35,39 40,44 41,45 42,46 43,47 48,52 49,53 50,54 51,55 56,60 57,61 58,62 59,63
+#: l2 0,2,4,6 1,3,5,7 8,10,12,14 9,11,13,15 16,18,20,22 17,19,21,23 24,26,28,30 25,27,29,31 32,34,36,38 33,35,37,39 40,42,44,46 41,43,45,47 48,50,52,54 49,51,53,55 56,58,60,62 57,59,61,63
+#: l3 0-7 8-15 16-23 24-31 32-39 40-47 48-55 56-63
+#: package 0-7 8-15 16-23 24-31 32-39 40-47 48-55 56-63
+#: group 0-15 16-31 32-47 48-63
+#: node 0: 0-15
+#: node 1: 16-31
+#: node 2: 32-47
+#: node 3: 48-63
+sys/devices/system/cpu/cpu*	37,45,48,14,61,8,4,21,62,60,30,43,2,18,13,59,38,44,27,47,3,5,54,6,12,9,24,32,26,28,53,57,55,35,19,56,58,39,29,22,49,41,52,0,51,11,50,20,33,15,23,10,42,17,16,7,31,34,40,63,25,36,1,46
+sys/devices/system/node/node*	1,3,2,0
+sys/devices/system/cpu/cpu{37,45,48,14,61,8,4,21,62,60,30,43,2,18,13,59,38,44,27,47,3,5,54,6,12,9,24,32,26,28,53,57,55,35,19,56,58,39,29,22,49,41,52,0,51,11,50,20,33,15,23,10,42,17,16,7,31,34,40,63,25,36,1,46}/topology/*	
+sys/devices/system/cpu/cpu{0,4}/topology/thread_siblings	00000011
+sys/devices/system/cpu/cpu{0-7}/topology/core_siblings	000000ff
+sys/devices/system/cpu/cpu{0-63}/cache/index*	3,1,0,2
+sys/devices/system/cpu/cpu{0-7}/cache/index3/shared_cpu_map	000000ff
+sys/devices/system/cpu/cpu{0,8,16,24,32,40,48,56}/cache/index3/type	Unified
+sys/devices/system/cpu/cpu{0,8,16,24,32,40,48,56}/cache/index3/level	3
+sys/devices/system/cpu/cpu{0,8,16,24,32,40,48,56}/cache/index3/size	8192K
+sys/devices/system/cpu/cpu{0,8,16,24,32,40,48,56}/cache/index3/coherency_line_size	64
+sys/devices/system/cpu/cpu{0,4}/cache/index1/shared_cpu_map	00000011
+sys/devices/system/cpu/cpu{0-3,8-11,16-19,24-27,32-35,40-43,48-51,56-59}/cache/index1/type	Instruction
+sys/devices/system/cpu/cpu{0-3,8-11,16-19,24-27,32-35,40-43,48-51,56-59}/cache/index1/level	1
+sys/devices/system/cpu/cpu{0-3,8-11,16-19,24-27,32-35,40-43,48-51,56-59}/cache/index1/size	32K
+sys/devices/system/cpu/cpu{0-3,8-11,16-19,24-27,32-35,40-43,48-51,56-59}/cache/index1/coherency_line_size	64
+sys/devices/system/cpu/cpu{0,4}/cache/index0/shared_cpu_map	00000011
+sys/devices/system/cpu/cpu{0-3,8-11,16-19,24-27,32-35,40-43,48-51,56-59}/cache/index0/type	Data
+sys/devices/system/cpu/cpu{0-3,8-11,16-19,24-27,32-35,40-43,48-51,56-59}/cache/index0/level	1
+sys/devices/system/cpu/cpu{0-3,8-11,16-19,24-27,32-35,40-43,48-51,56-59}/cache/index0/size	32K
+sys/devices/system/cpu/cpu{0-3,8-11,16-19,24-27,32-35,40-43,48-51,56-59}/cache/index0/coherency_line_size	64
+sys/devices/system/cpu/cpu{0,2,4,6}/cache/index2/shared_cpu_map	00000055
+sys/devices/system/cpu/cpu{0-1,8-9,16-17,24-25,32-33,40-41,48-49,56-57}/cache/index2/type	Unified
+sys/devices/system/cpu/cpu{0-1,8-9,16-17,24-25,32-33,40-41,48-49,56-57}/cache/index2/level	2
+sys/devices/system/cpu/cpu{0-1,8-9,16-17,24-25,32-33,40-41,48-49,56-57}/cache/index2/size	256K
+sys/devices/system/cpu/cpu{0-1,8-9,16-17,24-25,32-33,40-41,48-49,56-57}/cache/index2/coherency_line_size	64
+sys/devices/system/cpu/cpu{1,5}/topology/thread_siblings	00000022
+sys/devices/system/cpu/cpu{1,5}/cache/index1/shared_cpu_map	00000022
+sys/devices/system/cpu/cpu{1,5}/cache/index0/shared_cpu_map	00000022
+sys/devices/system/cpu/cpu{1,3,5,7}/cache/index2/shared_cpu_map	000000aa
+sys/devices/system/cpu/cpu{2,6}/topology/thread_siblings	00000044
+sys/devices/system/cpu/cpu{2,6}/cache/index1/shared_cpu_map	00000044
+sys/devices/system/cpu/cpu{2,6}/cache/index0/shared_cpu_map	00000044
+sys/devices/system/cpu/cpu{3,7}/topology/thread_siblings	00000088
+sys/devices/system/cpu/cpu{3,7}/cache/index1/shared_cpu_map	00000088
+sys/devices/system/cpu/cpu{3,7}/cache/index0/shared_cpu_map	00000088
+sys/devices/system/cpu/cpu{8,12}/topology/thread_siblings	00001100
+sys/devices/system/cpu/cpu{8-15}/topology/core_siblings	0000ff00
+sys/devices/system/cpu/cpu{8-15}/cache/index3/shared_cpu_map	0000ff00
+sys/devices/system/cpu/cpu{8,12}/cache/index1/shared_cpu_map	00001100
+sys/devices/system/cpu/cpu{8,12}/cache/index0/shared_cpu_map	00001100
+sys/devices/system/cpu/cpu{8,10,12,14}/cache/index2/shared_cpu_map	00005500
+sys/devices/system/cpu/cpu{9,13}/topology/thread_siblings	00002200
+sys/devices/system/cpu/cpu{9,13}/cache/index1/shared_cpu_map	00002200
+sys/devices/system/cpu/cpu{9,13}/cache/index0/shared_cpu_map	00002200
+sys/devices/system/cpu/cpu{9,11,13,15}/cache/index2/shared_cpu_map	0000aa00
+sys/devices/system/cpu/cpu{10,14}/topology/thread_siblings	00004400
+sys/devices/system/cpu/cpu{10,14}/cache/index1/shared_cpu_map	00004400
+sys/devices/system/cpu/cpu{10,14}/cache/index0/shared_cpu_map	00004400
+sys/devices/system/cpu/cpu{11,15}/topology/thread_siblings	00008800
+sys/devices/system/cpu/cpu{11,15}/cache/index1/shared_cpu_map	00008800
+sys/devices/system/cpu/cpu{11,15}/cache/index0/shared_cpu_map	00008800
+sys/devices/system/cpu/cpu{16,20}/topology/thread_siblings	00110000
+sys/devices/system/cpu/cpu{16-23}/topology/core_siblings	00ff0000
+sys/devices/system/cpu/cpu{16-23}/cache/index3/shared_cpu_map	00ff0000
+sys/devices/system/cpu/cpu{16,20}/cache/index1/shared_cpu_map	00110000
+sys/devices/system/cpu/cpu{16,20}/cache/index0/shared_cpu_map	00110000
+sys/devices/system/cpu/cpu{16,18,20,22}/cache/index2/shared_cpu_map	00550000
+sys/devices/system/cpu/cpu{17,21}/topology/thread_siblings	00220000
+sys/devices/system/cpu/cpu{17,21}/cache/index1/shared_cpu_map	00220000
+sys/devices/system/cpu/cpu{17,21}/cache/index0/shared_cpu_map	00220000
+sys/devices/system/cpu/cpu{17,19,21,23}/cache/index2/shared_cpu_map	00aa0000
+sys/devices/system/cpu/cpu{18,22}/topology/thread_siblings	00440000
+sys/devices/system/cpu/cpu{18,22}/cache/index1/shared_cpu_map	00440000
+sys/devices/system/cpu/cpu{18,22}/cache/index0/shared_cpu_map	00440000
+sys/devices/system/cpu/cpu{19,23}/topology/thread_siblings	00880000
+sys/devices/system/cpu/cpu{19,23}/cache/index1/shared_cpu_map	00880000
+sys/devices/system/cpu/cpu{19,23}/cache/index0/shared_cpu_map	00880000
+sys/devices/system/cpu/cpu{24,28}/topology/thread_siblings	11000000
+sys/devices/system/cpu/cpu{24-31}/topology/core_siblings	ff000000
+sys/devices/system/cpu/cpu{24-31}/cache/index3/shared_cpu_map	ff000000
+sys/devices/system/cpu/cpu{24,28}/cache/index1/shared_cpu_map	11000000
+sys/devices/system/cpu/cpu{24,28}/cache/index0/shared_cpu_map	11000000
+sys/devices/system/cpu/cpu{24,26,28,30}/cache/index2/shared_cpu_map	55000000
+sys/devices/system/cpu/cpu{25,29}/topology/thread_siblings	22000000
+sys/devices/system/cpu/cpu{25,29}/cache/index1/shared_cpu_map	22000000
+sys/devices/system/cpu/cpu{25,29}/cache/index0/shared_cpu_map	22000000
+sys/devices/system/cpu/cpu{25,27,29,31}/cache/index2/shared_cpu_map	aa000000
+sys/devices/system/cpu/cpu{26,30}/topology/thread_siblings	44000000
+sys/devices/system/cpu/cpu{26,30}/cache/index1/shared_cpu_map	44000000
+sys/devices/system/cpu/cpu{26,30}/cache/index0/shared_cpu_map	44000000
+sys/devices/system/cpu/cpu{27,31}/topology/thread_siblings	88000000
+sys/devices/system/cpu/cpu{27,31}/cache/index1/shared_cpu_map	88000000
+sys/devices/system/cpu/cpu{27,31}/cache/index0/shared_cpu_map	88000000
+sys/devices/system/cpu/cpu{32,36}/topology/thread_siblings	00000011,00000000
+sys/devices/system/cpu/cpu{32-39}/topology/core_siblings	000000ff,00000000
+sys/devices/system/cpu/cpu{32-39}/cache/index3/shared_cpu_map	000000ff,00000000
+sys/devices/system/cpu/cpu{32,36}/cache/index1/shared_cpu_map	00000011,00000000
+sys/devices/system/cpu/cpu{32,36}/cache/index0/shared_cpu_map	00000011,00000000
+sys/devices/system/cpu/cpu{32,34,36,38}/cache/index2/shared_cpu_map	00000055,00000000
+sys/devices/system/cpu/cpu{33,37}/topology/thread_siblings	00000022,00000000
+sys/devices/system/cpu/cpu{33,37}/cache/index1/shared_cpu_map	00000022,00000000
+sys/devices/system/cpu/cpu{33,37}/cache/index0/shared_cpu_map	00000022,00000000
+sys/devices/system/cpu/cpu{33,35,37,39}/cache/index2/shared_cpu_map	000000aa,00000000
+sys/devices/system/cpu/cpu{34,38}/topology/thread_siblings	00000044,00000000
+sys/devices/system/cpu/cpu{34,38}/cache/index1/shared_cpu_map	00000044,00000000
+sys/devices/system/cpu/cpu{34,38}/cache/index0/shared_cpu_map	00000044,00000000
+sys/devices/system/cpu/cpu{35,39}/topology/thread_siblings	00000088,00000000
+sys/devices/system/cpu/cpu{35,39}/cache/index1/shared_cpu_map	00000088,00000000
+sys/devices/system/cpu/cpu{35,39}/cache/index0/shared_cpu_map	00000088,00000000
+sys/devices/system/cpu/cpu{40,44}/topology/thread_siblings	00001100,00000000
+sys/devices/system/cpu/cpu{40-47}/topology/core_siblings	0000ff00,00000000
+sys/devices/system/cpu/cpu{40-47}/cache/index3/shared_cpu_map	0000ff00,00000000
+sys/devices/system/cpu/cpu{40,44}/cache/index1/shared_cpu_map	00001100,00000000
+sys/devices/system/cpu/cpu{40,44}/cache/index0/shared_cpu_map	00001100,00000000
+sys/devices/system/cpu/cpu{40,42,44,46}/cache/index2/shared_cpu_map	00005500,00000000
+sys/devices/system/cpu/cpu{41,45}/topology/thread_siblings	00002200,00000000
+sys/devices/system/cpu/cpu{41,45}/cache/index1/shared_cpu_map	00002200,00000000
+sys/devices/system/cpu/cpu{41,45}/cache/index0/shared_cpu_map	00002200,00000000
+sys/devices/system/cpu/cpu{41,43,45,47}/cache/index2/shared_cpu_map	0000aa00,00000000
+sys/devices/system/cpu/cpu{42,46}/topology/thread_siblings	00004400,00000000
+sys/devices/system/cpu/cpu{42,46}/cache/index1/shared_cpu_map	00004400,00000000
+sys/devices/system/cpu/cpu{42,46}/cache/index0/shared_cpu_map	00004400,00000000
+sys/devices/system/cpu/cpu{43,47}/topology/thread_siblings	00008800,00000000
+sys/devices/system/cpu/cpu{43,47}/cache/index1/shared_cpu_map	00008800,00000000
+sys/devices/system/cpu/cpu{43,47}/cache/index0/shared_cpu_map	00008800,00000000
+sys/devices/system/cpu/cpu{48,52}/topology/thread_siblings	00110000,00000000
+sys/devices/system/cpu/cpu{48-55}/topology/core_siblings	00ff0000,00000000
+sys/devices/system/cpu/cpu{48-55}/cache/index3/shared_cpu_map	00ff0000,00000000
+sys/devices/system/cpu/cpu{48,52}/cache/index1/shared_cpu_map	00110000,00000000
+sys/devices/system/cpu/cpu{48,52}/cache/index0/shared_cpu_map	00110000,00000000
+sys/devices/system/cpu/cpu{48,50,52,54}/cache/index2/shared_cpu_map	00550000,00000000
+sys/devices/system/cpu/cpu{49,53}/topology/thread_siblings	00220000,00000000
+sys/devices/system/cpu/cpu{49,53}/cache/index1/shared_cpu_map	00220000,00000000
+sys/devices/system/cpu/cpu{49,53}/cache/index0/shared_cpu_map	00220000,00000000
+sys/devices/system/cpu/cpu{49,51,53,55}/cache/index2/shared_cpu_map	00aa0000,00000000
+sys/devices/system/cpu/cpu{50,54}/topology/thread_siblings	00440000,00000000
+sys/devices/system/cpu/cpu{50,54}/cache/index1/shared_cpu_map	00440000,00000000
+sys/devices/system/cpu/cpu{50,54}/cache/index0/shared_cpu_map	00440000,00000000
+sys/devices/system/cpu/cpu{51,55}/topology/thread_siblings	00880000,00000000
+sys/devices/system/cpu/cpu{51,55}/cache/index1/shared_cpu_map	00880000,00000000
+sys/devices/system/cpu/cpu{51,55}/cache/index0/shared_cpu_map	00880000,00000000
+sys/devices/system/cpu/cpu{56,60}/topology/thread_siblings	11000000,00000000
+sys/devices/system/cpu/cpu{56-63}/topology/core_siblings	ff000000,00000000
+sys/devices/system/cpu/cpu{56-63}/cache/index3/shared_cpu_map	ff000000,00000000
+sys/devices/system/cpu/cpu{56,60}/cache/index1/shared_cpu_map	11000000,00000000
+sys/devices/system/cpu/cpu{56,60}/cache/index0/shared_cpu_map	11000000,00000000
+sys/devices/system/cpu/cpu{56,58,60,62}/cache/index2/shared_cpu_map	55000000,00000000
+sys/devices/system/cpu/cpu{57,61}/topology/thread_siblings	22000000,00000000
+sys/devices/system/cpu/cpu{57,61}/cache/index1/shared_cpu_map	22000000,00000000
+sys/devices/system/cpu/cpu{57,61}/cache/index0/shared_cpu_map	22000000,00000000
+sys/devices/system/cpu/cpu{57,59,61,63}/cache/index2/shared_cpu_map	aa000000,00000000
+sys/devices/system/cpu/cpu{58,62}/topology/thread_siblings	44000000,00000000
+sys/devices/system/cpu/cpu{58,62}/cache/index1/shared_cpu_map	44000000,00000000
+sys/devices/system/cpu/cpu{58,62}/cache/index0/shared_cpu_map	44000000,00000000
+sys/devices/system/cpu/cpu{59,63}/topology/thread_siblings	88000000,00000000
+sys/devices/system/cpu/cpu{59,63}/cache/index1/shared_cpu_map	88000000,00000000
+sys/devices/system/cpu/cpu{59,63}/cache/index0/shared_cpu_map	88000000,00000000
+sys/devices/system/node/node1/cpumap	ffff0000
+sys/devices/system/node/node{1,3,2,0}/meminfo	MemTotal: 1048576 kB
+sys/devices/system/node/node3/cpumap	ffff0000,00000000
+sys/devices/system/node/node2/cpumap	0000ffff,00000000
+sys/devices/system/node/node0/cpumap	0000ffff

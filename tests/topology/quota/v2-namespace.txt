@@ -1,0 +1,9 @@
+# Inside a namespace of control groups the process is in the root, whose files are the group's own.
+#= usable 2: 4-5
+#= quota 50000/100000
+#= processors 1, by cores 1
+sys/devices/system/cpu/online	0-15
+sys/fs/cgroup/cgroup.controllers	cpuset cpu io memory pids
+proc/self/cgroup	0::/
+sys/fs/cgroup/cpu.max	50000 100000
+sys/fs/cgroup/cpuset.cpus.effective	4-5

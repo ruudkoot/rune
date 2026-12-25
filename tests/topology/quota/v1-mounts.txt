@@ -1,0 +1,10 @@
+# The hierarchies mounted under names of their own, one of them with a space.
+#= usable 4: 0-3
+#= quota 90000/50000
+#= processors 2, by cores 2
+sys/devices/system/cpu/online	0-15
+proc/self/cgroup	2:cpuacct,cpu:/job\n1:cpuset:/job
+proc/self/mounts	proc /proc proc rw 0 0\ncgroup /cg/time\\040and\\040sums cgroup rw,cpuacct,cpu 0 0\ncgroup /cg/sets cgroup rw,cpuset 0 0
+cg/time and sums/job/cpu.cfs_quota_us	90000
+cg/time and sums/job/cpu.cfs_period_us	50000
+cg/sets/job/cpuset.cpus	0-3

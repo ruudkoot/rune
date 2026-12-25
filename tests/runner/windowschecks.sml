@@ -227,6 +227,46 @@ struct
     in walk ("native",fn e => e,"",String.isSubstring "#");
        walk ("jit",setEnv ("RUNE_NATIVE_ONLY","1-1"),"--jit=all --jit-tier=2",fn n => n="(jit)") end
 
+  (* What a program may use of the machine (Runtime.processors; sys_win.c,
+     sys_topology), as both VMs and bin/rune-topology.exe say it: free, under
+     an affinity mask of the first four hardware threads, and in a job that
+     has a quarter of the machine's time (tests/windows/limits.c). And the
+     machine is grouped there as it is here, where Linux has the threads
+     Windows has. *)
+  fun limits () =
+    let val built=logs "limits"
+        val ()=(rmTree built;mkdirs built)
+        val ()=wanted' (execute "limits/build" root ""
+              [env ("WINCC","x86_64-w64-mingw32-gcc"),"-std=c17","-O2","-Wall","-Wextra","-Werror","-o",built ^ "/limits.exe","tests/windows/limits.c"])
+        val ()=write (built ^ "/ask.sml","val () = print (Int.toString (Runtime.processors ()) ^ \"\\n\")\n")
+        val ()=wanted' (execute "limits/compile" root "" [fromRoot "bin/rune",built ^ "/ask.sml","-o",built ^ "/ask.rbc"])
+        val stage=directory () ^ "/limits"
+        val ()=(rmTree stage;mkdirs stage)
+        val vms=["runevm.exe","runevm32.exe"]
+        val ()=List.app (fn path => let val copy=stage ^ "/" ^ OS.Path.file path in MatrixLoad.copy (path,copy);runs copy end)
+              ([built ^ "/limits.exe",built ^ "/ask.rbc",fromRoot "bin/rune-topology.exe"] @ List.map (fn vm => fromRoot ("bin/" ^ vm)) vms)
+        val count=ref 0
+        fun said (limit,program,args) =
+          let val ()=count := !count+1
+              val (status,dir)=execute ("limits/run-" ^ Int.toString (!count)) stage ""
+                    (if limit="" then stage ^ "/" ^ program :: args else [stage ^ "/limits.exe",limit,program] @ args)
+          in wanted' (status,dir);List.map (String.concatWith " " o String.tokens Char.isSpace) (lines (read (dir ^ "/stdout"))) end
+        fun sets limit=said (limit,"rune-topology.exe",["--sets"])
+        val free=Topology.machine (sets "")
+        val threads=List.foldl (fn ((a,b),n) => n+b-a+1) 0 (Topology.set (#threads free))
+        fun holds (limit,wanted) =
+          let val (n,cores)=Topology.answers (sets limit)
+              fun vm option (name,n)=need (said (limit,name,option @ ["ask.rbc"])=[Int.toString n],limit ^ ": " ^ name ^ " does not say " ^ Int.toString n)
+          in need (n=wanted,limit ^ ": " ^ Int.toString n ^ " processors, not " ^ Int.toString wanted);
+             List.app (fn name => (vm [] (name,n);vm ["--processors=cores"] (name,cores))) vms end
+        val linux=Topology.machine (Topology.setsOf [])
+    in holds ("",threads);
+       holds ("mask:F",Int.min (4,threads));
+       holds ("rate:2500",(threads+3) div 4);
+       if #threads linux<> #threads free then say ("Linux has the threads " ^ #threads linux ^ " of Windows' " ^ #threads free ^ "\n") else
+       case Topology.differences (free,linux) of [] => ()
+        | kinds => raise Failed ("Windows and Linux group the machine otherwise: " ^ String.concatWith " " kinds) end
+
   (* what the build of the compiler reads: rune.plan's files, the build
      files themselves and the basis library *)
   fun exeBootstrapInputs () =

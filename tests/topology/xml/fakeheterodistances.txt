@@ -1,0 +1,65 @@
+#= levels pu+core+l3+node=8 package=4 machine=1
+#hwloc xml
+#: threads 0,6,12,18,24,30,36,42
+#: l3 0 6 12 18 24 30 36 42
+#: package 0,6 12,18 24,30 36,42
+#: group 0,6,12,18 0,6,12,18,24,30
+#: node 0: 0
+#: node 1: 6
+#: node 2: 12
+#: node 3: 18
+#: node 4: 24
+#: node 5: 30
+#: node 6: 36
+#: node 7: 42
+#: distance 0: 10 16 16 22 16 22 16 22
+#: distance 1: 16 10 22 16 16 22 22 16
+#: distance 2: 16 22 10 16 16 16 16 16
+#: distance 3: 22 16 16 10 16 16 22 22
+#: distance 4: 16 16 16 16 10 16 16 22
+#: distance 5: 22 22 16 16 16 10 22 16
+#: distance 6: 16 22 16 22 16 22 10 16
+#: distance 7: 22 16 16 22 22 16 16 10
+sys/devices/system/cpu/online	0,6,12,18,24,30,36,42
+sys/devices/system/node/online	0-7
+sys/devices/system/cpu/cpu{0,6}/topology/package_cpus_list	0,6
+sys/devices/system/cpu/cpu{12,18}/topology/package_cpus_list	12,18
+sys/devices/system/cpu/cpu{24,30}/topology/package_cpus_list	24,30
+sys/devices/system/cpu/cpu{36,42}/topology/package_cpus_list	36,42
+sys/devices/system/cpu/cpu{0,6,12,18,24,30,36,42}/cache/index*	0
+sys/devices/system/cpu/cpu0/cache/index0/shared_cpu_list	0
+sys/devices/system/cpu/cpu6/cache/index0/shared_cpu_list	6
+sys/devices/system/cpu/cpu12/cache/index0/shared_cpu_list	12
+sys/devices/system/cpu/cpu18/cache/index0/shared_cpu_list	18
+sys/devices/system/cpu/cpu24/cache/index0/shared_cpu_list	24
+sys/devices/system/cpu/cpu30/cache/index0/shared_cpu_list	30
+sys/devices/system/cpu/cpu36/cache/index0/shared_cpu_list	36
+sys/devices/system/cpu/cpu42/cache/index0/shared_cpu_list	42
+sys/devices/system/cpu/cpu{0,6,12,18,24,30,36,42}/cache/index0/level	3
+sys/devices/system/cpu/cpu{0,6,12,18,24,30,36,42}/cache/index0/type	Unified
+sys/devices/system/cpu/cpu{0,6,12,18,24,30,36,42}/cache/index0/size	5118K
+sys/devices/system/cpu/cpu{0,6,12,18,24,30,36,42}/cache/index0/coherency_line_size	64
+sys/devices/system/node/node0/cpulist	0
+sys/devices/system/node/node0/meminfo	MemTotal: 8386460 kB
+sys/devices/system/node/node0/distance	10 16 16 22 16 22 16 22
+sys/devices/system/node/node1/cpulist	6
+sys/devices/system/node/node1/meminfo	MemTotal: 16777216 kB
+sys/devices/system/node/node1/distance	16 10 22 16 16 22 22 16
+sys/devices/system/node/node2/cpulist	12
+sys/devices/system/node/node2/meminfo	MemTotal: 8388608 kB
+sys/devices/system/node/node2/distance	16 22 10 16 16 16 16 16
+sys/devices/system/node/node3/cpulist	18
+sys/devices/system/node/node3/meminfo	MemTotal: 16777216 kB
+sys/devices/system/node/node3/distance	22 16 16 10 16 16 22 22
+sys/devices/system/node/node4/cpulist	24
+sys/devices/system/node/node4/meminfo	MemTotal: 8388608 kB
+sys/devices/system/node/node4/distance	16 16 16 16 10 16 16 22
+sys/devices/system/node/node5/cpulist	30
+sys/devices/system/node/node5/meminfo	MemTotal: 16777216 kB
+sys/devices/system/node/node5/distance	22 22 16 16 16 10 22 16
+sys/devices/system/node/node6/cpulist	36
+sys/devices/system/node/node6/meminfo	MemTotal: 8388608 kB
+sys/devices/system/node/node6/distance	16 22 16 22 16 22 10 16
+sys/devices/system/node/node7/cpulist	42
+sys/devices/system/node/node7/meminfo	MemTotal: 16777216 kB
+sys/devices/system/node/node7/distance	22 16 16 22 22 16 16 10

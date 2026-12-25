@@ -1,0 +1,9 @@
+# A quota larger than the affinity mask, which is the tighter then.
+#= usable 3: 1-3
+#= quota 1200000/100000
+#= processors 3, by cores 3
+sys/devices/system/cpu/online	0-15
+sys/fs/cgroup/cgroup.controllers	cpuset cpu io memory pids
+affinity	1-3
+proc/self/cgroup	0::/job
+sys/fs/cgroup/job/cpu.max	1200000 100000

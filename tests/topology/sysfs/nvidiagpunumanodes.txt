@@ -1,0 +1,116 @@
+#= levels pu=32 core+l1d+l1i=8 l2+l3=4 node+package=2 machine=1
+#hwloc master
+#: threads 0-15,88-103
+#: core 0-3 4-7 8-11 12-15 88-91 92-95 96-99 100-103
+#: l1d 0-3 4-7 8-11 12-15 88-91 92-95 96-99 100-103
+#: l1i 0-3 4-7 8-11 12-15 88-91 92-95 96-99 100-103
+#: l2 0-7 8-15 88-95 96-103
+#: l3 0-7 8-15 88-95 96-103
+#: package 0-15 88-103
+#: node 0: 0-15
+#: node 8: 88-103
+#: node 250: 88-103
+#: node 251: 88-103
+#: node 252: 88-103
+#: node 253: 0-15
+#: node 254: 0-15
+#: node 255: 0-15
+#: distance 0: 10 40 80 80 80 80 80 80
+#: distance 8: 40 10 80 80 80 80 80 80
+#: distance 250: 80 80 10 80 80 80 80 80
+#: distance 251: 80 80 80 10 80 80 80 80
+#: distance 252: 80 80 80 80 10 80 80 80
+#: distance 253: 80 80 80 80 80 10 80 80
+#: distance 254: 80 80 80 80 80 80 10 80
+#: distance 255: 80 80 80 80 80 80 80 10
+#hwloc master-default
+#: threads 0-15,88-103
+#: core 0-3 4-7 8-11 12-15 88-91 92-95 96-99 100-103
+#: l1d 0-3 4-7 8-11 12-15 88-91 92-95 96-99 100-103
+#: l1i 0-3 4-7 8-11 12-15 88-91 92-95 96-99 100-103
+#: l2 0-7 8-15 88-95 96-103
+#: l3 0-7 8-15 88-95 96-103
+#: package 0-15 88-103
+#: node 0: 0-15
+#: node 8: 88-103
+#: distance 0: 10 40
+#: distance 8: 40 10
+#hwloc release
+#: threads 0-15,88-103
+#: core 0-3 4-7 8-11 12-15 88-91 92-95 96-99 100-103
+#: l1d 0-3 4-7 8-11 12-15 88-91 92-95 96-99 100-103
+#: l1i 0-3 4-7 8-11 12-15 88-91 92-95 96-99 100-103
+#: l2 0-7 8-15 88-95 96-103
+#: l3 0-7 8-15 88-95 96-103
+#: package 0-15 88-103
+#: node 0: 0-15
+#: node 8: 88-103
+sys/devices/system/cpu/online	0-15,88-103
+sys/devices/system/cpu/possible	0-175
+sys/devices/system/node/online	0,8,250-255
+proc/self/cgroup	11:memory:/\n10:pids:/\n9:cpu,cpuacct:/\n8:blkio:/\n7:cpuset:/jjh\n6:hugetlb:/\n5:net_cls,net_prio:/\n4:devices:/\n3:freezer:/\n2:perf_event:/\n1:name=systemd:/user.slice/user-5183288.slice/session-6.scope
+sys/fs/cgroup/cpuset/jjh/cpuset.effective_cpus	0-87
+proc/mounts	sysfs /sys sysfs rw,nosuid,nodev,noexec,relatime 0 0\nproc /proc proc rw,nosuid,nodev,noexec,relatime 0 0\ndevtmpfs /dev devtmpfs rw,nosuid,size=125158784k,nr_inodes=1955606,mode=755 0 0\nsecurityfs /sys/kernel/security securityfs rw,nosuid,nodev,noexec,relatime 0 0\ntmpfs /dev/shm tmpfs rw,nosuid,nodev,size=131895552k,nr_inodes=2060868 0 0\ndevpts /dev/pts devpts rw,nosuid,noexec,relatime,gid=5,mode=620,ptmxmode=000 0 0\ntmpfs /run tmpfs rw,nosuid,nodev,size=131895552k,nr_inodes=2060868,mode=755 0 0\ntmpfs /sys/fs/cgroup tmpfs ro,nosuid,nodev,noexec,size=131895552k,nr_inodes=2060868,mode=755 0 0\ncgroup /sys/fs/cgroup/systemd cgroup rw,nosuid,nodev,noexec,relatime,xattr,release_agent=/usr/lib/systemd/systemd-cgroups-agent,name=systemd 0 0\npstore /sys/fs/pstore pstore rw,nosuid,nodev,noexec,relatime 0 0\ncgroup /sys/fs/cgroup/perf_event cgroup rw,nosuid,nodev,noexec,relatime,perf_event 0 0\ncgroup /sys/fs/cgroup/freezer cgroup rw,nosuid,nodev,noexec,relatime,freezer 0 0\ncgroup /sys/fs/cgroup/devices cgroup rw,nosuid,nodev,noexec,relatime,devices 0 0\ncgroup /sys/fs/cgroup/net_cls,net_prio cgroup rw,nosuid,nodev,noexec,relatime,net_cls,net_prio 0 0\ncgroup /sys/fs/cgroup/hugetlb cgroup rw,nosuid,nodev,noexec,relatime,hugetlb 0 0\ncgroup /sys/fs/cgroup/cpuset cgroup rw,nosuid,nodev,noexec,relatime,cpuset 0 0\ncgroup /sys/fs/cgroup/blkio cgroup rw,nosuid,nodev,noexec,relatime,blkio 0 0\ncgroup /sys/fs/cgroup/cpu,cpuacct cgroup rw,nosuid,nodev,noexec,relatime,cpu,cpuacct 0 0\ncgroup /sys/fs/cgroup/pids cgroup rw,nosuid,nodev,noexec,relatime,pids 0 0\ncgroup /sys/fs/cgroup/memory cgroup rw,nosuid,nodev,noexec,relatime,memory 0 0\nconfigfs /sys/kernel/config configfs rw,relatime 0 0\n/dev/mapper/system-root / ext4 rw,relatime,data=ordered 0 0\nsystemd-1 /proc/sys/fs/binfmt_misc autofs rw,relatime,fd=35,pgrp=1,timeout=0,minproto=5,maxproto=5,direct,pipe_ino=23587 0 0\nhugetlbfs /dev/hugepages hugetlbfs rw,relatime,pagesize=2M 0 0\nmqueue /dev/mqueue mqueue rw,relatime 0 0\ndebugfs /sys/kernel/debug debugfs rw,relatime 0 0\nbinfmt_misc /proc/sys/fs/binfmt_misc binfmt_misc rw,relatime 0 0\nnfsd /proc/fs/nfsd nfsd rw,relatime 0 0\n/dev/sda2 /boot ext3 rw,relatime,data=ordered 0 0\nsunrpc /var/lib/nfs/rpc_pipefs rpc_pipefs rw,relatime 0 0\n9.114.8.28:/ibcode /mofed nfs ro,relatime,vers=3,rsize=65536,wsize=65536,namlen=255,hard,proto=tcp,timeo=600,retrans=2,sec=sys,mountaddr=9.114.8.28,mountvers=3,mountport=32982,mountproto=udp,local_lock=none,addr=9.114.8.28 0 0\n9.114.75.216:/nfs_smpi_ci /nfs_smpi_ci nfs4 rw,relatime,vers=4.1,rsize=1048576,wsize=1048576,namlen=255,hard,proto=tcp,timeo=600,retrans=2,sec=sys,clientaddr=9.114.39.182,local_lock=none,addr=9.114.75.216 0 0\n9.114.39.107:/smpi_dev /smpi_dev nfs4 rw,relatime,vers=4.1,rsize=1048576,wsize=1048576,namlen=255,hard,proto=tcp,timeo=600,retrans=2,sec=sys,clientaddr=9.114.39.182,local_lock=none,addr=9.114.39.107 0 0\n/etc/auto/maps/auto.u /u autofs rw,relatime,fd=6,pgrp=6622,timeout=300,minproto=5,maxproto=5,indirect,pipe_ino=119864 0 0\n9.114.8.7:/homes/filesrv9/blackmor /u/blackmor nfs rw,relatime,vers=3,rsize=65536,wsize=65536,namlen=255,hard,proto=tcp,timeo=600,retrans=2,sec=sys,mountaddr=9.114.8.7,mountvers=3,mountport=32769,mountproto=tcp,local_lock=none,addr=9.114.8.7 0 0\ntmpfs /run/user/27751 tmpfs rw,nosuid,nodev,relatime,size=26379136k,mode=700,uid=27751,gid=100 0 0\n9.114.8.7:/homes/filesrv38/jjhursey /u/jjhursey nfs rw,relatime,vers=3,rsize=65536,wsize=65536,namlen=255,hard,proto=tcp,timeo=600,retrans=2,sec=sys,mountaddr=9.114.8.7,mountvers=3,mountport=32769,mountproto=tcp,local_lock=none,addr=9.114.8.7 0 0\ntmpfs /run/user/5183288 tmpfs rw,nosuid,nodev,relatime,size=26379136k,mode=700,uid=5183288,gid=100 0 0
+sys/devices/system/cpu/cpu{0-3}/topology/thread_siblings	0000,00000000,00000000,00000000,00000000,0000000f
+sys/devices/system/cpu/cpu{0-15}/topology/core_siblings	0000,00000000,00000000,00ffffff,ffffffff,ffffffff
+sys/devices/system/cpu/cpu{0-15,88-103}/cache/index*	3,1,0,2
+sys/devices/system/cpu/cpu{0-7}/cache/index3/shared_cpu_map	0000,00000000,00000000,00000000,00000000,000000ff
+sys/devices/system/cpu/cpu{0,8,88,96}/cache/index3/type	Unified
+sys/devices/system/cpu/cpu{0,8,88,96}/cache/index3/level	3
+sys/devices/system/cpu/cpu{0,8,88,96}/cache/index3/size	10240K
+sys/devices/system/cpu/cpu{0-3}/cache/index1/shared_cpu_map	0000,00000000,00000000,00000000,00000000,0000000f
+sys/devices/system/cpu/cpu{0,4,8,12,88,92,96,100}/cache/index1/type	Instruction
+sys/devices/system/cpu/cpu{0,4,8,12,88,92,96,100}/cache/index1/level	1
+sys/devices/system/cpu/cpu{0,4,8,12,88,92,96,100}/cache/index1/size	32K
+sys/devices/system/cpu/cpu{0,4,8,12,88,92,96,100}/cache/index1/coherency_line_size	128
+sys/devices/system/cpu/cpu{0-3}/cache/index0/shared_cpu_map	0000,00000000,00000000,00000000,00000000,0000000f
+sys/devices/system/cpu/cpu{0,4,8,12,88,92,96,100}/cache/index0/type	Data
+sys/devices/system/cpu/cpu{0,4,8,12,88,92,96,100}/cache/index0/level	1
+sys/devices/system/cpu/cpu{0,4,8,12,88,92,96,100}/cache/index0/size	32K
+sys/devices/system/cpu/cpu{0,4,8,12,88,92,96,100}/cache/index0/coherency_line_size	128
+sys/devices/system/cpu/cpu{0-7}/cache/index2/shared_cpu_map	0000,00000000,00000000,00000000,00000000,000000ff
+sys/devices/system/cpu/cpu{0,8,88,96}/cache/index2/type	Unified
+sys/devices/system/cpu/cpu{0,8,88,96}/cache/index2/level	2
+sys/devices/system/cpu/cpu{0,8,88,96}/cache/index2/size	512K
+sys/devices/system/cpu/cpu{4-7}/topology/thread_siblings	0000,00000000,00000000,00000000,00000000,000000f0
+sys/devices/system/cpu/cpu{4-7}/cache/index1/shared_cpu_map	0000,00000000,00000000,00000000,00000000,000000f0
+sys/devices/system/cpu/cpu{4-7}/cache/index0/shared_cpu_map	0000,00000000,00000000,00000000,00000000,000000f0
+sys/devices/system/cpu/cpu{8-11}/topology/thread_siblings	0000,00000000,00000000,00000000,00000000,00000f00
+sys/devices/system/cpu/cpu{8-15}/cache/index3/shared_cpu_map	0000,00000000,00000000,00000000,00000000,0000ff00
+sys/devices/system/cpu/cpu{8-11}/cache/index1/shared_cpu_map	0000,00000000,00000000,00000000,00000000,00000f00
+sys/devices/system/cpu/cpu{8-11}/cache/index0/shared_cpu_map	0000,00000000,00000000,00000000,00000000,00000f00
+sys/devices/system/cpu/cpu{8-15}/cache/index2/shared_cpu_map	0000,00000000,00000000,00000000,00000000,0000ff00
+sys/devices/system/cpu/cpu{12-15}/topology/thread_siblings	0000,00000000,00000000,00000000,00000000,0000f000
+sys/devices/system/cpu/cpu{12-15}/cache/index1/shared_cpu_map	0000,00000000,00000000,00000000,00000000,0000f000
+sys/devices/system/cpu/cpu{12-15}/cache/index0/shared_cpu_map	0000,00000000,00000000,00000000,00000000,0000f000
+sys/devices/system/cpu/cpu{88-91}/topology/thread_siblings	0000,00000000,00000000,0f000000,00000000,00000000
+sys/devices/system/cpu/cpu{88-103}/topology/core_siblings	ffff,ffffffff,ffffffff,ff000000,00000000,00000000
+sys/devices/system/cpu/cpu{88-95}/cache/index3/shared_cpu_map	0000,00000000,00000000,ff000000,00000000,00000000
+sys/devices/system/cpu/cpu{88-91}/cache/index1/shared_cpu_map	0000,00000000,00000000,0f000000,00000000,00000000
+sys/devices/system/cpu/cpu{88-91}/cache/index0/shared_cpu_map	0000,00000000,00000000,0f000000,00000000,00000000
+sys/devices/system/cpu/cpu{88-95}/cache/index2/shared_cpu_map	0000,00000000,00000000,ff000000,00000000,00000000
+sys/devices/system/cpu/cpu{92-95}/topology/thread_siblings	0000,00000000,00000000,f0000000,00000000,00000000
+sys/devices/system/cpu/cpu{92-95}/cache/index1/shared_cpu_map	0000,00000000,00000000,f0000000,00000000,00000000
+sys/devices/system/cpu/cpu{92-95}/cache/index0/shared_cpu_map	0000,00000000,00000000,f0000000,00000000,00000000
+sys/devices/system/cpu/cpu{96-99}/topology/thread_siblings	0000,00000000,0000000f,00000000,00000000,00000000
+sys/devices/system/cpu/cpu{96-103}/cache/index3/shared_cpu_map	0000,00000000,000000ff,00000000,00000000,00000000
+sys/devices/system/cpu/cpu{96-99}/cache/index1/shared_cpu_map	0000,00000000,0000000f,00000000,00000000,00000000
+sys/devices/system/cpu/cpu{96-99}/cache/index0/shared_cpu_map	0000,00000000,0000000f,00000000,00000000,00000000
+sys/devices/system/cpu/cpu{96-103}/cache/index2/shared_cpu_map	0000,00000000,000000ff,00000000,00000000,00000000
+sys/devices/system/cpu/cpu{100-103}/topology/thread_siblings	0000,00000000,000000f0,00000000,00000000,00000000
+sys/devices/system/cpu/cpu{100-103}/cache/index1/shared_cpu_map	0000,00000000,000000f0,00000000,00000000,00000000
+sys/devices/system/cpu/cpu{100-103}/cache/index0/shared_cpu_map	0000,00000000,000000f0,00000000,00000000,00000000
+sys/devices/system/node/node0/cpumap	0000,00000000,00000000,00000000,00000000,0000ffff
+sys/devices/system/node/node0/meminfo	MemTotal:       129839104 kB
+sys/devices/system/node/node8/cpumap	0000,00000000,000000ff,ff000000,00000000,00000000
+sys/devices/system/node/node8/meminfo	MemTotal:       133952000 kB
+sys/devices/system/node/node{250-255}/cpumap	0000,00000000,00000000,00000000,00000000,00000000
+sys/devices/system/node/node{250-255}/meminfo	MemTotal:       15728640 kB
+sys/devices/system/node/node0/distance	10 40 80 80 80 80 80 80
+sys/devices/system/node/node8/distance	40 10 80 80 80 80 80 80
+sys/devices/system/node/node250/distance	80 80 10 80 80 80 80 80
+sys/devices/system/node/node251/distance	80 80 80 10 80 80 80 80
+sys/devices/system/node/node252/distance	80 80 80 80 10 80 80 80
+sys/devices/system/node/node253/distance	80 80 80 80 80 10 80 80
+sys/devices/system/node/node254/distance	80 80 80 80 80 80 10 80
+sys/devices/system/node/node255/distance	80 80 80 80 80 80 80 10

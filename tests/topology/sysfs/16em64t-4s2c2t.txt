@@ -1,0 +1,59 @@
+#= levels pu=16 core+l1d+l2=8 l3+package=4 node+machine=1
+#hwloc master release
+#: threads 0-15
+#: core 0,8 1,9 2,10 3,11 4,12 5,13 6,14 7,15
+#: l1d 0,8 1,9 2,10 3,11 4,12 5,13 6,14 7,15
+#: l2 0,8 1,9 2,10 3,11 4,12 5,13 6,14 7,15
+#: l3 0,4,8,12 1,5,9,13 2,6,10,14 3,7,11,15
+#: package 0,4,8,12 1,5,9,13 2,6,10,14 3,7,11,15
+#: node 0: 0-15
+sys/devices/system/cpu/cpu*	14,8,4,2,13,3,5,6,12,9,0,11,15,10,7,1
+sys/devices/system/node/node*	0
+sys/devices/system/cpu/cpu{14,8,4,2,13,3,5-6,12,9,0,11,15,10,7,1}/topology/*	
+sys/devices/system/cpu/cpu{0,8}/topology/thread_siblings	00000101
+sys/devices/system/cpu/cpu{0,4,8,12}/topology/core_siblings	00001111
+sys/devices/system/cpu/cpu{0-15}/cache/index*	1,0,2
+sys/devices/system/cpu/cpu{0,8}/cache/index1/shared_cpu_map	00000101
+sys/devices/system/cpu/cpu{0-7}/cache/index1/type	Unified
+sys/devices/system/cpu/cpu{0-7}/cache/index1/level	2
+sys/devices/system/cpu/cpu{0-7}/cache/index1/size	1024K
+sys/devices/system/cpu/cpu{0-7}/cache/index1/coherency_line_size	64
+sys/devices/system/cpu/cpu{0,8}/cache/index0/shared_cpu_map	00000101
+sys/devices/system/cpu/cpu{0-7}/cache/index0/type	Data
+sys/devices/system/cpu/cpu{0-7}/cache/index0/level	1
+sys/devices/system/cpu/cpu{0-7}/cache/index0/size	16K
+sys/devices/system/cpu/cpu{0-7}/cache/index0/coherency_line_size	64
+sys/devices/system/cpu/cpu{0,4,8,12}/cache/index2/shared_cpu_map	00001111
+sys/devices/system/cpu/cpu{0-3}/cache/index2/type	Unified
+sys/devices/system/cpu/cpu{0-3}/cache/index2/level	3
+sys/devices/system/cpu/cpu{0-3}/cache/index2/size	4096K
+sys/devices/system/cpu/cpu{0-3}/cache/index2/coherency_line_size	64
+sys/devices/system/cpu/cpu{1,9}/topology/thread_siblings	00000202
+sys/devices/system/cpu/cpu{1,5,9,13}/topology/core_siblings	00002222
+sys/devices/system/cpu/cpu{1,9}/cache/index1/shared_cpu_map	00000202
+sys/devices/system/cpu/cpu{1,9}/cache/index0/shared_cpu_map	00000202
+sys/devices/system/cpu/cpu{1,5,9,13}/cache/index2/shared_cpu_map	00002222
+sys/devices/system/cpu/cpu{2,10}/topology/thread_siblings	00000404
+sys/devices/system/cpu/cpu{2,6,10,14}/topology/core_siblings	00004444
+sys/devices/system/cpu/cpu{2,10}/cache/index1/shared_cpu_map	00000404
+sys/devices/system/cpu/cpu{2,10}/cache/index0/shared_cpu_map	00000404
+sys/devices/system/cpu/cpu{2,6,10,14}/cache/index2/shared_cpu_map	00004444
+sys/devices/system/cpu/cpu{3,11}/topology/thread_siblings	00000808
+sys/devices/system/cpu/cpu{3,7,11,15}/topology/core_siblings	00008888
+sys/devices/system/cpu/cpu{3,11}/cache/index1/shared_cpu_map	00000808
+sys/devices/system/cpu/cpu{3,11}/cache/index0/shared_cpu_map	00000808
+sys/devices/system/cpu/cpu{3,7,11,15}/cache/index2/shared_cpu_map	00008888
+sys/devices/system/cpu/cpu{4,12}/topology/thread_siblings	00001010
+sys/devices/system/cpu/cpu{4,12}/cache/index1/shared_cpu_map	00001010
+sys/devices/system/cpu/cpu{4,12}/cache/index0/shared_cpu_map	00001010
+sys/devices/system/cpu/cpu{5,13}/topology/thread_siblings	00002020
+sys/devices/system/cpu/cpu{5,13}/cache/index1/shared_cpu_map	00002020
+sys/devices/system/cpu/cpu{5,13}/cache/index0/shared_cpu_map	00002020
+sys/devices/system/cpu/cpu{6,14}/topology/thread_siblings	00004040
+sys/devices/system/cpu/cpu{6,14}/cache/index1/shared_cpu_map	00004040
+sys/devices/system/cpu/cpu{6,14}/cache/index0/shared_cpu_map	00004040
+sys/devices/system/cpu/cpu{7,15}/topology/thread_siblings	00008080
+sys/devices/system/cpu/cpu{7,15}/cache/index1/shared_cpu_map	00008080
+sys/devices/system/cpu/cpu{7,15}/cache/index0/shared_cpu_map	00008080
+sys/devices/system/node/node0/cpumap	0000ffff
+sys/devices/system/node/node0/meminfo	MemTotal:     16772456 kB

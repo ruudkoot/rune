@@ -1,0 +1,9 @@
+# A container of version 1 without a namespace: the group's path is the host's, and what is mounted is the group.
+#= usable 2: 2-3
+#= quota 150000/100000
+#= processors 2, by cores 2
+sys/devices/system/cpu/online	0-15
+proc/self/cgroup	2:cpu,cpuacct:/docker/0123abcd\n1:cpuset:/docker/0123abcd
+sys/fs/cgroup/cpu/cpu.cfs_quota_us	150000
+sys/fs/cgroup/cpu/cpu.cfs_period_us	100000
+sys/fs/cgroup/cpuset/cpuset.cpus	2-3

@@ -4,7 +4,7 @@ structure WindowsJobs =
 struct
   open Sh
   fun failure e=case e of WindowsChecks.Failed text => text | WindowsDir.Unavailable text => text
-       | VMChecks.Failed text => text | VMOracles.Failed text => text | _ => General.exnMessage e
+       | VMChecks.Failed text => text | VMOracles.Failed text => text | Topology.Failed text => text | _ => General.exnMessage e
   fun protect f ()=f () handle e => (say ("FAIL Windows: " ^ failure e ^ "\n");Posix.Process.exit 0w1)
   fun command ["platform-faults"]=SOME (protect PlatformFaults.one)
     | command ["oracle-staging-faults"]=SOME (protect PlatformFaults.staging)
@@ -20,6 +20,7 @@ struct
     | command ["windows-exe-headers"]=SOME (protect WindowsChecks.exeHeaders)
     | command ["windows-exe-unwind"]=SOME (protect WindowsChecks.exeUnwind)
     | command ["windows-exe-bootstrap"]=SOME (protect WindowsChecks.exeBootstrap)
+    | command ["windows-limits"]=SOME (protect WindowsChecks.limits)
     | command ["windows-text-prepare"]=SOME (protect WindowsChecks.textPrepare)
     | command ["windows-text-oracle",bits]=SOME (protect (WindowsChecks.textOracle bits))
     | command ["windows-text-vm",vm]=SOME (protect (WindowsChecks.textVM vm))
@@ -79,7 +80,8 @@ struct
            @ [Test.requires ["llvm-readobj"] (exeJob "@headers" ["windows-exe-headers"]),
               exeJob "@unwind" ["windows-exe-unwind"],exeJob "@bootstrap" ["windows-exe-bootstrap"]])
         val tree=Test.describe "windows" (job "prepare" ["windows-prepare"] [] :: compile :: List.map one families
-                   @ (if selected then [] else [text,executables]))
+                   @ (if selected then [] else [text,executables,Test.needs ["bin/rune-topology","bin/rune-topology.exe"]
+                                                                  (job "limits" ["windows-limits"] ["windows/prepare"])]))
     in Test.requires ["windows"] (tags ((if selected then ["windows-selected"] else ["test-windows","nightly","windows","vm"])
                    @ ["component:windows"]) tree) end
 end

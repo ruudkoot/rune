@@ -685,6 +685,19 @@ Absent/stale standalone archives use `bin/rune-measure census`; the routine
 checks also use SML producers. The JIT analysis tool
 uses the SML measurement CLI; objdump is the instruction decoder capability.
 
+The reader of the machine and `Runtime.processors` are `topology/*`
+(`tests/runner/topology.sml`). `topology/recordings` holds the reader to 131
+recorded machines and to what hwloc makes of them
+([tests/topology/README.md](../tests/topology/README.md)): a difference that
+`tests/topology/differences.txt` does not list with a reason fails, and so does
+a line of that list that says nothing any more. The rest run on the machine
+at hand, on both VMs: `topology/live` the reader against its own recording,
+`topology/processors` the option and the variable, `topology/affinity` a mask
+by `taskset`, and `topology/quota` (tag `nightly`) a control group of its own,
+where the user's systemd makes one. `windows/limits` runs a mask and a job on
+Windows (`tests/windows/limits.c`) and compares the machine there with the
+one Linux sees.
+
 ### Before and after
 
 `make check` before the runner was 32 steps run one after another
