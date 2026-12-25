@@ -580,3 +580,4 @@ int isa_caf_walk(const Program *p, CafRoom *room, uint32_t fi, uint32_t pc0, voi
 /* nothing is counted by this instruction set, and it has no JIT */
 void vm_isa_report(VM *vm) { (void)vm; }
 void vm_isa_release(struct JitProgram *jit) { (void)jit; }
+void vm_isa_worker_release(VM *vm) { (void)vm; }

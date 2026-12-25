@@ -260,7 +260,7 @@ static int jit_h_apply(VM *vm) {
     if (r == REG_APPLY_ENTERED) {
         /* the function entered: into its code where it has some, else the interpreter */
         const CodeObject *co = &jit->codes[vm->func];
-        if (co->entry) { jit->at = co->entry; return RUN_NATIVE; }
+        if (co->entry) { vm->jit_own.at = co->entry; return RUN_NATIVE; }
         return RUN_INTERP;
     }
     /* a value, a partial application, for the RESULT after the call: put in
@@ -275,7 +275,7 @@ static int jit_h_apply(VM *vm) {
             vm->stack[vm->fp + (size_t)read_i32(code + ret_pc + 1)] = v;
             vm->pc = ret_pc + 5;
             vm->instructions++;   /* the RESULT, passed over here, which the interpreter runs */
-            jit->at = on;
+            vm->jit_own.at = on;
             return RUN_NATIVE;
         }
     }
@@ -285,8 +285,7 @@ static int jit_h_apply(VM *vm) {
 
 int jit_h_prim(VM *vm, int prim, int32_t d, uint32_t at) {
     const uint8_t *L = vm->prog.code + at;
-    JitProgram *jit = jit_program(vm);
-    if (jit->prim_calls) jit->prim_calls[prim]++;
+    if (vm->jit_own.counts) vm->jit_own.counts[JIT_PRIMS + prim]++;   /* --jit-stats */
     Value *base = vm->stack + vm->fp;
     uint32_t n = prim_arity[prim];
     if (prim_fast(vm, prim, n, base, L, &base[d])) return 0;
@@ -296,7 +295,7 @@ int jit_h_prim(VM *vm, int prim, int32_t d, uint32_t at) {
     }
     const void *native = vm->hp ? vm->handlers[vm->hp - 1].native : NULL;
     int r = prim_table[prim](vm);
-    if (r == 1) { if (native) { jit_program(vm)->at = native; return RUN_NATIVE; } return RUN_INTERP; }
+    if (r == 1) { if (native) { vm->jit_own.at = native; return RUN_NATIVE; } return RUN_INTERP; }
     if (r == PRIM_NEW_WORLD) vm_fatal(vm, "a primitive that changes the world in PRIM");
     Value v = vm_pop(vm);
     vm->stack[vm->fp + (size_t)d] = v;
@@ -421,22 +420,20 @@ static const void *handler_native(VM *vm) {
 /* what the driver is to do after a raise: into the handler's native code,
    or the interpreter */
 static int after_raise(VM *vm, const void *native) {
-    if (native) { jit_program(vm)->at = native; return RUN_NATIVE; }
+    if (native) { vm->jit_own.at = native; return RUN_NATIVE; }
     return RUN_INTERP;
 }
 
 /* PUSHHANDLER o, the handler's native code at native */
 void jit_h_push_handler(VM *vm, int32_t pc, const void *native) {
-    JitProgram *jit = jit_program(vm);
-    if (jit->prim_calls) jit->pushes_c++;   /* --jit-stats */
+    if (vm->jit_own.counts) vm->jit_own.counts[JIT_PUSHES_C]++;   /* --jit-stats */
     vm_push_handler(vm, (uint32_t)pc);
     vm->handlers[vm->hp - 1].native = native;
 }
 /* RAISE s: the handler's native code to go on at, or NULL for the
    interpreter; an uncaught exception ends the program in vm_raise */
 const void *jit_h_raise(VM *vm, int32_t s) {
-    JitProgram *jit = jit_program(vm);
-    if (jit->prim_calls) jit->raises_c++;   /* --jit-stats */
+    if (vm->jit_own.counts) vm->jit_own.counts[JIT_RAISES_C]++;   /* --jit-stats */
     Value v = vm->stack[vm->fp + (size_t)s];
     const void *native = handler_native(vm);
     vm_raise(vm, v);
@@ -1030,12 +1027,11 @@ static void emit_slow(Masm *m, Slow *sp) {
     } else if (s.kind == SLOW_INTERRUPT) {
         emit_poll(m, &s, s.n, (MsHelper)jit_h_interrupt);
     } else if (s.kind == SLOW_DEOPT) {
-        /* --deopt-stress: the Nth boundary reached (r11 is the counter's
-           address): the count begun again, the exit counted, and out
-           to the interpreter at s.pc, s.n instructions of the run left */
-        as_st64i(&m->a, R_S6, 0, 0);
-        as_mov_ri(&m->a, R_S6, (int64_t)(intptr_t)&j->jit->deopts);
-        as_add_mi(&m->a, R_S6, 0, 1);
+        /* --deopt-stress: the Nth boundary reached: the count begun again,
+           the exit counted, and out to the interpreter at s.pc, s.n
+           instructions of the run left */
+        as_st64i(&m->a, VMR, (int32_t)offsetof(VM, jit_own.deopt_count), 0);
+        as_add_mi(&m->a, VMR, (int32_t)offsetof(VM, jit_own.deopts), 1);
         ms_exit(m, s.pc, s.n);
     } else if (s.kind == SLOW_PRIM) {
         /* a primitive done in line, in a case that is the helper's (M7):
@@ -1228,9 +1224,8 @@ static int emit_function(Jit *j, Scan *sc) {
             Slow *s = ms_slow(m, SLOW_DEOPT, j->next);
             if (s) {
                 s->n = run_left;
-                as_mov_ri(&m->a, R_S6, (int64_t)(intptr_t)&j->jit->deopt_count);
-                as_add_mi(&m->a, R_S6, 0, 1);
-                as_cmp_mi(&m->a, R_S6, 0, (int32_t)j->jit->deopt_stress);
+                as_add_mi(&m->a, VMR, (int32_t)offsetof(VM, jit_own.deopt_count), 1);
+                as_cmp_mi(&m->a, VMR, (int32_t)offsetof(VM, jit_own.deopt_count), (int32_t)j->jit->deopt_stress);
                 as_jcc(&m->a, CC_AE, &s->here);
             }
         }

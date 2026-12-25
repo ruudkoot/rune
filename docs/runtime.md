@@ -1515,7 +1515,10 @@ What the runtime keeps of one program is in three structs, by who owns it
 * **`VM`, a worker's:** what one thread that runs the program's code changes
   at every instruction -- where its next object goes, the count of
   instructions and of what it allocated, the word its polls read, the
-  scratch of its calls into C and of compiled code, the return area. Every
+  scratch of its calls into C and of compiled code, the return area, and
+  what its run writes of the JIT's (`JitOwn`: where it enters native code
+  next, the return words it looked up last, its counts for `--jit-stats`).
+  Every
   function of the runtime is given it, and compiled code has it in its
   pinned register; the other two are reached from it.
 * **`Fiber`, a line of control's:** its stack and where it stands in it, its

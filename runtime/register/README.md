@@ -139,7 +139,8 @@ frame's caller from its header -- the info word where the return word
 is the interpreter's, else the landing's code object, which says the
 caller's function and pc for each of its landings (`jit_landing_info`:
 the code by address among the region's code objects, the landing by its
-offset, the return words asked last kept, one a slot of 65536 by a hash
+offset, the return words asked last kept by the worker that asked, one a
+slot of 65536 by a hash
 of the word -- `JIT_SEEN_BITS`, `jit.h`: with 256 the code's layout
 decided which of a program's landings shared a slot, and so what a
 collection of a deep stack cost -- with how far below the frame the
@@ -314,9 +315,14 @@ last, with one store. `--jit=off` runs the interpreter alone, `--jit=all`
 gives every function an entry at load, `--jit=baseline` compiles a
 function at tier 1 when its counters say so, `--jit=opt` (the default
 since M10) at tier 2 (M9);
-`--jit-stats` prints at exit what the JIT did. All of it is the VM's
-(`VMShared.jit_program`): its code region, its tables, its counts and, a
-worker's, the cache of return words (`VM.jit_seen`), so several VMs of a process compile each by
+`--jit-stats` prints at exit what the JIT did. What the workers of a VM
+run in common is the VM's (`VMShared.jit_program`): the code region, the
+tables, the counts of what was compiled. What a run writes as it goes is
+the worker's own (`VM.jit_own`, `JitOwn` in `vm.h`), so that two workers
+write no word of each other's: the address its next entry into native code
+goes to, its cache of the return words it asked for, and its counts --
+hand-overs, exits, the raises and the rest that `--jit-stats` adds up over
+the workers. So several VMs of a process compile each by
 itself (docs/runtime.md, *The process's state*). It outlives the end of the
 run, which may come from inside compiled code: `vm_exit` and `vm_stop`
 (`runtime/runtime.c`) print the statistics (`vm_isa_report`) and end the

@@ -231,7 +231,7 @@ keep these invariants:
   code changes with its C in `runtime/prims.c`. A native address lives in a
   frame's return word (its header in the value stack, native-frames.md
   M4: an odd number, which the code objects' landings name), a handler's
-  `native`, the driver's `jit->at` and the table of calls
+  `native`, the worker's `jit_own.at` and the table of calls
   (`JitProgram.calls`) and nowhere else -- a known
   call's jump into its callee's code, patched in when the callee is
   compiled, makes the caller depend on it (`jit_depend`) -- so that

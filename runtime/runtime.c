@@ -1012,6 +1012,7 @@ int vm_release(VM *vm) {
     free(vm->raw);
     free(vm->frames);
     free(vm->frame_buf);
+    vm_isa_worker_release(vm);
     free(vm->handlers);
     free(vm->shared->handles);
     heap_chunks_release(vm);

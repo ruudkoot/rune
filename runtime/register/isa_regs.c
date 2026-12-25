@@ -521,7 +521,7 @@ static void read_header(VM *vm, size_t b, FrameRef *f) {
    collections' walk, vm_frames_from; the barrier's pass): one of the two
    landings it met last -- a deep recursion's frames return to one or two,
    a recursive call or two -- or one the region was asked of lately
-   (VM.jit_seen) read in line, the caller's base by how far below
+   (JitOwn.seen) read in line, the caller's base by how far below
    the frame it is; else the header read as above (*f filled, the step
    given 0). */
 typedef struct { Value word; uint32_t func, pc; size_t below; } LastLanding;
@@ -543,7 +543,7 @@ static inline int step_down(VM *vm, size_t b, LastLanding *last, Caller *c, Fram
         c->pc = last[0].pc;
         below = last[0].below;
     } else {
-        const struct LandingSeen *seen = vm->jit_seen ? &vm->jit_seen[jit_seen_slot(w)] : NULL;
+        const struct LandingSeen *seen = vm->jit_own.seen ? &vm->jit_own.seen[jit_seen_slot(w)] : NULL;
         if (seen && seen->word == w) {
             c->func = seen->func;
             c->pc = seen->pc;
@@ -1067,6 +1067,7 @@ void vm_isa_report(VM *vm) {
     if (vm->apply.stats) apply_report(vm);
 }
 void vm_isa_release(struct JitProgram *jit) { jit_release(jit); }
+void vm_isa_worker_release(VM *vm) { jit_worker_release(vm); }
 
 int reg_apply(VM *vm, uint32_t n, int tail, uint32_t ret_pc) {
     Program *p = &vm->prog;

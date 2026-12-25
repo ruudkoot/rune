@@ -14,6 +14,14 @@
 #define M (&j->m)
 #define A (&j->m.a)
 
+/* --jit-stats: one more of what (JitCount) counted by the worker that runs
+   the code, r a scratch register of the emitter's */
+static void tally(Jit *j, int what, int r) {
+    if (!j->jit->stats) return;
+    as_ld64(A, r, VMR, OFF(jit_own.counts));
+    as_add_mi(A, r, 8 * what, 1);
+}
+
 void emit_HALT(Jit *j, uint32_t pc) {
     (void)pc;
     ms_sync(M, j->next, 0);
@@ -255,10 +263,7 @@ static int div_const(Jit *j, int32_t p, int32_t d, int32_t x, int32_t y, AsmLabe
             done = div_plan(&pl, op, sign, c, num64 ? 64 : DIV_PAYLOAD_BITS);
             break;
         }
-    if (j->jit->prim_calls) {   /* --jit-stats */
-        as_mov_ri(A, R_S0, (int64_t)(intptr_t)(done ? &j->jit->div_const : &j->jit->div_var));
-        as_add_mi(A, R_S0, 0, 1);
-    }
+    tally(j, done ? JIT_DIV_CONST : JIT_DIV_VAR, R_S0);
     if (!done) return 0;
     if (num64) ms_one_num64(M, x, tag, slow);
     else { ms_one_imm(M, x, tag, slow); ms_untag(M, R_S0, tag); }
@@ -300,10 +305,7 @@ static void equal(Jit *j, int32_t d, int32_t x, int32_t y, int poly, AsmLabel *s
         return;
     }
     AsmLabel done, heap; as_label_init(&done); as_label_init(&heap);
-    if (poly && j->jit->prim_calls) {   /* --jit-stats: poly_eq's calls from code */
-        as_mov_ri(A, R_S2, (int64_t)(intptr_t)&j->jit->eq_calls);
-        as_add_mi(A, R_S2, 0, 1);
-    }
+    if (poly) tally(j, JIT_EQ_CALLS, R_S2);
     ms_two_words(M, x, y, poly ? &heap : slow);
     as_cmp_rr(A, R_S0, R_S1);
     set_bool(j, d, CC_E);
@@ -330,10 +332,7 @@ static void equal(Jit *j, int32_t d, int32_t x, int32_t y, int poly, AsmLabel *s
         ms_bool_flags(M, R_S0);
         as_jmp(A, &done);
         as_bind(A, &walk);
-        if (j->jit->prim_calls) {   /* --jit-stats: and those walked in C */
-            as_mov_ri(A, R_S2, (int64_t)(intptr_t)&j->jit->eq_walked);
-            as_add_mi(A, R_S2, 0, 1);
-        }
+        tally(j, JIT_EQ_WALKED, R_S2);
         ms_sync(M, j->next, 0);
         ms_slot_addr(M, ms_arg(M, 1), x);
         ms_slot_addr(M, ms_arg(M, 2), y);
@@ -1022,10 +1021,7 @@ void emit_PRIM(Jit *j, uint32_t pc, int32_t a, int32_t b, const uint8_t *L, uint
     (void)pc;
     if (prim_inline(j, a, b, L, n)) return;
     AsmLabel raised, hand, done; as_label_init(&raised); as_label_init(&hand); as_label_init(&done);
-    if (j->jit->prim_calls) {   /* --jit-stats: the count of calls of this primitive */
-        as_mov_ri(A, R_S0, (int64_t)(intptr_t)&j->jit->prim_calls[a]);
-        as_add_mi(A, R_S0, 0, 1);
-    }
+    tally(j, JIT_PRIMS + a, R_S0);
     for (uint32_t i = 0; i < n; i++) ms_need_word(M, read_i32(L + 4 * i));   /* before anything is pushed */
     for (uint32_t i = 0; i < n; i++) ms_copy(M, (int32_t)(j->m.nlocals + i), read_i32(L + 4 * i));
     ms_sync(M, j->next, (int)n);
@@ -2552,10 +2548,7 @@ void emit_PRIMPUSH(Jit *j, uint32_t pc, int32_t a, const uint8_t *L, uint32_t n)
    else the helper, which grows the table */
 void emit_PUSHHANDLER(Jit *j, uint32_t pc, int32_t a) {
     AsmLabel full, pushed; as_label_init(&full); as_label_init(&pushed);
-    if (j->jit->prim_calls) {   /* --jit-stats */
-        as_mov_ri(A, R_S0, (int64_t)(intptr_t)&j->jit->pushes);
-        as_add_mi(A, R_S0, 0, 1);
-    }
+    tally(j, JIT_PUSHES, R_S0);
     as_ld64(A, R_S0, VMR, OFF(hp));
     as_cmp_rm(A, R_S0, VMR, OFF(handlers_cap));
     as_jcc(A, CC_AE, &full);
@@ -2602,10 +2595,7 @@ void emit_CATCH(Jit *j, uint32_t pc, int32_t a) {
 void emit_RAISE(Jit *j, uint32_t pc, int32_t a) {
     (void)pc;
     AsmLabel hand; as_label_init(&hand);
-    if (j->jit->prim_calls) {   /* --jit-stats */
-        as_mov_ri(A, R_S0, (int64_t)(intptr_t)&j->jit->raises);
-        as_add_mi(A, R_S0, 0, 1);
-    }
+    tally(j, JIT_RAISES, R_S0);
     /* the homes written back first: a raw one's word may be a box, whose
        helper clobbers rax */
     if (j->m.has_handlers) ms_writeback(M, M->cur_pc);

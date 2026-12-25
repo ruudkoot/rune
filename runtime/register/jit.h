@@ -170,7 +170,6 @@ typedef struct JitProgram {
     uint64_t epoch;         /* its VMShared.prog_epoch, the same while units are loaded into it */
     uint32_t nfuncs;
     CodeObject *codes;
-    const void *at;         /* where native code is entered next (RUN_NATIVE) */
     /* the code region: one mapping, executable, made writable to add a
        function's code (M4); its stubs enter native code and leave it */
     uint8_t *code_mem;
@@ -196,22 +195,14 @@ typedef struct JitProgram {
        at every Nth call into compiled code */
     uint32_t calls_threshold, work_threshold;
     uint32_t stress;
-    uint64_t stress_count;
     int full;                   /* the region is full: nothing more is compiled */
-    /* --jit-stats */
-    uint64_t handed_native;     /* times the interpreter handed a frame to native code */
-    uint64_t handed_interp;     /* times native code handed one back */
+    /* --jit-stats: what is the program's (a worker's own counts: vm.h, JitOwn) */
+    int stats;                  /* asked for: the code counts what it does (JitCount) */
     uint64_t compiled;          /* functions given an entry */
     uint64_t compiled_opt;      /* of them, at tier 2 (M9) */
-    uint64_t osr_entries;       /* times the interpreter went on in a function's code mid-way */
     uint64_t invalidated;       /* code objects invalidated */
     uint64_t dead_bytes;        /* their code, left in the region */
     double compile_seconds;     /* CPU time compiling (clock) */
-    uint64_t *prim_calls;       /* per primitive: calls of jit_h_prim from code (--jit-stats, M7) */
-    uint64_t eq_calls, eq_walked;   /* --jit-stats: poly_eq's calls from code, and those walked by values_equal in C (performance M5) */
-    uint64_t div_const, div_var;    /* --jit-stats: divisions of code (div, mod, quot, rem) by a constant tier 2 knows, and the rest (functors-units M1) */
-    uint64_t pushes, pushes_c;      /* --jit-stats: handlers pushed by code, and of them by the helper (M5) */
-    uint64_t raises, raises_c;      /* --jit-stats: RAISEs of code, and of them through the helper (M5) */
     /* tier 2's homes, general ([0]) and of reals ([1]): the registers a
        home could hold and those given one; their weights by the number of
        the home each has, or would have were there that many ([k]: the
@@ -234,18 +225,12 @@ typedef struct JitProgram {
     const void *ret_tramp;      /* the return trampoline (VMShared.ret_tramp, M6), in the region: a new world's VM is given it again (jit_make) */
     const void *barrier;        /* the stack's return barrier (VMShared.barrier_stub; native-frames.md, M5), in the region: and the barrier too */
     const void *select;         /* the select stub (masm.h, ms_emit_select; D17's C), in the region */
-    uint32_t deopt_stress;      /* --deopt-stress=N (M11): the code counts instruction boundaries here and leaves at every Nth */
-    uint64_t deopt_count;
-    uint64_t deopts;            /* how many times it left so */
+    uint32_t deopt_stress;      /* --deopt-stress=N (M11): the code counts instruction boundaries (JitOwn.deopt_count) and leaves at every Nth */
     /* the code in the region by address (native-frames.md, M4): a range
        per function's code as it was compiled, in the order of the region
-       and so of address, its function UINT32_MAX once it is invalidated;
-       and a cache of the return words it was asked of last (JIT_SEEN_BITS) */
+       and so of address, its function UINT32_MAX once it is invalidated */
     struct CodeRange { uintptr_t lo, hi; uint32_t func; } *ranges;
     uint32_t nranges, ranges_cap;
-    struct LandingSeen *seen;   /* JIT_SEEN of them (VM.jit_seen is it) */
-    uint32_t *seen_used, nseen_used;   /* the slots written since they were last forgotten, each once */
-    uint64_t walked_landings;   /* --jit-stats: the return words of compiled code the walks of the frames read */
     int native_loaded;          /* the native code made ahead of time was asked for (jit/aot.c), once */
     int apply_fast;             /* the general path's common cases compiled (jit/emit.c; RUNE_JIT_APPLY_FAST=0: not) */
     int code_ours;              /* code_mem is sys_code_alloc's, not an executable's own */
@@ -253,6 +238,21 @@ typedef struct JitProgram {
 } JitProgram;
 /* the lowest register of function f a call must fill with unit */
 uint32_t jit_fill_from(VM *vm, JitProgram *jit, uint32_t f);
+
+/* What the code counts of what it does under --jit-stats, each worker its
+   own (JitOwn.counts); from JIT_PRIMS on, the calls of each primitive's C
+   from code (M7) */
+enum JitCount {
+    JIT_DIV_CONST, JIT_DIV_VAR,         /* divisions (div, mod, quot, rem) by a constant tier 2 knows, and the rest (functors-units M1) */
+    JIT_EQ_CALLS, JIT_EQ_WALKED,        /* poly_eq's calls from code, and those walked by values_equal in C (performance M5) */
+    JIT_PUSHES, JIT_PUSHES_C,           /* handlers pushed by code, and of them by the helper (M5) */
+    JIT_RAISES, JIT_RAISES_C,           /* RAISEs of code, and of them through the helper (M5) */
+    JIT_PRIMS
+};
+/* A worker's own part of the JIT made, its cache of return words reserved,
+   and given back */
+void jit_worker(VM *vm);
+void jit_worker_release(VM *vm);
 
 /* The state of the VM's JIT (VMShared.jit_program), made of its program where it
    is not yet, or NULL where the VM is built without one (RUNE_JIT=0). */
@@ -289,16 +289,16 @@ void jit_depend(JitProgram *jit, uint32_t callee, uint32_t caller);
    RESULT of the call (the walk of the frames, runtime/register/isa_regs.c);
    0 where it is none */
 int jit_landing_info(VM *vm, Value w, uint32_t *func, uint32_t *pc);
-/* The return words it was asked of last (JitProgram.seen, VM.jit_seen; NULL
-   while there is no program), by jit_seen_slot, one slot a word: looked at in line by
+/* The return words a worker asked it of last (JitOwn.seen; NULL while the
+   JIT has no program), by jit_seen_slot, one slot a word: looked at in line by
    the walk first. Code that dies (jit_invalidate), and a program made
-   again (jit_make), forget them: the slots written since the last time
-   (JitProgram.seen_used) are emptied, not the whole cache, which a memset
+   again (jit_make), forget every worker's: the slots written since the last
+   time (JitOwn.seen_used) are emptied, not the whole cache, which a memset
    of each function's at jit_make made 1.5 MiB a function; and a lookup
    tests the word alone, as it did (an epoch's test cost a deep stack's
    walk 0.5%: rec, 100,000 frames).
    JIT_SEEN_BITS is 16, 65536 slots (1.5 MiB, 24 bytes a slot, one cache a
-   VM): with 256 (8 bits), two landings a program's frames return to
+   worker): with 256 (8 bits), two landings a program's frames return to
    often shared a slot as the code's layout fell -- the build's, and the
    region's address in each run -- and then a walk of the frames read the
    code's ranges for most frames, a collection of a deep stack the slower
