@@ -1246,8 +1246,8 @@ bin/runevm-sml: $(NEW_LOOP) build/librune.a $(VM_HDRS) $(NEW_HDRS) $(JIT_HDRS) |
 # apart from the VMs': position-independent and reaching what is not theirs
 # through the global offset table alone (-fPIC -fno-plt), which lib/link
 # undoes for what the archive defines; the VM's own names hidden, so that the
-# compiler may inline and call them directly; the one thread-local variable
-# at its place in the executable; and marked for the shadow stack, which the
+# compiler may inline and call them directly; its thread-local variables
+# at their places in the executable; and marked for the shadow stack, which the
 # native code and the JIT's keep to (docs/native.md), not for tracked indirect
 # branches, which they do not.
 EXE_FLAGS := -fPIC -fno-plt -fvisibility=hidden -ftls-model=local-exec -fcf-protection=return

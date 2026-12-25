@@ -1002,6 +1002,10 @@ void vm_exit(VM *vm, int status) {
     vm_isa_report(vm);
     fflush(stderr);
     if (vm->host) vm->host->over(vm->host, vm, status, 1);
+    /* the process's end takes what outlives the VM (vm_isa_release), for
+       nothing; the leak checker finds it here */
+    struct JitProgram *volatile left = vm->jit_program;
+    (void)left;
     if (vm_destroy(vm)) foreign_abandon(vm->foreign);
     exit(status);
 }

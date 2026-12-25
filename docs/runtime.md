@@ -60,10 +60,13 @@ digits of `IntInf.int`'s primitives), floor division for `div`/`mod`, and
 truncation for `quot`/`rem`. Zero divisors are rejected before entering GMP. Each returning
 primitive clears all its GMP objects, a refusal with `Size` included; allocation hooks enforce
 `--intinf-gmp-memory` and terminate through the runtime-limit path (status 2) on its exhaustion
-or an allocation failure, since a hook cannot unwind GMP. They never return NULL or unwind through `longjmp`. Hooks are
-process-global, installed before any arithmetic object; the current runtime
-has one executing VM and no concurrent native arithmetic. Future embedding
-with other GMP users needs an allocator ownership protocol.
+or an allocation failure, since a hook cannot unwind GMP. They never return NULL or unwind through `longjmp`. The hooks are
+the process's, installed once, before any arithmetic object and before a
+second thread runs a VM (`vm_intinf_prepare`); GMP hands them no argument of
+the caller's, so the VM they charge is a variable each thread has of its own
+(*The process's state*), and VMs on several threads compute at once.
+Embedding with other users of GMP needs a protocol of who owns its
+allocator.
 
 Decimal conversion uses the selected arithmetic backend too: GMP supplies
 unsigned decimal digits and SML supplies the sign. The independent SML

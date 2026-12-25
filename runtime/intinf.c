@@ -340,21 +340,43 @@ int64_t vm_intinf_validate(VM *vm, Value value, int negative) {
 #error GMP 6.3.0 or newer is required
 #endif
 
-/* GMP's hooks are process-global. Rune currently has one executing VM and
-   no concurrent runtime threads. Install before creating any GMP object;
-   embedding with other GMP users needs an allocator-ownership protocol. */
-static VM *active;
-static int installed;
-static int supported_cache = -1;
+/* GMP's hooks are the process's and take no argument of the caller's, so
+   the VM whose primitive a thread runs is a variable of the thread: the one
+   place of the runtime where a thread's own is looked up rather than passed
+   (docs/runtime.md, The process's state). The hooks are installed once,
+   before any GMP object is made and before the process starts a second
+   thread that runs a VM (vm_intinf_prepare); embedding with other users of
+   GMP needs a protocol of who owns its allocator. */
+#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+static _Thread_local VM *active;
+#else
+static __thread VM *active;
+#endif
 
+/* whether the library can be used, found once: the process's, the same
+   whoever finds it */
+enum { GMP_UNKNOWN, GMP_UNUSABLE, GMP_USABLE };
+static int gmp_state;
+static void *allocate(size_t size);
+static void *resize(void *p, size_t old_size, size_t new_size);
+static void release(void *p, size_t size);
+
+void vm_intinf_prepare(void) {
+    if (__atomic_load_n(&gmp_state, __ATOMIC_ACQUIRE) != GMP_UNKNOWN) return;
+    unsigned major = 0, minor = 0, patch = 0;
+    int usable = sscanf(gmp_version, "%u.%u.%u", &major, &minor, &patch) == 3 &&
+        (major > 6 || (major == 6 && minor >= 3)) && major == __GNU_MP_VERSION &&
+        mp_bits_per_limb == GMP_NUMB_BITS && GMP_NAIL_BITS == 0;
+    if (usable) mp_set_memory_functions(allocate, resize, release);
+    __atomic_store_n(&gmp_state, usable ? GMP_USABLE : GMP_UNUSABLE, __ATOMIC_RELEASE);
+}
 static int supported(void) {
-    if (supported_cache < 0) {
-        unsigned major = 0, minor = 0, patch = 0;
-        supported_cache = sscanf(gmp_version, "%u.%u.%u", &major, &minor, &patch) == 3 &&
-            (major > 6 || (major == 6 && minor >= 3)) && major == __GNU_MP_VERSION &&
-            mp_bits_per_limb == GMP_NUMB_BITS && GMP_NAIL_BITS == 0;
+    int s = __atomic_load_n(&gmp_state, __ATOMIC_ACQUIRE);
+    if (s == GMP_UNKNOWN) {
+        vm_intinf_prepare();
+        s = __atomic_load_n(&gmp_state, __ATOMIC_ACQUIRE);
     }
-    return supported_cache;
+    return s == GMP_USABLE;
 }
 static VM *allocation_vm(void) {
     if (!active) {
@@ -405,10 +427,6 @@ static void release(void *p, size_t size) {
 static void enter(VM *vm) {
     if (!vm_intinf_available(vm)) vm_fatal(vm, "intinf GMP backend is unavailable");
     if (active || vm->intinf_gmp_live) vm_fatal(vm, "intinf GMP primitive is reentrant or retains allocations");
-    if (!installed) {
-        mp_set_memory_functions(allocate, resize, release);
-        installed = 1;
-    }
     active = vm;
     if (vm->intinf_gmp_calls != UINT64_MAX) vm->intinf_gmp_calls++;
 }
@@ -609,6 +627,7 @@ int vm_intinf_decimal(VM *vm, Value a, Value *out) {
 }
 #else
 static int supported(void) { return 0; }
+void vm_intinf_prepare(void) { }
 static int gmp_arith(VM *vm, unsigned op, const Big *a, const Big *b, Big *q, Big *r) {
     (void)vm; (void)op; (void)a; (void)b; (void)q; (void)r;
     return 0;
