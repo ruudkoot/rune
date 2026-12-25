@@ -73,7 +73,7 @@ extern char **environ;
 /* ---------------------------------------------------------------- what the
    layer keeps between calls. A process has one of each of these, whichever
    VM of it asks, and each is behind the one of three locks named here
-   (docs/runtime.md, State):
+   (docs/runtime.md, The process's state):
    - table_lock: the tables of directory streams, pseudo-terminals and
      pollers, held for a look-up or a change and across no call that waits.
      What a table's entry points to is its maker's: two threads do not use

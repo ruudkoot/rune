@@ -10,6 +10,13 @@
 #if defined(RUNE_CENSUS) || defined(RUNE_PCCOV)
 #include "register/jit.h"
 #endif
+/* runevm --copies (copies.h) is a test's: not in a native executable, whose
+   runtime starts no thread (sys.h, sys_thread_start), nor in the census's
+   VMs, which write files that are the process's */
+#if !defined(RUNE_EMBEDDED) && !defined(RUNE_CENSUS) && !defined(RUNE_PCCOV)
+#define RUNE_COPIES 1
+#include "copies.h"
+#endif
 
 #include <errno.h>
 #ifdef RUNE_EMBEDDED
@@ -179,8 +186,9 @@ static int linked_same(const VM *world, const LinkedProgram *lp) {
 
 /* The VM's command line, argv[0] its name: its options, then the program's
    file and the program's arguments; or, for a native executable, the
-   options alone, the program linked and its arguments pargc and pargv. */
-static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc, char **pargv) {
+   options alone, the program linked and its arguments pargc and pargv. The
+   VM's end is the process's, but for one of several, which has a host. */
+static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc, char **pargv, VMHost *host) {
     size_t heap = 4u << 20, gc_stress = 0, heap_fill = 50, stack = (size_t)1 << 30;
     size_t heap_limit = 0, equality_work = 0, nursery = NURSERY_DEFAULT, nursery_max = (size_t)8 << 20;
     int old_kind = OLD_IMMIX, gc_compact = 0, gc_stress_cycles = 0, low_pause = 0, nursery_max_set = 0, nursery_set = 0;   /* --gc throughput, the default (docs/plans/garbage-collector-v2.md, D3) */
@@ -307,6 +315,10 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
         else break;
     }
     if (linked && i < argc) { fprintf(stderr, "runevm: RUNEVM_OPTIONS: %s is not an option\n", argv[i]); return 2; }
+    if (host && (resume || restore || gc_log || disasm || jit.perf_map || jit.dump)) {
+        fprintf(stderr, "runevm: --copies: not with an option that names one world or one file for them all\n");
+        return 2;
+    }
     /* RUNEVM_JIT names the mode where no --jit= does: for the test runners,
        which start a VM they cannot give options (runtime/register; docs/bytecode.md),
        and not a native executable, which they give RUNEVM_OPTIONS */
@@ -425,6 +437,8 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
     if (!linked && i >= argc) { usage(); return 2; }
 
     VM *vm = calloc(1, sizeof(VM));
+    if (!vm) { fprintf(stderr, "runevm: out of memory\n"); return 2; }
+    vm->host = host;
     vm->trace = trace;
     vm->stats = stats;
     vm->count = count;
@@ -485,6 +499,7 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
 #ifdef RUNE_PCCOV
     if (getenv("RUNE_PCCOV")) pccov_begin(&vm->prog);
 #endif
+    if (host) host->ready(host, vm);
     vm_exit(vm, vm_run(vm));   /* does not return */
     return 0;
 }
@@ -509,7 +524,7 @@ extern const LinkedProgram rune_program;   /* the executable's program (lib/nati
 int main(int argc, char **argv) {
     if (!arguments(&argc, &argv)) return 2;
     if (argc == 3 && strcmp(argv[0], "runevm") == 0 && strcmp(argv[1], "--resume") == 0)
-        return vm_main(argc, argv, &rune_program, 0, NULL);
+        return vm_main(argc, argv, &rune_program, 0, NULL, NULL);
     char *text = sys_getenv("RUNEVM_OPTIONS"), *named = sys_getenv("RUNEVM_NAME");
     char **opts = calloc((text ? strlen(text) : 0) / 2 + 4, sizeof *opts);   /* (kept for the run: the options point into text) */
     if (!opts) { fprintf(stderr, "runevm: out of memory\n"); return 2; }
@@ -519,11 +534,48 @@ int main(int argc, char **argv) {
     if (named) { opts[n++] = "--name"; opts[n++] = named; }
     sys_unsetenv("RUNEVM_OPTIONS");
     sys_unsetenv("RUNEVM_NAME");
-    return vm_main(n, opts, &rune_program, argc - 1, argv + 1);
+    return vm_main(n, opts, &rune_program, argc - 1, argv + 1, NULL);
 }
 #else
+#ifdef RUNE_COPIES
+/* runevm --copies N [--copies-in FILE] [--copies-out PREFIX] and then the
+   command line of one VM: that run N times at once (copies.h). A test's
+   mode, which --help leaves out; its options come first, so that a program's
+   run never meets them. */
+typedef struct Launch { int argc; char **argv; } Launch;
+static int copy_run(VMHost *host, void *launch) {
+    Launch *l = launch;
+    return vm_main(l->argc, l->argv, NULL, 0, NULL, host);
+}
+static int copies_main(int argc, char **argv) {
+    Copies o;
+    Launch l;
+    int i = 1;
+    memset(&o, 0, sizeof o);
+    for (; i + 1 < argc; i += 2) {
+        if (strcmp(argv[i], "--copies") == 0) {
+            if (!size_arg(argv[i + 1], &o.n) || o.n < 1 || o.n > 1024) { fprintf(stderr, "runevm: --copies takes 1 to 1024\n"); return 2; }
+        }
+        else if (strcmp(argv[i], "--copies-in") == 0) o.in = argv[i + 1];
+        else if (strcmp(argv[i], "--copies-out") == 0) o.out = argv[i + 1];
+        else break;
+    }
+    if (o.n == 0) { usage(); return 2; }
+    /* what is left, with a word in its name's place: vm_main asks no
+       argv[0] but a native executable's, and the array is the system
+       layer's, which frees each word of it once (sys_init_args) */
+    l.argc = argc - (i - 1);
+    l.argv = argv + (i - 1);
+    o.run = copy_run;
+    o.launch = &l;
+    return copies_run(&o);
+}
+#endif
 int main(int argc, char **argv) {
     if (!arguments(&argc, &argv)) return 2;
-    return vm_main(argc, argv, NULL, 0, NULL);
+#ifdef RUNE_COPIES
+    if (argc > 1 && strcmp(argv[1], "--copies") == 0) return copies_main(argc, argv);
+#endif
+    return vm_main(argc, argv, NULL, 0, NULL, NULL);
 }
 #endif

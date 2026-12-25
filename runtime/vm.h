@@ -268,13 +268,14 @@ typedef struct SfClass {
 } SfClass;
 #define SF_CLASSES 64
 
-/* The collector's own (runtime/gc/): nothing of it is a variable of the
-   file, so every VM of a process collects by itself. The heap is a list of
-   chunks of 2 MiB, the one alloc fills last; its size is what a semispace
-   was, the bytes of objects it may hold before it is collected, and
-   collected into a list of its own (runtime/gc/copy.c). */
 /* --heap-stack's ways (GcState.heap_stack) */
 enum { HEAP_STACK_OFF = 0, HEAP_STACK_ROOTS = 1, HEAP_STACK_ALL = 2 };
+/* The collector's own (runtime/gc/), with what one collection keeps for
+   itself (GcRun, below): nothing of it is a variable of the file, so every
+   VM of a process collects by itself (tests/runtime/state.tsv). The heap is
+   a list of chunks of 2 MiB, the one alloc fills last; its size is what a
+   semispace was, the bytes of objects it may hold before it is collected,
+   and collected into a list of its own (runtime/gc/copy.c). */
 typedef struct GcState {
     Chunk *first, *last; /* the heap's chunks, in the order they were filled; last is alloc's */
     size_t closed;       /* the bytes of objects in every chunk but last */
@@ -412,12 +413,14 @@ typedef struct ApplyCounts {
     struct ApplySite *sites;   /* of the general path, by site (a table of APPLY_SITES); NULL before the first */
 } ApplyCounts;
 
-/* What runs a VM that is one of several in its process (runtime/copies.c):
-   told, on the VM's own thread, that its run is over -- ended in order
+/* What runs a VM that is one of several in its process (runtime/copies.c),
+   told on the VM's own thread: ready, the VM made and its program loaded,
+   before its first instruction; and over, its run over -- ended in order
    with status, the VM whole, or stopped where it was, by an error, the VM
-   as the error found it -- in place of the process's end. It does not
+   as the error found it -- in place of the process's end. over does not
    return: it ends the thread. */
 typedef struct VMHost {
+    void (*ready)(struct VMHost *host, struct VM *vm);
     void (*over)(struct VMHost *host, struct VM *vm, int status, int ended);
 } VMHost;
 

@@ -45,7 +45,7 @@
 #include <ddeml.h>
 #include <wchar.h>
 
-/* What the layer keeps is the process's (docs/runtime.md, State). What is
+/* What the layer keeps is the process's (docs/runtime.md, The process's state). What is
    set before main and read after is behind no lock (the arguments, the
    console's modes); a word on its own is an atomic; the rest is behind one
    of these, and none is held across a call that waits, but the starting of

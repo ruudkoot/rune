@@ -10,7 +10,7 @@
    in a buffer of the layer's, so threads that call it do not disturb each
    other. What the layer keeps is the process's -- the tables behind the
    numbers it gives out, the terminal, who catches the interrupt -- and
-   behind locks of its own (docs/runtime.md, State). */
+   behind locks of its own (docs/runtime.md, The process's state). */
 #ifndef RUNE_SYS_H
 #define RUNE_SYS_H
 
@@ -565,5 +565,22 @@ int64_t sys_net_sendfile(int h, int fd, int64_t offset, int64_t n);
    address that answered; its length, or -e (ENOSYS: use a socket) */
 int sys_net_icmp_echo(const char *addr, int an, const char *payload, int pn, int64_t microseconds,
                       char *out, int cap);
+
+/* --- threads ---
+
+   In files of their own beside the layer (threads_posix.c, threads_win.c,
+   threads_none.c), which a native executable's runtime leaves out: it
+   starts no thread, and imports nothing of the system for one. */
+typedef struct SysThread SysThread;
+
+/* a thread that calls run(self, arg), on a stack of so many bytes: NULL
+   where the system gives none, as sys_errno says. It ends when run returns
+   or at sys_thread_exit. */
+SysThread *sys_thread_start(void (*run)(SysThread *self, void *arg), void *arg, size_t stack);
+/* ends the calling thread, which self is, where it stands: no frame of it
+   is unwound */
+void sys_thread_exit(SysThread *self);
+/* waits for the thread to end and gives back what it was: 0, or -1 */
+int sys_thread_join(SysThread *t);
 
 #endif

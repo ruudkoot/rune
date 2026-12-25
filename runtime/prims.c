@@ -2221,8 +2221,10 @@ static int read_all(VM *vm, FILE *f, int arity) {
     if (!s) return read_undone(vm, f, n, arity);
     return ret(vm, arity, mk_ptr(s));
 }
-static int p_input_line(VM *vm) { return read_line(vm, stdin, 1); }
-static int p_input_all(VM *vm) { return read_all(vm, stdin, 1); }
+/* the VM's standard input, which is the process's but in one of several VMs (runtime/copies.c) */
+static FILE *std_in(VM *vm) { return vm->files[0] ? vm->files[0] : stdin; }
+static int p_input_line(VM *vm) { return read_line(vm, std_in(vm), 1); }
+static int p_input_all(VM *vm) { return read_all(vm, std_in(vm), 1); }
 
 /* --- files: handles index vm->files; invalid or closed handles yield NULL --- */
 static FILE *file_of(VM *vm, Value h, const char *prim) {
