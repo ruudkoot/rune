@@ -195,9 +195,18 @@ struct
              in
                StatsError.fail (sc, message)
              end
-         | LinAlg.SingularMatrix msg => StatsError.fail (StatsError.SingularMatrix, msg)
-         | LinAlg.DimensionMismatch msg => StatsError.fail (StatsError.ShapeMismatch, msg)
-         | Optimize.OptimizationError msg => StatsError.fail (StatsError.ConvergenceFailure, msg)
+         | MathError.Error {kind, msg, ...} =>
+             let
+               val sc =
+                 case kind of
+                   MathError.Singular => StatsError.SingularMatrix
+                 | MathError.DimensionMismatch => StatsError.ShapeMismatch
+                 | MathError.Budget => StatsError.LimitExceeded
+                 | MathError.Precision => StatsError.ConvergenceFailure
+                 | _ => StatsError.InvalidInput
+             in
+               StatsError.fail (sc, msg)
+             end
          | Dist.DomainError msg => StatsError.fail (StatsError.InvalidDistribution, msg)
          | Domain => StatsError.fail (StatsError.InvalidInput, "numerical domain error")
          | Subscript => StatsError.fail (StatsError.ShapeMismatch, "index out of bounds")
@@ -1266,7 +1275,7 @@ struct
 
         fun tryStart (uInit : T.f64) : (T.f64 * real * int * bool) option =
           let
-            val res = Optimize.lbfgsTensor {
+            val res = TensorOptimize.lbfgs {
               objective = objFn,
               grad = gradFn,
               initial = uInit,
@@ -1278,9 +1287,9 @@ struct
           in
             SOME (#params res, ~(#objective res), #iterations res, #converged res)
           end
-          handle Optimize.OptimizationError _ =>
+          handle MathError.Error _ =>
             (let
-               val res = Optimize.conjugateGradientTensor {
+               val res = TensorOptimize.conjugateGradient {
                  objective = objFn,
                  grad = gradFn,
                  initial = uInit,
@@ -1290,7 +1299,7 @@ struct
              in
                SOME (#params res, ~(#objective res), #iterations res, #converged res)
              end
-             handle Optimize.OptimizationError _ =>
+             handle MathError.Error _ =>
                (let
                   val res = Optimize.nelderMead {
                     objective = fn v => objFn (T.fromVector D.f64 ([d], v)),
@@ -1302,9 +1311,12 @@ struct
                 in
                   SOME (T.fromVector D.f64 ([d], #params res), ~(#objective res), #iterations res, #converged res)
                 end
-                handle Optimize.OptimizationError _ => NONE
+                handle MathError.Error _ => NONE
+                     | TensorError.TensorError _ => NONE
                      | StatsError.Error _ => NONE)
+                  | TensorError.TensorError _ => NONE
                   | StatsError.Error _ => NONE)
+               | TensorError.TensorError _ => NONE
                | StatsError.Error _ => NONE
 
         val rng0 = Random.fromSeed (#seed cfg)

@@ -2,11 +2,11 @@
 
 Structured mathematical error taxonomy ([`MathError`](str/MathError.md)), resource budgets
 ([`MathBudget`](str/MathBudget.md)), SML algebraic hierarchy ([`MathAlg`](str/MathAlg.md), [`MathPrimeFieldFn`](fun/MathPrimeFieldFn.md)), first-class
-runtime ring and field dictionaries ([`RingCtx`](str/RingCtx.md)), arbitrary-precision bit and root
-helpers ([`MathBits`](str/MathBits.md)), and bounded PARI/GP data-file parsing ([`MathData`](str/MathData.md)).
+runtime ring and field dictionaries ([`RingCtx`](str/RingCtx.md)), and arbitrary-precision bit and root
+helpers ([`MathBits`](str/MathBits.md)).
 
 Built purely in Standard ML '97 over Rune's GMP-backed `IntInf`, `lib/rational`,
-`lib/collections`, and `lib/io`, with zero C FFI.
+and `lib/collections`, with zero C FFI and zero I/O.
 
 \#\# Modules
 
@@ -15,12 +15,11 @@ Built purely in Standard ML '97 over Rune's GMP-backed `IntInf`, `lib/rational`,
 - [`MathAlg`](str/MathAlg.md) ([`MATH_ALG`](sig/MATH_ALG.md)), [`MathPrimeFieldFn`](fun/MathPrimeFieldFn.md): Static `IntRing`, `RatField`, `Gf2Field`, and prime fields `F_p`.
 - [`RingCtx`](str/RingCtx.md) ([`RING_CTX`](sig/RING_CTX.md)): First-class runtime domain dictionaries (`ring_ctx`, `euclidean_ctx`, `field_ctx`, `finite_field_ctx`, `valued_field_ctx`).
 - [`MathBits`](str/MathBits.md) ([`MATH_BITS`](sig/MATH_BITS.md)): Exact integer digits, bitwise ops, valuations, `logInt`, `sqrtInt`, `sqrtnInt`, `isSquare`, `isPower`, `isPolygonal`.
-- [`MathData`](str/MathData.md) ([`MATH_DATA`](sig/MATH_DATA.md)): Budgeted pure-SML reader for PARI/GP data literals and optional external data packages.
 
 \#\# Quick start
 
 ```sml
-(* Load via `rune --library rational --library collections --library io --library math/algebra` *)
+(* Load via `rune --library rational --library collections --library math/algebra` *)
 val (s, r) = MathBits.sqrtInt (IntInf.fromInt 1000)
 ```
 
@@ -42,7 +41,6 @@ val (s, r) = MathBits.sqrtInt (IntInf.fromInt 1000)
 | [`MATH_ALG`](sig/MATH_ALG.md) | Canonical static ring and field structures shared by `lib/math/*` and `lib/logic`. |
 | [`MATH_BITS`](sig/MATH_BITS.md) | Exact integer bit, radix-digit, shift, valuation, and integer-root operations over Rune's GMP-backed `IntInf.int`. |
 | [`MATH_BUDGET`](sig/MATH_BUDGET.md) | Explicit resource budgets preventing DoS allocation across polynomial, matrix, factoring, number-field, modular-form, and data-loading algorithms. |
-| [`MATH_DATA`](sig/MATH_DATA.md) | Bounded pure-SML reader for PARI/GP external mathematical data packages (`elldata`, `seadata`, `galdata`, `galpol`, `nflistdata`, `nftables`). |
 | [`MATH_ERROR`](sig/MATH_ERROR.md) | Structured error taxonomy, mathematical rigor markers, and proof-status types shared across all `lib/math/*` libraries. |
 | [`MONOID`](sig/MONOID.md) | Associative unital monoid. |
 | [`ORDERED_FIELD`](sig/ORDERED_FIELD.md) | Totally ordered field (`Q`, real algebraic subfields). |

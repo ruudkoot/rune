@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`GEOM3D`](../sig/GEOM3D.md) |
 | Status | required |
-| Members | 104 |
+| Members | 109 |
 | Tests | not listed |
 | Source | [lib/geom3d/geom3d.sml](../../../../lib/geom3d/geom3d.sml) |
 
@@ -25,6 +25,7 @@ What each means is on [`GEOM3D`](../sig/GEOM3D.md); the types are this structure
 | datatype | [`bbox3`](../sig/GEOM3D.md#type-bbox3) | `EmptyBox3` &#124; `Box3` |
 | type | [`box3`](../sig/GEOM3D.md#type-box3) | `{maxX : real, maxY : real, maxZ : real, minX : real, minY : real, minZ : real}` |
 | type | [`camera`](../sig/GEOM3D.md#type-camera) | `{eye : point3, projection : projection, target : point3, up : vec3}` |
+| type | [`mat3`](../sig/GEOM3D.md#type-mat3) | `(real * real * real) * (real * real * real) * (real * real * real)` |
 | type | [`mat4`](../sig/GEOM3D.md#type-mat4) | *a type of its own* |
 | type | [`plane3`](../sig/GEOM3D.md#type-plane3) | `{d : real, normal : vec3}` |
 | type | [`point3`](../sig/GEOM3D.md#type-point3) | `{x : real, y : real, z : real}` |
@@ -50,6 +51,7 @@ What each means is on [`GEOM3D`](../sig/GEOM3D.md); the types are this structure
 | val | [`closestPointTriangle3`](../sig/GEOM3D.md#val-closestpointtriangle3) | `(point3 * point3 * point3) * point3 -> {bary : real * real * real, distSq : real, point : point3}` |
 | val | [`containsPoint3`](../sig/GEOM3D.md#val-containspoint3) | `box3 * point3 -> bool` |
 | val | [`cross3`](../sig/GEOM3D.md#val-cross3) | `vec3 * vec3 -> vec3` |
+| val | [`det3x3`](../sig/GEOM3D.md#val-det3x3) | `mat3 -> real` |
 | val | [`det4`](../sig/GEOM3D.md#val-det4) | `mat4 -> real` |
 | val | [`diff3`](../sig/GEOM3D.md#val-diff3) | `point3 * point3 -> vec3` |
 | val | [`dihedral3`](../sig/GEOM3D.md#val-dihedral3) | `point3 * point3 * point3 * point3 -> real` |
@@ -108,6 +110,9 @@ What each means is on [`GEOM3D`](../sig/GEOM3D.md); the types are this structure
 | val | [`sub3`](../sig/GEOM3D.md#val-sub3) | `point3 * vec3 -> point3` |
 | val | [`subPt3`](../sig/GEOM3D.md#val-subpt3) | `point3 * point3 -> vec3` |
 | val | [`subVec3`](../sig/GEOM3D.md#val-subvec3) | `vec3 * vec3 -> vec3` |
+| val | [`svd2x2`](../sig/GEOM3D.md#val-svd2x2) | `real * real * real * real -> {s1 : real, s2 : real, u : real * real * real * real, vt : real * real * real * real}` |
+| val | [`svd3x3`](../sig/GEOM3D.md#val-svd3x3) | `mat3 -> {s : real * real * real, u : mat3, vt : mat3}` |
+| val | [`symEigen3x3`](../sig/GEOM3D.md#val-symeigen3x3) | `mat3 -> {values : real * real * real, vectors : mat3}` |
 | val | [`toCols4`](../sig/GEOM3D.md#val-tocols4) | `mat4 -> real vector` |
 | val | [`transformHomogeneous4`](../sig/GEOM3D.md#val-transformhomogeneous4) | `mat4 * point3 -> real * real * real * real` |
 | val | [`transformPoint4`](../sig/GEOM3D.md#val-transformpoint4) | `mat4 * point3 -> point3` |

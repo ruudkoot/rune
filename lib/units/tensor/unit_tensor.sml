@@ -402,10 +402,18 @@ struct
             else if n = 3 then
               let
                 val t = #tensor a
-                val r0 = (Tensor.get (t, [0, 0]), Tensor.get (t, [0, 1]), Tensor.get (t, [0, 2]))
-                val r1 = (Tensor.get (t, [1, 0]), Tensor.get (t, [1, 1]), Tensor.get (t, [1, 2]))
-                val r2 = (Tensor.get (t, [2, 0]), Tensor.get (t, [2, 1]), Tensor.get (t, [2, 2]))
-                val d = LinAlg.det3x3 (r0, r1, r2)
+                val a00 = Tensor.get (t, [0, 0])
+                val a01 = Tensor.get (t, [0, 1])
+                val a02 = Tensor.get (t, [0, 2])
+                val a10 = Tensor.get (t, [1, 0])
+                val a11 = Tensor.get (t, [1, 1])
+                val a12 = Tensor.get (t, [1, 2])
+                val a20 = Tensor.get (t, [2, 0])
+                val a21 = Tensor.get (t, [2, 1])
+                val a22 = Tensor.get (t, [2, 2])
+                val d = a00 * (a11 * a22 - a12 * a21)
+                      - a01 * (a10 * a22 - a12 * a20)
+                      + a02 * (a10 * a21 - a11 * a20)
               in
                 if Real.isFinite d then Quantity.make (d, uOut)
                 else Quantity.make (Tensor.item (Lapack.det t), uOut)

@@ -89,7 +89,6 @@
 - `qr` (val): [LAPACK](../tensor/sig/LAPACK.md#val-qr) (`tensor`)
 - `qr_mode` (type): [LAPACK](../tensor/sig/LAPACK.md#type-qr_mode) (`tensor`)
 - `QrComplete` (con): [LAPACK](../tensor/sig/LAPACK.md#con-qrcomplete) (`tensor`)
-- `qrFactor` (val): [LIN_ALG](../math/float/sig/LIN_ALG.md#val-qrfactor) (`math/float`)
 - `qrPivoted` (val): [LAPACK](../tensor/sig/LAPACK.md#val-qrpivoted) (`tensor`)
 - `QrReduced` (con): [LAPACK](../tensor/sig/LAPACK.md#con-qrreduced) (`tensor`)
 - `QrROnly` (con): [LAPACK](../tensor/sig/LAPACK.md#con-qrronly) (`tensor`)

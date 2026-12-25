@@ -191,7 +191,7 @@ val embedConformer : {seed : Word64.word, enforceChirality : bool, useTorsions :
 `embedConformer opts mol` generates a 3D conformer for all atoms in `mol` using ETKDG-style distance geometry.
 
 Auto-sanitizes `Unsanitized` molecules, builds and triangle-smooths distance bounds, samples metric distances via [`Random.gen`](../../random/sig/RANDOM.md#type-gen),
-embeds top 4 eigenmodes via [`LinAlg.symEigen`](../../math/float/sig/LIN_ALG.md#val-symeigen), refines 4D bounds/chirality/planarity/torsions via [`Optimize.lbfgs`](../../math/float/sig/OPTIMIZE.md#val-lbfgs), and projects to 3D.
+embeds top 4 eigenmodes via [`Lapack.eigh`](../../tensor/sig/LAPACK.md#val-eigh), refines 4D bounds/chirality/planarity/torsions via [`Optimize.lbfgs`](../../math/float/sig/OPTIMIZE.md#val-lbfgs), and projects to 3D.
 
 **Raises** [`ChemError.Error`](../sig/CHEM_ERROR.md#exn-error) with `Convergence` on inconsistent distance bounds or sanitization failures.
 
@@ -226,7 +226,7 @@ Enforces `numConfs <= #maxConformers limits` and prunes conformers within `prune
 
 ## See also
 
-[`CHEM_MOL`](../sig/CHEM_MOL.md), [`CHEM_PERCEIVE`](../sig/CHEM_PERCEIVE.md), [`CHEM_FORCEFIELD`](../sig/CHEM_FORCEFIELD.md), `Geom3d`, `LinAlg`, `Optimize`, `Random`
+[`CHEM_MOL`](../sig/CHEM_MOL.md), [`CHEM_PERCEIVE`](../sig/CHEM_PERCEIVE.md), [`CHEM_FORCEFIELD`](../sig/CHEM_FORCEFIELD.md), `Geom3d`, `Lapack`, `Optimize`, `Random`
 
 ---
 

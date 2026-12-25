@@ -200,7 +200,7 @@ struct
         a4 = FiniteField.ofInt (fp, z ~1),
         a6 = FiniteField.zero fp
       })
-      val card = Ell.cardFf (MathData.defaultConfig, eFf)
+      val card = Ell.cardFf (NONE, eFf)
     in
       (#conductor gr, h, bsdVal, #rank (#value ar), card)
     end

@@ -1,12 +1,12 @@
 # structure Lapack
 
-[N-dimensional tensors, BLAS/LAPACK, einsum, and exact linear algebra](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **Lapack**
+[N-dimensional tensors, BLAS/LAPACK, einsum, and continuous optimization](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **Lapack**
 
 |  |  |
 | --- | --- |
 | Signature | [`LAPACK`](../sig/LAPACK.md) |
 | Status | required |
-| Members | 63 |
+| Members | 64 |
 | Tests | not listed |
 | Source | [lib/tensor/lapack.sml](../../../../lib/tensor/lapack.sml) |
 
@@ -85,6 +85,7 @@ What each means is on [`LAPACK`](../sig/LAPACK.md); the types are this structure
 | val | [`sqrtmReal`](../sig/LAPACK.md#val-sqrtmreal) | `real Tensor.t -> {im : real, re : real} Tensor.t` |
 | val | [`svd`](../sig/LAPACK.md#val-svd) | `{algo : svd_algo, mode : svd_mode} -> 'a Tensor.t -> {s : real Tensor.t, u : 'a Tensor.t, vh : 'a Tensor.t}` |
 | val | [`svd2x2`](../sig/LAPACK.md#val-svd2x2) | `real * real * real * real -> {s1 : real, s2 : real, u : real * real * real * real, vt : real * real * real * real}` |
+| val | [`svd3x3`](../sig/LAPACK.md#val-svd3x3) | `real Tensor.t -> {s : real * real * real, u : real Tensor.t, vt : real Tensor.t}` |
 | val | [`svdvals`](../sig/LAPACK.md#val-svdvals) | `'a Tensor.t -> real Tensor.t` |
 | val | [`sylvester`](../sig/LAPACK.md#val-sylvester) | `'a Tensor.t * 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t` |
 | val | [`withBackend`](../sig/LAPACK.md#val-withbackend) | `backend -> (unit -> 'a) -> 'a` |

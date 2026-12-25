@@ -36,7 +36,7 @@ What each means is on [`SPECIAL_POLY`](../sig/SPECIAL_POLY.md); the types are th
 | val | [`isCycloProd`](../sig/SPECIAL_POLY.md#val-iscycloprod) | `IntPoly.t -> bool` |
 | val | [`laguerre`](../sig/SPECIAL_POLY.md#val-laguerre) | `int * Rational.t option -> RatPoly.t` |
 | val | [`legendre`](../sig/SPECIAL_POLY.md#val-legendre) | `int -> RatPoly.t` |
-| val | [`modularPoly`](../sig/SPECIAL_POLY.md#val-modularpoly) | `{dataCfg : {budget : {maxBits : int, maxDataBytes : int, maxDegree : int, maxFactorWork : int, maxIters : int, maxMatrixDim : int, maxSeriesTerms : int}, dataDir : string option}, inv : modular_inv, level : int} -> IntPoly.t vector` |
+| val | [`modularPoly`](../sig/SPECIAL_POLY.md#val-modularpoly) | `{inv : modular_inv, level : int, seadataHook : (int -> IntInf.int vector vector option) option} -> IntPoly.t vector` |
 | val | [`subcyclo`](../sig/SPECIAL_POLY.md#val-subcyclo) | `IntInf.int * int -> IntPoly.t list` |
 | val | [`subcycloFast`](../sig/SPECIAL_POLY.md#val-subcyclofast) | `IntInf.int * int -> IntPoly.t` |
 | val | [`zagier`](../sig/SPECIAL_POLY.md#val-zagier) | `int * int -> RatPoly.t` |

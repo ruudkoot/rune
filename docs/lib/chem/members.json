@@ -536,7 +536,7 @@
    ]
   },
   "CHEM_DESCRIPTOR": {
-   "doc": "Molecular physicochemical, drug-likeness, structural-alert, topological,\nelectronic, and 3D shape/surface descriptors: molecular formula, exact/average\nmass, Wildman-Crippen LogP/MR, Ertl TPSA, Lipinski/Veber/Ghose/QED, PAINS/Brenk\nalerts, Wiener/Balaban/BertzCT/Zagreb/Kappa/Chi indices, Gasteiger-Marsili PEOE\ncharges, principal moments of inertia (PMI/NPR), and Shrake-Rupley SASA.\n\n**See also** `CHEM_MOL`, `CHEM_ELEMENT`, `CHEM_PERCEIVE`, `CHEM_SMARTS`, `LinAlg`, `Geom3dSpatial`\n\n",
+   "doc": "Molecular physicochemical, drug-likeness, structural-alert, topological,\nelectronic, and 3D shape/surface descriptors: molecular formula, exact/average\nmass, Wildman-Crippen LogP/MR, Ertl TPSA, Lipinski/Veber/Ghose/QED, PAINS/Brenk\nalerts, Wiener/Balaban/BertzCT/Zagreb/Kappa/Chi indices, Gasteiger-Marsili PEOE\ncharges, principal moments of inertia (PMI/NPR), and Shrake-Rupley SASA.\n\n**See also** `CHEM_MOL`, `CHEM_ELEMENT`, `CHEM_PERCEIVE`, `CHEM_SMARTS`, `Geom3d`, `Geom3dSpatial`\n\n",
    "page": "sig/CHEM_DESCRIPTOR.md",
    "members": [
     {
@@ -746,7 +746,7 @@
      "kind": "val",
      "name": "pmi",
      "spec": "val pmi : ChemMol.t -> int -> {\n  pmi1 : real,\n  pmi2 : real,\n  pmi3 : real,\n  npr1 : real,\n  npr2 : real\n}",
-     "doc": "`pmi mol confId` computes principal moments of inertia (`pmi1 <= pmi2 <= pmi3`) and normalized ratios (`npr1`, `npr2`) via `LinAlg.symEigen`.\n\n**Raises** `ChemError.Error` with `Format` if conformer `confId` is missing or coordinate length mismatches.\n\n**Example** `let val m = ChemMol.withConformer (ChemSmiles.parse \"O\", {id = 0, is3d = true, coords = Vector.fromList [Geom3d.origin3]}) in Real.== (#pmi1 (pmi m 0), 0.0) end`\n\n",
+     "doc": "`pmi mol confId` computes principal moments of inertia (`pmi1 <= pmi2 <= pmi3`) and normalized ratios (`npr1`, `npr2`) via `Geom3d.symEigen3x3`.\n\n**Raises** `ChemError.Error` with `Format` if conformer `confId` is missing or coordinate length mismatches.\n\n**Example** `let val m = ChemMol.withConformer (ChemSmiles.parse \"O\", {id = 0, is3d = true, coords = Vector.fromList [Geom3d.origin3]}) in Real.== (#pmi1 (pmi m 0), 0.0) end`\n\n",
      "page": "sig/CHEM_DESCRIPTOR.md#val-pmi"
     },
     {
@@ -1342,7 +1342,7 @@
    ]
   },
   "CHEM_GEOM3D": {
-   "doc": "3D molecular geometry measurements, dihedral driving, Z-matrix conversion,\nKabsch and symmetry-aware RMSD, and ETKDG-style distance-geometry conformer\ngeneration.\n\n**See also** `CHEM_MOL`, `CHEM_PERCEIVE`, `CHEM_FORCEFIELD`, `Geom3d`, `LinAlg`, `Optimize`, `Random`\n\n",
+   "doc": "3D molecular geometry measurements, dihedral driving, Z-matrix conversion,\nKabsch and symmetry-aware RMSD, and ETKDG-style distance-geometry conformer\ngeneration.\n\n**See also** `CHEM_MOL`, `CHEM_PERCEIVE`, `CHEM_FORCEFIELD`, `Geom3d`, `Lapack`, `Optimize`, `Random`\n\n",
    "page": "sig/CHEM_GEOM3D.md",
    "members": [
     {
@@ -1412,7 +1412,7 @@
      "kind": "val",
      "name": "embedConformer",
      "spec": "val embedConformer : {seed : Word64.word, enforceChirality : bool, useTorsions : bool} -> ChemMol.t -> Geom3d.point3 vector",
-     "doc": "`embedConformer opts mol` generates a 3D conformer for all atoms in `mol` using ETKDG-style distance geometry.\n\nAuto-sanitizes `Unsanitized` molecules, builds and triangle-smooths distance bounds, samples metric distances via `Random.gen`,\nembeds top 4 eigenmodes via `LinAlg.symEigen`, refines 4D bounds/chirality/planarity/torsions via `Optimize.lbfgs`, and projects to 3D.\n\n**Raises** `ChemError.Error` with `Convergence` on inconsistent distance bounds or sanitization failures.\n\n**Example** `Vector.length (embedConformer {seed = 0w1, enforceChirality = true, useTorsions = true} (ChemSmiles.parse \"CCO\")) = 3`\n\n",
+     "doc": "`embedConformer opts mol` generates a 3D conformer for all atoms in `mol` using ETKDG-style distance geometry.\n\nAuto-sanitizes `Unsanitized` molecules, builds and triangle-smooths distance bounds, samples metric distances via `Random.gen`,\nembeds top 4 eigenmodes via `Lapack.eigh`, refines 4D bounds/chirality/planarity/torsions via `Optimize.lbfgs`, and projects to 3D.\n\n**Raises** `ChemError.Error` with `Convergence` on inconsistent distance bounds or sanitization failures.\n\n**Example** `Vector.length (embedConformer {seed = 0w1, enforceChirality = true, useTorsions = true} (ChemSmiles.parse \"CCO\")) = 3`\n\n",
      "page": "sig/CHEM_GEOM3D.md#val-embedconformer"
     },
     {
@@ -2155,7 +2155,7 @@
    ]
   },
   "CHEM_QUANTUM": {
-   "doc": "Quantum chemistry I/O, Gaussian Cube volumetric grids and Marching Cubes\nisosurfaces, Molden GTO evaluation, ORCA/Gaussian/Psi4 log parsers, and\nHuckel molecular orbital solver.\n\n**See also** `CHEM_ERROR`, `CHEM_LIMITS`, `CHEM_MOL`, `Geom3d`, `LinAlg`\n\n",
+   "doc": "Quantum chemistry I/O, Gaussian Cube volumetric grids and Marching Cubes\nisosurfaces, Molden GTO evaluation, ORCA/Gaussian/Psi4 log parsers, and\nHuckel molecular orbital solver.\n\n**See also** `CHEM_ERROR`, `CHEM_LIMITS`, `CHEM_MOL`, `Geom3d`, `Lapack`\n\n",
    "page": "sig/CHEM_QUANTUM.md",
    "members": [
     {
@@ -2330,7 +2330,7 @@
      "kind": "val",
      "name": "huckelMo",
      "spec": "val huckelMo : {alpha : real, beta : real} -> ChemMol.t -> huckel_result",
-     "doc": "`huckelMo {alpha, beta} mol` solves the Huckel MO Hamiltonian of `mol`'s conjugated sp2/aromatic pi system.\n\nApplies Streitwieser heteroatom `h_X` and `k_XY` corrections for N, O, S, B, and halogens, diagonalizes via `LinAlg.symEigen`,\nfills electrons by Aufbau/Hund rules, and computes Coulson net pi charges and pi bond orders. Conventionally `beta < 0.0`.\n\n**Example** `let val b = ChemMol.Builder.new () val a = {atomicNum = 6, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []} val i0 = ChemMol.Builder.addAtom (b, a) val i1 = ChemMol.Builder.addAtom (b, a) val _ = ChemMol.Builder.addBond (b, {src = i0, dst = i1, order = ChemMol.Double, aromatic = false, conjugated = false, stereo = ChemMol.BondStereoNone, cip = NONE, dir = ChemMol.DirNone, stereoAtoms = NONE}) val res = huckelMo {alpha = 0.0, beta = ~1.0} (ChemMol.Builder.freeze b) in Real.abs (#totalPiEnergy res + 2.0) < 1.0e~9 andalso #homoIndex res = SOME 0 end`\n\n",
+     "doc": "`huckelMo {alpha, beta} mol` solves the Huckel MO Hamiltonian of `mol`'s conjugated sp2/aromatic pi system.\n\nApplies Streitwieser heteroatom `h_X` and `k_XY` corrections for N, O, S, B, and halogens, diagonalizes via `Lapack.eigh`,\nfills electrons by Aufbau/Hund rules, and computes Coulson net pi charges and pi bond orders. Conventionally `beta < 0.0`.\n\n**Example** `let val b = ChemMol.Builder.new () val a = {atomicNum = 6, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []} val i0 = ChemMol.Builder.addAtom (b, a) val i1 = ChemMol.Builder.addAtom (b, a) val _ = ChemMol.Builder.addBond (b, {src = i0, dst = i1, order = ChemMol.Double, aromatic = false, conjugated = false, stereo = ChemMol.BondStereoNone, cip = NONE, dir = ChemMol.DirNone, stereoAtoms = NONE}) val res = huckelMo {alpha = 0.0, beta = ~1.0} (ChemMol.Builder.freeze b) in Real.abs (#totalPiEnergy res + 2.0) < 1.0e~9 andalso #homoIndex res = SOME 0 end`\n\n",
      "page": "sig/CHEM_QUANTUM.md#val-huckelmo"
     }
    ]

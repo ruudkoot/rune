@@ -14,12 +14,18 @@ struct
   val threeI : IntInf.int = IntInf.fromInt 3
   val fourI : IntInf.int = IntInf.fromInt 4
 
+  type nf_hook = {
+    readA5Bucket : int * int -> (IntInf.int * IntInf.int vector) list option,
+    readQtExprs : int * int * IntInf.int -> IntInf.int vector list option,
+    readNfTable : string -> (IntInf.int vector * IntInf.int) list option
+  }
+
   type list_query = {
     groupName : string,
     discMin : IntInf.int,
     discMax : IntInf.int,
     onlyReal : bool option,
-    dataCfg : MathData.config
+    dataHook : nf_hook option
   }
 
   fun gcdInf (a : IntInf.int, b : IntInf.int) : IntInf.int =
@@ -42,70 +48,6 @@ struct
           in go (IntInf.* (base, base), k div 2, acc') end
     in
       go (b, e, oneI)
-    end
-
-  fun nonEmptyEnv (name : string) : string option =
-    case OS.Process.getEnv name of
-      SOME s => if String.size s > 0 then SOME s else NONE
-    | NONE => NONE
-
-  fun isReadableDir (p : string) : bool =
-    OS.FileSys.isDir p handle OS.SysErr _ => false
-
-  fun resolvePackageDir (cfg : MathData.config, pkgName : string) : string option =
-    let
-      fun tryRoot root =
-        let val dir = OS.Path.concat (root, pkgName)
-        in if isReadableDir dir then SOME dir else NONE end
-    in
-      case #dataDir cfg of
-        SOME d => if String.size d > 0 then tryRoot d else NONE
-      | NONE =>
-          let
-            val cands =
-              List.mapPartial (fn x => x)
-                [nonEmptyEnv "RUNE_MATH_DATA",
-                 nonEmptyEnv "PARI_DATADIR",
-                 nonEmptyEnv "RUNE_PARI_DATA",
-                 SOME "/usr/share/pari",
-                 SOME "/home/ruud/math/pari/pari-2.19.1/data"]
-            fun findFirst [] = NONE
-              | findFirst (r :: rs) =
-                  case tryRoot r of
-                    SOME d => SOME d
-                  | NONE => findFirst rs
-          in
-            findFirst cands
-          end
-    end
-
-  fun readBoundedText (bdg : MathBudget.t, oper : string, path : string) : string =
-    let
-      val maxB = #maxDataBytes bdg
-      val () =
-        if maxB < 0 then
-          MathError.raiseError (MathError.Budget, oper, "negative maxDataBytes budget")
-        else ()
-      val ins = BinIO.openIn path
-        handle IO.Io {name, ...} =>
-          MathError.raiseError (MathError.DataMissing, oper, "cannot read '" ^ name ^ "'")
-      fun loop (total : int, acc : Word8Vector.vector list) : Word8Vector.vector =
-        let
-          val chunk = BinIO.inputN (ins, 65536)
-          val len = Word8Vector.length chunk
-        in
-          if len = 0 then Word8Vector.concat (List.rev acc)
-          else if total + len > maxB then
-            ((BinIO.closeIn ins handle _ => ());
-             MathError.raiseError (MathError.Budget, oper,
-               "data file '" ^ path ^ "' exceeds budget of " ^ Int.toString maxB ^ " bytes"))
-          else loop (total + len, chunk :: acc)
-        end
-      val bytes =
-        (loop (0, []) before BinIO.closeIn ins)
-        handle e => ((BinIO.closeIn ins handle _ => ()); raise e)
-    in
-      CharVector.tabulate (Word8Vector.length bytes, fn i => Char.chr (Word8.toInt (Word8Vector.sub (bytes, i))))
     end
 
   fun isSquareFree (n : IntInf.int) : bool =
@@ -1368,7 +1310,7 @@ struct
                                     if IntInf.< (discK, dMin) orelse IntInf.> (discK, dMax) then a3
                                     else if not (matchesOnlyReal (onlyReal, absPol)) then a3
                                     else
-                                      let val gid = Galois.polGalois (MathData.defaultConfig, absPol) in
+                                      let val gid = Galois.polGalois (NONE, absPol) in
                                         if #index gid = 3 then (discK, #1 (Nf.polRedAbs absPol)) :: a3
                                         else a3
                                       end
@@ -1404,7 +1346,7 @@ struct
     ([~8, 10, ~8, 6, ~2, 1], IntInf.fromInt 344)
   ]
 
-  fun listA5FromData (cfg : MathData.config, dMin : IntInf.int, dMax : IntInf.int, onlyReal : bool option)
+  fun listA5FromData (hookOpt : nf_hook option, dMin : IntInf.int, dMax : IntInf.int, onlyReal : bool option)
       : IntPoly.t list =
     let
       val fMin = #1 (MathBits.sqrtInt dMin)
@@ -1416,62 +1358,44 @@ struct
               SOME (disc, IntPoly.fromCoeffs (Vector.fromList (List.map IntInf.fromInt cs)))
             else NONE
           end) entries
-      fun readBucketDir (dirPath : string, acc : (IntInf.int * IntPoly.t) list) =
+      fun readBuckets (hook : nf_hook, realFlag : int) : bool * (IntInf.int * IntPoly.t) list =
         let
           val bStart = IntInf.toInt (IntInf.quot (fMin, IntInf.fromInt 100000))
           val bEnd = IntInf.toInt (IntInf.quot (fMax, IntInf.fromInt 100000))
-          fun parseEntry (datum : MathData.datum) : (IntInf.int * IntPoly.t) option =
-            case datum of
-              MathData.DVec v =>
-                if Vector.length v >= 2 then
-                  (case (Vector.sub (v, 0), Vector.sub (v, 1)) of
-                     (MathData.DVec csV, MathData.DInt fVal) =>
-                       let
-                         val disc = IntInf.* (fVal, fVal)
-                         fun toInt (MathData.DInt k) = k
-                           | toInt (MathData.DNeg d) = IntInf.~ (toInt d)
-                           | toInt _ = zeroI
-                       in
-                         if IntInf.>= (disc, dMin) andalso IntInf.<= (disc, dMax) then
-                           SOME (disc, IntPoly.fromCoeffs (Vector.map toInt csV))
-                         else NONE
-                       end
-                   | _ => NONE)
-                else NONE
-            | _ => NONE
-          fun loopB (b, a2) =
-            if b > bEnd then a2
+          fun loopB (b, sawPkg, acc) =
+            if b > bEnd then (sawPkg, acc)
             else
-              let val p = OS.Path.concat (dirPath, Int.toString b) in
-                if OS.FileSys.access (p, [OS.FileSys.A_READ]) then
+              case #readA5Bucket hook (realFlag, b) of
+                NONE => loopB (b + 1, sawPkg, acc)
+              | SOME entries =>
                   let
-                    val txt = readBoundedText (#budget cfg, "NfTables.nfList", p)
-                    val lines = String.fields (fn c => c = #"\n") txt
-                    val parsed = List.mapPartial (fn ln =>
-                      if String.size ln = 0 then NONE
-                      else parseEntry (MathData.parseDatum (#budget cfg, ln))
-                           handle _ => NONE) lines
+                    val parsed = List.mapPartial (fn (fVal, csV) =>
+                      let val disc = IntInf.* (fVal, fVal) in
+                        if IntInf.>= (disc, dMin) andalso IntInf.<= (disc, dMax) then
+                          SOME (disc, IntPoly.fromCoeffs csV)
+                        else NONE
+                      end) entries
                   in
-                    loopB (b + 1, parsed @ a2)
+                    loopB (b + 1, true, parsed @ acc)
                   end
-                else loopB (b + 1, a2)
-              end
         in
-          loopB (bStart, acc)
+          loopB (bStart, false, [])
         end
     in
-      case resolvePackageDir (cfg, "nflistdata") of
-        SOME dir =>
+      case hookOpt of
+        SOME hook =>
           let
-            val a5Dir = OS.Path.concat (OS.Path.concat (dir, "5"), "4")
-            val r0 =
-              if onlyReal = SOME false then []
-              else readBucketDir (OS.Path.concat (a5Dir, "0"), [])
-            val r2 =
-              if onlyReal = SOME true then []
-              else readBucketDir (OS.Path.concat (a5Dir, "2"), [])
+            val (saw0, r0) = if onlyReal = SOME false then (false, []) else readBuckets (hook, 0)
+            val (saw2, r2) = if onlyReal = SOME true then (false, []) else readBuckets (hook, 2)
           in
-            dedupReducedPolys (r0 @ r2)
+            if saw0 orelse saw2 then dedupReducedPolys (r0 @ r2)
+            else
+              let
+                val b0 = if onlyReal = SOME false then [] else scanBuiltin builtinA5Real
+                val b2 = if onlyReal = SOME true then [] else scanBuiltin builtinA5Complex
+              in
+                dedupReducedPolys (b0 @ b2)
+              end
           end
       | NONE =>
           let
@@ -1482,201 +1406,114 @@ struct
           end
     end
 
-  fun specializeQT (cfg : MathData.config, deg : int, tIdx : int,
+  fun specializeQT (hookOpt : nf_hook option, deg : int, tIdx : int,
                     dMin : IntInf.int, dMax : IntInf.int, onlyReal : bool option) : IntPoly.t list =
-    let
-      val qtOpt =
-        case resolvePackageDir (cfg, "nflistdata") of
-          SOME dir =>
-            let val p = OS.Path.concat (OS.Path.concat (OS.Path.concat (dir, Int.toString deg), Int.toString tIdx), "QT")
-            in if OS.FileSys.access (p, [OS.FileSys.A_READ]) then SOME (readBoundedText (#budget cfg, "NfTables.nfList", p))
-               else NONE
-            end
-        | NONE => NONE
-    in
-      case qtOpt of
-        NONE => []
-      | SOME txt =>
-          let
-            val lines = List.filter (fn l => String.size l > 0) (String.fields (fn c => c = #"\n") txt)
-            val tValues = if deg <= 7 then [2, ~1, 0, ~2, 3, ~4, 1, ~3, 4, ~5, 5] else [0, 1, 2, ~1]
-            fun partialPolRed (p : IntPoly.t) : IntInf.int * IntPoly.t =
-              let
-                val k = Nf.init {poly = p, prec = 64, partialMaxOrder = true}
-                val discK = IntInf.abs (Nf.fieldDisc k)
-                val n = Nf.degree k
-                val t2 = Nf.t2Matrix k
-                val scale = Real.fromInt 1048576
-                val gram = IntMat.tabulate (n, n, fn (i, j) =>
-                  let val r = RealBall.toReal (BallLinAlg.realSub (t2, i, j))
-                  in IntInf.fromInt (Real.round (r * scale)) end)
-                val u = Lattice.lllGram {delta = Rational.make (IntInf.fromInt 3, fourI)} gram
-                val basis = Vector.tabulate (n, fn c =>
-                  Nf.fromCoords (Vector.tabulate (n, fn r => if r = c then Rational.one else Rational.zero)))
-                fun minPolyOf alpha =
-                  let
-                    val cols = Vector.tabulate (n, fn c => Nf.toCoords (Nf.eltMul (k, alpha, Vector.sub (basis, c))))
-                    val m = RatMat.fromRows (Vector.tabulate (n, fn r =>
-                      Vector.tabulate (n, fn c => Vector.sub (Vector.sub (cols, c), r))))
-                  in
-                    RatPoly.clearDenom (RatMat.minPoly m)
-                  end
-                fun normInf q =
-                  let fun go (i, mx) = if i < 0 then mx else go (i - 1, IntInf.max (mx, IntInf.abs (IntPoly.coeff (q, i))))
-                  in go (IntPoly.degree q, zeroI) end
-                fun tryCol (j, best) =
-                  if j >= n then best
-                  else
-                    let
-                      val alpha = Nf.fromCoords (Vector.tabulate (n, fn i => Rational.fromIntInf (IntMat.sub (u, i, j))))
-                      val (mp, den) = minPolyOf alpha
-                    in
-                      if IntPoly.degree mp = n andalso den = oneI then
-                        let
-                          val q = if IntPoly.lead mp = IntInf.fromInt ~1 then IntPoly.neg mp else mp
-                          val best' = if IntInf.< (normInf q, normInf best) then q else best
-                        in
-                          tryCol (j + 1, best')
-                        end
-                      else tryCol (j + 1, best)
-                    end
-              in
-                (discK, tryCol (0, p))
-              end
-            fun toIntDatum (MathData.DInt k) = k
-              | toIntDatum (MathData.DNeg d) = IntInf.~ (toIntDatum d)
-              | toIntDatum _ = zeroI
-            fun evalVecAtT (d : MathData.datum, tVal : IntInf.int) : IntPoly.t option =
-              case d of
-                MathData.DVec v =>
-                  if Vector.length v = deg + 1 then
-                    let
-                      fun evalCoeff (MathData.DVec csV) =
-                            let
-                              val nC = Vector.length csV
-                              fun go (j, acc) =
-                                if j < 0 then acc
-                                else go (j - 1, IntInf.+ (IntInf.* (acc, tVal), toIntDatum (Vector.sub (csV, j))))
-                            in
-                              go (nC - 1, zeroI)
-                            end
-                        | evalCoeff other = toIntDatum other
-                      val cs = Vector.tabulate (deg + 1, fn i => evalCoeff (Vector.sub (v, i)))
-                      val pol = IntPoly.fromCoeffs cs
-                    in
-                      if IntPoly.degree pol = deg andalso IntPoly.lead pol = oneI andalso
-                         PolyFactor.isIrreducibleInt pol
-                      then SOME pol
-                      else NONE
-                    end
-                  else NONE
-              | _ => NONE
-            fun evalExprAtT (d : MathData.datum, tVal : IntInf.int) : IntPoly.t option =
-              let
-                fun eval (MathData.DInt k) = IntPoly.const k
-                  | eval (MathData.DRat q) =
-                      if Rational.den q = oneI then IntPoly.const (Rational.num q) else IntPoly.zero
-                  | eval (MathData.DVar "x") = IntPoly.x
-                  | eval (MathData.DVar "t") = IntPoly.const tVal
-                  | eval (MathData.DVar "a") = IntPoly.const tVal
-                  | eval (MathData.DVar _) = IntPoly.x
-                  | eval (MathData.DNeg a) = IntPoly.neg (eval a)
-                  | eval (MathData.DAdd (a, b)) = IntPoly.add (eval a, eval b)
-                  | eval (MathData.DSub (a, b)) = IntPoly.sub (eval a, eval b)
-                  | eval (MathData.DMul (a, b)) = IntPoly.mul (eval a, eval b)
-                  | eval (MathData.DPow (a, e)) = if e >= 0 then IntPoly.pow (eval a, e) else IntPoly.zero
-                  | eval _ = IntPoly.zero
-                val pol = eval d
-              in
-                if IntPoly.degree pol = deg andalso IntPoly.lead pol = oneI andalso
-                   PolyFactor.isIrreducibleInt pol
-                then SOME pol
-                else NONE
-              end
-              handle _ => NONE
-            fun tryLine line =
-              let
-                val datum = MathData.parseDatum (#budget cfg, line)
-                fun scanTs ([], acc) = acc
-                  | scanTs (tInt :: ts, acc) =
-                      let
-                        val tVal = IntInf.fromInt tInt
-                        val polOpt =
-                          case evalVecAtT (datum, tVal) of
-                            SOME p => SOME p
-                          | NONE => evalExprAtT (datum, tVal)
-                      in
-                        case polOpt of
-                          NONE => scanTs (ts, acc)
-                        | SOME p =>
-                            if not (matchesOnlyReal (onlyReal, p)) then scanTs (ts, acc)
-                            else if deg <= 7 then
-                              let
-                                val pRed = #1 (Nf.polRedAbs p)
-                                val discK = IntInf.abs (Nf.disc {poly = pRed, maxPrimeOpt = NONE})
-                              in
-                                if IntInf.>= (discK, dMin) andalso IntInf.<= (discK, dMax) then
-                                  scanTs (ts, (discK, pRed) :: acc)
-                                else scanTs (ts, acc)
-                              end
-                              handle _ => scanTs (ts, acc)
-                            else
-                              let
-                                val (discK, pRed) = partialPolRed p
-                              in
-                                if IntInf.>= (discK, dMin) andalso IntInf.<= (discK, dMax) then
-                                  scanTs (ts, (discK, pRed) :: acc)
-                                else scanTs (ts, acc)
-                              end
-                              handle _ => scanTs (ts, acc)
-                      end
-              in
-                scanTs (tValues, [])
-              end
-              handle _ => []
-          in
-            dedupReducedPolys (List.concat (List.map tryLine lines))
-          end
-    end
-
-  fun checkNfTables (cfg : MathData.config, gName : string,
-                     dMin : IntInf.int, dMax : IntInf.int, onlyReal : bool option) : IntPoly.t list option =
-    case resolvePackageDir (cfg, "nftables") of
-      NONE => NONE
-    | SOME dir =>
+    case hookOpt of
+      NONE => []
+    | SOME hook =>
         let
-          val path = OS.Path.concat (dir, gName)
-        in
-          if not (OS.FileSys.access (path, [OS.FileSys.A_READ])) then NONE
-          else
+          val tValues = if deg <= 7 then [2, ~1, 0, ~2, 3, ~4, 1, ~3, 4, ~5, 5] else [0, 1, 2, ~1]
+          fun partialPolRed (p : IntPoly.t) : IntInf.int * IntPoly.t =
             let
-              val txt = readBoundedText (#budget cfg, "NfTables.nfList", path)
-              val lines = List.filter (fn l => String.size l > 0) (String.fields (fn c => c = #"\n") txt)
-              fun parseLine ln =
-                case MathData.parseDatum (#budget cfg, ln) of
-                  MathData.DVec v =>
-                    if Vector.length v >= 2 then
-                      (case (Vector.sub (v, 0), Vector.sub (v, 1)) of
-                         (MathData.DVec csV, MathData.DInt disc) =>
-                           let
-                             fun toI (MathData.DInt k) = k
-                               | toI (MathData.DNeg d) = IntInf.~ (toI d)
-                               | toI _ = zeroI
-                             val p = IntPoly.fromCoeffs (Vector.map toI csV)
-                             val absD = IntInf.abs disc
-                           in
-                             if IntInf.>= (absD, dMin) andalso IntInf.<= (absD, dMax)
-                                andalso matchesOnlyReal (onlyReal, p)
-                             then SOME (absD, p)
-                             else NONE
-                           end
-                       | _ => NONE)
-                    else NONE
-                | _ => NONE
+              val k = Nf.init {poly = p, prec = 64, partialMaxOrder = true}
+              val discK = IntInf.abs (Nf.fieldDisc k)
+              val n = Nf.degree k
+              val t2 = Nf.t2Matrix k
+              val scale = Real.fromInt 1048576
+              val gram = IntMat.tabulate (n, n, fn (i, j) =>
+                let val r = RealBall.toReal (BallLinAlg.realSub (t2, i, j))
+                in IntInf.fromInt (Real.round (r * scale)) end)
+              val u = Lattice.lllGram {delta = Rational.make (IntInf.fromInt 3, fourI)} gram
+              val basis = Vector.tabulate (n, fn c =>
+                Nf.fromCoords (Vector.tabulate (n, fn r => if r = c then Rational.one else Rational.zero)))
+              fun minPolyOf alpha =
+                let
+                  val cols = Vector.tabulate (n, fn c => Nf.toCoords (Nf.eltMul (k, alpha, Vector.sub (basis, c))))
+                  val m = RatMat.fromRows (Vector.tabulate (n, fn r =>
+                    Vector.tabulate (n, fn c => Vector.sub (Vector.sub (cols, c), r))))
+                in
+                  RatPoly.clearDenom (RatMat.minPoly m)
+                end
+              fun normInf q =
+                let fun go (i, mx) = if i < 0 then mx else go (i - 1, IntInf.max (mx, IntInf.abs (IntPoly.coeff (q, i))))
+                in go (IntPoly.degree q, zeroI) end
+              fun tryCol (j, best) =
+                if j >= n then best
+                else
+                  let
+                    val alpha = Nf.fromCoords (Vector.tabulate (n, fn i => Rational.fromIntInf (IntMat.sub (u, i, j))))
+                    val (mp, den) = minPolyOf alpha
+                  in
+                    if IntPoly.degree mp = n andalso den = oneI then
+                      let
+                        val q = if IntPoly.lead mp = IntInf.fromInt ~1 then IntPoly.neg mp else mp
+                        val best' = if IntInf.< (normInf q, normInf best) then q else best
+                      in
+                        tryCol (j + 1, best')
+                      end
+                    else tryCol (j + 1, best)
+                  end
             in
-              SOME (dedupReducedPolys (List.mapPartial (fn ln => parseLine ln handle _ => NONE) lines))
+              (discK, tryCol (0, p))
             end
+          fun tryT (tInt : int, acc : (IntInf.int * IntPoly.t) list) : (IntInf.int * IntPoly.t) list =
+            case #readQtExprs hook (deg, tIdx, IntInf.fromInt tInt) of
+              NONE => acc
+            | SOME csList =>
+                List.foldl (fn (csV, a2) =>
+                  let
+                    val pol = IntPoly.fromCoeffs csV
+                  in
+                    if IntPoly.degree pol = deg andalso IntPoly.lead pol = oneI
+                       andalso PolyFactor.isIrreducibleInt pol
+                       andalso matchesOnlyReal (onlyReal, pol)
+                    then
+                      (if deg <= 7 then
+                         let
+                           val pRed = #1 (Nf.polRedAbs pol)
+                           val discK = IntInf.abs (Nf.disc {poly = pRed, maxPrimeOpt = NONE})
+                         in
+                           if IntInf.>= (discK, dMin) andalso IntInf.<= (discK, dMax) then
+                             (discK, pRed) :: a2
+                           else a2
+                         end
+                       else
+                         let
+                           val (discK, pRed) = partialPolRed pol
+                         in
+                           if IntInf.>= (discK, dMin) andalso IntInf.<= (discK, dMax) then
+                             (discK, pRed) :: a2
+                           else a2
+                         end)
+                      handle _ => a2
+                    else a2
+                  end) acc csList
+        in
+          dedupReducedPolys (List.foldl tryT [] tValues)
         end
+
+  fun checkNfTables (hookOpt : nf_hook option, gName : string,
+                     dMin : IntInf.int, dMax : IntInf.int, onlyReal : bool option) : IntPoly.t list option =
+    case hookOpt of
+      NONE => NONE
+    | SOME hook =>
+        (case #readNfTable hook gName of
+           NONE => NONE
+         | SOME rows =>
+             let
+               fun filterRow (csV, disc) =
+                 let
+                   val p = IntPoly.fromCoeffs csV
+                   val absD = IntInf.abs disc
+                 in
+                   if IntInf.>= (absD, dMin) andalso IntInf.<= (absD, dMax)
+                      andalso matchesOnlyReal (onlyReal, p)
+                   then SOME (absD, p)
+                   else NONE
+                 end
+             in
+               SOME (dedupReducedPolys (List.mapPartial filterRow rows))
+             end)
 
   fun listS4Hunter (dMin : IntInf.int, dMax : IntInf.int, onlyReal : bool option) : IntPoly.t list =
     let
@@ -2629,7 +2466,7 @@ struct
                                                         if IntInf.< (absD, dMin) orelse IntInf.> (absD, dMax) then a4
                                                         else
                                                           let
-                                                            val gid = Galois.polGalois (MathData.defaultConfig, qPol)
+                                                            val gid = Galois.polGalois (NONE, qPol)
                                                           in
                                                             if #index gid <> targetIdx then a4
                                                             else (absD, qPol) :: a4
@@ -2688,14 +2525,14 @@ struct
       val dMin = #discMin query
       val dMax = #discMax query
       val onlyReal = #onlyReal query
-      val cfg = #dataCfg query
+      val hookOpt = #dataHook query
     in
       if IntInf.> (dMin, dMax) orelse IntInf.< (dMax, oneI) then []
       else
         let
           val (gNorm, deg, tIdx) = parseGroupName (#groupName query)
         in
-          case checkNfTables (cfg, gNorm, dMin, dMax, onlyReal) of
+          case checkNfTables (hookOpt, gNorm, dMin, dMax, onlyReal) of
             SOME ps => ps
           | NONE =>
               if gNorm = "C1" then
@@ -2713,12 +2550,12 @@ struct
               else if gNorm = "S4" then listA4S4Fields (true, dMin, dMax, onlyReal)
               else if gNorm = "C5" then primeCyclicFields (5, dMin, dMax, onlyReal)
               else if gNorm = "C7" then primeCyclicFields (7, dMin, dMax, onlyReal)
-              else if gNorm = "A5" then listA5FromData (cfg, dMin, dMax, onlyReal)
+              else if gNorm = "A5" then listA5FromData (hookOpt, dMin, dMax, onlyReal)
               else if String.isPrefix "C" gNorm andalso Prime.isPrime (IntInf.fromInt deg) then
                 primeCyclicFields (deg, dMin, dMax, onlyReal)
               else
                 let
-                  val fromQt = specializeQT (cfg, deg, tIdx, dMin, dMax, onlyReal)
+                  val fromQt = specializeQT (hookOpt, deg, tIdx, dMin, dMax, onlyReal)
                 in
                   if not (List.null fromQt) then fromQt
                   else if gNorm = "M11" then

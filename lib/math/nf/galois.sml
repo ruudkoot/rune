@@ -33,6 +33,12 @@ struct
     table : ComplexBall.t vector vector
   }
 
+  type gal_hook = {
+    readBytes : string -> Word8Vector.vector option,
+    readNames : int -> string vector option,
+    readPolText : int * int * string -> string option
+  }
+
   type t = {
     pol : IntPoly.t,
     nfRef : Nf.t option ref,
@@ -337,77 +343,6 @@ struct
     in
       if k < 0 then permPow (Perm.inv p, ~k)
       else go (p, k, Perm.identity n)
-    end
-
-  (* ---- External PARI data directory resolution and bounded reads ---- *)
-
-  fun nonEmptyEnv (name : string) : string option =
-    case OS.Process.getEnv name of
-      SOME s => if String.size s > 0 then SOME s else NONE
-    | NONE => NONE
-
-  fun isReadableDir (p : string) : bool =
-    OS.FileSys.isDir p handle OS.SysErr _ => false
-
-  fun resolvePackageDir (cfg : MathData.config, pkgName : string) : string option =
-    let
-      fun tryRoot root =
-        let val dir = OS.Path.concat (root, pkgName)
-        in if isReadableDir dir then SOME dir else NONE end
-    in
-      case #dataDir cfg of
-        SOME d => if String.size d > 0 then tryRoot d else NONE
-      | NONE =>
-          let
-            val cands =
-              List.mapPartial (fn x => x)
-                [nonEmptyEnv "RUNE_MATH_DATA",
-                 nonEmptyEnv "PARI_DATADIR",
-                 nonEmptyEnv "RUNE_PARI_DATA",
-                 SOME "/usr/share/pari",
-                 SOME "/home/ruud/math/pari/pari-2.19.1/data"]
-            fun findFirst [] = NONE
-              | findFirst (r :: rs) =
-                  case tryRoot r of
-                    SOME d => SOME d
-                  | NONE => findFirst rs
-          in
-            findFirst cands
-          end
-    end
-
-  fun readBoundedBytes (bdg : MathBudget.t, oper : string, path : string) : Word8Vector.vector =
-    let
-      val maxB = #maxDataBytes bdg
-      val () =
-        if maxB < 0 then
-          MathError.raiseError (MathError.Budget, oper, "negative maxDataBytes budget")
-        else ()
-      val ins = BinIO.openIn path
-        handle IO.Io {name, ...} =>
-          MathError.raiseError (MathError.DataMissing, oper, "cannot read '" ^ name ^ "'")
-      fun loop (total : int, acc : Word8Vector.vector list) : Word8Vector.vector =
-        let
-          val chunk = BinIO.inputN (ins, 65536)
-          val len = Word8Vector.length chunk
-        in
-          if len = 0 then Word8Vector.concat (List.rev acc)
-          else if total + len > maxB then
-            ((BinIO.closeIn ins handle _ => ());
-             MathError.raiseError (MathError.Budget, oper,
-               "data file '" ^ path ^ "' exceeds budget of " ^ Int.toString maxB ^ " bytes"))
-          else loop (total + len, chunk :: acc)
-        end
-    in
-      (loop (0, []) before BinIO.closeIn ins)
-      handle e => ((BinIO.closeIn ins handle _ => ()); raise e)
-    end
-
-  fun readBoundedText (bdg : MathBudget.t, oper : string, path : string) : string =
-    let
-      val bytes = readBoundedBytes (bdg, oper, path)
-    in
-      CharVector.tabulate (Word8Vector.length bytes, fn i => Char.chr (Word8.toInt (Word8Vector.sub (bytes, i))))
     end
 
   (* ---- Permutation group closure, orbits, conjugacy, WSS series ---- *)
@@ -2171,49 +2106,54 @@ struct
       (perms, strOpt, polOpt)
     end
 
-  fun getGroup (cfg : MathData.config, ord : int, idx : int) : Perm.t list =
+  fun getGroup (hookOpt : gal_hook option, ord : int, idx : int) : Perm.t list =
     if ord < 1 orelse idx < 1 then
       MathError.raiseError (MathError.Domain, "Galois.getGroup", "order and index must be >= 1")
     else
-      case resolvePackageDir (cfg, "galpol") of
-        SOME dir =>
-          let
-            val p = OS.Path.concat (OS.Path.concat (OS.Path.concat (dir, Int.toString ord), Int.toString idx), "group")
-            val txt = readBoundedText (#budget cfg, "Galois.getGroup", p)
-            val (perms, _, _) = parseGpExpr txt
-          in
-            perms
-          end
-      | NONE =>
-          (case findBuiltinGalpol (ord, idx) of
-             SOME e => List.map (fn g => Perm.fromImages (Vector.fromList g)) (#gens e)
-           | NONE =>
-               MathError.raiseError (MathError.DataMissing, "Galois.getGroup",
-                 "galpol package not found for order " ^ Int.toString ord))
+      let
+        val txtOpt =
+          case hookOpt of
+            SOME hook => #readPolText hook (ord, idx, "group")
+          | NONE => NONE
+      in
+        case txtOpt of
+          SOME txt =>
+            let val (perms, _, _) = parseGpExpr txt
+            in perms end
+        | NONE =>
+            (case findBuiltinGalpol (ord, idx) of
+               SOME e => List.map (fn g => Perm.fromImages (Vector.fromList g)) (#gens e)
+             | NONE =>
+                 MathError.raiseError (MathError.DataMissing, "Galois.getGroup",
+                   "galpol package not found for order " ^ Int.toString ord))
+      end
 
-  fun getName (cfg : MathData.config, ord : int, idx : int) : string =
+  fun getName (hookOpt : gal_hook option, ord : int, idx : int) : string =
     if ord < 1 orelse idx < 1 then
       MathError.raiseError (MathError.Domain, "Galois.getName", "order and index must be >= 1")
     else
-      case resolvePackageDir (cfg, "galpol") of
-        SOME dir =>
-          let
-            val p = OS.Path.concat (OS.Path.concat (OS.Path.concat (dir, Int.toString ord), Int.toString idx), "name")
-            val txt = readBoundedText (#budget cfg, "Galois.getName", p)
-            val (_, sOpt, _) = parseGpExpr txt
-          in
-            case sOpt of
-              SOME s => s
-            | NONE => MathError.raiseError (MathError.Domain, "Galois.getName", "malformed name file")
-          end
-      | NONE =>
-          (case findBuiltinGalpol (ord, idx) of
-             SOME e => #name e
-           | NONE =>
-               MathError.raiseError (MathError.DataMissing, "Galois.getName",
-                 "galpol package not found for order " ^ Int.toString ord))
+      let
+        val txtOpt =
+          case hookOpt of
+            SOME hook => #readPolText hook (ord, idx, "name")
+          | NONE => NONE
+      in
+        case txtOpt of
+          SOME txt =>
+            let val (_, sOpt, _) = parseGpExpr txt in
+              case sOpt of
+                SOME s => s
+              | NONE => MathError.raiseError (MathError.Domain, "Galois.getName", "malformed name file")
+            end
+        | NONE =>
+            (case findBuiltinGalpol (ord, idx) of
+               SOME e => #name e
+             | NONE =>
+                 MathError.raiseError (MathError.DataMissing, "Galois.getName",
+                   "galpol package not found for order " ^ Int.toString ord))
+      end
 
-  fun getPol (cfg : MathData.config, ord : int, idx : int, subIdxOpt : int option) : IntPoly.t =
+  fun getPol (hookOpt : gal_hook option, ord : int, idx : int, subIdxOpt : int option) : IntPoly.t =
     if ord < 1 orelse idx < 1 then
       MathError.raiseError (MathError.Domain, "Galois.getPol", "order and index must be >= 1")
     else
@@ -2222,15 +2162,14 @@ struct
           case subIdxOpt of
             SOME 2 => "complex"
           | _ => "real"
+        val txtOpt =
+          case hookOpt of
+            SOME hook => #readPolText hook (ord, idx, sigFile)
+          | NONE => NONE
       in
-        case resolvePackageDir (cfg, "galpol") of
-          SOME dir =>
-            let
-              val base = OS.Path.concat (OS.Path.concat (dir, Int.toString ord), Int.toString idx)
-              val p = OS.Path.concat (base, sigFile)
-              val txt = readBoundedText (#budget cfg, "Galois.getPol", p)
-              val (_, _, polOpt) = parseGpExpr txt
-            in
+        case txtOpt of
+          SOME txt =>
+            let val (_, _, polOpt) = parseGpExpr txt in
               case polOpt of
                 SOME pol => pol
               | NONE => MathError.raiseError (MathError.Domain, "Galois.getPol", "malformed polynomial file")
@@ -2664,48 +2603,7 @@ struct
                     else if IntInf.rem (q0, p0) = oneI then (ord, 1)
                     else (ord, 1)
                   end
-              | _ =>
-                  (* Consult galpol if available on disk for orders <= 143 *)
-                  (case resolvePackageDir (MathData.defaultConfig, "galpol") of
-                     SOME dir =>
-                       let
-                         val ordDir = OS.Path.concat (dir, Int.toString ord)
-                         val nbPath = OS.Path.concat (ordDir, "nb")
-                         val nb =
-                           if isReadableDir ordDir then
-                             let
-                               val txt = readBoundedText (MathBudget.default, "Galois.identify", nbPath)
-                               val v = Int.fromString txt
-                             in
-                               Option.getOpt (v, 0)
-                             end
-                           else 0
-                         fun matchIdx idx =
-                           if idx > nb then (ord, 1)
-                           else
-                             let
-                               val gPath = OS.Path.concat (OS.Path.concat (ordDir, Int.toString idx), "group")
-                               val txt = readBoundedText (MathBudget.default, "Galois.identify", gPath)
-                               val (gs, _, _) = parseGpExpr txt
-                             in
-                               case gs of
-                                 [] => matchIdx (idx + 1)
-                               | p0 :: _ =>
-                                   let
-                                     val gPerms = generateGroup (Perm.degree p0, gs)
-                                     val sg2 = groupSignature gPerms
-                                   in
-                                     if #abelian sg2 = ab andalso #centerOrd sg2 = zOrd andalso
-                                        #derivedOrd sg2 = dOrd andalso #ordHist sg2 = hist andalso
-                                        #classSizes sg2 = #classSizes sg
-                                     then (ord, idx)
-                                     else matchIdx (idx + 1)
-                                   end
-                             end
-                       in
-                         if nb > 0 then matchIdx 1 else (ord, 1)
-                       end
-                   | NONE => (ord, 1))
+              | _ => (ord, 1)
             end
     end
 
@@ -4139,11 +4037,15 @@ struct
       go (skipWs start, 0)
     end
 
-  fun readGalCoset (cfg : MathData.config, galDir : string, n : int, n1 : int, n2 : int) : int vector vector =
+  fun readGalCoset (hook : gal_hook, n : int, n1 : int, n2 : int) : int vector vector =
     let
       val fname = "COS" ^ Int.toString n ^ "_" ^ Int.toString n1 ^ "_" ^ Int.toString n2
-      val path = OS.Path.concat (galDir, fname)
-      val bytes = readBoundedBytes (#budget cfg, "Galois.polGalois", path)
+      val bytes =
+        case #readBytes hook fname of
+          SOME b => b
+        | NONE =>
+            MathError.raiseError (MathError.DataMissing, "Galois.polGalois",
+              "missing galdata coset file '" ^ fname ^ "'")
       val m = decodeGalBin (Word8Vector.sub (bytes, 0))
       val card = parseDecBytes (bytes, 2, 6)
     in
@@ -4151,11 +4053,15 @@ struct
         Vector.tabulate (m, fn j => decodeGalBin (Word8Vector.sub (bytes, 8 + i * m + j))))
     end
 
-  fun readGalResolv (cfg : MathData.config, galDir : string, n : int, n1 : int, n2 : int) : int vector vector =
+  fun readGalResolv (hook : gal_hook, n : int, n1 : int, n2 : int) : int vector vector =
     let
       val fname = "RES" ^ Int.toString n ^ "_" ^ Int.toString n1 ^ "_" ^ Int.toString n2
-      val path = OS.Path.concat (galDir, fname)
-      val bytes = readBoundedBytes (#budget cfg, "Galois.polGalois", path)
+      val bytes =
+        case #readBytes hook fname of
+          SOME b => b
+        | NONE =>
+            MathError.raiseError (MathError.DataMissing, "Galois.polGalois",
+              "missing galdata resolvent file '" ^ fname ^ "'")
       val nm = parseDecBytes (bytes, 0, 5)
       val nv = parseDecBytes (bytes, 5, 3)
     in
@@ -4163,19 +4069,12 @@ struct
         Vector.tabulate (nv, fn j => decodeGalBin (Word8Vector.sub (bytes, 8 + i * nv + j))))
     end
 
-  fun readGalName (cfg : MathData.config, galDir : string, n : int, k : int) : string =
-    let
-      val path = OS.Path.concat (galDir, "NAM" ^ Int.toString n)
-      val txt = readBoundedText (#budget cfg, "Galois.polGalois", path)
-      val d = MathData.parseDatum (#budget cfg, txt)
-    in
-      case d of
-        MathData.DVec v =>
-          (case Vector.sub (v, k - 1) of
-             MathData.DStr s => s
-           | _ => "T" ^ Int.toString k)
-      | _ => "T" ^ Int.toString k
-    end
+  fun readGalName (namesVec : string vector, k : int) : string =
+    if k >= 1 andalso k <= Vector.length namesVec then
+      let val s = Vector.sub (namesVec, k - 1) in
+        if String.size s > 0 then s else "T" ^ Int.toString k
+      end
+    else "T" ^ Int.toString k
 
   fun partitionsDesc (n : int) : int list list =
     let
@@ -4249,15 +4148,20 @@ struct
       loopPrimes (2, 0, totalCand)
     end
 
-  fun polGaloisBig (cfg : MathData.config, polyIn : IntPoly.t) : group_id =
+  fun polGaloisBig (hookOpt : gal_hook option, polyIn : IntPoly.t) : group_id =
     let
-      val galDir =
-        case resolvePackageDir (cfg, "galdata") of
-          SOME d => d
-        | NONE =>
+      val n = IntPoly.degree polyIn
+      val (hook, namesVec) =
+        case hookOpt of
+          NONE =>
             MathError.raiseError (MathError.DataMissing, "Galois.polGalois",
               "galdata package required for degree 8..11")
-      val n = IntPoly.degree polyIn
+        | SOME h =>
+            (case #readNames h n of
+               SOME nv => (h, nv)
+             | NONE =>
+                 MathError.raiseError (MathError.DataMissing, "Galois.polGalois",
+                   "galdata package required for degree 8..11"))
       val poly = if IntPoly.lead polyIn = oneI then polyIn else IntPoly.toMonic polyIn
       val discPol = IntPoly.disc poly
       val even = isSquareInt discPol
@@ -4828,8 +4732,8 @@ struct
 
       fun checkIsIn (n1 : int, n2 : int) : bool =
         let
-          val ss = readGalCoset (cfg, galDir, n, n1, n2)
-          val resOpt = if hasResFile (n1, n2) then SOME (readGalResolv (cfg, galDir, n, n1, n2)) else NONE
+          val ss = readGalCoset (hook, n, n1, n2)
+          val resOpt = if hasResFile (n1, n2) then SOME (readGalResolv (hook, n, n1, n2)) else NONE
           val (s0, tau) = dataTauS0 (n1, n2)
           val nbCos = Vector.length ss
           val nbTau = Vector.length tau
@@ -5298,12 +5202,12 @@ struct
         | 9 => Vector.sub (tab9, tIdx)
         | 10 => Vector.sub (tab10, tIdx)
         | _ => Vector.sub (tab11, tIdx)
-      val nm = readGalName (cfg, galDir, n, tIdx)
+      val nm = readGalName (namesVec, tIdx)
     in
       {order = ordVal, sign = if even then 1 else ~1, index = tIdx, name = nm}
     end
 
-  fun polGalois (cfg : MathData.config, polyIn : IntPoly.t) : group_id =
+  fun polGalois (hookOpt : gal_hook option, polyIn : IntPoly.t) : group_id =
     let
       val deg = IntPoly.degree polyIn
     in
@@ -5321,7 +5225,7 @@ struct
           val polyM = if IntPoly.lead poly = oneI then poly else IntPoly.toMonic poly
         in
           if deg <= 7 then polGaloisSmall polyM
-          else polGaloisBig (cfg, polyM)
+          else polGaloisBig (hookOpt, polyM)
         end
     end
 
@@ -5497,17 +5401,17 @@ struct
             (case List.rev subs of
                (sPol, _) :: _ => #1 (Nf.polRedAbs sPol)
              | [] =>
-                 if deg <= 11 then
-                   let val gid = polGalois (MathData.defaultConfig, polyM) in
-                     if deg = 7 andalso #index gid = 2 then quadResolvent ()
-                     else if deg = 7 andalso #index gid = 3 then
+                 if deg = 7 then
+                   let val gid = polGaloisSmall polyM in
+                     if #index gid = 2 then quadResolvent ()
+                     else if #index gid = 3 then
                        let
                          val g = splittingInit (polyM, SOME 21)
                          val c3 = List.find (fn (p, _) => IntPoly.degree p = 3) (subfields g)
                        in
                          case c3 of SOME (p3, _) => #1 (Nf.polRedAbs p3) | NONE => quadResolvent ()
                        end
-                     else if deg = 7 andalso #index gid = 4 then
+                     else if #index gid = 4 then
                        let
                          val g = splittingInit (polyM, SOME 42)
                          val c6 = List.find (fn (p, _) => IntPoly.degree p = 6) (subfields g)

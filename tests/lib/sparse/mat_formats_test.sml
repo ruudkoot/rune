@@ -56,7 +56,7 @@ struct
         toString = Int.toString
       }
     in
-      D.field ("GF(7)", {
+      D.exactField ("GF(7)", {
         ring = rops,
         div = fn (a, b) => norm (a * inv b),
         inv = inv,
@@ -69,7 +69,7 @@ struct
     let
       fun norm x = let val r = x mod 6 in if r < 0 then r + 6 else r end
     in
-      D.ring ("Z/6Z", {
+      D.exactRing ("Z/6Z", {
         zero = 0, one = 1,
         add = fn (a, b) => norm (a + b),
         sub = fn (a, b) => norm (a - b),

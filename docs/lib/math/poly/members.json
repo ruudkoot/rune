@@ -1567,8 +1567,8 @@
     {
      "kind": "val",
      "name": "modularPoly",
-     "spec": "val modularPoly : {level : int, inv : modular_inv, dataCfg : MathData.config} -> IntPoly.t vector",
-     "doc": "`modularPoly {level, inv, dataCfg}` computes the symmetric bivariate modular polynomial `Phi_level(X, Y)`.\n\nLoads from `seadata` when available in `dataCfg` or computes on the fly via exact `q`\\-expansion.\nReturns ascending coefficients in `X` as polynomials in `Y`.\n\n**Raises** `MathError.Error` with `Domain` or `NotPrime` if `level` is not a compatible prime.\n\n**Equivalents** PARI/GP `polmodular`.\n\n",
+     "spec": "val modularPoly : {\n  level : int,\n  inv : modular_inv,\n  seadataHook : (int -> IntInf.int vector vector option) option\n} -> IntPoly.t vector",
+     "doc": "`modularPoly {level, inv, seadataHook}` computes the symmetric bivariate modular polynomial `Phi_level(X, Y)`.\n\nConsults `seadataHook` when provided or computes on the fly via exact `q`\\-expansion.\nReturns ascending coefficients in `X` as polynomials in `Y`.\n\n**Raises** `MathError.Error` with `Domain` or `NotPrime` if `level` is not a compatible prime.\n\n**Equivalents** PARI/GP `polmodular`.\n\n",
      "page": "sig/SPECIAL_POLY.md#val-modularpoly"
     }
    ]

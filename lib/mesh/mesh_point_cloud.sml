@@ -785,25 +785,24 @@ struct
                       a11 + dy * dy, a12 + dy * dz, a22 + dz * dz
                     ) end)
                     (0.0, 0.0, 0.0, 0.0, 0.0, 0.0) nbrIds
-                val cov = LinAlg.fromRows (Vector.fromList [
-                  Vector.fromList [c00, c01, c02],
-                  Vector.fromList [c01, c11, c12],
-                  Vector.fromList [c02, c12, c22]
+                val cov = Tensor.fromList TensorDtype.f64 ([3, 3], [
+                  c00, c01, c02,
+                  c01, c11, c12,
+                  c02, c12, c22
                 ])
                 val nv =
                   (let
-                    val {vectors, ...} = LinAlg.symEigen cov
+                    val {vectors, ...} = Lapack.eigh {uplo = Lapack.Lower} cov
                     val v = {
-                      dx = LinAlg.sub (vectors, 0, 0),
-                      dy = LinAlg.sub (vectors, 1, 0),
-                      dz = LinAlg.sub (vectors, 2, 0)
+                      dx = Tensor.get (vectors, [0, 0]),
+                      dy = Tensor.get (vectors, [1, 0]),
+                      dz = Tensor.get (vectors, [2, 0])
                     }
                    in
                     if Real.== (Geom3d.normSq3 v, 0.0) then Geom3d.unitZ
                     else Geom3d.normalize3 v
                    end)
-                  handle LinAlg.SingularMatrix _ => Geom3d.unitZ
-                       | LinAlg.DimensionMismatch _ => Geom3d.unitZ
+                  handle TensorError.TensorError _ => Geom3d.unitZ
               in
                 Array.update (normArr, i, nv)
               end
@@ -1747,18 +1746,18 @@ struct
 
       fun solveWithDamp eps =
         let
-          val mat = LinAlg.tabulate (6, 6, fn (r, c) =>
-            Array.sub (ata, 6 * r + c) + (if r = c then eps else 0.0))
-          val rhs = Vector.tabulate (6, fn r => Array.sub (atb, r))
+          val mat = Tensor.tabulate TensorDtype.f64 ([6, 6], fn [r, c] =>
+            Array.sub (ata, 6 * r + c) + (if r = c then eps else 0.0) | _ => 0.0)
+          val rhs = Tensor.fromList TensorDtype.f64 ([6], List.tabulate (6, fn r => Array.sub (atb, r)))
         in
-          LinAlg.solveLu (mat, rhs)
+          Tensor.toVector (Lapack.solve (mat, rhs))
         end
 
       val delta =
         (solveWithDamp 0.0)
-        handle LinAlg.SingularMatrix _ =>
+        handle TensorError.TensorError _ =>
           ((solveWithDamp damp)
-           handle LinAlg.SingularMatrix _ => Vector.tabulate (6, fn _ => 0.0))
+           handle TensorError.TensorError _ => Vector.tabulate (6, fn _ => 0.0))
 
       val rx = Vector.sub (delta, 0)
       val ry = Vector.sub (delta, 1)

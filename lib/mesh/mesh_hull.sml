@@ -1580,7 +1580,7 @@ struct
           (* Candidate 1: world axes *)
           val best0 = fitObbToFrame pts (Geom3d.unitX, Geom3d.unitY, Geom3d.unitZ)
 
-          (* Candidate 2: PCA via LinAlg.symEigen *)
+          (* Candidate 2: PCA via Geom3d.symEigen3x3 *)
           val cMean = Geom3d.centroid3 samplePts
           fun accumCov (i, cxx, cxy, cxz, cyy, cyz, czz) =
             if i >= ns then (cxx, cxy, cxz, cyy, cyz, czz)
@@ -1597,22 +1597,15 @@ struct
               end
           val (cxx, cxy, cxz, cyy, cyz, czz) = accumCov (0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
           val invN = 1.0 / Real.fromInt (Int.max (1, ns))
-          val covMat = LinAlg.fromRows (Vector.fromList [
-            Vector.fromList [cxx * invN, cxy * invN, cxz * invN],
-            Vector.fromList [cxy * invN, cyy * invN, cyz * invN],
-            Vector.fromList [cxz * invN, cyz * invN, czz * invN]
-          ])
-          val {vectors = eigVecs, ...} = LinAlg.symEigen covMat
-          val e0 = {
-            dx = LinAlg.sub (eigVecs, 0, 2),
-            dy = LinAlg.sub (eigVecs, 1, 2),
-            dz = LinAlg.sub (eigVecs, 2, 2)
-          }
-          val e1 = {
-            dx = LinAlg.sub (eigVecs, 0, 1),
-            dy = LinAlg.sub (eigVecs, 1, 1),
-            dz = LinAlg.sub (eigVecs, 2, 1)
-          }
+          val covMat : Geom3d.mat3 = (
+            (cxx * invN, cxy * invN, cxz * invN),
+            (cxy * invN, cyy * invN, cyz * invN),
+            (cxz * invN, cyz * invN, czz * invN)
+          )
+          val {vectors = ((_, v01, v02), (_, v11, v12), (_, v21, v22)), ...} =
+            Geom3d.symEigen3x3 covMat
+          val e0 = {dx = v02, dy = v12, dz = v22}
+          val e1 = {dx = v01, dy = v11, dz = v21}
           val pcaFrame = makeOrthonormalBasis (e0, e1)
           val best1 = betterObb (fitObbToFrame pts pcaFrame, best0)
 

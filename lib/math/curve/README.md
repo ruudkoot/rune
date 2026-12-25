@@ -4,7 +4,7 @@
 
 Elliptic curves over `Q`, number fields `K`, finite fields `F_q`, `C`, `Q_p`,
 and generic `RingCtx.field_ctx` domains in pure Standard ML '97 over Rune's
-GMP-backed `IntInf`, `lib/rational`, `lib/random`, `lib/compress`,
+GMP-backed `IntInf`, `lib/rational`, `lib/random`,
 `lib/math/algebra`, `lib/math/nt`, `lib/math/poly`, `lib/math/padic`,
 `lib/math/linalg`, `lib/math/realinf`, and `lib/math/nf`.
 
@@ -35,7 +35,7 @@ GMP-backed `IntInf`, `lib/rational`, `lib/random`, `lib/compress`,
 - `EllDb` (`ELL_DB`): Cremona elliptic curve database lookup and streaming
   (`convertName`, `formatName`, `identify`, `searchByName`,
   `searchByConductor`, `forEll`), with built-in Cremona tables for
-  conductors `N <= 100` and PARI `elldata` file loading.
+  conductors `N <= 100` and optional `elldata` lookup hooks.
 - `Hyperell` (`HYPERELL`): Hyperelliptic and genus-2 curves `y^2 + Q(x)*y = P(x)`
   (`discQ`, `genus`, `isOnCurveCtx`, `ordinateQ`, `changeCurveCtx`,
   `changePointCtx`, `changePointInvCtx`, `changeComposeCtx`, `changeInvertCtx`,
@@ -53,4 +53,4 @@ GMP-backed `IntInf`, `lib/rational`, `lib/random`, `lib/compress`,
     val gr = Ell.globalRed e     (* conductor = 11 *)
     val tr = Ell.torsQ e         (* Z/5Z *)
     val ap101 = Ell.ap (e, IntInf.fromInt 101)
-    val dbEntry = EllDb.searchByName (MathData.defaultConfig, "37a1")
+    val dbEntry = EllDb.searchByName (NONE, "37a1")

@@ -1,4 +1,4 @@
-(* libraries: test/unit rational random math/algebra math/nt math/poly math/padic math/linalg math/realinf math/nf math/curve *)
+(* libraries: test/unit rational random math/algebra math/data math/nt math/poly math/padic math/linalg math/realinf math/nf math/curve *)
 (* M24 black-box acceptance tests for lib/math/curve Part 2: Ell (Analytic, BSD, Heegner, 2-descent, p-adic) & EllDb. *)
 
 structure EllArithDbTest =
@@ -162,9 +162,8 @@ struct
       padicZeroEq (f, diff, modExp)
     end
 
-  val fallbackCfg : MathData.config = {dataDir = SOME "/nonexistent_pari_elldata_dir", budget = MathBudget.default}
+  val fallbackHook : Ell.ell_hook option = NONE
   val usrShareCfg : MathData.config = {dataDir = SOME "/usr/share/pari", budget = MathBudget.default}
-  val homePariCfg : MathData.config = {dataDir = SOME "/home/ruud/math/pari/pari-2.19.1/data", budget = MathBudget.default}
 
   (* ======================================================================== *)
   (* 1. Complex analytic & formal group                                       *)
@@ -729,9 +728,9 @@ struct
       val (sat65Gens, sat65Idx) = Ell.saturation (e65a2, [shift65], 20)
 
       (* generators *)
-      val (gens11, reg11) = Ell.generators (fallbackCfg, e11)
-      val (gens37, reg37) = Ell.generators (fallbackCfg, e37)
-      val (gens389, reg389) = Ell.generators (fallbackCfg, e389)
+      val (gens11, reg11) = Ell.generators (fallbackHook, e11)
+      val (gens37, reg37) = Ell.generators (fallbackHook, e37)
+      val (gens389, reg389) = Ell.generators (fallbackHook, e389)
     in
       checkHeegnerTwist ("37a1", e37, 37, NONE);
       checkHeegnerTwist ("43a1", e43, 43, NONE);
@@ -1000,40 +999,41 @@ struct
       val p389 = EllDb.convertName "389a1"
       val pBig = EllDb.convertName "1000ba2"
 
-      (* Embedded N <= 100 tests using fallbackCfg (no external elldata) *)
-      val s11a1 = EllDb.searchByName (fallbackCfg, "11a1")
-      val s11a = EllDb.searchByName (fallbackCfg, "11a")
-      val s37 = EllDb.searchByConductor (fallbackCfg, 37)
-      val sNone = EllDb.searchByName (fallbackCfg, "999999a1")
+      (* Embedded N <= 100 tests using fallbackHook (no external elldata) *)
+      val s11a1 = EllDb.searchByName (fallbackHook, "11a1")
+      val s11a = EllDb.searchByName (fallbackHook, "11a")
+      val s37 = EllDb.searchByConductor (fallbackHook, 37)
+      val sNone = EllDb.searchByName (fallbackHook, "999999a1")
 
       (* Non-minimal transform of 11a1 for identify *)
       val w11 = modelQInts (0, ~1, 1, ~10, ~20)
       val ch11 : R.t Ell.change = {u = R.fromInt 2, r = R.fromInt 1, s = R.fromInt ~1, t = R.fromInt 3}
       val e11Twisted = Ell.initQ {model = Ell.changeCurveCtx ratCtx (w11, ch11), prec = 64}
-      val id11Opt = EllDb.identify (fallbackCfg, e11Twisted)
+      val id11Opt = EllDb.identify (fallbackHook, e11Twisted)
 
       val e37 = Ell.initQ {model = modelQInts (0, 0, 1, ~1, 0), prec = 64}
-      val id37Opt = EllDb.identify (fallbackCfg, e37)
+      val id37Opt = EllDb.identify (fallbackHook, e37)
 
       (* forEll on embedded N <= 100 *)
-      val all11to37 = MathIter.fold (op ::) [] (EllDb.forEll (fallbackCfg, 11, 37, false))
-      val opt11to37 = MathIter.fold (op ::) [] (EllDb.forEll (fallbackCfg, 11, 37, true))
-      val emptyRange = MathIter.take (5, EllDb.forEll (fallbackCfg, 50, 40, false))
+      val all11to37 = MathIter.fold (op ::) [] (EllDb.forEll (fallbackHook, 11, 37, false))
+      val opt11to37 = MathIter.fold (op ::) [] (EllDb.forEll (fallbackHook, 11, 37, true))
+      val emptyRange = MathIter.take (5, EllDb.forEll (fallbackHook, 50, 40, false))
 
       (* External elldata tests (real package including .gz, plus temp PARI elldata fixture) *)
       fun hasReadableEllData (cfg : MathData.config) : bool =
         MathData.hasPackage (cfg, MathData.EllData) andalso
-        (not (List.null (EllDb.searchByName (cfg, "389a1")))
+        (not (List.null (EllDb.searchByName (SOME (MathTables.ellHook cfg), "389a1")))
          handle MathError.Error _ => false)
 
       fun testExternalEllData (cfg : MathData.config) : unit =
         let
-          val s389 = EllDb.searchByName (cfg, "389a1")
-          val s389Cond = EllDb.searchByConductor (cfg, 389)
+          val h = SOME (MathTables.ellHook cfg)
+          val s389 = EllDb.searchByName (h, "389a1")
+          val s389Cond = EllDb.searchByConductor (h, 389)
           val e389 = Ell.initQ {model = modelQInts (0, 1, 1, ~2, 0), prec = 64}
-          val id389 = EllDb.identify (cfg, e389)
-          val opt388to390 = MathIter.fold (op ::) [] (EllDb.forEll (cfg, 388, 390, true))
-          val (gens389Ext, _) = Ell.generators (cfg, e389)
+          val id389 = EllDb.identify (h, e389)
+          val opt388to390 = MathIter.fold (op ::) [] (EllDb.forEll (h, 388, 390, true))
+          val (gens389Ext, _) = Ell.generators (h, e389)
         in
           Expect.eq Int.toString ("ext searchByName 389a1 len", 1, fn () => List.length s389);
           Expect.eq (fn s => s) ("ext searchByName 389a1 name", "389a1", fn () => #name (hd s389));
@@ -1069,7 +1069,7 @@ struct
         in
           (testExternalEllData tmpCfg;
            Expect.eq Int.toString ("tmp ext searchByConductor 571 len = 2", 2,
-             fn () => List.length (EllDb.searchByConductor (tmpCfg, 571)));
+             fn () => List.length (EllDb.searchByConductor (SOME (MathTables.ellHook tmpCfg), 571)));
            cleanup ())
           handle ex => (cleanup (); raise ex)
         end
@@ -1120,9 +1120,7 @@ struct
       if hasReadableEllData usrShareCfg then
         (testExternalEllData usrShareCfg;
          Expect.eq Int.toString ("usrShare .gz searchByName 1001a1 len = 1", 1,
-           fn () => List.length (EllDb.searchByName (usrShareCfg, "1001a1"))))
-      else ();
-      if hasReadableEllData homePariCfg then testExternalEllData homePariCfg
+           fn () => List.length (EllDb.searchByName (SOME (MathTables.ellHook usrShareCfg), "1001a1"))))
       else ();
 
       (* Domain / error checks *)

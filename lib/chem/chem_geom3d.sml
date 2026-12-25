@@ -1447,15 +1447,15 @@ struct
                   rowS 0
                 end
               val sAvg = !sumAll * invN
-              val gMat = LinAlg.tabulate (n, n, fn (i, j) =>
+              val gMat = Tensor.tabulate TensorDtype.f64 ([n, n], fn [i, j] =>
                 let
                   val dij = Array.sub (D, i * n + j)
                   val d0i = Array.sub (d0Sq, i) - 0.5 * sAvg
                   val d0j = Array.sub (d0Sq, j) - 0.5 * sAvg
                 in
                   0.5 * (d0i + d0j - dij * dij)
-                end)
-              val {values, vectors} = LinAlg.symEigen gMat
+                end | _ => 0.0)
+              val {values, vectors} = Lapack.eigh {uplo = Lapack.Lower} gMat
               val coords4 = Array.array (4 * n, 0.0)
               val rngRef = ref rng1
               val kDims = Int.min (4, n)
@@ -1464,12 +1464,12 @@ struct
                 else
                   let
                     val eigCol = n - 1 - d
-                    val ev = Vector.sub (values, eigCol)
+                    val ev = Tensor.get (values, [eigCol])
                     val scale = if ev > 0.0 then Math.sqrt ev else 0.0
                     fun fillAtom i =
                       if i >= n then ()
                       else
-                        (Array.update (coords4, 4 * i + d, scale * LinAlg.sub (vectors, i, eigCol));
+                        (Array.update (coords4, 4 * i + d, scale * Tensor.get (vectors, [i, eigCol]));
                          fillAtom (i + 1))
                   in
                     fillAtom 0;

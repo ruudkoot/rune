@@ -24,7 +24,7 @@ What each means is on [`BIO_PHYLO`](../sig/BIO_PHYLO.md); the types are this str
 | --- | --- | --- |
 | datatype | [`consensus_rule`](../sig/BIO_PHYLO.md#type-consensus_rule) | `StrictConsensus` &#124; `MajorityRule` &#124; `ExtendedMajorityRule` &#124; `ThresholdConsensus` |
 | type | [`lca_index`](../sig/BIO_PHYLO.md#type-lca_index) | *a type of its own* |
-| type | [`nexus_doc`](../sig/BIO_PHYLO.md#type-nexus_doc) | `{characters : BioMsa.msa option, distances : {labels : string vector, matrix : LinAlg.mat} option, taxa : string vector, trees : tree list}` |
+| type | [`nexus_doc`](../sig/BIO_PHYLO.md#type-nexus_doc) | `{characters : BioMsa.msa option, distances : {labels : string vector, matrix : real Tensor.t} option, taxa : string vector, trees : tree list}` |
 | datatype | [`node`](../sig/BIO_PHYLO.md#type-node) | `Node` |
 | type | [`node_meta`](../sig/BIO_PHYLO.md#type-node_meta) | `(string * string) list` |
 | type | [`rf_distance`](../sig/BIO_PHYLO.md#type-rf_distance) | `{maxRf : int, normalizedRf : real, rf : int, weightedRf : real}` |
@@ -43,7 +43,7 @@ What each means is on [`BIO_PHYLO`](../sig/BIO_PHYLO.md); the types are this str
 | val | [`parseNewickMany`](../sig/BIO_PHYLO.md#val-parsenewickmany) | `{maxAlignmentCells : IntInf.int option, maxAuxTags : int option, maxBgzfDecompressedBytes : IntInf.int option, maxBigWigZoomLevels : int option, maxCramSliceRecords : int option, maxHeaderBytes : IntInf.int option, maxIndexBins : int option, maxLineBytes : int option, maxRecordBytes : IntInf.int option, maxSequenceBytes : IntInf.int option, maxTreeDepth : int option} -> string -> tree list` |
 | val | [`parseNexus`](../sig/BIO_PHYLO.md#val-parsenexus) | `{maxAlignmentCells : IntInf.int option, maxAuxTags : int option, maxBgzfDecompressedBytes : IntInf.int option, maxBigWigZoomLevels : int option, maxCramSliceRecords : int option, maxHeaderBytes : IntInf.int option, maxIndexBins : int option, maxLineBytes : int option, maxRecordBytes : IntInf.int option, maxSequenceBytes : IntInf.int option, maxTreeDepth : int option} -> string -> nexus_doc` |
 | val | [`patristicDistance`](../sig/BIO_PHYLO.md#val-patristicdistance) | `tree * string * string -> real` |
-| val | [`patristicMatrix`](../sig/BIO_PHYLO.md#val-patristicmatrix) | `tree -> {labels : string vector, matrix : LinAlg.mat}` |
+| val | [`patristicMatrix`](../sig/BIO_PHYLO.md#val-patristicmatrix) | `tree -> {labels : string vector, matrix : real Tensor.t}` |
 | val | [`pruneLeaves`](../sig/BIO_PHYLO.md#val-pruneleaves) | `tree * string list -> tree` |
 | val | [`rerootMidpoint`](../sig/BIO_PHYLO.md#val-rerootmidpoint) | `tree -> tree` |
 | val | [`rerootOutgroup`](../sig/BIO_PHYLO.md#val-rerootoutgroup) | `tree * string -> tree` |

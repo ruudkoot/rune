@@ -3711,7 +3711,7 @@ struct
                      wrapStatsOp (fn () =>
                        let
                          val mat = Stats.covMatrix (Vector.fromList [Vector.fromList xs, Vector.fromList ys])
-                         val covSample = LinAlg.sub (mat, 0, 1)
+                         val covSample = RealVector.sub (Vector.sub (mat, 0), 1)
                          val covPop = covSample * Real.fromInt (n - 1) / Real.fromInt n
                        in
                          CubeVal.VReal covPop
@@ -3734,7 +3734,7 @@ struct
                        let
                          val mat = Stats.covMatrix (Vector.fromList [Vector.fromList xs, Vector.fromList ys])
                        in
-                         CubeVal.VReal (LinAlg.sub (mat, 0, 1))
+                         CubeVal.VReal (RealVector.sub (Vector.sub (mat, 0), 1))
                        end))
                end
            | _ => raise EvalFail "CovarianceN expects 3 arguments")

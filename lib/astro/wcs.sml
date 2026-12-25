@@ -2524,24 +2524,12 @@ struct
       end
     else
       let
-        val mat = LinAlg.tabulate (n, n, fn (r, c) => Vector.sub (m, r * n + c))
-        val cols = List.tabulate (n, fn colIdx =>
-          let
-            val rhs = Vector.tabulate (n, fn r => if r = colIdx then 1.0 else 0.0)
-          in
-            LinAlg.solveLu (mat, rhs)
-              handle LinAlg.SingularMatrix msg => singularErr (ctx, msg)
-                   | LinAlg.DimensionMismatch msg => singularErr (ctx, msg)
-          end)
-        val colVec = Vector.fromList cols
+        val mat = Tensor.tabulate TensorDtype.f64 ([n, n], fn [r, c] => Vector.sub (m, r * n + c) | _ => 0.0)
+        val invMat =
+          Lapack.inv mat
+            handle TensorError.TensorError {message, ...} => singularErr (ctx, message)
       in
-        Vector.tabulate (n * n, fn idx =>
-          let
-            val r = idx div n
-            val c = idx mod n
-          in
-            Vector.sub (Vector.sub (colVec, c), r)
-          end)
+        Tensor.toVector invMat
       end
 
   fun parseIsoInScale (ctx : string, sc : AstroTime.scale, text : string) : AstroTime.t =
@@ -4026,11 +4014,20 @@ struct
         end
 
       fun solveQr (rows : real vector vector, rhs : real vector) =
-        let val mat = LinAlg.fromRows rows
+        let
+          val nRows = Vector.length rows
+          val nCols = if nRows = 0 then 0 else Vector.length (Vector.sub (rows, 0))
+          val mat = Tensor.tabulate TensorDtype.f64 ([nRows, nCols], fn [r, c] =>
+            Vector.sub (Vector.sub (rows, r), c) | _ => 0.0)
+          val rhsT = Tensor.fromVector TensorDtype.f64 ([nRows], rhs)
+          val {solution, rank, ...} =
+            Lapack.lstsq {rcond = NONE} (mat, rhsT)
+              handle TensorError.TensorError {message, ...} => singularErr (ctx, message)
         in
-          #coeffs (LinAlg.leastSquaresQr (mat, rhs))
-            handle LinAlg.SingularMatrix msg => singularErr (ctx, msg)
-                 | LinAlg.DimensionMismatch msg => singularErr (ctx, msg)
+          if Int64.toInt (Tensor.item rank) < nCols then
+            singularErr (ctx, "rank-deficient least-squares system")
+          else
+            Tensor.toVector solution
         end
 
       (* Linear TAN refinement (re-center CRVAL to CRPIX if crpixOpt was given or centroid differs) *)

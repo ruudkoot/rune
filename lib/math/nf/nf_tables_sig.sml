@@ -8,13 +8,20 @@
    `subcyclopclgp`. *)
 signature NF_TABLES =
 sig
+  (* Pure external table lookup hook for `nflistdata` and `nftables` (`nfList`). *)
+  type nf_hook = {
+    readA5Bucket : int * int -> (IntInf.int * IntInf.int vector) list option,
+    readQtExprs : int * int * IntInf.int -> IntInf.int vector list option,
+    readNfTable : string -> (IntInf.int vector * IntInf.int) list option
+  }
+
   (* Specification for enumerating number fields of given Galois group and discriminant range (`nflist`). *)
   type list_query = {
     groupName : string,          (* Transitive group name such as `"C3"`, `"S3"`, `"D4"`, `"A4"`, `"S4"`, `"A5"`, `"M11"`. *)
     discMin : IntInf.int,        (* Lower bound on `|d_K|`. *)
     discMax : IntInf.int,        (* Upper bound on `|d_K|`. *)
     onlyReal : bool option,      (* `SOME true` = totally real, `SOME false` = non-totally-real, `NONE` = all. *)
-    dataCfg : MathData.config    (* External `nflistdata`/`nftables` directory config. *)
+    dataHook : nf_hook option    (* Optional external `nflistdata`/`nftables` lookup hook. *)
   }
 
   (* `nfList query` enumerates defining polynomials of all number fields matching `query`.

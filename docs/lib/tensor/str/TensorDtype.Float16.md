@@ -1,6 +1,6 @@
 # structure TensorDtype.Float16
 
-[N-dimensional tensors, BLAS/LAPACK, einsum, and exact linear algebra](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **TensorDtype.Float16**
+[N-dimensional tensors, BLAS/LAPACK, einsum, and continuous optimization](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **TensorDtype.Float16**
 
 |  |  |
 | --- | --- |

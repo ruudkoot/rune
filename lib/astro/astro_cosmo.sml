@@ -844,7 +844,7 @@ struct
                       tol = tol,
                       maxIter = 200
                     }
-                    handle Optimize.OptimizationError msg =>
+                    handle MathError.Error {msg, ...} =>
                       convergenceFailure ("AstroCosmo.zAtValue", msg)
                 in
                   if #converged res then #root res

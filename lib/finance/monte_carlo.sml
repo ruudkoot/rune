@@ -658,7 +658,7 @@ struct
         else
           let
             val fNames = Vector.tabulate (nBrown, fn i => #1 (Vector.sub (brownianInfos, i)))
-            val rawMat = LinAlg.tabulate (nBrown, nBrown, pairCorr)
+            val rawMat = Tensor.tabulate TensorDtype.f64 ([nBrown, nBrown], fn [i, j] => pairCorr (i, j) | _ => 0.0)
             val subCm =
               (Market.correlationFromMatrix (fNames, rawMat))
               handle Money.FinanceError _ =>
@@ -670,7 +670,7 @@ struct
                 fun collect (j, acc) =
                   if j > i then Vector.fromList (List.rev acc)
                   else
-                    let val v = LinAlg.sub (lMat, i, j)
+                    let val v = Tensor.get (lMat, [i, j])
                     in
                       if Real.abs v > 1.0e~15 then collect (j + 1, (j, v) :: acc)
                       else collect (j + 1, acc)
@@ -1795,27 +1795,35 @@ struct
             if nCols <= 1 then fillConst meanY
             else
               let
-                val aMat = LinAlg.tabulate (mFit, nCols, fn (r, j) =>
-                  Vector.sub (basisVec, j) (Array.sub (fitIdxs, r)))
-                val bVec = Vector.tabulate (mFit, fn r => Array.sub (yAll, Array.sub (fitIdxs, r)))
+                val aMat = Tensor.tabulate TensorDtype.f64 ([mFit, nCols], fn [r, j] =>
+                  Vector.sub (basisVec, j) (Array.sub (fitIdxs, r)) | _ => 0.0)
+                val bVec = Tensor.tabulate TensorDtype.f64 ([mFit], fn [r] =>
+                  Array.sub (yAll, Array.sub (fitIdxs, r)) | _ => 0.0)
                 fun solveCoeffs () : real vector option =
-                  SOME (#coeffs (LinAlg.leastSquaresQr (aMat, bVec)))
-                  handle LinAlg.SingularMatrix _ =>
-                    (* Ridge-augmented QR fallback for collinear state variables. *)
-                    let
-                      val lam = 1.0e~6
-                      val aAug = LinAlg.tabulate (mFit + nCols, nCols, fn (r, j) =>
-                        if r < mFit then LinAlg.sub (aMat, r, j)
-                        else if r - mFit = j then (if j = 0 then 1.0e~10 else lam)
-                        else 0.0)
-                      val bAug = Vector.tabulate (mFit + nCols, fn r =>
-                        if r < mFit then Vector.sub (bVec, r) else 0.0)
-                    in
-                      (SOME (#coeffs (LinAlg.leastSquaresQr (aAug, bAug))))
-                      handle LinAlg.SingularMatrix _ => NONE
-                           | LinAlg.DimensionMismatch _ => NONE
-                    end
-                  | LinAlg.DimensionMismatch _ => NONE
+                  let
+                    val {solution, rank, ...} = Lapack.lstsq {rcond = NONE} (aMat, bVec)
+                  in
+                    if Int64.toInt (Tensor.item rank) = nCols then
+                      SOME (Tensor.toVector solution)
+                    else
+                      (* Ridge-augmented least-squares fallback for collinear state variables. *)
+                      let
+                        val lam = 1.0e~6
+                        val aAug = Tensor.tabulate TensorDtype.f64 ([mFit + nCols, nCols], fn [r, j] =>
+                          if r < mFit then Tensor.get (aMat, [r, j])
+                          else if r - mFit = j then (if j = 0 then 1.0e~10 else lam)
+                          else 0.0 | _ => 0.0)
+                        val bAug = Tensor.tabulate TensorDtype.f64 ([mFit + nCols], fn [r] =>
+                          if r < mFit then Tensor.get (bVec, [r]) else 0.0 | _ => 0.0)
+                        val {solution = solAug, rank = rankAug, ...} =
+                          Lapack.lstsq {rcond = NONE} (aAug, bAug)
+                      in
+                        if Int64.toInt (Tensor.item rankAug) = nCols then
+                          SOME (Tensor.toVector solAug)
+                        else NONE
+                      end
+                  end
+                  handle TensorError.TensorError _ => NONE
               in
                 case solveCoeffs () of
                   NONE => fillConst meanY

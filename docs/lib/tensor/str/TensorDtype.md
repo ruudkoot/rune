@@ -1,12 +1,12 @@
 # structure TensorDtype
 
-[N-dimensional tensors, BLAS/LAPACK, einsum, and exact linear algebra](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **TensorDtype**
+[N-dimensional tensors, BLAS/LAPACK, einsum, and continuous optimization](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **TensorDtype**
 
 |  |  |
 | --- | --- |
 | Signature | [`TENSOR_DTYPE`](../sig/TENSOR_DTYPE.md) |
 | Status | required |
-| Members | 49 |
+| Members | 51 |
 | Tests | not listed |
 | Source | [lib/tensor/tensor\_dtype.sml](../../../../lib/tensor/tensor_dtype.sml) |
 
@@ -24,7 +24,7 @@ What each means is on [`TENSOR_DTYPE`](../sig/TENSOR_DTYPE.md); the types are th
 | --- | --- | --- |
 | type | [`complex128`](../sig/TENSOR_DTYPE.md#type-complex128) | `{im : real, re : real}` |
 | type | [`complex64`](../sig/TENSOR_DTYPE.md#type-complex64) | `{im : Real32.real, re : Real32.real}` |
-| type | [`custom_ops`](../sig/TENSOR_DTYPE.md#type-custom_ops) | `{field : 'a field_ops option, name : string, ord : 'a ord_ops option, ring : 'a ring_ops option, toString : 'a -> string, zero : 'a}` |
+| type | [`custom_ops`](../sig/TENSOR_DTYPE.md#type-custom_ops) | `{exact : bool, field : 'a field_ops option, name : string, ord : 'a ord_ops option, ring : 'a ring_ops option, toString : 'a -> string, zero : 'a}` |
 | type | [`dtype`](../sig/TENSOR_DTYPE.md#type-dtype) | *a type of its own* |
 | datatype | [`dtype_id`](../sig/TENSOR_DTYPE.md#type-dtype_id) | `F64` &#124; `F32` &#124; `F16` &#124; `BF16` &#124; `C128` &#124; `C64` &#124; `I64` &#124; `I32` &#124; `I16` &#124; `I8` &#124; `U64` &#124; `U32` &#124; `U16` &#124; `U8` &#124; `Bool` &#124; `IntInf` &#124; `Rational` &#124; `Boxed` |
 | type | [`field_ops`](../sig/TENSOR_DTYPE.md#type-field_ops) | `{abs : ('a -> real) option, div : 'a * 'a -> 'a, inv : 'a -> 'a, isZero : 'a -> bool, ring : 'a ring_ops}` |
@@ -36,6 +36,8 @@ What each means is on [`TENSOR_DTYPE`](../sig/TENSOR_DTYPE.md); the types are th
 | val | [`c128`](../sig/TENSOR_DTYPE.md#val-c128) | `complex128 dtype` |
 | val | [`c64`](../sig/TENSOR_DTYPE.md#val-c64) | `complex64 dtype` |
 | val | [`canSafeCast`](../sig/TENSOR_DTYPE.md#val-cansafecast) | `dtype_id * dtype_id -> bool` |
+| val | [`exactField`](../sig/TENSOR_DTYPE.md#val-exactfield) | `string * 'a field_ops -> 'a dtype` |
+| val | [`exactRing`](../sig/TENSOR_DTYPE.md#val-exactring) | `string * 'a ring_ops -> 'a dtype` |
 | val | [`f16`](../sig/TENSOR_DTYPE.md#val-f16) | `Float16.t dtype` |
 | val | [`f32`](../sig/TENSOR_DTYPE.md#val-f32) | `Real32.real dtype` |
 | val | [`f64`](../sig/TENSOR_DTYPE.md#val-f64) | `real dtype` |

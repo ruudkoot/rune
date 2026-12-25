@@ -18,7 +18,6 @@ documented when a comment describes it, alone or together with the entry before 
 | [`MATH_ALG`](sig/MATH_ALG.md) | 3 | 3 | 100% | 0 | 0 |
 | [`MATH_BITS`](sig/MATH_BITS.md) | 21 | 21 | 100% | 21 | 21 |
 | [`MATH_BUDGET`](sig/MATH_BUDGET.md) | 8 | 8 | 100% | 5 | 5 |
-| [`MATH_DATA`](sig/MATH_DATA.md) | 10 | 10 | 100% | 6 | 6 |
 | [`MATH_ERROR`](sig/MATH_ERROR.md) | 8 | 8 | 100% | 3 | 3 |
 | [`MONOID`](sig/MONOID.md) | 3 | 3 | 100% | 2 | 2 |
 | [`ORDERED_FIELD`](sig/ORDERED_FIELD.md) | 2 | 2 | 100% | 2 | 2 |
@@ -28,7 +27,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`SEMI_RING`](sig/SEMI_RING.md) | 7 | 7 | 100% | 5 | 5 |
 | [`VALUED_FIELD`](sig/VALUED_FIELD.md) | 2 | 2 | 100% | 2 | 2 |
 | [`ZN`](sig/ZN.md) | 22 | 22 | 100% | 20 | 20 |
-| **all** | 196 | 196 | 100% | 154 | 154 |
+| **all** | 186 | 186 | 100% | 148 | 148 |
 
 ## Members a signature describes
 
@@ -37,7 +36,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-13 structures have a page, with 236 members, of which 168 (71%) are described by a signature.
+12 structures have a page, with 226 members, of which 158 (69%) are described by a signature.
 
 | Structure | Members | Described |  |
 | --- | --- | --- | --- |

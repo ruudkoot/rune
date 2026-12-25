@@ -283,7 +283,7 @@ struct
           else f x
         val res =
           Optimize.brent {f = fCached, a = a0, b = b0, tol = tol, maxIter = maxIter}
-          handle Optimize.OptimizationError msg =>
+          handle MathError.Error {msg, ...} =>
             (ignore (failFn (whereName ^ ": " ^ msg));
              {root = a0, value = 0.0, iterations = 0, converged = false})
       in

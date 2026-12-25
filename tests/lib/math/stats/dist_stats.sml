@@ -260,9 +260,9 @@ struct
       check ("corSpearman with ties > 0.95",
         let val r = Stats.corSpearman (c1, c2) in r > 0.95 andalso r <= 1.0 end);
       check ("covMatrix symmetric and diag = variance",
-        approx (1.0e~14, LinAlg.sub (cov, 0, 1), LinAlg.sub (cov, 1, 0))
-        andalso approx (1.0e~14, LinAlg.sub (cov, 0, 0), #variance (Stats.summarize c1))
-        andalso approx (1.0e~14, LinAlg.sub (cov, 1, 1), #variance (Stats.summarize c2)))
+        approx (1.0e~14, RealVector.sub (Vector.sub (cov, 0), 1), RealVector.sub (Vector.sub (cov, 1), 0))
+        andalso approx (1.0e~14, RealVector.sub (Vector.sub (cov, 0), 0), #variance (Stats.summarize c1))
+        andalso approx (1.0e~14, RealVector.sub (Vector.sub (cov, 1), 1), #variance (Stats.summarize c2)))
     end
 
   val tests =

@@ -50,10 +50,19 @@ struct
              in
                StatsError.fail (sc, message)
              end
-         | LinAlg.SingularMatrix msg => StatsError.fail (StatsError.SingularMatrix, msg)
-         | LinAlg.DimensionMismatch msg => StatsError.fail (StatsError.ShapeMismatch, msg)
          | Dist.DomainError msg => StatsError.fail (StatsError.InvalidDistribution, msg)
-         | Optimize.OptimizationError msg => StatsError.fail (StatsError.ConvergenceFailure, msg)
+         | MathError.Error {kind, msg, ...} =>
+             let
+               val sc =
+                 case kind of
+                   MathError.Singular => StatsError.SingularMatrix
+                 | MathError.DimensionMismatch => StatsError.ShapeMismatch
+                 | MathError.Budget => StatsError.LimitExceeded
+                 | MathError.Precision => StatsError.ConvergenceFailure
+                 | _ => StatsError.InvalidInput
+             in
+               StatsError.fail (sc, msg)
+             end
          | Stats.StatsError msg => StatsError.fail (StatsError.InvalidInput, msg)
          | Domain => StatsError.fail (StatsError.InvalidInput, "numerical domain error")
          | Subscript => StatsError.fail (StatsError.ShapeMismatch, "index out of bounds")

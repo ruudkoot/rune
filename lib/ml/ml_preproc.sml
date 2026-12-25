@@ -1395,7 +1395,7 @@ struct
                   in
                     SOME (#root rr)
                   end
-                  handle Optimize.OptimizationError _ => findBracket (k + 1)
+                  handle MathError.Error _ => findBracket (k + 1)
                 else
                   findBracket (k + 1)
               end
@@ -1415,7 +1415,7 @@ struct
                       let
                         val candOpt =
                           SOME (Optimize.brent {f = gradFn, a = l1, b = l2, tol = 1.0e~10, maxIter = 100})
-                          handle Optimize.OptimizationError _ => NONE
+                          handle MathError.Error _ => NONE
                       in
                         case candOpt of
                           NONE => scan (k + 1, bestOpt)

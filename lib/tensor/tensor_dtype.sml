@@ -68,6 +68,7 @@ sig
   type 'a custom_ops = {
     name : string,
     zero : 'a,
+    exact : bool,
     ring : 'a ring_ops option,
     field : 'a field_ops option,
     ord : 'a ord_ops option,
@@ -82,7 +83,7 @@ sig
     | Bool
     | IntInf
     | Rational
-    | Boxed of {id : int, name : string}
+    | Boxed of {id : int, name : string, exact : bool}
 
   datatype vec_store =
       SReal64 of RealVector.vector
@@ -117,6 +118,8 @@ sig
   val boxed : 'a custom_ops -> 'a dtype
   val ring : string * 'a ring_ops -> 'a dtype
   val field : string * 'a field_ops -> 'a dtype
+  val exactRing : string * 'a ring_ops -> 'a dtype
+  val exactField : string * 'a field_ops -> 'a dtype
 
   val id : 'a dtype -> dtype_id
   val name : 'a dtype -> string
@@ -204,6 +207,7 @@ struct
   type 'a custom_ops = {
     name : string,
     zero : 'a,
+    exact : bool,
     ring : 'a ring_ops option,
     field : 'a field_ops option,
     ord : 'a ord_ops option,
@@ -218,7 +222,7 @@ struct
     | Bool
     | IntInf
     | Rational
-    | Boxed of {id : int, name : string}
+    | Boxed of {id : int, name : string, exact : bool}
 
   datatype vec_store =
       SReal64 of RealVector.vector
@@ -347,7 +351,7 @@ struct
 
   fun isExact (d : dtype_id) : bool =
     case d of
-      IntInf => true | Rational => true | Boxed _ => true
+      IntInf => true | Rational => true | Boxed {exact, ...} => exact
     | _ => false
 
   fun isUnboxed (d : dtype_id) : bool =
@@ -1464,7 +1468,7 @@ struct
       val oneOpt = Option.map #one ringOpt
     in
       makeBoxedDtype {
-        dtypeId = Boxed {id = gid, name = #name ops},
+        dtypeId = Boxed {id = gid, name = #name ops, exact = #exact ops},
         dtypeName = #name ops,
         zero = #zero ops,
         one = oneOpt,
@@ -1484,6 +1488,7 @@ struct
     boxed {
       name = nm,
       zero = #zero r,
+      exact = false,
       ring = SOME r,
       field = NONE,
       ord = NONE,
@@ -1497,6 +1502,33 @@ struct
       boxed {
         name = nm,
         zero = #zero r,
+        exact = false,
+        ring = SOME r,
+        field = SOME f,
+        ord = NONE,
+        toString = #toString r
+      }
+    end
+
+  fun exactRing (nm : string, r : 'a ring_ops) : 'a dtype =
+    boxed {
+      name = nm,
+      zero = #zero r,
+      exact = true,
+      ring = SOME r,
+      field = NONE,
+      ord = NONE,
+      toString = #toString r
+    }
+
+  fun exactField (nm : string, f : 'a field_ops) : 'a dtype =
+    let
+      val r = #ring f
+    in
+      boxed {
+        name = nm,
+        zero = #zero r,
+        exact = true,
         ring = SOME r,
         field = SOME f,
         ord = NONE,
@@ -1700,6 +1732,8 @@ struct
   val boxed = TensorDtypeInternal.boxed
   val ring = TensorDtypeInternal.ring
   val field = TensorDtypeInternal.field
+  val exactRing = TensorDtypeInternal.exactRing
+  val exactField = TensorDtypeInternal.exactField
 
   val id = TensorDtypeInternal.id
   val name = TensorDtypeInternal.name

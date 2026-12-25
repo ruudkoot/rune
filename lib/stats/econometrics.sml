@@ -161,10 +161,19 @@ struct
              in
                StatsError.fail (sc, message)
              end
-         | LinAlg.SingularMatrix msg => StatsError.fail (StatsError.SingularMatrix, msg)
-         | LinAlg.DimensionMismatch msg => StatsError.fail (StatsError.ShapeMismatch, msg)
          | Dist.DomainError msg => StatsError.fail (StatsError.InvalidDistribution, msg)
-         | Optimize.OptimizationError msg => StatsError.fail (StatsError.ConvergenceFailure, msg)
+         | MathError.Error {kind, msg, ...} =>
+             let
+               val sc =
+                 case kind of
+                   MathError.Singular => StatsError.SingularMatrix
+                 | MathError.DimensionMismatch => StatsError.ShapeMismatch
+                 | MathError.Budget => StatsError.LimitExceeded
+                 | MathError.Precision => StatsError.ConvergenceFailure
+                 | _ => StatsError.InvalidInput
+             in
+               StatsError.fail (sc, msg)
+             end
          | Domain => StatsError.fail (StatsError.InvalidInput, "numerical domain error")
          | Subscript => StatsError.fail (StatsError.ShapeMismatch, "index out of bounds")
          | Size => StatsError.fail (StatsError.LimitExceeded, "size limit exceeded")
@@ -1496,7 +1505,7 @@ struct
                           if i = j then RealVector.sub (bv, i) - h else RealVector.sub (bv, i)))
                       in (obj bPlus - obj bMinus) / (2.0 * h) end))
                   end
-                val resOpt = Optimize.lbfgsTensor {
+                val resOpt = TensorOptimize.lbfgs {
                   objective = obj,
                   grad = gradCd,
                   initial = T.fromRealVector ([p], b2),

@@ -901,6 +901,165 @@ struct
        ci95Hi = Array.vector hiArr}
     end
 
+  (* ---- Pure Householder QR on RealArray/RealVector ---- *)
+
+  exception QrSingular of string
+
+  fun solveUpper (rMat : RealVector.vector vector, rhs : real vector) : real vector =
+    let
+      val p = Vector.length rMat
+      val v = Array.array (p, 0.0)
+      fun bwd i =
+        if i < 0 then ()
+        else
+          let
+            val row = Vector.sub (rMat, i)
+            fun dot (j, acc) =
+              if j >= p then acc
+              else dot (j + 1, acc + RealVector.sub (row, j) * Array.sub (v, j))
+            val rii = RealVector.sub (row, i)
+            val () =
+              if not (Real.isFinite rii) orelse Real.abs rii <= 1.0e~14 then
+                raise QrSingular "singular upper triangular factor"
+              else ()
+          in
+            Array.update (v, i, (Vector.sub (rhs, i) - dot (i + 1, 0.0)) / rii);
+            bwd (i - 1)
+          end
+      val () = bwd (p - 1)
+    in
+      Array.vector v
+    end
+
+  fun solveRTranspose (rMat : RealVector.vector vector, v : real vector) : real vector =
+    let
+      val p = Vector.length rMat
+      val w = Array.array (p, 0.0)
+      fun fwd i =
+        if i >= p then ()
+        else
+          let
+            fun dot (j, acc) =
+              if j >= i then acc
+              else dot (j + 1, acc + RealVector.sub (Vector.sub (rMat, j), i) * Array.sub (w, j))
+            val rii = RealVector.sub (Vector.sub (rMat, i), i)
+            val () =
+              if not (Real.isFinite rii) orelse Real.abs rii <= 1.0e~14 then
+                raise QrSingular "singular upper triangular factor"
+              else ()
+          in
+            Array.update (w, i, (Vector.sub (v, i) - dot (0, 0.0)) / rii);
+            fwd (i + 1)
+          end
+      val () = fwd 0
+    in
+      Array.vector w
+    end
+
+  fun householderQr (m : int, p : int, entry : int * int -> real, rhs : real vector)
+      : {coeffs : real vector, rMatrix : RealVector.vector vector, rss : real} =
+    if m < p orelse p < 1 orelse Vector.length rhs <> m then
+      raise QrSingular "incompatible dimensions for QR least squares"
+    else
+      let
+        val a = RealArray.tabulate (m * p, fn idx => entry (idx div p, idx mod p))
+        val b = RealArray.tabulate (m, fn i => Vector.sub (rhs, i))
+        fun getA (i, j) = RealArray.sub (a, i * p + j)
+        fun setA (i, j, v) = RealArray.update (a, i * p + j, v)
+        fun neumaierStep (x : real, s : real, c : real) : real * real =
+          let
+            val t = s + x
+            val c' = if Real.abs s >= Real.abs x then c + ((s - t) + x) else c + ((x - t) + s)
+          in
+            (t, c')
+          end
+        fun colNormFrom (k, i, mx) =
+          if i >= m then
+            if Real.== (mx, 0.0) then 0.0
+            else
+              let
+                fun sumSq (r, s, c) =
+                  if r >= m then mx * Math.sqrt (Real.max (0.0, s + c))
+                  else
+                    let
+                      val u = getA (r, k) / mx
+                      val (s', c') = neumaierStep (u * u, s, c)
+                    in
+                      sumSq (r + 1, s', c')
+                    end
+              in
+                sumSq (k, 0.0, 0.0)
+              end
+          else colNormFrom (k, i + 1, Real.max (mx, Real.abs (getA (i, k))))
+        fun elim k =
+          if k >= p then ()
+          else
+            let
+              val normX = colNormFrom (k, k, 0.0)
+              val () =
+                if not (Real.isFinite normX) orelse normX <= 1.0e~12 then
+                  raise QrSingular "rank-deficient design matrix"
+                else ()
+              val x0 = getA (k, k)
+              val beta = if x0 >= 0.0 then ~normX else normX
+              val tau = (beta - x0) / beta
+              val scale = x0 - beta
+              fun normV i =
+                if i >= m then ()
+                else (setA (i, k, getA (i, k) / scale); normV (i + 1))
+              val () = normV (k + 1)
+              fun applyCol j =
+                if j >= p then ()
+                else
+                  let
+                    fun dot (i, s, c) =
+                      if i >= m then s + c
+                      else
+                        let val (s', c') = neumaierStep (getA (i, k) * getA (i, j), s, c)
+                        in dot (i + 1, s', c') end
+                    val d = tau * dot (k + 1, getA (k, j), 0.0)
+                    fun upd i =
+                      if i >= m then ()
+                      else (setA (i, j, getA (i, j) - d * getA (i, k)); upd (i + 1))
+                  in
+                    setA (k, j, getA (k, j) - d);
+                    upd (k + 1);
+                    applyCol (j + 1)
+                  end
+              fun dotB (i, s, c) =
+                if i >= m then s + c
+                else
+                  let val (s', c') = neumaierStep (getA (i, k) * RealArray.sub (b, i), s, c)
+                  in dotB (i + 1, s', c') end
+              val dB = tau * dotB (k + 1, RealArray.sub (b, k), 0.0)
+              fun updB i =
+                if i >= m then ()
+                else (RealArray.update (b, i, RealArray.sub (b, i) - dB * getA (i, k)); updB (i + 1))
+            in
+              applyCol (k + 1);
+              RealArray.update (b, k, RealArray.sub (b, k) - dB);
+              updB (k + 1);
+              setA (k, k, beta);
+              elim (k + 1)
+            end
+        val () = elim 0
+        val rMat = Vector.tabulate (p, fn i =>
+          RealVector.tabulate (p, fn j => if j < i then 0.0 else getA (i, j)))
+        val qty = Vector.tabulate (p, fn i => RealArray.sub (b, i))
+        val coeffs = solveUpper (rMat, qty)
+        fun sumRss (i, s, c) =
+          if i >= m then Real.max (0.0, s + c)
+          else
+            let
+              val ri = RealArray.sub (b, i)
+              val (s', c') = neumaierStep (ri * ri, s, c)
+            in
+              sumRss (i + 1, s', c')
+            end
+      in
+        {coeffs = coeffs, rMatrix = rMat, rss = sumRss (p, 0.0, 0.0)}
+      end
+
   (* ---- Centered/scaled Householder QR OLS ---- *)
 
   fun ols (xs : real vector, ys : real vector) : ols_fit =
@@ -918,13 +1077,12 @@ struct
       val () =
         if sxx <= 0.0 then raise StatsError "ols: predictor xs has zero variance" else ()
       val sx = Math.sqrt (sxx / fnr)
-      val zMat = LinAlg.tabulate (n, 2, fn (i, j) =>
-        if j = 0 then 1.0 else (Vector.sub (xs, i) - xbar) / sx)
       val yCent = Vector.tabulate (n, fn i => Vector.sub (ys, i) - ybar)
       val qr =
-        LinAlg.leastSquaresQr (zMat, yCent)
-        handle LinAlg.SingularMatrix msg => raise StatsError ("ols: " ^ msg)
-             | LinAlg.DimensionMismatch msg => raise StatsError ("ols: " ^ msg)
+        householderQr (n, 2, fn (i, j) =>
+          if j = 0 then 1.0 else (Vector.sub (xs, i) - xbar) / sx,
+          yCent)
+        handle QrSingular msg => raise StatsError ("ols: " ^ msg)
       val b0 = Vector.sub (#coeffs qr, 0)
       val b1 = Vector.sub (#coeffs qr, 1)
       val slope = b1 / sx
@@ -1078,28 +1236,6 @@ struct
       Array.vector cX
     end
 
-  (* Forward substitution solving R^T w = v for upper-triangular R. *)
-  fun solveRTranspose (rMat : LinAlg.mat, v : real vector) : real vector =
-    let
-      val p = LinAlg.rows rMat
-      val w = Array.array (p, 0.0)
-      fun fwd i =
-        if i >= p then ()
-        else
-          let
-            fun dot (j, acc) =
-              if j >= i then acc
-              else dot (j + 1, acc + LinAlg.sub (rMat, j, i) * Array.sub (w, j))
-            val rii = LinAlg.sub (rMat, i, i)
-          in
-            Array.update (w, i, (Vector.sub (v, i) - dot (0, 0.0)) / rii);
-            fwd (i + 1)
-          end
-      val () = fwd 0
-    in
-      Array.vector w
-    end
-
   fun polyFit (deg : int) (xs : real vector, ys : real vector) : poly_fit =
     let
       val n = Vector.length xs
@@ -1138,11 +1274,9 @@ struct
           val p = deg + 1
           val basisRows = Vector.tabulate (n, fn i =>
             evalChebBasis (deg, (Vector.sub (xs, i) - mu) / halfSpan))
-          val xMat = LinAlg.fromRows basisRows
           val qr =
-            LinAlg.leastSquaresQr (xMat, ys)
-            handle LinAlg.SingularMatrix msg => raise StatsError ("polyFit: " ^ msg)
-                 | LinAlg.DimensionMismatch msg => raise StatsError ("polyFit: " ^ msg)
+            householderQr (n, p, fn (i, j) => Vector.sub (Vector.sub (basisRows, i), j), ys)
+            handle QrSingular msg => raise StatsError ("polyFit: " ^ msg)
           val alpha = #coeffs qr
           val rMat = #rMatrix qr
           val rss = #rss qr
@@ -1186,26 +1320,6 @@ struct
     end
 
   (* ---- Cleveland (1979) LOESS ---- *)
-
-  fun solveUpper (rMat : LinAlg.mat, rhs : real vector) : real vector =
-    let
-      val p = LinAlg.rows rMat
-      val v = Array.array (p, 0.0)
-      fun bwd i =
-        if i < 0 then ()
-        else
-          let
-            fun dot (j, acc) =
-              if j >= p then acc
-              else dot (j + 1, acc + LinAlg.sub (rMat, i, j) * Array.sub (v, j))
-          in
-            Array.update (v, i, (Vector.sub (rhs, i) - dot (i + 1, 0.0)) / LinAlg.sub (rMat, i, i));
-            bwd (i - 1)
-          end
-      val () = bwd (p - 1)
-    in
-      Array.vector v
-    end
 
   fun loess {span, degree, robustIters} (xs : real vector, ys : real vector) : loess_fit =
     let
@@ -1304,7 +1418,10 @@ struct
             else
               let
                 val p = d + 1
-                val xMat = LinAlg.tabulate (m, p, fn (k, j) =>
+                val yVec = Vector.tabulate (m, fn k =>
+                  let val (idx, w) = Vector.sub (actVec, k)
+                  in Math.sqrt w * Vector.sub (ys, idx) end)
+                val qr = householderQr (m, p, fn (k, j) =>
                   let
                     val (idx, w) = Vector.sub (actVec, k)
                     val sw = Math.sqrt w
@@ -1313,11 +1430,7 @@ struct
                     if j = 0 then sw
                     else if j = 1 then sw * dx
                     else sw * dx * dx
-                  end)
-                val yVec = Vector.tabulate (m, fn k =>
-                  let val (idx, w) = Vector.sub (actVec, k)
-                  in Math.sqrt w * Vector.sub (ys, idx) end)
-                val qr = LinAlg.leastSquaresQr (xMat, yVec)
+                  end, yVec)
                 val b0 = Vector.sub (#coeffs qr, 0)
                 val e1 = Vector.tabulate (p, fn j => if j = 0 then 1.0 else 0.0)
                 val uVec = solveRTranspose (#rMatrix qr, e1)
@@ -1348,8 +1461,7 @@ struct
               in
                 (b0, selfHat, hatSq)
               end
-              handle LinAlg.SingularMatrix _ => fitWithDeg (d - 1)
-                   | LinAlg.DimensionMismatch _ => fitWithDeg (d - 1)
+              handle QrSingular _ => fitWithDeg (d - 1)
         in
           fitWithDeg degree
         end
@@ -1474,7 +1586,7 @@ struct
       corPearson (averageRanks xs, averageRanks ys)
     end
 
-  fun covMatrix (series : real vector vector) : LinAlg.mat =
+  fun covMatrix (series : real vector vector) : RealVector.vector vector =
     let
       val p = Vector.length series
       val () = if p = 0 then raise StatsError "covMatrix: empty variable list" else ()
@@ -1493,17 +1605,18 @@ struct
       val means = Vector.tabulate (p, fn j => #1 (welfordMeanVar (Vector.sub (series, j))))
       val denom = Real.fromInt (n - 1)
     in
-      LinAlg.tabulate (p, p, fn (a, b) =>
-        let
-          val va = Vector.sub (series, a)
-          val vb = Vector.sub (series, b)
-          val ma = Vector.sub (means, a)
-          val mb = Vector.sub (means, b)
-          fun sumLoop (i, acc) =
-            if i >= n then acc
-            else sumLoop (i + 1, acc + (Vector.sub (va, i) - ma) * (Vector.sub (vb, i) - mb))
-        in
-          sumLoop (0, 0.0) / denom
-        end)
+      Vector.tabulate (p, fn a =>
+        RealVector.tabulate (p, fn b =>
+          let
+            val va = Vector.sub (series, a)
+            val vb = Vector.sub (series, b)
+            val ma = Vector.sub (means, a)
+            val mb = Vector.sub (means, b)
+            fun sumLoop (i, acc) =
+              if i >= n then acc
+              else sumLoop (i + 1, acc + (Vector.sub (va, i) - ma) * (Vector.sub (vb, i) - mb))
+          in
+            sumLoop (0, 0.0) / denom
+          end))
     end
 end

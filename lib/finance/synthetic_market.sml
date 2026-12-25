@@ -578,7 +578,7 @@ struct
               end
           val g2 = normalizeRows (0, g1)
 
-          val mat = LinAlg.tabulate (n, n, fn (i, j) =>
+          val mat = Tensor.tabulate TensorDtype.f64 ([n, n], fn [i, j] =>
             if i = j then 1.0
             else
               let
@@ -587,7 +587,7 @@ struct
                   else dot (f + 1, acc + Array.sub (bArr, i * k + f) * Array.sub (bArr, j * k + f))
               in
                 clamp (dot (0, 0.0), ~0.999999, 0.999999)
-              end)
+              end | _ => 0.0)
           val cm = Market.correlationFromMatrix (factors, mat)
         in
           (cm, g2)

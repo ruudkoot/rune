@@ -4,7 +4,7 @@
 
    Area: Science and engineering
 
-   See also: `CHEM_MOL`, `CHEM_PERCEIVE`, `CHEM_FORCEFIELD`, `Geom3d`, `LinAlg`, `Optimize`, `Random` *)
+   See also: `CHEM_MOL`, `CHEM_PERCEIVE`, `CHEM_FORCEFIELD`, `Geom3d`, `Lapack`, `Optimize`, `Random` *)
 signature CHEM_GEOM3D =
 sig
   (* A single row of an internal-coordinate Z-matrix representation. *)
@@ -81,7 +81,7 @@ sig
   (* `embedConformer opts mol` generates a 3D conformer for all atoms in `mol` using ETKDG-style distance geometry.
 
      Auto-sanitizes `Unsanitized` molecules, builds and triangle-smooths distance bounds, samples metric distances via `Random.gen`,
-     embeds top 4 eigenmodes via `LinAlg.symEigen`, refines 4D bounds/chirality/planarity/torsions via `Optimize.lbfgs`, and projects to 3D.
+     embeds top 4 eigenmodes via `Lapack.eigh`, refines 4D bounds/chirality/planarity/torsions via `Optimize.lbfgs`, and projects to 3D.
 
      Raises: `ChemError.Error` with `Convergence` on inconsistent distance bounds or sanitization failures.
 

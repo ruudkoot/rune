@@ -1,4 +1,4 @@
-(* libraries: test/unit random digest calendar math/float math/stats finance *)
+(* libraries: test/unit random digest calendar math/float math/stats tensor finance *)
 (* Security, DoS hardening, and resource-bound negative tests across all six
    adversarial bomb classes of lib/finance (docs/plans/lib/finance.md, D10 & M12),
    designed to pass cleanly inside a 16 MiB fixed heap
@@ -385,14 +385,14 @@ struct
         interp = YieldCurve.LogLinearDiscount, discountCurveId = "CURVE-A", helpers = dep1y
       })
 
-      val nonPsdMat = LinAlg.fromRows (Vector.fromList [
-        Vector.fromList [1.0, 0.9, 0.9],
-        Vector.fromList [0.9, 1.0, ~0.9],
-        Vector.fromList [0.9, ~0.9, 1.0]
+      val nonPsdMat = Tensor.fromList TensorDtype.f64 ([3, 3], [
+        1.0, 0.9, 0.9,
+        0.9, 1.0, ~0.9,
+        0.9, ~0.9, 1.0
       ])
-      val nanMat = LinAlg.fromRows (Vector.fromList [
-        Vector.fromList [1.0, nanVal],
-        Vector.fromList [nanVal, 1.0]
+      val nanMat = Tensor.fromList TensorDtype.f64 ([2, 2], [
+        1.0, nanVal,
+        nanVal, 1.0
       ])
     in
       check ("Class 4a: YieldCurve > 512 pillars & CreditCurve > 256 knots / negative hazard / recovery >= 1 rejected",

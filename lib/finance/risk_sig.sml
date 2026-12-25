@@ -128,10 +128,10 @@ sig
   (* `eqGreeksTable risks` aggregates net equity Delta, Gamma, and Vega per ticker from `risks`. *)
   val eqGreeksTable : sensitivity vector -> {ticker : string, delta : real, gamma : real, vega : real} vector
 
-  (* `vegaMatrix (risks, surfaceId)` pivots surface Vega sensitivities for `surfaceId` into an expiry-by-strike `LinAlg.mat`. *)
+  (* `vegaMatrix (risks, surfaceId)` pivots surface Vega sensitivities for `surfaceId` into an expiry-by-strike `Tensor.f64`. *)
   val vegaMatrix : sensitivity vector * string -> {
     expiries : string vector,
     strikes : string vector,
-    values : LinAlg.mat
+    values : Tensor.f64
   }
 end

@@ -517,7 +517,7 @@ struct
       ]
       (* Blend 30% of live standardMultiCurrency correlations with 70% desk stress
          and inject an explicit non-PSD pair to exercise Higham repair live. *)
-      val stressedMat = LinAlg.tabulate (nFac, nFac, fn (i, j) =>
+      val stressedMat = Tensor.tabulate TensorDtype.f64 ([nFac, nFac], fn [i, j] =>
         if i = j then 1.0
         else if (i = 3 andalso j = 7) orelse (i = 7 andalso j = 3) then ~0.96
         else if (i = 0 andalso j = 3) orelse (i = 3 andalso j = 0) then ~0.85
@@ -530,7 +530,7 @@ struct
             val deskC = Vector.sub (Vector.sub (rawCorrRows, i), j)
           in
             0.30 * baseC + 0.70 * deskC
-          end)
+          end | _ => 0.0)
       val wasNonPsd =
         (ignore (Market.correlationFromMatrix (selFactors, stressedMat)); false)
         handle Money.FinanceError _ => true
@@ -539,13 +539,13 @@ struct
       val repairedCm = Market.nearestCorrelationMatrix {maxIters = 120, tol = 1.0e~10} (selFactors, stressedMat)
       val repMat = Market.correlationMatrix repairedCm
       val cholL = Market.choleskyFactor repairedCm
-      val recon = LinAlg.matMul (cholL, LinAlg.transpose cholL)
+      val recon = Blas.matmul (cholL, Tensor.transpose cholL)
       fun maxDiff (m1, m2) =
         let
           fun lp (i, j, mx) =
             if i >= nFac then mx
             else if j >= nFac then lp (i + 1, 0, mx)
-            else lp (i, j + 1, Real.max (mx, Real.abs (LinAlg.sub (m1, i, j) - LinAlg.sub (m2, i, j))))
+            else lp (i, j + 1, Real.max (mx, Real.abs (Tensor.get (m1, [i, j]) - Tensor.get (m2, [i, j]))))
         in lp (0, 0, 0.0) end
       val cholErr = maxDiff (repMat, recon)
       val highamDelta = maxDiff (stressedMat, repMat)
@@ -556,7 +556,7 @@ struct
       val revYLabels = Vector.tabulate (nFac, fn r => Vector.sub (shortLabels, nFac - 1 - r))
       val heatData = Vector.tabulate (nFac, fn r =>
         let val srcRow = nFac - 1 - r
-        in Vector.tabulate (nFac, fn c => LinAlg.sub (repMat, srcRow, c)) end)
+        in Vector.tabulate (nFac, fn c => Tensor.get (repMat, [srcRow, c])) end)
 
       val panel4 =
         Plot.single (

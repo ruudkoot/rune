@@ -154,10 +154,19 @@ struct
              in
                StatsError.fail (sc, message)
              end
-         | LinAlg.SingularMatrix msg => StatsError.fail (StatsError.SingularMatrix, msg)
-         | LinAlg.DimensionMismatch msg => StatsError.fail (StatsError.ShapeMismatch, msg)
          | Dist.DomainError msg => StatsError.fail (StatsError.InvalidDistribution, msg)
-         | Optimize.OptimizationError msg => StatsError.fail (StatsError.ConvergenceFailure, msg)
+         | MathError.Error {kind, msg, ...} =>
+             let
+               val sc =
+                 case kind of
+                   MathError.Singular => StatsError.SingularMatrix
+                 | MathError.DimensionMismatch => StatsError.ShapeMismatch
+                 | MathError.Budget => StatsError.LimitExceeded
+                 | MathError.Precision => StatsError.ConvergenceFailure
+                 | _ => StatsError.InvalidInput
+             in
+               StatsError.fail (sc, msg)
+             end
          | Domain => StatsError.fail (StatsError.InvalidInput, "numerical domain error")
          | Subscript => StatsError.fail (StatsError.ShapeMismatch, "index out of bounds")
          | Size => StatsError.fail (StatsError.LimitExceeded, "size limit exceeded")
@@ -2801,8 +2810,8 @@ struct
               val rho0 = Array.vector rhoInitArr
               val lowerV = Vector.tabulate (mPens, fn j => Real.max (~24.0, Vector.sub (rho0, j) - 18.0))
               val upperV = Vector.tabulate (mPens, fn j => Real.min (24.0, Vector.sub (rho0, j) + 18.0))
-              val lowerTen = T.fromRealVector ([mPens], RealVector.tabulate (mPens, fn j => Vector.sub (lowerV, j)))
-              val upperTen = T.fromRealVector ([mPens], RealVector.tabulate (mPens, fn j => Vector.sub (upperV, j)))
+              val lowerOptV = Vector.map SOME lowerV
+              val upperOptV = Vector.map SOME upperV
 
               val lastBetaRef : RealVector.vector option ref = ref NONE
               val bestRef : (RealVector.vector * real * pirls_out) option ref = ref NONE
@@ -2927,18 +2936,19 @@ struct
               val gradCertTol = if criterion = CritReml then 1.0e~6 else 1.0e~5
 
               val optRes =
-                SOME (Optimize.lbfgsBTensor {
+                SOME (TensorOptimize.lbfgsB {
                   objective = outerObj,
                   grad = outerGrad,
                   initial = T.fromRealVector ([mPens], startRho),
-                  lower = SOME lowerTen,
-                  upper = SOME upperTen,
+                  lower = lowerOptV,
+                  upper = upperOptV,
                   historySize = 10,
                   gradTol = gradStopTol,
                   stepTol = 1.0e~12,
                   maxIter = maxIter
                 })
-                handle Optimize.OptimizationError _ => NONE
+                handle MathError.Error _ => NONE
+                     | TensorError.TensorError _ => NONE
 
               val (bestRho, optConv, optIters) =
                 case (!bestRef, optRes) of
@@ -2977,18 +2987,19 @@ struct
                   let
                     val remBudget = maxIter - optIters
                     val polishOpt =
-                      SOME (Optimize.lbfgsBTensor {
+                      SOME (TensorOptimize.lbfgsB {
                         objective = outerObj,
                         grad = outerGrad,
                         initial = T.fromRealVector ([mPens], bestRho),
-                        lower = SOME lowerTen,
-                        upper = SOME upperTen,
+                        lower = lowerOptV,
+                        upper = upperOptV,
                         historySize = 10,
                         gradTol = gradStopTol,
                         stepTol = 1.0e~12,
                         maxIter = remBudget
                       })
-                      handle Optimize.OptimizationError _ => NONE
+                      handle MathError.Error _ => NONE
+                           | TensorError.TensorError _ => NONE
                     val (pRho, pConv, pIters) =
                       case (!bestRef, polishOpt) of
                         (SOME (rBest, bestObj, _), SOME res) =>
@@ -3023,7 +3034,7 @@ struct
                             tol = 1.0e~7,
                             maxIter = nmBudget
                           })
-                          handle Optimize.OptimizationError _ => NONE
+                          handle MathError.Error _ => NONE
                       in
                         case (!bestRef, nmRes) of
                           (SOME (rBest, bestObj, _), SOME nm) =>

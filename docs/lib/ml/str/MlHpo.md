@@ -18,7 +18,7 @@ structure MlHpo :> ML_HPO
 
 Hyperparameter optimization over [`MlPipe`](../str/MlPipe.md) specs and [`MlSelect`](../str/MlSelect.md) CV splits:
 grid search, random search, successive halving, and GP-surrogate Bayesian
-optimization with [`Optimize.lbfgsBTensor`](../../math/float/sig/OPTIMIZE.md#val-lbfgsbtensor) acquisition maximization.
+optimization with [`TensorOptimize.lbfgsB`](../../tensor/sig/TENSOR_OPTIMIZE.md#val-lbfgsb) acquisition maximization.
 
 ## Members
 

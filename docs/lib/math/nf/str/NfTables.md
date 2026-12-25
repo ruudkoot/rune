@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`NF_TABLES`](../sig/NF_TABLES.md) |
 | Status | required |
-| Members | 5 |
+| Members | 6 |
 | Tests | not listed |
 | Source | [lib/math/nf/nf\_tables.sml](../../../../../lib/math/nf/nf_tables.sml) |
 
@@ -22,7 +22,8 @@ What each means is on [`NF_TABLES`](../sig/NF_TABLES.md); the types are this str
 
 |  | Member | Is |
 | --- | --- | --- |
-| type | [`list_query`](../sig/NF_TABLES.md#type-list_query) | `{dataCfg : {budget : {maxBits : int, maxDataBytes : int, maxDegree : int, maxFactorWork : int, maxIters : int, maxMatrixDim : int, maxSeriesTerms : int}, dataDir : string option}, discMax : IntInf.int, discMin : IntInf.int, groupName : string, onlyReal : bool option}` |
+| type | [`list_query`](../sig/NF_TABLES.md#type-list_query) | `{dataHook : nf_hook option, discMax : IntInf.int, discMin : IntInf.int, groupName : string, onlyReal : bool option}` |
+| type | [`nf_hook`](../sig/NF_TABLES.md#type-nf_hook) | `{readA5Bucket : int * int -> (IntInf.int * IntInf.int vector) list option, readNfTable : string -> (IntInf.int vector * IntInf.int) list option, readQtExprs : int * int * IntInf.int -> IntInf.int vector list option}` |
 | val | [`nfList`](../sig/NF_TABLES.md#val-nflist) | `list_query -> IntPoly.t list` |
 | val | [`subcycloHMinus`](../sig/NF_TABLES.md#val-subcyclohminus) | `IntInf.int * {hnfCols : IntInf.int vector vector, index : IntInf.int} -> IntInf.int` |
 | val | [`subcycloIwasawa`](../sig/NF_TABLES.md#val-subcycloiwasawa) | `IntInf.int * IntInf.int * {hnfCols : IntInf.int vector vector, index : IntInf.int} -> {lambda : int, mu : int, nu : int}` |

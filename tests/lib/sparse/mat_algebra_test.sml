@@ -65,7 +65,7 @@ struct
         toString = Int.toString
       }
     in
-      D.field ("GF(7)", {
+      D.exactField ("GF(7)", {
         ring = rops,
         div = fn (a, b) => norm (a * inv b),
         inv = inv,

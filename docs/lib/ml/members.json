@@ -3330,7 +3330,7 @@
    ]
   },
   "ML_HPO": {
-   "doc": "Hyperparameter optimization over `MlPipe` specs and `MlSelect` CV splits:\ngrid search, random search, successive halving, and GP-surrogate Bayesian\noptimization with `Optimize.lbfgsBTensor` acquisition maximization.\n\nExternal equivalents: scikit-learn `GridSearchCV` / `RandomizedSearchCV` /\n`HalvingGridSearchCV` / `HalvingRandomSearchCV`, scikit-optimize\n`BayesSearchCV`, Optuna, Julia MLJTuning.jl.\n\n",
+   "doc": "Hyperparameter optimization over `MlPipe` specs and `MlSelect` CV splits:\ngrid search, random search, successive halving, and GP-surrogate Bayesian\noptimization with `TensorOptimize.lbfgsB` acquisition maximization.\n\nExternal equivalents: scikit-learn `GridSearchCV` / `RandomizedSearchCV` /\n`HalvingGridSearchCV` / `HalvingRandomSearchCV`, scikit-optimize\n`BayesSearchCV`, Optuna, Julia MLJTuning.jl.\n\n",
    "page": "sig/ML_HPO.md",
    "members": [
     {
@@ -3435,14 +3435,14 @@
      "kind": "val",
      "name": "bayesSearchClass",
      "spec": "val bayesSearchClass : {\n  buildEstimator : param_row -> MlPipe.classifier_spec,\n  paramDists : (string * param_dist) list,\n  nIter : int,\n  nInitialPoints : int,\n  acq : acquisition,\n  x : Tensor.f64,\n  y : Tensor.i64,\n  sampleWeight : Tensor.f64 option,\n  cv : MlSelect.split_indices vector,\n  scorer : MlMetrics.class_scorer,\n  seed : Word64.word\n} -> hpo_result",
-     "doc": "`bayesSearchClass spec` optimizes classification hyperparameters using a Matern-5/2 ARD GP surrogate.\n\nEncodes parameters in `[0, 1]^d` and maximizes `acq` via Sobol/random candidates and `Optimize.lbfgsBTensor`.\n\n**Raises** `MlError.MlError` on invalid `paramDists`, `nIter < 1`, `nInitialPoints < 1`, negative UCB `kappa`, or fit failure.\n\n",
+     "doc": "`bayesSearchClass spec` optimizes classification hyperparameters using a Matern-5/2 ARD GP surrogate.\n\nEncodes parameters in `[0, 1]^d` and maximizes `acq` via Sobol/random candidates and `TensorOptimize.lbfgsB`.\n\n**Raises** `MlError.MlError` on invalid `paramDists`, `nIter < 1`, `nInitialPoints < 1`, negative UCB `kappa`, or fit failure.\n\n",
      "page": "sig/ML_HPO.md#val-bayessearchclass"
     },
     {
      "kind": "val",
      "name": "bayesSearchReg",
      "spec": "val bayesSearchReg : {\n  buildEstimator : param_row -> MlPipe.regressor_spec,\n  paramDists : (string * param_dist) list,\n  nIter : int,\n  nInitialPoints : int,\n  acq : acquisition,\n  x : Tensor.f64,\n  y : Tensor.f64,\n  sampleWeight : Tensor.f64 option,\n  cv : MlSelect.split_indices vector,\n  scorer : MlMetrics.reg_scorer,\n  seed : Word64.word\n} -> hpo_result",
-     "doc": "`bayesSearchReg spec` optimizes regression hyperparameters using a Matern-5/2 ARD GP surrogate.\n\nEncodes parameters in `[0, 1]^d` and maximizes `acq` via Sobol/random candidates and `Optimize.lbfgsBTensor`.\n\n**Raises** `MlError.MlError` on invalid `paramDists`, `nIter < 1`, `nInitialPoints < 1`, negative UCB `kappa`, or fit failure.\n\n",
+     "doc": "`bayesSearchReg spec` optimizes regression hyperparameters using a Matern-5/2 ARD GP surrogate.\n\nEncodes parameters in `[0, 1]^d` and maximizes `acq` via Sobol/random candidates and `TensorOptimize.lbfgsB`.\n\n**Raises** `MlError.MlError` on invalid `paramDists`, `nIter < 1`, `nInitialPoints < 1`, negative UCB `kappa`, or fit failure.\n\n",
      "page": "sig/ML_HPO.md#val-bayessearchreg"
     }
    ]

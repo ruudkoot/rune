@@ -1,7 +1,7 @@
 (* Standalone Rune-only example: End-to-end signal/image/plot pipeline.
    Synthesizes a stereo Audio.t signal, bridges it to Tensor.f64, extracts
    overlapping sliding frames via Tensor.unfold, computes frame RMS energies
-   via Einsum, cross-checks covariance eigen-projection with LinAlg.toTensor,
+   via Einsum, cross-checks covariance eigen-decomposition via Lapack.eigh/eigvalsh,
    and renders a multi-panel Plot figure to PNG and SVG.
    Supports --out DIR (or --out=DIR) and -h/--help. *)
 structure AudioImagePlotPipelineExample =
@@ -111,15 +111,17 @@ struct
       val rms = Tensor.sqrt (Tensor.map TensorDtype.f64 (fn e => e / 64.0) energy)
       val () = need (Tensor.shape rms = [nWin], "RMS shape")
 
-      (* 3. Covariance matrix + LinAlg.toTensor / Lapack.eigh agreement *)
+      (* 3. Covariance matrix + Lapack.eigh / eigvalsh / spectral reconstruction *)
       val cov = Tensor.map TensorDtype.f64 (fn x => x / Real.fromInt nSamples)
         (Einsum.einsum ("cf,df->cd", [sigT, sigT]))
-      val {values = eigT, ...} = Lapack.eigh {uplo = Lapack.Upper} cov
-      val mathCov = LinAlg.fromTensor cov
-      val {values = eigM, ...} = LinAlg.symEigen mathCov
-      val eigMT = Tensor.fromVector TensorDtype.f64 ([2], eigM)
-      val () = need (Tensor.allClose {rtol = 1e~11, atol = 1e~11, equalNan = false} (eigT, eigMT),
-                     "Lapack.eigh agrees with LinAlg.symEigen")
+      val {values = eigT, vectors = eigV} = Lapack.eigh {uplo = Lapack.Upper} cov
+      val eigL = Lapack.eigvalsh {uplo = Lapack.Lower} cov
+      val () = need (Tensor.allClose {rtol = 1e~11, atol = 1e~11, equalNan = false} (eigT, eigL),
+                     "Lapack.eigh agrees with Lapack.eigvalsh")
+      val () = need (Tensor.allClose {rtol = 1e~11, atol = 1e~11, equalNan = false}
+                       (Blas.matmul (cov, eigV),
+                        Tensor.mul (eigV, Tensor.reshape (eigT, [1, 2]))),
+                     "covariance eigendecomposition cov @ V = V @ diag(lambda)")
 
       (* 4. Plot waveform & window RMS energy to PNG and SVG *)
       val wavePts = Vector.tabulate (128, fn i =>

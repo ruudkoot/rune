@@ -694,11 +694,10 @@ struct
                 | SOME (x0, x1, x2) => SOME (RealVector.fromList [x0, x1, x2])
               else
                 let
-                  val mat = LinAlg.tabulate (dim, dim, fn (i, j) => qAt (symIdx (i, j)))
-                  val rhs = Vector.tabulate (dim, fn i => ~(qAt (symSize + i)))
-                  val sol = SOME (LinAlg.solveLu (mat, rhs))
-                            handle LinAlg.SingularMatrix _ => NONE
-                                 | LinAlg.DimensionMismatch _ => NONE
+                  val mat = Tensor.tabulate TensorDtype.f64 ([dim, dim], fn [i, j] => qAt (symIdx (i, j)) | _ => 0.0)
+                  val rhs = Tensor.fromList TensorDtype.f64 ([dim], List.tabulate (dim, fn i => ~(qAt (symSize + i))))
+                  val sol = SOME (Tensor.toVector (Lapack.solve (mat, rhs)))
+                            handle TensorError.TensorError _ => NONE
                 in
                   case sol of
                     NONE => NONE

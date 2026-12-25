@@ -233,10 +233,19 @@ struct
              in
                StatsError.fail (sc, message)
              end
-         | LinAlg.SingularMatrix msg => StatsError.fail (StatsError.SingularMatrix, msg)
-         | LinAlg.DimensionMismatch msg => StatsError.fail (StatsError.ShapeMismatch, msg)
          | Dist.DomainError msg => StatsError.fail (StatsError.InvalidDistribution, msg)
-         | Optimize.OptimizationError msg => StatsError.fail (StatsError.ConvergenceFailure, msg)
+         | MathError.Error {kind, msg, ...} =>
+             let
+               val sc =
+                 case kind of
+                   MathError.Singular => StatsError.SingularMatrix
+                 | MathError.DimensionMismatch => StatsError.ShapeMismatch
+                 | MathError.Budget => StatsError.LimitExceeded
+                 | MathError.Precision => StatsError.ConvergenceFailure
+                 | _ => StatsError.InvalidInput
+             in
+               StatsError.fail (sc, msg)
+             end
          | Domain => StatsError.fail (StatsError.InvalidInput, "numerical domain error")
          | Subscript => StatsError.fail (StatsError.ShapeMismatch, "index out of bounds")
          | Size => StatsError.fail (StatsError.LimitExceeded, "size limit exceeded")
@@ -2621,7 +2630,7 @@ struct
                   T.fromRealVector ([k], RealArray.vector arr)
                 end
               val r1 =
-                Optimize.lbfgsTensor {
+                TensorOptimize.lbfgs {
                   objective = objTen,
                   grad = gradTen,
                   initial = T.fromRealVector ([nTotalParams], thetaInit),
@@ -3547,12 +3556,12 @@ struct
         end
 
       val optRes =
-        Optimize.lbfgsBTensor {
+        TensorOptimize.lbfgsB {
           objective = objTen,
           grad = gradTen,
           initial = T.fromRealVector ([nTotal], RealVector.fromList initList),
-          lower = SOME (T.fromRealVector ([nTotal], RealVector.fromList loList)),
-          upper = SOME (T.fromRealVector ([nTotal], RealVector.fromList hiList)),
+          lower = Vector.fromList (List.map (fn x => if Real.== (x, Real.negInf) then NONE else SOME x) loList),
+          upper = Vector.fromList (List.map (fn x => if Real.== (x, Real.posInf) then NONE else SOME x) hiList),
           historySize = 8,
           gradTol = 1.0e~4,
           stepTol = 1.0e~7,
@@ -4382,7 +4391,7 @@ struct
                             end
                         val () = loop 0
                       in T.fromRealVector ([nTot], RealArray.vector arr) end
-                    val opt = Optimize.lbfgsTensor {
+                    val opt = TensorOptimize.lbfgs {
                       objective = objT, grad = gradT,
                       initial = T.fromRealVector ([nTot], initTheta),
                       historySize = 10, gradTol = 1.0e~6, stepTol = 1.0e~9, maxIter = 200
@@ -5626,7 +5635,7 @@ struct
           in T.fromRealVector ([nTotal], RealArray.vector arr) end
 
         val r1 =
-          Optimize.lbfgsTensor {
+          TensorOptimize.lbfgs {
             objective = objU,
             grad = gradU,
             initial = T.fromRealVector ([nTotal], RealVector.fromList initUList),
@@ -6218,7 +6227,7 @@ struct
                 end
             val () = loop 0
           in T.fromRealVector ([m], RealArray.vector arr) end
-        val opt = Optimize.lbfgsTensor {
+        val opt = TensorOptimize.lbfgs {
           objective = objU, grad = gradU,
           initial = T.fromRealVector ([m], initU),
           historySize = 8, gradTol = 1.0e~6, stepTol = 1.0e~9, maxIter = 150

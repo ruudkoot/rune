@@ -4,7 +4,7 @@
    and glTF-ready 3D scene graphs (docs/plans/lib/mesh.md).
    Rune-only (AGENTS.md). *)
 requires
-  collections binary unicode random rational geom2d geom3d math/float tensor sparse graph pretty source
+  collections binary unicode random rational geom2d geom3d tensor sparse graph pretty source
 end
 exports (
   signature MESH_ERROR,       structure MeshError,

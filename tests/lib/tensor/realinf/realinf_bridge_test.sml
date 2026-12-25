@@ -31,6 +31,9 @@ struct
       val cbMat = TR.toComplexBallMat cbT
       val cbBack = TR.fromComplexBallMat prec cbMat
     in
+      check ("RealBall & ComplexBall are non-exact boxed fields (B26)",
+        not (TensorDtype.isExact (TensorDtype.id rbDt))
+        andalso not (TensorDtype.isExact (TensorDtype.id cbDt)));
       check ("RealBall & ComplexBall BallLinAlg round-trips + matmul",
         T.shape rbBack = [2, 2]
         andalso RB.overlaps (T.get (rbBack, [1, 1]), RB.fromInt 4)

@@ -35,7 +35,7 @@ What each means is on [`STATS`](../sig/STATS.md); the types are this structure's
 | val | [`boxplot`](../sig/STATS.md#val-boxplot) | `real vector -> boxplot_stats` |
 | val | [`corPearson`](../sig/STATS.md#val-corpearson) | `real vector * real vector -> real` |
 | val | [`corSpearman`](../sig/STATS.md#val-corspearman) | `real vector * real vector -> real` |
-| val | [`covMatrix`](../sig/STATS.md#val-covmatrix) | `real vector vector -> LinAlg.mat` |
+| val | [`covMatrix`](../sig/STATS.md#val-covmatrix) | `real vector vector -> RealVector.vector vector` |
 | val | [`ecdf`](../sig/STATS.md#val-ecdf) | `real vector -> {dkwBand95 : real, ps : real vector, xs : real vector}` |
 | val | [`histogram`](../sig/STATS.md#val-histogram) | `bin_rule -> real vector -> {counts : int vector, densities : real vector, edges : real vector}` |
 | val | [`kde1d`](../sig/STATS.md#val-kde1d) | `{bandwidth : bw_rule, gridSize : int, kernel : kernel, range : (real * real) option} -> real vector -> {bw : real, densities : real vector, xs : real vector}` |

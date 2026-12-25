@@ -1,6 +1,6 @@
 (* Hyperparameter optimization over `MlPipe` specs and `MlSelect` CV splits:
    grid search, random search, successive halving, and GP-surrogate Bayesian
-   optimization with `Optimize.lbfgsBTensor` acquisition maximization.
+   optimization with `TensorOptimize.lbfgsB` acquisition maximization.
 
    Implements: ML_HPO *)
 structure MlHpo :> ML_HPO =
@@ -1310,9 +1310,9 @@ struct
             in (u, v) end) allCands
           val sortedCands = ListSort.sort (fn ((_, v1), (_, v2)) => Real.compare (v2, v1)) scoredCands
 
-          (* Refine top 5 starting candidates with box-constrained Optimize.lbfgsBTensor *)
-          val loTen = Tensor.zeros TensorDtype.f64 [d]
-          val hiTen = Tensor.ones TensorDtype.f64 [d]
+          (* Refine top 5 starting candidates with box-constrained TensorOptimize.lbfgsB *)
+          val loVec = Vector.tabulate (d, fn _ => SOME 0.0)
+          val hiVec = Vector.tabulate (d, fn _ => SOME 1.0)
           val nStarts = Int.min (5, List.length sortedCands)
           val topStarts = List.take (sortedCands, nStarts)
 
@@ -1344,18 +1344,19 @@ struct
                       in cacheRef := SOME (rv, obj, ng); (obj, ng) end
                 end
               val optRes =
-                SOME (Optimize.lbfgsBTensor {
+                SOME (TensorOptimize.lbfgsB {
                   objective = fn t => #1 (evalNeg t),
                   grad = fn t => Tensor.fromRealVector ([d], #2 (evalNeg t)),
                   initial = Tensor.fromRealVector ([d], uInit),
-                  lower = SOME loTen,
-                  upper = SOME hiTen,
+                  lower = loVec,
+                  upper = hiVec,
                   historySize = 8,
                   gradTol = 1.0e~6,
                   stepTol = 1.0e~9,
                   maxIter = 40
                 })
-                handle Optimize.OptimizationError _ => NONE
+                handle MathError.Error _ => NONE
+                     | TensorError.TensorError _ => NONE
             in
               case optRes of
                 NONE => (uInit, vInit)

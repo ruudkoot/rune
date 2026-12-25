@@ -29,8 +29,8 @@ struct
     surfaceArea : real,
     signedVolume : real,
     centerOfMass : Geom3d.point3,
-    inertiaOrigin : LinAlg.mat,
-    inertiaCentroid : LinAlg.mat,
+    inertiaOrigin : Geom3d.mat3,
+    inertiaCentroid : Geom3d.mat3,
     principalMoments : real * real * real,
     principalAxes : Geom3d.vec3 * Geom3d.vec3 * Geom3d.vec3
   }
@@ -279,12 +279,10 @@ struct
       loop (0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
     end
 
-  fun makeSymMat3 (xx : real, yy : real, zz : real, xy : real, yz : real, xz : real) : LinAlg.mat =
-    LinAlg.fromRows (Vector.fromList [
-      Vector.fromList [xx, xy, xz],
-      Vector.fromList [xy, yy, yz],
-      Vector.fromList [xz, yz, zz]
-    ])
+  fun makeSymMat3 (xx : real, yy : real, zz : real, xy : real, yz : real, xz : real) : Geom3d.mat3 =
+    ((xx, xy, xz),
+     (xy, yy, yz),
+     (xz, yz, zz))
 
   fun massProperties {density : real} (m : Mesh.t) : mass_properties =
     let
@@ -359,15 +357,14 @@ struct
               val ioYZ = icYZ - mass * cy * cz
               val ioXZ = icXZ - mass * cx * cz
               val inertiaOrigin = makeSymMat3 (ioXX, ioYY, ioZZ, ioXY, ioYZ, ioXZ)
-              val {values, vectors} = LinAlg.symEigen inertiaCentroid
-              val m0 = Vector.sub (values, 0)
-              val m1 = Vector.sub (values, 1)
-              val m2 = Vector.sub (values, 2)
-              fun colVec c : Geom3d.vec3 = {
-                dx = LinAlg.sub (vectors, 0, c),
-                dy = LinAlg.sub (vectors, 1, c),
-                dz = LinAlg.sub (vectors, 2, c)
-              }
+              val {values = (m0, m1, m2),
+                   vectors = ((v00, v01, v02), (v10, v11, v12), (v20, v21, v22))} =
+                Geom3d.symEigen3x3 inertiaCentroid
+              fun colVec c : Geom3d.vec3 =
+                case c of
+                  0 => {dx = v00, dy = v10, dz = v20}
+                | 1 => {dx = v01, dy = v11, dz = v21}
+                | _ => {dx = v02, dy = v12, dz = v22}
               val a0 = Geom3d.normalize3 (colVec 0)
               val a1 = Geom3d.normalize3 (colVec 1)
               val a2Raw = Geom3d.normalize3 (colVec 2)

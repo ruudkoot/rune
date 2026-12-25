@@ -715,7 +715,6 @@
 - `pruneTips` (val): [BIO_GRAPH_GFA](../bio-graph/sig/BIO_GRAPH_GFA.md#val-prunetips) (`bio/graph`)
 - `pruneUnusedDefs` (val): [SVG_EDIT](../svg/sig/SVG_EDIT.md#val-pruneunuseddefs) (`svg`)
 - `psd_scaling` (type): [SPECTRAL](../fft/sig/SPECTRAL.md#type-psd_scaling) (`fft`)
-- `psdLowerFactor` (val): [LIN_ALG](../math/float/sig/LIN_ALG.md#val-psdlowerfactor) (`math/float`)
 - `psdPlot` (val): [FFT_PLOT](../fft-plot/sig/FFT_PLOT.md#val-psdplot) (`fft/plot`)
 - `psdraw` (val): [PARI_PLOT](../compat/pari-plot/sig/PARI_PLOT.md#val-psdraw) (`compat/pari/plot`)
 - `PSeq` (con): [HS_AST](../language/haskell/sig/HS_AST.md#con-pseq) (`language/haskell`)

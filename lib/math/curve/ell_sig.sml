@@ -81,6 +81,19 @@ sig
     mapY : 'a PolyCtx.poly * 'a PolyCtx.poly * 'a PolyCtx.poly * 'a PolyCtx.poly
   }
 
+  (* Pure `seadata` lookup hook mapping prime level `ell` to coefficient rows of `Phi_ell(X, Y)`. *)
+  type sea_hook = int -> IntInf.int vector vector option
+
+  (* Decoded `elldata` curve record `(name, [a1, a2, a3, a4, a6], [(x, y), ...])`. *)
+  type ell_entry_raw = {
+    name : string,
+    model : Rational.t list,
+    generators : (Rational.t * Rational.t) list
+  }
+
+  (* Pure `elldata` lookup hook mapping conductor `N` to Cremona curve records. *)
+  type ell_hook = int -> ell_entry_raw list option
+
   (* ---- Generic curve arithmetic over any `FieldCtx` ---- *)
 
   (* `invariantsCtx ctx w` computes `(b2, b4, b6, b8, c4, c6, disc, j)` for Weierstrass model `w`.
@@ -286,30 +299,30 @@ sig
      Equivalents: PARI/GP `ellinit(E, ffgen)`. *)
   val initFf : FiniteField.field * FiniteField.elt weierstrass -> curve_ff
 
-  (* `cardFf (dataCfg, e)` computes `#E(F_q)` via Baby-Step Giant-Step / Schoof-Elkies-Atkin (`seadata`).
+  (* `cardFf (hookOpt, e)` computes `#E(F_q)` via Baby-Step Giant-Step / Schoof-Elkies-Atkin (consulting `hookOpt` for `seadata` when provided).
 
      Equivalents: PARI/GP `ellcard`, `ellsea`. *)
-  val cardFf : MathData.config * curve_ff -> IntInf.int
+  val cardFf : sea_hook option * curve_ff -> IntInf.int
 
-  (* `traceFf (dataCfg, e)` returns the Frobenius trace `a_q = q + 1 - #E(F_q)`.
+  (* `traceFf (hookOpt, e)` returns the Frobenius trace `a_q = q + 1 - #E(F_q)`.
 
      Equivalents: PARI/GP `elltrace`. *)
-  val traceFf : MathData.config * curve_ff -> IntInf.int
+  val traceFf : sea_hook option * curve_ff -> IntInf.int
 
-  (* `charPolyFf (dataCfg, e)` returns the Frobenius characteristic polynomial `x^2 - a_q * x + q`.
+  (* `charPolyFf (hookOpt, e)` returns the Frobenius characteristic polynomial `x^2 - a_q * x + q`.
 
      Equivalents: PARI/GP `ellcharpoly`. *)
-  val charPolyFf : MathData.config * curve_ff -> IntPoly.t
+  val charPolyFf : sea_hook option * curve_ff -> IntPoly.t
 
-  (* `groupFf (dataCfg, e)` computes the finite abelian group structure and generators of `E(F_q)`.
+  (* `groupFf (hookOpt, e)` computes the finite abelian group structure and generators of `E(F_q)`.
 
      Equivalents: PARI/GP `ellgroup`. *)
-  val groupFf : MathData.config * curve_ff -> {group : AbelianGroup.t, gens : FiniteField.elt point list}
+  val groupFf : sea_hook option * curve_ff -> {group : AbelianGroup.t, gens : FiniteField.elt point list}
 
-  (* `logFf (dataCfg, e, p, base, orderOpt)` computes the discrete logarithm `k` with `[k]base = p` in `E(F_q)`.
+  (* `logFf (hookOpt, e, p, base, orderOpt)` computes the discrete logarithm `k` with `[k]base = p` in `E(F_q)`.
 
      Equivalents: PARI/GP `elllog`. *)
-  val logFf : MathData.config * curve_ff * FiniteField.elt point * FiniteField.elt point * IntInf.int option -> IntInf.int option
+  val logFf : sea_hook option * curve_ff * FiniteField.elt point * FiniteField.elt point * IntInf.int option -> IntInf.int option
 
   (* `tatePairingFf (e, p, q, m)` computes the reduced Tate pairing `t_m(p, q)` in `F_q^*`.
 
@@ -341,10 +354,10 @@ sig
      Equivalents: PARI/GP `ellan`. *)
   val an : curve_q * int -> IntInf.int vector
 
-  (* `modularEqn (dataCfg, level)` returns the classical modular polynomial `Phi_level(x, y)` for SEA.
+  (* `modularEqn (hookOpt, level)` returns the classical modular polynomial `Phi_level(x, y)` for SEA.
 
      Equivalents: PARI/GP `ellmodulareqn`. *)
-  val modularEqn : MathData.config * int -> IntPoly.t vector
+  val modularEqn : sea_hook option * int -> IntPoly.t vector
 
   (* ---- Number-field curves `E / K` ---- *)
 
@@ -514,10 +527,10 @@ sig
      Equivalents: PARI/GP `ell2cover`. *)
   val twoCover : curve_q * IntPoly.t -> Rational.t point option
 
-  (* `generators (dataCfg, e)` computes Mordell-Weil generators of `e / Q` using `elldata` or 2-descent + Heegner + saturation.
+  (* `generators (hookOpt, e)` computes Mordell-Weil generators of `e / Q` using `hookOpt` (`elldata`) or 2-descent + Heegner + saturation.
 
      Equivalents: PARI/GP `ellgenerators`. *)
-  val generators : MathData.config * curve_q -> Rational.t point list * RealBall.t
+  val generators : ell_hook option * curve_q -> Rational.t point list * RealBall.t
 
   (* `saturation (e, pts, maxPrime)` saturates independent points `pts` in `E(Q)` at all primes `<= maxPrime`, returning `(gens, index)`.
 

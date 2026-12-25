@@ -245,6 +245,8 @@ sig
 
   (* `covMatrix series` computes the `p`-by-`p` unbiased (`n - 1` denominator) sample covariance matrix of `p` equal-length variable vectors `series`, each of length `n >= 2`.
 
+     Returns a `p`-element vector of `p`-element row `RealVector.vector`s.
+
      Raises: `StatsError` if `series` is empty, has unequal-length vectors, fewer than 2 observations per variable, or non-finite values. *)
-  val covMatrix : real vector vector -> LinAlg.mat
+  val covMatrix : real vector vector -> RealVector.vector vector
 end

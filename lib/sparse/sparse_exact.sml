@@ -218,7 +218,7 @@ struct
                 isZero = fn a => IntInf.mod (a, p) = intInfZero,
                 abs = NONE
               }
-              val dt = D.field ("GF(" ^ IntInf.toString p ^ ")", fOps)
+              val dt = D.exactField ("GF(" ^ IntInf.toString p ^ ")", fOps)
               val () = primeCache := bstInsert IntInf.compare (!primeCache, p, dt)
               val () =
                 case D.id dt of
@@ -259,7 +259,7 @@ struct
         abs = NONE
       }
     in
-      D.field ("GF(2)", fOps)
+      D.exactField ("GF(2)", fOps)
     end
 
   (* ---- Field Abstraction over Exact Dtypes (including TensorDtype.bool) ---- *)

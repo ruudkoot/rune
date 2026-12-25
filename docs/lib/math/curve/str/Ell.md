@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`ELL`](../sig/ELL.md) |
 | Status | required |
-| Members | 108 |
+| Members | 111 |
 | Tests | not listed |
 | Source | [lib/math/curve/ell.sml](../../../../../lib/math/curve/ell.sml) |
 
@@ -28,12 +28,15 @@ What each means is on [`ELL`](../sig/ELL.md); the types are this structure's own
 | type | [`curve_nf`](../sig/ELL.md#type-curve_nf) | *a type of its own* |
 | type | [`curve_padic`](../sig/ELL.md#type-curve_padic) | *a type of its own* |
 | type | [`curve_q`](../sig/ELL.md#type-curve_q) | *a type of its own* |
+| type | [`ell_entry_raw`](../sig/ELL.md#type-ell_entry_raw) | `{generators : (Rational.t * Rational.t) list, model : Rational.t list, name : string}` |
+| type | [`ell_hook`](../sig/ELL.md#type-ell_hook) | `int -> ell_entry_raw list option` |
 | type | [`global_red`](../sig/ELL.md#type-global_red) | `{change : Rational.t change, conductor : IntInf.int, localReds : (IntInf.int * local_red) list, tamagawaProd : IntInf.int}` |
 | type | [`isogeny_map`](../sig/ELL.md#type-isogeny_map) | `{degree : int, mapX : 'a RatFunc.rfrac, mapY : 'a vector * 'a vector * 'a vector * 'a vector, target : 'a weierstrass}` |
 | type | [`local_red`](../sig/ELL.md#type-local_red) | `{change : Rational.t change, condExp : int, kodairaCode : string, tamagawa : int}` |
 | datatype | [`point`](../sig/ELL.md#type-point) | `Inf` &#124; `Affine` |
 | type | [`rank_ctx`](../sig/ELL.md#type-rank_ctx) | *a type of its own* |
 | type | [`rank_result`](../sig/ELL.md#type-rank_result) | `{generators : Rational.t point list, lower : int, proven : bool, sha2Rank : int, upper : int}` |
+| type | [`sea_hook`](../sig/ELL.md#type-sea_hook) | `int -> IntInf.int vector vector option` |
 | type | [`weierstrass`](../sig/ELL.md#type-weierstrass) | `{a1 : 'a, a2 : 'a, a3 : 'a, a4 : 'a, a6 : 'a}` |
 | val | [`addCtx`](../sig/ELL.md#val-addctx) | `{divF : 'a * 'a -> 'a, fromRational : Rational.t -> 'a, inv : 'a -> 'a, ring : {add : 'a * 'a -> 'a, characteristic : IntInf.int, compare : 'a * 'a -> order, equal : 'a * 'a -> bool, fromInt : IntInf.int -> 'a, invOpt : 'a -> 'a option, isCommutative : bool, isZero : 'a -> bool, mul : 'a * 'a -> 'a, name : string, neg : 'a -> 'a, one : 'a, sub : 'a * 'a -> 'a, toString : 'a -> string, zero : 'a}} -> 'a weierstrass * 'a point * 'a point -> 'a point` |
 | val | [`ak`](../sig/ELL.md#val-ak) | `curve_q * IntInf.int -> IntInf.int` |
@@ -42,13 +45,13 @@ What each means is on [`ELL`](../sig/ELL.md); the types are this structure's own
 | val | [`ap`](../sig/ELL.md#val-ap) | `curve_q * IntInf.int -> IntInf.int` |
 | val | [`bil`](../sig/ELL.md#val-bil) | `int -> curve_q * Rational.t point * Rational.t point -> RealBall.t` |
 | val | [`bsd`](../sig/ELL.md#val-bsd) | `int -> curve_q -> RealBall.t` |
-| val | [`cardFf`](../sig/ELL.md#val-cardff) | `{budget : {maxBits : int, maxDataBytes : int, maxDegree : int, maxFactorWork : int, maxIters : int, maxMatrixDim : int, maxSeriesTerms : int}, dataDir : string option} * curve_ff -> IntInf.int` |
+| val | [`cardFf`](../sig/ELL.md#val-cardff) | `sea_hook option * curve_ff -> IntInf.int` |
 | val | [`changeComposeCtx`](../sig/ELL.md#val-changecomposectx) | `{divF : 'a * 'a -> 'a, fromRational : Rational.t -> 'a, inv : 'a -> 'a, ring : {add : 'a * 'a -> 'a, characteristic : IntInf.int, compare : 'a * 'a -> order, equal : 'a * 'a -> bool, fromInt : IntInf.int -> 'a, invOpt : 'a -> 'a option, isCommutative : bool, isZero : 'a -> bool, mul : 'a * 'a -> 'a, name : string, neg : 'a -> 'a, one : 'a, sub : 'a * 'a -> 'a, toString : 'a -> string, zero : 'a}} -> 'a change * 'a change -> 'a change` |
 | val | [`changeCurveCtx`](../sig/ELL.md#val-changecurvectx) | `{divF : 'a * 'a -> 'a, fromRational : Rational.t -> 'a, inv : 'a -> 'a, ring : {add : 'a * 'a -> 'a, characteristic : IntInf.int, compare : 'a * 'a -> order, equal : 'a * 'a -> bool, fromInt : IntInf.int -> 'a, invOpt : 'a -> 'a option, isCommutative : bool, isZero : 'a -> bool, mul : 'a * 'a -> 'a, name : string, neg : 'a -> 'a, one : 'a, sub : 'a * 'a -> 'a, toString : 'a -> string, zero : 'a}} -> 'a weierstrass * 'a change -> 'a weierstrass` |
 | val | [`changeInvertCtx`](../sig/ELL.md#val-changeinvertctx) | `{divF : 'a * 'a -> 'a, fromRational : Rational.t -> 'a, inv : 'a -> 'a, ring : {add : 'a * 'a -> 'a, characteristic : IntInf.int, compare : 'a * 'a -> order, equal : 'a * 'a -> bool, fromInt : IntInf.int -> 'a, invOpt : 'a -> 'a option, isCommutative : bool, isZero : 'a -> bool, mul : 'a * 'a -> 'a, name : string, neg : 'a -> 'a, one : 'a, sub : 'a * 'a -> 'a, toString : 'a -> string, zero : 'a}} -> 'a change -> 'a change` |
 | val | [`changePointCtx`](../sig/ELL.md#val-changepointctx) | `{divF : 'a * 'a -> 'a, fromRational : Rational.t -> 'a, inv : 'a -> 'a, ring : {add : 'a * 'a -> 'a, characteristic : IntInf.int, compare : 'a * 'a -> order, equal : 'a * 'a -> bool, fromInt : IntInf.int -> 'a, invOpt : 'a -> 'a option, isCommutative : bool, isZero : 'a -> bool, mul : 'a * 'a -> 'a, name : string, neg : 'a -> 'a, one : 'a, sub : 'a * 'a -> 'a, toString : 'a -> string, zero : 'a}} -> 'a point * 'a change -> 'a point` |
 | val | [`changePointInvCtx`](../sig/ELL.md#val-changepointinvctx) | `{divF : 'a * 'a -> 'a, fromRational : Rational.t -> 'a, inv : 'a -> 'a, ring : {add : 'a * 'a -> 'a, characteristic : IntInf.int, compare : 'a * 'a -> order, equal : 'a * 'a -> bool, fromInt : IntInf.int -> 'a, invOpt : 'a -> 'a option, isCommutative : bool, isZero : 'a -> bool, mul : 'a * 'a -> 'a, name : string, neg : 'a -> 'a, one : 'a, sub : 'a * 'a -> 'a, toString : 'a -> string, zero : 'a}} -> 'a point * 'a change -> 'a point` |
-| val | [`charPolyFf`](../sig/ELL.md#val-charpolyff) | `{budget : {maxBits : int, maxDataBytes : int, maxDegree : int, maxFactorWork : int, maxIters : int, maxMatrixDim : int, maxSeriesTerms : int}, dataDir : string option} * curve_ff -> IntPoly.t` |
+| val | [`charPolyFf`](../sig/ELL.md#val-charpolyff) | `sea_hook option * curve_ff -> IntPoly.t` |
 | val | [`divPolCtx`](../sig/ELL.md#val-divpolctx) | `{divF : 'a * 'a -> 'a, fromRational : Rational.t -> 'a, inv : 'a -> 'a, ring : {add : 'a * 'a -> 'a, characteristic : IntInf.int, compare : 'a * 'a -> order, equal : 'a * 'a -> bool, fromInt : IntInf.int -> 'a, invOpt : 'a -> 'a option, isCommutative : bool, isZero : 'a -> bool, mul : 'a * 'a -> 'a, name : string, neg : 'a -> 'a, one : 'a, sub : 'a * 'a -> 'a, toString : 'a -> string, zero : 'a}} -> 'a weierstrass * int -> 'a vector` |
 | val | [`eisNum`](../sig/ELL.md#val-eisnum) | `int -> curve_c * int * bool -> ComplexBall.t` |
 | val | [`ellJ`](../sig/ELL.md#val-ellj) | `int -> ComplexBall.t -> ComplexBall.t` |
@@ -60,10 +63,10 @@ What each means is on [`ELL`](../sig/ELL.md); the types are this structure's own
 | val | [`formalW`](../sig/ELL.md#val-formalw) | `curve_q * int -> Rational.t PowerSeries.ser` |
 | val | [`fromEqn`](../sig/ELL.md#val-fromeqn) | `Rational.t vector * (Rational.t * Rational.t) option -> Rational.t weierstrass` |
 | val | [`fromJCtx`](../sig/ELL.md#val-fromjctx) | `{divF : 'a * 'a -> 'a, fromRational : Rational.t -> 'a, inv : 'a -> 'a, ring : {add : 'a * 'a -> 'a, characteristic : IntInf.int, compare : 'a * 'a -> order, equal : 'a * 'a -> bool, fromInt : IntInf.int -> 'a, invOpt : 'a -> 'a option, isCommutative : bool, isZero : 'a -> bool, mul : 'a * 'a -> 'a, name : string, neg : 'a -> 'a, one : 'a, sub : 'a * 'a -> 'a, toString : 'a -> string, zero : 'a}} -> 'a -> 'a weierstrass` |
-| val | [`generators`](../sig/ELL.md#val-generators) | `{budget : {maxBits : int, maxDataBytes : int, maxDegree : int, maxFactorWork : int, maxIters : int, maxMatrixDim : int, maxSeriesTerms : int}, dataDir : string option} * curve_q -> Rational.t point list * RealBall.t` |
+| val | [`generators`](../sig/ELL.md#val-generators) | `ell_hook option * curve_q -> Rational.t point list * RealBall.t` |
 | val | [`globalRed`](../sig/ELL.md#val-globalred) | `curve_q -> global_red` |
 | val | [`globalRedNf`](../sig/ELL.md#val-globalrednf) | `Bnf.t * curve_nf -> {conductor : Ideal.t, tamagawaProd : IntInf.int}` |
-| val | [`groupFf`](../sig/ELL.md#val-groupff) | `{budget : {maxBits : int, maxDataBytes : int, maxDegree : int, maxFactorWork : int, maxIters : int, maxMatrixDim : int, maxSeriesTerms : int}, dataDir : string option} * curve_ff -> {gens : FiniteField.elt point list, group : {cyc : IntInf.int list, order : IntInf.int}}` |
+| val | [`groupFf`](../sig/ELL.md#val-groupff) | `sea_hook option * curve_ff -> {gens : FiniteField.elt point list, group : {cyc : IntInf.int list, order : IntInf.int}}` |
 | val | [`heegner`](../sig/ELL.md#val-heegner) | `int -> curve_q -> Rational.t point` |
 | val | [`heegnerTwist`](../sig/ELL.md#val-heegnertwist) | `curve_q * IntInf.int option -> IntInf.int` |
 | val | [`height`](../sig/ELL.md#val-height) | `int -> curve_q * Rational.t point -> RealBall.t` |
@@ -88,14 +91,14 @@ What each means is on [`ELL`](../sig/ELL.md); the types are this structure's own
 | val | [`lSeriesSpec`](../sig/ELL.md#val-lseriesspec) | `curve_q -> {an : int -> int -> ComplexBall.t vector, conductor : RealBall.t, dualAn : (int -> int -> ComplexBall.t vector) option, gammaShifts : ComplexBall.t list, poles : {pole : ComplexBall.t, principalPart : ComplexBall.t list} list, rootNumber : ComplexBall.t option, weight : int}` |
 | val | [`localRed`](../sig/ELL.md#val-localred) | `curve_q * IntInf.int -> local_red` |
 | val | [`localRedNf`](../sig/ELL.md#val-localrednf) | `curve_nf * {antiUniformizer : Nf.elt, e : int, f : int, gen : Nf.elt, p : IntInf.int} -> {condExp : int, kodairaCode : string, tamagawa : int}` |
-| val | [`logFf`](../sig/ELL.md#val-logff) | `{budget : {maxBits : int, maxDataBytes : int, maxDegree : int, maxFactorWork : int, maxIters : int, maxMatrixDim : int, maxSeriesTerms : int}, dataDir : string option} * curve_ff * FiniteField.elt point * FiniteField.elt point * IntInf.int option -> IntInf.int option` |
+| val | [`logFf`](../sig/ELL.md#val-logff) | `sea_hook option * curve_ff * FiniteField.elt point * FiniteField.elt point * IntInf.int option -> IntInf.int option` |
 | val | [`maninConstant`](../sig/ELL.md#val-maninconstant) | `curve_q -> IntInf.int` |
 | val | [`minimalDisc`](../sig/ELL.md#val-minimaldisc) | `curve_q -> IntInf.int` |
 | val | [`minimalModel`](../sig/ELL.md#val-minimalmodel) | `curve_q -> curve_q * Rational.t change` |
 | val | [`minimalTwist`](../sig/ELL.md#val-minimaltwist) | `curve_q -> IntInf.int` |
 | val | [`modDegree`](../sig/ELL.md#val-moddegree) | `int -> curve_q -> IntInf.int * RealBall.t` |
 | val | [`modelQ`](../sig/ELL.md#val-modelq) | `curve_q -> Rational.t weierstrass` |
-| val | [`modularEqn`](../sig/ELL.md#val-modulareqn) | `{budget : {maxBits : int, maxDataBytes : int, maxDegree : int, maxFactorWork : int, maxIters : int, maxMatrixDim : int, maxSeriesTerms : int}, dataDir : string option} * int -> IntPoly.t vector` |
+| val | [`modularEqn`](../sig/ELL.md#val-modulareqn) | `sea_hook option * int -> IntPoly.t vector` |
 | val | [`mulCtx`](../sig/ELL.md#val-mulctx) | `{divF : 'a * 'a -> 'a, fromRational : Rational.t -> 'a, inv : 'a -> 'a, ring : {add : 'a * 'a -> 'a, characteristic : IntInf.int, compare : 'a * 'a -> order, equal : 'a * 'a -> bool, fromInt : IntInf.int -> 'a, invOpt : 'a -> 'a option, isCommutative : bool, isZero : 'a -> bool, mul : 'a * 'a -> 'a, name : string, neg : 'a -> 'a, one : 'a, sub : 'a * 'a -> 'a, toString : 'a -> string, zero : 'a}} -> 'a weierstrass * 'a point * IntInf.int -> 'a point` |
 | val | [`negCtx`](../sig/ELL.md#val-negctx) | `{divF : 'a * 'a -> 'a, fromRational : Rational.t -> 'a, inv : 'a -> 'a, ring : {add : 'a * 'a -> 'a, characteristic : IntInf.int, compare : 'a * 'a -> order, equal : 'a * 'a -> bool, fromInt : IntInf.int -> 'a, invOpt : 'a -> 'a option, isCommutative : bool, isZero : 'a -> bool, mul : 'a * 'a -> 'a, name : string, neg : 'a -> 'a, one : 'a, sub : 'a * 'a -> 'a, toString : 'a -> string, zero : 'a}} -> 'a weierstrass * 'a point -> 'a point` |
 | val | [`nonSingularMultiple`](../sig/ELL.md#val-nonsingularmultiple) | `curve_q * Rational.t point * IntInf.int -> int` |
@@ -122,7 +125,7 @@ What each means is on [`ELL`](../sig/ELL.md); the types are this structure's own
 | val | [`tatePairingFf`](../sig/ELL.md#val-tatepairingff) | `curve_ff * FiniteField.elt point * FiniteField.elt point * IntInf.int -> FiniteField.elt` |
 | val | [`torsNf`](../sig/ELL.md#val-torsnf) | `curve_nf -> {gens : Nf.elt point list, group : {cyc : IntInf.int list, order : IntInf.int}}` |
 | val | [`torsQ`](../sig/ELL.md#val-torsq) | `curve_q -> {gens : Rational.t point list, group : {cyc : IntInf.int list, order : IntInf.int}}` |
-| val | [`traceFf`](../sig/ELL.md#val-traceff) | `{budget : {maxBits : int, maxDataBytes : int, maxDegree : int, maxFactorWork : int, maxIters : int, maxMatrixDim : int, maxSeriesTerms : int}, dataDir : string option} * curve_ff -> IntInf.int` |
+| val | [`traceFf`](../sig/ELL.md#val-traceff) | `sea_hook option * curve_ff -> IntInf.int` |
 | val | [`twist`](../sig/ELL.md#val-twist) | `curve_q * IntInf.int -> curve_q` |
 | val | [`twoCover`](../sig/ELL.md#val-twocover) | `curve_q * IntPoly.t -> Rational.t point option` |
 | val | [`weilPairingCtx`](../sig/ELL.md#val-weilpairingctx) | `{divF : 'a * 'a -> 'a, fromRational : Rational.t -> 'a, inv : 'a -> 'a, ring : {add : 'a * 'a -> 'a, characteristic : IntInf.int, compare : 'a * 'a -> order, equal : 'a * 'a -> bool, fromInt : IntInf.int -> 'a, invOpt : 'a -> 'a option, isCommutative : bool, isZero : 'a -> bool, mul : 'a * 'a -> 'a, name : string, neg : 'a -> 'a, one : 'a, sub : 'a * 'a -> 'a, toString : 'a -> string, zero : 'a}} -> 'a weierstrass * 'a point * 'a point * IntInf.int -> 'a` |

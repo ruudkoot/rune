@@ -1418,7 +1418,7 @@ struct
   fun vegaMatrix (risks : sensitivity vector, surfaceId : string) : {
         expiries : string vector,
         strikes : string vector,
-        values : LinAlg.mat
+        values : Tensor.f64
       } =
     let
       val (expRaw, strRaw, cellMap) =
@@ -1436,10 +1436,11 @@ struct
       val nE = Vector.length expVec
       val nS = Vector.length strVec
       val mat =
-        LinAlg.tabulate (nE, nS, fn (i, j) =>
-          case StrPairMap.find (cellMap, (Vector.sub (expVec, i), Vector.sub (strVec, j))) of
-            SOME v => v
-          | NONE => 0.0)
+        Tensor.tabulate TensorDtype.f64 ([nE, nS], fn [i, j] =>
+          (case StrPairMap.find (cellMap, (Vector.sub (expVec, i), Vector.sub (strVec, j))) of
+             SOME v => v
+           | NONE => 0.0)
+          | _ => 0.0)
     in
       {
         expiries = expVec,

@@ -166,7 +166,7 @@ sig
   val <a href="#val-loess">loess</a> : {<a href="#fld-loess.span">span</a> : real, <a href="#fld-loess.degree">degree</a> : int, <a href="#fld-loess.robustiters">robustIters</a> : int} -&gt; real vector * real vector -&gt; loess_fit
   val <a href="#val-corpearson">corPearson</a> : real vector * real vector -&gt; real
   val <a href="#val-corspearman">corSpearman</a> : real vector * real vector -&gt; real
-  val <a href="#val-covmatrix">covMatrix</a> : real vector vector -&gt; LinAlg.mat
+  val <a href="#val-covmatrix">covMatrix</a> : real vector vector -&gt; RealVector.vector vector
 end
 </pre>
 
@@ -675,10 +675,12 @@ val corSpearman : real vector * real vector -> real
 ### <a name="val-covmatrix"></a>`covMatrix`
 
 ```sml
-val covMatrix : real vector vector -> LinAlg.mat
+val covMatrix : real vector vector -> RealVector.vector vector
 ```
 
 `covMatrix series` computes the `p`\-by-`p` unbiased (`n - 1` denominator) sample covariance matrix of `p` equal-length variable vectors `series`, each of length `n >= 2`.
+
+Returns a `p`\-element vector of `p`\-element row [`RealVector.vector`](../../../basis/sig/MONO_VECTOR.md#type-vector)s.
 
 **Raises** [`StatsError`](#exn-statserror) if `series` is empty, has unequal-length vectors, fewer than 2 observations per variable, or non-finite values.
 

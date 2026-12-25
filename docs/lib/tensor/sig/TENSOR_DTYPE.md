@@ -1,12 +1,12 @@
 # signature TENSOR_DTYPE
 
-[N-dimensional tensors, BLAS/LAPACK, einsum, and exact linear algebra](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **TENSOR_DTYPE**
+[N-dimensional tensors, BLAS/LAPACK, einsum, and continuous optimization](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **TENSOR_DTYPE**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 73 of 73 entries documented |
+| Documentation | 75 of 75 entries documented |
 | Tests | not listed |
 | Source | [lib/tensor/tensor\_dtype\_sig.sml](../../../../lib/tensor/tensor_dtype_sig.sml) |
 
@@ -96,6 +96,7 @@ sig
   type 'a <a href="#type-custom_ops">custom_ops</a> = {
     <a href="#fld-custom_ops.name">name</a> : string,
     <a href="#fld-custom_ops.zero">zero</a> : 'a,
+    <a href="#fld-custom_ops.exact">exact</a> : bool,
     <a href="#fld-custom_ops.ring">ring</a> : 'a ring_ops option,
     <a href="#fld-custom_ops.field">field</a> : 'a field_ops option,
     <a href="#fld-custom_ops.ord">ord</a> : 'a ord_ops option,
@@ -119,7 +120,7 @@ sig
     | <a href="#con-bool">Bool</a>
     | <a href="#con-intinf">IntInf</a>
     | <a href="#con-rational">Rational</a>
-    | <a href="#con-boxed">Boxed</a> of {<a href="#fld-boxed.id">id</a> : int, <a href="#fld-boxed.name">name</a> : string}
+    | <a href="#con-boxed">Boxed</a> of {<a href="#fld-boxed.id">id</a> : int, <a href="#fld-boxed.name">name</a> : string, <a href="#fld-boxed.exact">exact</a> : bool}
   type 'a <a href="#type-dtype">dtype</a>
   val <a href="#val-f64">f64</a> : real dtype
   val <a href="#val-f32">f32</a> : Real32.real dtype
@@ -141,6 +142,8 @@ sig
   val <a href="#val-boxed">boxed</a> : 'a custom_ops -&gt; 'a dtype
   val <a href="#val-ring">ring</a> : string * 'a ring_ops -&gt; 'a dtype
   val <a href="#val-field">field</a> : string * 'a field_ops -&gt; 'a dtype
+  val <a href="#val-exactring">exactRing</a> : string * 'a ring_ops -&gt; 'a dtype
+  val <a href="#val-exactfield">exactField</a> : string * 'a field_ops -&gt; 'a dtype
   val <a href="#val-id">id</a> : 'a dtype -&gt; dtype_id
   val <a href="#val-name">name</a> : 'a dtype -&gt; string
   val <a href="#val-idname">idName</a> : dtype_id -&gt; string
@@ -463,6 +466,7 @@ Total ordering operations dictionary for sorting, `min`, and `max` on boxed dtyp
 type 'a custom_ops = {
   name : string,
   zero : 'a,
+  exact : bool,
   ring : 'a ring_ops option,
   field : 'a field_ops option,
   ord : 'a ord_ops option,
@@ -476,6 +480,7 @@ Descriptor record for constructing a custom boxed dtype witness via [`boxed`](#v
 | --- | --- | --- |
 | <a name="fld-custom_ops.name"></a>`name` | `string` |  |
 | <a name="fld-custom_ops.zero"></a>`zero` | `'a` |  |
+| <a name="fld-custom_ops.exact"></a>`exact` | `bool` |  |
 | <a name="fld-custom_ops.ring"></a>`ring` | `'a ring_ops option` |  |
 | <a name="fld-custom_ops.field"></a>`field` | `'a field_ops option` |  |
 | <a name="fld-custom_ops.ord"></a>`ord` | `'a ord_ops option` |  |
@@ -502,7 +507,7 @@ datatype dtype_id =
   | Bool
   | IntInf
   | Rational
-  | Boxed of {id : int, name : string}
+  | Boxed of {id : int, name : string, exact : bool}
 ```
 
 Canonical runtime dtype identifier; custom boxed dtypes carry generative prism IDs.
@@ -526,9 +531,10 @@ Canonical runtime dtype identifier; custom boxed dtypes carry generative prism I
 | <a name="con-bool"></a>`Bool` |  | Boolean mask stored as 1 byte per element. |
 | <a name="con-intinf"></a>`IntInf` |  | Arbitrary-precision integer `IntInf.int`. |
 | <a name="con-rational"></a>`Rational` |  | Canonical exact rational `Rational.t`. |
-| <a name="con-boxed"></a>`Boxed` | `{id : int, name : string}` | Open boxed type with generative prism ID. |
+| <a name="con-boxed"></a>`Boxed` | `{id : int, name : string, exact : bool}` | Open boxed type with generative prism ID and exactness flag. |
 | &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-boxed.id"></a>`id` | `int` |  |
 | &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-boxed.name"></a>`name` | `string` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-boxed.exact"></a>`exact` | `bool` |  |
 
 ### <a name="type-dtype"></a>`dtype`
 
@@ -692,7 +698,7 @@ val boxed : 'a custom_ops -> 'a dtype
 val ring : string * 'a ring_ops -> 'a dtype
 ```
 
-`ring (name, ops)` creates a generative ring-equipped boxed witness named `name`.
+`ring (name, ops)` creates a generative non-exact ring-equipped boxed witness named `name`.
 
 ### <a name="val-field"></a>`field`
 
@@ -700,7 +706,23 @@ val ring : string * 'a ring_ops -> 'a dtype
 val field : string * 'a field_ops -> 'a dtype
 ```
 
-`field (name, ops)` creates a generative field-equipped boxed witness named `name`.
+`field (name, ops)` creates a generative non-exact field-equipped boxed witness named `name`.
+
+### <a name="val-exactring"></a>`exactRing`
+
+```sml
+val exactRing : string * 'a ring_ops -> 'a dtype
+```
+
+`exactRing (name, ops)` creates a generative exact algebraic ring-equipped boxed witness named `name`.
+
+### <a name="val-exactfield"></a>`exactField`
+
+```sml
+val exactField : string * 'a field_ops -> 'a dtype
+```
+
+`exactField (name, ops)` creates a generative exact algebraic field-equipped boxed witness named `name`.
 
 ## Metadata, Queries &amp; NEP-50 Promotion
 
@@ -790,7 +812,7 @@ val isBool : dtype_id -> bool
 val isExact : dtype_id -> bool
 ```
 
-`isExact d` returns `true` iff `d` is [`IntInf`](#con-intinf), [`Rational`](#con-rational), or [`Boxed`](#con-boxed).
+`isExact d` returns `true` iff `d` is [`IntInf`](#con-intinf), [`Rational`](#con-rational), or a [`Boxed`](#con-boxed) witness with `exact = true`.
 
 ### <a name="val-isunboxed"></a>`isUnboxed`
 

@@ -1399,7 +1399,7 @@ struct
                         val duDy = ((u2 - u0) - duDx * x2) / y2
                         val dvDx = (v1 - v0) / x1
                         val dvDy = ((v2 - v0) - dvDx * x2) / y2
-                        val {s1, s2, ...} = LinAlg.svd2x2 (duDx, duDy, dvDx, dvDy)
+                        val {s1, s2, ...} = Geom3d.svd2x2 (duDx, duDy, dvDx, dvDy)
                         val conf = if s2 > 1.0e~15 then (s1 / s2) - 1.0 else 1.0e12
                       in
                         sumConf := !sumConf + a3 * conf;
@@ -1599,14 +1599,17 @@ struct
             lscm {pinA = NONE, pinB = NONE} cm
             handle MeshError.MeshError _ =>
               tutteEmbed {weight = TutteUniform, circleBoundary = true} cm
-            | LinAlg.SingularMatrix _ =>
+            | SparseError.SparseError _ =>
+              tutteEmbed {weight = TutteUniform, circleBoundary = true} cm
+            | TensorError.TensorError _ =>
               tutteEmbed {weight = TutteUniform, circleBoundary = true} cm
           val rep = uvDistortion mLscm
         in
           if #flippedTriangles rep > 0 then
             (tutteEmbed {weight = TutteUniform, circleBoundary = true} cm
              handle MeshError.MeshError _ => mLscm
-             | LinAlg.SingularMatrix _ => mLscm)
+             | SparseError.SparseError _ => mLscm
+             | TensorError.TensorError _ => mLscm)
           else mLscm
         end) charts
       val {mesh = packed, efficiency = _} = packAtlas {

@@ -1,4 +1,4 @@
-(* libraries: test/unit random digest calendar math/float math/stats finance *)
+(* libraries: test/unit random digest calendar math/float math/stats tensor finance *)
 (* Unit tests for Milestones M10 (Xva) and M11 (Risk) of lib/finance
    (docs/plans/lib/finance.md). *)
 structure FinanceXvaRiskTests =
@@ -712,10 +712,10 @@ struct
          (when SPX falls, Put exposure jumps AND counterparty creditworthiness falls -> defaults!). *)
       val wwrCm = Market.correlationFromMatrix (
         Vector.fromList ["IR:USD", "EQ:SPX", "CR:HIGH-YIELD"],
-        LinAlg.fromRows (Vector.fromList [
-          Vector.fromList [1.0, 0.0, 0.0],
-          Vector.fromList [0.0, 1.0, 0.85],
-          Vector.fromList [0.0, 0.85, 1.0]
+        Tensor.fromList TensorDtype.f64 ([3, 3], [
+          1.0, 0.0, 0.0,
+          0.0, 1.0, 0.85,
+          0.0, 0.85, 1.0
         ]))
       val mWwr = Market.withCorrelations (market, wwrCm)
       val pfPut : Instrument.portfolio = {
@@ -1053,9 +1053,8 @@ struct
         andalso Vector.sub (#strikes vMat, 0) = "25P"
         andalso Vector.sub (#strikes vMat, 1) = "ATM"
         andalso Vector.sub (#strikes vMat, 2) = "25C"
-        andalso LinAlg.rows (#values vMat) = 2
-        andalso LinAlg.cols (#values vMat) = 3
-        andalso LinAlg.sub (#values vMat, 1, 1) > 10.0)
+        andalso Tensor.shape (#values vMat) = [2, 3]
+        andalso Tensor.get (#values vMat, [1, 1]) > 10.0)
     end
 
   (* ---- Test 10: XVA Sensitivities (Netting-Set Skip + CVA CS01 Sign) & Bomb Guards ---- *)

@@ -126,6 +126,7 @@ sig
   type 'a custom_ops = {
     name : string,
     zero : 'a,
+    exact : bool,
     ring : 'a ring_ops option,
     field : 'a field_ops option,
     ord : 'a ord_ops option,
@@ -134,24 +135,24 @@ sig
 
   (* Canonical runtime dtype identifier; custom boxed dtypes carry generative prism IDs. *)
   datatype dtype_id =
-      F64                               (* 64-bit IEEE binary64 `real`. *)
-    | F32                               (* 32-bit IEEE binary32 `Real32.real`. *)
-    | F16                               (* 16-bit IEEE binary16 `Float16.t`. *)
-    | BF16                              (* 16-bit brain float `BFloat16.t`. *)
-    | C128                              (* 128-bit double-precision complex `complex128`. *)
-    | C64                               (* 64-bit single-precision complex `complex64`. *)
-    | I64                               (* 64-bit signed integer `Int64.int`. *)
-    | I32                               (* 32-bit signed integer `Int32.int`. *)
-    | I16                               (* 16-bit signed integer `Int16.int`. *)
-    | I8                                (* 8-bit signed integer `Int8.int`. *)
-    | U64                               (* 64-bit unsigned word `Word64.word`. *)
-    | U32                               (* 32-bit unsigned word `Word32.word`. *)
-    | U16                               (* 16-bit unsigned word `Word16.word`. *)
-    | U8                                (* 8-bit unsigned byte `Word8.word`. *)
-    | Bool                              (* Boolean mask stored as 1 byte per element. *)
-    | IntInf                            (* Arbitrary-precision integer `IntInf.int`. *)
-    | Rational                          (* Canonical exact rational `Rational.t`. *)
-    | Boxed of {id : int, name : string} (* Open boxed type with generative prism ID. *)
+      F64                                                  (* 64-bit IEEE binary64 `real`. *)
+    | F32                                                  (* 32-bit IEEE binary32 `Real32.real`. *)
+    | F16                                                  (* 16-bit IEEE binary16 `Float16.t`. *)
+    | BF16                                                 (* 16-bit brain float `BFloat16.t`. *)
+    | C128                                                 (* 128-bit double-precision complex `complex128`. *)
+    | C64                                                  (* 64-bit single-precision complex `complex64`. *)
+    | I64                                                  (* 64-bit signed integer `Int64.int`. *)
+    | I32                                                  (* 32-bit signed integer `Int32.int`. *)
+    | I16                                                  (* 16-bit signed integer `Int16.int`. *)
+    | I8                                                   (* 8-bit signed integer `Int8.int`. *)
+    | U64                                                  (* 64-bit unsigned word `Word64.word`. *)
+    | U32                                                  (* 32-bit unsigned word `Word32.word`. *)
+    | U16                                                  (* 16-bit unsigned word `Word16.word`. *)
+    | U8                                                   (* 8-bit unsigned byte `Word8.word`. *)
+    | Bool                                                 (* Boolean mask stored as 1 byte per element. *)
+    | IntInf                                               (* Arbitrary-precision integer `IntInf.int`. *)
+    | Rational                                             (* Canonical exact rational `Rational.t`. *)
+    | Boxed of {id : int, name : string, exact : bool}     (* Open boxed type with generative prism ID and exactness flag. *)
 
   (* Typed element witness linking static SML type `'a` to unboxed or boxed storage. *)
   type 'a dtype
@@ -214,11 +215,17 @@ sig
   (* `boxed ops` creates a generative open boxed witness with custom traits `ops`. *)
   val boxed : 'a custom_ops -> 'a dtype
 
-  (* `ring (name, ops)` creates a generative ring-equipped boxed witness named `name`. *)
+  (* `ring (name, ops)` creates a generative non-exact ring-equipped boxed witness named `name`. *)
   val ring : string * 'a ring_ops -> 'a dtype
 
-  (* `field (name, ops)` creates a generative field-equipped boxed witness named `name`. *)
+  (* `field (name, ops)` creates a generative non-exact field-equipped boxed witness named `name`. *)
   val field : string * 'a field_ops -> 'a dtype
+
+  (* `exactRing (name, ops)` creates a generative exact algebraic ring-equipped boxed witness named `name`. *)
+  val exactRing : string * 'a ring_ops -> 'a dtype
+
+  (* `exactField (name, ops)` creates a generative exact algebraic field-equipped boxed witness named `name`. *)
+  val exactField : string * 'a field_ops -> 'a dtype
 
   (* ---- Metadata, Queries & NEP-50 Promotion ---- *)
 
@@ -252,7 +259,7 @@ sig
   (* `isBool d` returns `true` iff `d` is `Bool`. *)
   val isBool : dtype_id -> bool
 
-  (* `isExact d` returns `true` iff `d` is `IntInf`, `Rational`, or `Boxed`. *)
+  (* `isExact d` returns `true` iff `d` is `IntInf`, `Rational`, or a `Boxed` witness with `exact = true`. *)
   val isExact : dtype_id -> bool
 
   (* `isUnboxed d` returns `true` iff `d` uses unboxed `RealVector` or `Word8Vector` storage. *)

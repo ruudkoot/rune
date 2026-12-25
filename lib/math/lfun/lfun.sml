@@ -2486,7 +2486,7 @@ struct
             val a6F = FiniteField.ofInt (ff, IntInf.* (IntInf.fromInt (~54), c6Use))
             val eFf = Ell.initFf (ff, {a1 = FiniteField.zero ff, a2 = FiniteField.zero ff,
                                         a3 = FiniteField.zero ff, a4 = a4F, a6 = a6F})
-            val apTwist = Ell.traceFf (MathData.defaultConfig, eFf)
+            val apTwist = Ell.traceFf (NONE, eFf)
           in
             symPowAbelian (p, apTwist, m, oOrder)
           end

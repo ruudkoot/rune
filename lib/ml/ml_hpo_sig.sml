@@ -1,6 +1,6 @@
 (* Hyperparameter optimization over `MlPipe` specs and `MlSelect` CV splits:
    grid search, random search, successive halving, and GP-surrogate Bayesian
-   optimization with `Optimize.lbfgsBTensor` acquisition maximization.
+   optimization with `TensorOptimize.lbfgsB` acquisition maximization.
 
    External equivalents: scikit-learn `GridSearchCV` / `RandomizedSearchCV` /
    `HalvingGridSearchCV` / `HalvingRandomSearchCV`, scikit-optimize
@@ -179,7 +179,7 @@ sig
 
   (* `bayesSearchClass spec` optimizes classification hyperparameters using a Matern-5/2 ARD GP surrogate.
 
-     Encodes parameters in `[0, 1]^d` and maximizes `acq` via Sobol/random candidates and `Optimize.lbfgsBTensor`.
+     Encodes parameters in `[0, 1]^d` and maximizes `acq` via Sobol/random candidates and `TensorOptimize.lbfgsB`.
 
      Raises: `MlError.MlError` on invalid `paramDists`, `nIter < 1`, `nInitialPoints < 1`, negative UCB `kappa`, or fit failure. *)
   val bayesSearchClass : {
@@ -198,7 +198,7 @@ sig
 
   (* `bayesSearchReg spec` optimizes regression hyperparameters using a Matern-5/2 ARD GP surrogate.
 
-     Encodes parameters in `[0, 1]^d` and maximizes `acq` via Sobol/random candidates and `Optimize.lbfgsBTensor`.
+     Encodes parameters in `[0, 1]^d` and maximizes `acq` via Sobol/random candidates and `TensorOptimize.lbfgsB`.
 
      Raises: `MlError.MlError` on invalid `paramDists`, `nIter < 1`, `nInitialPoints < 1`, negative UCB `kappa`, or fit failure. *)
   val bayesSearchReg : {

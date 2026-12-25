@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`SPECIAL`](../sig/SPECIAL.md) |
 | Status | required |
-| Members | 33 |
+| Members | 34 |
 | Tests | not listed |
 | Source | [lib/math/float/special.sml](../../../../../lib/math/float/special.sml) |
 
@@ -31,6 +31,7 @@ What each means is on [`SPECIAL`](../sig/SPECIAL.md); the types are this structu
 | val | [`besselK`](../sig/SPECIAL.md#val-besselk) | `real * real -> real` |
 | val | [`besselKe`](../sig/SPECIAL.md#val-besselke) | `real * real -> real` |
 | val | [`beta`](../sig/SPECIAL.md#val-beta) | `real * real -> real` |
+| val | [`clgamma`](../sig/SPECIAL.md#val-clgamma) | `{im : real, re : real} -> {im : real, re : real}` |
 | val | [`digamma`](../sig/SPECIAL.md#val-digamma) | `real -> real` |
 | val | [`erf`](../sig/SPECIAL.md#val-erf) | `real -> real` |
 | val | [`erfc`](../sig/SPECIAL.md#val-erfc) | `real -> real` |

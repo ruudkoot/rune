@@ -73,7 +73,10 @@ struct
 
   fun evalFinite (g : real -> real, x : real) : real =
     let val y = g x
-    in if Real.isFinite y then y else raise Domain end
+    in
+      if Real.isFinite y then y
+      else MathError.raiseError (MathError.Domain, "Integrate.quad", "integrand returned non-finite value")
+    end
 
   fun gk21 (g : real -> real, a : real, b : real) =
     let
@@ -472,15 +475,23 @@ struct
     if not (Real.isFinite absTol) orelse absTol < 0.0
        orelse not (Real.isFinite relTol) orelse relTol < 0.0
        orelse maxSubdivisions <= 0 then
-      raise Domain
+      MathError.raiseError (MathError.Domain, "Integrate.quad", "invalid quadrature options")
     else ()
 
   fun quad (opts : quad_opts) (f : real -> real, a : bound, b : bound) : quad_result =
     let
       val () = validateQuadOpts opts
       val () =
-        (case a of Finite x => if Real.isFinite x then () else raise Domain | _ => ();
-         case b of Finite y => if Real.isFinite y then () else raise Domain | _ => ())
+        (case a of
+           Finite x =>
+             if Real.isFinite x then ()
+             else MathError.raiseError (MathError.Domain, "Integrate.quad", "non-finite lower bound")
+         | _ => ();
+         case b of
+           Finite y =>
+             if Real.isFinite y then ()
+             else MathError.raiseError (MathError.Domain, "Integrate.quad", "non-finite upper bound")
+         | _ => ())
       val {absTol, relTol, maxSubdivisions} = opts
       fun negateRes (r : quad_result) : quad_result =
         {value = ~(#value r),
@@ -535,7 +546,19 @@ struct
           negateRes (quad opts (f, NegInf, PosInf))
     end
 
-  (* ---- Golub-Welsch Gaussian Quadrature ---- *)
+  (* ---- Golub-Welsch Gaussian Quadrature (pure symmetric tridiagonal QL) ---- *)
+
+  fun hypot2 (x : real, y : real) : real =
+    let
+      val ax = Real.abs x
+      val ay = Real.abs y
+      val hi = Real.max (ax, ay)
+      val lo = Real.min (ax, ay)
+    in
+      if Real.== (hi, 0.0) then 0.0
+      else if not (Real.isFinite hi) then hi
+      else let val r = lo / hi in hi * Math.sqrt (1.0 + r * r) end
+    end
 
   fun golubWelsch (n : int, diagFn : int -> real, offDiagFn : int -> real, logMu0 : real) =
     if n = 1 then
@@ -543,28 +566,110 @@ struct
        weights = RealVector.fromList [Math.exp logMu0]}
     else
       let
-        val arr = RealArray.array (n * n, 0.0)
-        fun fill i =
-          if i >= n then ()
-          else
-            (RealArray.update (arr, i * n + i, diagFn i);
-             if i + 1 < n then
-               let val b = offDiagFn i
-               in
-                 RealArray.update (arr, i * n + (i + 1), b);
-                 RealArray.update (arr, (i + 1) * n + i, b)
-               end
-             else ();
-             fill (i + 1))
-        val () = fill 0
-        val jMat = Tensor.fromRealVector ([n, n], RealArray.vector arr)
-        val {values, vectors} = Lapack.eigh {uplo = Lapack.Lower} jMat
-        val nodes = Tensor.toRealVector values
-        val weights = RealVector.tabulate (n, fn j =>
-          let val v0 = Real.abs (Tensor.get (vectors, [0, j]))
+        val d = RealArray.tabulate (n, diagFn)
+        val e = RealArray.tabulate (n, fn i => if i + 1 < n then offDiagFn i else 0.0)
+        val v0 = RealArray.tabulate (n, fn i => if i = 0 then 1.0 else 0.0)
+        fun isSmallOff (m : int) : bool =
+          let
+            val em = Real.abs (RealArray.sub (e, m))
+            val dd = Real.abs (RealArray.sub (d, m)) + Real.abs (RealArray.sub (d, m + 1))
           in
-            if Real.== (v0, 0.0) then 0.0
-            else Math.exp (logMu0 + 2.0 * Math.ln v0)
+            em <= epsMach * dd + uflow
+          end
+        fun findM l =
+          if l >= n - 1 then n - 1
+          else if isSmallOff l then l
+          else findM (l + 1)
+        fun qlStep (l : int, iter : int) =
+          if l >= n - 1 then ()
+          else
+            let
+              val mCur = findM l
+            in
+              if mCur = l then
+                qlStep (l + 1, 0)
+              else if iter >= 60 then
+                MathError.raiseError (MathError.Precision, "Integrate.golubWelsch",
+                  "symmetric tridiagonal QL eigensolver failed to converge")
+              else
+                let
+                  val dl = RealArray.sub (d, l)
+                  val dl1 = RealArray.sub (d, l + 1)
+                  val el = RealArray.sub (e, l)
+                  val g0 = (dl1 - dl) / (2.0 * el)
+                  val r0 = hypot2 (g0, 1.0)
+                  val gInit =
+                    RealArray.sub (d, mCur) - dl + el / (g0 + (if g0 >= 0.0 then r0 else ~r0))
+                  fun chase (i : int, s : real, c : real, p : real, g : real) =
+                    if i < l then
+                      (RealArray.update (d, l, RealArray.sub (d, l) - p);
+                       RealArray.update (e, l, g);
+                       RealArray.update (e, mCur, 0.0))
+                    else
+                      let
+                        val ei = RealArray.sub (e, i)
+                        val f = s * ei
+                        val b = c * ei
+                        val r = hypot2 (f, g)
+                        val () = RealArray.update (e, i + 1, r)
+                      in
+                        if Real.== (r, 0.0) then
+                          (RealArray.update (d, i + 1, RealArray.sub (d, i + 1) - p);
+                           RealArray.update (e, mCur, 0.0))
+                        else
+                          let
+                            val s' = f / r
+                            val c' = g / r
+                            val g1 = RealArray.sub (d, i + 1) - p
+                            val r2 = (RealArray.sub (d, i) - g1) * s' + 2.0 * c' * b
+                            val p' = s' * r2
+                            val () = RealArray.update (d, i + 1, g1 + p')
+                            val g' = c' * r2 - b
+                            val fi = RealArray.sub (v0, i + 1)
+                            val gi = RealArray.sub (v0, i)
+                            val () = RealArray.update (v0, i + 1, s' * gi + c' * fi)
+                            val () = RealArray.update (v0, i, c' * gi - s' * fi)
+                          in
+                            chase (i - 1, s', c', p', g')
+                          end
+                      end
+                in
+                  chase (mCur - 1, 1.0, 1.0, 0.0, gInit);
+                  qlStep (l, iter + 1)
+                end
+            end
+        val () = qlStep (0, 0)
+        fun sortPairs i =
+          if i >= n - 1 then ()
+          else
+            let
+              fun findMin (j, bestJ, bestD) =
+                if j >= n then bestJ
+                else
+                  let val dj = RealArray.sub (d, j)
+                  in if dj < bestD then findMin (j + 1, j, dj) else findMin (j + 1, bestJ, bestD) end
+              val k = findMin (i + 1, i, RealArray.sub (d, i))
+            in
+              if k <> i then
+                let
+                  val td = RealArray.sub (d, i)
+                  val tv = RealArray.sub (v0, i)
+                in
+                  RealArray.update (d, i, RealArray.sub (d, k));
+                  RealArray.update (d, k, td);
+                  RealArray.update (v0, i, RealArray.sub (v0, k));
+                  RealArray.update (v0, k, tv)
+                end
+              else ();
+              sortPairs (i + 1)
+            end
+        val () = sortPairs 0
+        val nodes = RealArray.vector d
+        val weights = RealVector.tabulate (n, fn j =>
+          let val w0 = Real.abs (RealArray.sub (v0, j))
+          in
+            if Real.== (w0, 0.0) then 0.0
+            else Math.exp (logMu0 + 2.0 * Math.ln w0)
           end)
       in
         {nodes = nodes, weights = weights}
@@ -601,7 +706,8 @@ struct
     end
 
   fun gaussLegendre (n : int) =
-    if n <= 0 then raise Domain
+    if n <= 0 then
+      MathError.raiseError (MathError.Domain, "Integrate.gaussLegendre", "order n must be positive")
     else
       symmetrizeRule (golubWelsch (
         n,
@@ -613,7 +719,8 @@ struct
       ))
 
   fun gaussHermite (n : int) =
-    if n <= 0 then raise Domain
+    if n <= 0 then
+      MathError.raiseError (MathError.Domain, "Integrate.gaussHermite", "order n must be positive")
     else
       symmetrizeRule (golubWelsch (
         n,
@@ -624,7 +731,8 @@ struct
 
   fun gaussLaguerre (n : int, alpha : real) =
     if n <= 0 orelse not (Real.isFinite alpha) orelse alpha <= ~1.0 then
-      raise Domain
+      MathError.raiseError (MathError.Domain, "Integrate.gaussLaguerre",
+        "requires positive order n and finite alpha > -1.0")
     else
       golubWelsch (
         n,

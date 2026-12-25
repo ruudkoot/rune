@@ -1,13 +1,13 @@
 # What depends on what
 
-[N-dimensional tensors, BLAS/LAPACK, einsum, and exact linear algebra](README.md)
+[N-dimensional tensors, BLAS/LAPACK, einsum, and continuous optimization](README.md)
 
 A node is a source file of the library (named by the modules it declares, or a family such as the
 five of `Int8`), with a structure and the sole signature it implements merged into one node
 `Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
 An arrow from one node to another means that the first needs the second to compile, as the
 library's index records it. An arrow that a path of other arrows already implies is left out, so
-that what is left is the shape of the library and not a wall of lines: the 52 requirements across 20 files become 10 nodes and 9 arrows.
+that what is left is the shape of the library and not a wall of lines: the 51 requirements across 20 files become 10 nodes and 9 arrows.
 The graph is acyclic.
 
 A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
@@ -37,7 +37,7 @@ flowchart TD
   n4["Blas : BLAS"]
   n5["Einsum : EINSUM"]
   n6["Lapack : LAPACK"]
-  n7["ExactLinAlg : EXACT_LIN_ALG"]
+  n7["TensorOptimize : TENSOR_OPTIMIZE"]
   n8["TensorPretty : TENSOR_PRETTY"]
   n9["TensorRepl : TENSOR_REPL"]
   n1 --> n0

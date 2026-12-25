@@ -1,8 +1,9 @@
-(* libraries: test/unit random rational tensor sparse *)
+(* libraries: test/unit random rational math/algebra math/linalg tensor sparse *)
 (* Black-box acceptance tests for SparseExact:
    primeField (primality validation & witness interning), gf2 & TensorDtype.bool
-   interop, custom TensorDtype.field, markowitzLu, solve/solveAll/rank/nullspace/
-   det, structuredGe, scalar & block Wiedemann (including >64-column GF(2)),
+   interop, custom TensorDtype.exactField (and B26 rejection of non-exact
+   TensorDtype.field), markowitzLu, solve/solveAll/rank/nullspace/det,
+   structuredGe, scalar & block Wiedemann (including >64-column GF(2)),
    and Dixon p-adic lifting (including prime-collision retry). *)
 structure SparseExactTests =
 struct
@@ -10,7 +11,9 @@ struct
   structure D = TensorDtype
   structure T = Tensor
   structure B = Blas
-  structure XL = ExactLinAlg
+  structure RM = RatMat
+  structure MC = MatCtx
+  structure RC = RingCtx
   structure SM = SparseMat
   structure SX = SparseExact
   structure Q = Rational
@@ -48,13 +51,78 @@ struct
         toString = Int.toString
       }
     in
-      D.field ("GF(7)", {
+      D.exactField ("GF(7)", {
         ring = rops,
         div = fn (a, b) => norm (a * inv b),
         inv = inv,
         isZero = fn a => norm a = 0,
         abs = NONE
       })
+    end
+
+  val gf7FieldCtx : int RC.field_ctx =
+    let
+      fun norm x = let val r = x mod 7 in if r < 0 then r + 7 else r end
+      fun inv x =
+        let
+          val a = norm x
+          fun find k =
+            if k >= 7 then raise Div
+            else if (a * k) mod 7 = 1 then k
+            else find (k + 1)
+        in
+          find 1
+        end
+      val rCtx : int RC.ring_ctx = {
+        name = "GF(7)",
+        isCommutative = true,
+        characteristic = IntInf.fromInt 7,
+        zero = 0,
+        one = 1,
+        isZero = fn x => norm x = 0,
+        equal = fn (a, b) => norm a = norm b,
+        compare = fn (a, b) => Int.compare (norm a, norm b),
+        toString = Int.toString,
+        add = fn (a, b) => norm (a + b),
+        sub = fn (a, b) => norm (a - b),
+        neg = fn a => norm (~a),
+        mul = fn (a, b) => norm (a * b),
+        fromInt = fn k => norm (IntInf.toInt (IntInf.mod (k, IntInf.fromInt 7))),
+        invOpt = fn x => if norm x = 0 then NONE else SOME (inv x)
+      }
+    in
+      {
+        ring = rCtx,
+        inv = inv,
+        divF = fn (a, b) => norm (a * inv b),
+        fromRational = fn qv =>
+          let
+            val num = IntInf.toInt (IntInf.mod (Q.num qv, IntInf.fromInt 7))
+            val den = IntInf.toInt (IntInf.mod (Q.den qv, IntInf.fromInt 7))
+          in
+            norm (num * inv den)
+          end
+      }
+    end
+
+  fun sparseRatToRatMat (a : Q.t SM.t) : RM.t =
+    let
+      val t = SM.toTensor a
+      val r = SM.rows a
+      val c = SM.cols a
+    in
+      RM.fromRows (Vector.tabulate (r, fn i =>
+        Vector.tabulate (c, fn j => T.get (t, [i, j]))))
+    end
+
+  fun sparseToMatCtx (a : 'a SM.t) : 'a MC.mat =
+    let
+      val t = SM.toTensor a
+      val r = SM.rows a
+      val c = SM.cols a
+    in
+      Vector.tabulate (r, fn i =>
+        Vector.tabulate (c, fn j => T.get (t, [i, j])))
     end
 
   fun tensorEqBy (eqFn : 'a * 'a -> bool) (a : 'a T.t, b : 'a T.t) : bool =
@@ -111,12 +179,29 @@ struct
       val rhsGf2 = T.fromList SX.gf2 ([3], [true, false, true])
       val xBool = SX.solve (mBool, rhsBool)
       val xGf2 = SX.solve (mGf2, rhsGf2)
+      val approxField = D.field ("ApproxReal", {
+        ring = {
+          zero = 0.0, one = 1.0,
+          add = Real.+, sub = Real.-, mul = Real.*, neg = Real.~,
+          eq = Real.==, toString = Real.toString
+        },
+        div = Real./,
+        inv = fn x => 1.0 / x,
+        isZero = fn x => Real.== (x, 0.0),
+        abs = SOME Real.abs
+      })
+      val mApprox = SM.fromTriplets approxField {rows = 2, cols = 2, entries = [(0, 0, 1.0), (1, 1, 2.0)]}
     in
       check ("primeField interning shares dtype_id for equal p",
         D.id f7a = D.id f7b
         andalso D.id f7a <> D.id f101
         andalso D.id f2 <> D.id fBig
+        andalso D.isExact (D.id f7a)
+        andalso D.isExact (D.id SX.gf2)
+        andalso not (D.isExact (D.id approxField))
         andalso Option.isSome (D.fieldOps f101));
+      expectSparseErr ("non-exact TensorDtype.field rejected by SparseExact (B26)", E.InvalidDtype,
+        fn () => SX.rank mApprox);
       List.app (fn badP =>
         expectSparseErr ("primeField rejects non-prime " ^ IntInf.toString badP, E.InvalidOption,
           fn () => SX.primeField badP))
@@ -151,7 +236,7 @@ struct
       val xQ = SX.solve (aQ, bQ)
       val XQ = SX.solve (aQ, BQ)
       val detQ = SX.det aQ
-      val refDetQ = XL.det (SM.toTensor aQ)
+      val refDetQ = RM.det (sparseRatToRatMat aQ)
 
       (* Underdetermined rank-2 3x5 over Rational.t *)
       val rectQ = SM.fromTriplets D.rational {
@@ -204,7 +289,7 @@ struct
       val bG = T.fromList gf7 ([3], [3, 2, 1])
       val xG = SX.solve (aG, bG)
       val detG = SX.det aG
-      val refDetG = XL.det (SM.toTensor aG)
+      val refDetG = MC.det gf7FieldCtx (sparseToMatCtx aG)
 
       (* Singular matrix *)
       val singQ = SM.fromTriplets D.rational {
@@ -216,7 +301,7 @@ struct
         #rank luQ = 3
         andalso (#pivSign luQ = 1 orelse #pivSign luQ = ~1)
         andalso tensorEqBy op = (SM.toTensor pAQQ, SM.toTensor lUQ));
-      check ("Rational solve 1-D & 2-D and det vs ExactLinAlg",
+      check ("Rational solve 1-D & 2-D and det vs RatMat",
         tensorEqBy op = (SM.matVec (aQ, xQ), bQ)
         andalso tensorEqBy op = (SM.matMulDense (aQ, XQ), BQ)
         andalso detQ = refDetQ);
@@ -237,7 +322,7 @@ struct
         | NONE => false);
       check ("primeField(101) markowitzLu & solve",
         #rank luP = 3 andalso tensorEqBy op = (SM.matVec (aP, xP), bP));
-      check ("custom GF(7) solve & det vs ExactLinAlg",
+      check ("custom GF(7) solve & det vs MatCtx",
         tensorEqBy op = (SM.matVec (aG, xG), bG) andalso detG = refDetG);
       expectSparseErr ("solve singular raises SingularMatrix", E.SingularMatrix,
         fn () => SX.solve (singQ, T.ones D.rational [2]));

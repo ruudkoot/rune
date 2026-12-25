@@ -18,6 +18,9 @@ sig
     generators : Rational.t Ell.point list      (* Known Mordell-Weil generators. *)
   }
 
+  (* Pure `elldata` lookup hook mapping conductor `N` to Cremona curve records. *)
+  type ell_hook = Ell.ell_hook
+
   (* ---- Database operations ---- *)
 
   (* `convertName label` parses a Cremona label (e.g. `"11a1"`) into `{conductor, isoClass, curveNum}` where `isoClass` is zero-based (`"a" -> 0`).
@@ -30,23 +33,25 @@ sig
      Equivalents: PARI/GP `ellconvertname`. *)
   val formatName : {conductor : int, isoClass : int, curveNum : int} -> string
 
-  (* `identify (cfg, e)` identifies the minimal model of `e / Q` in the Cremona database, returning `(entry, change)` mapping `e` to the model of `entry`.
+  (* `identify (hookOpt, e)` identifies the minimal model of `e / Q` in the Cremona database.
+
+     Consults `hookOpt` or built-in `N <= 100` tables, returning `(entry, change)` mapping `e` to the model of `entry`.
 
      Equivalents: PARI/GP `ellidentify`. *)
-  val identify : MathData.config * Ell.curve_q -> (entry * Rational.t Ell.change) option
+  val identify : ell_hook option * Ell.curve_q -> (entry * Rational.t Ell.change) option
 
-  (* `searchByName (cfg, pattern)` finds database entries matching a Cremona label, isogeny class prefix (e.g. `"11a"`), or conductor string.
-
-     Equivalents: PARI/GP `ellsearch`. *)
-  val searchByName : MathData.config * string -> entry list
-
-  (* `searchByConductor (cfg, conductor)` returns all Cremona database entries with conductor `conductor`.
+  (* `searchByName (hookOpt, pattern)` finds database entries matching a Cremona label, isogeny class prefix (e.g. `"11a"`), or conductor string.
 
      Equivalents: PARI/GP `ellsearch`. *)
-  val searchByConductor : MathData.config * int -> entry list
+  val searchByName : ell_hook option * string -> entry list
 
-  (* `forEll (cfg, lo, hi, optimalOnly)` streams Cremona entries with conductors in `[lo, hi]`; when `optimalOnly` is true, yields only curve `"1"` per isogeny class.
+  (* `searchByConductor (hookOpt, conductor)` returns all Cremona database entries with conductor `conductor`.
+
+     Equivalents: PARI/GP `ellsearch`. *)
+  val searchByConductor : ell_hook option * int -> entry list
+
+  (* `forEll (hookOpt, lo, hi, optimalOnly)` streams Cremona entries with conductors in `[lo, hi]`; when `optimalOnly` is true, yields only curve `"1"` per isogeny class.
 
      Equivalents: PARI/GP `forell`. *)
-  val forEll : MathData.config * int * int * bool -> entry MathIter.stream
+  val forEll : ell_hook option * int * int * bool -> entry MathIter.stream
 end

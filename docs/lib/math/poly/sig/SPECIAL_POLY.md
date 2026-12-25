@@ -67,7 +67,11 @@ sig
   val <a href="#val-zagier">zagier</a> : int * int -&gt; RatPoly.t
   val <a href="#val-hilbertclasspoly">hilbertClassPoly</a> : {<a href="#fld-hilbertclasspoly.disc">disc</a> : IntInf.int, <a href="#fld-hilbertclasspoly.inv">inv</a> : modular_inv} -&gt; IntPoly.t
   val <a href="#val-isclasspoly">isClassPoly</a> : IntPoly.t * IntInf.int option -&gt; (IntInf.int * modular_inv) option
-  val <a href="#val-modularpoly">modularPoly</a> : {<a href="#fld-modularpoly.level">level</a> : int, <a href="#fld-modularpoly.inv">inv</a> : modular_inv, <a href="#fld-modularpoly.datacfg">dataCfg</a> : MathData.config} -&gt; IntPoly.t vector
+  val <a href="#val-modularpoly">modularPoly</a> : {
+    <a href="#fld-modularpoly.level">level</a> : int,
+    <a href="#fld-modularpoly.inv">inv</a> : modular_inv,
+    <a href="#fld-modularpoly.seadatahook">seadataHook</a> : (int -&gt; IntInf.int vector vector option) option
+  } -&gt; IntPoly.t vector
 end
 </pre>
 
@@ -290,12 +294,16 @@ val isClassPoly : IntPoly.t * IntInf.int option -> (IntInf.int * modular_inv) op
 ### <a name="val-modularpoly"></a>`modularPoly`
 
 ```sml
-val modularPoly : {level : int, inv : modular_inv, dataCfg : MathData.config} -> IntPoly.t vector
+val modularPoly : {
+  level : int,
+  inv : modular_inv,
+  seadataHook : (int -> IntInf.int vector vector option) option
+} -> IntPoly.t vector
 ```
 
-`modularPoly {level, inv, dataCfg}` computes the symmetric bivariate modular polynomial `Phi_level(X, Y)`.
+`modularPoly {level, inv, seadataHook}` computes the symmetric bivariate modular polynomial `Phi_level(X, Y)`.
 
-Loads from `seadata` when available in `dataCfg` or computes on the fly via exact `q`\-expansion.
+Consults `seadataHook` when provided or computes on the fly via exact `q`\-expansion.
 Returns ascending coefficients in `X` as polynomials in `Y`.
 
 **Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) or `NotPrime` if `level` is not a compatible prime.
@@ -306,7 +314,7 @@ Returns ascending coefficients in `X` as polynomials in `Y`.
 | --- | --- | --- |
 | <a name="fld-modularpoly.level"></a>`level` | `int` |  |
 | <a name="fld-modularpoly.inv"></a>`inv` | `modular_inv` |  |
-| <a name="fld-modularpoly.datacfg"></a>`dataCfg` | `MathData.config` |  |
+| <a name="fld-modularpoly.seadatahook"></a>`seadataHook` | `(int -> IntInf.int vector vector option) option` |  |
 
 ---
 

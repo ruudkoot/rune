@@ -3138,7 +3138,7 @@
     {
      "kind": "val",
      "name": "pairwiseIdentityMatrix",
-     "spec": "val pairwiseIdentityMatrix : msa -> LinAlg.mat",
+     "spec": "val pairwiseIdentityMatrix : msa -> Tensor.f64",
      "doc": "`pairwiseIdentityMatrix m` computes the symmetric `N x N` fraction-identity matrix ignoring double-gap columns.\n\n",
      "page": "sig/BIO_MSA.md#val-pairwiseidentitymatrix"
     },
@@ -3332,7 +3332,7 @@
     {
      "kind": "type",
      "name": "nexus_doc",
-     "spec": "type nexus_doc = {\n  taxa : string vector,\n  trees : tree list,\n  characters : BioMsa.msa option,\n  distances : {labels : string vector, matrix : LinAlg.mat} option\n}",
+     "spec": "type nexus_doc = {\n  taxa : string vector,\n  trees : tree list,\n  characters : BioMsa.msa option,\n  distances : {labels : string vector, matrix : Tensor.f64} option\n}",
      "doc": "Parsed NEXUS file containing taxa, trees, optional alignment matrix, and optional distance matrix.\n\n",
      "page": "sig/BIO_PHYLO.md#type-nexus_doc"
     },
@@ -3444,7 +3444,7 @@
     {
      "kind": "val",
      "name": "patristicMatrix",
-     "spec": "val patristicMatrix : tree -> {labels : string vector, matrix : LinAlg.mat}",
+     "spec": "val patristicMatrix : tree -> {labels : string vector, matrix : Tensor.f64}",
      "doc": "`patristicMatrix t` computes the full symmetric pairwise patristic distance matrix over `leafNames t`.\n\n",
      "page": "sig/BIO_PHYLO.md#val-patristicmatrix"
     },
@@ -3541,7 +3541,7 @@
     {
      "kind": "type",
      "name": "dist_matrix",
-     "spec": "type dist_matrix = {\n  labels : string vector,\n  matrix : LinAlg.mat\n}",
+     "spec": "type dist_matrix = {\n  labels : string vector,\n  matrix : Tensor.f64\n}",
      "doc": "Named symmetric distance matrix used by UPGMA, NJ, and BioNJ.\n\n",
      "page": "sig/BIO_PHYLO_INFER.md#type-dist_matrix"
     },

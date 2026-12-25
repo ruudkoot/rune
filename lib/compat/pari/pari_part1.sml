@@ -6863,7 +6863,11 @@ struct
           | [l, gi, PariGen.GPol (v1, _), PariGen.GPol (v2, _)] => (l, modInvFromCode (asSmallInt "polmodular" gi), v1, v2)
           | [l, gi, _, PariGen.GStr v1, PariGen.GStr v2] => (l, modInvFromCode (asSmallInt "polmodular" gi), v1, v2)
           | _ => argErr ("polmodular", "expected (L, [inv], [vx, vy])")
-      val rows = SpecialPoly.modularPoly {level = asSmallInt "polmodular" gl, inv = inv, dataCfg = #dataCfg c}
+      val rows = SpecialPoly.modularPoly {
+        level = asSmallInt "polmodular" gl,
+        inv = inv,
+        seadataHook = SOME (MathTables.seaHook (#dataCfg c))
+      }
     in
       PariGen.GPol (vx, Vector.map (fn p => intPolyToGen (vy, p)) rows)
     end

@@ -421,9 +421,9 @@ struct
           val () = cmp ("Stats.corSpearman", 1.0e~12, 1.0e~14, Stats.corSpearman (tx, ty), "cor_spearman")
 
           val cm = Stats.covMatrix (Vector.fromList [ox, oy])
-          val () = cmp ("Stats.covMatrix (0,0)", 1.0e~12, 1.0e~14, LinAlg.sub (cm, 0, 0), "cov_00")
-          val () = cmp ("Stats.covMatrix (0,1)", 1.0e~12, 1.0e~14, LinAlg.sub (cm, 0, 1), "cov_01")
-          val () = cmp ("Stats.covMatrix (1,1)", 1.0e~12, 1.0e~14, LinAlg.sub (cm, 1, 1), "cov_11")
+          val () = cmp ("Stats.covMatrix (0,0)", 1.0e~12, 1.0e~14, RealVector.sub (Vector.sub (cm, 0), 0), "cov_00")
+          val () = cmp ("Stats.covMatrix (0,1)", 1.0e~12, 1.0e~14, RealVector.sub (Vector.sub (cm, 0), 1), "cov_01")
+          val () = cmp ("Stats.covMatrix (1,1)", 1.0e~12, 1.0e~14, RealVector.sub (Vector.sub (cm, 1), 1), "cov_11")
           val () = (OS.FileSys.remove pyPath handle OS.SysErr _ => ())
           val () = (OS.FileSys.remove outPath handle OS.SysErr _ => ())
           val () = (OS.FileSys.rmDir dir handle OS.SysErr _ => ())

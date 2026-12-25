@@ -166,7 +166,7 @@ struct
               let
                 val sp =
                   Spline.fit Spline.MonotonePchip (times, zeros)
-                  handle Spline.SplineError msg => fail ("MonotonePchipZero: " ^ msg)
+                  handle MathError.Error {msg, ...} => fail ("MonotonePchipZero: " ^ msg)
                 val zLast = Vector.sub (zeros, n - 1)
                 val dzLast = Spline.deriv (sp, tLast)
                 val lastFwd = checkFinite ("MonotonePchipZero", zLast + tLast * dzLast)
@@ -189,7 +189,7 @@ struct
             val spKind = if m >= 3 then Spline.NotAKnotCubic else Spline.NaturalCubic
             val sp =
               Spline.fit spKind (xs, ys)
-              handle Spline.SplineError msg => fail ("LogCubicDiscount: " ^ msg)
+              handle MathError.Error {msg, ...} => fail ("LogCubicDiscount: " ^ msg)
             val tLast = Vector.sub (times, n - 1)
             val logDfLast = Vector.sub (logDfs, n - 1)
             val lastFwd = checkFinite ("LogCubicDiscount", Real.~ (Spline.deriv (sp, tLast)))

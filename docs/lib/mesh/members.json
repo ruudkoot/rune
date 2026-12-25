@@ -1478,7 +1478,7 @@
      "kind": "val",
      "name": "dualContouring",
      "spec": "val dualContouring : {\n  limits : MeshLimits.limits,\n  bounds : Geom3d.box3,\n  nx : int,\n  ny : int,\n  nz : int,\n  isoLevel : real,\n  svdThreshold : real,\n  evalValue : Geom3d.point3 -> real,\n  evalNormal : Geom3d.point3 -> Geom3d.vec3\n} -> Mesh.t",
-     "doc": "`dualContouring cfg` extracts a sharp-feature-preserving surface `Mesh.t` via Ju et al. (2002) QEF Dual Contouring solved by `LinAlg.svd3x3`.\n\n",
+     "doc": "`dualContouring cfg` extracts a sharp-feature-preserving surface `Mesh.t` via Ju et al. (2002) QEF Dual Contouring solved by `Geom3d.svd3x3`.\n\n",
      "page": "sig/MESH_IMPLICIT.md#val-dualcontouring"
     },
     {
@@ -2128,7 +2128,7 @@
     {
      "kind": "type",
      "name": "mass_properties",
-     "spec": "type mass_properties = {\n  surfaceArea : real,\n  signedVolume : real,\n  centerOfMass : Geom3d.point3,\n  inertiaOrigin : LinAlg.mat,\n  inertiaCentroid : LinAlg.mat,\n  principalMoments : real * real * real,\n  principalAxes : Geom3d.vec3 * Geom3d.vec3 * Geom3d.vec3\n}",
+     "spec": "type mass_properties = {\n  surfaceArea : real,\n  signedVolume : real,\n  centerOfMass : Geom3d.point3,\n  inertiaOrigin : Geom3d.mat3,\n  inertiaCentroid : Geom3d.mat3,\n  principalMoments : real * real * real,\n  principalAxes : Geom3d.vec3 * Geom3d.vec3 * Geom3d.vec3\n}",
      "doc": "Exact closed-form polyhedral volume, centroid, and inertia tensor properties.\n\n",
      "page": "sig/MESH_REPAIR.md#type-mass_properties"
     },

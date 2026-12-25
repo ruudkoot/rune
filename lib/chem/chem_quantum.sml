@@ -752,12 +752,12 @@ struct
             end
 
           (* Invert J^T where columns of J are ax, ay, az so worldGrad = (J^T)^{-1} * indexGrad *)
-          val jtMat = LinAlg.fromRows (Vector.fromList [
-            Vector.fromList [#dx ax, #dy ax, #dz ax],
-            Vector.fromList [#dx ay, #dy ay, #dz ay],
-            Vector.fromList [#dx az, #dy az, #dz az]
+          val jtMat = Tensor.fromList TensorDtype.f64 ([3, 3], [
+            #dx ax, #dy ax, #dz ax,
+            #dx ay, #dy ay, #dz ay,
+            #dx az, #dy az, #dz az
           ])
-          val detJt = LinAlg.det3x3 (
+          val detJt = G3.det3x3 (
             (#dx ax, #dy ax, #dz ax),
             (#dx ay, #dy ay, #dz ay),
             (#dx az, #dy az, #dz az)
@@ -767,11 +767,12 @@ struct
           fun indexGradToWorld (gx, gy, gz) =
             if useInvJt then
               let
-                val w = LinAlg.solveLu (jtMat, Vector.fromList [gx, gy, gz])
+                val rhs = Tensor.fromList TensorDtype.f64 ([3], [gx, gy, gz])
+                val w = Lapack.solve (jtMat, rhs)
               in
-                G3.vec3 (Vector.sub (w, 0), Vector.sub (w, 1), Vector.sub (w, 2))
+                G3.vec3 (Tensor.get (w, [0]), Tensor.get (w, [1]), Tensor.get (w, [2]))
               end
-              handle LinAlg.SingularMatrix _ => G3.vec3 (gx, gy, gz)
+              handle TensorError.TensorError _ => G3.vec3 (gx, gy, gz)
             else
               let
                 val lx = G3.norm3 ax
@@ -2606,11 +2607,12 @@ struct
               scanB 0
             end
 
-          val hMat = LinAlg.tabulate (numPi, numPi, fn (i, j) => Array.sub (hArr, i * numPi + j))
-          val {values = evals, vectors = evecs} = LinAlg.symEigen hMat
+          val hMat = Tensor.tabulate TensorDtype.f64 ([numPi, numPi], fn [i, j] => Array.sub (hArr, i * numPi + j) | _ => 0.0)
+          val {values = evalsT, vectors = evecs} = Lapack.eigh {uplo = Lapack.Lower} hMat
+          val evals = Tensor.toVector evalsT
           val orbitalsVec =
             Vector.tabulate (numPi, fn k =>
-              Vector.tabulate (numPi, fn i => LinAlg.sub (evecs, i, k)))
+              Vector.tabulate (numPi, fn i => Tensor.get (evecs, [i, k])))
 
           val totalPiElec = Vector.foldl (fn ((_, ne, _), acc) => acc + ne) 0 atomInfo
 

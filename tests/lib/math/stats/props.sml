@@ -1,11 +1,11 @@
 (* libraries: test/unit test/property random unicode math/float math/stats *)
 (* QuickCheck property laws for lib/math/float and lib/math/stats:
    1. Complex multiplicative inverse z * (1 / z) = 1 across wide scales.
-   2. LinAlg solveLu residual < 1e-11 and leastSquaresQr orthogonality A^T r = 0.
-   3. Spline MonotonePchip zero overshoot & monotonicity on non-decreasing data.
-   4. Dist cdf (quantile p) = p across all 10 continuous families.
-   5. Stats.quantile R1..R9 monotonicity in p and affine equivariance Q(aX+b) = aQ(X)+b.
-   6. Ode.solveIvp linear ODE y' = lambda*y matches y0*exp(lambda*t) within rtol. *)
+   2. Spline MonotonePchip zero overshoot & monotonicity on non-decreasing data.
+   3. Dist cdf (quantile p) = p across all 10 continuous families.
+   4. Stats.quantile R1..R9 monotonicity in p and affine equivariance Q(aX+b) = aQ(X)+b.
+   5. Ode.solveIvp linear ODE y' = lambda*y matches y0*exp(lambda*t) within rtol.
+   6. Optimize.lbfgs & Optimize.conjugateGradient find unique minimum of SPD quadratics. *)
 structure MathPropsTests =
 struct
   fun runProp (name : string, cases : int, prop : Prop.prop) : unit =
@@ -45,45 +45,6 @@ struct
             val prod = Complex.mul (z, inv)
           in
             Prop.holds (approx (1.0e~12, #re prod, 1.0) andalso approx (1.0e~12, #im prod, 0.0))
-          end))
-    end
-
-  (* Law 2: LinAlg.solveLu & leastSquaresQr residual and orthogonality *)
-  fun lawLinAlgResiduals () =
-    let
-      val gen = Gen.pair (Gen.intRange (2, 6), Gen.intRange (1, 10000))
-      fun show (n, seed) = "n=" ^ Int.toString n ^ " seed=" ^ Int.toString seed
-    in
-      runProp ("math-linalg-residuals", 80,
-        Prop.forAllGen (gen, show) (fn (n, seed) =>
-          let
-            fun entry (i, j) =
-              let
-                val h = ((seed * 31 + i * 97 + j * 53 + 17) mod 201) - 100
-                val base = Real.fromInt h / 100.0
-              in
-                if i = j then base + Real.fromInt (n + 2) else base
-              end
-            val a = LinAlg.tabulate (n, n, entry)
-            val b = Vector.tabulate (n, fn i => Real.fromInt (((seed + i * 41) mod 201) - 100) / 25.0)
-            val x = LinAlg.solveLu (a, b)
-            val ax = LinAlg.matVec (a, x)
-            val luOk =
-              List.all (fn i => approx (1.0e~11, Vector.sub (ax, i), Vector.sub (b, i)))
-                       (List.tabulate (n, fn i => i))
-
-            val m = n + 4
-            val xMat = LinAlg.tabulate (m, n, fn (i, j) =>
-              if i < n andalso i = j then 3.0
-              else Real.fromInt (((seed * 19 + i * 73 + j * 29) mod 101) - 50) / 50.0)
-            val yVec = Vector.tabulate (m, fn i => Real.fromInt (((seed + i * 61) mod 101) - 50) / 10.0)
-            val qr = LinAlg.leastSquaresQr (xMat, yVec)
-            val atr = LinAlg.matVec (LinAlg.transpose xMat, #residuals qr)
-            val qrOk =
-              List.all (fn j => approx (1.0e~10, Vector.sub (atr, j), 0.0))
-                       (List.tabulate (n, fn j => j))
-          in
-            Prop.holds (luOk andalso qrOk)
           end))
     end
 
@@ -225,92 +186,6 @@ struct
           end))
     end
 
-  (* Law 7: LinAlg.svd3x3 orthogonality, singular value ordering, reconstruction, and det3x3 product *)
-  fun lawSvd3x3AndDet3x3 () =
-    let
-      val gen = Gen.pair (Gen.intRange (0, 3), Gen.intRange (1, 100000))
-      fun show (kind, seed) = "kind=" ^ Int.toString kind ^ " seed=" ^ Int.toString seed
-
-      fun entry (seed, k) =
-        let
-          val h = ((seed * 1103 + k * 7919 + 12345) mod 401) - 200
-        in
-          Real.fromInt h / 40.0
-        end
-
-      fun matToTuple3 (m : LinAlg.mat) =
-        ((LinAlg.sub (m, 0, 0), LinAlg.sub (m, 0, 1), LinAlg.sub (m, 0, 2)),
-         (LinAlg.sub (m, 1, 0), LinAlg.sub (m, 1, 1), LinAlg.sub (m, 1, 2)),
-         (LinAlg.sub (m, 2, 0), LinAlg.sub (m, 2, 1), LinAlg.sub (m, 2, 2)))
-
-      fun matApprox (eps, a : LinAlg.mat, b : LinAlg.mat) =
-        List.all (fn i =>
-          List.all (fn j => approx (eps, LinAlg.sub (a, i, j), LinAlg.sub (b, i, j))) [0, 1, 2])
-          [0, 1, 2]
-    in
-      runProp ("math-svd3x3-det3x3", 80,
-        Prop.forAllGen (gen, show) (fn (kind, seed) =>
-          let
-            val a =
-              case kind of
-                0 => LinAlg.tabulate (3, 3, fn (i, j) => entry (seed, i * 3 + j))
-              | 1 =>
-                  (* Rank 2: row 2 is linear combination of rows 0 and 1 *)
-                  let
-                    val r0 = Vector.tabulate (3, fn j => entry (seed, j))
-                    val r1 = Vector.tabulate (3, fn j => entry (seed, 3 + j))
-                    val c0 = entry (seed, 6)
-                    val c1 = entry (seed, 7)
-                    val r2 = Vector.tabulate (3, fn j => c0 * Vector.sub (r0, j) + c1 * Vector.sub (r1, j))
-                  in
-                    LinAlg.fromRows (Vector.fromList [r0, r1, r2])
-                  end
-              | 2 =>
-                  (* Rank 1: outer product *)
-                  let
-                    val u = Vector.tabulate (3, fn i => entry (seed, i))
-                    val v = Vector.tabulate (3, fn j => entry (seed, 3 + j))
-                  in
-                    LinAlg.tabulate (3, 3, fn (i, j) => Vector.sub (u, i) * Vector.sub (v, j))
-                  end
-              | _ =>
-                  (* Near-zero / zero *)
-                  if seed mod 3 = 0 then
-                    LinAlg.tabulate (3, 3, fn _ => 0.0)
-                  else
-                    LinAlg.tabulate (3, 3, fn (i, j) => 1.0e~8 * entry (seed, i * 3 + j))
-
-            val b = LinAlg.tabulate (3, 3, fn (i, j) => entry (seed + 777, i * 3 + j))
-            val {u, s = (s1, s2, s3), vt} = LinAlg.svd3x3 a
-            val sMat = LinAlg.fromRows (Vector.fromList [
-              Vector.fromList [s1, 0.0, 0.0],
-              Vector.fromList [0.0, s2, 0.0],
-              Vector.fromList [0.0, 0.0, s3]
-            ])
-            val recon = LinAlg.matMul (LinAlg.matMul (u, sMat), vt)
-            val scale =
-              List.foldl (fn (i, mx) =>
-                List.foldl (fn (j, mxx) => Real.max (mxx, Real.abs (LinAlg.sub (a, i, j)))) mx [0, 1, 2])
-                1.0 [0, 1, 2]
-            val id3 = LinAlg.identity 3
-            val svdOk =
-              s1 >= s2 andalso s2 >= s3 andalso s3 >= 0.0
-              andalso matApprox (1.0e~11, LinAlg.matMul (LinAlg.transpose u, u), id3)
-              andalso matApprox (1.0e~11, LinAlg.matMul (vt, LinAlg.transpose vt), id3)
-              andalso matApprox (1.0e~11 * scale, recon, a)
-
-            val detA = LinAlg.det3x3 (matToTuple3 a)
-            val detB = LinAlg.det3x3 (matToTuple3 b)
-            val detAB = LinAlg.det3x3 (matToTuple3 (LinAlg.matMul (a, b)))
-            val detProdScale = Real.max (1.0, Real.abs detA * Real.abs detB)
-            val detOk =
-              approx (1.0e~11 * (scale * scale * scale), Real.abs detA, s1 * s2 * s3)
-              andalso approx (1.0e~10 * detProdScale, detAB, detA * detB)
-          in
-            Prop.holds (svdOk andalso detOk)
-          end))
-    end
-
   (* Law 8: Optimize.lbfgs & Optimize.conjugateGradient find unique minimum of SPD quadratics
      and analytic gradients match central-difference numerical gradients *)
   fun lawOptimizeLbfgsAndCg () =
@@ -389,12 +264,10 @@ struct
   val tests =
     Test.describe "math/stats/props"
       [Test.it "law-complex-inverse" lawComplexInverse,
-       Test.it "law-linalg-residuals" lawLinAlgResiduals,
        Test.it "law-spline-pchip-monotone" lawSplinePchipMonotone,
        Test.it "law-dist-cdf-quantile" lawDistCdfQuantileInverse,
        Test.it "law-quantile-monotone-affine" lawQuantileMonotoneAffine,
        Test.it "law-ode-linear-exact" lawOdeLinearExact,
-       Test.it "law-svd3x3-det3x3" lawSvd3x3AndDet3x3,
        Test.it "law-optimize-lbfgs-cg" lawOptimizeLbfgsAndCg]
 end
 

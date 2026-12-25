@@ -4,7 +4,7 @@
 
    Area: Science and engineering
 
-   See also: `CHEM_ERROR`, `CHEM_LIMITS`, `CHEM_MOL`, `Geom3d`, `LinAlg` *)
+   See also: `CHEM_ERROR`, `CHEM_LIMITS`, `CHEM_MOL`, `Geom3d`, `Lapack` *)
 signature CHEM_QUANTUM =
 sig
   (* ---- Gaussian Cube Grids and Marching Cubes ---- *)
@@ -222,7 +222,7 @@ sig
 
   (* `huckelMo {alpha, beta} mol` solves the Huckel MO Hamiltonian of `mol`'s conjugated sp2/aromatic pi system.
 
-     Applies Streitwieser heteroatom `h_X` and `k_XY` corrections for N, O, S, B, and halogens, diagonalizes via `LinAlg.symEigen`,
+     Applies Streitwieser heteroatom `h_X` and `k_XY` corrections for N, O, S, B, and halogens, diagonalizes via `Lapack.eigh`,
      fills electrons by Aufbau/Hund rules, and computes Coulson net pi charges and pi bond orders. Conventionally `beta < 0.0`.
 
      Example: `let val b = ChemMol.Builder.new () val a = {atomicNum = 6, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []} val i0 = ChemMol.Builder.addAtom (b, a) val i1 = ChemMol.Builder.addAtom (b, a) val _ = ChemMol.Builder.addBond (b, {src = i0, dst = i1, order = ChemMol.Double, aromatic = false, conjugated = false, stereo = ChemMol.BondStereoNone, cip = NONE, dir = ChemMol.DirNone, stereoAtoms = NONE}) val res = huckelMo {alpha = 0.0, beta = ~1.0} (ChemMol.Builder.freeze b) in Real.abs (#totalPiEnergy res + 2.0) < 1.0e~9 andalso #homoIndex res = SOME 0 end` *)

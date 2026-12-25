@@ -1,4 +1,4 @@
-(* libraries: test/unit random calendar math/float math/stats finance *)
+(* libraries: test/unit random calendar math/float math/stats tensor finance *)
 (* Unit tests for Milestone M9 (MonteCarlo) of lib/finance
    (docs/plans/lib/finance.md). *)
 structure FinanceMonteCarloTests =
@@ -382,12 +382,12 @@ struct
         id = "USDJPY-VOL", asOf = d0, dayCount = BusinessCalendar.Act365Fixed, vol = 0.12
       }
       val factors = Vector.fromList ["IR:USD", "IR:EUR", "IR:JPY", "FX:EUR/USD", "FX:USD/JPY"]
-      val corrMat = LinAlg.fromRows (Vector.fromList [
-        Vector.fromList [1.0,  0.40, 0.20, ~0.25,  0.30],
-        Vector.fromList [0.40, 1.0,  0.15,  0.35,  0.10],
-        Vector.fromList [0.20, 0.15, 1.0,   0.05, ~0.30],
-        Vector.fromList [~0.25, 0.35, 0.05, 1.0,  ~0.40],
-        Vector.fromList [0.30, 0.10, ~0.30, ~0.40, 1.0]
+      val corrMat = Tensor.fromList TensorDtype.f64 ([5, 5], [
+        1.0,  0.40, 0.20, ~0.25,  0.30,
+        0.40, 1.0,  0.15,  0.35,  0.10,
+        0.20, 0.15, 1.0,   0.05, ~0.30,
+        ~0.25, 0.35, 0.05, 1.0,  ~0.40,
+        0.30, 0.10, ~0.30, ~0.40, 1.0
       ])
       val cm = Market.correlationFromMatrix (factors, corrMat)
       val m =
@@ -588,9 +588,9 @@ struct
       }
       val cm = Market.correlationFromMatrix (
         Vector.fromList ["EQ:SX5E", "FX:EUR/USD"],
-        LinAlg.fromRows (Vector.fromList [
-          Vector.fromList [1.0, rhoEqFx],
-          Vector.fromList [rhoEqFx, 1.0]
+        Tensor.fromList TensorDtype.f64 ([2, 2], [
+          1.0, rhoEqFx,
+          rhoEqFx, 1.0
         ]))
       val m =
         Market.withCorrelations (
@@ -813,9 +813,9 @@ struct
       }
       val cm = Market.correlationFromMatrix (
         Vector.fromList ["CR:ENTITY-A", "CR:ENTITY-B"],
-        LinAlg.fromRows (Vector.fromList [
-          Vector.fromList [1.0, 0.75],
-          Vector.fromList [0.75, 1.0]
+        Tensor.fromList TensorDtype.f64 ([2, 2], [
+          1.0, 0.75,
+          0.75, 1.0
         ]))
       val m =
         Market.withCorrelations (

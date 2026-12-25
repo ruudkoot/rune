@@ -1842,7 +1842,6 @@ slow	lib/tensor/blas_test	8.1
 slow	lib/tensor/cdist_pdist_test	6.4
 slow	lib/tensor/dtype_test	5.1
 slow	lib/tensor/einsum_test	7.8
-slow	lib/tensor/exact_linalg_test	8.0
 slow	lib/tensor/io/@check	4.0
 slow	lib/tensor/io/bridge_test	12.9
 slow	lib/tensor/io/npz_safetensors_test	13.0

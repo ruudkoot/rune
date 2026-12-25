@@ -6,7 +6,7 @@
 
    Area: Science and engineering
 
-   See also: `CHEM_MOL`, `CHEM_ELEMENT`, `CHEM_PERCEIVE`, `CHEM_SMARTS`, `LinAlg`, `Geom3dSpatial` *)
+   See also: `CHEM_MOL`, `CHEM_ELEMENT`, `CHEM_PERCEIVE`, `CHEM_SMARTS`, `Geom3d`, `Geom3dSpatial` *)
 signature CHEM_DESCRIPTOR =
 sig
   (* ---- Formula, mass, and composition ---- *)
@@ -232,7 +232,7 @@ sig
      Example: `Vector.sub (gasteigerCharges {nIter = 12} (ChemSmiles.parse "CCO"), 2) < ~0.3` *)
   val gasteigerCharges : {nIter : int} -> ChemMol.t -> real vector
 
-  (* `pmi mol confId` computes principal moments of inertia (`pmi1 <= pmi2 <= pmi3`) and normalized ratios (`npr1`, `npr2`) via `LinAlg.symEigen`.
+  (* `pmi mol confId` computes principal moments of inertia (`pmi1 <= pmi2 <= pmi3`) and normalized ratios (`npr1`, `npr2`) via `Geom3d.symEigen3x3`.
 
      Raises: `ChemError.Error` with `Format` if conformer `confId` is missing or coordinate length mismatches.
 

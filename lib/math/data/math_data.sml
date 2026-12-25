@@ -1,5 +1,8 @@
 (* Bounded pure-SML reader for PARI/GP external mathematical data packages
-   (`elldata`, `seadata`, `galdata`, `galpol`, `nflistdata`, `nftables`). *)
+   (`elldata`, `seadata`, `galdata`, `galpol`, `nflistdata`, `nftables`),
+   supporting plain-text and pre-allocation bounded `.gz` files.
+
+   Implements: MATH_DATA *)
 
 structure MathData :> MATH_DATA =
 struct
@@ -393,37 +396,102 @@ struct
           else full
         end
 
-  fun readBoundedFile (bdg : MathBudget.t, oper : string, path : string) : string =
+  fun readBoundedGzText (maxB : int, oper : string, gzPath : string) : string =
     let
-      val maxB = #maxDataBytes bdg
+      val maxInf = IntInf.fromInt maxB
+      val src =
+        ByteSource.fromFile gzPath
+        handle IO.Io {name, ...} =>
+          MathError.raiseError (MathError.DataMissing, oper, "cannot read '" ^ name ^ "'")
+        | OS.SysErr (msg, _) =>
+          MathError.raiseError (MathError.DataMissing, oper, "cannot read '" ^ gzPath ^ "': " ^ msg)
+      fun cleanup () = (ByteSource.close src handle _ => ())
+      val compressed =
+        let
+          val sz = ByteSource.size src
+        in
+          if IntInf.> (sz, maxInf) then
+            (cleanup ();
+             MathError.raiseError
+               (MathError.Budget, oper,
+                "compressed data file '" ^ gzPath ^ "' exceeds budget of " ^ IntInf.toString maxInf ^ " bytes"))
+          else
+            let
+              val szInt =
+                IntInf.toInt sz
+                handle Overflow =>
+                  (cleanup ();
+                   MathError.raiseError
+                     (MathError.Budget, oper,
+                      "compressed data file '" ^ gzPath ^ "' exceeds budget of " ^ IntInf.toString maxInf ^ " bytes"))
+              val bytes = ByteSource.readExact (src, IntInf.fromInt 0, szInt)
+            in
+              cleanup ();
+              bytes
+            end
+        end
+        handle e => (cleanup (); raise e)
+      val decomp =
+        Gzip.decompressWith (SOME maxInf) compressed
+        handle Deflate.CompressError {code = "OUTPUT-LIMIT", message, ...} =>
+          MathError.raiseError
+            (MathError.Budget, oper,
+             "decompressed data file '" ^ gzPath ^ "' exceeds budget of " ^ IntInf.toString maxInf ^ " bytes: " ^ message)
+        | Deflate.CompressError {message, ...} =>
+          MathError.raiseError
+            (MathError.Domain, oper,
+             "corrupt gzip data file '" ^ gzPath ^ "': " ^ message)
+    in
+      Byte.bytesToString decomp
+    end
+
+  fun readPackageTextWithOper (cfg : config, pkg : package, relPath : string, oper : string) : string =
+    let
+      val maxB = #maxDataBytes (#budget cfg)
       val () =
         if maxB < 0 then
           MathError.raiseError (MathError.Budget, oper, "negative maxDataBytes budget")
         else ()
+      val plainPath = packageFilePath (cfg, pkg, relPath, oper)
+      val plainReadable = OS.FileSys.access (plainPath, [OS.FileSys.A_READ]) handle OS.SysErr _ => false
     in
-      FileIo.readTextBounded (IntInf.fromInt maxB, path)
-      handle FileIo.FileTooLarge {limit, ...} =>
-        MathError.raiseError
-          (MathError.Budget, oper,
-           "data file '" ^ path ^ "' exceeds budget of " ^ IntInf.toString limit ^ " bytes")
-      | OS.SysErr (msg, _) =>
-          MathError.raiseError (MathError.DataMissing, oper, "cannot read '" ^ path ^ "': " ^ msg)
-      | IO.Io {name, ...} =>
-          MathError.raiseError (MathError.DataMissing, oper, "cannot read '" ^ name ^ "'")
+      if plainReadable then
+        FileIo.readTextBounded (IntInf.fromInt maxB, plainPath)
+        handle FileIo.FileTooLarge {limit, ...} =>
+          MathError.raiseError
+            (MathError.Budget, oper,
+             "data file '" ^ plainPath ^ "' exceeds budget of " ^ IntInf.toString limit ^ " bytes")
+        | OS.SysErr (msg, _) =>
+            MathError.raiseError (MathError.DataMissing, oper, "cannot read '" ^ plainPath ^ "': " ^ msg)
+        | IO.Io {name, ...} =>
+            MathError.raiseError (MathError.DataMissing, oper, "cannot read '" ^ name ^ "'")
+      else
+        let
+          val gzPath = plainPath ^ ".gz"
+          val gzReadable = OS.FileSys.access (gzPath, [OS.FileSys.A_READ]) handle OS.SysErr _ => false
+        in
+          if gzReadable then
+            readBoundedGzText (maxB, oper, gzPath)
+          else
+            MathError.raiseError
+              (MathError.DataMissing, oper,
+               "data file '" ^ plainPath ^ "' (or '.gz') not found")
+        end
     end
+
+  fun readPackageText (cfg : config, pkg : package, relPath : string) : string =
+    readPackageTextWithOper (cfg, pkg, relPath, "MathData.readPackageText")
 
   fun loadPackageFile (cfg : config, pkg : package, relPath : string) : datum =
     let
-      val path = packageFilePath (cfg, pkg, relPath, "MathData.loadPackageFile")
-      val text = readBoundedFile (#budget cfg, "MathData.loadPackageFile", path)
+      val text = readPackageTextWithOper (cfg, pkg, relPath, "MathData.loadPackageFile")
     in
       parseDatum (#budget cfg, text)
     end
 
   fun loadPackageLines (cfg : config, pkg : package, relPath : string) : datum list =
     let
-      val path = packageFilePath (cfg, pkg, relPath, "MathData.loadPackageLines")
-      val text = readBoundedFile (#budget cfg, "MathData.loadPackageLines", path)
+      val text = readPackageTextWithOper (cfg, pkg, relPath, "MathData.loadPackageLines")
       val lines = String.fields (fn c => c = #"\n") text
       fun parseLine (line : string, acc : datum list) : datum list =
         let

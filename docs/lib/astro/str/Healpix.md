@@ -16,7 +16,7 @@
 structure Healpix :> HEALPIX
 ```
 
-Complete Gorski et al. (2005) HEALPix spherical pixelization (`RING` and
+Complete Gorski et al. (2005) HEALPix spherical pixelization ([`RING`](../../math/algebra/sig/RING.md) and
 `NESTED` up to `Nside = 2^29` in exact 64-bit integer arithmetic), region
 queries, bilinear interpolation, FITS HEALPix map I/O, and pure-SML
 Spherical Harmonic Transforms ([`map2alm`](../sig/HEALPIX.md#val-map2alm), [`alm2map`](../sig/HEALPIX.md#val-alm2map), [`anafast`](../sig/HEALPIX.md#val-anafast), [`smoothMap`](../sig/HEALPIX.md#val-smoothmap),

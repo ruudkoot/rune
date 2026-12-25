@@ -2125,7 +2125,7 @@ struct
         in
           Vector.tabulate (nRes, fn i => (Vector.sub (rP, i) - Vector.sub (rM, i)) * inv2h)
         end)
-      val jtJ = LinAlg.tabulate (dim, dim, fn (r, c) =>
+      val jtJ = Tensor.tabulate TensorDtype.f64 ([dim, dim], fn [r, c] =>
         let
           val cr = Vector.sub (jacCols, r)
           val cc = Vector.sub (jacCols, c)
@@ -2134,17 +2134,16 @@ struct
             else dot (i + 1, acc + Vector.sub (cr, i) * Vector.sub (cc, i))
         in
           dot (0, 0.0)
-        end)
-      val ej = Vector.tabulate (dim, fn i => if i = colIdx then 1.0 else 0.0)
+        end | _ => 0.0)
+      val ej = Tensor.tabulate TensorDtype.f64 ([dim], fn [i] => if i = colIdx then 1.0 else 0.0 | _ => 0.0)
       val solOpt =
-        (SOME (LinAlg.solveLu (jtJ, ej)))
-        handle LinAlg.SingularMatrix _ => NONE
-             | LinAlg.DimensionMismatch _ => NONE
+        (SOME (Lapack.solve (jtJ, ej)))
+        handle TensorError.TensorError _ => NONE
     in
       case solOpt of
         NONE => 0.0
       | SOME sol =>
-          let val v = Vector.sub (sol, colIdx) * scaleFactor
+          let val v = Tensor.get (sol, [colIdx]) * scaleFactor
           in if Real.isFinite v andalso v > 0.0 then Math.sqrt v else 0.0 end
     end
 
@@ -2258,7 +2257,7 @@ struct
           tol = 1.0e~9,
           maxIter = 200
         }
-        handle Optimize.OptimizationError msg =>
+        handle MathError.Error {msg, ...} =>
           fail (AstroError.ConvergenceFailure, ctx, msg)
       val best = #params res
       val rFinal = residuals best
@@ -2844,7 +2843,7 @@ struct
                   val valArr = Array.fromList (!vals)
                   val () = ArraySort.sort Real.compare valArr
                   val bgFallback = Array.sub (valArr, Int.max (0, nSamp div 5))
-                  val designMat = LinAlg.tabulate (nSamp, k + 1, fn (row, col) =>
+                  val designMat = Tensor.tabulate TensorDtype.f64 ([nSamp, k + 1], fn [row, col] =>
                     if col = k then 1.0
                     else
                       let
@@ -2852,12 +2851,16 @@ struct
                         val (sx, sy) = Vector.sub (stars, Vector.sub (grpVec, col))
                       in
                         evalEpsf (e, px - sx, py - sy)
-                      end)
-                  val rhs = Vector.tabulate (nSamp, fn row => #3 (Vector.sub (sampVec, row)))
+                      end | _ => 0.0)
+                  val rhs = Tensor.tabulate TensorDtype.f64 ([nSamp], fn [row] => #3 (Vector.sub (sampVec, row)) | _ => 0.0)
                   val linInitOpt =
-                    (SOME (#coeffs (LinAlg.leastSquaresQr (designMat, rhs))))
-                    handle LinAlg.SingularMatrix _ => NONE
-                         | LinAlg.DimensionMismatch _ => NONE
+                    (let
+                      val {solution, rank, ...} = Lapack.lstsq {rcond = NONE} (designMat, rhs)
+                     in
+                      if Int64.toInt (Tensor.item rank) < k + 1 then NONE
+                      else SOME (Tensor.toVector solution)
+                     end)
+                    handle TensorError.TensorError _ => NONE
                   val initFluxBg =
                     case linInitOpt of
                       SOME v => v
@@ -2917,7 +2920,7 @@ struct
                       tol = 1.0e~8,
                       maxIter = 200
                     }
-                    handle Optimize.OptimizationError msg =>
+                    handle MathError.Error {msg, ...} =>
                       fail (AstroError.ConvergenceFailure, ctx, msg)
                   val best = #params res
                   val rFinal = residuals best

@@ -766,7 +766,7 @@ struct
       val ys = Vector.tabulate (m, fn i => Array.sub (vArr, start + i))
       val sp =
         Spline.fit Spline.NotAKnotCubic (xs, ys)
-        handle Spline.SplineError _ =>
+        handle MathError.Error _ =>
           Spline.fit Spline.NaturalCubic (xs, ys)
     in
       (Spline.eval (sp, x0), Spline.deriv (sp, x0), Spline.secondDeriv (sp, x0))
@@ -1044,7 +1044,7 @@ struct
               val yVec = Vector.tabulate (n + 1, fn j => Array.sub (vArr, j))
               val sp =
                 Spline.fit Spline.MonotonePchip (xGrid, yVec)
-                handle Spline.SplineError _ =>
+                handle MathError.Error _ =>
                   Spline.fit Spline.NaturalCubic (xGrid, yVec)
               val sMin = Vector.sub (sGrid, 0)
               val vNew : real Array.array = Array.array (n + 1, 0.0)

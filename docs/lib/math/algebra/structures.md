@@ -22,7 +22,6 @@ the signature names and no others.
 | [`MathAlg.RatField`](str/MathAlg.RatField.md) | : | [`ORDERED_FIELD`](sig/ORDERED_FIELD.md) | `where type t = Rational.t` |  | [lib/math/algebra/math\_alg.sml](../../../../lib/math/algebra/math_alg.sml) |
 | [`MathBits`](str/MathBits.md) | :> | [`MATH_BITS`](sig/MATH_BITS.md) |  |  | [lib/math/algebra/math\_bits.sml](../../../../lib/math/algebra/math_bits.sml) |
 | [`MathBudget`](str/MathBudget.md) | :> | [`MATH_BUDGET`](sig/MATH_BUDGET.md) |  |  | [lib/math/algebra/math\_budget.sml](../../../../lib/math/algebra/math_budget.sml) |
-| [`MathData`](str/MathData.md) | :> | [`MATH_DATA`](sig/MATH_DATA.md) |  |  | [lib/math/algebra/math\_data.sml](../../../../lib/math/algebra/math_data.sml) |
 | [`MathError`](str/MathError.md) | :> | [`MATH_ERROR`](sig/MATH_ERROR.md) |  |  | [lib/math/algebra/math\_error.sml](../../../../lib/math/algebra/math_error.sml) |
 | [`Perm`](str/Perm.md) | :> | [`PERM`](sig/PERM.md) |  |  | [lib/math/algebra/perm.sml](../../../../lib/math/algebra/perm.sml) |
 | [`RingCtx`](str/RingCtx.md) | :> | [`RING_CTX`](sig/RING_CTX.md) |  |  | [lib/math/algebra/ring\_ctx.sml](../../../../lib/math/algebra/ring_ctx.sml) |

@@ -9,7 +9,7 @@
  *   2. Blocked pure-SML `Blas.gemm` (`64^3`, `128^3`, `256^3`)
  *   3. `Lapack` factorizations (`lu`, `qr`, `svd`, `eigh` at `48x48`)
  *   4. `Einsum` (`Optimal` matrix-chain and batched attention contraction)
- *   5. `ExactLinAlg` (`hnfWithTransform` and `snfWithTransforms` on `8x8` `IntInf`)
+ *   5. `TensorOptimize` (`lbfgs` and `lbfgsB` on quadratic objectives)
  *)
 
 structure TensorBench =
@@ -126,20 +126,21 @@ struct
       Einsum.einsumWith {strategy = Einsum.Optimal} ("bhqd,bhkd,bhkv->bhqv", [q, k, v])
     end
 
-  fun makeIntMat (seed : Word64.word, m : int, n : int) : Tensor.z_t =
+  fun runOptimizeKernel (n : int) =
     let
-      val (ti, _) = Tensor.randInt {low = ~25, high = 26} [m, n] (Random.fromSeed seed)
+      val target = makeRandMat (0w51, 1, n)
+      fun obj x =
+        let val d = Tensor.sub (x, target)
+        in 0.5 * Tensor.item (Tensor.sum {axes = NONE, keepdims = false} (Tensor.mul (d, d))) end
+      fun grad x = Tensor.sub (x, target)
+      val init = Tensor.zeros TensorDtype.f64 [1, n]
+      val res = TensorOptimize.lbfgs {
+        objective = obj, grad = grad, initial = init,
+        historySize = 5, gradTol = 1.0e~8, stepTol = 1.0e~12, maxIter = 50
+      }
+      val svd3 = Lapack.svd3x3 (makeRandMat (0w52, 3, 3))
     in
-      Tensor.cast TensorDtype.intInf ti
-    end
-
-  fun runExactKernel (n : int) =
-    let
-      val a = makeIntMat (0w51, n, n)
-      val h = ExactLinAlg.hnfWithTransform ExactLinAlg.RowHnf a
-      val s = ExactLinAlg.snfWithTransforms a
-    in
-      (h, s)
+      (res, svd3)
     end
 
   (* ---- Fast Smoke Checks (< 5s total in `bin/rune-test`) ---- *)
@@ -176,12 +177,12 @@ struct
       Expect.that ("smoke einsum attention shape", Tensor.shape out = [2, 2, 6, 4])
     end
 
-  fun smokeExact () =
+  fun smokeOptimize () =
     let
-      val (h, s) = runExactKernel 4
+      val (res, svd3) = runOptimizeKernel 4
     in
-      Expect.that ("smoke hnf rank <= 4", #rank h <= 4);
-      Expect.that ("smoke snf factors <= 4", List.length (#invariantFactors s) <= 4)
+      Expect.that ("smoke lbfgs converged", #converged res);
+      Expect.that ("smoke svd3x3 shape", Tensor.shape (#u svd3) = [3, 3])
     end
 
   val tests =
@@ -190,7 +191,7 @@ struct
        Test.it "smoke/gemm" smokeGemm,
        Test.it "smoke/lapack" smokeLapack,
        Test.it "smoke/einsum" smokeEinsum,
-       Test.it "smoke/exact" smokeExact]
+       Test.it "smoke/optimize" smokeOptimize]
 
   (* ---- Full Benchmark Runner (`--bench`) ---- *)
 
@@ -233,13 +234,12 @@ struct
                            fmtRate (ratePerSec (1.0, msEin), "contract"),
                            "out=" ^ Int.toString (Tensor.size eOut) ^ " elems")
 
-      val ((hRes, sRes), msEx) = timeMs (fn () => runExactKernel 8)
-      val () = printMdRow ("5. ExactLinAlg (HNF + SNF)", "8x8 IntInf", msEx,
-                           fmtRate (ratePerSec (2.0, msEx), "form"),
-                           "rank=" ^ Int.toString (#rank hRes)
-                           ^ ", factors=" ^ Int.toString (List.length (#invariantFactors sRes)))
+      val ((optRes, _), msOpt) = timeMs (fn () => runOptimizeKernel 16)
+      val () = printMdRow ("5. TensorOptimize (L-BFGS) + svd3x3", "16-D f64", msOpt,
+                           fmtRate (ratePerSec (1.0, msOpt), "solve"),
+                           "iters=" ^ Int.toString (#iterations optRes))
 
-      val total = msU + msG64 + msG128 + msG256 + msLap + msEin + msEx
+      val total = msU + msG64 + msG128 + msG256 + msLap + msEin + msOpt
     in
       printMdRow ("TOTAL (all tensor benchmarks)", "M15 suite", total, "-",
                   "pure-SML lib/tensor")

@@ -741,10 +741,9 @@ struct
 
   fun testSpecialModular () =
     let
-      val cfg = MathData.defaultConfig
-      val mod2 = SP.modularPoly {level = 2, inv = SP.InvJ, dataCfg = cfg}
-      val mod3 = SP.modularPoly {level = 3, inv = SP.InvJ, dataCfg = cfg}
-      val mod5 = SP.modularPoly {level = 5, inv = SP.InvJ, dataCfg = cfg}
+      val mod2 = SP.modularPoly {level = 2, inv = SP.InvJ, seadataHook = NONE}
+      val mod3 = SP.modularPoly {level = 3, inv = SP.InvJ, seadataHook = NONE}
+      val mod5 = SP.modularPoly {level = 5, inv = SP.InvJ, seadataHook = NONE}
 
       fun checkModSymmetry (label : string, ell : int, mat : IP.t vector) : unit =
         let
@@ -780,7 +779,7 @@ struct
       Expect.eq IntInf.toString ("sp-mod3-m32768-m32768", z 0,
         fn () => evalBivar (mod3, z ~32768, z ~32768));
       expectMathError ("sp-mod-notprime", MathError.NotPrime,
-        fn () => SP.modularPoly {level = 4, inv = SP.InvJ, dataCfg = cfg})
+        fn () => SP.modularPoly {level = 4, inv = SP.InvJ, seadataHook = NONE})
     end
 
   (* ---- 3. MPoly ---- *)

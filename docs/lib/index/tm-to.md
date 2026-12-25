@@ -586,7 +586,7 @@
 - `totalValence` (val): [CHEM_MOL](../chem/sig/CHEM_MOL.md#val-totalvalence) (`chem`)
 - `totalVariance` (val): [VOL_SURFACE](../finance/sig/VOL_SURFACE.md#val-totalvariance) (`finance`)
 - `totalWeight` (val): [LRU_CACHE](../collections/sig/LRU_CACHE.md#val-totalweight) (`collections`)
-- `toTensor` (val): [LIN_ALG](../math/float/sig/LIN_ALG.md#val-totensor) (`math/float`), [SPARSE_MAT](../sparse/sig/SPARSE_MAT.md#val-totensor) (`sparse`), [SPARSE_TENSOR](../sparse/sig/SPARSE_TENSOR.md#val-totensor) (`sparse`)
+- `toTensor` (val): [SPARSE_MAT](../sparse/sig/SPARSE_MAT.md#val-totensor) (`sparse`), [SPARSE_TENSOR](../sparse/sig/SPARSE_TENSOR.md#val-totensor) (`sparse`)
 - `toTensorLimits` (val): [NN_LIMITS](../nn/sig/NN_LIMITS.md#val-totensorlimits) (`nn`)
 - `toTensorWithLimits` (val): [SPARSE_MAT](../sparse/sig/SPARSE_MAT.md#val-totensorwithlimits) (`sparse`), [SPARSE_TENSOR](../sparse/sig/SPARSE_TENSOR.md#val-totensorwithlimits) (`sparse`)
 - `toTerm` (val): [GROEBNER](../logic/sig/GROEBNER.md#val-toterm) (`logic`), [MODAL](../logic/sig/MODAL.md#val-toterm) (`logic`), [PL_ARITH](../language/prolog/sig/PL_ARITH.md#val-toterm) (`language/prolog`)

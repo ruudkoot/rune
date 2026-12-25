@@ -886,21 +886,29 @@ struct
           val bestKernel = ref kernel
           val bestLml = ref lml0
 
+          val loVec = Vector.tabulate (d, fn i =>
+            let val x = RealVector.sub (loRv, i)
+            in if Real.== (x, Real.negInf) then NONE else SOME x end)
+          val hiVec = Vector.tabulate (d, fn i =>
+            let val x = RealVector.sub (hiRv, i)
+            in if Real.== (x, Real.posInf) then NONE else SOME x end)
+
           fun tryCandidate (thInit : Tensor.f64) : unit =
             let
               val optRes =
-                SOME (Optimize.lbfgsBTensor {
+                SOME (TensorOptimize.lbfgsB {
                   objective = objFn,
                   grad = gradFn,
                   initial = thInit,
-                  lower = SOME loTen,
-                  upper = SOME hiTen,
+                  lower = loVec,
+                  upper = hiVec,
                   historySize = 10,
                   gradTol = 1.0e~6,
                   stepTol = 1.0e~12,
                   maxIter = 200
                 })
-                handle Optimize.OptimizationError _ => NONE
+                handle MathError.Error _ => NONE
+                     | TensorError.TensorError _ => NONE
                      | MlError.MlError _ => NONE
             in
               case optRes of

@@ -364,7 +364,7 @@ val dualContouring : {
 } -> Mesh.t
 ```
 
-`dualContouring cfg` extracts a sharp-feature-preserving surface [`Mesh.t`](../sig/MESH.md#type-t) via Ju et al. (2002) QEF Dual Contouring solved by [`LinAlg.svd3x3`](../../math/float/sig/LIN_ALG.md#val-svd3x3).
+`dualContouring cfg` extracts a sharp-feature-preserving surface [`Mesh.t`](../sig/MESH.md#type-t) via Ju et al. (2002) QEF Dual Contouring solved by [`Geom3d.svd3x3`](../../geom3d/sig/GEOM3D.md#val-svd3x3).
 
 | Field | Type | Description |
 | --- | --- | --- |

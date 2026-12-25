@@ -190,12 +190,20 @@ struct
 
   fun resolvePariDataDir () : string option =
     let
-      val cand1 = "/home/ruud/math/pari/pari-2.19.1/data"
-      val cand2 = "/usr/share/pari"
+      fun envOpt name =
+        case OS.Process.getEnv name of
+          SOME s => if String.size s > 0 andalso isDirPath s then SOME s else NONE
+        | NONE => NONE
     in
-      if isDirPath cand1 then SOME cand1
-      else if isDirPath cand2 then SOME cand2
-      else NONE
+      case envOpt "RUNE_MATH_DATA" of
+        SOME d => SOME d
+      | NONE =>
+          (case envOpt "PARI_DATADIR" of
+             SOME d => SOME d
+           | NONE =>
+               let val cand = "/usr/share/pari" in
+                 if isDirPath cand then SOME cand else NONE
+               end)
     end
 
   fun resolveHostPariDir () : string option =
@@ -1608,7 +1616,11 @@ struct
 
       val phi12 = SpecialPoly.cyclo 12
       val hilb23 = SpecialPoly.hilbertClassPoly {disc = z ~23, inv = SpecialPoly.InvJ}
-      val mod2 = SpecialPoly.modularPoly {level = 2, inv = SpecialPoly.InvJ, dataCfg = #dataCfg pc}
+      val mod2 = SpecialPoly.modularPoly {
+        level = 2,
+        inv = SpecialPoly.InvJ,
+        seadataHook = SOME (MathTables.seaHook (#dataCfg pc))
+      }
       val cheb6 = SpecialPoly.chebyshev (6, 1)
 
       val offlineOk =
@@ -2165,7 +2177,7 @@ struct
       val pC5 = IntPoly.fromCoeffs (Vector.fromList [z 1, z 3, z ~3, z ~4, z 1, z 1])
       val gal5 = Option.valOf (Galois.init (pC5, NONE))
       val gal5Id = Galois.identify gal5
-      val pgS3 = Galois.polGalois (#dataCfg pc, IntPoly.fromCoeffs (Vector.fromList [z ~2, z 0, z 0, z 1]))
+      val pgS3 = Galois.polGalois (SOME (MathTables.galHook (#dataCfg pc)), IntPoly.fromCoeffs (Vector.fromList [z ~2, z 0, z 0, z 1]))
 
       (* GChar on Q(i) *)
       val bnfI = Bnf.init {poly = IntPoly.fromCoeffs (Vector.fromList [z 1, z 0, z 1]), prec = 128, tech = NONE}
@@ -2175,7 +2187,13 @@ struct
       val ev5 = GChar.eval 128 (gcI, chiI, Ideal.fromPrime (Bnf.nf bnfI, pr5))
 
       (* NfTables C3 *)
-      val c3List = NfTables.nfList {groupName = "C3", discMin = z 1, discMax = z 1000, onlyReal = NONE, dataCfg = #dataCfg pc}
+      val c3List = NfTables.nfList {
+        groupName = "C3",
+        discMin = z 1,
+        discMax = z 1000,
+        onlyReal = NONE,
+        dataHook = SOME (MathTables.nfHook (#dataCfg pc))
+      }
 
       (* Compat Pari *)
       val pNfI = P.nfinit pc [PG.parseGen (pc, "y^2 + 1")]
@@ -2188,7 +2206,7 @@ struct
       (* Optional galdata check when external PARI data is present *)
       val galDataOk =
         if MathData.hasPackage (#dataCfg pc, MathData.GalData) then
-          let val pg8 = Galois.polGalois (#dataCfg pc, IntPoly.fromCoeffs (Vector.fromList [z ~2, z 0, z 0, z 0, z 0, z 0, z 0, z 0, z 1]))
+          let val pg8 = Galois.polGalois (SOME (MathTables.galHook (#dataCfg pc)), IntPoly.fromCoeffs (Vector.fromList [z ~2, z 0, z 0, z 0, z 0, z 0, z 0, z 0, z 1]))
           in #order pg8 = 16 end
         else true
 
@@ -2343,13 +2361,14 @@ struct
         a4 = FiniteField.ofInt (ff1009, z 1),
         a6 = FiniteField.ofInt (ff1009, z 1)
       })
-      val card1009 = Ell.cardFf (#dataCfg pc, eFf)
+      val card1009 = Ell.cardFf (SOME (MathTables.seaHook (#dataCfg pc)), eFf)
 
       (* EllDb built-in + optional elldata *)
-      val db11 = EllDb.searchByName (#dataCfg pc, "11a1")
+      val ellHook = SOME (MathTables.ellHook (#dataCfg pc))
+      val db11 = EllDb.searchByName (ellHook, "11a1")
       val ellDataOk =
         if MathData.hasPackage (#dataCfg pc, MathData.EllData) then
-          case EllDb.identify (#dataCfg pc, e37) of
+          case EllDb.identify (ellHook, e37) of
             SOME (ent, _) => #name ent = "37a1"
           | NONE => false
         else true

@@ -596,10 +596,10 @@ struct
             orelse List.exists (fn eid => eid = nm) creditEntityIds
           val isCrVec = Vector.tabulate (n, fn i => isCreditName (Vector.sub (factors, i)))
           val mat = Market.correlationMatrix cm
-          val mat' = LinAlg.tabulate (n, n, fn (i, j) =>
+          val mat' = Tensor.tabulate TensorDtype.f64 ([n, n], fn [i, j] =>
             if i = j then 1.0
             else if Vector.sub (isCrVec, i) orelse Vector.sub (isCrVec, j) then 0.0
-            else LinAlg.sub (mat, i, j))
+            else Tensor.get (mat, [i, j]) | _ => 0.0)
           val cm' =
             (Market.correlationFromMatrix (factors, mat'))
             handle Money.FinanceError _ =>

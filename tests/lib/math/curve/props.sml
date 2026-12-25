@@ -31,9 +31,6 @@ struct
 
   val ratCtx : R.t RingCtx.field_ctx = RingCtx.ratFieldCtx
 
-  val fallbackCfg : MathData.config =
-    {dataDir = NONE, budget = MathBudget.default}
-
   fun ptEq (ctx : 'a RingCtx.field_ctx) (p1 : 'a Ell.point, p2 : 'a Ell.point) : bool =
     let val eq = #equal (#ring ctx) in
       case (p1, p2) of
@@ -97,7 +94,7 @@ struct
             a4 = FF.ofInt (f, z a4), a6 = FF.ofInt (f, z a6)
           }
           val e = Ell.initFf (f, w)
-          val gens = #gens (Ell.groupFf (fallbackCfg, e))
+          val gens = #gens (Ell.groupFf (NONE, e))
         in
           (f, w, gens)
         end

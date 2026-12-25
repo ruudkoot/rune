@@ -476,7 +476,7 @@ val pmi : ChemMol.t -> int -> {
 }
 ```
 
-`pmi mol confId` computes principal moments of inertia (`pmi1 <= pmi2 <= pmi3`) and normalized ratios (`npr1`, `npr2`) via [`LinAlg.symEigen`](../../math/float/sig/LIN_ALG.md#val-symeigen).
+`pmi mol confId` computes principal moments of inertia (`pmi1 <= pmi2 <= pmi3`) and normalized ratios (`npr1`, `npr2`) via [`Geom3d.symEigen3x3`](../../geom3d/sig/GEOM3D.md#val-symeigen3x3).
 
 **Raises** [`ChemError.Error`](../sig/CHEM_ERROR.md#exn-error) with `Format` if conformer `confId` is missing or coordinate length mismatches.
 
@@ -512,7 +512,7 @@ val sasa : {probeRadius : real, nSpherePoints : int} -> ChemMol.t -> int -> {
 
 ## See also
 
-[`CHEM_MOL`](../sig/CHEM_MOL.md), [`CHEM_ELEMENT`](../sig/CHEM_ELEMENT.md), [`CHEM_PERCEIVE`](../sig/CHEM_PERCEIVE.md), [`CHEM_SMARTS`](../sig/CHEM_SMARTS.md), `LinAlg`, `Geom3dSpatial`
+[`CHEM_MOL`](../sig/CHEM_MOL.md), [`CHEM_ELEMENT`](../sig/CHEM_ELEMENT.md), [`CHEM_PERCEIVE`](../sig/CHEM_PERCEIVE.md), [`CHEM_SMARTS`](../sig/CHEM_SMARTS.md), `Geom3d`, `Geom3dSpatial`
 
 ---
 

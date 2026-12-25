@@ -141,6 +141,15 @@ sig
     vt : real * real * real * real
   }
 
+  (* `svd3x3 a` computes exact-shape 3x3 real SVD `U * diag(s1, s2, s3) * V^T` with `s1 >= s2 >= s3 >= 0.0`.
+
+     Raises: `TensorError.TensorError` with `ShapeMismatch` if `a` does not have shape `[3, 3]`, or `NonFiniteInput` if any entry is non-finite. *)
+  val svd3x3 : Tensor.f64 -> {
+    u : Tensor.f64,
+    s : real * real * real,
+    vt : Tensor.f64
+  }
+
   (* `svd {mode, algo} a` computes singular value decomposition `A = U @ diag(s) @ V^H`. *)
   val svd : {mode : svd_mode, algo : svd_algo} -> 'a Tensor.t -> {u : 'a Tensor.t, s : Tensor.f64, vh : 'a Tensor.t}
 

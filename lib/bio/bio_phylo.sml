@@ -28,7 +28,7 @@ struct
     taxa : string vector,
     trees : tree list,
     characters : BioMsa.msa option,
-    distances : {labels : string vector, matrix : LinAlg.mat} option
+    distances : {labels : string vector, matrix : Tensor.f64} option
   }
 
   type split = {
@@ -83,8 +83,8 @@ struct
         failBio (BioError.LimitExceeded, "SIZE_EXCEEDED", "allocation exceeds maximum size in BioPhylo", NONE)
     | Overflow =>
         failBio (BioError.Coordinate, "OVERFLOW", "integer overflow in BioPhylo", NONE)
-    | LinAlg.DimensionMismatch msg =>
-        failBio (BioError.InvalidArgument, "DIMENSION_MISMATCH", msg, NONE)
+    | TensorError.TensorError {message, ...} =>
+        failBio (BioError.InvalidArgument, "TENSOR_ERROR", message, NONE)
     | _ =>
         failBio (BioError.Format, "PHYLO_ERROR", exnMessage exn, NONE)
 
@@ -1040,7 +1040,7 @@ struct
        val taxaRef : string list ref = ref []
        val treesRef : tree list ref = ref []
        val msaRef : BioMsa.msa option ref = ref NONE
-       val distRef : {labels : string vector, matrix : LinAlg.mat} option ref = ref NONE
+       val distRef : {labels : string vector, matrix : Tensor.f64} option ref = ref NONE
 
        fun isEndTok s = Ascii.eqIgnoreCase (s, "END") orelse Ascii.eqIgnoreCase (s, "ENDBLOCK")
 
@@ -1290,7 +1290,7 @@ struct
                       val () = readRows (0, toks)
                       val labVec = Vector.tabulate (n, fn i => Array.sub (labels, i))
                       val () = if List.null (!taxaRef) then taxaRef := Vector.foldr op:: [] labVec else ()
-                      val lmat = LinAlg.tabulate (n, n, fn (i, j) => Array2.sub (mat, i, j))
+                      val lmat = Tensor.tabulate TensorDtype.f64 ([n, n], fn [i, j] => Array2.sub (mat, i, j) | _ => 0.0)
                     in
                       distRef := SOME {labels = labVec, matrix = lmat}
                     end
@@ -1414,7 +1414,7 @@ struct
                   CharBuf.pushString (buf, "    " ^ formatNewickLabel (Vector.sub (labels, !i)));
                   while !j < n do
                     (CharBuf.pushChar (buf, #" ");
-                     CharBuf.pushString (buf, formatRealPrec (6, LinAlg.sub (matrix, !i, !j)));
+                     CharBuf.pushString (buf, formatRealPrec (6, Tensor.get (matrix, [!i, !j])));
                      j := !j + 1);
                   CharBuf.pushChar (buf, #"\n");
                   i := !i + 1
@@ -1659,7 +1659,7 @@ struct
     end
     handle exn => wrapExn exn
 
-  fun patristicMatrix (t : tree) : {labels : string vector, matrix : LinAlg.mat} =
+  fun patristicMatrix (t : tree) : {labels : string vector, matrix : Tensor.f64} =
     let
       val leaves = leafNames t
       val labVec = Vector.fromList leaves
@@ -1671,7 +1671,7 @@ struct
           case StringMap.find (#leafMap idx, nm) of
             SOME x => x
           | NONE => failBio (BioError.InvalidArgument, "UNKNOWN_LEAF", "leaf '" ^ nm ^ "' not found", NONE)) labVec
-      val mat = LinAlg.tabulate (m, m, fn (i, j) =>
+      val mat = Tensor.tabulate TensorDtype.f64 ([m, m], fn [i, j] =>
         if i = j then 0.0
         else
           let
@@ -1683,7 +1683,8 @@ struct
             val d = Vector.sub (distVec, u) + Vector.sub (distVec, v) - 2.0 * Vector.sub (distVec, w)
           in
             if d < 0.0 then 0.0 else d
-          end)
+          end
+        | _ => 0.0)
     in
       {labels = labVec, matrix = mat}
     end

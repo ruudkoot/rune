@@ -2202,20 +2202,17 @@ struct
       else if not projected then
         let
           (* Compute B = C^T * C (kAct x kAct) *)
-          val bMat = LinAlg.tabulate (kAct, kAct, fn (a, b) =>
-            if b < a then 0.0
-            else
-              let
-                fun dot (i, acc) =
-                  if i >= n then acc
-                  else dot (i + 1, acc + Vector.sub (cMat, i * kAct + a) * Vector.sub (cMat, i * kAct + b))
-              in
-                dot (0, 0.0)
-              end)
-          val bSym = LinAlg.tabulate (kAct, kAct, fn (a, b) =>
-            if a <= b then LinAlg.sub (bMat, a, b) else LinAlg.sub (bMat, b, a))
-          val {values, vectors} = LinAlg.symEigen bSym
-          val vLen = Vector.length values
+          val bSym = Tensor.tabulate TensorDtype.f64 ([kAct, kAct], fn [a, b] =>
+            let
+              val (ca, cb) = if a <= b then (a, b) else (b, a)
+              fun dot (i, acc) =
+                if i >= n then acc
+                else dot (i + 1, acc + Vector.sub (cMat, i * kAct + ca) * Vector.sub (cMat, i * kAct + cb))
+            in
+              dot (0, 0.0)
+            end | _ => 0.0)
+          val {values, vectors} = Lapack.eigh {uplo = Lapack.Upper} bSym
+          val vLen = Tensor.dim (values, 0)
           val idx1 = vLen - 1
           val idx2 = if vLen >= 2 then vLen - 2 else vLen - 1
           val rawX = Array.array (n, 0.0)
@@ -2229,7 +2226,7 @@ struct
                     fun sumComp (colIdx, j, acc) =
                       if j >= kAct then acc
                       else sumComp (colIdx, j + 1,
-                             acc + Vector.sub (cMat, i * kAct + j) * LinAlg.sub (vectors, j, colIdx))
+                             acc + Vector.sub (cMat, i * kAct + j) * Tensor.get (vectors, [j, colIdx]))
                     val px = sumComp (idx1, 0, 0.0)
                     val py = if vLen >= 2 then sumComp (idx2, 0, 0.0) else 0.0
                   in

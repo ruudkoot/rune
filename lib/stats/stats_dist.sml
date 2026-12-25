@@ -66,9 +66,18 @@ struct
     f ()
     handle StatsError.Error e => raise StatsError.Error e
          | Dist.DomainError msg => StatsError.fail (StatsError.InvalidDistribution, msg)
-         | LinAlg.SingularMatrix msg => StatsError.fail (StatsError.SingularMatrix, msg)
-         | LinAlg.DimensionMismatch msg => StatsError.fail (StatsError.ShapeMismatch, msg)
-         | Optimize.OptimizationError msg => StatsError.fail (StatsError.ConvergenceFailure, msg)
+         | MathError.Error {kind, msg, ...} =>
+             let
+               val sc =
+                 case kind of
+                   MathError.Singular => StatsError.SingularMatrix
+                 | MathError.DimensionMismatch => StatsError.ShapeMismatch
+                 | MathError.Budget => StatsError.LimitExceeded
+                 | MathError.Precision => StatsError.ConvergenceFailure
+                 | _ => StatsError.InvalidInput
+             in
+               StatsError.fail (sc, msg)
+             end
          | TensorError.TensorError {code, message} =>
              let
                val sc =
@@ -2971,9 +2980,9 @@ struct
               - 0.5 * df * logDetS
               - multiGammaLog (dim, 0.5 * df)
             end
-            handle LinAlg.SingularMatrix _ => Real.negInf
-                 | TensorError.TensorError {code = TensorError.NotPositiveDefinite, ...} => Real.negInf
-                 | TensorError.TensorError {code = TensorError.NotSymmetric, ...} => Real.negInf)
+            handle TensorError.TensorError {code = TensorError.NotPositiveDefinite, ...} => Real.negInf
+                 | TensorError.TensorError {code = TensorError.NotSymmetric, ...} => Real.negInf
+                 | TensorError.TensorError {code = TensorError.SingularMatrix, ...} => Real.negInf)
         | InvWishart {df, scaleChol} =>
             (let
               val dim = Tensor.dim (scaleChol, 0)
@@ -2992,9 +3001,9 @@ struct
               - 0.5 * (df + fDim + 1.0) * logDetX
               - 0.5 * trVal
             end
-            handle LinAlg.SingularMatrix _ => Real.negInf
-                 | TensorError.TensorError {code = TensorError.NotPositiveDefinite, ...} => Real.negInf
-                 | TensorError.TensorError {code = TensorError.NotSymmetric, ...} => Real.negInf)
+            handle TensorError.TensorError {code = TensorError.NotPositiveDefinite, ...} => Real.negInf
+                 | TensorError.TensorError {code = TensorError.NotSymmetric, ...} => Real.negInf
+                 | TensorError.TensorError {code = TensorError.SingularMatrix, ...} => Real.negInf)
         | LkjCholesky {dim, eta} =>
             let
               val () = if Tensor.shape x <> [dim, dim] then StatsError.fail (StatsError.ShapeMismatch, "LkjCholesky L shape mismatch") else ()

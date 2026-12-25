@@ -495,6 +495,8 @@ tests/lib/markdown/*	markdown
 examples/markdown/*	markdown
 lib/math/algebra/*	math/algebra
 tests/lib/math/algebra/*	math/algebra
+lib/math/data/*	math/data
+tests/lib/math/data/*	math/data
 lib/math/nt/*	math/nt
 tests/lib/math/nt/*	math/nt
 examples/math/nt_factoring_and_ecpp*	math/nt

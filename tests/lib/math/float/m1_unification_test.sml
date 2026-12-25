@@ -1,6 +1,6 @@
-(* libraries: test/unit tensor math/float *)
-(* Tests for M1b lower-layer unification in lib/math: L-BFGS-B, OWL-QN, and
-   Tensor.f64 optimizers. *)
+(* libraries: test/unit math/float math/algebra *)
+(* Tests for lower-layer unification in lib/math/float: L-BFGS-B and OWL-QN
+   over real vector, unified on MathError.Error. *)
 structure MathM1UnificationTests =
 struct
   val check = Expect.that
@@ -13,12 +13,11 @@ struct
     andalso List.all (fn i => approx (eps, Vector.sub (u, i), Vector.sub (v, i)))
       (List.tabulate (Vector.length u, fn i => i))
 
-  fun tensorApprox (eps : real, a : Tensor.f64, b : Tensor.f64) : bool =
-    Tensor.shape a = Tensor.shape b
-    andalso Tensor.allClose {rtol = 0.0, atol = eps, equalNan = false} (a, b)
+  fun isDomainError (MathError.Error {kind = MathError.Domain, ...}) = true
+    | isDomainError _ = false
 
-  fun isOptError (Optimize.OptimizationError _) = true
-    | isOptError _ = false
+  fun isDimError (MathError.Error {kind = MathError.DimensionMismatch, ...}) = true
+    | isDimError _ = false
 
   fun rosenObj (v : real vector) : real =
     let
@@ -151,7 +150,7 @@ struct
       check ("lbfgsB mixed/fixed bounds exact solution & all iterates feasible",
         #converged rMix andalso !mixFeasible
         andalso vecApprox (1.0e~10, #params rMix, expectedMix));
-      Expect.raises ("lbfgsB lower > upper raises", isOptError,
+      Expect.raises ("lbfgsB lower > upper raises MathError.Domain", isDomainError,
         fn () => Optimize.lbfgsB {
           objective = rosenObj, grad = rosenGrad,
           initial = Vector.fromList [0.0, 0.0],
@@ -159,7 +158,7 @@ struct
           upper = Vector.fromList [SOME 1.0, NONE],
           historySize = 5, gradTol = 1.0e~8, stepTol = 1.0e~10, maxIter = 20
         });
-      Expect.raises ("lbfgsB NaN bound raises", isOptError,
+      Expect.raises ("lbfgsB NaN bound raises MathError.Domain", isDomainError,
         fn () => Optimize.lbfgsB {
           objective = rosenObj, grad = rosenGrad,
           initial = Vector.fromList [0.0, 0.0],
@@ -167,7 +166,7 @@ struct
           upper = Vector.fromList [NONE, NONE],
           historySize = 5, gradTol = 1.0e~8, stepTol = 1.0e~10, maxIter = 20
         });
-      Expect.raises ("lbfgsB length mismatch raises", isOptError,
+      Expect.raises ("lbfgsB length mismatch raises MathError.DimensionMismatch", isDimError,
         fn () => Optimize.lbfgsB {
           objective = rosenObj, grad = rosenGrad,
           initial = Vector.fromList [0.0, 0.0],
@@ -273,14 +272,14 @@ struct
         andalso Real.== (Vector.sub (#params rSep, 3), 0.0));
       check ("owlqn coupled converged and satisfies L1 KKT",
         #converged rCoupled andalso kktOk);
-      Expect.raises ("owlqn negative l1Weight raises", isOptError,
+      Expect.raises ("owlqn negative l1Weight raises MathError.Domain", isDomainError,
         fn () => Optimize.owlqn {
           objective = coupledObj, grad = coupledGrad,
           initial = Vector.fromList [0.0, 0.0, 0.0],
           l1Weights = Vector.fromList [0.1, ~0.5, 0.1],
           historySize = 5, gradTol = 1.0e~8, stepTol = 1.0e~10, maxIter = 20
         });
-      Expect.raises ("owlqn l1Weights length mismatch raises", isOptError,
+      Expect.raises ("owlqn l1Weights length mismatch raises MathError.DimensionMismatch", isDimError,
         fn () => Optimize.owlqn {
           objective = coupledObj, grad = coupledGrad,
           initial = Vector.fromList [0.0, 0.0, 0.0],
@@ -289,151 +288,10 @@ struct
         })
     end
 
-  fun testTensorOptimizers () =
-    let
-      (* 1. lbfgsTensor on [2, 3] tensor *)
-      val target23 = Tensor.fromList TensorDtype.f64 ([2, 3], [1.0, ~2.0, 0.5, 3.0, ~1.5, 2.0])
-      val shapeOkL = ref true
-      fun quadObj23 t =
-        (if Tensor.shape t <> [2, 3] then shapeOkL := false else ();
-         let val d = Tensor.sub (t, target23)
-         in 0.5 * Tensor.item (Tensor.sum {axes = NONE, keepdims = false} (Tensor.mul (d, d))) end)
-      fun quadGrad23 t =
-        (if Tensor.shape t <> [2, 3] then shapeOkL := false else ();
-         Tensor.sub (t, target23))
-      val resLbfgsT = Optimize.lbfgsTensor {
-        objective = quadObj23,
-        grad = quadGrad23,
-        initial = Tensor.zeros TensorDtype.f64 [2, 3],
-        historySize = 5,
-        gradTol = 1.0e~11,
-        stepTol = 1.0e~14,
-        maxIter = 50
-      }
-
-      (* 2. lbfgsBTensor on 3-D [2, 2, 2] tensor with -Inf/+Inf bounds *)
-      val target3d = Tensor.fromList TensorDtype.f64 ([2, 2, 2], [
-        3.0, ~2.0, 1.5, ~4.0, 0.5, 2.5, ~1.0, 5.0
-      ])
-      val lo3d = Tensor.fromList TensorDtype.f64 ([2, 2, 2], [
-        Real.negInf, ~1.0, 0.0, Real.negInf, 0.5, Real.negInf, ~2.0, 1.0
-      ])
-      val hi3d = Tensor.fromList TensorDtype.f64 ([2, 2, 2], [
-        2.0, Real.posInf, 2.0, ~2.5, 0.5, 2.0, Real.posInf, 3.5
-      ])
-      val expected3d = Tensor.fromList TensorDtype.f64 ([2, 2, 2], [
-        2.0, ~1.0, 1.5, ~4.0, 0.5, 2.0, ~1.0, 3.5
-      ])
-      val shapeOkB = ref true
-      val resLbfgsBT = Optimize.lbfgsBTensor {
-        objective = fn t =>
-          (if Tensor.shape t <> [2, 2, 2] then shapeOkB := false else ();
-           let val d = Tensor.sub (t, target3d)
-           in 0.5 * Tensor.item (Tensor.sum {axes = NONE, keepdims = false} (Tensor.mul (d, d))) end),
-        grad = fn t =>
-          (if Tensor.shape t <> [2, 2, 2] then shapeOkB := false else ();
-           Tensor.sub (t, target3d)),
-        initial = Tensor.full TensorDtype.f64 ([2, 2, 2], 1.0),
-        lower = SOME lo3d,
-        upper = SOME hi3d,
-        historySize = 6,
-        gradTol = 1.0e~11,
-        stepTol = 1.0e~14,
-        maxIter = 100
-      }
-
-      (* 3. owlqnTensor on [3, 2] tensor *)
-      val target32 = Tensor.fromList TensorDtype.f64 ([3, 2], [2.0, ~0.3, ~1.5, 0.1, 3.0, ~2.0])
-      val l1w32 = Tensor.fromList TensorDtype.f64 ([3, 2], [0.5, 0.5, 0.5, 0.5, 0.0, 1.0])
-      val expected32 = Tensor.fromList TensorDtype.f64 ([3, 2], [1.5, 0.0, ~1.0, 0.0, 3.0, ~1.0])
-      val shapeOkO = ref true
-      val resOwlqnT = Optimize.owlqnTensor {
-        objective = fn t =>
-          (if Tensor.shape t <> [3, 2] then shapeOkO := false else ();
-           let val d = Tensor.sub (t, target32)
-           in 0.5 * Tensor.item (Tensor.sum {axes = NONE, keepdims = false} (Tensor.mul (d, d))) end),
-        grad = fn t =>
-          (if Tensor.shape t <> [3, 2] then shapeOkO := false else ();
-           Tensor.sub (t, target32)),
-        initial = Tensor.full TensorDtype.f64 ([3, 2], ~0.5),
-        l1Weights = l1w32,
-        historySize = 6,
-        gradTol = 1.0e~11,
-        stepTol = 1.0e~14,
-        maxIter = 100
-      }
-
-      (* 4. conjugateGradientTensor on non-contiguous transposed [2, 3] tensor *)
-      val weights23 = Tensor.fromList TensorDtype.f64 ([2, 3], [1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
-      val initTrans = Tensor.transpose2d (Tensor.zeros TensorDtype.f64 [3, 2]) (* shape [2, 3], non-contiguous *)
-      val shapeOkC = ref true
-      val resCgT = Optimize.conjugateGradientTensor {
-        objective = fn t =>
-          (if Tensor.shape t <> [2, 3] then shapeOkC := false else ();
-           let val d = Tensor.sub (t, target23)
-           in 0.5 * Tensor.item (Tensor.sum {axes = NONE, keepdims = false} (Tensor.mul (weights23, Tensor.mul (d, d)))) end),
-        grad = fn t =>
-          (if Tensor.shape t <> [2, 3] then shapeOkC := false else ();
-           Tensor.mul (weights23, Tensor.sub (t, target23))),
-        initial = initTrans,
-        gradTol = 1.0e~10,
-        maxIter = 100
-      }
-    in
-      check ("lbfgsTensor converged & preserved [2, 3] shape",
-        #converged resLbfgsT andalso !shapeOkL
-        andalso Tensor.shape (#params resLbfgsT) = [2, 3]
-        andalso tensorApprox (1.0e~10, #params resLbfgsT, target23));
-      check ("lbfgsBTensor converged & preserved [2, 2, 2] shape",
-        #converged resLbfgsBT andalso !shapeOkB
-        andalso Tensor.shape (#params resLbfgsBT) = [2, 2, 2]
-        andalso tensorApprox (1.0e~10, #params resLbfgsBT, expected3d));
-      check ("owlqnTensor converged, preserved [3, 2] shape, exact sparsity",
-        #converged resOwlqnT andalso !shapeOkO
-        andalso Tensor.shape (#params resOwlqnT) = [3, 2]
-        andalso tensorApprox (1.0e~10, #params resOwlqnT, expected32)
-        andalso Real.== (Tensor.get (#params resOwlqnT, [0, 1]), 0.0)
-        andalso Real.== (Tensor.get (#params resOwlqnT, [1, 1]), 0.0));
-      check ("conjugateGradientTensor converged on non-contiguous [2, 3] initial",
-        #converged resCgT andalso !shapeOkC
-        andalso Tensor.shape (#params resCgT) = [2, 3]
-        andalso tensorApprox (1.0e~9, #params resCgT, target23));
-      Expect.raises ("lbfgsTensor empty tensor raises", isOptError,
-        fn () => Optimize.lbfgsTensor {
-          objective = fn _ => 0.0,
-          grad = fn t => t,
-          initial = Tensor.zeros TensorDtype.f64 [0, 3],
-          historySize = 5, gradTol = 1.0e~8, stepTol = 1.0e~10, maxIter = 10
-        });
-      Expect.raises ("lbfgsTensor gradient shape mismatch raises", isOptError,
-        fn () => Optimize.lbfgsTensor {
-          objective = quadObj23,
-          grad = fn _ => Tensor.zeros TensorDtype.f64 [3, 2],
-          initial = Tensor.zeros TensorDtype.f64 [2, 3],
-          historySize = 5, gradTol = 1.0e~8, stepTol = 1.0e~10, maxIter = 10
-        });
-      Expect.raises ("lbfgsBTensor bound shape mismatch raises", isOptError,
-        fn () => Optimize.lbfgsBTensor {
-          objective = quadObj23, grad = quadGrad23,
-          initial = Tensor.zeros TensorDtype.f64 [2, 3],
-          lower = SOME (Tensor.zeros TensorDtype.f64 [6]),
-          upper = NONE,
-          historySize = 5, gradTol = 1.0e~8, stepTol = 1.0e~10, maxIter = 10
-        });
-      Expect.raises ("owlqnTensor negative l1Weight raises", isOptError,
-        fn () => Optimize.owlqnTensor {
-          objective = quadObj23, grad = quadGrad23,
-          initial = Tensor.zeros TensorDtype.f64 [2, 3],
-          l1Weights = Tensor.full TensorDtype.f64 ([2, 3], ~1.0),
-          historySize = 5, gradTol = 1.0e~8, stepTol = 1.0e~10, maxIter = 10
-        })
-    end
-
   val tests =
     Test.describe "math/m1_unification"
       [Test.it "lbfgs-b" testLbfgsB,
-       Test.it "owlqn" testOwlqn,
-       Test.it "tensor-optimizers" testTensorOptimizers]
+       Test.it "owlqn" testOwlqn]
 end
 
 structure MathM1UnificationTestsMain =

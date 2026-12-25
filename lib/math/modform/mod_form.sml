@@ -14177,13 +14177,12 @@ struct
           else
             (* A_5: check nflistdata if configured, otherwise Unsupported *)
             let
-              val cfg = MathData.defaultConfig
               val polys = NfTables.nfList {
                 groupName = "A5",
                 discMin = i1,
                 discMax = IntInf.fromInt (n * n * n * n),
                 onlyReal = NONE,
-                dataCfg = cfg
+                dataHook = NONE
               } handle MathError.Error _ => []
             in
               case polys of

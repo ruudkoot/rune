@@ -1580,7 +1580,7 @@ struct
               in Array.update (cellVertId, cid, newId); newId end
           end
 
-        (* Solve 3x3 QEF around mass point via LinAlg.svd3x3 *)
+        (* Solve 3x3 QEF around mass point via Geom3d.svd3x3 *)
         fun solveQef (crossings : (Geom3d.point3 * Geom3d.vec3) list,
                       cellMin : Geom3d.point3, cellMax : Geom3d.point3) : Geom3d.point3 =
           let
@@ -1629,31 +1629,35 @@ struct
             if !nCount = 0 then mass
             else
               let
-                val ata = LinAlg.fromRows (Vector.fromList [
-                  Vector.fromList [!a00, !a01, !a02],
-                  Vector.fromList [!a01, !a11, !a12],
-                  Vector.fromList [!a02, !a12, !a22]
-                ])
-                val atb = Vector.fromList [!b0, !b1, !b2]
+                val ata : Geom3d.mat3 =
+                  ((!a00, !a01, !a02),
+                   (!a01, !a11, !a12),
+                   (!a02, !a12, !a22))
+                val (bx, by, bz) = (!b0, !b1, !b2)
                 val sol =
                   (let
-                    val {u, s = (s1, s2, s3), vt} = LinAlg.svd3x3 ata
+                    val {u = ((u00, u01, u02), (u10, u11, u12), (u20, u21, u22)),
+                         s = (s1, s2, s3),
+                         vt = ((v00, v01, v02), (v10, v11, v12), (v20, v21, v22))} =
+                      Geom3d.svd3x3 ata
                    in
                     if not (Real.isFinite s1) orelse s1 <= 1.0e~12 then mass
                     else
                       let
                         val cut = Real.max (Real.max (svdThreshold, 0.0) * s1, 1.0e~12)
-                        val utb = LinAlg.matVec (LinAlg.transpose u, atb)
+                        val y0 = u00 * bx + u10 * by + u20 * bz
+                        val y1 = u01 * bx + u11 * by + u21 * bz
+                        val y2 = u02 * bx + u12 * by + u22 * bz
                         fun invTerm (si, yi) = if si > cut then yi / si else 0.0
-                        val invUtb = Vector.fromList [
-                          invTerm (s1, Vector.sub (utb, 0)),
-                          invTerm (s2, Vector.sub (utb, 1)),
-                          invTerm (s3, Vector.sub (utb, 2))
-                        ]
-                        val d = LinAlg.matVec (LinAlg.transpose vt, invUtb)
-                        val px = #x mass + Vector.sub (d, 0)
-                        val py = #y mass + Vector.sub (d, 1)
-                        val pz = #z mass + Vector.sub (d, 2)
+                        val z0 = invTerm (s1, y0)
+                        val z1 = invTerm (s2, y1)
+                        val z2 = invTerm (s3, y2)
+                        val d0 = v00 * z0 + v10 * z1 + v20 * z2
+                        val d1 = v01 * z0 + v11 * z1 + v21 * z2
+                        val d2 = v02 * z0 + v12 * z1 + v22 * z2
+                        val px = #x mass + d0
+                        val py = #y mass + d1
+                        val pz = #z mass + d2
                       in
                         if Real.isFinite px andalso Real.isFinite py andalso Real.isFinite pz then
                           {
@@ -1664,8 +1668,7 @@ struct
                         else mass
                       end
                    end)
-                  handle LinAlg.SingularMatrix _ => mass
-                       | LinAlg.DimensionMismatch _ => mass
+                  handle Domain => mass
               in
                 sol
               end

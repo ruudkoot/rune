@@ -693,6 +693,21 @@ struct
         end
     end
 
+  fun svd3x3 (a : Tensor.f64) : {u : Tensor.f64, s : real * real * real, vt : Tensor.f64} =
+    let
+      val shp = I.shape a
+      val () =
+        if shp <> [3, 3] then
+          TensorError.fail (TensorError.ShapeMismatch,
+            "svd3x3: expected [3, 3] matrix, got ["
+            ^ String.concatWith ", " (List.map Int.toString shp) ^ "]")
+        else ()
+      val () = C.checkFinite ("svd3x3", a)
+      val {u, s, vh} = svd {mode = SvdFull, algo = SvdBidiagQr} a
+    in
+      {u = u, s = (Tensor.get (s, [0]), Tensor.get (s, [1]), Tensor.get (s, [2])), vt = vh}
+    end
+
   fun svdvals (a : 'a Tensor.t) : Tensor.f64 =
     let
       val dt = I.dtype a

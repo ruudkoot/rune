@@ -38,6 +38,13 @@ sig
     table : ComplexBall.t vector vector
   }
 
+  (* Pure external table lookup hook for `galdata` (`polGalois`) and `galpol` (`getGroup`/`getName`/`getPol`). *)
+  type gal_hook = {
+    readBytes : string -> Word8Vector.vector option,
+    readNames : int -> string vector option,
+    readPolText : int * int * string -> string option
+  }
+
   (* ---- Galois group computation and database queries ---- *)
 
   (* `init (poly, primeOpt)` computes the Galois group `t` of Galois polynomial `poly` via Allombert's p-adic algorithm.
@@ -52,30 +59,30 @@ sig
      Equivalents: PARI/GP `galoissplittinginit`. *)
   val splittingInit : IntPoly.t * int option -> t
 
-  (* `polGalois (dataCfg, poly)` identifies the Galois group of irreducible `poly` (built-in for `deg <= 7`, `galdata` for `8 <= deg <= 11`).
+  (* `polGalois (hookOpt, poly)` identifies the Galois group of irreducible `poly` (built-in for `deg <= 7`, `galdata` via `hookOpt` for `8 <= deg <= 11`).
 
      Equivalents: PARI/GP `polgalois`. *)
-  val polGalois : MathData.config * IntPoly.t -> group_id
+  val polGalois : gal_hook option * IntPoly.t -> group_id
 
   (* `identify g` returns the GAP/PARI abstract group ID `(order, index)` of `g`.
 
      Equivalents: PARI/GP `galoisidentify`. *)
   val identify : t -> int * int
 
-  (* `getGroup (dataCfg, order, index)` retrieves generators of abstract group `(order, index)` from `galpol`.
+  (* `getGroup (hookOpt, order, index)` retrieves generators of abstract group `(order, index)` from `galpol` via `hookOpt` or built-in tables.
 
      Equivalents: PARI/GP `galoisgetgroup`. *)
-  val getGroup : MathData.config * int * int -> Perm.t list
+  val getGroup : gal_hook option * int * int -> Perm.t list
 
-  (* `getName (dataCfg, order, index)` returns the human-readable name of group `(order, index)` from `galpol`.
+  (* `getName (hookOpt, order, index)` returns the human-readable name of group `(order, index)` from `galpol` via `hookOpt` or built-in tables.
 
      Equivalents: PARI/GP `galoisgetname`. *)
-  val getName : MathData.config * int * int -> string
+  val getName : gal_hook option * int * int -> string
 
-  (* `getPol (dataCfg, order, index, subIndexOpt)` returns a realization polynomial for group `(order, index)` from `galpol`.
+  (* `getPol (hookOpt, order, index, subIndexOpt)` returns a realization polynomial for group `(order, index)` from `galpol` via `hookOpt` or built-in tables.
 
      Equivalents: PARI/GP `galoisgetpol`. *)
-  val getPol : MathData.config * int * int * int option -> IntPoly.t
+  val getPol : gal_hook option * int * int * int option -> IntPoly.t
 
   (* ---- Group structure, characters, subgroups, and fixed fields ---- *)
 

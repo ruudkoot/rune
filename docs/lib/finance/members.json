@@ -696,14 +696,14 @@
     {
      "kind": "val",
      "name": "correlationFromMatrix",
-     "spec": "val correlationFromMatrix : string vector * LinAlg.mat -> correlation_matrix",
+     "spec": "val correlationFromMatrix : string vector * Tensor.f64 -> correlation_matrix",
      "doc": "`correlationFromMatrix (factors, mat)` validates symmetry, unit diagonal, `[-1, 1]` bounds, and positive-semidefiniteness of `mat`.\n\n**Raises** `Money.FinanceError` if `mat` is not a valid PSD correlation matrix.\n\n",
      "page": "sig/MARKET.md#val-correlationfrommatrix"
     },
     {
      "kind": "val",
      "name": "nearestCorrelationMatrix",
-     "spec": "val nearestCorrelationMatrix : {maxIters : int, tol : real} -> string vector * LinAlg.mat -> correlation_matrix",
+     "spec": "val nearestCorrelationMatrix : {maxIters : int, tol : real} -> string vector * Tensor.f64 -> correlation_matrix",
      "doc": "`nearestCorrelationMatrix opts (factors, mat)` projects `mat` onto the nearest PSD unit-diagonal correlation matrix via Higham (2002).\n\n**Raises** `Money.FinanceError` if `mat` is not square, non-finite, or `factors` mismatches dimension.\n\n",
      "page": "sig/MARKET.md#val-nearestcorrelationmatrix"
     },
@@ -724,14 +724,14 @@
     {
      "kind": "val",
      "name": "correlationMatrix",
-     "spec": "val correlationMatrix : correlation_matrix -> LinAlg.mat",
-     "doc": "`correlationMatrix cm` returns the dense `LinAlg.mat` view of `cm`.\n\n",
+     "spec": "val correlationMatrix : correlation_matrix -> Tensor.f64",
+     "doc": "`correlationMatrix cm` returns the dense `Tensor.f64` view of `cm`.\n\n",
      "page": "sig/MARKET.md#val-correlationmatrix"
     },
     {
      "kind": "val",
      "name": "choleskyFactor",
-     "spec": "val choleskyFactor : correlation_matrix -> LinAlg.mat",
+     "spec": "val choleskyFactor : correlation_matrix -> Tensor.f64",
      "doc": "`choleskyFactor cm` returns the lower-triangular Cholesky / pivoted-PSD factor `L` satisfying `L * L^T = cm`.\n\n",
      "page": "sig/MARKET.md#val-choleskyfactor"
     },
@@ -1805,8 +1805,8 @@
     {
      "kind": "val",
      "name": "vegaMatrix",
-     "spec": "val vegaMatrix : sensitivity vector * string -> {\n  expiries : string vector,\n  strikes : string vector,\n  values : LinAlg.mat\n}",
-     "doc": "`vegaMatrix (risks, surfaceId)` pivots surface Vega sensitivities for `surfaceId` into an expiry-by-strike `LinAlg.mat`.\n\n",
+     "spec": "val vegaMatrix : sensitivity vector * string -> {\n  expiries : string vector,\n  strikes : string vector,\n  values : Tensor.f64\n}",
+     "doc": "`vegaMatrix (risks, surfaceId)` pivots surface Vega sensitivities for `surfaceId` into an expiry-by-strike `Tensor.f64`.\n\n",
      "page": "sig/RISK.md#val-vegamatrix"
     }
    ]

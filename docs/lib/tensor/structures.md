@@ -1,6 +1,6 @@
 # Structures and what they implement
 
-[N-dimensional tensors, BLAS/LAPACK, einsum, and exact linear algebra](README.md)
+[N-dimensional tensors, BLAS/LAPACK, einsum, and continuous optimization](README.md)
 
 Every public structure of the library, with the signature it says it implements. Each has a page of
 its own, which shows its members with the types it gives them; the signature's page says what they
@@ -17,7 +17,6 @@ the signature names and no others.
 | [`Blas`](str/Blas.md) | :> | [`BLAS`](sig/BLAS.md) |  |  | [lib/tensor/blas.sml](../../../lib/tensor/blas.sml) |
 | [`DynTensor`](str/DynTensor.md) | :> | [`DYN_TENSOR`](sig/DYN_TENSOR.md) |  |  | [lib/tensor/dyn\_tensor.sml](../../../lib/tensor/dyn_tensor.sml) |
 | [`Einsum`](str/Einsum.md) | :> | [`EINSUM`](sig/EINSUM.md) |  |  | [lib/tensor/einsum.sml](../../../lib/tensor/einsum.sml) |
-| [`ExactLinAlg`](str/ExactLinAlg.md) | :> | [`EXACT_LIN_ALG`](sig/EXACT_LIN_ALG.md) |  |  | [lib/tensor/exact\_linalg.sml](../../../lib/tensor/exact_linalg.sml) |
 | [`Lapack`](str/Lapack.md) | :> | [`LAPACK`](sig/LAPACK.md) |  |  | [lib/tensor/lapack.sml](../../../lib/tensor/lapack.sml) |
 | [`Tensor`](str/Tensor.md) | : | [`TENSOR`](sig/TENSOR.md) |  |  | [lib/tensor/tensor.sml](../../../lib/tensor/tensor.sml) |
 | [`Tensor.Mut`](str/Tensor.Mut.md) | *in* | [`TENSOR`](sig/TENSOR.md) |  |  | [lib/tensor/tensor.sml](../../../lib/tensor/tensor.sml) |
@@ -25,6 +24,7 @@ the signature names and no others.
 | [`TensorDtype.BFloat16`](str/TensorDtype.BFloat16.md) | *in* | [`TENSOR_DTYPE`](sig/TENSOR_DTYPE.md) |  |  | [lib/tensor/tensor\_dtype.sml](../../../lib/tensor/tensor_dtype.sml) |
 | [`TensorDtype.Float16`](str/TensorDtype.Float16.md) | *in* | [`TENSOR_DTYPE`](sig/TENSOR_DTYPE.md) |  |  | [lib/tensor/tensor\_dtype.sml](../../../lib/tensor/tensor_dtype.sml) |
 | [`TensorError`](str/TensorError.md) | :> | [`TENSOR_ERROR`](sig/TENSOR_ERROR.md) |  |  | [lib/tensor/tensor\_error.sml](../../../lib/tensor/tensor_error.sml) |
+| [`TensorOptimize`](str/TensorOptimize.md) | :> | [`TENSOR_OPTIMIZE`](sig/TENSOR_OPTIMIZE.md) |  |  | [lib/tensor/tensor\_optimize.sml](../../../lib/tensor/tensor_optimize.sml) |
 | [`TensorPretty`](str/TensorPretty.md) | :> | [`TENSOR_PRETTY`](sig/TENSOR_PRETTY.md) |  |  | [lib/tensor/tensor\_pretty.sml](../../../lib/tensor/tensor_pretty.sml) |
 | [`TensorRepl`](str/TensorRepl.md) | :> | [`TENSOR_REPL`](sig/TENSOR_REPL.md) |  |  | [lib/tensor/tensor\_repl.sml](../../../lib/tensor/tensor_repl.sml) |
 

@@ -70,12 +70,12 @@ sig
   (* `correlationFromMatrix (factors, mat)` validates symmetry, unit diagonal, `[-1, 1]` bounds, and positive-semidefiniteness of `mat`.
 
      Raises: `Money.FinanceError` if `mat` is not a valid PSD correlation matrix. *)
-  val correlationFromMatrix : string vector * LinAlg.mat -> correlation_matrix
+  val correlationFromMatrix : string vector * Tensor.f64 -> correlation_matrix
 
   (* `nearestCorrelationMatrix opts (factors, mat)` projects `mat` onto the nearest PSD unit-diagonal correlation matrix via Higham (2002).
 
      Raises: `Money.FinanceError` if `mat` is not square, non-finite, or `factors` mismatches dimension. *)
-  val nearestCorrelationMatrix : {maxIters : int, tol : real} -> string vector * LinAlg.mat -> correlation_matrix
+  val nearestCorrelationMatrix : {maxIters : int, tol : real} -> string vector * Tensor.f64 -> correlation_matrix
 
   (* `correlationFactors cm` returns the ordered factor name vector of `cm`. *)
   val correlationFactors : correlation_matrix -> string vector
@@ -83,11 +83,11 @@ sig
   (* `correlationOf (cm, factorA, factorB)` returns the pairwise correlation (`1.0` if `factorA = factorB`, `0.0` if absent). *)
   val correlationOf : correlation_matrix * string * string -> real
 
-  (* `correlationMatrix cm` returns the dense `LinAlg.mat` view of `cm`. *)
-  val correlationMatrix : correlation_matrix -> LinAlg.mat
+  (* `correlationMatrix cm` returns the dense `Tensor.f64` view of `cm`. *)
+  val correlationMatrix : correlation_matrix -> Tensor.f64
 
   (* `choleskyFactor cm` returns the lower-triangular Cholesky / pivoted-PSD factor `L` satisfying `L * L^T = cm`. *)
-  val choleskyFactor : correlation_matrix -> LinAlg.mat
+  val choleskyFactor : correlation_matrix -> Tensor.f64
 
   (* `empty asOf` creates an empty market snapshot anchored at `asOf`. *)
   val empty : CivilDate.t -> t

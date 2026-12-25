@@ -1,9 +1,16 @@
-(* libraries: test/unit unicode *)
-(* Unit tests for Optimize: safeguarded Brent 1D root finder, Levenberg-Marquardt
-   nonlinear least squares, and Nelder-Mead simplex search. *)
+(* libraries: test/unit unicode math/algebra *)
+(* Unit tests for Optimize: safeguarded Brent 1D root finder, Brent 1D
+   minimization, Levenberg-Marquardt nonlinear least squares, Nelder-Mead
+   simplex search, L-BFGS, and conjugate gradient, unified on MathError.Error. *)
 structure MathOptimizeTests =
 struct
   val check = Expect.that
+
+  fun isDomainError (MathError.Error {kind = MathError.Domain, ...}) = true
+    | isDomainError _ = false
+
+  fun isDimError (MathError.Error {kind = MathError.DimensionMismatch, ...}) = true
+    | isDimError _ = false
 
   fun approx (eps, a, b) =
     Real.isFinite a andalso Real.isFinite b andalso Real.abs (a - b) <= eps
@@ -76,12 +83,79 @@ struct
       check ("brent exact endpoint root",
         #converged rEndpoint andalso #iterations rEndpoint = 0 andalso approx (0.0, #root rEndpoint, 3.0));
       check ("brent maxIter=1 reports non-convergence", not (#converged rNoConv));
-      Expect.raises ("brent unbracketed raises",
-        fn Optimize.OptimizationError _ => true | _ => false,
+      Expect.raises ("brent unbracketed raises MathError.Domain",
+        isDomainError,
         fn () => Optimize.brent {f = fn x => x * x + 1.0, a = 0.0, b = 2.0, tol = 1.0e~10, maxIter = 50});
-      Expect.raises ("brent NaN raises",
-        fn Optimize.OptimizationError _ => true | _ => false,
+      Expect.raises ("brent NaN raises MathError.Domain",
+        isDomainError,
         fn () => Optimize.brent {f = fn _ => 0.0 / 0.0, a = 0.0, b = 1.0, tol = 1.0e~10, maxIter = 50})
+    end
+
+  fun testBrentMin () =
+    let
+      val rQuad = Optimize.brentMin {
+        f = fn x => (x - 1.7) * (x - 1.7) + 2.5,
+        a = ~1.0,
+        b = 5.0,
+        tol = 1.0e~12,
+        maxIter = 100
+      }
+      val rNegSin = Optimize.brentMin {
+        f = fn x => ~(Math.sin x),
+        a = 0.0,
+        b = Math.pi,
+        tol = 1.0e~12,
+        maxIter = 100
+      }
+      val rCos = Optimize.brentMin {
+        f = fn x => Math.cos x,
+        a = 2.0,
+        b = 4.0,
+        tol = 1.0e~12,
+        maxIter = 100
+      }
+      val rPoly = Optimize.brentMin {
+        f = fn x => x * x * x * x - 3.0 * x * x + x,
+        a = ~2.0,
+        b = 0.0,
+        tol = 1.0e~12,
+        maxIter = 100
+      }
+      val xPoly = #argMin rPoly
+      val gradPoly = 4.0 * xPoly * xPoly * xPoly - 6.0 * xPoly + 1.0
+      val rMax1 = Optimize.brentMin {
+        f = fn x => (x - 0.1) * (x - 0.1),
+        a = 0.0,
+        b = 10.0,
+        tol = 1.0e~12,
+        maxIter = 1
+      }
+    in
+      check ("brentMin quadratic converged", #converged rQuad);
+      check ("brentMin quadratic argMin = 1.7", approx (1.0e~10, #argMin rQuad, 1.7));
+      check ("brentMin quadratic value = 2.5", approx (1.0e~12, #value rQuad, 2.5));
+      check ("brentMin -sin(x) converged at pi/2",
+        #converged rNegSin
+        andalso approx (5.0e~8, #argMin rNegSin, 0.5 * Math.pi)
+        andalso approx (1.0e~12, #value rNegSin, ~1.0));
+      check ("brentMin cos(x) converged at pi",
+        #converged rCos
+        andalso approx (5.0e~8, #argMin rCos, Math.pi)
+        andalso approx (1.0e~12, #value rCos, ~1.0));
+      check ("brentMin quartic zero derivative at minimum",
+        #converged rPoly andalso Real.abs gradPoly < 1.0e~8 andalso #argMin rPoly < ~1.0);
+      check ("brentMin maxIter=1 reports non-convergence",
+        not (#converged rMax1) andalso #iterations rMax1 = 1);
+      Expect.raises ("brentMin a >= b raises MathError.Domain", isDomainError,
+        fn () => Optimize.brentMin {f = fn x => x * x, a = 2.0, b = 1.0, tol = 1.0e~8, maxIter = 50});
+      Expect.raises ("brentMin a = b raises MathError.Domain", isDomainError,
+        fn () => Optimize.brentMin {f = fn x => x * x, a = 1.0, b = 1.0, tol = 1.0e~8, maxIter = 50});
+      Expect.raises ("brentMin tol <= 0 raises MathError.Domain", isDomainError,
+        fn () => Optimize.brentMin {f = fn x => x * x, a = 0.0, b = 1.0, tol = 0.0, maxIter = 50});
+      Expect.raises ("brentMin maxIter <= 0 raises MathError.Domain", isDomainError,
+        fn () => Optimize.brentMin {f = fn x => x * x, a = 0.0, b = 1.0, tol = 1.0e~8, maxIter = 0});
+      Expect.raises ("brentMin NaN objective raises MathError.Domain", isDomainError,
+        fn () => Optimize.brentMin {f = fn _ => 0.0 / 0.0, a = 0.0, b = 1.0, tol = 1.0e~8, maxIter = 20})
     end
 
   fun testLevenbergMarquardt () =
@@ -124,16 +198,16 @@ struct
       check ("LM exponential b=0.7", approx (1.0e~9, Vector.sub (#params rExp, 1), 0.7));
       check ("LM exponential c=0.4", approx (1.0e~9, Vector.sub (#params rExp, 2), 0.4));
       check ("LM exponential obj=0", #objective rExp < 1.0e~20);
-      Expect.raises ("LM empty initial raises",
-        fn Optimize.OptimizationError _ => true | _ => false,
+      Expect.raises ("LM empty initial raises MathError.Domain",
+        isDomainError,
         fn () => Optimize.levenbergMarquardt {
           residuals = fn _ => Vector.fromList [0.0],
           initial = Vector.fromList [],
           tol = 1.0e~8,
           maxIter = 10
         });
-      Expect.raises ("LM NaN residual raises",
-        fn Optimize.OptimizationError _ => true | _ => false,
+      Expect.raises ("LM NaN residual raises MathError.Domain",
+        isDomainError,
         fn () => Optimize.levenbergMarquardt {
           residuals = fn _ => Vector.fromList [0.0 / 0.0],
           initial = Vector.fromList [1.0],
@@ -196,8 +270,8 @@ struct
         andalso approx (1.0e~5, Vector.sub (#params r3d, 0), 1.0)
         andalso approx (1.0e~5, Vector.sub (#params r3d, 1), ~2.0)
         andalso approx (1.0e~5, Vector.sub (#params r3d, 2), 0.5));
-      Expect.raises ("NM empty initial raises",
-        fn Optimize.OptimizationError _ => true | _ => false,
+      Expect.raises ("NM empty initial raises MathError.Domain",
+        isDomainError,
         fn () => Optimize.nelderMead {
           objective = fn _ => 0.0,
           initial = Vector.fromList [],
@@ -205,8 +279,8 @@ struct
           tol = 1.0e~8,
           maxIter = 10
         });
-      Expect.raises ("NM step mismatch raises",
-        fn Optimize.OptimizationError _ => true | _ => false,
+      Expect.raises ("NM step mismatch raises MathError.DimensionMismatch",
+        isDimError,
         fn () => Optimize.nelderMead {
           objective = fn _ => 0.0,
           initial = Vector.fromList [1.0, 2.0],
@@ -214,8 +288,8 @@ struct
           tol = 1.0e~8,
           maxIter = 10
         });
-      Expect.raises ("NM NaN objective raises",
-        fn Optimize.OptimizationError _ => true | _ => false,
+      Expect.raises ("NM NaN objective raises MathError.Domain",
+        isDomainError,
         fn () => Optimize.nelderMead {
           objective = fn _ => 0.0 / 0.0,
           initial = Vector.fromList [1.0],
@@ -378,8 +452,8 @@ struct
         not (#converged rMax0) andalso #iterations rMax0 = 0);
       check ("L-BFGS maxIter=0 at min reports converged",
         #converged rExact0 andalso #iterations rExact0 = 0);
-      Expect.raises ("L-BFGS empty initial raises",
-        fn Optimize.OptimizationError _ => true | _ => false,
+      Expect.raises ("L-BFGS empty initial raises MathError.Domain",
+        isDomainError,
         fn () => Optimize.lbfgs {
           objective = fn _ => 0.0,
           grad = fn _ => Vector.fromList [],
@@ -389,8 +463,8 @@ struct
           stepTol = 1.0e~10,
           maxIter = 10
         });
-      Expect.raises ("L-BFGS historySize=0 raises",
-        fn Optimize.OptimizationError _ => true | _ => false,
+      Expect.raises ("L-BFGS historySize=0 raises MathError.Domain",
+        isDomainError,
         fn () => Optimize.lbfgs {
           objective = rosenObj,
           grad = rosenGrad,
@@ -400,8 +474,8 @@ struct
           stepTol = 1.0e~10,
           maxIter = 10
         });
-      Expect.raises ("L-BFGS negative gradTol raises",
-        fn Optimize.OptimizationError _ => true | _ => false,
+      Expect.raises ("L-BFGS negative gradTol raises MathError.Domain",
+        isDomainError,
         fn () => Optimize.lbfgs {
           objective = rosenObj,
           grad = rosenGrad,
@@ -411,8 +485,8 @@ struct
           stepTol = 1.0e~10,
           maxIter = 10
         });
-      Expect.raises ("L-BFGS NaN initial objective raises",
-        fn Optimize.OptimizationError _ => true | _ => false,
+      Expect.raises ("L-BFGS NaN initial objective raises MathError.Domain",
+        isDomainError,
         fn () => Optimize.lbfgs {
           objective = fn _ => 0.0 / 0.0,
           grad = rosenGrad,
@@ -422,8 +496,8 @@ struct
           stepTol = 1.0e~10,
           maxIter = 10
         });
-      Expect.raises ("L-BFGS bad grad length raises",
-        fn Optimize.OptimizationError _ => true | _ => false,
+      Expect.raises ("L-BFGS bad grad length raises MathError.DimensionMismatch",
+        isDimError,
         fn () => Optimize.lbfgs {
           objective = rosenObj,
           grad = fn _ => Vector.fromList [0.0],
@@ -501,8 +575,8 @@ struct
         vecApprox (1.0e~7, #params rIll4, Vector.tabulate (4, fn _ => ~2.0)));
       check ("CG maxIter=0 reports non-convergence",
         not (#converged rMax0) andalso #iterations rMax0 = 0);
-      Expect.raises ("CG empty initial raises",
-        fn Optimize.OptimizationError _ => true | _ => false,
+      Expect.raises ("CG empty initial raises MathError.Domain",
+        isDomainError,
         fn () => Optimize.conjugateGradient {
           objective = fn _ => 0.0,
           grad = fn _ => Vector.fromList [],
@@ -510,8 +584,8 @@ struct
           gradTol = 1.0e~8,
           maxIter = 10
         });
-      Expect.raises ("CG negative maxIter raises",
-        fn Optimize.OptimizationError _ => true | _ => false,
+      Expect.raises ("CG negative maxIter raises MathError.Domain",
+        isDomainError,
         fn () => Optimize.conjugateGradient {
           objective = rosenObj,
           grad = rosenGrad,
@@ -519,8 +593,8 @@ struct
           gradTol = 1.0e~8,
           maxIter = ~1
         });
-      Expect.raises ("CG NaN grad raises",
-        fn Optimize.OptimizationError _ => true | _ => false,
+      Expect.raises ("CG NaN grad raises MathError.Domain",
+        isDomainError,
         fn () => Optimize.conjugateGradient {
           objective = rosenObj,
           grad = fn _ => Vector.fromList [0.0, 0.0 / 0.0],
@@ -533,6 +607,7 @@ struct
   val tests =
     Test.describe "math/float/optimize"
       [Test.it "brent" testBrent,
+       Test.it "brent-min" testBrentMin,
        Test.it "levenberg-marquardt" testLevenbergMarquardt,
        Test.it "nelder-mead" testNelderMead,
        Test.it "lbfgs" testLbfgs,

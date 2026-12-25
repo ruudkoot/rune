@@ -338,7 +338,6 @@
 - `Spline` (str): [`math/float`](../math/float/str/Spline.md)
 - `spline_pos` (type): [DOT_ATTR](../dot/sig/DOT_ATTR.md#type-spline_pos) (`dot`)
 - `spline_transformer` (type): [ML_PREPROC](../ml/sig/ML_PREPROC.md#type-spline_transformer) (`ml`)
-- `SplineError` (exn): [SPLINE](../math/float/sig/SPLINE.md#exn-splineerror) (`math/float`)
 - `splineParams` (val): [ML_PREPROC](../ml/sig/ML_PREPROC.md#val-splineparams) (`ml`)
 - `splines_mode` (type): [DOT_ATTR](../dot/sig/DOT_ATTR.md#type-splines_mode) (`dot`)
 - `SplinesCompound` (con): [DOT_ATTR](../dot/sig/DOT_ATTR.md#con-splinescompound) (`dot`)

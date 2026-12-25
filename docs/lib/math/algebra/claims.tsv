@@ -11,7 +11,6 @@ INTEGRAL_DOMAIN	signature			required	declared	lib/math/algebra/math_alg_sig.sml
 MATH_ALG	signature			required	declared	lib/math/algebra/math_alg_sig.sml
 MATH_BITS	signature			required	declared	lib/math/algebra/math_bits_sig.sml
 MATH_BUDGET	signature			required	declared	lib/math/algebra/math_budget_sig.sml
-MATH_DATA	signature			required	declared	lib/math/algebra/math_data_sig.sml
 MATH_ERROR	signature			required	declared	lib/math/algebra/math_error_sig.sml
 MONOID	signature			required	declared	lib/math/algebra/math_alg_sig.sml
 ORDERED_FIELD	signature			required	declared	lib/math/algebra/math_alg_sig.sml
@@ -29,7 +28,6 @@ MathAlg.IntRing	structure	EUCLIDEAN_DOMAIN	where type t = IntInf.int	required	as
 MathAlg.RatField	structure	ORDERED_FIELD	where type t = Rational.t	required	ascribed	lib/math/algebra/math_alg.sml
 MathBits	structure	MATH_BITS		required	ascribed	lib/math/algebra/math_bits.sml
 MathBudget	structure	MATH_BUDGET		required	ascribed	lib/math/algebra/math_budget.sml
-MathData	structure	MATH_DATA		required	ascribed	lib/math/algebra/math_data.sml
 MathError	structure	MATH_ERROR		required	ascribed	lib/math/algebra/math_error.sml
 MathPrimeFieldFn	functor	FINITE_FIELD	where type t = IntInf.int	required	claimed	lib/math/algebra/math_alg.sml
 Perm	structure	PERM		required	ascribed	lib/math/algebra/perm.sml

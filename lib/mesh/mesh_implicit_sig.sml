@@ -97,7 +97,7 @@ sig
   (* `marchingCubes {isoLevel} grid` extracts a topologically consistent crack-free manifold isosurface `Mesh.t` via Chernyaev/Lewiner Marching Cubes 33. *)
   val marchingCubes : {isoLevel : real} -> sdf_grid -> Mesh.t
 
-  (* `dualContouring cfg` extracts a sharp-feature-preserving surface `Mesh.t` via Ju et al. (2002) QEF Dual Contouring solved by `LinAlg.svd3x3`. *)
+  (* `dualContouring cfg` extracts a sharp-feature-preserving surface `Mesh.t` via Ju et al. (2002) QEF Dual Contouring solved by `Geom3d.svd3x3`. *)
   val dualContouring : {
     limits : MeshLimits.limits,
     bounds : Geom3d.box3,

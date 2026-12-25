@@ -585,152 +585,6 @@
     }
    ]
   },
-  "EXACT_LIN_ALG": {
-   "doc": "Exact linear algebra over `Rational.t`, arbitrary boxed fields (`TensorDtype.field`),\nand exact `IntInf.int` matrices including fraction-free Bareiss elimination,\nHermite Normal Form (HNF), Smith Normal Form (SNF) with unimodular certificates,\nand integer lattice kernels.\n\nExternal equivalents: PARI/GP (`mathnf`, `matsnf`, `matdet`, `matker`,\n`matsolve`, `charpoly`), SymPy (Matrix.rref, `nullspace`, `hermite_normal_form`,\n`smith_normal_form`), SageMath (`hermite_form`, `smith_form`, `saturation`).\n\n",
-   "page": "sig/EXACT_LIN_ALG.md",
-   "members": [
-    {
-     "kind": "datatype",
-     "name": "hnf_mode",
-     "spec": "datatype hnf_mode =\n    RowHnf\n  | ColHnf",
-     "doc": "Orientation of Hermite Normal Form.\n\n",
-     "page": "sig/EXACT_LIN_ALG.md#type-hnf_mode"
-    },
-    {
-     "kind": "val",
-     "name": "rref",
-     "spec": "val rref : 'a Tensor.t -> {rref : 'a Tensor.t, pivots : int list, rank : int}",
-     "doc": "`rref a` computes the reduced row-echelon form, pivot columns, and rank of `a`.\n\n**Raises** `TensorError` with `UnsupportedDtype` or `ShapeMismatch`.\n\n",
-     "page": "sig/EXACT_LIN_ALG.md#val-rref"
-    },
-    {
-     "kind": "val",
-     "name": "rrefWithTransform",
-     "spec": "val rrefWithTransform : 'a Tensor.t -> {rref : 'a Tensor.t, transform : 'a Tensor.t, pivots : int list, rank : int}",
-     "doc": "`rrefWithTransform a` computes `{rref, transform, pivots, rank}` with `transform * a = rref`.\n\n**Raises** `TensorError` with `UnsupportedDtype` or `ShapeMismatch`.\n\n",
-     "page": "sig/EXACT_LIN_ALG.md#val-rrefwithtransform"
-    },
-    {
-     "kind": "val",
-     "name": "lu",
-     "spec": "val lu : 'a Tensor.t -> {perm : int vector, l : 'a Tensor.t, u : 'a Tensor.t, sign : int}",
-     "doc": "`lu a` computes exact pivoted LU factorization `{perm, l, u, sign}` with `P * a = l * u`.\n\n**Raises** `TensorError` with `UnsupportedDtype` or `ShapeMismatch`.\n\n",
-     "page": "sig/EXACT_LIN_ALG.md#val-lu"
-    },
-    {
-     "kind": "val",
-     "name": "det",
-     "spec": "val det : 'a Tensor.t -> 'a",
-     "doc": "`det a` computes the exact determinant of square matrix `a`.\n\n**Raises** `TensorError` with `UnsupportedDtype` or `ShapeMismatch`.\n\n",
-     "page": "sig/EXACT_LIN_ALG.md#val-det"
-    },
-    {
-     "kind": "val",
-     "name": "inv",
-     "spec": "val inv : 'a Tensor.t -> 'a Tensor.t",
-     "doc": "`inv a` computes the exact multiplicative inverse of square matrix `a`.\n\n**Raises** `TensorError` with `SingularMatrix`, `UnsupportedDtype`, or `ShapeMismatch`.\n\n",
-     "page": "sig/EXACT_LIN_ALG.md#val-inv"
-    },
-    {
-     "kind": "val",
-     "name": "solve",
-     "spec": "val solve : 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t",
-     "doc": "`solve (a, b)` solves `a * x = b` exactly for invertible square `a` and vector/matrix `b`.\n\n**Raises** `TensorError` with `SingularMatrix`, `DtypeMismatch`, or `ShapeMismatch`.\n\n",
-     "page": "sig/EXACT_LIN_ALG.md#val-solve"
-    },
-    {
-     "kind": "val",
-     "name": "solveAll",
-     "spec": "val solveAll : 'a Tensor.t * 'a Tensor.t -> {particular : 'a Tensor.t, nullBasis : 'a Tensor.t list} option",
-     "doc": "`solveAll (a, b)` returns `SOME {particular, nullBasis}` if `a * x = b` is consistent, else `NONE`.\n\n**Raises** `TensorError` with `DtypeMismatch`, `UnsupportedDtype`, or `ShapeMismatch`.\n\n",
-     "page": "sig/EXACT_LIN_ALG.md#val-solveall"
-    },
-    {
-     "kind": "val",
-     "name": "rank",
-     "spec": "val rank : 'a Tensor.t -> int",
-     "doc": "`rank a` returns the exact matrix rank of `a`.\n\n**Raises** `TensorError` with `UnsupportedDtype` or `ShapeMismatch`.\n\n",
-     "page": "sig/EXACT_LIN_ALG.md#val-rank"
-    },
-    {
-     "kind": "val",
-     "name": "nullspace",
-     "spec": "val nullspace : 'a Tensor.t -> 'a Tensor.t list",
-     "doc": "`nullspace a` returns an exact basis of `{x : a * x = 0}` as 1-D vectors.\n\n**Raises** `TensorError` with `UnsupportedDtype` or `ShapeMismatch`.\n\n",
-     "page": "sig/EXACT_LIN_ALG.md#val-nullspace"
-    },
-    {
-     "kind": "val",
-     "name": "colspace",
-     "spec": "val colspace : 'a Tensor.t -> 'a Tensor.t list",
-     "doc": "`colspace a` returns an exact basis of the column space of `a` as 1-D vectors.\n\n**Raises** `TensorError` with `UnsupportedDtype` or `ShapeMismatch`.\n\n",
-     "page": "sig/EXACT_LIN_ALG.md#val-colspace"
-    },
-    {
-     "kind": "val",
-     "name": "charPoly",
-     "spec": "val charPoly : 'a Tensor.t -> 'a vector",
-     "doc": "`charPoly a` computes `det(x * I - a) = sum_{k=0}^n c_k x^k` in ascending degree.\n\nUses the division-free Berkowitz algorithm over any exact commutative ring\n(`IntInf`, `Rational`, `TensorDtype.ring`, or `TensorDtype.field`).\n\n**Raises** `TensorError` with `UnsupportedDtype` or `ShapeMismatch`.\n\n",
-     "page": "sig/EXACT_LIN_ALG.md#val-charpoly"
-    },
-    {
-     "kind": "val",
-     "name": "bareissDet",
-     "spec": "val bareissDet : Tensor.z_t -> IntInf.int",
-     "doc": "`bareissDet a` computes the exact integer determinant of square `a` via Bareiss elimination.\n\n**Raises** `TensorError` with `UnsupportedDtype` or `ShapeMismatch`.\n\n",
-     "page": "sig/EXACT_LIN_ALG.md#val-bareissdet"
-    },
-    {
-     "kind": "val",
-     "name": "bareissSolve",
-     "spec": "val bareissSolve : Tensor.z_t * Tensor.z_t -> {numer : Tensor.z_t, denom : IntInf.int}",
-     "doc": "`bareissSolve (a, b)` solves `a * x = b` over `IntInf` returning `{numer, denom}` with `denom > 0`.\n\nSatisfies `a * numer = denom * b` exactly without fractions.\n\n**Raises** `TensorError` with `SingularMatrix`, `DtypeMismatch`, or `ShapeMismatch`.\n\n",
-     "page": "sig/EXACT_LIN_ALG.md#val-bareisssolve"
-    },
-    {
-     "kind": "val",
-     "name": "hnf",
-     "spec": "val hnf : hnf_mode -> Tensor.z_t -> Tensor.z_t",
-     "doc": "`hnf mode a` computes the canonical Hermite Normal Form of integer matrix `a`.\n\n- `RowHnf`: first `r` rows nonzero with strictly increasing pivots `H[i, j_i] > 0`\n  and `0 <= H[k, j_i] < H[i, j_i]` for `k < i`.\n- `ColHnf`: PARI/GP `mathnf` convention where the first `n - r` columns are zero\n  and the trailing `r` columns form the upper-echelon `mathnf` basis.\n\n**Raises** `TensorError` with `UnsupportedDtype` or `ShapeMismatch`.\n\n",
-     "page": "sig/EXACT_LIN_ALG.md#val-hnf"
-    },
-    {
-     "kind": "val",
-     "name": "hnfWithTransform",
-     "spec": "val hnfWithTransform : hnf_mode -> Tensor.z_t -> {h : Tensor.z_t, u : Tensor.z_t, rank : int}",
-     "doc": "`hnfWithTransform mode a` computes `{h, u, rank}` with unimodular certificate `u`.\n\nSatisfies `u * a = h` (`RowHnf`) or `a * u = h` (`ColHnf`) with `|det u| = 1`.\n\n**Raises** `TensorError` with `UnsupportedDtype` or `ShapeMismatch`.\n\n",
-     "page": "sig/EXACT_LIN_ALG.md#val-hnfwithtransform"
-    },
-    {
-     "kind": "val",
-     "name": "snf",
-     "spec": "val snf : Tensor.z_t -> {s : Tensor.z_t, invariantFactors : IntInf.int list}",
-     "doc": "`snf a` computes the Smith Normal Form `{s, invariantFactors}` of integer matrix `a`.\n\nDiagonal entries satisfy `d_1 | d_2 | ... | d_r` with `d_i > 0`.\n\n**Raises** `TensorError` with `UnsupportedDtype` or `ShapeMismatch`.\n\n",
-     "page": "sig/EXACT_LIN_ALG.md#val-snf"
-    },
-    {
-     "kind": "val",
-     "name": "snfWithTransforms",
-     "spec": "val snfWithTransforms : Tensor.z_t -> {\n  s : Tensor.z_t,\n  u : Tensor.z_t,\n  v : Tensor.z_t,\n  invariantFactors : IntInf.int list\n}",
-     "doc": "`snfWithTransforms a` computes `{s, u, v, invariantFactors}` with `u * a * v = s`.\n\nGuarantees `|det u| = 1`, `|det v| = 1`, and `d_1 | d_2 | ... | d_r` (`d_i > 0`).\n\n**Raises** `TensorError` with `UnsupportedDtype` or `ShapeMismatch`.\n\n",
-     "page": "sig/EXACT_LIN_ALG.md#val-snfwithtransforms"
-    },
-    {
-     "kind": "val",
-     "name": "intKernel",
-     "spec": "val intKernel : Tensor.z_t -> Tensor.z_t list",
-     "doc": "`intKernel a` computes a Z-basis of `{x in Z^n : a * x = 0}` as 1-D integer tensors.\n\n**Raises** `TensorError` with `UnsupportedDtype` or `ShapeMismatch`.\n\n",
-     "page": "sig/EXACT_LIN_ALG.md#val-intkernel"
-    },
-    {
-     "kind": "val",
-     "name": "saturate",
-     "spec": "val saturate : Tensor.z_t -> Tensor.z_t",
-     "doc": "`saturate b` computes the canonical Row HNF basis of `(Q * rowspace(b)) intersect Z^n`.\n\nReturns an `[rank, n]` matrix whose rows generate the saturated sublattice.\n\n**Raises** `TensorError` with `UnsupportedDtype` or `ShapeMismatch`.\n\n",
-     "page": "sig/EXACT_LIN_ALG.md#val-saturate"
-    }
-   ]
-  },
   "LAPACK": {
    "doc": "Pure-SML dense linear algebra across `F64`, `F32`, `C128`, `C64` with\nbatched 3D+ leading-dimension dispatch and pluggable `LAPACK_BACKEND` hooks.\n\nExternal equivalents: LAPACK (`dgetrf`/`dpotrf`/`dsytrf`/`dgeqrf`/`dgeqp3`/\n`dgtsv`/`dptsv`/`dgbtrf` \\+ `s`/`z`/`c`), NumPy numpy.linalg,\nSciPy scipy.linalg, Julia `LinearAlgebra`, Eigen.\n\n",
    "page": "sig/LAPACK.md",
@@ -937,6 +791,13 @@
      "spec": "val svd2x2 : (real * real * real * real) -> {\n  u : real * real * real * real,\n  s1 : real,\n  s2 : real,\n  vt : real * real * real * real\n}",
      "doc": "`svd2x2 (a, b, c, d)` computes exact 2x2 real SVD `U * diag(s1, s2) * V^T` with `s1 >= s2 >= 0`.\n\n",
      "page": "sig/LAPACK.md#val-svd2x2"
+    },
+    {
+     "kind": "val",
+     "name": "svd3x3",
+     "spec": "val svd3x3 : Tensor.f64 -> {\n  u : Tensor.f64,\n  s : real * real * real,\n  vt : Tensor.f64\n}",
+     "doc": "`svd3x3 a` computes exact-shape 3x3 real SVD `U * diag(s1, s2, s3) * V^T` with `s1 >= s2 >= s3 >= 0.0`.\n\n**Raises** `TensorError.TensorError` with `ShapeMismatch` if `a` does not have shape `[3, 3]`, or `NonFiniteInput` if any entry is non-finite.\n\n",
+     "page": "sig/LAPACK.md#val-svd3x3"
     },
     {
      "kind": "val",
@@ -3200,14 +3061,14 @@
     {
      "kind": "type",
      "name": "custom_ops",
-     "spec": "type 'a custom_ops = {\n  name : string,\n  zero : 'a,\n  ring : 'a ring_ops option,\n  field : 'a field_ops option,\n  ord : 'a ord_ops option,\n  toString : 'a -> string\n}",
+     "spec": "type 'a custom_ops = {\n  name : string,\n  zero : 'a,\n  exact : bool,\n  ring : 'a ring_ops option,\n  field : 'a field_ops option,\n  ord : 'a ord_ops option,\n  toString : 'a -> string\n}",
      "doc": "Descriptor record for constructing a custom boxed dtype witness via `boxed`.\n\n",
      "page": "sig/TENSOR_DTYPE.md#type-custom_ops"
     },
     {
      "kind": "datatype",
      "name": "dtype_id",
-     "spec": "datatype dtype_id =\n    F64\n  | F32\n  | F16\n  | BF16\n  | C128\n  | C64\n  | I64\n  | I32\n  | I16\n  | I8\n  | U64\n  | U32\n  | U16\n  | U8\n  | Bool\n  | IntInf\n  | Rational\n  | Boxed of {id : int, name : string}",
+     "spec": "datatype dtype_id =\n    F64\n  | F32\n  | F16\n  | BF16\n  | C128\n  | C64\n  | I64\n  | I32\n  | I16\n  | I8\n  | U64\n  | U32\n  | U16\n  | U8\n  | Bool\n  | IntInf\n  | Rational\n  | Boxed of {id : int, name : string, exact : bool}",
      "doc": "Canonical runtime dtype identifier; custom boxed dtypes carry generative prism IDs.\n\n",
      "page": "sig/TENSOR_DTYPE.md#type-dtype_id"
     },
@@ -3348,15 +3209,29 @@
      "kind": "val",
      "name": "ring",
      "spec": "val ring : string * 'a ring_ops -> 'a dtype",
-     "doc": "`ring (name, ops)` creates a generative ring-equipped boxed witness named `name`.\n\n",
+     "doc": "`ring (name, ops)` creates a generative non-exact ring-equipped boxed witness named `name`.\n\n",
      "page": "sig/TENSOR_DTYPE.md#val-ring"
     },
     {
      "kind": "val",
      "name": "field",
      "spec": "val field : string * 'a field_ops -> 'a dtype",
-     "doc": "`field (name, ops)` creates a generative field-equipped boxed witness named `name`.\n\n",
+     "doc": "`field (name, ops)` creates a generative non-exact field-equipped boxed witness named `name`.\n\n",
      "page": "sig/TENSOR_DTYPE.md#val-field"
+    },
+    {
+     "kind": "val",
+     "name": "exactRing",
+     "spec": "val exactRing : string * 'a ring_ops -> 'a dtype",
+     "doc": "`exactRing (name, ops)` creates a generative exact algebraic ring-equipped boxed witness named `name`.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-exactring"
+    },
+    {
+     "kind": "val",
+     "name": "exactField",
+     "spec": "val exactField : string * 'a field_ops -> 'a dtype",
+     "doc": "`exactField (name, ops)` creates a generative exact algebraic field-equipped boxed witness named `name`.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-exactfield"
     },
     {
      "kind": "val",
@@ -3432,7 +3307,7 @@
      "kind": "val",
      "name": "isExact",
      "spec": "val isExact : dtype_id -> bool",
-     "doc": "`isExact d` returns `true` iff `d` is `IntInf`, `Rational`, or `Boxed`.\n\n",
+     "doc": "`isExact d` returns `true` iff `d` is `IntInf`, `Rational`, or a `Boxed` witness with `exact = true`.\n\n",
      "page": "sig/TENSOR_DTYPE.md#val-isexact"
     },
     {
@@ -3552,6 +3427,47 @@
      "spec": "val fail : error_code * string -> 'a",
      "doc": "`fail (code, msg)` raises `TensorError {code = code, message = msg}`.\n\n**Raises** `TensorError` unconditionally.\n\n",
      "page": "sig/TENSOR_ERROR.md#val-fail"
+    }
+   ]
+  },
+  "TENSOR_OPTIMIZE": {
+   "doc": "Continuous nonlinear optimization over `Tensor.f64` parameter tensors:\nL-BFGS, box-constrained L-BFGS-B, orthant-wise L1-regularized OWL-QN, and\nPolak-Ribiere+ conjugate gradients, built over `lib/math/float` `Optimize`.\n\n**Equivalents** SciPy `scipy.optimize.minimize` (`L-BFGS-B`, `CG`);\nPyTorch `torch.optim.LBFGS`; Julia `Optim.jl`.\n\n",
+   "page": "sig/TENSOR_OPTIMIZE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "opt_result",
+     "spec": "type opt_result = {\n  params : Tensor.f64,\n  objective : real,\n  iterations : int,\n  converged : bool\n}",
+     "doc": "Outcome of a `Tensor.f64` optimization solve.\n\n",
+     "page": "sig/TENSOR_OPTIMIZE.md#type-opt_result"
+    },
+    {
+     "kind": "val",
+     "name": "lbfgs",
+     "spec": "val lbfgs : {\n  objective : Tensor.f64 -> real,\n  grad : Tensor.f64 -> Tensor.f64,\n  initial : Tensor.f64,\n  historySize : int,\n  gradTol : real,\n  stepTol : real,\n  maxIter : int\n} -> opt_result",
+     "doc": "`lbfgs spec` minimizes `objective` over `Tensor.f64` parameters via limited-memory BFGS with strong Wolfe line search.\n\n**Raises** `TensorError.TensorError` on shape/finiteness mismatch or `MathError.Error` on invalid solver parameters.\n\n",
+     "page": "sig/TENSOR_OPTIMIZE.md#val-lbfgs"
+    },
+    {
+     "kind": "val",
+     "name": "lbfgsB",
+     "spec": "val lbfgsB : {\n  objective : Tensor.f64 -> real,\n  grad : Tensor.f64 -> Tensor.f64,\n  initial : Tensor.f64,\n  lower : real option vector,\n  upper : real option vector,\n  historySize : int,\n  gradTol : real,\n  stepTol : real,\n  maxIter : int\n} -> opt_result",
+     "doc": "`lbfgsB spec` minimizes `objective` over `Tensor.f64` subject to elementwise box bounds `lower <= x <= upper`.\n\n**Raises** `TensorError.TensorError` or `MathError.Error` on invalid bounds, shape mismatch, or non-finite values.\n\n",
+     "page": "sig/TENSOR_OPTIMIZE.md#val-lbfgsb"
+    },
+    {
+     "kind": "val",
+     "name": "owlqn",
+     "spec": "val owlqn : {\n  objective : Tensor.f64 -> real,\n  grad : Tensor.f64 -> Tensor.f64,\n  initial : Tensor.f64,\n  l1Weights : Tensor.f64,\n  historySize : int,\n  gradTol : real,\n  stepTol : real,\n  maxIter : int\n} -> opt_result",
+     "doc": "`owlqn spec` minimizes `objective x + sum_i l1Weights[i] * |x[i]|` over `Tensor.f64` via Orthant-Wise L-BFGS.\n\n**Raises** `TensorError.TensorError` or `MathError.Error` on invalid weights, shape mismatch, or non-finite values.\n\n",
+     "page": "sig/TENSOR_OPTIMIZE.md#val-owlqn"
+    },
+    {
+     "kind": "val",
+     "name": "conjugateGradient",
+     "spec": "val conjugateGradient : {\n  objective : Tensor.f64 -> real,\n  grad : Tensor.f64 -> Tensor.f64,\n  initial : Tensor.f64,\n  gradTol : real,\n  maxIter : int\n} -> opt_result",
+     "doc": "`conjugateGradient spec` minimizes `objective` over `Tensor.f64` via Polak-Ribiere+ conjugate gradients with Powell restarts.\n\n**Raises** `TensorError.TensorError` or `MathError.Error` on invalid parameters or non-finite values.\n\n",
+     "page": "sig/TENSOR_OPTIMIZE.md#val-conjugategradient"
     }
    ]
   },
@@ -3684,11 +3600,11 @@
   "Blas": "BLAS",
   "DynTensor": "DYN_TENSOR",
   "Einsum": "EINSUM",
-  "ExactLinAlg": "EXACT_LIN_ALG",
   "Lapack": "LAPACK",
   "Tensor": "TENSOR",
   "TensorDtype": "TENSOR_DTYPE",
   "TensorError": "TENSOR_ERROR",
+  "TensorOptimize": "TENSOR_OPTIMIZE",
   "TensorPretty": "TENSOR_PRETTY",
   "TensorRepl": "TENSOR_REPL"
  }

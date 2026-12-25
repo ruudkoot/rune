@@ -199,7 +199,7 @@ struct
       val solX = UnitTensor.solve (kMat, rhsF)
       val resid = UnitTensor.sub (UnitTensor.matmul (kMat, solX), rhsF)
 
-      (* det: det(kMat) = 4*3 - 1*1 = 11 in (N/m)^2, plus 3x3 det via LinAlg.det3x3 *)
+      (* det: det(kMat) = 4*3 - 1*1 = 11 in (N/m)^2, plus 3x3 det *)
       val detK = UnitTensor.det kMat
       val mat3 = UnitTensor.make
         (Tensor.fromList TensorDtype.f64 ([3, 3], [2.0, 0.0, 1.0, 0.0, 3.0, 0.0, 0.0, 0.0, 5.0]),

@@ -2110,40 +2110,21 @@ struct
           Array.sub (Array.sub (coeffs, i), j))))
     end
 
-  fun parseSeaData (level : int, dataCfg : MathData.config) : IntPoly.t vector option =
-    if not (MathData.hasPackage (dataCfg, MathData.SeaData)) then NONE
-    else
-      let
-        val d = MathData.loadPackageFile (dataCfg, MathData.SeaData, "sea" ^ Int.toString level)
-        fun evalInt (MathData.DInt k) = SOME k
-          | evalInt (MathData.DNeg x) = Option.map IntInf.~ (evalInt x)
-          | evalInt _ = NONE
-        fun datumToPoly (MathData.DVec v) =
-              let
-                val items = Vector.foldr (fn (e, acc) =>
-                  case acc of NONE => NONE
-                  | SOME l => (case evalInt e of SOME k => SOME (k :: l) | NONE => NONE)) (SOME []) v
-              in
-                Option.map (fn l => IntPoly.fromCoeffs (Vector.fromList l)) items
-              end
-          | datumToPoly _ = NONE
-      in
-        case d of
-          MathData.DVec rows =>
-            if Vector.length rows = level + 2 then
-              let
-                val polys = Vector.foldr (fn (e, acc) =>
-                  case acc of NONE => NONE
-                  | SOME l => (case datumToPoly e of SOME p => SOME (p :: l) | NONE => NONE)) (SOME []) rows
-              in
-                Option.map Vector.fromList polys
-              end
-            else NONE
-        | _ => NONE
-      end
-      handle MathError.Error _ => NONE
+  fun parseSeaData (level : int, seadataHook : (int -> IntInf.int vector vector option) option)
+      : IntPoly.t vector option =
+    case seadataHook of
+      NONE => NONE
+    | SOME hook =>
+        (case hook level of
+           NONE => NONE
+         | SOME rows =>
+             if Vector.length rows = level + 2 then
+               SOME (Vector.map IntPoly.fromCoeffs rows)
+             else NONE)
+        handle MathError.Error {kind = MathError.DataMissing, ...} => NONE
 
-  fun modularPoly {level : int, inv : modular_inv, dataCfg : MathData.config} : IntPoly.t vector =
+  fun modularPoly {level : int, inv : modular_inv,
+                   seadataHook : (int -> IntInf.int vector vector option) option} : IntPoly.t vector =
     let
       val code = resolveInvCode inv
       val lInf = IntInf.fromInt level
@@ -2153,7 +2134,7 @@ struct
       else if not (Prime.isPrime lInf) then
         MathError.raiseError (MathError.NotPrime, "SpecialPoly.modularPoly", "level must be prime")
       else
-        case (code, parseSeaData (level, dataCfg)) of
+        case (code, parseSeaData (level, seadataHook)) of
           (0, SOME v) => v
         | _ =>
             let

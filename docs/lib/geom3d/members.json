@@ -61,6 +61,13 @@
      "page": "sig/GEOM3D.md#type-mat4"
     },
     {
+     "kind": "type",
+     "name": "mat3",
+     "spec": "type mat3 = (real * real * real) * (real * real * real) * (real * real * real)",
+     "doc": "A row-major 3x3 real matrix represented as a triple of row triples `((r0c0, r0c1, r0c2), (r1c0, r1c1, r1c2), (r2c0, r2c1, r2c2))`.\n\n",
+     "page": "sig/GEOM3D.md#type-mat3"
+    },
+    {
      "kind": "datatype",
      "name": "projection",
      "spec": "datatype projection =\n    Perspective of {fovYRad : real, aspect : real, near : real, far : real}\n  | Orthographic of {left : real, right : real, bottom : real, top : real, near : real, far : real}\n  | Isometric of {scale : real, aspect : real, near : real, far : real}",
@@ -731,6 +738,34 @@
      "spec": "val closestPointTriangle3 : (point3 * point3 * point3) * point3 -> {\n  point : point3,\n  bary : real * real * real,\n  distSq : real\n}",
      "doc": "`closestPointTriangle3 ((a, b, c), p)` returns the exact closest point on triangle `(a, b, c)` to `p`, its barycentrics, and squared distance.\n\n",
      "page": "sig/GEOM3D.md#val-closestpointtriangle3"
+    },
+    {
+     "kind": "val",
+     "name": "det3x3",
+     "spec": "val det3x3 : mat3 -> real",
+     "doc": "`det3x3 (r0, r1, r2)` returns the determinant of the 3x3 row-major matrix with rows `r0`, `r1`, and `r2`.\n\n**Example** `Real.abs (det3x3 ((1.0, 0.0, 0.0), (0.0, 2.0, 0.0), (0.0, 0.0, ~3.0)) + 6.0) < 1.0e~14`\n\n",
+     "page": "sig/GEOM3D.md#val-det3x3"
+    },
+    {
+     "kind": "val",
+     "name": "svd2x2",
+     "spec": "val svd2x2 : real * real * real * real -> {\n  u : real * real * real * real,\n  s1 : real,\n  s2 : real,\n  vt : real * real * real * real\n}",
+     "doc": "`svd2x2 (a, b, c, d)` computes the exact singular value decomposition `U * diag(s1, s2) * V^T` of the 2x2 row-major matrix `((a, b), (c, d))` with `s1 >= s2 >= 0`.\n\n**Raises** `Domain` if any entry is non-finite.\n\n**Example** `let val {s1, s2, ...} = svd2x2 (3.0, 0.0, 0.0, ~2.0) in Real.abs (s1 - 3.0) < 1.0e~14 andalso Real.abs (s2 - 2.0) < 1.0e~14 end`\n\n",
+     "page": "sig/GEOM3D.md#val-svd2x2"
+    },
+    {
+     "kind": "val",
+     "name": "symEigen3x3",
+     "spec": "val symEigen3x3 : mat3 -> {\n  values : real * real * real,\n  vectors : mat3\n}",
+     "doc": "`symEigen3x3 m` computes ascending eigenvalues `(l0, l1, l2)` and orthonormal column eigenvectors `vectors` of a real symmetric 3x3 row-major matrix `m`.\n\n**Raises** `Domain` if `m` is not symmetric or contains non-finite entries.\n\n**Example** `let val {values = (l0, l1, l2), ...} = symEigen3x3 ((6.0, ~2.0, 2.0), (~2.0, 3.0, ~1.0), (2.0, ~1.0, 3.0)) in Real.abs (l0 - 2.0) < 1.0e~12 andalso Real.abs (l1 - 2.0) < 1.0e~12 andalso Real.abs (l2 - 8.0) < 1.0e~12 end`\n\n",
+     "page": "sig/GEOM3D.md#val-symeigen3x3"
+    },
+    {
+     "kind": "val",
+     "name": "svd3x3",
+     "spec": "val svd3x3 : mat3 -> {\n  u : mat3,\n  s : real * real * real,\n  vt : mat3\n}",
+     "doc": "`svd3x3 m` computes the singular value decomposition `U * diag(s1, s2, s3) * V^T` of a 3x3 row-major matrix `m` with `s1 >= s2 >= s3 >= 0`.\n\nReturns row-major orthogonal 3x3 matrices `u` and `vt` and descending singular values `s = (s1, s2, s3)`.\n\n**Raises** `Domain` if `m` contains non-finite entries.\n\n**Example** `let val {s = (s1, s2, s3), ...} = svd3x3 ((3.0, 0.0, 0.0), (0.0, ~2.0, 0.0), (0.0, 0.0, 1.0)) in Real.abs (s1 - 3.0) < 1.0e~14 andalso Real.abs (s2 - 2.0) < 1.0e~14 andalso Real.abs (s3 - 1.0) < 1.0e~14 end`\n\n",
+     "page": "sig/GEOM3D.md#val-svd3x3"
     }
    ]
   },

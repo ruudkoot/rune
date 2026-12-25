@@ -293,10 +293,19 @@ struct
              in
                StatsError.fail (sc, message)
              end
-         | LinAlg.SingularMatrix msg => StatsError.fail (StatsError.SingularMatrix, msg)
-         | LinAlg.DimensionMismatch msg => StatsError.fail (StatsError.ShapeMismatch, msg)
          | Dist.DomainError msg => StatsError.fail (StatsError.InvalidDistribution, msg)
-         | Optimize.OptimizationError msg => StatsError.fail (StatsError.ConvergenceFailure, msg)
+         | MathError.Error {kind, msg, ...} =>
+             let
+               val sc =
+                 case kind of
+                   MathError.Singular => StatsError.SingularMatrix
+                 | MathError.DimensionMismatch => StatsError.ShapeMismatch
+                 | MathError.Budget => StatsError.LimitExceeded
+                 | MathError.Precision => StatsError.ConvergenceFailure
+                 | _ => StatsError.InvalidInput
+             in
+               StatsError.fail (sc, msg)
+             end
          | Domain => StatsError.fail (StatsError.InvalidInput, "numerical domain error")
          | Subscript => StatsError.fail (StatsError.ShapeMismatch, "index out of bounds")
          | Size => StatsError.fail (StatsError.LimitExceeded, "size limit exceeded")
@@ -1749,17 +1758,21 @@ struct
           if Real.isFinite y andalso y < !bestObj then (bestObj := y; bestParams := v) else ();
           y
         end
-      val loT = T.fromRealVector ([d], lower)
-      val hiT = T.fromRealVector ([d], upper)
+      val loOpt = Vector.tabulate (d, fn j =>
+        let val x = RealVector.sub (lower, j)
+        in if Real.== (x, Real.negInf) then NONE else SOME x end)
+      val hiOpt = Vector.tabulate (d, fn j =>
+        let val x = RealVector.sub (upper, j)
+        in if Real.== (x, Real.posInf) then NONE else SOME x end)
 
       fun runLbfgs (start : RealVector.vector, stepScale : real, gTol : real, sTol : real, mIt : int) : int =
         let
-          val res = Optimize.lbfgsBTensor {
+          val res = TensorOptimize.lbfgsB {
             objective = fn t => evalObj (T.toRealVector t),
             grad = fn t => T.fromRealVector ([d], gradCentralBounded (objective, T.toRealVector t, lower, upper, stepScale)),
             initial = T.fromRealVector ([d], start),
-            lower = SOME loT,
-            upper = SOME hiT,
+            lower = loOpt,
+            upper = hiOpt,
             historySize = 10,
             gradTol = gTol,
             stepTol = sTol,
@@ -1771,7 +1784,8 @@ struct
           if Real.isFinite oV andalso oV < !bestObj then (bestObj := oV; bestParams := pV) else ();
           #iterations res
         end
-        handle Optimize.OptimizationError _ => 0
+        handle MathError.Error _ => 0
+             | TensorError.TensorError _ => 0
 
       val it1 = runLbfgs (initial, 1.0e~5, gradTol, stepTol, Int.max (maxIter, 400))
 
@@ -1815,7 +1829,7 @@ struct
           else ();
           #iterations nmRes
         end
-        handle Optimize.OptimizationError _ => 0
+        handle MathError.Error _ => 0
 
       (* Tight L-BFGS-B polish after Nelder-Mead *)
       val it3 = runLbfgs (!bestParams, 1.0e~5, Real.min (gradTol, 1.0e~10), 1.0e~14, 150)
@@ -2037,7 +2051,7 @@ struct
       fun evalObj (th : RealVector.vector) : real =
         #deviance (evalLmerCore (reml, n, p, q, xv, yAdj, wOpt, sumLogW, terms, tmpl,
                                  ztWx, ztWy, xtWx, xtWy, ytWy, th))
-        handle LinAlg.SingularMatrix _ => 1.0e30
+        handle SparseError.SparseError _ => 1.0e30
              | TensorError.TensorError _ => 1.0e30
              | Domain => 1.0e30
 
@@ -3268,7 +3282,8 @@ struct
             fun obj th =
               #deviance (evalLmerCore (#reml f, n, #p f, #q f, #x f, yAdjStar, #weights f, #sumLogW f,
                                        #terms f, #template f, #ztWx f, ztWyStar, #xtWx f, xtWyStar, ytWyStar, th))
-              handle LinAlg.SingularMatrix _ => 1.0e30
+              handle SparseError.SparseError _ => 1.0e30
+                   | TensorError.TensorError _ => 1.0e30
                    | Domain => 1.0e30
             val {objective = devStar, ...} =
               runBoxedOptimization {

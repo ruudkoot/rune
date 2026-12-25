@@ -192,10 +192,19 @@ struct
              in
                StatsError.fail (sc, message)
              end
-         | LinAlg.SingularMatrix msg => StatsError.fail (StatsError.SingularMatrix, msg)
-         | LinAlg.DimensionMismatch msg => StatsError.fail (StatsError.ShapeMismatch, msg)
          | Dist.DomainError msg => StatsError.fail (StatsError.InvalidDistribution, msg)
-         | Optimize.OptimizationError msg => StatsError.fail (StatsError.ConvergenceFailure, msg)
+         | MathError.Error {kind, msg, ...} =>
+             let
+               val sc =
+                 case kind of
+                   MathError.Singular => StatsError.SingularMatrix
+                 | MathError.DimensionMismatch => StatsError.ShapeMismatch
+                 | MathError.Budget => StatsError.LimitExceeded
+                 | MathError.Precision => StatsError.ConvergenceFailure
+                 | _ => StatsError.InvalidInput
+             in
+               StatsError.fail (sc, msg)
+             end
          | Domain => StatsError.fail (StatsError.InvalidInput, "numerical domain error")
          | Subscript => StatsError.fail (StatsError.ShapeMismatch, "index out of bounds")
          | Size => StatsError.fail (StatsError.LimitExceeded, "size limit exceeded")
@@ -214,7 +223,7 @@ struct
     : {params : RealVector.vector, objective : real, iterations : int, converged : bool} =
     let
       val d = RealVector.length initial
-      val res = Optimize.lbfgsTensor {
+      val res = TensorOptimize.lbfgs {
         objective = fn t => objective (T.toRealVector t),
         grad = fn t => T.fromRealVector ([d], grad (T.toRealVector t)),
         initial = T.fromRealVector ([d], initial),
@@ -2707,14 +2716,14 @@ struct
           }
         else
           let
-            val loT = T.fromRealVector ([pOpt], RealVector.tabulate (pOpt, fn j => if j = pBeta then ~12.0 else Real.negInf))
-            val hiT = T.fromRealVector ([pOpt], RealVector.tabulate (pOpt, fn j => if j = pBeta then 12.0 else Real.posInf))
-            val res = Optimize.lbfgsBTensor {
+            val loOpt = Vector.tabulate (pOpt, fn j => if j = pBeta then SOME ~12.0 else NONE)
+            val hiOpt = Vector.tabulate (pOpt, fn j => if j = pBeta then SOME 12.0 else NONE)
+            val res = TensorOptimize.lbfgsB {
               objective = fn t => #1 (evalModel (T.toRealVector t)),
               grad = fn t => T.fromRealVector ([pOpt], #2 (evalModel (T.toRealVector t))),
               initial = T.fromRealVector ([pOpt], initVec),
-              lower = SOME loT,
-              upper = SOME hiT,
+              lower = loOpt,
+              upper = hiOpt,
               historySize = 12,
               gradTol = Real.min (tol, 1.0e~10),
               stepTol = 1.0e~12,
@@ -5362,20 +5371,20 @@ struct
                 (~ll, RealArray.vector gArr)
               end
 
-            val loT = T.fromRealVector ([pOpt], RealVector.tabulate (pOpt, fn j =>
-              if j = pOut + pSel then ~15.0
-              else if j = pOut + pSel + 1 then ~8.0
-              else Real.negInf))
-            val hiT = T.fromRealVector ([pOpt], RealVector.tabulate (pOpt, fn j =>
-              if j = pOut + pSel then 15.0
-              else if j = pOut + pSel + 1 then 8.0
-              else Real.posInf))
-            val optRes = Optimize.lbfgsBTensor {
+            val loOpt = Vector.tabulate (pOpt, fn j =>
+              if j = pOut + pSel then SOME ~15.0
+              else if j = pOut + pSel + 1 then SOME ~8.0
+              else NONE)
+            val hiOpt = Vector.tabulate (pOpt, fn j =>
+              if j = pOut + pSel then SOME 15.0
+              else if j = pOut + pSel + 1 then SOME 8.0
+              else NONE)
+            val optRes = TensorOptimize.lbfgsB {
               objective = fn th => #1 (evalMle (T.toRealVector th)),
               grad = fn th => T.fromRealVector ([pOpt], #2 (evalMle (T.toRealVector th))),
               initial = T.fromRealVector ([pOpt], initTheta),
-              lower = SOME loT,
-              upper = SOME hiT,
+              lower = loOpt,
+              upper = hiOpt,
               historySize = 12,
               gradTol = 1.0e~10,
               stepTol = 1.0e~12,

@@ -275,7 +275,7 @@ val fitGam : {
 
 Supports all exponential-dispersion [`Glm.family`](../sig/GLM.md#type-family) distributions and [`Glm.link`](../sig/GLM.md#type-link)
 functions with optional prior weights, offsets, parametric covariates, and
-fixed or optimized smoothing parameters ([`Optimize.lbfgsBTensor`](../../math/float/sig/OPTIMIZE.md#val-lbfgsbtensor)).
+fixed or optimized smoothing parameters ([`TensorOptimize.lbfgsB`](../../tensor/sig/TENSOR_OPTIMIZE.md#val-lbfgsb)).
 
 **Raises** [`StatsError.Error`](../sig/STATS_ERROR.md#exn-error) on non-finite/empty inputs, shape mismatch, invalid config, unsupported family, or convergence failure.
 

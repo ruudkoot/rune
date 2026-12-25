@@ -567,9 +567,9 @@ struct
                     andalso #se (#eval loessFit 5.5) > 0.0
                     andalso approxRel (1.0e~12, 1.0e~14, Stats.corPearson (ox, oy), getRef "cor_pearson")
                     andalso approxRel (1.0e~12, 1.0e~14, Stats.corSpearman (tx, ty), getRef "cor_spearman")
-                    andalso approxRel (1.0e~12, 1.0e~14, LinAlg.sub (cm, 0, 0), getRef "cov_00")
-                    andalso approxRel (1.0e~12, 1.0e~14, LinAlg.sub (cm, 0, 1), getRef "cov_01")
-                    andalso approxRel (1.0e~12, 1.0e~14, LinAlg.sub (cm, 1, 1), getRef "cov_11")
+                    andalso approxRel (1.0e~12, 1.0e~14, RealVector.sub (Vector.sub (cm, 0), 0), getRef "cov_00")
+                    andalso approxRel (1.0e~12, 1.0e~14, RealVector.sub (Vector.sub (cm, 0), 1), getRef "cov_01")
+                    andalso approxRel (1.0e~12, 1.0e~14, RealVector.sub (Vector.sub (cm, 1), 1), getRef "cov_11")
                   val () = recordBool (c, "math/stats-r1-r9-kde-ols-loess", statsOk,
                     "Hyndman-Fan R1..R9 (63 checks), KDE, OLS + 95% CI, LOESS, Pearson/Spearman/Cov match NumPy/SciPy")
 

@@ -877,82 +877,6 @@
     }
    ]
   },
-  "MATH_DATA": {
-   "doc": "Bounded pure-SML reader for PARI/GP external mathematical data packages\n(`elldata`, `seadata`, `galdata`, `galpol`, `nflistdata`, `nftables`).\n\n**Equivalents** PARI/GP `datadir`, `read`, `readvec`.\n\n",
-   "page": "sig/MATH_DATA.md",
-   "members": [
-    {
-     "kind": "datatype",
-     "name": "datum",
-     "spec": "datatype datum =\n    DInt of IntInf.int\n  | DRat of Rational.t\n  | DStr of string\n  | DVec of datum vector\n  | DVecSmall of int vector\n  | DVar of string\n  | DAdd of datum * datum\n  | DSub of datum * datum\n  | DMul of datum * datum\n  | DPow of datum * int\n  | DNeg of datum",
-     "doc": "Minimal AST for plain-text GP literal expressions used across PARI's data packages.\n\n",
-     "page": "sig/MATH_DATA.md#type-datum"
-    },
-    {
-     "kind": "datatype",
-     "name": "package",
-     "spec": "datatype package =\n    EllData\n  | SeaData\n  | GalData\n  | GalPol\n  | NfListData\n  | NfTables",
-     "doc": "Named PARI external dataset packages.\n\n",
-     "page": "sig/MATH_DATA.md#type-package"
-    },
-    {
-     "kind": "type",
-     "name": "config",
-     "spec": "type config = {\n  dataDir : string option,\n  budget : MathBudget.t\n}",
-     "doc": "Data-directory configuration passed explicitly to database-backed queries.\n\n",
-     "page": "sig/MATH_DATA.md#type-config"
-    },
-    {
-     "kind": "val",
-     "name": "defaultConfig",
-     "spec": "val defaultConfig : config",
-     "doc": "Default configuration checking `RUNE_MATH_DATA` and `PARI_DATADIR` when `dataDir = NONE`.\n\n",
-     "page": "sig/MATH_DATA.md#val-defaultconfig"
-    },
-    {
-     "kind": "val",
-     "name": "resolveDataDir",
-     "spec": "val resolveDataDir : config -> string option",
-     "doc": "`resolveDataDir cfg` resolves the active data root directory, or `NONE` if unavailable.\n\n",
-     "page": "sig/MATH_DATA.md#val-resolvedatadir"
-    },
-    {
-     "kind": "val",
-     "name": "packageName",
-     "spec": "val packageName : package -> string",
-     "doc": "`packageName pkg` returns the PARI subdirectory name (`\"elldata\"`, `\"seadata\"`, etc.).\n\n",
-     "page": "sig/MATH_DATA.md#val-packagename"
-    },
-    {
-     "kind": "val",
-     "name": "hasPackage",
-     "spec": "val hasPackage : config * package -> bool",
-     "doc": "`hasPackage (cfg, pkg)` returns `true` iff the package directory is present and readable.\n\n",
-     "page": "sig/MATH_DATA.md#val-haspackage"
-    },
-    {
-     "kind": "val",
-     "name": "parseDatum",
-     "spec": "val parseDatum : MathBudget.t * string -> datum",
-     "doc": "`parseDatum (bdg, text)` parses a single GP literal expression under `bdg`.\n\n**Raises** `MathError.Error` with `Domain` or `Budget` on syntax or size violation.\n\n",
-     "page": "sig/MATH_DATA.md#val-parsedatum"
-    },
-    {
-     "kind": "val",
-     "name": "loadPackageFile",
-     "spec": "val loadPackageFile : config * package * string -> datum",
-     "doc": "`loadPackageFile (cfg, pkg, relPath)` reads and parses `<dataDir>/<pkg>/<relPath>`.\n\n**Raises** `MathError.Error` with `DataMissing` if absent or `Budget` if oversized.\n\n",
-     "page": "sig/MATH_DATA.md#val-loadpackagefile"
-    },
-    {
-     "kind": "val",
-     "name": "loadPackageLines",
-     "spec": "val loadPackageLines : config * package * string -> datum list",
-     "doc": "`loadPackageLines (cfg, pkg, relPath)` reads non-empty lines from `<dataDir>/<pkg>/<relPath>` as data literals.\n\n**Raises** `MathError.Error` with `DataMissing` or `Budget`.\n\n",
-     "page": "sig/MATH_DATA.md#val-loadpackagelines"
-    }
-   ]
-  },
   "MATH_ERROR": {
    "doc": "Structured error taxonomy, mathematical rigor markers, and proof-status\ntypes shared across all `lib/math/*` libraries.\n\n**Equivalents** PARI/GP `errname`, `factor_proven`; FLINT `truth_t`.\n\n",
    "page": "sig/MATH_ERROR.md",
@@ -1591,7 +1515,6 @@
   "MathAlg.RatField": "ORDERED_FIELD",
   "MathBits": "MATH_BITS",
   "MathBudget": "MATH_BUDGET",
-  "MathData": "MATH_DATA",
   "MathError": "MATH_ERROR",
   "MathPrimeFieldFn": "FINITE_FIELD",
   "Perm": "PERM",

@@ -4,11 +4,11 @@
 
 Structured mathematical error taxonomy (`MathError`), resource budgets
 (`MathBudget`), SML algebraic hierarchy (`MathAlg`, `MathPrimeFieldFn`), first-class
-runtime ring and field dictionaries (`RingCtx`), arbitrary-precision bit and root
-helpers (`MathBits`), and bounded PARI/GP data-file parsing (`MathData`).
+runtime ring and field dictionaries (`RingCtx`), and arbitrary-precision bit and root
+helpers (`MathBits`).
 
 Built purely in Standard ML '97 over Rune's GMP-backed `IntInf`, `lib/rational`,
-`lib/collections`, and `lib/io`, with zero C FFI.
+and `lib/collections`, with zero C FFI and zero I/O.
 
 ## Modules
 
@@ -17,9 +17,8 @@ Built purely in Standard ML '97 over Rune's GMP-backed `IntInf`, `lib/rational`,
 - `MathAlg` (`MATH_ALG`), `MathPrimeFieldFn`: Static `IntRing`, `RatField`, `Gf2Field`, and prime fields `F_p`.
 - `RingCtx` (`RING_CTX`): First-class runtime domain dictionaries (`ring_ctx`, `euclidean_ctx`, `field_ctx`, `finite_field_ctx`, `valued_field_ctx`).
 - `MathBits` (`MATH_BITS`): Exact integer digits, bitwise ops, valuations, `logInt`, `sqrtInt`, `sqrtnInt`, `isSquare`, `isPower`, `isPolygonal`.
-- `MathData` (`MATH_DATA`): Budgeted pure-SML reader for PARI/GP data literals and optional external data packages.
 
 ## Quick start
 
-    (* Load via `rune --library rational --library collections --library io --library math/algebra` *)
+    (* Load via `rune --library rational --library collections --library math/algebra` *)
     val (s, r) = MathBits.sqrtInt (IntInf.fromInt 1000)

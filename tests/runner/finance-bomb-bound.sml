@@ -611,7 +611,7 @@ struct
         id = "CURVE-B", currency = Money.usd, dayCount = dc365,
         interp = YieldCurve.LogLinearDiscount, discountCurveId = "CURVE-A", helpers = [depHelper]
       })
-      val badCorrMat = LinAlg.tabulate (2, 2, fn (i, j) => if i = j then 1.0 else 1.5)
+      val badCorrMat = Tensor.tabulate TensorDtype.f64 ([2, 2], fn [i, j] => if i = j then 1.0 else 1.5 | _ => 0.0)
       val marketOk =
         raisesFinanceError (fn () =>
           Market.withBootstrappedProjectionCurve (mCyc0, {

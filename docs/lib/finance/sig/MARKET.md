@@ -56,12 +56,12 @@ sig
   val <a href="#val-recorddefault">recordDefault</a> : fixings * string * {<a href="#fld-recorddefault.defaultdate">defaultDate</a> : CivilDate.t, <a href="#fld-recorddefault.realizedrecovery">realizedRecovery</a> : real} -&gt; fixings
   val <a href="#val-lookupdefault">lookupDefault</a> : fixings * string -&gt; {<a href="#fld-lookupdefault.defaultdate">defaultDate</a> : CivilDate.t, <a href="#fld-lookupdefault.realizedrecovery">realizedRecovery</a> : real} option
   val <a href="#val-identitycorrelation">identityCorrelation</a> : string vector -&gt; correlation_matrix
-  val <a href="#val-correlationfrommatrix">correlationFromMatrix</a> : string vector * LinAlg.mat -&gt; correlation_matrix
-  val <a href="#val-nearestcorrelationmatrix">nearestCorrelationMatrix</a> : {<a href="#fld-nearestcorrelationmatrix.maxiters">maxIters</a> : int, <a href="#fld-nearestcorrelationmatrix.tol">tol</a> : real} -&gt; string vector * LinAlg.mat -&gt; correlation_matrix
+  val <a href="#val-correlationfrommatrix">correlationFromMatrix</a> : string vector * Tensor.f64 -&gt; correlation_matrix
+  val <a href="#val-nearestcorrelationmatrix">nearestCorrelationMatrix</a> : {<a href="#fld-nearestcorrelationmatrix.maxiters">maxIters</a> : int, <a href="#fld-nearestcorrelationmatrix.tol">tol</a> : real} -&gt; string vector * Tensor.f64 -&gt; correlation_matrix
   val <a href="#val-correlationfactors">correlationFactors</a> : correlation_matrix -&gt; string vector
   val <a href="#val-correlationof">correlationOf</a> : correlation_matrix * string * string -&gt; real
-  val <a href="#val-correlationmatrix">correlationMatrix</a> : correlation_matrix -&gt; LinAlg.mat
-  val <a href="#val-choleskyfactor">choleskyFactor</a> : correlation_matrix -&gt; LinAlg.mat
+  val <a href="#val-correlationmatrix">correlationMatrix</a> : correlation_matrix -&gt; Tensor.f64
+  val <a href="#val-choleskyfactor">choleskyFactor</a> : correlation_matrix -&gt; Tensor.f64
   val <a href="#val-empty">empty</a> : CivilDate.t -&gt; t
   val <a href="#val-asof">asOf</a> : t -&gt; CivilDate.t
   val <a href="#val-withyieldcurve">withYieldCurve</a> : t * YieldCurve.t -&gt; t
@@ -275,7 +275,7 @@ val identityCorrelation : string vector -> correlation_matrix
 ### <a name="val-correlationfrommatrix"></a>`correlationFromMatrix`
 
 ```sml
-val correlationFromMatrix : string vector * LinAlg.mat -> correlation_matrix
+val correlationFromMatrix : string vector * Tensor.f64 -> correlation_matrix
 ```
 
 `correlationFromMatrix (factors, mat)` validates symmetry, unit diagonal, `[-1, 1]` bounds, and positive-semidefiniteness of `mat`.
@@ -285,7 +285,7 @@ val correlationFromMatrix : string vector * LinAlg.mat -> correlation_matrix
 ### <a name="val-nearestcorrelationmatrix"></a>`nearestCorrelationMatrix`
 
 ```sml
-val nearestCorrelationMatrix : {maxIters : int, tol : real} -> string vector * LinAlg.mat -> correlation_matrix
+val nearestCorrelationMatrix : {maxIters : int, tol : real} -> string vector * Tensor.f64 -> correlation_matrix
 ```
 
 `nearestCorrelationMatrix opts (factors, mat)` projects `mat` onto the nearest PSD unit-diagonal correlation matrix via Higham (2002).
@@ -316,15 +316,15 @@ val correlationOf : correlation_matrix * string * string -> real
 ### <a name="val-correlationmatrix"></a>`correlationMatrix`
 
 ```sml
-val correlationMatrix : correlation_matrix -> LinAlg.mat
+val correlationMatrix : correlation_matrix -> Tensor.f64
 ```
 
-`correlationMatrix cm` returns the dense [`LinAlg.mat`](../../math/float/sig/LIN_ALG.md#type-mat) view of `cm`.
+`correlationMatrix cm` returns the dense [`Tensor.f64`](../../tensor/sig/TENSOR.md#type-f64) view of `cm`.
 
 ### <a name="val-choleskyfactor"></a>`choleskyFactor`
 
 ```sml
-val choleskyFactor : correlation_matrix -> LinAlg.mat
+val choleskyFactor : correlation_matrix -> Tensor.f64
 ```
 
 `choleskyFactor cm` returns the lower-triangular Cholesky / pivoted-PSD factor `L` satisfying `L * L^T = cm`.

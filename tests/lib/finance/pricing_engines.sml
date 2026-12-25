@@ -1,4 +1,4 @@
-(* libraries: test/unit random calendar math/float math/stats finance *)
+(* libraries: test/unit random calendar math/float math/stats tensor finance *)
 (* Milestone M8 test suite: Analytical closed-form & Heston Fourier kernels,
    1D Crank-Nicolson-Rannacher-PSOR PDE (European, American, Bermudan,
    continuous/discrete barriers, discrete dividends, bomb guards), fixed-income
@@ -79,10 +79,10 @@ struct
         hazardRate = 0.02, recoveryRate = 0.40, dayCount = dc
       }
       val corrFactors = Vector.fromList ["EQ:EQA", "EQ:EQB", "FX:EUR/USD"]
-      val corrMat = LinAlg.fromRows (Vector.fromList [
-        Vector.fromList [1.0, 0.5, 0.0],
-        Vector.fromList [0.5, 1.0, 0.0],
-        Vector.fromList [0.0, 0.0, 1.0]
+      val corrMat = Tensor.fromList TensorDtype.f64 ([3, 3], [
+        1.0, 0.5, 0.0,
+        0.5, 1.0, 0.0,
+        0.0, 0.0, 1.0
       ])
       val cm = Market.correlationFromMatrix (corrFactors, corrMat)
       val m0 = Market.empty asOf

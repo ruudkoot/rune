@@ -6,9 +6,9 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`GEOM3D`](sig/GEOM3D.md) | 104 | 104 | 100% | 85 | 85 |
+| [`GEOM3D`](sig/GEOM3D.md) | 109 | 109 | 100% | 89 | 89 |
 | [`GEOM3D_SPATIAL`](sig/GEOM3D_SPATIAL.md) | 23 | 23 | 100% | 18 | 18 |
-| **all** | 127 | 127 | 100% | 103 | 103 |
+| **all** | 132 | 132 | 100% | 107 | 107 |
 
 ## Members a signature describes
 
@@ -17,12 +17,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-2 structures have a page, with 127 members, of which 127 (100%) are described by a signature.
+2 structures have a page, with 132 members, of which 132 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 82 of them, in [`GEOM3D`](sig/GEOM3D.md) (75), [`GEOM3D_SPATIAL`](sig/GEOM3D_SPATIAL.md) (7).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 86 of them, in [`GEOM3D`](sig/GEOM3D.md) (79), [`GEOM3D_SPATIAL`](sig/GEOM3D_SPATIAL.md) (7).
 
 ---
 

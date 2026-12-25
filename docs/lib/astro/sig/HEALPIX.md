@@ -21,7 +21,7 @@ structure Healpix :> HEALPIX
 | --- | --- | --- |
 | [`Healpix`](../str/Healpix.md) | Complete Gorski et al. (2005) HEALPix spherical pixelization (`RING` and `NESTED` up to `Nside = 2^29` in exact 64-bit integer arithmetic), region queries, bilinear interpolation, FITS HEALPix map I/O, and pure-SML Spherical Harmonic Transforms ([`map2alm`](#val-map2alm), [`alm2map`](#val-alm2map), [`anafast`](#val-anafast), [`smoothMap`](#val-smoothmap), [`synfast`](#val-synfast)). | [lib/astro/healpix.sml](../../../../lib/astro/healpix.sml) |
 
-Complete Gorski et al. (2005) HEALPix spherical pixelization (`RING` and
+Complete Gorski et al. (2005) HEALPix spherical pixelization ([`RING`](../../math/algebra/sig/RING.md) and
 `NESTED` up to `Nside = 2^29` in exact 64-bit integer arithmetic), region
 queries, bilinear interpolation, FITS HEALPix map I/O, and pure-SML
 Spherical Harmonic Transforms ([`map2alm`](#val-map2alm), [`alm2map`](#val-alm2map), [`anafast`](#val-anafast), [`smoothMap`](#val-smoothmap),

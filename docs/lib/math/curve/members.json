@@ -96,6 +96,27 @@
      "page": "sig/ELL.md#type-isogeny_map"
     },
     {
+     "kind": "type",
+     "name": "sea_hook",
+     "spec": "type sea_hook = int -> IntInf.int vector vector option",
+     "doc": "Pure `seadata` lookup hook mapping prime level `ell` to coefficient rows of `Phi_ell(X, Y)`.\n\n",
+     "page": "sig/ELL.md#type-sea_hook"
+    },
+    {
+     "kind": "type",
+     "name": "ell_entry_raw",
+     "spec": "type ell_entry_raw = {\n  name : string,\n  model : Rational.t list,\n  generators : (Rational.t * Rational.t) list\n}",
+     "doc": "Decoded `elldata` curve record `(name, [a1, a2, a3, a4, a6], [(x, y), ...])`.\n\n",
+     "page": "sig/ELL.md#type-ell_entry_raw"
+    },
+    {
+     "kind": "type",
+     "name": "ell_hook",
+     "spec": "type ell_hook = int -> ell_entry_raw list option",
+     "doc": "Pure `elldata` lookup hook mapping conductor `N` to Cremona curve records.\n\n",
+     "page": "sig/ELL.md#type-ell_hook"
+    },
+    {
      "kind": "val",
      "name": "invariantsCtx",
      "spec": "val invariantsCtx : 'a RingCtx.field_ctx -> 'a weierstrass -> {\n  b2 : 'a, b4 : 'a, b6 : 'a, b8 : 'a, c4 : 'a, c6 : 'a, disc : 'a, j : 'a\n}",
@@ -371,36 +392,36 @@
     {
      "kind": "val",
      "name": "cardFf",
-     "spec": "val cardFf : MathData.config * curve_ff -> IntInf.int",
-     "doc": "`cardFf (dataCfg, e)` computes `#E(F_q)` via Baby-Step Giant-Step / Schoof-Elkies-Atkin (`seadata`).\n\n**Equivalents** PARI/GP `ellcard`, `ellsea`.\n\n",
+     "spec": "val cardFf : sea_hook option * curve_ff -> IntInf.int",
+     "doc": "`cardFf (hookOpt, e)` computes `#E(F_q)` via Baby-Step Giant-Step / Schoof-Elkies-Atkin (consulting `hookOpt` for `seadata` when provided).\n\n**Equivalents** PARI/GP `ellcard`, `ellsea`.\n\n",
      "page": "sig/ELL.md#val-cardff"
     },
     {
      "kind": "val",
      "name": "traceFf",
-     "spec": "val traceFf : MathData.config * curve_ff -> IntInf.int",
-     "doc": "`traceFf (dataCfg, e)` returns the Frobenius trace `a_q = q + 1 - #E(F_q)`.\n\n**Equivalents** PARI/GP `elltrace`.\n\n",
+     "spec": "val traceFf : sea_hook option * curve_ff -> IntInf.int",
+     "doc": "`traceFf (hookOpt, e)` returns the Frobenius trace `a_q = q + 1 - #E(F_q)`.\n\n**Equivalents** PARI/GP `elltrace`.\n\n",
      "page": "sig/ELL.md#val-traceff"
     },
     {
      "kind": "val",
      "name": "charPolyFf",
-     "spec": "val charPolyFf : MathData.config * curve_ff -> IntPoly.t",
-     "doc": "`charPolyFf (dataCfg, e)` returns the Frobenius characteristic polynomial `x^2 - a_q * x + q`.\n\n**Equivalents** PARI/GP `ellcharpoly`.\n\n",
+     "spec": "val charPolyFf : sea_hook option * curve_ff -> IntPoly.t",
+     "doc": "`charPolyFf (hookOpt, e)` returns the Frobenius characteristic polynomial `x^2 - a_q * x + q`.\n\n**Equivalents** PARI/GP `ellcharpoly`.\n\n",
      "page": "sig/ELL.md#val-charpolyff"
     },
     {
      "kind": "val",
      "name": "groupFf",
-     "spec": "val groupFf : MathData.config * curve_ff -> {group : AbelianGroup.t, gens : FiniteField.elt point list}",
-     "doc": "`groupFf (dataCfg, e)` computes the finite abelian group structure and generators of `E(F_q)`.\n\n**Equivalents** PARI/GP `ellgroup`.\n\n",
+     "spec": "val groupFf : sea_hook option * curve_ff -> {group : AbelianGroup.t, gens : FiniteField.elt point list}",
+     "doc": "`groupFf (hookOpt, e)` computes the finite abelian group structure and generators of `E(F_q)`.\n\n**Equivalents** PARI/GP `ellgroup`.\n\n",
      "page": "sig/ELL.md#val-groupff"
     },
     {
      "kind": "val",
      "name": "logFf",
-     "spec": "val logFf : MathData.config * curve_ff * FiniteField.elt point * FiniteField.elt point * IntInf.int option -> IntInf.int option",
-     "doc": "`logFf (dataCfg, e, p, base, orderOpt)` computes the discrete logarithm `k` with `[k]base = p` in `E(F_q)`.\n\n**Equivalents** PARI/GP `elllog`.\n\n",
+     "spec": "val logFf : sea_hook option * curve_ff * FiniteField.elt point * FiniteField.elt point * IntInf.int option -> IntInf.int option",
+     "doc": "`logFf (hookOpt, e, p, base, orderOpt)` computes the discrete logarithm `k` with `[k]base = p` in `E(F_q)`.\n\n**Equivalents** PARI/GP `elllog`.\n\n",
      "page": "sig/ELL.md#val-logff"
     },
     {
@@ -448,8 +469,8 @@
     {
      "kind": "val",
      "name": "modularEqn",
-     "spec": "val modularEqn : MathData.config * int -> IntPoly.t vector",
-     "doc": "`modularEqn (dataCfg, level)` returns the classical modular polynomial `Phi_level(x, y)` for SEA.\n\n**Equivalents** PARI/GP `ellmodulareqn`.\n\n",
+     "spec": "val modularEqn : sea_hook option * int -> IntPoly.t vector",
+     "doc": "`modularEqn (hookOpt, level)` returns the classical modular polynomial `Phi_level(x, y)` for SEA.\n\n**Equivalents** PARI/GP `ellmodulareqn`.\n\n",
      "page": "sig/ELL.md#val-modulareqn"
     },
     {
@@ -693,8 +714,8 @@
     {
      "kind": "val",
      "name": "generators",
-     "spec": "val generators : MathData.config * curve_q -> Rational.t point list * RealBall.t",
-     "doc": "`generators (dataCfg, e)` computes Mordell-Weil generators of `e / Q` using `elldata` or 2-descent + Heegner + saturation.\n\n**Equivalents** PARI/GP `ellgenerators`.\n\n",
+     "spec": "val generators : ell_hook option * curve_q -> Rational.t point list * RealBall.t",
+     "doc": "`generators (hookOpt, e)` computes Mordell-Weil generators of `e / Q` using `hookOpt` (`elldata`) or 2-descent + Heegner + saturation.\n\n**Equivalents** PARI/GP `ellgenerators`.\n\n",
      "page": "sig/ELL.md#val-generators"
     },
     {
@@ -774,6 +795,13 @@
      "page": "sig/ELL_DB.md#type-entry"
     },
     {
+     "kind": "type",
+     "name": "ell_hook",
+     "spec": "type ell_hook = Ell.ell_hook",
+     "doc": "Pure `elldata` lookup hook mapping conductor `N` to Cremona curve records.\n\n",
+     "page": "sig/ELL_DB.md#type-ell_hook"
+    },
+    {
      "kind": "val",
      "name": "convertName",
      "spec": "val convertName : string -> {conductor : int, isoClass : int, curveNum : int}",
@@ -790,29 +818,29 @@
     {
      "kind": "val",
      "name": "identify",
-     "spec": "val identify : MathData.config * Ell.curve_q -> (entry * Rational.t Ell.change) option",
-     "doc": "`identify (cfg, e)` identifies the minimal model of `e / Q` in the Cremona database, returning `(entry, change)` mapping `e` to the model of `entry`.\n\n**Equivalents** PARI/GP `ellidentify`.\n\n",
+     "spec": "val identify : ell_hook option * Ell.curve_q -> (entry * Rational.t Ell.change) option",
+     "doc": "`identify (hookOpt, e)` identifies the minimal model of `e / Q` in the Cremona database.\n\nConsults `hookOpt` or built-in `N <= 100` tables, returning `(entry, change)` mapping `e` to the model of `entry`.\n\n**Equivalents** PARI/GP `ellidentify`.\n\n",
      "page": "sig/ELL_DB.md#val-identify"
     },
     {
      "kind": "val",
      "name": "searchByName",
-     "spec": "val searchByName : MathData.config * string -> entry list",
-     "doc": "`searchByName (cfg, pattern)` finds database entries matching a Cremona label, isogeny class prefix (e.g. `\"11a\"`), or conductor string.\n\n**Equivalents** PARI/GP `ellsearch`.\n\n",
+     "spec": "val searchByName : ell_hook option * string -> entry list",
+     "doc": "`searchByName (hookOpt, pattern)` finds database entries matching a Cremona label, isogeny class prefix (e.g. `\"11a\"`), or conductor string.\n\n**Equivalents** PARI/GP `ellsearch`.\n\n",
      "page": "sig/ELL_DB.md#val-searchbyname"
     },
     {
      "kind": "val",
      "name": "searchByConductor",
-     "spec": "val searchByConductor : MathData.config * int -> entry list",
-     "doc": "`searchByConductor (cfg, conductor)` returns all Cremona database entries with conductor `conductor`.\n\n**Equivalents** PARI/GP `ellsearch`.\n\n",
+     "spec": "val searchByConductor : ell_hook option * int -> entry list",
+     "doc": "`searchByConductor (hookOpt, conductor)` returns all Cremona database entries with conductor `conductor`.\n\n**Equivalents** PARI/GP `ellsearch`.\n\n",
      "page": "sig/ELL_DB.md#val-searchbyconductor"
     },
     {
      "kind": "val",
      "name": "forEll",
-     "spec": "val forEll : MathData.config * int * int * bool -> entry MathIter.stream",
-     "doc": "`forEll (cfg, lo, hi, optimalOnly)` streams Cremona entries with conductors in `[lo, hi]`; when `optimalOnly` is true, yields only curve `\"1\"` per isogeny class.\n\n**Equivalents** PARI/GP `forell`.\n\n",
+     "spec": "val forEll : ell_hook option * int * int * bool -> entry MathIter.stream",
+     "doc": "`forEll (hookOpt, lo, hi, optimalOnly)` streams Cremona entries with conductors in `[lo, hi]`; when `optimalOnly` is true, yields only curve `\"1\"` per isogeny class.\n\n**Equivalents** PARI/GP `forell`.\n\n",
      "page": "sig/ELL_DB.md#val-forell"
     }
    ]

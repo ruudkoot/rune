@@ -1,4 +1,4 @@
-(* libraries: test/unit random digest calendar math/float math/stats finance *)
+(* libraries: test/unit random digest calendar math/float math/stats tensor finance *)
 (* Unit tests for Market (fixings, PSD correlations & Higham 2002 repair,
    FX spot graph & forwards, equity forwards, recipes, cycle detection,
    Sha256 component fingerprints, selective applyBump, rollAsOf) and
@@ -19,27 +19,28 @@ struct
       Money.FinanceError _ => true
     | _ => false
 
-  fun isLowerTriangular (m : LinAlg.mat) : bool =
+  fun isLowerTriangular (m : Tensor.f64) : bool =
     let
-      val n = LinAlg.rows m
+      val shp = Tensor.shape m
+      val n = Tensor.dim (m, 0)
       fun go (i, j) =
         if i >= n then true
         else if j >= n then go (i + 1, i + 2)
-        else if Real.abs (LinAlg.sub (m, i, j)) > 1.0e~15 then false
+        else if Real.abs (Tensor.get (m, [i, j])) > 1.0e~15 then false
         else go (i, j + 1)
     in
-      LinAlg.rows m = LinAlg.cols m andalso go (0, 1)
+      List.length shp = 2 andalso List.nth (shp, 0) = List.nth (shp, 1) andalso go (0, 1)
     end
 
-  fun maxAbsDiffMat (a : LinAlg.mat, b : LinAlg.mat) : real =
+  fun maxAbsDiffMat (a : Tensor.f64, b : Tensor.f64) : real =
     let
-      val r = LinAlg.rows a
-      val c = LinAlg.cols a
+      val r = Tensor.dim (a, 0)
+      val c = Tensor.dim (a, 1)
       fun go (i, j, best) =
         if i >= r then best
         else if j >= c then go (i + 1, 0, best)
         else
-          let val d = Real.abs (LinAlg.sub (a, i, j) - LinAlg.sub (b, i, j))
+          let val d = Real.abs (Tensor.get (a, [i, j]) - Tensor.get (b, [i, j]))
           in go (i, j + 1, Real.max (best, d)) end
     in
       go (0, 0, 0.0)
@@ -49,7 +50,7 @@ struct
     let
       val sigma = Market.correlationMatrix cm
       val l = Market.choleskyFactor cm
-      val recon = LinAlg.matMul (l, LinAlg.transpose l)
+      val recon = Blas.matmul (l, Tensor.transpose l)
     in
       maxAbsDiffMat (recon, sigma)
     end
@@ -59,8 +60,13 @@ struct
     andalso CharVector.all (fn ch =>
       (ch >= #"0" andalso ch <= #"9") orelse (ch >= #"a" andalso ch <= #"f")) s
 
-  fun matFromLists (rows : real list list) : LinAlg.mat =
-    LinAlg.fromRows (Vector.fromList (List.map Vector.fromList rows))
+  fun matFromLists (rows : real list list) : Tensor.f64 =
+    let
+      val r = List.length rows
+      val c = case rows of [] => 0 | row :: _ => List.length row
+    in
+      Tensor.fromList TensorDtype.f64 ([r, c], List.concat rows)
+    end
 
   (* ---- 1. Fixings Store & Bump Isolation ---- *)
 
@@ -188,16 +194,16 @@ struct
       val errFixed5 = checkCholeskyReconstruction cmFixed5
       val _ = Market.correlationFromMatrix (f5, fixedMat5)
 
-      fun checkSymUnitBounds (m : LinAlg.mat) : bool =
+      fun checkSymUnitBounds (m : Tensor.f64) : bool =
         let
-          val n = LinAlg.rows m
+          val n = Tensor.dim (m, 0)
           fun go (i, j) =
             if i >= n then true
             else if j >= n then go (i + 1, 0)
             else
               let
-                val aij = LinAlg.sub (m, i, j)
-                val aji = LinAlg.sub (m, j, i)
+                val aij = Tensor.get (m, [i, j])
+                val aji = Tensor.get (m, [j, i])
               in
                 if i = j then Real.abs (aij - 1.0) <= 1.0e~14 andalso go (i, j + 1)
                 else Real.abs (aij - aji) <= 1.0e~14
@@ -210,7 +216,7 @@ struct
     in
       check ("empty identityCorrelation 0x0",
         Vector.length (Market.correlationFactors cm0) = 0
-        andalso LinAlg.rows (Market.correlationMatrix cm0) = 0);
+        andalso Tensor.shape (Market.correlationMatrix cm0) = [0, 0]);
       check ("identityCorrelation diagonal 1 and off-diag 0",
         approx (1.0e~15, Market.correlationOf (cmId, "EQ:SPX", "EQ:SPX"), 1.0)
         andalso approx (1.0e~15, Market.correlationOf (cmId, "EQ:SPX", "CR:ACME"), 0.0));

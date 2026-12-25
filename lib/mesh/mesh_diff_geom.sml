@@ -500,13 +500,13 @@ struct
                       if List.length nbrs < 3 then (t1, t2)
                       else
                         let
-                          val mat3 = LinAlg.tabulate (3, 3, fn (r, c) =>
-                            Array.sub (ata, 3 * r + c))
-                          val rhs3 = Vector.tabulate (3, fn i => Array.sub (atb, i))
-                          val sol = LinAlg.solveLu (mat3, rhs3)
-                          val a = Vector.sub (sol, 0)
-                          val b = Vector.sub (sol, 1)
-                          val c = Vector.sub (sol, 2)
+                          val mat3 = Tensor.tabulate TensorDtype.f64 ([3, 3], fn [r, c] =>
+                            Array.sub (ata, 3 * r + c) | _ => 0.0)
+                          val rhs3 = Tensor.fromList TensorDtype.f64 ([3], List.tabulate (3, fn i => Array.sub (atb, i)))
+                          val sol = Lapack.solve (mat3, rhs3)
+                          val a = Tensor.get (sol, [0])
+                          val b = Tensor.get (sol, [1])
+                          val c = Tensor.get (sol, [2])
                           val diff = 0.5 * (a - c)
                           val rad = Math.sqrt (diff * diff + b * b)
                         in
@@ -523,8 +523,7 @@ struct
                               (vMax, vMin)
                             end
                         end
-                        handle LinAlg.SingularMatrix _ => (t1, t2)
-                             | LinAlg.DimensionMismatch _ => (t1, t2)
+                        handle TensorError.TensorError _ => (t1, t2)
                   in
                     RealArray.update (gaussArr, v, kG);
                     RealArray.update (meanArr, v, hVal);

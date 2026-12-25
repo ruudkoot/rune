@@ -1,14 +1,14 @@
 # signature MATH_DATA
 
-[Core Algebra and Algebraic Domains](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **MATH_DATA**
+[Math Data](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **MATH_DATA**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 10 of 10 entries documented |
+| Documentation | 11 of 11 entries documented |
 | Tests | not listed |
-| Source | [lib/math/algebra/math\_data\_sig.sml](../../../../../lib/math/algebra/math_data_sig.sml) |
+| Source | [lib/math/data/math\_data\_sig.sml](../../../../../lib/math/data/math_data_sig.sml) |
 
 ## Synopsis
 
@@ -19,12 +19,17 @@ structure MathData :> MATH_DATA
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`MathData`](../str/MathData.md) |  | [lib/math/algebra/math\_data.sml](../../../../../lib/math/algebra/math_data.sml) |
+| [`MathData`](../str/MathData.md) |  | [lib/math/data/math\_data.sml](../../../../../lib/math/data/math_data.sml) |
 
-Bounded pure-SML reader for PARI/GP external mathematical data packages
-(`elldata`, `seadata`, `galdata`, `galpol`, `nflistdata`, `nftables`).
+Bounded pure-SML loader for optional external mathematical data packages
+(`elldata`, `seadata`, `galdata`, `galpol`, `nflistdata`, `nftables`),
+supporting plain-text and bounded `.gz` files with zero hardcoded host paths.
 
-**Equivalents** PARI/GP `datadir`, `read`, `readvec`.
+Moved out of `lib/math/algebra` into `lib/math/data` so all core `lib/math/*`
+libraries remain free of `lib/io` and `lib/compress` dependencies.
+
+**Equivalents** PARI/GP `datadir`, `read`, `readvec`, `elldata`, `seadata`,
+`galdata`, `galpol`, `nflistdata`, `nftables`.
 
 ## Contents
 
@@ -63,6 +68,7 @@ sig
   val <a href="#val-packagename">packageName</a> : package -&gt; string
   val <a href="#val-haspackage">hasPackage</a> : config * package -&gt; bool
   val <a href="#val-parsedatum">parseDatum</a> : MathBudget.t * string -&gt; datum
+  val <a href="#val-readpackagetext">readPackageText</a> : config * package * string -&gt; string
   val <a href="#val-loadpackagefile">loadPackageFile</a> : config * package * string -&gt; datum
   val <a href="#val-loadpackagelines">loadPackageLines</a> : config * package * string -&gt; datum list
 end
@@ -87,7 +93,7 @@ datatype datum =
   | DNeg of datum
 ```
 
-Minimal AST for plain-text GP literal expressions used across PARI's data packages.
+Minimal AST for plain-text GP literal expressions used across external math tables.
 
 | Constructor | Argument | Description |
 | --- | --- | --- |
@@ -115,7 +121,7 @@ datatype package =
   | NfTables
 ```
 
-Named PARI external dataset packages.
+Named optional external mathematical dataset packages.
 
 | Constructor | Argument | Description |
 | --- | --- | --- |
@@ -140,7 +146,7 @@ Data-directory configuration passed explicitly to database-backed queries.
 | Field | Type | Description |
 | --- | --- | --- |
 | <a name="fld-config.datadir"></a>`dataDir` | `string option` | Explicit root containing `elldata/`, `seadata/`, etc. |
-| <a name="fld-config.budget"></a>`budget` | `MathBudget.t` | Maximum file byte size and parse depth. |
+| <a name="fld-config.budget"></a>`budget` | `MathBudget.t` | Pre-allocation byte and parse-depth bounds. |
 
 ### <a name="val-defaultconfig"></a>`defaultConfig`
 
@@ -148,7 +154,7 @@ Data-directory configuration passed explicitly to database-backed queries.
 val defaultConfig : config
 ```
 
-Default configuration checking `RUNE_MATH_DATA` and `PARI_DATADIR` when `dataDir = NONE`.
+Default configuration consulting `RUNE_MATH_DATA`, then `PARI_DATADIR`, with zero hardcoded local paths.
 
 ### <a name="val-resolvedatadir"></a>`resolveDataDir`
 
@@ -164,7 +170,7 @@ val resolveDataDir : config -> string option
 val packageName : package -> string
 ```
 
-`packageName pkg` returns the PARI subdirectory name (`"elldata"`, `"seadata"`, etc.).
+`packageName pkg` returns the package subdirectory name (`"elldata"`, `"seadata"`, etc.).
 
 ### <a name="val-haspackage"></a>`hasPackage`
 
@@ -182,7 +188,19 @@ val parseDatum : MathBudget.t * string -> datum
 
 `parseDatum (bdg, text)` parses a single GP literal expression under `bdg`.
 
-**Raises** [`MathError.Error`](../sig/MATH_ERROR.md#exn-error) with [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) or `Budget` on syntax or size violation.
+**Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) or `Budget` on syntax or size violation.
+
+### <a name="val-readpackagetext"></a>`readPackageText`
+
+```sml
+val readPackageText : config * package * string -> string
+```
+
+`readPackageText (cfg, pkg, relPath)` reads raw UTF-8/ASCII text from `<dataDir>/<pkg>/<relPath>`.
+
+Transparently decompresses `.gz` files bounded by `#maxDataBytes (#budget cfg)` before allocation.
+
+**Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with `DataMissing` if absent or `Budget` if compressed or uncompressed size exceeds budget.
 
 ### <a name="val-loadpackagefile"></a>`loadPackageFile`
 
@@ -190,9 +208,9 @@ val parseDatum : MathBudget.t * string -> datum
 val loadPackageFile : config * package * string -> datum
 ```
 
-`loadPackageFile (cfg, pkg, relPath)` reads and parses `<dataDir>/<pkg>/<relPath>`.
+`loadPackageFile (cfg, pkg, relPath)` reads and parses `<dataDir>/<pkg>/<relPath>` (plain or `.gz`) under `cfg`.
 
-**Raises** [`MathError.Error`](../sig/MATH_ERROR.md#exn-error) with `DataMissing` if absent or `Budget` if oversized.
+**Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with `DataMissing`, [`Domain`](../../../basis/sig/GENERAL.md#exn-domain), or `Budget`.
 
 ### <a name="val-loadpackagelines"></a>`loadPackageLines`
 
@@ -200,10 +218,10 @@ val loadPackageFile : config * package * string -> datum
 val loadPackageLines : config * package * string -> datum list
 ```
 
-`loadPackageLines (cfg, pkg, relPath)` reads non-empty lines from `<dataDir>/<pkg>/<relPath>` as data literals.
+`loadPackageLines (cfg, pkg, relPath)` reads non-empty lines from `<dataDir>/<pkg>/<relPath>` (plain or `.gz`) as data literals.
 
-**Raises** [`MathError.Error`](../sig/MATH_ERROR.md#exn-error) with `DataMissing` or `Budget`.
+**Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with `DataMissing`, [`Domain`](../../../basis/sig/GENERAL.md#exn-domain), or `Budget`.
 
 ---
 
-<sub>Generated by runedoc from lib/math/algebra/math\_data\_sig.sml; do not edit.</sub>
+<sub>Generated by runedoc from lib/math/data/math\_data\_sig.sml; do not edit.</sub>

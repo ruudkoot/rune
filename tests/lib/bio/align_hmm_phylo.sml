@@ -1,4 +1,4 @@
-(* libraries: test/unit math/float pretty json xml bio *)
+(* libraries: test/unit math/float tensor pretty json xml bio *)
 (* Unit tests for BioMsa, BioAlign, BioFmIndex, BioHmm, BioPhylo, BioPhyloXml,
    BioPhyloInfer, and BioPretty. *)
 structure BioAlignHmmPhyloTests =
@@ -67,8 +67,8 @@ struct
              andalso #shannonEntropyBits (Vector.sub (profs, 3)) > 0.5
              andalso #informationBits (Vector.sub (profs, 0)) > 0.0
              andalso BioSeq.length cons = 10
-             andalso approx (LinAlg.sub (idMat, 0, 0), 1.0)
-             andalso approx (LinAlg.sub (idMat, 0, 2), 7.0 / 8.0)
+             andalso approx (Tensor.get (idMat, [0, 0]), 1.0)
+             andalso approx (Tensor.get (idMat, [0, 2]), 7.0 / 8.0)
              andalso BioMsa.columnCount stripped = 8
              andalso BioMsa.columnCount sliced = 4)
     end
@@ -517,8 +517,8 @@ struct
              List.length (BioPhylo.leafNames tUpgma) = 4
              andalso List.length (BioPhylo.leafNames tNj) = 4
              andalso List.length (BioPhylo.leafNames tBioNj) = 4
-             andalso LinAlg.sub (#matrix dmJtt, 0, 1) > 0.0
-             andalso LinAlg.sub (#matrix dmWag, 0, 1) > 0.0);
+             andalso Tensor.get (#matrix dmJtt, [0, 1]) > 0.0
+             andalso Tensor.get (#matrix dmWag, [0, 1]) > 0.0);
       check ("BioPhyloInfer Fitch = Sankoff (0/1 stepCost) & inferParsimony",
              fitchScore = sankoffScore
              andalso #score parsRes <= fitchScore);

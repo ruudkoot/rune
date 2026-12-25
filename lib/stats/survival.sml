@@ -296,10 +296,19 @@ struct
              in
                StatsError.fail (sc, message)
              end
-         | LinAlg.SingularMatrix msg => StatsError.fail (StatsError.SingularMatrix, msg)
-         | LinAlg.DimensionMismatch msg => StatsError.fail (StatsError.ShapeMismatch, msg)
          | Dist.DomainError msg => StatsError.fail (StatsError.InvalidDistribution, msg)
-         | Optimize.OptimizationError msg => StatsError.fail (StatsError.ConvergenceFailure, msg)
+         | MathError.Error {kind, msg, ...} =>
+             let
+               val sc =
+                 case kind of
+                   MathError.Singular => StatsError.SingularMatrix
+                 | MathError.DimensionMismatch => StatsError.ShapeMismatch
+                 | MathError.Budget => StatsError.LimitExceeded
+                 | MathError.Precision => StatsError.ConvergenceFailure
+                 | _ => StatsError.InvalidInput
+             in
+               StatsError.fail (sc, msg)
+             end
          | Domain => StatsError.fail (StatsError.InvalidInput, "numerical domain error")
          | Subscript => StatsError.fail (StatsError.ShapeMismatch, "index out of bounds")
          | Size => StatsError.fail (StatsError.LimitExceeded, "size limit exceeded")
@@ -4898,7 +4907,7 @@ struct
           val initFull = if llW >= llLn then thW else thLn
 
           val {params = optTh, objective = negLl, iterations = iters, converged = conv} =
-            Optimize.lbfgsTensor {
+            TensorOptimize.lbfgs {
               objective = fn t => let val (ll, _) = evalFull (T.toRealVector t) in if Real.isFinite ll then ~ll else 1.0e300 end,
               grad = fn t => let val (_, g) = evalFull (T.toRealVector t) in T.fromRealVector ([nFull], RealVector.map (fn x => ~x) g) end,
               initial = T.fromRealVector ([nFull], initFull),
