@@ -324,7 +324,7 @@ struct
        {name = "librsvg", probe = "/usr/bin/python3 -c 'import ctypes; ctypes.CDLL(\"librsvg-2.so.2\"); ctypes.CDLL(\"libcairo.so.2\")'",
         hint = "install librsvg and Cairo (apt: librsvg2-2 libcairo2)"},
        {name = "xmllint", probe = "test -x /usr/bin/xmllint", hint = "install xmllint (apt: libxml2-utils)"}]
-    @ Hosts.capabilities @ Native.capabilities @ Heap.capabilities @ ScenarioJobs.capabilities @ GMPJobs.capabilities @ TerminalJobs.capabilities
+    @ Hosts.capabilities @ Native.capabilities @ Heap.capabilities @ ScenarioJobs.capabilities @ GMPJobs.capabilities @ TerminalJobs.capabilities @ Models.capabilities
     @ [{name = "grep-pcre", probe = "printf LIST | grep -P '^LIST$'", hint = "GNU grep with PCRE for LAWS_PROGRAMS"}]
     @ HsLang.capabilities @ HsSyntax.capabilities @ HsOracles.capabilities @ HsLazyPorts.capabilities @ PlChecks.capabilities @ ScmChecks.capabilities @ ClChecks.capabilities @ HsOracles2010.capabilities @ HsFfiJobs.capabilities
 

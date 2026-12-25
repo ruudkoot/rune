@@ -1,0 +1,68 @@
+# The rules of the concurrent runtime, a row a rule, and what sees that one is left out (docs/testing.md, Mutants of the
+# runtime). bin/rune-test run concurrency/tables holds the table to the tree; 'concurrency/mutants/*' builds each edit into a
+# VM of its own and runs it.
+#   mutant       the rule left out; V1 to V10, S1 to S5 and the first words fiber, touched, shade and results are the names of
+#                the seeded faults of the prototypes (docs/plans/concurrent-runtime/concurrent-runtime.md, D65)
+#   rule         what the runtime does, which the mutant does not
+#   state        killed: `run` goes wrong; model: a model alone sees it; survives: nothing does, and a test is missing;
+#                equivalent: it changes nothing where it can be run; or the milestone that brings the rule, whose row then gets
+#                its edit. Every state but killed has its reason in `note`
+#   model        the configurations that must fail without the rule (models/configurations.tsv), or `litmus` and a test whose
+#                wrong outcome is allowed without it (litmus/verdicts.tsv)
+#   file, text, replacement   the one edit of the C: the text is in the file exactly once (\n a line break, \t a tab, \\ a
+#                backslash)
+#   tier         what sees it, or is to: workers, heap, tsan, queues, directed or knob, the tiers of tests for workers, or
+#                suite, a test on one worker
+#   runs, run    how many runs may be needed; the program, whose .args and .expected are beside it, and the options of runevm
+mutant	rule	state	model	file	text	replacement	tier	runs	run	note
+card-mark	a pointer into the nursery stored in an old object marks the card of its field	killed	-	runtime/vm.h	if (vm->gc.nursery && val_is_ptr(v) && heap_is_young(vm, val_ptr(v)) && !heap_is_young(vm, o)) gc_write(o, f);	(void)v;	heap	1	tests/thunks/barrier.sml --jit=off --gc-verify --heap-size 65536 --nursery 8192 --nursery-max 0	V4 is the same rule in a compare-and-swap
+blackhole-shade	what a suspension captured is shaded as it goes under evaluation while a cycle marks	killed	Thunk seed-no_shade	runtime/vm.h	for (uint32_t i = 1; i < obj_scanned_fields(o); i++) gc_shade_old(vm, o, obj_field(o, i));	;	heap	1	tests/thunks/captured.sml --jit=off --gc low-pause --gc-stress 5 --gc-stress-cycles --gc-verify	-
+release-order	an owner that gives its claim back restores the function's index before the state	model	Owner mw-death-release-ct-first	-	-	-	-	-	-	the runtime gives no claim back: a suspension whose owner is gone stays under evaluation (D41, rule (a))
+release-recheck	a waiter that looks again takes a claim given back for a reason to start again	model	Thunk death-P-release-old, Owner mw-death-release-no-recheck	-	-	-	-	-	-	the same
+V9-stale-roots	a root that the VM holds by value has one home, or is copied at the end of a stop	M5	-	-	-	-	workers	-	-	seen in a program with large objects, at four workers and more
+fiber-minor-stacks	a minor collection scans the stacks of the fibers that ran	M7	-	-	-	-	heap	-	-	-
+fiber-full-stacks	a full collection scans the stacks of all fibers	M7	-	-	-	-	heap	-	-	-
+fiber-minor-local	a fiber's local value is a root of a minor collection	M7	-	-	-	-	heap	-	-	-
+fiber-full-local	a fiber's local value is a root of a full collection	M7	-	-	-	-	heap	-	-	seen without a nursery
+touched-given	a fiber that is given a value is on the list of those that ran	M7	-	-	-	-	heap	-	-	-
+touched-new	a new fiber is on that list	M7	-	-	-	-	heap	-	-	-
+touched-running	the running fiber is put on that list again after a collection	M7	-	-	-	-	heap	-	-	-
+park-permit	an unpark of a fiber that runs leaves a permit	M7	Suspend no_permit	-	-	-	suite	-	-	-
+park-after-switch	a fiber is marked parked once its context is saved	M7	Suspend parked_before_switch	-	-	-	directed	-	-	one worker cannot show it: it is run from M16
+park-in-loop	a wait parks again until what it waits for is there	M8	Suspend if_not_while	-	-	-	suite	-	-	the rule is the library's, in Standard ML
+results-ret	no switch between a RET and the caller's read of the results' slots	M9	-	-	-	-	suite	-	-	-
+results-handback	no switch where compiled code hands the VM back between the two	M9	-	-	-	-	suite	-	-	seen under one way of running the JIT of seven
+claim-then-poll	no poll between the claim of a suspension and the read of its captures, or a state the collector follows	M10	Thunk bh-poll	-	-	-	heap	-	-	-
+owner-self	an owner that forces its own suspension raises Loop	M10	Owner mw-self-no-check, Owner ow-self-no-check	-	-	-	suite	-	-	-
+owner-gone	an owner that leaves its body without a value wakes its waiters	M10	Thunk death-P-nothing, Owner mw-death-nothing, Owner ow-death-nothing	-	-	-	suite	-	-	-
+V1-roots-handles	the handle tables of every worker are roots	M16	-	-	-	-	workers	-	-	survived in the prototype: no program held a handle on a parked worker, and one has to
+V2-stop-early	the stop waits for the last worker	M16	-	-	-	-	workers	-	-	-
+V3-young-own-part	the test for young is against the whole nursery and not the worker's own part	M16	-	-	-	-	workers	-	-	-
+V6-no-restart	an instruction whose poll parked is begun again	M16	-	-	-	-	workers	-	-	equivalent in the interpreter, whose poll sites hold numbers of operands alone; kept for compiled code
+V7-los-nolock	the list of large objects is changed under its lock	M16	-	-	-	-	tsan	-	-	-
+V8-parts-not-emptied	a collection empties every worker's part of the nursery	M16	-	-	-	-	heap	-	-	-
+V10-park-no-save	a worker that parks for a stop saves the fiber it runs	M16	-	-	-	-	workers	-	-	-
+stop-return	the return from C reads the request after the worker's state says that it runs	M16	Stop dekker-check_then_set, Stop claim-exit_no_poll-live	-	-	-	directed	-	-	-
+stop-safepoint	a worker that waited at a safepoint reads the request again before it runs	M16	Stop dekker-safe_no_recheck	-	-	-	directed	-	-	-
+stop-loser	the loser of the stop's lock makes itself stoppable	M16	Stop dekker-loser_spins-live, Stop claim-loser_spins, Stop claim-loser_spins-live	-	-	-	directed	-	-	-
+stop-ack	a request that its owner clears is cleared before it is acknowledged	M16	Stop claim-ack_before_clear-live	-	-	-	directed	-	-	-
+stop-behalf	work done on a worker's behalf holds a claim on that worker	M16	Stop claim-hs_no_claim, Stop claim-exit_no_cas	-	-	-	directed	-	-	-
+stop-barrier	both sides of the stop have a full barrier between their store and their load	M16	litmus SB-stop.arm.dmb-one-side, litmus SB-stop.x86.locked-one-side	-	-	-	-	-	-	no run is known to see it
+S1-notify-no-fence	a notify has a fence between its push and its read of the count of searchers	M15	litmus SB-park.arm.waker-load+parker-swpal, litmus SB-park.x86.waker-load+parker-rmw	-	-	-	-	-	-	no run saw it in the prototype
+S2-no-final-check	a worker looks at every queue once more before it sleeps	M15	Park go-3w-no_final_check, Park allcheck-3w-no_final_check	-	-	-	knob	-	-	-
+S3-take-no-cas	the owner of a deque takes its last element by a compare-and-swap	M15	-	-	-	-	queues	-	-	the prototype's stress saw it in 19 of 3,150 runs, the first the 247th
+S4-relaxed-bottom	every store to a deque's bottom is a release store	M15	-	-	-	-	queues	-	-	GenMC sees it, under the two models of C, and no run
+S5-push-no-notify	a push into a worker's own queue is followed by a notify	M15	-	-	-	-	directed	-	-	-
+park-handoff	the last searcher to find a task wakes another worker	M15	Park go-3w-no_handoff, Park allcheck-3w-no_handoff	-	-	-	directed	-	-	-
+park-push-first	a task is pushed before the look for a sleeper	M15	Park go-3w-check_before_push, Park allcheck-3w-check_before_push	-	-	-	directed	-	-	-
+park-token	an unpark of a worker that does not sleep yet is not lost	M15	Park go-3w-no_permit, Park allcheck-3w-no_permit	-	-	-	directed	-	-	-
+V4-cas-no-card	a compare-and-swap of a cell marks its card	M17	-	-	-	-	heap	-	-	seen with a small nursery alone
+V5-fetch-add-plain	a fetch-and-add is one read-modify-write	M17	litmus HDR-rmw.arm.plain, litmus HDR-rmw.x86.plain	-	-	-	workers	-	-	seen in a program whose answer is the count, on two processors or more
+forward-cas	two collecting threads that forward one object settle it by a compare-and-swap	M17	-	-	-	-	heap	-	-	-
+value-before-kind	an update stores the value before the kind	M17	Thunk seed-kind_value	-	-	-	directed	-	-	-
+waiter-recheck	a waiter looks at the suspension again after it has registered	M17	Thunk seed-no_recheck, Owner mw-no-recheck	-	-	-	directed	-	-	-
+waiter-tag	a waiter tells the function's index in field 0 from an owner	M17	Owner mw-no-tagcheck	-	-	-	directed	-	-	-
+waiter-validate	a waiter reads the state again after it has read the owner	M17	Owner mw-no-validate	-	-	-	directed	-	-	-
+shade-run	a fiber whose stack a cycle has not shaded is shaded before it runs	M18	-	-	-	-	heap	-	-	-
+shade-end	a cycle does not end while stacks are left to shade	M18	-	-	-	-	heap	-	-	seen where a setting keeps the marker from shading them
+cycle-handshake	a cycle begins by a stop or a handshake, or the captures are shaded before the suspension's state is stored	M18	Thunk seed-nohs-cas_shade	-	-	-	heap	-	-	-

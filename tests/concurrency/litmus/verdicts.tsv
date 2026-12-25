@@ -1,0 +1,201 @@
+# The litmus tests of this directory and herd7's verdicts, which bin/rune-test run concurrency/models/litmus checks
+# (docs/testing.md, The protocol models). A line: the test (GROUP.MACHINE.VARIANT.litmus, whose second line says what its
+# outcome is); whether the machine's model (x86tso.cat, aarch64.cat) allows that outcome, which is always the wrong one; and,
+# where it is forbidden, what one of the final states must hold (its parts joined by &), so that the test is not vacuous.
+# What a barrier or an ordered access of the runtime is for is the variant without it that is allowed, beside the one with
+# it that is forbidden: SB-stop.arm.dmb and SB-stop.arm.dmb-one-side say that both sides of the stop need one.
+#
+# PUB-init         a fresh object published by a store of its pointer: a reader sees its header and its fields
+# PUB-cas          the same, published by a compare-and-swap
+# PUB-queue        the same, by way of the deque: the store of its bottom publishes the task
+# PUB-late         a second store into a closure before it is published
+# PUB-chain        an object handed on by a reader that stores the pointer again
+# REF-sb           two plain cells, each thread storing one and loading the other: what a program that needs an order has to use an atomic for
+# POLL-flag        a request to a worker: set the flag and read the answer, against set the state and read the flag
+# SB-stop          the stop: the request and the state of a worker that comes back from C (Stop.tla, dekker)
+# SB-park          a notify against the last searcher: the push and the count of searchers (Park.tla)
+# CL-take          the deque's owner takes an element without a compare-and-swap, having seen another below it, while a thief steals both
+# REF-lb           two loads, each before a store the other thread reads
+# REF-iriw         two readers of two independent stores agree on their order
+# REF-coh          one cell never goes back to an older value
+# REF-tear         a word is loaded and copied whole, not in bytes
+# THUNK-upd-today  an update that stores the kind before the value, as obj_become_ind does: no barrier mends it
+# THUNK-upd-vk     an update that stores the value before the kind: the barrier between the two stores, and the one between FORCE's two loads
+# THUNK-upd-dep    the object that a suspension's value points to is initialised
+# THUNK-enter      ENTER without a claim takes a value for the function's index, on every machine
+# THUNK-rerun      two updates of one suspension: a third thread reads one value or the other
+# HDR-rmw          two threads set different bits of one byte of a header
+# HDR-mixed        stores to different bytes of one header, and a compare-and-swap of its word beside a store to a byte
+# HDR-fwd          a collector that moves an object under a running reader: no barrier mends it
+# CAS-ref          a compare-and-swap of a cell beside a plain store to it
+# THUNK-claim16    two claims on contag beside a store to the byte next to it
+# THUNK-owner      a waiter that reads the owner in field 0 and validates it against the state (Owner.tla); early is without the check for the function's index
+# GLOBAL-set       a global set before a closure that reads it is published
+# ATOMIC-get       the atomics' loads and stores against each other (sb) and beside plain cells (mm), as OCaml's memory model orders them
+test	verdict	reached
+PUB-init.arm.plain	allowed	-
+PUB-init.arm.stlr	forbidden	1:X0=o;
+PUB-init.arm.dmbst	forbidden	1:X0=o;
+PUB-init.arm.ocaml	forbidden	1:X0=o;
+PUB-init.arm.dmbld	allowed	-
+PUB-init.x86.plain	forbidden	1:rax=o;
+PUB-cas.arm.casal	forbidden	1:X0=o;
+PUB-cas.arm.casl	forbidden	1:X0=o;
+PUB-cas.arm.cas	allowed	-
+PUB-cas.arm.llsc-al	forbidden	1:X0=o;
+PUB-cas.arm.llsc-plain	allowed	-
+PUB-cas.x86.lock-cmpxchg	forbidden	1:rax=o;
+PUB-queue.arm.as-written	forbidden	1:X0=c;&1:X9=1;
+PUB-queue.arm.no-steal-fence	forbidden	1:X0=c;&1:X9=1;
+PUB-queue.arm.bottom-plain-store	allowed	-
+PUB-queue.arm.bottom-plain-load	allowed	-
+PUB-queue.arm.all-plain	allowed	-
+PUB-queue.x86.all-plain	forbidden	1:rax=c;&1:r9=1;
+PUB-queue.arm.take-plain-store	forbidden	1:X0=c;&1:X9=9;
+PUB-queue.arm.take-release-store	forbidden	1:X0=c;&1:X9=9;
+PUB-queue.x86.take-plain-store	forbidden	1:rax=c;&1:r9=9;
+PUB-late.arm.plain	allowed	-
+PUB-late.arm.stlr	forbidden	1:X0=c;
+PUB-late.x86.plain	forbidden	1:rax=c;
+PUB-chain.arm.first-stlr	forbidden	2:X0=o;
+PUB-chain.arm.first-plain	allowed	-
+REF-sb.arm.plain	allowed	-
+REF-sb.arm.stlr-ldar	forbidden	0:X2=1;
+REF-sb.arm.stlr-ldr	allowed	-
+REF-sb.arm.str-ldar	allowed	-
+REF-sb.arm.dmb	forbidden	0:X2=1;
+REF-sb.arm.dmb-one-side	allowed	-
+REF-sb.x86.plain	allowed	-
+REF-sb.x86.xchg	forbidden	0:rax=1;
+REF-sb.x86.mfence	forbidden	0:rax=1;
+REF-sb.x86.mfence-one-side	allowed	-
+REF-sb.x86.xchg-one-side	allowed	-
+POLL-flag.arm.plain	allowed	-
+POLL-flag.arm.stlr-ldar	forbidden	0:X2=1;
+POLL-flag.arm.dmb	forbidden	0:X2=1;
+POLL-flag.arm.dmb-one-side	allowed	-
+POLL-flag.x86.plain	allowed	-
+POLL-flag.x86.mfence	forbidden	0:rax=1;
+POLL-flag.x86.locked-rmw	forbidden	0:rax=1;
+POLL-flag.x86.locked-one-side	allowed	-
+SB-stop.arm.plain	allowed	-
+SB-stop.arm.stlr-ldar	forbidden	0:X2=1;
+SB-stop.arm.dmb	forbidden	0:X2=1;
+SB-stop.arm.dmb-one-side	allowed	-
+SB-stop.x86.plain	allowed	-
+SB-stop.x86.mfence	forbidden	0:rax=1;
+SB-stop.x86.locked-rmw	forbidden	0:rax=1;
+SB-stop.x86.locked-one-side	allowed	-
+SB-park.arm.plain	allowed	-
+SB-park.arm.stlr-ldar	forbidden	0:X2=1;
+SB-park.arm.dmb	forbidden	0:X2=1;
+SB-park.arm.dmb-one-side	allowed	-
+SB-park.x86.plain	allowed	-
+SB-park.x86.mfence	forbidden	0:rax=1;
+SB-park.x86.locked-rmw	forbidden	0:rax=1;
+SB-park.x86.locked-one-side	allowed	-
+SB-park.x86.waker-fence-load+parker-rmw	forbidden	0:rax=1;
+SB-park.x86.waker-load+parker-rmw	allowed	-
+SB-park.arm.waker-fence-load+parker-swpal	forbidden	0:X2=1;
+SB-park.arm.waker-load+parker-swpal	allowed	-
+SB-park.arm.waker-fence-load+parker-llsc	allowed	-
+SB-park.arm.waker-fence-load+parker-llsc-dmb	forbidden	0:X2=1;
+SB-park.arm.waker-fence-load+parker-llsc-ldar	forbidden	0:X2=1;
+CL-take.arm.c11	forbidden	0:X2=1;
+CL-take.arm.no-steal-fence	forbidden	0:X2=1;
+CL-take.arm.no-steal-fence-plain-loads	forbidden	0:X2=1;
+CL-take.arm.no-take-fence	allowed	-
+CL-take.arm.llsc-c11	forbidden	0:X2=1;&1:X6=0;
+CL-take.arm.llsc-no-steal-fence	forbidden	0:X2=1;&1:X6=0;
+CL-take.arm.llsc-no-steal-fence-plain-loads	allowed	-
+CL-take.x86.mfence	forbidden	0:rcx=1;
+CL-take.x86.no-take-fence	allowed	-
+REF-lb.arm.plain	allowed	-
+REF-lb.arm.datas	forbidden	0:X0=1;
+REF-lb.arm.copy	forbidden	0:X0=0;
+REF-lb.x86.plain	forbidden	0:rax=1;
+REF-iriw.arm.plain	allowed	-
+REF-iriw.arm.ldar	forbidden	2:X0=1;
+REF-iriw.x86.plain	forbidden	2:rax=1;
+REF-coh.arm.plain	forbidden	1:X0=1;
+REF-coh.x86.plain	forbidden	1:rax=1;
+REF-tear.arm.word	forbidden	1:X2=144680345676153346;
+REF-tear.arm.bytes	allowed	-
+REF-tear.x86.word	forbidden	1:rax=144680345676153346;
+REF-tear.x86.bytes	allowed	-
+THUNK-upd-today.arm.plain	allowed	-
+THUNK-upd-today.arm.rel-acq	allowed	-
+THUNK-upd-today.x86.plain	allowed	-
+THUNK-upd-vk.arm.plain-plain	allowed	-
+THUNK-upd-vk.arm.rel-plain	allowed	-
+THUNK-upd-vk.arm.plain-acq	allowed	-
+THUNK-upd-vk.arm.rel-acq	forbidden	1:X0=2;&1:X2=42;
+THUNK-upd-vk.arm.rel-acqpc	forbidden	1:X0=2;&1:X2=42;
+THUNK-upd-vk.arm.dmbst-acq	forbidden	1:X0=2;&1:X2=42;
+THUNK-upd-vk.arm.rel-dmbld	forbidden	1:X0=2;&1:X2=42;
+THUNK-upd-vk.arm.rel-isb	forbidden	1:X0=2;&1:X2=42;
+THUNK-upd-vk.arm.dmbst-isb	forbidden	1:X0=2;&1:X2=42;
+THUNK-upd-vk.arm.rel-addrdep	forbidden	1:X0=2;&1:X2=42;
+THUNK-upd-vk.arm.plain-addrdep	allowed	-
+THUNK-upd-vk.x86.plain	forbidden	1:rax=2;&1:rbx=42;
+THUNK-upd-dep.arm.rel	forbidden	1:X0=val;
+THUNK-upd-dep.arm.dmbst	forbidden	1:X0=val;
+THUNK-upd-dep.arm.plain	allowed	-
+THUNK-enter.arm.plain	allowed	-
+THUNK-enter.x86.plain	allowed	-
+THUNK-rerun.arm.rel-acq	forbidden	2:X0=2;
+THUNK-rerun.arm.plain	allowed	-
+THUNK-rerun.x86.plain	forbidden	2:rax=2;
+HDR-rmw.arm.plain	allowed	-
+HDR-rmw.arm.llsc	forbidden	0:X7=0;&1:X7=0;&[x]=66;
+HDR-rmw.x86.plain	allowed	-
+HDR-rmw.x86.lock-add	forbidden	[x]=66;
+HDR-mixed.arm.bytes	forbidden	[x]=65792;
+HDR-mixed.arm.casal32-vs-byte	forbidden	0:X2=0;&[x]=65792;
+HDR-mixed.arm.llsc32-vs-byte	forbidden	0:X6=0;&0:X7=0;&[x]=65792;
+HDR-mixed.x86.bytes	forbidden	[x]=65792;
+HDR-mixed.x86.cmpxchg32-vs-byte	forbidden	0:rax=0;&[x]=65792;
+HDR-fwd.arm.plain	allowed	-
+HDR-fwd.x86.plain	allowed	-
+CAS-ref.arm.casal	forbidden	0:X2=0;&[x]=2;
+CAS-ref.arm.cas-plain	forbidden	0:X2=0;&[x]=2;
+CAS-ref.arm.llsc	forbidden	0:X6=0;&0:X7=0;&[x]=2;
+CAS-ref.arm.readers	forbidden	2:X5=1;
+CAS-ref.x86.lock-cmpxchg	forbidden	0:rax=0;&[x]=2;
+THUNK-claim16.arm.casalh	forbidden	0:X2=0;&1:X2=1;&[x]=65792;
+THUNK-claim16.arm.llsc	forbidden	0:X7=0;&[x]=65792;
+THUNK-claim16.x86.lock-cmpxchgw	forbidden	0:rax=0;&1:rax=1;&[x]=65792;
+THUNK-owner.arm.late-plain	allowed	-
+THUNK-owner.arm.late-rel-acq	forbidden	1:X6=42;
+THUNK-owner.arm.late-rel-plain	allowed	-
+THUNK-owner.arm.late-plain-acq	allowed	-
+THUNK-owner.arm.late-dmbst-dmbld	forbidden	1:X6=42;
+THUNK-owner.x86.late-plain	forbidden	1:rcx=42;
+THUNK-owner.arm.early	allowed	-
+THUNK-owner.x86.early	allowed	-
+GLOBAL-set.arm.reader-plain	allowed	-
+GLOBAL-set.arm.reader-acq-slot	forbidden	1:X0=c;&1:X4=1;&1:X5=42;
+GLOBAL-set.arm.reader-isb	forbidden	1:X0=c;&1:X4=1;&1:X5=42;
+GLOBAL-set.arm.setbit-rel-acq-novalue	forbidden	1:X0=c;&1:X4=1;&1:X5=42;
+GLOBAL-set.arm.setbit-rel-acq-unset	allowed	-
+GLOBAL-set.x86.plain	forbidden	1:rax=c;&1:rbx=1;&1:rcx=42;
+ATOMIC-get.arm.sb-stlr-ldar	forbidden	0:X2=1;
+ATOMIC-get.arm.sb-stlr-ldr	allowed	-
+ATOMIC-get.arm.sb-swpal-ldar	forbidden	0:X2=1;
+ATOMIC-get.arm.sb-swpal-ldr	forbidden	0:X2=1;
+ATOMIC-get.x86.sb-xchg-mov	forbidden	0:rax=1;
+ATOMIC-get.arm.mm-stlr-str+ldar	allowed	-
+ATOMIC-get.arm.mm-stlr-str+dmbld-ldar	allowed	-
+ATOMIC-get.arm.mm-stlr-dmbld-str+ldar	allowed	-
+ATOMIC-get.arm.mm-stlr-dmbld-str+dmbld-ldar	allowed	-
+ATOMIC-get.arm.mm-stlr-stlr+ldar	allowed	-
+ATOMIC-get.arm.mm-stlr-stlr+dmbld-ldar	forbidden	1:X0=1;&1:X2=1;
+ATOMIC-get.arm.mm-swpal-str+ldar	allowed	-
+ATOMIC-get.arm.mm-swpal-str+dmbld-ldar	forbidden	1:X0=1;&1:X2=1;
+ATOMIC-get.arm.mm-swpal-dmbld-str+ldar	allowed	-
+ATOMIC-get.arm.mm-swpal-dmbld-str+dmbld-ldar	forbidden	1:X0=1;&1:X2=1;
+ATOMIC-get.arm.mm-swpal-stlr+ldar	allowed	-
+ATOMIC-get.arm.mm-swpal-stlr+dmbld-ldar	forbidden	1:X0=1;&1:X2=1;
+ATOMIC-get.arm.mm-stlr-dmb-str+ldar	allowed	-
+ATOMIC-get.arm.mm-stlr-dmb-str+dmbld-ldar	forbidden	1:X0=1;&1:X2=1;
+ATOMIC-get.x86.mm-xchg-mov	forbidden	1:rax=1;&1:rcx=1;

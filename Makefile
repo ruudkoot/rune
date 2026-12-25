@@ -1335,6 +1335,21 @@ bin/runevm-tsan: $(TSAN_OBJS)
 bin/runevm-tsan-race: $(TSAN_OBJS) build/tsan/planted_race.o
 	@mkdir -p bin
 	$(TSAN_CC) $(TSAN_CFLAGS) -Wl,--wrap=vm_run -o $@ $^ $(GMP_LDLIBS) $(VM_LIBS)
+# The register VM of a seeded fault (tests/concurrency/mutants.tsv, docs/testing.md,
+# Mutants of the runtime), which bin/rune-test makes: from the sources in
+# $(MUTANT)/runtime, a copy with one edit of it. mutant-compiles is the
+# compiler's word alone on the sources MUTANT_SRCS names.
+ifdef MUTANT
+MUTANT_FLAGS = -I$(MUTANT)/runtime $(GMP_FLAGS) $(FFI_FLAGS)
+MUTANT_SRCS ?= $(NEW_SRCS)
+.PHONY: mutant-compiles
+mutant-compiles:
+	$(CC) $(CFLAGS) -DRUNE_JIT=$(RUNE_JIT) $(MUTANT_FLAGS) -fsyntax-only $(addprefix $(MUTANT)/,$(MUTANT_SRCS))
+$(MUTANT)/runevm:
+	$(CC) $(CFLAGS) -DRUNE_JIT=$(RUNE_JIT) $(MUTANT_FLAGS) -o $@ $(addprefix $(MUTANT)/,$(NEW_SRCS)) $(GMP_LDLIBS) $(VM_LIBS)
+$(MUTANT)/runevm-tsan:
+	$(TSAN_CC) $(TSAN_CFLAGS) $(MUTANT_FLAGS) -o $@ $(addprefix $(MUTANT)/,$(NEW_SRCS)) $(GMP_LDLIBS) $(VM_LIBS)
+endif
 
 # The word's switches (docs/plans/heap-layout.md, D2 and D3), each a VM of its
 # own for measurements: ints and words that keep 64 bits (D2 A; a compiler
@@ -3228,7 +3243,7 @@ check test test-all test-register test-register-jit test-stress test-heap test-w
 # The test runner (docs/plans/unit-testing.md, M3; docs/testing.md, Running
 # the tests): the inventory of tests/runner over lib/test/runner, compiled
 # by $(RUNE) and run on the register VM with its JIT.
-RUNNER_SRCS := tests/runner/sh.sml tests/runner/canary.sml tests/runner/langchecks.sml tests/runner/lang.sml tests/runner/concurrency.sml tests/runner/hosts.sml tests/runner/children.sml tests/runner/matrixmodel.sml tests/runner/basis.sml tests/runner/laws.sml \
+RUNNER_SRCS := tests/runner/sh.sml tests/runner/canary.sml tests/runner/langchecks.sml tests/runner/lang.sml tests/runner/models.sml tests/runner/runtimemutants.sml tests/runner/concurrency.sml tests/runner/hosts.sml tests/runner/children.sml tests/runner/matrixmodel.sml tests/runner/basis.sml tests/runner/laws.sml \
                tests/runner/hostsuites.sml tests/runner/hostoutputs.sml tests/runner/libhosts.sml tests/runner/hostchecks.sml \
                tests/runner/migration.sml \
                tests/runner/librarymodel.sml tests/runner/buildchecks.sml tests/runner/bytecode.sml tests/runner/windowsdir.sml tests/runner/nativechecks.sml tests/runner/nativefaults.sml tests/runner/native.sml \

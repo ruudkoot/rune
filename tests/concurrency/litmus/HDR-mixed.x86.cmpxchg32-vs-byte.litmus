@@ -1,0 +1,11 @@
+X86_64 HDR-mixed+x86+cmpxchg32-vs-byte
+"the mutator 32-bit lock cmpxchg of the header succeeds (it read 0) and the collector byte store to pad is erased"
+Variant=mixed
+{
+uint64_t x=0;
+0:RDI=x; uint32_t 0:RAX=0; uint32_t 0:RBX=0x10000;
+1:RDI=x;
+}
+ P0                        | P1              ;
+ LOCK CMPXCHGL (%RDI),%EBX | MOVB $1,1(%RDI) ;
+exists (0:RAX=0 /\ x=0x10000)

@@ -1,0 +1,11 @@
+X86_64 HDR-fwd+x86+plain
+"a mutator reads K_FORWARD and then the old field as the new address"
+{
+int64_t o[2]={1,7};
+0:RDI=o;
+1:RDI=o;
+}
+ P0               | P1                ;
+ MOVQ $9,(%RDI)   | MOVQ (%RDI),%RAX  ;
+ MOVQ $42,8(%RDI) | MOVQ 8(%RDI),%RBX ;
+exists (1:RAX=9 /\ 1:RBX=7)

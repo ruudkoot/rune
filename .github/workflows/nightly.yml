@@ -248,6 +248,20 @@ jobs:
           sudo sh -c 'cat /usr/lib/binfmt.d/qemu-ppc64.conf > /proc/sys/fs/binfmt_misc/register' || true
           sudo sh -c 'cat /usr/lib/binfmt.d/qemu-aarch64.conf > /proc/sys/fs/binfmt_misc/register' || true
 
+      # The checkers of the protocol models (docs/testing.md, The protocol
+      # models), which the group with the runtime's tests runs: Spin, and
+      # TLC, a jar pinned by its hash. One that is not had leaves its tests
+      # skipped; so are the litmus tests, herd7 being in no package.
+      - name: The models' checkers
+        if: matrix.group == 'lang'
+        continue-on-error: true
+        run: |
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q spin default-jre-headless
+          jar="$RUNNER_TEMP/tla2tools.jar"
+          curl -fsSL --retry 3 -o "$jar" https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar
+          echo "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88  $jar" | sha256sum -c
+          echo "TLA_TOOLS=$jar" >> "$GITHUB_ENV"
+
       - name: The build (download)
         uses: actions/download-artifact@v4
         with:

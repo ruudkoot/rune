@@ -1,0 +1,9 @@
+X86_64 SB-park+x86+locked-one-side
+"park: the submitter sees a searcher and the last searcher, having left, sees the queue empty"
+{
+0:RBX=1; 1:RBX=1;
+}
+ P0             | P1            ;
+ XCHGQ %RBX,(x) | MOVQ $1,(y)   ;
+ MOVQ (y),%RAX  | MOVQ (x),%RAX ;
+exists (0:RAX=0 /\ 1:RAX=0)

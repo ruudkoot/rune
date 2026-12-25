@@ -785,7 +785,7 @@ and keeps its events and summary for 14 days.
 | `check.yml`, `check` | the shards' summaries in one table, and a failure if a job failed: what a pull request waits for | 1 | |
 | `nightly.yml` (every night), `build` | the Rune release, `make check-tools portability`, and what else the campaign's tests need | 1 | 11 min |
 | `nightly.yml`, `archives` | beside `build`, the archives of the hosts' releases (`scripts/fetch-hosts.sh --archives all`) in a cache keyed by the pins alone, which `hosts` and `cross` restore where their own caches miss; a fetch that fails fails no job, and nothing is saved | 1 | under 1 min; 2-3 where it fetches |
-| `nightly.yml`, `rune` | the level campaign, a group of components to a job: `rhc` in two shards, `compiler`, `lang` (the language, the runtime, native code), `tools` (rscheme, rprolog and the servers), `rest` | 6 | 23-51 min |
+| `nightly.yml`, `rune` | the level campaign, a group of components to a job: `rhc` in two shards, `compiler`, `lang` (the language, the runtime with its protocol models, native code), `tools` (rscheme, rprolog and the servers), `rest` | 6 | 23-51 min |
 | `nightly.yml`, `hosts` | a host's suite (`tag:host:NAME`, *Hosts*) with what it waits for, strict, a job for each SML host that must build Rune, MLton and Poly/ML: the host and the Rune release (`rune-X.Y`, which every make runs) from a cache of their own (`make hosts HOSTS="rune NAME"`; where it has none, from `cross`'s, or built from `archives`'), its builds, which this job makes (MLton's one at a time, before the run), and its matrix's report (`report-NAME.md`) | 2 | MLton 35 min, Poly/ML 12 |
 | `nightly.yml`, `cross` | `cross/*` (`tag:host:cross`), strict, with both hosts and the release from one cache (`make hosts HOSTS="rune mlton polyml"`) and their four builds, which it makes (MLton's one at a time); beside the jobs `hosts`, not after them (the testing-time roadmap's D6), as nothing passes between them, so as not to add to MLton's time | 1 | 30 min with six hosts |
 | `nightly.yml`, `oracles` | the hosts' tests of no SML host and not `cross/*`: the outside oracles (the other Prologs and Schemes, Pillow, LittleCMS, ImageMagick, Matplotlib, fontTools, Batik, librsvg, xmllint), whose packages only this job installs, strict, `--no-build`, with the release fetched as the jobs `rune` fetch it | 1 | 10 min |
@@ -3648,6 +3648,104 @@ The sanitizer reserves terabytes of address space, so no limit on address
 space may be set for such a VM (`ulimit -v`; the runner sets none for a
 command that names `tsan`, *Running the tests*): its runs are bounded by
 their time alone, and by the runner's account of their memory.
+
+### The protocol models
+
+`tests/concurrency/models` holds the protocols of the runtime with several
+workers, written before their C and kept beside it: `Park.tla`, a pool of
+workers that sleep and are woken; `Stop.tla`, the stop of every worker for a
+collection; `Thunk.tla` and `Owner.tla`, a suspension that several workers
+evaluate and who owns it; and `Suspend.pml`, a fiber's park and unpark. Each
+says at its head which of its forms the runtime takes.
+`configurations.tsv` lists what is asked of them, a line a configuration:
+the constants, what is checked and the verdict. A form that is right must
+hold, in the number of states recorded (a model that lost a step says so
+there); each rule left out, a *seed*, must fail, and in the way recorded;
+and each *target*, a state that has to be reached, is reached, since a model
+that cannot get there proves nothing. `tests/concurrency/litmus` holds the
+orders of the single loads and stores the protocols stand on, for x86-64 and
+AArch64, each with the outcome that must not be; `verdicts.tsv` says for
+each whether the machine allows it, and for one that it forbids the state
+that must be reached.
+
+`concurrency/models/*` (the nightly) checks every line, and
+`concurrency/tables` (`check`) that the tables and the files name each other,
+which needs no checker. A test whose checker is missing is skipped with how
+to get it, and `make doctor` asks for none of them. The nightly's job `lang`
+installs TLC and Spin (*CI*); herd7 is in no package there, so the litmus
+tests run by hand alone.
+
+| Capability | Checker | Found by |
+|---|---|---|
+| `tlc` | TLC, with a Java | `TLA_TOOLS`, the path of `tla2tools.jar` |
+| `spin` | Spin, with a C compiler | `SPIN`, or the `PATH` |
+| `herd7` | herd7, of herdtools7 | `HERD7`, or the `PATH` |
+
+`bin/rune-test concurrency-model Stop` checks one model, and
+`bin/rune-test concurrency-model Stop dekker-3w` one configuration of it;
+`bin/rune-test concurrency-litmus SB-stop.arm.dmb` one litmus test.
+
+What a verdict is worth: a model that holds, holds for its two to four
+workers and few tasks, and on memory where every step is seen at once; what
+the machine makes of the steps is asked of the litmus tests alone, which are
+written from what the compiled code and the C are to be, not read from
+them. No check ties a model to the C: a change to a protocol changes the
+model with it, and the table of the next section says which test of the
+runtime sees each seed.
+
+### Mutants of the runtime
+
+`tests/concurrency/mutants.tsv` has a row for each rule that the C of the
+concurrent runtime keeps and that nothing but a test would miss: the rule,
+the configurations of the models that fail without it, the one edit of the C
+that leaves it out, and the tier and the program that see that. Every seed
+of a model has a row. The state of a row is
+
+* `killed`: its program, run with its options on a VM with the edit, prints
+  something else, ends otherwise or is reported;
+* `model`: a model alone sees it, `survives`: nothing does yet, or
+  `equivalent`: the edit changes nothing that a run can show, each with the
+  reason;
+* a milestone of the concurrent-runtime roadmap (`M16`), where the rule is
+  not in the runtime yet. The milestone that brings the rule gives the row
+  its edit, its program and its state.
+
+`concurrency/tables` (`check`) holds the table to the tree, and fails for an
+edit whose text is not in its file exactly once; when a change moves that
+text, move the row with it. `concurrency/mutants-compile` (`check`) applies
+every edit and has the C compiler read the result, about four seconds of CPU
+a mutant. `concurrency/mutants/ID` (the nightly) builds the VM with the edit
+(`make MUTANT=DIR DIR/runevm`, in the test's own directory; under
+ThreadSanitizer where the row's tier is `tsan`) and runs the row's program
+up to `runs` times: one run that goes wrong is enough, and a mutant that
+none does fails the test, as does a program that goes wrong on the VM
+without the edit. By hand it is `bin/rune-test concurrency-mutant ID`.
+
+A new rule gets a row with the change that brings it. A mutant that nothing
+kills is first a reason to write the test: `blackhole-shade`, the seed
+`no_shade` of `Thunk.tla`, went unseen by every program of `tests/thunks`
+until `captured.sml`.
+
+### The tiers of tests for workers
+
+A change to the scheduler, to the stop, to a protocol between workers or to
+a shared access in C is held to six tiers, in this order, since the first
+are cheap and see most:
+
+| | Tier | What runs | When |
+|---|---|---|---|
+| 1 | `concurrency/workers/N` | the suite on 2, 4 and 8 workers with a small nursery, each output a property that no schedule changes | profile `vm`, nightly |
+| 2 | `concurrency/heap/N` | the heap checked before and after every collection, under the collector's stress, on 2 and 4 workers | profile `vm`, nightly |
+| 3 | `concurrency/tsan/*` | the ThreadSanitizer build (above) | profile `vm`, nightly, and a change to the C of `runtime/` |
+| 4 | `concurrency/queues/*` | every task pushed is run once, under thieves, and GenMC on the runtime's own deque | profile `vm`, nightly |
+| 5 | `concurrency/directed/*` | the counterexamples of the models, as tests that force their schedule | profile `vm`, nightly |
+| 6 | `concurrency/knob/*` | the suite with the seeded knob, which delays a worker at the points of the idle protocol | nightly |
+
+The knob's runs are beside those of the first tier and counted by
+themselves, never in their place: a delay hides some schedules as it shows
+others. A tier or a test that has nothing to run yet is skipped, with the
+milestone that brings it (`waits for M16: ...`; `bin/rune-test list
+'concurrency/*'`).
 
 ## An instrumented VM
 

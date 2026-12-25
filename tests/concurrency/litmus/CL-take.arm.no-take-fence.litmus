@@ -1,0 +1,16 @@
+AArch64 CL-take+arm+no-take-fence
+"the owner takes index 1 without a compare-and-swap (it read top = 0) and a thief steals index 1 (it read bottom = 2)"
+{
+int64_t top=0;
+int64_t bot=2;
+0:X1=bot; 0:X3=top;
+1:X1=bot; 1:X3=top;
+}
+ P0          | P1               ;
+ MOV X0,#1   | MOV X4,#0        ;
+ STR X0,[X1] | MOV X5,#1        ;
+ LDR X2,[X3] | CASAL X4,X5,[X3] ;
+             | LDAR X8,[X3]     ;
+             | DMB SY           ;
+             | LDAR X9,[X1]     ;
+exists (0:X2=0 /\ 1:X9=2)

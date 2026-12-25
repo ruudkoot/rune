@@ -1,0 +1,17 @@
+X86_64 GLOBAL-set+x86+plain
+"a reader that got the closure reads the global as unset, or set and without its value"
+{
+int64_t old[2]={1,7};
+int64_t c[2]={0,0};
+int64_t rf=old;
+int64_t gv=0;
+int64_t gs=0;
+0:RDI=c;
+}
+ P0               | P1             ;
+ MOVQ $42,(gv)    | MOVQ (rf),%RAX ;
+ MOVQ $1,(gs)     | MOVQ (gs),%RBX ;
+ MOVQ $1,(%RDI)   | MOVQ (gv),%RCX ;
+ MOVQ $42,8(%RDI) |                ;
+ MOVQ %RDI,(rf)   |                ;
+exists (1:RAX=c /\ (1:RBX=0 \/ 1:RCX=0))

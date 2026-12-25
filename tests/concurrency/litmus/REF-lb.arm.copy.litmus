@@ -1,0 +1,10 @@
+AArch64 REF-lb+arm+copy
+"r1 := !x; y := r1 against r2 := !y; x := r2: a value nobody wrote"
+{
+0:X1=x; 0:X3=y;
+1:X1=y; 1:X3=x;
+}
+ P0          | P1          ;
+ LDR W0,[X1] | LDR W0,[X1] ;
+ STR W0,[X3] | STR W0,[X3] ;
+exists (0:X0=42 \/ 1:X0=42)

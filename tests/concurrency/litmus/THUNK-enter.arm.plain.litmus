@@ -1,0 +1,13 @@
+AArch64 THUNK-enter+arm+plain
+"ENTER, having seen K_THUNK, takes the value an UPDATE wrote for the function index"
+{
+int64_t t[2]={1,7};
+0:X1=t;
+1:X1=t;
+}
+ P0             | P1             ;
+ LDR X0,[X1]    | MOV X2,#42     ;
+ LDR X2,[X1,#8] | STR X2,[X1,#8] ;
+                | MOV X0,#2      ;
+                | STR X0,[X1]    ;
+exists (0:X0=1 /\ 0:X2=42)

@@ -1,0 +1,15 @@
+X86_64 PUB-late+x86+plain
+"a reader of the published closure sees its field before the second store into it"
+{
+int64_t old[3]={1,7,2};
+int64_t c[3]={0,0,0};
+int64_t rf=old;
+0:RDI=c; 0:RSI=rf;
+1:RSI=rf;
+}
+ P0               | P1                 ;
+ MOVQ $1,(%RDI)   | MOVQ (%RSI),%RAX   ;
+ MOVQ $1,16(%RDI) | MOVQ 16(%RAX),%RCX ;
+ MOVQ $2,16(%RDI) |                    ;
+ MOVQ %RDI,(%RSI) |                    ;
+exists (1:RAX=c /\ (1:RCX=0 \/ 1:RCX=1))

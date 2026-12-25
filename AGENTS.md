@@ -277,6 +277,18 @@ keep these invariants:
   of a known representation says so in the register checker's lint
   (`runtime/register/isa_regs.c`), and the compiler's `Lower.repOfRhs` says the same
   of the operation.
+* **What threads share** (docs/testing.md, *Tests of the concurrent
+  runtime*): a change to the scheduler, to a protocol between workers (the
+  stop, parking, the claim of a suspension) or to an access in the C of
+  `runtime/` that more than one thread makes runs `make test-tsan`, the VM
+  under ThreadSanitizer, which is held to no report, and changes the model of
+  the protocol beside the code (`tests/concurrency/models`, and
+  `tests/concurrency/litmus` for a barrier or the order of an access) with
+  the verdicts in its table; `bin/rune-test run 'concurrency/models/*'`
+  checks them. A rule that the C keeps and only a test can hold has a row in
+  `tests/concurrency/mutants.tsv`, with the edit that leaves it out and what
+  sees that: a new rule brings its row, and a change that moves the text of
+  an edit moves the row (`concurrency/tables`, in `check`, fails otherwise).
 * Compile-error behaviour is covered by `tests/errors/` (first error line must
   contain the `.expected` text). Warnings are covered by a `.cwarn` file next
   to a `tests/lang/` test (the compiler's stderr, compared exactly); a test

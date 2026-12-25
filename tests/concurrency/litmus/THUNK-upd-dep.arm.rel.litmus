@@ -1,0 +1,19 @@
+AArch64 THUNK-upd-dep+arm+rel
+"FORCE loads field 0, finds the value pointer, and reads the value object before it was initialised"
+{
+int64_t old[2]={1,7};
+int64_t val[2]={0,0};
+int64_t t[2]={1,old};
+0:X1=val; 0:X3=t;
+1:X3=t;
+}
+ P0             | P1             ;
+ MOV X0,#1      | LDR X0,[X3,#8] ;
+ STR X0,[X1]    | LDR X4,[X0]    ;
+ MOV X2,#42     | LDR X5,[X0,#8] ;
+ STR X2,[X1,#8] |                ;
+ ADD X7,X3,#8   |                ;
+ STLR X1,[X7]   |                ;
+ MOV X6,#2      |                ;
+ STR X6,[X3]    |                ;
+exists (1:X0=val /\ (1:X4=0 \/ 1:X5=0))

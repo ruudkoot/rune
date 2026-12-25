@@ -5,7 +5,13 @@
    that a clean run of the other VM says something, and the C tests of the
    runtime (tests/runtime) run clean under it; tests/lang runs under it in
    the ways register-tsan and register-tsan-opt (Lang), the foreign
-   functions in ffi/runtime-tsan (FfiJobs). *)
+   functions in ffi/runtime-tsan (FfiJobs).
+
+   The protocol models and the litmus tests (Models), the table of seeded
+   faults and the mutants it makes (RuntimeMutants), and the tiers of tests
+   for workers, of which those with nothing to run yet are pending until the
+   milestone of docs/plans/concurrent-runtime/concurrent-runtime.md that
+   brings it. *)
 structure Concurrency =
 struct
   open Sh
@@ -55,6 +61,10 @@ struct
                      cap = 0, cpus = 1, memory = memory, pools = [], exclusive = false, after = [], judge = judge} : Run.command Test.tree)
   val inRoot = "cd \"$RUNE_TEST_ROOT\" && "
 
+  (* a test whose subject comes with a milestone *)
+  fun pending (name, milestone, what) =
+    Test.pending ("waits for " ^ milestone ^ ": " ^ what) (shell (name, "exit 1", [], 10, failLines))
+
   val tsan =
     Test.requires ["tsan"] (tagged ["test-tsan", "vm", "nightly"] (Test.describe "tsan"
       [shell ("planted-race", "exec \"$RUNE_TEST_ROOT\"/bin/rune-test concurrency-planted-race",
@@ -65,10 +75,62 @@ struct
        (* the loader's and the options' refusals (VMChecks) *)
        shell ("refusals", LangChecks.tsanOptions ^ "d=$PWD; " ^ inRoot
                           ^ "exec bin/rune-windows vm --vm bin/runevm-tsan --def runtime/register/regs.def --out \"$d/vm\"",
-              ["bin/rune-windows", "bin/runevm-tsan"], 600, LangChecks.tsanJudge failLines)]))
+              ["bin/rune-windows", "bin/runevm-tsan"], 600, LangChecks.tsanJudge failLines),
+       pending ("vms", "M4", "several VMs at once in one process, with no report"),
+       pending ("workers", "M16", "the suite on several workers, with no report")]))
 
-  val tree = tagged ["component:runtime"] (Test.describe "concurrency" [tsan])
+  (* ---- the tiers of tests for workers, in the order in which a change is
+     held to them (docs/testing.md, The tiers of tests for workers) *)
+  val tiers =
+    [tagged ["vm", "nightly"] (Test.describe "workers"
+       (List.map (fn n => pending (n, "M16", "the suite on " ^ n ^ " workers with a small nursery, each output a property")) ["2", "4", "8"])),
+     tagged ["vm", "nightly"] (Test.describe "heap"
+       (List.map (fn n => pending (n, "M16", "the heap checked at every collection under the collector's stress, on " ^ n ^ " workers")) ["2", "4"])),
+     tsan,
+     tagged ["vm", "nightly"] (Test.describe "queues"
+       [pending ("exactly-once", "M15", "every task pushed into the runtime's queues is run once, under thieves"),
+        pending ("genmc", "M15", "GenMC on the runtime's own deque")]),
+     tagged ["vm", "nightly"] (Test.describe "directed"
+       [pending ("stop", "M16", "the counterexamples of models/Stop.tla, as tests of the stop"),
+        pending ("park", "M15", "the counterexamples of models/Park.tla, as tests of the scheduler")]),
+     (* beside the plain runs of workers/*, and counted by itself *)
+     Test.tag "nightly" (Test.describe "knob"
+       [pending ("park", "M15", "the suite on several workers with the seeded knob at the points of the scheduler's idle protocol")])]
 
-  fun command ["concurrency-planted-race"] = SOME (fn () => plantedRace () handle Failed why => say ("FAIL " ^ why ^ "\n"))
+  (* ---- the protocol models (Models) *)
+  fun ourselves (name, args, memory, cpus) =
+    Test.needs ["bin/rune-test"]
+      (Test.it name {program = fromRoot "bin/rune-test", args = "rune-test" :: args, env = NONE, dir = NONE, stdin = NONE,
+                     timeout = Time.fromSeconds 7200, cap = 0, cpus = cpus, memory = memory, pools = [], exclusive = false, after = [],
+                     judge = failLines} : Run.command Test.tree)
+  val models =
+    Test.tag "nightly" (Test.describe "models"
+      (List.map (fn m => Test.requires ["tlc"] (ourselves (m, ["concurrency-model", m], 5000, 2))) ["Park", "Stop", "Thunk", "Owner"]
+       @ [Test.requires ["spin", "cc"] (ourselves ("Suspend", ["concurrency-model", "Suspend"], 600, 1)),
+          Test.requires ["herd7"] (ourselves ("litmus", ["concurrency-litmus"], 300, 1))]))
+  val tables = Test.tag "check" (ourselves ("tables", ["concurrency-tables"], 100, 1))
+
+  (* ---- the mutants of the runtime (RuntimeMutants); a table that does not
+     parse has none, and is `tables`' failure *)
+  val mutants =
+    let
+      val all = List.filter RuntimeMutants.runnable (RuntimeMutants.mutants () handle Models.Failed _ => [])
+      fun one (m : RuntimeMutants.mutant) =
+        let val (vm, requires) = if #tier m = "tsan" then ("bin/runevm-tsan", ["cc", "tsan"]) else ("bin/runevm", ["cc"])
+        in Test.requires requires (Test.needs ["bin/rune", vm] (ourselves (#id m, ["concurrency-mutant", #id m], 600, 1))) end
+    in
+      [Test.tag "nightly" (Test.describe "mutants" (List.map one all)),
+       Test.tag "check" (Test.requires ["cc"] (Test.needs ["bin/runevm"] (ourselves ("mutants-compile", ["concurrency-mutants-compile"], 300, 1))))]
+    end
+
+  val tree = tagged ["component:runtime"] (Test.describe "concurrency" (tiers @ [models, tables] @ mutants))
+
+  fun protect f () = f () handle Failed why => say ("FAIL " ^ why ^ "\n") | Models.Failed why => say ("FAIL " ^ why ^ "\n")
+  fun command ["concurrency-planted-race"] = SOME (protect plantedRace)
+    | command ("concurrency-model" :: name :: configurations) = SOME (protect (fn () => Models.model (name, configurations)))
+    | command ("concurrency-litmus" :: tests) = SOME (protect (fn () => Models.litmus tests))
+    | command ["concurrency-tables"] = SOME (fn () => (protect Models.tables (); protect RuntimeMutants.check ()))
+    | command ["concurrency-mutant", id] = SOME (protect (fn () => RuntimeMutants.one id))
+    | command ["concurrency-mutants-compile"] = SOME (protect RuntimeMutants.compile)
     | command _ = NONE
 end

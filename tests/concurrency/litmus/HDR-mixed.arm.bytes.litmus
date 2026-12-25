@@ -1,0 +1,11 @@
+AArch64 HDR-mixed+arm+bytes
+"plain byte stores to distinct bytes of the header: one is lost"
+Variant=mixed
+{
+uint64_t x=0;
+0:X1=x; 0:X0=1;
+1:X1=x; 1:X0=1;
+}
+ P0              | P1              ;
+ STRB W0,[X1,#2] | STRB W0,[X1,#1] ;
+exists (not (x=0x10100))
