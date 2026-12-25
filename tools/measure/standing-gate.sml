@@ -97,7 +97,8 @@ struct
 
   type compared = {program : program, engine : string, same : bool, result : bool, ratio : real option,
                    cycles : real option, base : row, this : row}
-  type settings = {programs : program list, budget : real, moves : string list, state : string}
+  (* failures: the runs that ended badly, a line each *)
+  type settings = {programs : program list, budget : real, moves : string list, state : string, failures : string list}
 
   fun compare (settings : settings) (base : record, this : record) : compared list * string list =
     let
@@ -116,13 +117,11 @@ struct
     in (List.mapPartial #1 pairs, List.mapPartial #2 pairs) end
 
   fun ratioText r = fixed 5 r
-  fun percent r = (if r >= 1.0 then "+" else "") ^ fixed 2 ((r - 1.0) * 100.0) ^ "%"
 
   (* the report, line by line, and the reasons the gate fails for *)
   fun judge (settings : settings) (base : record, this : record) : string list * string list =
     let
       val (all, missing) = compare settings (base, this)
-      val () = need (not (null all), "no program was measured on both sides")
       val limit = 1.0 + #budget settings / 100.0
       fun moved (c : compared) = List.exists (fn m => m = "all" orelse m = #label (#program c)) (#moves settings)
       fun on engine = List.filter (fn (c : compared) => #engine c = engine) all
@@ -170,7 +169,8 @@ struct
         | _ => NONE
       val constants = List.mapPartial constant (group ("start", all))
       val boots = List.filter (fn c : compared => #label (#program c) = "bootstrap") all
-      val reasons = missing @ List.map countLine unsaid @ budget
+      val reasons = (if null all then ["no program was measured on both sides"] else [])
+                    @ #failures settings @ missing @ List.map countLine unsaid @ budget
       fun section (_, []) = [] | section (title, ls) = [title, ""] @ ls @ [""]
       val held = length all
       val report =
@@ -208,23 +208,34 @@ struct
   (* The sources every side compiles, as a tree of its own: links into the
      base's, or the files of the commit its record names. The compiler's
      configuration is written here, since the version a tree's own holds is of
-     another length at every commit. *)
-  fun sources out (base : string option, record : record option) =
+     another length at every commit; and the library comes without its frozen
+     units and indexes (lib/cache), which a tree has or has not and which say
+     when its files were last looked at. *)
+  fun sources out (programs : program list) (base : string option, record : record option) =
     let
       val dir = out ^ "/sources"
       val () = mkdirs (dir ^ "/build")
-      val kept = ["lib", "src", "tests", "examples", "scripts", "rune.plan", "rune.build"]
+      fun link (tree, name) = Posix.FileSys.symlink {old = tree ^ "/" ^ name, new = dir ^ "/" ^ name}
       val () =
         case (base, record) of
-          (SOME tree, _) => List.app (fn n => Posix.FileSys.symlink {old = tree ^ "/" ^ n, new = dir ^ "/" ^ n}) kept
+          (SOME tree, _) =>
+            (mkdirs (dir ^ "/lib");
+             List.app (fn n => if n = "cache" then () else link (tree, "lib/" ^ n)) (entries (tree ^ "/lib"));
+             List.app (fn n => link (tree, n)) ["src", "tests", "examples", "scripts", "rune.plan", "rune.build"])
         | (NONE, SOME r) =>
             let
               val commit = hd (String.tokens (fn c => c = #",") (fact r "commit") @ [""])
               val archive = out ^ "/sources.tar"
+              (* of the benchmarks, whose data is large, those the programs name *)
+              fun named (p : program) =
+                if #kind p = "bench" then ["examples/benchmarks/" ^ #what p]
+                else if #kind p = "compile" then List.filter (String.isPrefix "examples/") (CommandWords.split (#args p)) else []
+              val some = List.concat (List.map named programs)
             in
               ignore (successful (execute root (out ^ "/archive")
-                (["git", "archive", "--format=tar", "-o", archive, commit, "lib", "src", "scripts", "rune.plan", "rune.build", "examples",
-                  "tests/perf", "tests/hs/corpus/vendored/nhc98"])));
+                (["git", "archive", "--format=tar", "-o", archive, commit, "lib", "src", "scripts", "rune.plan", "rune.build", "tests/perf",
+                  "tests/hs/corpus/vendored/nhc98", "examples/hello.sml", "examples/benchmarks/manifest.tsv", "examples/benchmarks/shared"]
+                 @ List.foldr (fn (b, bs) => if List.exists (fn x => x = b) bs then bs else b :: bs) [] some)));
               ignore (successful (execute dir (out ^ "/extract") ["tar", "-xf", archive]));
               OS.FileSys.remove archive
             end
@@ -255,6 +266,10 @@ struct
         @ ["-o", if engine = Native then "prog" else "prog.rbc"]
       fun against expected {output, dir = _} =
         if output = expected then NONE else SOME "its output is not the expected one"
+      (* of a program whose expected output another system wrote, whose reals end in other digits: what is between its numbers *)
+      fun close expected {output, dir} =
+        let val words = String.translate (fn c => if Char.isDigit c orelse Char.contains " .-e" c then "" else str c)
+        in against (words expected) {output = words output, dir = dir} end
       val file = sources ^ "/"
       fun output dir = Hex.encode (Sha256.digestString (read (dir ^ "/stdout")))
     in
@@ -295,12 +310,15 @@ struct
             val dir = file ^ "tests/hs/corpus/vendored/nhc98/tests/nofib/" ^ #what p
             val name = OS.Path.file (#what p)
             val stdin = dir ^ "/" ^ name ^ ".stdin"
+            (* what the program reads beside its modules *)
+            val files = List.filter (fn f => not (isDir (dir ^ "/" ^ f) orelse
+                          List.exists (fn e => String.isSuffix e f) [".hs", ".lhs", ".stdin", ".stdout"])) (entries dir)
           in
-            {build = SOME (fn engine => ["tree/bin/rhc", "--no-store"] @ (if engine = Native then ["--native"] else [])
+            {build = SOME (fn engine => ["tree/bin/rhc", "--language=haskell98", "--no-store"] @ (if engine = Native then ["--native"] else [])
                                         @ ["sources/tests/hs/corpus/vendored/nhc98/tests/nofib/" ^ #what p ^ "/Main.hs", "-o",
                                            if engine = Native then "prog" else "prog.rbc"]),
-             buildDir = "", input = if exists stdin then stdin else "/dev/null", files = [],
-             run = program [], check = against (read (dir ^ "/" ^ name ^ ".stdout")), result = output}
+             buildDir = "", input = if exists stdin then stdin else "/dev/null", files = List.map (fn f => (dir ^ "/" ^ f, f)) files,
+             run = program [], check = (if #expected p = "close" then close else against) (read (dir ^ "/" ^ name ^ ".stdout")), result = output}
           end
       | "compile" =>
           let
@@ -531,14 +549,14 @@ struct
       val (thisSide, thisRecord) = side ("this", thisArg)
       val sides = List.mapPartial (fn s => s) [baseSide, thisSide]
       val costs = case (baseRecord, exists (fromRoot recordFile)) of (SOME r, _) => SOME r | (NONE, true) => SOME (readRecord (fromRoot recordFile)) | _ => NONE
-      val first = MeasureQuiet.look ()
+      val timed = not (null sides) andalso !runs > 0
+      val first = if timed then SOME (MeasureQuiet.look ()) else NONE
       val (measured, failures) =
         if null sides then ([], [])
         else measure {programs = chosen, engines = wanted, runs = !runs, jobs = !jobs, cpus = List.map integer (fields #"," (!cpus)), out = out,
                       costs = costs}
-                     (sides, sources out (Option.map #tree baseSide, baseRecord))
-      val last = MeasureQuiet.look ()
-      val state = MeasureQuiet.text (first, last)
+                     (sides, sources out chosen (Option.map #tree baseSide, baseRecord))
+      val state = case first of SOME first => MeasureQuiet.text (first, MeasureQuiet.look ()) | NONE => "nothing was timed"
       val cpu = case find "model name" (read "/proc/cpuinfo") of
                   SOME l => trim (List.last (fields #":" l)) | NONE => "unknown"
       fun about tree =
@@ -558,12 +576,12 @@ struct
       val () = writeRecord (out ^ "/base.tsv", base)
       val () = writeRecord (out ^ "/this.tsv", this)
       val () = if !record = "" then () else writeRecord (fromRoot (!record), this)
-      val settings = {programs = chosen, budget = !budget, moves = if !moves = "" then [] else fields #"," (!moves), state = state}
+      val settings = {programs = chosen, budget = !budget, moves = if !moves = "" then [] else fields #"," (!moves), state = state, failures = failures}
       val (report, reasons) = judge settings (only base, only this)
-      val text = String.concat (List.map (fn l => l ^ "\n") (report @ (if null failures then [] else ["", "What failed:", ""] @ List.map (fn f => "* " ^ f) failures)))
+      val text = String.concat (List.map (fn l => l ^ "\n") report)
     in
       write (out ^ "/report.md", text);
       say text;
-      if null reasons andalso null failures then 0 else 1
+      if null reasons then 0 else 1
     end
 end

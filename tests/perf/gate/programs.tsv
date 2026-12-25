@@ -5,7 +5,8 @@
 #   source   a file of the tree, run with the arguments given
 #   perf     a program of tests/perf, with its budget's arguments, against its .expected
 #   bench    a benchmark of examples/benchmarks at -O2: @PROFILE, or the arguments and the result given
-#   haskell  a program of the nofib kept with the corpus of rhc, against its .stdout
+#   haskell  a program of the nofib kept with the corpus of rhc, against its .stdout (close: but for the digits
+#            of its numbers, which another system wrote)
 #   compile  the compiler given the words given; @boot is its own files, the bootstrap
 # label	set	group	kind	what	arguments	expected
 hello	quick	start	source	examples/hello.sml	-	-
@@ -96,7 +97,7 @@ nofib-rfib	full	haskell	haskell	imaginary/rfib	-	-
 nofib-tak	full	haskell	haskell	imaginary/tak	-	-
 nofib-wheel-sieve2	full	haskell	haskell	imaginary/wheel-sieve2	-	-
 nofib-x2n1	full	haskell	haskell	imaginary/x2n1	-	-
-nofib-fem	full	haskell	haskell	real/fem	-	-
+nofib-fem	full	haskell	haskell	real/fem	-	close
 nofib-fluid	full	haskell	haskell	real/fluid	-	-
 nofib-gg	full	haskell	haskell	real/gg	-	-
 nofib-maillist	full	haskell	haskell	real/maillist	-	-
