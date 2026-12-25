@@ -1,14 +1,15 @@
 # Roadmap: a concurrent runtime for Rune
 
-**Nothing here is implemented and no decision is taken. This roadmap recommends, in 68 decisions and 22 milestones, how
-Rune's runtime gets green threads, asynchronous I/O, several workers and a collector for them, and it says what each
-recommendation rests on. It was written from 14 to 28 November 2026 from the owner's brief (*The request*), against
-branch `haskell98` at `f97c003e3`, which has since been merged into master. It rests on eleven experiments: prototypes
-in the real VM (fibers on both engines, several workers over one heap, the JIT's code region, barriers, libraries in
-SML), standalone prototypes (a scheduler, I/O backends on Linux and Windows, a collector model), models of the
-protocols, and a reading of some two dozen runtimes and of the papers in *References*. The machine at hand has one
-socket and sixteen hardware threads under a hypervisor: nothing above that was measured, and every figure says what kind
-of evidence it is (*Measuring*): counted, timed on a quiet machine, simulated as a count, read, or inferred.**
+**The owner decided this roadmap on 25 December 2026: 66 of its 68 decisions as recommended, D48 and D67 otherwise.
+Nothing of it is implemented. In 68 decisions and 22 milestones it says how Rune's runtime gets green threads,
+asynchronous I/O, several workers and a collector for them, and what each decision rests on. It was written from 14 to
+28 November 2026 from the owner's brief (*The request*), against branch `haskell98` at `f97c003e3`, which has since been
+merged into master. It rests on eleven experiments: prototypes in the real VM (fibers on both engines, several workers
+over one heap, the JIT's code region, barriers, libraries in SML), standalone prototypes (a scheduler, I/O backends on
+Linux and Windows, a collector model), models of the protocols, and a reading of some two dozen runtimes and of the
+papers in *References*. The machine at hand has one socket and sixteen hardware threads under a hypervisor: nothing
+above that was measured, and every figure says what kind of evidence it is (*Measuring*): counted, timed on a quiet
+machine, simulated as a count, read, or inferred.**
 
 - **Fibers fit the runtime as it is.** A fiber is a struct and a stack, switched in the driver by a primitive; no
   instruction and no IR form is added for it. A prototype runs 708 of 708 test runs on the interpreter and both tiers of
@@ -60,8 +61,8 @@ of evidence it is (*Measuring*): counted, timed on a quiet machine, simulated as
   that no event costs in proportion to the number of workers, and names seven steps of today's schedulers that break it.
   The replacements of three (the search for work, the final look before parking, the stop) rest on counts from a
   prototype and a simulator; the idle state per cache group has neither; and the stop that ran in the real VM is still
-  of the kind the rule forbids: it sets a word of every worker. A gate on real hardware stands before every claim of
-  scale (D23, D67).
+  of the kind the rule forbids: it sets a word of every worker. Nothing is claimed above sixteen hardware threads, and
+  no gate on real hardware is planned now (D23, D67).
 - **The present runtime stays,** from the same tree, as the build without workers. Making the runtime re-entrant costs
   no instruction `[counted]`; the barrier package costs 0.7% of instructions in the median program `[counted]` and
   nothing measurable in cycles outside thunks `[timed, QUIET]`. After every milestone the one-thread runtime is held to
@@ -81,50 +82,64 @@ nineteen points, the largest being the Linux backend, what "one OS thread per co
 set, and that the machine at hand cannot show the subject. The same section lists what the roadmap decides though the
 brief did not ask.
 
-**What the owner decides before work starts** (gate G0): what a racing `ref` means and what compare-and-swap
-compares (D46 to D48); one old-space collector or two (D36); which build is `runevm` (D1, D2); epoll as a
-first-class backend (D25); fibers on the stack VM, and `runeopt`'s code left out (D3); how much of HOL4's use of
-Poly/ML's threads is in scope (D11); what an uncaught exception in a fiber does (D12); the default class of a
-foreign call (D15); whether lazy code pays the claim's price (D41); the host compilers and the demonstration
-libraries (D58).
+**What the owner decided against the recommendation:**
+- **Compare-and-swap takes a ticket, as GHC's does** (D48, C; recommended: compare the word, two boxes of the same bits
+  being the same). The swap's expected value is what an earlier read gave, in a form the optimiser cannot unbox, and not
+  a value the program names. `Atomic` has fifteen values where it had twelve, nothing is swapped against a constant, and
+  `Runtime.same` is left as it is (D48, D50, M8).
+- **No gate on additional machines now** (D67, A; recommended: a many-core Linux machine and a Windows machine). The
+  defaults ship as they stand, the global stop stays, M20 is not started, and nothing is claimed above sixteen hardware
+  threads.
+
+**Open with the owner,** both raised by what changed since the roadmap was written; neither holds up M1 to M6:
+1. *Do fibers run in the code of `rune --native`?* D3 leaves native code out because `runeopt`'s never polled. `runeopt`
+   has been retired, and the native code that replaced it polls and runs on the register VM. Until this is answered a
+   program compiled so is a build without fibers: a spawn raises. Needed by M7.
+2. *Is M19 built while there is no machine to set it by?* It groups the workers by the machine's levels, with every
+   setting neutral. It stays in the plan as decided. Recommended: let it wait for a machine as M20 does, since no other
+   milestone needs it and nothing here can show that it helps.
 
 **The order:** tools to measure and test, and a runtime with no process-wide state (tracks T, R); fibers and
-asynchronous I/O on one worker, which is concurrency without parallelism and useful by itself (F, I; gate G1);
-workers behind a global stop (P; gate G2); concurrent marking, topology and, on a real machine, whatever replaces
-the stop (G, N; gate GH); the demonstration libraries and programs (L).
+asynchronous I/O on one worker, which is concurrency without parallelism and useful by itself (F, I; gate G1); workers
+behind a global stop (P; gate G2); concurrent marking, and workers grouped by the machine's levels (G, N); the
+demonstration libraries and programs (L).
 
 **Found on the way:** three defects of the tree with reproducers, three things missed, and six places where one thread
 hides a fault that fibers or workers would not (*Found while writing this roadmap*).
 
 ## Status
 
-**Written, not started.** 28 November 2026. Every decision below is a recommendation waiting for the owner; no
-milestone has begun; nothing of the prototypes is in the tree.
+**Decided on 25 December 2026, not started.** Written 28 November 2026. The owner took every decision as recommended but
+D48 (C) and D67 (A), so gate G0 is passed; two questions are open (above). No milestone has begun; nothing of the
+prototypes is in the tree.
 
 | Stage | Milestones | Gate at its end | State |
 |---|---|---|---|
-| The owner's calls | | G0 | open: D1, D2, D3, D11, D12, D15, D25, D36, D41, D46 to D48, D58 |
+| The owner's calls | | G0 | passed 2026-12-25 |
 | T, tests and measurement | M1 to M3 | | not started; prototypes: the protocols' models, and fifteen seeded faults held against eleven techniques (E11) |
 | R, the runtime re-entrant | M4 to M6 | the standing gate, from here on after every milestone | not started; prototypes: N VMs in one process (E1), the JIT's code region (E12) |
 | F, fibers on one worker | M7, M8, M10, M9 | | not started; prototype: fibers on both engines with the count poll, the touched list and lazy stack marking (E2) |
 | I, asynchronous I/O on one worker | M11 to M14 | G1 | not started; prototypes in C outside Rune (E4) |
 | P, workers | M16, M15, M17 | G2 | not started; prototypes: workers over one heap behind a stop, interpreter only (E9); a scheduler outside Rune (E3) |
-| G, the scalable collector | M18, M20 | GH before M20 | not started; a model outside Rune (E5c); the form of M20 is not chosen |
-| N, topology | M2, M19 | GH | not started; prototype: a topology reader over 103 recorded machines (E3) |
+| G, the scalable collector | M18 | | not started; a model outside Rune (E5c). M20 waits for a machine (D67) |
+| N, topology | M2, M19 | | not started; prototype: a topology reader over 103 recorded machines (E3) |
 | L, libraries and examples | M21, M22 | | not started; prototypes: seven libraries on one worker, and thirteen programs that E9 also ran on up to eight workers (E6, E9) |
 
 What exists outside the tree, on the machine the roadmap was written on (*Measuring*, where the raw data is): the
 prototypes as patches against `f97c003e3`, the standalone prototypes and models, the raw results of eleven
 experiments with the scripts that made them, and the sources and papers that were read.
 
-What changed in the tree while this was written: the branch studied was merged into master and master went on (*Where we
-are*, What moved on the branch after the pin). The citations are of the pin; each milestone opens its own again.
+What changed in the tree since the pin: the branch studied was merged into master and master went on (*Where we are*,
+What moved on the branch after the pin, What moved before the decisions). On 2026-12-25 this roadmap was rebased onto
+master at `ffe97c5847`. The citations are of the pin; each milestone opens its own again.
 
 ## Found while writing this roadmap
 
-Three defects in the tree at `f97c003e3` have a reproducer under the drafts' `results/defects/` (*Appendix: defects*); the
-rest was read in the code or met by a prototype and is marked so. None of it was fixed: nothing lands with this roadmap.
-All three are still in master at `50dc48a43` (2026-11-27), into which the branch has been merged.
+Three defects in the tree at `f97c003e3` have a reproducer under the drafts' `results/defects/` (*Appendix: defects*);
+the rest was read in the code or met by a prototype and is marked so. None of it was fixed: nothing lands with this
+roadmap. All three were still in master at `50dc48a43` (2026-11-27), into which the branch has been merged. At
+`ffe97c5847` (2026-12-25) the first is mended, the second no longer shows with its program, and the third is mended for
+the default collector and not under `--gc low-pause` `[counted]` (`results/defects/master-ffe97c5847/output.txt`).
 
 **Wrong behaviour today**
 - **`OS.IO.poll` cannot be interrupted on POSIX.** `docs/runtime.md:752-754` says an interrupt ends the wait, and the
@@ -133,10 +148,10 @@ All three are still in master at `50dc48a43` (2026-11-27), into which the branch
   is raised only after the poll's own six seconds (7,027 ms in the one run kept) `[counted]`; with no timeout it never
   arrives `[read]` (`results/defects/os-poll-not-interruptible/`; E4). It matters here because a wait is exactly what a
   fiber's I/O becomes.
-- **`Runtime.same` on a boxed real answers by tier.** A boxed real stored in a `ref` and read back is the same object
-  on the interpreter and at tier 1 and is not at tier 2, which makes the box again from its register: `true`, `true`,
-  `false` `[counted]` (`results/defects/same-boxed-real-tiers/`; E7). The engines are held to one output elsewhere.
-  It decides what compare-and-swap may mean on a boxed value (D48).
+- **`Runtime.same` on a boxed real answers by tier.** A boxed real stored in a `ref` and read back is the same object on
+  the interpreter and at tier 1 and is not at tier 2, which makes the box again from its register: `true`, `true`,
+  `false` `[counted]` (`results/defects/same-boxed-real-tiers/`; E7). The engines are held to one output elsewhere. It
+  is why compare-and-swap takes a ticket and not a value (D48).
 - **A fixed nursery at least as large as the heap runs no minor collection,** under either collector, so `--gc low-pause
   --nursery 4M` with the default 4 MiB heap stops the world every time (`runtime/heap.c:134`) `[counted]`
   (`results/defects/nursery-ge-heap-no-minors/`; E1, which lost its first nursery sweep to it).
@@ -254,6 +269,13 @@ The owner answered three questions of the lead's on 2026-11-14, before any exper
 
 The owner also said which tree to study: "use the haskell98 integration branch for research as it contains a couple of runtime changes that will land on master before starting implementation of the roadmap".
 
+Master's copy of the brief gained one section after this roadmap was begun, on 2026-12-14: what the networking library
+asks of the concurrent runtime. It is not part of the brief above; it is kept whole after *Relation to the other plans*
+(*Requirements from the networking library*).
+
+On 2026-12-25 the owner decided: "please record that i take all decisions as recommended, except D48 = C (tickets as
+GHC) and D67 = A (no gate on additional machines now)", and "also rebase on master". *Decisions* has the record.
+
 ## What the brief gets wrong, leaves open, or makes dangerous
 
 The brief asks to be reviewed critically and to be told where the review disagrees. These are the points, each with the
@@ -333,8 +355,8 @@ copy on eight cores `[timed, QUIET; the Windows host]` (E1): copies that share n
 not to a runtime, though what in the machine was not separated (not last-level cache misses, not the shared address
 space), and every scaling figure in this roadmap is a ratio to such a ceiling, taken for the same program on the same
 side of the hypervisor. What the roadmap can give for 512 is structure in which no event costs in proportion to the
-workers (D23), stated from counts and from a simulator used for that one question, and a gate on real hardware before
-anything is claimed (D67).
+workers (D23), stated from counts and from a simulator used for that one question. Nothing is claimed for such a
+machine, and none is sought now (D67).
 
 **W6. The memory hierarchy has no fixed order of levels.** The brief lists sockets, memory, core groupings and caches
 and asserts no order among them; the evidence says that none can be assumed. Sockets, NUMA nodes and cache groups nest
@@ -345,7 +367,7 @@ topology). No implementation read orders its steals, wakes or queues by distance
 `[read]`. On the one Zen machine with published costs of moving a cache line, crossing between L3 groups of one package
 already costs what crossing sockets costs on the Intel machines measured; no figure for a socket crossing on Zen was
 found `[read]`. So: a tree of nested sets computed per machine, workers grouped by the level the machine has, a bounded
-bias in the choice of victim, and the benefit marked unmeasured until the hardware gate (D17, D21, D22).
+bias in the choice of victim, and the benefit marked unmeasured (D17, D21, D22).
 
 **W7. The nursery question lists three answers and the one in production is a fourth.** "One per hyperthread, one per
 core, shared across cores?" No shared-heap runtime read gives a nursery to a green thread, and none tells a hyperthread
@@ -433,8 +455,8 @@ socket, sixteen hardware threads, one L3, one NUMA node, and for Linux a hypervi
 costs the waker 17 microseconds against 2.0 on its own host `[timed, QUIET]` (E3). Nothing across sockets, above sixteen
 threads, about pause targets, spin thresholds or pinning can be measured here, and a simulator calibrated here can be
 made to say anything about 512 cores. This roadmap therefore marks every figure by its kind, lets the simulator emit
-counts only and answer one question only, and puts a hardware gate before every claim of scale (*Measuring*; D67). The
-danger is a later reader taking a `[simulated]` count for a measurement.
+counts only and answer one question only, and claims nothing of scale (*Measuring*; D67). The danger is a later reader
+taking a `[simulated]` count for a measurement.
 
 **W18. The extension in the Basis is the primitive set.** A library beside the Basis may not use `_prim`
 (`AGENTS.md:427`), so whatever structure the Basis exports is the whole interface every concurrency library will
@@ -455,10 +477,11 @@ seen by a model only, one by nothing, and one changes nothing in an interpreter 
 
 ### What the roadmap decides though the brief did not ask
 
-Each is a consequence of something the brief does ask, and each is a decision the owner may take otherwise:
+Each is a consequence of something the brief does ask, and each is a decision, taken by the owner on 2026-12-25:
 
-- **`runeopt`'s native code is left out** of the concurrent runtime, and the stack VM gets no fibers: native code
-  never polls, and the stack VM counts other instructions (D3).
+- **`runeopt`'s native code is left out** of the concurrent runtime, and the stack VM gets no fibers: that code never
+  polls, and the stack VM counts other instructions (D3). `runeopt` has been retired since; whether fibers run in the
+  native code that replaced it, which polls, is open (*Open with the owner*, 1).
 - **The present runtime's JIT changes:** code is never patched once published, at up to 1.2% of instructions on one
   program and 0.04% on the compiler, and compiled code's stack slack goes from 256 values to 64 `[counted]` (E12, E2;
   D56, D6).
@@ -469,7 +492,7 @@ Each is a consequence of something the brief does ask, and each is a decision th
   ends the program** (D13, D12).
 - **A kernel floor for the ring:** the feature set of Linux 6.1, found by probing (D31).
 - **Poly/ML's `Thread` as one of the demonstration libraries,** because HOL4 runs on a one-thread shim of it today;
-  how much of HOL4's use is in scope is put to the owner (D11, D58).
+  HOL4's asynchronous interrupts and its `kill` are out of scope (D11, D58).
 - **A reader of machine topology of the runtime's own,** and `Runtime.processors` changed to count what the process
   may use (D20, D21).
 
@@ -1274,12 +1297,13 @@ bridge (`foreign.c`); and `docs/runtime.md:752-754` on an interrupt during `OS.I
 Everything above is the tree at `f97c003e3`, the tip of `haskell98` on 2026-11-14 when the experiments began. The branch
 went on, and on 2026-11-22 it was merged into master (PR #90), whose tip on 2026-11-27 was `50dc48a43`: 180 commits
 after the pin, with 35 files of `runtime/` changed (1,580 lines added, 254 removed). **The work starts from master, not
-from the pin.** This subsection alone cites master at `50dc48a43`; it was read from the differences in two rounds, and
-nothing was run there `[read]` (`results/delta/since-pin.md` and `since-pin-2.md` in the drafts have the full accounts
-and tables that translate pinned line numbers). The system layer, the Basis, `runtime/image.c`, the pass `results`,
-`SETGLOBAL`, the stack's growth, every poll, `AGENTS.md` and the `Makefile`'s VM targets are as they were. No
-instruction was added, but the cases of `CALL`, `CALLN`, `CLOSURE` and `FORCE` changed in both instruction sets, and
-five files of the compiler's back end by 25 lines. What changed, and what it does to this roadmap:
+from the pin.** This subsection cites master at `50dc48a43` and the next at `ffe97c5847`; it was read from the
+differences in two rounds, and nothing was run there `[read]` (`results/delta/since-pin.md` and `since-pin-2.md` in the
+drafts have the full accounts and tables that translate pinned line numbers). The system layer, the Basis,
+`runtime/image.c`, the pass `results`, `SETGLOBAL`, the stack's growth, every poll, `AGENTS.md` and the `Makefile`'s VM
+targets are as they were. No instruction was added, but the cases of `CALL`, `CALLN`, `CLOSURE` and `FORCE` changed in
+both instruction sets, and five files of the compiler's back end by 25 lines. What changed, and what it does to this
+roadmap:
 
 - **The collector keeps a summary of the stack between collections.** A bit a slot says which slots the last walk found
   to be roots, below the lowest frame that has run since; a full collection, a compaction, `Runtime.share` and the start
@@ -1344,6 +1368,33 @@ None of this moves a recommendation. It moves six things a milestone must look a
 stack's summary against fiber stacks (M5, M7), the thunk claim against selectors (M10), the Haskell base of the standing
 gate (M1), the CAF tables' writers (M10, M18), `apply_args` in the split of `struct VM` (M5), and the JIT's cache of
 return words (M6).
+
+### What moved before the decisions
+
+Between that tip and `ffe97c5847`, the tip on 2026-12-25 onto which this roadmap was rebased, master took 1,577 commits,
+which changed 85 files of `runtime/` (11,397 lines added, 2,664 removed). They were **not read again** for this roadmap,
+and no citation was checked against them. Read were the five things that bear on a decision `[read]`:
+
+- **`runeopt` is gone.** It was retired on 2026-12-22 (`07ebe53b3e`). `rune --native` makes native code instead, for
+  x86-64 on Linux and Windows and for AArch64: an engine of the register VM, whose frames lie in the VM's value stack as
+  tier 2's do and which polls at calls, at allocations and in loops that do neither (`docs/native.md`;
+  `runtime/register/README.md:1209-1223`). *For this roadmap:* where it says `runeopt`'s code, its offsets or its
+  templates, read this code and `lib/native/native_sequences.sml`. The reason D3 gives for leaving `runeopt` out does
+  not hold of it (*Open with the owner*, 1).
+- **`Runtime.same` rules out no optimisation:** the owner's ruling of 2026-12-20
+  (`docs/plans/performance/ir-and-optimization.md`, R39), and the documentation says that a value "may be made again
+  where it was one" (`lib/basis/runtime_sig.sml:161-171`). *For this roadmap:* it speaks for tickets (D48).
+- **Results no longer go through globals on the register target.** `RETN` and `RESULTX` return them in an area of
+  sixteen values in `struct VM` (`runtime/vm.h:715-723`; `docs/plans/ir/mid-proposals.md`, M6), the stack target keeping
+  its globals. *For this roadmap:* D42's two instructions exist, and M5 has the area to move.
+- **Only Rune, MLton and Poly/ML need build the compiler,** and only it and the libraries it needs: the owner's rule of
+  2026-12-20 (`AGENTS.md`, *Build and verification*). *For this roadmap:* a library over the extension needs no
+  exception (D50, D58, M21), and the builds held equal are three.
+- **`lib/net` landed** on 2026-12-14, with a synchronous driver behind a seam meant for this roadmap's I/O. What it asks
+  is in *Requirements from the networking library*. The same work mended `OS.IO.poll` under an interrupt.
+
+The briefs named above are roadmaps now, and lifting-limits, haskell2010 and ir-and-optimization are done and merged.
+The first work of each milestone is to read its own ground again on the tree of its day.
 
 ## What the literature and the implementations say
 
@@ -8397,7 +8448,7 @@ leaves open, or makes dangerous* says why:
   threads, and a bounded pool of blocked threads beside the workers (W2; D14, D20).
 - **From 512 cores and up down to one.** Read as: no event may cost in proportion to the number of workers (D23), a
   one-core machine pays within the budget of the standing gate (D68), and nothing above sixteen threads is claimed
-  before the hardware gate (D67).
+  (D67).
 - **The memory hierarchy is taken seriously.** Read as: the machine's own chain of nested levels, computed per
   machine, never a fixed list of socket, node and L3 (W6; D21).
 - **Few and simple primitives, and the models as libraries in SML'97** at little or no loss. Read as: the smallest
@@ -8415,8 +8466,8 @@ leaves open, or makes dangerous* says why:
   what this machine cannot show is said to be unmeasured (*Measuring*; W17).
 
 **From the owner's answers of 2026-11-14** (*The request*):
-- Evidence is from this machine and from simulation; many-core and NUMA claims are marked unmeasured and gated on a
-  real machine (GH).
+- Evidence is from this machine and from simulation; many-core and NUMA claims are marked unmeasured. That answer also
+  put an early milestone behind a real machine; the decision of 2026-12-25 seeks none now (D67).
 - Only this document lands. Prototypes and simulators are throwaway and stay in the drafts; the first milestones land
   the tools worth keeping (track T).
 - The tree studied is branch `haskell98`, pinned at `f97c003e3`. The branch was merged into master while this was
@@ -8481,12 +8532,11 @@ extension.
 
 ## The architecture
 
-**Fibers switched in the driver, scheduled in C on one worker per hardware thread; a ring or a port per worker, with every
-blocking primitive parking its fiber; a nursery per worker over one shared old space, collected behind a global stop
-first; and the present runtime kept, from the same tree, as the build without workers.** Nothing in SML'97 changes:
-a fiber and an atomic cell are abstract types of an extension structure in the Basis, and every operation on them is
-a primitive. This is the design the recommended options give. The decisions are the owner's; where one goes another
-way, the part of this section that names it changes with it.
+**Fibers switched in the driver, scheduled in C on one worker per hardware thread; a ring or a port per worker, with
+every blocking primitive parking its fiber; a nursery per worker over one shared old space, collected behind a global
+stop first; and the present runtime kept, from the same tree, as the build without workers.** Nothing in SML'97 changes:
+a fiber and an atomic cell are abstract types of an extension structure in the Basis, and every operation on them is a
+primitive. This is the design of the decisions as the owner took them on 2026-12-25.
 
 ```text
 SML program            SML'97 as it is; a racing ref is memory-safe          D46
@@ -8501,7 +8551,7 @@ SML program            SML'97 as it is; a racing ref is memory-safe          D46
      |  _prim
 compiler               no new form in Lambda, Mid or Low; primitives only;   D49
                        result slots become the worker's                      D42
-     |  bytecode       no instruction but two for result slots; a thunk      D41, D42,
+     |  bytecode       no instruction of its own (result area); a thunk      D41, D42,
                        under evaluation has an owner and may be waited for   D49
 engines                register interpreter and JIT: fibers and workers      D3, D10
                        JIT code in a region mapped twice, never patched      D56, D57
@@ -8598,8 +8648,7 @@ run:    the fiber in the slot (the one just woken), else the newest of its own d
         else the oldest of its own queue of fibers that yielded or were preempted
 poll:   its timers that are due; the completions waiting in its ring or port, without blocking
 find:   the injection queue; then steal from a victim chosen at random, skipping workers
-        that are parked (a bias to the thief's own cache group is built and is set at
-        the hardware gate)
+        that are parked (a bias to the thief's own cache group is built, at zero)
 idle:   say so in its group's idle set, look once more, then sleep in its own ring or port
         until a completion, its nearest timer, or a wake from another worker
 ```
@@ -8655,13 +8704,12 @@ after a timeout or an interrupt finds something to land on (D29). `TextIO` and `
   that begins meanwhile waits for the call to end.
 - **Old.** One shared old space, its free chunks kept per memory node (D33). The non-moving space of `--gc low-pause` is
   the one carried to workers, marked concurrently by several markers against a snapshot; a cycle begins and ends on a
-  young collection's stop (D36, D37). Whether the mark-region space of `--gc throughput` is carried too is the owner's
-  call (G0).
+  young collection's stop (D36, D37). The mark-region space of `--gc throughput` stays on one worker.
 - **The barrier** is today's with three changes: it tests the register it stored, the young test covers all
   nurseries, and under workers the deletion barrier is always armed and skips objects still in the nursery (D38).
 - **Fiber stacks as roots.** A stack that has not run since the last collection costs that collection nothing; at
   the start of a marking cycle a parked stack is flagged and marked before its fiber runs or by the marker (D40).
-- **Beyond the global stop** (track G, after the hardware gate): nurseries collected alone, or the decision that the
+- **Beyond the global stop** (M20, which waits for a machine, D67): nurseries collected alone, or the decision that the
   stop is enough. No form is chosen here, because the evidence splits by kind of program: fork-join programs publish 1
   to 12% of what they allocate, and programs that pass messages 67 to 99%, or 22 to 58% counting only what in fact
   crosses to another worker, a lower bound that moves with the schedule `[counted; virtual workers on one OS thread]`
@@ -8704,117 +8752,123 @@ Each stage is useful and testable alone (*The milestones*):
 | T, R | the tools to measure and test a concurrent runtime; a runtime with no process-wide state, still one thread | the standing gate |
 | F, I | fibers and asynchronous I/O on one worker: concurrency without parallelism, deterministic | G1 |
 | P | workers behind a global stop: first the stop and a one-lock run queue, then the scheduler, then collection in parallel inside the stop | G2 |
-| G, N | concurrent marking of the old space; workers grouped by the machine's levels; and, after the hardware gate, whatever replaces the global stop | GH |
+| G, N | concurrent marking of the old space; workers grouped by the machine's levels, with neutral settings. What might replace the global stop waits for a machine (D67) | |
 | L | the demonstration libraries and programs, which exist as prototypes from stage F on | |
 
 ### Whose decision
 
-- **The owner's, before work starts (G0):** the language's contract for a racing `ref`, atomics and compare-and-swap
-  (D46 to D48); one old-space collector or two (D36); what the present runtime keeps and which binary is `runevm` (D1,
-  D2); epoll as a first-class backend (D25); fibers on the stack VM and in `runeopt`'s code (D3); how much of HOL4's use
-  of interrupts is in scope (D11); what an uncaught exception in a fiber does (D12); the default class of a foreign call
-  (D15); whether lazy code pays the thunk claim's price (D41); the host compilers and the demonstration libraries (D58).
-- **A real machine's (GH):** the worker count (D20); pinning by default (D22); the value of the victim bias and
-  whether it helps (D17); spin and park thresholds (D18); nursery size on machines with many cores per memory
-  channel (D32); free chunks and placement by memory node (D33, D44); whether the global stop is enough (D34).
-- **Everything else** is recommended from counts and prototypes on this machine and from what other runtimes do, and
-  each decision says what would reopen it.
+- **The owner's judgement, given on 2026-12-25 (G0):** the language's contract for a racing `ref`, atomics and
+  compare-and-swap (D46 to D48, the last with tickets); one old-space collector under workers (D36); what the present
+  runtime keeps and which binary is `runevm` (D1, D2); epoll as a first-class backend (D25); no fibers on the stack VM
+  (D3); HOL4's asynchronous interrupts out of scope (D11); an uncaught exception in a fiber ends the program (D12); a
+  foreign call runs on its worker unless declared blocking (D15); the design of the thunk claim (D41); the demonstration
+  libraries (D58).
+- **A real machine's, and there is none now (D67):** the worker count (D20); pinning by default (D22); the value of the
+  victim bias and whether it helps (D17); spin and park thresholds (D18); nursery size on machines with many cores per
+  memory channel (D32); free chunks and placement by memory node (D33, D44); whether the global stop is enough (D34).
+  Each has a default that ships.
+- **Everything else** was decided from counts and prototypes on this machine and from what other runtimes do, and each
+  decision says what would reopen it.
 
 ## Decisions
 
-Sixty-eight decisions in nine groups, in the order they are written below. **Each is recommended, not taken: the owner
-decides.** Every decision gives its options, graded by how much of Rune each changes (large, medium, small, none), the
-one recommended, the evidence with its kind, the strongest argument against, what the choice does to SML programs and to
-the present runtime, what would reopen it, and the milestone it lands in.
+Sixty-eight decisions in nine groups, in the order they are written below. **The owner decided them on 2026-12-25: 66 as
+recommended, and two otherwise, D48 (C) and D67 (A),** in bold in the table. Every decision gives its options, graded by
+how much of Rune each changes (large, medium, small, none), the one recommended, the evidence with its kind, the
+strongest argument against, what the choice does to SML programs and to the present runtime, what would reopen it, and
+the milestone it lands in. Each section ends with the decision, "Decided (owner, 2026-12-25)". The text above that
+paragraph stays as the evidence the decision was taken on; where the two differ the decision holds, and it says what it
+changes.
 
 How to read the table below:
 - **Evidence** is the strongest kind the recommendation rests on, in the markers of *Measuring*: counted, timed
   (always on a quiet machine unless said), simulated, read, inferred. A recommendation that rests on reading alone
   says what other systems do, not what Rune will get. One that rests on the simulator is a statement about counts.
-- **Whose** says where a decision is not this roadmap's to settle: **G0**, the owner's judgement before work starts;
-  **GH**, a real machine's, at the hardware gate; otherwise the recommendation stands until something reopens it.
+- **Whose** says what a decision needed beyond the evidence here: **G0**, the owner's judgement, now given; **GH**, a
+  real machine's figures, which nothing waits for since D67 is A: the default stands until a machine is at hand.
+- **Decided** gives the option taken, by its letter in the section.
 - Where a prototype exists the milestone starts from it; "not built" in the table means the recommendation was never
   run, here or in a prototype.
 
-| | Decision | Recommended | Evidence | Whose |
-|---|---|---|---|---|
-| | **Architecture** | | | |
-| D1 | One source tree or two | One tree; the runtime made re-entrant in common code; the concurrent runtime a build variant. The work is the split of `struct VM`, not the statics | counted (E1, E9); the split in compiled code's offsets not built | G0 |
-| D2 | Which binary is `runevm` | By the standing gate, per platform, asked at G1 and G2 | counted (E1, E5b); timed in cycles (E5b); the split's loads in compiled code not measured | G0 |
-| D3 | Which engines | The register interpreter and the JIT; the stack VM and `runeopt`'s code stay without fibers; the interpreter is the JIT's oracle for programs with them | counted (E2) | G0 |
-| D4 | Targets | Workers on x86-64 Linux and Windows first; aarch64 keeps fibers on one worker until the barriers the models name are built and have run on an Arm machine | read; models (E11) | GH, if the owner wants workers on aarch64 |
-| D5 | What the runtime's C is written against | C11 atomics with explicit orderings; clean under ThreadSanitizer; worker state in a register and a parameter, never thread-local on a hot path | counted (E1, E9) | |
-| | **Fibers** | | | |
-| D6 | The fiber's representation | A struct and one contiguous stack copied on growth; a first stack of 16 to 64 values; freed stacks kept | counted (E2) | |
-| D7 | The switch | A primitive through the path that exists; no instruction; a fast path in line in the JIT later | counted (E2); the inline path not built | |
-| D8 | The primitives exposed | Park and unpark with a permit that carries a typed value; suspend, mutex, channel in SML over it; no bare switch | counted (E6); the typed form not built | |
-| D9 | Where the scheduler lives | In C | counted (E6) | |
-| D10 | Preemption | At the polls that exist; by a word a monitor thread sets, by default; by instruction count as a deterministic mode | counted (E2); the default's word and the mode's switch not built | |
-| D11 | How a fiber ends; cancellation | No kill; a pending interrupt and a mask per fiber, at suspension points; the user's interrupt keeps delivery at polls | read; counted (E6's census of HOL4); the pending interrupt and its mask per fiber not built | G0 for HOL4's scope |
-| D12 | An uncaught exception; `exit` | The program ends with message and trace; exit actions run once | read (precedents split) | G0 |
-| D13 | A table of all fibers | None: a fiber nothing can wake is collected | read; the prototype has the table | |
-| D14 | What blocks | The ring never moves and what may block moves: a pool thread for blocking calls, an "in C" state, a watchdog for a worker stuck in C; no worker is handed on | counted (E4, E9) | |
-| D15 | Foreign calls and callbacks | A callback pins its fiber to its thread; a foreign call runs inline unless declared blocking; a fiber may be bound to one OS thread | timed (E4: the pool's round trip, in the guest and on the host); precedents split; the bound fiber not built | G0 for the default class |
-| | **The JIT** | | | |
-| D56 | Placing and patching code | A region mapped twice; published code never patched | counted and timed (E12) | |
-| D57 | Counters, compiling, invalidation | Racy counters, the compile under one try-lock, invalidation only at a stop, no compiling thread at first | counted (E12) | |
-| | **Scheduler** | | | |
-| D16 | Queues | A deque per worker with a slot for the fiber just woken that can be stolen from and whose fill notifies, an injection queue, and a first-in first-out path for fibers that yield | counted and timed on real threads to 16 (E3); the slot that can be stolen from and the path for yields not built | |
-| D17 | The order of victims | Random; a bias to the thief's cache group built and switched off until measured; never nearest-first. One fiber a steal, half from a long queue | counted to 16; simulated beyond (E3) | GH for the bias |
-| D18 | Parking and waking | Go's idle protocol, in one of the two forms that hold in the model, not Tokio's; a waker notifies with a local fence and a plain read; parked workers skippable without touching their memory | the prototype's rule, the one the model shows to strand a task, timed to 16 (E3); the corrected rule modelled at three workers (E11), not built | GH for thresholds |
-| D19 | Timers | A heap per worker; the worker's wait bounded by its earliest deadline | timed under load (E4); read | |
-| D20 | How many workers | One per hardware thread the process may use, cores filled first; one per core a setting | timed (E1, E3), one machine | GH |
-| D21 | The topology model | A tree of nested sets with the machine's own chain of levels; a reader of the runtime's own | counted over 103 recorded machines (E3) | |
-| D22 | Pinning by default | Unbound, with a setting | timed, an indication (E3); read (split) | GH |
-| D23 | What must never scan all workers | The idle set and the searcher count per cache group; a stop by one shared word | simulated counts for the search and the stop (E3); the grouped idle state not built, not simulated, modelled at three workers | |
-| | **Asynchronous I/O** | | | |
-| D24 | A ring per worker or one shared | A small ring per worker, one issuer, deferred task work; `ENOMEM` means fall back | timed and counted (E4) | |
-| D25 | When io_uring is absent | An epoll backend, mandatory, chosen by a probe at start | counted and read (E4) | G0: it changes the brief |
-| D26 | Windows | I/O completion ports alone, a port per worker | timed on the host (E4) | |
-| D27 | The Basis in direct style | Signatures kept; a primitive that would block parks its fiber; `TextIO` and `BinIO` off C's stdio | counted (E4's census); its one-thread cost not measured | |
-| D28 | Buffers and the moving collector | Runtime-owned buffers with a copy below the large-object threshold, large objects pinned in place; from the first I/O milestone | timed under load, an indication, and counted (E4) | |
-| D29 | Cancellation and timeouts | A deadline is a timer that cancels; the operation's record outlives its fiber | timed under load (E4) | |
-| D30 | The blocking pool | On every backend, for calls that cannot be made asynchronous | counted (E4) | |
-| D31 | The minimum kernel | The 6.1 feature set, found by probing | counted and read (E4) | |
-| | **Collector** | | | |
-| D32 | Nurseries | One per worker, cut from one reserved range, drawn in chunks from a pool whose exhaustion starts a collection; at least the worker's share of the last-level cache and 1 MiB | counted on real threads in a model (E5c); timed (E1) | GH for sizes on large machines |
-| D33 | Levels of heaps | Two: the worker's nursery and one shared old space, its free chunks kept per memory node | read; nothing measured | GH |
-| D34 | The young invariant under stealing | A global stop for every young collection. Beyond it no form is chosen: copy and flag is the candidate on two conditions nobody built; "the stop is enough" may be the answer | timed in a model, one run a point (E5c); counted (E5v); timed in the real VM to 8 workers (E9) | GH |
-| D35 | The stop | One shared request word, every worker answering at its next poll or return from C, with a barrier on both sides; parked workers left alone | a stop that sets a word of each worker, timed in the real VM to 8 interpreting workers, in the guest (E9); the one shared word in the standalone scheduler and, as structural counts, the simulator (E3); model (E11); the barrier at a return from C and the state "in C" not built | |
-| D36 | The old space; one collector or two | The non-moving space of `--gc low-pause` carried to workers and marked concurrently; never a collector without generations | counted in a model (E5c); read | G0 for the mark-region space |
-| D37 | How a marking cycle begins and ends | On a young collection's stop | read; model (E11); the alternative by handshakes counted in a model (E5c), the comparison never run | |
-| D38 | Barriers | Today's, testing the register stored; one range for "young"; under workers an always-armed deletion barrier that skips nursery objects | counted (E5b); cycles within the method's noise outside thunks | |
-| D39 | Who writes the header | The program its tag and kind, the collector its own byte and forwarding, forwarding by compare-and-swap | read; model (E11) | |
-| D40 | Fiber stacks as roots | A stack that has not run since the last collection costs it nothing; parked stacks marked lazily at a cycle's start | counted, built (E2) | |
-| D41 | Thunks | One evaluation: a claim, others wait; a suspension its owner left by a raise raises `Loop`, as today. On one worker a wait list and no locked instruction; under workers a locked claim | counted, built on one worker (E2); timed: the locked claim is 8% of an unoptimised Haskell run in cycles (E5b); model (E11) | G0 for the price on lazy code |
-| D42 | Result slots and other globals | The worker's own, as two instructions; the pass off until they land | counted in the real VM: 98 of 234 runs wrong with it on (E9); the two instructions not built | |
-| D43 | Large objects and pinning for I/O | A large object stays in place under a pin count until its completion arrives | read; not built | |
-| D44 | OS memory | Chunks from one reserved aligned range, kept across collections up to a bound; huge pages a setting | counted (E1) | GH for placement |
-| D45 | Determinism | Kept on one worker in the deterministic mode; given up for several | counted (E2) | |
-| | **Language** | | | |
-| D46 | What a racing `ref` means | Some value written to it; memory-safe | counted (E7, E9); read | G0 |
-| D47 | Atomics | A separate abstract type, an integer cell, an array; in line in the JIT | counted (E6); in line in the JIT not built | G0 |
-| D48 | Compare-and-swap on a boxed value | Compares the word; two boxes of the same bits count the same | counted (E7's defect); no precedent | G0 |
-| D49 | Primitive, instruction or IR form | Primitives; no new form in any IR; no instruction but two for result slots | counted (E2, E7) | |
-| D50 | The Basis extension | Two structures, `Fiber` and `Atomic`, twelve values each, nothing built on them | counted (E6); the typed wait and keyed locals not built | |
-| D51 | A thread-safe Basis | Three classes of state; no lock on `print` beyond the buffer's own | counted (E6, E7) | |
-| D52 | `fork`, images, the debugger | All need a stop; `fork` gives the child the calling fiber; `save` and `restore` refuse while other fibers exist | read (E7) | |
-| D53 | Which fiber gets `Interrupt` | The one that called `catchInterrupt` | read (precedents differ) | |
-| D54 | Rounding mode; GMP's hooks | The mode per fiber; the hooks through a thread-local | counted (E1) | |
-| D55 | Lazy programs | rhc's with the thunk claim from the fibers track; lazy ML's rule said at that milestone | counted (E2, E5b: unoptimised Haskell) | |
-| | **Libraries** | | | |
-| D58 | Which models, and their budgets | Channels with choice, MVar, mutex, promises, scopes, actors and mailboxes, transactions, Poly/ML's `Thread`; a budget per model against the same in C under the JIT | counted, one worker (E6) | G0 for HOL4's scope and the hosts |
-| D59 | Fork-join's grain | A library `par` with a stated grain rule | counted (E6) | |
-| D60 | Example programs and the suite | E6's thirteen programs, written for preemption and several workers from the start | counted (E6) | |
-| D61 | What is left to the follow-up | Isolated processes, typed effect handlers, fork-join at near-zero cost, the full CML | read | |
-| | **Testing** | | | |
-| D62 | The deterministic schedule and the oracle | The deterministic mode for every test of a fiber program with an expected output; the register interpreter as the JIT's oracle for such programs; the stack VM for programs without fibers | counted (E2), on three of the oracle's eight modes | |
-| D63 | ThreadSanitizer, stress, schedule fuzzing | In this order: the suite on 2, 4 and 8 workers with a small nursery; the heap's checker under stress with workers; ThreadSanitizer held clean; the queues' own test and a model checker on the real deque; tests written from the models' counterexamples; a seeded perturbation for the scheduler's idle protocol only, beside plain runs. Fewer processors than workers is not a tier | counted: fifteen seeded faults against eleven techniques, in two prototypes (E11) | |
-| D64 | Which protocol models are kept | Parking, the stop, the thunk claim, the litmus tests with their verdicts, the GenMC harness on the real deque; each with seeds that must fail | counted by the checkers, within their bounds (E11) | |
-| D65 | Mutants for concurrency | A list of seeded faults in the runtime's C, one per rule, each with the tier that must kill it, tied row by row to the seeds of the kept models | counted: of fifteen, seven caught by exactly one technique or by none, and an eighth equivalent in the engine it ran on (E11); E2's eleven on one worker | |
-| D66 | Tracing and statistics | Counters per worker summed when read; an event trace per worker, from which the time to stop by worker is read | read; not built | |
-| D67 | The hardware gate | A many-core Linux machine with several memory nodes and cache groups, and a Windows machine with more than 64 logical processors; sixteen measurements, most of which need nothing of the roadmap built | read; counted (E3's corpus of machines) | GH |
-| D68 | The one-thread budget | Instructions within 1% in the median of the strict programs and on the compiler, each program above 1% named, cumulative against a base the first milestone records; in cycles for lazy code | counted (E1, E2, E5b, E12); timed in cycles (E5b); two rows without a figure | G0 for lazy code |
+| | Decision | Recommended | Evidence | Whose | Decided (2026-12-25) |
+|---|---|---|---|---|---|
+| | **Architecture** | | | | |
+| D1 | One source tree or two | One tree; the runtime made re-entrant in common code; the concurrent runtime a build variant. The work is the split of `struct VM`, not the statics | counted (E1, E9); the split in compiled code's offsets not built | G0 | A |
+| D2 | Which binary is `runevm` | By the standing gate, per platform, asked at G1 and G2 | counted (E1, E5b); timed in cycles (E5b); the split's loads in compiled code not measured | G0 | B |
+| D3 | Which engines | The register interpreter and the JIT; the stack VM and `runeopt`'s code stay without fibers; the interpreter is the JIT's oracle for programs with them | counted (E2) | G0 | A |
+| D4 | Targets | Workers on x86-64 Linux and Windows first; aarch64 keeps fibers on one worker until the barriers the models name are built and have run on an Arm machine | read; models (E11) | GH, if the owner wants workers on aarch64 | B |
+| D5 | What the runtime's C is written against | C11 atomics with explicit orderings; clean under ThreadSanitizer; worker state in a register and a parameter, never thread-local on a hot path | counted (E1, E9) | | A |
+| | **Fibers** | | | | |
+| D6 | The fiber's representation | A struct and one contiguous stack copied on growth; a first stack of 16 to 64 values; freed stacks kept | counted (E2) | | A |
+| D7 | The switch | A primitive through the path that exists; no instruction; a fast path in line in the JIT later | counted (E2); the inline path not built | | A |
+| D8 | The primitives exposed | Park and unpark with a permit that carries a typed value; suspend, mutex, channel in SML over it; no bare switch | counted (E6); the typed form not built | | B |
+| D9 | Where the scheduler lives | In C | counted (E6) | | A |
+| D10 | Preemption | At the polls that exist; by a word a monitor thread sets, by default; by instruction count as a deterministic mode | counted (E2); the default's word and the mode's switch not built | | C |
+| D11 | How a fiber ends; cancellation | No kill; a pending interrupt and a mask per fiber, at suspension points; the user's interrupt keeps delivery at polls | read; counted (E6's census of HOL4); the pending interrupt and its mask per fiber not built | G0 for HOL4's scope | B |
+| D12 | An uncaught exception; `exit` | The program ends with message and trace; exit actions run once | read (precedents split) | G0 | A, (i) |
+| D13 | A table of all fibers | None: a fiber nothing can wake is collected | read; the prototype has the table | | B |
+| D14 | What blocks | The ring never moves and what may block moves: a pool thread for blocking calls, an "in C" state, a watchdog for a worker stuck in C; no worker is handed on | counted (E4, E9) | | A, C by case |
+| D15 | Foreign calls and callbacks | A callback pins its fiber to its thread; a foreign call runs inline unless declared blocking; a fiber may be bound to one OS thread | timed (E4: the pool's round trip, in the guest and on the host); precedents split; the bound fiber not built | G0 for the default class | B, C, F |
+| | **The JIT** | | | | |
+| D56 | Placing and patching code | A region mapped twice; published code never patched | counted and timed (E12) | | C, F |
+| D57 | Counters, compiling, invalidation | Racy counters, the compile under one try-lock, invalidation only at a stop, no compiling thread at first | counted (E12) | | A, D, F |
+| | **Scheduler** | | | | |
+| D16 | Queues | A deque per worker with a slot for the fiber just woken that can be stolen from and whose fill notifies, an injection queue, and a first-in first-out path for fibers that yield | counted and timed on real threads to 16 (E3); the slot that can be stolen from and the path for yields not built | | A |
+| D17 | The order of victims | Random; a bias to the thief's cache group built and switched off until measured; never nearest-first. One fiber a steal, half from a long queue | counted to 16; simulated beyond (E3) | GH for the bias | B, bias zero |
+| D18 | Parking and waking | Go's idle protocol, in one of the two forms that hold in the model, not Tokio's; a waker notifies with a local fence and a plain read; parked workers skippable without touching their memory | the prototype's rule, the one the model shows to strand a task, timed to 16 (E3); the corrected rule modelled at three workers (E11), not built | GH for thresholds | B |
+| D19 | Timers | A heap per worker; the worker's wait bounded by its earliest deadline | timed under load (E4); read | | A |
+| D20 | How many workers | One per hardware thread the process may use, cores filled first; one per core a setting | timed (E1, E3), one machine | GH | A |
+| D21 | The topology model | A tree of nested sets with the machine's own chain of levels; a reader of the runtime's own | counted over 103 recorded machines (E3) | | B |
+| D22 | Pinning by default | Unbound, with a setting | timed, an indication (E3); read (split) | GH | A with D |
+| D23 | What must never scan all workers | The idle set and the searcher count per cache group; a stop by one shared word | simulated counts for the search and the stop (E3); the grouped idle state not built, not simulated, modelled at three workers | | B |
+| | **Asynchronous I/O** | | | | |
+| D24 | A ring per worker or one shared | A small ring per worker, one issuer, deferred task work; `ENOMEM` means fall back | timed and counted (E4) | | A |
+| D25 | When io_uring is absent | An epoll backend, mandatory, chosen by a probe at start | counted and read (E4) | G0: it changes the brief | A |
+| D26 | Windows | I/O completion ports alone, a port per worker | timed on the host (E4) | | A |
+| D27 | The Basis in direct style | Signatures kept; a primitive that would block parks its fiber; `TextIO` and `BinIO` off C's stdio | counted (E4's census); its one-thread cost not measured | | A |
+| D28 | Buffers and the moving collector | Runtime-owned buffers with a copy below the large-object threshold, large objects pinned in place; from the first I/O milestone | timed under load, an indication, and counted (E4) | | B |
+| D29 | Cancellation and timeouts | A deadline is a timer that cancels; the operation's record outlives its fiber | timed under load (E4) | | A |
+| D30 | The blocking pool | On every backend, for calls that cannot be made asynchronous | counted (E4) | | A |
+| D31 | The minimum kernel | The 6.1 feature set, found by probing | counted and read (E4) | | A |
+| | **Collector** | | | | |
+| D32 | Nurseries | One per worker, cut from one reserved range, drawn in chunks from a pool whose exhaustion starts a collection; at least the worker's share of the last-level cache and 1 MiB | counted on real threads in a model (E5c); timed (E1) | GH for sizes on large machines | B |
+| D33 | Levels of heaps | Two: the worker's nursery and one shared old space, its free chunks kept per memory node | read; nothing measured | GH | A |
+| D34 | The young invariant under stealing | A global stop for every young collection. Beyond it no form is chosen: copy and flag is the candidate on two conditions nobody built; "the stop is enough" may be the answer | timed in a model, one run a point (E5c); counted (E5v); timed in the real VM to 8 workers (E9) | GH | (0) |
+| D35 | The stop | One shared request word, every worker answering at its next poll or return from C, with a barrier on both sides; parked workers left alone | a stop that sets a word of each worker, timed in the real VM to 8 interpreting workers, in the guest (E9); the one shared word in the standalone scheduler and, as structural counts, the simulator (E3); model (E11); the barrier at a return from C and the state "in C" not built | | A |
+| D36 | The old space; one collector or two | The non-moving space of `--gc low-pause` carried to workers and marked concurrently; never a collector without generations | counted in a model (E5c); read | G0 for the mark-region space | A |
+| D37 | How a marking cycle begins and ends | On a young collection's stop | read; model (E11); the alternative by handshakes counted in a model (E5c), the comparison never run | | A |
+| D38 | Barriers | Today's, testing the register stored; one range for "young"; under workers an always-armed deletion barrier that skips nursery objects | counted (E5b); cycles within the method's noise outside thunks | | A |
+| D39 | Who writes the header | The program its tag and kind, the collector its own byte and forwarding, forwarding by compare-and-swap | read; model (E11) | | A |
+| D40 | Fiber stacks as roots | A stack that has not run since the last collection costs it nothing; parked stacks marked lazily at a cycle's start | counted, built (E2) | | B, C |
+| D41 | Thunks | One evaluation: a claim, others wait; a suspension its owner left by a raise raises `Loop`, as today. On one worker a wait list and no locked instruction; under workers a locked claim | counted, built on one worker (E2); timed: the locked claim is 8% of an unoptimised Haskell run in cycles (E5b); model (E11) | G0 for the price on lazy code | A, rule (a) |
+| D42 | Result slots and other globals | The worker's own, as two instructions; the pass off until they land | counted in the real VM: 98 of 234 runs wrong with it on (E9); the two instructions not built | | A |
+| D43 | Large objects and pinning for I/O | A large object stays in place under a pin count until its completion arrives | read; not built | | A |
+| D44 | OS memory | Chunks from one reserved aligned range, kept across collections up to a bound; huge pages a setting | counted (E1) | GH for placement | A |
+| D45 | Determinism | Kept on one worker in the deterministic mode; given up for several | counted (E2) | | A |
+| | **Language** | | | | |
+| D46 | What a racing `ref` means | Some value written to it; memory-safe | counted (E7, E9); read | G0 | A |
+| D47 | Atomics | A separate abstract type, an integer cell, an array; in line in the JIT | counted (E6); in line in the JIT not built | G0 | A |
+| D48 | Compare-and-swap on a boxed value | Compares the word; two boxes of the same bits count the same | counted (E7's defect); no precedent | G0 | **C: tickets, as GHC** |
+| D49 | Primitive, instruction or IR form | Primitives; no new form in any IR; no instruction but two for result slots | counted (E2, E7) | | B |
+| D50 | The Basis extension | Two structures, `Fiber` and `Atomic`, of twelve and, with D48's tickets, fifteen values, nothing built on them | counted (E6); the typed wait and keyed locals not built | | A, with tickets |
+| D51 | A thread-safe Basis | Three classes of state; no lock on `print` beyond the buffer's own | counted (E6, E7) | | A |
+| D52 | `fork`, images, the debugger | All need a stop; `fork` gives the child the calling fiber; `save` and `restore` refuse while other fibers exist | read (E7) | | A |
+| D53 | Which fiber gets `Interrupt` | The one that called `catchInterrupt` | read (precedents differ) | | A |
+| D54 | Rounding mode; GMP's hooks | The mode per fiber; the hooks through a thread-local | counted (E1) | | A, b |
+| D55 | Lazy programs | rhc's with the thunk claim from the fibers track; lazy ML's rule said at that milestone | counted (E2, E5b: unoptimised Haskell) | | A |
+| | **Libraries** | | | | |
+| D58 | Which models, and their budgets | Channels with choice, MVar, mutex, promises, scopes, actors and mailboxes, transactions, Poly/ML's `Thread`; a budget per model against the same in C under the JIT | counted, one worker (E6) | G0 for HOL4's scope and the hosts | A |
+| D59 | Fork-join's grain | A library `par` with a stated grain rule | counted (E6) | | A |
+| D60 | Example programs and the suite | E6's thirteen programs, written for preemption and several workers from the start | counted (E6) | | A |
+| D61 | What is left to the follow-up | Isolated processes, typed effect handlers, fork-join at near-zero cost, the full CML | read | | A |
+| | **Testing** | | | | |
+| D62 | The deterministic schedule and the oracle | The deterministic mode for every test of a fiber program with an expected output; the register interpreter as the JIT's oracle for such programs; the stack VM for programs without fibers | counted (E2), on three of the oracle's eight modes | | A |
+| D63 | ThreadSanitizer, stress, schedule fuzzing | In this order: the suite on 2, 4 and 8 workers with a small nursery; the heap's checker under stress with workers; ThreadSanitizer held clean; the queues' own test and a model checker on the real deque; tests written from the models' counterexamples; a seeded perturbation for the scheduler's idle protocol only, beside plain runs. Fewer processors than workers is not a tier | counted: fifteen seeded faults against eleven techniques, in two prototypes (E11) | | C, in order |
+| D64 | Which protocol models are kept | Parking, the stop, the thunk claim, the litmus tests with their verdicts, the GenMC harness on the real deque; each with seeds that must fail | counted by the checkers, within their bounds (E11) | | B |
+| D65 | Mutants for concurrency | A list of seeded faults in the runtime's C, one per rule, each with the tier that must kill it, tied row by row to the seeds of the kept models | counted: of fifteen, seven caught by exactly one technique or by none, and an eighth equivalent in the engine it ran on (E11); E2's eleven on one worker | | C |
+| D66 | Tracing and statistics | Counters per worker summed when read; an event trace per worker, from which the time to stop by worker is read | read; not built | | C |
+| D67 | The hardware gate | A many-core Linux machine with several memory nodes and cache groups, and a Windows machine with more than 64 logical processors; sixteen measurements, most of which need nothing of the roadmap built | read; counted (E3's corpus of machines) | GH | **A: no gate now** |
+| D68 | The one-thread budget | Instructions within 1% in the median of the strict programs and on the compiler, each program above 1% named, cumulative against a base the first milestone records; in cycles for lazy code | counted (E1, E2, E5b, E12); timed in cycles (E5b); two rows without a figure | G0 for lazy code | B |
 
 ### Architecture
 
@@ -8932,6 +8986,8 @@ counts on 21 binaries; A changes it in the first milestones of a roadmap whose l
 A count of conditional sites in the engines that makes the common code unreadable. The owner wanting the present
 runtime frozen: then B. Lands in M4 (the statics) and M5 (the split).
 
+**Decided (owner, 2026-12-25).** A, as recommended.
+
 #### D2. Which binary is `runevm`, and when the concurrent one becomes it
 
 Under D1's A there are two builds of one tree. Which one do a user and the compiler get under the name `runevm`
@@ -9004,6 +9060,9 @@ first workload of the gate on each platform; `rune -j` forks (D52).
 gate gives it. No milestone lands it: the owner decides the rule at G0, and it is asked at G1 and at G2, platform by
 platform.
 
+**Decided (owner, 2026-12-25).** B, as recommended: by the standing gate, asked at G1 and at G2 for each platform. A
+build without fibers raises at a spawn, as this section says.
+
 #### D3. Which engines
 
 Rune has four engines: the stack interpreter, the register interpreter, the JIT's two tiers, and the native code
@@ -9070,6 +9129,11 @@ they do today; `rune --target=stack` and `runeopt` keep their place.
 **What would reopen it.** A fault in the fiber's code or the scheduler, which the interpreter and the JIT share,
 found late and of a kind that an engine with fiber code of its own would have shown. A use of `runeopt` for a
 program with fibers. Lands in M7 for the register VM's engines; the stack VM's fibers, if taken, with M9.
+
+**Decided (owner, 2026-12-25).** A, as recommended, of the engines as they were at the pin. `runeopt` has since been
+retired (*Where we are*, What moved before the decisions): native code is now made by `rune --native`, runs as an engine
+of the register VM and polls `[read]`, so what this section says against `runeopt`'s code does not hold of it. Whether
+fibers run in that code is open (*Open with the owner*, 1).
 
 #### D4. Targets
 
@@ -9141,6 +9205,9 @@ parallel suite run: then workers there are a milestone and no longer a decision.
 published object turning out to be needed, which the models say it is not: D46's contract would then be dear on Arm.
 Lands in M15 for x86-64.
 
+**Decided (owner, 2026-12-25).** B, as recommended. D67 is A, so no Arm machine is planned and aarch64 stays at fibers
+on one worker.
+
 #### D5. What the runtime's C is written against
 
 Two questions about the C of a runtime with several workers: what it may assume of memory shared between threads, and
@@ -9207,6 +9274,8 @@ the builds without workers keep `foreign.c`'s fallback pattern. *SML.* Nothing.
 keep clean than it finds (D63). E11a showing a protocol that is only right when every access is sequentially
 consistent: then C for that protocol. Lands in M3 (the ThreadSanitizer build), M4 and M16 (the relaxed atomic accesses
 in C).
+
+**Decided (owner, 2026-12-25).** A, as recommended.
 
 ### Fibers
 
@@ -9313,6 +9382,8 @@ the program's own fiber stays 1024 values. *SML.* Nothing but what `Fiber.spawn`
 on deep recursion. D13 decided in a way that wants the stack in the collector's heap: then C, or a stack that is a
 large object. A million fibers parked in compiled code needing less than 1,168 bytes each. Lands in M7.
 
+**Decided (owner, 2026-12-25).** A, as recommended.
+
 #### D7. The switch
 
 How one fiber stops running and another goes on. Every blocking operation of every library pays it (W4).
@@ -9371,6 +9442,8 @@ adds "parked" on the same path. *SML.* Nothing shows.
 **What would reopen it.** The switch in line, once M7 has built it, not reaching well under 200 instructions: then B
 is all there is to gain short of an instruction. A library of D58 outside its budget because of the switch. Lands in
 M7.
+
+**Decided (owner, 2026-12-25).** A, as recommended.
 
 #### D8. The primitives exposed
 
@@ -9468,6 +9541,8 @@ primitives.
 without a per-fiber interrupt: then A. E11a's model of the permit under workers showing the value complicates its
 state word. Lands in M7, and in M8 as a structure.
 
+**Decided (owner, 2026-12-25).** B, as recommended.
+
 #### D9. Where the scheduler lives
 
 The run queue, the choice of who runs next, the wake: are they C in the runtime, or SML over a bare switch? The
@@ -9524,6 +9599,8 @@ itself must do so (a thunk, an I/O completion, a timer, a stop) stay inside C.
 **What would reopen it.** Spawn, ping-pong and choice all within about 10% of the C queue, with a publish off the
 stack at the price of a switch. A model of D58 that cannot meet its budget under the one policy. Lands in M7 for one
 worker; the queues of several are D16's, in M15.
+
+**Decided (owner, 2026-12-25).** A, as recommended.
 
 #### D10. Preemption
 
@@ -9631,6 +9708,8 @@ which only this rule does. Under workers neither trigger gives a repeatable run 
 enough that a separate deterministic mode is not worth having. Results returned some other way than through globals
 (D42), which would open allocations and hand-backs. Lands in M9, after M10.
 
+**Decided (owner, 2026-12-25).** C, as recommended.
+
 #### D11. How a fiber ends, and cancellation
 
 A fiber ends when its closure returns. What can another fiber do to end it sooner, and where does that land? The
@@ -9688,6 +9767,9 @@ deliver it is not taken (W10). *Rune.* Three fields move from the VM to the fibe
 **What would reopen it.** The owner's answer on HOL4. A library of D58 that needs to stop a computing fiber. Lands in
 M9.
 
+**Decided (owner, 2026-12-25).** B, as recommended. HOL4's asynchronous interrupts and its one `kill` are therefore out
+of scope: an interrupt lands where the fiber waits, except in the fiber that catches the user's (D53).
+
 #### D12. An uncaught exception in a fiber; `exit` and `atExit`
 
 An exception that no handler of a fiber takes: does it end the fiber or the program? And who runs the exit actions
@@ -9736,6 +9818,8 @@ for a program without fibers.
 safer than it is here. A scope in the runtime (C), if the follow-up wants one. Lands in M9 (the exit path), M14 (the
 flush of what streams hold in SML) and M16 (the stop before the heap is destroyed).
 
+**Decided (owner, 2026-12-25).** A and (i), as recommended.
+
 #### D13. Whether the runtime keeps a table of all fibers
 
 What keeps a fiber alive: a table in the runtime, or whatever can still wake it? The precedents are three, not two.
@@ -9778,6 +9862,8 @@ object or a finaliser; neither exists for C memory of this size today.
 
 **What would reopen it.** The collector's part sized, in M7, above what the leak costs the programs of D60. A decision
 for `kill` in D11, which wants the table. Lands in M7.
+
+**Decided (owner, 2026-12-25).** B, as recommended.
 
 #### D14. What happens when something blocks
 
@@ -9882,6 +9968,9 @@ then B is Go's design and works. Stalls that the list misses showing up in D60's
 breaking foreign code. Lands in M11 (the pool, on one worker), M16 (the "in C" state) and M15 (the watchdog, and a
 stuck worker among several).
 
+**Decided (owner, 2026-12-25).** As recommended: A for a primitive that blocks, the declared class for a foreign call
+(D15), C for a long primitive, with the watchdog; no worker is handed on.
+
 #### D15. Foreign calls and callbacks
 
 Three questions about C code called from SML. Where does a foreign call run: on its worker, or on a thread of the pool
@@ -9960,6 +10049,9 @@ is not taken there either. "The thread that owns the bridge" becomes the thread 
 small and its safety decides. A binding whose callbacks must wait for other fibers: then D. A bound fiber that the
 scheduler of M15 cannot place without a queue per thread: then G. Lands in M7 (callbacks), M11 (the class of a foreign
 call) and M15 (the bound fiber).
+
+**Decided (owner, 2026-12-25).** B, C and F, as recommended: a foreign call runs on its worker unless its binding
+declares it blocking, a fiber inside a callback stays on its thread, and a fiber may be bound to one.
 
 ### The JIT
 
@@ -10049,6 +10141,8 @@ calls. F is paid by every build, the present runtime among them: up to 1.2% of i
 cannot be had and a writable and executable region is refused. F above about 2% on a workload of the gate. A decision
 to compile a function again at tier-up, which makes H the natural answer. Lands in M6.
 
+**Decided (owner, 2026-12-25).** C and F, as recommended.
+
 #### D57. Tier-up counters, compiling, invalidation across stacks
 
 Three things the JIT does on the one thread today: it counts calls and loop turns in the shared code object until a
@@ -10121,6 +10215,8 @@ Nothing.
 **What would reopen it.** Counter writes in the millions per second in steady state. A start-up or REPL latency that
 the one lock visibly hurts: then E. The walk of every parked stack costing a pause that D35 cannot afford. Lands in M6
 for one worker and every stack, and in M17 under workers.
+
+**Decided (owner, 2026-12-25).** A, D and F, as recommended.
 
 ### The scheduler
 
@@ -10252,6 +10348,8 @@ the ring removes: then B with a larger ring, or C. A suite (M1) whose programs m
 choosing private nurseries: a steal then publishes young data and the owner must do the hand-over, which is C (the
 paragraph on what a private heap does to a deque in *Queues*). Lands in M15.
 
+**Decided (owner, 2026-12-25).** A, as recommended.
+
 #### D17. The order of victims
 
 A worker with nothing to run looks at another worker's deque. Whose first, and how much does it take?
@@ -10344,6 +10442,9 @@ included: every victim is in the thief's group.
 **What would reopen it.** GH measuring a strict order ahead on real programs. M20's private nurseries: a steal then
 publishes young data, a far steal costs more than lines, and the bias matters more. Array programs with placed data
 (D59's follow-up), which is E's ground. Lands in M19; M15 ships A.
+
+**Decided (owner, 2026-12-25).** B, as recommended. The bias is built at zero, and with D67 at A it stays at zero until
+a machine is at hand to set it.
 
 #### D18. Parking and waking
 
@@ -10461,6 +10562,9 @@ in a blocking call.
 finding the bitmap's line to be what limits: then a bitmap per group (D23). GH's wake distribution making a timed
 spin the default. Lands in M15.
 
+**Decided (owner, 2026-12-25).** B, as recommended, with the thresholds that ship "until GH" above as the thresholds: no
+timed spin, and searchers at most half of the workers that are not parked.
+
 #### D19. Timers
 
 Where do deadlines live: a fiber's sleep, a timed park, the timeout of a poll, the deadline of an I/O operation
@@ -10514,6 +10618,8 @@ gives it a clock of its own.
 
 **What would reopen it.** A measured lateness under load that a wheel cures. Programs with a deadline on most
 operations at a million fibers. Lands in M15; the one-worker heap and the timed park land with D29 in M11.
+
+**Decided (owner, 2026-12-25).** A, as recommended.
 
 #### D20. How many workers
 
@@ -10611,6 +10717,8 @@ eight (G2). GH finding on Zen or on a current Intel core that allocating code lo
 whose time grows with the workers by more than the second threads give (D35). Then B, or C if programs divide as
 E1's do. Lands in M2 (the count) and M15 (the workers); filling cores first becomes the scheduler's rule in M19.
 
+**Decided (owner, 2026-12-25).** A, as recommended. The default is not confirmed on a second machine first (D67).
+
 #### D21. The topology model and its reader
 
 What does the runtime know of the machine, in what form, and who reads it (*What the brief gets wrong, leaves open,
@@ -10696,6 +10804,8 @@ corpus is under a BSD licence (`downloads/src/hwloc/COPYING`).
 gate finding that current large machines need rules only hwloc has: D. Lands in M2 (the reader) and M19 (workers
 grouped by it).
 
+**Decided (owner, 2026-12-25).** B, as recommended.
+
 #### D22. Pinning workers by default
 
 Is a worker's OS thread bound to hardware threads, and to how many? Not settled here: it is the hardware gate's.
@@ -10751,6 +10861,9 @@ run time against the ceiling and as the spread between repetitions. The prototyp
 *SML.* Nothing. *Rune.* The present runtime binds nothing and stays so.
 
 **What would reopen it.** It is open until GH. Lands in M19; the setting lands with the workers in M15.
+
+**Decided (owner, 2026-12-25).** A with D, the form this section ships until the gate: workers are not bound, and a
+setting binds them. With D67 at A it is the default, not a stopgap.
 
 #### D23. What must never scan all workers
 
@@ -10846,6 +10959,8 @@ line they all write.
 is in its model: then the bitmap with the one word, and the word's cost left to GH. GH finding at 512 real workers
 that something else limits first. Lands in M15 (the bitmap, the bounded search, no yield through the lock; the stop
 is D35's in M16) and M19 (the idle state per group).
+
+**Decided (owner, 2026-12-25).** B, as recommended.
 
 ### Asynchronous I/O
 
@@ -10952,6 +11067,8 @@ the stuck thread per completion (D30).
 A run on real disks and network cards, which this machine cannot give (D67), in which the rings' kernel workers or
 their memory limit first. Lands in M12.
 
+**Decided (owner, 2026-12-25).** A, as recommended.
+
 #### D25. When io_uring is absent
 
 The brief says "linux with io_uring". What does the concurrent runtime do on a Linux where a ring cannot be made
@@ -11022,6 +11139,8 @@ interface with an answer per system; where there is none (`runtime/sys/sys_none.
 owner deciding that the concurrent runtime is for hosts the owner controls: B. A run on real network cards in which
 the ring's lead over epoll is large, or is nothing: the second makes C the cheaper roadmap. Lands in M11.
 
+**Decided (owner, 2026-12-25).** A, as recommended.
+
 #### D26. Windows
 
 Which Windows interface carries a fiber's I/O, and how many ports are there?
@@ -11088,6 +11207,8 @@ wait needs better (D19).
 **What would reopen it.** A measurement above eight threads that favours the shared port. A build whose I/O ring
 writes and takes sockets. A handle's tie to its first port costing more than waking on the old worker costs
 elsewhere. Lands in M13.
+
+**Decided (owner, 2026-12-25).** A, as recommended.
 
 #### D27. The Basis in direct style
 
@@ -11179,6 +11300,8 @@ uses neither today. The one-thread cost failing the standing gate once it is mea
 on Linux outside a hypervisor, which was not measured, costing little more than the read it carries: then D keeps
 stdio at a small price. Lands in M11 (the interface and the parked result) and M14 (the Basis).
 
+**Decided (owner, 2026-12-25).** A, as recommended.
+
 #### D28. Buffers and the moving collector
 
 The kernel holds a pointer for as long as an operation is pending, and the collector moves objects. Whose memory
@@ -11237,6 +11360,8 @@ do is D1's question of what is common code.
 D36 that moves large objects. Provided buffers not earning their tenth in the real runtime: then B without them.
 Lands in M11 (the copy, with the first write that parks) and M14 (the pin, with D43).
 
+**Decided (owner, 2026-12-25).** B, as recommended.
+
 #### D29. Cancellation and timeouts
 
 How does an operation get a deadline, and what becomes of an operation whose fiber no longer wants it?
@@ -11282,6 +11407,8 @@ own.
 
 **What would reopen it.** Kernel timers costing what a heap entry costs. A system whose cancel is so unreliable
 that C's promise is the only honest one. Lands in M11.
+
+**Decided (owner, 2026-12-25).** A, as recommended.
 
 #### D30. The blocking pool
 
@@ -11366,6 +11493,8 @@ untested cases turning out common in D60's programs. A round trip through a pool
 which was not measured, costing little more than the read it carries: the second of the three rules then turns, and
 reads of regular files on the fallback go to the pool. Lands in M11.
 
+**Decided (owner, 2026-12-25).** A, as recommended.
+
 #### D31. The minimum kernel
 
 Which kernel must the io_uring backend have, and how does the runtime know that it has it?
@@ -11423,6 +11552,8 @@ tests run both on one kernel.
 
 **What would reopen it.** D24 falling back to its C: the floor then drops to the features of 5.19, which is B. A
 kernel bug in a feature the ring rests on. Kernel 6.7 becoming the oldest in use: C. Lands in M12.
+
+**Decided (owner, 2026-12-25).** A, as recommended.
 
 ### The collector
 
@@ -11555,6 +11686,8 @@ floor a cap. Draws on the pool showing as contention at high worker counts: then
 chain (D33). M20 taking a private nursery (D34): its size is then set by what one worker's collection costs, and
 Anderson's range applies. Lands in M16.
 
+**Decided (owner, 2026-12-25).** B, as recommended, sized by the rule above on every machine (D67).
+
 #### D33. Levels of heaps
 
 The brief: "how many heaps or even level of heaps (one for the whole vm, one per numa node, one per core group if not
@@ -11607,6 +11740,8 @@ the share of a worker's promoted bytes that land on its node with free chunks ke
 **What would reopen it.** Promotion or marking limited by the one space's shared state in a way that ownership of blocks
 does not mend. M20 taking a form with a young shared area. Heaps per isolated process are a different thing and the
 follow-up's (D61). Lands in M16 (one old space under workers) and M19 (free chunks per memory node).
+
+**Decided (owner, 2026-12-25).** A, as recommended.
 
 #### D34. The young invariant under stealing
 
@@ -11811,6 +11946,10 @@ milliseconds at eight workers under compiled code. For track G: the gate's figur
 area; channels in the runtime moving the message programs toward the regime that shares little. Lands in M17 (M16 has
 the stop with a serial collector; M17 collects in parallel inside it) and M20 (the rest, or the decision not to).
 
+**Decided (owner, 2026-12-25).** As recommended: (0), the global stop over pooled nurseries, and no form chosen beyond
+it. With D67 at A nothing will show whether the stop is the limit on a large machine, so (0) is where this roadmap ends
+and M20 is not started.
+
 #### D35. The stop
 
 How a stop is asked for, how a worker answers, and what it waits for. Under D34's form (0) every young collection is
@@ -11882,6 +12021,8 @@ poll stopped is begun again, so no heap pointer lives in a C local across a poll
 **What would reopen it.** A time to stop of milliseconds at eight workers once compiled code runs. A time to stop at the
 gate that grows with the workers after parked and in-C workers are left alone: then handshakes for what does not need
 everyone at once (D37) and M20. Lands in M16.
+
+**Decided (owner, 2026-12-25).** A, as recommended.
 
 #### D36. The old space under workers; one collector or two
 
@@ -11975,6 +12116,9 @@ parallel.
 B, or a compaction for the non-moving space. M20 taking private nurseries: far less is then promoted, and one marker may
 do. Lands in M18.
 
+**Decided (owner, 2026-12-25).** A, as recommended: the non-moving space alone is carried to several workers. `--gc
+throughput` stays what it is on one.
+
 #### D37. How a marking cycle begins and ends
 
 Today a cycle begins in the pause of a minor collection, "the nursery empty", and ends in a later one's
@@ -12023,6 +12167,8 @@ pool's and the schedule is no longer the same in every run (D45).
 
 **What would reopen it.** D34 going beyond form (0) in M20: then B, and for copy and flag the model's 28.5 rounds a
 cycle is the figure to bring down. A cycle's begin showing as the longest stop once D40 is in. Lands in M18.
+
+**Decided (owner, 2026-12-25).** A, as recommended.
 
 #### D38. Barriers
 
@@ -12086,6 +12232,8 @@ the unfiltered log's price, or the invariant of the form taken. Cycles on a stil
 slower: then B, and nurseries need no range of their own. Lands in M16 (the register test, the one-range young test) and
 M17 (the always-armed log).
 
+**Decided (owner, 2026-12-25).** A, as recommended.
+
 #### D39. Who writes the header, and the collector's marks
 
 An object's header is 8 bytes: the kind in the low four bits of byte 0, four bits there kept for the collector and
@@ -12142,6 +12290,8 @@ see half done, which a stop covers.
 must then live in `pad` or a side table, not in byte 0. The raw-field descriptor wanted back. Lands in M16 (`pad` the
 collector's, the collector's writes out of `contag`), M17 (forwarding by compare-and-swap) and M18 (marks set
 atomically).
+
+**Decided (owner, 2026-12-25).** A, as recommended.
 
 #### D40. Fiber stacks as roots
 
@@ -12207,6 +12357,8 @@ become one; M7 measures the figures above again on master's collector. The recom
 parallel in M17, or a young collection forced before too many have run. Fibers that are collected when nothing names
 them (D13): a parked stack is then found by tracing and not from a table. Lands in M7 (the stacks that ran) and M18
 (lazy shading at a cycle's start).
+
+**Decided (owner, 2026-12-25).** B and C, as recommended.
 
 #### D41. Thunks
 
@@ -12402,6 +12554,9 @@ generated cases, `UPDATE`'s order in C and in compiled code, and `contag` stays 
 (c). Optimised rhc making suspensions so few that neither cost matters. D34 going beyond form (0): a young suspension is
 then private, and the claim is needed only at a publish. Lands in M10 (one worker) and M17 (workers).
 
+**Decided (owner, 2026-12-25).** A with rule (a), as recommended. That settles the design. Whether a build that pays the
+claim becomes `runevm` for lazy programs is still asked at G2, on the cycles of M17's own build (D2, D68).
+
 #### D42. Result slots and other globals
 
 From `-O1` a function's further results travel in globals that every function of as many results shares, read by the
@@ -12454,6 +12609,11 @@ register, whose extra loads are the cost of M5 that has no figure.
 **What would reopen it.** The owner adopting D on the measurement workers add. A program found to need more slots than a
 worker's fixed array holds. Lands in M5.
 
+**Decided (owner, 2026-12-25).** A, as recommended. The Mid roadmap has since built its transport for the register
+target, waiting for this decision: `RETN` and `RESULTX` return the values with the call, in an area of sixteen in
+`struct VM` (`docs/plans/ir/mid-proposals.md`, D6 E and M6, on master since 2026-12-16) `[read]`. M5 makes that area the
+worker's; the stack VM keeps its globals.
+
 #### D43. Large objects and pinning for I/O
 
 The collector's half of D28: when an operation leaves a buffer with the kernel after its primitive has returned, what
@@ -12497,6 +12657,8 @@ or array made by compiled code pays a move or a copy at its first pin.
 
 **What would reopen it.** A collector of D36 that moves large objects. Copies of small buffers showing as a large share
 of I/O in the real runtime: then B, under the non-moving space. Lands in M14.
+
+**Decided (owner, 2026-12-25).** A, as recommended.
 
 #### D44. OS memory: the reservation, placement by node, huge pages, returning memory
 
@@ -12559,6 +12721,8 @@ has the same two calls to change.
 (D38's B): the nurseries then need no range of their own. A target with a small address space given workers. Lands in
 M16 (the range, the pool's bound, the setting) and M19 (free chunks per node, placement).
 
+**Decided (owner, 2026-12-25).** A, as recommended.
+
 #### D45. Determinism
 
 The second-generation collector promised that "a program collects at the same points in every run with the same flags"
@@ -12604,12 +12768,14 @@ repeatable: the batch of D40's lazy shading is paced by counts, and a stop's wai
 **What would reopen it.** A deterministic mode for several workers wanted as a testing tool (D62, D63). The count poll
 made cheap enough to be the default on one worker (D10). Lands in M9.
 
+**Decided (owner, 2026-12-25).** A, as recommended.
+
 ### Language
 
-What the language promises once two fibers can run at the same time, and how programs reach what the runtime offers.
-D46 to D48 are the language's contract: evidence prices each answer and cannot choose between them, so they are the
-owner's judgement (gate G0). D49 to D55 follow from the contract and from the prototypes. The literature behind this
-group is *Primitives, concurrency models and memory models*; its subsections are named where they bear.
+What the language promises once two fibers can run at the same time, and how programs reach what the runtime offers. D46
+to D48 are the language's contract: evidence prices each answer and cannot choose between them, so they were the owner's
+judgement (gate G0). D49 to D55 follow from the contract and from the prototypes. The literature behind this group is
+*Primitives, concurrency models and memory models*; its subsections are named where they bear.
 
 #### D46. What a racing `ref` means
 
@@ -12722,6 +12888,8 @@ extension structure (D50). *Rune.* On x86-64 no instruction is added to any fast
 gain. An Arm machine that contradicts the model, or shows the release stores to be dear. A young generation that moves
 an object two workers can reach, outside a stop (M20). Lands in M8.
 
+**Decided (owner, 2026-12-25).** A, as recommended.
+
 #### D47. Atomics
 
 Where do compare-and-swap, exchange and fetch-and-add apply: to a type of their own, or to every `ref` and array? G0,
@@ -12783,6 +12951,8 @@ once; how they are compiled is D49.
 **What would reopen it.** A library of the follow-up roadmap that needs compare-and-swap on cells it does not own, and
 widely: then C. Lands in M8.
 
+**Decided (owner, 2026-12-25).** A, as recommended, with D48's tickets in the interface.
+
 #### D48. Compare-and-swap on a boxed value
 
 `compareAndSet (cell, expected, new)` stores `new` where the cell holds `expected`. Holds in what sense, when the value
@@ -12832,6 +13002,26 @@ boxed reals of the same bits becomes true on every engine; `same (0.0, ~0.0)` st
 
 **What would reopen it.** An engine or a pass that makes again some object other than a boxed real or a boxed 64-bit
 integer: then C. Lands in M8.
+
+**Decided (owner, 2026-12-25).** C, not the recommended A: "tickets as GHC". A read gives a ticket for what the cell
+held, in a form that no pass may unbox or make again, and the swap takes that ticket as its expected value. What it
+changes:
+- *The interface* (D50). `Atomic` gains the type `'a ticket`, `ticket` and `value`; its array gains `ticket`; and both
+  `compareAndSet`s take a ticket where they took a value. Nothing swaps against a constant any more: a program reads a
+  ticket first, or uses `exchange`, which needs none. Of E6's code the actor's push and the transaction's version lock
+  read before they swap; the locks of `mutex.sml`, `polythread.sml` and the programs' `conc.sml` swap from the constant
+  `false` `[read]` and become exchanges. An exchange is no dearer than a read and a swap: 115 machine instructions
+  against 148 under the JIT `[counted]` (D49's table).
+- *The engines.* The swap compares the word and nothing else. A's change to `ptr_eq` and to `Runtime.same` does not
+  land. The owner's ruling of 2026-12-20 points the same way: `Runtime.same` rules out no optimisation
+  (`docs/plans/performance/ir-and-optimization.md`, R39), and its documentation now says that a value "may be made again
+  where it was one" (`lib/basis/runtime_sig.sml`, on master) `[read]`. A's rule covered two kinds of box and would not
+  have survived a pass that makes a tuple again; a ticket does.
+- *What M8 must show,* since nobody built C: that a ticket stays the one word that was read, through Mid at every level
+  and on every engine. Both ends are primitives, so that no pass sees through them, and a ticket for a real is not a
+  real to the compiler `[inferred]`.
+- *Left to M8.* GHC's swap also answers with a ticket for what the cell holds afterwards, so that a loop need not read
+  again. Here it answers a `bool`, since a pair would be allocated `[inferred]`; the other form can be added.
 
 #### D49. Primitive, instruction or Mid operation
 
@@ -12904,6 +13094,9 @@ are. D42's two instructions, if taken, do move both sets' tables. C would add an
 interpreter becoming an engine on which concurrent programs are promised a cost (D58). Lands in M7 for the fiber
 primitives and in M8 for the atomics.
 
+**Decided (owner, 2026-12-25).** B, as recommended. What it says of `runeopt`'s templates now falls to native code's
+sequences (`lib/native/native_sequences.sml`, generated from the JIT's macro-assembler).
+
 #### D50. The Basis extension structure
 
 What the Basis exports of all this. It matters more than its size: a library beside the Basis may not use `_prim`
@@ -12912,10 +13105,10 @@ primitives the runtime has is D8, where the scheduler lives D9, how a fiber ends
 they are given to SML in.
 
 - **A. Small: two structures, `Fiber` and `Atomic`, that export the primitive set and nothing built on it.**
-  **Recommended.** Twelve values for fibers and twelve for atomics, below. Mutexes, conditions, channels, promises and
-  the rest are libraries (D58). A structure added to the Basis is seven hand-written files by the tree's rules: the
-  structure, its signature, its seal, a row in `docs/language.md`, a test, a signature test and a block of the build
-  file (`AGENTS.md:34-64`; E7, T8 row 12).
+  **Recommended.** Twelve values for fibers and, with D48's tickets, fifteen for atomics, below. Mutexes, conditions,
+  channels, promises and the rest are libraries (D58). A structure added to the Basis is seven hand-written files by the
+  tree's rules: the structure, its signature, its seal, a row in `docs/language.md`, a test, a signature test and a
+  block of the build file (`AGENTS.md:34-64`; E7, T8 row 12).
 - **B. None: the brief's set,** "compare-and-exchange and create/destroy/schedule fiber". Fewer entry points. No
   system read gets by on it: it has no wake that cannot be lost, no timer, no local slot and no interrupt (*What a
   scheduler or a synchronisation library also needed*), and "destroy" has no safe meaning in an impure language (D11).
@@ -12954,7 +13147,7 @@ sig
   (* `spawn f` makes a fiber that runs `f ()`, and is that fiber. It is
      ready to run at once; when it runs is the scheduler's choice.
 
-     What an exception that `f` does not handle does is D12's. *)
+     An exception that `f` does not handle ends the program (D12). *)
   val spawn : (unit -> unit) -> fiber
 
   (* `self ()` is the fiber that calls it. *)
@@ -13011,10 +13204,10 @@ sig
   (* `interrupt f` makes `SML90.Interrupt` wait for the fiber `f`. It is
      raised once, from the `park`, `parkUntil` or `yield` that `f` is in
      or next comes to, unless `f` masks it: `Runtime.maskInterrupt` is the
-     calling fiber's own mask. Whether it is also raised where `f` next
-     calls a function or jumps back is D11's; the fiber that catches the
-     user's interrupt has that already (D53). Nothing happens to a fiber
-     that has ended. It joins the signature with preemption (M9). *)
+     calling fiber's own mask. In the fiber that catches the user's
+     interrupt it is also raised where that fiber next calls a function or
+     jumps back (D11, D53). Nothing happens to a fiber that has ended. It
+     joins the signature with preemption (M9). *)
   val interrupt : fiber -> unit
 
   (* `workers ()` is the number of workers the runtime runs fibers on, at
@@ -13048,11 +13241,20 @@ sig
   (* `exchange (c, v)` stores `v` and is what `c` held. *)
   val exchange : 'a t * 'a -> 'a
 
-  (* `compareAndSet (c, old, new)` stores `new` and is `true` where `c`
-     holds `old`, as `Runtime.same` says; else it stores nothing and is
-     `false`. A value that `get` returned and that is passed back whole
-     is the same (D48). *)
-  val compareAndSet : 'a t * 'a * 'a -> bool
+  (* A ticket for what a cell held when it was read (D48). *)
+  type 'a ticket
+
+  (* `ticket c` reads `c`, as `get` does, and is a ticket for what it
+     held. *)
+  val ticket : 'a t -> 'a ticket
+
+  (* `value k` is the value that `k` is a ticket for. *)
+  val value : 'a ticket -> 'a
+
+  (* `compareAndSet (c, k, new)` stores `new` and is `true` where `c`
+     holds what `k` is a ticket for; else it stores nothing and is
+     `false`. A cell that was changed and changed back holds it again. *)
+  val compareAndSet : 'a t * 'a ticket * 'a -> bool
 
   (* `fetchAdd (c, n)` adds `n` to the integer in `c` and is what `c`
      held.
@@ -13069,7 +13271,8 @@ sig
     val get : 'a array * int -> 'a
     val set : 'a array * int * 'a -> unit
     val exchange : 'a array * int * 'a -> 'a
-    val compareAndSet : 'a array * int * 'a * 'a -> bool
+    val ticket : 'a array * int -> 'a ticket
+    val compareAndSet : 'a array * int * 'a ticket * 'a -> bool
   end
 end
 ```
@@ -13157,6 +13360,9 @@ form 3, with a typed `suspend` exported from the Basis. The owner's answer on HO
 are entries or semantics of `interrupt`. The follow-up needing the bare switch (D61). Lands in M8; `interrupt` joins in
 M9 and `parkUntil` in M11.
 
+**Decided (owner, 2026-12-25).** A, as recommended, with D48's tickets: the signature above has them, and `Atomic` has
+fifteen values where the recommendation had twelve.
+
 #### D51. A thread-safe Basis
 
 What the Basis promises when two fibers call it at once.
@@ -13220,6 +13426,8 @@ buffers for the standard streams land with the Basis in direct style.
 standing gate's budget: then locks on the buffered streams of SML only. A second census finding hidden state in C
 (return buffers of the system layer are D1's). Lands in M14.
 
+**Decided (owner, 2026-12-25).** A, as recommended.
+
 #### D52. `fork`, images, `save`, `restore`, `link` and the debugger
 
 Six things today assume that the VM is one stack on one thread. What does each do once there are fibers, and workers?
@@ -13274,6 +13482,8 @@ every other is at a poll or parked; with workers these operations are among the 
 B. A debugger design. Lands in M9 for `fork`, `save`, `restore` and `pause` with fibers on one worker; `alarm` with the
 timers in M11; `Dynamic.reload`, `link`, `exec` and whatever else needs the stop under workers in M16.
 
+**Decided (owner, 2026-12-25).** A, as recommended.
+
 #### D53. Which fiber gets `Interrupt`
 
 The user presses Ctrl-C. Today the VM has one flag, one mask and one exception (`runtime/vm.h:570-580`);
@@ -13322,6 +13532,8 @@ its poll (D10).
 
 **What would reopen it.** A client that needs the interrupt while the catching fiber cannot take it. The owner taking
 B for its precedent. Lands in M9.
+
+**Decided (owner, 2026-12-25).** A, as recommended.
 
 #### D54. Rounding mode, GMP's hooks
 
@@ -13372,6 +13584,8 @@ stay as they are in a build where the mark is empty.
 **What would reopen it.** A cost of A's test at the switch that shows in D58's ratios. An embedder that shares GMP with
 Rune, which neither a nor b serves. A Windows build whose emulated thread-local storage costs a GMP-heavy client more
 than the 0.3% counted here: then a. Lands in M4 for the hooks and in M7 for the mode.
+
+**Decided (owner, 2026-12-25).** A and b, as recommended.
 
 #### D55. Lazy programs
 
@@ -13486,6 +13700,8 @@ bodies in eight files `[estimate]` (E7, T8 row 6); the fingerprint does not move
 claims without a lock while a program has one worker. A way to tell a thunk that cannot be shared, which private
 nurseries would give (M20). rhc asking for rule (b). A decision that the first concurrent release is for strict SML
 alone. The owner's choice of lazy ML's rule. Lands in M10, before M9; under workers, M17.
+
+**Decided (owner, 2026-12-25).** A, as recommended.
 
 ### Libraries
 
@@ -13614,6 +13830,10 @@ runtime or the compiler changes for them; the present runtime does not run them 
 **What would reopen it.** The budgets measured again on the locked forms with atomics in line, and one missed by more
 than a tenth. D7's inline switch, which moves every ratio. The owner's word on HOL4. Lands in M21.
 
+**Decided (owner, 2026-12-25).** A, as recommended. With D11 at B the asynchronous parts of the `Thread` shim are out of
+scope. The hosts are no longer a question: since the owner's rule of 2026-12-20 only the compiler and the libraries it
+needs must build with a compiler other than Rune (`AGENTS.md`, *Build and verification*).
+
 #### D59. Fork-join's grain
 
 A `par` that forks at every call of a recursive function costs far more than the call it replaces. Who keeps forks
@@ -13650,6 +13870,8 @@ decision leaves it open: what another section proposes for it is a proposal. *Ru
 
 **What would reopen it.** The suite's fork-join programs (D60) missing their scaling under workers at any grain the
 rule allows. Lands in M21.
+
+**Decided (owner, 2026-12-25).** A, as recommended.
 
 #### D60. The example programs and the parallel benchmark suite
 
@@ -13713,6 +13935,8 @@ A workload of the owner's (HOL4's parallel build) becoming runnable. Lands in M1
 operation and the programs' sequential forms; the fiber forms cannot run before the extension exists and join the suite
 at M8; the examples land in M22.
 
+**Decided (owner, 2026-12-25).** A, as recommended.
+
 #### D61. What is left to the follow-up roadmap
 
 The brief says that "building the final higher-level concurrency libraries will be done in a follow-up roadmap". What
@@ -13765,6 +13989,8 @@ the interface's additions are additive: appended primitives, new values in two s
 **What would reopen it.** The follow-up roadmap's first draft naming a model that needs the bare switch: then B, with
 E6's form for several workers as its starting cost: 5,674 machine instructions for a ping-pong under the JIT, 3.6 times
 park and unpark `[counted]` (`results/E6/data/jit-opt.tsv`, `c2`). Lands in M22.
+
+**Decided (owner, 2026-12-25).** A, as recommended.
 
 ### Testing
 
@@ -13883,6 +14109,8 @@ then B. E11's second half says nothing for or against it, fibers on the stack VM
 A fault that the slices miss and a random perturbation finds, often enough that the family of slices is the wrong
 family (D63). The owner taking D10's B, one mode: the deterministic mode is then the shipped one on one worker.
 Lands in M9; the modes of the oracle that E2 did not run are M9's to show.
+
+**Decided (owner, 2026-12-25).** A, as recommended.
 
 #### D63. ThreadSanitizer, stress and schedule fuzzing
 
@@ -14037,6 +14265,8 @@ for the VM too. ThreadSanitizer unable to be held clean once D5's atomic accesse
 reaches a release through every tier taken here. Lands in M3 (the tiers), M4 (ThreadSanitizer's first subject: N
 VMs in one process), M15 (the knob's lines, where the scheduler arrives in the VM) and M16 (workers).
 
+**Decided (owner, 2026-12-25).** C, as recommended: the six things above, in that order.
+
 #### D64. Which protocol models are kept in the tree
 
 E11 wrote seven models in TLA+, two in Promela, 166 litmus tests and a harness for a model checker of C, before any
@@ -14124,6 +14354,8 @@ again in SML. Each checker becomes a capability with a probe and an install hint
 D65 as a rule. A checker that cannot be had on the nightly's machine. A kept model whose seeds all still fail while
 the C it stands for has the fault. Lands in M3; the grouped form with M19, the deque's harness with M15, the young
 invariant with M20 if it comes to that.
+
+**Decided (owner, 2026-12-25).** B, as recommended.
 
 #### D65. Mutants for concurrency
 
@@ -14219,6 +14451,8 @@ mutant. Lands in M3: the list, its harness and the table, with the fifteen and E
 made again on the real runtime as their rules land (M5 for the roots', M16 for the stop's). It grows with every
 milestone that adds a rule.
 
+**Decided (owner, 2026-12-25).** C, as recommended.
+
 #### D66. Tracing and live statistics
 
 What does the runtime report of itself once it has fibers and workers, to a program and to whoever measures it?
@@ -14272,6 +14506,8 @@ engines are held to.
 **What would reopen it.** The trace's test showing in the standing gate's instructions: then a build of its own. A
 need to watch a running program from outside: then D. Lands where the state moves: the counters in M5, M15 and M16,
 the trace with the stop in M16, the format's document in M22.
+
+**Decided (owner, 2026-12-25).** C, as recommended.
 
 #### D67. The hardware gate: which machines, and what is measured there
 
@@ -14379,6 +14615,21 @@ fixtures of M2.
 starts from them. The owner wanting workers on aarch64: the Arm line becomes part of B (D4). A gate machine that
 turns out to be a guest. Lands after M19 and before M20; no milestone builds it.
 
+**Decided (owner, 2026-12-25).** A, not the recommended B: "no gate on additional machines now". No machine is sought
+and no milestone waits for one. What it changes, here and wherever this roadmap says GH, "the hardware gate" or "until
+the gate":
+- *The defaults ship as they stand,* from this machine, the simulator and reading: D4, D17 with its bias at zero, D18
+  without a timed spin, D20, D22 unbound, D32, D33, D34's global stop and D44. Each stays a setting where it was to be
+  one.
+- *M20 is not started.* Its outcome was to be taken on the gate's figures. The global stop stays, by D34, and the
+  roadmap closes without M20.
+- *M19 has nothing to set its settings by.* It stays in the plan as D17, D23, D33 and D44 have it, neutral; whether it
+  should wait is open (*Open with the owner*, 2).
+- *The rule on claims stays, and now has no end in sight:* nothing is claimed of more than sixteen hardware threads, of
+  several sockets, memory nodes or cache groups, of pauses, or of Arm (*Measuring*).
+- *The table above stays* as the list of what to measure when there is a machine. "Now" is the owner's word: a machine
+  at hand, or a report of one on which a default is wrong, reopens this decision and the line's own.
+
 #### D68. The one-thread budget of the standing gate
 
 After every milestone that touches code the present runtime shares, the one-thread runtime is measured against what
@@ -14476,6 +14727,8 @@ programs in the list above 1% that the owner will not carry. Optimised lazy code
 on which cycles resolve 1%: then D for the terms a count cannot see. Lands in M1 (the gate as a command, and its
 base); it is asked at G1 and at G2.
 
+**Decided (owner, 2026-12-25).** B, as recommended.
+
 ## The milestones
 
 Twenty-two milestones in eight tracks, with a gate between the stages. Each milestone is one commit or a few, and each
@@ -14490,14 +14743,14 @@ answered by all three system layers where it needs the system, and written on th
 `tests/basis/host/rune-prim.sml` (`AGENTS.md:65-77`). A **Done when** that says "the tree's rules" means every one of
 these that applies.
 
-A heading gives the track, the size and the order. **What** says what lands. **What does not land** names what a
-reader would expect there and does not get. **Starts from** names the prototype, and says plainly where there is none.
-**Rests on** names the decisions as *Decisions* recommends them; the owner decides, and where a decision goes another
-way the milestone changes with it. **Gate** appears on every milestone that changes code the present runtime shares,
-and says what the standing gate asks of that change; it names GH wherever a claim of scale would otherwise be made.
-**Done when** is what a test can show: a command, a test that exists or is named to be written, a count that must not
-move, a figure of this roadmap that the milestone reproduces. **Touches** lists files: a path exists at the pin unless
-it is marked new, and a new path is a proposal.
+A heading gives the track, the size and the order. **What** says what lands. **What does not land** names what a reader
+would expect there and does not get. **Starts from** names the prototype, and says plainly where there is none. **Rests
+on** names the decisions, as the owner took them on 2026-12-25. **Gate** appears on every milestone that changes code
+the present runtime shares, and says what the standing gate asks of that change; it names GH wherever a claim of scale
+would otherwise be made: no such gate is planned now (D67), so there the default stands and nothing is claimed. **Done
+when** is what a test can show: a command, a test that exists or is named to be written, a count that must not move, a
+figure of this roadmap that the milestone reproduces. **Touches** lists files: a path exists at the pin unless it is
+marked new, and a new path is a proposal.
 
 **A prototype is evidence, not code to land.** The prototypes are patches against `f97c003e3` under `patches/` and
 standalone programs under `results/`, both in the drafts (the paragraph on where the raw data is in *Measuring*);
@@ -14522,13 +14775,13 @@ collector's summary of the stack against fiber stacks (M5 for the split, M7 for 
 against selector thunks (M10), the Haskell base of the standing gate (M1), the writers of the CAF tables (M10, M18),
 `apply_args` in the split of `struct VM` (M5) and the JIT's cache of return words (M6).
 
-M16 to M20 are written from the recommendations of the collector decisions; M18 says what nobody measured for
-it, and M20's outcome is the hardware gate's to give.
+M16 to M20 are written from the recommendations of the collector decisions; M18 says what nobody measured for it, and
+M20 is not started while there is no machine to decide it on (D67).
 
 ### The order
 
 ```text
-at once, after G0, from master
+at once, from master
   T    M1 the gate as a command, the ceiling, the suite     M2 the topology reader     M3 ThreadSanitizer, models
   R    M4 process-wide state -> M5 struct VM in three -> M6 the JIT ready for more stacks and workers
 
@@ -14549,10 +14802,9 @@ G2   workers behind a global stop, the suite green on this machine; D2 asked aga
   G    M18 the old space marked concurrently
   N    M19 workers grouped by the machine's levels, built with its settings neutral
 
-GH   real machines
-
-  G    M20 beyond the global stop, or the decision not to
   L    M22 the examples, from M14 on; its last part, what this roadmap leaves, at the close
+
+waits for a machine (D67): GH, and M20 beyond the global stop or the decision not to
 ```
 
 **What is useful at the end of each stage.** Each stage can be the last one built and still leave Rune better than
@@ -14563,7 +14815,7 @@ it found it.
 | T, R | M1 to M6 | The present runtime with no process-wide state, its `struct VM` split by whose each field is, and a JIT that never patches published code; the tools to measure and test a concurrent runtime: the standing gate as a command, the share-nothing ceiling, the suite, the topology reader, a ThreadSanitizer build. Still one thread, and every program prints and counts what it did before | the standing gate |
 | F, I | M7 to M14 | Concurrency without parallelism: fibers, the two extension structures, lazy programs on fibers, preemption, asynchronous I/O on three backends and the Basis in direct style, on one worker and the same on the register VM's engines in the deterministic mode. A server with a fiber per connection and a test runner with deadlines are possible here; nothing runs faster | G1 |
 | P | M16, M15, M17 | Workers behind a global stop: fibers of one program on several OS threads over one heap, with today's collectors inside the stop. What it delivers is stated against the share-nothing ceiling on this machine, at up to sixteen hardware threads, and nothing is claimed beyond | G2 |
-| G, N | M18, M19; M20 after GH | What only a real machine decides: concurrent marking of the old space and workers grouped by the machine's levels are built with their settings neutral; whether the bias, the pinning, the placement and private nurseries are worth having is measured at the hardware gate, and M20 is built or declined on those figures | GH |
+| G, N | M18, M19 | Concurrent marking of the old space, and workers grouped by the machine's levels with their settings neutral. Whether the bias, the pinning, the placement and private nurseries are worth having only a larger machine can show, and none is planned: they stay off and M20 waits (D67) | the standing gate |
 | L | M21, M22 | The demonstration libraries with their budgets enforced, and the example programs; they exist as prototypes from stage F on and are held to more as each stage lands | |
 
 **Order constraints, and why each holds.**
@@ -14588,8 +14840,8 @@ it found it.
 - **M16 first of track P, then M15, then M17.** E9 ran the stop with one locked run queue and found it right and, for
   allocating fork-join, at its ceiling; the scheduler replaces a scaffold that is known to be right, and collection
   in parallel is measured only once message passing can be measured at all (*The experiments*, E9).
-- **M19 before GH, M20 after.** The bias, the grouped idle state and the placement must exist to be measured; what
-  replaces the global stop is chosen on the measurement.
+- **M20 waits for a machine.** What replaces the global stop is chosen on a measurement that nobody plans now (D67). M19
+  needs M15 and M2 and nothing needs M19; whether it waits too is open (*Open with the owner*, 2).
 
 The milestones by track, in the order T, R, F, I, P, G, N, L, and inside a track in the order they land; the
 sections below are in the order of their numbers.
@@ -14616,9 +14868,9 @@ sections below are in the order of their numbers.
 | M17 | Collection in parallel inside the stop; thunks, atomics and the JIT under workers | P | L | M15 | standing, in cycles too; GH |
 | G2 | *Workers behind a global stop, the suite green on this machine* | | | M15 to M17 | D2 asked again |
 | M18 | The old space marked concurrently | G | XL | G2 | standing; GH for pauses |
-| M20 | Beyond the global stop, or the decision not to | G | unsized | GH, M18 | standing; GH |
+| M20 | Beyond the global stop, or the decision not to: *not started, waits for a machine* | G | unsized | GH, M18 | standing; GH |
 | M19 | Workers grouped by the machine's levels | N | L | M15, M2 | standing; GH for every benefit |
-| GH | *The hardware gate* | | | M19; before M20 | D67 |
+| GH | *The hardware gate: not planned now* | | | a machine | D67 |
 | M21 | The demonstration libraries | L | M | M8, M9, M11 | the libraries' budgets |
 | M22 | The example programs, the documentation, what this roadmap leaves | L | M | M21, M14; closes last | none |
 
@@ -14655,8 +14907,7 @@ sections below are in the order of their numbers.
   `expected/`, `check.sh`) and `results/E6/src/bench/` with `benches.txt`; `results/E1/ceiling.md` and its scripts for
   the ceiling; `scripts/quiet.sh` for the quiet-run rule. No prototype: the gate as one command (each experiment had
   its own script); a form without fibers of the eight programs that are not fork-join.
-* **Rests on:** D60, D68. If the owner prefers a published set to E6's programs (D60's B), the harness is the same and
-  the programs differ.
+* **Rests on:** D60, D68.
 * **Done when:**
   - the gate's command, run on an unchanged tree against itself, reports identical counts and a ratio of user
     instructions as close to 1 as E1's three builds of one source were to one another, 0.99999 to 1.00005
@@ -14701,8 +14952,7 @@ sections below are in the order of their numbers.
   CPU's files, and it has never read the live sysfs of a machine with several memory nodes, of a Zen, or of more than
   256 threads `[read]` (E3, topology). No prototype: the reader inside the runtime; the Windows reader as more than a
   probe.
-* **Rests on:** D20, D21. If the owner takes hwloc in place of an own reader (D21's D), the tool and the fixtures
-  stay and the reader is a dependency.
+* **Rests on:** D20, D21.
 * **Gate:** the reader runs when asked, by `Runtime.processors` or by a runtime that starts workers, never at the
   start of a program that asks nothing: `--count` and the user instructions of the gate's programs do not move, on
   every variant. The prototype opens 684 files on this machine and 12,112 for 256 CPUs `[counted]` (E3, topology):
@@ -14893,22 +15143,20 @@ sections below are in the order of their numbers.
      master's collector keeps a summary of the stack between collections, with a watermark below which frames have
      not run; it is the collector's state per stack, and so a fiber's (*Where we are*, What moved on the branch after
      the pin).
-  4. **Result slots the worker's** (D42). From `-O1` a function's further results travel in globals that every such
-     function shares; they become slots of the worker, reached from the context register, by two instructions of
-     their own for a slot's write and read. The pass `results` stays on. The stack VM never has workers under any
-     option of D3, so the register set alone needs them `[inferred]`; which sets get them is not decided.
+  4. **Result slots the worker's** (D42). From `-O1` a function's further results travelled in globals that every such
+     function shared. Since the pin master has given the register target `RETN` and `RESULTX`, which return them in an
+     area of sixteen values in `struct VM` (`docs/plans/ir/mid-proposals.md`, M6) `[read]`. What is left here is to make
+     that area the worker's and to show it right with two workers. The pass stays on. The stack VM never has workers
+     (D3) and keeps its globals.
 * **What does not land:** a second thread; anything a program can see: the same output, the same `--count`, the same
   images. The split is not selected by the build switch: two layouts of `struct VM` are two sets of offsets in the
   emitters and in `runeopt`'s table, which is most of what two trees would cost (D1).
-* **Starts from:** for step 1 and for the repairs of step 3, `patches/E9-workers.patch` (18 files, +476 -70 by
-  `git apply --numstat`; its report's 461 does not count blank lines), of which `runtime/vm.h` is +62 -4 and about 68
-  lines are repairs each found by a failing run, the checker or reading. E1's census, section C, for the list of
-  offsets. No prototype: step 2, the prototype having forced `--jit=off` and given every worker a whole `struct VM`;
-  result slots as the worker's, the prototype having run with the pass off; the table of files, which the prototype
-  left wrong.
-* **Rests on:** D1, D42. If D42 takes a count of slots in the `.rbc` header in place of two instructions, the file's
-  layout gets a new version and no instruction is added. If the owner adopts haskell98's results in registers, which
-  was built and not landed, the slots go and step 4 with them (*Every change to bytecode, IRs and the Basis*).
+* **Starts from:** for step 1 and for the repairs of step 3, `patches/E9-workers.patch` (18 files, +476 -70 by `git
+  apply --numstat`; its report's 461 does not count blank lines), of which `runtime/vm.h` is +62 -4 and about 68 lines
+  are repairs each found by a failing run, the checker or reading. E1's census, section C, for the list of offsets. No
+  prototype: step 2, the prototype having forced `--jit=off` and given every worker a whole `struct VM`; the return area
+  as the worker's, the prototype having run with the pass off; the table of files, which the prototype left wrong.
+* **Rests on:** D1, D42.
 * **Gate:** this row of the standing gate has no figure: nobody built the split in compiled code, and what the context
   register's loads cost on one thread is first seen here (the paragraph on the standing gate in
   *Every change to bytecode, IRs and the Basis*). The milestone reports `--count`, to be identical, and user
@@ -14963,8 +15211,7 @@ sections below are in the order of their numbers.
   the `runtime/register/jit.c` hunk of `patches/E2b-fibers-jit.incremental.patch`, +27 -5. No prototype: the Windows
   form of the double mapping, a section with two views; aarch64's flush of the instruction cache across cores; the
   worker's scratch; what the JIT does where a sandbox refuses the file in memory, which is not decided.
-* **Rests on:** D56, D57. If the owner keeps patching with the displacement aligned (D56's alternative), the second
-  item becomes an alignment and published code stays mutable.
+* **Rests on:** D56, D57.
 * **Gate:** the region mapped twice ran at 0.99994 to 1.00000 of the base's instructions, and never patching with the
   table's jump in line at 1.0004 on the compiler and at most 1.0121, on `logic` `[counted]` (E12,
   `results/E12/summary.tsv`, `inline-summary.tsv`); `--count` was identical under every setting. In cycles on a still
@@ -15080,11 +15327,11 @@ sections below are in the order of their numbers.
     under the runtime's one slot, and the count of workers, which is 1 until M15: ten of the signature's twelve
     values. `interrupt` joins at M9 and `parkUntil` at M11. The typed wait is what makes the value in the permit safe
     to export: tier 2 trusts types, so the untyped pair of the prototype would let a program corrupt the heap.
-  - **`Atomic`:** a sealed cell laid out as a `ref`, fetch-and-add on a cell of an `int`, an array of cells, with
-    primitives of their own, done in line by the JIT, in the interpreter's loop and in `runeopt`'s fast path, as
-    `ref_get` is. Each needs an operation of the portable assembler with both machines' implementations. An atomic
-    operation gets an effect that no pass may drop, merge or move across; a fiber primitive that may switch keeps
-    `NewWorld`.
+  - **`Atomic`** (fifteen values, D50): a sealed cell laid out as a `ref`, its tickets, fetch-and-add on a cell of an
+    `int`, an array of cells, with primitives of their own, done in line by the JIT, in the interpreter's loop and in
+    `runeopt`'s fast path, as `ref_get` is. Each needs an operation of the portable assembler with both machines'
+    implementations. An atomic operation gets an effect that no pass may drop, merge or move across; a fiber primitive
+    that may switch keeps `NewWorld`.
   - **The interrupt's mask in line.** Since the fiber that catches the user's interrupt keeps delivery at polls
     (D11), a library masks the interrupt round each critical section, and the mask is a plain primitive call today
     (`runtime/prims.c:2903-2911`): 60 to 112 machine instructions `[inferred]`, two to a channel operation, which is
@@ -15095,28 +15342,29 @@ sections below are in the order of their numbers.
     and of the processor count have (`:1599-1604`, `:1637`): for a fiber primitive the line is D2's answer for a
     build without fibers, and the atomics are written on one thread.
   - **The contract written down** (D46 to D48): what a racing `ref` holds, as a row of `docs/language.md` with a test,
-    and in `docs/ir.md` the rules a pass must keep when it touches a read or a write of the heap (the paragraph on
-    what the memory contract forbids a future optimiser in *Every change to bytecode, IRs and the Basis*).
-    Compare-and-swap compares the word, with two boxes of the same bits the same: `Runtime.same` and `ptr_eq` are
-    mended in C and in the three fast paths, which ends the defect by which a boxed real is the same as itself at tier
-    1 and not at tier 2. `array_to_vector` copies word by word.
+    and in `docs/ir.md` the rules a pass must keep when it touches a read or a write of the heap (the paragraph on what
+    the memory contract forbids a future optimiser in *Every change to bytecode, IRs and the Basis*). Compare-and-swap
+    takes a ticket (D48): `ticket` reads a cell and gives the word it read as an abstract value, `value` gives the value
+    back, and the swap compares the cell's word with the ticket's and with nothing else. The three are primitives that
+    no pass sees through, so a ticket for a real is not unboxed and a tuple is not made again `[inferred]`.
+    `Runtime.same` and `ptr_eq` stay as they are. `array_to_vector` copies word by word.
   - **The suite's fiber programs join** (M1): E6's thirteen programs and its benches, their library moved onto the
     two structures.
 * **What does not land:** mutexes, conditions, channels, promises: libraries (M21). Compare-and-swap on a plain
   `ref`: a `ref` stays plain and `!` and `:=` do not apply to a cell. Atomics that are safe between workers on
   aarch64 (D4).
 * **Starts from:** the three atomics on `'a ref` of `patches/E2a-fibers-interp.patch` (`ref_cas`, `ref_exchange`,
-  `ref_fetch_add`); `patches/E6-additions.patch` (6 files, +359 -4), of which `runtime/register/fastprim.h` +17 is
-  the atomics in the interpreter's loop and `runtime/fiberlib.inc`, 281 lines, is the yardstick in C and does not
-  land; `results/E6/src/exp/atomic-sig.sml` for the sealed type and `parkv.sml` for the untyped value; D50's candidate
-  signatures, which type-check on the pinned compiler and were not run on fibers. No prototype: the typed wait; the
-  typed keys over the one slot; the cell's own primitives and the array; the atomics and the mask in line in the
-  JIT; the mended `Runtime.same`.
+  `ref_fetch_add`); `patches/E6-additions.patch` (6 files, +359 -4), of which `runtime/register/fastprim.h` +17 is the
+  atomics in the interpreter's loop and `runtime/fiberlib.inc`, 281 lines, is the yardstick in C and does not land;
+  `results/E6/src/exp/atomic-sig.sml` for the sealed type and `parkv.sml` for the untyped value; D50's candidate
+  signatures, which type-check on the pinned compiler and, with the tickets, on master at `ffe97c5847`, and were not run
+  on fibers. No prototype: the typed wait; the typed keys over the one slot; the cell's own primitives and the array;
+  the atomics and the mask in line in the JIT; the tickets.
 * **Rests on:** D8, D46 to D50, with D60 for the suite's fiber programs. If the typed wait must be an object and E6's
   channel falls outside D58's budget on it, D50 falls back to a permit without a value and a typed `suspend` in the
   Basis.
 * **Gate:** a program without the extension counts what it counted; the fingerprints move again with the primitives
-  appended, and the seven builds of the bootstrap stay equal to one another.
+  appended, and the builds of the bootstrap that the tree requires stay equal to one another.
 * **Done when:**
   - the gate;
   - sealing the type costs nothing: a read and a compare-and-swap is 16 bytecode instructions with and without the
@@ -15129,8 +15377,11 @@ sections below are in the order of their numbers.
     trip and the untyped value's 1,575 under the JIT, and beside their 144 and 96 bytes `[counted]` (E6,
     `results/E6/data/jit-opt.tsv`, `av-opt.tsv`); if the wait allocates, the bytes say so;
   - a program that gives a parked fiber a value of another type does not compile;
-  - `Runtime.same` on two boxes of one real answers alike on every tier (the reproducer under
-    `results/defects/same-boxed-real-tiers/`), and `tests/opt/prims.sml` runs the atomics natively and on both VMs;
+  - the tickets hold where a value does not: a loop that reads a ticket for a cell of a real that needs a box, or of a
+    tuple, and swaps against it succeeds the first time with no other fiber running, at every level, interpreted, at
+    both tiers and in native code. The same loop written on the value would spin: on master at `ffe97c5847` a real held
+    in a loop is not the same as what its `ref` holds, on every engine `[counted]`
+    (`results/defects/master-ffe97c5847/output.txt`). `tests/opt/prims.sml` runs the atomics on both VMs;
   - the thirteen programs give their expected outputs on their 39 argument lines under `--jit=off` and under the
     JIT, where the prototype ran them only interpreted, and each carries a count budget;
   - `make docs`, `make check-docs`, `make test-basis`; an `Example:` of either signature holds under every schedule.
@@ -15160,22 +15411,20 @@ sections below are in the order of their numbers.
     run them: the stack VM has no fibers (D3), and its instruction set counts differently, so it could not follow a
     schedule made of counts. Programs without fibers keep both oracles. `--count` budgets of programs with fibers
     ask for the mode.
-  - **Interrupts and masks per fiber** (D11, D53): the pending interrupt and the mask are a fiber's; `Interrupt` goes
-    to the fiber that called `catchInterrupt`, which keeps delivery at polls so that Ctrl-C still stops a loop;
-    `Fiber.interrupt` joins the signature, delivered at suspension points unless the owner's answer on HOL4 asks for
-    polls. Cancelling is an interrupt and an unpark; there is no kill.
+  - **Interrupts and masks per fiber** (D11, D53): the pending interrupt and the mask are a fiber's; `Interrupt` goes to
+    the fiber that called `catchInterrupt`, which keeps delivery at polls so that Ctrl-C still stops a loop;
+    `Fiber.interrupt` joins the signature, delivered at suspension points. Cancelling is an interrupt and an unpark;
+    there is no kill.
   - **The ends:** an exception no handler of a fiber takes ends the program with its message and trace; the fiber
     that calls `exit` runs the exit actions once (D12). `fork` gives the child the calling fiber alone; `save` and
     `restore` refuse while other fibers exist; an image holds one stack and what a fiber owns beside it (D52).
     `Posix.Process.pause` parks its fiber.
-  - **Fibers on the stack VM,** on one worker, if G0 takes D3's B. Even then the oracle `register` covers only
-    programs whose output does not depend on the schedule.
 * **What does not land:** the watchdog, which is the monitor thread's second duty and needs a second worker (M15);
-  preemption of `runeopt`'s native code, which never polls, or inside a long primitive: one call of `IntInf.toString`
-  on 1.27 million bits is 211 million machine instructions with no poll `[counted]` (E7,
-  `results/E7/longprims/summary.tsv`); `Posix.Process.alarm` as a timer of the runtime, which waits for M11's timers
-  `[inferred]`; a Basis that is safe under preemption: until M14 two fibers on one stream interleave inside an
-  operation, and the registries of the Basis are updated by read, compute, write (D51).
+  fibers on the stack VM (D3); preemption inside a long primitive: one call of `IntInf.toString` on 1.27 million bits is
+  211 million machine instructions with no poll `[counted]` (E7, `results/E7/longprims/summary.tsv`);
+  `Posix.Process.alarm` as a timer of the runtime, which waits for M11's timers `[inferred]`; a Basis that is safe under
+  preemption: until M14 two fibers on one stream interleave inside an operation, and the registries of the Basis are
+  updated by read, compute, write (D51).
 * **Starts from:** `patches/E2c-touched.incremental.patch` for the count's poll in compiled code
   (`runtime/register/jit/compile.c` +44 -1, `jit/masm.c` +22, `jit/emit.c` +8, compiled in by a switch) over the
   interpreter's poll of the measuring build; the runs that showed one schedule on every engine
@@ -15183,9 +15432,7 @@ sections below are in the order of their numbers.
   (`results/E2/tests/t6-results.sml`, `data/results-check.txt`, `data-e2b/handback-mutant.txt`). No prototype: the
   mode chosen at run time; the worker's word and the thread that sets it; an interrupt and a mask per fiber; `exit`,
   `fork`, images and the debugger with fibers; the oracle as a test of the runner; fibers on the stack VM.
-* **Rests on:** D10 to D12, D45, D52, D53, D62, with D50 for `Fiber.interrupt` and D3 for the stack VM. If the owner
-  wants one mode (D10's B), the count's poll is in every build at its price. If HOL4's parallel code is in scope
-  (D11), delivery at the next poll to a named fiber and a fiber taken out of its queue are requirements here.
+* **Rests on:** D10 to D12, D45, D52, D53, D62, with D50 for `Fiber.interrupt`.
 * **Gate:** with the deterministic mode off nothing is added to compiled code beyond today's poll `[inferred]`: the
   milestone shows it, the word being a field beside the interrupt's, and measures what the fence of a request from
   another thread costs, which nobody did. The mode's own cost is its own: with no slice set, 1.0038 of the interpreter's
@@ -15496,8 +15743,9 @@ sections below are in the order of their numbers.
     named to be written;
   - `OS.IO.poll` of six seconds under an interrupt at one second returns at about one: the reproducer under
     `results/defects/os-poll-not-interruptible/` raised the interrupt after 7,027 ms `[timed, load 1.2; one run]`;
-  - one hundred fibers each in `Socket.recvVec` on a connection of its own are all served, on each backend; two
-    fibers that write lines to one stream write whole lines;
+  - one hundred fibers each in `Socket.recvVec` on a connection of its own are all served, on each backend; two fibers that write lines to one stream write whole lines;
+  - a driver of `lib/net` that parks passes `tests/lib/net/conformance.sml` on each backend, the scenarios that need a
+    second thread of control among them (*Requirements from the networking library*);
   - a string above the large-object threshold is written with no copy and stays whole under `--gc-stress` while
     another fiber allocates;
   - an image of a program with open files is carried between the VMs (`make test-portability`); `make windows`,
@@ -15649,11 +15897,11 @@ sections below are in the order of their numbers.
   prototype in the VM: the pool; the "in C" state; the reserved range; relaxed accesses in C; the table of files
   made right.
 * **Rests on:** D14, D32, D33, D35, D38, D39, D44, with D5 and D46 for the accesses in C, D12 for the stop before the
-  heap is destroyed, D52 for what runs behind the stop, D63 for the sanitizer build on workers and D66 for the
-  counters and the trace. Form (0), the global stop, with pooled nurseries is D34's ruling for this track. **What a
-  later result may change:** the pool's measured benefit is under skew; in the model's last runs pooled is level or
-  ahead of unpooled on one profile and not separated on the other (E5c), so the nursery's rule is checked again on the
-  suite here, and the stop's growth with workers is the hardware gate's.
+  heap is destroyed, D52 for what runs behind the stop, D63 for the sanitizer build on workers and D66 for the counters
+  and the trace. Form (0), the global stop, with pooled nurseries is D34's ruling for this track. **What a later result
+  may change:** the pool's measured benefit is under skew; in the model's last runs pooled is level or ahead of unpooled
+  on one profile and not separated on the other (E5c), so the nursery's rule is checked again on the suite here, and the
+  stop's growth beyond sixteen workers is not known.
 * **Gate:** the present runtime's builds do not move: the workers are behind the build switch. On one worker the
   barrier's register test cost 1.0000 on 84 programs and the test of mine, another's or old 1.0000 in the median and
   1.0162 at worst `[counted]` (E5b, `results/E5b/tables/summary.tsv`, `barreg`, `young2`); the pool costs nothing at
@@ -15733,9 +15981,10 @@ sections below are in the order of their numbers.
   forcers of one suspension, and the litmus tests of `results/E11/weak/`, by which a compare-and-swap on `contag`
   alone is sound beside the collector's byte and a forwarding written as kind then pointer can be read half done,
   within the checkers' bounds.
-* **Rests on:** D34, D39, D41, D55, D57, with D38 and D45. Whether lazy code pays the claim's price under workers is
-  the owner's (G0): where it is not accepted, rhc's programs stay on the present runtime, or the claim is made only
-  for thunks that may be shared, by the young test first, which nothing built.
+* **Rests on:** D34, D39, D41, D55, D57, with D38 and D45. The owner took the claim (D41); whether a build that pays it
+  becomes `runevm` for lazy programs is asked at G2 on this milestone's figures (D2, D68). Where it does not, rhc's
+  programs stay on the present runtime, or the claim is made only for thunks that may be shared, by the young test
+  first, which nothing built.
 * **Gate:** on one worker the barrier's package for a shared young generation, which is the register test, the
   always-armed log and the claim, cost 1.0071 of the instructions in the median of 84 programs (0.9998 to 1.0395),
   1.0268 on unoptimised Haskell, 1.0030 and 1.0052 on the compiler and 1.0000 in the median on strict SML; of it the
@@ -15774,11 +16023,10 @@ sections below are in the order of their numbers.
 ### M18. The old space marked concurrently (G; XL [estimate]; after G2)
 
 * **What,** as the recommendations stand:
-  - **The non-moving old space marked by several markers** against a snapshot, beside workers that run (D36). Its
-    marks are bits of 64-bit words set by a plain or with counts beside them (`runtime/gc/gc.h:106`,
-    `runtime/gc/cycle.c:100-106`): several markers need an atomic or, or bytes (D39). Whether the mark-region space of
-    `--gc throughput` is carried to workers at all is the owner's (G0); nothing of this track applies to a space that
-    evacuates.
+  - **The non-moving old space marked by several markers** against a snapshot, beside workers that run (D36). Its marks
+    are bits of 64-bit words set by a plain or with counts beside them (`runtime/gc/gc.h:106`,
+    `runtime/gc/cycle.c:100-106`): several markers need an atomic or, or bytes (D39). The mark-region space of `--gc
+    throughput`, which evacuates, is not carried to workers.
   - **A cycle begins and ends on a young collection's stop** (D37), not by handshakes.
   - **Parked stacks marked lazily** (D40): the cycle's start shades the running stacks and flags the others; a
     flagged stack is shaded before its fiber runs, or by the marker in batches paced by the number flagged; the cycle
@@ -15786,9 +16034,9 @@ sections below are in the order of their numbers.
   - **A writer's rule for the CAF tables.** Since the pin the program writes them at `BLACKHOLE` and `UPDATE` while a
     cycle marks (*Where we are*, What moved on the branch after the pin); with workers those writes come from all of
     them at once.
-* **What does not land:** a young collection outside the stop (M20); a promise about pauses: the minor stop is the
-  floor of every pause until M20, and its length under load is a real machine's to give (GH); a collector without
-  generations, which cost 37 to 83% more instructions on one worker in the model `[counted]` (E5c).
+* **What does not land:** a young collection outside the stop (M20); a promise about pauses: the minor stop is the floor
+  of every pause until M20, and its length under load is not known (GH); a collector without generations, which cost 37
+  to 83% more instructions on one worker in the model `[counted]` (E5c).
 * **Starts from:** for parked stacks, `patches/E2c-touched.incremental.patch`: the start pass looks at 53 stack
   slots with a thousand to a million parked fibers, against 13 slots a fiber before; 276 of 276 runs; both mutants
   seen, the second only once a knob of the tests kept the marker's batch from running: with the new test alone it
@@ -15822,8 +16070,8 @@ sections below are in the order of their numbers.
 * **What:** everything that uses M2's tree, built so that it can be measured, with each setting at the value that
   changes nothing.
   - **The victim bias** (D17): a search looks in the thief's own cache group first with a probability, over the
-    machine's own chain of levels held as ranges; never strictly nearest first. The probability is built at 0 and set
-    at the hardware gate.
+    machine's own chain of levels held as ranges; never strictly nearest first. The probability is built at 0 and stays
+    there until a machine sets it.
   - **The idle state per group** (D23): the idle set and the count of searchers per last-level cache group, with one
     global summary, so that a push reads its own group's word and no event fetches a word every worker writes. It is
     not Go's protocol unchanged: grouped, the model holds where every sleeper makes the final check, or where the
@@ -15866,6 +16114,9 @@ sections below are in the order of their numbers.
   `runtime/sys/sys.h` and its three layers, `runtime/main.c`, new tests under `tests/runtime/`, `docs/runtime.md`.
 
 ### M20. Beyond the global stop, or the decision not to (G; unsized; after GH and M18)
+
+**Not started, and out of the plan until there is a machine** (D67, decided 2026-12-25). The global stop stays meanwhile
+(D34). What follows is kept for that day.
 
 * **What:** one of two outcomes, taken on the hardware gate's figures (D34).
   - **The stop is enough:** the recorded decision, with the figures, that young collections stay behind form (0), the
@@ -15944,11 +16195,9 @@ sections below are in the order of their numbers.
   stores the waiter and then reads the result, all four plain (`results/E6/programs/lib/conc.sml:66-90`). The
   program ends with "deadlock: no fiber can run" in 37 of 4,000 runs at two workers and 21 of 4,000 at four, and in
   0 of 8,000 with the two stores made exchanges `[counted]` (E11, `results/E11/b/sb/sb.tsv`).
-* **Rests on:** D58, D59, with D50. The order of cuts is D58's: transactions first, then the shim's asynchronous
-  parts. What `par (f, g)` does with `g` when `f` raises is not settled (D59). A library over the extension cannot
-  meet `make test-lib-hosts`, which runs a library's tests on five other compilers (`AGENTS.md:432-434`): it needs an
-  exception like the one `lib/language/haskell` has (`AGENTS.md:438-442`), or a one-fiber form of the extension on
-  the hosts. That is a rule of the owner's to grant, and this milestone cannot close without it.
+* **Rests on:** D58, D59, with D50. The order of cuts is D58's: transactions first, then the shim's asynchronous parts.
+  What `par (f, g)` does with `g` when `f` raises is not settled (D59). A library over the extension is Rune's alone and
+  stays out of the hosts' runs, by the owner's rule of 2026-12-20 (`AGENTS.md`, *Build and verification*).
 * **Gate:** the libraries are not under the standing gate. Their own gate is D58's budgets, in machine instructions
   under the JIT against the same in C behind a primitive call `[counted, one worker]` (E6): channel 1.8 as measured
   with its lock word (1.73 and 1.79) and 1.6 once M8's atomics are in line; bounded buffer 1.2 (0.97 to 1.12);
@@ -15969,8 +16218,8 @@ sections below are in the order of their numbers.
   - among the first tests on workers, from M16, is the fork and join of the prototype's library: some thousands of
     plain runs at two and at four workers lose no wake-up, and the mutant that makes its two stores plain again is
     seen. The runs are plain because perturbation hid this fault: 0 of 2,000 runs with the knob `[counted]` (E11);
-  - `Event` with a timeout, a scope with a deadline and the shim's `waitUntil` run on M11's timed park, and
-    cancelling a fiber that computes on M9's interrupt, as far as G0's answer on HOL4 asks;
+  - `Event` with a timeout, a scope with a deadline and the shim's `waitUntil` run on M11's timed park, and a cancelled
+    fiber takes M9's interrupt where it next waits;
   - every signature is documented in full with a README beside its sources; `make docs`, `make check-docs`,
     `make test-lib`;
   - the two modules named `Mutex` are told apart.
@@ -16007,8 +16256,8 @@ sections below are in the order of their numbers.
     and worker counts the suite runs;
   - the echo server serves E4's client on each backend, and what it measures is reported with its machine and its
     load;
-  - the documents say what was built and what was not, with every claim of scale marked as measured on at most
-    sixteen hardware threads or as the hardware gate's;
+  - the documents say what was built and what was not, with every figure of scale marked as measured on at most sixteen
+    hardware threads;
   - `make check-docs`.
 * **Touches:** new programs under `examples/`, `examples/benchmarks/manifest.tsv`, `lib/basis/runtime_sig.sml`,
   `docs/runtime.md`, `docs/language.md`, `docs/plans/garbage-collector-v3.md` only as the owner allows,
@@ -16016,26 +16265,25 @@ sections below are in the order of their numbers.
 
 ## Gates
 
-**G0: the owner's calls.** Evidence prices these and cannot choose. Each has a recommendation in *Decisions*; the
-table says what the milestones assume until the owner answers, and the first milestone that cannot close without the
-answer.
+**G0: the owner's calls.** Evidence prices these and cannot choose. **Passed on 2026-12-25:** each went as recommended
+but compare-and-swap. The last column is the first milestone that builds on the answer.
 
-| Call | Decision | Assumed until answered | Needed by |
+| Call | Decision | Decided | Needed by |
 |---|---|---|---|
 | One source tree or two, and what the present runtime takes | D1 | One tree: what makes the runtime re-entrant lands in common code, and the concurrent runtime is a build variant | M4 |
 | Which binary is `runevm`, and when | D2 | By the standing gate, per platform: the concurrent build takes the name where, on one worker, it is within the budget and passes what the present runtime passes. Asked at G1 and again at G2 | G1 |
 | What a build without fibers does at a fiber primitive | D2 | A spawn raises an exception the program can handle; the count of workers is 1; the current fiber, a yield and the atomics work. The prototype ends the program | M7 |
-| Fibers on the stack VM; `runeopt`'s native code | D3 | None on the stack VM, so the register interpreter is the JIT's oracle for programs with fibers; native code stays outside the concurrent runtime | M9 |
+| Fibers on the stack VM; native code | D3 | None on the stack VM, so the register interpreter is the JIT's oracle for programs with fibers. None in `runeopt`'s code, which is gone; for `rune --native`'s the question is open, and none until it is answered (*Open with the owner*, 1) | M7, M9 |
 | What a racing `ref` means | D46 | Some value that was written to it, and the program stays memory-safe | M8 |
 | Atomics: a type of their own, or every `ref` | D47 | A separate abstract type laid out as a `ref`, an integer form, an array | M8 |
-| Compare-and-swap on a boxed value | D48 | The word is compared, and two boxes of the same bits are the same | M8 |
-| When io_uring is absent | D25 | An epoll backend, mandatory, with io_uring where a probe passes. "epoll only" is a defensible reading of the same evidence and drops M12 | M11 |
+| Compare-and-swap on a boxed value | D48 | **A ticket from an earlier read, as GHC has it; not the recommended comparison of the word** | M8 |
+| When io_uring is absent | D25 | An epoll backend, mandatory, with io_uring where a probe passes | M11 |
 | One old-space collector or two under workers | D36 | Both through G1, on one worker, as today; behind the stop in M16 as far as M16 decides, the low-pause cycle on several workers being open there; the non-moving space alone is carried into track G | M16, M18 |
 | How much of HOL4's use of threads is in scope | D11 | The library over the extension and no more: an interrupt is delivered at suspension points, except to the fiber that catches the user's; no kill | M9, M21 |
 | An uncaught exception in a fiber | D12 | The program ends, with the message and the trace | M9 |
 | The class of a foreign call nobody declared | D15 | It runs in line on its worker, with the watchdog for a call that blocks undeclared | M11 |
-| Whether lazy code pays the thunk claim's price under workers | D41, D2 | The present runtime stays the build for rhc's programs where the price is not accepted: 1.081 of the cycles of unoptimised Haskell in the median for the claim, 1.132 for the whole package `[timed, QUIET]` (E5b) | M17, G2 |
-| Libraries over the extension and the five hosts | D58 | An exception to the hosts' runs, as `lib/language/haskell` has | M21 |
+| How a thunk is claimed under workers | D41 | By the locked claim, a waiter reading the state first. Whether lazy code pays its price is asked at G2 with D2: 1.081 of the cycles of unoptimised Haskell in the median for the claim, 1.132 for the whole package `[timed, QUIET]` (E5b); the present runtime stays the build for rhc's programs where it is not accepted | M17, G2 |
+| Libraries over the extension and the hosts | D58 | Rune's alone, as every library the compiler does not need since 2026-12-20 | M21 |
 
 **G1: fibers and asynchronous I/O on one worker, deterministic, on the register VM with the JIT.** It stands after M7
 to M14 and opens track P. Its exit, each line a test:
@@ -16075,26 +16323,21 @@ It stands after M16, M15 and M17 and opens track G. Its exit:
 - nothing is stated for more than sixteen hardware threads, for memory nodes, for pauses or for pinning.
 
 **D2 is asked again,** with the cycles of M17's own build, on M1's base. For strict programs the question is the
-budget's 1% of instructions. For lazy code it is the owner's answer at G0 on the thunk claim's price: where that
-price is not accepted, the present runtime stays the build for rhc's programs on that platform, or the claim is
-made only for thunks that may be shared, which nothing built.
+budget's 1% of instructions. For lazy code it is the thunk claim's price, put to the owner here: where that price is not
+accepted, the present runtime stays the build for rhc's programs on that platform, or the claim is made only for thunks
+that may be shared, which nothing built.
 
-**GH: the hardware gate** (D67). Before M20, and before any sentence that claims a benefit of M19, a pause, a behaviour
-on memory nodes, pinning by default, a victim order, or anything of more than sixteen hardware threads. The gate's
-machines and its lines are D67's, and its table is not repeated here: a many-core Linux machine that is not a guest and
-is the campaign's alone while it measures, with several memory nodes and several last-level cache groups in a node, and
-a Windows machine with more than 64 logical processors; and, line by line, the decision that waits, what is measured
-there, the script or prototype of this campaign that measures it, and what of this roadmap must be built first. The
-decisions whose recommendation waits for the gate are D4, D17, D18, D20, D22, D32, D33, D34 and D44; the table also has
-the lines this machine could not give for D21, D23, D24 and D31, D26, D27 and D30, D35, D36 and D56. Ten of its sixteen
-lines can be run, at least in part, with nothing of this roadmap in the tree, and four more need only M1, M2 or M4, so a
-machine at hand early is used early (D67). The recorded machines stop at 512 hardware threads, none of the sysfs
-recordings is a Zen, and none is above 256 threads `[counted]` (*The experiments*, E3, topology). Whether an Arm machine
-is in the gate is the owner's with D4: until one is, everything this roadmap says of Arm is two models' word, and
-nothing ran on such a machine (E11).
+**GH: the hardware gate** (D67). **Not a gate now:** the owner decided on 2026-12-25 to seek no additional machine.
+Nothing in this roadmap waits for one but M20, which is not started, and no document claims a benefit of M19, a pause, a
+behaviour on memory nodes, pinning by default, a victim order, or anything of more than sixteen hardware threads. The
+decisions whose default a machine might change are D4, D17, D18, D20, D22, D32, D33, D34 and D44. D67's table stays as
+the list of what to measure on which machine and with which script; ten of its sixteen lines can be run, at least in
+part, with nothing of this roadmap in the tree, and four more need only M1, M2 or M4, so a machine that turns up is of
+use at once. The recorded machines stop at 512 hardware threads, none of the sysfs recordings is a Zen, and none is
+above 256 threads `[counted]` (*The experiments*, E3, topology). Everything this roadmap says of Arm is two models'
+word, and nothing ran on such a machine (E11).
 
-A decision that the gate reopens is reopened in *Decisions*, by its own "What would reopen it"; M20 is written only
-after the gate.
+A decision that a machine or a report reopens is reopened in *Decisions*, by its own "What would reopen it".
 
 **The standing gate** (D68). After every milestone that touches code the present runtime shares, the present runtime
 is what it was, and the concurrent build on one worker is the present runtime to every program that does not use the
@@ -16106,9 +16349,9 @@ extension. What is checked, each time:
 - **User instructions** of the same programs against the tree before, the medians of five runs, on each engine.
 - **The budgets:** `tests/perf/*.budget` under `make perf-check` (`Makefile:1917-1923`), none re-based to let a
   change pass unless the milestone says so with its figure.
-- **Bootstrap bytes:** the seven builds of the compiler stay equal to one another (`AGENTS.md:310-311`); against the
-  tree before, the fingerprint moves where primitives were appended and the compiler's code where its Basis changed,
-  and nothing else.
+- **Bootstrap bytes:** the builds of the compiler that the tree requires stay equal to one another (seven at the pin,
+  `AGENTS.md:310-311`; Rune's own, MLton's and Poly/ML's since 2026-12-20); against the tree before, the fingerprint
+  moves where primitives were appended and the compiler's code where its Basis changed, and nothing else.
 - **The engines' agreement:** `make test-register` and `make test-register-jit` for programs without fibers, which
   keep both oracles; and from M9 the oracle `jit` alone for programs with fibers, in the deterministic mode: the
   register interpreter is the JIT's oracle there, the stack VM having no fibers and no way to follow a schedule of
@@ -16120,16 +16363,16 @@ extension. What is checked, each time:
 
 **The budget** (D68): `--count` identical for every program that uses neither fibers nor I/O that parks; user
 instructions within 1% in the median of the gate's strict programs and on the compiler compiling itself, with every
-program above 1% named with its cause. The base is fixed: it is the one M1 records on the tree the work starts
-from, per engine, and the budget is cumulative against it; a milestone also reports against the tree before it, but
-twenty steps of half a percent are not within a budget of one. For lazy code the figure is in cycles, where
-instructions understate the barrier's package five times, and the price of the thunk claim there is the owner's to
-accept at G0 with D2, or to avoid by keeping the present runtime for such programs. The small terms stay in
-instructions, which this machine cannot resolve in cycles: one binary's runs spread 2 to 32% even alone
-`[timed, QUIET]` (E5b, `results/E5b/tables/cycles-from-21.tsv`). Common code moves nothing unless its milestone says
-by how much: where a prototype moved nothing the milestone moves nothing, and where it moved something the
-milestone reproduces that figure and moves no more. What the prototypes moved, in user instructions against the
-same VM without the change `[counted]` unless marked:
+program above 1% named with its cause. The base is fixed: it is the one M1 records on the tree the work starts from, per
+engine, and the budget is cumulative against it; a milestone also reports against the tree before it, but twenty steps
+of half a percent are not within a budget of one. For lazy code the figure is in cycles, where instructions understate
+the barrier's package five times, and the price of the thunk claim there is the owner's to accept at G2 with D2, or to
+avoid by keeping the present runtime for such programs. The small terms stay in instructions, which this machine cannot
+resolve in cycles: one binary's runs spread 2 to 32% even alone `[timed, QUIET]` (E5b,
+`results/E5b/tables/cycles-from-21.tsv`). Common code moves nothing unless its milestone says by how much: where a
+prototype moved nothing the milestone moves nothing, and where it moved something the milestone reproduces that figure
+and moves no more. What the prototypes moved, in user instructions against the same VM without the change `[counted]`
+unless marked:
 
 | Row | Lands in | Measured | From |
 |---|---|---|---|
@@ -16228,7 +16471,7 @@ of its own code:
 | F | The deterministic mode and the oracle over programs with fibers; the slices as part of a test; the fiber tests under the collector's settings on both engines; lazy programs on fibers | M7, M9, M10 |
 | I | One set of I/O tests whose output is the same on every backend; the `--count` budgets of programs that write, re-based once and stated | M11 to M14 |
 | P | The suite as properties at 1 to 16 workers; the checker and ThreadSanitizer on workers; the queues' own tests; the trace (D66) | M16, M15, M17 |
-| G, N | The checker over concurrent marking; every setting of M19 neutral until measured; the hardware gate | M18, M19, GH |
+| G, N | The checker over concurrent marking; every setting of M19 neutral | M18, M19 |
 | L | A suite per library and its budget per operation; the first version of the programs' library, which takes no lock, as the first mutant | M21 |
 
 ### The layers
@@ -16249,7 +16492,7 @@ says so.
 | **Mutants** (D65) | A test that cannot fail; a way that could be dropped and is the only one that sees a fault | The faults nobody listed | A build of the VM for each: an edit of a `.c` file rebuilt 1 of 36 files. Eleven on one worker (E2) and fifteen under workers (E11b) `[counted]` | M3, then each milestone |
 | **The suite against its share-nothing ceiling** (D60) | A runtime that is right and does not pay; a scheduler that serialises | Anything, on a loaded machine; anything about a larger machine | Two still runs for ten programs at up to 8 workers (E9); still turns waited 6 to 63 minutes in the campaign `[read]` (*The experiments*) | M1 (the ceiling, the harness), G2 |
 | **The standing gate** (D68) | What the present runtime pays for the concurrent one, to a few parts in ten thousand of instructions | What a count cannot see: a locked instruction, a load, a fence | Counts anywhere; machine instructions need the processor's counter; cycles need the machine still and see nothing under 5% `[timed, QUIET]` (E5b) | M1; every milestone after |
-| **The hardware gate** (D67) | A default that is wrong on a machine with many cores, several memory nodes, several cache groups, or processor groups | Machines other than the gate's | Not run | after M19 |
+| **The hardware gate** (D67) | A default that is wrong on a machine with many cores, several memory nodes, several cache groups, or processor groups | Machines other than the gate's | Not run, and no machine is planned (D67) | none |
 
 The table is in the order the layers can exist. On workers D63 lands them in an order of its own: the suite as
 properties, the checker, ThreadSanitizer, the queues' test with the harness on the deque, the directed tests, and
@@ -16309,7 +16552,7 @@ that does:
 | The profile `vm`, for a change to the runtime | The sanitizers, stress, Windows, portability | D63's tiers in its order: the suite as properties at 2, 4 and 8 workers with a small nursery, and with it the queues' exactly-once test, the harness on the deque and the directed tests (M16; M15 for the scheduler's); the heap's checker under stress with workers (M16); ThreadSanitizer, on a change to `runtime/` (M3). Beside them: each I/O backend forced, the fallback where the ring would be taken (M12); the slices in full |
 | `nightly` | What `make check` does not run | Every way named above, ThreadSanitizer among them; the models, where the checkers are installed (M3); the mutants run, each against the tier that must kill it (M3); the seeded knob on the scheduler's idle protocol, beside the plain runs and never in their place (M15); the suite at 1 to 16 workers for its answers |
 | By hand, on a still machine | Timings by each harness's own script | Scaling against the ceiling; the standing gate's machine instructions and cycles (M1); the time to stop |
-| The hardware gate | | D67's lines |
+| The hardware gate | | D67's lines, if there is a machine |
 
 **What stays out of `make check`,** each for a reason the tree already gives for something else:
 - *Anything timed.* A speed-up, a pause, a time to stop.
@@ -16572,12 +16815,13 @@ leaves as it is. Three findings shape it:
 - **What a program without fibers pays is in few rows.** The last paragraph collects them, with what was measured,
   for the standing gate (*Constraints*).
 
-**How to read the tables.** A row is what the option recommended in *Decisions* changes: read every row as "if Dn goes
-as recommended". Where the decision still waits for evidence the row says *pending* and gives no outcome. *Where* is a
-path and line of branch `haskell98` at `f97c003e3`, each opened for this section; `results/` and `patches/` are under
-the campaign's drafts. The grade says how much of Rune changes: large, medium, small or none. In *Evidence*, "built"
-means a prototype under `patches/` did it and its runs are under `results/`; a change that a report assumes and no
-prototype built is `[inferred]` and says "not built". A size is the prototype's by `git apply --numstat`.
+**How to read the tables.** A row is what the option taken in *Decisions* changes, as decided on 2026-12-25. `runeopt`
+in a row is the pin's, and the native code of `rune --native` has taken its place (*Where we are*). Where the decision
+still waits for evidence the row says *pending* and gives no outcome. *Where* is a path and line of branch `haskell98`
+at `f97c003e3`, each opened for this section; `results/` and `patches/` are under the campaign's drafts. The grade says
+how much of Rune changes: large, medium, small or none. In *Evidence*, "built" means a prototype under `patches/` did it
+and its runs are under `results/`; a change that a report assumes and no prototype built is `[inferred]` and says "not
+built". A size is the prototype's by `git apply --numstat`.
 
 **The pin.** Every line here is the tree studied, `f97c003e3`. The work starts from master, into which the branch
 was merged and which has moved since (*Where we are*, What moved on the branch after the pin). Six things there make
@@ -16626,7 +16870,7 @@ compiles unchanged.
 | What changes | Where | Grade | Decision | Milestone | Evidence |
 |---|---|---|---|---|---|
 | Two structures and their signatures, `Fiber` and `Atomic`, `Status: extension`. `Fiber` has twelve values: spawn, the current fiber, yield, a typed one-shot wait with park, a timed park and unpark, typed keys for a fiber's own values, interrupt, the count of workers. Ten are there at M8; `interrupt` joins at M9 and `parkUntil` at M11. The value a wake carries is typed in the signature; the primitive under it is untyped and stays inside the Basis. A build without fibers answers `Fiber.spawn` with an exception, `workers ()` is 1, and `self`, `yield` and the atomics work. The candidate signatures are D50's and are not repeated here | for each: the structure, its signature and its seal in `lib/basis`, listed with the files the hosts are not given (`lib/basis/library.build:186-190`, `:352-353`); a `basis.<name>` row beside `docs/language.md:259`; a test and a `_sig` test (`AGENTS.md:38-64`) | small | D50, D8, D2 | M8; M9; M11 | E6's seven libraries ran on ten entries of the prototype in its untyped form, seven of fibers (spawn, the current fiber, yield, park, unpark and the slot's two) and three atomics `[read]` (E6: `results/E6/src/models/`; `results/E2/tests/fiber.sml`, a test file, not `lib/basis`). The typed wait, the keys, the timed park, the interrupt of a fiber and the count of workers were run by nobody: they are there because the libraries showed the need or because an exported interface needs the types, the untyped value (`unit -> 'a`) letting a program corrupt the heap where tier 2 trusts types. The candidate signatures type-check on the pinned compiler (D50); not built `[inferred]` |
-| `Atomic`: a sealed cell laid out as a `ref`, fetch-and-add on a cell of an `int`, an array of cells | the cell is a `K_REF` and the array a `K_ARRAY`, no kind being free (`runtime/value.h:53-80`) | small | D47, D48 | M8 | Built on `'a ref` (`ref_cas`, `ref_exchange`, `ref_fetch_add`; `patches/E2a-fibers-interp.patch`); the sealed type of E6 read and wrote through `!` and `:=` (`results/E6/src/exp/atomic-sig.sml`). Primitives of the cell's own, and the array, are not built `[inferred]`. None of seven libraries did a compare-and-swap on a `ref` it did not make `[read]` (E6) |
+| `Atomic`: a sealed cell laid out as a `ref`, fetch-and-add on a cell of an `int`, an array of cells, and D48's tickets | the cell is a `K_REF` and the array a `K_ARRAY`, no kind being free (`runtime/value.h:53-80`) | small | D47, D48 | M8 | Built on `'a ref` (`ref_cas`, `ref_exchange`, `ref_fetch_add`; `patches/E2a-fibers-interp.patch`); the sealed type of E6 read and wrote through `!` and `:=` (`results/E6/src/exp/atomic-sig.sml`). Primitives of the cell's own, and the array, are not built `[inferred]`. None of seven libraries did a compare-and-swap on a `ref` it did not make `[read]` (E6) |
 | `TextIO` and `BinIO`: readers and writers come off C's stdio, onto descriptors, with `StreamIO`'s own buffer. Signatures unchanged | `lib/basis/textio.sml:110-143`; `lib/basis/binio.sml:63-93`; `lib/basis/runefile.sml:8-18`, `:59-63`; the buffered path a writer without a device already takes, `lib/basis/streamio_fn.sml:313-326`; in C the table of `FILE *`, `runtime/vm.h:508-515`, and `runtime/prims.c:2017-2032`, `:2046-2072` | large | D27 | M14 | stdio cannot be driven by completions; E4 measured backends in C of its own and built nothing in Rune: not built `[inferred]` (`agents/I-report.md`, 3.9). No figure exists for what the Basis's path costs afterwards (the paragraph on the standing gate, below) |
 | `print` and a stream on one file: today the VM's one buffer keeps their order ("the stream keeps nothing"). The rule is kept: the runtime owns the standard streams' buffers in place of stdio's, with the lock per call that stdio has today, and `print` stays a primitive of its present cost | `lib/basis/textio.sml:145-151`; `lib/basis/runefile.sml:59-63`; `runtime/prims.c:1905-1909` | small | D27, D51 | M14 | not built, not measured `[inferred]`. Today `print` of a line is 9 bytecode instructions and `TextIO.output` of one 46 `[counted]` (`results/E6/data/streams-opt.tsv`) |
 | `PrimIO`'s readers and writers: `readVec` and `writeVec` park inside the primitive, so nothing above the reader changes; `readVecNB`, `block`, `canInput` and the writers' three, `NONE` everywhere today, can be given | `lib/basis/textio.sml:118`, `:137-138`; `lib/basis/binio.sml:71`, `:88-89`; `lib/basis/posix_io.sml:174`, `:185`, `:195`, `:207`; `lib/basis/primio_fn.sml:146-178`; `StreamIO` reads through `readVec` alone, `lib/basis/streamio_fn.sml:65-81` | small | D27 | M14 | `[read]`; not built `[inferred]` |
@@ -16640,7 +16884,7 @@ compiles unchanged.
 | The standard streams: three top-level values, each a `ref` to a functional stream replaced at every operation. No lock on `print` by default; a lock that parks on a buffered stream, taken only once a fiber has been spawned | `lib/basis/textio.sml:165-168`; `lib/basis/imperativeio_fn.sml:10-11`, `:25` | small | D51 | M14 | A library mutex around `print` costs 244 to 414 machine instructions under the JIT (+70%), around `TextIO.output1` 636 to 803 (+26%) `[counted]` (`results/E6/data/streams-opt.tsv`) |
 | The Basis's top-level cells, 29 in 7 files: 1 written once and 17 settings or hooks stay as they are; 8 lists or counters get a compare-and-swap loop or a lock; 3 are the state of one fiber (`Compiler.budget`, `RuneForeign.activations`, `RuneExit.running`) | `lib/basis/compiler.sml:10-12`, `:122-123`, `:273`, `:291`; `lib/basis/dynamic.sml:13`, `:17`, `:55`; `lib/basis/rune_foreign.sml:20`, `:173`; `lib/basis/repl.sml:6-12`; `lib/basis/display.sml:17-18`; `lib/basis/ospath.sml:12` | small | D51, D46 | M14 | `[counted]` (`results/E7/census/basis-toplevel-state.txt`; the classes are E7's table T9); the changes are not built `[inferred]` |
 | `Runtime.processors`: what the program may use (the mask against the quota), not what the machine has | `lib/basis/runtime_sig.sml:328-335`; `runtime/prims.c:3073` | small | D20 | M2 | With a mask of four processors on the Windows host the count is still sixteen `[counted]` (E3, topology; *Where we are*) |
-| `Runtime.same`: two boxes of one real are the same, as two boxes of one 64-bit number are; the answer no longer depends on the tier. It is also what compare-and-swap compares | `lib/basis/runtime_sig.sml:154-171`; `lib/basis/runtime.sml:118`; `runtime/prims.c:121-125`; `runtime/value.h:245-255` | small | D48 | M8 | Today `true` interpreted and at tier 1, `false` at tier 2 `[counted]` (`results/defects/same-boxed-real-tiers/`; `results/E7/out/p10-identity.engines.txt`). The fix is not built `[inferred]` |
+| `Runtime.same`: nothing. The row that made two boxes of one real the same went with D48's A | `lib/basis/runtime_sig.sml:154-171` | none | D48 | none | `[read]`; the owner's ruling of 2026-12-20 (R39) and D48's C both leave it |
 | `Runtime.catchInterrupt` and `maskInterrupt`: the exception goes to the fiber that asked, and the mask is a fiber's | `lib/basis/runtime_sig.sml:262-300`; `runtime/prims.c:2896-2911`; `runtime/vm.h:578-580` | small | D53, D11 | M9 | `[read]`; not built `[inferred]` |
 | `Runtime.save`, `restore`, `link`: `save` and `restore` refuse while other fibers exist, as they refuse while a foreign resource lives (M9); under workers each of the three runs behind the stop (M16) | `lib/basis/runtime_sig.sml:196`, `:222`, `:244`; `runtime/image.c:385`, `:403`, `:970` | small | D52 | M9, M16 | `[read]`; not built `[inferred]` |
 | `Runtime.stats`, `profile`, `collect`, `share`: the counters are kept per worker and summed when read; `profile f` reports the time and counts of `f`'s fiber while it runs; `collect` and `share` need a stop | `lib/basis/runtime_sig.sml:60-129` | small | D66, D45 | M5, M15, M16 | With a VM per worker the count of live boxes was wrong until summed, and `Runtime.stats` is still wrong there `[read]` (`results/E9/NOTES.md`, item 14). Not built; `profile`'s meaning is `[inferred]` |
@@ -16667,13 +16911,13 @@ prototypes'; D50's signatures fix what a program calls them.
 | Interrupt of a named fiber, and a mask per fiber | none exists: `rt_interrupt_catch`, `rt_interrupt_mask` write the VM's one flag, mask and exception (`src/isa/prims.sml:630-634`; `runtime/prims.c:2896-2911`) | small | D11, D53 | M9 | Not built `[inferred]`. HOL4's sources use `Thread.interrupt` 4 times, `InterruptAsynch` 5, `kill` 1, `waitUntil` 2 `[counted]` (`results/E6/data/hol-census/names.txt`) |
 | The count of workers: one worker per hardware thread of the usable set against the quota, cores filled before their second threads; one per core is a setting. It is 1 until there are workers | `rt_processors` is the nearest (`src/isa/prims.sml:819`) | small | D20, D50 | M2, M15 | Not built `[inferred]` |
 | Built for comparison and left out: the bare transfer (`fiber_new`, `fiber_switch`, `fiber_exit_to`), the native suspend (`fiber_suspend`, `fiber_resume`), `fiber_stat`, `fiber_ctl`, `fiber_op`, and E6's seven of the yardstick (`chan_new`, `chan_send`, `chan_recv`, `chan_select`, `task_fork`, `task_join`, `fiber_resume_next` as such) | `patches/E2a-fibers-interp.patch`; `patches/E6-additions.patch` | none | D8, D9 | | Under the JIT a native suspend costs 2,958 machine instructions a ping-pong against 1,578 for park and unpark, and a scheduler in SML over the bare transfer 2,019 `[counted]` (`results/E6/data/jit-opt.tsv`, `variants-jit-opt.tsv`) |
-| Atomics: read, write, exchange, compare-and-swap, fetch-and-add on a cell; the same on an array's element. Built as `ref_cas`, `ref_exchange`, `ref_fetch_add` with the effects `ReadsHeap` and `WritesHeap` (and `Raises` for the last, which raises `Overflow`) | appended; C beside `runtime/prims.c:1725-1741` | small | D47, D48 | M8 | Built on `'a ref` for one OS thread; under workers E9's are the compiler's atomic builtins with the card marked first `[read]` (`results/E9/NOTES.md`). E7's names for a cell of its own (`atomic_new`, `atomic_get` and four more; four for arrays) are a proposal, not built `[inferred]` |
+| Atomics: read, write, exchange, compare-and-swap, fetch-and-add on a cell; the same on an array's element; the read that gives a ticket and the value of a ticket (D48), which no pass may see through. Built as `ref_cas`, `ref_exchange`, `ref_fetch_add` with the effects `ReadsHeap` and `WritesHeap` (and `Raises` for the last, which raises `Overflow`) | appended; C beside `runtime/prims.c:1725-1741` | small | D47, D48 | M8 | Built on `'a ref` for one OS thread; under workers E9's are the compiler's atomic builtins with the card marked first `[read]` (`results/E9/NOTES.md`). E7's names for a cell of its own (`atomic_new`, `atomic_get` and four more; four for arrays) are a proposal, not built `[inferred]` |
 | What an atomic operation is marked: one new effect, which no pass may drop, merge or move across. So an atomic read is never removable where its value is unused, as `ref_get` is, until D46 says whether atomics are ordered against plain accesses too. It is not `ref_get` under another type: `Refs` knows `ref_get` and `ref_set` by name, and `!` would apply | `src/isa/prims.sml:196`; `src/isa/isa.sml:91-107`; `src/isa/isagen.sml:459-467`; `lib/compiler/core/refs.sml:53-54`, `:104-105` | small | D49, D46, D47 | M8 | `[inferred]` from E7's tables T2 and T8, row 3; not built |
 | Effects: one is new, the atomics' of the row above. A fiber primitive that may switch keeps `NewWorld`, which is what makes the register target call it by `PRIMPUSH`. A constructor of `Isa.effect`; effects are not in the fingerprint | `src/isa/isa.sml:91-101`, `:176-181`; `src/isa/isagen.sml:459-467`; the generated `imagePrims`, `src/isa/reggen.sml:437-444` | small | D49 | M7, M8 | The prototypes used `NewWorld` so and needed no change to `src/isa/isa.sml` `[counted]` (the files of `patches/E2a-fibers-interp.patch`); the new effect is not built `[inferred]` |
 | A fourth result of a primitive: beside 0, 1 (it raised) and `PRIM_NEW_WORLD`, "the VM is another fiber's now". `PRIMPUSH` alone honours it; in `PRIM` it stays a fatal error | `runtime/vm.h:1043-1048`; `runtime/register/reg_cases.h:229`, `:233-253`; `runtime/register/jit/compile.c:279`, `:461-472` | small | D7, D27 | M7, M11 | Built for fibers as `PRIM_SWITCHED`: one line of `jit/compile.c` `[counted]`. For a primitive that parks on I/O the same path is assumed, not built `[inferred]` |
 | The primitives that can block: 101 of 437. They keep name, arity and type. 89 of them wait on an operation or go to a thread of the pool on at least one system, their fiber parked and no worker handed on; 5 never wait; 7 are the special ones (`exit`, `posix_fork`, `posix_exec`, `posix_exece`, `posix_pause`, `rt_save`, `rt_restore`). One that may park must be called by `PRIMPUSH`, so its description gains the effect and each call of it is two instructions where it was one | `src/isa/prims.sml:217-238`, `:291`, `:309`, `:371`, `:441-487`; `lib/compiler/backend/regs.sml:254-257` | medium | D27, D30 | M11, M14 | The classes are E4's judgement, counted by script (`results/E4/basis/classes.txt`); on Linux with io_uring 44 park on a ring operation and 27 need a thread `[inferred]`. No primitive of Rune parks in any prototype |
 | Six write primitives hand the system a pointer into a string's payload for the length of the call: three to the kernel and three through stdio. A buffer of the runtime's and a copy below the large-object threshold, from the first write that parks (M11); above it the object in place, kept alive and unmoved by a pin count held through a handle until the completion arrives (M14) | `runtime/prims.c:1064`, `:1470`, `:1478-1479`, `:1907`, `:1913`, `:2023`; `runtime/heap.c:213-239` | medium | D28, D43 | M11, M14 | `[read]`: unsafe from the first write that parks, on one worker already, since another fiber allocates and a collection may move the string `[inferred]`. `vm_pin` takes arrays of bytes and reals only, not strings, and has no caller outside tests (E4). Not built |
-| `ptr_eq`: a box of a real compared by its bits, as `K_BOX` is, in C and in the three fast paths | `runtime/value.h:245-255`; `runtime/register/fastprim.h:128`; `runtime/register/jit/emit.c:350`, `:497`; `src/opt/x64.sml:69` | small | D48 | M8 | Not built `[inferred]` (E7, table T8, row 11) |
+| `ptr_eq`: nothing. The ticketed swap compares the word it read | `runtime/value.h:245-255` | none | D48 | none | `[inferred]` |
 | `array_to_vector`: copies a mutable array in a C loop that a C compiler may make a block copy; word by word | `runtime/prims.c:1772-1778` | small | D46 | M8 | `[read]`; the only bulk read of an array of values (E7) |
 | `real_set_round`, `real_get_round` | `src/isa/prims.sml:281`; `runtime/prims.c:607-613` | small | D54 | M7 | as `IEEEReal` above |
 | The `IntInf` primitives under GMP: the hooks charge one static VM, and a second entry is a fatal error. They copy their operands out of the heap on entry, so they can be a region "in C" that a stop does not wait for; a long one stays on its worker under D14's watchdog | `runtime/intinf.c:326-331`, `:383-391`, `:410-419` | small | D54, D14 | M4 (the hooks), M16 (the region), M15 (the watchdog) | The hooks: built for E1 as a thread-local `[counted]` (`patches/E1-copies.patch`, `runtime/intinf.c` +6 -1). The region: `[inferred]`, not built. One call of `IntInf.toString` on 1.27 million bits is 211 million instructions with no poll `[counted]` (`results/E7/longprims/summary.tsv`) |
@@ -16683,19 +16927,19 @@ prototypes'; D50's signatures fix what a program calls them.
 
 ### Instructions
 
-No instruction is added for fibers, atomics or I/O. Two are added for the result slots, the write and the read of a
-slot of the worker's, `SETSLOT` and `SLOT` in D49's wording: the one thing in this roadmap that the instruction sets
-must name (D42). A switch is a primitive called by `PRIMPUSH` and resumed at `RESULT`, the protocol the image
-primitives use (`src/isa/isa.sml:176-181`). What speaks
-for it `[counted]`: E2a's patch has no line in the interpreter's cases; the hand-back from compiled code to the
+No instruction is added for fibers, atomics or I/O. The one thing in this roadmap that the instruction sets must name, a
+result returned beside the first (D42), has its two instructions on master since the pin, `RETN` and `RESULTX`; this
+section asked for them as `SETSLOT` and `SLOT`, and says so below where it speaks of the pin. A switch is a primitive
+called by `PRIMPUSH` and resumed at `RESULT`, the protocol the image primitives use (`src/isa/isa.sml:176-181`). What
+speaks for it `[counted]`: E2a's patch has no line in the interpreter's cases; the hand-back from compiled code to the
 driver is 46 of the 368 machine instructions of a tier-2 ping-pong iteration
-(`results/E2/data-e2b/switch-per-op-jit2-driver.tsv`, `switch-per-op-jit2-direct.tsv`); and an instruction on both
-sets is named by 51 files today, `BLACKHOLE` being the example (`results/E7/census/names-census.txt`). The two that
-are new come first; what exists changes as the rows after them say.
+(`results/E2/data-e2b/switch-per-op-jit2-driver.tsv`, `switch-per-op-jit2-direct.tsv`); and an instruction on both sets
+is named by 51 files today, `BLACKHOLE` being the example (`results/E7/census/names-census.txt`). The two that are new
+come first; what exists changes as the rows after them say.
 
 | Instruction | What changes | Where | Engines | Grade | Decision | Milestone | Evidence |
 |---|---|---|---|---|---|---|---|
-| `SETSLOT`, `SLOT`, new | The write and the read of a result slot of the worker's, reached from the context register: what `SETGLOBAL` and `GLOBAL` do for a slot today. The register set gets them; the stack VM has no workers under any option of D3, and which sets get them is not decided. The alternative is a count of slots in the `.rbc` header, with no instruction and a new version of the file | beside `src/isa/regs.sml:219-224`; an emitter each beside `runtime/register/jit/emit.c:47-62`; `lib/compiler/backend/regs.sml:230-232`; `lib/compiler/backend/regverify.sml`; `tests/opt/every-opcode.rasm`; `docs/bytecode.md:663-666` | register interpreter, JIT; the stack interpreter and `runeopt` if their set gets them | medium | D42, D49 | M5 | Not built `[inferred]`. With the slots left among the globals and the pass on, E6's programs on 2, 4 and 8 workers went wrong in 98 of 234 runs, 39 of them a fatal error of the VM's own checks; 312 of 312 were right with the pass off `[counted]` (`results/E9/runs/l1-L.tsv`). A slot off the register would be fewer machine instructions than today's 4 and 5 `[inferred]` (E7, table T12) |
+| `RETN`, `RESULTX`: on master since 2026-12-16, in place of the `SETSLOT` and `SLOT` this row asked for | They return a function's further results in an area of sixteen values in `struct VM`, which M5 makes the worker's. The register set has them; the stack VM, which gets no workers, keeps its globals | `docs/plans/ir/mid-proposals.md`, D6 E and M6 | register interpreter, JIT | done | D42, D49 | M5: the area's place | `[read]`. With the slots among the globals, E6's programs on 2, 4 and 8 workers went wrong in 98 of 234 runs, 39 of them a fatal error of the VM's own checks; 312 of 312 were right with the pass off `[counted]` (`results/E9/runs/l1-L.tsv`). The area has not run with two workers |
 | `PRIMPUSH`, `RESULT` | Meaning widens: "for one that saves or restores an image" becomes any primitive after which the frame may wait. A parked fiber's frame waits at `RESULT` as a frame waits on a call. The bodies do not change; compiled code tests the helper's answer before it reloads tier 2's homes, since the reload would read another fiber's frame | `src/isa/regs.sml:251-252`, `:321-334`; `runtime/register/jit/emit.c:1993-2005`; `runtime/register/jit/compile.c:461-472` | register interpreter, JIT | small | D7, D49 | M7 | Built: `jit/emit.c` +4 -1 `[counted]` (`patches/E2b-fibers-jit.incremental.patch`). A switch is 104 machine instructions on the interpreter and 246 under the JIT `[counted]` (`results/E2/data-e2b/switch-per-op-interp.tsv`, `switch-per-op-jit2-driver.tsv`) |
 | `PRIM` | Nothing; a primitive that may switch must never be called by it, which `RegVerify` holds from the generated list and the engines by a fatal error | `src/isa/regs.sml:307-320`; `lib/compiler/backend/regverify.sml:111-113`, `:167` | all | none | D49 | M7 | `[read]` |
 | A switch in line | D7's fast path: compiled code does the save, the queue and the load without the call into C; still `PRIMPUSH` in the bytecode | `runtime/register/jit/emit.c:1993-2005` | JIT | medium | D7 | M7, which builds and measures it | Not built: 60 to 100 instructions `[estimate]` (`agents/F-E2b-report.md`, item 2). Built: the helper answering with the next fiber's entry, 200 against 246 `[counted]` (`switch-per-op-jit2-direct.tsv`) |
@@ -16716,8 +16960,8 @@ Lambda and Mid gain no form; Low tells a slot's write apart. One pass changes; t
 | What changes | Where | Grade | Decision | Milestone | Evidence |
 |---|---|---|---|---|---|
 | Lambda and Mid: no form, no field, so no change to the codecs' description and no `make codecs` | `tools/codecs/compiler.sml` (`AGENTS.md:78-90`) | none | D49 | | `[read]`. A form of Mid is named by 20 files today (`ExnArg`) `[counted]` (`results/E7/census/names-census.txt`) |
-| Low: the read of a result slot is its own operation already, `Slot`; the write is `SetGlobal` today. It is told apart, as an operation of Low or in the register target from the pass's tables, so that the target makes `SETSLOT` and `SLOT` of the two | `lib/compiler/backend/low.sml:44-47`; `lib/compiler/backend/regs.sml:230-232`; `lib/compiler/backend/stack.sml:254-256`; `lib/compiler/backend/results.sml:124-125`, `:150-151` | small | D42 | M5 | `[read]`; not built `[inferred]` |
-| `results`, the part of `lower` that returns further results in globals: it stays on, its slots becoming the worker's before there is a second worker; until they are, a build with more than one worker has it off. The slots are shared by position, so the worker's array is as large as the widest set | `lib/compiler/backend/results.sml:108-119`, `:172-177`; `lib/compiler/driver/midpipeline.sml:69`, `:77` | small | D42 | M5 | Off: bytes allocated 14.3 times in `peek`, +30.7% `barnes-hut`, +21.9% `raytrace`, +19.3% `compress-strict`, under +0.3% in six of eighteen; instructions -3.3% to +1.1% `[counted]` (`results/E7/results-pass/bench-summary.tsv`, `bench2-summary.tsv`; smoke profiles). The worker's slots are not built `[inferred]`; E9 ran with the pass off |
+| Low: nothing. `ReturnN` and `Extra`, on master since 2026-12-16, are the operations this row asked for | `docs/plans/ir/mid-proposals.md`, M6 | done | D42 | M5: the area's place | `[read]` |
+| `results`, the part of `lower` that returns further results in globals: it stays on, and on the register target its values go through the VM's area since 2026-12-16, which becomes the worker's before there is a second worker; until it is, a build with more than one worker has the pass off. The slots are shared by position, so the worker's array is as large as the widest set | `lib/compiler/backend/results.sml:108-119`, `:172-177`; `lib/compiler/driver/midpipeline.sml:69`, `:77` | small | D42 | M5 | Off: bytes allocated 14.3 times in `peek`, +30.7% `barnes-hut`, +21.9% `raytrace`, +19.3% `compress-strict`, under +0.3% in six of eighteen; instructions -3.3% to +1.1% `[counted]` (`results/E7/results-pass/bench-summary.tsv`, `bench2-summary.tsv`; smoke profiles). The worker's slots are not built `[inferred]`; E9 ran with the pass off |
 | The other way to make results safe, built for haskell98 and not landed by the owner's decision of 2026-11-10: results in registers. Mid's `Values` and `Lets`, a pass `values`, Low's `RetVal` and `ReturnN`, the instructions `RETN` and `RETV`; it would retire `Slot` | `docs/plans/language/haskell98.md:5713-5714`, `:5731` | large | D42, not its recommendation | | `[read]`: on the compiler compiling itself, in place of `results`, it won back part of that pass's saving in bytes. Workers are a reason to ask again that the plan's own text does not name |
 | `LowLint`'s rule for the slots: a `Slot` follows, in its block, a known call that leaves it. It is the compiler's half of "nothing comes between the set and the read"; the scheduler's half is D10 | `lib/compiler/backend/lowlint.sml:355-361`, `:402-407` | none | D42, D10 | | `[read]` |
 | `Refs`, `Simplify`, `Shake`, `Uncurry`, `Workers`, `Lift`, `Expand`: no change under D46's contract | `lib/compiler/core/refs.sml:1-15`; `lib/compiler/core/simplify.sml:101-116`; `lib/compiler/core/shake.sml:26`; `lib/compiler/core/workers.sml:481-497` | none | D46 | | `[read]`, and `[counted]` in eleven probe programs: no read merged, forwarded or hoisted, no dead store removed (`results/E7/dumps/`). E7 covered `Lift` and `Expand` by their descriptions and a search, not line by line |
@@ -16767,7 +17011,7 @@ for Arm.
 | An image: its magic carries the fingerprint and so moves. Its layout holds one stack, one list of frames, one of handlers; with `fork` giving the child the calling fiber alone and `save` refusing while others exist, it stays one, plus what a fiber owns beside its stack (the local slot, the mask). The files part follows `TextIO` off stdio | `runtime/register/isa_regs.c:9`; `runtime/image.c:343-347`, `:385`, `:403`; `runtime/vm.h:508-512`, `:576-580` | small | D52 | M9, M14 | `[read]`; not built `[inferred]`. The prototypes leave images a hole (`agents/F-E2b-report.md`). E9 notes that an object's place in an image is taken from `alloc.from`, wrong for any worker but the first (`results/E9/NOTES.md`, item 9) |
 | The count budgets, 29 files of instructions, bytes and objects by `runevm --count`. What re-bases them: (a) each call of a primitive that may park is `PRIMPUSH` and `RESULT`, one instruction more; (b) `TextIO` and `BinIO` buffering in SML, in every program that writes and in the compiler's own compiles; (c) `results` off, in bytes, in a build that has it off. `print` stays a primitive and moves nothing | `tests/perf/*.budget`; `Makefile:1917-1923`; `docs/performance.md:608-611` | small | D68, D27, D42 | M5, M11, M14 | (c) `[counted]`, above; (a) and (b) `[inferred]`: nobody measured them, and M14 measures and states the re-base |
 | What does not re-base them: the fibers' presence, the count poll, the barriers, the claim, the JIT's region. `--count` was identical with and without each | | none | D68 | | `[counted]`: 13 workloads (E1, `results/E1/onethread/summary.tsv`), 10 programs on both engines (E2, `results/E2/data/nofiber.tsv`, `data-e2b/nofiber-jit.tsv`), 11 workloads in five settings (E12, `results/E12/summary.tsv`) |
-| The bootstrap's bytes: the seven builds stay equal to one another; against the tree before, the header's fingerprint moves, and the compiler's own code where the Basis it runs on changes | `AGENTS.md:310-312` | small | D68 | M7, M14 | `[inferred]` |
+| The bootstrap's bytes: the builds the tree requires (seven at the pin; Rune's, MLton's and Poly/ML's since 2026-12-20) stay equal to one another; against the tree before, the header's fingerprint moves, and the compiler's own code where the Basis it runs on changes | `AGENTS.md:310-312` | small | D68 | M7, M14 | `[inferred]` |
 
 ### The engines
 
@@ -16798,7 +17042,7 @@ for Arm.
 | `make isa` and `make check-isa`: run for every primitive appended and for the two instructions, each of which must have its emitter or the build fails; nothing in the tools changes | `Makefile:641`, `:644`; `AGENTS.md:65-77`, `:199-203` | none | D49, D42 | M5, M7, M8 | Built for the primitives: eight generated files, 207 lines `[counted]` |
 | `RegVerify`: nothing by hand; which primitives `PRIMPUSH` must name comes from the generated tables | `lib/compiler/backend/regverify.sml:111-113`, `:124-130`, `:167`; `src/isa/reggen.sml:437-444` | none | D49 | M7 | `[read]` |
 | The hosts' primitives: every new primitive gets its line, as the VM's own have today; a fiber primitive's line is what a build without fibers answers (an exception at spawn, one worker, and the current fiber, yield and the atomics working). The two structures are kept from the hosts as `Runtime` is | `tests/basis/host/rune-prim.sml:1-14`, `:1590`, `:1599-1604`, `:1637`; `lib/basis/library.build:16-19`, `:186` | small | D2, D50 | M7, M8 | `[read]`; not built `[inferred]` |
-| The libraries' rule that a library runs on five hosts against their own Basis: a library over the extension cannot; an exception as `lib/language/haskell` has, which is the owner's to grant, or the libraries held to the one-fiber form on the hosts | `AGENTS.md:432-442` | small | D50, D58 | M21 | `[read]` |
+| The libraries' rule that a library runs on five hosts: lifted by the owner on 2026-12-20 for every library the compiler does not need; the new libraries join `AGENTS.md`'s list of those that are Rune's alone | `AGENTS.md`, *Build and verification* | small | D50, D58 | M21 | `[read]` |
 | The oracles `jit` and `register`: every program at the same output and counts on every engine. A program with fibers is held by the oracle `jit` alone, the register interpreter being the JIT's oracle, under the deterministic mode, and the schedule joins what must agree. The stack VM has no fibers and counts the instructions of another set, so it cannot follow a schedule of counts. Programs without fibers keep both oracles | `tests/runner/oracles.sml:1433`, `:1442`; `AGENTS.md:221-225`; `docs/performance.md:612-614` | medium | D62, D3, D10, D45 | M9 | Built in one script for six programs on the register VM's five engine settings `[counted]` (`results/E2/data-e2c/determinism.txt`); as a test of the runner, not built |
 | `tests/opt/prims.sml`: a primitive done in line by the loop, the JIT or `runeopt` is run there on its edge cases, natively and on both VMs | `AGENTS.md:109-113`, `:183-186` | small | D47 | M8 | `[read]` |
 | `--count` budgets: re-based as the formats' table says. A program with fibers has one `--count` only under the deterministic mode, so the budgets ask for it; on several workers `--count` is no budget | `tests/perf/*.budget`; `docs/runtime.md:967-973`; `runtime/main.c:23-24` | small | D10, D45, D68 | M5, M9, M14 | above |
@@ -16806,7 +17050,7 @@ for Arm.
 | A trace of events per worker, written without a lock into a buffer of the worker's own and dumped at exit or on demand: the stop asked for, each worker's answer, the stop ended, collections, steals, parks, wakes, I/O, fibers spawned and ended. The counters of `--count` and `--stats` are kept per worker and summed | new; the options beside `runtime/main.c:23-38` | small | D66 | M16 for the trace; M5, M15, M16 for the counters; the format's document M22 | Not built `[inferred]` |
 | What a change to `runtime/register` must run stays: `make test-register-asan`, `make test-stress`, `make windows` and `make test-windows`, `make portability`; a change to `value.h` or `masm.c` also `make test-heap`. New beside them: a ThreadSanitizer build and the deterministic schedule | `AGENTS.md:186-190`, `:361-365`, `:374-397` | medium | D5; D63 pending | M3 | `[read]`. No target passes `-fsanitize=thread` today (*Where we are*); E9 built one by hand (`results/E9/e9tsan.sh`) |
 | A new option of `rune`, if one is added, has a row in the cache's flags oracle. The deterministic mode is an option of `runevm` and has none | `tests/runner/cacheflags.sml:1-9`; `AGENTS.md:137-144` | small | D42, D10 | M5, M9 | `[read]` |
-| `tests/opt/every-opcode.rasm` runs the two new instructions; the codecs are untouched, no form of Mid being added; `make templates` follows a change to the macro-assembler, and a template of `runeopt` is new only if the stack set gets the two | `AGENTS.md:96-98`, `:78-90` | small | D42, D49 | M5 | `[read]` |
+| No instruction is added by this roadmap, so `tests/opt/every-opcode.rasm` and the codecs are untouched; `make templates` follows a change to the macro-assembler | `AGENTS.md:96-98`, `:78-90` | small | D42, D49 | M5 | `[read]` |
 
 ### The documents
 
@@ -16910,9 +17154,9 @@ Every other path is Rune's at the pin. The names of the libraries, of their stru
 ### What they stand on
 
 **The extension.** A library beside the Basis may not use `_prim` (`AGENTS.md:427`), so the two structures of D50,
-`Fiber` and `Atomic`, are all these libraries can call: twelve values each in D50's candidate signatures, ten of
-`Fiber`'s at M8, `interrupt` at M9 and `parkUntil` at M11. E6's libraries were written on F's primitives as they came
-(`results/E2/tests/fiber.sml`):
+`Fiber` and `Atomic`, are all these libraries can call: twelve values of `Fiber` and fifteen of `Atomic` in D50's
+candidate signatures, ten of `Fiber`'s at M8, `interrupt` at M9 and `parkUntil` at M11. E6's libraries were written on
+F's primitives as they came (`results/E2/tests/fiber.sml`):
 
 ```sml
 val spawn    : (unit -> unit) -> fiber     (* the run queue is the runtime's *)
@@ -16927,8 +17171,8 @@ val exchange : 'a ref * 'a -> 'a
 val fetchAdd : int ref * int -> int
 ```
 
-D50's candidate differs from this in three ways that reach every library below. None of the three ran on fibers, so
-every figure in this section is of the prototype's form:
+D50's candidate differs from this in four ways that reach every library below. None of the four ran on fibers, so every
+figure in this section is of the prototype's form:
 
 - **A wait is a typed value.** `wait ()` names one wait of the calling fiber, `park w` is what one `unpark (w, v)`
   gave, `parkUntil` adds a time, and `unpark` is `true` for the one caller that wins. E6's libraries park on a bare
@@ -16942,6 +17186,9 @@ every figure in this section is of the prototype's form:
   once. Here each library makes a key of its own as it is loaded. The shim's tags, a list of its own under the slot
   (`polythread.sml:99-109`), become keys: the two have the same types
   (`reference/polyml/basis/Thread.sml:174-175`).
+- **A swap takes a ticket** (D48). `compareAndSet` wants what an earlier `ticket` read gave, not a value. The actor's
+  push and the transaction's version lock read first and keep the ticket; every lock word that swaps `false` for `true`
+  becomes an `exchange` `[inferred]`. Where a table below says `cas`, read the one or the other.
 - **An interrupt, a time and the worker count exist.** E6 had none: the shim's `waitUntil` stays runnable and reads
   the clock at every turn of the run queue (`polythread.sml:146-160`), choice has no timeout, cancellation stops at a
   fiber that computes, and the shim says there is 1 processor (`polythread.sml:97`).
@@ -16972,12 +17219,10 @@ library below is written on suspend: the events, through a five-line `await` (`s
   `make test-basis` (`:417-419`): an example in a concurrent library must hold under every schedule.
 - Its tests are suites on `lib/test/unit` under `tests/lib/NAME` (`:430-432`).
 - `make test-lib-hosts` runs a library's tests on five other compilers against their own Basis (`:432-434`). These
-  libraries stand on Rune's extension, which no other compiler has, so they cannot meet that rule as they are. D50
-  has the two ways out. One is an exception like the one `lib/language/haskell` has (`:438-442`), with the libraries
-  kept from the hosts as `lib/test/runner` is (`lib/test/runner/library.build:13-15`, the annotation `host=no`). The
-  other is a one-fiber form of the extension on the hosts, which is what a build without fibers answers in any case:
-  `spawn` raises, `workers ()` is 1, and `self`, `yield` and the atomics work (D2). The milestones assume the
-  exception. It is a rule of the owner's to grant, and M21 cannot close without it.
+  libraries stand on Rune's extension, which no other compiler has, so they cannot meet that rule. They need not since
+  the owner's rule of 2026-12-20: a library that the compiler does not need is Rune's alone, and stays out of the hosts'
+  runs (`AGENTS.md`, *Build and verification*). A build of Rune without fibers still loads them: `spawn` raises,
+  `workers ()` is 1, and `self`, `yield` and the atomics work (D2).
 
 **The shape every library shares.** A structure that blocks keeps its own line of waiters. A fiber that must wait gets
 in line with a flag or a slot of its own, looks again, and parks in a loop until its flag says it was served. Whoever
@@ -17028,20 +17273,19 @@ three from their first line (D60):
      and a load of another, on x86 as on Arm.
    - *Plain counters and lists that several fibers change:* a scope's count of live children and its list
      (`src/models/scope.sml:43-51`), a promise's waiters (`src/models/promise.sml:18`), a transaction's statistics.
-   - *A lock that yields.* `Lock.acquire` yields when it finds the word taken, because "on one OS thread the holder
-     was preempted and must run to free it" (`conc.sml:14-16`, `:45`). With workers the holder may be running
-     elsewhere, and to yield at once gives the worker away for nothing: spin a little, then yield. D50's candidate
-     leaves the processor's spin hint out, as an addition for later, and how long to spin has no finding on this
-     machine (D18, GH).
+   - *A lock that yields.* `Lock.acquire` yields when it finds the word taken, because "on one OS thread the holder was
+     preempted and must run to free it" (`conc.sml:14-16`, `:45`). With workers the holder may be running elsewhere, and
+     to yield at once gives the worker away for nothing: spin a little, then yield. D50's candidate leaves the
+     processor's spin hint out, as an addition for later, and how long to spin has no finding on this machine (D18).
 3. *That a critical section cannot be cut by an exception.* In most fibers it cannot: an interrupt is delivered at
-   suspension points (D11's default), and a critical section never parks. One fiber is the exception whatever G0
-   answers: the fiber that catches the user's interrupt keeps delivery at polls (D11, D53), and a critical section
-   has calls in it. A Ctrl-C taken there leaves the lock word set, and every other fiber at that structure waits for
-   ever. So the libraries' critical sections mask the interrupt with `Runtime.maskInterrupt`
-   (`lib/basis/runtime_sig.sml:281-300`), which D50 makes the calling fiber's own, as Poly/ML's Basis does around
-   its locks (`reference/polyml/basis/ThreadLib.sml:31-45`) `[inferred]`. If HOL4's asynchronous states are taken,
-   that holds for every fiber and not for one. The mask is a primitive call today (`runtime/prims.c:2903-2911`);
-   two of them per critical section were not measured and are in no budget.
+   suspension points (D11's default), and a critical section never parks. One fiber is the exception: the fiber that
+   catches the user's interrupt keeps delivery at polls (D11, D53), and a critical section has calls in it. A Ctrl-C
+   taken there leaves the lock word set, and every other fiber at that structure waits for ever. So the libraries'
+   critical sections mask the interrupt with `Runtime.maskInterrupt` (`lib/basis/runtime_sig.sml:281-300`), which D50
+   makes the calling fiber's own, as Poly/ML's Basis does around its locks
+   (`reference/polyml/basis/ThreadLib.sml:31-45`) `[inferred]`. If HOL4's asynchronous states are taken, that holds for
+   every fiber and not for one. The mask is a primitive call today (`runtime/prims.c:2903-2911`); two of them per
+   critical section were not measured and are in no budget.
 
 Every text that E6 measured per operation, but one, is still in version 1's state. The channels, fork-join, the
 events and the seven models are written for one worker, as their own comments say (`src/models/mutex.sml:4-5`,
@@ -17405,7 +17649,7 @@ leaves to D11.
 By name: `Thread.interrupt` 4 times, `InterruptAsynch` 5, `InterruptAsynchOnce` 2, `waitUntil` 2, `setAttributes` 3,
 `broadcastInterrupt` 2, `kill` once.
 
-**What is the owner's call (G0, D11).**
+**What was the owner's call (G0, D11),** and went as D11 recommends: the first row is in scope, the others are not.
 - *Which rows are in scope.* The first is a library over D50 and nothing more: the fiber that catches the user's
   interrupt keeps delivery at polls whatever is decided (D11). The second and third make delivery at the next poll
   to any named fiber, with Poly/ML's four states mapped onto a mask, and a timed park, requirements of the runtime
@@ -17496,7 +17740,7 @@ not known about each:
 | An HTTP-shaped server: a request line and headers in, a fixed body out | the same with buffered text I/O on a socket and a timeout per request | the same, the timed park | throughput is a timing with several threads, which this machine gives only on its host and only when quiet |
 | The test runner on fibers | waiting for children and for deadlines without polling | `Scope`, the timed park, a wait for a child that parks | today's supervisor is one loop that asks for an ended child and sleeps 2 ms when there is none (`lib/test/runner/supervisor_sig.sml:1-5`; `lib/test/runner/supervisor.sml:99`, `:166`). A wait that parks needs kernel 6.7 on a ring, a descriptor for the process before that, and a thread or a wait packet on Windows (E4). The gain was not measured |
 | The driver's parallel build on workers | fork-join over real work in one heap | `Scope` or `Task` | `rune -j` forks a process per unit and hands results on through the cache (`src/driver/parallel.sml:1-8`, `:135`). In one heap two compiles cannot run at once: the compiler keeps 389 registered roots in 53 files `[counted]`, used "serially in an owning session" (`lib/compiler/state_sig.sml:1-2`). What it takes to give each compile its own was not sized. Under D52 `fork` still gives a child the calling fiber, so today's `-j` keeps working |
-| HOL4 with threads on the shim | a large client written for Poly/ML's threads | the shim | G0, above; a build of HOL4's core takes hours on one job (`docs/plans/hol4.md:55-58`) |
+| HOL4 with threads on the shim | a large client written for Poly/ML's threads | the shim | only what needs no asynchronous interrupt (D11); a build of HOL4's core takes hours on one job (`docs/plans/hol4.md:55-58`) |
 
 The last three are real clients in the tree. None is promised by M22: each is named so that the milestone can take the
 one whose unknown has gone by then.
@@ -17514,7 +17758,7 @@ From *What cannot be a library in SML'97* and D61. "Follow-up" is the roadmap of
 | Erlang's selective receive, at its cost | Its speed is instructions the compiler places to mark the mailbox (`reference/erlang/otp/lib/compiler/src/genop.tab:630-645`) and a heap per process `[read]`. A library can scan a list | follow-up, with the processes |
 | The full CML | Not a matter of what can be said: guards, negative acknowledgements and timeouts are SML over these primitives. Its protocol for several processors cost about 2.5 times the one-processor library in print (*What being a library cost, where it was measured*) and nothing here measured it; its idioms rely on blocked fibers being collected (D13) | this roadmap: the subset above; follow-up (D61) |
 | A channel as cheap as the runtime's own | A library cannot write the receiver's stack or link fibers through themselves, as Go's does (`reference/golang/go/src/runtime/chan.go:382-392`): 6 objects a round trip, 4 with E6's untyped value in the permit, 0 in C `[counted]` (E6) | stays a cost (D8) |
-| Stopping a fiber that computes | Only the runtime sees it between two suspensions | the interrupt at polls (D11, M9); `kill` is G0 |
+| Stopping a fiber that computes | Only the runtime sees it between two suspensions | not offered to a library: D11 delivers an interrupt where a fiber waits, and there is no `kill` |
 | A choice of scheduler by the program | The run queue is the runtime's (D9) | not planned; D9 says what would reopen it |
 
 ### "Little to no loss", as measured
@@ -17623,12 +17867,12 @@ atomics, locks, the nursery and `fork`, and each hit was read in its place. Sinc
 briefs, beside this roadmap's own, and lost `docs/plans/async-io.md`; the three were read at master's `50dc48a43` and
 their rows cite that tree, as no other line of this section does. *Where we are* has what the earlier roadmaps left
 ready and left open, and its table is not repeated: this section says what this roadmap does about each plan. It
-**takes** what it builds on as it stands, **supersedes** what it replaces, **corrects** a sentence that does not hold
-or stops holding, **asks** for what must be so before a milestone, and **leaves** what is not its work. Decisions are
-named as *Decisions* recommends them; the owner decides. A D or M number is this roadmap's unless the text says whose
-it is; in the table's second column it is the plan's own. A bare `:line`, in the table and below, is of the file named
-last before it. `[read]`: every line cited was opened in the tree at `f97c003e3`, or at master for those three rows,
-and nothing was run; a clause marked `[inferred]` is reasoned from what was read.
+**takes** what it builds on as it stands, **supersedes** what it replaces, **corrects** a sentence that does not hold or
+stops holding, **asks** for what must be so before a milestone, and **leaves** what is not its work. Decisions are named
+as they were taken. A D or M number is this roadmap's unless the text says whose it is; in the table's second column it
+is the plan's own. A bare `:line`, in the table and below, is of the file named last before it. `[read]`: every line
+cited was opened in the tree at `f97c003e3`, or at master for those three rows, and nothing was run; a clause marked
+`[inferred]` is reasoned from what was read.
 
 | Plan, and its state | What it says that bears on this roadmap | What this roadmap does about it |
 |---|---|---|
@@ -17677,14 +17921,14 @@ it. *Where we are*, What moved on the branch after the pin, describes master's t
 looks at again on the tree of its day; `results/delta/since-pin.md` and `results/delta/since-pin-2.md` are the full
 accounts. They are not repeated here.
 
-**The two collectors, and v3's ideas.** gc-v2's gate kept both old spaces because their scores were close and what
-lay beneath them differed. The mark-region space evacuates and its full collection stops the program; the
-segregated-fit space never moves an object, so that marking needs no evacuation beside it and anything pins in place
+**The two collectors, and v3's ideas.** gc-v2's gate kept both old spaces because their scores were close and what lay
+beneath them differed. The mark-region space evacuates and its full collection stops the program; the segregated-fit
+space never moves an object, so that marking needs no evacuation beside it and anything pins in place
 (`docs/plans/garbage-collector-v2.md:2116-2136`, `:2549-2551`). The price was stated: "a second collector to test"
-(`:2140-2141`). v3's notes pick the low-pause collector as "the one to carry on" for three properties, which are
-what a marker on another thread needs: its marking is a snapshot's, it moves no old object, and its marking and
-sweeping touch the side tables alone (`docs/plans/garbage-collector-v3.md:31-37`). D36 recommends the same and leaves
-to the owner (G0) whether the mark-region space is kept under workers. `[read]` What this roadmap adds to that choice:
+(`:2140-2141`). v3's notes pick the low-pause collector as "the one to carry on" for three properties, which are what a
+marker on another thread needs: its marking is a snapshot's, it moves no old object, and its marking and sweeping touch
+the side tables alone (`docs/plans/garbage-collector-v3.md:31-37`). D36 takes the same: the mark-region space is not
+carried to workers. `[read]` What this roadmap adds to that choice:
 - Through G1 nothing of it changes: one worker, both collectors, `--gc` as today. D40's rule, that a stack which has
   not run costs a collection nothing, is in the part the two share `[inferred]`.
 - M16 puts today's collector behind the stop. Track G (M18, M20) is the non-moving space's: nothing in it applies to
@@ -17696,21 +17940,21 @@ to the owner (G0) whether the mark-region space is kept under workers. `[read]` 
 - Of v3's other ideas: whether the old space stays one (`:41-42`) is D33's, one shared space with free chunks kept per
   memory node. Header bits (`:7-8`) are not taken: marks stay in side tables. Its "bibop" (`:4`) is what gc-v2 called
   its own chunks and side tables (`garbage-collector-v2.md:3235`), and both stay: the chunks, drawn from one reserved
-  range (D44), and the tables, whose marks are set atomically once several markers run (D39). The paragraph on a big
-  bag of pages in *The old-space collector* (*What the literature and the implementations say*) has what other
-  runtimes add under threads: the page is the unit a thread owns. A survivor space (`garbage-collector-v3.md:45`) is
-  not taken up: no decision changes promotion at the first survival (gc-v2's M3, `garbage-collector-v2.md:60`). The
-  walk of deep stacks (`garbage-collector-v3.md:64-84`) is not this roadmap's: D40 concerns parked stacks. gc-v2's D9
-  has "Majors and the start of an incremental cycle scan the whole stack" (`garbage-collector-v2.md:2773`). That held
-  at the pin; master's collector keeps a summary of the stack that spares both the part that did not run (*Where we
-  are*, What moved on the branch after the pin). D40 asks the same of every fiber's stack and marks the parked ones
-  lazily (M7, M18). Of its references, RTMLton (`garbage-collector-v3.md:88`) is read in the paragraph that follows
-  the one on a big bag of pages, from four files of its source: a real-time collector for MLton whose heap is chunks
-  of one fixed size with the mark bits in each chunk's header, an array being a tree of chunks, and whose OS threads
-  are a table of at most six, one of them the collector's. That is a design for a few real-time threads, not for many
-  workers `[inferred]` there; its papers and its measurements were not read. This roadmap takes nothing from it, and a
-  bound on pauses is still not among what it promises: the stop for young collections is the pause floor of both
-  collectors (D36), and pause targets wait for the hardware gate.
+  range (D44), and the tables, whose marks are set atomically once several markers run (D39). The paragraph on a big bag
+  of pages in *The old-space collector* (*What the literature and the implementations say*) has what other runtimes add
+  under threads: the page is the unit a thread owns. A survivor space (`garbage-collector-v3.md:45`) is not taken up: no
+  decision changes promotion at the first survival (gc-v2's M3, `garbage-collector-v2.md:60`). The walk of deep stacks
+  (`garbage-collector-v3.md:64-84`) is not this roadmap's: D40 concerns parked stacks. gc-v2's D9 has "Majors and the
+  start of an incremental cycle scan the whole stack" (`garbage-collector-v2.md:2773`). That held at the pin; master's
+  collector keeps a summary of the stack that spares both the part that did not run (*Where we are*, What moved on the
+  branch after the pin). D40 asks the same of every fiber's stack and marks the parked ones lazily (M7, M18). Of its
+  references, RTMLton (`garbage-collector-v3.md:88`) is read in the paragraph that follows the one on a big bag of
+  pages, from four files of its source: a real-time collector for MLton whose heap is chunks of one fixed size with the
+  mark bits in each chunk's header, an array being a tree of chunks, and whose OS threads are a table of at most six,
+  one of them the collector's. That is a design for a few real-time threads, not for many workers `[inferred]` there;
+  its papers and its measurements were not read. This roadmap takes nothing from it, and a bound on pauses is still not
+  among what it promises: the stop for young collections is the pause floor of both collectors (D36), and it sets no
+  pause target.
 - v3 is the owner's notes and is not edited here. M22 says what of it this roadmap leaves.
 
 **jit.md's promises.** Four sentences of `docs/plans/jit.md` were written for this roadmap. `[read]`
@@ -17756,8 +18000,8 @@ here:
 - **Local heaps** (`lazy-evaluation.md:32-35`): "A thunk is mutable", so a shared heap that may not point into a
   local one copies at every update of a shared thunk. E5a and E5b measured it, and it is why D34 rejects form (2),
   Doligez-Leroy.
-- **Memory order on aarch64** (`:20-22`) and where a thunk's value lands on a NUMA machine (`:36-38`): D4 keeps
-  aarch64 on one worker, and placement is the hardware gate's.
+- **Memory order on aarch64** (`:20-22`) and where a thunk's value lands on a NUMA machine (`:36-38`): D4 keeps aarch64
+  on one worker, and placement by node is unmeasured (D44, D67).
 - M10 updates the note's last line (`:61`); haskell98's M26 already lists the note among what it touches
   (`docs/plans/language/haskell98.md:7774`).
 
@@ -17894,6 +18138,28 @@ work found that bears on them:
   a close that wakes a pending read -- are skipped on the sync driver with
   their reason, and are the first to run for real on a fiber driver.
 
+### Where each request lands
+
+The section above is master's, unchanged; `R1` to `R9`, `F7`, `Q6`, `E3` and `E4` in it are the networking roadmap's
+numbers. What this roadmap does about each request, in its order, `[inferred]` from the decisions unless marked:
+
+| | Request | Where |
+|---|---|---|
+| 1 | Submit and await, a deadline, a cancellation that can be awaited | M11 to M13 (D24, D26, D27, D29). The primitive parks the fiber; a deadline is an entry of the worker's timer heap that cancels, not a linked timeout, which costs more `[counted]` (this roadmap's E4). A fiber whose deadline fires is resumed by the completion, so `R3` holds. One that is *interrupted* leaves at once, and the runtime's record and copy of the buffer outlive the operation: `R3` then holds for the program's buffer where it was copied and not for a large one handed over in place (D28). M11 settles which the driver gets |
+| 2 | Park and unpark, whether one is on a fiber, fiber-local storage | M8 (D8, D50). Every thread of a program is a fiber, the first one too, so the second question has one answer; `NetDriver.using` and `SimNet` take a key each |
+| 3 | Pin a byte array; register buffers | The pin, for large objects, is M14 (D28, D43); small ones are copied. A ring of provided buffers is M12. Registered buffers are left for later: they gained nothing for sockets `[timed, load 17: an indication]` (this roadmap's E4) |
+| 4 | A blocking pool | M11 (D30) |
+| 5 | Atomic compare-and-exchange on a cell | M8 (D47, D48), with a ticket. A closed state that only goes one way needs `exchange` alone |
+| 6 | Re-entrant system calls | M4 (D1) takes the static buffers that are left; the library's own calls have none |
+| 7 | `SO_REUSEPORT` listeners per scheduler | Not in this roadmap. A library can open several listeners, but a program cannot say on which worker a fiber runs; to look at with M15 |
+| 8 | A readiness fallback | M11 (D25): epoll is a backend of its own and is always there |
+
+Of the two experiments handed over, this roadmap's own E4 ran, in C, multishot receive with provided buffers, a linked
+timeout's cost, a cancel, and overlapped sockets on a completion port. Not run by anyone: a provided-buffer ring that
+runs dry, a linked timeout racing the completion, and `CancelIoEx` racing it on Windows. The second falls away with
+D29; the other two are tests of M12 and M13. `tests/lib/net/conformance.sml` joins the *Done when* of M14: the fiber
+driver passes it on every backend, the scenarios that need a second thread of control among them.
+
 ## Risks
 
 In the order of how much of the roadmap each could undo.
@@ -17912,7 +18178,7 @@ In the order of how much of the roadmap each could undo.
 3. **Lazy code pays for workers on one thread.** The thunk claim costs an unoptimised Haskell run 8% in cycles and the
    whole barrier package 13% (E5b). Optimised rhc output makes a third of the thunks, which nobody measured with the
    claim. *What the roadmap does:* the present runtime stays a build (D1, D2); on one worker the claim needs no locked
-   instruction (D41); the price under workers is put to the owner (G0).
+   instruction (D41); the price under workers is put to the owner at G2, with the figures of M17 (D2, D68).
 4. **A protocol is slightly wrong and no test shows it.** The models found an idle protocol of a production runtime
    that, as read and modelled though not run, strands work; a published deque that is wrong by the C11 model; five rules
    the stop needs and five the thunk claim needs (E11). Each was found before code existed; none would have failed a
@@ -17933,26 +18199,25 @@ In the order of how much of the roadmap each could undo.
 7. **Two Linux backends.** io_uring is refused by default in most containers and on the kernels of RHEL 9 and 10, and on
    kernels 6.13 to 6.18 its rings are charged to a limit under which large rings fail (of 512 rings of 4,096 entries,
    352 to 373) (E4). The fallback is not optional, and it doubles the I/O test matrix. *What the roadmap does:* epoll
-   first (M11), the ring second (M12), one interface shaped as completions; "epoll only" is put to the owner as a
-   defensible reading (D25).
+   first (M11), the ring second (M12), one interface shaped as completions; "epoll only" was put to the owner, who kept
+   both (D25).
 8. **What cannot be measured here is decided wrongly.** The worker count, pinning, the victim bias, nursery size on
    machines with many cores per memory channel, spin thresholds, whether the stop is enough: all are recommended from
    one sixteen-thread machine under a hypervisor, a count-only simulator and reading (D17, D20, D22, D32, D34). *What
-   the roadmap does:* each is a setting with a default, built so that the other choice is a switch, and each is on the
-   hardware gate's list (D67).
+   the roadmap does:* each is a setting with a default, built so that the other choice is a switch. No machine will
+   correct one before it ships (D67), so what reopens it is a report from a user's machine.
 9. **The interface freezes too early.** Whatever the Basis extension exports is all that any later library will have
    (D50), and the typed wait and the keyed locals it recommends were never run. *What the roadmap does:* the structures
    are marked as an extension; the demonstration libraries are written on them before the follow-up roadmap designs the
-   real ones; `kill` and asynchronous interrupts are left out until the owner says HOL4's use is in scope (D11).
+   real ones; `kill` and asynchronous interrupts are left out (D11).
 10. **Foreign code.** A foreign call that blocks stalls a worker and, with it, a ring; thread-bound libraries meet
     fibers that move; the watchdog's signal meets code that does not expect one (D14, D15). Only the watchdog's lever, a
     signal whose handler enters the ring, was prototyped, standalone (E4). *What the roadmap does:* a class per binding
     and a pool thread for a call declared blocking (M11), a fiber that may be bound to a thread, and the watchdog and
     the bound fiber only in M15.
 11. **Windows above 64 processors and Arm are written blind.** No such Windows machine was at hand, and Arm's ordering
-    rests on two models (D4, D67). *What the roadmap does:* workers on x86-64 first; the Windows machine is a line of
-    the hardware gate, and an Arm machine joins it if the owner wants workers on aarch64 (D67); nothing is claimed for
-    either.
+    rests on two models (D4, D67). *What the roadmap does:* workers on x86-64 first, aarch64 staying at one worker (D4);
+    no such machine is sought now (D67); nothing is claimed for either.
 12. **Size.** Twenty-two milestones, five of them very large. *What the roadmap does:* the tracks are separable and each
     stage is useful alone (*The architecture*, *Stages*); *What is cut first* says in what order to stop.
 
@@ -17960,13 +18225,13 @@ In the order of how much of the roadmap each could undo.
 
 In this order, each cut leaving what is above it whole:
 
-1. **Private nurseries (M20).** It is undecided by design; "the stop is enough" is one of its outcomes.
+1. **Private nurseries (M20).** Out of the plan already, until there is a machine (D67).
 2. **Transactions among the libraries,** then the asynchronous parts of the Poly/ML shim (D58).
 3. **Grouping workers by the machine's levels (M19).** Nothing on this machine can show its benefit; the flat
    scheduler of M15 is correct without it. The topology reader of M2 stays: the worker count needs it.
-4. **The mark-region collector under workers,** if the owner keeps one old-space collector (D36).
-5. **Fibers on the stack VM** (D3): the register VM's engines check one another under the deterministic mode.
-6. **Workers on aarch64** (D4): fibers on one worker stay.
+4. **The mark-region collector under workers.** Cut by D36.
+5. **Fibers on the stack VM.** Cut by D3: the register VM's engines check one another under the deterministic mode.
+6. **Workers on aarch64.** Not planned (D4): fibers on one worker stay.
 7. **The io_uring backend (M12).** The brief names it, so it is cut late: epoll serves sockets at 0.70 to 1.12 of a ring
    per thread (E4), and what goes with the ring is file I/O that parks.
 8. **Concurrent marking by several markers (M18):** workers then keep today's old-space collectors behind the stop, and
@@ -18051,11 +18316,11 @@ conclusions were run over seven sets of costs spanning the published range on th
 512 threads, and none flips. So a `[simulated]` figure in this roadmap is a count of steals, probes or stops, or a ratio
 of such counts, and nothing else.
 
-**What this machine cannot show,** each of which is a line of the hardware gate (D67) or a decision's *What would
-reopen it*: anything across sockets or memory nodes; more than sixteen hardware threads; several last-level cache
-groups; cores of unequal speed; Windows above 64 logical processors (processor groups); io_uring on real disks and
-network cards; the I/O ring's writes (Windows builds from 22621); Arm's memory ordering in practice (the models of
-E11 stand in); pause times and page-fault costs outside a hypervisor; spin and park thresholds.
+**What this machine cannot show,** each of which is a line of D67's table, for which no machine is planned, or a
+decision's *What would reopen it*: anything across sockets or memory nodes; more than sixteen hardware threads; several
+last-level cache groups; cores of unequal speed; Windows above 64 logical processors (processor groups); io_uring on
+real disks and network cards; the I/O ring's writes (Windows builds from 22621); Arm's memory ordering in practice (the
+models of E11 stand in); pause times and page-fault costs outside a hypervisor; spin and park thresholds.
 
 **Rules for the milestones.**
 - A milestone that changes code the present runtime shares reports `--count` and user instructions against the tree
@@ -18168,17 +18433,16 @@ invalidated; anything about pauses in absolute terms.
 
 **Not decided by any decision here:** what a fiber's stack overflow does (today the program ends:
 `runtime/runtime.c:75-78`), and which fiber is told when memory runs out under workers; who runs a finalizer of the
-foreign bridge once fibers move and marking is concurrent; whether the reserved range of D44 bounds large objects;
-which instruction sets get the result slots' two instructions; the barrier at a global's definition; whether the
-low-pause cycle marks on several workers before M18. The briefs added to `docs/plans` while this was written
-(lifting limits; new IRs and a native code generator; Haskell 2010) each press on one of these or on D3, D10, D15,
-D42, D46 and D49 (*Relation to the other plans*).
+foreign bridge once fibers move and marking is concurrent; whether the reserved range of D44 bounds large objects; the
+barrier at a global's definition; whether the low-pause cycle marks on several workers before M18. The briefs added to
+`docs/plans` while this was written (lifting limits; new IRs and a native code generator; Haskell 2010) each press on
+one of these or on D3, D10, D15, D42, D46 and D49 (*Relation to the other plans*).
 
-**Left to the owner because no evidence can settle it** (G0): what a racing `ref` means; what compare-and-swap compares
-on a boxed value; one old-space collector or two; which build is `runevm`; whether epoll is a first-class backend;
-whether fibers reach the stack VM; how much of HOL4's use of Poly/ML's threads is in scope; what an uncaught exception
-in a fiber does; the default class of a foreign call; whether lazy code pays the thunk claim's price for workers;
-whether the demonstration libraries are excused from the host compilers.
+**Settled by the owner's judgement and not by evidence** (G0, 2026-12-25): what a racing `ref` means; what
+compare-and-swap compares on a boxed value; one old-space collector under workers; which build is `runevm`; epoll as a
+first-class backend; no fibers on the stack VM; how much of HOL4's use of Poly/ML's threads is in scope; what an
+uncaught exception in a fiber does; the default class of a foreign call. Whether lazy code pays the thunk claim's price
+for workers is asked with M17's figures (G2). Tickets for compare-and-swap were built by nobody here (D48).
 
 ## References
 
@@ -18681,8 +18945,12 @@ notes cited are `/home/ruud/notes/virtual-machine.md`.
 ## Appendix: defects
 
 Three defects of the tree at `f97c003e3` have a reproducer in the drafts, each a directory under
-`~/.cache/claude-rune-drafts/concurrent-runtime/results/defects/` with the program, a script that builds and runs
-it, and the output it gave. All three are unchanged in master at `50dc48a43`. None was fixed.
+`~/.cache/claude-rune-drafts/concurrent-runtime/results/defects/` with the program, a script that builds and runs it,
+and the output it gave. All three were unchanged in master at `50dc48a43`, and none was fixed by this work. Run again on
+master at `ffe97c5847` (2026-12-25, `master-ffe97c5847/output.txt` beside them) `[counted]`: the poll is interrupted at
+once; the fixed nursery has its minor collections under the default collector and still none under `--gc low-pause` with
+the default heap; the identity program answers `true` on every engine, and a second program, which compares a real held
+in a loop with the `ref` it was just stored in, answers `false` on every engine, the interpreter among them.
 
 **`same-boxed-real-tiers`: `Runtime.same` on a boxed real answers by tier.** The program computes a real that needs a
 box, stores it in a `ref`, reads it back and asks whether the two are the same object. Output: `true` under `--jit=off`,
@@ -18691,8 +18959,9 @@ compares two pointers by address and only two boxed 64-bit integers by their bit
 `runtime/value.h:245-255`), and tier 2 keeps a real in a register and makes its box again at each use. `Runtime.same`'s
 documentation offers it at `real` and says of everything but a `ref` and an `array` that "whether two equal values are
 one object is whatever the compiler shared" (`lib/basis/runtime_sig.sml:154-171`), so each answer can be defended alone;
-what cannot is that the engines, which are held to one output, give different ones. It decides what compare-and-swap may
-mean on a boxed value (D48). Found by E7.
+what cannot is that the engines, which are held to one output, give different ones. Since the owner's ruling of
+2026-12-20 the documentation says that a value may be made again where it was one, so this is within it. It is why
+compare-and-swap takes a ticket (D48). Found by E7.
 
 **`os-poll-not-interruptible`: `OS.IO.poll` cannot be interrupted on POSIX.** A program that has called
 `Runtime.catchInterrupt` polls an empty pipe for six seconds; `SIGINT` arrives after one. Output: "Interrupt raised
