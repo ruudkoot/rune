@@ -13,6 +13,7 @@
 #include <float.h>
 #include <limits.h>
 #include "sys/sys.h"
+#include "topology.h"
 
 /* an int of the language: 64 bits under RUNE_INT64, else the immediate's 63 */
 static inline int int_fits_lang(int64_t i) {
@@ -3468,7 +3469,18 @@ static int p_term_read(VM *vm) {
 
 /* ================================================================ what a test runner needs (docs/plans/unit-testing.md, M2) */
 static int p_rt_clock_ns(VM *vm) { return ret(vm, 1, mk_int(sys_clock_ns())); }
-static int p_rt_processors(VM *vm) { return ret(vm, 1, mk_int(sys_processors())); }
+/* the machine is read when it is first asked of, and what the process may
+   use of it is then what it was */
+static int p_rt_processors(VM *vm) {
+    if (vm->processors <= 0) {
+        int cores = vm->processors == PROCESSORS_CORES;
+        Topology t;
+        topo_read(&t, cores ? TOPO_CORES : TOPO_USABLE);
+        vm->processors = topo_processors(&t, cores);
+        topo_free(&t);
+    }
+    return ret(vm, 1, mk_int(vm->processors));
+}
 
 /* rt_max_length n: the longest object of elements of n bytes each the heap
    makes (LONGEST, runtime/gc/gc.h), which the Basis's maxLen and maxSize

@@ -207,9 +207,9 @@ FFI_FLAGS := -DRUNE_FFI=$(FFI_ENABLED) $(if $(filter 1,$(FFI_ENABLED)),$(if $(FF
 FFI_LIBS := $(if $(filter 1,$(FFI_ENABLED)),$(if $(FFI_PREFIX),$(FFI_PREFIX)/lib/libffi.a,$(shell pkg-config --libs libffi)) $(if $(filter posix,$(SYS)),-ldl))
 FFI_INPUTS := $(if $(and $(filter 1,$(FFI_ENABLED)),$(FFI_PREFIX)),$(wildcard $(FFI_PREFIX)/include/ffi.h $(FFI_PREFIX)/include/ffitarget.h $(FFI_PREFIX)/lib/libffi.a $(FFI_PREFIX)/rune-ffi-dependency.json))
 build/librune/foreign.o bin/runevm bin/runevm-stack bin/runevm-asan bin/runevm-stack-asan: $(FFI_INPUTS)
-RT_SRCS := runtime/callback.c runtime/foreign.c runtime/intinf.c runtime/runtime.c runtime/heap.c runtime/gc/chunk.c runtime/gc/copy.c runtime/gc/minor.c runtime/gc/los.c runtime/gc/mark.c runtime/gc/immix.c runtime/gc/segfit.c runtime/gc/compact.c runtime/gc/cycle.c runtime/gc/check.c runtime/gc/log.c runtime/gc/share.c runtime/gc/caf.c runtime/loader.c runtime/debug.c runtime/stack/isa_stack.c runtime/prims.c runtime/image.c
+RT_SRCS := runtime/callback.c runtime/foreign.c runtime/intinf.c runtime/runtime.c runtime/heap.c runtime/gc/chunk.c runtime/gc/copy.c runtime/gc/minor.c runtime/gc/los.c runtime/gc/mark.c runtime/gc/immix.c runtime/gc/segfit.c runtime/gc/compact.c runtime/gc/cycle.c runtime/gc/check.c runtime/gc/log.c runtime/gc/share.c runtime/gc/caf.c runtime/loader.c runtime/debug.c runtime/stack/isa_stack.c runtime/prims.c runtime/image.c runtime/topology.c runtime/sys/sysfs.c
 VM_SRCS := runtime/main.c runtime/stack/interp.c $(RT_SRCS) runtime/sys/sys_$(SYS).c
-VM_HDRS := runtime/address_prim.h runtime/callback.h runtime/foreign.h runtime/foreign_prim.h runtime/intinf.h runtime/vm.h runtime/frames_array.inc runtime/value.h runtime/gc/gc.h runtime/native/native_offsets.h runtime/stack/loop.h runtime/sys/sys.h runtime/sys/glibc_floor.h runtime/version.h $(GEN_C)
+VM_HDRS := runtime/address_prim.h runtime/callback.h runtime/foreign.h runtime/foreign_prim.h runtime/intinf.h runtime/vm.h runtime/frames_array.inc runtime/value.h runtime/gc/gc.h runtime/native/native_offsets.h runtime/stack/loop.h runtime/topology.h runtime/sys/sys.h runtime/sys/glibc_floor.h runtime/version.h $(GEN_C)
 # The headers of what compiles no more than a part of the runtime: VM_HDRS
 # but the version, which scripts/gen-version.sh writes at every commit and
 # only runtime/main.c and runtime/prims.c include, so that a new commit
@@ -1394,6 +1394,17 @@ bin/gcsim: tools/heapsim/gcsim.c runtime/census/layouts.h | build/.doctor-vm
 	@mkdir -p bin
 	$(CC) $(CFLAGS) $(RT_INC) -o $@ tools/heapsim/gcsim.c -lm
 heapsim: bin/heapsim bin/heapsim-gen bin/gcsim
+# The machine as the runtime knows it (runtime/topology.h), printed: this
+# one, a copied system or a recording (tools/topology; docs/runtime.md, The
+# machine), with the runtime's own reader and nothing else of it.
+TOPOLOGY_SRCS := tools/topology/main.c tools/topology/recording.c runtime/topology.c runtime/sys/sysfs.c
+TOPOLOGY_HDRS := tools/topology/recording.h runtime/topology.h runtime/sys/sys.h runtime/sys/glibc_floor.h
+bin/rune-topology: $(TOPOLOGY_SRCS) $(TOPOLOGY_HDRS) runtime/sys/sys_$(SYS).c | build/.doctor-vm
+	@mkdir -p bin
+	$(CC) $(CFLAGS) $(RT_INC) -o $@ $(TOPOLOGY_SRCS) runtime/sys/sys_$(SYS).c $(if $(MINGW),$(WIN_LIBS))
+bin/rune-topology.exe: $(TOPOLOGY_SRCS) $(TOPOLOGY_HDRS) runtime/sys/sys_win.c | build/.doctor-windows
+	@mkdir -p bin
+	$(WINCC) $(WINCFLAGS) $(RT_INC) -o $@ $(TOPOLOGY_SRCS) runtime/sys/sys_win.c $(WIN_LIBS)
 # The census of the validation is taken every 8192 instructions, in traces
 # of its own: at bin/rune-measure census's 32768 the lower band of compile-sigs
 # missed a collection that the stock VM made at 4 MiB, where the live data

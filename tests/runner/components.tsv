@@ -117,6 +117,7 @@ tests/runner/platformfaults.sml	runtime
 tests/runner/vmchecks.sml	runtime
 tests/runner/vmoracles.sml	runtime
 tests/runner/portability.sml	runtime
+tools/topology/*	runtime
 runtime/heap.c	runtime/gc
 runtime/gc/*	runtime/gc
 runtime/census/*	runtime/gc

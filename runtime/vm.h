@@ -374,6 +374,7 @@ typedef struct GcState {
     size_t nsegs, segs_cap;
 } GcState;
 
+enum { PROCESSORS_CORES = -1, PROCESSORS_MAX = 1 << 20 };   /* VM.processors */
 typedef struct VM {
     /* First what compiled code reads and writes most, in 128 bytes:
        runtime/register's JIT (and native code) names a field by its
@@ -557,6 +558,9 @@ typedef struct VM {
     size_t max_live;         /* the most a collection kept (--stats) */
     unsigned heap_fill;      /* --heap-fill P: the heap grows until at most P% of it is in use
                                 after a collection; 50 unless the option says otherwise */
+    int processors;          /* what Runtime.processors says: 0 until it is asked, which reads the machine
+                                (runtime/topology.h); PROCESSORS_CORES the same, a core counting once;
+                                else the number, read or --processors' */
     size_t heap_limit;       /* maximum semispace size; 0 = unlimited */
     size_t equality_work;    /* comparison steps; 0 = no limit (the default) */
 

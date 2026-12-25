@@ -119,7 +119,8 @@ int64_t sys_spawn_with(const char *path, char *const argv[], char *const envp[],
 }
 int sys_wait_usage(int64_t pid, int flags, int64_t out[6]) { (void)pid; (void)flags; (void)out; return fail(); }
 int sys_kill_group(int64_t pid, int signal) { (void)pid; (void)signal; return fail(); }
-int sys_processors(void) { return 1; }
+int sys_topology(struct Topology *t, int what) { (void)t; (void)what; return fail(); }
+char *sys_topology_file(const char *root, const char *path) { (void)root; (void)path; fail(); return NULL; }
 int sys_alarm(int seconds) { (void)seconds; return fail(); }
 int sys_pause(void) { return fail(); }
 void sys_exit_now(int status) { _Exit(status); }

@@ -867,20 +867,106 @@ int sys_kill_group(int64_t pid, int signal) {
     return kill(-(pid_t)pid, signal);
 }
 
-int sys_processors(void) {
+/* ---- the machine (topology.h) */
 #if defined(__linux__)
-    unsigned long mask[64];
-    memset(mask, 0, sizeof mask);
-    if (sched_getaffinity(0, sizeof mask, (cpu_set_t *)(void *)mask) == 0) {
-        int n = 0;
-        for (size_t i = 0; i < sizeof mask / sizeof mask[0]; i++)
-            for (unsigned long w = mask[i]; w; w &= w - 1) n++;
-        if (n > 0) return n;
+/* the numbers N of a directory's names that begin so and go on with nothing
+   else, as a list */
+static char *numbered_names(const char *directory, const char *prefix) {
+    DIR *d = opendir(directory);
+    if (!d) return NULL;
+    size_t begin = strlen(prefix), n = 0, room = 64;
+    char *list = malloc(room);
+    if (list) *list = 0;
+    for (struct dirent *entry; list && (entry = readdir(d)); ) {
+        const char *digits = entry->d_name + begin;
+        if (strncmp(entry->d_name, prefix, begin) != 0 || !*digits || digits[strspn(digits, "0123456789")]) continue;
+        size_t more = strlen(digits);
+        if (n + more + 2 > room) {
+            char *wider = realloc(list, room = (n + more + 2) * 2);
+            if (!wider) { free(list); list = NULL; break; }
+            list = wider;
+        }
+        if (n) list[n++] = ',';
+        memcpy(list + n, digits, more + 1);
+        n += more;
     }
-#endif
-    long n = sysconf(_SC_NPROCESSORS_ONLN);
-    return n > 0 ? (int)n : 1;
+    closedir(d);
+    return list;
 }
+/* the processors the thread may run on, as a list: the kernel says EINVAL to
+   a mask shorter than its own */
+static char *affinity_list(void) {
+    for (size_t n = 16; n <= 1 << 14; n *= 2) {     /* words: up to 2^20 processors */
+        unsigned long *mask = calloc(n, sizeof *mask);
+        if (!mask) return NULL;
+        if (sched_getaffinity(0, n * sizeof *mask, (cpu_set_t *)(void *)mask) != 0) {
+            int short_ = errno == EINVAL;
+            free(mask);
+            if (short_) continue;
+            return NULL;
+        }
+        const size_t width = 8 * sizeof *mask;
+        char *list = malloc(n * width * 9 + 1), *to = list;     /* (a comma, 7 digits and to spare for each) */
+        if (list) {
+            *to = 0;
+            for (size_t i = 0; i < n * width; i++) {
+                if (!(mask[i / width] >> i % width & 1)) continue;
+                to += sprintf(to, "%s%lu", to > list ? "," : "", (unsigned long)i);
+            }
+        }
+        free(mask);
+        return list;
+    }
+    return NULL;
+}
+char *sys_topology_file(const char *root, const char *path) {
+    if (strcmp(path, "affinity") == 0) {
+        if (!*root) return affinity_list();
+        errno = ENOENT;
+        return NULL;
+    }
+    size_t base = strlen(root) + 1, n = base + strlen(path);
+    char *name = malloc(n + 1);
+    if (!name) return NULL;
+    sprintf(name, "%s/%s", root, path);
+    char *text = NULL;
+    if (n > base && name[n - 1] == '*') {
+        name[n - 1] = 0;
+        char *last = strrchr(name, '/');
+        *last = 0;
+        text = numbered_names(name, last + 1);
+    } else {
+        int fd = open(name, O_RDONLY | O_CLOEXEC);
+        size_t room = 512, have = 0;
+        ssize_t got = 1;
+        if (fd >= 0) text = malloc(room);
+        while (text && got > 0) {
+            if (have + 1 == room) {
+                char *wider = realloc(text, room *= 2);
+                if (!wider) { got = -1; break; }
+                text = wider;
+            }
+            do got = read(fd, text + have, room - have - 1); while (got < 0 && errno == EINTR);
+            if (got > 0) have += (size_t)got;
+        }
+        if (text && got < 0) { free(text); text = NULL; }
+        if (text) text[have] = 0;
+        if (fd >= 0) close(fd);
+    }
+    free(name);
+    return text;
+}
+#else
+/* another system says how many processors there are, as the list of them */
+char *sys_topology_file(const char *root, const char *path) {
+    long n = sysconf(_SC_NPROCESSORS_ONLN);
+    if (*root || strcmp(path, "sys/devices/system/cpu/online") != 0 || n < 1) { errno = ENOENT; return NULL; }
+    char *list = malloc(32);
+    if (list) snprintf(list, 32, "0-%ld", n - 1);
+    return list;
+}
+#endif
+int sys_topology(struct Topology *t, int what) { (void)t; (void)what; errno = ENOSYS; return -1; }
 int sys_alarm(int seconds) { return (int)alarm((unsigned)seconds); }
 int sys_pause(void) { pause(); return 0; }
 static void term_restore(void);

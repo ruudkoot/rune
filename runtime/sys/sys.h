@@ -176,8 +176,15 @@ int sys_wait_usage(int64_t pid, int flags, int64_t out[6]);
    (Windows, for a child sys_spawn_with started in a group; otherwise
    sys_kill). */
 int sys_kill_group(int64_t pid, int signal);
-/* The processors this process may run on: at least 1. */
-int sys_processors(void);
+/* What the system says of the machine and of what the process may use of it,
+   for topo_read (topology.h), in one of two ways. Windows answers a call:
+   it makes t with as much as what (TOPO_USABLE and the rest) asks for. The
+   others fail with ENOSYS there and are asked for files, by the names and
+   in the forms of Linux (TopoFiles): the text of one, malloc'd, or NULL.
+   root is a directory they are beneath, "" the system's own. */
+struct Topology;
+int sys_topology(struct Topology *t, int what);
+char *sys_topology_file(const char *root, const char *path);
 int sys_alarm(int seconds);
 int sys_pause(void);
 /* End the process at once with the status, flushing nothing and running

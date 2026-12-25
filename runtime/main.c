@@ -108,6 +108,8 @@ static void usage(void) {
         "  --intinf-max-bits N  magnitude budget, 64..1073741822 (default 134217728)\n"
         "  --intinf-gmp-memory N  tracked GMP allocation budget in bytes (default 268435456)\n"
         "  --intinf-stats  report backend and native arithmetic allocations\n"
+        "  --processors=N  what Runtime.processors says: a number, threads (the default: the hardware\n"
+        "                  threads the program may use, its quota of time among them) or cores (docs/runtime.md)\n"
         "  --version       print the version and exit\n"
 #ifdef RUNE_CENSUS
         "  --census-dir DIR     census VM: write the allocation traces of docs/census.md into DIR\n"
@@ -177,6 +179,18 @@ static int linked_same(const VM *world, const LinkedProgram *lp) {
 }
 #endif
 
+/* --processors= and RUNEVM_PROCESSORS: threads, cores or a number from 1 */
+static int processors_arg(const char *text, int *out) {
+    long n = 0;
+    if (strcmp(text, "threads") == 0) { *out = 0; return 1; }
+    if (strcmp(text, "cores") == 0) { *out = PROCESSORS_CORES; return 1; }
+    for (const char *p = text; *p; p++) {
+        if (*p < '0' || *p > '9' || (n = n * 10 + (*p - '0')) > PROCESSORS_MAX) return 0;
+    }
+    *out = (int)n;
+    return n > 0;
+}
+
 /* The VM's command line, argv[0] its name: its options, then the program's
    file and the program's arguments; or, for a native executable, the
    options alone, the program linked and its arguments pargc and pargv. */
@@ -188,6 +202,7 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
     int disasm = 0, trace = 0, stats = 0, count = 0, emulate_fork = 0, checked = 0, gc_verify = 0, check_bytecode = 0;
     size_t intinf_bits = 0, intinf_memory = 0;
     int intinf_mode = INTINF_AUTO, intinf_given = 0, intinf_stats = 0;
+    int processors = 0, processors_given = 0;
     int stack_given = 0;   /* --stack-size given: an image restored keeps the smaller of it and its own, else its own */
     int jit_check = 0, jit_given = 0;
     JitOptions jit;
@@ -215,6 +230,9 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
             if (!size_arg(argv[++i], &intinf_bits) || intinf_bits < 64 || intinf_bits > INTINF_MAX_BITS) { usage(); return 2; }
         } else if (strcmp(argv[i], "--intinf-gmp-memory") == 0 && i + 1 < argc) {
             if (!size_arg(argv[++i], &intinf_memory) || !intinf_memory) { usage(); return 2; }
+        } else if (strncmp(argv[i], "--processors=", 13) == 0) {
+            if (!processors_arg(argv[i] + 13, &processors)) { usage(); return 2; }
+            processors_given = 1;
         } else if (strcmp(argv[i], "--intinf-stats") == 0) intinf_stats = 1;
         else if (strcmp(argv[i], "--stack-size") == 0 && i + 1 < argc) {
             if (!size_arg(argv[++i], &stack) || stack < 65536) { usage(); return 2; }
@@ -323,6 +341,10 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
         fputs("runevm: RUNEVM_INTINF must be auto, gmp or sml\n", stderr);
         return 2;
     }
+    if (!processors_given && sys_getenv("RUNEVM_PROCESSORS") && !processors_arg(sys_getenv("RUNEVM_PROCESSORS"), &processors)) {
+        fputs("runevm: RUNEVM_PROCESSORS must be a number, threads or cores\n", stderr);
+        return 2;
+    }
     VM arithmetic = {0};
     arithmetic.intinf_mode = intinf_mode;
     if (!vm_intinf_configure(&arithmetic)) return 2;
@@ -342,6 +364,7 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
         if (vm) {
             vm->intinf_max_bits = intinf_bits; vm->intinf_gmp_memory = intinf_memory;
             vm->intinf_mode = intinf_mode; vm->intinf_stats = intinf_stats;
+            vm->processors = processors;
         }
         if (!vm || !vm_restore(vm, restore, err, sizeof err)) {
             fprintf(stderr, "runevm: --restore: %s\n", vm ? err : "out of memory");
@@ -405,6 +428,7 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
         if (vm) {
             vm->intinf_max_bits = intinf_bits; vm->intinf_gmp_memory = intinf_memory;
             vm->intinf_mode = intinf_mode; vm->intinf_stats = intinf_stats;
+            vm->processors = processors;
         }
         if (!vm || !vm_resume(vm, resume, err, sizeof err)) {
             fprintf(stderr, "runevm: --resume: %s\n", vm ? err : "out of memory");
@@ -441,6 +465,7 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
     vm->equality_work = equality_work;
     vm->intinf_max_bits = intinf_bits; vm->intinf_gmp_memory = intinf_memory;
     vm->intinf_mode = intinf_mode; vm->intinf_stats = intinf_stats;
+    vm->processors = processors;
     vm_init(vm, heap);
     vm->heap_fill = (unsigned)heap_fill;
 #ifdef RUNE_CENSUS
