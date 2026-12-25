@@ -112,7 +112,7 @@ hides a fault that fibers or workers would not (*Found while writing this roadma
 
 ## Status
 
-**In execution since 25 December 2026,** on branch `concurrent-runtime`; M1 to M4 and M13 have landed. Written 28
+**In execution since 25 December 2026,** on branch `concurrent-runtime`; M1 to M5 and M13 have landed. Written 28
 November 2026 and decided on 25 December: the owner took every decision as recommended but D48 (C) and D67 (A), so
 gate G0 is passed, and nothing is open with the owner; D26 was changed the same day (M13). What landed, and where it
 differs from what is planned here, stands at the end of a milestone's section, under **Done**.
@@ -121,7 +121,7 @@ differs from what is planned here, stands at the end of a milestone's section, u
 |---|---|---|---|
 | The owner's calls | | G0 | passed 2026-12-25 |
 | T, tests and measurement | M1 to M3 | | done 2026-12-25, but for the ceiling's figures on an idle machine; prototypes: the protocols' models, and fifteen seeded faults held against eleven techniques (E11) |
-| R, the runtime re-entrant | M4 to M6 | the standing gate, from here on after every milestone | M4 done; prototypes: N VMs in one process (E1), the JIT's code region (E12) |
+| R, the runtime re-entrant | M4 to M6 | the standing gate, from here on after every milestone | M4 and M5 done; prototypes: N VMs in one process (E1), the JIT's code region (E12) |
 | F, fibers on one worker | M7, M8, M10, M9, M23 | | not started; prototype: fibers on both engines with the count poll, the touched list and lazy stack marking (E2). None in native code (M23) |
 | I, asynchronous I/O on one worker | M11 to M14 | G1 | M13 and the first part of M11 done; prototypes in C outside Rune (E4) |
 | P, workers | M16, M15, M17 | G2 | not started; prototypes: workers over one heap behind a stop, interpreter only (E9); a scheduler outside Rune (E3) |
@@ -15283,6 +15283,24 @@ be taken.
   `src/opt/x64_layout.sml`; `src/isa/regs.sml` and what `make isa` writes; `lib/compiler/backend/results.sml`,
   `regs.sml`, `low.sml`, `lowlint.sml`; `tests/opt/every-opcode.rasm`, `tests/perf/`; `docs/ir.md`,
   `docs/bytecode.md`, `docs/runtime.md`.
+
+**Done** (2026-12-25, `b6a7724684` to `4a9b3fb59f`), but for three runs of the compiler under qemu that passed their time
+limit on a loaded machine and are being made again alone.
+- *Where it is:* `VM` is a worker's, `Fiber` a line of control's and `VMShared` the program's (`runtime/vm.h`);
+  `docs/runtime.md`, *The state, in three*, has the rules. There is one of each. The running fiber's fields that code
+  reads at every instruction stay in the worker, listed once (`FIBER_RUNNING`), and are what a switch moves.
+- *Copies.* A worker copies what the program's code reads of the shared part (`View`), and whoever changes an original
+  makes every worker's copies again (`vm_view`). Without the copies `array_sieve` costs 4.1% more at tier 2 and 6.6% in
+  native code `[counted]`. `runevm --gc-verify` finds a copy that is stale, and the seeded fault that leaves one so
+  (`V9-stale-roots`) is caught.
+- *The gate,* against the base and cumulative: counts and outputs the same on 100 of 100 runs, the bootstrap's bytes too.
+  Medians of user instructions 0.990 on the interpreter, 0.998 at tier 1, 0.997 at tier 2 and 0.997 in native code; the
+  most is `string_ops` in native code, 1.003 `[counted]`.
+- *What the split itself costs* is hidden in those by two mends of the collector made on the way. Against the base with
+  the same two mends, at tier 2: `tailmerge-large` 1.016, `merge-large` 1.010, `kittmergesort-large` 1.008, the bootstrap
+  1.006 `[counted]`. It is the load of the shared part for every object the collector moves or marks.
+- *For later:* the collector's functions given the shared part in place of the worker would save that load `[inferred]`;
+  M10 changes their signatures anyway. Whether the handlers stay among the fields a switch moves is M7's to measure.
 
 ### M6. The JIT ready for more than one stack and more than one worker (R; M, about 600 lines [estimate], the prototype's settings are +327 -35 in 10 files; after M5)
 
