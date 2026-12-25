@@ -1,0 +1,11 @@
+X86_64 THUNK-upd-today+x86+plain
+"FORCE reads K_IND and then the function index as the value (kind before value, as obj_become_ind today)"
+{
+int64_t t[2]={1,7};
+0:RDI=t;
+1:RDI=t;
+}
+ P0               | P1                ;
+ MOVQ $2,(%RDI)   | MOVQ (%RDI),%RAX  ;
+ MOVQ $42,8(%RDI) | MOVQ 8(%RDI),%RBX ;
+exists (1:RAX=2 /\ 1:RBX=7)

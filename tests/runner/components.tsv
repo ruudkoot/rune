@@ -113,10 +113,14 @@ tests/runner/gmp*	basis
 runtime/*	runtime
 runtime/sys/*	runtime
 tests/runtime/*	runtime
+tests/concurrency/*	runtime
 tests/runner/platformfaults.sml	runtime
 tests/runner/vmchecks.sml	runtime
 tests/runner/vmoracles.sml	runtime
 tests/runner/portability.sml	runtime
+tests/runner/concurrency.sml	runtime
+tests/runner/models.sml	runtime
+tests/runner/runtimemutants.sml	runtime
 runtime/heap.c	runtime/gc
 runtime/gc/*	runtime/gc
 runtime/census/*	runtime/gc

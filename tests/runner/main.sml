@@ -278,6 +278,9 @@ struct
      {name = "ffi-windows64", probe = "grep -qF -- -DRUNE_FFI=1 build/foreign-win64-selected",
       hint = "provision libffi for 64-bit Windows, then build the Windows VMs over it: make ffi-libffi-windows64 windows (docs/ffi/release.md)"},
      {name = "clang", probe = "command -v ${CLANG:-clang}", hint = "install Clang for independent C frontend comparisons"},
+     (* clang's ThreadSanitizer: its runtime library and the terabytes it maps, as scripts/doctor.sh's scope tsan *)
+     {name = "tsan", probe = "d=$(mktemp -d) && echo 'int main(void) { return 0; }' > \"$d/t.c\" && ${TSAN_CC:-clang} -fsanitize=thread -pthread -o \"$d/t\" \"$d/t.c\" && \"$d/t\"; r=$?; rm -rf \"$d\"; test $r = 0",
+      hint = "install clang with its sanitizers' runtime (apt: clang; dnf, pacman: clang compiler-rt), or name one in TSAN_CC"},
      {name = "windows-sdk", probe = "test -d \"$RUNEFFI_WINDOWS_SDK/um\" && test -d \"$RUNEFFI_MSVC_INCLUDE\"",
       hint = "set RUNEFFI_WINDOWS_SDK and RUNEFFI_MSVC_INCLUDE as described in ffi/win32/README.md"},
      (* registered with the kernel too: a fork by a VM under qemu is an exec
@@ -321,7 +324,7 @@ struct
        {name = "librsvg", probe = "/usr/bin/python3 -c 'import ctypes; ctypes.CDLL(\"librsvg-2.so.2\"); ctypes.CDLL(\"libcairo.so.2\")'",
         hint = "install librsvg and Cairo (apt: librsvg2-2 libcairo2)"},
        {name = "xmllint", probe = "test -x /usr/bin/xmllint", hint = "install xmllint (apt: libxml2-utils)"}]
-    @ Hosts.capabilities @ Native.capabilities @ Heap.capabilities @ ScenarioJobs.capabilities @ GMPJobs.capabilities @ TerminalJobs.capabilities
+    @ Hosts.capabilities @ Native.capabilities @ Heap.capabilities @ ScenarioJobs.capabilities @ GMPJobs.capabilities @ TerminalJobs.capabilities @ Models.capabilities
     @ [{name = "grep-pcre", probe = "printf LIST | grep -P '^LIST$'", hint = "GNU grep with PCRE for LAWS_PROGRAMS"}]
     @ HsLang.capabilities @ HsSyntax.capabilities @ HsOracles.capabilities @ HsLazyPorts.capabilities @ PlChecks.capabilities @ ScmChecks.capabilities @ ClChecks.capabilities @ HsOracles2010.capabilities @ HsFfiJobs.capabilities
 
@@ -518,7 +521,7 @@ struct
   (* built when asked, not when the runner starts: a command of a job
      (bin/rune-test hs-roundtrip-one ...) needs none of it *)
   fun tests () =
-    Test.describe "" [make, built, lspOracle, mltonMade, expected, Lang.tests (), Components.tag ["basis"] (Basis.tree ()), Laws.tree (), LibHosts.tree, HostChecks.tree, BuildChecks.tree, BuildChecks.tools (), Migration.tree, Components.tag ["native"] Native.tree, Heap.tree, HostLaws.tree (), matrixFaults, checkRequirements, dryRunNeeds, makeReport, cliCheck, componentsCheck, levelsCheck, shardsCheck, DocChecks.tree, Mutants.tree (), Matrix.tree (), Matrix.faults, Components.tag ["perf"] (Benchmarks.tree ()), Components.tag ["build"] (ScenarioJobs.tree ()), Components.tag ["basis"] IntInfJobs.tree, Components.tag ["perf"] MeasurementJobs.tree, Components.tag ["basis"] GMPJobs.tree, WindowsJobs.tree (), WindowsJobs.faults, Oracles.tree, Tools.tree, PlChecks.tree (), ScmChecks.tree (), ClChecks.tree (), HsCore.tree (), TerminalJobs.tree, Protocols.tree, Components.tag ["runtime"] Portability.tree, Components.tag ["ffi"] ForeignModelJobs.tree, Components.tag ["ffi"] FfiJobs.tree, Components.tag ["runner"] Canary.tests, CompilerMutants.tree (), HsLang.tree (), HsRoundTrip.tree (), HsConformance.tree (), HsSyntax.tree (), HsNames.tree (), HsMutants.tree (), HsMeta.tree (), HsGen.tree (), HsReduce.tree (), HsInterpVm.tree (), HsOracles.tree (), HsOracles2010.tree (), HsLibrary.tree (), HsPerf.tree (), HsLintJobs.tree (), HsRhcCorpus.tree (), HsRhcCorpus2010.tree (), HsLazyPorts.tree (), HsCorpusRun.tree (), HsUnits.tree (), Thunks.tree, HsSnapshotJobs.tree (), HsIfaceJobs.tree (), HsDesugarJobs.tree (), HsSimplifyJobs.tree (), HsSimplifyFigures.tree (), HsStanding.tree (), HsLanguageJobs.tree (), HsGuards.tree (), HsFfiJobs.tree (), Scale.tree ()]
+    Test.describe "" [make, built, lspOracle, mltonMade, expected, Lang.tests (), Concurrency.tree, Components.tag ["basis"] (Basis.tree ()), Laws.tree (), LibHosts.tree, HostChecks.tree, BuildChecks.tree, BuildChecks.tools (), Migration.tree, Components.tag ["native"] Native.tree, Heap.tree, HostLaws.tree (), matrixFaults, checkRequirements, dryRunNeeds, makeReport, cliCheck, componentsCheck, levelsCheck, shardsCheck, DocChecks.tree, Mutants.tree (), Matrix.tree (), Matrix.faults, Components.tag ["perf"] (Benchmarks.tree ()), Components.tag ["build"] (ScenarioJobs.tree ()), Components.tag ["basis"] IntInfJobs.tree, Components.tag ["perf"] MeasurementJobs.tree, Components.tag ["basis"] GMPJobs.tree, WindowsJobs.tree (), WindowsJobs.faults, Oracles.tree, Tools.tree, PlChecks.tree (), ScmChecks.tree (), ClChecks.tree (), HsCore.tree (), TerminalJobs.tree, Protocols.tree, Components.tag ["runtime"] Portability.tree, Components.tag ["ffi"] ForeignModelJobs.tree, Components.tag ["ffi"] FfiJobs.tree, Components.tag ["runner"] Canary.tests, CompilerMutants.tree (), HsLang.tree (), HsRoundTrip.tree (), HsConformance.tree (), HsSyntax.tree (), HsNames.tree (), HsMutants.tree (), HsMeta.tree (), HsGen.tree (), HsReduce.tree (), HsInterpVm.tree (), HsOracles.tree (), HsOracles2010.tree (), HsLibrary.tree (), HsPerf.tree (), HsLintJobs.tree (), HsRhcCorpus.tree (), HsRhcCorpus2010.tree (), HsLazyPorts.tree (), HsCorpusRun.tree (), HsUnits.tree (), Thunks.tree, HsSnapshotJobs.tree (), HsIfaceJobs.tree (), HsDesugarJobs.tree (), HsSimplifyJobs.tree (), HsSimplifyFigures.tree (), HsStanding.tree (), HsLanguageJobs.tree (), HsGuards.tree (), HsFfiJobs.tree (), Scale.tree ()]
 
   fun requirements () =
     let val rows = Test.leaves (tests ())
@@ -627,6 +630,7 @@ val () =
   | ["runner-cli"] => Inventory.cli ()
   | args =>
       case BuildChecks.command args of SOME action => action () | NONE =>
+      case Concurrency.command args of SOME action => action () | NONE =>
       case PlChecks.command args of SOME action => action () | NONE =>
       case ScmChecks.command args of SOME action => action () | NONE =>
       case ClChecks.command args of SOME action => action () | NONE =>

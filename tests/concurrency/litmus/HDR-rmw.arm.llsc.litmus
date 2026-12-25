@@ -1,0 +1,11 @@
+AArch64 HDR-rmw+arm+llsc
+"both by an exclusive pair that succeeded, and one is lost"
+{
+0:X1=x;
+1:X1=x;
+}
+ P0              | P1              ;
+ LDXR W0,[X1]    | LDXR W0,[X1]    ;
+ ORR W0,W0,#2    | ORR W0,W0,#64   ;
+ STXR W7,W0,[X1] | STXR W7,W0,[X1] ;
+exists (0:X7=0 /\ 1:X7=0 /\ (x=2 \/ x=64))

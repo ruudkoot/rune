@@ -77,7 +77,10 @@ struct
                  "cafnary",
                  (* a CAF that a suspension forced while a cycle marks reads after
                     the cycle's end (the low-pause collector's code barrier) *)
-                 "cafcycle"]
+                 "cafcycle",
+                 (* what a suspension captured, which a cycle that marks while it is
+                    under evaluation reaches by its shade alone *)
+                 "captured"]
   fun source k = "tests/thunks/" ^ k ^ ".sml"
   fun args k = words (fromRoot ("tests/thunks/" ^ k ^ ".args"))
 

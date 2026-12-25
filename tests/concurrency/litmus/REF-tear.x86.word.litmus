@@ -1,0 +1,11 @@
+X86_64 REF-tear+x86+word
+"a 64-bit load of an aligned word sees something other than the old or the new word"
+Variant=mixed
+{
+uint64_t x=0x0101010101010101;
+uint64_t 0:RBX=0x0202020202020202;
+uint64_t 1:RAX;
+}
+ P0            | P1            ;
+ MOVQ %RBX,(x) | MOVQ (x),%RAX ;
+exists (not (1:RAX=0x0101010101010101 \/ 1:RAX=0x0202020202020202))

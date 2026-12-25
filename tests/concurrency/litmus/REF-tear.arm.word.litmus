@@ -1,0 +1,12 @@
+AArch64 REF-tear+arm+word
+"a 64-bit load of an aligned word sees something other than the old or the new word"
+Variant=mixed
+{
+uint64_t x=0x0101010101010101;
+uint64_t 0:X0=0x0202020202020202;
+0:X1=x;
+1:X1=x; uint64_t 1:X2;
+}
+ P0          | P1          ;
+ STR X0,[X1] | LDR X2,[X1] ;
+exists (not (1:X2=0x0101010101010101 \/ 1:X2=0x0202020202020202))

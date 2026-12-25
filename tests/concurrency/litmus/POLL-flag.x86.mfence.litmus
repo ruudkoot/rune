@@ -1,0 +1,10 @@
+X86_64 POLL-flag+x86+mfence
+"the requester reads the old state and the worker the old flag (set flag; read ack against set state; read flag)"
+{
+0:RBX=1; 1:RBX=1;
+}
+ P0            | P1            ;
+ MOVQ $1,(x)   | MOVQ $1,(y)   ;
+ MFENCE        | MFENCE        ;
+ MOVQ (y),%RAX | MOVQ (x),%RAX ;
+exists (0:RAX=0 /\ 1:RAX=0)

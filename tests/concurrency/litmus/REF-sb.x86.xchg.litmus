@@ -1,0 +1,9 @@
+X86_64 REF-sb+x86+xchg
+"both threads read 0: x := 1; !y against y := 1; !x"
+{
+0:RBX=1; 1:RBX=1;
+}
+ P0             | P1             ;
+ XCHGQ %RBX,(x) | XCHGQ %RBX,(y) ;
+ MOVQ (y),%RAX  | MOVQ (x),%RAX  ;
+exists (0:RAX=0 /\ 1:RAX=0)

@@ -1,0 +1,13 @@
+AArch64 THUNK-claim16+arm+casalh
+"two 16-bit claims on contag and a byte store to pad: not exactly one winner, or a store erased"
+Variant=mixed
+{
+uint64_t x=0;
+0:X1=x; uint16_t 0:X2=0; uint16_t 0:X4=1;
+1:X1=x; uint16_t 1:X2=0; uint16_t 1:X4=1;
+2:X1=x; 2:X0=1;
+}
+ P0                | P1                | P2              ;
+ ADD X8,X1,#2      | ADD X8,X1,#2      | STRB W0,[X1,#1] ;
+ CASALH W2,W4,[X8] | CASALH W2,W4,[X8] |                 ;
+exists (not (x=65792 /\ ((0:X2=0 /\ 1:X2=1) \/ (0:X2=1 /\ 1:X2=0))))

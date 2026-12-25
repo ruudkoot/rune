@@ -1,0 +1,213 @@
+(* Mutants of the concurrent runtime: which test sees which rule of its C
+   left out (docs/testing.md, Mutants of the runtime). The table is
+   tests/concurrency/mutants.tsv, a row a rule. It ties the rule to the
+   configurations of the protocol models that fail without it and, once the
+   rule is in the runtime, to one exact edit of the C that leaves it out and
+   to the run that must see that.
+
+   `check` holds the table to the tree, without a compiler: the text of each
+   edit is in its file exactly once, the configurations and the litmus tests
+   that a row names are there and fail, and every seed of a model has a row.
+   `compile` has the C compiler read each edited runtime. `one` builds the
+   VM of one mutant and runs it: a mutant is killed where one of the row's
+   runs goes wrong, which none may on the VM without the edit. *)
+structure RuntimeMutants =
+struct
+  open Sh
+  exception Failed = Models.Failed
+  val need = Models.need
+
+  type mutant = {id : string, rule : string, state : string, model : string, file : string, text : string, replacement : string,
+                 tier : string, runs : string, run : string, note : string}
+  val file = "tests/concurrency/mutants.tsv"
+  (* the tiers of tests for workers, in their order (docs/testing.md), and
+     the suite as it is run on one worker *)
+  val tiers = ["workers", "heap", "tsan", "queues", "directed", "knob", "suite"]
+
+  (* a text of the table, where a line break is \n, a tab \t and a backslash \\ *)
+  fun unescape s =
+    let
+      fun go (#"\\" :: #"n" :: cs) = #"\n" :: go cs
+        | go (#"\\" :: #"t" :: cs) = #"\t" :: go cs
+        | go (#"\\" :: #"\\" :: cs) = #"\\" :: go cs
+        | go (#"\\" :: _) = raise Failed (file ^ ": a backslash before something else: " ^ s)
+        | go (c :: cs) = c :: go cs
+        | go [] = []
+    in implode (go (explode s)) end
+
+  fun mutant [id, rule, state, model, file, text, replacement, tier, runs, run, note] : mutant =
+        {id = id, rule = rule, state = state, model = model, file = file, text = unescape text, replacement = unescape replacement,
+         tier = tier, runs = runs, run = run, note = note}
+    | mutant _ = raise Failed file
+  fun mutants () =
+    List.map mutant (Models.rows (file, ["mutant", "rule", "state", "model", "file", "text", "replacement", "tier", "runs", "run", "note"]))
+
+  (* a rule that waits for its milestone has no edit yet *)
+  fun waits (m : mutant) = String.isPrefix "M" (#state m)
+  fun killed (m : mutant) = #state m = "killed"
+  fun program (m : mutant) =
+    case String.tokens (fn c => c = #" ") (#run m) of
+      p :: options => (OS.Path.base p, options)
+    | [] => raise Failed (#id m ^ ": no run")
+  (* a mutant with a run of its own; what a model alone sees has none *)
+  fun runnable (m : mutant) = #run m <> "-"
+
+  (* the text of a file with the one edit *)
+  fun edited (m : mutant, source) =
+    case Models.split (#text m, source) of
+      [before', after'] => before' ^ #replacement m ^ after'
+    | pieces => raise Failed (#id m ^ ": its text is " ^ Int.toString (length pieces - 1) ^ " times in " ^ #file m ^ ", not once")
+
+  (* one row against the tree: `read` gives a file of the runtime *)
+  fun row (configurations : Models.configuration list, verdicts) read (m : mutant) =
+    let
+      fun ok (c, why) = need (c, #id m ^ ": " ^ why)
+      fun seen name =
+        case String.tokens (fn c => c = #" ") name of
+          ["litmus", test] =>
+            ok (List.exists (fn [t, "allowed", _] => t = test | _ => false) verdicts, "no litmus test that allows its outcome: " ^ test)
+        | [model, c] =>
+            ok (List.exists (fn d => #model d = model andalso #name d = c andalso #what d <> "defaults" andalso #verdict d <> "holds")
+                            configurations, "no configuration of a model that fails: " ^ name)
+        | _ => ok (false, "not a model and a configuration: " ^ name)
+      val models = if #model m = "-" then [] else Models.split (", ", #model m)
+      val edit = [#file m, #text m, #replacement m]
+    in
+      List.app seen models;
+      ok (#tier m = "-" orelse List.exists (fn t => t = #tier m) tiers, "no tier " ^ #tier m);
+      ok (#tier m <> "-" orelse not (null models), "neither a tier nor a model that sees it");
+      if waits m then
+        (ok (Option.isSome (Int.fromString (String.extract (#state m, 1, NONE))), "no milestone: " ^ #state m);
+         ok (List.all (fn f => f = "-") (#run m :: #runs m :: edit), "it waits for its milestone and has an edit"))
+      else
+        (ok (List.exists (fn s => s = #state m) ["killed", "model", "survives", "equivalent"], "no state " ^ #state m);
+         ok (killed m orelse #note m <> "-", #state m ^ " without a reason");
+         ok (#state m <> "model" orelse not (null models), "no model sees it");
+         if #state m = "model" andalso #file m = "-" then ()
+         else (ok (List.all (fn f => f <> "-") edit, "no edit"); ignore (edited (m, read (#file m))));
+         if runnable m then
+           (ok (getOpt (Int.fromString (#runs m), 0) > 0, "how many runs? " ^ #runs m);
+            ok (exists (fromRoot (#1 (program m) ^ ".sml")) andalso exists (fromRoot (#1 (program m) ^ ".expected")),
+                "no program with what it prints: " ^ #1 (program m)))
+         else ok (#state m = "model", "nothing runs it"))
+    end
+
+  fun check () =
+    let
+      val configurations = Models.configurations ()
+      val tables = (configurations, Models.verdicts ())
+      val all = mutants ()
+      val () = Models.distinct (file, List.map #id all)
+      fun source f = read (fromRoot f)
+      val () = List.app (row tables source) all
+      val named = List.concat (List.map (fn m => Models.split (", ", #model m)) all)
+      fun seed (c : Models.configuration) =
+        need (#what c <> "seed" orelse List.exists (fn n => n = #model c ^ " " ^ #name c) named,
+              file ^ " has no row for the seed " ^ #model c ^ " " ^ #name c)
+      val () = List.app seed configurations
+      (* the control of this check: rows it must refuse *)
+      val good : mutant = case List.filter killed all of m :: _ => m | [] => raise Failed (file ^ " has no mutant that is killed")
+      val was = source (#file good)
+      fun refused (what, read, {state, model, tier, run} : {state : string, model : string, tier : string, run : string}) =
+        let
+          val m = {id = #id good, rule = #rule good, state = state, model = model, file = #file good, text = #text good,
+                   replacement = #replacement good, tier = tier, runs = #runs good, run = run, note = "-"} : mutant
+        in
+          case (row tables read m; NONE) handle Failed why => SOME why of
+            SOME _ => ()
+          | NONE => raise Failed ("the check of " ^ file ^ " accepts a mutant " ^ what)
+        end
+      val as' = {state = "killed", model = #model good, tier = #tier good, run = #run good}
+      val () = row tables source good
+      val () = refused ("whose text is gone", fn _ => edited (good, was), as')
+      val () = refused ("whose text is there twice", fn _ => was ^ #text good, as')
+      val () = refused ("of a configuration that holds", source, {state = "killed", model = "Stop dekker-3w", tier = #tier good, run = #run good})
+      val () = refused ("of no configuration", source, {state = "killed", model = "Stop nothing", tier = #tier good, run = #run good})
+      val () = refused ("of no tier", source, {state = "killed", model = #model good, tier = "nightly", run = #run good})
+      val () = refused ("that nothing runs", source, {state = "killed", model = #model good, tier = #tier good, run = "-"})
+      val () = refused ("that survives for no reason", source, {state = "survives", model = #model good, tier = #tier good, run = #run good})
+      val () = refused ("that waits and has an edit", source, {state = "M5", model = #model good, tier = #tier good, run = #run good})
+    in
+      say (Int.toString (length all) ^ " mutants, " ^ Int.toString (length (List.filter waits all)) ^ " of them of a milestone to come\n")
+    end
+
+  (* ---- a mutant's VM *)
+  fun find id = case List.find (fn m => #id m = id) (mutants ()) of SOME m => m | NONE => raise Failed (file ^ " has no mutant " ^ id)
+
+  (* its sources: a copy of the runtime with the edit *)
+  fun sources (dir, m : mutant) =
+    let
+      val () = (rmTree dir; mkdirs dir)
+      val code = exec {cmd = ["cp", "-R", fromRoot "runtime", dir ^ "/runtime"], dir = NONE, stdin = "", stdout = dir ^ "/cp.log",
+                       stderr = dir ^ "/cp.log", timeout = 60}
+      val () = need (code = 0, #id m ^ ": the runtime is not copied: " ^ firstNonEmpty (dir ^ "/cp.log"))
+    in write (dir ^ "/" ^ #file m, edited (m, read (fromRoot (#file m)))) end
+
+  (* a target of the Makefile's part for a mutant, whose compiler and flags
+     are the VM's own *)
+  fun make (dir, m : mutant, args) =
+    let
+      val log = dir ^ "/make.log"
+      val code = execEnv (unsetEnv ["MAKEFLAGS", "MFLAGS", "MAKELEVEL"])
+                   {cmd = [env ("MAKE", "make"), "--no-print-directory", "MUTANT=" ^ dir] @ args, dir = SOME root, stdin = "",
+                    stdout = log, stderr = log, timeout = 1800}
+      val said = List.filter (String.isSubstring "error") (lines (read log))
+    in need (code = 0, #id m ^ " does not compile: " ^ (case said of l :: _ => l | [] => "see " ^ log)) end
+
+  fun compile () =
+    let
+      val all = List.filter (fn m => #file m <> "-") (mutants ())
+      fun one (m : mutant) =
+        let
+          val dir = run ^ "/concurrency/compiled/" ^ #id m
+          val () = sources (dir, m)
+          (* a header may be any file's *)
+          val srcs = if String.isSuffix ".c" (#file m) then ["MUTANT_SRCS=" ^ #file m] else []
+        in make (dir, m, srcs @ ["mutant-compiles"]); rmTree dir end
+        handle Failed why => say ("FAIL " ^ why ^ "\n")
+    in List.app one all; say (Int.toString (length all) ^ " mutants compile\n") end
+
+  (* a mutant built and run beside the VM it was made from *)
+  fun one id =
+    let
+      val m = find id
+      val () = need (runnable m, id ^ " has no run")
+      val dir = run ^ "/concurrency/mutants/" ^ id
+      val () = sources (dir, m)
+      val vm = if #tier m = "tsan" then "runevm-tsan" else "runevm"
+      val () = make (dir, m, [dir ^ "/" ^ vm])
+      val (base, options) = program m
+      val compiled = exec {cmd = [fromRoot "bin/rune", "--allow-prim", "-o", dir ^ "/program.rbc", fromRoot (base ^ ".sml")], dir = SOME root,
+                           stdin = "", stdout = dir ^ "/compile.log", stderr = dir ^ "/compile.log", timeout = 300}
+      val () = need (compiled = 0, base ^ ".sml does not compile: " ^ firstNonEmpty (dir ^ "/compile.log"))
+      val args = words (fromRoot (base ^ ".args"))
+      (* what is wrong with a run, if anything *)
+      fun wrong (side, vm) k =
+        let
+          val here = dir ^ "/" ^ side ^ "-" ^ Int.toString k
+          val () = mkdirs here
+          val status = execEnv (setEnv ("TSAN_OPTIONS", "log_path='" ^ here ^ "/tsan'"))
+                         {cmd = [vm] @ options @ [dir ^ "/program.rbc"] @ args, dir = SOME here, stdin = "", stdout = here ^ "/out",
+                          stderr = here ^ "/err", timeout = 300}
+        in
+          case LangChecks.tsanReports (here ^ "/err") of
+            (report, _) :: _ => SOME report
+          | [] =>
+              if status = 124 then SOME "it does not end"
+              else if status <> 0 then SOME ("exit " ^ Int.toString status ^ " " ^ firstNonEmpty (here ^ "/err"))
+              else if not (same (here ^ "/out", fromRoot (base ^ ".expected"))) then SOME "another output"
+              else NONE
+        end
+      val runs = valOf (Int.fromString (#runs m))
+      fun first side = let fun go k = if k > runs then NONE else case wrong side k of NONE => go (k + 1) | SOME why => SOME (k, why) in go 1 end
+      val () = case first ("control", fromRoot ("bin/" ^ vm)) of
+                 NONE => ()
+               | SOME (_, why) => raise Failed (id ^ ": the VM without the edit goes wrong: " ^ why)
+    in
+      case (first ("mutant", dir ^ "/" ^ vm), killed m) of
+        (SOME (k, why), true) => say (id ^ " is killed in run " ^ Int.toString k ^ " of " ^ #runs m ^ ": " ^ why ^ "\n")
+      | (NONE, false) => say (id ^ " " ^ #state m ^ "\n")
+      | (NONE, true) => raise Failed (id ^ " is not killed in " ^ #runs m ^ " runs: " ^ #rule m)
+      | (SOME (_, why), false) => raise Failed (id ^ " is listed as " ^ #state m ^ " and is killed: " ^ why)
+    end
+end

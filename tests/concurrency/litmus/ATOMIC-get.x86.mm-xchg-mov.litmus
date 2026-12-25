@@ -1,0 +1,9 @@
+X86_64 ATOMIC-get+x86+mm-xchg-mov
+"OCaml Note [MM]: T1 Atomic.set a 1; b := 1.  T2 x = !b; y = Atomic.get a.  Outcome x = 1, y = 0"
+{
+0:RBX=1;
+}
+ P0             | P1            ;
+ XCHGQ %RBX,(a) | MOVQ (b),%RAX ;
+ MOVQ $1,(b)    | MOVQ (a),%RCX ;
+exists (1:RAX=1 /\ 1:RCX=0)

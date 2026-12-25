@@ -1,0 +1,9 @@
+X86_64 SB-stop+x86+plain
+"the stop: the coordinator sees the worker OUT and the worker, back in ML, sees no poll flag"
+{
+0:RBX=1; 1:RBX=1;
+}
+ P0            | P1            ;
+ MOVQ $1,(x)   | MOVQ $1,(y)   ;
+ MOVQ (y),%RAX | MOVQ (x),%RAX ;
+exists (0:RAX=0 /\ 1:RAX=0)

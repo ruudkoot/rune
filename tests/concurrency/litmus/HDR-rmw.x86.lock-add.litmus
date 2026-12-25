@@ -1,0 +1,8 @@
+X86_64 HDR-rmw+x86+lock-add
+"both by a locked read-modify-write (LOCK ADD of distinct bits: herd7 has no LOCK OR), and one is lost"
+{
+
+}
+ P0               | P1                ;
+ LOCK ADDQ $2,(x) | LOCK ADDQ $64,(x) ;
+exists (x=2 \/ x=64)

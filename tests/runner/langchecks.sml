@@ -173,4 +173,26 @@ struct
       | _ => Run.exitZero (r, files)
     end
 
+  (* what ThreadSanitizer (bin/runevm-tsan) said in a run whose standard
+     error is `stderr`: its reports go to files tsan.PID in the run's
+     directory (`tsanOptions`), so that a child's are seen too, or to
+     standard error where a program was started without the options. The
+     distinct last lines of the reports, each naming the race's place, with
+     how often each came *)
+  val tsanOptions = "TSAN_OPTIONS=\"log_path='$PWD/tsan'\"; export TSAN_OPTIONS; "
+  fun tsanReports stderr =
+    let
+      val dir = OS.Path.dir stderr
+      val files = List.filter (fn f => String.isPrefix "tsan." f) (Sh.entries dir)
+      val said = List.concat (List.map (fn f => Sh.lines (read f)) (stderr :: List.map (fn f => dir ^ "/" ^ f) files))
+      fun add (l, []) = [(l, 1)]
+        | add (l, (m, n) :: rest) = if l = m then (m, n + 1) :: rest else (m, n) :: add (l, rest)
+      val summaries = List.filter (String.isPrefix "SUMMARY: ThreadSanitizer: ") said
+      val other = List.filter (String.isSubstring "ThreadSanitizer: ") said
+    in List.foldl add [] (if null summaries then other else summaries) end
+  (* a run under it: any report fails it, before `judge` looks at the rest *)
+  fun tsanJudge judge (r : Supervisor.result, files as {stdout = _, stderr}) =
+    case tsanReports stderr of
+      [] => judge (r, files)
+    | rs => SOME ("FAIL", String.concatWith "\n" (List.map (fn (l, n) => Int.toString n ^ " times " ^ l) rs))
 end

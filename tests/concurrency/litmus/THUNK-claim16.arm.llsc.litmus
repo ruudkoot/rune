@@ -1,0 +1,16 @@
+AArch64 THUNK-claim16+arm+llsc
+"two 16-bit claims on contag and a byte store to pad: not exactly one winner, or a store erased (exclusive pairs; X7 = 0 is a successful store, 2 not attempted)"
+Variant=mixed
+{
+uint64_t x=0;
+0:X1=x; uint16_t 0:X4=1; 0:X7=2;
+1:X1=x; uint16_t 1:X4=1; 1:X7=2;
+2:X1=x; 2:X0=1;
+}
+ P0                | P1                | P2              ;
+ ADD X8,X1,#2      | ADD X8,X1,#2      | STRB W0,[X1,#1] ;
+ LDAXRH W6,[X8]    | LDAXRH W6,[X8]    |                 ;
+ CBNZ W6,L0        | CBNZ W6,L1        |                 ;
+ STLXRH W7,W4,[X8] | STLXRH W7,W4,[X8] |                 ;
+ L0:               | L1:               |                 ;
+exists ((0:X7=0 /\ 1:X7=0) \/ ((0:X7=0 \/ 1:X7=0) /\ not (x=65792)))

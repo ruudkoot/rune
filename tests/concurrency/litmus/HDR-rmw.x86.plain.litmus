@@ -1,0 +1,10 @@
+X86_64 HDR-rmw+x86+plain
+"the mutator sets the kind and the collector a bit of the same byte, each by load, or, store: one is lost"
+{
+
+}
+ P0            | P1            ;
+ MOVQ (x),%RAX | MOVQ (x),%RAX ;
+ ORQ $2,%RAX   | ORQ $64,%RAX  ;
+ MOVQ %RAX,(x) | MOVQ %RAX,(x) ;
+exists (x=2 \/ x=64)

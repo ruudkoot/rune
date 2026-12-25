@@ -1,0 +1,13 @@
+AArch64 REF-tear+arm+bytes
+"a byte-wise copy sees bytes of the old and of the new word"
+Variant=mixed
+{
+uint64_t x=0x0101010101010101;
+uint64_t 0:X0=0x0202020202020202;
+0:X1=x;
+1:X1=x;
+}
+ P0          | P1              ;
+ STR X0,[X1] | LDRB W2,[X1]    ;
+             | LDRB W3,[X1,#7] ;
+exists ((1:X2=1 /\ 1:X3=2) \/ (1:X2=2 /\ 1:X3=1))

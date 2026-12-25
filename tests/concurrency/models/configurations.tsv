@@ -1,0 +1,145 @@
+# The configurations of the protocol models and their verdicts, which bin/rune-test run 'concurrency/models/*' checks
+# (docs/testing.md, The protocol models). A line: the model (MODEL.tla for TLC, MODEL.pml for Spin); the configuration;
+# what it is; the constants in which it differs from the model's line `defaults`; what is checked; the verdict; the
+# distinct states of a search that found nothing, which tell a model that lost a step; and a word on it.
+#   what it is   holds   a form of the protocol that is right
+#                target  a state that must be reached, by refuting that it is not: else the model says nothing
+#                seed    a rule of the protocol left out, which must fail
+#                other   a form that is not taken, or what a seed does not break
+#   checked      safety: the invariants of the line `defaults`, with TLC's symmetry of the workers (SYMMETRY) and its check
+#                for a state without a step (DEADLOCK) where that line has them; live: the properties named, under the
+#                model's fairness; or invariants by name. Spin: safety, or live for no execution without end
+#   verdict      holds; violated INVARIANT, or the assertion; deadlock; unlive, a property that does not come true
+model	configuration	what	constants	checked	verdict	states	note
+Park	defaults	defaults	Workers = {w1, w2, w3}; Ext = ext; MaxTasks = 3; ExtTasks = 1; Proto = "go"; Lifo = "off"; Bug = "none"	SYMMETRY TypeOK CountsOK TasksOK NoStranding	-	-	-
+Park	go-3w	holds	-	safety	holds	277992	a notify that finds nobody to wake leaves a flag, for the next worker that would sleep
+Park	go-3w-lifo-go	holds	Lifo = "go"	safety	holds	282192	with a slot for the next task that can be stolen from and whose fill wakes
+Park	go-3w-4t2e	holds	MaxTasks = 4; ExtTasks = 2	safety	holds	646519	four tasks, two of them from outside
+Park	go-2w-live	holds	Workers = {w1, w2}	live NeverStrandedForever	holds	12580	-
+Park	go-3w-live	holds	MaxTasks = 2	live NeverStrandedForever	holds	865653	-
+Park	allcheck-3w	holds	Proto = "allcheck"	safety	holds	278150	every worker that goes to sleep looks once more, in place of the flag
+Park	allcheck-3w-lifo-go	holds	Proto = "allcheck"; Lifo = "go"	safety	holds	282350	-
+Park	allcheck-3w-4t2e	holds	MaxTasks = 4; ExtTasks = 2; Proto = "allcheck"	safety	holds	644782	-
+Park	allcheck-2w-live	holds	Workers = {w1, w2}; Proto = "allcheck"	live NeverStrandedForever	holds	12612	-
+Park	allcheck-3w-live	holds	MaxTasks = 2; Proto = "allcheck"	live NeverStrandedForever	holds	865199	-
+Park	go-3w-reach	target	-	SYMMETRY NotAllIdleAgain	violated NotAllIdleAgain	-	every task taken and every worker asleep again
+Park	allcheck-3w-reach	target	Proto = "allcheck"	SYMMETRY NotAllIdleAgain	violated NotAllIdleAgain	-	the same
+Park	go-3w-no_final_check	seed	Bug = "no_final_check"	safety	violated NoStranding	-	no look at the queues between leaving the search and sleeping
+Park	allcheck-3w-no_final_check	seed	Proto = "allcheck"; Bug = "no_final_check"	safety	violated NoStranding	-	no look at the queues between leaving the search and sleeping
+Park	go-3w-no_handoff	seed	Bug = "no_handoff"	safety	violated NoStranding	-	the last searcher finds a task and wakes nobody
+Park	allcheck-3w-no_handoff	seed	Proto = "allcheck"; Bug = "no_handoff"	safety	violated NoStranding	-	the last searcher finds a task and wakes nobody
+Park	go-3w-check_before_push	seed	Bug = "check_before_push"	safety	violated NoStranding	-	the submitter looks for a sleeper before its push
+Park	allcheck-3w-check_before_push	seed	Proto = "allcheck"; Bug = "check_before_push"	safety	violated NoStranding	-	the submitter looks for a sleeper before its push
+Park	go-3w-no_permit	seed	Bug = "no_permit"	safety	violated NoStranding	-	an unpark of a worker that does not sleep yet is lost
+Park	allcheck-3w-no_permit	seed	Proto = "allcheck"; Bug = "no_permit"	safety	violated NoStranding	-	an unpark of a worker that does not sleep yet is lost
+Park	allcheck-3w-lifo-tokio	other	Proto = "allcheck"; Lifo = "tokio"	safety	violated NoStranding	-	a slot that cannot be stolen from and whose fill wakes nobody
+Park	tokio-2w	other	Workers = {w1, w2}; MaxTasks = 2; Proto = "tokio"	safety	violated NoStranding	-	the final look by the last searcher alone: a task is stranded
+Park	tokio-3w	other	Proto = "tokio"	safety	violated NoStranding	-	the same with three workers
+Park	tokio-4w-3t	other	Workers = {w1, w2, w3, w4}; Proto = "tokio"	safety	violated NoStranding	-	the same with four
+Park	tokio-2w-live	other	Workers = {w1, w2}; MaxTasks = 2; Proto = "tokio"	live NeverStrandedForever	unlive	-	the same as a run without end
+Stop	defaults	defaults	Workers = {w1, w2, w3}; MaxRounds = 2; Mech = "dekker"; Bug = "none"	SYMMETRY DEADLOCK TypeOK StopSafe HsExclusive HsOnce OneLeader	-	-	-
+Stop	dekker-3w	holds	-	safety	holds	352	the form taken: the worker stores its state and then reads the request
+Stop	dekker-3w-3r	holds	MaxRounds = 3	safety	holds	524	-
+Stop	dekker-3w-live	holds	-	live RoundEnds Released	holds	1655	-
+Stop	claim-3w	holds	Mech = "claim"	safety	holds	1294	a claim on the worker, which work done on its behalf needs
+Stop	claim-3w-3r	holds	MaxRounds = 3; Mech = "claim"	safety	holds	2060	-
+Stop	claim-3w-live	holds	Mech = "claim"	live RoundEnds Released	holds	6926	-
+Stop	dekker-3w-reach-stopped	target	-	DEADLOCK NeverStopped	violated NeverStopped	-	a stop is reached
+Stop	dekker-3w-reach-tworounds	target	-	DEADLOCK NeverTwoRounds	violated NeverTwoRounds	-	two rounds end
+Stop	claim-3w-reach-stopped	target	Mech = "claim"	DEADLOCK NeverStopped	violated NeverStopped	-	a stop is reached
+Stop	claim-3w-reach-tworounds	target	Mech = "claim"	DEADLOCK NeverTwoRounds	violated NeverTwoRounds	-	two rounds end
+Stop	claim-3w-reach-behalf	target	Mech = "claim"	DEADLOCK NeverBehalf	violated NeverBehalf	-	a handler run on behalf of a worker
+Stop	dekker-check_then_set	seed	Bug = "check_then_set"	safety	violated StopSafe	-	the return from C reads the request before it stores its state
+Stop	dekker-safe_no_recheck	seed	Bug = "safe_no_recheck"	safety	violated StopSafe	-	a worker leaves its safepoint without looking at the request again
+Stop	dekker-loser_spins-live	seed	Bug = "loser_spins"	live RoundEnds Released	unlive	-	the loser of the stop lock waits for it without making itself stoppable
+Stop	claim-loser_spins	seed	Mech = "claim"; Bug = "loser_spins"	safety	deadlock	-	the same, seen as a deadlock
+Stop	claim-loser_spins-live	seed	Mech = "claim"; Bug = "loser_spins"	live RoundEnds Released	unlive	-	the same, seen as a round that does not end
+Stop	claim-exit_no_cas	seed	Mech = "claim"; Bug = "exit_no_cas"	safety	violated HsExclusive	-	the return from C stores its state in place of the compare-and-swap
+Stop	claim-hs_no_claim	seed	Mech = "claim"; Bug = "hs_no_claim"	safety	violated HsExclusive	-	a handler run on behalf of a worker that is not claimed
+Stop	claim-exit_no_poll-live	seed	Mech = "claim"; Bug = "exit_no_poll"	live RoundEnds Released	unlive	-	the return from C does not read the request: calls back to back keep ahead of the stop
+Stop	claim-ack_before_clear-live	seed	Mech = "claim"; Bug = "ack_before_clear"	live RoundEnds Released	unlive	-	a handshake acknowledged before its request is cleared
+Stop	claim-exit_no_poll	other	Mech = "claim"; Bug = "exit_no_poll"	safety	holds	918	a return from C that does not read the request breaks no safety
+Stop	claim-ack_before_clear	other	Mech = "claim"; Bug = "ack_before_clear"	safety	holds	1792	nor does a handshake acknowledged before its request is cleared
+Thunk	defaults	defaults	Forcers = {a, b}; Claim = "entry"; ClaimState = "claimed"; CapsWindow = FALSE; Order = "value_kind"; BhOrder = "shade_cas"; Handshake = TRUE; ValueSlot = "f0"; Bug = "none"; OnDeath = "never"	TypeOK ReadOK EnterOK AtMostOnce Agree SnapshotOK NoDangling NoLostWake	-	-	-
+Thunk	P-2	holds	-	safety	holds	28416	the claim taken: claimed at entry, under evaluation once the captures are read
+Thunk	P-3	holds	Forcers = {a, b, c}	safety	holds	682100	the same with three forcers
+Thunk	P-2-live	holds	-	live AllDone	holds	28416	-
+Thunk	P-3-live	holds	Forcers = {a, b, c}	live AllDone	holds	682100	-
+Thunk	P-cas_shade	holds	BhOrder = "cas_shade"	safety	holds	29928	the capture shaded after the store, which a cycle that begins by a handshake allows
+Thunk	bh-nopoll	holds	ClaimState = "bh"; CapsWindow = TRUE	safety	holds	19478	the claim straight to under evaluation, with no poll before the captures are read
+Thunk	bh-nopoll-3	holds	Forcers = {a, b, c}; ClaimState = "bh"; CapsWindow = TRUE	safety	holds	311736	-
+Thunk	death-P-poison	holds	OnDeath = "poison"	TypeOK ReadOK EnterOK Agree SnapshotOK NoDangling NoLostWake	holds	45776	an owner that dies updates the suspension with its exception
+Thunk	death-P-poison-live	holds	OnDeath = "poison"	live AllDone	holds	45776	-
+Thunk	death-P-release	holds	OnDeath = "release"	TypeOK ReadOK EnterOK Agree SnapshotOK NoDangling NoLostWake	holds	42226	an owner that dies gives the claim back
+Thunk	death-P-release-3	holds	Forcers = {a, b, c}; OnDeath = "release"	TypeOK ReadOK EnterOK Agree SnapshotOK NoDangling NoLostWake	holds	1429121	-
+Thunk	death-P-release-live	holds	OnDeath = "release"	live AllDone	holds	42226	-
+Thunk	P-reach-waited	target	-	NeverWaited	violated NeverWaited	-	a forcer waits
+Thunk	P-reach-swept	target	-	NeverSweptWhileRunning	violated NeverSweptWhileRunning	-	a cycle ends while a body runs
+Thunk	P-reach-freed	target	-	NeverFreedSomething	violated NeverFreedSomething	-	a cycle frees something
+Thunk	P-reach-sawbh	target	-	NeverMarkerSawBH	violated NeverMarkerSawBH	-	the marker meets the suspension under evaluation
+Thunk	death-P-reach	target	OnDeath = "release"	NeverDiedWithWaiter	violated NeverDiedWithWaiter	-	an owner died while another waited
+Thunk	seed-kind_value	seed	Order = "kind_value"	safety	violated ReadOK	-	the update stores the kind before the value
+Thunk	seed-no_shade	seed	Bug = "no_shade"	safety	violated SnapshotOK	-	going under evaluation does not shade the captures
+Thunk	seed-no_recheck	seed	Bug = "no_recheck"	safety	violated NoLostWake	-	a waiter does not look again after it has registered
+Thunk	seed-nohs-cas_shade	seed	BhOrder = "cas_shade"; Handshake = FALSE	safety	violated SnapshotOK	-	a cycle that begins without a handshake, the capture shaded after the store
+Thunk	bh-poll	seed	ClaimState = "bh"	safety	violated NoDangling	-	the claim straight to under evaluation, with a poll before the captures are read: they are freed
+Thunk	death-P-nothing	seed	OnDeath = "nothing"	TypeOK ReadOK EnterOK Agree SnapshotOK NoDangling NoLostWake	violated NoLostWake	-	an owner that dies leaves the suspension as it is
+Thunk	death-P-release-old	seed	Bug = "recheck_ind_only"; OnDeath = "release"	TypeOK ReadOK EnterOK Agree SnapshotOK NoDangling NoLostWake	violated NoLostWake	-	the second look of a waiter tests for a value alone
+Thunk	seed-nohs-shade_cas	other	Handshake = FALSE	safety	holds	29856	a cycle that begins without a handshake, the capture shaded first
+Thunk	today-ReadOK	other	Claim = "none"; ClaimState = "bh"; Order = "kind_value"	ReadOK	violated ReadOK	-	two threads in the tree before workers: no claim, and the kind before the value
+Thunk	today-EnterOK	other	Claim = "none"; ClaimState = "bh"; Order = "kind_value"	EnterOK	violated EnterOK	-	the same
+Thunk	today-AtMostOnce	other	Claim = "none"; ClaimState = "bh"; Order = "kind_value"	AtMostOnce	violated AtMostOnce	-	the same
+Thunk	today-gc	other	Claim = "none"; ClaimState = "bh"; Order = "kind_value"	TypeOK SnapshotOK NoDangling NoLostWake	violated NoDangling	-	the same, for the collector
+Thunk	rerun-f0-EnterOK	other	Claim = "none"; ClaimState = "bh"; CapsWindow = TRUE	EnterOK	violated EnterOK	-	no claim, the value before the kind and over the function's index
+Thunk	rerun-sep-ok	other	Claim = "none"; ClaimState = "bh"; CapsWindow = TRUE; ValueSlot = "sep"	TypeOK ReadOK EnterOK SnapshotOK NoDangling NoLostWake	holds	31152	no claim, the value in a word of its own: right but that a body may run twice
+Thunk	rerun-sep-AtMostOnce	other	Claim = "none"; ClaimState = "bh"; CapsWindow = TRUE; ValueSlot = "sep"	AtMostOnce	violated AtMostOnce	-	the body does run twice
+Thunk	rerun-sep-gc-poll	other	Claim = "none"; ClaimState = "bh"; ValueSlot = "sep"	TypeOK SnapshotOK NoDangling NoLostWake	violated NoDangling	-	no claim, with a poll before the captures are read
+Thunk	death-rerun-sep-nothing	other	Claim = "none"; ClaimState = "bh"; CapsWindow = TRUE; ValueSlot = "sep"; OnDeath = "nothing"	TypeOK ReadOK EnterOK SnapshotOK NoDangling NoLostWake	holds	33680	without a claim a dead owner leaves nothing behind
+Thunk	death-rerun-sep-nothing-live	other	Claim = "none"; ClaimState = "bh"; CapsWindow = TRUE; ValueSlot = "sep"; OnDeath = "nothing"	live AllDone	holds	33680	-
+Thunk	update-f0-EnterOK	other	Claim = "update"; ClaimState = "bh"; CapsWindow = TRUE	EnterOK	violated EnterOK	-	the claim at the update, the value over the function's index
+Thunk	update-sep-ok	other	Claim = "update"; ClaimState = "bh"; CapsWindow = TRUE; ValueSlot = "sep"	TypeOK ReadOK EnterOK Agree SnapshotOK NoDangling NoLostWake	holds	69668	the same with a word of its own for the value
+Thunk	update-sep-live	other	Claim = "update"; ClaimState = "bh"; CapsWindow = TRUE; ValueSlot = "sep"	live AllDone	holds	69668	-
+Thunk	update-sep-AtMostOnce	other	Claim = "update"; ClaimState = "bh"; CapsWindow = TRUE; ValueSlot = "sep"	AtMostOnce	violated AtMostOnce	-	the body may run twice
+Thunk	update-sep-gc-poll	other	Claim = "update"; ClaimState = "bh"; ValueSlot = "sep"	TypeOK SnapshotOK NoDangling NoLostWake	violated NoDangling	-	the claim at the update, with a poll before the captures are read
+Owner	defaults	defaults	Forcers = {a, b}; OneWorker = FALSE; MayYield = FALSE; Today = FALSE; TagCheck = TRUE; Validate = TRUE; Recheck = TRUE; SelfCheck = TRUE; MaySelfForce = FALSE; OnDeath = "never"; ReleaseOrder = "code_ct"	TypeOK EnterOK OwnerOK ReadOK LoopOnlySelf AtMostOnce NoStuck	-	-	-
+Owner	mw-2	holds	-	safety	holds	328	many workers
+Owner	mw-3	holds	Forcers = {a, b, c}	safety	holds	12398	-
+Owner	mw-3-live	holds	Forcers = {a, b, c}	live AllSettled	holds	12398	-
+Owner	mw-self-check	holds	MaySelfForce = TRUE; OnDeath = "poison"	safety	holds	1044	-
+Owner	mw-self-check-live	holds	MaySelfForce = TRUE; OnDeath = "poison"	live AllSettled	holds	1044	-
+Owner	mw-death-poison	holds	Forcers = {a, b, c}; OnDeath = "poison"	safety	holds	23714	-
+Owner	mw-death-poison-live	holds	Forcers = {a, b, c}; OnDeath = "poison"	live AllSettled	holds	23714	-
+Owner	mw-death-release	holds	Forcers = {a, b, c}; OnDeath = "release"	TypeOK EnterOK OwnerOK ReadOK LoopOnlySelf NoStuck	holds	52292	-
+Owner	mw-death-release-live	holds	Forcers = {a, b, c}; OnDeath = "release"	live AllSettled	holds	52292	-
+Owner	ow-3	holds	Forcers = {a, b, c}; OneWorker = TRUE; MayYield = TRUE	safety	holds	487	fibers of one worker, which the owner may leave inside its body
+Owner	ow-3-live	holds	Forcers = {a, b, c}; OneWorker = TRUE; MayYield = TRUE	live AllSettled	holds	487	-
+Owner	ow-self-check	holds	OneWorker = TRUE; MayYield = TRUE; MaySelfForce = TRUE; OnDeath = "poison"	safety	holds	265	-
+Owner	ow-death-poison	holds	Forcers = {a, b, c}; OneWorker = TRUE; MayYield = TRUE; OnDeath = "poison"	safety	holds	826	-
+Owner	ow-death-poison-live	holds	Forcers = {a, b, c}; OneWorker = TRUE; MayYield = TRUE; OnDeath = "poison"	live AllSettled	holds	826	-
+Owner	ow-death-release	holds	Forcers = {a, b, c}; OneWorker = TRUE; MayYield = TRUE; OnDeath = "release"	TypeOK EnterOK OwnerOK ReadOK LoopOnlySelf NoStuck	holds	1864	-
+Owner	ow-death-release-live	holds	Forcers = {a, b, c}; OneWorker = TRUE; MayYield = TRUE; OnDeath = "release"	live AllSettled	holds	1864	-
+Owner	mw-reach-parked	target	-	NeverParked	violated NeverParked	-	a forcer waits
+Owner	mw-self-reach-loop	target	MaySelfForce = TRUE; OnDeath = "poison"	NeverLoop	violated NeverLoop	-	Loop is raised
+Owner	mw-death-release-reach	target	OnDeath = "release"	NeverSecondStart	violated NeverSecondStart	-	a second body starts
+Owner	ow-reach-parked	target	OneWorker = TRUE; MayYield = TRUE	NeverParkedOnOffOwner	violated NeverParkedOnOffOwner	-	a fiber waits for an owner that is off the worker
+Owner	ow-self-reach-loop	target	OneWorker = TRUE; MayYield = TRUE; MaySelfForce = TRUE; OnDeath = "poison"	NeverLoop	violated NeverLoop	-	the same on one worker
+Owner	mw-no-tagcheck	seed	TagCheck = FALSE	safety	violated OwnerOK	-	a waiter takes the function's index for the owner
+Owner	mw-no-validate	seed	Validate = FALSE	safety	violated OwnerOK	-	a waiter does not read the state again after it has read the owner
+Owner	mw-no-recheck	seed	Recheck = FALSE	safety	violated NoStuck	-	a waiter does not look again after it has registered
+Owner	mw-self-no-check	seed	SelfCheck = FALSE; MaySelfForce = TRUE; OnDeath = "poison"	safety	violated NoStuck	-	an owner that forces its own suspension waits for itself
+Owner	mw-death-nothing	seed	OnDeath = "nothing"	safety	violated NoStuck	-	an owner that dies leaves its waiters asleep
+Owner	mw-death-release-ct-first	seed	OnDeath = "release"; ReleaseOrder = "ct_code"	TypeOK EnterOK OwnerOK ReadOK LoopOnlySelf NoStuck	violated EnterOK	-	the state given back before the function's index is
+Owner	mw-death-release-no-recheck	seed	Forcers = {a, b, c}; Recheck = FALSE; OnDeath = "release"	TypeOK EnterOK OwnerOK ReadOK LoopOnlySelf NoStuck	violated NoStuck	-	a waiter does not look again after it has registered
+Owner	ow-self-no-check	seed	OneWorker = TRUE; MayYield = TRUE; SelfCheck = FALSE; MaySelfForce = TRUE; OnDeath = "poison"	safety	violated NoStuck	-	the same on one worker
+Owner	ow-death-nothing	seed	OneWorker = TRUE; MayYield = TRUE; OnDeath = "nothing"	safety	violated NoStuck	-	the same on one worker
+Owner	mw-today	other	Today = TRUE	safety	violated LoopOnlySelf	-	under evaluation means Loop for whoever finds it
+Owner	ow-today	other	OneWorker = TRUE; MayYield = TRUE; Today = TRUE	safety	violated LoopOnlySelf	-	the same on one worker
+Owner	ow-no-checks	other	Forcers = {a, b, c}; OneWorker = TRUE; MayYield = TRUE; TagCheck = FALSE; Validate = FALSE; Recheck = FALSE	safety	holds	463	one worker needs none of the three checks
+Owner	ow-no-checks-live	other	Forcers = {a, b, c}; OneWorker = TRUE; MayYield = TRUE; TagCheck = FALSE; Validate = FALSE; Recheck = FALSE	live AllSettled	holds	463	-
+Owner	ow-noyield-reach	other	OneWorker = TRUE	NeverParked	holds	31	nobody waits where the owner never leaves the worker
+Suspend	defaults	defaults	BUG = 0	-	-	-	-
+Suspend	park	holds	-	safety	holds	19680	a wait that parks again until its reason is there
+Suspend	park-live	holds	-	live	holds	39359	no execution without end
+Suspend	parked_before_switch	seed	BUG = 1	safety	violated (onstack==1)	-	marked parked on its own stack, before its context is saved
+Suspend	no_permit	seed	BUG = 2	safety	violated fdone	-	an unpark of a running fiber is lost
+Suspend	if_not_while	seed	BUG = 3	safety	violated (wst[rnd]!=0)	-	the return of a park taken for the reason it waited for
