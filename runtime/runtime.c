@@ -44,8 +44,7 @@ void vm_fatal(VM *vm, const char *fmt, ...) {
     /* a fatal error met in telling of one -- frames found broken by the
        walk that names the function and prints the trace -- is told
        alone, without the frames */
-    static int telling;
-    int first = !telling++;
+    int first = !vm->telling++;
     va_list ap;
     fflush(stdout);
     FrameRef top;
@@ -58,7 +57,17 @@ void vm_fatal(VM *vm, const char *fmt, ...) {
     va_end(ap);
     fprintf(stderr, "\n");
     if (first) vm_print_trace(vm, stderr);
-    exit(2);
+    vm_stop(vm, 2);
+}
+
+void vm_stop(VM *vm, int status) {
+    vm_isa_report(vm);
+    if (vm->host) vm->host->over(vm->host, vm, status, 0);
+    exit(status);
+}
+void vm_no_memory(VM *vm, const char *what) {
+    fprintf(stderr, "runevm: out of memory%s%s%s\n", what ? " (" : "", what ? what : "", what ? ")" : "");
+    vm_stop(vm, 2);
 }
 
 /* A stack that would exceed --stack-size: a recursion without end, most
@@ -96,7 +105,7 @@ void vm_limit(VM *vm, const char *message) {
     fflush(stdout);
     fprintf(stderr, "runevm: %s\n", message);
     vm_print_trace(vm, stderr);
-    exit(2);
+    vm_stop(vm, 2);
 }
 static void stack_overflow(VM *vm) {
     if (vm->stack_lent)
@@ -104,7 +113,7 @@ static void stack_overflow(VM *vm) {
                 "(--stack-size N raises the limit)\n", stack_limit(vm), stack_bound(vm) - stack_limit(vm));
     else
         fprintf(stderr, "runevm: stack overflow: the stack would exceed %zu bytes (--stack-size N raises the limit)\n", stack_limit(vm));
-    exit(2);
+    vm_stop(vm, 2);
 }
 /* The capacity for need elements (stack_grown); where that passes the
    limit and the program armed the stack's limit (rt_limit_stack), its
@@ -129,7 +138,7 @@ static size_t stack_capacity(VM *vm, size_t cap, size_t first, size_t need, size
 static void raw_area(VM *vm, size_t had) {
     uint64_t *r = realloc(vm->raw, vm->stack_cap * sizeof *r);
     if (r) vm->raw = r;
-    else if (vm->stack_cap > had) { fprintf(stderr, "runevm: out of memory (stack)\n"); exit(2); }
+    else if (vm->stack_cap > had) vm_no_memory(vm, "stack");
     vm->raw_delta = (uintptr_t)vm->raw - (uintptr_t)vm->stack;
 }
 void vm_raw_area(VM *vm) { raw_area(vm, 0); }
@@ -140,7 +149,7 @@ void vm_grow_stack(VM *vm, size_t need) {
     size_t had = vm->stack_cap;
     size_t ncap = stack_capacity(vm, vm->stack_cap, 1024, need, sizeof(Value));
     Value *ns = realloc(vm->stack, ncap * sizeof(Value));
-    if (!ns) { fprintf(stderr, "runevm: out of memory (stack)\n"); exit(2); }
+    if (!ns) vm_no_memory(vm, "stack");
     vm->stack = ns;
     vm->stack_cap = ncap;
     if (vm->stack_room) { vm->stack_room = vm_room(vm, vm->stack_clean); clean_written(vm); }   /* where the clean part ends now */
@@ -150,7 +159,7 @@ void vm_grow_stack(VM *vm, size_t need) {
 void vm_grow_frames(VM *vm) {
     size_t ncap = stack_capacity(vm, vm->frames_cap, 256, vm->frames_cap + 1, sizeof(Frame));
     Frame *nf = realloc(vm->frames, ncap * sizeof(Frame));
-    if (!nf) { fprintf(stderr, "runevm: out of memory (frames)\n"); exit(2); }
+    if (!nf) vm_no_memory(vm, "frames");
     vm->frames = nf;
     vm->frames_cap = ncap;
 }
@@ -320,7 +329,7 @@ void vm_push_handler(VM *vm, uint32_t pc) {
     if (vm->hp >= vm->handlers_cap) {
         size_t ncap = stack_capacity(vm, vm->handlers_cap, 64, vm->handlers_cap + 1, sizeof(Handler));
         Handler *nh = realloc(vm->handlers, ncap * sizeof(Handler));
-        if (!nh) { fprintf(stderr, "runevm: out of memory (handlers)\n"); exit(2); }
+        if (!nh) vm_no_memory(vm, "handlers");
         vm->handlers = nh;
         vm->handlers_cap = ncap;
     }
@@ -994,7 +1003,9 @@ void vm_exit(VM *vm, int status) {
                 (long long)vm->gc_ns, (long long)vm->gc_longest_ns);
     }
     heap_log_close(vm);
+    vm_isa_report(vm);
     fflush(stderr);
+    if (vm->host) vm->host->over(vm->host, vm, status, 1);
     if (vm_destroy(vm)) foreign_abandon(vm->foreign);
     sys_shm_cleanup_all();
     exit(status);

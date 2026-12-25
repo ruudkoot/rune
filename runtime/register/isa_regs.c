@@ -524,7 +524,7 @@ static void read_header(VM *vm, size_t b, FrameRef *f) {
    collections' walk, vm_frames_from; the barrier's pass): one of the two
    landings it met last -- a deep recursion's frames return to one or two,
    a recursive call or two -- or one the region was asked of lately
-   (jit_landing_seen) read in line, the caller's base by how far below
+   (VM.jit_seen) read in line, the caller's base by how far below
    the frame it is; else the header read as above (*f filled, the step
    given 0). */
 typedef struct { Value word; uint32_t func, pc; size_t below; } LastLanding;
@@ -546,7 +546,7 @@ static inline int step_down(VM *vm, size_t b, LastLanding *last, Caller *c, Fram
         c->pc = last[0].pc;
         below = last[0].below;
     } else {
-        const struct LandingSeen *seen = jit_landing_seen ? &jit_landing_seen[jit_seen_slot(w)] : NULL;
+        const struct LandingSeen *seen = vm->jit_seen ? &vm->jit_seen[jit_seen_slot(w)] : NULL;
         if (seen && seen->word == w) {
             c->func = seen->func;
             c->pc = seen->pc;
@@ -882,8 +882,6 @@ void vm_safepoints_restore(VM *vm, const NativeSafepoints *saved) {
    it applies, and the rest what it was given; a closure of k parameters
    says k in its contag, 0 for one. */
 
-static void apply_stats(void);
-static int apply_sites_on;
 static void apply_site(VM *vm, uint32_t caller, uint32_t callee, uint32_t n, uint32_t kind);
 
 /* <apply K R>: register 0 the closure, 1 to K its arguments, K + 1 to K + R
@@ -953,8 +951,8 @@ int vm_isa_after_load(VM *vm, char *err, size_t errlen) {
     uint32_t amax0 = p->apply_amax, nmax0 = p->apply_nmax;
     uint32_t amax = amax0 > 1 ? amax0 : 1, nmax = nmax0 > 1 ? nmax0 : 1;
     int any = amax0 || nmax0;
-    { static int once; const char *e = getenv("RUNE_APPLY_STATS");
-      if (e && (*e == '1' || *e == '2') && !once) { once = 1; apply_sites_on = *e == '2'; reg_apply_stats = 1; atexit(apply_stats); } }
+    const char *stats = getenv("RUNE_APPLY_STATS");
+    if (stats && (*stats == '1' || *stats == '2')) vm->apply.stats = *stats - '0';
     if (!any) return 1;
     /* those it has: the table as it is before any is added */
     vm->apply_nfuncs = UINT32_MAX;
@@ -1009,10 +1007,6 @@ static void apply_enter(VM *vm, uint32_t f, Value cv, size_t t, size_t from, uin
     vm->pc = fn->code_offset;
 }
 
-uint64_t reg_apply_counts[4];   /* the general path's: saturated, partial, over-applied, a partial application's */
-int reg_apply_stats;
-uint64_t jit_apply_fast_counts[6];
-
 uint32_t reg_apply_stub(VM *vm, uint32_t k, uint32_t r) {
     apply_table(vm);   /* an image's program has its functions, and no table until here */
     if (!vm->apply_stubs || k < 1 || r < 1 || k > vm->apply_kmax || r > vm->apply_rmax) return UINT32_MAX;
@@ -1025,8 +1019,7 @@ uint32_t reg_apply_stub(VM *vm, uint32_t k, uint32_t r) {
    application's) and the case, the names kept as they are first seen
    (the program is gone at exit); the most used printed at exit */
 enum { APPLY_SITES = 1 << 14 };
-typedef struct { uint32_t caller, callee, n, kind; uint64_t count; char *in, *of; } ApplySite;
-static ApplySite apply_sites[APPLY_SITES];
+typedef struct ApplySite { uint32_t caller, callee, n, kind; uint64_t count; char *in, *of; } ApplySite;
 static char *apply_name(VM *vm, uint32_t f) {
     const char *s = f < vm->prog.nfuncs && vm->prog.funcs[f].name ? vm->prog.funcs[f].name : "?";
     char *c = malloc(strlen(s) + 1);
@@ -1034,9 +1027,11 @@ static char *apply_name(VM *vm, uint32_t f) {
     return c;
 }
 static void apply_site(VM *vm, uint32_t caller, uint32_t callee, uint32_t n, uint32_t kind) {
+    ApplySite *sites = vm->apply.sites ? vm->apply.sites : (vm->apply.sites = calloc(APPLY_SITES, sizeof *sites));
+    if (!sites) return;
     uint32_t h = (caller * 2654435761u ^ callee * 40503u ^ n * 97u ^ kind) & (APPLY_SITES - 1);
     for (uint32_t i = 0; i < APPLY_SITES; i++, h = (h + 1) & (APPLY_SITES - 1)) {
-        ApplySite *s = &apply_sites[h];
+        ApplySite *s = &sites[h];
         if (s->count && (s->caller != caller || s->callee != callee || s->n != n || s->kind != kind)) continue;
         if (!s->count) {
             s->caller = caller; s->callee = callee; s->n = n; s->kind = kind;
@@ -1050,24 +1045,31 @@ static int apply_site_order(const void *a, const void *b) {
     uint64_t x = ((const ApplySite *)a)->count, y = ((const ApplySite *)b)->count;
     return x < y ? 1 : x > y ? -1 : 0;
 }
-static void apply_stats(void) {
-    if (apply_sites_on) {
+static void apply_report(VM *vm) {
+    const uint64_t *general = vm->apply.general, *fast = vm->apply.fast;
+    if (vm->apply.sites) {
         static const char *kinds[] = { "saturated", "partial", "over-applied" };
-        qsort(apply_sites, APPLY_SITES, sizeof apply_sites[0], apply_site_order);
-        for (int i = 0; i < 40 && apply_sites[i].count; i++) {
-            const ApplySite *s = &apply_sites[i];
+        qsort(vm->apply.sites, APPLY_SITES, sizeof(ApplySite), apply_site_order);
+        for (int i = 0; i < 40 && vm->apply.sites[i].count; i++) {
+            const ApplySite *s = &vm->apply.sites[i];
             fprintf(stderr, "runevm: apply site %llu %s, %u arguments, in %s, of %s\n", (unsigned long long)s->count,
                     kinds[s->kind], s->n, s->in ? s->in : "?", s->of ? s->of : "?");
         }
     }
     fprintf(stderr, "runevm: apply: general %llu saturated, %llu partial, %llu over-applied, %llu partial applications applied\n",
-            (unsigned long long)reg_apply_counts[0], (unsigned long long)reg_apply_counts[1],
-            (unsigned long long)reg_apply_counts[2], (unsigned long long)reg_apply_counts[3]);
+            (unsigned long long)general[0], (unsigned long long)general[1],
+            (unsigned long long)general[2], (unsigned long long)general[3]);
     fprintf(stderr, "runevm: apply: compiled %llu partial, %llu partial applications applied, %llu in tail calls, %llu over-applied, %llu in tail calls, %llu partial of partial\n",
-            (unsigned long long)jit_apply_fast_counts[0], (unsigned long long)jit_apply_fast_counts[1],
-            (unsigned long long)jit_apply_fast_counts[2], (unsigned long long)jit_apply_fast_counts[3],
-            (unsigned long long)jit_apply_fast_counts[4], (unsigned long long)jit_apply_fast_counts[5]);
+            (unsigned long long)fast[0], (unsigned long long)fast[1],
+            (unsigned long long)fast[2], (unsigned long long)fast[3],
+            (unsigned long long)fast[4], (unsigned long long)fast[5]);
 }
+
+void vm_isa_report(VM *vm) {
+    if (vm->jit.stats) jit_print_stats(vm);
+    if (vm->apply.stats) apply_report(vm);
+}
+void vm_isa_release(struct JitProgram *jit) { jit_release(jit); }
 
 int reg_apply(VM *vm, uint32_t n, int tail, uint32_t ret_pc) {
     Program *p = &vm->prog;
@@ -1080,7 +1082,7 @@ int reg_apply(VM *vm, uint32_t n, int tail, uint32_t ret_pc) {
         if (fidx == REG_PAP) {
             /* what it was given before the arguments, and the closure it applies */
             uint32_t s = obj_len(c) - 2;
-            reg_apply_counts[3]++;
+            vm->apply.general[3]++;
             if (vm->sp + s > vm->stack_cap) { vm_grow_stack(vm, vm->sp + s); c = val_ptr(vm->stack[t]); }
             memmove(vm->stack + t + 1 + s, vm->stack + t + 1, (size_t)n * sizeof(Value));
             for (uint32_t i = 0; i < s; i++) vm->stack[t + 1 + i] = obj_field(c, 2 + i);
@@ -1093,16 +1095,16 @@ int reg_apply(VM *vm, uint32_t n, int tail, uint32_t ret_pc) {
         if (fidx < 0 || (uint64_t)fidx >= p->nfuncs) vm_fatal(vm, "bad function index");
         uint32_t arity = obj_contag(c) ? obj_contag(c) : 1;
         if (n == arity) {
-            reg_apply_counts[0]++;
-            if (apply_sites_on) apply_site(vm, vm->func, (uint32_t)fidx, n, 0);
+            vm->apply.general[0]++;
+            if (vm->apply.stats == 2) apply_site(vm, vm->func, (uint32_t)fidx, n, 0);
             apply_enter(vm, (uint32_t)fidx, fv, t, t + 1, n, tail, ret_pc);
             return REG_APPLY_ENTERED;
         }
         if (n < arity) {
             /* a partial application, made with the closure and the
                arguments where the collector sees them */
-            reg_apply_counts[1]++;
-            if (apply_sites_on) apply_site(vm, vm->func, (uint32_t)fidx, n, 1);
+            vm->apply.general[1]++;
+            if (vm->apply.stats == 2) apply_site(vm, vm->func, (uint32_t)fidx, n, 1);
             Obj *pap = vm_alloc_fields(vm, K_CLOSURE, (uint16_t)(arity - n), n + 2);
             Value *fs = obj_fields(pap);
             fs[0] = mk_int(REG_PAP);
@@ -1119,8 +1121,8 @@ int reg_apply(VM *vm, uint32_t n, int tail, uint32_t ret_pc) {
         }
         /* over-applied: <apply K R> given the closure and every argument,
            which enters it with its K and gives what it returns the rest */
-        reg_apply_counts[2]++;
-        if (apply_sites_on) apply_site(vm, vm->func, (uint32_t)fidx, n, 2);
+        vm->apply.general[2]++;
+        if (vm->apply.stats == 2) apply_site(vm, vm->func, (uint32_t)fidx, n, 2);
         uint32_t k = arity, r = n - arity;
         apply_table(vm);
         uint32_t stub = k <= vm->apply_kmax && r <= vm->apply_rmax && vm->apply_stubs ? vm->apply_stubs[(size_t)(k - 1) * vm->apply_rmax + (r - 1)] : UINT32_MAX;

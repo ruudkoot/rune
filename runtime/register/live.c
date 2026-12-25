@@ -469,7 +469,7 @@ void reg_frame_live_set(VM *vm, uint32_t func, uint32_t n, const uint32_t *pcs, 
     uint32_t *t = malloc(size * sizeof *t);
     uint64_t *at = malloc(size * sizeof *at);
     if (words) fn->live_more = more_block(size, words, nsets, sets);
-    if (!t || !at || (words && !fn->live_more)) { fprintf(stderr, "runevm: out of memory (live)\n"); exit(2); }
+    if (!t || !at || (words && !fn->live_more)) vm_no_memory(vm, "live");
     for (uint32_t i = 0; i < size; i++) t[i] = LIVE_EMPTY;
     for (uint32_t k = 0; k < n; k++) {
         uint32_t i = live_slot(t, size - 1, pcs[k]);

@@ -398,6 +398,29 @@ typedef struct GcRun {
     struct Share *share;        /* runtime/gc/share.c's, for its visitors */
 } GcRun;
 
+/* The general path of a call through a closure, counted
+   (runtime/register/isa_regs.c, reg_apply): its uses, saturated, partial,
+   over-applied and of a partial application, always; and, where
+   RUNE_APPLY_STATS asks (stats 1, or 2 for the sites too), those of
+   compiled code (jit/emit.c): a partial application made, one entered with
+   the arguments it wants by a call and by a tail call, a closure of one
+   over-applied through its stub by a call and by a tail call, and a
+   partial application made of one given fewer than it wants. */
+typedef struct ApplyCounts {
+    uint64_t general[4], fast[6];
+    int stats;
+    struct ApplySite *sites;   /* of the general path, by site (a table of APPLY_SITES); NULL before the first */
+} ApplyCounts;
+
+/* What runs a VM that is one of several in its process (runtime/copies.c):
+   told, on the VM's own thread, that its run is over -- ended in order
+   with status, the VM whole, or stopped where it was, by an error, the VM
+   as the error found it -- in place of the process's end. It does not
+   return: it ends the thread. */
+typedef struct VMHost {
+    void (*over)(struct VMHost *host, struct VM *vm, int status, int ended);
+} VMHost;
+
 typedef struct VM {
     /* First what compiled code reads and writes most, in 128 bytes:
        runtime/register's JIT (and native code) names a field by its
@@ -753,7 +776,18 @@ typedef struct VM {
        (load_program_mem), and what the check finds of any program held to
        what is read of a trusted one (after linked, for the same reason) */
     int check_bytecode;
-    GcRun gc_run;            /* (after check_bytecode, for the same reason) */
+    /* The rest after check_bytecode for the same reason. The one
+       collection's of this VM: */
+    GcRun gc_run;
+    /* the state of its JIT (runtime/register/jit.h; NULL until its first
+       function is asked for, and always in runevm-stack), kept where an
+       image takes the VM's place (vm_become); and its cache of return
+       words (JitProgram.seen), which the walk of the frames reads in line */
+    struct JitProgram *jit_program;
+    struct LandingSeen *jit_seen;
+    ApplyCounts apply;
+    VMHost *host;            /* NULL where the process is this VM's: its end the process's (vm_stop) */
+    int telling;             /* the fatal errors being told (vm_fatal) */
 } VM;
 
 /* Whether p points into the room objects are made in (alloc). Young and
@@ -1076,6 +1110,14 @@ void vm_frames_to_interpreter(VM *vm);
 /* Every normal end of a run (halt, the exit primitive, an uncaught exception)
    goes through vm_exit, which flushes and prints what --count and --stats ask for. */
 VM_NORETURN void vm_exit(VM *vm, int status);
+/* Every other end of the runtime's, after its message, wherever it is met:
+   what the instruction set counted told (vm_isa_report), and the process
+   ended with status -- or the VM's host told, where it has one (VMHost). No
+   other function outside runtime/sys calls exit once there is a VM. */
+VM_NORETURN void vm_stop(VM *vm, int status);
+/* ... with status 2 and the message "out of memory", and of what, where
+   what is not NULL */
+VM_NORETURN void vm_no_memory(VM *vm, const char *what);
 int vm_raise(VM *vm, Value exn);            /* unwinds; returns 1 (never returns on uncaught) */
 int vm_raise_builtin(VM *vm, int k);        /* k's packet raised: allocates nothing */
 void vm_builtin_packets(VM *vm);            /* the built-in exceptions' packets made, where they are not (VM.builtin_packets) */
@@ -1246,7 +1288,8 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
 int64_t load_unit_mem(VM *vm, const uint8_t *data, size_t size, char *err, size_t errlen);
 /* the exports of the units loaded, found again after an image was read */
 int unit_exports_rehash(VM *vm);
-/* the program is another (VM.prog_epoch) */
+/* the program is another (VM.prog_epoch: past every number this VM's
+   programs had, the image's that takes its place too, vm_become) */
 void program_epoch(VM *vm);
 
 /* What each instruction set gives the loading of a unit (runtime/stack/isa_stack.c,
@@ -1273,6 +1316,12 @@ uint32_t return_function_code(uint8_t *out, uint32_t *nlocals);
    of more arguments, those it has not already: after a program is loaded,
    and after each unit (load_unit_mem). 1, or 0 and why. */
 int vm_isa_after_load(VM *vm, char *err, size_t errlen);
+/* what the instruction set tells at the end of a run (--jit-stats,
+   RUNE_APPLY_STATS), its last message; and what of it outlives its VM --
+   the JIT's state, whose code the VM's thread may still have frames of
+   while it ends -- given back once that thread is gone (VM.jit_program) */
+void vm_isa_report(VM *vm);
+void vm_isa_release(struct JitProgram *jit);
 /* The stack bytecode's general path of a call through a closure (D15 C;
    runtime/stack/isa_stack.c), for its loop: the closure and n arguments
    on the stack's top; a frame made (pushed at the closure, returning to

@@ -1074,6 +1074,13 @@ int vm_become(VM *vm, const char *path) {
     next->ret_word = vm->ret_word;   /* (native-frames.md, M4) */
     next->barrier_stub = vm->barrier_stub;   /* (M5: armed as the next collection begins the watermark) */
     vm_frames_to_interpreter(next);
+    /* the JIT's state goes on, its code for the program before let go when
+       it is next asked for (jit_make), which the epoch tells it */
+    next->jit_program = vm->jit_program;
+    next->jit_seen = vm->jit_seen;
+    next->prog_epoch += vm->prog_epoch;
+    next->apply = vm->apply;
+    next->host = vm->host;
     next->gc_log = vm->gc_log;
     next->gc_log_t0 = vm->gc_log_t0;
     next->gc_verify = vm->gc_verify;

@@ -589,7 +589,7 @@ static size_t grown_to(const VM *vm, size_t size, size_t used, size_t needed) {
            percent a step, to a multiple of 1 MiB, where the heap doubles. */
         size_t step = want / 100 * RUNE_HEAP_GROW;
         step = (step + 1048575) / 1048576 * 1048576;
-        if (step > SIZE_MAX - want) { fprintf(stderr, "runevm: out of memory\n"); exit(2); }
+        if (step > SIZE_MAX - want) vm_no_memory(vm, NULL);
         if (vm->heap_limit && want + step > vm->heap_limit) return vm->heap_limit;
         want += step;
 #else

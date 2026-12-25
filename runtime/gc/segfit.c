@@ -19,16 +19,11 @@
 #define BLOCK ((size_t)1 << SF_BLOCK_SHIFT)
 #define SF_MIXED 0xFF   /* a block of objects side by side, of no class */
 
-static void out_of_memory(void) {
-    fprintf(stderr, "runevm: out of memory\n");
-    exit(2);
-}
-
-static void push(char ***list, size_t *n, size_t *cap, char *block) {
+static void push(VM *vm, char ***list, size_t *n, size_t *cap, char *block) {
     if (*n == *cap) {
         size_t c = *cap ? 2 * *cap : 64;
         char **l = realloc(*list, c * sizeof *l);
-        if (!l) out_of_memory();
+        if (!l) vm_no_memory(vm, NULL);
         *list = l;
         *cap = c;
     }
@@ -49,7 +44,7 @@ static void classes(VM *vm) {
     }
     vm->gc.sf_nclasses = n;
     vm->gc.sf_class_of = malloc(8192 / 8 + 1);
-    if (!vm->gc.sf_class_of) out_of_memory();
+    if (!vm->gc.sf_class_of) vm_no_memory(vm, NULL);
     int k = 0;
     for (size_t e = 0; e <= 8192 / 8; e++) {
         while (k < n - 1 && vm->gc.sf_size[k] < 8 * e) k++;
@@ -82,7 +77,7 @@ static void new_chunk(VM *vm) {
     c->top = chunk_room(c);
     chunk_append(vm, c);
     for (size_t b = c->size >> SF_BLOCK_SHIFT; b-- > (c->payload >> SF_BLOCK_SHIFT); )
-        push(&vm->gc.sf_free, &vm->gc.sf_nfree, &vm->gc.sf_free_cap, (char *)c + (b << SF_BLOCK_SHIFT));
+        push(vm, &vm->gc.sf_free, &vm->gc.sf_nfree, &vm->gc.sf_free_cap, (char *)c + (b << SF_BLOCK_SHIFT));
 }
 
 Obj *segfit_place(VM *vm, size_t size) {
@@ -162,7 +157,7 @@ void segfit_adopted(VM *vm) {
         size_t end = c->payload + c->top;
         for (size_t b = c->size >> SF_BLOCK_SHIFT; b-- > (c->payload >> SF_BLOCK_SHIFT); ) {
             if ((b << SF_BLOCK_SHIFT) < end) blocks[b].cls = SF_MIXED;
-            else push(&vm->gc.sf_free, &vm->gc.sf_nfree, &vm->gc.sf_free_cap, (char *)c + (b << SF_BLOCK_SHIFT));
+            else push(vm, &vm->gc.sf_free, &vm->gc.sf_nfree, &vm->gc.sf_free_cap, (char *)c + (b << SF_BLOCK_SHIFT));
         }
         c->top = chunk_room(c);
     }
@@ -200,7 +195,7 @@ void segfit_sweep(VM *vm, int counted) {
             blocks[b].marked = 0;
             if (!m) {
                 blocks[b].cls = 0;
-                push(&vm->gc.sf_free, &vm->gc.sf_nfree, &vm->gc.sf_free_cap, block);
+                push(vm, &vm->gc.sf_free, &vm->gc.sf_nfree, &vm->gc.sf_free_cap, block);
                 continue;
             }
             used++;
@@ -208,7 +203,7 @@ void segfit_sweep(VM *vm, int counted) {
             SfClass *cl = &vm->gc.sf[blocks[b].cls - 1];
             uint32_t cells = cells_of(block, vm->gc.sf_size[blocks[b].cls - 1]);
             blocks[b].free = (uint16_t)(cells - m);
-            if (cells > m) push(&cl->list, &cl->n, &cl->cap, block);
+            if (cells > m) push(vm, &cl->list, &cl->n, &cl->cap, block);
         }
         if (!used && c->next) {
             vm->gc.sf_nfree = free0;

@@ -151,7 +151,7 @@ const char *heap_check(VM *vm, const void **at) {
     c.chunks = malloc((c.n ? c.n : 1) * sizeof *c.chunks);
     c.starts = calloc(total / 64 + 1, 1);
     c.young = calloc((vm->gc.nursery ? vm->alloc.used : 0) / 64 + 1, 1);
-    if (!c.chunks || !c.starts || !c.young) { fprintf(stderr, "runevm: out of memory\n"); exit(2); }
+    if (!c.chunks || !c.starts || !c.young) vm_no_memory(vm, NULL);
     c.n = 0;
     for (Chunk *k = heap_first(vm); k; k = k->next) c.chunks[c.n++] = k;
     for (Chunk *k = vm->gc.los; k; k = k->next) c.chunks[c.n++] = k;
@@ -261,5 +261,5 @@ void heap_verify(VM *vm, const char *when) {
     const char *failed = heap_check(vm, &at);
     if (!failed) return;
     fprintf(stderr, "runevm: --gc-verify: %s collection %zu: %s (%p)\n", when, vm->gc_count + 1, failed, at);
-    exit(2);
+    vm_stop(vm, 2);
 }

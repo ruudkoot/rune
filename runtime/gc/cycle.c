@@ -70,16 +70,11 @@
 #define CYCLE_FIELD_WORK 8                    /* the work of a field scanned, in bytes of a field */
 #define CYCLE_OBJECT_WORK 64                  /* the work of an object marked */
 
-static void out_of_memory(void) {
-    fprintf(stderr, "runevm: out of memory\n");
-    exit(2);
-}
-
 static void push_gray(VM *vm, Obj *o) {
     if (vm->gc.ngray == vm->gc.gray_cap) {
         size_t cap = vm->gc.gray_cap ? 2 * vm->gc.gray_cap : 256;
         Obj **g = realloc(vm->gc.gray, cap * sizeof *g);
-        if (!g) out_of_memory();
+        if (!g) vm_no_memory(vm, NULL);
         vm->gc.gray = g;
         vm->gc.gray_cap = cap;
     }

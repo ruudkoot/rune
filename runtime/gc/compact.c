@@ -17,11 +17,6 @@
 
 #define GRAIN_SHIFT 7   /* 128 bytes a table entry */
 
-static void out_of_memory(void) {
-    fprintf(stderr, "runevm: out of memory\n");
-    exit(2);
-}
-
 /* the place after d for an object of size: d, or the next chunk's payload
    where the object does not fit the room left in d's chunk */
 static char *fwd_next(char *d, size_t size) {
@@ -90,14 +85,14 @@ void compact_old(VM *vm) {
     for (Chunk *c = vm->gc.first; c; c = c->next) c->base = k.nchunks++;
     if (!k.nchunks) return;
     k.fwd = calloc(k.nchunks, sizeof *k.fwd);
-    if (!k.fwd) out_of_memory();
+    if (!k.fwd) vm_no_memory(vm, NULL);
 
     /* the places: the table of each chunk, the first object's in each 128 bytes */
     char *d = chunk_payload(vm->gc.first);
     for (Chunk *c = vm->gc.first; c; c = c->next) {
         size_t grains = c->size >> GRAIN_SHIFT;
         char **t = k.fwd[index_of(c)] = malloc(grains * sizeof *t);
-        if (!t) out_of_memory();
+        if (!t) vm_no_memory(vm, NULL);
         size_t next = 0;
         for (size_t at = chunk_bits_next(c, 0); at != CHUNK_END; ) {
             size_t size = obj_size((Obj *)(chunk_payload(c) + at));
@@ -128,10 +123,10 @@ void compact_old(VM *vm) {
     /* the objects moved, in order, each to a place no later than its own;
        the new bits kept apart until every chunk is walked */
     uint64_t **bits = calloc(k.nchunks, sizeof *bits);
-    if (!bits) out_of_memory();
+    if (!bits) vm_no_memory(vm, NULL);
     for (Chunk *c = vm->gc.first; c; c = c->next) {
         bits[index_of(c)] = calloc(c->size >> 9, sizeof(uint64_t));
-        if (!bits[index_of(c)]) out_of_memory();
+        if (!bits[index_of(c)]) vm_no_memory(vm, NULL);
         c->used = 0;
     }
     d = chunk_payload(vm->gc.first);

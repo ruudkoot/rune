@@ -6,11 +6,6 @@
 #include "sys/sys.h"
 #include <string.h>
 
-static void out_of_memory(void) {
-    fprintf(stderr, "runevm: out of memory\n");
-    exit(2);
-}
-
 /* A chunk of CHUNK_SIZE, its tables in front of its payload (gc.h), for
    its first use: the system's memory is zero, so its tables are clear */
 static void chunk_layout(Chunk *c) {
@@ -110,7 +105,7 @@ Chunk *chunk_try(VM *vm, size_t bytes, int kind, int fields) {
 
 Chunk *chunk_take(VM *vm, size_t bytes, int kind, int fields) {
     Chunk *c = chunk_try(vm, bytes, kind, fields);
-    if (!c) out_of_memory();
+    if (!c) vm_no_memory(vm, NULL);
     return c;
 }
 
@@ -307,9 +302,9 @@ Obj *alloc_next(VM *vm, size_t size, int fields, int may_fail) {
 /* a non-moving chunk's lines: for each 64 bytes, the offset from the
    chunk's base of the first object that begins there or after, so that
    heap_offset_of walks the bits of one line */
-static void number_lines(Chunk *c) {
+static void number_lines(VM *vm, Chunk *c) {
     size_t nlines = c->size >> 6, next = 0;
-    if (!c->lines && !(c->lines = malloc(nlines * sizeof *c->lines))) out_of_memory();
+    if (!c->lines && !(c->lines = malloc(nlines * sizeof *c->lines))) vm_no_memory(vm, NULL);
     uint32_t off = 0;
     for (size_t at = chunk_bits_next(c, 0); at != CHUNK_END; ) {
         size_t size = obj_size((Obj *)(chunk_payload(c) + at));
@@ -325,7 +320,7 @@ void heap_number(VM *vm) {
     for (Chunk *c = heap_first(vm); c; c = c->next) {
         c->base = base;
         base += chunk_used(vm, c);
-        if (c->kind == CHUNK_MARK) number_lines(c);
+        if (c->kind == CHUNK_MARK) number_lines(vm, c);
     }
     Chunk *last_los = NULL;
     for (Obj *o = los_first(vm); o; o = los_next(vm, o)) {
@@ -379,7 +374,7 @@ static void read_segment(VM *vm, uint64_t base, char *at) {
     if (vm->gc.nsegs == vm->gc.segs_cap) {
         size_t cap = vm->gc.segs_cap ? 2 * vm->gc.segs_cap : 64;
         HeapSeg *s = realloc(vm->gc.segs, cap * sizeof *s);
-        if (!s) out_of_memory();
+        if (!s) vm_no_memory(vm, NULL);
         vm->gc.segs = s;
         vm->gc.segs_cap = cap;
     }

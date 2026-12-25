@@ -42,7 +42,7 @@ static void nat_h_fatal(VM *vm, int64_t code) {
     fprintf(stderr, "runevm: native code (function %u, %s): %s\n", vm->func,
             vm->func < vm->prog.nfuncs ? vm->prog.funcs[vm->func].name : "?",
             code >= 0 && code < 6 ? what[code] : "?");
-    exit(70);
+    vm_stop(vm, 70);
 }
 static Value nat_h_mkreal(VM *vm, uint64_t bits) { return mk_real(vm, real_of_bits(bits)); }
 /* the box of a 64-bit number whose bits no immediate holds, and Overflow
@@ -263,9 +263,9 @@ static uint32_t nat_hash(const uint8_t *b, size_t n) {
     return h & 0x3fffffffu;
 }
 
-static void nat_refuse(const char *path, const char *why) {
+static void nat_refuse(VM *vm, const char *path, const char *why) {
     fprintf(stderr, "runevm: --native: %s: %s\n", path, why);
-    exit(2);
+    vm_stop(vm, 2);
 }
 
 /* the image's layout (lib/native/native_image.sml): a header of eleven
@@ -297,7 +297,7 @@ void nat_load(VM *vm, JitProgram *jit) {
         const char *rbc = vm->jit.native_rbc ? vm->jit.native_rbc : "";
         size_t n = strlen(rbc);
         if (n >= 4 && strcmp(rbc + n - 4, ".rbc") == 0) n -= 4;
-        if (n + 5 > sizeof derived) nat_refuse(rbc, "a name too long");
+        if (n + 5 > sizeof derived) nat_refuse(vm, rbc, "a name too long");
         memcpy(derived, rbc, n);
         memcpy(derived + n, ".nat", 5);
         path = derived;
@@ -306,72 +306,72 @@ void nat_load(VM *vm, JitProgram *jit) {
     /* an executable's table, linked with its program, or the image's file */
     const uint8_t *f = lp ? LINKED_AT(lp, table) : nat_read(path, &len);
     if (lp) len = (size_t)lp->table_size;
-    if (!f) nat_refuse(path, "cannot read it");
-    if (len < NAT_HEADER || memcmp(f, "RNAT", 4) || rd32(f + 4) != NAT_VERSION) nat_refuse(path, "not an image of native code of this version");
-    if (rd32(f + 8) != native_layout_key()) nat_refuse(path, "made for another build of the VM (its layout's key)");
-    if (((rd32(f + 40) & 2) != 0) != JIT_WIN) nat_refuse(path, JIT_WIN ? "made for Linux" : "made for Windows");
+    if (!f) nat_refuse(vm, path, "cannot read it");
+    if (len < NAT_HEADER || memcmp(f, "RNAT", 4) || rd32(f + 4) != NAT_VERSION) nat_refuse(vm, path, "not an image of native code of this version");
+    if (rd32(f + 8) != native_layout_key()) nat_refuse(vm, path, "made for another build of the VM (its layout's key)");
+    if (((rd32(f + 40) & 2) != 0) != JIT_WIN) nat_refuse(vm, path, JIT_WIN ? "made for Linux" : "made for Windows");
     if (!lp) {
         uint8_t *rbc = vm->jit.native_rbc ? nat_read(vm->jit.native_rbc, &rlen) : NULL;
-        if (!rbc || rd32(f + 16) != (uint32_t)rlen || rd32(f + 12) != nat_hash(rbc, rlen)) nat_refuse(path, "made of another program");
+        if (!rbc || rd32(f + 16) != (uint32_t)rlen || rd32(f + 12) != nat_hash(rbc, rlen)) nat_refuse(vm, path, "made of another program");
         free(rbc);
     }
     uint32_t nprog = rd32(f + 20), nnat = rd32(f + 24), ncode = rd32(f + 28), nhelp = rd32(f + 32), nreal = rd32(f + 36);
     uint32_t flags = rd32(f + 40);
-    if (!!(flags & NAT_AARCH64) != (JIT_TARGET == 2)) nat_refuse(path, "made for another machine");
+    if (!!(flags & NAT_AARCH64) != (JIT_TARGET == 2)) nat_refuse(vm, path, "made for another machine");
     /* the loader appends its apply functions after the program's own */
-    if (nprog > vm->prog.nfuncs) nat_refuse(path, "of a program of more functions");
-    if (JIT_CALLS_RET(vm)) nat_refuse(path, "not under --jit-returns=call");
-    if (!jit->code_mem && !jit_region_init(vm, jit)) nat_refuse(path, "no code region");
+    if (nprog > vm->prog.nfuncs) nat_refuse(vm, path, "of a program of more functions");
+    if (JIT_CALLS_RET(vm)) nat_refuse(vm, path, "not under --jit-returns=call");
+    if (!jit->code_mem && !jit_region_init(vm, jit)) nat_refuse(vm, path, "no code region");
     const uint8_t *p = f + NAT_HEADER, *end = f + len;
     const uint8_t *helpers = p;
-    for (uint32_t i = 0; i < nhelp; i++) { if (p + 8 > end) nat_refuse(path, "cut short"); p += 8 + rd32(p + 4); }
+    for (uint32_t i = 0; i < nhelp; i++) { if (p + 8 > end) nat_refuse(vm, path, "cut short"); p += 8 + rd32(p + 4); }
     const uint8_t *reals = p;
     p += 8 * (size_t)nreal;
     const uint8_t *funcs = p;
     for (uint32_t i = 0; i < nnat; i++) {
-        if (p + 28 > end) nat_refuse(path, "cut short");
+        if (p + 28 > end) nat_refuse(vm, path, "cut short");
         size_t words = nat_words(rd32(p + 16)), nlands = rd32(p + 24);
         p += 28 + 16 * nlands;
         if (words) {
-            if (p + 8 > end) nat_refuse(path, "cut short");
+            if (p + 8 > end) nat_refuse(vm, path, "cut short");
             size_t nsyncs = rd32(p), nsets = rd32(p + 4);
             p += 8;
-            for (size_t k = 0; k < nsets; k++) { if (p + 4 > end) nat_refuse(path, "cut short"); p += 4 + 12 * (size_t)rd32(p); }
+            for (size_t k = 0; k < nsets; k++) { if (p + 4 > end) nat_refuse(vm, path, "cut short"); p += 4 + 12 * (size_t)rd32(p); }
             p += 4 * nlands + 8 * nsyncs;
         }
     }
     const uint8_t *code = p;
     /* the code after the table in an image; in an executable, linked */
-    if (code > end || (size_t)(end - code) != (lp ? 0 : ncode)) nat_refuse(path, "its sizes do not add up");
+    if (code > end || (size_t)(end - code) != (lp ? 0 : ncode)) nat_refuse(vm, path, "its sizes do not add up");
     size_t size = ((size_t)ncode + 15) & ~(size_t)15;
     /* AArch64's code names a slot by the page it is in, told from the
        code's beginning, which is therefore a page's */
     if (!lp && NAT_ALIGN > 16) jit->code_used = (jit->code_used + NAT_ALIGN - 1) & ~(size_t)(NAT_ALIGN - 1);
-    if (!lp && jit->code_used + size + ((size_t)1 << 20) > jit->code_top) nat_refuse(path, "no room in the code region");
+    if (!lp && jit->code_used + size + ((size_t)1 << 20) > jit->code_top) nat_refuse(vm, path, "no room in the code region");
     uint8_t *at = lp ? (uint8_t *)(uintptr_t)LINKED_AT(lp, code) : jit->code_mem + jit->code_used;
     /* a slot of the code: in the image's code, or the executable's bss */
     uint8_t *slots = lp ? (uint8_t *)(uintptr_t)LINKED_AT(lp, slots) : NULL;
     size_t slot_base = lp ? (size_t)lp->slot_base : 0;
-    if (slot_base > ncode) nat_refuse(path, "its sizes do not add up");
+    if (slot_base > ncode) nat_refuse(vm, path, "its sizes do not add up");
 #define SLOT(off) (lp ? slots + ((off) - slot_base) : at + (off))
     size_t page = sys_code_page();
     size_t lo = jit->code_used & ~(page - 1), hi = (jit->code_used + size + page - 1) & ~(page - 1);
-    if (!lp && !sys_code_protect(jit->code_mem + lo, hi - lo, 0)) nat_refuse(path, "cannot write the code region");
+    if (!lp && !sys_code_protect(jit->code_mem + lo, hi - lo, 0)) nat_refuse(vm, path, "cannot write the code region");
     if (!lp) memcpy(at, code, ncode);
     p = helpers;
     for (uint32_t i = 0; i < nhelp; i++) {
         uint32_t off = rd32(p), n = rd32(p + 4);
         char name[64];
-        if (n >= sizeof name || off + 8 > ncode || off < slot_base) nat_refuse(path, "a helper out of range");
+        if (n >= sizeof name || off + 8 > ncode || off < slot_base) nat_refuse(vm, path, "a helper out of range");
         memcpy(name, p + 8, n); name[n] = 0;
         uint64_t v = helper_of(vm, jit, name);
-        if (!v) { fprintf(stderr, "runevm: --native: %s: no helper %s\n", path, name); exit(2); }
+        if (!v) { fprintf(stderr, "runevm: --native: %s: no helper %s\n", path, name); vm_stop(vm, 2); }
         wr64(SLOT(off), v);
         p += 8 + n;
     }
     for (uint32_t i = 0; i < nreal; i++) {
         uint32_t off = rd32(reals + 8 * i), ix = rd32(reals + 8 * i + 4);
-        if (ix >= vm->prog.nconsts || off + 8 > ncode || off < slot_base) nat_refuse(path, "a real constant out of range");
+        if (ix >= vm->prog.nconsts || off + 8 > ncode || off < slot_base) nat_refuse(vm, path, "a real constant out of range");
         double d = val_real(vm->prog.consts[ix]);
         uint64_t bits; memcpy(&bits, &d, 8);
         wr64(SLOT(off), bits);
@@ -394,18 +394,18 @@ void nat_load(VM *vm, JitProgram *jit) {
         if (words) {
             nsyncs = rd32(p); nsets = rd32(p + 4); p += 8;
             sets = calloc((size_t)nsets * words + 1, sizeof *sets);
-            if (!sets) { fprintf(stderr, "runevm: out of memory (native)\n"); exit(2); }
+            if (!sets) vm_no_memory(vm, "native");
             for (uint32_t k = 0; k < nsets; k++) {
                 uint32_t n = rd32(p);
                 for (p += 4; n; n--, p += 12) {
-                    if (rd32(p) >= words) nat_refuse(path, "a slot out of range");
+                    if (rd32(p) >= words) nat_refuse(vm, path, "a slot out of range");
                     sets[(size_t)k * words + rd32(p)] = rd64(p + 4);
                 }
             }
             numbers = p;
             p += 4 * (size_t)nlands + 8 * (size_t)nsyncs;
         }
-        if (fid >= nprog || start > ncode || fsize > ncode - start) nat_refuse(path, "a function out of range");
+        if (fid >= nprog || start > ncode || fsize > ncode - start) nat_refuse(vm, path, "a function out of range");
         CodeObject *co = &jit->codes[fid];
         Function *fn = &vm->prog.funcs[fid];
         /* the top level (function 0), whose frame vm_frame_top_level made
@@ -430,7 +430,7 @@ void nat_load(VM *vm, JitProgram *jit) {
         uint32_t *pcs = malloc((rows ? rows : 1) * sizeof *pcs);
         uint64_t *masks = malloc((rows ? rows : 1) * sizeof *masks);
         uint32_t *set_of = malloc((rows ? rows : 1) * sizeof *set_of);
-        if (!co->land_offs || !co->land_pcs || !pcs || !masks || !set_of) { fprintf(stderr, "runevm: out of memory (native)\n"); exit(2); }
+        if (!co->land_offs || !co->land_pcs || !pcs || !masks || !set_of) vm_no_memory(vm, "native");
         for (uint32_t k = 0; k < nlands; k++) {
             co->land_offs[k] = rd32(lp + 16 * k);
             co->land_pcs[k] = pcs[k] = rd32(lp + 16 * k + 4);
@@ -444,7 +444,7 @@ void nat_load(VM *vm, JitProgram *jit) {
                 masks[nlands + k] = ~(uint64_t)0;   /* (VM.top_live says) */
                 set_of[nlands + k] = rd32(s + 8 * (size_t)k + 4);
             }
-            for (size_t k = 0; k < rows; k++) if (set_of[k] >= nsets) nat_refuse(path, "a set out of range");
+            for (size_t k = 0; k < rows; k++) if (set_of[k] >= nsets) nat_refuse(vm, path, "a set out of range");
         }
         co->nlands = nlands;
         free(co->osr_pcs); free(co->osr_offs);
@@ -453,7 +453,7 @@ void nat_load(VM *vm, JitProgram *jit) {
         if (top) {
             co->osr_pcs = malloc(sizeof *co->osr_pcs);
             co->osr_offs = malloc(sizeof *co->osr_offs);
-            if (!co->osr_pcs || !co->osr_offs) { fprintf(stderr, "runevm: out of memory (native)\n"); exit(2); }
+            if (!co->osr_pcs || !co->osr_offs) vm_no_memory(vm, "native");
             co->osr_pcs[0] = fn->code_offset;
             co->osr_offs[0] = 0;
             co->nosr = 1;
@@ -463,7 +463,7 @@ void nat_load(VM *vm, JitProgram *jit) {
         co->tier = 3;
         co->size = fsize;
         co->code = at + start;
-        jit_code_placed(jit, fid, co->code, fsize);
+        jit_code_placed(vm, jit, fid, co->code, fsize);
         co->entry = co->code;
         jit->calls[fid].entry = co->code;
         jit->calls[fid].need = need;
@@ -479,7 +479,7 @@ void nat_load(VM *vm, JitProgram *jit) {
     /* flag 1: some functions give results past the first in registers to
        their callers' native code (D29 B), which a frame the interpreter
        began would not read: refused where the program has begun */
-    if (skipped && (flags & 1)) nat_refuse(path, "results in registers, and the program begun");
+    if (skipped && (flags & 1)) nat_refuse(vm, path, "results in registers, and the program begun");
     /* flag 8: some keep reals in raw slots (D27 B), beside the stack */
     if (flags & NAT_RAW) vm_raw_area(vm);
     if (getenv("RUNE_NATIVE_STATS"))

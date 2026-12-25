@@ -472,8 +472,7 @@ static void unit_put(VM *vm, uint32_t e) {
 }
 
 void program_epoch(VM *vm) {
-    static uint64_t epochs;
-    vm->prog_epoch = ++epochs;
+    vm->prog_epoch++;
 }
 
 int unit_exports_rehash(VM *vm) {
