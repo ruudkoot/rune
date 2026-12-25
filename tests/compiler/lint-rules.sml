@@ -12,6 +12,8 @@
      and runs from its level up (M3);
    * a part of a program checked in its context (MidLint.checkIn, inside
      simplify) and a unit's code read back (Pipeline.codeRoundTrip; M3);
+   * RegVerify's rule of two tags compared equal, on code in the form it is
+     made in and in the one a unit is read back in (ir-and-optimization M4);
    * LowLint's rule of what is defined on every way to a use, by dominance,
      its rule of how long what was made before a loop lives, which Regs and
      Stack go by (ir-and-optimization M5), and midcanon's renaming
@@ -1061,6 +1063,56 @@ struct
       back ("bytes that are no unit", "not a unit", "UnitFile.read")
     end
 
+  structure R = RegCodes
+
+  (* ---- register code in the form Regs makes it (Op, Ops where an operand
+     is a label) and in that of a unit read back (Ops of all, UnitFile): the
+     check says the same of both. Two options, each NONE or SOME on the ways
+     into its label, whose tags are compared: where they are equal a test of
+     the one's is a test of the other's, and the other is taken apart. The
+     link of units from the cache refused that (XInclude.applyLangFixup), as
+     only an Op of CONTAG had the values numbered; it refuses still a tag that
+     no way gives, and a value taken apart that nothing compared *)
+  fun tagsCompared () =
+    let
+      val immEq = case Prims.find "imm_eq" of SOME (i, _) => i | NONE => raise Fail "no imm_eq"
+      fun op' (opc, args) = Code.Op (opc, args)
+      fun ops (opc, args) = Code.Ops (opc, args)
+      val (I, L) = (Code.I, Code.L)
+      (* register d, SOME k where r0 says so and else NONE; at label l + 2 *)
+      fun option (d, k, l) =
+        [ops (R.JUMPIFNOT, [I 0, L (l + 1)]), Code.Lab l, op' (R.INT, [1, k]), op' (R.CON, [d, 1, 1]), ops (R.JUMP, [L (l + 2)]),
+         Code.Lab (l + 1), op' (R.CON0, [d, 0]), Code.Lab (l + 2)]
+      val compared =
+        [op' (R.CONTAG, [4, 2]), op' (R.CONTAG, [5, 3]), op' (R.PRIM, [immEq, 6, 4, 5]), ops (R.JUMPIFNOT, [I 6, L 8]), Code.Lab 7]
+      (* r2 tested for tag 1, and r3 taken apart as of tag t *)
+      fun code (between, t) =
+        [Code.Lab 0] @ option (2, 7, 1) @ option (3, 8, 4) @ between
+        @ [ops (R.JUMPIFNOTTAG, [I 2, L 8, I 1]), Code.Lab 9, op' (R.DECON, [1, 2, 1]), op' (R.DECON, [1, 3, t]), op' (R.RET, [1]),
+           Code.Lab 8, op' (R.INT, [1, 0]), op' (R.RET, [1])]
+      fun readBack items = List.map (fn Code.Op (opc, args) => ops (opc, List.map I args) | it => it) items
+      fun program items : Code.program =
+        {consts = [], nglobals = 0, files = [], inlines = [], nlabels = 10, globalReps = [], expects = Code.expectsNothing,
+         funcs = [{id = 0, nlocals = 8, code = items, name = "f",
+                   meta = SOME {arity = 1, reps = List.map Low.repCode [RCon0, RInt, RCon, RCon, RInt, RInt, RCon0, RAny], blocks = [],
+                                loops = [], result = Low.repCode RInt, captures = []}}]}
+      fun says (what, items, wanted) =
+        List.app (fn (form, items) =>
+                     let
+                       val {messages, ...} = RegVerify.verify ("linked", program items)
+                       val said = String.concatWith "; " messages
+                     in
+                       report ("tags compared, " ^ what ^ ", " ^ form,
+                               if wanted = "" then null messages else List.length messages = 1 andalso String.isSubstring wanted said,
+                               if null messages then "accepted" else said)
+                     end)
+                 [("as compiled", items), ("as read back", readBack items)]
+    in
+      says ("equal, and the other taken apart", code (compared, 1), "");
+      says ("equal, and the other taken apart as of a tag no way gives", code (compared, 0), "DECON of tag 0 where a test says 1");
+      says ("not at all, and the other taken apart", code ([], 1), "DECON of tag 1 where the ways here say 0 or 1")
+    end
+
   (* ---- a unit's basis written again (UnitBasis.sameAgain, basis-rt): what it
      loads as is what it was, and a byte of it another is refused *)
   fun bases () =
@@ -1337,6 +1389,7 @@ struct
      midLoops ();
      lowRules ();
      codes ();
+     tagsCompared ();
      bases ();
      levels ();
      lowWays ();
