@@ -1,0 +1,115 @@
+# The programs of the standing gate (bin/rune-measure standing-gate; docs/performance.md, The standing gate).
+# One a line: its label, its set (quick, or full, which has the quick ones too), its group (start: what a run
+# costs whatever it does; strict and compiler: held to the budget; lazy, whose programs suspend, and haskell:
+# reported, in cycles too), its kind and what it is:
+#   source   a file of the tree, run with the arguments given
+#   perf     a program of tests/perf, with its budget's arguments, against its .expected
+#   bench    a benchmark of examples/benchmarks at -O2: @PROFILE, or the arguments and the result given
+#   haskell  a program of the nofib kept with the corpus of rhc, against its .stdout
+#   compile  the compiler given the words given; @boot is its own files, the bootstrap
+# label	set	group	kind	what	arguments	expected
+hello	quick	start	source	examples/hello.sml	-	-
+bootstrap	quick	compiler	compile	rune.plan	@boot	-
+compile-nucleic	quick	compiler	compile	nucleic	-O2 examples/benchmarks/shared/input.sml examples/benchmarks/nucleic/benchmark.sml examples/benchmarks/shared/main.sml	-
+compile-sigs	quick	compiler	compile	compile-sigs	tests/perf/compile-sigs.sml	-
+zebra-500	quick	strict	bench	zebra	500	1671000
+logic-10	quick	strict	bench	logic	10	10
+binary-trees-18	quick	strict	bench	binary-trees	18	1048575 66759344 524287
+pidigits-100	quick	strict	bench	pidigits	100	1116
+life-large	quick	strict	bench	life	@large	-
+boyer-large	quick	strict	bench	boyer	@large	-
+kittmergesort-large	quick	strict	bench	kittmergesort	@large	-
+merge-large	quick	strict	bench	merge	@large	-
+tailmerge-large	quick	strict	bench	tailmerge	@large	-
+nucleic-large	quick	strict	bench	nucleic	@large	-
+knuth-bendix	quick	strict	bench	knuth-bendix	@normal	-
+tyan	quick	strict	bench	tyan	@normal	-
+array_sieve	quick	strict	perf	array_sieve	-	-
+fib	quick	strict	perf	fib	-	-
+hash_mod	quick	strict	perf	hash_mod	-	-
+intinf_fact	quick	strict	perf	intinf_fact	-	-
+list_ops	quick	strict	perf	list_ops	-	-
+real_nbody	quick	strict	perf	real_nbody	-	-
+string_ops	quick	strict	perf	string_ops	-	-
+tak	quick	strict	perf	tak	-	-
+word_bits	quick	strict	perf	word_bits	-	-
+boyer	full	strict	bench	boyer	@normal	-
+fxp	full	strict	bench	fxp	@normal	-
+logic	full	strict	bench	logic	@normal	-
+zebra	full	strict	bench	zebra	@normal	-
+count-graphs	full	strict	bench	count-graphs	@normal	-
+safe-for-space	full	strict	bench	safe-for-space	@normal	-
+binary-trees	full	strict	bench	binary-trees	@normal	-
+latency-ring	full	strict	bench	latency-ring	@normal	-
+latency-map	full	strict	bench	latency-map	@normal	-
+latency-static-map	full	strict	bench	latency-static-map	@normal	-
+kittmergesort	full	strict	bench	kittmergesort	@normal	-
+tailmerge	full	strict	bench	tailmerge	@normal	-
+merge	full	strict	bench	merge	@normal	-
+lexgen	full	strict	bench	lexgen	@normal	-
+hamlet	full	strict	bench	hamlet	@normal	-
+vliw	full	strict	bench	vliw	@normal	-
+simple	full	strict	bench	simple	@normal	-
+md5	full	strict	bench	md5	@normal	-
+many_refs	full	strict	bench	many_refs	@normal	-
+ratio-regions	full	strict	bench	ratio-regions	@normal	-
+tsp	full	strict	bench	tsp	@normal	-
+bdd	full	strict	bench	bdd	@normal	-
+barnes-hut	full	strict	bench	barnes-hut	@normal	-
+raytrace	full	strict	bench	raytrace	@normal	-
+mlyacc	full	strict	bench	mlyacc	@normal	-
+nucleic	full	strict	bench	nucleic	@normal	-
+ray	full	strict	bench	ray	@normal	-
+life	full	strict	bench	life	@normal	-
+tensor	full	strict	bench	tensor	@normal	-
+primes-strict	full	strict	bench	primes-strict	@normal	-
+queens-strict	full	strict	bench	queens-strict	@normal	-
+tak-nofib-strict	full	strict	bench	tak-nofib-strict	@normal	-
+exp3_8-strict	full	strict	bench	exp3_8-strict	@normal	-
+anna-strict	full	strict	bench	anna-strict	@normal	-
+circsim-strict	full	strict	bench	circsim-strict	@normal	-
+clausify-strict	full	strict	bench	clausify-strict	@normal	-
+fulsom-strict	full	strict	bench	fulsom-strict	@normal	-
+typecheck-strict	full	strict	bench	typecheck-strict	@normal	-
+life-nofib-strict	full	strict	bench	life-nofib-strict	@normal	-
+compress-strict	full	strict	bench	compress-strict	@normal	-
+cichelli-strict	full	strict	bench	cichelli-strict	@normal	-
+lift-strict	full	strict	bench	lift-strict	@normal	-
+primes-lazy	full	lazy	bench	primes-lazy	@normal	-
+queens-lazy	full	lazy	bench	queens-lazy	@normal	-
+tak-nofib-lazy	full	lazy	bench	tak-nofib-lazy	@normal	-
+exp3_8-lazy	full	lazy	bench	exp3_8-lazy	@normal	-
+fulsom-lazy	full	lazy	bench	fulsom-lazy	@normal	-
+typecheck-lazy	full	lazy	bench	typecheck-lazy	@normal	-
+life-nofib-lazy	full	lazy	bench	life-nofib-lazy	@normal	-
+compress-lazy	full	lazy	bench	compress-lazy	@normal	-
+cichelli-lazy	full	lazy	bench	cichelli-lazy	@normal	-
+lift-lazy	full	lazy	bench	lift-lazy	@normal	-
+digits-of-e1-lazy	full	lazy	bench	digits-of-e1-lazy	@normal	-
+digits-of-e2-lazy	full	lazy	bench	digits-of-e2-lazy	@normal	-
+nofib-exp3_8	full	haskell	haskell	imaginary/exp3_8	-	-
+nofib-gen_regexps	full	haskell	haskell	imaginary/gen_regexps	-	-
+nofib-paraffins	full	haskell	haskell	imaginary/paraffins	-	-
+nofib-primes	full	haskell	haskell	imaginary/primes	-	-
+nofib-queens	full	haskell	haskell	imaginary/queens	-	-
+nofib-rfib	full	haskell	haskell	imaginary/rfib	-	-
+nofib-tak	full	haskell	haskell	imaginary/tak	-	-
+nofib-wheel-sieve2	full	haskell	haskell	imaginary/wheel-sieve2	-	-
+nofib-x2n1	full	haskell	haskell	imaginary/x2n1	-	-
+nofib-fem	full	haskell	haskell	real/fem	-	-
+nofib-fluid	full	haskell	haskell	real/fluid	-	-
+nofib-gg	full	haskell	haskell	real/gg	-	-
+nofib-maillist	full	haskell	haskell	real/maillist	-	-
+nofib-parser	full	haskell	haskell	real/parser	-	-
+nofib-reptile	full	haskell	haskell	real/reptile	-	-
+nofib-atom	full	haskell	haskell	spectral/atom	-	-
+nofib-boyer2	full	haskell	haskell	spectral/boyer2	-	-
+nofib-cichelli	full	haskell	haskell	spectral/cichelli	-	-
+nofib-clausify	full	haskell	haskell	spectral/clausify	-	-
+nofib-fish	full	haskell	haskell	spectral/fish	-	-
+nofib-gcd	full	haskell	haskell	spectral/gcd	-	-
+nofib-life	full	haskell	haskell	spectral/life	-	-
+nofib-mandel2	full	haskell	haskell	spectral/mandel2	-	-
+nofib-multiplier	full	haskell	haskell	spectral/multiplier	-	-
+nofib-puzzle	full	haskell	haskell	spectral/puzzle	-	-
+nofib-treejoin	full	haskell	haskell	spectral/treejoin	-	-

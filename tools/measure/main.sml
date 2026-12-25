@@ -14,6 +14,7 @@ struct
     | main ("gcbench-roadmap"::args)=MeasureGCRoadmap.main args
     | main ("layout-measure"::args)=MeasureLayoutMeasure.main args
     | main ("layout-micro"::args)=MeasureLayoutMeasure.micro args
+    | main ("standing-gate"::args)=rooted MeasureGate.main args
     | main ("benchmarks"::args)=rooted MeasureBenchmarks.main args
     | main ("gcbench-measure"::args)=MeasureGCMeasure.main args
     | main ("gcbench-report"::args)=MeasureGCReport.main args

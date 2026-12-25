@@ -8,6 +8,7 @@ supervision, GC-log parser, exact integer counters and MMU calculation.
 | Mode | Input / purpose |
 |---|---|
 | `benchmarks [time\|count\|stats]` | Benchmark manifest; `--profile`, `--filter`, `--configs`, `--samples`, `--mode fresh\|repeated`, `--repetitions`, `--level`, `--update-budgets` |
+| `standing-gate BASE [CHANGE] [OPTIONS]` | Two built trees, or records of them: the counts and the user instructions of the programs of `tests/perf/gate/programs.tsv` on every engine, and a verdict (docs/performance.md, *The standing gate*) |
 | `provenance ROLE TOOL BUNDLE` | Repository and payload identity, including foreign checkouts |
 | `classify STATUS DIR FAILURE` / `validate STATUS DIR ROUNDS` | Captured `stdout`/`stderr`; category on stdout |
 | `census [OPTIONS] WORKLOAD...` | Stock/census execution agreement, static and binary traces, atomic DONE |
