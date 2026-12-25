@@ -2012,7 +2012,10 @@ static int p_array_to_vector(VM *vm) {
     Obj *v = vm_try_alloc(vm, K_TUPLE, 0, n);
     if (!v) return raise_with(vm, 1, EXN_SIZE);
     Obj *a = val_ptr(ARG(0));   /* may have moved */
-    for (uint64_t i = 0; i < n; i++) obj_fill_field(v, i, obj_field(a, i));
+    /* each element read once and whole, while another fiber may store there
+       (docs/ir.md, What fibers share): not a loop the C compiler may make a
+       copy of bytes of */
+    for (uint64_t i = 0; i < n; i++) obj_fill_field(v, i, obj_field_whole(a, i));
     return ret(vm, 1, mk_ptr(v));
 }
 /* The array Vector.tabulate has filled, which nothing else holds, made its
