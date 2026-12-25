@@ -234,7 +234,10 @@ Timer *io_due(Io *io);
 
 /* ---- fork. The child has the calling thread alone, so nothing that was in
    flight is in flight there, no helper runs, and what the contexts hold of
-   the system is the parent's */
+   the system is the parent's. The child goes through the lists of every
+   context, which its owner changes without a lock: so who forks has the
+   other owners stopped, outside the functions here, from io_fork_begin until
+   the fork is made */
 void io_fork_begin(IoHub *hub);
 /* the parent, or a fork that failed */
 void io_fork_parent(IoHub *hub);

@@ -1694,7 +1694,9 @@ watchdog does about it is M15's.
 
 The child of a fork has the thread that called it alone. `io_fork_begin`
 takes the hub's lock, so that no other thread is in the middle of something
-there; `io_fork_parent` gives it back. In the child `io_fork_child` gives up
+there; `io_fork_parent` gives it back. A context's own lists have no lock, so
+where there are other owners they are stopped, outside the interface, while
+the fork is made. In the child `io_fork_child` gives up
 every context without a word to the system, since the epoll set, the ring and
 the descriptors are the parent's too, and begins the caller's again, empty:
 what was in flight is in flight in the parent alone, its records are freed
