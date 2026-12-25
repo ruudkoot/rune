@@ -686,7 +686,7 @@ checks also use SML producers. The JIT analysis tool
 uses the SML measurement CLI; objdump is the instruction decoder capability.
 
 The reader of the machine and `Runtime.processors` are `topology/*`
-(`tests/runner/topology.sml`). `topology/recordings` holds the reader to 131
+(`tests/runner/topology.sml`). `topology/recordings` holds the reader to 191
 recorded machines and to what hwloc makes of them
 ([tests/topology/README.md](../tests/topology/README.md)): a difference that
 `tests/topology/differences.txt` does not list with a reason fails, and so does

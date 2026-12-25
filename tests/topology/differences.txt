@@ -12,7 +12,8 @@
 #
 # The readings: master is hwloc's own expected output for the recording at
 # its commit f40043b0, release what lstopo 2.15.0 printed of the recording
-# as the release has it, xml the sets that stand in an XML of hwloc's tests.
+# as the release has it, lstopo what it printed of a machine's XML, xml the
+# sets that stand in an XML of hwloc's tests.
 sysfs/64amd64-4s2n4ca2co	master release	core	differs	The two threads of a compute unit of AMD's family 15h are siblings in the files but have core numbers of their own, by which hwloc makes two cores of them; the reader goes by the siblings
 sysfs/64amd64-4p2n4ca2co	master	core	differs	The two threads of a compute unit of AMD's family 15h are siblings in the files but have core numbers of their own, by which hwloc makes two cores of them; the reader goes by the siblings
 sysfs/40intel64-4n10c+pci-conflicts	master release	l3 package	differs	The files contradict themselves, with an L3 cache and a package of threads 0-3 across those of the four packages: hwloc drops one of two sets that cross, the reader keeps both and marks the machine odd
@@ -32,6 +33,7 @@ sysfs/8em64t-2s2ca2c-buggynuma	master release	node:1-7	scope	Eight nodes that al
 sysfs/fakememinitiators-1np2c+1npp+gi	master release	node:0-4	scope	Nodes without memory, of processors or of a device alone: hwloc leaves them out, the reader needs the processors' ones to say where a thread is
 sysfs/nvidiagpunumanodes	master-default release	node:250-255	scope	The memory of NVIDIA's processors, which hwloc leaves out unless HWLOC_KEEP_NVIDIA_GPU_NUMA_NODES is set; the reader has every node there is
 sysfs/nvidiagpunumanodes	master	node:250-252	differs	The memory of the second processor's devices: hwloc knows from the devices that it is the second's; the files the reader has say that both processors are equally far, and it takes the first
+xmls/Oracle-Sparc-T5-4pa8gr2co8t	lstopo	group	scope	Groups that Solaris named, of which Linux has no file
 xml/16-2gr2gr2n2c+misc	xml	group	scope	Groups that a user or a test of hwloc's put in, of which Linux has no file
 xml/16amd64-4distances	xml	group	scope	Groups that a user or a test of hwloc's put in, of which Linux has no file
 xml/fakeheterodistances	xml	group	scope	Groups that a user or a test of hwloc's put in, of which Linux has no file

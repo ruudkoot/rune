@@ -1433,9 +1433,9 @@ place of `/`, `--record` writes what the reader asked and what it was
 answered as one file of text, and `--from FILE` reads such a recording, on
 any system. `--sets` prints the sets for a program to compare. The machines
 of `tests/topology` are such recordings, most of them made from hwloc's
-tests, each with what hwloc makes of the same files; `bin/rune-test run
-topology` holds the reader to them, and `tests/topology/differences.txt`
-lists where the two differ and why.
+tests and its collection of machines, each with what hwloc makes of the same
+files; `bin/rune-test run topology` holds the reader to them, and
+`tests/topology/differences.txt` lists where the two differ and why.
 
 ## Asking from inside
 
