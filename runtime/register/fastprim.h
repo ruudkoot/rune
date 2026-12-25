@@ -73,8 +73,8 @@ static inline int fast_equal(Value a, Value b) {
         double d_ = (d); \
         if (!mk_real_imm(d_, &r)) { \
             int k_ = real_box_of(real_bits(d_)); \
-            if (k_ < 0 || !vm->real_boxes[k_]) return 0; \
-            r = mk_ptr(vm->real_boxes[k_]); \
+            if (k_ < 0 || !vm->shared->real_boxes[k_]) return 0; \
+            r = mk_ptr(vm->shared->real_boxes[k_]); \
         } \
     } while (0)
 
@@ -452,8 +452,8 @@ static inline int prim_fast(VM *vm, int prim, uint32_t n, const Value *base, con
        primitive raises or keeps the poll's word: one that comes after the
        test is seen by the next poll, which reads the mask set here */
     case PRIM_rt_interrupt_mask:
-        if (!val_is(*x, T_CON0) || vm->interrupt || vm->limit_pending) return 0;
-        r = mk_bool(vm->interrupt_mask != 0); vm->interrupt_mask = val_imm(*x) != 0; break;
+        if (!val_is(*x, T_CON0) || vm->interrupt || vm->fiber->limit_pending) return 0;
+        r = mk_bool(vm->fiber->interrupt_mask != 0); vm->fiber->interrupt_mask = val_imm(*x) != 0; break;
     /* the arrays of bytes and of reals (heap-layout M8) */
     case PRIM_bytes_length: OBJ_SHORT(x, K_BYTES); FAST_INT(obj_len(val_ptr(*x))); break;
     case PRIM_bytes_sub:

@@ -1416,11 +1416,12 @@ struct
               in withSlow (p, p, [FV b], d, false, fn (env as Env e, sl) =>
                    let val seq = #seq e
                    in N.cmp32MI (seq (), VMR, NL.VM_INTERRUPT, 0); #jcc e (N.NotEqual, sl);
-                      N.cmp32MI (seq (), VMR, NL.VM_LIMIT_PENDING, 0); #jcc e (N.NotEqual, sl);
+                      N.ld64 (seq (), s0, VMR, NL.VM_FIBER);
+                      N.cmp32MI (seq (), s0, NL.FIBER_LIMIT_PENDING, 0); #jcc e (N.NotEqual, sl);
                       movRR (env, #r e b, s1); N.shrRI (seq (), s1, 1);
-                      N.ld32 (seq (), s0, VMR, NL.VM_INTERRUPT_MASK);
-                      N.st32 (seq (), VMR, NL.VM_INTERRUPT_MASK, s1);
-                      N.testRR (seq (), s0, s0); boolOf (env, N.NotEqual, #d e d)
+                      N.ld32 (seq (), #d e d, s0, NL.FIBER_INTERRUPT_MASK);
+                      N.st32 (seq (), s0, NL.FIBER_INTERRUPT_MASK, s1);
+                      N.testRR (seq (), #d e d, #d e d); boolOf (env, N.NotEqual, #d e d)
                    end);
                  setVar (x, d)
               end
@@ -1912,7 +1913,9 @@ struct
                defValue (x, d) end
         | L.BuiltinExn k =>
             let val d = newG ()
-            in emitI (plain ("builtinexn", [], [d], false, fn Env e => N.ld64 (#seq e (), #d e d, VMR, NL.VM_BUILTIN_EXNS + vsize * k)));
+            in emitI (plain ("builtinexn", [], [d], false, fn Env e =>
+                 (N.ld64 (#seq e (), #d e d, VMR, NL.VM_SHARED);
+                  N.ld64 (#seq e (), #d e d, #d e d, NL.SHARED_BUILTIN_EXNS + vsize * k))));
                setVar (x, d) end
         | L.NewExn n =>
             (case #constIx info (Literal.CString n) of

@@ -37,6 +37,13 @@
 #include "vm.h"
 #include "register/jit.h"
 
+/* A field of the state by its offset (vm.h, The state, in three): of the VM,
+   which the pinned register names; and of the shared part and of the fiber,
+   from the pointers the VM has to them. */
+#define OFF(field) ((int32_t)offsetof(VM, field))
+#define SHARED_OFF(field) ((int32_t)offsetof(VMShared, field))
+#define FIBER_OFF(field) ((int32_t)offsetof(Fiber, field))
+
 enum { VMR = R_VM, BASEI = R_BASEI, BASER = R_BASER, COUNTR = R_COUNT };
 
 /* A slow path, emitted after the function's code: where it begins, where
@@ -514,9 +521,9 @@ void ms_emit_slow_paths(Masm *m, void (*emit)(Masm *m, Slow *s));
 void ms_emit_enter(Asm *a, int win);
 void ms_emit_leave(Asm *a, int win);
 void ms_emit_fatal(Asm *a, int win, MsHelper helper);              /* the stub of the fatal errors: helper(vm, rax, rcx), which never returns (compile.c, jit_fatal) */
-/* the return trampoline (VM.ret_tramp, performance M6): where compiled
+/* the return trampoline (VMShared.ret_tramp, performance M6): where compiled
    code's RET goes for a caller that is not compiled code -- the return
-   word VM.ret_word of a frame's header (native-frames.md, M4) -- the value
+   word VMShared.ret_word of a frame's header (native-frames.md, M4) -- the value
    in R_S0 and r14 the frame that returns: the count and the frame to the
    VM, helper(vm, value), and the VM handed back with its answer through
    the leave stub at leave. Its address is odd (as_ret_align). */

@@ -112,7 +112,7 @@ static void orders(SysThread *self, void *arg) {
 
 int main(void) {
 #if UINTPTR_MAX > UINT32_MAX
-    VM *vm = calloc(1, sizeof(VM));
+    VM *vm = vm_new();
     if (!vm) return 2;
     vm_init(vm, 1 << 16);
     Thread t[THREADS];

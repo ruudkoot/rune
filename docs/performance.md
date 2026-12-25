@@ -1571,19 +1571,19 @@ each engine; with two trees, side by side. An operation has a limit in the table
 and the command fails where one costs more bytecode instructions, bytes or
 objects than it may; the test `measurement/operations` holds this tree to them.
 
-| Operation, 2026-12-25 | Bytecode | Interpreter | Tier 1 | Tier 2 | Native |
+| Operation, 2026-12-26 | Bytecode | Interpreter | Tier 1 | Tier 2 | Native |
 |---|---:|---:|---:|---:|---:|
-| a call of the naive `fib` | 7.5 | 344 | 45 | 26 | 18 |
-| `r := !r + 1` | 11 | 403 | 68 | 41 | 20 |
-| `TextIO.output` of a line | 46 | 1,816 | 575 | 454 | 372 |
-| `TextIO.output1` of a character | 37 | 1,302 | 386 | 289 | 220 |
-| `print` of a line | 9 | 464 | 254 | 246 | 230 |
-| a read and a compare-and-swap (`Atomic`), `+ 1` | 17 | 685 | 95 | 71 | 38 |
-| the same on an element of an array | 18 | 755 | 131 | 89 | 49 |
+| a call of the naive `fib` | 7.5 | 341 | 45 | 26 | 18 |
+| `r := !r + 1` | 11 | 402 | 68 | 41 | 20 |
+| `TextIO.output` of a line | 46 | 1,847 | 605 | 484 | 400 |
+| `TextIO.output1` of a character | 37 | 1,334 | 413 | 316 | 245 |
+| `print` of a line | 9 | 487 | 274 | 266 | 249 |
+| a read and a compare-and-swap (`Atomic`), `+ 1` | 17 | 682 | 95 | 71 | 38 |
+| the same on an element of an array | 18 | 754 | 131 | 89 | 49 |
 | `Atomic.fetchAdd` | 9 | 339 | 55 | 41 | 24 |
-| `Atomic.exchange` | 8 | 317 | 50 | 35 | 18 |
-| `r := !r + 1` in a lock, an exchange and a store | 20 | 869 | 119 | 79 | 45 |
-| `Runtime.maskInterrupt`, set and put back | 16 | 439 | 89 | 69 | 46 |
+| `Atomic.exchange` | 8 | 315 | 50 | 35 | 18 |
+| `r := !r + 1` in a lock, an exchange and a store | 20 | 868 | 119 | 79 | 45 |
+| `Runtime.maskInterrupt`, set and put back | 16 | 439 | 91 | 71 | 48 |
 
 The atomic operations are locked instructions, whose price in cycles their number
 does not show; each figure is of its loop, as the assignment's is.

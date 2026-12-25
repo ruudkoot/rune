@@ -405,6 +405,8 @@
 - `fht_opts` (type): [HARMONIC](../fft/sig/HARMONIC.md#type-fht_opts) (`fft`)
 - `fhtLog` (val): [HARMONIC](../fft/sig/HARMONIC.md#val-fhtlog) (`fft`)
 - `fhtOffset` (val): [HARMONIC](../fft/sig/HARMONIC.md#val-fhtoffset) (`fft`)
+- `FIBER_INTERRUPT_MASK` (val): [NATIVE_LAYOUT](../native/sig/NATIVE_LAYOUT.md#val-fiber_interrupt_mask) (`native`)
+- `FIBER_LIMIT_PENDING` (val): [NATIVE_LAYOUT](../native/sig/NATIVE_LAYOUT.md#val-fiber_limit_pending) (`native`)
 - `fibonacci` (val): [COMB](../math/nt/sig/COMB.md#val-fibonacci) (`math/nt`), [PARI](../compat/pari/sig/PARI-p1.md#val-fibonacci) (`compat/pari`), [PARI_PART1](../compat/pari/sig/PARI_PART1.md#val-fibonacci) (`compat/pari`)
 - `FIELD` (sig): [`math/algebra`](../math/algebra/sig/FIELD.md)
 - `Field` (con): [A64](../aarch64/sig/A64.md#con-field) (`aarch64`), [ASN1_PATH](../asn1/sig/ASN1_PATH.md#con-field) (`asn1`), [C_PARSE](../language/c/sig/C_PARSE.md#con-field) (`language/c`), [FOREIGN_MODEL](../ffi/model/sig/FOREIGN_MODEL.md#con-field) (`ffi/model`), [HS_AST](../language/haskell/sig/HS_AST.md#con-field) (`language/haskell`), [HS_MODULES](../language/haskell/sig/HS_MODULES.md#con-field) (`language/haskell`)

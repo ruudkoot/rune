@@ -114,6 +114,7 @@ int64_t sys_spawn(const char *path, char *const argv[], char *const envp[], int 
     (void)path; (void)argv; (void)envp; (void)search; (void)fds; return fail();
 }
 int sys_waitpid(int64_t pid, int flags, int64_t out[3]) { (void)pid; (void)flags; (void)out; return fail(); }
+int sys_child_ended(int64_t pid, int wait) { (void)pid; (void)wait; return fail(); }
 int sys_kill(int64_t pid, int signal) { (void)pid; (void)signal; return fail(); }
 int64_t sys_spawn_with(const char *path, char *const argv[], char *const envp[], int search, const int fds[3],
                        const char *dir, int group, int defaults, const int64_t limits[4]) {
@@ -153,10 +154,18 @@ int sys_close_fd(int fd) { (void)fd; return fail(); }
 int sys_dup(int fd) { (void)fd; return fail(); }
 int sys_dup2(int fd, int to) { (void)fd; (void)to; return fail(); }
 int sys_pipe(int out[2]) { (void)out; return fail(); }
+int sys_pipe_kept(int out[2], int kept) { (void)out; (void)kept; return fail(); }
 int64_t sys_read_fd(int fd, char *buf, int64_t n, const volatile int *interrupt) {
     (void)fd; (void)buf; (void)n; (void)interrupt; return fail();
 }
 int64_t sys_write_fd(int fd, const char *buf, int64_t n) { (void)fd; (void)buf; (void)n; return fail(); }
+int64_t sys_pread_fd(int fd, char *buf, int64_t n, int64_t offset) {
+    (void)fd; (void)buf; (void)n; (void)offset; return fail();
+}
+int64_t sys_pwrite_fd(int fd, const char *buf, int64_t n, int64_t offset) {
+    (void)fd; (void)buf; (void)n; (void)offset; return fail();
+}
+int64_t sys_try_fd(int fd, char *buf, int64_t n, int write) { (void)fd; (void)buf; (void)n; (void)write; return fail(); }
 int64_t sys_lseek_fd(int fd, int64_t offset, int whence) { (void)fd; (void)offset; (void)whence; return fail(); }
 int sys_fsync(int fd) { (void)fd; return fail(); }
 int sys_fcntl(int fd, int command, int argument) { (void)fd; (void)command; (void)argument; return fail(); }
@@ -346,6 +355,11 @@ int sys_net_socketpair(int domain, int kind, int flags, int out[2]) {
 int sys_net_nonblocking(int h, int on) { (void)h; (void)on; return -ENOSYS; }
 int sys_net_bind(int h, const char *addr, int n) { (void)h; (void)addr; (void)n; return -ENOSYS; }
 int sys_net_listen(int h, int backlog) { (void)h; (void)backlog; return -ENOSYS; }
+int sys_net_dontwait(void) { return 1; }
+int sys_net_addr_system(const char *addr, int n, SysAddr *out) { (void)addr; (void)n; (void)out; return -ENOSYS; }
+int sys_net_addr_encoded(const char *sockaddr, int n, char *addr, int cap) {
+    (void)sockaddr; (void)n; (void)addr; (void)cap; return -ENOSYS;
+}
 int sys_net_connect(int h, const char *addr, int n) { (void)h; (void)addr; (void)n; return -ENOSYS; }
 int sys_net_connect_result(int h) { (void)h; return -ENOSYS; }
 int sys_net_accept(int h, int flags, char *addr, int cap) { (void)h; (void)flags; (void)addr; (void)cap; return -ENOSYS; }

@@ -26,7 +26,7 @@
     do { \
         if (jit) { \
             CodeObject *co_ = &jit->codes[(f)]; \
-            if (JIT_TIERS(vm->jit.mode)) { \
+            if (JIT_TIERS(vm->shared->jit.mode)) { \
                 /* the work of the frame on top too, the function called: \
                    counting its caller's here instead was measured worse \
                    (native-frames.md, M8; runtime/register/README.md, Tiering) */ \
@@ -45,7 +45,7 @@
     do { \
         if (jit) { \
             CodeObject *co_ = &jit->codes[vm->func]; \
-            if (!co_->entry && JIT_TIERS(vm->jit.mode) && ++co_->work >= jit->work_threshold) jit_tier_up(vm, jit, vm->func); \
+            if (!co_->entry && JIT_TIERS(vm->shared->jit.mode) && ++co_->work >= jit->work_threshold) jit_tier_up(vm, jit, vm->func); \
             if (co_->entry) { \
                 const void *at_ = jit_osr(co_, (t)); \
                 if (at_) { pc = (t); SYNC(); jit->at = at_; jit->osr_entries++; return RUN_NATIVE; } \
@@ -82,8 +82,8 @@
 __attribute__((noinline, cold))
 #endif
 static int poll_slow(VM *vm, uint32_t len, int call) {
-    if (!(vm->interrupt & 2) && vm->interrupt_mask) return 0;
-    if ((vm->interrupt & 2) || ((vm->interrupt & 1) && vm->dbg && vm->dbg->pauses && dbg_pause(vm))) {
+    if (!(vm->interrupt & 2) && vm->fiber->interrupt_mask) return 0;
+    if ((vm->interrupt & 2) || ((vm->interrupt & 1) && vm->shared->dbg && vm->shared->dbg->pauses && dbg_pause(vm))) {
         vm->pc -= len;
         vm->instructions--;
         return 2;
@@ -99,7 +99,7 @@ static int poll_slow(VM *vm, uint32_t len, int call) {
 #define DBG_CHECK() ((void)0)
 /* a primitive put debug mode on (PRIMPUSH, PRIM_NEW_WORLD): the program to
    the driver, which runs the debug loop */
-#define DEBUG_BEGUN() do { if (vm->dbg && vm->dbg->on) { SYNC(); return RUN_INTERP; } } while (0)
+#define DEBUG_BEGUN() do { if (vm->shared->dbg && vm->shared->dbg->on) { SYNC(); return RUN_INTERP; } } while (0)
 /* on at pc in the code of function f, where it has some and a run begins
    there (M6): a return into a frame that kept no native address, a raise
    into a handler that kept none */
@@ -126,7 +126,7 @@ static int poll_slow(VM *vm, uint32_t len, int call) {
         } \
     } while (0)
 /* the program became another (Runtime.restore): the JIT's view of it again */
-#define NEW_PROGRAM() (jit = RUN_JIT && !vm->trace ? jit_program(vm) : NULL)
+#define NEW_PROGRAM() (jit = RUN_JIT && !vm->shared->trace ? jit_program(vm) : NULL)
 /* after a raise (vm_raise, which left the handler it took at hp): on in the
    handler's native code where it has some, else the next instruction */
 #define RAISED() \
@@ -180,8 +180,8 @@ int vm_loop(VM *vm) {
     vm->callback_loop = vm_callback_loop;
     make_room(vm);
 #ifndef RUNE_ROOTS_ALL   /* the switch: every register a root, as before heap-layout M6 */
-    vm->frame_live = reg_frame_live;
-    vm->frame_more = reg_frame_more;
+    vm->shared->frame_live = reg_frame_live;
+    vm->shared->frame_more = reg_frame_more;
 #endif
 #ifdef RUNE_BARRIER_CARDS
     heap_cards(vm);
@@ -190,15 +190,15 @@ int vm_loop(VM *vm) {
     for (;;) {
         /* debug mode: the debug loop, which gives the program back when it
            ends (runtime/debug.c) */
-        if (r == RUN_INTERP && vm->dbg && vm->dbg->on) {
-            vm->dbg->running = 1;
+        if (r == RUN_INTERP && vm->shared->dbg && vm->shared->dbg->on) {
+            vm->shared->dbg->running = 1;
             r = loop_debug(vm, NULL);
-            vm->dbg->running = 0;
+            vm->shared->dbg->running = 0;
             if (r == RUN_HALT) return 0;
             continue;
         }
         /* the program may have become another (Runtime.restore) */
-        JitProgram *jit = RUN_JIT && !vm->trace ? jit_program(vm) : NULL;   /* --trace: every instruction, interpreted */
+        JitProgram *jit = RUN_JIT && !vm->shared->trace ? jit_program(vm) : NULL;   /* --trace: every instruction, interpreted */
         /* a frame handed to the interpreter whose function has code, at a
            place a run begins, goes on in the code (M6): the top level's
            frame at its first instruction, a frame of an image at its
@@ -211,13 +211,13 @@ int vm_loop(VM *vm) {
                interpreter's own calls keep in HANDOVER; compiled only here,
                never from native code, whose pages the compiler would make
                writable under it */
-            if (!co->entry && JIT_TIERS(vm->jit.mode) && vm->pc == vm->prog.funcs[f].code_offset
+            if (!co->entry && JIT_TIERS(vm->shared->jit.mode) && vm->pc == vm->prog.funcs[f].code_offset
                 && ++co->calls >= jit->calls_threshold) jit_tier_up(vm, jit, f);
             const void *at = co->entry ? jit_osr(co, vm->pc) : NULL;
             if (at) { jit->at = at; jit->osr_entries++; r = RUN_NATIVE; }
         }
         if (r == RUN_NATIVE) r = jit_run(vm, jit, jit->at);
-        else r = vm->trace ? loop_traced(vm, jit) : loop_fast(vm, jit);
+        else r = vm->shared->trace ? loop_traced(vm, jit) : loop_fast(vm, jit);
         if (r == RUN_HALT) return 0;
     }
 }
@@ -288,5 +288,5 @@ int vm_jit_env(const char *mode, int *out) {
    native foreign-call frame is parked below the callback delimiter. */
 int vm_callback_loop(VM *vm) {
     make_room(vm);
-    return vm->trace ? loop_traced(vm, NULL) : loop_fast(vm, NULL);
+    return vm->shared->trace ? loop_traced(vm, NULL) : loop_fast(vm, NULL);
 }

@@ -46,7 +46,7 @@ constants, each frame's closure and the built-in exceptions as its roots,
 and for a minor collection the cards the barrier marked. There are no
 stack maps: every slot is a word whose low bit tells an immediate from a
 pointer. Of the stack, the registers of a frame that waits for a call
-are roots as far as they are live there (`VM.frame_live`, which
+are roots as far as they are live there (`VMShared.frame_live`, which
 `vm_loop` sets to `reg_frame_live` of `live.c`): the collector asks with
 the frame's function and the pc its callee returns to, gets the
 registers live at that instruction joined with what the innermost
@@ -82,8 +82,8 @@ stores into the heap are `SETENV`, the primitives `ref_set` and
 `obj_set_field` (`runtime/value.h`), whose barrier (`gc_barrier`,
 `runtime/vm.h`) marks the card of an old object's field given a pointer
 into the nursery, and `ms_set_field` or `ms_set_element` in compiled
-code. The collector's state and the allocation
-state are structs of the VM (`GcState`, `GcRun`, `AllocState`, `runtime/vm.h`): the
+code. The collector's state is the program's (`GcState`, `GcRun`) and the
+allocation state a worker's (`AllocState`, `runtime/vm.h`; docs/runtime.md, *The state, in three*): the
 fast path bumps `alloc.used` against `alloc.size` -- in compiled code a
 pointer in a register of its own against `VM.alloc_limit`, below.
 
@@ -116,7 +116,7 @@ of the caller's function and the pc of the `RESULT` the call returns to;
 the closure the frame runs in, where it was called through one, else
 `unit` or what the slot held; and the *return word*, where compiled
 code's `RET` goes, an odd number and so an immediate to the collector: the
-interpreter's return stub (`VM.ret_word`; 1 before the JIT's region
+interpreter's return stub (`VMShared.ret_word`; 1 before the JIT's region
 exists) or the landing of a call in the caller's compiled code. The
 interpreter and the runtime write all three; compiled code writes the
 return word, and the closure for a call through one or to a function that
@@ -315,8 +315,8 @@ gives every function an entry at load, `--jit=baseline` compiles a
 function at tier 1 when its counters say so, `--jit=opt` (the default
 since M10) at tier 2 (M9);
 `--jit-stats` prints at exit what the JIT did. All of it is the VM's
-(`VM.jit_program`): its code region, its tables, its counts and the cache of
-return words (`VM.jit_seen`), so several VMs of a process compile each by
+(`VMShared.jit_program`): its code region, its tables, its counts and, a
+worker's, the cache of return words (`VM.jit_seen`), so several VMs of a process compile each by
 itself (docs/runtime.md, *The process's state*). It outlives the end of the
 run, which may come from inside compiled code: `vm_exit` and `vm_stop`
 (`runtime/runtime.c`) print the statistics (`vm_isa_report`) and end the
@@ -373,11 +373,12 @@ JIT's tables, indexed by function, are too short for. The primitive is a
 `PRIMPUSH` that says `PRIM_NEW_WORLD` once its result is pushed, which the
 loop and compiled code answer as they do for `Runtime.restore`: the VM is
 handed to the driver, which asks `jit_program` for the view again. Where
-the program is the same one grown (`VM.prog_epoch`, a new number for each
+the program is the same one grown (`VMShared.prog_epoch`, a new number for each
 program read, the same while units are loaded), `jit_grow` extends the
 code objects, the fills, the table of calls and the names and keeps all
 the code: compiled code never holds the address of a table that grows --
-a call loads the table of calls from the VM (`VM.jit_calls`), and
+a call loads the table of calls from the VM (`VM.view.jit_calls`, a copy of
+`VMShared.jit_calls`), and
 `fill_unit_dynamic` the fills' from the JitProgram, `closure_function`
 the number of functions from the VM -- and the primitives' helpers (`jit_h_prim`,
 `jit_h_primpush`) are given where their operands are in the code, which a
@@ -438,7 +439,11 @@ in the same frame, with every value in its slot.
   `rbp` is the allocation pointer since native-frames.md's M8 (M4 freed
   it; performance M6 kept the frame's record in it).
   The stack itself has no register: what moves between frames reads it
-  from the VM. The fields of the VM that the code names most are the
+  from the VM. The pinned register names a worker's `VM` (docs/runtime.md,
+  *The state, in three*), which holds the running fiber's fields that the
+  code reads and copies of what it reads of the program's (`VM.view`), so
+  that each is one load; `SHARED_OFF` is the offset of a field reached by a
+  second one. The fields that the code names most are the
   VM's first 128 bytes (`vm.h`), where an offset is one byte of an
   instruction and not four. The
   machine stack holds only the call into C in progress, aligned by the
@@ -561,7 +566,7 @@ in the same frame, with every value in its slot.
   primitive from the registers, `fastprim.h`'s way, or pushed and
   called), `jit_h_alloc`, `jit_h_return` (a `RET` into a caller that is
   not compiled code, and the top level's, through the return trampoline
-  `VM.ret_tramp`, answering what the driver is to do next),
+  `VMShared.ret_tramp`, answering what the driver is to do next),
   `jit_h_enter_interp` (a call into a function that has no code, through
   the stub the table of calls gives it), `jit_h_fatal_at` (the
   loop's message, from the stub), `jit_h_push_handler` (where the
@@ -593,7 +598,7 @@ placement being known before it is emitted (a function whose code jumps
 into another's goes with it when that one is invalidated: `jit_depend`,
 the callers recorded at the jump, `jit_invalidate` walking them), and
 another's by a `jmp rel32` to a slow path that jumps where the *table of
-calls* says (`JitProgram.calls`, `VM.jit_calls`; `CallInfo`): per
+calls* says (`JitProgram.calls`, `VMShared.jit_calls`; `CallInfo`): per
 function where a call goes in -- its code's entry, which compiling it
 puts there, or the stub that hands the frame, its header and registers
 made, to the interpreter (`ms_emit_call_interp`, `jit_h_enter_interp`,
@@ -670,8 +675,8 @@ where the frame's return word says, testing nothing: two instructions
 by the caller's registers and the header, loads the homes needed after
 the call and stores the value into the register of the `RESULT` -- or,
 for a caller that is not compiled code
-and for the top level, to the return stub `VM.ret_tramp`, whose word
-every frame the interpreter or the runtime pushes keeps (`VM.ret_word`;
+and for the top level, to the return stub `VMShared.ret_tramp`, whose word
+every frame the interpreter or the runtime pushes keeps (`VMShared.ret_word`;
 the debugger's debug mode, invalidation and a new world give it to the
 frames that need it, and frames there before the region was made get
 it then), and which hands the return to the interpreter (`jit_h_return`,
@@ -698,7 +703,7 @@ which a minor collection does not scan, is kept by a *return barrier*
 (native-frames.md, M5; `isa_regs.c`): the frame at the watermark -- the
 frame that ran when the last collection ended, or the lowest a return
 or a raise has reached since -- has the barrier's stub for its return
-word (`VM.barrier_stub`, at `VM.barrier_at`, its own word in
+word (`VMShared.barrier_stub`, at `VM.barrier_at`, its own word in
 `VM.barrier_word`), so that its return, the only one that goes below the
 watermark, goes through the stub, which lowers the watermark to the
 caller, moves the barrier there and goes on where the frame's own word
@@ -1379,7 +1384,7 @@ instruction at a time by the same function as the check (`facts_of`,
 `--check-bytecode` has it checked, and holds what the check found of any
 program to what `program_facts` reads. Where the driver first makes the
 program's tables `nat_load` reads the table it carries in place of an
-image's file (`VM.linked`): the code runs where it was linked, nothing
+image's file (`VMShared.linked`): the code runs where it was linked, nothing
 copied, and the slots are filled in the executable's bss; the program's
 hash is not checked, the two having been linked together. The JIT's region
 is the executable's own (`jit_region_init`), within a direct jump's reach
@@ -1431,7 +1436,7 @@ the runtime's own:
   `walkOf`): the walk of `isa_regs.c` (`read_header`) as DWARF expressions,
   over the fields that `NativeLayout` names. A frame's caller is what its
   return word says: a landing, in native code or the JIT's; the word the
-  return barrier keeps (`VM.barrier_word`); or, where it is `VM.ret_word`, by
+  return barrier keeps (`VM.barrier_word`); or, where it is `VMShared.ret_word`, by
   the info word, an interpreted function at a pc or, below the outermost,
   C. How far the caller's base is below, its registers and the header, is in
   no table: the code says it, by the instruction that takes it off the base,

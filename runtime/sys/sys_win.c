@@ -41,6 +41,7 @@
 #define SIO_UDP_CONNRESET _WSAIOW(IOC_VENDOR, 12)
 #endif
 #include <windows.h>
+#include "sys_win.h"
 #include <shellapi.h>
 #include <psapi.h>
 #include <ddeml.h>
@@ -311,9 +312,13 @@ typedef struct {
     int domain, type, protocol, bound, noptions;
     int pair;                  /* made by sys_socketpair: its addresses are unnamed */
     int connected;             /* a datagram socket given a peer by sys_connect */
+    unsigned given;            /* sys_win_given */
     SockOption options[SOCK_OPTIONS];
 } Sock;
 static Table socks;
+/* how many numbers the layer has given out, sockets' and descriptors' */
+static unsigned numbers_given;
+static unsigned next_given(void) { return __atomic_add_fetch(&numbers_given, 1, __ATOMIC_RELAXED); }
 
 static Sock *sock_of(int fd) { return fd < SOCKET_BASE ? NULL : table_look(&socks, fd - SOCKET_BASE, 0); }
 /* the lowest free number, as POSIX gives descriptors */
@@ -322,6 +327,7 @@ static int new_sock(SOCKET s) {
     int i = -1;
     if (made) {
         made->s = s;
+        made->given = next_given();
         made->domain = made->type = made->protocol = -1;
         i = table_put(&socks, -1, made);
     }
@@ -1246,6 +1252,7 @@ int sys_desc_kind(int fd) {
    until one is ready or the time is up; sockets alone wait in WSAPoll. No
    descriptors at all is a wait for the time given. */
 static int access_of(HANDLE h);
+static int is_read(int fd);
 /* A key that gives a character waits: a key-down, or the key-up of Alt
    that ends a character typed on the numeric keypad (and one pasted from
    outside the layout). Asked in UTF-16: in VT input mode an arrow is
@@ -1329,7 +1336,7 @@ int sys_poll(const int *fds, int *events, int n, int64_t microseconds, const vol
         int ready = 0;
         for (int i = 0; i < n; i++) {
             if (!handles[i]) continue;
-            events[i] = ready_now(handles[i], asked[i]);
+            events[i] = ready_now(handles[i], asked[i] & ~(is_read(fds[i]) ? 1 : 0));
             if (events[i]) ready++;
         }
         /* the milliseconds left, at most about eleven days a wait, so that
@@ -1663,14 +1670,31 @@ int64_t sys_sysconf(const char *name) {
    close-on-exec, which is the descriptor's own. The access mode is asked of
    Windows (access_of). crt_append is msvcrt's own append, which fopen's
    "a" asks for and msvcrt cannot be asked about: a fork's child opens the
-   descriptor again with it. A descriptor's are one word, an atomic. */
+   descriptor again with it. FD_OVERLAPPED is an end of a pipe that is
+   overlapped (sys_pipe_kept). A descriptor's are one word, an atomic. */
 #define FD_TABLE 2048
-enum { FD_APPEND = 1, FD_NONBLOCKING = 2, FD_SYNC = 4, FD_CLOSE_ON_EXEC = 8, FD_CRT_APPEND = 16 };
+enum { FD_APPEND = 1, FD_NONBLOCKING = 2, FD_SYNC = 4, FD_CLOSE_ON_EXEC = 8, FD_CRT_APPEND = 16, FD_OVERLAPPED = 32 };
 static int fd_flags[FD_TABLE];
+/* atomics too: which giving of its number a descriptor is, and how many
+   threads wait in a read of it (sys_win.h) */
+static unsigned fd_given[FD_TABLE];
+static int fd_reads[FD_TABLE];
 static int flags_of(int fd) { return fd >= 0 && fd < FD_TABLE ? __atomic_load_n(&fd_flags[fd], __ATOMIC_SEQ_CST) : 0; }
 static void set_flags(int fd, int flags) {
-    if (fd >= 0 && fd < FD_TABLE) __atomic_store_n(&fd_flags[fd], flags, __ATOMIC_SEQ_CST);
+    if (fd < 0 || fd >= FD_TABLE) return;
+    __atomic_store_n(&fd_flags[fd], flags, __ATOMIC_SEQ_CST);
+    __atomic_store_n(&fd_given[fd], next_given(), __ATOMIC_SEQ_CST);
 }
+void sys_win_reads(int fd, int on) {
+    if (fd >= 0 && fd < FD_TABLE) __atomic_add_fetch(&fd_reads[fd], on ? 1 : -1, __ATOMIC_SEQ_CST);
+}
+static int is_read(int fd) { return fd >= 0 && fd < FD_TABLE && __atomic_load_n(&fd_reads[fd], __ATOMIC_SEQ_CST) > 0; }
+SOCKET sys_win_socket(int fd) { Sock *s = sock_of(fd); return s ? s->s : INVALID_SOCKET; }
+unsigned sys_win_given(int fd) {
+    Sock *s = sock_of(fd);
+    return s ? s->given : fd >= 0 && fd < FD_TABLE ? __atomic_load_n(&fd_given[fd], __ATOMIC_SEQ_CST) : 0;
+}
+int sys_win_errno(DWORD e) { return errno_of_win(e); }
 /* of these flags of fd, exactly those set */
 static void change_flags(int fd, int these, int set) {
     int was = flags_of(fd);
@@ -1820,6 +1844,48 @@ int sys_pipe(int out[2]) {
     set_flags(out[1], 0);
     return 0;
 }
+/* The ends kept are overlapped, so that a thread can ask for a read or a
+   write and hear of its end later (io_win.c), which no end of _pipe's can
+   be: it takes a pipe with a name. The others are as _pipe makes them, for a
+   child, whose C library cannot use one that is overlapped. */
+int sys_pipe_kept(int out[2], int kept) {
+    HANDLE ends[2] = { INVALID_HANDLE_VALUE, INVALID_HANDLE_VALUE };
+    WCHAR name[64];
+    for (int tries = 0; ends[0] == INVALID_HANDLE_VALUE; tries++) {
+        swprintf(name, sizeof name / sizeof *name, L"\\\\.\\pipe\\rune-%lu-%08lx", (unsigned long)GetCurrentProcessId(),
+                 (unsigned long)next_random());
+        ends[0] = CreateNamedPipeW(name, PIPE_ACCESS_INBOUND | FILE_FLAG_FIRST_PIPE_INSTANCE | ((kept & 1) ? FILE_FLAG_OVERLAPPED : 0),
+                                   PIPE_TYPE_BYTE | PIPE_REJECT_REMOTE_CLIENTS, 1, 65536, 65536, 0, NULL);
+        if (ends[0] == INVALID_HANDLE_VALUE && tries == 16) return win_failed(NULL);
+    }
+    ends[1] = CreateFileW(name, GENERIC_WRITE, 0, NULL, OPEN_EXISTING, (kept & 2) ? FILE_FLAG_OVERLAPPED : 0, NULL);
+    if (ends[1] == INVALID_HANDLE_VALUE) { win_failed(NULL); CloseHandle(ends[0]); return -1; }
+    for (int i = 0; i < 2; i++) {
+        out[i] = _open_osfhandle((intptr_t)ends[i], _O_BINARY | _O_NOINHERIT | (i ? _O_WRONLY : _O_RDONLY));
+        if (out[i] < 0) {
+            CloseHandle(ends[1]);
+            if (i) _close(out[0]); else CloseHandle(ends[0]);
+            errno = EMFILE;
+            return -1;
+        }
+        set_flags(out[i], (kept & (1 << i)) ? FD_OVERLAPPED : 0);
+    }
+    return 0;
+}
+/* a ReadFile or a WriteFile that waits until it is over, also on a handle
+   that is overlapped */
+static BOOL transfer(int fd, HANDLE h, char *buf, DWORD n, DWORD *went, int write) {
+    OVERLAPPED o, *at = (flags_of(fd) & FD_OVERLAPPED) ? &o : NULL;
+    memset(&o, 0, sizeof o);
+    if (at && !(o.hEvent = CreateEventW(NULL, TRUE, FALSE, NULL))) return FALSE;
+    BOOL ok = write ? WriteFile(h, buf, n, went, at) : ReadFile(h, buf, n, went, at);
+    if (!at) return ok;
+    if (ok || GetLastError() == ERROR_IO_PENDING) ok = GetOverlappedResult(h, at, went, TRUE);
+    DWORD e = GetLastError();
+    CloseHandle(o.hEvent);
+    SetLastError(e);
+    return ok;
+}
 
 /* the end of a file is 0 bytes with the error cleared, as on POSIX */
 /* A pipe that does not block and has nothing in it says EAGAIN; one whose
@@ -1833,6 +1899,7 @@ int64_t sys_read_fd(int fd, char *buf, int64_t n, const volatile int *interrupt)
         HANDLE h = (HANDLE)_get_osfhandle(fd);
         DWORD avail = 0;
         if (h != INVALID_HANDLE_VALUE && GetFileType(h) == FILE_TYPE_PIPE) {
+            if (is_read(fd)) { errno = EAGAIN; return -1; }
             if (!PeekNamedPipe(h, NULL, 0, NULL, &avail, NULL)) {
                 if (GetLastError() == ERROR_BROKEN_PIPE) return 0;
                 return win_failed(NULL);
@@ -1840,6 +1907,11 @@ int64_t sys_read_fd(int fd, char *buf, int64_t n, const volatile int *interrupt)
             if (avail == 0) { errno = EAGAIN; return -1; }
             if ((int64_t)avail < n) n = avail;
         }
+    }
+    if (flags_of(fd) & FD_OVERLAPPED) {
+        DWORD got = 0;
+        if (transfer(fd, (HANDLE)_get_osfhandle(fd), buf, (DWORD)(n > 0x7fffffff ? 0x7fffffff : n), &got, 0)) return got;
+        return GetLastError() == ERROR_BROKEN_PIPE ? 0 : win_failed(NULL);
     }
     int r = _read(fd, buf, (unsigned)(n > 0x7fffffff ? 0x7fffffff : n));
     int e = r < 0 ? errno : 0;
@@ -1858,11 +1930,11 @@ int64_t sys_write_fd(int fd, const char *buf, int64_t n) {
     if (sock_of(fd)) return sys_send(fd, buf, n, 0);
     int f = flags_of(fd);
     HANDLE h = (HANDLE)_get_osfhandle(fd);
-    if ((f & FD_NONBLOCKING) && h != INVALID_HANDLE_VALUE && GetFileType(h) == FILE_TYPE_PIPE) {
+    if ((f & (FD_NONBLOCKING | FD_OVERLAPPED)) && h != INVALID_HANDLE_VALUE && GetFileType(h) == FILE_TYPE_PIPE) {
         DWORD written = 0;
-        if (!WriteFile(h, buf, (DWORD)(n > 0x7fffffff ? 0x7fffffff : n), &written, NULL)) {
+        if (!transfer(fd, h, (char *)(uintptr_t)buf, (DWORD)(n > 0x7fffffff ? 0x7fffffff : n), &written, 1)) {
             DWORD error = GetLastError();
-            errno = error == ERROR_NO_DATA ? EAGAIN : errno_of_win(error);
+            errno = error == ERROR_NO_DATA && (f & FD_NONBLOCKING) ? EAGAIN : errno_of_win(error);
             return -1;
         }
         /* PIPE_NOWAIT byte pipes may succeed with zero bytes when the
@@ -1876,6 +1948,39 @@ int64_t sys_write_fd(int fd, const char *buf, int64_t n) {
     if (r < 0 && (_doserrno == ERROR_NO_DATA || _doserrno == ERROR_BROKEN_PIPE)) { errno = EPIPE; return -1; }
     if (r < 0) return -1;
     if (f & FD_SYNC) _commit(fd);
+    return r;
+}
+/* ReadFile and WriteFile take an offset, and leave the handle's position
+   after what went: it is put back. Another thread that reads or writes by
+   the position meanwhile is not served right. */
+static int64_t at_offset(int fd, char *buf, int64_t n, int64_t offset, int write) {
+    if (sock_of(fd)) { errno = ESPIPE; return -1; }
+    HANDLE h = (HANDLE)_get_osfhandle(fd);
+    if (h == INVALID_HANDLE_VALUE) { errno = EBADF; return -1; }
+    if (GetFileType(h) != FILE_TYPE_DISK) { errno = ESPIPE; return -1; }
+    if (offset < 0 || n < 0) { errno = EINVAL; return -1; }
+    LARGE_INTEGER none, was;
+    none.QuadPart = 0;
+    if (!SetFilePointerEx(h, none, &was, FILE_CURRENT)) return win_failed(NULL);
+    OVERLAPPED at;
+    memset(&at, 0, sizeof at);
+    at.Offset = (DWORD)(offset & 0xFFFFFFFF);
+    at.OffsetHigh = (DWORD)(offset >> 32);
+    DWORD went = 0, want = (DWORD)(n > 0x7fffffff ? 0x7fffffff : n);
+    BOOL ok = write ? WriteFile(h, buf, want, &went, &at) : ReadFile(h, buf, want, &went, &at);
+    DWORD error = ok ? 0 : GetLastError();
+    SetFilePointerEx(h, was, NULL, FILE_BEGIN);
+    if (!ok && error == ERROR_HANDLE_EOF) return 0;
+    if (!ok) { errno = errno_of_win(error); return -1; }
+    return went;
+}
+int64_t sys_try_fd(int fd, char *buf, int64_t n, int write) {
+    (void)fd; (void)buf; (void)n; (void)write; errno = ENOSYS; return -1;
+}
+int64_t sys_pread_fd(int fd, char *buf, int64_t n, int64_t offset) { return at_offset(fd, buf, n, offset, 0); }
+int64_t sys_pwrite_fd(int fd, const char *buf, int64_t n, int64_t offset) {
+    int64_t r = at_offset(fd, (char *)buf, n, offset, 1);
+    if (r >= 0 && (flags_of(fd) & FD_SYNC)) _commit(fd);
     return r;
 }
 int64_t sys_lseek_fd(int fd, int64_t offset, int whence) {
@@ -2478,7 +2583,7 @@ int sys_connect(int fd, const char *addr, int n) {
         if (e == WSAETIMEDOUT && bounded) e = WSAECONNREFUSED;
         if (again || (bounded && e == WSAECONNREFUSED)) {
             SOCKET fresh = remake(s);
-            if (fresh != INVALID_SOCKET) { closesocket(s->s); s->s = fresh; }
+            if (fresh != INVALID_SOCKET) { closesocket(s->s); s->s = fresh; s->given = next_given(); }
             if (again && fresh != INVALID_SOCKET) continue;
         }
         errno = errno_of_wsa(e);
@@ -3007,6 +3112,22 @@ int sys_net_bind(int h, const char *addr, int n) {
 
 int sys_net_listen(int h, int backlog) { return sys_listen(h, backlog) == 0 ? 0 : net_last(); }
 
+int sys_net_dontwait(void) { return 0; }
+int sys_net_addr_system(const char *addr, int n, SysAddr *out) {
+    struct sockaddr_storage ss;
+    int len, r = net_addr_in(addr, n, &ss, &len);
+    if (r < 0) return r;
+    out->length = len;
+    memcpy(out->bytes, &ss, (size_t)len);
+    return 0;
+}
+int sys_net_addr_encoded(const char *sockaddr, int n, char *addr, int cap) {
+    struct sockaddr_storage ss;
+    if (n < 0 || (size_t)n > sizeof ss) return -EINVAL;
+    memset(&ss, 0, sizeof ss);
+    memcpy(&ss, sockaddr, (size_t)n);
+    return net_addr_out((struct sockaddr *)&ss, n, addr, cap);
+}
 int sys_net_connect(int h, const char *addr, int n) {
     struct sockaddr_storage ss;
     int len, r = net_addr_in(addr, n, &ss, &len);
@@ -3053,6 +3174,11 @@ static int64_t net_received(Sock *s, int r, int e, int64_t n) {
     int x = errno_of_wsa(e);
     if (s->type == SOCK_DGRAM && x == ECONNRESET) x = ECONNREFUSED;
     return net_fail(x);
+}
+
+int64_t sys_win_received(int fd, int r, int e, int64_t n) {
+    NET_SOCK(s, fd);
+    return net_received(s, r, e, n);
 }
 
 int64_t sys_net_recv(int h, char *buf, int64_t n, int flags) {
@@ -4408,6 +4534,28 @@ static int ended(int64_t pid, int nohang, Child **out) {
         if (i == -2 && nohang) return 0;
         if (i == -2 && many) Sleep(10);
     }
+}
+HANDLE sys_win_child(int64_t pid) {
+    Child *c = child_find(pid);
+    if (!c) { errno = ECHILD; return NULL; }
+    HANDLE h = NULL;
+    if (!DuplicateHandle(GetCurrentProcess(), c->process, GetCurrentProcess(), &h, SYNCHRONIZE, FALSE, 0)) {
+        errno = errno_of_win(GetLastError());
+        h = NULL;
+    }
+    int e = errno;
+    child_drop(c);
+    errno = e;
+    return h;
+}
+int sys_child_ended(int64_t pid, int wait) {
+    Child *c = child_find(pid);
+    if (!c) { errno = ECHILD; return -1; }
+    DWORD r = WaitForSingleObject(c->process, wait ? INFINITE : 0);
+    int e = r == WAIT_FAILED ? errno_of_win(GetLastError()) : 0;
+    child_drop(c);
+    if (e) { errno = e; return -1; }
+    return r == WAIT_OBJECT_0;
 }
 int sys_waitpid(int64_t pid, int flags, int64_t out[3]) {
     Child *c;

@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 105 of 105 entries documented |
+| Documentation | 108 of 108 entries documented |
 | Tests | not listed |
 | Source | [lib/native/native\_layout.sml](../../../../lib/native/native_layout.sml) |
 
@@ -49,38 +49,41 @@ sig
   val <a href="#val-vm_consts">VM_CONSTS</a> : int
   val <a href="#val-vm_globals">VM_GLOBALS</a> : int
   val <a href="#val-vm_global_set">VM_GLOBAL_SET</a> : int
-  val <a href="#val-vm_builtin_exns">VM_BUILTIN_EXNS</a> : int
   val <a href="#val-vm_instructions">VM_INSTRUCTIONS</a> : int
   val <a href="#val-vm_pc">VM_PC</a> : int
   val <a href="#val-vm_heap_from">VM_HEAP_FROM</a> : int
   val <a href="#val-vm_heap_size">VM_HEAP_SIZE</a> : int
   val <a href="#val-vm_heap_used">VM_HEAP_USED</a> : int
-  val <a href="#val-vm_gc_nursery">VM_GC_NURSERY</a> : int
+  val <a href="#val-vm_young_from">VM_YOUNG_FROM</a> : int
+  val <a href="#val-vm_young_size">VM_YOUNG_SIZE</a> : int
   val <a href="#val-vm_gc_marking">VM_GC_MARKING</a> : int
   val <a href="#val-vm_bytes_allocated">VM_BYTES_ALLOCATED</a> : int
   val <a href="#val-vm_objects_allocated">VM_OBJECTS_ALLOCATED</a> : int
   val <a href="#val-vm_gc_stress">VM_GC_STRESS</a> : int
-  val <a href="#val-vm_real_zero">VM_REAL_ZERO</a> : int
   val <a href="#val-vm_alloc_limit">VM_ALLOC_LIMIT</a> : int
   val <a href="#val-vm_stack_room">VM_STACK_ROOM</a> : int
   val <a href="#val-vm_raw_delta">VM_RAW_DELTA</a> : int
   val <a href="#val-vm_interrupt">VM_INTERRUPT</a> : int
-  val <a href="#val-vm_interrupt_mask">VM_INTERRUPT_MASK</a> : int
-  val <a href="#val-vm_limit_pending">VM_LIMIT_PENDING</a> : int
+  val <a href="#val-vm_fiber">VM_FIBER</a> : int
   val <a href="#val-vm_top_live">VM_TOP_LIVE</a> : int
   val <a href="#val-vm_top_frame">VM_TOP_FRAME</a> : int
   val <a href="#val-vm_func">VM_FUNC</a> : int
   val <a href="#val-vm_jit_calls">VM_JIT_CALLS</a> : int
   val <a href="#val-vm_handlers">VM_HANDLERS</a> : int
   val <a href="#val-vm_handlers_cap">VM_HANDLERS_CAP</a> : int
-  val <a href="#val-vm_dbg">VM_DBG</a> : int
-  val <a href="#val-vm_raise_mark">VM_RAISE_MARK</a> : int
   val <a href="#val-vm_rets">VM_RETS</a> : int
   val <a href="#val-vm_funcs">VM_FUNCS</a> : int
-  val <a href="#val-vm_linked">VM_LINKED</a> : int
   val <a href="#val-vm_ret_word">VM_RET_WORD</a> : int
   val <a href="#val-vm_barrier_stub">VM_BARRIER_STUB</a> : int
   val <a href="#val-vm_barrier_word">VM_BARRIER_WORD</a> : int
+  val <a href="#val-vm_shared">VM_SHARED</a> : int
+  val <a href="#val-vm_dbg">VM_DBG</a> : int
+  val <a href="#val-vm_raise_mark">VM_RAISE_MARK</a> : int
+  val <a href="#val-shared_builtin_exns">SHARED_BUILTIN_EXNS</a> : int
+  val <a href="#val-shared_real_boxes">SHARED_REAL_BOXES</a> : int
+  val <a href="#val-shared_linked">SHARED_LINKED</a> : int
+  val <a href="#val-fiber_interrupt_mask">FIBER_INTERRUPT_MASK</a> : int
+  val <a href="#val-fiber_limit_pending">FIBER_LIMIT_PENDING</a> : int
   val <a href="#val-handler_size">HANDLER_SIZE</a> : int
   val <a href="#val-handler_pc">HANDLER_PC</a> : int
   val <a href="#val-handler_func">HANDLER_FUNC</a> : int
@@ -168,7 +171,7 @@ val VM_STACK : int
 val VM_CHECKED : int
 ```
 
-[`VM_CHECKED`](#val-vm_checked) is `offsetof(VM, checked)`.
+[`VM_CHECKED`](#val-vm_checked) is `offsetof(VM, view.checked)`.
 
 ### <a name="val-vm_sp"></a>`VM_SP`
 
@@ -232,7 +235,7 @@ val VM_HP : int
 val VM_CONSTS : int
 ```
 
-[`VM_CONSTS`](#val-vm_consts) is `offsetof(VM, prog.consts)`.
+[`VM_CONSTS`](#val-vm_consts) is `offsetof(VM, view.consts)`.
 
 ### <a name="val-vm_globals"></a>`VM_GLOBALS`
 
@@ -240,7 +243,7 @@ val VM_CONSTS : int
 val VM_GLOBALS : int
 ```
 
-[`VM_GLOBALS`](#val-vm_globals) is `offsetof(VM, globals)`.
+[`VM_GLOBALS`](#val-vm_globals) is `offsetof(VM, view.globals)`.
 
 ### <a name="val-vm_global_set"></a>`VM_GLOBAL_SET`
 
@@ -248,15 +251,7 @@ val VM_GLOBALS : int
 val VM_GLOBAL_SET : int
 ```
 
-[`VM_GLOBAL_SET`](#val-vm_global_set) is `offsetof(VM, global_set)`.
-
-### <a name="val-vm_builtin_exns"></a>`VM_BUILTIN_EXNS`
-
-```sml
-val VM_BUILTIN_EXNS : int
-```
-
-[`VM_BUILTIN_EXNS`](#val-vm_builtin_exns) is `offsetof(VM, builtin_exns)`.
+[`VM_GLOBAL_SET`](#val-vm_global_set) is `offsetof(VM, view.global_set)`.
 
 ### <a name="val-vm_instructions"></a>`VM_INSTRUCTIONS`
 
@@ -298,13 +293,21 @@ val VM_HEAP_USED : int
 
 [`VM_HEAP_USED`](#val-vm_heap_used) is `offsetof(VM, alloc.used)`.
 
-### <a name="val-vm_gc_nursery"></a>`VM_GC_NURSERY`
+### <a name="val-vm_young_from"></a>`VM_YOUNG_FROM`
 
 ```sml
-val VM_GC_NURSERY : int
+val VM_YOUNG_FROM : int
 ```
 
-[`VM_GC_NURSERY`](#val-vm_gc_nursery) is `offsetof(VM, gc.nursery)`.
+[`VM_YOUNG_FROM`](#val-vm_young_from) is `offsetof(VM, view.young_from)`.
+
+### <a name="val-vm_young_size"></a>`VM_YOUNG_SIZE`
+
+```sml
+val VM_YOUNG_SIZE : int
+```
+
+[`VM_YOUNG_SIZE`](#val-vm_young_size) is `offsetof(VM, view.young_size)`.
 
 ### <a name="val-vm_gc_marking"></a>`VM_GC_MARKING`
 
@@ -312,7 +315,7 @@ val VM_GC_NURSERY : int
 val VM_GC_MARKING : int
 ```
 
-[`VM_GC_MARKING`](#val-vm_gc_marking) is `offsetof(VM, gc.marking)`.
+[`VM_GC_MARKING`](#val-vm_gc_marking) is `offsetof(VM, view.marking)`.
 
 ### <a name="val-vm_bytes_allocated"></a>`VM_BYTES_ALLOCATED`
 
@@ -337,14 +340,6 @@ val VM_GC_STRESS : int
 ```
 
 [`VM_GC_STRESS`](#val-vm_gc_stress) is `offsetof(VM, gc_stress)`.
-
-### <a name="val-vm_real_zero"></a>`VM_REAL_ZERO`
-
-```sml
-val VM_REAL_ZERO : int
-```
-
-[`VM_REAL_ZERO`](#val-vm_real_zero) is `offsetof(VM, real_boxes)`.
 
 ### <a name="val-vm_alloc_limit"></a>`VM_ALLOC_LIMIT`
 
@@ -378,21 +373,13 @@ val VM_INTERRUPT : int
 
 [`VM_INTERRUPT`](#val-vm_interrupt) is `offsetof(VM, interrupt)`.
 
-### <a name="val-vm_interrupt_mask"></a>`VM_INTERRUPT_MASK`
+### <a name="val-vm_fiber"></a>`VM_FIBER`
 
 ```sml
-val VM_INTERRUPT_MASK : int
+val VM_FIBER : int
 ```
 
-[`VM_INTERRUPT_MASK`](#val-vm_interrupt_mask) is `offsetof(VM, interrupt_mask)`.
-
-### <a name="val-vm_limit_pending"></a>`VM_LIMIT_PENDING`
-
-```sml
-val VM_LIMIT_PENDING : int
-```
-
-[`VM_LIMIT_PENDING`](#val-vm_limit_pending) is `offsetof(VM, limit_pending)`.
+[`VM_FIBER`](#val-vm_fiber) is `offsetof(VM, fiber)`.
 
 ### <a name="val-vm_top_live"></a>`VM_TOP_LIVE`
 
@@ -424,7 +411,7 @@ val VM_FUNC : int
 val VM_JIT_CALLS : int
 ```
 
-[`VM_JIT_CALLS`](#val-vm_jit_calls) is `offsetof(VM, jit_calls)`.
+[`VM_JIT_CALLS`](#val-vm_jit_calls) is `offsetof(VM, view.jit_calls)`.
 
 ### <a name="val-vm_handlers"></a>`VM_HANDLERS`
 
@@ -442,22 +429,6 @@ val VM_HANDLERS_CAP : int
 
 [`VM_HANDLERS_CAP`](#val-vm_handlers_cap) is `offsetof(VM, handlers_cap)`.
 
-### <a name="val-vm_dbg"></a>`VM_DBG`
-
-```sml
-val VM_DBG : int
-```
-
-[`VM_DBG`](#val-vm_dbg) is `offsetof(VM, dbg)`.
-
-### <a name="val-vm_raise_mark"></a>`VM_RAISE_MARK`
-
-```sml
-val VM_RAISE_MARK : int
-```
-
-[`VM_RAISE_MARK`](#val-vm_raise_mark) is `offsetof(VM, raise_mark)`.
-
 ### <a name="val-vm_rets"></a>`VM_RETS`
 
 ```sml
@@ -472,15 +443,7 @@ val VM_RETS : int
 val VM_FUNCS : int
 ```
 
-[`VM_FUNCS`](#val-vm_funcs) is `offsetof(VM, prog.funcs)`.
-
-### <a name="val-vm_linked"></a>`VM_LINKED`
-
-```sml
-val VM_LINKED : int
-```
-
-[`VM_LINKED`](#val-vm_linked) is `offsetof(VM, linked)`.
+[`VM_FUNCS`](#val-vm_funcs) is `offsetof(VM, view.funcs)`.
 
 ### <a name="val-vm_ret_word"></a>`VM_RET_WORD`
 
@@ -488,7 +451,7 @@ val VM_LINKED : int
 val VM_RET_WORD : int
 ```
 
-[`VM_RET_WORD`](#val-vm_ret_word) is `offsetof(VM, ret_word)`.
+[`VM_RET_WORD`](#val-vm_ret_word) is `offsetof(VM, view.ret_word)`.
 
 ### <a name="val-vm_barrier_stub"></a>`VM_BARRIER_STUB`
 
@@ -496,7 +459,7 @@ val VM_RET_WORD : int
 val VM_BARRIER_STUB : int
 ```
 
-[`VM_BARRIER_STUB`](#val-vm_barrier_stub) is `offsetof(VM, barrier_stub)`.
+[`VM_BARRIER_STUB`](#val-vm_barrier_stub) is `offsetof(VM, view.barrier_stub)`.
 
 ### <a name="val-vm_barrier_word"></a>`VM_BARRIER_WORD`
 
@@ -505,6 +468,70 @@ val VM_BARRIER_WORD : int
 ```
 
 [`VM_BARRIER_WORD`](#val-vm_barrier_word) is `offsetof(VM, barrier_word)`.
+
+### <a name="val-vm_shared"></a>`VM_SHARED`
+
+```sml
+val VM_SHARED : int
+```
+
+[`VM_SHARED`](#val-vm_shared) is `offsetof(VM, shared)`.
+
+### <a name="val-vm_dbg"></a>`VM_DBG`
+
+```sml
+val VM_DBG : int
+```
+
+[`VM_DBG`](#val-vm_dbg) is `offsetof(VM, view.dbg)`.
+
+### <a name="val-vm_raise_mark"></a>`VM_RAISE_MARK`
+
+```sml
+val VM_RAISE_MARK : int
+```
+
+[`VM_RAISE_MARK`](#val-vm_raise_mark) is `offsetof(VM, raise_mark)`.
+
+### <a name="val-shared_builtin_exns"></a>`SHARED_BUILTIN_EXNS`
+
+```sml
+val SHARED_BUILTIN_EXNS : int
+```
+
+[`SHARED_BUILTIN_EXNS`](#val-shared_builtin_exns) is `offsetof(VMShared, builtin_exns)`.
+
+### <a name="val-shared_real_boxes"></a>`SHARED_REAL_BOXES`
+
+```sml
+val SHARED_REAL_BOXES : int
+```
+
+[`SHARED_REAL_BOXES`](#val-shared_real_boxes) is `offsetof(VMShared, real_boxes)`.
+
+### <a name="val-shared_linked"></a>`SHARED_LINKED`
+
+```sml
+val SHARED_LINKED : int
+```
+
+[`SHARED_LINKED`](#val-shared_linked) is `offsetof(VMShared, linked)`.
+
+### <a name="val-fiber_interrupt_mask"></a>`FIBER_INTERRUPT_MASK`
+
+```sml
+val FIBER_INTERRUPT_MASK : int
+```
+
+[`FIBER_INTERRUPT_MASK`](#val-fiber_interrupt_mask) is `offsetof(Fiber, interrupt_mask)`.
+
+### <a name="val-fiber_limit_pending"></a>`FIBER_LIMIT_PENDING`
+
+```sml
+val FIBER_LIMIT_PENDING : int
+```
+
+[`FIBER_LIMIT_PENDING`](#val-fiber_limit_pending) is `offsetof(Fiber, limit_pending)`.
 
 ### <a name="val-handler_size"></a>`HANDLER_SIZE`
 

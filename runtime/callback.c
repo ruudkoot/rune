@@ -10,11 +10,11 @@
    (reg_frame_live_set): of the interpreter's frame every register is a
    root, as where its pc is no return point, each holding a value. */
 uint64_t vm_frame_slots(VM *vm, const FrameRef *f, const FrameRef *above, uint32_t *n) {
-    const Function *fn = &vm->prog.funcs[f->func];
+    const Function *fn = &vm->view.funcs[f->func];
     for (const CallbackScope *s = vm->callback_scope; s; s = s->parent)
         if (s->has_live && s->parked_frame == f->id) { *n = vm_compiled_slots(fn); return s->parked_live; }
-    if (!fn->native_slots) { *n = fn->nlocals; return vm->frame_live(vm, f->func, f->pc); }
-    if (above->stale_slot) { *n = fn->native_slots; return vm->frame_live(vm, f->func, f->pc); }
+    if (!fn->native_slots) { *n = fn->nlocals; return vm->shared->frame_live(vm, f->func, f->pc); }
+    if (above->stale_slot) { *n = fn->native_slots; return vm->shared->frame_live(vm, f->func, f->pc); }
     *n = fn->nlocals;
     return ~(uint64_t)0;
 }
@@ -28,14 +28,14 @@ void vm_frame_far(VM *vm, const FrameRef *f, const FrameRef *above, uint32_t n, 
     const CallbackScope *s = vm->callback_scope;
     while (s && !(s->has_live && s->parked_frame == f->id)) s = s->parent;
     if (s) more = s->parked_more;
-    else if (!vm->prog.funcs[f->func].native_slots || above->stale_slot) more = vm->frame_more(vm, f->func, f->pc);
+    else if (!vm->prog.funcs[f->func].native_slots || above->stale_slot) more = vm->shared->frame_more(vm, f->func, f->pc);
     far_dead(vm, f->base, n, end, more);
 }
 /* Native code's function of more than 64 slots has each of its syncs, too,
    in its table, by a pc of its own (reg_frame_live_set); the JIT's code
    tells nothing of those registers. */
 static const uint64_t *top_more(VM *vm, const FrameRef *top) {
-    return vm->prog.funcs[top->func].native_slots > 64 ? vm->frame_more(vm, top->func, vm->pc) : NULL;
+    return vm->prog.funcs[top->func].native_slots > 64 ? vm->shared->frame_more(vm, top->func, vm->pc) : NULL;
 }
 void vm_top_far(VM *vm, const FrameRef *top, uint32_t n) { far_dead(vm, top->base, n, vm->sp, top_more(vm, top)); }
 
@@ -57,7 +57,7 @@ int vm_callback_apply(VM *vm, size_t handle, const char *input, size_t length,
     uint64_t old_live = vm->top_live;
     vm->callback_scope = &scope;
     vm->callback_depth++;
-    vm->interrupt_mask++;
+    vm->fiber->interrupt_mask++;
     vm->top_frame = NULL;
     vm->verify_frame = NULL;
     /* Preserve the input in a handle before pushing the callback frame. */
@@ -85,7 +85,7 @@ int vm_callback_apply(VM *vm, size_t handle, const char *input, size_t length,
     vm->callback_result = mk_unit();
     vm->callback_scope = scope.parent;
     vm->callback_depth--;
-    vm->interrupt_mask--;
+    vm->fiber->interrupt_mask--;
     if (vm->interrupt) vm_poll_soon(vm);   /* one that waited for the mask: the calls' polls and the allocations' see it */
     vm_alloc_limit(vm);
     vm->top_live = old_live;

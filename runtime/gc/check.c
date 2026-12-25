@@ -5,13 +5,14 @@
    holds -- a non-moving one by its bits -- and so do the nursery and the
    large-object space; every header
    names a kind of today and none is a forwarding one; the boxes in it are
-   the bytes box_bytes_live counts; the chunks hold what the heap says it
+   the bytes heap_boxes counts; the chunks hold what the heap says it
    holds; every pointer in a field, on the stack or among the other roots
    is to the start of an object of the heap; and every field of an old
    object that holds a pointer into the nursery is in a card the barrier
    marked, in a block marked dirty, or in a large object made since the
-   last minor collection (D6); and no slot or frame below the stack's
-   watermark holds a young pointer (D9). heap_check says what does not hold, or NULL
+   last minor collection (D6); no slot or frame below the stack's
+   watermark holds a young pointer (D9); and the VM's copies of the shared
+   part are what they copy (vm.h, View). heap_check says what does not hold, or NULL
    (tests/runtime/heap_test.c breaks a heap to see it); a collection under
    --gc-verify stops on it. */
 #include "gc/gc.h"
@@ -53,9 +54,9 @@ static int bit(const uint8_t *bits, uint64_t at) { return bits[at / 64] >> (at /
 static void check_ptr(Check *c, const void *p, const char *what) {
     if (!p || c->failed) return;
     VM *vm = c->vm;
-    if (gc_in_nursery(vm, p)) {
-        uintptr_t at = (uintptr_t)((const char *)p - vm->alloc.from);
-        if (at >= vm->alloc.used || at % 8 != 0 || !bit(c->young, at)) check_fail(c, what, p);
+    if (heap_is_young(vm, p)) {
+        uintptr_t at = (uintptr_t)((const char *)p - vm->view.young_from);
+        if (at % 8 != 0 || !bit(c->young, at)) check_fail(c, what, p);   /* (no bit past what a worker's alloc holds) */
         return;
     }
     Chunk *k = chunk_in(c, p);
@@ -87,7 +88,7 @@ static void check_old(Check *c, Obj *o, int born) {
     Chunk *k = chunk_of(o);
     for (uint64_t i = 0; i < obj_scanned_fields_huge(o) && !c->failed; i++) {
         check_value(c, &f[i], "a field that is no object's");
-        if (!born && val_is_ptr(f[i]) && gc_in_nursery(c->vm, val_ptr(f[i]))) {
+        if (!born && val_is_ptr(f[i]) && heap_is_young(c->vm, val_ptr(f[i]))) {
             uintptr_t at = (uintptr_t)((char *)&f[i] - (char *)k);
             if (!chunk_cards(k)[at >> GC_CARD_SHIFT] || !chunk_dirty(k)[at >> GC_BLOCK_SHIFT] || !k->dirty_any)
                 check_fail(c, "an old object's field that holds a young pointer, not remembered", &f[i]);
@@ -150,18 +151,27 @@ const char *heap_check(VM *vm, const void **at) {
     for (Chunk *k = vm->gc.los; k; k = k->next) c.n++;
     c.chunks = malloc((c.n ? c.n : 1) * sizeof *c.chunks);
     c.starts = calloc(total / 64 + 1, 1);
-    c.young = calloc((vm->gc.nursery ? vm->alloc.used : 0) / 64 + 1, 1);
+    c.young = calloc(vm->view.young_size / 64 + 1, 1);
     if (!c.chunks || !c.starts || !c.young) vm_no_memory(vm, NULL);
     c.n = 0;
     for (Chunk *k = heap_first(vm); k; k = k->next) c.chunks[c.n++] = k;
     for (Chunk *k = vm->gc.los; k; k = k->next) c.chunks[c.n++] = k;
     qsort(c.chunks, c.n, sizeof *c.chunks, by_address);
+    if (vm_view_stale(vm)) check_fail(&c, "the VM's copies of the shared part not what they copy", NULL);
     if (closed != vm->gc.closed) check_fail(&c, "the chunks hold other than the heap counts", NULL);
-    if (vm->gc.nursery ? vm->alloc.from != chunk_payload(vm->gc.nursery) || vm->alloc.size > vm->gc.nursery_size
-                         || (vm->alloc.size != vm->gc.nursery_size && !vm->gc.marking)
-                       : vm->alloc.from != chunk_payload(vm->gc.last) || vm->alloc.size > chunk_room(vm->gc.last))
-        check_fail(&c, "alloc is not the room it should be", vm->alloc.from);
-    if (vm->alloc.used > vm->alloc.size) check_fail(&c, "alloc holds more than its room", vm->alloc.from);
+    /* the workers' allocs: together the nursery -- the one worker's all of
+       it -- or, with none, the room of the last chunk */
+    size_t rooms = 0;
+    FOR_WORKERS(vm, w) {
+        if (vm->gc.nursery && !w->alloc_room) continue;   /* has no part of it */
+        rooms += w->alloc_room;
+        if (vm->gc.nursery ? !heap_is_young(vm, w->alloc.from) || w->alloc_room > vm->gc.nursery_size - (size_t)(w->alloc.from - vm->view.young_from)
+                             || w->alloc.size > w->alloc_room || (w->alloc.size != w->alloc_room && !vm->gc.marking)
+                           : w->alloc.from != chunk_payload(vm->gc.last) || w->alloc.size > chunk_room(vm->gc.last))
+            check_fail(&c, "alloc is not the room it should be", w->alloc.from);
+        if (w->alloc.used > w->alloc.size) check_fail(&c, "alloc holds more than its room", w->alloc.from);
+    }
+    if (vm->gc.nursery && rooms != vm->gc.nursery_size) check_fail(&c, "the allocs are not the nursery", NULL);
 
     size_t boxes = 0;
     for (Chunk *k = heap_first(vm); k && !c.failed; k = k->next)
@@ -171,8 +181,10 @@ const char *heap_check(VM *vm, const void **at) {
         else los += obj_size_huge(o);
     }
     if (!c.failed && los != vm->gc.los_bytes) check_fail(&c, "large objects other than the space counts", NULL);
-    if (vm->gc.nursery && !c.failed) boxes += check_parse(&c, vm->alloc.from, vm->alloc.used, c.young, 0);
-    if (!c.failed && boxes != vm->box_bytes_live) check_fail(&c, "boxes not as box_bytes_live counts them", NULL);
+    if (vm->gc.nursery)
+        FOR_WORKERS(vm, w)
+            if (!c.failed) boxes += check_parse(&c, w->alloc.from, w->alloc.used, c.young, (uint64_t)(w->alloc.from - vm->view.young_from));
+    if (!c.failed && boxes != heap_boxes(vm)) check_fail(&c, "boxes not as heap_boxes counts them", NULL);
 
     for (Chunk *k = heap_first(vm); k && !c.failed; k = k->next)
         for (size_t a = chunk_object(vm, k, 0); a != CHUNK_END && !c.failed; ) {
@@ -186,8 +198,8 @@ const char *heap_check(VM *vm, const void **at) {
         }
     for (Obj *o = los_first(vm); o && !c.failed; o = los_next(vm, o)) check_old(&c, o, is_born(vm, o));
     if (vm->gc.nursery)
-        for (size_t a = 0; a < vm->alloc.used && !c.failed; ) {
-            Obj *o = (Obj *)(vm->alloc.from + a);
+        FOR_WORKERS(vm, w) for (size_t a = 0; a < w->alloc.used && !c.failed; ) {
+            Obj *o = (Obj *)(w->alloc.from + a);
             if (obj_has_fields(o)) {
                 const Value *f = obj_fields(o);
                 for (uint64_t i = 0; i < obj_scanned_fields_huge(o); i++) check_value(&c, &f[i], "a field that is no object's");
@@ -208,12 +220,12 @@ const char *heap_check(VM *vm, const void **at) {
         FrameRef w;
         size_t below = low && low <= top && vm_frame_find(vm, low, &w) ? w.head : 0;
         for (size_t i = 0; i < below && i < vm->sp && !c.failed; i++)
-            if (val_is_ptr(vm->stack[i]) && gc_in_nursery(vm, val_ptr(vm->stack[i])))
+            if (val_is_ptr(vm->stack[i]) && heap_is_young(vm, val_ptr(vm->stack[i])))
                 check_fail(&c, "a slot below the stack's watermark that holds a young pointer", &vm->stack[i]);
         FrameRef *fr;
         size_t nf = vm_frames_from(vm, 0, &fr);
         for (size_t k = 0; k < nf && fr[k].id < low && !c.failed; k++)
-            if (fr[k].closure_root && *fr[k].closure_root && gc_in_nursery(vm, *fr[k].closure_root))
+            if (fr[k].closure_root && *fr[k].closure_root && heap_is_young(vm, *fr[k].closure_root))
                 check_fail(&c, "a frame below the stack's watermark whose closure is young", fr[k].closure_root);
         const char *why = c.failed ? NULL : vm_frames_check(vm);   /* runtime/register's barrier at it (native-frames.md, M5) */
         if (why) check_fail(&c, why, NULL);
@@ -260,6 +272,6 @@ void heap_verify(VM *vm, const char *when) {
     const void *at;
     const char *failed = heap_check(vm, &at);
     if (!failed) return;
-    fprintf(stderr, "runevm: --gc-verify: %s collection %zu: %s (%p)\n", when, vm->gc_count + 1, failed, at);
+    fprintf(stderr, "runevm: --gc-verify: %s collection %zu: %s (%p)\n", when, vm->shared->gc_count + 1, failed, at);
     vm_stop(vm, 2);
 }

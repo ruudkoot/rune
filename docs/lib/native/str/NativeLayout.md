@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`NATIVE_LAYOUT`](../sig/NATIVE_LAYOUT.md) |
 | Status | required |
-| Members | 105 |
+| Members | 108 |
 | Tests | not listed |
 | Source | [lib/native/native\_layout.sml](../../../../lib/native/native_layout.sml) |
 
@@ -28,6 +28,8 @@ What each means is on [`NATIVE_LAYOUT`](../sig/NATIVE_LAYOUT.md); the types are 
 | val | [`CHUNK_DIRTY_AT`](../sig/NATIVE_LAYOUT.md#val-chunk_dirty_at) | `int` |
 | val | [`CHUNK_SIZE`](../sig/NATIVE_LAYOUT.md#val-chunk_size) | `int` |
 | val | [`CLOSURE_NARY0`](../sig/NATIVE_LAYOUT.md#val-closure_nary0) | `int` |
+| val | [`FIBER_INTERRUPT_MASK`](../sig/NATIVE_LAYOUT.md#val-fiber_interrupt_mask) | `int` |
+| val | [`FIBER_LIMIT_PENDING`](../sig/NATIVE_LAYOUT.md#val-fiber_limit_pending) | `int` |
 | val | [`FRAME_BASE`](../sig/NATIVE_LAYOUT.md#val-frame_base) | `int` |
 | val | [`FRAME_CLOSURE`](../sig/NATIVE_LAYOUT.md#val-frame_closure) | `int` |
 | val | [`FRAME_FUNC`](../sig/NATIVE_LAYOUT.md#val-frame_func) | `int` |
@@ -72,6 +74,9 @@ What each means is on [`NATIVE_LAYOUT`](../sig/NATIVE_LAYOUT.md); the types are 
 | val | [`REG_HEADER`](../sig/NATIVE_LAYOUT.md#val-reg_header) | `int` |
 | val | [`REG_PAP`](../sig/NATIVE_LAYOUT.md#val-reg_pap) | `int` |
 | val | [`ROOM_SLACK`](../sig/NATIVE_LAYOUT.md#val-room_slack) | `int` |
+| val | [`SHARED_BUILTIN_EXNS`](../sig/NATIVE_LAYOUT.md#val-shared_builtin_exns) | `int` |
+| val | [`SHARED_LINKED`](../sig/NATIVE_LAYOUT.md#val-shared_linked) | `int` |
+| val | [`SHARED_REAL_BOXES`](../sig/NATIVE_LAYOUT.md#val-shared_real_boxes) | `int` |
 | val | [`THUNK_SELECTOR`](../sig/NATIVE_LAYOUT.md#val-thunk_selector) | `int` |
 | val | [`T_CHAR`](../sig/NATIVE_LAYOUT.md#val-t_char) | `int` |
 | val | [`T_CON0`](../sig/NATIVE_LAYOUT.md#val-t_con0) | `int` |
@@ -84,11 +89,11 @@ What each means is on [`NATIVE_LAYOUT`](../sig/NATIVE_LAYOUT.md); the types are 
 | val | [`VM_ALLOC_LIMIT`](../sig/NATIVE_LAYOUT.md#val-vm_alloc_limit) | `int` |
 | val | [`VM_BARRIER_STUB`](../sig/NATIVE_LAYOUT.md#val-vm_barrier_stub) | `int` |
 | val | [`VM_BARRIER_WORD`](../sig/NATIVE_LAYOUT.md#val-vm_barrier_word) | `int` |
-| val | [`VM_BUILTIN_EXNS`](../sig/NATIVE_LAYOUT.md#val-vm_builtin_exns) | `int` |
 | val | [`VM_BYTES_ALLOCATED`](../sig/NATIVE_LAYOUT.md#val-vm_bytes_allocated) | `int` |
 | val | [`VM_CHECKED`](../sig/NATIVE_LAYOUT.md#val-vm_checked) | `int` |
 | val | [`VM_CONSTS`](../sig/NATIVE_LAYOUT.md#val-vm_consts) | `int` |
 | val | [`VM_DBG`](../sig/NATIVE_LAYOUT.md#val-vm_dbg) | `int` |
+| val | [`VM_FIBER`](../sig/NATIVE_LAYOUT.md#val-vm_fiber) | `int` |
 | val | [`VM_FP`](../sig/NATIVE_LAYOUT.md#val-vm_fp) | `int` |
 | val | [`VM_FP_LOW`](../sig/NATIVE_LAYOUT.md#val-vm_fp_low) | `int` |
 | val | [`VM_FRAMES`](../sig/NATIVE_LAYOUT.md#val-vm_frames) | `int` |
@@ -96,7 +101,6 @@ What each means is on [`NATIVE_LAYOUT`](../sig/NATIVE_LAYOUT.md); the types are 
 | val | [`VM_FUNC`](../sig/NATIVE_LAYOUT.md#val-vm_func) | `int` |
 | val | [`VM_FUNCS`](../sig/NATIVE_LAYOUT.md#val-vm_funcs) | `int` |
 | val | [`VM_GC_MARKING`](../sig/NATIVE_LAYOUT.md#val-vm_gc_marking) | `int` |
-| val | [`VM_GC_NURSERY`](../sig/NATIVE_LAYOUT.md#val-vm_gc_nursery) | `int` |
 | val | [`VM_GC_STRESS`](../sig/NATIVE_LAYOUT.md#val-vm_gc_stress) | `int` |
 | val | [`VM_GLOBALS`](../sig/NATIVE_LAYOUT.md#val-vm_globals) | `int` |
 | val | [`VM_GLOBAL_SET`](../sig/NATIVE_LAYOUT.md#val-vm_global_set) | `int` |
@@ -108,24 +112,23 @@ What each means is on [`NATIVE_LAYOUT`](../sig/NATIVE_LAYOUT.md); the types are 
 | val | [`VM_HP`](../sig/NATIVE_LAYOUT.md#val-vm_hp) | `int` |
 | val | [`VM_INSTRUCTIONS`](../sig/NATIVE_LAYOUT.md#val-vm_instructions) | `int` |
 | val | [`VM_INTERRUPT`](../sig/NATIVE_LAYOUT.md#val-vm_interrupt) | `int` |
-| val | [`VM_INTERRUPT_MASK`](../sig/NATIVE_LAYOUT.md#val-vm_interrupt_mask) | `int` |
 | val | [`VM_JIT_CALLS`](../sig/NATIVE_LAYOUT.md#val-vm_jit_calls) | `int` |
-| val | [`VM_LIMIT_PENDING`](../sig/NATIVE_LAYOUT.md#val-vm_limit_pending) | `int` |
-| val | [`VM_LINKED`](../sig/NATIVE_LAYOUT.md#val-vm_linked) | `int` |
 | val | [`VM_OBJECTS_ALLOCATED`](../sig/NATIVE_LAYOUT.md#val-vm_objects_allocated) | `int` |
 | val | [`VM_PC`](../sig/NATIVE_LAYOUT.md#val-vm_pc) | `int` |
 | val | [`VM_RAISE_MARK`](../sig/NATIVE_LAYOUT.md#val-vm_raise_mark) | `int` |
 | val | [`VM_RAW_DELTA`](../sig/NATIVE_LAYOUT.md#val-vm_raw_delta) | `int` |
-| val | [`VM_REAL_ZERO`](../sig/NATIVE_LAYOUT.md#val-vm_real_zero) | `int` |
 | val | [`VM_RETS`](../sig/NATIVE_LAYOUT.md#val-vm_rets) | `int` |
 | val | [`VM_RETS_N`](../sig/NATIVE_LAYOUT.md#val-vm_rets_n) | `int` |
 | val | [`VM_RET_WORD`](../sig/NATIVE_LAYOUT.md#val-vm_ret_word) | `int` |
+| val | [`VM_SHARED`](../sig/NATIVE_LAYOUT.md#val-vm_shared) | `int` |
 | val | [`VM_SP`](../sig/NATIVE_LAYOUT.md#val-vm_sp) | `int` |
 | val | [`VM_STACK`](../sig/NATIVE_LAYOUT.md#val-vm_stack) | `int` |
 | val | [`VM_STACK_CAP`](../sig/NATIVE_LAYOUT.md#val-vm_stack_cap) | `int` |
 | val | [`VM_STACK_ROOM`](../sig/NATIVE_LAYOUT.md#val-vm_stack_room) | `int` |
 | val | [`VM_TOP_FRAME`](../sig/NATIVE_LAYOUT.md#val-vm_top_frame) | `int` |
 | val | [`VM_TOP_LIVE`](../sig/NATIVE_LAYOUT.md#val-vm_top_live) | `int` |
+| val | [`VM_YOUNG_FROM`](../sig/NATIVE_LAYOUT.md#val-vm_young_from) | `int` |
+| val | [`VM_YOUNG_SIZE`](../sig/NATIVE_LAYOUT.md#val-vm_young_size) | `int` |
 | val | [`layoutKey`](../sig/NATIVE_LAYOUT.md#val-layoutkey) | `int` |
 
 ---

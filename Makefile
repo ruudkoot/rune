@@ -208,12 +208,15 @@ FFI_LIBS := $(if $(filter 1,$(FFI_ENABLED)),$(if $(FFI_PREFIX),$(FFI_PREFIX)/lib
 FFI_INPUTS := $(if $(and $(filter 1,$(FFI_ENABLED)),$(FFI_PREFIX)),$(wildcard $(FFI_PREFIX)/include/ffi.h $(FFI_PREFIX)/include/ffitarget.h $(FFI_PREFIX)/lib/libffi.a $(FFI_PREFIX)/rune-ffi-dependency.json))
 build/librune/foreign.o bin/runevm bin/runevm-stack bin/runevm-asan bin/runevm-stack-asan: $(FFI_INPUTS)
 RT_SRCS := runtime/callback.c runtime/foreign.c runtime/intinf.c runtime/runtime.c runtime/heap.c runtime/gc/chunk.c runtime/gc/copy.c runtime/gc/minor.c runtime/gc/los.c runtime/gc/mark.c runtime/gc/immix.c runtime/gc/segfit.c runtime/gc/compact.c runtime/gc/cycle.c runtime/gc/check.c runtime/gc/log.c runtime/gc/share.c runtime/gc/caf.c runtime/loader.c runtime/debug.c runtime/stack/isa_stack.c runtime/prims.c runtime/image.c runtime/topology.c runtime/sys/sysfs.c
-# (runevm --copies and the threads it runs on: of the command-line VMs alone,
-# since a native executable's runtime starts no thread)
-COPIES_SRCS     := runtime/copies.c runtime/sys/threads_$(SYS).c
-WIN_COPIES_SRCS := runtime/copies.c runtime/sys/threads_win.c
+# (runevm --copies and the threads it runs on, and operations that wait,
+# which have threads too: of the command-line VMs alone, since a native
+# executable's runtime starts no thread)
+IO_SRCS         := runtime/io.c runtime/timer.c runtime/sys/io_$(SYS).c
+WIN_IO_SRCS     := runtime/io.c runtime/timer.c runtime/sys/io_win.c
+COPIES_SRCS     := runtime/copies.c runtime/sys/threads_$(SYS).c $(IO_SRCS)
+WIN_COPIES_SRCS := runtime/copies.c runtime/sys/threads_win.c $(WIN_IO_SRCS)
 VM_SRCS := runtime/main.c runtime/stack/interp.c $(COPIES_SRCS) $(RT_SRCS) runtime/sys/sys_$(SYS).c
-VM_HDRS := runtime/address_prim.h runtime/callback.h runtime/copies.h runtime/foreign.h runtime/foreign_prim.h runtime/intinf.h runtime/vm.h runtime/frames_array.inc runtime/value.h runtime/gc/gc.h runtime/native/native_offsets.h runtime/stack/loop.h runtime/topology.h runtime/sys/sys.h runtime/sys/table.h runtime/sys/glibc_floor.h runtime/version.h $(GEN_C)
+VM_HDRS := runtime/address_prim.h runtime/callback.h runtime/copies.h runtime/io_ops.h runtime/io_backend.h runtime/timer.h runtime/foreign.h runtime/foreign_prim.h runtime/intinf.h runtime/vm.h runtime/frames_array.inc runtime/value.h runtime/gc/gc.h runtime/native/native_offsets.h runtime/stack/loop.h runtime/topology.h runtime/sys/sys.h runtime/sys/sys_win.h runtime/sys/table.h runtime/sys/glibc_floor.h runtime/version.h $(GEN_C)
 # The headers of what compiles no more than a part of the runtime: VM_HDRS
 # but the version, which scripts/gen-version.sh writes at every commit and
 # only runtime/main.c and runtime/prims.c include, so that a new commit
@@ -1312,11 +1315,14 @@ bin/runevm-asan: build/foreign-selected $(NEW_SRCS) $(VM_HDRS) $(NEW_HDRS) $(GMP
 # limit on that; -O1 as its manual asks. In objects, since bin/runevm-tsan-race
 # is the same VM with a race planted in it (tests/concurrency/planted_race.c):
 # what says that a clean run means something. Neither is part of make check.
+ASAN_CFLAGS := -std=c17 -g -O1 -Wall -Wextra -fsanitize=address,undefined -fno-omit-frame-pointer
+IO_TEST_RT := $(IO_SRCS) runtime/sys/threads_$(SYS).c runtime/sys/sys_$(SYS).c
+IO_LATE_RT := tests/runtime/io_late.c $(filter-out runtime/sys/io_$(SYS).c,$(IO_TEST_RT))
 TSAN_CC ?= clang
 TSAN_CFLAGS := -std=c17 -g -O1 -Wall -Wextra -fsanitize=thread -fno-omit-frame-pointer -pthread
 TSAN_OBJS = $(patsubst runtime/%.c,build/tsan/%.o,$(NEW_SRCS))
 .PHONY: vm-tsan test-tsan
-vm-tsan: bin/runevm-tsan bin/runevm-tsan-race build/heap_test-tsan build/cells_test-tsan
+vm-tsan: bin/runevm-tsan bin/runevm-tsan-race build/heap_test-tsan build/cells_test-tsan build/io_test-tsan
 test-tsan: vm-tsan $(RUNE) bin/rune-test
 	$(RUNE_TEST) --tier test-tsan
 build/tsan/%.o: runtime/%.c $(RT_HDRS) $(NEW_HDRS) $(JIT_HDRS) build/foreign-selected build/gmp/selected $(GMP_DIR)/config.mk Makefile | build/.doctor-tsan
@@ -1335,6 +1341,15 @@ build/tsan/heap_test.o build/tsan/cells_test.o: build/tsan/%.o: tests/runtime/%.
 	$(TSAN_CC) $(TSAN_CFLAGS) $(RT_INC) -c -o $@ $<
 build/heap_test-tsan build/cells_test-tsan: build/%-tsan: build/tsan/%.o $(patsubst runtime/%.c,build/tsan/%.o,$(RT_SRCS) runtime/sys/sys_$(SYS).c runtime/sys/threads_$(SYS).c)
 	$(TSAN_CC) $(TSAN_CFLAGS) -o $@ $^ $(GMP_LDLIBS) $(VM_LIBS)
+# and that of operations that wait (tests/runtime/io_test.c)
+build/tsan/io_test.o: tests/runtime/io_test.c $(RT_HDRS) Makefile | build/.doctor-tsan
+	@mkdir -p $(dir $@)
+	$(TSAN_CC) $(TSAN_CFLAGS) $(RT_INC) -c -o $@ $<
+build/tsan/io_late.o: tests/runtime/io_late.c runtime/sys/io_$(SYS).c $(RT_HDRS) Makefile | build/.doctor-tsan
+	@mkdir -p $(dir $@)
+	$(TSAN_CC) $(TSAN_CFLAGS) $(RT_INC) -c -o $@ $<
+build/io_test-tsan: build/tsan/io_test.o build/tsan/io_late.o $(patsubst runtime/%.c,build/tsan/%.o,$(filter runtime/%,$(IO_LATE_RT)))
+	$(TSAN_CC) $(TSAN_CFLAGS) -o $@ $^ $(VM_LIBS)
 bin/runevm-tsan: $(TSAN_OBJS)
 	@mkdir -p bin
 	$(TSAN_CC) $(TSAN_CFLAGS) -o $@ $(TSAN_OBJS) $(GMP_LDLIBS) $(VM_LIBS)
@@ -1353,6 +1368,12 @@ mutant-compiles:
 	$(CC) $(CFLAGS) -DRUNE_JIT=$(RUNE_JIT) $(MUTANT_FLAGS) -fsyntax-only $(addprefix $(MUTANT)/,$(MUTANT_SRCS))
 $(MUTANT)/runevm:
 	$(CC) $(CFLAGS) -DRUNE_JIT=$(RUNE_JIT) $(MUTANT_FLAGS) -o $@ $(addprefix $(MUTANT)/,$(NEW_SRCS)) $(GMP_LDLIBS) $(VM_LIBS)
+$(MUTANT)/io_test-asan:
+	$(CC) $(ASAN_CFLAGS) -I$(MUTANT)/runtime -o $@ tests/runtime/io_test.c $(patsubst runtime/%,$(MUTANT)/runtime/%,$(IO_LATE_RT)) $(VM_LIBS)
+$(MUTANT)/io_test-tsan:
+	$(TSAN_CC) $(TSAN_CFLAGS) -I$(MUTANT)/runtime -o $@ tests/runtime/io_test.c $(patsubst runtime/%,$(MUTANT)/runtime/%,$(IO_LATE_RT)) $(VM_LIBS)
+$(MUTANT)/io_test.exe:
+	$(WINCC) $(WINCFLAGS) -I$(MUTANT)/runtime -o $@ tests/runtime/io_test.c $(patsubst runtime/%,$(MUTANT)/runtime/%,$(filter runtime/%,$(IO_TEST_WIN))) -static $(WIN_LIBS)
 $(MUTANT)/runevm-tsan:
 	$(TSAN_CC) $(TSAN_CFLAGS) $(MUTANT_FLAGS) -o $@ $(addprefix $(MUTANT)/,$(NEW_SRCS)) $(GMP_LDLIBS) $(VM_LIBS)
 endif
@@ -1460,7 +1481,7 @@ TOPOLOGY_HDRS := tools/topology/recording.h runtime/topology.h runtime/sys/sys.h
 bin/rune-topology: $(TOPOLOGY_SRCS) $(TOPOLOGY_HDRS) runtime/sys/sys_$(SYS).c | build/.doctor-vm
 	@mkdir -p bin
 	$(CC) $(CFLAGS) $(RT_INC) -o $@ $(TOPOLOGY_SRCS) runtime/sys/sys_$(SYS).c $(if $(MINGW),$(WIN_LIBS))
-bin/rune-topology.exe: $(TOPOLOGY_SRCS) $(TOPOLOGY_HDRS) runtime/sys/sys_win.c | build/.doctor-windows
+bin/rune-topology.exe: $(TOPOLOGY_SRCS) $(TOPOLOGY_HDRS) runtime/sys/sys_win.c runtime/sys/sys_win.h | build/.doctor-windows
 	@mkdir -p bin
 	$(WINCC) $(WINCFLAGS) $(RT_INC) -o $@ $(TOPOLOGY_SRCS) runtime/sys/sys_win.c $(WIN_LIBS)
 # The census of the validation is taken every 8192 instructions, in traces
@@ -1942,6 +1963,49 @@ build/heap_test-gcbits: tests/runtime/heap_test.c $(RT_SRCS) runtime/sys/sys_$(S
 build/heap_test-cards: tests/runtime/heap_test.c $(RT_SRCS) runtime/sys/sys_$(SYS).c $(VM_HDRS) runtime/census/census.h Makefile
 	@mkdir -p build
 	$(CC) $(CFLAGS) -DRUNE_BARRIER_CARDS $(RT_INC) -o $@ tests/runtime/heap_test.c $(RT_SRCS) runtime/sys/sys_$(SYS).c $(VM_LIBS)
+# The C tests of operations that wait and of the heap of timers
+# (docs/runtime.md, Operations that wait): on the runtime's files they stand
+# on, IO_TEST_RT, with no VM; under the address sanitizer and, in vm-tsan,
+# the thread sanitizer, both with the test's own backend beside the system's
+# (IO_LATE_RT); as in a build without threads, on io_none.c and
+# threads_none.c; for Windows; and for the machines of make portability.
+LOW_LEVEL_BINS += build/timer_test build/io_test build/io_test-alone
+build/timer_test: tests/runtime/timer_test.c runtime/timer.c runtime/timer.h Makefile
+	@mkdir -p build
+	$(CC) $(CFLAGS) $(RT_INC) -o $@ tests/runtime/timer_test.c runtime/timer.c
+build/io_test: tests/runtime/io_test.c $(IO_TEST_RT) $(RT_HDRS) Makefile
+	@mkdir -p build
+	$(CC) $(CFLAGS) $(RT_INC) -o $@ tests/runtime/io_test.c $(IO_TEST_RT) $(VM_LIBS)
+build/io_test-asan: tests/runtime/io_test.c tests/runtime/io_late.c $(IO_TEST_RT) $(RT_HDRS) Makefile | build/.doctor-asan
+	@mkdir -p build
+	$(CC) $(ASAN_CFLAGS) $(RT_INC) -o $@ tests/runtime/io_test.c $(IO_LATE_RT) $(VM_LIBS)
+IO_TEST_ALONE := runtime/io.c runtime/timer.c runtime/sys/io_none.c runtime/sys/threads_none.c runtime/sys/sys_$(SYS).c
+build/io_test-alone: tests/runtime/io_test.c $(IO_TEST_ALONE) $(RT_HDRS) Makefile
+	@mkdir -p build
+	$(CC) $(CFLAGS) $(RT_INC) -o $@ tests/runtime/io_test.c $(IO_TEST_ALONE) $(VM_LIBS)
+IO_TEST_WIN := tests/runtime/io_test.c $(WIN_IO_SRCS) runtime/topology.c runtime/sys/threads_win.c runtime/sys/sys_win.c
+build/io_test.exe: $(IO_TEST_WIN) $(RT_HDRS) Makefile | build/.doctor-windows
+	@mkdir -p build
+	$(WINCC) $(WINCFLAGS) $(RT_INC) -o $@ $(IO_TEST_WIN) -static $(WIN_LIBS)
+build/io_test32.exe: $(IO_TEST_WIN) $(RT_HDRS) Makefile | build/.doctor-windows
+	@mkdir -p build
+	$(WINCC32) $(WINCFLAGS) $(WINCFLAGS32) $(RT_INC) -o $@ $(IO_TEST_WIN) -static $(WIN_LIBS)
+IO_TEST_PORT := tests/runtime/io_test.c $(IO_TEST_RT)
+build/io_test-32: $(IO_TEST_PORT) $(RT_HDRS) Makefile | build/.doctor-portability
+	@mkdir -p build
+	$(PORTCC32) $(CFLAGS) $(PORTFLAGS32) $(RT_INC) -o $@ $(IO_TEST_PORT) -lm -pthread
+build/io_test-ppc64.bin: $(IO_TEST_PORT) $(RT_HDRS) Makefile | build/.doctor-portability
+	@mkdir -p build
+	$(PPCCC) $(CFLAGS) $(PPCFLAGS) $(RT_INC) -o $@ $(IO_TEST_PORT) -lm -pthread
+build/io_test-aarch64.bin: $(IO_TEST_PORT) $(RT_HDRS) Makefile | build/.doctor-portability
+	@mkdir -p build
+	$(A64CC) $(CFLAGS) $(A64FLAGS) $(RT_INC) -o $@ $(IO_TEST_PORT) -lm -pthread
+build/io_test-ppc64: build/io_test-ppc64.bin Makefile
+	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec %s "$$d/io_test-ppc64.bin" "$$@"\n' '$(QEMUPPC) -L $(PPCROOT)' > $@
+	chmod +x $@
+build/io_test-aarch64: build/io_test-aarch64.bin Makefile
+	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec %s "$$d/io_test-aarch64.bin" "$$@"\n' '$(QEMUA64) -L $(A64ROOT)' > $@
+	chmod +x $@
 test-steps: $(RUNE) vm bin/rune-windows bin/rune-test build/heap_test build/cells_test | build/.doctor-check
 	$(RUNE_TEST) --tier test-low-level
 test: $(RUNE) vm bin/rune-windows bin/rune-test build/heap_test build/cells_test | build/.doctor-check
@@ -3276,7 +3340,7 @@ RUNNER_SRCS := tests/runner/sh.sml tests/runner/canary.sml tests/runner/langchec
                tests/runner/benchmarkrun.sml tests/runner/benchmarkextras.sml tests/runner/benchmarkfaults.sml tests/runner/benchmarkmeasurement.sml tests/runner/inventorytests.sml tests/runner/benchmarks.sml \
                tests/runner/scenarios.sml tests/runner/installchecks.sml tests/runner/binaryfixtures.sml tests/runner/archivecheck.sml tests/runner/distchecks.sml tests/runner/vscodechecks.sml tests/runner/scenariojobs.sml \
                tests/runner/cacheplant.sml tests/runner/incrementalfixtures.sml tests/runner/incremental.sml tests/runner/cachefacts.sml tests/runner/cacheflags.sml tests/runner/cachechecks.sml tests/runner/warmchecks.sml tests/runner/storechecks.sml tests/runner/incrementalextra.sml tests/runner/intinfjobs.sml tests/runner/measurementjobs.sml tests/runner/gmpjobs.sml \
-               tests/runner/exampleprojects.sml tests/runner/oracles.sml tests/runner/thunks.sml tests/runner/tools.sml tests/runner/hscore.sml tests/runner/terminaljobs.sml tests/runner/protocols.sml tests/runner/vmchecks.sml tests/runner/vmoracles.sml tests/runner/topology.sml tests/runner/windowschecks.sml tests/runner/vmstate.sml tests/runner/concurrency.sml tests/runner/platformfaults.sml tests/runner/windowsjobs.sml tests/runner/portability.sml \
+               tests/runner/exampleprojects.sml tests/runner/oracles.sml tests/runner/thunks.sml tests/runner/tools.sml tests/runner/hscore.sml tests/runner/terminaljobs.sml tests/runner/protocols.sml tests/runner/vmchecks.sml tests/runner/vmoracles.sml tests/runner/topology.sml tests/runner/windowschecks.sml tests/runner/vmstate.sml tests/runner/iotests.sml tests/runner/concurrency.sml tests/runner/platformfaults.sml tests/runner/windowsjobs.sml tests/runner/portability.sml \
                tests/runner/ffimodeljobs.sml tests/runner/ffijobs.sml tests/runner/compilermutantlist.sml tests/runner/cachemutantlist.sml tests/runner/compilermutants.sml tests/runner/guard.sml \
                tests/runner/hsconformance.sml tests/runner/hslang.sml tests/runner/hsroundtrip.sml \
                tests/runner/hssyntax.sml tests/runner/hsnames.sml tests/runner/hslibrary.sml tests/runner/hsmutantlist.sml tests/runner/hsmutants.sml \

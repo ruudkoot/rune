@@ -59,8 +59,8 @@ CASE(GLOBAL) {
     TRACE(ROP_GLOBAL, a, b, 0);
     pc += 9;
     count++;
-    if (!vm->global_set[b]) FATAL("global %d read before initialization", b);
-    R(a) = vm->globals[b];
+    if (!p->global_set[b]) FATAL("global %d read before initialization", b);
+    R(a) = p->globals[b];
     NEXT;
 }
 CASE(SETGLOBAL) {
@@ -69,8 +69,8 @@ CASE(SETGLOBAL) {
     TRACE(ROP_SETGLOBAL, a, b, 0);
     pc += 9;
     count++;
-    vm->globals[a] = R(b);
-    vm->global_set[a] = 1;
+    p->globals[a] = R(b);
+    p->global_set[a] = 1;
     NEXT;
 }
 CASE(ENV) {
@@ -180,7 +180,7 @@ CASE(RET) {
     Value w = vm->stack[at - 1], info = vm->stack[at - 3];
     /* the frame at the stack's watermark returns through its barrier,
        which lowers the watermark (native-frames.md, M5) */
-    if (w == vm->barrier_stub && at == vm->barrier_at) w = reg_barrier_pass(vm);
+    if (w == p->barrier_stub && at == vm->barrier_at) w = reg_barrier_pass(vm);
     uint32_t cf, back;
     size_t head = at - FRAME_HEADER, cb;
     if (reg_interp_word(vm, w)) {
@@ -325,7 +325,7 @@ CASE(DECON) {
     pc += 13;
     count++;
     Obj *o = EXPECT(R(b), K_CON, "constructor with argument");
-    if (vm->checked && obj_contag(o) != c) FATAL("DECON of a constructor of tag %d where %d is wanted", (int)obj_contag(o), (int)c);
+    if (p->checked && obj_contag(o) != c) FATAL("DECON of a constructor of tag %d where %d is wanted", (int)obj_contag(o), (int)c);
     R(a) = obj_field(o, 0);
     NEXT;
 }
@@ -360,7 +360,7 @@ CASE(BUILTINEXN) {
     TRACE(ROP_BUILTINEXN, a, b, 0);
     pc += 9;
     count++;
-    R(a) = mk_ptr(vm->builtin_exns[b]);
+    R(a) = mk_ptr(vm->shared->builtin_exns[b]);
     NEXT;
 }
 CASE(MKEXN) {
@@ -593,7 +593,7 @@ CASE(FIELD) {
     pc += 17;
     count++;
     Obj *o = EXPECT(R(b), K_CON, "constructor with fields");
-    if (vm->checked && obj_contag(o) != c) FATAL("FIELD of a constructor of tag %d where %d is wanted", (int)obj_contag(o), (int)c);
+    if (p->checked && obj_contag(o) != c) FATAL("FIELD of a constructor of tag %d where %d is wanted", (int)obj_contag(o), (int)c);
     if ((uint32_t)d >= obj_len(o)) FATAL("constructor field %d out of range", d);
     R(a) = obj_field(o, d);
     NEXT;
@@ -805,7 +805,7 @@ CASE(RETN) {
     Value w = vm->stack[at - 1], info = vm->stack[at - 3];
     /* the frame at the stack's watermark returns through its barrier,
        which lowers the watermark (native-frames.md, M5) */
-    if (w == vm->barrier_stub && at == vm->barrier_at) w = reg_barrier_pass(vm);
+    if (w == p->barrier_stub && at == vm->barrier_at) w = reg_barrier_pass(vm);
     uint32_t cf, back;
     size_t head = at - FRAME_HEADER, cb;
     if (reg_interp_word(vm, w)) {

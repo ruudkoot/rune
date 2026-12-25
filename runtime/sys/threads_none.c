@@ -2,6 +2,7 @@
 #include "sys/sys.h"
 
 #include <errno.h>
+#include <stdlib.h>
 
 SysThread *sys_thread_start(void (*run)(SysThread *self, void *arg), void *arg, size_t stack) {
     (void)run; (void)arg; (void)stack;
@@ -10,3 +11,17 @@ SysThread *sys_thread_start(void (*run)(SysThread *self, void *arg), void *arg, 
 }
 void sys_thread_exit(SysThread *self) { (void)self; }
 int sys_thread_join(SysThread *t) { (void)t; errno = ENOSYS; return -1; }
+
+/* one thread, which waits for no other */
+SysLock *sys_lock_new(void) { return malloc(1); }
+void sys_lock_free(SysLock *l) { free(l); }
+void sys_lock_take(SysLock *l) { (void)l; }
+void sys_lock_give(SysLock *l) { (void)l; }
+SysCond *sys_cond_new(void) { return malloc(1); }
+void sys_cond_free(SysCond *c) { free(c); }
+void sys_cond_wait(SysCond *c, SysLock *l) { (void)c; (void)l; }
+void sys_cond_signal(SysCond *c, int all) { (void)c; (void)all; }
+SysBell *sys_bell_new(void) { return malloc(1); }
+void sys_bell_free(SysBell *b) { free(b); }
+void sys_bell_ring(SysBell *b) { (void)b; }
+int sys_bell_wait(SysBell *b, int64_t ns) { (void)b; (void)ns; return -ENOSYS; }

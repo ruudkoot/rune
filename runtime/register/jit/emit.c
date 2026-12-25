@@ -13,7 +13,6 @@
 
 #define M (&j->m)
 #define A (&j->m.a)
-#define OFF(field) ((int32_t)offsetof(VM, field))
 
 void emit_HALT(Jit *j, uint32_t pc) {
     (void)pc;
@@ -39,25 +38,25 @@ void emit_CONST(Jit *j, uint32_t pc, int32_t a, int32_t b) {
         return;
     }
 #endif
-    as_ld64(A, R_S0, VMR, OFF(prog.consts));
+    as_ld64(A, R_S0, VMR, OFF(view.consts));
     ms_load_nth(M, a, R_S0, (uint32_t)b);
 }
 void emit_UNIT(Jit *j, uint32_t pc, int32_t a) { (void)pc; ms_set(M, a, T_UNIT, 0); }
 void emit_CON0(Jit *j, uint32_t pc, int32_t a, int32_t b) { (void)pc; ms_set(M, a, T_CON0, b); }
 void emit_GLOBAL(Jit *j, uint32_t pc, int32_t a, int32_t b) {
     (void)pc;
-    as_ld64(A, R_S0, VMR, OFF(global_set));
+    as_ld64(A, R_S0, VMR, OFF(view.global_set));
     as_cmp8_mi(A, R_S0, b, 0);
     as_jcc(A, CC_E, jit_fatal(j, FATAL_GLOBAL_UNSET, b, 0, 0));
-    as_ld64(A, R_S0, VMR, OFF(globals));
+    as_ld64(A, R_S0, VMR, OFF(view.globals));
     ms_load_nth(M, a, R_S0, (uint32_t)b);
 }
 void emit_SETGLOBAL(Jit *j, uint32_t pc, int32_t a, int32_t b) {
     (void)pc;
     ms_need_word(M, b);
-    as_ld64(A, R_S0, VMR, OFF(globals));
+    as_ld64(A, R_S0, VMR, OFF(view.globals));
     ms_store_nth(M, R_S0, (uint32_t)a, b);
-    as_ld64(A, R_S0, VMR, OFF(global_set));
+    as_ld64(A, R_S0, VMR, OFF(view.global_set));
     as_st8i(A, R_S0, a, 1);
 }
 /* rax := the frame's closure, or the fatal error: the header's word, a
@@ -1016,11 +1015,12 @@ static int prim_inline(Jit *j, int32_t p, int32_t d, const uint8_t *L, uint32_t 
         ms_check_tag(M, x, T_CON0, slow);
         as_cmp32_mi(A, VMR, OFF(interrupt), 0);
         as_jcc(A, CC_NE, slow);
-        as_cmp32_mi(A, VMR, OFF(limit_pending), 0);
-        as_jcc(A, CC_NE, slow);
         ms_load_payload(M, R_S1, x);
-        as_ld32(A, R_S0, VMR, OFF(interrupt_mask));
-        as_st32(A, VMR, OFF(interrupt_mask), R_S1);
+        as_ld64(A, R_S2, VMR, OFF(fiber));
+        as_cmp32_mi(A, R_S2, FIBER_OFF(limit_pending), 0);
+        as_jcc(A, CC_NE, slow);
+        as_ld32(A, R_S0, R_S2, FIBER_OFF(interrupt_mask));
+        as_st32(A, R_S2, FIBER_OFF(interrupt_mask), R_S1);
         as_test_rr(A, R_S0, R_S0);
         set_bool(j, d, CC_NE);
         break;
@@ -1185,7 +1185,7 @@ void emit_CON(Jit *j, uint32_t pc, int32_t a, int32_t b, int32_t c) {
    which is the command line's, set before any code is made: compiled in
    there alone (native-frames.md, M2) */
 static void checked_tag(Jit *j, int32_t t, int what) {
-    if (!j->vm->checked) return;
+    if (!j->vm->shared->checked) return;
     ms_load_contag(M, R_S1, R_S0);
     as_cmp_ri(A, R_S1, t);
     /* the message names the tag found, which is in rcx */
@@ -1208,7 +1208,8 @@ void emit_NEWEXN(Jit *j, uint32_t pc, int32_t a, int32_t b) {
 }
 void emit_BUILTINEXN(Jit *j, uint32_t pc, int32_t a, int32_t b) {
     (void)pc;
-    as_ld64(A, R_S0, VMR, OFF(builtin_exns) + 8 * b);
+    as_ld64(A, R_S0, VMR, OFF(shared));
+    as_ld64(A, R_S0, R_S0, SHARED_OFF(builtin_exns) + 8 * b);
     ms_set_reg(M, a, T_PTR, R_S0);
 }
 void emit_MKEXN(Jit *j, uint32_t pc, int32_t a, int32_t b, int32_t c) {
@@ -1776,12 +1777,12 @@ static void closure_function(Jit *j, int32_t a, int obj, int kind, AsmLabel *gen
         as_neg(A, R_S6);
         as_sub_ri(A, R_S6, 2);
     }
-    as_ld32(A, R_S3, VMR, OFF(prog.nfuncs));
+    as_ld32(A, R_S3, VMR, OFF(view.nfuncs));
     as_lea(A, R_S3, R_S3, R_S3, 1, 1);   /* the word of the number of functions */
     as_cmp_rr(A, R_S6, R_S3);
     /* unsigned: negative too, the general path's for a call of one */
     as_jcc(A, CC_AE, general && n == 1 ? general : jit_fatal(j, FATAL_FUNCTION, 0, 0, 0));
-    as_ld64(A, R_S1, VMR, OFF(jit_calls));
+    as_ld64(A, R_S1, VMR, OFF(view.jit_calls));
 }
 /* the callee's entry from the table (rcx) by its function's word (r11) */
 #if JIT_TARGET   /* (a VM with no JIT -- a 32-bit one -- has a smaller CallInfo and no code that reads it) */
@@ -1811,7 +1812,7 @@ static void room_dynamic(Jit *j, int which, uint32_t above) {
    arity in the section), its number in r11 */
 static void callee_nlocals(Jit *j) {
     as_mul_ri(A, R_S3, R_S6, (int32_t)sizeof(Function));
-    as_add_rm(A, R_S3, VMR, OFF(prog.funcs));
+    as_add_rm(A, R_S3, VMR, OFF(view.funcs));
     as_ld32(A, R_S3, R_S3, (int32_t)offsetof(Function, nlocals));
 }
 /* unit into the callee's registers at r9 (its nlocals in r8, its index in
@@ -1884,11 +1885,11 @@ static void function_word(Jit *j) {
     ms_load_field_bits(M, R_S6, R_S2, 0);
     as_neg(A, R_S6);
     as_sub_ri(A, R_S6, 2);
-    as_ld32(A, R_S3, VMR, OFF(prog.nfuncs));
+    as_ld32(A, R_S3, VMR, OFF(view.nfuncs));
     as_lea(A, R_S3, R_S3, R_S3, 1, 1);
     as_cmp_rr(A, R_S6, R_S3);
     as_jcc(A, CC_AE, jit_fatal(j, FATAL_FUNCTION, 0, 0, 0));
-    as_ld64(A, R_S1, VMR, OFF(jit_calls));
+    as_ld64(A, R_S1, VMR, OFF(view.jit_calls));
 }
 /* the partial application in rax made for the closure in rdx (of r8
    parameters) given the n arguments; to `fail` where the nursery has no
@@ -2152,7 +2153,7 @@ static void shared_function_word(Masm *m, int rd, int c, int tmp, AsmLabel *bad)
     as_neg(&m->a, rd);
     as_sub_ri(&m->a, rd, 2);
     if (!bad) return;
-    as_ld32(&m->a, tmp, VMR, OFF(prog.nfuncs));
+    as_ld32(&m->a, tmp, VMR, OFF(view.nfuncs));
     as_lea(&m->a, tmp, tmp, tmp, 1, 1);
     as_cmp_rr(&m->a, rd, tmp);
     as_jcc(&m->a, CC_AE, bad);
@@ -2161,7 +2162,7 @@ static void shared_function_word(Masm *m, int rd, int c, int tmp, AsmLabel *bad)
    clobbered), past the call's frame (r9 := REC_ABOVE's bytes) or at a
    tail call's base, else to back */
 static void shared_room(Masm *m, int tail, AsmLabel *back) {
-    as_ld64(&m->a, R_S0, VMR, OFF(jit_calls));
+    as_ld64(&m->a, R_S0, VMR, OFF(view.jit_calls));
     as_ld64x(&m->a, R_S0, R_S0, R_S6, 8, (int32_t)offsetof(CallInfo, need) - 8);
     if (!tail) as_ld32s(&m->a, R_S1, R_S3, REC_ABOVE);
     ms_room_shared(m, R_S0, tail ? -1 : R_S1, back);
@@ -2189,7 +2190,7 @@ static void shared_value(Masm *m, int tail) {
 /* r11 the function's word: into its code, or the interpreter's stub, which
    reads r11 (ms_emit_call_interp) */
 static void shared_enter(Masm *m) {
-    as_ld64(&m->a, R_S3, VMR, OFF(jit_calls));
+    as_ld64(&m->a, R_S3, VMR, OFF(view.jit_calls));
     as_ld64x(&m->a, R_S0, R_S3, R_S6, 8, (int32_t)offsetof(CallInfo, entry) - 8);
     as_jmp_r(&m->a, R_S0);
 }
@@ -2574,7 +2575,7 @@ void emit_RESULT(Jit *j, uint32_t pc, int32_t a) {
 /* RET (M6): the value's word into R_S0 and on where the frame's return
    word says (native-frames.md, M4), with nothing tested: the landing of
    the caller's compiled call (call_landing), which takes the value, puts
-   r14 back and lowers the watermark, or VM.ret_tramp for any other caller
+   r14 back and lowers the watermark, or VMShared.ret_tramp for any other caller
    and for the top level (jit_h_return). */
 void emit_RET(Jit *j, uint32_t pc, int32_t a) {
     (void)pc;
@@ -2685,7 +2686,7 @@ void emit_RAISE(Jit *j, uint32_t pc, int32_t a) {
     {
         AsmLabel slow, nodbg;
         as_label_init(&slow); as_label_init(&nodbg);
-        as_ld64(A, R_S1, VMR, OFF(dbg));
+        as_ld64(A, R_S1, VMR, OFF(view.dbg));
         as_test_rr(A, R_S1, R_S1);
         as_jcc(A, CC_E, &nodbg);
         as_cmp32_mi(A, R_S1, (int32_t)offsetof(Debugger, raise_mode), 0);

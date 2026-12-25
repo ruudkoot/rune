@@ -80,8 +80,8 @@ CASE(GLOBAL) {
     TRACE(OP_GLOBAL, a, 0);
     pc += 5;
     count++;
-    if (!vm->global_set[a]) FATAL("global %d read before initialization", a);
-    PUSH(vm->globals[a]);
+    if (!p->global_set[a]) FATAL("global %d read before initialization", a);
+    PUSH(p->globals[a]);
     NEXT;
 }
 CASE(SETGLOBAL) {
@@ -89,8 +89,8 @@ CASE(SETGLOBAL) {
     TRACE(OP_SETGLOBAL, a, 0);
     pc += 5;
     count++;
-    vm->globals[a] = POP();
-    vm->global_set[a] = 1;
+    p->globals[a] = POP();
+    p->global_set[a] = 1;
     NEXT;
 }
 CASE(POP) {
@@ -140,7 +140,7 @@ CASE(DECON) {
     Obj *c = EXPECT(v, K_CON, "constructor with argument");
     /* the tag is not tested but --checked (decision D14): a match that
        names every constructor of a datatype leaves the last untested */
-    if (vm->checked && obj_contag(c) != a) FATAL("DECON of a constructor of tag %d where %d is wanted", (int)obj_contag(c), (int)a);
+    if (p->checked && obj_contag(c) != a) FATAL("DECON of a constructor of tag %d where %d is wanted", (int)obj_contag(c), (int)a);
     PUSH(obj_field(c, 0));
     NEXT;
 }
@@ -307,7 +307,7 @@ CASE(BUILTINEXN) {
     TRACE(OP_BUILTINEXN, a, 0);
     pc += 5;
     count++;
-    PUSH(mk_ptr(vm->builtin_exns[a]));
+    PUSH(mk_ptr(vm->shared->builtin_exns[a]));
     NEXT;
 }
 CASE(MKEXN) {
@@ -448,7 +448,7 @@ CASE(FIELD) {
     Value v = POP();
     Obj *c = EXPECT(v, K_CON, "constructor with fields");
     /* the tag is not tested but --checked, as DECON's (decision D14) */
-    if (vm->checked && obj_contag(c) != a) FATAL("FIELD of a constructor of tag %d where %d is wanted", (int)obj_contag(c), (int)a);
+    if (p->checked && obj_contag(c) != a) FATAL("FIELD of a constructor of tag %d where %d is wanted", (int)obj_contag(c), (int)a);
     if ((uint32_t)b >= obj_len(c)) FATAL("constructor field %d out of range", b);
     PUSH(obj_field(c, b));
     NEXT;
