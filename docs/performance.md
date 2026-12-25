@@ -1533,6 +1533,62 @@ compiles the same files with the same version string. A tree against itself
 gives ratios within a few parts in 10^5, but for a native program that ends
 within milliseconds.
 
+### The Haskell base
+
+The programs of the group `haskell` are the 26 of the nofib kept with rhc's
+corpus, compiled as Haskell 98 at the level rhc has where none is named, `-O1`.
+What a change to a suspension's life costs them -- a hole that waits, an update
+that others may see -- goes with how many they make and force, which
+
+    bin/rune-measure suspensions [TREE]
+
+counts on the census VM (`make vm-census`, [census.md](census.md)): the
+suspensions made, the forces and what share of them ran a suspension, beside the
+instructions and objects of the run. On 2026-12-25, in the median of the 26, 61% of
+the objects are suspensions; of 1000 bytecode instructions 49 make one and 121
+force one, and 31% of all instructions make, force, enter, blacken or update
+one.
+
+### An operation's cost
+
+    bin/rune-measure operations [TREE [TREE]]
+
+says what one operation costs: a call, an assignment, a line written. Each
+program of `tests/perf/operations/operations.tsv` runs on a small and on a large
+argument, and the difference of the two runs is divided by the operations between
+them, so that the start of a run and what it does once drop out. It gives bytecode
+instructions, bytes and objects by `--count` and machine instructions by `perf`, on
+each engine; with two trees, side by side. An operation has a limit in the table,
+and the command fails where one costs more bytecode instructions, bytes or
+objects than it may; the test `measurement/operations` holds this tree to them.
+
+| Operation, 2026-12-25 | Bytecode | Interpreter | Tier 1 | Tier 2 | Native |
+|---|---:|---:|---:|---:|---:|
+| a call of the naive `fib` | 7.5 | 344 | 45 | 26 | 18 |
+| `r := !r + 1` | 11 | 403 | 68 | 41 | 20 |
+| `TextIO.output` of a line | 46 | 1,816 | 575 | 454 | 372 |
+| `TextIO.output1` of a character | 37 | 1,302 | 386 | 289 | 220 |
+| `print` of a line | 9 | 464 | 254 | 246 | 230 |
+
+A price in cycles or seconds is not among them: it takes a quiet machine and a
+loop long enough to time.
+
+### The ceiling
+
+    bin/rune-measure ceiling [TREE] [--programs LABEL,...] [--copies 1,2,4,8,16]
+
+says what several processors deliver for programs that share nothing: N copies of
+one program of one thread, each a process, started together and each on a
+processor of its own, a thread of every core first. The total is the sum over the
+copies of one copy's best time alone over its time here, by user cycles, which
+leave out what the system or a hypervisor gave to others, and by seconds. No
+design that shares anything between its threads delivers more, so a figure
+of scaling is divided by the total for the same program, number and
+placement, never by N. The programs are named by their labels in
+`tests/perf/gate/programs.tsv`; the collector is `throughput` with a nursery fixed at
+1 MiB unless `--vm-options` says otherwise. Every copy's output is held to the
+expected one, and each round is `QUIET` or `LOADED` (below).
+
 ### The rule of a quiet run
 
 Instructions may be counted on a busy machine; cycles and seconds may not. A

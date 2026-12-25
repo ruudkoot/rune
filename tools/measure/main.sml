@@ -15,6 +15,9 @@ struct
     | main ("layout-measure"::args)=MeasureLayoutMeasure.main args
     | main ("layout-micro"::args)=MeasureLayoutMeasure.micro args
     | main ("standing-gate"::args)=rooted MeasureGate.main args
+    | main ("operations"::args)=rooted MeasureOperations.main args
+    | main ("ceiling"::args)=rooted MeasureCeiling.main args
+    | main ("suspensions"::args)=rooted MeasureSuspensions.main args
     | main ("benchmarks"::args)=rooted MeasureBenchmarks.main args
     | main ("gcbench-measure"::args)=MeasureGCMeasure.main args
     | main ("gcbench-report"::args)=MeasureGCReport.main args

@@ -3872,6 +3872,7 @@ MEASURE_SRCS := tests/runner/sh.sml tests/runner/children.sml tests/runner/comma
                 tools/measure/sim-report1-data.sml tools/measure/sim-report1.sml tools/measure/gc-report-data.sml \
                 tools/measure/gc-report.sml tools/measure/gc-measure.sml tools/measure/benchmarks.sml \
                 tools/measure/layout-measure.sml tools/measure/quiet.sml tools/measure/standing-gate.sml \
+                tools/measure/operations.sml tools/measure/ceiling.sml tools/measure/suspensions.sml \
                 tools/measure/gc-roadmap.sml tools/measure/gc-probe.sml \
                 tools/measure/perf-units.sml tools/measure/perf-cycles.sml tools/measure/intinf-common.sml \
                 tools/measure/intinf-compare.sml tools/measure/intinf-dispatch.sml tools/measure/intinf-conversion.sml \

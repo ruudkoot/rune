@@ -190,6 +190,47 @@ struct
            else "FAIL:" :: "" :: List.map (fn r => "* " ^ r) reasons)
     in (report, reasons) end
 
+  (* what the verdict makes of records written here, a fault planted in each (bin/rune-measure standing-gate --self-test) *)
+  fun selfTest () =
+    let
+      fun p (label, group) : program = {label = label, quick = true, group = group, kind = "source", what = "", args = "", expected = ""}
+      val programs = [p ("hello", "start"), p ("bootstrap", "compiler"), p ("a", "strict"), p ("b", "strict"), p ("c", "strict"), p ("s", "lazy")]
+      fun settings moves : settings = {programs = programs, budget = 1.0, moves = moves, state = "", failures = []}
+      fun row (label, instructions, user) : row =
+        {program = label, engine = "tier2", count = [instructions, "20", "3"], user = SOME user, least = SOME user, cycles = SOME user, result = "r"}
+      fun record rows : record = {about = [], rows = rows}
+      val good = List.map (fn {label, ...} : program => row (label, "1000", 1.0e6)) programs
+      fun changed f = record (List.map f good)
+      fun user names by = changed (fn r => if List.exists (fn n => n = #program r) names then row (#program r, "1000", 1.0e6 * by) else r)
+      fun verdict moves this = judge (settings moves) (record good, this)
+      fun says (report, text) = List.exists (String.isSubstring text) report
+      (* what it is; the change; whether the gate is to pass; what its report is to say *)
+      val moved = changed (fn r => if #program r = "b" then row ("b", "1001", 1.0e6) else r)
+      val cases =
+        [("the same records", verdict [] (record good), true, "PASS"),
+         ("one bytecode instruction more", verdict [] moved, false, "* b on tier2: 1000 20 3 was, 1001 20 3 is"),
+         ("one more, and said to move", verdict ["b"] moved, true, "Moved, as said"),
+         ("one more, and another said to move", verdict ["a"] moved, false, "FAIL"),
+         ("a lazy program's count", verdict [] (changed (fn r => if #program r = "s" then row ("s", "999", 1.0e6) else r)), false, "* s on tier2"),
+         ("another output", verdict [] (changed (fn {program, engine, count, user, least, cycles, result} =>
+             {program = program, engine = engine, count = count, user = user, least = least, cycles = cycles,
+              result = if program = "a" then "x" else result})), false, "the counts are the same and the output is not"),
+         ("two of three strict programs over the budget", verdict [] (user ["a", "b"] 1.011), false, "the median of the strict programs is 1.01100"),
+         ("one of three over it", verdict [] (user ["a"] 1.5), true, "* tier2: a 1.50000"),
+         ("the compiler over it", verdict [] (user ["bootstrap"] 1.011), false, "the compiler compiling itself is 1.01100"),
+         ("a lazy program over it", verdict [] (user ["s"] 1.5), true, "* tier2: s 1.50000"),
+         ("a run that costs more whatever it does", verdict [] (user ["hello"] 1.5), true, "tier2 +500000 of 1000000"),
+         ("a program that was not measured", verdict [] (record (tl good)), false, "hello on tier2 has no figures of the change"),
+         ("nothing measured", verdict [] (record []), false, "no program was measured on both sides"),
+         ("a run that failed", judge {programs = programs, budget = 1.0, moves = [], state = "", failures = ["a on tier2: exit 1"]}
+                                     (record good, record good), false, "* a on tier2: exit 1")]
+      val wrong = List.filter (fn (_, (report, reasons), passes, text) => null reasons <> passes orelse not (says (report, text))) cases
+    in
+      List.app (fn (name, (report, _), _, _) =>
+        say ("FAIL standing-gate --self-test: " ^ name ^ "\n" ^ String.concat (List.map (fn l => "  " ^ l ^ "\n") report))) wrong;
+      if null wrong then (say ("PASS standing-gate --self-test: " ^ Int.toString (length cases) ^ " verdicts\n"); 0) else 1
+    end
+
   (* --- Running a side --- *)
 
   type side = {name : string, tree : string}
@@ -245,6 +286,10 @@ struct
                                         ^ CharVector.tabulate (32, fn _ => #"0") ^ "\"\nend\n");
       dir
     end
+
+  (* a directory to run in: `tree` is the side's, `sources` what all sides compile *)
+  fun link (old, new) = if exists new then () else Posix.FileSys.symlink {old = old, new = new}
+  fun directory (side : side, sources) dir = (mkdirs dir; link (#tree side, dir ^ "/tree"); link (sources, dir ^ "/sources"); dir)
 
   (* what a program is to a side: how it is made, and how it runs *)
   type made = {build : (engine -> string list) option, buildDir : string, input : string, files : (string * string) list,
@@ -339,6 +384,13 @@ struct
       | kind => raise Failed (listFile ^ ": no kind " ^ kind)
     end
 
+  (* the instructions, bytes and objects that --count wrote *)
+  fun countOf text =
+    case List.mapPartial (fn l => case String.tokens (fn c => c = #" " orelse c = #",") l of
+                                    ["runevm:", "count:", i, "instructions", b, "bytes", n, "objects"] => SOME [i, b, n]
+                                  | _ => NONE) (lines text) of
+      [] => NONE | cs => SOME (List.last cs)
+
   datatype step = Build of string | Count | Perf of int
   type job = {label : string, engine : engine, side : string, step : step, dir : string, command : Supervisor.command}
 
@@ -368,8 +420,7 @@ struct
           made := {label = label, engine = engine, side = side, step = step, dir = dir, command = command} :: !made;
           number := i + 1; i
         end
-      fun link (old, new) = if exists new then () else Posix.FileSys.symlink {old = old, new = new}
-      fun fresh (side : side) dir = (mkdirs dir; link (#tree side, dir ^ "/tree"); link (sources, dir ^ "/sources"); dir)
+      fun prepared side dir = directory (side, sources) dir
       (* the compiler as native code, which the compiles run on the engine native *)
       val compilers = ref ([] : (string * int) list)
       fun compiler (side : side) =
@@ -377,7 +428,7 @@ struct
           SOME (_, i) => i
         | NONE =>
             let
-              val dir = fresh side (out ^ "/compiler/" ^ #name side)
+              val dir = prepared side (out ^ "/compiler/" ^ #name side)
               val i = add {label = "the compiler", engine = Native, side = #name side, step = Build "build", dir = dir,
                            args = [shell, "-c", "cd tree && exec bin/rune --native --whole --no-cache --build rune.build -o \"$0\"", dir ^ "/rune"],
                            env = [], input = "/dev/null", pool = [], cost = 60.0, deps = []}
@@ -400,7 +451,7 @@ struct
               NONE => if engine = Native then List.map compiler sides else []
             | SOME command =>
                 List.map (fn side : side =>
-                            let val dir = fresh side (at ^ "/" ^ (if engine = Native then "native" else "bytecode") ^ "/" ^ #name side)
+                            let val dir = prepared side (at ^ "/" ^ (if engine = Native then "native" else "bytecode") ^ "/" ^ #name side)
                             in add {label = #label p, engine = engine, side = #name side, step = Build "build", dir = dir,
                                     args = [shell, "-c", "exec \"$0\" \"$@\""] @ command engine,
                                     env = [], input = "/dev/null", pool = [], cost = 2.0, deps = []} end) sides
@@ -413,7 +464,7 @@ struct
               val cpu = Int.toString (List.nth (cpus, k mod length cpus))
               val dirs = List.map (fn side : side =>
                 let
-                  val dir = fresh side (at ^ "/" ^ engineName engine ^ "/" ^ #name side)
+                  val dir = prepared side (at ^ "/" ^ engineName engine ^ "/" ^ #name side)
                   val from = "../../" ^ (if engine = Native then "native" else "bytecode") ^ "/" ^ #name side ^ "/"
                 in
                   if isSome (#build how) then
@@ -450,11 +501,6 @@ struct
       val () = write (log, "program\tengine\tside\tstep\tinstructions\tbytes\tobjects\tuser_instructions\tuser_cycles\tresult\tload\n")
       val total = Vector.length jobsMade
       val ended = ref 0
-      fun countOf text =
-        case List.mapPartial (fn l => case String.tokens (fn c => c = #" " orelse c = #",") l of
-                                        ["runevm:", "count:", i, "instructions", b, "bytes", n, "objects"] => SOME [i, b, n]
-                                      | _ => NONE) (lines text) of
-          [] => NONE | cs => SOME (List.last cs)
       fun finished (i, r : Supervisor.result) =
         let
           val {label, engine, side, step, dir, command} = Vector.sub (jobsMade, i)
@@ -465,7 +511,7 @@ struct
             append (log, String.concatWith "\t" ([label, engineName engine, side, case step of Build s => s | Count => "count" | Perf n => Int.toString n]
                                                  @ fields @ [MeasureQuiet.load ()]) ^ "\n")
           val () = ended := !ended + 1
-          val () = if !ended mod 100 = 0 then say ("standing-gate: " ^ Int.toString (!ended) ^ " of " ^ Int.toString total ^ " runs\n") else ()
+          val () = if !ended mod 100 = 0 then say (Int.toString (!ended) ^ " of " ^ Int.toString total ^ " runs\n") else ()
         in
           case (#outcome r, step) of
             (Supervisor.Cancelled, _) => Supervisor.NotPassed
@@ -487,7 +533,7 @@ struct
           | (outcome, _) =>
               fail (Supervisor.outcomeName outcome ^ ": " ^ firstNonEmpty (#stderr command) ^ " (" ^ #stderr command ^ ")")
         end
-      val () = say ("standing-gate: " ^ Int.toString total ^ " runs in " ^ out ^ "\n")
+      val () = say (Int.toString total ^ " runs in " ^ out ^ "\n")
       val () = Supervisor.run {commands = Vector.map #command jobsMade, cpus = jobs, memory = 0, finished = finished, tick = fn _ => ()}
       fun rows (side : side) =
         List.concat (List.map (fn p : program => List.mapPartial (fn engine =>
@@ -504,11 +550,22 @@ struct
 
   (* --- The command --- *)
 
+  (* a tree that can be measured, and a new directory for a run of a mode *)
+  fun built tree =
+    List.app (fn f => need (exists (tree ^ "/" ^ f), tree ^ " is not a built tree: no " ^ f)) ["bin/runevm", "bin/rune.rbc", "bin/rune"]
+  fun fresh (mode, given) =
+    let
+      val stamp = Date.fmt "%Y%m%d-%H%M%S" (Date.fromTimeUniv (Time.now ())) ^ "-"
+                  ^ SysWord.fmt StringCvt.DEC (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))
+      val out = fromRoot (if given = "" then "tests/out/" ^ mode ^ "/" ^ stamp else given)
+    in need (not (exists out) orelse null (entries out), out ^ " is not empty"); mkdirs out; out end
+
   val usage = "standing-gate BASE [CHANGE] [--set quick|full] [--filter TEXT|=LABEL] [--engines LIST] [--runs N] [--jobs N] [--cpus LIST]"
               ^ " [--budget PERCENT] [--moves LABEL,...|all] [--record FILE] [--out DIR]\n"
               ^ "  BASE and CHANGE are built trees or records; CHANGE is this tree where it is not given (docs/performance.md, The standing gate)"
 
-  fun main args =
+  fun main ["--self-test"] = selfTest ()
+    | main args =
     let
       val set = ref "quick" and filter = ref "" and names = ref "interpreter,tier1,tier2,native"
       val runs = ref 5 and jobs = ref 3 and cpus = ref "2,4,6,8,10,12" and budget = ref 1.0 and moves = ref ""
@@ -532,17 +589,12 @@ struct
       val chosen = List.filter (fn p : program => (!set = "full" orelse #quick p) andalso BenchCatalog.matches (!filter) (#label p)) (programs ())
       val () = need (not (null chosen), "no program matches")
       val wanted = List.map engineOf (fields #"," (!names))
-      val stamp = Date.fmt "%Y%m%d-%H%M%S" (Date.fromTimeUniv (Time.now ())) ^ "-"
-                  ^ SysWord.fmt StringCvt.DEC (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))
-      val out = fromRoot (if !out = "" then "tests/out/standing-gate/" ^ stamp else !out)
-      val () = need (not (exists out) orelse null (entries out), out ^ " is not empty")
-      val () = mkdirs out
+      val out = fresh ("standing-gate", !out)
       fun side (name, path) =
         let val path = fromRoot path
         in
           if isDir path then
-            (List.app (fn f => need (exists (path ^ "/" ^ f), path ^ " is not a built tree: no " ^ f)) ["bin/runevm", "bin/rune.rbc", "bin/rune"];
-             (SOME {name = name, tree = OS.FileSys.fullPath path} : side option, NONE))
+            (built path; (SOME {name = name, tree = OS.FileSys.fullPath path} : side option, NONE))
           else (NONE, SOME (readRecord path))
         end
       val (baseSide, baseRecord) = side ("base", baseArg)

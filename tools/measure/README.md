@@ -8,7 +8,10 @@ supervision, GC-log parser, exact integer counters and MMU calculation.
 | Mode | Input / purpose |
 |---|---|
 | `benchmarks [time\|count\|stats]` | Benchmark manifest; `--profile`, `--filter`, `--configs`, `--samples`, `--mode fresh\|repeated`, `--repetitions`, `--level`, `--update-budgets` |
-| `standing-gate BASE [CHANGE] [OPTIONS]` | Two built trees, or records of them: the counts and the user instructions of the programs of `tests/perf/gate/programs.tsv` on every engine, and a verdict (docs/performance.md, *The standing gate*) |
+| `standing-gate BASE [CHANGE] [OPTIONS]` | Two built trees, or records of them: the counts and the user instructions of the programs of `tests/perf/gate/programs.tsv` on every engine, and a verdict; `--self-test` (docs/performance.md, *The standing gate*) |
+| `operations [TREE [TREE]] [OPTIONS]` | What one operation costs, by the difference of a small and a large run: `tests/perf/operations/operations.tsv` (*An operation's cost*) |
+| `ceiling [TREE] [OPTIONS]` | What N copies that share nothing deliver together, over one alone (*The ceiling*) |
+| `suspensions [TREE] [OPTIONS]` | The suspensions that the gate's Haskell programs make and force, on `bin/runevm-census` (*The Haskell base*) |
 | `provenance ROLE TOOL BUNDLE` | Repository and payload identity, including foreign checkouts |
 | `classify STATUS DIR FAILURE` / `validate STATUS DIR ROUNDS` | Captured `stdout`/`stderr`; category on stdout |
 | `census [OPTIONS] WORKLOAD...` | Stock/census execution agreement, static and binary traces, atomic DONE |
