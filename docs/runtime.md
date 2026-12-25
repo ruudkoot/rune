@@ -1381,10 +1381,10 @@ foreign callback (`thread_marker`, `foreign.c`).
 `tests/runtime/state.tsv` lists every one of them with why it may be the
 process's, and `tests/runtime/state.sml` holds the list to what was built:
 the variables in the symbol tables of `runevm`, `runevm-stack`, the runtime
-of native executables and the VMs for Windows (`bin/rune-test run
-'vm-state/census*'`). A new variable fails until it is moved into the VM or
-reviewed. The instrumented VMs, the census's and the coverage guard's, keep
-their counts in variables and run one VM a process.
+of native executables and the VMs for Windows and for other machines
+(`bin/rune-test run 'vm-state/census*'`). A new variable fails until it is
+moved into the VM or reviewed. The instrumented VMs, the census's and the
+coverage guard's, keep their counts in variables and run one VM a process.
 
 The end of a run is the VM's as well. `vm_exit` and `vm_stop`, the only
 places of the VM that end the process, tell the VM's *host* instead where it
