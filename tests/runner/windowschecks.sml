@@ -316,7 +316,7 @@ struct
           [env (if bits="64" then "WINCC" else "WINCC32",
                 if bits="64" then "x86_64-w64-mingw32-gcc" else "i686-w64-mingw32-gcc"),
            "-std=c17","-O2","-Wall","-Wextra","-Werror","-D__USE_MINGW_ANSI_STDIO=1","-municode","-Iruntime",
-           "-o",textOutput ^ "/interop" ^ bits ^ ".exe","tests/windows/interop.c",
+           "-o",textOutput ^ "/interop" ^ bits ^ ".exe","tests/windows/interop.c","runtime/topology.c",
            "-lws2_32","-ladvapi32","-lshell32","-luser32","-lpsapi","-liphlpapi"] []
         fun probe target = textExecute ("compile-" ^ target) root
           [fromRoot (env ("RUNE","bin/rune")),"--target=" ^ target,"tests/windows/probe.sml",
