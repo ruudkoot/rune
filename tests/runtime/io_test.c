@@ -8,13 +8,15 @@
      io_test --child                             a child that ends once its standard input does
 
    --old: on Linux, without the calls of the system that not every version of
-   it has, or lets a program make.
+   it has, or lets a program make. `uring` on a system that gives no ring
+   passes, and says so.
 
    A backend that makes its calls in place has nothing in flight but what a
    helper has, and is not asked what needs more. Nor is any asked whether an
    operation is over as it is submitted, or later, where the interface leaves
    that to it. */
 #define _XOPEN_SOURCE 700   /* setitimer */
+#define _DEFAULT_SOURCE     /* syscall */
 #include "io_ops.h"
 
 #include <errno.h>
@@ -27,6 +29,7 @@
 #include <linux/filter.h>
 #include <linux/seccomp.h>
 #include <sys/prctl.h>
+#include <sys/resource.h>
 #include <sys/syscall.h>
 #endif
 #if !defined(_WIN32) && !defined(NO_SIGNALS)
@@ -50,6 +53,15 @@ static int fails;   /* atomic */
 static const char *running = "", *backend, *self;
 static IoHub *hub;
 static Io *io;
+
+/* a context, once the system gives one: the memory of a ring that is gone
+   counts against its user's limit for a while yet */
+static Io *context(IoHub *h) {
+    Io *c;
+    for (int i = 0; !(c = io_new(h, NULL)) && errno == ENOMEM && i < 3000; i++) sys_time_sleep(10000);
+    if (!c) { FAIL("no context: %s", strerror(errno)); exit(1); }
+    return c;
+}
 
 static int flies(void) { return strcmp(io_backend(io), "place") != 0; }
 
@@ -231,8 +243,8 @@ static void in_turn(void) {
         int at = 0;
         while (at < 4 && r[at] != op) at++;
         CHECK("one of the four", at < 4 && op->result == 1);
-        /* on epoll in the order they were asked, which nobody is promised */
-        if (strcmp(io_backend(io), "epoll") == 0) CHECK("the first first", at == i && op->data[0] == 'a' + i);
+        /* on Linux in the order they were asked, which nobody is promised */
+        if (strcmp(io_backend(io), "epoll") == 0 || strcmp(io_backend(io), "uring") == 0) CHECK("the first first", at == i && op->data[0] == 'a' + i);
         io_op_free(op);
     }
     shut(s[0]); shut(s[1]);
@@ -316,6 +328,7 @@ static void full_queue(void) {
     SAME("listen", sys_net_listen(l, 1), 0);
     for (int i = 0; i < N; i++) {
         c[i] = sys_net_socket(NET_UNIX, NET_STREAM, 0, 0);
+        if (i % 2) sys_net_nonblocking(c[i], 1);
         o[i] = connecting(c[i], addr, 12);
         if (i == N - 1) o[i]->deadline = io_now(io) + 100 * MS;
         up += io_submit(io, o[i]);
@@ -557,12 +570,16 @@ static void children(void) {
 }
 
 /* ---- calls on helpers */
-typedef struct { int open, began; } Gate;   /* atomic */
+typedef struct {
+    int open, began;   /* atomic */
+    int pipe;          /* not 0: opened by a byte, and the helper is still until then */
+} Gate;
 static int64_t through_gate(void *data, int64_t room) {
     Gate *g;
     memcpy(&g, data, sizeof g);
     __atomic_add_fetch(&g->began, 1, __ATOMIC_SEQ_CST);
-    while (!__atomic_load_n(&g->open, __ATOMIC_SEQ_CST)) sys_time_sleep(200);
+    if (g->pipe) sys_read_fd(g->pipe, data, 1, NULL);
+    else while (!__atomic_load_n(&g->open, __ATOMIC_SEQ_CST)) sys_time_sleep(200);
     ((char *)data)[room - 1] = 'z';
     return 42;
 }
@@ -611,8 +628,8 @@ static void full_pool(void) {
     IoHub *h = io_hub_new(&options);
     Io *was = io;
     if (!flies()) { io_hub_free(h); return; }
-    io = io_new(h, NULL);
-    Gate g = { 0, 0 };
+    io = context(h);
+    Gate g = { 0, 0, 0 };
     IoOp *op[N];
     for (int i = 0; i < N; i++) { op[i] = gated(&g); SAME("a call that waits", io_submit(io, op[i]), 0); }
     until_began(&g, HELPERS);
@@ -811,12 +828,16 @@ static void abandoned(void) {
     char addr[NET_ADDR_MAX];
     if (!flies()) return;
     pair(NET_STREAM, s);
-    IoOp *r = op_on(IO_RECV, s[1], 1000);
-    io_submit(io, r);
-    io_abandon(io, r);
-    quiet(2);
-    put(s[0], "for the next");
-    SAME("the next one gets it", whole_free(op_on(IO_RECV, s[1], 100)), 12);
+    IoOp *r;
+    for (int slept = 0; slept < 2; slept++) {   /* before the system may have it, and after */
+        r = op_on(IO_RECV, s[1], 1000);
+        io_submit(io, r);
+        if (slept) quiet(1);
+        io_abandon(io, r);
+        quiet(2);
+        put(s[0], "for the next");
+        SAME("the next one gets it", whole_free(op_on(IO_RECV, s[1], 100)), 12);
+    }
     /* over, and not taken */
     r = op_on(IO_RECV, s[1], 1000);
     io_submit(io, r);
@@ -938,8 +959,8 @@ static void close_waits(void) {
     Io *was = io;
     int p[2];
     SAME("a pipe", sys_pipe(p), 0);
-    io = io_new(h, NULL);
-    Gate g = { 0, 0 };
+    io = context(h);
+    Gate g = { 0, 0, 0 };
     IoOp *in = gated(&g), *sync[3];
     io_submit(io, in);
     until_began(&g, 1);
@@ -992,11 +1013,11 @@ static void close_waits(void) {
 static void timers(void) {
     Timer t[6] = { { 0 } };
     int64_t begin = io_now(io);
-    static const int after[6] = { 30, 10, 20, 10, 5, 40 };
+    static const int after[6] = { 30, 10, 20, 10, 5, 40 };   /* (the last two are not waited for) */
     static const int order[4] = { 1, 3, 2, 0 };
     for (int i = 0; i < 6; i++) SAME("set", io_timer_set(io, &t[i], begin + after[i] * MS), 0);
     io_timer_clear(io, &t[4]);
-    io_timer_set(io, &t[5], begin + 50 * MS);
+    io_timer_set(io, &t[5], begin + 60000 * MS);
     for (int i = 0; i < 4;) {
         int got = io_wait(io, TIME_NEVER);
         Timer *d = io_due(io);
@@ -1099,6 +1120,21 @@ static void signals_wake(void) {
         setitimer(ITIMER_REAL, &in, NULL);
         CHECK("the wait's own", io_wait(io, io_now(io) + 10000 * MS) == IO_SIGNAL && signals > 0);
         setitimer(ITIMER_REAL, &none, NULL);
+        /* and one that has something to hand over first; each time a single
+           signal, which may come too early */
+        int s[2], heard = !flies();
+        pair(NET_STREAM, s);
+        for (int i = 0; i < 10 && !heard; i++) {
+            struct itimerval once = { { 0, 0 }, { 0, 20000 } };
+            IoOp *r = op_on(IO_RECV, s[1], 8);
+            io_submit(io, r);
+            setitimer(ITIMER_REAL, &once, NULL);
+            heard = io_wait(io, io_now(io) + 300 * MS) == IO_SIGNAL;
+            io_cancel(io, r);
+            io_op_free(until_over(r));
+        }
+        CHECK("with a receive", heard);
+        shut(s[0]); shut(s[1]);
     }
     sys_bell_free(b);
     signals = 1;
@@ -1195,7 +1231,7 @@ typedef struct { int h, state; SysThread *thread; int64_t result; int ended; } W
 static void waiter(SysThread *self, void *arg) {
     Waiter *w = arg;
     (void)self;
-    Io *mine = io_new(hub, NULL);
+    Io *mine = context(hub);
     IoOp *op = io_op(mine, IO_RECV, 8);
     op->h = w->h;
     int over = io_submit(mine, op);
@@ -1245,7 +1281,7 @@ static void closing(void) {
     for (int goes = 0; goes < 2; goes++) {
         int s[2];
         pair(NET_STREAM, s);
-        Io *mine = io, *other = io_new(hub, NULL), *third = io_new(hub, NULL);
+        Io *mine = io, *other = context(hub), *third = context(hub);
         IoOp *r = op_on(IO_RECV, s[1], 8), *c = op_on(IO_CLOSE, s[1], 0), *c2 = op_on(IO_CLOSE, s[1], 0);
         io = other;
         IoOp *theirs = op_on(IO_RECV, s[1], 8);
@@ -1281,7 +1317,7 @@ static void closing(void) {
 enum { OPENERS = 4 };
 static void opener(SysThread *self, void *arg) {
     (void)self; (void)arg;
-    Io *mine = io_new(hub, NULL);
+    Io *mine = context(hub);
     IoOp *r = io_op(mine, IO_RECV, 8), *w = io_op(mine, IO_SEND, 1), *c = io_op(mine, IO_CLOSE, 0);
     for (int i = 0; i < 1000; i++) {
         int s[2];
@@ -1314,7 +1350,7 @@ static void moves(void) {
     int s[2];
     if (!flies()) return;
     pair(NET_STREAM, s);
-    Io *other = io_new(hub, NULL), *at[2];
+    Io *other = context(hub), *at[2];
     IoOp *r = op_on(IO_RECV, s[1], 8);
     at[0] = io;
     at[1] = other;
@@ -1336,7 +1372,7 @@ typedef struct { int (*s)[2]; int me; int64_t sent, came; int *barrier; } Sharer
 static void sharer(SysThread *self, void *arg) {
     Sharer *a = arg;
     (void)self;
-    Io *mine = io_new(hub, NULL);
+    Io *mine = context(hub);
     uint32_t seed = (uint32_t)a->me * 77 + 5;
     IoOp *r[SHARED];
     int flying = 0;
@@ -1441,7 +1477,7 @@ static void ends(void) {
     int64_t out[3];
     pair(NET_STREAM, s);
     Io *was = io;
-    io = io_new(hub, NULL);
+    io = context(hub);
     Timer t = { 0 };
     io_timer_set(io, &t, io_now(io) + 10000 * MS);
     for (int i = 0; i < 5; i++) { IoOp *r = op_on(IO_RECV, s[1], 100); r->deadline = io_now(io) + 10000 * MS; io_submit(io, r); }
@@ -1472,7 +1508,7 @@ static void ends(void) {
 static void brief(SysThread *self, void *arg) {
     (void)self; (void)arg;
     for (int64_t i = 0; i < 1000; i++) {
-        Io *mine = io_new(hub, NULL);
+        Io *mine = context(hub);
         IoOp *op = io_op(mine, IO_CALL, 8);
         memcpy(op->data, &i, 8);
         op->call = doubled;
@@ -1492,13 +1528,18 @@ static void short_lived(void) {
    flight there; what the parent waits for comes to the parent */
 static void forks(void) {
 #if UNIX
-    int s[2], t[2];
+    int s[2], t[2], gate[2];
     if (!flies()) return;
     pair(NET_STREAM, s);
     pair(NET_STREAM, t);
+    /* the helper is in the middle of a call, and at rest: a thread that runs
+       while the process forks may leave a lock of its emulator's (qemu's)
+       taken in the child */
     static Gate g;
-    g.open = g.began = 0;
-    Io *other = io_new(hub, NULL);
+    SAME("a pipe", sys_pipe(gate), 0);
+    g.began = 0;
+    g.pipe = gate[0];
+    Io *other = context(hub);
     IoOp *theirs = io_op(other, IO_RECV, 8), *r = op_on(IO_RECV, s[1], 8), *slow = gated(&g);
     theirs->h = s[1];
     io_submit(other, theirs);
@@ -1507,6 +1548,7 @@ static void forks(void) {
     until_began(&g, 1);
     fflush(stdout);
     int before = fails;
+    quiet(5);
     io_fork_begin(hub);
     int pid = sys_fork();
     if (pid == 0) {
@@ -1537,16 +1579,116 @@ static void forks(void) {
     CHECK("the parent's", next() == r && r->result == 4);
     put(s[0], "yours");
     CHECK("the other context's", next_on(other) == theirs && theirs->result == 5);
-    __atomic_store_n(&g.open, 1, __ATOMIC_SEQ_CST);
+    sys_write_fd(gate[1], "o", 1);
     CHECK("the helper's", next() == slow && slow->result == 42);
     io_op_free(theirs);
     io_free(other);
     io_op_free(r);
     io_op_free(slow);
     shut(s[0]); shut(s[1]); shut(t[0]); shut(t[1]);
+    sys_close_fd(gate[0]); sys_close_fd(gate[1]);
     settled();
 #endif
 }
+/* ---- the ring of Linux, and a system that does not give it */
+/* calls of the system that fail with e from now on, for this process */
+#if defined(__linux__)
+static void without(const int *calls, int n, int e) {
+    struct sock_filter f[16];
+    int k = 0;
+    f[k++] = (struct sock_filter)BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, nr));
+    for (int i = 0; i < n; i++, k++)
+        f[k] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, (unsigned)calls[i], (unsigned char)(n - i), 0);
+    f[k++] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW);
+    f[k++] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | (unsigned)e);
+    struct sock_fprog p = { (unsigned short)k, f };
+    if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0 || prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &p) != 0)
+        FAIL("no filter: %s", strerror(errno));
+}
+#endif
+#if defined(__linux__) && defined(SYS_io_uring_setup)
+/* the kernel makes a ring of the sort that the backend wants (a single
+   issuer, its work deferred), asked without the backend */
+static int makes_ring(void) {
+    uint32_t params[30] = { 0 };
+    params[2] = 1u << 12 | 1u << 13;
+    int fd = (int)syscall(SYS_io_uring_setup, 256, params);
+    if (fd >= 0) sys_close_fd(fd);
+    return fd >= 0;
+}
+/* the first backend that the system gives is the one of the name, and it does
+   what one does. In a process of its own */
+static int serves(const char *name) {
+    int s[2], before = fails;
+    hub = io_hub_new(NULL);
+    io = hub ? io_new(hub, NULL) : NULL;
+    if (!io) { FAIL("%s: no context: %s", running, strerror(errno)); return 1; }
+    if (strcmp(io_backend(io), name) != 0) FAIL("%s: on %s, not %s", running, io_backend(io), name);
+    pair(NET_STREAM, s);
+    IoOp *r = op_on(IO_RECV, s[1], 8);
+    io_submit(io, r);
+    put(s[0], "on");
+    CHECK("it serves", next() == r && r->result == 2);
+    io_op_free(r);
+    shut(s[0]); shut(s[1]);
+    io_free(io);
+    io_hub_free(hub);
+    return fails != before;
+}
+static void in_a_child(int call, int e, int64_t locked) {
+    int64_t out[3];
+    fflush(stdout);
+    int pid = sys_fork();
+    if (pid == 0) {
+        struct rlimit l;
+        asides = 0;
+        if (call >= 0) without(&call, 1, e);
+        if (locked >= 0 && getrlimit(RLIMIT_MEMLOCK, &l) == 0) { l.rlim_cur = (rlim_t)locked; setrlimit(RLIMIT_MEMLOCK, &l); }
+        int r = serves(call < 0 && makes_ring() ? "uring" : "epoll");
+        fflush(stdout);
+        _exit(r);
+    }
+    sys_waitpid(pid, 0, out);
+    if (out[1] != 0 || out[2] != 0) FAIL("%s: call %d refused with %d, %lld bytes locked: exit %d", running, call, e, (long long)locked, (int)out[2]);
+}
+/* the ring where the kernel makes one; and where it is refused, at whatever
+   step and for whatever reason, epoll */
+static void which(void) {
+    static const int calls[] = { SYS_io_uring_setup, SYS_io_uring_register, SYS_io_uring_enter };
+    static const int reasons[] = { ENOSYS, EPERM, EACCES, ENOMEM };
+    if (!flies() || (backend && strcmp(backend, "uring") != 0) || !makes_ring()) return;
+    in_a_child(-1, 0, -1);
+    for (int i = 0; i < 3; i++) for (int k = 0; k < 4; k++) in_a_child(calls[i], reasons[k], -1);
+    in_a_child(-1, 0, 0);   /* which some kernels hold a ring to, and others do not */
+}
+/* processes one after the other, under a limit on locked memory that lets a
+   few have a ring: a ring counts against it for a while after its process has
+   ended, so later ones find it full. Each runs */
+static void back_to_back(void) {
+    enum { N = 100 };
+    struct rlimit was, low;
+    if (!flies() || (backend && strcmp(backend, "uring") != 0) || !makes_ring() || getrlimit(RLIMIT_MEMLOCK, &was) != 0) return;
+    low = was;
+    low.rlim_cur = low.rlim_max < 200000 ? low.rlim_max : 200000;
+    int null = sys_openf("/dev/null", (int)sys_const("O_WRONLY"), 0), fds[3] = { -1, -1, -1 }, ran = 0;
+    fds[1] = null;
+    setrlimit(RLIMIT_MEMLOCK, &low);
+    for (int i = 0; i < N; i++) {
+        char *argv[] = { (char *)self, (char *)"--only", (char *)"sockets", NULL };
+        int64_t out[3] = { 0, 1, 1 }, pid = sys_spawn(self, argv, NULL, 0, fds);
+        if (pid > 0) sys_waitpid(pid, 0, out);
+        ran += out[1] == 0 && out[2] == 0;
+    }
+    setrlimit(RLIMIT_MEMLOCK, &was);
+    SAME("processes that ran", ran, N);
+    sys_close_fd(null);
+}
+#else
+static int makes_ring(void) { return 0; }
+static void which(void) { }
+static void back_to_back(void) { }
+#endif
+
 /* what is asked wrongly, or cannot be had */
 static void refusals(void) {
     IoHubOptions options = { "no such", 0 };
@@ -1561,7 +1703,7 @@ static void refusals(void) {
     options.helpers = -1;
     IoHub *h = io_hub_new(&options);
     Io *was = io;
-    io = io_new(h, NULL);
+    io = context(h);
     int64_t v = 4;
     op = op_on(IO_CALL, -1, 8);
     memcpy(op->data, &v, 8);
@@ -1585,16 +1727,20 @@ static const Test tests[] = {
     { "signals", signals_wake }, { "hundred", hundred }, { "closed-elsewhere", closed_elsewhere }, { "closing", closing }, { "numbers", numbers },
     { "moves", moves },
     { "shared", shared },
-    { "ends", ends }, { "short-lived", short_lived }, { "forks", forks }, { "refusals", refusals }
+    { "ends", ends }, { "short-lived", short_lived }, { "forks", forks }, { "which", which },
+    { "back-to-back", back_to_back }, { "refusals", refusals }
 };
 
 /* ---- measures: N times one thing, and what the process does for it is
    counted from outside, less what 0 times costs */
 static int partner_goes;   /* atomic */
+static Io *partners;       /* atomic: its context, which it makes itself */
 static void partner(SysThread *self, void *arg) {
-    Io **both = arg;
+    Io *mine = context(hub);
     (void)self;
-    while (__atomic_load_n(&partner_goes, __ATOMIC_SEQ_CST)) if (io_wait(both[1], TIME_NEVER) & IO_WOKEN) io_wake(both[0], both[1]);
+    __atomic_store_n(&partners, mine, __ATOMIC_SEQ_CST);
+    io_wake(arg, mine);
+    while (__atomic_load_n(&partner_goes, __ATOMIC_SEQ_CST)) if (io_wait(mine, TIME_NEVER) & IO_WOKEN) io_wake(arg, mine);
 }
 static int count(const char *what, int64_t n) {
     char block[4096] = { 0 };
@@ -1631,14 +1777,14 @@ static int count(const char *what, int64_t n) {
         for (int i = 0; i < 2; i++) { io_op_free(r[i]); shut(s[i]); }
         io_op_free(w);
     } else if (strcmp(what, "wake") == 0) {
-        Io *both[2] = { io, io_new(hub, NULL) };
         partner_goes = 1;
-        SysThread *p = sys_thread_start(partner, both, 1 << 18);
-        for (int64_t i = 0; i < n; i++) { io_wake(both[1], io); while (!(io_wait(io, TIME_NEVER) & IO_WOKEN)) { } }
+        SysThread *p = sys_thread_start(partner, io, 1 << 18);
+        while (!(io_wait(io, TIME_NEVER) & IO_WOKEN)) { }
+        for (int64_t i = 0; i < n; i++) { io_wake(partners, io); while (!(io_wait(io, TIME_NEVER) & IO_WOKEN)) { } }
         __atomic_store_n(&partner_goes, 0, __ATOMIC_SEQ_CST);
-        io_wake(both[1], io);
+        io_wake(partners, io);
         sys_thread_join(p);
-        io_free(both[1]);
+        io_free(partners);
     } else return 2;
     return 0;
 }
@@ -1647,18 +1793,8 @@ static int count(const char *what, int64_t n) {
    were a system without them */
 static void old_system(void) {
 #if defined(__linux__)
-    struct sock_filter f[] = {
-        BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, nr)),
-        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_epoll_pwait2, 4, 0),
-        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_pidfd_open, 3, 0),
-        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_preadv2, 2, 0),
-        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_pwritev2, 1, 0),
-        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
-        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | ENOSYS)
-    };
-    struct sock_fprog p = { sizeof f / sizeof *f, f };
-    if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0 || prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &p) != 0)
-        FAIL("no filter: %s", strerror(errno));
+    static const int late[] = { SYS_epoll_pwait2, SYS_pidfd_open, SYS_preadv2, SYS_pwritev2 };
+    without(late, 4, ENOSYS);
 #endif
 }
 
@@ -1689,6 +1825,7 @@ int main(int argc, char **argv) {
     IoHubOptions options = { backend, 0 };
     hub = io_hub_new(&options);
     io = hub ? io_new(hub, NULL) : NULL;
+    if (!io && backend && strcmp(backend, "uring") == 0 && !makes_ring()) { printf("no ring here: %s\n", strerror(errno)); return 0; }
     if (!io) { printf("FAIL io_test: no backend %s: %s\n", backend ? backend : "", strerror(errno)); return 1; }
     if (what) return count(what, n) || fails;
     for (size_t k = 0; k < sizeof tests / sizeof *tests; k++)
