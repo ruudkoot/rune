@@ -264,7 +264,8 @@ struct
        holds ("mask:F",Int.min (4,threads));
        holds ("rate:2500",(threads+3) div 4);
        if #threads linux<> #threads free then say ("Linux has the threads " ^ #threads linux ^ " of Windows' " ^ #threads free ^ "\n") else
-       case Topology.differences (free,linux) of [] => ()
+       (* (Windows names no die where it is the package) *)
+       case Topology.differences (linux,free) of [] => ()
         | kinds => raise Failed ("Windows and Linux group the machine otherwise: " ^ String.concatWith " " kinds) end
 
   (* what the build of the compiler reads: rune.plan's files, the build
