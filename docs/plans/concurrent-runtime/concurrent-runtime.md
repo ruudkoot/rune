@@ -91,6 +91,10 @@ brief did not ask.
   defaults ship as they stand, the global stop stays, M19 and M20 wait for a machine, and nothing is claimed above
   sixteen hardware threads.
 
+**What the owner changed when it was built,** the same day:
+- **On Windows a send, an accept and a connection wait until the socket is ready and are then made by a call that does
+  not wait** (D26, M13), where option A has every operation overlapped. The port stays, one for each worker.
+
 **What the owner answered to the two questions that left open,** the same day:
 - **Native code must support fibers.** D3 left it out because `runeopt`'s never polled. `runeopt` has been retired, and
   the code that `rune --native` makes in its place polls and runs on the register VM. It is a third engine with fibers
@@ -108,10 +112,10 @@ hides a fault that fibers or workers would not (*Found while writing this roadma
 
 ## Status
 
-**In execution since 25 December 2026,** on branch `concurrent-runtime`; M1 to M4 have landed. Written 28 November 2026
-and decided on 25 December: the owner took every decision as recommended but D48 (C) and D67 (A), so gate G0 is passed, and
-nothing is open with the owner. What landed, and where it differs from what is planned here, stands at the end of a
-milestone's section, under **Done**.
+**In execution since 25 December 2026,** on branch `concurrent-runtime`; M1 to M4 and M13 have landed. Written 28
+November 2026 and decided on 25 December: the owner took every decision as recommended but D48 (C) and D67 (A), so
+gate G0 is passed, and nothing is open with the owner; D26 was changed the same day (M13). What landed, and where it
+differs from what is planned here, stands at the end of a milestone's section, under **Done**.
 
 | Stage | Milestones | Gate at its end | State |
 |---|---|---|---|
@@ -119,7 +123,7 @@ milestone's section, under **Done**.
 | T, tests and measurement | M1 to M3 | | done 2026-12-25, but for the ceiling's figures on an idle machine; prototypes: the protocols' models, and fifteen seeded faults held against eleven techniques (E11) |
 | R, the runtime re-entrant | M4 to M6 | the standing gate, from here on after every milestone | M4 done; prototypes: N VMs in one process (E1), the JIT's code region (E12) |
 | F, fibers on one worker | M7, M8, M10, M9, M23 | | not started; prototype: fibers on both engines with the count poll, the touched list and lazy stack marking (E2). None in native code (M23) |
-| I, asynchronous I/O on one worker | M11 to M14 | G1 | not started; prototypes in C outside Rune (E4) |
+| I, asynchronous I/O on one worker | M11 to M14 | G1 | M13 and the first part of M11 done; prototypes in C outside Rune (E4) |
 | P, workers | M16, M15, M17 | G2 | not started; prototypes: workers over one heap behind a stop, interpreter only (E9); a scheduler outside Rune (E3) |
 | G, the scalable collector | M18 | | not started; a model outside Rune (E5c). M20 waits for a machine (D67) |
 | N, topology | M2 | | done 2026-12-25; prototype: a topology reader over 103 recorded machines (E3). M19 waits for a machine (D67) |
@@ -277,7 +281,8 @@ On 2026-12-25 the owner decided: "please record that i take all decisions as rec
 GHC) and D67 = A (no gate on additional machines now)", and "also rebase on master". *Decisions* has the record. Asked
 then whether fibers run in the code of `rune --native` and whether M19 is built with no machine to set it by, the owner
 answered, the same day: "--native must support fibers. do not wait on a mahchine for m19", and then, of the second:
-"sorry m19 can wait like m20 until we have machine to test".
+"sorry m19 can wait like m20 until we have machine to test". Asked that day whether Windows may send, accept and connect
+by readiness, which departs from D26: "yes, keep it that way for windows".
 
 ## What the brief gets wrong, leaves open, or makes dangerous
 
@@ -8828,7 +8833,7 @@ How to read the table below:
 | | **Asynchronous I/O** | | | | |
 | D24 | A ring per worker or one shared | A small ring per worker, one issuer, deferred task work; `ENOMEM` means fall back | timed and counted (E4) | | A |
 | D25 | When io_uring is absent | An epoll backend, mandatory, chosen by a probe at start | counted and read (E4) | G0: it changes the brief | A |
-| D26 | Windows | I/O completion ports alone, a port per worker | timed on the host (E4) | | A |
+| D26 | Windows | I/O completion ports alone, a port per worker | timed on the host (E4) | | **A; sends, accepts and connections by readiness** |
 | D27 | The Basis in direct style | Signatures kept; a primitive that would block parks its fiber; `TextIO` and `BinIO` off C's stdio | counted (E4's census); its one-thread cost not measured | | A |
 | D28 | Buffers and the moving collector | Runtime-owned buffers with a copy below the large-object threshold, large objects pinned in place; from the first I/O milestone | timed under load, an indication, and counted (E4) | | B |
 | D29 | Cancellation and timeouts | A deadline is a timer that cancels; the operation's record outlives its fiber | timed under load (E4) | | A |
@@ -11215,7 +11220,14 @@ wait needs better (D19).
 writes and takes sockets. A handle's tie to its first port costing more than waking on the old worker costs
 elsewhere. Lands in M13.
 
-**Decided (owner, 2026-12-25).** A, as recommended.
+**Decided (owner, 2026-12-25).** A, as recommended, and changed the same day by what M13 found: a send, an accept and a
+connection are not overlapped. Told of that and of the reason, the owner answered "yes, keep it that way for windows".
+- *What they do instead.* The worker's port says when the socket is ready, through a poll of AFD, the driver under
+  Winsock, and the call is then made without waiting: E's way, for these operations alone.
+- *Why.* A send that is overlapped and called off says that it sent nothing, and all of its bytes arrive `[counted, the
+  host]`, so an operation could not say how much it had moved. An accept and a connection bring no bytes and cost the
+  same either way (736,000 cycles against 758,000 `[timed, under load; the host]`).
+- *What it rests on.* AFD's poll is not documented. libuv, mio and wepoll ask it in the same way.
 
 #### D27. The Basis in direct style
 
@@ -15775,6 +15787,28 @@ be taken.
   - the REPL and the terminal tests of `make test-windows` pass.
 * **Touches:** `runtime/sys/sys_win.c`, `runtime/sys/sys.h`, `runtime/io.c` and `runtime/timer.c` (M11's),
   `tests/windows/`, `docs/runtime.md`.
+
+**Done** (2026-12-25, `24f0555a49` to `54f67b42a0`).
+- *Where it is:* `runtime/sys/io_win.c` is the backend `port`, on Windows of 64 bits; of 32 bits the calls are made in
+  place as before. `docs/runtime.md`, *Windows' port*, says which operation goes which way and why.
+- *What is overlapped:* a receive into a buffer, on a socket that belongs to the worker's port; a file's reads from the
+  third on; and the ends of the runtime's own pipes (`sys_pipe_kept`).
+- *What is not, against the plan:* sends, accepts and connections, as the owner decided (D26). Three more follow from
+  what was measured. A socket that belongs to another worker's port is waited for by readiness too, since a handle has
+  one port for good. A file's writes are made in place: a write is a copy into the cache or, where the file grows, is
+  done before Windows returns from it however it is asked. A file's first two reads are in place, since the second
+  handle that an overlapped read needs costs as much as opening the file.
+- *Threads* serve inherited pipes and consoles, and can be called off. A child is waited for by the system's pool.
+- *Short times:* a high-resolution timer with a wait packet ends a sleep of 1 ms 0.8 ms late, against 14.3 ms in place
+  `[timed, under load; the host]`.
+- *The gate:* counts and outputs the same on 100 of 100 runs, the bootstrap's bytes too; machine instructions were not
+  counted. `make test-windows` passes: 3,605 tests, 4 skipped for want of a Windows SDK, and 1,966 of 1,966 of the
+  matrix. Thirteen seeded faults of the port are each caught.
+- *Found on the way:* of two polls that one thread has on one handle, the system tells the second of nothing, ever. The
+  first form of the backend passed every test of M11 and would have hung on a blocked send beside a waiting receive; a
+  seeded fault that survived showed it.
+- *For later:* the ends of a pseudo-terminal (`sys_pty_spawn`) still take threads; M14 makes the runtime's own pipes
+  with `sys_pipe_kept`.
 
 ### M14. The Basis in direct style; buffers and pinning; a thread-safe Basis (I; XL, about 3,000 lines of SML and C [estimate], no prototype; after M11 and M13)
 
