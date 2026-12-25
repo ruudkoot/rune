@@ -213,7 +213,7 @@ RT_SRCS := runtime/callback.c runtime/foreign.c runtime/intinf.c runtime/runtime
 COPIES_SRCS     := runtime/copies.c runtime/sys/threads_$(SYS).c
 WIN_COPIES_SRCS := runtime/copies.c runtime/sys/threads_win.c
 VM_SRCS := runtime/main.c runtime/stack/interp.c $(COPIES_SRCS) $(RT_SRCS) runtime/sys/sys_$(SYS).c
-VM_HDRS := runtime/address_prim.h runtime/callback.h runtime/copies.h runtime/foreign.h runtime/foreign_prim.h runtime/intinf.h runtime/vm.h runtime/frames_array.inc runtime/value.h runtime/gc/gc.h runtime/native/native_offsets.h runtime/stack/loop.h runtime/topology.h runtime/sys/sys.h runtime/sys/table.h runtime/sys/glibc_floor.h runtime/version.h $(GEN_C)
+VM_HDRS := runtime/address_prim.h runtime/callback.h runtime/copies.h runtime/timer.h runtime/foreign.h runtime/foreign_prim.h runtime/intinf.h runtime/vm.h runtime/frames_array.inc runtime/value.h runtime/gc/gc.h runtime/native/native_offsets.h runtime/stack/loop.h runtime/topology.h runtime/sys/sys.h runtime/sys/table.h runtime/sys/glibc_floor.h runtime/version.h $(GEN_C)
 # The headers of what compiles no more than a part of the runtime: VM_HDRS
 # but the version, which scripts/gen-version.sh writes at every commit and
 # only runtime/main.c and runtime/prims.c include, so that a new commit
@@ -1936,6 +1936,11 @@ build/heap_test-gcbits: tests/runtime/heap_test.c $(RT_SRCS) runtime/sys/sys_$(S
 build/heap_test-cards: tests/runtime/heap_test.c $(RT_SRCS) runtime/sys/sys_$(SYS).c $(VM_HDRS) runtime/census/census.h Makefile
 	@mkdir -p build
 	$(CC) $(CFLAGS) -DRUNE_BARRIER_CARDS $(RT_INC) -o $@ tests/runtime/heap_test.c $(RT_SRCS) runtime/sys/sys_$(SYS).c $(VM_LIBS)
+# The C test of the heap of timers, with no VM.
+LOW_LEVEL_BINS += build/timer_test
+build/timer_test: tests/runtime/timer_test.c runtime/timer.c runtime/timer.h Makefile
+	@mkdir -p build
+	$(CC) $(CFLAGS) $(RT_INC) -o $@ tests/runtime/timer_test.c runtime/timer.c
 test-steps: $(RUNE) vm bin/rune-windows bin/rune-test build/heap_test | build/.doctor-check
 	$(RUNE_TEST) --tier test-low-level
 test: $(RUNE) vm bin/rune-windows bin/rune-test build/heap_test | build/.doctor-check
@@ -3270,7 +3275,7 @@ RUNNER_SRCS := tests/runner/sh.sml tests/runner/canary.sml tests/runner/langchec
                tests/runner/benchmarkrun.sml tests/runner/benchmarkextras.sml tests/runner/benchmarkfaults.sml tests/runner/benchmarkmeasurement.sml tests/runner/inventorytests.sml tests/runner/benchmarks.sml \
                tests/runner/scenarios.sml tests/runner/installchecks.sml tests/runner/binaryfixtures.sml tests/runner/archivecheck.sml tests/runner/distchecks.sml tests/runner/vscodechecks.sml tests/runner/scenariojobs.sml \
                tests/runner/cacheplant.sml tests/runner/incrementalfixtures.sml tests/runner/incremental.sml tests/runner/cachefacts.sml tests/runner/cacheflags.sml tests/runner/cachechecks.sml tests/runner/warmchecks.sml tests/runner/storechecks.sml tests/runner/incrementalextra.sml tests/runner/intinfjobs.sml tests/runner/measurementjobs.sml tests/runner/gmpjobs.sml \
-               tests/runner/exampleprojects.sml tests/runner/oracles.sml tests/runner/thunks.sml tests/runner/tools.sml tests/runner/hscore.sml tests/runner/terminaljobs.sml tests/runner/protocols.sml tests/runner/vmchecks.sml tests/runner/vmoracles.sml tests/runner/topology.sml tests/runner/windowschecks.sml tests/runner/vmstate.sml tests/runner/concurrency.sml tests/runner/platformfaults.sml tests/runner/windowsjobs.sml tests/runner/portability.sml \
+               tests/runner/exampleprojects.sml tests/runner/oracles.sml tests/runner/thunks.sml tests/runner/tools.sml tests/runner/hscore.sml tests/runner/terminaljobs.sml tests/runner/protocols.sml tests/runner/vmchecks.sml tests/runner/vmoracles.sml tests/runner/topology.sml tests/runner/windowschecks.sml tests/runner/vmstate.sml tests/runner/iotests.sml tests/runner/concurrency.sml tests/runner/platformfaults.sml tests/runner/windowsjobs.sml tests/runner/portability.sml \
                tests/runner/ffimodeljobs.sml tests/runner/ffijobs.sml tests/runner/compilermutantlist.sml tests/runner/cachemutantlist.sml tests/runner/compilermutants.sml tests/runner/guard.sml \
                tests/runner/hsconformance.sml tests/runner/hslang.sml tests/runner/hsroundtrip.sml \
                tests/runner/hssyntax.sml tests/runner/hsnames.sml tests/runner/hslibrary.sml tests/runner/hsmutantlist.sml tests/runner/hsmutants.sml \
