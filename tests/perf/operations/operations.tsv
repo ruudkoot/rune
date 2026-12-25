@@ -9,3 +9,10 @@ assign	tests/perf/operations/basics.sml	assign 1000000	assign 2000000	1000000	r 
 output	tests/perf/operations/basics.sml	output 200000	output 400000	200000	TextIO.output of a line of 15 characters	46	0	0
 output1	tests/perf/operations/basics.sml	output1 200000	output1 400000	200000	TextIO.output1 of a character	37	0	0
 print	tests/perf/operations/basics.sml	print 200000	print 400000	200000	print of a line of 15 characters	9	0	0
+file-output	tests/perf/operations/streams.sml	output 200000	output 400000	200000	TextIO.output of a line of 15 characters to a file	45	0	0
+file-output1	tests/perf/operations/streams.sml	output1 200000	output1 400000	200000	TextIO.output1 of a character to a file	36	0	0
+file-bin-output1	tests/perf/operations/streams.sml	binOutput1 200000	binOutput1 400000	200000	BinIO.output1 of a byte to a file	38	0	0
+file-input1	tests/perf/operations/streams.sml	input1 1	input1 3	600000	TextIO.input1 of a file	32.02	33.03	1
+file-bin-input1	tests/perf/operations/streams.sml	binInput1 1	binInput1 3	600000	BinIO.input1 of a file	36.02	33.03	1
+file-inputLine	tests/perf/operations/streams.sml	inputLine 2	inputLine 12	200000	TextIO.inputLine of a line of 15 characters of a file	309.41	2341.29	12.03
+file-inputAll	tests/perf/operations/streams.sml	inputAll 10	inputAll 110	7500	4,000 characters of TextIO.inputAll of a file	104.35	8175.15	7.87

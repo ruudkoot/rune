@@ -1562,7 +1562,7 @@ one.
 
     bin/rune-measure operations [TREE [TREE]]
 
-says what one operation costs: a call, an assignment, a line written. Each
+says what one operation costs: a call, an assignment, a line written or read. Each
 program of `tests/perf/operations/operations.tsv` runs on a small and on a large
 argument, and the difference of the two runs is divided by the operations between
 them, so that the start of a run and what it does once drop out. It gives bytecode
@@ -1578,6 +1578,13 @@ objects than it may; the test `measurement/operations` holds this tree to them.
 | `TextIO.output` of a line | 46 | 1,816 | 575 | 454 | 372 |
 | `TextIO.output1` of a character | 37 | 1,302 | 386 | 289 | 220 |
 | `print` of a line | 9 | 464 | 254 | 246 | 230 |
+| `TextIO.output` of a line to a file | 45 | 1,799 | 569 | 445 | 368 |
+| `TextIO.output1` of a character to a file | 36 | 1,285 | 380 | 280 | 217 |
+| `BinIO.output1` of a byte to a file | 38 | 1,380 | 392 | 298 | 222 |
+| `TextIO.input1` of a file | 32.02 | 1,508 | 283 | 162 | 119 |
+| `BinIO.input1` of a file | 36.02 | 1,656 | 302 | 172 | 121 |
+| `TextIO.inputLine` of a line of 15 characters | 309 | 14,044 | 3,927 | 2,946 | 2,567 |
+| `TextIO.inputAll`, of 4,000 characters | 104 | 7,334 | 4,157 | 4,104 | 2,851 |
 
 A price in cycles or seconds is not among them: it takes a quiet machine and a
 loop long enough to time.
