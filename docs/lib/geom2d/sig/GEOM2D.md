@@ -14,7 +14,7 @@
 
 ```sml
 signature GEOM2D
-structure Geom2d : GEOM2D
+structure Geom2d :> GEOM2D
 ```
 
 | Implementation |  | Source |

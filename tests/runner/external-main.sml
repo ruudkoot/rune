@@ -167,6 +167,7 @@ struct
     | main ("binfmtconf" :: args) = BinfmtConf.run args
     | main ("astroconf" :: args) = AstroConf.run args
     | main ("bioconf" :: args) = BioConf.run args
+    | main ("chemconf" :: args) = ChemConf.run args
     | main ("gisconf" :: args) = GisConf.run args
     | main ("mlconf" :: args) = MlConf.run args
     | main ("statsconf" :: args) = StatsConf.run args

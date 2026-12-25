@@ -580,6 +580,7 @@ lib/math/realinf/*	math/realinf
 tests/lib/math/realinf/*	math/realinf
 examples/realinf/*	math/realinf
 tests/runner/realinf*	math/realinf
+tests/repl/library_realinf*	math/realinf
 lib/regex/*	regex
 tests/lib/regex/*	regex
 lib/relation/*	relation

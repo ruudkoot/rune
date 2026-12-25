@@ -3,7 +3,7 @@
 <!-- Area: Machine learning, NLP, and vision -->
 
 Pure Standard ML '97 linguistic and speech visualization library over `lib/draw`,
-`lib/viz`, `lib/plot`, `lib/svg`, `lib/nlp`, and `lib/nlp/speech`, producing
+`lib/viz`, `lib/svg`, `lib/nlp`, and `lib/nlp/speech`, producing
 scalable vector scenes (`Draw.scene`), typed `Svg.document` exports, raster
 images (`Image.t`), and composable `VizFigure.panel` layouts.
 
