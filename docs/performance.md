@@ -1527,11 +1527,12 @@ both sides, each sample and each command are kept in the directory it names
 programs whose label has TEXT, `=LABEL` that one; `--engines tier2,native` keeps
 engines.
 
-The two sides run in directories of the same names, because the compiler's
-count follows the length of the paths it is given, and every tree's compiler
-compiles the same files with the same version string. A tree against itself
-gives ratios within a few parts in 10^5, but for a native program that ends
-within milliseconds.
+Every tree's compiler compiles the same files with the same version string, and in
+a directory of `/tmp` whose path is as long in every run, because the compiler's
+counts follow the lengths of the paths above it; what it leaves is moved to the
+run's own directory at the end. So a record holds for a run in another tree. A tree
+against itself gives ratios within a few parts in 10^5, but for a native program
+that ends within milliseconds.
 
 ### The Haskell base
 

@@ -291,6 +291,19 @@ struct
   fun link (old, new) = if exists new then () else Posix.FileSys.symlink {old = old, new = new}
   fun directory (side : side, sources) dir = (mkdirs dir; link (#tree side, dir ^ "/tree"); link (sources, dir ^ "/sources"); dir)
 
+  (* A directory in /tmp that was not there. The compiler works out paths from
+     the one it runs in and asks every directory above for a workspace, so its
+     counts go with the lengths of all of them, and a record would hold for one
+     place only: a compile runs in a directory of this one, whose path is as
+     long in every run. *)
+  fun claim () =
+    let
+      fun try (n, 0) = raise Failed ("no directory can be made in /tmp: " ^ Int.toString n)
+        | try (n, left) =
+            let val dir = "/tmp/rune-gate-" ^ StringCvt.padLeft #"0" 10 (Int.toString n)
+            in (OS.FileSys.mkDir dir; dir) handle OS.SysErr _ => try (n + 1, left - 1) end
+    in try (integer (SysWord.fmt StringCvt.DEC (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))), 1000) end
+
   (* what a program is to a side: how it is made, and how it runs *)
   type made = {build : (engine -> string list) option, buildDir : string, input : string, files : (string * string) list,
                run : engine -> string list * string list, check : {output : string, dir : string} -> string option,
@@ -421,6 +434,21 @@ struct
           number := i + 1; i
         end
       fun prepared side dir = directory (side, sources) dir
+      (* the directories of the compiles (claim), each where the run's own is a link to it until all have ended, the newest first *)
+      val lent = ref ([] : (string * string) list)
+      fun lend dir =
+        let
+          val top = case !lent of (place, _) :: _ => OS.Path.dir place | [] => claim ()
+          val place = top ^ "/" ^ StringCvt.padLeft #"0" 4 (Int.toString (length (!lent)))
+        in
+          mkdirs place; mkdirs (OS.Path.dir dir); link (place, dir);
+          (* its own, or one above it would be asked *)
+          write (place ^ "/rune.workspace", "roots lib end\n");
+          lent := (place, dir) :: !lent
+        end
+      fun settle () =
+        (List.app (fn (place, dir) => (OS.FileSys.remove dir; ignore (successful (execute root (out ^ "/move") ["mv", place, dir])))) (!lent);
+         case !lent of (place, _) :: _ => OS.FileSys.rmDir (OS.Path.dir place) | [] => ())
       (* the compiler as native code, which the compiles run on the engine native *)
       val compilers = ref ([] : (string * int) list)
       fun compiler (side : side) =
@@ -464,7 +492,9 @@ struct
               val cpu = Int.toString (List.nth (cpus, k mod length cpus))
               val dirs = List.map (fn side : side =>
                 let
-                  val dir = prepared side (at ^ "/" ^ engineName engine ^ "/" ^ #name side)
+                  val dir = at ^ "/" ^ engineName engine ^ "/" ^ #name side
+                  val () = if #kind p = "compile" then lend dir else ()
+                  val _ = prepared side dir
                   val from = "../../" ^ (if engine = Native then "native" else "bytecode") ^ "/" ^ #name side ^ "/"
                 in
                   if isSome (#build how) then
@@ -535,6 +565,7 @@ struct
         end
       val () = say (Int.toString total ^ " runs in " ^ out ^ "\n")
       val () = Supervisor.run {commands = Vector.map #command jobsMade, cpus = jobs, memory = 0, finished = finished, tick = fn _ => ()}
+      val () = settle ()
       fun rows (side : side) =
         List.concat (List.map (fn p : program => List.mapPartial (fn engine =>
           let
