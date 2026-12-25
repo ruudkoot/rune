@@ -111,11 +111,14 @@ struct
     end
 
   (* ---- the census *)
+  (* what is read, and the targets that make it where they are others *)
   val linuxFiles = ["bin/runevm", "bin/runevm-stack", "build/librunevm.a"]
   val windowsFiles = ["bin/runevm.exe", "bin/runevm-stack.exe", "bin/runevm32.exe", "bin/runevm-stack32.exe"]
-  fun census files () =
+  val otherFiles = ["bin/runevm32", "bin/runevm-stack32", "bin/runevm-aarch64.bin", "bin/runevm-ppc64.bin", "bin/runevm-stack-ppc64.bin"]
+  val otherTargets = ["bin/runevm", "bin/runevm32", "bin/runevm-stack32", "bin/runevm-aarch64", "bin/runevm-ppc64", "bin/runevm-stack-ppc64"]
+  fun census (name, system, files) () =
     let
-      val dir = run ^ "/vm-state/census" ^ (if files = linuxFiles then "" else "-windows")
+      val dir = run ^ "/vm-state/" ^ name
       val () = (rmTree dir; mkdirs dir)
       val program = dir ^ "/state.rbc"
       fun ran (cmd, name) = exec {cmd = cmd, dir = SOME root, stdin = "", stdout = dir ^ "/" ^ name, stderr = dir ^ "/" ^ name ^ ".err", timeout = 300}
@@ -130,7 +133,6 @@ struct
          names none: the list without its last line, and with one more *)
       val text = read (fromRoot "tests/runtime/state.tsv")
       val rows = List.filter (fn l => l <> "" andalso not (String.isPrefix "#" l)) (lines text)
-      val system = if files = linuxFiles then "linux" else "windows"
       fun field (l, i) = List.nth (String.fields (fn c => c = #"\t") l, i)
       val some = case List.find (fn l => field (l, 2) = system) rows of SOME l => l | NONE => raise Failed ("no line for " ^ system)
       fun planted (name, list, want) =
@@ -158,7 +160,9 @@ struct
   fun tree () =
     tagged ["component:runtime"] (Test.describe "vm-state"
       [Test.tag "check" (ourselves ("census", ["vm-state-census"], linuxFiles, 900, 500, 1)),
-       tagged ["nightly", "vm", "windows"] (Test.requires ["windows"] (ourselves ("census-windows", ["vm-state-census", "windows"], windowsFiles, 900, 500, 1))),
+       tagged ["nightly", "vm", "windows"] (Test.requires ["windows"] (ourselves ("census-windows", ["vm-state-census", "windows"], "bin/runevm" :: windowsFiles, 900, 500, 1))),
+       tagged ["nightly", "vm", "test-portability", "portability"]
+         (ourselves ("census-portability", ["vm-state-census", "portability"], otherTargets, 900, 500, 1)),
        Test.describe "copies" [Test.tag "check" (Test.describe "" (of' ("short", "bin/runevm", List.filter (not o costly) short, 400))),
                                tagged ["nightly", "campaign-only"] (Test.describe "" (of' ("short", "bin/runevm", List.filter costly short, 400)))],
        Test.tag "check" (Test.describe "copies-stack"
@@ -188,8 +192,9 @@ struct
     | way "long" = {vm = "bin/runevm", target = "registers", n = 2, alone = false, long = true}
     | way "tsan" = {vm = "bin/runevm-tsan", target = "registers", n = 2, alone = false, long = false}
     | way sort = raise Failed ("no way " ^ sort)
-  fun command ["vm-state-census"] = SOME (protect (census linuxFiles))
-    | command ["vm-state-census", "windows"] = SOME (protect (census windowsFiles))
+  fun command ["vm-state-census"] = SOME (protect (census ("census", "linux", linuxFiles)))
+    | command ["vm-state-census", "windows"] = SOME (protect (census ("census-windows", "windows", windowsFiles)))
+    | command ["vm-state-census", "portability"] = SOME (protect (census ("census-portability", "linux", otherFiles)))
     | command ["vm-state-copies", sort, id] = SOME (protect (fn () => copies (way sort) id ()))
     | command _ = NONE
 end

@@ -3690,17 +3690,19 @@ the list `tests/runtime/state.tsv`, with its class and the reason why it may
 be the process's; a line that names no variable fails too, and so does a
 class that the symbol contradicts (a thread's own that is not in a
 thread's section). The test then plants both faults. `vm-state/census-windows`
-(profile `vm`, nightly) asks the same of the four VMs for Windows. For a new
-variable, move it into the VM, or into what is passed; where it is the
-process's by nature, give it a lock or make it an atomic, and a line.
+(profile `vm`, nightly) asks the same of the four VMs for Windows, and
+`vm-state/census-portability` (`test-portability`) of those for a 32-bit x86,
+AArch64 and PowerPC. For a new variable, move it into the VM, or into what
+is passed; where it is the process's by nature, give it a lock or make it an
+atomic, and a line.
 
 `vm-state/copies/*` and `vm-state/copies-stack/*` (`check`, the costly ones
-the level campaign's alone) run programs of
-`examples/benchmarks` in two VMs of one process, a thread each (`runevm
---copies 2`): under both collectors with the heap checked, interpreted, and
-with every function compiled. Each copy must give the program's result, both
-must end with the same counts, and those must be the counts of one VM alone.
-The programs that collect are given sizes at which they do.
+the level campaign's alone) run programs of `examples/benchmarks` in two VMs
+of one process, a thread each (`runevm --copies 2`): under both collectors
+with the heap checked, interpreted, and with every function compiled. Each
+copy must give the program's result, both must end with the same counts, and
+those must be the counts of one VM alone. The programs that collect are given
+sizes at which they do.
 `vm-state/copies-long/*` (nightly) runs them at the sizes of the roadmap's
 prototype, `vm-state/copies-windows/*` on the VMs for Windows, and
 `concurrency/tsan/vms/*` under the thread sanitizer. By hand it is

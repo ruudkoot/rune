@@ -45,9 +45,10 @@ struct
   fun after prefix name = if String.isPrefix prefix name then SOME (String.extract (name, size prefix, NONE)) else NONE
   fun writes (flags, bit) = IntInf.andb (flags, bit) <> 0
 
-  (* the sections a loader makes read-only once it has relocated them *)
+  (* the sections a loader makes read-only once it has relocated them, and
+     the descriptors of functions that a 64-bit PowerPC's ABI has *)
   fun relocated name =
-    List.exists (fn s => s = name) [".got", ".got.plt", ".dynamic", ".init_array", ".fini_array", ".preinit_array"]
+    List.exists (fn s => s = name) [".got", ".got.plt", ".dynamic", ".init_array", ".fini_array", ".preinit_array", ".opd"]
     orelse String.isPrefix ".data.rel.ro" name
 
   fun elf (member, bytes) : variable list =
@@ -158,8 +159,10 @@ struct
       val said = ref ([] : string list)   (* a variable of several files, said once *)
       fun is (f, s) = f = s orelse (size f >= 14 andalso String.isPrefix f s)   (* COFF cuts a long name *)
       (* a global of an ELF executable has no file; what the C library of the
-         system gives it is NAME@VERSION *)
-      fun ours (NONE, name) = not (Char.contains name #"@")
+         system gives it is NAME@VERSION, and a name that begins with two
+         underscores is a library's that is linked in or the compiler's
+         (__gmp_allocate_func, __aarch64_have_lse_atomics) *)
+      fun ours (NONE, name) = not (Char.contains name #"@" orelse String.isPrefix "__" name)
         | ours (SOME f, _) = List.exists (fn s => is (f, s)) sources
       fun same (system, {source, name, ...} : variable) (l : line) =
         #name l = name andalso List.exists (fn s => s = system) (#systems l)
