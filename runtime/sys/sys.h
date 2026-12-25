@@ -43,7 +43,8 @@ void *sys_library_open(const char *path, size_t length);
 void *sys_library_program(void);
 void *sys_library_symbol(void *library, const char *name, size_t length);
 int sys_library_close(void *library);
-/* the thread's last failure of these four, asked for before another call */
+/* the thread's last failure of these four, asked for before another call; one
+   that succeeds leaves C's errno as it was */
 void sys_library_error(int *number, uint32_t *native, char *message, size_t capacity);
 void sys_foreign_capture(int *number, uint32_t *native);
 

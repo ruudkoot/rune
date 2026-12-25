@@ -143,7 +143,20 @@ int main(int argc,char **argv){
     argument.type=FOREIGN_I32;argument.value.integer=-42;
     CHECK(abs_call!=0&&foreign_call(f,abs_call,&argument,1,&result,&captured)==0&&result.value.integer==42);
     CHECK(foreign_release(f,program)==-1);
-    CHECK(foreign_release(f,abs_call)==0&&foreign_release(f,abs_symbol)==0&&foreign_release(f,program)==0);
+    CHECK(foreign_release(f,abs_call)==0&&foreign_release(f,abs_symbol)==0);
+    /* A lookup that succeeds leaves C's errno as it was, since errno may be
+       what is looked up; one that fails has its own reason, not one before it. */
+    errno=EXDEV;
+    ForeignId again=foreign_program(f);
+    CHECK(errno==EXDEV&&again!=0);
+    abs_symbol=foreign_symbol(f,again,"abs",3);
+    CHECK(errno==EXDEV&&abs_symbol!=0);
+    CHECK(foreign_symbol(f,again,"rf_global",9)==0&&foreign_error(f)->error_number==ENOENT);
+    errno=EXDEV;
+    CHECK(foreign_release(f,abs_symbol)==0&&foreign_release(f,again)==0&&errno==EXDEV);
+    ForeignId opened=foreign_library(f,argv[1],strlen(argv[1]));
+    CHECK(errno==EXDEV&&opened!=0);
+    CHECK(foreign_release(f,opened)==0&&foreign_release(f,program)==0);
     /* A C variable through its symbol (G06): storage of no known extent. */
     ForeignId global=foreign_symbol(f,lib,"rf_global",9);
     int32_t value=0;
