@@ -11,7 +11,8 @@ Three programs are Rune's own, the latency workloads of the collector's
 evaluation set ([latency-ring](#latency-ring), [latency-map](#latency-map),
 [latency-static-map](#latency-static-map)): their manifest rows name `rune`
 as the upstream and the program's own file as its source, and they have no
-inventory entry.
+inventory entry. So do the thirteen [concurrent programs](#concurrent-programs)
+of its concurrent runtime.
 M3 kernel coverage is [complete with recorded host exceptions](../../../rune-benchmark-results/m3-nucleic2/README.md);
 M4 application coverage is [complete with recorded host exceptions](../../../rune-benchmark-results/m4-veritas/README.md);
 M8 coverage closure is [complete](../../../rune-benchmark-results/m8-closure/README.md). See the
@@ -179,6 +180,19 @@ under `results/` in this repository.
 | [latency-ring](#latency-ring) | [Rune](latency-ring/PROVENANCE.md) | Keep a window of 1 KiB messages in a ring array, storing a young message into the old array at every step. |
 | [latency-map](#latency-map) | [Rune](latency-map/PROVENANCE.md) | Keep the same window of messages in a persistent AVL tree, copying a path at every step. |
 | [latency-static-map](#latency-static-map) | [Rune](latency-static-map/PROVENANCE.md) | Serve requests that allocate from a large map built once and never changed. |
+| [fib-sequential](#fib-sequential) | [Rune](fib-sequential/PROVENANCE.md) | Evaluate naive binary-recursive Fibonacci, forking one of two calls above a grain. |
+| [nqueens-sequential](#nqueens-sequential) | [Rune](nqueens-sequential/PROVENANCE.md) | Count the solutions of N queens, forking a task for each placement in the upper rows. |
+| [mapreduce-sequential](#mapreduce-sequential) | [Rune](mapreduce-sequential/PROVENANCE.md) | Map the leaves of a document tree through two shared tables and reduce small histograms. |
+| [msort-array-sequential](#msort-array-sequential) | [Rune](msort-array-sequential/PROVENANCE.md) | Merge sort a shared int array in place, forking the two halves above a grain. |
+| [msort-list-sequential](#msort-list-sequential) | [Rune](msort-list-sequential/PROVENANCE.md) | Merge sort an int list, forking the two halves above a grain. |
+| [sieve-sequential](#sieve-sequential) | [Rune](sieve-sequential/PROVENANCE.md) | Find the first primes by a chain of filters, one for each prime. |
+| [ring-sequential](#ring-sequential) | [Rune](ring-sequential/PROVENANCE.md) | Hand a token round a ring of members, each of which rebuilds part of its list. |
+| [pipeline-sequential](#pipeline-sequential) | [Rune](pipeline-sequential/PROVENANCE.md) | Pass records through a pipeline whose stages each make a new version of the record. |
+| [server-sequential](#server-sequential) | [Rune](server-sequential/PROVENANCE.md) | Serve requests that look a key up in a shared tree and do a little work. |
+| [prodcons-sequential](#prodcons-sequential) | [Rune](prodcons-sequential/PROVENANCE.md) | Pass items from producers to consumers through one bounded buffer. |
+| [counter-sequential](#counter-sequential) | [Rune](counter-sequential/PROVENANCE.md) | Add to two counters that every worker shares. |
+| [hashtable-sequential](#hashtable-sequential) | [Rune](hashtable-sequential/PROVENANCE.md) | Fill and read one hash table, each bucket a ref to an immutable list. |
+| [bank-sequential](#bank-sequential) | [Rune](bank-sequential/PROVENANCE.md) | Transfer money between accounts, each transfer a transaction, and audit the sum. |
 | [kahan](#kahan) | [nofib](https://gitlab.haskell.org/ghc/nofib/-/tree/b7391df4540ac8b11b35e1b2e2c15819b5171798/imaginary/kahan) | Perform compensated summation over 100 seeded unsigned-word coordinates. |
 | [x2n1-lazy](#x2n1-lazy) | [nofib](https://gitlab.haskell.org/ghc/nofib/-/tree/b7391df4540ac8b11b35e1b2e2c15819b5171798/imaginary/x2n1) | Sum memoized complex roots raised to their integer orders. |
 | [x2n1-strict](#x2n1-strict) | [nofib](https://gitlab.haskell.org/ghc/nofib/-/tree/b7391df4540ac8b11b35e1b2e2c15819b5171798/imaginary/x2n1) | Materialize complex root powers before summing both components. |
@@ -4637,6 +4651,261 @@ that the map stays live, REQUESTS, and the digest of every response;
 The evaluation set runs 1,300,000 entries (about 200 MB live) and 1,000,000
 requests with TIME 1, and as extras 130,000 and 5,200,000 entries (about 20
 and 800 MB) for the pause against the live data.
+
+## Concurrent programs
+
+Thirteen programs measure the concurrent runtime
+([concurrent-runtime.md](../../docs/plans/concurrent-runtime/concurrent-runtime.md),
+D60): five that fork and join (`fib`, `nqueens`, `mapreduce`, `msort-array`,
+`msort-list`), four that pass messages (`sieve`, `ring`, `pipeline`, `server`)
+and four that share state (`prodcons`, `counter`, `hashtable`, `bank`). All take
+the arguments `FIBERS GRAIN SIZE`: how many fibers there are, or at most; how much
+one does between two points where it could be parted from its work; and how much
+work there is. The profiles are few fibers (smoke), the program's usual arguments
+(normal) and many fibers (large); all are small, so that a run under a slice of
+a few instructions ends.
+
+A row's name ends with its form. The form `-sequential` uses no fiber and is
+portable SML97: it is what a speed-up is a ratio to. Every form of a program
+prints the same line, so the forms share the expected results, and what depends
+on a schedule goes to standard error. What does not depend on the form is in
+`shared`: the arguments, the congruence and the modulus in
+[concurrent.sml](shared/concurrent.sml); each program that forks, whole, in
+`task-NAME.sml`, over the structure `Task` that
+[task-sequential.sml](shared/task-sequential.sml) gives without fibers; the
+records, tables and checksums of the others in `concurrent-NAME.sml`. A form with
+fibers is another `Task`, a driver over the same shared files, and a row.
+
+No program reads a clock or draws a number but from the fixed congruence, and
+every value fits a 31-bit int. So a run counts the same each time, and each
+program's normal profile has a budget of instructions, bytes and objects
+(`tests/perf/NAME.budget`, `make perf-check`).
+
+## fib-sequential
+
+Evaluate naive binary-recursive Fibonacci, forking one of two calls above a
+grain. See [provenance](fib-sequential/PROVENANCE.md) and [Concurrent
+programs](#concurrent-programs).
+
+A task for the smaller call wherever the argument is above GRAIN; below it a
+plain recursion. SIZE is the argument. Tasks share nothing, so the program is
+the cost of a fork and a join and little else. Shared code is
+[shared/task-sequential.sml](shared/task-sequential.sml) and
+[shared/task-fib.sml](shared/task-fib.sml).
+
+| Profile | Arguments | Expected result |
+|---|---|---|
+| smoke | `8 10 22` | `fib 22 = 17711` |
+| normal | `1000000 12 24` | `fib 24 = 46368` |
+| large | `100000 2 18` | `fib 18 = 2584` |
+
+## nqueens-sequential
+
+Count the solutions of N queens, forking a task for each placement in the upper
+rows. See [provenance](nqueens-sequential/PROVENANCE.md) and [Concurrent
+programs](#concurrent-programs).
+
+A task for each safe placement in a row while more than GRAIN rows are left to
+fill; SIZE is the board. Tasks share the board so far, an immutable list that a
+parent made. Shared code is
+[shared/task-sequential.sml](shared/task-sequential.sml) and
+[shared/task-nqueens.sml](shared/task-nqueens.sml).
+
+| Profile | Arguments | Expected result |
+|---|---|---|
+| smoke | `20 3 8` | `nqueens 8 = 92` |
+| normal | `1000000 5 9` | `nqueens 9 = 352` |
+| large | `100000 2 8` | `nqueens 8 = 92` |
+
+## mapreduce-sequential
+
+Map the leaves of a document tree through two shared tables and reduce small
+histograms. See [provenance](mapreduce-sequential/PROVENANCE.md) and [Concurrent
+programs](#concurrent-programs).
+
+A task for a subtree of more than GRAIN of the SIZE leaves. Every task reads the
+document, a vector of weights and a search tree of word classes, which none
+writes; a child's histogram, a fresh list, is read by its parent. Shared code is
+[shared/task-sequential.sml](shared/task-sequential.sml) and
+[shared/task-mapreduce.sml](shared/task-mapreduce.sml).
+
+| Profile | Arguments | Expected result |
+|---|---|---|
+| smoke | `15 1000 20000` | `mapreduce 20000: 0=160157 1=83676 2=170052 3=81930 4=167197 5=84046 6=169657 7=87710` |
+| normal | `1000000 256 20000` | `mapreduce 20000: 0=160157 1=83676 2=170052 3=81930 4=167197 5=84046 6=169657 7=87710` |
+| large | `100000 8 5000` | `mapreduce 5000: 0=39005 1=18702 2=45431 3=20515 4=40354 5=22177 6=45730 7=22545` |
+
+## msort-array-sequential
+
+Merge sort a shared int array in place, forking the two halves above a grain.
+See [provenance](msort-array-sequential/PROVENANCE.md) and [Concurrent
+programs](#concurrent-programs).
+
+SIZE ints of a fixed congruence; insertion sort below 16 elements, merging
+through a second array. Every task stores into its own slice of two old arrays,
+and allocates next to nothing. Shared code is
+[shared/task-sequential.sml](shared/task-sequential.sml) and
+[shared/task-msort-array.sml](shared/task-msort-array.sml).
+
+| Profile | Arguments | Expected result |
+|---|---|---|
+| smoke | `15 4096 100000` | `msort-array 100000: sorted true checksum 344184084` |
+| normal | `1000000 512 100000` | `msort-array 100000: sorted true checksum 344184084` |
+| large | `100000 32 20000` | `msort-array 20000: sorted true checksum 805052894` |
+
+## msort-list-sequential
+
+Merge sort an int list, forking the two halves above a grain. See
+[provenance](msort-list-sequential/PROVENANCE.md) and [Concurrent
+programs](#concurrent-programs).
+
+SIZE ints of a fixed congruence. All tasks read the input, and each makes a
+fresh list that its parent reads: the workload of the five that allocates most.
+Shared code is [shared/task-sequential.sml](shared/task-sequential.sml) and
+[shared/task-msort-list.sml](shared/task-msort-list.sml).
+
+| Profile | Arguments | Expected result |
+|---|---|---|
+| smoke | `7 1000 30000` | `msort-list 30000: sorted true length 30000 checksum 385698622` |
+| normal | `1000000 512 50000` | `msort-list 50000: sorted true length 50000 checksum 667392477` |
+| large | `100000 16 10000` | `msort-list 10000: sorted true length 10000 checksum 759186204` |
+
+## sieve-sequential
+
+Find the first primes by a chain of filters, one for each prime. See
+[provenance](sieve-sequential/PROVENANCE.md) and [Concurrent
+programs](#concurrent-programs).
+
+FIBERS primes are wanted, so many filters; the numbers from 2 pass down the
+chain in batches of GRAIN. SIZE is not used. The sequential form takes a batch
+through all filters before the next. Shared code is
+[shared/concurrent-sieve.sml](shared/concurrent-sieve.sml).
+
+| Profile | Arguments | Expected result |
+|---|---|---|
+| smoke | `100 16 0` | `sieve: 100 primes, the last 541, their sum 24133` |
+| normal | `200 1 0` | `sieve: 200 primes, the last 1223, their sum 111587` |
+| large | `400 1 0` | `sieve: 400 primes, the last 2741, their sum 507825` |
+
+## ring-sequential
+
+Hand a token round a ring of members, each of which rebuilds part of its list.
+See [provenance](ring-sequential/PROVENANCE.md) and [Concurrent
+programs](#concurrent-programs).
+
+FIBERS members and SIZE hops. Each member keeps at most 2 * GRAIN elements of
+the token's list and puts GRAIN fresh cells before them. One token goes round,
+so nothing here is parallel: the program is the cost of a hop. Shared code is
+[shared/concurrent-ring.sml](shared/concurrent-ring.sml).
+
+| Profile | Arguments | Expected result |
+|---|---|---|
+| smoke | `2 1 5000` | `ring: 2 fibers, 5000 hops, sum 24996 trail 3` |
+| normal | `100 4 20000` | `ring: 100 fibers, 20000 hops, sum 13469574 trail 12` |
+| large | `1000 16 20000` | `ring: 1000 fibers, 20000 hops, sum 497653608 trail 48` |
+
+## pipeline-sequential
+
+Pass records through a pipeline whose stages each make a new version of the
+record. See [provenance](pipeline-sequential/PROVENANCE.md) and [Concurrent
+programs](#concurrent-programs).
+
+FIBERS stages and SIZE records. A stage keeps the key, a string all versions
+share, and puts GRAIN fresh cells before the last GRAIN of the history. The
+sink's checksum follows the order of arrival. Shared code is
+[shared/concurrent-pipeline.sml](shared/concurrent-pipeline.sml).
+
+| Profile | Arguments | Expected result |
+|---|---|---|
+| smoke | `2 1 2000` | `pipeline: 2 stages, 2000 records, checksum 3003331` |
+| normal | `16 4 5000` | `pipeline: 16 stages, 5000 records, checksum 10106519` |
+| large | `64 16 2000` | `pipeline: 64 stages, 2000 records, checksum 4496759` |
+
+## server-sequential
+
+Serve requests that look a key up in a shared tree and do a little work. See
+[provenance](server-sequential/PROVENANCE.md) and [Concurrent
+programs](#concurrent-programs).
+
+FIBERS workers, FIBERS div 4 + 1 clients and SIZE requests in all. A worker
+looks the key up in a search tree of 512 strings that all share, does GRAIN
+steps of a congruence and replies with a value and the path it took. Shared code
+is [shared/concurrent-server.sml](shared/concurrent-server.sml).
+
+| Profile | Arguments | Expected result |
+|---|---|---|
+| smoke | `1 1 2000` | `server: 1 workers, 1 clients, 2000 requests, checksum 3012386` |
+| normal | `16 8 8000` | `server: 16 workers, 5 clients, 8000 requests, checksum 10457476` |
+| large | `64 32 8000` | `server: 64 workers, 17 clients, 7990 requests, checksum 5983675` |
+
+## prodcons-sequential
+
+Pass items from producers to consumers through one bounded buffer. See
+[provenance](prodcons-sequential/PROVENANCE.md) and [Concurrent
+programs](#concurrent-programs).
+
+Half of FIBERS produce and the others consume SIZE items in all, each a fresh
+record with a small list, through a buffer of GRAIN places. The sequential form
+fills the buffer, the producers by turns, and empties it. Shared code is
+[shared/concurrent-prodcons.sml](shared/concurrent-prodcons.sml).
+
+| Profile | Arguments | Expected result |
+|---|---|---|
+| smoke | `2 1 5000` | `prodcons: 1 producers, 1 consumers, 5000 items, checksum 37492500` |
+| normal | `8 16 20000` | `prodcons: 4 producers, 4 consumers, 20000 items, checksum 150240000` |
+| large | `32 4 20000` | `prodcons: 16 producers, 16 consumers, 20000 items, checksum 38820000` |
+
+## counter-sequential
+
+Add to two counters that every worker shares. See
+[provenance](counter-sequential/PROVENANCE.md) and [Concurrent
+programs](#concurrent-programs).
+
+FIBERS workers make SIZE additions in all, one to the first counter and two to
+the second, by turns of GRAIN. The least work between two uses of a shared word
+that the suite has.
+
+| Profile | Arguments | Expected result |
+|---|---|---|
+| smoke | `2 1 20000` | `counter: 2 fibers, counter 20000 ticks 40000` |
+| normal | `16 8 100000` | `counter: 16 fibers, counter 100000 ticks 200000` |
+| large | `256 64 100000` | `counter: 256 fibers, counter 99840 ticks 199680` |
+
+## hashtable-sequential
+
+Fill and read one hash table, each bucket a ref to an immutable list. See
+[provenance](hashtable-sequential/PROVENANCE.md) and [Concurrent
+programs](#concurrent-programs).
+
+FIBERS workers make SIZE operations in all, by turns of GRAIN: of every four,
+one adds a key of the worker's own, one adds a key that all want, and two look
+up. The table has 1,024 buckets and is written by one store a pair, young lists
+into old refs. Shared code is
+[shared/concurrent-hashtable.sml](shared/concurrent-hashtable.sml).
+
+| Profile | Arguments | Expected result |
+|---|---|---|
+| smoke | `2 1 10000` | `hashtable: 2 fibers, added 3524 entries 3524` |
+| normal | `16 8 40000` | `hashtable: 16 fibers, added 10625 entries 10625` |
+| large | `128 32 40000` | `hashtable: 128 fibers, added 10062 entries 10062` |
+
+## bank-sequential
+
+Transfer money between accounts, each transfer a transaction, and audit the sum.
+See [provenance](bank-sequential/PROVENANCE.md) and [Concurrent
+programs](#concurrent-programs).
+
+FIBERS clerks make SIZE transfers between 64 accounts, by turns of GRAIN, and
+add up all accounts after every 64: the sum is to be 64,000 each time. In the
+sequential form a transaction is its reads and writes. Shared code is
+[shared/concurrent-bank.sml](shared/concurrent-bank.sml).
+
+| Profile | Arguments | Expected result |
+|---|---|---|
+| smoke | `2 1 5000` | `bank: 2 fibers, 5000 transfers, total 64000 (of 64000), commits 5078 wrong sums seen 0` |
+| normal | `16 8 20000` | `bank: 16 fibers, 20000 transfers, total 64000 (of 64000), commits 20304 wrong sums seen 0` |
+| large | `64 4 20000` | `bank: 64 fibers, 19968 transfers, total 64000 (of 64000), commits 20224 wrong sums seen 0` |
+
 ## kahan
 
 Perform compensated summation over 100 seeded unsigned-word coordinates.

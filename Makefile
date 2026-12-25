@@ -3642,7 +3642,7 @@ test-intinf-dependency: bin/rune-intinf bin/rune-test
 	$(RUNE_TEST) --tier test-intinf-dependency
 
 # SML benchmark/scenario workers. Entry scripts only locate their payloads.
-BUDGET_SRCS := tests/runner/sh.sml tests/runner/children.sml tests/runner/budgets.sml tests/runner/budgets-main.sml
+BUDGET_SRCS := tests/runner/sh.sml tests/runner/children.sml examples/benchmarks/shared/catalog.sml tests/runner/budgets.sml tests/runner/budgets-main.sml
 bin/rune-budget.rbc: $(RUNE) $(BUDGET_SRCS) FORCE
 	$(RUNE) --library test/runner --library test/unit $(BUDGET_SRCS) -o $@
 BENCH_CHECK_SRCS := $(HOST_LAWS_SRCS) tests/runner/hostoutputs.sml tests/runner/matrixload.sml tests/runner/matrixprepare.sml tests/runner/matrixsuite.sml tests/runner/matrixprogram.sml \
