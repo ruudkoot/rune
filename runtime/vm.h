@@ -374,6 +374,30 @@ typedef struct GcState {
     size_t nsegs, segs_cap;
 } GcState;
 
+/* What one collection keeps for itself, from its beginning to its end or
+   from one to the next only as room (runtime/gc/): one a VM, whose
+   collections are one at a time. */
+typedef struct CafFast { uint32_t nfuncs; const uint32_t *scc; const uint64_t *sccepoch; uint64_t epoch; } CafFast;
+/* the room of a walk of a function's code (isa_caf_walk, runtime/gc/gc.h) */
+typedef struct CafRoom { uint8_t *seen; uint32_t *work; uint32_t room; } CafRoom;
+typedef struct GcRun {
+    CafFast caf_fast;           /* what the collector's loop asks of the CAF tables (runtime/gc/gc.h, caf_code_due) */
+    CafRoom caf_room;
+    /* the frames' closures set aside until the rest is marked (caf_frames,
+       caf_back, caf_aside), and the closures of the frames below the slot
+       aside_below set aside by the stack's summary's bits, not in the list
+       (GcState.stack_aside): caf_frames to caf_end, 0 where none is */
+    struct CafAside *aside;
+    size_t naside, capaside, aside_below;
+    /* the frames caf_frames walked, and where their slots begin, for
+       gc_stack_roots's walk after it in the same collection (once) */
+    struct FrameRef *reuse_f;
+    size_t reuse_n, reuse_from;
+    int reuse_on;
+    struct Compact *compaction; /* runtime/gc/compact.c's, for its visitors */
+    struct Share *share;        /* runtime/gc/share.c's, for its visitors */
+} GcRun;
+
 typedef struct VM {
     /* First what compiled code reads and writes most, in 128 bytes:
        runtime/register's JIT (and native code) names a field by its
@@ -729,6 +753,7 @@ typedef struct VM {
        (load_program_mem), and what the check finds of any program held to
        what is read of a trusted one (after linked, for the same reason) */
     int check_bytecode;
+    GcRun gc_run;            /* (after check_bytecode, for the same reason) */
 } VM;
 
 /* Whether p points into the room objects are made in (alloc). Young and

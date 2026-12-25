@@ -32,7 +32,7 @@
 typedef struct { Obj *o; uint64_t id; uint8_t state; } Node;   /* state: 0 new, 1 open, 2 numbered */
 enum { PINNED = 4 };
 
-typedef struct {
+typedef struct Share {
     Node *nodes; size_t ncap;            /* every object, by address */
     uint64_t *classes; size_t ccap;      /* the numbers of the immutable objects, by their contents */
     Obj **reps; size_t nreps, repcap;    /* each number's first object */
@@ -144,17 +144,16 @@ static int number_all(Share *s, Obj *root) {
     return 1;
 }
 
-static Share *the_share;
-static Obj *rep_of(Obj *o) {
-    Node *n = node(the_share, o);
-    return n->o ? the_share->reps[n->id] : o;
+static Obj *rep_of(VM *vm, Obj *o) {
+    Share *s = vm->gc_run.share;
+    Node *n = node(s, o);
+    return n->o ? s->reps[n->id] : o;
 }
 static void redirect_value(VM *vm, Value *v) {
-    (void)vm;
-    if (is_ptr(*v)) *v = mk_ptr(rep_of(val_ptr(*v)));
+    if (is_ptr(*v)) *v = mk_ptr(rep_of(vm, val_ptr(*v)));
 }
 #define SHARE_VALUE(p) redirect_value(vm, (p))
-#define SHARE_OBJ(p) (*(p) = rep_of(*(p)))
+#define SHARE_OBJ(p) (*(p) = rep_of(vm, *(p)))
 
 static int add_node(Share *s, Obj *o) { Node *n = node(s, o); n->o = o; n->id = 0; n->state = 0; return 1; }
 
@@ -177,7 +176,7 @@ uint64_t vm_share(VM *vm) {
     s.classes = malloc(s.ccap * sizeof *s.classes);
     if (!s.nodes || !s.classes) { free(s.nodes); free(s.classes); return 0; }
     memset(s.classes, 0xff, s.ccap * sizeof *s.classes);
-    the_share = &s;
+    vm->gc_run.share = &s;
     for (Chunk *c = heap_first(vm); c; c = c->next)
         for (size_t at = chunk_object(vm, c, 0); at != CHUNK_END; at = chunk_object(vm, c, at + obj_size_huge((Obj *)(chunk_payload(c) + at))))
             add_node(&s, (Obj *)(chunk_payload(c) + at));
@@ -202,7 +201,7 @@ uint64_t vm_share(VM *vm) {
         OTHER_ROOTS(vm, SHARE_VALUE, SHARE_OBJ);
     }
     uint64_t saved = ok ? s.saved : 0;
-    the_share = NULL;
+    vm->gc_run.share = NULL;
     free(s.nodes); free(s.classes); free(s.reps);
     if (ok) vm_collect(vm);
     return saved;

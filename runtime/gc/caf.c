@@ -94,8 +94,6 @@ struct CafTables {
 };
 #define CAF_EMPTY UINT64_MAX
 
-CafFast caf_fast;
-
 static inline void bit_set(uint64_t *b, uint32_t i) { b[i >> 6] |= (uint64_t)1 << (i & 63); }
 static inline void bits_or(uint64_t *d, const uint64_t *s, uint32_t w) { for (uint32_t i = 0; i < w; i++) d[i] |= s[i]; }
 static int bits_empty(const uint64_t *b, uint32_t w) { for (uint32_t i = 0; i < w; i++) if (b[i]) return 0; return 1; }
@@ -118,7 +116,7 @@ static void on_callee(void *c, uint32_t f) {
 }
 
 /* the tables dropped (the program's code changed, or they were never made) */
-static void tables_free(CafTables *t) {
+static void tables_free(VM *vm, CafTables *t) {
     free(t->reached); free(t->scc); free(t->sccbits); free(t->sccepoch); free(t->pcfirst);
     for (uint32_t i = 0; i < t->npcs; i++) free(t->pcs[i].bits);
     free(t->pcs);
@@ -132,7 +130,7 @@ static void tables_free(CafTables *t) {
     t->reached = NULL; t->scc = NULL; t->sccbits = NULL; t->sccepoch = NULL; t->pcfirst = NULL; t->pcs = NULL;
     t->npcs = t->cappcs = 0; t->nscc = 0;
     t->ready = 0;
-    caf_fast.nfuncs = 0; caf_fast.scc = NULL; caf_fast.sccepoch = NULL;
+    vm->gc_run.caf_fast = (CafFast){0, NULL, NULL, 0};
 }
 
 /* Tarjan's groups of the call graph, each group's table the union of its
@@ -152,7 +150,7 @@ static int build(VM *vm, CafTables *t) {
     for (uint32_t f = 0; f < n; f++) {
         w.bits = own + (size_t)f * W;
         start[f] = w.ncallees;
-        if (isa_caf_walk(p, f, p->funcs[f].code_offset, on_global, on_callee, &w) < 0 || w.failed) {
+        if (isa_caf_walk(p, &vm->gc_run.caf_room, f, p->funcs[f].code_offset, on_global, on_callee, &w) < 0 || w.failed) {
             free(w.callees); free(own); free(start); return 0;
         }
     }
@@ -271,8 +269,11 @@ void caf_reset(VM *vm) {
 }
 
 void caf_free(VM *vm) {
+    GcRun *run = &vm->gc_run;
+    free(run->aside); free(run->caf_room.seen); free(run->caf_room.work);
+    memset(run, 0, sizeof *run);
     if (!vm->caf) return;
-    tables_free(vm->caf);
+    tables_free(vm, vm->caf);
     free(vm->caf->caf);
     free(vm->caf->snap);
     free(vm->caf);
@@ -290,13 +291,13 @@ int caf_begin(VM *vm) {
     if (!vm->frames_active) return 0;
     if (!vm->caf && !(vm->caf = calloc(1, sizeof(CafTables)))) return 0;
     CafTables *t = vm->caf;
-    if (t->stale) { tables_free(t); t->stale = 0; t->failed = 0; }
+    if (t->stale) { tables_free(vm, t); t->stale = 0; t->failed = 0; }
     if (!t->ready) vm->gc.stack_aside_valid = 0;   /* the tables the summary kept, gone */
     if (t->failed) return 0;
     if (!t->ready) {
         int64_t t0 = sys_clock_ns();
         if (!build(vm, t)) {
-            tables_free(t);
+            tables_free(vm, t);
             t->failed = 1;
             fprintf(stderr, "runevm: no CAF tables of this program's code (out of memory): every global a root\n");
             return 0;
@@ -304,7 +305,7 @@ int caf_begin(VM *vm) {
         t->ready = 1;
         t->builds++;
         t->build_ns += (uint64_t)(sys_clock_ns() - t0);
-        caf_fast.nfuncs = t->nfuncs; caf_fast.scc = t->scc; caf_fast.sccepoch = t->sccepoch;
+        vm->gc_run.caf_fast = (CafFast){t->nfuncs, t->scc, t->sccepoch, t->epoch};
     }
     /* a global becomes a CAF only where written (caf_note_written notes those
        a minor collection takes): all of them looked at once, then those
@@ -313,7 +314,7 @@ int caf_begin(VM *vm) {
     else if (vm->global_set) { for (uint32_t g = 0; g < t->nglobals; g++) if (vm->global_set[g] == 1) caf_note(vm, g); }
     memset(t->reached, 0, t->nglobals);
     t->epoch++;
-    caf_fast.epoch = t->epoch;
+    vm->gc_run.caf_fast.epoch = t->epoch;
     return 1;
 }
 
@@ -369,7 +370,7 @@ static PcTable *pc_table(VM *vm, CafTables *t, uint32_t func, uint32_t pc) {
     uint64_t *b = calloc(t->words, sizeof(uint64_t));
     if (!b) return NULL;
     PcWalk w = {t, b};
-    if (isa_caf_walk(&vm->prog, func, pc, pc_global, pc_callee, &w) < 0) { free(b); return NULL; }
+    if (isa_caf_walk(&vm->prog, &vm->gc_run.caf_room, func, pc, pc_global, pc_callee, &w) < 0) { free(b); return NULL; }
     PcTable *e = &t->pcs[t->npcs++];
     e->pc = pc; e->bits = b; e->next = t->pcfirst[func];
     e->low = SIZE_MAX; e->listed = 0;
@@ -382,36 +383,26 @@ static PcTable *pc_table(VM *vm, CafTables *t, uint32_t func, uint32_t pc) {
    register's in the value stack (FrameRef.closure_slot), the stack VM's in
    its frame records (closure_root); each set aside -- unit, or NULL --
    while the rest is marked, and put back (caf_back) for the collector to
-   take (caf_aside). */
-static CafAside *aside;
-static size_t naside, capaside;
+   take (caf_aside). What is set aside is the collection's (GcRun). */
 /* room for n set aside: 0 where there is no memory (a closure not set
    aside is marked as the frames' other roots are) */
-static int aside_room(size_t n) {
-    if (n <= capaside) return 1;
-    size_t cap = capaside ? capaside : 64;
+static int aside_room(GcRun *run, size_t n) {
+    if (n <= run->capaside) return 1;
+    size_t cap = run->capaside ? run->capaside : 64;
     while (cap < n) cap *= 2;
-    CafAside *a = realloc(aside, cap * sizeof *a);
+    CafAside *a = realloc(run->aside, cap * sizeof *a);
     if (!a) return 0;
-    aside = a; capaside = cap;
+    run->aside = a; run->capaside = cap;
     return 1;
 }
-/* the closures of the frames below this slot set aside by the stack's
-   summary's bits (GcState.stack_aside), not in the list: caf_frames to
-   caf_end, 0 where none is */
-static size_t aside_below;
-/* the frames caf_frames walked, and where their slots begin, for
-   gc_stack_roots's walk after it in the same collection (once) */
-static FrameRef *reuse_f;
-static size_t reuse_n, reuse_from;
-static int reuse_on;
-int caf_frames_reuse(FrameRef **out, size_t *n, size_t *from, size_t *below) {
-    if (!reuse_on) return 0;
-    reuse_on = 0;
-    *out = reuse_f; *n = reuse_n; *from = reuse_from; *below = aside_below;
+int caf_frames_reuse(VM *vm, FrameRef **out, size_t *n, size_t *from, size_t *below) {
+    GcRun *run = &vm->gc_run;
+    if (!run->reuse_on) return 0;
+    run->reuse_on = 0;
+    *out = run->reuse_f; *n = run->reuse_n; *from = run->reuse_from; *below = run->aside_below;
     return 1;
 }
-void caf_frames_forget(void) { reuse_on = 0; }
+void caf_frames_forget(VM *vm) { vm->gc_run.reuse_on = 0; }
 
 /* The stack's summary (copy.c, gc_stack_roots), the CAF tables' part: the
    closures of the frames that wait, a bit a slot (GcState.stack_aside),
@@ -528,13 +519,14 @@ size_t caf_aside_made(VM *vm) {
    of its bits. */
 void caf_frames(VM *vm, void (*visit)(VM *, Value *), int defer) {
     CafTables *t = vm->caf;
+    GcRun *run = &vm->gc_run;
     size_t from;
-    aside_below = 0;
+    run->aside_below = 0;
     FrameRef *f; size_t n = gc_stack_frames(vm, &f, &from, vm->gc.stack_aside_valid);
-    reuse_f = f; reuse_n = n; reuse_from = from; reuse_on = 1;
+    run->reuse_f = f; run->reuse_n = n; run->reuse_from = from; run->reuse_on = 1;
     t->frames_walked += n;
-    naside = 0;
-    if (defer && capaside < n) aside_room(n);
+    run->naside = 0;
+    if (defer && run->capaside < n) aside_room(run, n);
     int whole = kept_fold(vm, t, from, visit);
     if (from) {
         for (uint32_t k = 0; k < t->nkept; k++) {
@@ -547,23 +539,23 @@ void caf_frames(VM *vm, void (*visit)(VM *, Value *), int defer) {
         /* their closures set aside where they are, by the bits: the walk
            of the stack passes over them (gc_stack_roots), caf_aside_bits
            takes them last */
-        if (defer) aside_below = from;
+        if (defer) run->aside_below = from;
     }
     /* the last few (function, pc) taken, a mutual recursion's frames
        coming back to them: a frame of one of them is no new table */
     uint64_t recent[4] = {UINT64_MAX, UINT64_MAX, UINT64_MAX, UINT64_MAX};
     unsigned next_recent = 0;
     for (size_t i = 0; i < n; i++) {
-        if (defer && f[i].closure && naside < capaside) {
-            CafAside *a = &aside[naside];
+        if (defer && f[i].closure && run->naside < run->capaside) {
+            CafAside *a = &run->aside[run->naside];
             if (f[i].closure_slot) {
                 a->slot = f[i].closure_slot; a->root = NULL; a->was = *a->slot;
                 *a->slot = mk_unit();
-                naside++;
+                run->naside++;
             } else if (f[i].closure_root && *f[i].closure_root) {
                 a->slot = NULL; a->root = f[i].closure_root; a->was = mk_ptr(*a->root);
                 *a->root = NULL;
-                naside++;
+                run->naside++;
             }
         }
         if (f[i].func >= t->nfuncs) continue;
@@ -616,18 +608,18 @@ const char *caf_stack_check(VM *vm, const FrameRef *f, size_t n, size_t to) {
 /* the closures caf_frames set aside put back, the last first (a slot set
    aside twice keeps what it held first) */
 void caf_back(VM *vm) {
-    (void)vm;
-    for (size_t i = naside; i > 0; i--) {
-        CafAside *a = &aside[i - 1];
+    for (size_t i = vm->gc_run.naside; i > 0; i--) {
+        CafAside *a = &vm->gc_run.aside[i - 1];
         if (a->slot) *a->slot = a->was;
         else *a->root = val_ptr(a->was);
     }
 }
-size_t caf_aside(CafAside **out) { *out = aside; return naside; }
+size_t caf_aside(VM *vm, CafAside **out) { *out = vm->gc_run.aside; return vm->gc_run.naside; }
 
 /* each closure set aside by the summary's bits (aside_below) visited, and
    marked the frames' alone, as caf_aside's are */
 void caf_aside_bits(VM *vm, void (*visit)(VM *, Value *)) {
+    const size_t aside_below = vm->gc_run.aside_below;
     for (size_t w = 0; w << 6 < aside_below; w++) {
         uint64_t x = vm->gc.stack_aside[w];
         if ((w + 1) << 6 > aside_below) x &= ((uint64_t)1 << (aside_below & 63)) - 1;
@@ -653,12 +645,15 @@ void caf_code(VM *vm, Obj *o, void (*visit)(VM *, Value *)) {
    header bit of the closures still the frames' alone cleared */
 void caf_end(VM *vm) {
     CafTables *t = vm->caf;
-    t->slots_deferred += naside;
-    for (size_t i = 0; i < naside; i++) {
+    GcRun *run = &vm->gc_run;
+    const CafAside *aside = run->aside;
+    const size_t aside_below = run->aside_below;
+    t->slots_deferred += run->naside;
+    for (size_t i = 0; i < run->naside; i++) {
         Obj *o = aside[i].slot ? (val_is_ptr(*aside[i].slot) ? val_ptr(*aside[i].slot) : NULL) : *aside[i].root;
         if (o) caf_only_take(o);
     }
-    naside = 0;
+    run->naside = 0;
     for (size_t w = 0; w << 6 < aside_below; w++) {
         uint64_t x = vm->gc.stack_aside[w];
         if ((w + 1) << 6 > aside_below) x &= ((uint64_t)1 << (aside_below & 63)) - 1;
@@ -668,8 +663,8 @@ void caf_end(VM *vm) {
             if (val_is_ptr(v)) caf_only_take(val_ptr(v));
         }
     }
-    aside_below = 0;
-    reuse_on = 0;
+    run->aside_below = 0;
+    run->reuse_on = 0;
     for (uint32_t g = 0; g < t->nglobals; g++)
         if (!t->reached[g] && vm->globals[g] != mk_unit()) {
             vm->globals[g] = mk_unit(); t->dropped++;

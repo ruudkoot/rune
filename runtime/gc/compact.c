@@ -62,15 +62,12 @@ static char *compact_forward(Compact *k, Chunk *c, char *o) {
     }
 }
 
-static Compact *the_compaction;   /* for the visitors below; one VM collects at a time on a thread */
-
 static void forward_value(VM *vm, Value *v) {
-    (void)vm;
     if (!val_is_ptr(*v)) return;
     char *o = (char *)val_ptr(*v);
     Chunk *c = chunk_of(o);
     if (c->kind != CHUNK_MARK) return;
-    *v = mk_ptr((Obj *)compact_forward(the_compaction, c, o));
+    *v = mk_ptr((Obj *)compact_forward(vm->gc_run.compaction, c, o));
 }
 static void forward_obj(VM *vm, Obj **o) {
     if (!*o) return;
@@ -114,7 +111,7 @@ void compact_old(VM *vm) {
 
     /* every pointer made its object's place: the roots, the live objects,
        the large objects reached */
-    the_compaction = &k;
+    vm->gc_run.compaction = &k;
     gc_stack_roots(vm, forward_value);
     OTHER_ROOTS(vm, FORWARD_VALUE, FORWARD_OBJ);
     for (Chunk *c = vm->gc.first; c; c = c->next)
@@ -161,7 +158,7 @@ void compact_old(VM *vm) {
     }
     free(bits);
     free(k.fwd);
-    the_compaction = NULL;
+    vm->gc_run.compaction = NULL;
 
     /* the chunks after the last that holds anything given back; the last
        that does is where promotion bumps on */

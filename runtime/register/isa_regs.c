@@ -389,41 +389,25 @@ void disassemble(const Program *p, FILE *out) {
    and from each handler the function installs (a call the frame waits on
    may raise into it), given to global; each function an operand names --
    one it calls by name or makes a closure of -- given to callee. The room
-   of the walk is kept from one walk to the next, and which fixed operands
-   of each instruction are labels, globals read and functions. */
-static uint8_t *caf_seen;
-static uint32_t *caf_work;
-static uint32_t caf_room;
-static uint8_t caf_labels[ROP__COUNT], caf_globals[ROP__COUNT], caf_funcs[ROP__COUNT];
-static int caf_kinds_made;
-int isa_caf_walk(const Program *p, uint32_t fi, uint32_t pc0, void (*global)(void *, uint32_t),
+   of the walk is the caller's, kept from one walk to the next. */
+int isa_caf_walk(const Program *p, CafRoom *room, uint32_t fi, uint32_t pc0, void (*global)(void *, uint32_t),
                  void (*callee)(void *, uint32_t), void *ctx) {
     if (fi >= p->nfuncs) return -1;
     uint32_t from = p->funcs[fi].code_offset, to = p->funcs[fi].code_end;
     if (to <= from) return 0;
     uint32_t n = to - from;
-    if (!caf_kinds_made) {
-        for (int op = 0; op < ROP__COUNT; op++)
-            for (int k = 0; k < rop_nfixed[op] && k < 8; k++) {
-                int kind = rop_kinds[op][k];
-                if (kind == RK_LABEL || kind == RK_HANDLER_LABEL) caf_labels[op] |= (uint8_t)(1u << k);
-                if (kind == RK_GLOBAL && op != ROP_SETGLOBAL) caf_globals[op] |= (uint8_t)(1u << k);   /* a store reads nothing */
-                if (kind == RK_FUNCTION) caf_funcs[op] |= (uint8_t)(1u << k);
-            }
-        caf_kinds_made = 1;
-    }
-    if (n + 1 > caf_room) {
-        uint32_t room = caf_room ? caf_room : 4096;
-        while (room < n + 1) room *= 2;
-        uint8_t *s = realloc(caf_seen, room);
-        if (s) caf_seen = s;
-        uint32_t *w = realloc(caf_work, sizeof(uint32_t) * (size_t)room);
-        if (w) caf_work = w;
+    if (n + 1 > room->room) {
+        uint32_t cap = room->room ? room->room : 4096;
+        while (cap < n + 1) cap *= 2;
+        uint8_t *s = realloc(room->seen, cap);
+        if (s) room->seen = s;
+        uint32_t *w = realloc(room->work, sizeof(uint32_t) * (size_t)cap);
+        if (w) room->work = w;
         if (!s || !w) return -1;
-        caf_room = room;
+        room->room = cap;
     }
-    uint8_t *seen = caf_seen;
-    uint32_t *work = caf_work;
+    uint8_t *seen = room->seen;
+    uint32_t *work = room->work;
     memset(seen, 0, n);
     size_t nw = 0;
 #define CAF_PUSH(x) do { uint32_t x_ = (x); if (x_ >= from && x_ < to && !seen[x_ - from]) { seen[x_ - from] = 1; work[nw++] = x_; } } while (0)
@@ -439,11 +423,13 @@ int isa_caf_walk(const Program *p, uint32_t fi, uint32_t pc0, void (*global)(voi
         uint8_t op = p->code[pc];
         if (op >= ROP__COUNT) return -1;
         uint32_t len = rop_length(p->code + pc);
-        for (uint32_t k = 0; k < 8 && (caf_labels[op] | caf_globals[op] | caf_funcs[op]) >> k; k++) {
+        for (uint32_t k = 0; k < rop_nfixed[op]; k++) {
+            int kind = rop_kinds[op][k];
+            if (kind != RK_LABEL && kind != RK_HANDLER_LABEL && kind != RK_GLOBAL && kind != RK_FUNCTION) continue;
             uint32_t v = (uint32_t)read_i32(p->code + pc + 1 + 4 * k);
-            if (caf_labels[op] >> k & 1) CAF_PUSH(v);
-            if (caf_globals[op] >> k & 1) global(ctx, v);
-            if (caf_funcs[op] >> k & 1) callee(ctx, v);
+            if (kind == RK_FUNCTION) callee(ctx, v);
+            else if (kind != RK_GLOBAL) CAF_PUSH(v);
+            else if (op != ROP_SETGLOBAL) global(ctx, v);   /* a store reads nothing */
         }
         switch (rop_flow[op]) {
         case FLOW_SWITCH: {

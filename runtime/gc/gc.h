@@ -515,12 +515,12 @@ typedef struct CafTables CafTables;
 typedef struct CafAside { Value *slot; Obj **root; Value was; } CafAside;
 int caf_begin(VM *vm);
 void caf_frames(VM *vm, void (*visit)(VM *, Value *), int defer);
-void caf_frames_forget(void);
-int caf_frames_reuse(FrameRef **out, size_t *n, size_t *from, size_t *below);
+void caf_frames_forget(VM *vm);
+int caf_frames_reuse(VM *vm, FrameRef **out, size_t *n, size_t *from, size_t *below);
 void caf_aside_bits(VM *vm, void (*visit)(VM *, Value *));
 const char *caf_stack_check(VM *vm, const FrameRef *f, size_t n, size_t from);
 void caf_back(VM *vm);
-size_t caf_aside(CafAside **out);
+size_t caf_aside(VM *vm, CafAside **out);
 void caf_roots(VM *vm, void (*visit)(VM *, Value *), void (*visit_obj)(VM *, Obj **));
 void caf_code(VM *vm, Obj *o, void (*visit)(VM *, Value *));
 void caf_end(VM *vm);
@@ -542,20 +542,20 @@ static inline int caf_only_take(Obj *o) { if (!(o->pad & CAF_ONLY)) return 0; o-
 /* what caf_code reads first, in the collector's loop: whether an object's
    function's table is still to be taken in this collection (a group that
    reaches no global never is) */
-typedef struct CafFast { uint32_t nfuncs; const uint32_t *scc; const uint64_t *sccepoch; uint64_t epoch; } CafFast;
-extern CafFast caf_fast;
-static inline int caf_code_due(const Obj *o) {
+static inline int caf_code_due(const VM *vm, const Obj *o) {
+    const CafFast *fast = &vm->gc_run.caf_fast;
     Value fv = OBJ_FIELDS(o)[0];
     if (!val_is_imm(fv)) return 0;
     int64_t fid = val_int(fv);
     if (fid <= CLOSURE_NARY(0)) fid = CLOSURE_NARY(fid);   /* a closure of more than one parameter (value.h), as caf_code */
-    if (fid < 0 || (uint64_t)fid >= caf_fast.nfuncs) return 0;
-    return caf_fast.sccepoch[caf_fast.scc[fid]] < caf_fast.epoch;
+    if (fid < 0 || (uint64_t)fid >= fast->nfuncs) return 0;
+    return fast->sccepoch[fast->scc[fid]] < fast->epoch;
 }
 /* each instruction set's walk of a function's code from pc, and from every
    handler it installs: each global it reads, each function it calls by
-   name or makes a closure of; -1 where it cannot */
-int isa_caf_walk(const Program *p, uint32_t fi, uint32_t pc, void (*global)(void *, uint32_t),
+   name or makes a closure of; -1 where it cannot. The room is kept from
+   one walk to the next. */
+int isa_caf_walk(const Program *p, CafRoom *room, uint32_t fi, uint32_t pc, void (*global)(void *, uint32_t),
                  void (*callee)(void *, uint32_t), void *ctx);
 
 /* The stack below a frame's registers, from at up to where they begin
