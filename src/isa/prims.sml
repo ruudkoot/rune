@@ -1122,7 +1122,13 @@ struct
         [{name = "string_concat3", arity = 3, ty = "string * string * string -> string", effects = [Raises, Allocates],
           doc = "Concatenation of three; raises Size as string_concat does."},
          {name = "string_concat4", arity = 4, ty = "string * string * string * string -> string", effects = [Raises, Allocates],
-          doc = "Concatenation of four; raises Size as string_concat does."}]]
+          doc = "Concatenation of four; raises Size as string_concat does."}],
+       (* the Basis's streams without C's stdio (concurrent-runtime M14, D27) *)
+       group "what a stream keeps until a run ends (TextIO and BinIO; concurrent-runtime M14)"
+        [{name = "file_buffer", arity = 3, ty = "int * bytearray * int ref -> unit", effects = anything,
+          doc = "The stream on an open file keeps what it has not written in the array, as many of its first bytes as the ref says (handle, array, ref): file_flush and file_close write them and set the ref to 0, or to how many are left at the array's start where the system would not take them, and so do the end of a run, however it ends, a fork by image and rt_save. Once a handle; nothing for a closed one."},
+         {name = "rt_uncaught", arity = 1, ty = "(unit -> unit) -> unit", effects = anything,
+          doc = "What the VM runs where an uncaught exception ends the program, after the message and the trace and before the files are written: the flush of the streams that keep their output in SML (RuneExit). The last one given counts, and runs once."}]]
 
   (* The compiler's own primitives, which Translate makes for the code of
      functors, of dynamic modules' slots and of open constructors, and

@@ -758,12 +758,15 @@ struct
   fun flush_out () = TextIO.flushOut TextIO.stdOut
   fun input_line () = TextIO.inputLine TextIO.stdIn
   fun input_all () = TextIO.inputAll TextIO.stdIn
+  (* what the streams of the library hold is written as the program ends,
+     which atExit does but for posix_exit: file_buffer below *)
+  val buffersWritten : (unit -> unit) ref = ref (fn () => ())
   (* OS.Process.exit flushes the host's streams but knows two statuses only,
      and the number of failure is the host's: MLKit's is ~1, an exit status
      of 255. The others end as posix_exit does, once stdout is flushed. *)
   fun exit 0 = OS.Process.exit OS.Process.success
     | exit n =
-      (TextIO.flushOut TextIO.stdOut; Posix.Process.exit (Word8.fromInt n))
+      (!buffersWritten (); TextIO.flushOut TextIO.stdOut; Posix.Process.exit (Word8.fromInt n))
   fun posix_exit n = Posix.Process.exit (Word8.fromInt n)
   val command_args = CommandLine.arguments
   val command_name = CommandLine.name
@@ -800,17 +803,41 @@ struct
     in next := h + 1; files := (h, f) :: !files; SOME h end
     handle OS.SysErr (msg, e) => (lastError := msg; noteError e; NONE)
 
+  (* the buffers of the library's streams: the first !waiting bytes of an
+     array wait to be written, and what the system does not take stays *)
+  val buffers : (int * (bytearray * int ref)) list ref = ref []
+  fun written h =
+    case (List.find (fn (h', _) => h = h') (!buffers), lookup h) of
+      (SOME (_, (array, waiting)), SOME (Writer fd)) =>
+        while !waiting > 0 do
+          let val k = Posix.IO.writeArr (fd, Word8ArraySlice.slice (array, 0, SOME (!waiting)))
+          in
+            Word8ArraySlice.copy {src = Word8ArraySlice.slice (array, k, SOME (!waiting - k)), dst = array, di = 0};
+            waiting := !waiting - k
+          end
+    | _ => ()
+  val () = buffersWritten := (fn () => List.app (fn (h, _) => written h handle OS.SysErr _ => ()) (!buffers))
+  fun file_buffer (h, array, waiting) =
+    (if null (!buffers) then OS.Process.atExit (fn () => !buffersWritten ()) else ();
+     buffers := (h, (array, waiting)) :: !buffers)
+
   (* false where the system's close fails, its error kept; the handle is
      gone either way *)
   fun file_close h =
     let
-      fun forget () = files := List.filter (fn (h', _) => h' <> h) (!files)
+      fun forget () =
+        (files := List.filter (fn (h', _) => h' <> h) (!files);
+         buffers := List.filter (fn (h', _) => h' <> h) (!buffers))
     in
-      ((case lookup h of
-          SOME (Reader {fd, ...}) => Posix.IO.close fd
-        | SOME (Writer fd) => Posix.IO.close fd
-        | NONE => ());
-       forget (); true)
+      let val unwritten = (written h; NONE) handle OS.SysErr e => SOME e
+      in
+        (case lookup h of
+           SOME (Reader {fd, ...}) => Posix.IO.close fd
+         | SOME (Writer fd) => Posix.IO.close fd
+         | NONE => ());
+        forget ();
+        case unwritten of NONE => true | SOME e => raise OS.SysErr e
+      end
       handle OS.SysErr (msg, e) => (forget (); lastError := msg; noteError e; false)
     end
 
@@ -832,13 +859,13 @@ struct
   fun file_write_char (h, c) = file_write (h, String.str c)
 
   (* false where the system's flush fails (a full device), its error kept;
-     a file's writer writes at once, so it has nothing to flush *)
+     a file has what its stream holds to write (file_buffer) *)
   fun flushed s =
     (TextIO.flushOut s; true)
     handle IO.Io {cause = OS.SysErr (msg, e), ...} => (lastError := msg; noteError e; false)
   fun file_flush 1 = flushed TextIO.stdOut
     | file_flush 2 = flushed TextIO.stdErr
-    | file_flush _ = true
+    | file_flush h = (written h; true) handle OS.SysErr (msg, e) => (lastError := msg; noteError e; false)
 
   (* fill: append what the file has to the buffer; false when it has nothing
      more for now. A file may grow after it has been read to its end, so this
@@ -912,7 +939,8 @@ struct
      | NONE => ~1)
     handle OS.SysErr (_, e) => (noteError e; ~1)
   fun file_seek (h, p) =
-    (case lookup h of
+    (written h;
+     case lookup h of
        SOME (Reader {fd, buf, pos, eof, taken}) =>
          (ignore (Posix.IO.lseek (fd, Position.fromInt p, Posix.IO.SEEK_SET));
           buf := ""; pos := 0; eof := false; taken := p; 0)
@@ -1676,6 +1704,8 @@ struct
   fun rt_link (_ : string) : (unit -> unit) option = unsupported NONE
   fun rt_link_error () = "a host of another compiler links no units of Rune's"
   fun rt_linked_units () : string list = unsupported []
+  (* a host's program ends at an uncaught exception as the host has it *)
+  fun rt_uncaught (_ : unit -> unit) = ()
   fun rt_interrupt_catch (_ : exn) = false
   fun rt_interrupt_mask (_ : bool) = false
   fun rt_interrupt_is (_ : exn) = false

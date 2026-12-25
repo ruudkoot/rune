@@ -46,7 +46,7 @@ void vm_fatal(VM *vm, const char *fmt, ...) {
        alone, without the frames */
     int first = !vm->telling++;
     va_list ap;
-    fflush(stdout);
+    files_flush_standard(vm);
     FrameRef top;
     int named = first && vm_frame_top(vm, &top) && top.func < vm->prog.nfuncs;
     fprintf(stderr, "runevm: fatal error at pc %u", vm->pc);
@@ -62,10 +62,12 @@ void vm_fatal(VM *vm, const char *fmt, ...) {
 
 void vm_stop(VM *vm, int status) {
     vm_isa_report(vm);
+    files_flush(vm);
     if (vm->host) vm->host->over(vm->host, vm, status, 0);
     exit(status);
 }
 void vm_no_memory(VM *vm, const char *what) {
+    files_forget_heap(vm);
     fprintf(stderr, "runevm: out of memory%s%s%s\n", what ? " (" : "", what ? what : "", what ? ")" : "");
     vm_stop(vm, 2);
 }
@@ -102,7 +104,7 @@ static size_t stack_grown(const VM *vm, size_t cap, size_t first, size_t need, s
     return ncap < most ? ncap : most;
 }
 void vm_limit(VM *vm, const char *message) {
-    fflush(stdout);
+    files_flush_standard(vm);
     fprintf(stderr, "runevm: %s\n", message);
     vm_print_trace(vm, stderr);
     vm_stop(vm, 2);
@@ -777,7 +779,7 @@ int vm_raise(VM *vm, Value exn) {
        program ends as at an uncaught exception (docs/ffi/callbacks.md). */
     int escapes = vm->callback_scope && vm->hp <= vm->callback_scope->hp;
     if (vm->hp == 0 || escapes) {
-        fflush(stdout);
+        files_flush_standard(vm);
         fprintf(stderr, "runevm: uncaught exception ");
         if (val_is(exn, T_PTR) && obj_kind(val_ptr(exn)) == K_EXN) {
             Value con = obj_field(val_ptr(exn), 0);
@@ -792,6 +794,7 @@ int vm_raise(VM *vm, Value exn) {
         }
         fprintf(stderr, escapes ? " in a foreign callback\n" : "\n");
         vm_print_trace(vm, stderr);
+        vm_last_words(vm);
         vm_exit(vm, 1);
     }
     /* a raise that leaves the code the REPL runs: its frames kept */
@@ -888,13 +891,7 @@ void vm_start(VM *vm) {
 /* A VM about to load a program: the three standard files, and a heap whose
    semispace is `heap` bytes. */
 void vm_init(VM *vm, size_t heap) {
-    vm->files_cap = 8;
-    vm->files = calloc(vm->files_cap, sizeof(FILE *));
-    vm->file_modes = calloc(vm->files_cap, 1);
-    vm->file_paths = calloc(vm->files_cap, sizeof(char *));
-    vm->files[0] = stdin; vm->files[1] = stdout; vm->files[2] = stderr;
-    vm->file_modes[1] = vm->file_modes[2] = 1;
-    vm->nfiles = 3;
+    if (!files_make(vm, 3)) { fprintf(stderr, "runevm: out of memory (files)\n"); exit(2); }
     if (!vm->stack_limit) vm->stack_limit = STACK_LIMIT_DEFAULT;
     vm->unit_return = UINT32_MAX;
     vm->apply_stubs = NULL;
@@ -937,11 +934,7 @@ int vm_release(VM *vm) {
     free(vm->handles);
     heap_chunks_release(vm);
     sys_shm_free(&vm->shm);
-    for (size_t i = 3; i < vm->nfiles; i++) if (vm->files[i]) fclose(vm->files[i]);
-    for (size_t i = 0; vm->file_paths && i < vm->nfiles; i++) free(vm->file_paths[i]);
-    free(vm->files);
-    free(vm->file_modes);
-    free(vm->file_paths);
+    files_release(vm);
     if (vm->owns_args) {
         for (int i = 0; vm->argv && i < vm->argc; i++) free(vm->argv[i]);
         free(vm->argv);
@@ -958,7 +951,7 @@ int vm_destroy(VM *vm) {
 }
 
 void vm_exit(VM *vm, int status) {
-    fflush(stdout);
+    files_flush(vm);
     CENSUS_EXIT(vm);
 #ifdef RUNE_PCCOV
     pccov_flush();

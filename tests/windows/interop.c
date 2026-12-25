@@ -172,9 +172,9 @@ static void devices(void) {
         FILE *f = sys_fopen(names[i], "rb");
         ok = f && fgetc(f) == EOF;
         if (f) fclose(f);
-        f = sys_fopen_rw(names[i]);
-        ok = ok && f && fwrite("gone", 1, 4, f) == 4;
-        if (f) fclose(f);
+        int fd = sys_open_file(names[i], SYS_OPEN_BOTH);
+        ok = ok && fd >= 0 && sys_write_file(fd, "gone", 4) == 4;
+        if (fd >= 0) sys_close_fd(fd);
         static const char *const read[] = {"null-device-read", "null-device-read-NUL", "null-device-read-nul", "null-device-read-path"};
         check(read[i], ok);
     }

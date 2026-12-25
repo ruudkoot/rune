@@ -39,6 +39,35 @@ static const uint64_t *top_more(VM *vm, const FrameRef *top) {
 }
 void vm_top_far(VM *vm, const FrameRef *top, uint32_t n) { far_dead(vm, top->base, n, vm->sp, top_more(vm, top)); }
 
+/* The program is over, an exception uncaught, and what rt_uncaught was given
+   is run on an empty stack: no value of the frames that raised is a root,
+   and no handler of theirs takes what this raises. What an interrupt would
+   raise waits, for ever. */
+void vm_last_words(VM *vm) {
+    if (!vm->uncaught || !vm->callback_loop) return;
+    Value c = vm_handle_get(vm, vm->uncaught - 1);
+    vm_handle_free(vm, vm->uncaught - 1);
+    vm->uncaught = 0;
+    uint32_t f = (uint32_t)val_imm(obj_field(val_ptr(c), 0));
+    if (f >= vm->prog.nfuncs) return;
+    const Function *fn = &vm->prog.funcs[f];
+    vm->hp = 0;
+    vm->raise_mark = 0;
+    vm->callback_scope = NULL;
+    vm->callback_depth = 1;
+    vm->interrupt_mask++;
+    vm->top_frame = NULL;
+    vm->verify_frame = NULL;
+    vm_frames_mark_low(vm, 0);
+    vm_frame_top_level(vm);
+    size_t base = vm_frame_push(vm, f, val_ptr(c), vm->prog.funcs[0].code_offset, vm->sp);
+    for (uint32_t i = 0; i < fn->nlocals; i++) vm->stack[base + i] = mk_unit();
+    vm->sp = base + fn->nlocals;
+    vm->pc = fn->code_offset;
+    vm->callback_frame = vm_frame_id(vm);
+    (void)vm->callback_loop(vm);
+}
+
 int vm_callback_apply(VM *vm, size_t handle, const char *input, size_t length,
                       char *output, size_t capacity, size_t *written) {
     if (!vm->callback_loop || vm->callback_depth >= 64 || length > UINT32_MAX) return -1;

@@ -1212,10 +1212,6 @@ int sys_close_dir(int dir) {
 }
 
 int sys_fileno(FILE *file) { return _fileno(file); }
-int64_t sys_ftell(FILE *file) { __int64 r = _ftelli64(file); return r < 0 ? -1 : (int64_t)r; }
-int sys_fseek(FILE *file, int64_t offset, int whence) {
-    return _fseeki64(file, (__int64)offset, whence) == 0 ? 0 : -1;
-}
 /* 0 file, 1 directory, 2 symbolic link, 3 terminal, 4 pipe, 5 socket, 6 device */
 static HANDLE console_of(int fd);
 int sys_desc_kind(int fd) {
@@ -1763,15 +1759,15 @@ FILE *sys_fopen(const char *path, const char *mode) {
     if (!f) { int e = errno; _close(fd); errno = e; }
     return f;
 }
-/* read and write, the file made where it is not there and kept where it
-   is (OPEN_EXISTING, else CREATE_NEW: open_fd's OPEN_ALWAYS) */
-FILE *sys_fopen_rw(const char *path) {
-    int fd = open_fd(path, 2 | 0100, 0666, 0);
-    if (fd < 0) return NULL;
-    FILE *f = _fdopen(fd, "r+b");
-    if (!f) { int e = errno; _close(fd); errno = e; }
-    return f;
+int sys_open_file(const char *path, int mode) {
+    static const int flags[] = {0, 1 | 0100 | 01000, 1 | 0100 | 02000, 2 | 0100, 2};
+    int fd = open_fd(path, flags[mode], 0666, mode == SYS_OPEN_APPEND);
+    if (fd >= 0 && mode == SYS_OPEN_APPEND) { int e = errno; (void)sys_lseek_fd(fd, 0, SEEK_END); errno = e; }
+    return fd;
 }
+int64_t sys_write_file(int fd, const char *buf, int64_t n) { return sys_write_fd(fd, buf, n); }
+/* msvcrt buffers nothing for a console */
+int sys_out_mode(int fd) { return sys_isatty(fd) ? SYS_OUT_WRITES : SYS_OUT_BLOCKS; }
 static void drop_locks(int fd);
 int sys_close_fd(int fd) {
     Sock *s = sock_of(fd);
@@ -4867,7 +4863,6 @@ int sys_system(const char *command) {
    used: it names handles, which the kernel copies only if they are
    inheritable. */
 int sys_has_fork(void) { return 0; }
-FILE *sys_fdopen(int fd, const char *mode) { return _fdopen(fd, mode); }
 
 typedef struct { int fd, flags; uint64_t handle; } ForkFd;
 typedef struct { int slot; WSAPROTOCOL_INFOW info; Sock sock; } ForkSock;

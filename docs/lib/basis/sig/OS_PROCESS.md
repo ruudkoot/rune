@@ -172,8 +172,8 @@ val exit : status -> 'a
 
 > **Reading** `OS.Process.exit/what-is-flushed`. "Flushes and closes all I/O
 > streams" reaches the streams the library still holds output for, over
-> writers a program supplied; output to a file is held by the VM, which
-> flushes every file itself.
+> writers a program supplied; what a stream on a file holds the VM writes
+> itself, whatever ends the program.
 
 > **Implementation** `OS.Process.exit/status-of-a-command`. The status of a
 > command that [`system`](#val-system) ran keeps its exit code, and one of a command that

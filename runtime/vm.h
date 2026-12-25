@@ -426,6 +426,22 @@ typedef struct VMHost {
     void (*over)(struct VMHost *host, struct VM *vm, int status, int ended);
 } VMHost;
 
+/* A file of the VM's table (runtime/files.c): a descriptor of the system,
+   and what waits to be written to it or was read ahead from it. */
+typedef struct VMFile {
+    int fd;                 /* -1 where it is closed */
+    uint8_t mode;           /* file_open's, which an image of the VM carries */
+    uint8_t each;           /* when out is written (SYS_OUT_BLOCKS, SYS_OUT_LINES, SYS_OUT_WRITES: sys/sys.h) */
+    char *out;              /* what waits to be written, nout bytes; NULL before the first */
+    size_t nout, left;      /* left: how many more a write adds and looks no further, 0 where each one looks */
+    char *in;               /* what was read ahead: the bytes from in_at to nin (file_read_byte) */
+    size_t in_at, nin;
+    size_t buffer, waiting; /* the stream's own buffer in the heap, an array of bytes, and the ref of how many of
+                               it wait to be written (file_buffer): their handles plus one, 0 for none */
+    char *path;             /* the path it was opened by, for an image that a process does not inherit descriptors
+                               from (Runtime.save); NULL for the standard streams */
+} VMFile;
+
 typedef struct VM {
     /* First what compiled code reads and writes most, in 128 bytes:
        runtime/register's JIT (and native code) names a field by its
@@ -634,13 +650,12 @@ typedef struct VM {
     int owns_args;           /* argv and progname were read from an image (runtime/image.c) */
 
     /* open files indexed by handle: 0 stdin, 1 stdout, 2 stderr (never closed);
-       handles are never reused, a closed slot is NULL */
-    FILE **files;
-    uint8_t *file_modes;     /* each file's mode of file_open, which an image of the VM carries */
-    char **file_paths;       /* the path each was opened by, for an image that a process does not
-                                inherit descriptors from (Runtime.save); NULL for the standard streams */
+       handles are never reused (runtime/files.c) */
+    VMFile *files;
     size_t nfiles, files_cap;
     int io_errno;            /* errno of the last failed file_open / file_write */
+    size_t uncaught;         /* the closure an uncaught exception leaves to be run (rt_uncaught): its handle
+                                plus one, 0 for none */
     Obj *real_boxes[REAL_BOXES];   /* the boxes of the reals that have no immediate and are everywhere
                                       (value.h): made as the VM starts, roots, in an image */
     /* Which registers of function FUNC are live while a frame of it waits
@@ -946,6 +961,33 @@ void heap_cards(VM *vm);
 #endif
 
 void vm_init(VM *vm, size_t heap);           /* the standard files and the heap */
+/* The files (runtime/files.c). An int is 0, or -1 with the reason in errno. */
+int files_make(VM *vm, size_t n);            /* the table of n files, the first three the standard streams, the others closed; 0: no memory */
+int64_t files_add(VM *vm, int fd, int mode, char *path);   /* a file more: its handle; the path is the table's from here on */
+int file_put_slowly(VM *vm, VMFile *f, const char *p, size_t n);
+int file_flush(VM *vm, VMFile *f);           /* what waits is written, the stream's own buffer too */
+int file_close(VM *vm, VMFile *f);           /* flushed and closed, closed even where that fails */
+int64_t file_tell(const VMFile *f);          /* where the program is in the file; -1: it has no positions */
+int file_seek(VM *vm, VMFile *f, int64_t to);
+int64_t file_left(const VMFile *f);          /* what is left to read of a file that seeks; -1 of another */
+int64_t file_read(VM *vm, VMFile *f, char *buf, int64_t n, const volatile int *interrupt);   /* as sys_read_fd */
+int file_read_byte(VM *vm, VMFile *f);       /* -1 at the end */
+void file_read_back(VMFile *f);              /* what was read ahead given back, where the file seeks */
+void file_unread(VMFile *f, size_t n);       /* and the n bytes before it */
+void file_buffer(VM *vm, VMFile *f, Value buffer, Value waiting);   /* the file has a stream that buffers in the heap */
+void files_flush_standard(VM *vm);
+void files_flush(VM *vm);                    /* every file */
+void files_give_back(VM *vm);                /* every file's file_read_back */
+void files_forget_heap(VM *vm);
+void files_release(VM *vm);
+/* n bytes into the file's buffer, or where they go (file_put_slowly) */
+static inline int file_put(VM *vm, VMFile *f, const char *p, size_t n) {
+    if (n - 1 >= f->left) return file_put_slowly(vm, f, p, n);
+    memcpy(f->out + f->nout, p, n);
+    f->nout += n;
+    f->left -= n;
+    return 0;
+}
 VM_NORETURN void vm_fatal(VM *vm, const char *fmt, ...);
 VM_NORETURN void vm_limit(VM *vm, const char *message);
 /* --stack-size where none is given (runtime/runtime.c, which defines it the
@@ -1242,6 +1284,7 @@ typedef struct NativeSafepoints { size_t top, verify; int has_top, has_verify; }
 void vm_safepoints_save(const VM *vm, NativeSafepoints *saved);
 void vm_safepoints_restore(VM *vm, const NativeSafepoints *saved);
 int vm_callback_loop(VM *vm); /* interpreter only; never enters a driver or JIT */
+void vm_last_words(VM *vm);                  /* the closure of rt_uncaught run, the program's frames given up */
 int vm_callback_apply(VM *vm, size_t closure, const char *input, size_t length, char *output, size_t capacity, size_t *written);
 /* the registers of the frame f that waits below the frame above -- how
    many (*n), at its base -- and which of the first 64 are live, bit r for
@@ -1346,7 +1389,7 @@ int stack_apply(VM *vm, uint32_t n, int tail, uint32_t ret_pc);
 
 /* What each VM's instruction set gives (runtime/stack/isa_stack.c, runtime/register/isa_regs.c):
    the fingerprint an .rbc must carry, and the first bytes of an image. */
-#define ISA_IMAGE_MAGIC_SIZE sizeof("runevm image 17 isa 00000000")
+#define ISA_IMAGE_MAGIC_SIZE sizeof("runevm image 18 isa 00000000")
 extern const uint32_t isa_fingerprint;
 extern const char isa_image_magic[ISA_IMAGE_MAGIC_SIZE];
 const LineEntry *line_at(const Program *p, uint32_t pc);

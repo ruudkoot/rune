@@ -1215,7 +1215,8 @@ static int p_posix_pipe(VM *vm) {
     return push_int_list(vm, out, ok == 0 ? 2 : 0, 1);
 }
 
-/* A read of descriptor fd, of at most n bytes, as sys_read_fd's; where
+/* A read of descriptor fd, or of the file f of the VM's table where it is
+   not NULL, of at most n bytes, as sys_read_fd's; where
    the user's interrupt ended it (a terminal's, sys_read_fd), *raised says
    so: the interrupt raised, the caller's arity arguments popped, where the
    mask lets it, else the read again (docs/runtime.md, Interrupts) */
@@ -1223,10 +1224,10 @@ static int p_posix_pipe(VM *vm) {
    the user's interrupt */
 static const volatile int *wait_flag(const VM *vm) { return vm->interrupt_exn ? &vm->interrupt : NULL; }
 
-static int64_t read_fd(VM *vm, int fd, char *buf, int64_t n, int arity, int *raised) {
+static int64_t read_fd(VM *vm, VMFile *f, int fd, char *buf, int64_t n, int arity, int *raised) {
     int64_t got;
     *raised = 0;
-    while ((got = sys_read_fd(fd, buf, n, wait_flag(vm))) < 0 && sys_errno() == EINTR && (vm->interrupt & 1))
+    while ((got = f ? file_read(vm, f, buf, n, wait_flag(vm)) : sys_read_fd(fd, buf, n, wait_flag(vm))) < 0 && sys_errno() == EINTR && (vm->interrupt & 1))
         if (!vm->interrupt_mask) { vm->sp -= (size_t)arity; *raised = 1; return vm_interrupt(vm); }
     return got;
 }
@@ -1239,7 +1240,7 @@ static int p_posix_read(VM *vm) {
     char *buf = read_buffer(&n);
     if (!buf) return raise_with(vm, 2, EXN_SIZE);
     int fd = (int)val_imm(ARG(1)), raised;
-    int64_t got = read_fd(vm, fd, buf, n, 2, &raised);
+    int64_t got = read_fd(vm, NULL, fd, buf, n, 2, &raised);
     if (raised) { free(buf); return 1; }
     if (got < 0) got = 0;
     Obj *s = read_string(vm, buf, (size_t)got);
@@ -1597,8 +1598,7 @@ static int p_win_spawn(VM *vm) {
     char *command = c_string(vm, ARG(2), "win_spawn");
     char *arg = c_string(vm, ARG(1), "win_spawn");
     int fds[3] = { given[0], given[1], given[2] };
-    fflush(stdout);
-    fflush(stderr);
+    files_flush_standard(vm);
     int64_t pid = sys_win_spawn(command, arg, fds);
     free(command);
     free(arg);
@@ -1880,7 +1880,7 @@ static int p_os_system(VM *vm) {
     if (!command) vm_limit(vm, "out of memory");
     memcpy(command, obj_bytes(s), obj_length(s));
     command[obj_length(s)] = 0;
-    fflush(stdout);
+    files_flush_standard(vm);
     int status = sys_system(command);
     free(command);
     return ret(vm, 1, mk_int(status));
@@ -2143,33 +2143,26 @@ static int p_utf8_decode(VM *vm) {
 }
 
 /* ================================================================ I/O and system */
-/* print and print_err write through the VM's slots for the descriptors 1
-   and 2, as a stream of TextIO does, not to C's stdout and stderr
-   themselves: what owns the slot owns all the program writes there
-   (docs/plans/repl.md, D18 and M10) */
-static FILE *std_slot(VM *vm, int fd) {
-    FILE *f = (size_t)fd < vm->nfiles ? vm->files[fd] : NULL;
-    return f ? f : fd == 1 ? stdout : stderr;
-}
+/* print and print_err write to the VM's files 1 and 2, as a stream of TextIO
+   does: what owns the file owns all the program writes there
+   (docs/plans/repl.md, D18 and M10; runtime/files.c) */
 static int p_print(VM *vm) {
     Obj *s = check_obj(vm, ARG(0), K_STRING, "print");
-    fwrite(obj_bytes(s), 1, obj_length(s), std_slot(vm, 1));
+    (void)file_put(vm, &vm->files[1], obj_bytes(s), obj_length(s));
     return ret(vm, 1, mk_unit());
 }
 static int p_print_err(VM *vm) {
     Obj *s = check_obj(vm, ARG(0), K_STRING, "print_err");
-    fflush(std_slot(vm, 1));
-    fwrite(obj_bytes(s), 1, obj_length(s), std_slot(vm, 2));
+    (void)file_put(vm, &vm->files[2], obj_bytes(s), obj_length(s));
     return ret(vm, 1, mk_unit());
 }
-static int p_flush_out(VM *vm) { fflush(stdout); return ret(vm, 1, mk_unit()); }
+static int p_flush_out(VM *vm) { (void)file_flush(vm, &vm->files[1]); return ret(vm, 1, mk_unit()); }
 
 /* f put back by the n bytes a read took, where it seeks, before the read
    raises Size: what came is more than the heap holds, or than a string
    may. Where f does not seek (a pipe, a terminal), the bytes are lost. */
-static int read_undone(VM *vm, FILE *f, size_t n, int arity) {
-    int64_t at = n ? sys_ftell(f) : -1;
-    if (at >= (int64_t)n) sys_fseek(f, at - (int64_t)n, SEEK_SET);
+static int read_undone(VM *vm, VMFile *f, size_t n, int arity) {
+    file_unread(f, n);
     return raise_with(vm, arity, EXN_SIZE);
 }
 
@@ -2177,12 +2170,12 @@ static int read_undone(VM *vm, FILE *f, size_t n, int arity) {
    newline gets one (Basis). Pops `arity` arguments, pushes string option.
    A line longer than a string may be, or than the heap holds, is Size
    (read_undone). */
-static int read_line(VM *vm, FILE *f, int arity) {
+static int read_line(VM *vm, VMFile *f, int arity) {
     size_t cap = 128, n = 0;
     char *buf = malloc(cap);
     if (!buf) return raise_with(vm, arity, EXN_SIZE);
     int c;
-    while ((c = fgetc(f)) != EOF) {
+    while ((c = file_read_byte(vm, f)) >= 0) {
         if (n + 1 >= cap && !(buf = read_grown(buf, &cap))) return read_undone(vm, f, n + 1, arity);
         buf[n++] = (char)c;
         if (c == '\n') break;
@@ -2195,27 +2188,18 @@ static int read_line(VM *vm, FILE *f, int arity) {
     Value r = mk_some(vm, mk_ptr(s));
     return ret(vm, arity, r);
 }
-/* What a seekable file has left to read; -1 for anything else (a pipe, a
-   terminal), which cannot be told without waiting. */
-static int64_t file_left(FILE *f) {
-    int64_t here = sys_ftell(f);
-    if (here < 0 || sys_fseek(f, 0, SEEK_END) != 0) return -1;
-    int64_t end = sys_ftell(f);
-    if (sys_fseek(f, here, SEEK_SET) != 0 || end < 0) return -1;
-    return end - here;
-}
 /* Read the rest of f into a string. More than a string may hold, or than
    the heap can make, is Size: before anything is read where f is a file
    whose length can be told, else once the bytes are read (read_undone). */
-static int read_all(VM *vm, FILE *f, int arity) {
+static int read_all(VM *vm, VMFile *f, int arity) {
     int64_t left = file_left(f);
     if (left > MAX_STRING || (left > 0 && !vm_try_room(vm, K_STRING, (uint64_t)left))) return raise_with(vm, arity, EXN_SIZE);
     size_t cap = 4096, n = 0;
     char *buf = malloc(cap);
     if (!buf) return raise_with(vm, arity, EXN_SIZE);
-    size_t k;
-    while ((k = fread(buf + n, 1, cap - n, f)) > 0) {
-        n += k;
+    int64_t k;
+    while ((k = file_read(vm, f, buf + n, (int64_t)(cap - n), NULL)) > 0) {
+        n += (size_t)k;
         if (n == cap && !(buf = read_grown(buf, &cap))) return read_undone(vm, f, n, arity);
     }
     Obj *s = read_string(vm, buf, n);
@@ -2223,176 +2207,131 @@ static int read_all(VM *vm, FILE *f, int arity) {
     return ret(vm, arity, mk_ptr(s));
 }
 /* the VM's standard input, which is the process's but in one of several VMs (runtime/copies.c) */
-static FILE *std_in(VM *vm) { return vm->files[0] ? vm->files[0] : stdin; }
-static int p_input_line(VM *vm) { return read_line(vm, std_in(vm), 1); }
-static int p_input_all(VM *vm) { return read_all(vm, std_in(vm), 1); }
+static int p_input_line(VM *vm) { return read_line(vm, &vm->files[0], 1); }
+static int p_input_all(VM *vm) { return read_all(vm, &vm->files[0], 1); }
 
-/* --- files: handles index vm->files; invalid or closed handles yield NULL --- */
-static FILE *file_of(VM *vm, Value h, const char *prim) {
+/* --- files: handles index vm->files; an invalid or closed one yields NULL --- */
+static VMFile *file_of(VM *vm, Value h, const char *prim) {
     check_tag(vm, h, T_INT, prim);
     int64_t i = val_imm(h);
-    if (i < 0 || (uint64_t)i >= vm->nfiles) return NULL;
-    return vm->files[i];
-}
-/* A file opened to read and to write (mode 3) goes from writing to
-   reading, or back, through a seek to where it is, as a C stream wants
-   between the two (C17 7.21.5.3): its mode's FILE_READ and FILE_WROTE say
-   which it did last. A seek (file_seek) says neither. */
-enum { FILE_MODE = 0x0f, FILE_READ = 0x10, FILE_WROTE = 0x20 };
-static void file_turn(VM *vm, Value h, int to) {
-    int64_t i = val_imm(h);
-    if (i < 0 || (uint64_t)i >= vm->nfiles || !vm->files[i] || (vm->file_modes[i] & FILE_MODE) != 3) return;
-    uint8_t m = vm->file_modes[i];
-    if (to && (m & (FILE_READ | FILE_WROTE)) && !(m & to)) sys_fseek(vm->files[i], 0, SEEK_CUR);
-    vm->file_modes[i] = (uint8_t)((m & FILE_MODE) | to);
+    if (i < 0 || (uint64_t)i >= vm->nfiles || vm->files[i].fd < 0) return NULL;
+    return &vm->files[i];
 }
 static int p_file_open(VM *vm) {
     Obj *s = check_obj(vm, ARG(1), K_STRING, "file_open");
     check_tag(vm, ARG(0), T_INT, "file_open");
     int64_t mode = val_imm(ARG(0));
-    /* 3: to read and to write, the file kept (sys_fopen_rw) */
-    const char *m = mode == 0 ? "rb" : mode == 1 ? "wb" : mode == 2 ? "ab" : mode == 3 ? "r+b" : NULL;
-    if (!m) vm_fatal(vm, "primitive file_open: bad mode");
+    if (mode < 0 || mode > 3) vm_fatal(vm, "primitive file_open: bad mode");
     char *path = malloc((size_t)obj_length(s) + 1);
     if (!path) vm_limit(vm, "out of memory");
     memcpy(path, obj_bytes(s), obj_length(s));
     path[obj_length(s)] = 0;
-    FILE *f = NULL;
+    int fd = -1;
     if (strlen(path) != obj_length(s)) vm->io_errno = EINVAL;   /* embedded NUL */
-    else { f = mode == 3 ? sys_fopen_rw(path) : sys_fopen(path, m); if (!f) vm->io_errno = errno; }
-    if (!f) { free(path); return ret(vm, 2, mk_con0(0)); }
-    char *kept = path;
-    if (vm->nfiles == vm->files_cap) {
-        vm->files_cap *= 2;
-        vm->files = realloc(vm->files, vm->files_cap * sizeof(FILE *));
-        vm->file_modes = realloc(vm->file_modes, vm->files_cap);
-        vm->file_paths = realloc(vm->file_paths, vm->files_cap * sizeof(char *));
-        if (!vm->files || !vm->file_modes || !vm->file_paths) vm_limit(vm, "out of memory");
-    }
-    int64_t h = (int64_t)vm->nfiles;
-    vm->file_modes[vm->nfiles] = (uint8_t)mode;
-    /* kept so that Runtime.save can name the file again: a saved image is
-       read by a process that inherited no descriptor from this one */
-    vm->file_paths[vm->nfiles] = kept;
-    vm->files[vm->nfiles++] = f;
+    else { fd = sys_open_file(path, (int)mode); if (fd < 0) vm->io_errno = errno; }
+    if (fd < 0) { free(path); return ret(vm, 2, mk_con0(0)); }
+    /* the path is kept so that Runtime.save can name the file again: a saved
+       image is read by a process that inherited no descriptor from this one */
+    int64_t h = files_add(vm, fd, (int)mode, path);
     Value r = mk_some(vm, mk_int(h));   /* may collect; the path string is no longer needed */
     return ret(vm, 2, r);
 }
-/* false where fclose fails (the last of the buffer not written: a full
-   device), io_errno saying why; the handle is closed either way */
+/* what a call on a file did, 0 or -1 with errno, as a bool, io_errno saying why it is false */
+static int done(VM *vm, int arity, int r) {
+    if (r < 0) vm->io_errno = errno;
+    return ret(vm, arity, mk_bool(r == 0));
+}
+/* false where the close fails, or the write of what waited before it (a
+   full device), io_errno saying why; the handle is closed either way */
 static int p_file_close(VM *vm) {
-    check_tag(vm, ARG(0), T_INT, "file_close");
-    int64_t i = val_imm(ARG(0));
-    int ok = 1;
-    if (i >= 3 && (uint64_t)i < vm->nfiles && vm->files[i]) {
-        if (fclose(vm->files[i]) != 0) { vm->io_errno = errno; ok = 0; }
-        vm->files[i] = NULL;
-        free(vm->file_paths[i]);
-        vm->file_paths[i] = NULL;
-    }
-    return ret(vm, 1, mk_bool(ok));
+    VMFile *f = file_of(vm, ARG(0), "file_close");
+    return done(vm, 1, f && f >= vm->files + 3 ? file_close(vm, f) : 0);
 }
 static int p_file_write(VM *vm) {
-    FILE *f = file_of(vm, ARG(1), "file_write");
+    VMFile *f = file_of(vm, ARG(1), "file_write");
     Obj *s = check_obj(vm, ARG(0), K_STRING, "file_write");
     if (!f) { vm->io_errno = EBADF; return ret(vm, 2, mk_bool(0)); }
-    file_turn(vm, ARG(1), FILE_WROTE);
-    if (f == stderr) fflush(stdout);
-    if (fwrite(obj_bytes(s), 1, obj_length(s), f) != obj_length(s)) { vm->io_errno = errno; return ret(vm, 2, mk_bool(0)); }
-    return ret(vm, 2, mk_bool(1));
+    if (f->nin) file_read_back(f);
+    return done(vm, 2, file_put(vm, f, obj_bytes(s), obj_length(s)));
 }
 /* file_write of one character, which TextIO.output1 writes with no string
    made */
 static int p_file_write_char(VM *vm) {
-    FILE *f = file_of(vm, ARG(1), "file_write_char");
+    VMFile *f = file_of(vm, ARG(1), "file_write_char");
     check_tag(vm, ARG(0), T_CHAR, "file_write_char");
     if (!f) { vm->io_errno = EBADF; return ret(vm, 2, mk_bool(0)); }
-    file_turn(vm, ARG(1), FILE_WROTE);
-    if (f == stderr) fflush(stdout);
-    if (putc((int)(val_imm(ARG(0)) & 255), f) == EOF) { vm->io_errno = errno; return ret(vm, 2, mk_bool(0)); }
-    return ret(vm, 2, mk_bool(1));
+    if (f->nin) file_read_back(f);
+    char c = (char)(val_imm(ARG(0)) & 255);
+    return done(vm, 2, file_put(vm, f, &c, 1));
 }
-/* false where fflush fails (a full device), io_errno saying why; true for
-   a handle that is closed or none, which holds nothing */
+/* false where the write fails (a full device), io_errno saying why; true
+   for a handle that is closed or none, which holds nothing */
 static int p_file_flush(VM *vm) {
-    FILE *f = file_of(vm, ARG(0), "file_flush");
-    if (f && fflush(f) != 0) { vm->io_errno = errno; return ret(vm, 1, mk_bool(0)); }
-    return ret(vm, 1, mk_bool(1));
+    VMFile *f = file_of(vm, ARG(0), "file_flush");
+    return done(vm, 1, f ? file_flush(vm, f) : 0);
+}
+/* file_buffer (h, buffer, waiting): the stream on file h buffers in an array
+   of bytes of its own, of which the first !waiting wait to be written; the
+   VM writes them where file_flush, file_close or the end of a run asks, and
+   sets the ref to what is left, 0 */
+static int p_file_buffer(VM *vm) {
+    VMFile *f = file_of(vm, ARG(2), "file_buffer");
+    Obj *b = check_obj(vm, ARG(1), K_BYTES, "file_buffer"), *n = check_obj(vm, ARG(0), K_REF, "file_buffer");
+    if (f) file_buffer(vm, f, mk_ptr(b), mk_ptr(n));
+    return ret(vm, 3, mk_unit());
 }
 static int p_file_read_line(VM *vm) {
-    FILE *f = file_of(vm, ARG(0), "file_read_line");
+    VMFile *f = file_of(vm, ARG(0), "file_read_line");
     if (!f) return ret(vm, 1, mk_con0(0));
-    file_turn(vm, ARG(0), FILE_READ);
     return read_line(vm, f, 1);
 }
 static int p_file_read_all(VM *vm) {
-    FILE *f = file_of(vm, ARG(0), "file_read_all");
+    VMFile *f = file_of(vm, ARG(0), "file_read_all");
     if (!f) return ret(vm, 1, mk_ptr(vm_string_from(vm, "", 0)));
-    file_turn(vm, ARG(0), FILE_READ);
     return read_all(vm, f, 1);
 }
-/* Read at most n bytes; the empty string at end of file. */
+/* Read at most n bytes, waiting for one (PrimIO's readVec), the empty
+   string at the end of the file: one read of the descriptor, which gives a
+   file's bytes, or what a pipe or a terminal has, a line typed. */
 static int p_file_read_vec(VM *vm) {
-    FILE *f = file_of(vm, ARG(1), "file_read_vec");
+    VMFile *f = file_of(vm, ARG(1), "file_read_vec");
     check_tag(vm, ARG(0), T_INT, "file_read_vec");
     int64_t n = val_imm(ARG(0));
     if (n < 0 || n > MAX_STRING) return raise_with(vm, 2, EXN_SIZE);
-    if (!f) return ret(vm, 2, mk_ptr(vm_string_from(vm, "", 0)));
-    file_turn(vm, ARG(1), FILE_READ);
-    /* at most n bytes, waiting for one (PrimIO's readVec): a file's from
-       its buffer; a pipe's or a terminal's -- no position -- by one read of
-       its descriptor, which gives what has come, a line typed, where fread
-       would wait for all n. Nothing reads such a handle through its FILE
-       (the library reads with this alone), whose buffer stays empty. A
-       Windows console tells a position (its C runtime's ftell answers 0),
-       so a terminal is asked for by name. */
-    int64_t here = sys_ftell(f);
-    if (n > 0 && (here < 0 || sys_isatty(sys_fileno(f)))) {
-        char *buf = read_buffer(&n);
-        if (!buf) return raise_with(vm, 2, EXN_SIZE);
-        int raised;
-        int64_t k = read_fd(vm, sys_fileno(f), buf, n, 2, &raised);
-        if (raised) { free(buf); return 1; }
-        /* what came and the heap cannot hold is lost: a pipe cannot be
-           put back (read_undone) */
-        Obj *s = read_string(vm, buf, k < 0 ? 0 : (size_t)k);
-        if (!s) return raise_with(vm, 2, EXN_SIZE);
+    if (!f || n == 0) return ret(vm, 2, mk_ptr(vm_string_from(vm, "", 0)));
+    int raised;
+    char block[4096];   /* a stream's chunk, read with no buffer made */
+    if ((uint64_t)n <= sizeof block) {
+        int64_t k = read_fd(vm, f, f->fd, block, n, 2, &raised);
+        if (raised) return 1;
+        if (k < 0) k = 0;
+        Obj *s = vm_try_alloc(vm, K_STRING, 0, (uint64_t)k);
+        if (!s) return read_undone(vm, f, (size_t)k, 2);
+        memcpy(obj_bytes(s), block, (size_t)k);
         return ret(vm, 2, mk_ptr(s));
     }
-    /* A file: n is what the caller will take, not what the file has, so
-       the heap is asked for the bytes there are. Where n is more than a
-       first buffer and the file tells what it has left, n comes down to
-       that -- a file that grows gives the rest to the next read -- and the
-       heap is asked for it before the read. Else (a device, the end of the
-       file) the buffer grows as the bytes come. A buffer the system will
-       not give or grow ends the read short. Bytes read that the heap then
-       cannot hold are Size, the file put back (read_undone). */
+    /* n is what the caller will take, not what the file has, so the heap is
+       asked for the bytes there are: where n is more than a first buffer and
+       the file tells what it has left, n comes down to that -- a file that
+       grows gives the rest to the next read -- and the heap is asked for it
+       before the read. Bytes read that the heap then cannot hold are Size,
+       a file put back, what came of a pipe lost (read_undone). */
     int64_t left = n > READ_FIRST ? file_left(f) : -1;
     if (left > 0 && left < n) n = left;
     if (left > 0 && !vm_try_room(vm, K_STRING, (uint64_t)n)) return raise_with(vm, 2, EXN_SIZE);
-    size_t want = (size_t)n, cap = left > 0 || want < READ_FIRST ? want : READ_FIRST, got = 0, k;
-    char *buf = malloc(cap ? cap : 1);
-    if (!buf && cap > READ_FIRST) buf = malloc(cap = READ_FIRST);
+    char *buf = read_buffer(&n);
     if (!buf) return raise_with(vm, 2, EXN_SIZE);
-    while (got < want && (k = fread(buf + got, 1, cap - got, f)) > 0) {
-        got += k;
-        if (got == cap && got < want) {
-            size_t more = cap > want / 2 ? want : cap * 2;
-            char *grown = realloc(buf, more);
-            if (!grown) break;
-            buf = grown;
-            cap = more;
-        }
-    }
-    Obj *s = read_string(vm, buf, got);
-    if (!s) return read_undone(vm, f, got, 2);
+    int64_t k = read_fd(vm, f, f->fd, buf, n, 2, &raised);
+    if (raised) { free(buf); return 1; }
+    Obj *s = read_string(vm, buf, k < 0 ? 0 : (size_t)k);
+    if (!s) return read_undone(vm, f, k < 0 ? 0 : (size_t)k, 2);
     return ret(vm, 2, mk_ptr(s));
 }
 
 /* What a seekable file has left; ~1 for anything else, which the library
    reads as "cannot be told without waiting". */
 static int p_file_avail(VM *vm) {
-    FILE *f = file_of(vm, ARG(0), "file_avail");
+    VMFile *f = file_of(vm, ARG(0), "file_avail");
     if (!f) return ret(vm, 1, mk_int(0));
     return ret(vm, 1, mk_int(file_left(f)));
 }
@@ -2402,30 +2341,27 @@ static int p_file_errno(VM *vm) { return ret(vm, 1, mk_int(vm->io_errno)); }
 /* file_tell h: the position of the file, in bytes, or -1 (not a file that
    has positions, or an invalid handle). */
 static int p_file_tell(VM *vm) {
-    FILE *f = file_of(vm, ARG(0), "file_tell");
-    int64_t here = f ? sys_ftell(f) : -1;
+    VMFile *f = file_of(vm, ARG(0), "file_tell");
+    int64_t here = f ? file_tell(f) : -1;
     if (here < 0) vm->io_errno = errno;
     return ret(vm, 1, mk_int(here < 0 ? -1 : here));
 }
 
-/* file_seek (h, p): move to byte p from the start (flushing what is
-   written first, as fseek does); 0, or -1 on failure. */
+/* file_seek (h, p): move to byte p from the start, what waits to be written
+   written first; 0, or -1 on failure. */
 static int p_file_seek(VM *vm) {
-    FILE *f = file_of(vm, ARG(1), "file_seek");
+    VMFile *f = file_of(vm, ARG(1), "file_seek");
     check_tag(vm, ARG(0), T_INT, "file_seek");
-    int ok = f && val_imm(ARG(0)) >= 0 && sys_fseek(f, val_imm(ARG(0)), SEEK_SET) == 0;
-    if (ok) file_turn(vm, ARG(1), 0);
-    /* below 0 no seek is tried: EINVAL, which h_errno promises, not what
-       the call before left in errno */
-    if (!ok) vm->io_errno = !f ? EBADF : val_imm(ARG(0)) < 0 ? EINVAL : errno;
+    int ok = f && file_seek(vm, f, val_imm(ARG(0))) == 0;
+    if (!ok) vm->io_errno = f ? errno : EBADF;
     return ret(vm, 2, mk_int(ok ? 0 : -1));
 }
 
 /* The handles of the library are indices of the VM's table; the system
    knows the descriptors of the files behind them. */
 static int descriptor_of(VM *vm, Value h, const char *prim) {
-    FILE *f = file_of(vm, h, prim);
-    return f ? sys_fileno(f) : -1;
+    VMFile *f = file_of(vm, h, prim);
+    return f ? f->fd : -1;
 }
 
 /* ================================================================ POSIX */
@@ -2470,8 +2406,7 @@ static void free_array(char **a) {
    while the argument is still on the stack. */
 static int p_posix_fork(VM *vm) {
     if (foreign_live(vm->foreign) || vm->addresses_used) { vm->io_errno = EBUSY; sys_set_errno(EBUSY); return ret(vm, 1, mk_int(-1)); }
-    fflush(stdout);
-    fflush(stderr);
+    files_flush_standard(vm);
     if (vm->gc_log) fflush(vm->gc_log);
     if (vm->emulate_fork || !sys_has_fork()) return ret(vm, 1, mk_int(vm_fork(vm)));
     int64_t pid = sys_fork();
@@ -2483,8 +2418,7 @@ static int p_posix_fork(VM *vm) {
 static int exec_with(VM *vm, Value pathValue, Value argsValue, char **envp, int search, int arity) {
     char *path = c_string(vm, pathValue, "posix_exec");
     char **argv = string_array(vm, argsValue, "posix_exec", NULL);
-    fflush(stdout);
-    fflush(stderr);
+    files_flush_standard(vm);
     int r = sys_exec(path, argv, envp, search);
     free(path);
     free_array(argv);
@@ -2507,8 +2441,7 @@ static int p_posix_spawn(VM *vm) {
     char **argv = string_array(vm, ARG(3), "posix_spawn", NULL);
     char **envp = (flags & 2) ? string_array(vm, ARG(2), "posix_spawn", NULL) : NULL;
     int fds[3] = { given[0], given[1], given[2] };
-    fflush(stdout);
-    fflush(stderr);
+    files_flush_standard(vm);
     int64_t pid = sys_spawn(path, argv, envp, (int)(flags & 1), fds);
     free(path);
     free_array(argv);
@@ -3248,6 +3181,14 @@ static int p_rt_interrupt_catch(VM *vm) {
     return ret(vm, 1, mk_bool(sys_interrupt_catch(&vm->interrupt, &vm->stack_room, &vm->alloc_limit) == 0));
 }
 
+/* rt_uncaught f: what an uncaught exception leaves to be run (vm_last_words) */
+static int p_rt_uncaught(VM *vm) {
+    Obj *f = check_obj(vm, ARG(0), K_CLOSURE, "rt_uncaught");
+    if (vm->uncaught) vm_handle_free(vm, vm->uncaught - 1);
+    vm->uncaught = vm_handle_new(vm, mk_ptr(f)) + 1;
+    return ret(vm, 1, mk_unit());
+}
+
 /* rt_interrupt_mask b: the mask set, what it was given back; an interrupt
    that waited for the mask raised here, as the mask goes */
 static int p_rt_interrupt_mask(VM *vm) {
@@ -3539,8 +3480,7 @@ static int p_proc_spawn(VM *vm) {
     char **envp = (flags & 2) ? string_array(vm, ARG(4), "proc_spawn", NULL) : NULL;
     char *dir = c_string(vm, ARG(1), "proc_spawn");
     int fds[3] = { given[0], given[1], given[2] };
-    fflush(stdout);
-    fflush(stderr);
+    files_flush_standard(vm);
     int64_t pid = sys_spawn_with(path, argv, envp, (int)(flags & 1), fds, dir[0] ? dir : NULL,
                                  (int)((flags >> 2) & 1), (int)((flags >> 3) & 1), limits);
     free(path);

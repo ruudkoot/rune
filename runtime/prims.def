@@ -604,3 +604,7 @@ array_freeze     1  'a array -> 'a vector    The array made the vector of its el
 # --- strings joined at once (a chain of ^; ir-and-optimization M6) ---
 string_concat3   3  string * string * string -> string   Concatenation of three; raises Size as string_concat does.
 string_concat4   4  string * string * string * string -> string   Concatenation of four; raises Size as string_concat does.
+
+# --- what a stream keeps until a run ends (TextIO and BinIO; concurrent-runtime M14) ---
+file_buffer      3  int * bytearray * int ref -> unit   The stream on an open file keeps what it has not written in the array, as many of its first bytes as the ref says (handle, array, ref): file_flush and file_close write them and set the ref to 0, or to how many are left at the array's start where the system would not take them, and so do the end of a run, however it ends, a fork by image and rt_save. Once a handle; nothing for a closed one.
+rt_uncaught      1  (unit -> unit) -> unit   What the VM runs where an uncaught exception ends the program, after the message and the trace and before the files are written: the flush of the streams that keep their output in SML (RuneExit). The last one given counts, and runs once.

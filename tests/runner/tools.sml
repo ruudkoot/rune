@@ -1833,15 +1833,15 @@ struct
          check ("restore with no cap", vmRun ["--restore", img] = 0 andalso read (f "out") = "true\n");
          check ("restore with a cap of its own", vmRun ["--equality-work", "100", "--restore", img] = 2 andalso stopped ());
          let
-           (* the image as format 16 wrote it, but for its magic *)
+           (* the image as one of the format before, by its magic *)
            val bytes = read img
-           val old = f "format16.img"
-           val () = if String.isPrefix "runevm image 17 isa " bytes
-                    then write (old, "runevm image 16" ^ String.extract (bytes, size "runevm image 17", NONE)) else ()
+           val old = f "format17.img"
+           val () = if String.isPrefix "runevm image 18 isa " bytes
+                    then write (old, "runevm image 17" ^ String.extract (bytes, size "runevm image 18", NONE)) else ()
          in
-           check ("an image of format 17", String.isPrefix "runevm image 17 isa " bytes);
-           check ("format 16 refused", vmRun ["--restore", old] = 2
-                                       andalso contains (f "err", "an image of format 16, which this runevm (format 17) does not read"))
+           check ("an image of format 18", String.isPrefix "runevm image 18 isa " bytes);
+           check ("format 17 refused", vmRun ["--restore", old] = 2
+                                       andalso contains (f "err", "an image of format 17, which this runevm (format 18) does not read"))
          end);
       if not (compile (String.concatWith "\n"
                          ["val phase = Runtime.save \"" ^ img ^ "\"",

@@ -855,15 +855,17 @@ Tail calls do not grow the frame stack, so a tail-recursive loop runs in
 constant space -- except in the body of a `handle`, where the handler has to
 stay ([language.md](language.md), `rt.tailcall`).
 
-`print` writes through the VM's slot for the descriptor 1, as a stream of
-`TextIO` does, and `print_err` through the slot for 2 -- not to C's
-`stdout` and `stderr` themselves -- so that what owns the slot owns
-everything the program writes there (docs/plans/repl.md, D18 and M10).
+`print` writes to the VM's file 1, as a stream of `TextIO` on the standard
+output does, and `print_err` to file 2 (*The files*), so that what a program
+writes through either stays in order, and what owns the file owns everything
+the program writes there (docs/plans/repl.md, D18 and M10).
 
 A `raise` unwinds to the innermost handler, which is an entry recording the
 code position, the stack height and the frame. With no handler left, the VM
-prints `runevm: uncaught exception Name payload` on standard error, flushes,
-and exits with status 1.
+writes what waits for the standard output, prints `runevm: uncaught exception
+Name payload` and the trace on standard error, writes what the streams hold
+(*The files*), and exits with status 1. The actions of `OS.Process.atExit` do
+not run.
 
 A REPL catches what the code it runs raises, and by then the frames are
 gone. So it marks a handler of its own (`rt_raise_mark`, the REPL's
@@ -1037,7 +1039,7 @@ Each is true where the limit is caught, and:
   an interrupt that waits too;
 * **kept by an image**: which limits are armed and which pending, the
   stack's reserve, the soft limit and the two exceptions are in the image
-  (format 17), and the world started from it catches what its program
+  (since format 17), and the world started from it catches what its program
   caught.
 
 Without the call nothing changes: a stack past its limit
@@ -1347,6 +1349,53 @@ cannot become live again when a fresh process allocates foreign resources.
 The floor only advances after successful validation; identity exhaustion
 rejects allocation without wrapping. Version 14 images must be recreated;
 the bytecode format is unchanged.
+
+### The files
+
+`TextIO`, `BinIO` and Haskell's I/O name a file by a handle, an index of the
+VM's table (`VMFile`, `runtime/files.c`): 0, 1 and 2 are the standard streams,
+and `file_open` gives the others, never one twice. A file is a descriptor of
+the system, read and written by the calls of the layer; no `FILE` of C's is
+behind it. What waits to be written to it is in one of two places:
+
+* **in the runtime**, 4,096 bytes a file, what goes through a handle: `print`,
+  the streams on the standard output and error, and `file_write`. So `print`
+  and a stream on the standard output keep their order and share a cost: a copy
+  into the buffer;
+* **in the heap**, what a stream of `TextIO` or `BinIO` on a file it opened has
+  not written: a byte array of the stream's, of the same size, with a `ref` of
+  how much of it waits, so that `output` calls no C until the array is full.
+  The VM knows both (`file_buffer`) and writes them itself.
+
+The standard output is written where its buffer is full or a stream flushes
+it, on a terminal at every newline, and on a Windows console at once. The
+standard error is written at once, and what waits for the standard output
+before it. A write that fails, on a full device, leaves in the buffer what was
+not taken, for the next flush to try again and to tell of.
+
+The end of a run writes what waits in every file, however it comes: the
+program's last declaration, `OS.Process.exit`, an uncaught exception, a limit,
+a fatal error. A run that ends because C had no memory loses what waits in the
+heap, since it may end in the midst of a collection, and so does
+`Posix.Process.exit`, which writes nothing. A fork by image, `Runtime.save` and
+`Runtime.restore` write every file first; a `fork` of the system's writes the
+standard streams, and what waits in another file is then in both processes, to
+be written by each that ends in order, as with C's streams. A stream over a
+writer that the program made is out of the VM's reach, so the library gives it
+a function that flushes them (`rt_uncaught`), which it runs at an uncaught
+exception on an empty stack; at an end in order the program's epilogue does
+that.
+
+C's own `stdout` is another buffer. What a foreign function prints with
+`printf` therefore keeps no order with what the program printed, but where one
+of the two is flushed in between: C's is before the VM starts a process,
+before a message of its own and at the end, and the VM's by `TextIO.flushOut
+TextIO.stdOut`.
+
+A read takes what the descriptor has, at most what is asked, so that a line
+typed or what has come through a pipe is there at once. Only the primitives
+that read a line read ahead, and give back what they read too much, where the
+file seeks, before another process reads on or the file is written.
 
 ## The machine
 

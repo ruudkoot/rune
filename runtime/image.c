@@ -51,7 +51,9 @@
    says it (runtime/stack/isa_stack.c, runtime/register/isa_regs.c), as
    "runevm image F isa X": format 17 since an equality budget of 0 means
    none (docs/plans/lifting-limits.md, D1), where format 16 wrote 1000000
-   for an image saved without one, and since --stack-size is kept. */
+   for an image saved without one, and since --stack-size is kept; format
+   18 since a file's stream keeps its buffer in the heap, which goes with
+   the file, as the function of rt_uncaught after the files. */
 #define IMAGE_MAGIC isa_image_magic
 /* the format a magic says, or -1 where it is no runevm's */
 static int image_format(const char *magic, size_t n) {
@@ -383,16 +385,18 @@ static void write_image(VM *vm, Stream *s, int kind) {
        file is opened again where it was left. */
     put_u64(s, (uint64_t)vm->nfiles);
     for (size_t i = 0; i < vm->nfiles; i++) {
-        int fd = vm->files[i] ? sys_fileno(vm->files[i]) : -1;
-        put_u32(s, (uint32_t)fd);
-        put_u8(s, vm->file_modes[i]);
+        const VMFile *f = &vm->files[i];
+        put_u32(s, (uint32_t)f->fd);
+        put_u8(s, f->mode);
         if (kind == IMAGE_SAVE) {
-            const char *path = i >= 3 && vm->files[i] && vm->file_paths[i] ? vm->file_paths[i] : "";
-            int64_t at = i >= 3 && vm->files[i] ? sys_ftell(vm->files[i]) : -1;
-            put_string(s, path);
-            put_u64(s, (uint64_t)at);
+            put_string(s, f->path ? f->path : "");
+            put_u64(s, (uint64_t)(f->path ? file_tell(f) : -1));
         }
+        /* the buffer in the heap of the stream on it (file_buffer), empty now */
+        put_value(s, f->buffer ? vm_handle_get(vm, f->buffer - 1) : mk_unit(), vm);
+        put_value(s, f->buffer ? vm_handle_get(vm, f->waiting - 1) : mk_unit(), vm);
     }
+    put_value(s, vm->uncaught ? vm_handle_get(vm, vm->uncaught - 1) : mk_unit(), vm);
     put(s, IMAGE_MAGIC, ISA_IMAGE_MAGIC_SIZE);
     wflush(s);
 }
@@ -420,11 +424,9 @@ static int has_escaped(VM *vm) {
 int64_t vm_fork(VM *vm) {
     if (foreign_live(vm->foreign) || vm->addresses_used || vm->jit.native || vm->linked) { vm->io_errno = EBUSY; sys_set_errno(EBUSY); return -1; }
     if (has_escaped(vm)) { vm->io_errno = EOVERFLOW; sys_set_errno(EOVERFLOW); return -1; }
+    files_flush(vm);
+    files_give_back(vm);
     fflush(NULL);
-    for (size_t i = 0; i < vm->nfiles; i++) {
-        FILE *f = vm->files[i];
-        if (f && ((vm->file_modes[i] & 0x0f) == 0 || (vm->file_modes[i] & 0x0f) == 3) && sys_ftell(f) >= 0) sys_fseek(f, 0, SEEK_CUR);
-    }
     SysFork child;
     FILE *out = sys_fork_start(&child);
     if (!out) return -1;
@@ -444,7 +446,8 @@ int vm_save(VM *vm, const char *path) {
     if (has_escaped(vm)) { vm->io_errno = EOVERFLOW; return 0; }
     FILE *f = sys_fopen(path, "wb");
     if (!f) { vm->io_errno = errno; return 0; }
-    fflush(NULL);
+    files_flush(vm);
+    files_give_back(vm);
     Stream *s = malloc(sizeof(Stream));
     if (!s) { fclose(f); vm->io_errno = ENOMEM; return 0; }
     s->f = f;
@@ -913,25 +916,15 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
     }
 
     uint64_t nfiles = get_u64(&s);
-    if (!s.ok || nfiles < 3 || !fits(nfiles, sizeof(FILE *))) return failed(&s, err, errlen, "the image is cut short");
-    vm->files_cap = nfiles < 8 ? 8 : (size_t)nfiles;
-    vm->files = calloc(vm->files_cap, sizeof(FILE *));
-    vm->file_modes = calloc(vm->files_cap, 1);
-    vm->file_paths = calloc(vm->files_cap, sizeof(char *));
-    if (!vm->files || !vm->file_modes || !vm->file_paths) return failed(&s, err, errlen, "out of memory");
-    vm->nfiles = (size_t)nfiles;
-    vm->files[0] = stdin;
-    vm->files[1] = stdout;
-    vm->files[2] = stderr;
+    if (!s.ok || nfiles < 3 || !fits(nfiles, sizeof(VMFile))) return failed(&s, err, errlen, "the image is cut short");
+    if (!files_make(vm, (size_t)nfiles)) return failed(&s, err, errlen, "out of memory");
     for (size_t i = 0; i < vm->nfiles && s.ok; i++) {
+        VMFile *f = &vm->files[i];
         int fd = (int)get_u32(&s);
-        /* the mode of file_open, without what a file of mode 3 did last */
-        vm->file_modes[i] = get_u8(&s) & 0x0f;
-        uint8_t mode = vm->file_modes[i];
+        f->mode = get_u8(&s);
         if (kind == IMAGE_FORK) {
             /* the descriptors came with the child */
-            if (i >= 3 && fd >= 0 && s.ok)
-                vm->files[i] = sys_fdopen(fd, mode == 0 ? "rb" : mode == 1 ? "wb" : mode == 3 ? "r+b" : "ab");
+            if (i >= 3 && s.ok) f->fd = fd;
         } else {
             /* nothing was inherited: open the file again where it was left.
                A file written to is opened for update, not truncated. */
@@ -939,19 +932,22 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
             int64_t at = (int64_t)get_u64(&s);
             if (!s.ok) { free(path); break; }
             if (i >= 3 && path && path[0]) {
-                FILE *f = sys_fopen(path, mode == 0 ? "rb" : mode == 1 || mode == 3 ? "r+b" : "ab");
-                if (!f) {
+                f->fd = sys_open_file(path, f->mode == 1 || f->mode == 3 ? SYS_OPEN_UPDATE : f->mode);
+                if (f->fd < 0) {
                     free(path);
                     return failed(&s, err, errlen, "a file the image was saved with cannot be opened again");
                 }
-                if (at >= 0 && mode != 2) sys_fseek(f, at, SEEK_SET);
-                vm->files[i] = f;
-                vm->file_paths[i] = path;
+                if (at >= 0 && f->mode != 2) (void)sys_lseek_fd(f->fd, at, SEEK_SET);
+                f->path = path;
             } else {
                 free(path);
             }
         }
+        Value buffer = get_value(&s), waiting = get_value(&s);
+        if (val_is_ptr(buffer) && val_is_ptr(waiting)) file_buffer(vm, f, buffer, waiting);
     }
+    Value uncaught = get_value(&s);
+    if (val_is_ptr(uncaught)) vm->uncaught = vm_handle_new(vm, uncaught) + 1;
     get(&s, magic, sizeof magic);
     if (!s.ok || memcmp(magic, IMAGE_MAGIC, sizeof magic) != 0 || !p->code)
         return failed(&s, err, errlen, "the image is cut short");
@@ -1059,7 +1055,7 @@ int vm_become(VM *vm, const char *path) {
     next->intinf_mode = vm->intinf_mode;
     next->processors = vm->processors;      /* the same process, on the same machine */
     next->intinf_stats = vm->intinf_stats;
-    fflush(NULL);
+    files_flush(vm);
     if (!read_image(next, sys_fopen(path, "rb"), IMAGE_SAVE, &floor, err, sizeof err)) {
         vm_release(next);
         free(next);

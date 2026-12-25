@@ -1,0 +1,217 @@
+/* The files of a VM: the table that a handle of TextIO, BinIO and Haskell's
+   I/O is an index of, the descriptors behind it, and what waits to be
+   written to them (docs/runtime.md, The files).
+
+   What a program writes waits in one of two places. What goes through a
+   handle -- print, file_write, file_write_char: the standard streams, and a
+   file of a program that buffers nothing itself -- waits here, in the
+   file's own buffer, so that print and a stream on the standard output keep
+   their order. A stream of the Basis Library on a file it opened buffers in
+   an array of its own, in the heap, and tells the VM of it (file_buffer):
+   the VM writes it wherever a run ends or its files must be whole, by an
+   exit, an uncaught exception, a limit, a fork by image or Runtime.save,
+   and no code of the program has to run for it. */
+#include "vm.h"
+#include "sys/sys.h"
+#include <errno.h>
+
+/* as much as a block of a file system, and what C's stdio took */
+#define FILE_BUFFER 4096
+
+static void file_make(VMFile *f, int fd, int mode, char *path) {
+    memset(f, 0, sizeof *f);
+    f->fd = fd;
+    f->mode = (uint8_t)mode;
+    f->path = path;
+}
+int files_make(VM *vm, size_t n) {
+    vm->files_cap = n < 8 ? 8 : n;
+    vm->files = calloc(vm->files_cap, sizeof *vm->files);
+    if (!vm->files) return 0;
+    vm->nfiles = n;
+    for (size_t i = 0; i < n; i++) file_make(&vm->files[i], i < 3 ? (int)i : -1, i == 1 || i == 2, NULL);
+    return 1;
+}
+int64_t files_add(VM *vm, int fd, int mode, char *path) {
+    if (vm->nfiles == vm->files_cap) {
+        VMFile *t = realloc(vm->files, vm->files_cap * 2 * sizeof *t);
+        if (!t) vm_limit(vm, "out of memory");
+        vm->files = t;
+        vm->files_cap *= 2;
+    }
+    file_make(&vm->files[vm->nfiles], fd, mode, path);
+    return (int64_t)vm->nfiles++;
+}
+
+/* n bytes to the file's descriptor: how many went, all of them or errno
+   says why not */
+static size_t write_out(const VMFile *f, const char *p, size_t n) {
+    size_t at = 0;
+    while (at < n) {
+        int64_t k = sys_write_file(f->fd, p + at, (int64_t)(n - at));
+        if (k <= 0) { if (k == 0) errno = EIO; break; }
+        at += (size_t)k;
+    }
+    return at;
+}
+/* What could not be written stays where it waits, for the next try. */
+static int flush_own(VMFile *f) {
+    if (!f->nout) return 0;
+    size_t k = write_out(f, f->out, f->nout);
+    if (k < f->nout) memmove(f->out, f->out + k, f->nout - k);
+    f->nout -= k;
+    if (f->each == SYS_OUT_BLOCKS) f->left = FILE_BUFFER - f->nout;
+    return f->nout ? -1 : 0;
+}
+static int flush_stream(VM *vm, VMFile *f) {
+    if (!f->buffer) return 0;
+    Value b = vm_handle_get(vm, f->buffer - 1), c = vm_handle_get(vm, f->waiting - 1);
+    if (!val_is_ptr(b) || !val_is_ptr(c) || obj_kind(val_ptr(b)) != K_BYTES || obj_kind(val_ptr(c)) != K_REF) return 0;
+    char *p = obj_bytes(val_ptr(b));
+    int64_t n = val_imm(obj_field(val_ptr(c), 0));
+    if (n <= 0 || (uint64_t)n > obj_length(val_ptr(b))) return 0;
+    size_t k = write_out(f, p, (size_t)n);
+    if (k < (size_t)n) memmove(p, p + k, (size_t)n - k);
+    obj_set_field(vm, val_ptr(c), 0, mk_imm(n - (int64_t)k));
+    return k < (size_t)n ? -1 : 0;
+}
+int file_flush(VM *vm, VMFile *f) {
+    if (f->fd < 0) return 0;
+    int own = flush_own(f), e = errno, stream = flush_stream(vm, f);
+    if (own < 0) errno = e;
+    return own < 0 || stream < 0 ? -1 : 0;
+}
+
+/* A write that the buffer has no room for, or that the file does not
+   buffer. The first one finds out which: a standard output that is a
+   terminal is written at every newline, or at once (sys_out_mode); the
+   standard error at once, what waits for the standard output before it. */
+int file_put_slowly(VM *vm, VMFile *f, const char *p, size_t n) {
+    if (n == 0) return 0;
+    if (f == &vm->files[2]) {
+        flush_own(&vm->files[1]);
+        return write_out(f, p, n) == n ? 0 : -1;
+    }
+    if (!f->out) {
+        f->out = malloc(FILE_BUFFER);
+        if (!f->out) return write_out(f, p, n) == n ? 0 : -1;
+        f->each = f == &vm->files[1] ? (uint8_t)sys_out_mode(f->fd) : SYS_OUT_BLOCKS;
+        f->left = f->each == SYS_OUT_BLOCKS ? FILE_BUFFER : 0;
+    }
+    if (f->nout + n > FILE_BUFFER && flush_own(f) < 0) return -1;
+    if (n >= FILE_BUFFER) return write_out(f, p, n) == n ? 0 : -1;
+    memcpy(f->out + f->nout, p, n);
+    f->nout += n;
+    if (f->each == SYS_OUT_BLOCKS) f->left -= n;
+    if (f->each == SYS_OUT_WRITES || (f->each == SYS_OUT_LINES && memchr(p, '\n', n))) return flush_own(f);
+    return 0;
+}
+
+/* The bytes read ahead of the program are given back to a file that seeks,
+   before a write to it, a seek, or another process that reads on from it. */
+void file_read_back(VMFile *f) {
+    if (f->nin > f->in_at) (void)sys_lseek_fd(f->fd, -(int64_t)(f->nin - f->in_at), SEEK_CUR);
+    f->in_at = f->nin = 0;
+}
+int64_t file_tell(const VMFile *f) {
+    int64_t here = f->fd < 0 ? -1 : sys_lseek_fd(f->fd, 0, SEEK_CUR);
+    return here < 0 ? -1 : here - (int64_t)(f->nin - f->in_at) + (int64_t)f->nout;
+}
+int file_seek(VM *vm, VMFile *f, int64_t to) {
+    if (f->fd < 0) { errno = EBADF; return -1; }
+    if (to < 0) { errno = EINVAL; return -1; }
+    if (file_flush(vm, f) < 0) return -1;
+    if (sys_lseek_fd(f->fd, to, SEEK_SET) < 0) return -1;
+    f->in_at = f->nin = 0;
+    return 0;
+}
+int64_t file_left(const VMFile *f) {
+    if (f->fd < 0) return 0;
+    int64_t here = sys_lseek_fd(f->fd, 0, SEEK_CUR);
+    if (here < 0) return -1;
+    int64_t end = sys_lseek_fd(f->fd, 0, SEEK_END);
+    if (sys_lseek_fd(f->fd, here, SEEK_SET) != here || end < 0) return -1;
+    return end - here + (int64_t)(f->nin - f->in_at);
+}
+
+int file_close(VM *vm, VMFile *f) {
+    if (f->fd < 0) return 0;
+    int r = file_flush(vm, f), e = errno;
+    if (sys_close_fd(f->fd) != 0 && r == 0) { r = -1; e = errno; }
+    if (f->buffer) { vm_handle_free(vm, f->buffer - 1); vm_handle_free(vm, f->waiting - 1); }
+    free(f->path);
+    free(f->out);
+    free(f->in);
+    file_make(f, -1, f->mode, NULL);
+    errno = e;
+    return r;
+}
+void file_buffer(VM *vm, VMFile *f, Value buffer, Value waiting) {
+    if (f->fd < 0 || f->buffer) return;
+    f->buffer = vm_handle_new(vm, buffer) + 1;
+    f->waiting = vm_handle_new(vm, waiting) + 1;
+}
+
+/* What the VM and C's library hold for the standard output and error is
+   written: before a message of the VM's, and before a process of the
+   system's that shares them */
+void files_flush_standard(VM *vm) {
+    if (vm->nfiles > 2) { flush_own(&vm->files[1]); flush_own(&vm->files[2]); }
+    fflush(stdout);
+    fflush(stderr);
+}
+void files_flush(VM *vm) {
+    files_flush_standard(vm);
+    for (size_t i = 3; i < vm->nfiles; i++) (void)file_flush(vm, &vm->files[i]);
+}
+/* Where the run ends because C had no memory, which may be in the middle of
+   a collection: what waits in the heap cannot be told from what lies there. */
+void files_forget_heap(VM *vm) {
+    for (size_t i = 0; i < vm->nfiles; i++) vm->files[i].buffer = 0;
+}
+void files_give_back(VM *vm) {
+    for (size_t i = 0; i < vm->nfiles; i++) if (vm->files[i].fd >= 0 && vm->files[i].nin) file_read_back(&vm->files[i]);
+}
+/* The table of a VM that ends: its files closed, the standard ones left to
+   the process. What waits in the heap was written by who ended the run. */
+void files_release(VM *vm) {
+    files_forget_heap(vm);
+    for (size_t i = 0; i < vm->nfiles; i++) {
+        VMFile *f = &vm->files[i];
+        if (i < 3) { if (f->fd >= 0) flush_own(f); free(f->out); free(f->in); free(f->path); }
+        else (void)file_close(vm, f);
+    }
+    free(vm->files);
+    vm->files = NULL;
+    vm->nfiles = vm->files_cap = 0;
+}
+
+/* The next bytes of the file, at most n: from what was read ahead, else
+   from the descriptor. The answer of sys_read_fd. */
+int64_t file_read(VM *vm, VMFile *f, char *buf, int64_t n, const volatile int *interrupt) {
+    if (f->nin > f->in_at) {
+        size_t k = f->nin - f->in_at;
+        if (k > (size_t)n) k = (size_t)n;
+        memcpy(buf, f->in + f->in_at, k);
+        f->in_at += k;
+        return (int64_t)k;
+    }
+    if (f->nout) (void)file_flush(vm, f);   /* a file read and written */
+    return sys_read_fd(f->fd, buf, n, interrupt);
+}
+/* One byte, or -1 at the end or an error: reads ahead, for a line. */
+int file_read_byte(VM *vm, VMFile *f) {
+    if (f->in_at == f->nin) {
+        if (!f->in && !(f->in = malloc(FILE_BUFFER))) return -1;
+        f->in_at = f->nin = 0;
+        int64_t k = file_read(vm, f, f->in, FILE_BUFFER, NULL);
+        if (k <= 0) return -1;
+        f->nin = (size_t)k;
+    }
+    return (unsigned char)f->in[f->in_at++];
+}
+/* n bytes just read are given back, where the file seeks */
+void file_unread(VMFile *f, size_t n) {
+    file_read_back(f);
+    if (n) (void)sys_lseek_fd(f->fd, -(int64_t)n, SEEK_CUR);
+}

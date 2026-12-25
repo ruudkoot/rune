@@ -532,18 +532,14 @@ int sys_close_dir(int dir) {
 
 /* ---------------------------------------------------------------- descriptors */
 FILE *sys_fopen(const char *path, const char *mode) { return fopen(path, mode); }
-FILE *sys_fopen_rw(const char *path) {
-    int fd = open(path, O_RDWR | O_CREAT, 0666);
-    if (fd < 0) return NULL;
-    FILE *f = fdopen(fd, "r+b");
-    if (!f) { int e = errno; close(fd); errno = e; }
-    return f;
+int sys_open_file(const char *path, int mode) {
+    static const int flags[] = {O_RDONLY, O_WRONLY | O_CREAT | O_TRUNC, O_WRONLY | O_CREAT | O_APPEND, O_RDWR | O_CREAT, O_RDWR};
+    int fd = open(path, flags[mode], 0666);
+    if (fd >= 0 && mode == SYS_OPEN_APPEND) { int e = errno; (void)lseek(fd, 0, SEEK_END); errno = e; }
+    return fd;
 }
+int sys_out_mode(int fd) { return isatty(fd) ? SYS_OUT_LINES : SYS_OUT_BLOCKS; }
 int sys_fileno(FILE *file) { return file ? fileno(file) : -1; }
-int64_t sys_ftell(FILE *file) { off_t r = ftello(file); return r < 0 ? -1 : (int64_t)r; }
-int sys_fseek(FILE *file, int64_t offset, int whence) {
-    return fseeko(file, (off_t)offset, whence) == 0 ? 0 : -1;
-}
 
 int sys_desc_kind(int fd) {
     struct stat st;
@@ -793,7 +789,6 @@ FILE *sys_resume(const char *token) {
     }
     return in;
 }
-FILE *sys_fdopen(int fd, const char *mode) { return fdopen(fd, mode); }
 
 int sys_exec(const char *path, char *const argv[], char *const envp[], int search) {
     if (search) {
@@ -1278,6 +1273,12 @@ int64_t sys_write_fd(int fd, const char *buf, int64_t n) {
     pipe_hold(&old);
     do { k = write(fd, buf, (size_t)n); } while (k < 0 && errno == EINTR);
     pipe_release(fd, k < 0 && errno == EPIPE, &old);
+    return (int64_t)k;
+}
+
+int64_t sys_write_file(int fd, const char *buf, int64_t n) {
+    ssize_t k;
+    do { k = write(fd, buf, (size_t)n); } while (k < 0 && errno == EINTR);
     return (int64_t)k;
 }
 

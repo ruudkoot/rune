@@ -10,6 +10,10 @@ struct
   val fileWrite = _prim "file_write" : int * string -> bool
   val fileWriteChar = _prim "file_write_char" : int * char -> bool
   val fileFlush = _prim "file_flush" : int -> bool
+  (* the first of an array's bytes, as many as the ref says, wait to be
+     written to the file: fileFlush and fileClose write them and set the ref
+     to 0, and so does the VM when the run ends *)
+  val buffer = _prim "file_buffer" : int * RuneBytes.bytes * int ref -> unit
   val fileReadVec = _prim "file_read_vec" : int * int -> string
   val fileAvail = _prim "file_avail" : int -> int
   val fileError = _prim "file_error" : unit -> string
@@ -57,11 +61,13 @@ struct
         ({getPos = SOME getPos, setPos = SOME setPos, endPos = SOME endPos, verifyPos = SOME verifyPos},
          fn () => last := (tell () handle _ => !last))
       end
-  (* The VM holds what is written to a file until it is flushed, and flushes
-     every file when the program ends. A stream over such a file reports the
-     mode the specification asks for (BLOCK_BUF, or LINE_BUF on a terminal)
-     but holds nothing of its own, so nothing is lost and what a program
-     writes through print and through a stream stays in order. *)
+  (* The VM holds what is written to a handle until it is flushed, and
+     writes every file when the run ends, however it ends. A stream over a
+     standard stream reports the mode the specification asks for (BLOCK_BUF,
+     or LINE_BUF on a terminal) but holds nothing of its own, so that what a
+     program writes through print and through a stream stays in order. A
+     stream over a file the library opened holds what it buffers itself, and
+     tells the VM of it (buffer), so nothing is lost either. *)
   fun writeString (fd, name) s =
     if fileWrite (fd, s) then size s else raise sysError ()
   (* write (fd, s): s to the file, and NONE; or what writeString would
@@ -74,4 +80,6 @@ struct
   fun close (fd : int) () = if fileClose fd then () else raise sysError ()
   fun closeNothing () = ()
   fun flush (fd : int) () = if fileFlush fd then () else raise sysError ()
+  (* the same, what flush would raise as SOME *)
+  fun flushed (fd : int) () = if fileFlush fd then NONE else SOME (sysError ())
 end
