@@ -45,7 +45,7 @@ struct
       ]
       fun validTheme (expectedName, th : MeshDrawTheme.t, expectLightBg) =
         let
-          val bgLum = Color.luminance (#background (#viz th))
+          val bgLum = Color.luminance (#background (#base th))
           val bgOk = if expectLightBg then bgLum > 0.5 else bgLum < 0.2
           val keyLen = G3.norm3 (#keyLightDir th)
           val fillLen = G3.norm3 (#fillLightDir th)
@@ -65,14 +65,19 @@ struct
           andalso Color.alpha (#skyColor th) > 0.0
           andalso Color.alpha (#groundColor th) > 0.0
         end
+      val darkFromStudio = MeshDrawTheme.withBase VizTheme.dark MeshDrawTheme.studio
     in
       check ("all 6 MeshDrawTheme presets have valid names, contrast, lights, and colors",
         List.all validTheme presets);
       check ("dark themes have distinct surface vs background contrast",
         Color.luminance (#surfaceColor MeshDrawTheme.darkInspect) >
-        Color.luminance (#background (#viz MeshDrawTheme.darkInspect))
+        Color.luminance (#background (#base MeshDrawTheme.darkInspect))
         andalso Color.luminance (#wireColor MeshDrawTheme.blueprint) >
-                Color.luminance (#background (#viz MeshDrawTheme.blueprint)))
+                Color.luminance (#background (#base MeshDrawTheme.blueprint)));
+      check ("MeshDrawTheme.withBase replaces base VizTheme and preserves legibility",
+        #name (#base darkFromStudio) = "dark"
+        andalso Color.luminance (#background (#base darkFromStudio)) < 0.1
+        andalso Color.contrastRatio (#background (#base darkFromStudio), #wireColor darkFromStudio) >= 2.0)
     end
 
   fun testCameras () =

@@ -133,7 +133,7 @@ struct
 
       val allFigs = [fDist, f2dStat, fGroups, fViolin, fRidge, fBars, fEcdfQq, fReg, fHeat]
       val allCompiled = List.map (Plot.compile book) allFigs
-      val imgReg = Plot.toImage (book, {dpi = 72.0}) fReg
+      val imgReg = Plot.toImage (book, {dpi = 72.0, supersample = 1}) fReg
     in
       check ("All 9 statistical figure groups compile with >= 1 panel2d_view each",
         List.all (fn cf => Vector.length (#panels2d cf) >= 1) allCompiled);

@@ -1,6 +1,6 @@
 # Index: I (io-iz)
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) **io-iz** [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-im](ia-im.md) [in](in.md) **io-iz** [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `IO` (sig): [`basis`](../basis/sig/IO.md)
 - `IO` (str): [`basis`](../basis/str/IO.md), [OS](../basis/sig/OS.md#str-io) (`basis`), [POSIX](../basis/sig/POSIX.md#str-io) (`basis`)
@@ -687,7 +687,7 @@
 - `italicCorrection` (val): [OPENTYPE_MATH](../opentype/sig/OPENTYPE_MATH.md#val-italiccorrection) (`opentype`)
 - `ite` (val): [BDD](../bdd/sig/BDD.md#val-ite) (`bdd`)
 - `Item` (con): [HS_USAGE](../language/haskell/sig/HS_USAGE.md#con-item) (`language/haskell`), [MD_PATH](../markdown/sig/MD_PATH.md#con-item) (`markdown`)
-- `item` (type): [CHEM_CIF](../chem/sig/CHEM_CIF.md#type-item) (`chem`), [HS_HEADER](../language/haskell/sig/HS_HEADER.md#type-item) (`language/haskell`), [HS_TOKEN](../language/haskell/sig/HS_TOKEN.md#type-item) (`language/haskell`), [INI_BUILD](../ini/sig/INI_BUILD.md#type-item) (`ini`), [ORD_SET](../collections/sig/ORD_SET.md#type-item) (`collections`), [XDM](../xdm/sig/XDM.md#type-item) (`xdm`)
+- `item` (type): [CHEM_CIF](../chem/sig/CHEM_CIF.md#type-item) (`chem`), [HS_HEADER](../language/haskell/sig/HS_HEADER.md#type-item) (`language/haskell`), [HS_TOKEN](../language/haskell/sig/HS_TOKEN.md#type-item) (`language/haskell`), [INI_BUILD](../ini/sig/INI_BUILD.md#type-item) (`ini`), [ORD_SET](../collections/sig/ORD_SET.md#type-item) (`collections`), [VIZ_LABEL](../viz/sig/VIZ_LABEL.md#type-item) (`viz`), [XDM](../xdm/sig/XDM.md#type-item) (`xdm`)
 - `item` (val): [TENSOR](../tensor/sig/TENSOR.md#val-item) (`tensor`)
 - `item_type` (type): [XPATH_EVAL](../xpath/sig/XPATH_EVAL.md#type-item_type) (`xpath`)
 - `ItemAny` (con): [XPATH_EVAL](../xpath/sig/XPATH_EVAL.md#con-itemany) (`xpath`)

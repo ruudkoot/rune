@@ -1,2 +1,2 @@
-libraries io relation font draw svg svg/draw plot bio bio/rel bio/viz end
+libraries io relation font draw svg svg/draw plot bio bio/rel bio/plot end
 files popgen_gwas_relational.sml end

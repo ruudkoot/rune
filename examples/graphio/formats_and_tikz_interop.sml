@@ -6,7 +6,7 @@
      - ELK JSON & ELKT (hierarchical ports/sections/junctions via ElkIo & GraphIoViz)
      - McKay Graph6 / Sparse6 / Digraph6 (Graph6 codecs)
      - Matrix Market .mtx (streaming GraphStreamIo via ByteSink/ByteSource)
-     - TikZ / PGF .tex export (GraphIoViz.toTikz) *)
+     - TikZ / PGF .tex export (GraphVizTikz.toTikz) *)
 structure GraphIoFormatsTikzExample =
 struct
   fun need (ok : bool, msg : string) : unit =
@@ -263,7 +263,7 @@ struct
                      "Matrix Market .mtx round-trip mismatch")
 
       (* 7. TikZ / PGF .tex export *)
-      val tikzTex = GraphIoViz.toTikz GraphIoViz.standaloneTikzOptions cg
+      val tikzTex = GraphVizTikz.toTikz GraphVizTikz.standaloneTikzOptions cg
       val () = need (String.isSubstring "\\documentclass" tikzTex
                      andalso String.isSubstring "\\begin{tikzpicture}" tikzTex
                      andalso String.isSubstring "\\end{tikzpicture}" tikzTex,

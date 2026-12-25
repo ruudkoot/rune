@@ -59,6 +59,13 @@
      "spec": "val gridToDraw : FontBook.t * {\n  cols : int,\n  cellWidthPt : real,\n  cellHeightPt : real,\n  gapPt : real,\n  theme : ChemDrawTheme.t\n} -> (string * ChemMol.t) list -> Draw.scene",
      "doc": "`gridToDraw (book, cfg) items` lays out labeled molecules into a multi-column `VizFigure.grid` scene.\n\n**Example** `let val sc = gridToDraw (FontBook.default (), {cols = 2, cellWidthPt = 120.0, cellHeightPt = 90.0, gapPt = 8.0, theme = ChemDrawTheme.rdkitLight}) [(\"empty\", ChemMol.empty)] in #widthPt sc >= 120.0 andalso #heightPt sc >= 90.0 end`\n\n",
      "page": "sig/CHEM_DEPICT.md#val-gridtodraw"
+    },
+    {
+     "kind": "val",
+     "name": "toPanel",
+     "spec": "val toPanel : options -> ChemMol.t -> VizFigure.panel",
+     "doc": "`toPanel opts mol` wraps a 2D skeletal depiction of `mol` as a composable `VizFigure.panel`.\n\n**Example** `let val fig = VizFigure.single (toPanel defaultOptions ChemMol.empty) val sc = VizFigure.toDraw (FontBook.default ()) fig in Real.== (#widthPt sc, 320.0) end`\n\n",
+     "page": "sig/CHEM_DEPICT.md#val-topanel"
     }
    ]
   },
@@ -125,9 +132,16 @@
     {
      "kind": "val",
      "name": "toImage",
-     "spec": "val toImage : {dpi : real, supersample : int} -> Draw3d.scene3d -> Image.t",
-     "doc": "`toImage cfg sc3` rasterizes 3D scene `sc3` directly into an `Image.t` via `Draw3d.rasterizeZBuffer`.\n\n**Raises** `DrawRaster.RasterLimitError` if `dpi` or canvas dimensions exceed `DrawRaster.defaultLimits`.\n\n**Example** `let val vp = {minX = 0.0, minY = 0.0, maxX = 32.0, maxY = 24.0} val sc3 = molToScene3d {style = Wireframe, theme = ChemDrawTheme.acs1996, confId = 0, camera = NONE, viewport = vp} ChemMol.empty val img = toImage {dpi = 72.0, supersample = 1} sc3 in Image.width img = 32 andalso Image.height img = 24 end`\n\n",
+     "spec": "val toImage : VizText.image_options -> Draw3d.scene3d -> Image.t",
+     "doc": "`toImage opts sc3` rasterizes 3D scene `sc3` directly into an `Image.t` via `Draw3d.rasterizeZBuffer`.\n\n**Raises** `DrawRaster.RasterLimitError` if `dpi` or canvas dimensions exceed `DrawRaster.defaultLimits`.\n\n**Example** `let val vp = {minX = 0.0, minY = 0.0, maxX = 32.0, maxY = 24.0} val sc3 = molToScene3d {style = Wireframe, theme = ChemDrawTheme.acs1996, confId = 0, camera = NONE, viewport = vp} ChemMol.empty val img = toImage {dpi = 72.0, supersample = 1} sc3 in Image.width img = 32 andalso Image.height img = 24 end`\n\n",
      "page": "sig/CHEM_DRAW3D.md#val-toimage"
+    },
+    {
+     "kind": "val",
+     "name": "toPanel",
+     "spec": "val toPanel : Draw3d.hsr_mode -> Draw3d.scene3d -> VizFigure.panel",
+     "doc": "`toPanel hsr sc3` wraps 3D scene `sc3` projected with `hsr` as a composable `VizFigure.panel`.\n\n**Example** `let val vp = {minX = 0.0, minY = 0.0, maxX = 64.0, maxY = 48.0} val sc3 = molToScene3d {style = Wireframe, theme = ChemDrawTheme.acs1996, confId = 0, camera = NONE, viewport = vp} ChemMol.empty val d = VizFigure.toDraw (FontBook.default ()) (VizFigure.single (toPanel Draw3d.DepthSortPainter sc3)) in Real.== (#widthPt d, 64.0) end`\n\n",
+     "page": "sig/CHEM_DRAW3D.md#val-topanel"
     }
    ]
   },
@@ -138,7 +152,7 @@
     {
      "kind": "type",
      "name": "t",
-     "spec": "type t = {\n  name : string,\n  background : Color.t,\n  foreground : Color.t,\n  bondColor : Color.t,\n  fontSizePt : real,\n  bondWidthPt : real,\n  doubleBondOffsetPt : real,\n  wedgeWidthPt : real,\n  paddingPt : real,\n  colorByElement : bool,\n  typeface : FontBook.typeface_pair\n}",
+     "spec": "type t = {\n  base : VizTheme.t,\n  name : string,\n  background : Color.t,\n  foreground : Color.t,\n  bondColor : Color.t,\n  fontSizePt : real,\n  bondWidthPt : real,\n  doubleBondOffsetPt : real,\n  wedgeWidthPt : real,\n  paddingPt : real,\n  colorByElement : bool,\n  typeface : FontBook.typeface_pair\n}",
      "doc": "Visual theme controlling background, bond/atom ink, typography, bond\nmetrics, canvas padding, and element-coloring policy.\n\n",
      "page": "sig/CHEM_DRAW_THEME.md#type-t"
     },
@@ -183,6 +197,13 @@
      "spec": "val elementColor : t -> int -> Color.t",
      "doc": "`elementColor theme z` returns the theme-adapted `Color.t` for atomic number `z`.\n\nUses `ChemElement.cpkColor` adapted for background contrast when `#colorByElement theme` is `true`, and `#foreground theme` when `false` or for neutral carbon in 2D light/dark themes.\n\n**Example** `Color.approxEqual 1.0e~6 (elementColor monochrome 8, #foreground monochrome) andalso not (Color.approxEqual 1.0e~3 (elementColor rdkitLight 8, elementColor rdkitLight 7))`\n\n",
      "page": "sig/CHEM_DRAW_THEME.md#val-elementcolor"
+    },
+    {
+     "kind": "val",
+     "name": "withBase",
+     "spec": "val withBase : VizTheme.t -> t -> t",
+     "doc": "`withBase viz theme` returns `theme` with `#base`, `#background`, `#foreground`, and `#typeface` updated from `viz`.\n\n**Example** `Color.luminance (#background (withBase VizTheme.dark rdkitLight)) < 0.1`\n\n",
+     "page": "sig/CHEM_DRAW_THEME.md#val-withbase"
     }
    ]
   }

@@ -1,6 +1,6 @@
 # Index: W
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) **w** [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-im](ia-im.md) [in](in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) **w** [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `W` (con): [A64](../aarch64/sig/A64.md#con-w) (`aarch64`), [GEOHASH](../gis/sig/GEOHASH.md#con-w) (`gis`), [X64](../x64/sig/X64.md#con-w) (`x64`)
 - `W` (str): [POSIX_PROCESS](../basis/sig/POSIX_PROCESS.md#str-w) (`basis`)
@@ -355,7 +355,7 @@
 - `withBackground` (val): [GEO_MAP](../gis-viz/sig/GEO_MAP.md#val-withbackground) (`gis/viz`)
 - `withBandMeta` (val): [GEO_RASTER](../gis-raster/sig/GEO_RASTER.md#val-withbandmeta) (`gis/raster`)
 - `withBands` (val): [GEO_RASTER](../gis-raster/sig/GEO_RASTER.md#val-withbands) (`gis/raster`)
-- `withBase` (val): [GRAPH_THEME](../graphviz/sig/GRAPH_THEME.md#val-withbase) (`graphviz`), [PLOT_THEME](../plot/sig/PLOT_THEME.md#val-withbase) (`plot`)
+- `withBase` (val): [BIO_VIZ_THEME](../bio-plot/sig/BIO_VIZ_THEME.md#val-withbase) (`bio/plot`), [CHEM_DRAW_THEME](../chem-draw/sig/CHEM_DRAW_THEME.md#val-withbase) (`chem/draw`), [GRAPH_THEME](../graphviz/sig/GRAPH_THEME.md#val-withbase) (`graphviz`), [MESH_DRAW_THEME](../mesh-draw/sig/MESH_DRAW_THEME.md#val-withbase) (`mesh/draw`), [NLP_VIZ_THEME](../nlp-draw/sig/NLP_VIZ_THEME.md#val-withbase) (`nlp/draw`), [PLOT_THEME](../plot/sig/PLOT_THEME.md#val-withbase) (`plot`)
 - `withBaseFixup` (val): [XINCLUDE](../xinclude/sig/XINCLUDE.md#val-withbasefixup) (`xinclude`)
 - `withBaseUri` (val): [HTML_CONFIG](../html/sig/HTML_CONFIG.md#val-withbaseuri) (`html`), [RNG_CONFIG](../relaxng/sig/RNG_CONFIG.md#val-withbaseuri) (`relaxng`), [SGML_CONFIG](../sgml/sig/SGML_CONFIG.md#val-withbaseuri) (`sgml`), [XML_CONFIG](../xml/sig/XML_CONFIG.md#val-withbaseuri) (`xml`), [XPATH](../xpath/sig/XPATH.md#val-withbaseuri) (`xpath`), [XQUERY](../xquery/sig/XQUERY.md#val-withbaseuri) (`xquery`)
 - `withBitPrec` (val): [PARI_GEN](../compat/pari/sig/PARI_GEN.md#val-withbitprec) (`compat/pari`)
@@ -674,7 +674,7 @@
 - `withSourceName` (val): [ASN1_CONFIG](../asn1/sig/ASN1_CONFIG.md#val-withsourcename) (`asn1`), [CSS_CONFIG](../css/sig/CSS_CONFIG.md#val-withsourcename) (`css`), [HTML_CONFIG](../html/sig/HTML_CONFIG.md#val-withsourcename) (`html`), [INI_CONFIG](../ini/sig/INI_CONFIG.md#val-withsourcename) (`ini`), [JSON_CONFIG](../json/sig/JSON_CONFIG.md#val-withsourcename) (`json`), [MD_CONFIG](../markdown/sig/MD_CONFIG.md#val-withsourcename) (`markdown`), [SGML_CONFIG](../sgml/sig/SGML_CONFIG.md#val-withsourcename) (`sgml`), [TOML_CONFIG](../toml/sig/TOML_CONFIG.md#val-withsourcename) (`toml`), [XML_CONFIG](../xml/sig/XML_CONFIG.md#val-withsourcename) (`xml`), [YAML_CONFIG](../yaml/sig/YAML_CONFIG.md#val-withsourcename) (`yaml`)
 - `withSpan` (val): [SCM_SYNTAX_OBJ](../language/scheme/sig/SCM_SYNTAX_OBJ.md#val-withspan) (`language/scheme`)
 - `withSpecial` (val): [UNIT](../units/sig/UNIT.md#val-withspecial) (`units`)
-- `withSpectrogramCmap` (val): [FFT_PLOT_THEME](../fft-plot/sig/FFT_PLOT_THEME.md#val-withspectrogramcmap) (`fft/plot`), [NLP_VIZ_THEME](../nlp-viz/sig/NLP_VIZ_THEME.md#val-withspectrogramcmap) (`nlp/viz`)
+- `withSpectrogramCmap` (val): [FFT_PLOT_THEME](../fft-plot/sig/FFT_PLOT_THEME.md#val-withspectrogramcmap) (`fft/plot`), [NLP_VIZ_THEME](../nlp-draw/sig/NLP_VIZ_THEME.md#val-withspectrogramcmap) (`nlp/draw`)
 - `withSrid` (val): [GEO_GEOM](../gis/sig/GEO_GEOM.md#val-withsrid) (`gis`)
 - `withStage` (val): [NLP_PIPELINE](../nlp/sig/NLP_PIPELINE.md#val-withstage) (`nlp`)
 - `withStandalone` (val): [XDM_SERIALIZE](../xdm/sig/XDM_SERIALIZE.md#val-withstandalone) (`xdm`)

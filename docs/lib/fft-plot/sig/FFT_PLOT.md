@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 12 of 12 entries documented |
+| Documentation | 10 of 10 entries documented |
 | Tests | not listed |
 | Source | [lib/fft/plot/fft\_plot\_sig.sml](../../../../lib/fft/plot/fft_plot_sig.sml) |
 
@@ -39,8 +39,7 @@ and `PyWavelets` scalogram/subband plots.
 [Types &amp; Configuration](#types--configuration) &middot;
 [1-D Spectral &amp; Frequency-Response Plots](#1-d-spectral--frequency-response-plots) &middot;
 [Time-Frequency, Scalogram &amp; Wavelet Plots](#time-frequency-scalogram--wavelet-plots) &middot;
-[Window &amp; 2-D Spectrum Plots](#window--2-d-spectrum-plots) &middot;
-[Rendering Convenience](#rendering-convenience)
+[Window &amp; 2-D Spectrum Plots](#window--2-d-spectrum-plots)
 
 ## Interface
 
@@ -114,8 +113,6 @@ sig
     <a href="#fld-spectrum2dplot.logmagnitude">logMagnitude</a> : bool,
     <a href="#fld-spectrum2dplot.unitlabel">unitLabel</a> : string option
   } -&gt; Plot.figure
-  val <a href="#val-todraw">toDraw</a> : FontBook.t -&gt; Plot.figure -&gt; Draw.scene
-  val <a href="#val-toimage">toImage</a> : FontBook.t * {<a href="#fld-toimage.dpi">dpi</a> : real} -&gt; Plot.figure -&gt; Image.t
 end
 </pre>
 
@@ -176,7 +173,7 @@ val psdPlot : plot_opts -> {
 
 **Raises** [`FftError.FftError`](../../fft/sig/FFT_ERROR.md#exn-ffterror) ([`FftError.InvalidArgument`](../../fft/sig/FFT_ERROR.md#con-invalidargument), [`FftError.InvalidShape`](../../fft/sig/FFT_ERROR.md#con-invalidshape), [`FftError.InvalidLength`](../../fft/sig/FFT_ERROR.md#con-invalidlength), [`FftError.ShapeMismatch`](../../fft/sig/FFT_ERROR.md#con-shapemismatch), or [`FftError.NonFiniteInput`](../../fft/sig/FFT_ERROR.md#con-nonfiniteinput)).
 
-**Example** `let val f = Tensor.fromList TensorDtype.f64 ([4], [1.0, 2.0, 3.0, 4.0]) val p = Tensor.fromList TensorDtype.f64 ([4], [0.1, 1.0, 0.2, 0.05]) val sc = toDraw (FontBook.default ()) (psdPlot defaultOpts {freqs = f, psd = p, ciLow = NONE, ciHigh = NONE, db = true, logX = false, peaks = SOME [1], label = SOME "Welch"}) in #widthPt sc > 0.0 end`
+**Example** `let val f = Tensor.fromList TensorDtype.f64 ([4], [1.0, 2.0, 3.0, 4.0]) val p = Tensor.fromList TensorDtype.f64 ([4], [0.1, 1.0, 0.2, 0.05]) val sc = Plot.toDraw (FontBook.default ()) (psdPlot defaultOpts {freqs = f, psd = p, ciLow = NONE, ciHigh = NONE, db = true, logX = false, peaks = SOME [1], label = SOME "Welch"}) in #widthPt sc > 0.0 end`
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -206,7 +203,7 @@ val bodePlot : plot_opts -> {
 
 **Raises** [`FftError.FftError`](../../fft/sig/FFT_ERROR.md#exn-ffterror) ([`FftError.InvalidArgument`](../../fft/sig/FFT_ERROR.md#con-invalidargument), [`FftError.InvalidShape`](../../fft/sig/FFT_ERROR.md#con-invalidshape), [`FftError.InvalidLength`](../../fft/sig/FFT_ERROR.md#con-invalidlength), [`FftError.ShapeMismatch`](../../fft/sig/FFT_ERROR.md#con-shapemismatch), or [`FftError.NonFiniteInput`](../../fft/sig/FFT_ERROR.md#con-nonfiniteinput)).
 
-**Example** `let val f = Tensor.fromList TensorDtype.f64 ([3], [1.0, 10.0, 100.0]) val h = Tensor.fromList TensorDtype.c128 ([3], [{re = 1.0, im = 0.0}, {re = 0.707, im = ~0.707}, {re = 0.1, im = ~0.99}]) val sc = toDraw (FontBook.default ()) (bodePlot defaultOpts {freqs = f, response = h, groupDelay = NONE, unwrapPhase = true, logX = true, label = NONE}) in #heightPt sc > 0.0 end`
+**Example** `let val f = Tensor.fromList TensorDtype.f64 ([3], [1.0, 10.0, 100.0]) val h = Tensor.fromList TensorDtype.c128 ([3], [{re = 1.0, im = 0.0}, {re = 0.707, im = ~0.707}, {re = 0.1, im = ~0.99}]) val sc = Plot.toDraw (FontBook.default ()) (bodePlot defaultOpts {freqs = f, response = h, groupDelay = NONE, unwrapPhase = true, logX = true, label = NONE}) in #heightPt sc > 0.0 end`
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -233,7 +230,7 @@ val coherencePlot : plot_opts -> {
 
 **Raises** [`FftError.FftError`](../../fft/sig/FFT_ERROR.md#exn-ffterror) ([`FftError.InvalidArgument`](../../fft/sig/FFT_ERROR.md#con-invalidargument), [`FftError.InvalidShape`](../../fft/sig/FFT_ERROR.md#con-invalidshape), [`FftError.InvalidLength`](../../fft/sig/FFT_ERROR.md#con-invalidlength), [`FftError.ShapeMismatch`](../../fft/sig/FFT_ERROR.md#con-shapemismatch), or [`FftError.NonFiniteInput`](../../fft/sig/FFT_ERROR.md#con-nonfiniteinput)).
 
-**Example** `let val f = Tensor.fromList TensorDtype.f64 ([4], [0.0, 10.0, 20.0, 30.0]) val c = Tensor.fromList TensorDtype.f64 ([4], [0.9, 0.85, 0.3, 0.1]) val sc = toDraw (FontBook.default ()) (coherencePlot defaultOpts {freqs = f, coherence = c, threshold = SOME 0.5, logX = false, label = NONE}) in #widthPt sc > 0.0 end`
+**Example** `let val f = Tensor.fromList TensorDtype.f64 ([4], [0.0, 10.0, 20.0, 30.0]) val c = Tensor.fromList TensorDtype.f64 ([4], [0.9, 0.85, 0.3, 0.1]) val sc = Plot.toDraw (FontBook.default ()) (coherencePlot defaultOpts {freqs = f, coherence = c, threshold = SOME 0.5, logX = false, label = NONE}) in #widthPt sc > 0.0 end`
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -263,7 +260,7 @@ val spectrogramPlot : plot_opts -> {
 
 **Raises** [`FftError.FftError`](../../fft/sig/FFT_ERROR.md#exn-ffterror) ([`FftError.InvalidArgument`](../../fft/sig/FFT_ERROR.md#con-invalidargument), [`FftError.InvalidShape`](../../fft/sig/FFT_ERROR.md#con-invalidshape), [`FftError.InvalidLength`](../../fft/sig/FFT_ERROR.md#con-invalidlength), [`FftError.ShapeMismatch`](../../fft/sig/FFT_ERROR.md#con-shapemismatch), or [`FftError.NonFiniteInput`](../../fft/sig/FFT_ERROR.md#con-nonfiniteinput)).
 
-**Example** `let val f = Tensor.fromList TensorDtype.f64 ([3], [10.0, 20.0, 30.0]) val t = Tensor.fromList TensorDtype.f64 ([2], [0.0, 0.5]) val v = Tensor.fromList TensorDtype.f64 ([3, 2], [0.1, 0.2, 1.0, 0.8, 0.05, 0.1]) val sc = toDraw (FontBook.default ()) (spectrogramPlot defaultOpts {freqs = f, times = t, values = v, db = true, dynamicRangeDb = SOME 60.0, logY = false, unitLabel = NONE}) in #widthPt sc > 0.0 end`
+**Example** `let val f = Tensor.fromList TensorDtype.f64 ([3], [10.0, 20.0, 30.0]) val t = Tensor.fromList TensorDtype.f64 ([2], [0.0, 0.5]) val v = Tensor.fromList TensorDtype.f64 ([3, 2], [0.1, 0.2, 1.0, 0.8, 0.05, 0.1]) val sc = Plot.toDraw (FontBook.default ()) (spectrogramPlot defaultOpts {freqs = f, times = t, values = v, db = true, dynamicRangeDb = SOME 60.0, logY = false, unitLabel = NONE}) in #widthPt sc > 0.0 end`
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -293,7 +290,7 @@ val scalogramPlot : plot_opts -> {
 
 **Raises** [`FftError.FftError`](../../fft/sig/FFT_ERROR.md#exn-ffterror) ([`FftError.InvalidArgument`](../../fft/sig/FFT_ERROR.md#con-invalidargument), [`FftError.InvalidShape`](../../fft/sig/FFT_ERROR.md#con-invalidshape), [`FftError.InvalidLength`](../../fft/sig/FFT_ERROR.md#con-invalidlength), [`FftError.ShapeMismatch`](../../fft/sig/FFT_ERROR.md#con-shapemismatch), or [`FftError.NonFiniteInput`](../../fft/sig/FFT_ERROR.md#con-nonfiniteinput)).
 
-**Example** `let val t = Tensor.fromList TensorDtype.f64 ([3], [0.0, 0.25, 0.5]) val f = Tensor.fromList TensorDtype.f64 ([2], [40.0, 10.0]) val c = Tensor.fromList TensorDtype.c128 ([2, 3], [{re = 1.0, im = 0.0}, {re = 0.5, im = 0.5}, {re = 0.2, im = 0.1}, {re = 0.3, im = 0.4}, {re = 0.9, im = 0.1}, {re = 0.4, im = 0.2}]) val coi = Tensor.fromList TensorDtype.f64 ([3], [30.0, 12.0, 30.0]) val sc = toDraw (FontBook.default ()) (scalogramPlot defaultOpts {times = t, frequencies = f, coeffs = c, coi = SOME coi, logY = true, power = false, unitLabel = NONE}) in #widthPt sc > 0.0 end`
+**Example** `let val t = Tensor.fromList TensorDtype.f64 ([3], [0.0, 0.25, 0.5]) val f = Tensor.fromList TensorDtype.f64 ([2], [40.0, 10.0]) val c = Tensor.fromList TensorDtype.c128 ([2, 3], [{re = 1.0, im = 0.0}, {re = 0.5, im = 0.5}, {re = 0.2, im = 0.1}, {re = 0.3, im = 0.4}, {re = 0.9, im = 0.1}, {re = 0.4, im = 0.2}]) val coi = Tensor.fromList TensorDtype.f64 ([3], [30.0, 12.0, 30.0]) val sc = Plot.toDraw (FontBook.default ()) (scalogramPlot defaultOpts {times = t, frequencies = f, coeffs = c, coi = SOME coi, logY = true, power = false, unitLabel = NONE}) in #widthPt sc > 0.0 end`
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -318,7 +315,7 @@ val waveletSubbandsPlot : plot_opts -> {
 
 **Raises** [`FftError.FftError`](../../fft/sig/FFT_ERROR.md#exn-ffterror) ([`FftError.InvalidArgument`](../../fft/sig/FFT_ERROR.md#con-invalidargument), [`FftError.InvalidShape`](../../fft/sig/FFT_ERROR.md#con-invalidshape), [`FftError.InvalidLength`](../../fft/sig/FFT_ERROR.md#con-invalidlength), [`FftError.ShapeMismatch`](../../fft/sig/FFT_ERROR.md#con-shapemismatch), or [`FftError.NonFiniteInput`](../../fft/sig/FFT_ERROR.md#con-nonfiniteinput)).
 
-**Example** `let val a1 = Tensor.fromList TensorDtype.f64 ([4], [1.0, 1.2, 0.8, 1.1]) val d1 = Tensor.fromList TensorDtype.f64 ([4], [0.1, ~0.2, 0.15, ~0.05]) val sc = toDraw (FontBook.default ()) (waveletSubbandsPlot defaultOpts {coeffs = [a1, d1], labels = NONE}) in #heightPt sc > 0.0 end`
+**Example** `let val a1 = Tensor.fromList TensorDtype.f64 ([4], [1.0, 1.2, 0.8, 1.1]) val d1 = Tensor.fromList TensorDtype.f64 ([4], [0.1, ~0.2, 0.15, ~0.05]) val sc = Plot.toDraw (FontBook.default ()) (waveletSubbandsPlot defaultOpts {coeffs = [a1, d1], labels = NONE}) in #heightPt sc > 0.0 end`
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -341,7 +338,7 @@ val windowResponsePlot : plot_opts -> {
 
 **Raises** [`FftError.FftError`](../../fft/sig/FFT_ERROR.md#exn-ffterror) ([`FftError.InvalidArgument`](../../fft/sig/FFT_ERROR.md#con-invalidargument), [`FftError.InvalidShape`](../../fft/sig/FFT_ERROR.md#con-invalidshape), [`FftError.InvalidLength`](../../fft/sig/FFT_ERROR.md#con-invalidlength), [`FftError.NonFiniteInput`](../../fft/sig/FFT_ERROR.md#con-nonfiniteinput), or [`FftError.LimitExceeded`](../../fft/sig/FFT_ERROR.md#con-limitexceeded)).
 
-**Example** `let val w1 = SpectralWindow.window (SpectralWindow.Hann, 16, SpectralWindow.Periodic) val w2 = SpectralWindow.window (SpectralWindow.Hamming, 16, SpectralWindow.Periodic) val sc = toDraw (FontBook.default ()) (windowResponsePlot defaultOpts {windows = [("Hann", w1), ("Hamming", w2)], nfft = SOME 128, floorDb = ~100.0}) in #widthPt sc > 0.0 end`
+**Example** `let val w1 = SpectralWindow.window (SpectralWindow.Hann, 16, SpectralWindow.Periodic) val w2 = SpectralWindow.window (SpectralWindow.Hamming, 16, SpectralWindow.Periodic) val sc = Plot.toDraw (FontBook.default ()) (windowResponsePlot defaultOpts {windows = [("Hann", w1), ("Hamming", w2)], nfft = SOME 128, floorDb = ~100.0}) in #widthPt sc > 0.0 end`
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -364,7 +361,7 @@ val spectrum2dPlot : plot_opts -> {
 
 **Raises** [`FftError.FftError`](../../fft/sig/FFT_ERROR.md#exn-ffterror) ([`FftError.InvalidArgument`](../../fft/sig/FFT_ERROR.md#con-invalidargument), [`FftError.InvalidShape`](../../fft/sig/FFT_ERROR.md#con-invalidshape), [`FftError.InvalidLength`](../../fft/sig/FFT_ERROR.md#con-invalidlength), [`FftError.NonFiniteInput`](../../fft/sig/FFT_ERROR.md#con-nonfiniteinput), or [`FftError.LimitExceeded`](../../fft/sig/FFT_ERROR.md#con-limitexceeded)).
 
-**Example** `let val s = Tensor.fromList TensorDtype.c128 ([4, 4], List.tabulate (16, fn i => {re = Real.fromInt (i + 1), im = 0.0})) val sc = toDraw (FontBook.default ()) (spectrum2dPlot defaultOpts {spectrum = s, shifted = false, logMagnitude = true, unitLabel = NONE}) in #widthPt sc > 0.0 end`
+**Example** `let val s = Tensor.fromList TensorDtype.c128 ([4, 4], List.tabulate (16, fn i => {re = Real.fromInt (i + 1), im = 0.0})) val sc = Plot.toDraw (FontBook.default ()) (spectrum2dPlot defaultOpts {spectrum = s, shifted = false, logMagnitude = true, unitLabel = NONE}) in #widthPt sc > 0.0 end`
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -372,32 +369,6 @@ val spectrum2dPlot : plot_opts -> {
 | <a name="fld-spectrum2dplot.shifted"></a>`shifted` | `bool` |  |
 | <a name="fld-spectrum2dplot.logmagnitude"></a>`logMagnitude` | `bool` |  |
 | <a name="fld-spectrum2dplot.unitlabel"></a>`unitLabel` | `string option` |  |
-
-## Rendering Convenience
-
-### <a name="val-todraw"></a>`toDraw`
-
-```sml
-val toDraw : FontBook.t -> Plot.figure -> Draw.scene
-```
-
-`toDraw book fig` compiles `fig` and returns its pure native [`Draw.scene`](../../draw/sig/DRAW.md#type-scene) for SVG or PDF export.
-
-**Example** `let val f = Tensor.fromList TensorDtype.f64 ([3], [1.0, 2.0, 3.0]) val c = Tensor.fromList TensorDtype.f64 ([3], [0.8, 0.5, 0.2]) val sc = toDraw (FontBook.default ()) (coherencePlot defaultOpts {freqs = f, coherence = c, threshold = NONE, logX = false, label = NONE}) in #widthPt sc > 0.0 end`
-
-### <a name="val-toimage"></a>`toImage`
-
-```sml
-val toImage : FontBook.t * {dpi : real} -> Plot.figure -> Image.t
-```
-
-`toImage (book, cfg) fig` compiles `fig` and rasterizes it at `#dpi cfg` into a pure native [`Image.t`](../../image/sig/IMAGE.md#type-t) for PNG export.
-
-**Example** `let val f = Tensor.fromList TensorDtype.f64 ([3], [1.0, 2.0, 3.0]) val c = Tensor.fromList TensorDtype.f64 ([3], [0.8, 0.5, 0.2]) val img = toImage (FontBook.default (), {dpi = 72.0}) (coherencePlot defaultOpts {freqs = f, coherence = c, threshold = NONE, logX = false, label = NONE}) in Image.width img > 0 andalso Image.height img > 0 end`
-
-| Field | Type | Description |
-| --- | --- | --- |
-| <a name="fld-toimage.dpi"></a>`dpi` | `real` |  |
 
 ---
 

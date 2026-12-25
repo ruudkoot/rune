@@ -23,15 +23,8 @@ sig
     left : real
   }
 
-  (* Placement of auto-generated and custom map legends relative to the map viewport. *)
-  datatype legend_pos =
-      LegendAuto         (* Places legend outside right when space permits or bottom-right otherwise. *)
-    | LegendTopRight     (* Inside upper-right corner of the map viewport. *)
-    | LegendTopLeft      (* Inside upper-left corner of the map viewport. *)
-    | LegendBottomRight  (* Inside lower-right corner of the map viewport. *)
-    | LegendBottomLeft   (* Inside lower-left corner of the map viewport. *)
-    | LegendOutsideRight (* Reserved margin column to the right of the map viewport. *)
-    | LegendNone         (* Suppresses legend rendering. *)
+  (* Placement of auto-generated and custom map legends relative to the map viewport (alias of `VizText.legend_pos`). *)
+  datatype legend_pos = datatype VizText.legend_pos
 
   (* Distance unit system for automatic geodesic scale bars. *)
   datatype scale_units =

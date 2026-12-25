@@ -490,7 +490,7 @@ struct
       val book = FontBook.default ()
       val drawScene = VizFigure.toDraw book fig
       val svgText = Svg.toString (SvgDraw.fromDraw drawScene)
-      val rasterImg = VizFigure.toImage (book, {dpi = 110.0}) fig
+      val rasterImg = VizFigure.toImage (book, {dpi = 110.0, supersample = 1}) fig
       val pngBytes = Png.encode rasterImg
       val pngHdr = Png.inspectHeader pngBytes
       val () = need (#width pngHdr > 200 andalso #height pngHdr > 200, "unexpected PNG dimensions")

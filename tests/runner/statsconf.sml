@@ -1059,7 +1059,7 @@ struct
       val figTrace = StatsPlot.tracePlot StatsPlot.defaultOpts {idata = idata0, params = SOME ["mu"], maxParams = 2}
       val svgOls = Svg.toString (SvgDraw.fromDraw (Plot.toDraw book figOls))
       val svgTrace = Svg.toString (SvgDraw.fromDraw (Plot.toDraw book figTrace))
-      val pngKm = Png.encode (Plot.toImage (book, {dpi = 48.0}) figKm)
+      val pngKm = Png.encode (Plot.toImage (book, {dpi = 48.0, supersample = 1}) figKm)
       val plotOk =
         String.isSubstring "<svg" svgOls
         andalso String.isSubstring "<svg" svgTrace

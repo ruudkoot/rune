@@ -4,7 +4,6 @@
 
 From the **Raises** paragraphs of the documented entries.
 
-- `CivilDate.CalendarError`: [`xToDate`](sig/PLOT_CALENDAR.md#val-xtodate) of PLOT_CALENDAR, [`xToInstant`](sig/PLOT_CALENDAR.md#val-xtoinstant) of PLOT_CALENDAR, [`xToBusinessDate`](sig/PLOT_CALENDAR.md#val-xtobusinessdate) of PLOT_CALENDAR
 
 ---
 

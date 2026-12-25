@@ -473,7 +473,7 @@ struct
       (* 5f. Gigapixel Plot.toImage rejected pre-allocation *)
       val hugePlotFig = Plot.single (Plot.withSizePt (100000.0, 100000.0) (Plot.plot2d [Plot.fun2d Math.sin]))
       val hugePlotReject =
-        raisesRasterLimit (fn () => Plot.toImage (book, {dpi = 72.0}) hugePlotFig)
+        raisesRasterLimit (fn () => Plot.toImage (book, {dpi = 72.0, supersample = 1}) hugePlotFig)
     in
       Vector.length (#panels2d cfSing) = 1
       andalso Vector.length (#panels2d cfCapStat) = 1

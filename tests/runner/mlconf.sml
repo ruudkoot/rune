@@ -885,7 +885,7 @@ struct
         normalize = false
       }
       val svgStr = Svg.toString (SvgDraw.fromDraw (Plot.toDraw book figRoc))
-      val pngBytes = Png.encode (Plot.toImage (book, {dpi = 48.0}) figCm)
+      val pngBytes = Png.encode (Plot.toImage (book, {dpi = 48.0, supersample = 1}) figCm)
       val plotOk =
         String.isSubstring "<svg" svgStr
         andalso Word8Vector.length pngBytes > 32

@@ -1,6 +1,6 @@
 # Index: T (tp-tz)
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) **tp-tz** [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-im](ia-im.md) [in](in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) **tp-tz** [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `TParen` (con): [HS_AST](../language/haskell/sig/HS_AST.md#con-tparen) (`language/haskell`)
 - `Tpdf` (con): [AUDIO_CONVERT](../audio/sig/AUDIO_CONVERT.md#con-tpdf) (`audio`)
@@ -27,7 +27,7 @@
 - `traceFun` (val): [CL_INTERP](../language/lisp/sig/CL_INTERP.md#val-tracefun) (`language/lisp`)
 - `TraceOps` (str): [ONNX_EXPORT](../nn-onnx/sig/ONNX_EXPORT.md#str-traceops) (`nn/onnx`)
 - `tracePlot` (val): [STATS_PLOT](../stats-plot/sig/STATS_PLOT.md#val-traceplot) (`stats/plot`)
-- `track` (type): [BIO_VIZ_TRACK](../bio-viz/sig/BIO_VIZ_TRACK.md#type-track) (`bio/viz`), [GPX](../gis-io/sig/GPX.md#type-track) (`gis/io`), [MIDI_SMF](../midi/sig/MIDI_SMF.md#type-track) (`midi`)
+- `track` (type): [BIO_VIZ_TRACK](../bio-plot/sig/BIO_VIZ_TRACK.md#type-track) (`bio/plot`), [GPX](../gis-io/sig/GPX.md#type-track) (`gis/io`), [MIDI_SMF](../midi/sig/MIDI_SMF.md#type-track) (`midi`)
 - `track_event` (type): [MIDI_SMF](../midi/sig/MIDI_SMF.md#type-track_event) (`midi`)
 - `track_segment` (type): [GPX](../gis-io/sig/GPX.md#type-track_segment) (`gis/io`)
 - `track_spec` (type): [MIDI_BUILD](../midi/sig/MIDI_BUILD.md#type-track_spec) (`midi`)
@@ -192,7 +192,7 @@
 - `treatment_effect` (type): [CAUSAL](../stats/sig/CAUSAL.md#type-treatment_effect) (`stats`)
 - `tree` (type): [BIO_PHYLO](../bio/sig/BIO_PHYLO.md#type-tree) (`bio`), [FOREIGN_POLICY](../ffi/model/sig/FOREIGN_POLICY.md#type-tree) (`ffi/model`), [FOREIGN_PROJECTION](../ffi/model/sig/FOREIGN_PROJECTION.md#type-tree) (`ffi/model`), [NLP_PARSE](../nlp/sig/NLP_PARSE.md#type-tree) (`nlp`), [TEST](../test/unit/sig/TEST.md#type-tree) (`test/unit`)
 - `tree` (val): [GRAPH_VIZ](../graphviz/sig/GRAPH_VIZ.md#val-tree) (`graphviz`)
-- `tree_config` (type): [ML_TREE](../ml/sig/ML_TREE.md#type-tree_config) (`ml`), [NLP_VIZ_PARSE](../nlp-viz/sig/NLP_VIZ_PARSE.md#type-tree_config) (`nlp/viz`)
+- `tree_config` (type): [ML_TREE](../ml/sig/ML_TREE.md#type-tree_config) (`ml`), [NLP_VIZ_PARSE](../nlp-draw/sig/NLP_VIZ_PARSE.md#type-tree_config) (`nlp/draw`)
 - `tree_kind` (type): [SQLITE_BTREE](../sqlite/sig/SQLITE_BTREE.md#type-tree_kind) (`sqlite`)
 - `tree_mode` (type): [GRAPH_TREE](../graphviz/sig/GRAPH_TREE.md#type-tree_mode) (`graphviz`)
 - `tree_node` (type): [ML_GBDT](../ml/sig/ML_GBDT.md#type-tree_node) (`ml`)

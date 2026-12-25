@@ -579,7 +579,7 @@ struct
       val fig = buildMultiPanelFigure (160.0, 120.0, 16, 40)
       val cf = Plot.compile book fig
       val scene = Plot.toDraw book fig
-      val img = Plot.toImage (book, {dpi = 72.0}) fig
+      val img = Plot.toImage (book, {dpi = 72.0, supersample = 1}) fig
       val svgStr = Svg.toString (SvgDraw.fromDraw scene)
       val pdfBytes = PdfDraw.fromDrawBytes (book, PdfDraw.defaultOptions) scene
       val parsedPdf = Pdf.parse pdfBytes
@@ -780,7 +780,7 @@ struct
       val () = if Vector.length (#panels2d cf) = 4 then ()
                else raise Fail "Plot.compile panel count <> 4"
       val (scene, drawMs) = timeMs (fn () => Plot.toDraw book fig)
-      val (img, imgMs) = timeMs (fn () => Plot.toImage (book, {dpi = 96.0}) fig)
+      val (img, imgMs) = timeMs (fn () => Plot.toImage (book, {dpi = 96.0, supersample = 1}) fig)
       val ((svgDoc, svgStr), svgMs) = timeMs (fn () =>
         let val d = SvgDraw.fromDraw scene in (d, Svg.toString d) end)
       val (pdfBytes, pdfMs) = timeMs (fn () =>

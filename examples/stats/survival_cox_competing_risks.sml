@@ -293,7 +293,7 @@ struct
       val fig = VizFigure.row 12.0 [kmFig, cifFig]
       val book = FontBook.default ()
       val svgStr = Svg.toString (SvgDraw.fromDraw (Plot.toDraw book fig))
-      val pngBytes = Png.encode (Plot.toImage (book, {dpi = 72.0}) fig)
+      val pngBytes = Png.encode (Plot.toImage (book, {dpi = 72.0, supersample = 1}) fig)
       val () = need (String.isSubstring "<svg" svgStr andalso Word8Vector.length pngBytes > 64,
                      "invalid SVG or PNG survival plot")
       val () = writeText (OS.Path.concat (dir, "survival_km_cif.svg"), svgStr)

@@ -1315,6 +1315,61 @@ struct
   fun renderDot (book : FontBook.t) (src : string) : Draw.scene =
     renderDotAst book (DotParse.parse src)
 
+  fun toPanel (g : DotAst.graph) : VizFigure.panel =
+    VizFigure.makePanel {
+      sizePt = (320.0, 220.0),
+      render = fn book => fn {panelId = _, nextTag, overrideSizePt} =>
+        let
+          val d0 = fromDotWithBook book g
+          val d1 =
+            case overrideSizePt of
+              SOME (w, h) => GraphViz.withSizePt (w, h) d0
+            | NONE => d0
+          val sc0 = GraphViz.toDraw book d1
+          val tagOff = nextTag - 1
+          val maxUsedR = ref (nextTag - 1)
+          fun shiftNodeTags (n : Draw.node) : Draw.node =
+            case n of
+              Draw.Tagged {id, role, child} =>
+                let
+                  val nid = if id > 0 then id + tagOff else id
+                  val () = if nid > !maxUsedR then maxUsedR := nid else ()
+                in
+                  Draw.Tagged {id = nid, role = role, child = shiftNodeTags child}
+                end
+            | Draw.Group ns => Draw.Group (List.map shiftNodeTags ns)
+            | Draw.Transform (m, c) => Draw.Transform (m, shiftNodeTags c)
+            | Draw.Clip {contours, rule, child} =>
+                Draw.Clip {contours = contours, rule = rule, child = shiftNodeTags child}
+            | Draw.Mask {mode, mask, child} =>
+                Draw.Mask {mode = mode, mask = shiftNodeTags mask, child = shiftNodeTags child}
+            | Draw.Opacity (a, c) => Draw.Opacity (a, shiftNodeTags c)
+            | Draw.Blend (b, c) => Draw.Blend (b, shiftNodeTags c)
+            | Draw.DropShadow {dxPt, dyPt, blurRadiusPt, color, child} =>
+                Draw.DropShadow {
+                  dxPt = dxPt, dyPt = dyPt, blurRadiusPt = blurRadiusPt,
+                  color = color, child = shiftNodeTags child
+                }
+            | _ => n
+          val sc1 =
+            if tagOff = 0 then
+              (ignore (shiftNodeTags (#root sc0)); sc0)
+            else
+              {
+                widthPt = #widthPt sc0,
+                heightPt = #heightPt sc0,
+                background = #background sc0,
+                root = shiftNodeTags (#root sc0)
+              }
+        in
+          {
+            scene = sc1,
+            nextTag = !maxUsedR + 1,
+            payload = NONE
+          }
+        end
+    }
+
   (* ---- renderXdot: direct DotXdot -> Draw.scene ---- *)
 
   val xdotAttrKeys = ["_draw_", "_ldraw_", "_hdraw_", "_tdraw_", "_hldraw_", "_tldraw_", "xdot"]

@@ -814,30 +814,14 @@ struct
 
       val labelNodes = Vector.foldr (fn (lg : GraphGeom.label_geom3d, acc) =>
         let
-          val para =
-            FontLayout.layoutMixedMath {
-              book = book,
-              typeface = #typeface (#base theme),
-              sizePt = #labelSizePt theme,
-              maxWidthPt = NONE,
-              lineHeightFactor = 1.15,
-              baseDir = FontBidi.DirLtr,
-              wrap = FontLayout.NoWrap,
-              align = FontLayout.AlignLeft,
-              tabularNums = true
-            } (#text lg)
-            handle _ =>
-              FontLayout.layoutParagraph {
-                book = book,
-                typeface = #typeface (#base theme),
-                sizePt = #labelSizePt theme,
-                maxWidthPt = NONE,
-                lineHeightFactor = 1.15,
-                baseDir = FontBidi.DirLtr,
-                wrap = FontLayout.NoWrap,
-                align = FontLayout.AlignLeft,
-                tabularNums = true
-              } (#text lg)
+          val para = VizText.layoutText {
+            book = book,
+            theme = #base theme,
+            sizePt = #labelSizePt theme,
+            maxWidthPt = NONE,
+            align = FontLayout.AlignLeft,
+            tabularNums = true
+          } (#text lg)
           val pNode = Draw.Paragraph {
             origin = G2.pt (~0.5 * #widthPt para, ~0.5 * #heightPt para),
             paragraph = para,
@@ -845,7 +829,7 @@ struct
           }
           val lblNode =
             case #labelHaloColor theme of
-              SOME hc => Draw.labelHalo {haloColor = hc, haloWidthPt = 1.3, node = pNode}
+              SOME hc => VizText.haloNode {haloColor = hc, haloWidthPt = 1.3, node = pNode}
             | NONE => pNode
         in
           Draw3d.Billboard3d {
@@ -885,22 +869,14 @@ struct
       val titlePara =
         if #title d = "" then NONE
         else
-          let
-            val opts : FontLayout.paragraph_options = {
-              book = book,
-              typeface = #typeface (#base theme),
-              sizePt = #titleSizePt (#base theme),
-              maxWidthPt = if w > 40.0 then SOME (w - 20.0) else NONE,
-              lineHeightFactor = 1.15,
-              baseDir = FontBidi.DirLtr,
-              wrap = FontLayout.NoWrap,
-              align = FontLayout.AlignCenter,
-              tabularNums = true
-            }
-          in
-            SOME (FontLayout.layoutMixedMath opts (#title d)
-                  handle _ => FontLayout.layoutParagraph opts (#title d))
-          end
+          SOME (VizText.layoutText {
+            book = book,
+            theme = #base theme,
+            sizePt = #titleSizePt (#base theme),
+            maxWidthPt = if w > 40.0 then SOME (w - 20.0) else NONE,
+            align = FontLayout.AlignCenter,
+            tabularNums = true
+          } (#title d))
       val topOffset = case titlePara of SOME tp => #heightPt tp + 10.0 | NONE => 0.0
       val vpH = Real.max (40.0, h - topOffset)
       val hitsRevR = ref ([] : (int * hit_target3d) list)
@@ -998,6 +974,6 @@ struct
   fun toDraw (book : FontBook.t) (d : ('n, 'e) diagram3d) : Draw.scene =
     #scene (compile book d)
 
-  fun toImage (book : FontBook.t, cfg : {dpi : real, supersample : int}) (d : ('n, 'e) diagram3d) : Image.t =
+  fun toImage (book : FontBook.t, cfg : VizText.image_options) (d : ('n, 'e) diagram3d) : Image.t =
     Draw3d.rasterizeZBuffer cfg (toScene3d book d)
 end

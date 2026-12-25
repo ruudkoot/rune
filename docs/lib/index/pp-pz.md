@@ -1,6 +1,6 @@
 # Index: P (pp-pz)
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) **pp-pz** [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-im](ia-im.md) [in](in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) **pp-pz** [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `PParen` (con): [HS_AST](../language/haskell/sig/HS_AST.md#con-pparen) (`language/haskell`)
 - `PParentRef` (con): [RNG_AST](../relaxng/sig/RNG_AST.md#con-pparentref) (`relaxng`)
@@ -681,7 +681,7 @@
 - `protectionInfo` (val): [ARJ](../arj/sig/ARJ.md#val-protectioninfo) (`arj`)
 - `ProtectionSeller` (con): [INSTRUMENT](../finance/sig/INSTRUMENT.md#con-protectionseller) (`finance`)
 - `Protein` (con): [BIO_SEQ](../bio/sig/BIO_SEQ.md#con-protein) (`bio`)
-- `protein_palette` (type): [BIO_VIZ_THEME](../bio-viz/sig/BIO_VIZ_THEME.md#type-protein_palette) (`bio/viz`)
+- `protein_palette` (type): [BIO_VIZ_THEME](../bio-plot/sig/BIO_VIZ_THEME.md#type-protein_palette) (`bio/plot`)
 - `ProteinStab` (con): [GRAPH_SHAPE](../graphviz/sig/GRAPH_SHAPE.md#con-proteinstab) (`graphviz`)
 - `PROTO_WIRE` (sig): [`protobuf`](../protobuf/sig/PROTO_WIRE.md)
 - `protocol` (val): [NET_PROT_DB](../basis/sig/NET_PROT_DB.md#val-protocol) (`basis`), [NET_SERV_DB](../basis/sig/NET_SERV_DB.md#val-protocol) (`basis`)
@@ -763,7 +763,7 @@
 - `PubEd448` (con): [PKI_KEY](../pki/sig/PKI_KEY.md#con-pubed448) (`pki`)
 - `Public` (con): [SGML_CATALOG](../sgml/sig/SGML_CATALOG.md#con-public) (`sgml`)
 - `public_key` (type): [OPC_SIG](../opc/sig/OPC_SIG.md#type-public_key) (`opc`), [PKI_KEY](../pki/sig/PKI_KEY.md#type-public_key) (`pki`), [RSA](../crypto/sig/RSA.md#type-public_key) (`crypto`), [XML_DSIG](../xmldsig/sig/XML_DSIG.md#type-public_key) (`xmldsig`)
-- `publication` (val): [BIO_VIZ_THEME](../bio-viz/sig/BIO_VIZ_THEME.md#val-publication) (`bio/viz`), [FFT_PLOT_THEME](../fft-plot/sig/FFT_PLOT_THEME.md#val-publication) (`fft/plot`), [GRAPH_THEME](../graphviz/sig/GRAPH_THEME.md#val-publication) (`graphviz`), [ML_PLOT_THEME](../ml-plot/sig/ML_PLOT_THEME.md#val-publication) (`ml/plot`), [PLOT_THEME](../plot/sig/PLOT_THEME.md#val-publication) (`plot`), [SPARSE_PLOT_THEME](../sparse-plot/sig/SPARSE_PLOT_THEME.md#val-publication) (`sparse/plot`), [STATS_PLOT_THEME](../stats-plot/sig/STATS_PLOT_THEME.md#val-publication) (`stats/plot`), [VIZ_THEME](../viz/sig/VIZ_THEME.md#val-publication) (`viz`)
+- `publication` (val): [BIO_VIZ_THEME](../bio-plot/sig/BIO_VIZ_THEME.md#val-publication) (`bio/plot`), [FFT_PLOT_THEME](../fft-plot/sig/FFT_PLOT_THEME.md#val-publication) (`fft/plot`), [GRAPH_THEME](../graphviz/sig/GRAPH_THEME.md#val-publication) (`graphviz`), [ML_PLOT_THEME](../ml-plot/sig/ML_PLOT_THEME.md#val-publication) (`ml/plot`), [PLOT_THEME](../plot/sig/PLOT_THEME.md#val-publication) (`plot`), [SPARSE_PLOT_THEME](../sparse-plot/sig/SPARSE_PLOT_THEME.md#val-publication) (`sparse/plot`), [STATS_PLOT_THEME](../stats-plot/sig/STATS_PLOT_THEME.md#val-publication) (`stats/plot`), [VIZ_THEME](../viz/sig/VIZ_THEME.md#val-publication) (`viz`)
 - `publicFromScalar` (val): [EC](../crypto/sig/EC.md#val-publicfromscalar) (`crypto`)
 - `publicOf` (val): [PKI_KEY](../pki/sig/PKI_KEY.md#val-publicof) (`pki`), [RSA](../crypto/sig/RSA.md#val-publicof) (`crypto`)
 - `PubRsa` (con): [PKI_KEY](../pki/sig/PKI_KEY.md#con-pubrsa) (`pki`)

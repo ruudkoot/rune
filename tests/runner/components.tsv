@@ -336,6 +336,8 @@ tests/repl/library_chem*	chem
 lib/io/*	io
 tests/lib/io/*	io
 tests/runner/io*	io
+lib/calendar/plot/*	calendar/plot
+tests/lib/calendar/plot/*	calendar/plot
 lib/calendar/*	calendar
 tests/lib/calendar/*	calendar
 examples/calendar/*	calendar
@@ -536,8 +538,8 @@ lib/net/sim/*	net/sim
 tests/lib/net/sim/*	net/sim
 lib/nlp/speech/*	nlp/speech
 tests/lib/nlp/speech/*	nlp/speech
-lib/nlp/viz/*	nlp/viz
-tests/lib/nlp/viz/*	nlp/viz
+lib/nlp/draw/*	nlp/draw
+tests/lib/nlp/draw/*	nlp/draw
 lib/nlp/rel/*	nlp/rel
 tests/lib/nlp/rel/*	nlp/rel
 lib/nlp/*	nlp
@@ -772,8 +774,8 @@ lib/native/*	native
 tests/lib/native/*	native
 lib/link/*	link
 tests/lib/link/*	link
-lib/bio/viz/*	bio/viz
-tests/lib/bio/viz/*	bio/viz
+lib/bio/plot/*	bio/plot
+tests/lib/bio/plot/*	bio/plot
 lib/bio/graph/*	bio/graph
 tests/lib/bio/graph/*	bio/graph
 lib/bio/rel/*	bio/rel

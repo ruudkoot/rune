@@ -1,6 +1,6 @@
 # Index: E (eo-ez)
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) **eo-ez** [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) **eo-ez** [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-im](ia-im.md) [in](in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `EO` (con): [HS_AST](../language/haskell/sig/HS_AST.md#con-eo) (`language/haskell`)
 - `eoaOffset` (val): [TAR](../tar/sig/TAR.md#val-eoaoffset) (`tar`)
@@ -436,7 +436,7 @@
 - `Syntax.event` (type): [COMPILER_API](../compiler/sig/COMPILER_API.md#type-syntax.event) (`compiler`)
 - `event_kind` (type): [ASTRO_EPHEM](../astro/sig/ASTRO_EPHEM.md#type-event_kind) (`astro`)
 - `event_study_result` (type): [CAUSAL](../stats/sig/CAUSAL.md#type-event_study_result) (`stats`)
-- `eventBands2d` (val): [PLOT_CALENDAR](../plot/sig/PLOT_CALENDAR.md#val-eventbands2d) (`plot`)
+- `eventBands2d` (val): [PLOT_CALENDAR](../calendar-plot/sig/PLOT_CALENDAR.md#val-eventbands2d) (`calendar/plot`)
 - `eventDates` (val): [CONTRACT](../finance/sig/CONTRACT.md#val-eventdates) (`finance`)
 - `events` (type): [BIO_PHYLO_XML](../bio/sig/BIO_PHYLO_XML.md#type-events) (`bio`)
 - `events` (val): [GRAPH_DYNAMIC](../graph/sig/GRAPH_DYNAMIC.md#val-events) (`graph`)

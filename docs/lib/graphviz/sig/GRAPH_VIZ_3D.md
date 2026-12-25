@@ -21,10 +21,12 @@ structure GraphViz3d :> GRAPH_VIZ_3D
 | --- | --- | --- |
 | [`GraphViz3d`](../str/GraphViz3d.md) | 3D graph visualization supporting 3D Fruchterman-Reingold, 3D Stress Majorization, 3D Multilevel, and Spherical layouts lowered to Draw3d.scene3d with BspExactVector / DepthSortPainter / rasterizeZBuffer, Billboard3d labels, Tagged3d picking, and VizFigure.panel bridging (M19). | [lib/graphviz/graphviz\_3d.sml](../../../../lib/graphviz/graphviz_3d.sml) |
 
-3D graph visualization supporting 3D Fruchterman-Reingold, 3D Stress
-Majorization, 3D Multilevel, and Spherical layouts lowered to Draw3d.scene3d
-with BspExactVector / DepthSortPainter / rasterizeZBuffer, Billboard3d
-labels, Tagged3d picking, and VizFigure.panel bridging.
+3D graph visualization lowered to [`Draw3d.scene3d`](../../draw/sig/DRAW3D.md#type-scene3d) with `Billboard3d`
+labels, `Tagged3d` picking, and [`VizFigure.panel`](../../viz/sig/VIZ_FIGURE.md#type-panel) bridging.
+
+Supports 3D Fruchterman-Reingold, 3D Stress Majorization, 3D Multilevel,
+and Spherical layouts with `BspExactVector`, `DepthSortPainter`, and
+`rasterizeZBuffer`.
 
 ## Contents
 
@@ -83,7 +85,7 @@ sig
   val <a href="#val-topanel3d">toPanel3d</a> : ('n, 'e) diagram3d -&gt; VizFigure.panel
   val <a href="#val-extractpanels3d">extractPanels3d</a> : VizFigure.compiled -&gt; compiled3d list
   val <a href="#val-todraw">toDraw</a> : FontBook.t -&gt; ('n, 'e) diagram3d -&gt; Draw.scene
-  val <a href="#val-toimage">toImage</a> : FontBook.t * {<a href="#fld-toimage.dpi">dpi</a> : real, <a href="#fld-toimage.supersample">supersample</a> : int} -&gt; ('n, 'e) diagram3d -&gt; Image.t
+  val <a href="#val-toimage">toImage</a> : FontBook.t * VizText.image_options -&gt; ('n, 'e) diagram3d -&gt; Image.t
 end
 </pre>
 
@@ -456,19 +458,14 @@ val toDraw : FontBook.t -> ('n, 'e) diagram3d -> Draw.scene
 ### <a name="val-toimage"></a>`toImage`
 
 ```sml
-val toImage : FontBook.t * {dpi : real, supersample : int} -> ('n, 'e) diagram3d -> Image.t
+val toImage : FontBook.t * VizText.image_options -> ('n, 'e) diagram3d -> Image.t
 ```
 
-`toImage (book, cfg) d` renders `d` directly into an [`Image.t`](../../image/sig/IMAGE.md#type-t) via [`Draw3d.rasterizeZBuffer`](../../draw/sig/DRAW3D.md#val-rasterizezbuffer).
+`toImage (book, opts) d` renders `d` directly into an [`Image.t`](../../image/sig/IMAGE.md#type-t) via [`Draw3d.rasterizeZBuffer`](../../draw/sig/DRAW3D.md#val-rasterizezbuffer).
 
 **Raises** [`GraphError.GraphError`](../../graph/sig/GRAPH_ERROR.md#exn-grapherror) on invalid limits or [`DrawRaster.RasterLimitError`](../../draw/sig/DRAW_RASTER.md#exn-rasterlimiterror) on invalid dimensions/DPI.
 
 **Example** `let val g = Graph.fromEdges Graph.Undirected {nodes = [0, 1], edges = [(0, 1, ())]} val img = toImage (FontBook.default (), {dpi = 72.0, supersample = 1}) (withSizePt (40.0, 40.0) (diagram3d g)) in Image.width img = 40 andalso Image.height img = 40 end`
-
-| Field | Type | Description |
-| --- | --- | --- |
-| <a name="fld-toimage.dpi"></a>`dpi` | `real` |  |
-| <a name="fld-toimage.supersample"></a>`supersample` | `int` |  |
 
 ---
 

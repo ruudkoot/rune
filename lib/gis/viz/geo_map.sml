@@ -31,14 +31,7 @@ struct
     left : real
   }
 
-  datatype legend_pos =
-      LegendAuto
-    | LegendTopRight
-    | LegendTopLeft
-    | LegendBottomRight
-    | LegendBottomLeft
-    | LegendOutsideRight
-    | LegendNone
+  datatype legend_pos = datatype VizText.legend_pos
 
   datatype scale_units =
       Metric
@@ -1567,27 +1560,6 @@ struct
           end
       | _ => []) layers)
 
-  (* ---- Layout paragraph helper ---- *)
-
-  fun layoutText (book : FontBook.t, theme : VizTheme.t, sizePt : real,
-                  align : FontLayout.align, txt : string) : FontLayout.paragraph =
-    let
-      val sz = Real.max (4.0, Real.min (48.0, if Real.isFinite sizePt then sizePt else #labelSizePt theme))
-    in
-      FontLayout.layoutParagraph {
-        book = book,
-        typeface = #typeface theme,
-        sizePt = sz,
-        maxWidthPt = NONE,
-        lineHeightFactor = 1.15,
-        baseDir = FontBidi.DirLtr,
-        wrap = FontLayout.NoWrap,
-        align = align,
-        tabularNums = true
-      } txt
-      handle _ => {lines = [], widthPt = 0.0, heightPt = sz, firstBaselineYPt = sz * 0.8}
-    end
-
   (* ---- Core compiler ---- *)
 
   fun compileInternal (bookOverrideOpt : FontBook.t option) (Map m0 : map)
@@ -1626,7 +1598,14 @@ struct
         if String.size (#title m0) = 0 then Draw.Empty
         else
           let
-            val tp = layoutText (book, theme, #titleSizePt theme, FontLayout.AlignCenter, #title m0)
+            val tp = VizText.layoutText {
+              book = book,
+              theme = theme,
+              sizePt = #titleSizePt theme,
+              maxWidthPt = NONE,
+              align = FontLayout.AlignCenter,
+              tabularNums = true
+            } (#title m0)
             val y = !topCursor
             val x = 0.5 * (canvasW - #widthPt tp)
             val () = topCursor := y + #heightPt tp + 4.0
@@ -1637,7 +1616,14 @@ struct
         if String.size (#subtitle m0) = 0 then Draw.Empty
         else
           let
-            val sp = layoutText (book, theme, #subtitleSizePt theme, FontLayout.AlignCenter, #subtitle m0)
+            val sp = VizText.layoutText {
+              book = book,
+              theme = theme,
+              sizePt = #subtitleSizePt theme,
+              maxWidthPt = NONE,
+              align = FontLayout.AlignCenter,
+              tabularNums = true
+            } (#subtitle m0)
             val y = !topCursor
             val x = 0.5 * (canvasW - #widthPt sp)
             val () = topCursor := y + #heightPt sp + 6.0
@@ -1694,11 +1680,15 @@ struct
         case effectiveLegPos of
           LegendOutsideRight => maxLegW + 12.0
         | _ => 0.0
+      val bottomReserved =
+        case effectiveLegPos of
+          LegendOutsideBottom => totalLegH + 12.0
+        | _ => 0.0
 
       val vpMinX = #left pad
       val vpMinY = Real.min (canvasH - 12.0, !topCursor)
       val vpMaxX = Real.max (vpMinX + 16.0, canvasW - #right pad - rightReserved)
-      val vpMaxY = Real.max (vpMinY + 16.0, canvasH - #bottom pad)
+      val vpMaxY = Real.max (vpMinY + 16.0, canvasH - #bottom pad - bottomReserved)
       val viewport : G2.box = {minX = vpMinX, minY = vpMinY, maxX = vpMaxX, maxY = vpMaxY}
 
       (* Map bounds -> screen affine transform *)
@@ -2421,6 +2411,7 @@ struct
         | LegendBottomRight => G2.pt (vpMaxX - margin - w, vpMaxY - margin - h)
         | LegendBottomLeft => G2.pt (vpMinX + margin, vpMaxY - margin - h)
         | LegendOutsideRight => G2.pt (vpMaxX + 10.0, vpMaxY - margin - h)
+        | LegendOutsideBottom => G2.pt (vpMinX + margin, vpMaxY + 10.0)
         | LegendAuto => G2.pt (vpMinX + margin, vpMaxY - margin - h)
         | LegendNone => G2.pt (vpMinX + margin, vpMaxY - margin - h)
 
@@ -2536,13 +2527,15 @@ struct
             val legX =
               case effectiveLegPos of
                 LegendOutsideRight => vpMaxX + 10.0
+              | LegendOutsideBottom => vpMinX + 8.0
               | LegendTopLeft => vpMinX + 8.0
               | LegendBottomLeft => vpMinX + 8.0
               | LegendTopRight => Real.max (vpMinX + 4.0, vpMaxX - maxLegW - 8.0)
               | _ => Real.max (vpMinX + 4.0, vpMaxX - maxLegW - 8.0)
             val startY =
               case effectiveLegPos of
-                LegendBottomLeft => Real.max (vpMinY + 6.0, vpMaxY - totalLegH - 6.0)
+                LegendOutsideBottom => vpMaxY + 10.0
+              | LegendBottomLeft => Real.max (vpMinY + 6.0, vpMaxY - totalLegH - 6.0)
               | LegendBottomRight => Real.max (vpMinY + 6.0, vpMaxY - totalLegH - 6.0)
               | _ => vpMinY + 6.0
             val yCur = ref startY
@@ -2576,7 +2569,10 @@ struct
                     end
                 | LegColorbar spec =>
                     let
-                      val cbH = Real.min (96.0, Real.max (44.0, vpMaxY - y0 - 16.0))
+                      val availBot =
+                        if effectiveLegPos = LegendOutsideBottom then canvasH - #bottom pad
+                        else vpMaxY
+                      val cbH = Real.min (96.0, Real.max (44.0, availBot - y0 - 16.0))
                       val rect : G2.box = {minX = legX + 4.0, minY = y0 + 14.0, maxX = legX + 16.0, maxY = y0 + 14.0 + cbH}
                       val cbN = VizLegend.buildColorbar {
                         book = book, theme = theme, rect = rect, fontSizePt = smallFs, spec = spec

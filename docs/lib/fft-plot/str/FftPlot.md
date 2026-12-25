@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`FFT_PLOT`](../sig/FFT_PLOT.md) |
 | Status | required |
-| Members | 12 |
+| Members | 10 |
 | Tests | not listed |
 | Source | [lib/fft/plot/fft\_plot.sml](../../../../lib/fft/plot/fft_plot.sml) |
 
@@ -33,8 +33,6 @@ What each means is on [`FFT_PLOT`](../sig/FFT_PLOT.md); the types are this struc
 | val | [`scalogramPlot`](../sig/FFT_PLOT.md#val-scalogramplot) | `plot_opts -> {coeffs : {im : real, re : real} Tensor.t, coi : real Tensor.t option, frequencies : real Tensor.t, logY : bool, power : bool, times : real Tensor.t, unitLabel : string option} -> VizFigure.t` |
 | val | [`spectrogramPlot`](../sig/FFT_PLOT.md#val-spectrogramplot) | `plot_opts -> {db : bool, dynamicRangeDb : real option, freqs : real Tensor.t, logY : bool, times : real Tensor.t, unitLabel : string option, values : real Tensor.t} -> VizFigure.t` |
 | val | [`spectrum2dPlot`](../sig/FFT_PLOT.md#val-spectrum2dplot) | `plot_opts -> {logMagnitude : bool, shifted : bool, spectrum : {im : real, re : real} Tensor.t, unitLabel : string option} -> VizFigure.t` |
-| val | [`toDraw`](../sig/FFT_PLOT.md#val-todraw) | `FontBook.t -> VizFigure.t -> {background : Color.t option, heightPt : real, root : Draw.node, widthPt : real}` |
-| val | [`toImage`](../sig/FFT_PLOT.md#val-toimage) | `FontBook.t * {dpi : real} -> VizFigure.t -> Image.t` |
 | val | [`waveletSubbandsPlot`](../sig/FFT_PLOT.md#val-waveletsubbandsplot) | `plot_opts -> {coeffs : real Tensor.t list, labels : string list option} -> VizFigure.t` |
 | val | [`windowResponsePlot`](../sig/FFT_PLOT.md#val-windowresponseplot) | `plot_opts -> {floorDb : real, nfft : int option, windows : (string * real Tensor.t) list} -> VizFigure.t` |
 

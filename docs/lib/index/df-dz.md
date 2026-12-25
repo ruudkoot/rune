@@ -1,6 +1,6 @@
 # Index: D (df-dz)
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) **df-dz** [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) **df-dz** [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-im](ia-im.md) [in](in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `df_method` (type): [MIXED_EFFECTS](../stats/sig/MIXED_EFFECTS.md#type-df_method) (`stats`)
 - `dfa` (type): [XML_DTD](../xml/sig/XML_DTD.md#type-dfa) (`xml`)
@@ -635,8 +635,8 @@
 - `DotParse` (str): [`dot`](../dot/str/DotParse.md)
 - `DotParse.A` (str): [`dot`](../dot/str/DotAst.md)
 - `DotParse.L` (str): [`dot`](../dot/str/DotLex.md)
-- `dotplot` (val): [BIO_VIZ_PLOT](../bio-viz/sig/BIO_VIZ_PLOT.md#val-dotplot) (`bio/viz`)
-- `dotplot_config` (type): [BIO_VIZ_PLOT](../bio-viz/sig/BIO_VIZ_PLOT.md#type-dotplot_config) (`bio/viz`)
+- `dotplot` (val): [BIO_VIZ_PLOT](../bio-plot/sig/BIO_VIZ_PLOT.md#val-dotplot) (`bio/plot`)
+- `dotplot_config` (type): [BIO_VIZ_PLOT](../bio-plot/sig/BIO_VIZ_PLOT.md#type-dotplot_config) (`bio/plot`)
 - `DotPrint` (str): [`dot`](../dot/str/DotPrint.md)
 - `DotPrint.A` (str): [`dot`](../dot/str/DotAst.md)
 - `DotProduct` (con): [ML_GP](../ml/sig/ML_GP.md#con-dotproduct) (`ml`)
@@ -725,6 +725,7 @@
 - `DrawRaster` (str): [`draw`](../draw/str/DrawRaster.md)
 - `DrawTable` (str): [`draw`](../draw/str/DrawTable.md)
 - `DrawTable.P` (str): [`draw`](../draw/str/DrawPath.md)
+- `drawText` (val): [VIZ_TEXT](../viz/sig/VIZ_TEXT.md#val-drawtext) (`viz`)
 - `DrawTextPath` (str): [`draw`](../draw/str/DrawTextPath.md)
 - `Drbg` (con): [CRYPTO_RANDOM](../crypto/sig/CRYPTO_RANDOM.md#con-drbg) (`crypto`)
 - `drbg` (type): [CRYPTO_RANDOM](../crypto/sig/CRYPTO_RANDOM.md#type-drbg) (`crypto`)

@@ -167,7 +167,7 @@
     {
      "kind": "type",
      "name": "t",
-     "spec": "type t = {\n  name : string,\n  viz : VizTheme.t,\n  surfaceColor : Color.t,\n  wireColor : Color.t,\n  wireWidthPt : real,\n  boundaryColor : Color.t,\n  nonManifoldColor : Color.t,\n  normalArrowColor : Color.t,\n  bvhBoxColor : Color.t,\n  sectionColor : Color.t,\n  keyLightDir : Geom3d.vec3,\n  fillLightDir : Geom3d.vec3,\n  ambient : real,\n  skyColor : Color.t,\n  groundColor : Color.t\n}",
+     "spec": "type t = {\n  name : string,\n  base : VizTheme.t,\n  surfaceColor : Color.t,\n  wireColor : Color.t,\n  wireWidthPt : real,\n  boundaryColor : Color.t,\n  nonManifoldColor : Color.t,\n  normalArrowColor : Color.t,\n  bvhBoxColor : Color.t,\n  sectionColor : Color.t,\n  keyLightDir : Geom3d.vec3,\n  fillLightDir : Geom3d.vec3,\n  ambient : real,\n  skyColor : Color.t,\n  groundColor : Color.t\n}",
      "doc": "3D mesh visualization and inspection theme paired with `VizTheme.t`.\n\n",
      "page": "sig/MESH_DRAW_THEME.md#type-t"
     },
@@ -175,21 +175,21 @@
      "kind": "val",
      "name": "studio",
      "spec": "val studio : t",
-     "doc": "Clean neutral studio lighting over white paper for publication figures.\n\n**Example** `#name studio = \"studio\" andalso Color.luminance (#background (#viz studio)) > 0.9`\n\n",
+     "doc": "Clean neutral studio lighting over white paper for publication figures.\n\n**Example** `#name studio = \"studio\" andalso Color.luminance (#background (#base studio)) > 0.9`\n\n",
      "page": "sig/MESH_DRAW_THEME.md#val-studio"
     },
     {
      "kind": "val",
      "name": "blueprint",
      "spec": "val blueprint : t",
-     "doc": "Technical CAD blueprint aesthetic with crisp white lines on deep Prussian blue.\n\n**Example** `#name blueprint = \"blueprint\" andalso Color.luminance (#background (#viz blueprint)) < 0.1`\n\n",
+     "doc": "Technical CAD blueprint aesthetic with crisp white lines on deep Prussian blue.\n\n**Example** `#name blueprint = \"blueprint\" andalso Color.luminance (#background (#base blueprint)) < 0.1`\n\n",
      "page": "sig/MESH_DRAW_THEME.md#val-blueprint"
     },
     {
      "kind": "val",
      "name": "clay",
      "spec": "val clay : t",
-     "doc": "Warm terracotta clay shading emphasizing curvature and silhouette flow.\n\n**Example** `#name clay = \"clay\" andalso Color.luminance (#background (#viz clay)) > 0.9`\n\n",
+     "doc": "Warm terracotta clay shading emphasizing curvature and silhouette flow.\n\n**Example** `#name clay = \"clay\" andalso Color.luminance (#background (#base clay)) > 0.9`\n\n",
      "page": "sig/MESH_DRAW_THEME.md#val-clay"
     },
     {
@@ -203,7 +203,7 @@
      "kind": "val",
      "name": "darkInspect",
      "spec": "val darkInspect : t",
-     "doc": "High-contrast dark-background diagnostic inspection theme with bright magenta/cyan highlights.\n\n**Example** `#name darkInspect = \"darkInspect\" andalso Color.luminance (#background (#viz darkInspect)) < 0.1`\n\n",
+     "doc": "High-contrast dark-background diagnostic inspection theme with bright magenta/cyan highlights.\n\n**Example** `#name darkInspect = \"darkInspect\" andalso Color.luminance (#background (#base darkInspect)) < 0.1`\n\n",
      "page": "sig/MESH_DRAW_THEME.md#val-darkinspect"
     },
     {
@@ -212,6 +212,13 @@
      "spec": "val wireframePaper : t",
      "doc": "Monochrome ink-on-paper vector wireframe theme suited to LaTeX/PDF publication diagrams.\n\n**Example** `#name wireframePaper = \"wireframePaper\" andalso #ambient wireframePaper > 0.0`\n\n",
      "page": "sig/MESH_DRAW_THEME.md#val-wireframepaper"
+    },
+    {
+     "kind": "val",
+     "name": "withBase",
+     "spec": "val withBase : VizTheme.t -> t -> t",
+     "doc": "`withBase viz theme` returns `theme` with its underlying `VizTheme.t` replaced by `viz`.\n\n**Example** `#name (#base (withBase VizTheme.dark studio)) = \"dark\"`\n\n",
+     "page": "sig/MESH_DRAW_THEME.md#val-withbase"
     }
    ]
   },

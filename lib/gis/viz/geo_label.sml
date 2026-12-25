@@ -70,7 +70,7 @@ struct
 
   fun haloNode {haloColor, haloWidthPt, node} : Draw.node =
     if not (Real.isFinite haloWidthPt) orelse haloWidthPt <= 0.0 then node
-    else Draw.labelHalo {haloColor = haloColor, haloWidthPt = haloWidthPt, node = node}
+    else VizText.haloNode {haloColor = haloColor, haloWidthPt = haloWidthPt, node = node}
 
   (* ---- Polygon anchors via GeoTopo.polylabel ---- *)
 
@@ -121,66 +121,49 @@ struct
 
   (* ---- Layout helpers ---- *)
 
+  fun effectiveTheme (theme : VizTheme.t, st : label_style) : VizTheme.t =
+    case #typeface st of
+      NONE => theme
+    | SOME tf => {
+        name = #name theme,
+        background = #background theme,
+        surface = #surface theme,
+        foreground = #foreground theme,
+        mutedForeground = #mutedForeground theme,
+        borderColor = #borderColor theme,
+        typeface = tf,
+        titleSizePt = #titleSizePt theme,
+        subtitleSizePt = #subtitleSizePt theme,
+        labelSizePt = #labelSizePt theme,
+        smallSizePt = #smallSizePt theme,
+        palette = #palette theme,
+        colormap = #colormap theme,
+        divergingColormap = #divergingColormap theme
+      }
+
+  fun clampFontSize (st : label_style) : real =
+    Real.max (4.0, Real.min (72.0, if Real.isFinite (#fontSizePt st) then #fontSizePt st else 8.0))
+
   fun layoutPara (book : FontBook.t, theme : VizTheme.t, st : label_style,
                   align : FontLayout.align, text : string) : FontLayout.paragraph =
-    let
-      val sz = Real.max (4.0, Real.min (72.0, if Real.isFinite (#fontSizePt st) then #fontSizePt st else 8.0))
-      val tf = Option.getOpt (#typeface st, #typeface theme)
-      val opts : FontLayout.paragraph_options = {
-        book = book,
-        typeface = tf,
-        sizePt = sz,
-        maxWidthPt = NONE,
-        lineHeightFactor = 1.15,
-        baseDir = FontBidi.DirLtr,
-        wrap = FontLayout.NoWrap,
-        align = align,
-        tabularNums = true
-      }
-    in
-      FontLayout.layoutParagraph opts text
-      handle _ => {lines = [], widthPt = 0.0, heightPt = sz, firstBaselineYPt = sz * 0.8}
-    end
-
-  fun boxesOverlap (a : G2.box, b : G2.box) : bool =
-    #minX a < #maxX b andalso #maxX a > #minX b
-    andalso #minY a < #maxY b andalso #maxY a > #minY b
-
-  fun overlapArea (a : G2.box, b : G2.box) : real =
-    let
-      val ox = Real.min (#maxX a, #maxX b) - Real.max (#minX a, #minX b)
-      val oy = Real.min (#maxY a, #maxY b) - Real.max (#minY a, #minY b)
-    in
-      if ox > 0.0 andalso oy > 0.0 then ox * oy else 0.0
-    end
-
-  fun oobArea (boundsOpt : G2.box option, b : G2.box) : real =
-    case boundsOpt of
-      NONE => 0.0
-    | SOME bd =>
-        let
-          val bArea = Real.max (0.0, (#maxX b - #minX b) * (#maxY b - #minY b))
-          val inArea = overlapArea (bd, b)
-        in
-          Real.max (0.0, bArea - inArea)
-        end
-
-  fun insideBounds (boundsOpt : G2.box option, b : G2.box) : bool =
-    case boundsOpt of
-      NONE => true
-    | SOME bd =>
-        #minX b >= #minX bd andalso #maxX b <= #maxX bd
-        andalso #minY b >= #minY bd andalso #maxY b <= #maxY bd
+    VizText.layoutText {
+      book = book,
+      theme = effectiveTheme (theme, st),
+      sizePt = clampFontSize st,
+      maxWidthPt = NONE,
+      align = align,
+      tabularNums = true
+    } text
 
   (* 9 candidate placement slots around anchor (0 = TopRight preferred, 8 = Center) *)
   fun makeCandidates (anchor : G2.point, off : real, w : real, h : real, pad : real)
-      : {origin : G2.point, box : G2.box, prefCost : real} vector =
+      : VizLabel.candidate vector =
     let
       val ax = #x anchor
       val ay = #y anchor
       val d = Real.max (0.0, off)
       val dDiag = 0.7071 * d
-      fun mk (ox, oy, cost) =
+      fun mk (ox, oy, pen) : VizLabel.candidate =
         let
           val b : G2.box = {
             minX = ox - pad,
@@ -189,7 +172,7 @@ struct
             maxY = oy + h + pad
           }
         in
-          {origin = G2.pt (ox, oy), box = b, prefCost = cost}
+          {origin = G2.pt (ox, oy), bbox = b, penalty = pen}
         end
     in
       Vector.fromList [
@@ -206,20 +189,15 @@ struct
     end
 
   fun sortByPriorityDesc (items : (int * point_label_req) list) : (int * point_label_req) list =
-    let
-      fun insert (x as (idxX, reqX), []) = [x]
-        | insert (x as (idxX, reqX), (y as (idxY, reqY)) :: ys) =
-            let
-              val px = #priority reqX
-              val py = #priority reqY
-            in
-              if px > py orelse (Real.== (px, py) andalso idxX < idxY)
-              then x :: y :: ys
-              else y :: insert (x, ys)
-            end
-    in
-      List.foldl insert [] items
-    end
+    ListSort.sort (fn ((idxA, reqA), (idxB, reqB)) =>
+      let
+        val pa = if Real.isFinite (#priority reqA) then #priority reqA else ~1.0e30
+        val pb = if Real.isFinite (#priority reqB) then #priority reqB else ~1.0e30
+      in
+        case Real.compare (pb, pa) of
+          EQUAL => Int.compare (idxA, idxB)
+        | ord => ord
+      end) items
 
   fun placeLabels (opts : layout_options) (reqs : point_label_req list)
       : {placed : placed_label list, dropped : point_label_req list, node : Draw.node} =
@@ -227,18 +205,21 @@ struct
     else
       let
         val indexed = List.tabulate (List.length reqs, fn i => (i, List.nth (reqs, i)))
-        val sorted = sortByPriorityDesc indexed
-        val validReqs = List.filter (fn (_, r) =>
-          G2.isFinitePoint (#anchor r) andalso String.size (#text r) > 0) sorted
-        val m = List.length validReqs
+        val (validIndexed, invalidIndexed) =
+          List.partition (fn (_, r) =>
+            G2.isFinitePoint (#anchor r) andalso String.size (#text r) > 0) indexed
+        val sorted = sortByPriorityDesc validIndexed
+        val m = List.length sorted
       in
         if m = 0 then {placed = [], dropped = reqs, node = Draw.Empty}
         else
           let
-            val reqVec = Vector.fromList validReqs
+            val reqVec = Vector.fromList sorted
             val prepared = Vector.map (fn (_, r) =>
               let
                 val st = Option.getOpt (#style r, #defaultStyle opts)
+                val effTh = effectiveTheme (#theme opts, st)
+                val sz = clampFontSize st
                 val pad = Real.max (0.0, if Real.isFinite (#paddingPt st) then #paddingPt st else 1.5)
                 val para = layoutPara (#book opts, #theme opts, st, FontLayout.AlignLeft, #text r)
                 val w = Real.max (1.0, #widthPt para)
@@ -246,148 +227,75 @@ struct
                 val off = if Real.isFinite (#offsetPt r) then #offsetPt r else 3.0
                 val cands = makeCandidates (#anchor r, off, w, h, pad)
               in
-                {req = r, style = st, para = para, cands = cands}
+                {req = r, style = st, effTheme = effTh, fontSizePt = sz, cands = cands}
               end) reqVec
 
-            (* Current slot index for each item in 0..m-1 *)
-            val slots = Array.array (m, 0)
-            val boundsOpt = #bounds opts
-
-            fun slotCost (i : int, slotIdx : int, placedCount : int) : real =
+            val vizItems = Vector.tabulate (m, fn i =>
               let
-                val itemI = Vector.sub (prepared, i)
-                val candI = Vector.sub (#cands itemI, slotIdx)
-                val boxI = #box candI
-                val oob = 100.0 * oobArea (boundsOpt, boxI)
-                fun sumOv (j, acc) =
-                  if j >= placedCount then acc
-                  else if j = i then sumOv (j + 1, acc)
-                  else
-                    let
-                      val itemJ = Vector.sub (prepared, j)
-                      val boxJ = #box (Vector.sub (#cands itemJ, Array.sub (slots, j)))
-                    in
-                      sumOv (j + 1, acc + overlapArea (boxI, boxJ))
-                    end
+                val prep = Vector.sub (prepared, i)
+                val prio = #priority (#req prep)
               in
-                #prefCost candI + oob + 25.0 * sumOv (0, 0.0)
-              end
+                {
+                  id = i,
+                  priority = if Real.isFinite prio then prio else ~1.0e30,
+                  candidates = #cands prep
+                } : VizLabel.item
+              end)
 
-            (* Phase 1: Greedy priority initialization *)
-            fun greedyInit i =
-              if i >= m then ()
-              else
-                let
-                  val nCands = Vector.length (#cands (Vector.sub (prepared, i)))
-                  fun bestSlot (k, bestK, bestC) =
-                    if k >= nCands then bestK
-                    else
-                      let val c = slotCost (i, k, i)
-                      in if c < bestC then bestSlot (k + 1, k, c) else bestSlot (k + 1, bestK, bestC) end
-                  val chosen = bestSlot (1, 0, slotCost (i, 0, i))
-                in
-                  Array.update (slots, i, chosen);
-                  greedyInit (i + 1)
-                end
-            val () = greedyInit 0
+            val vizOpts : VizLabel.options = {
+              obstacles = Vector.fromList [],
+              bounds = #bounds opts,
+              paddingPt = 0.0,
+              annealIterations = #annealIterations opts,
+              seed = #seed opts,
+              allowDrop = true
+            }
 
-            (* Phase 2: Deterministic simulated annealing refinement *)
-            val nIter = Int.max (0, Int.min (5000, #annealIterations opts))
-            fun anneal (iter, rng, temp) =
-              if iter >= nIter orelse m <= 1 then ()
-              else
-                let
-                  val (idx, rng1) = Random.int (0, m - 1) rng
-                  val nCands = Vector.length (#cands (Vector.sub (prepared, idx)))
-                  val oldSlot = Array.sub (slots, idx)
-                  val (newSlot, rng2) = Random.int (0, nCands - 1) rng1
-                in
-                  if newSlot = oldSlot then anneal (iter + 1, rng2, temp * 0.985)
-                  else
-                    let
-                      val eOld = slotCost (idx, oldSlot, m)
-                      val eNew = slotCost (idx, newSlot, m)
-                      val dE = eNew - eOld
-                      val (u, rng3) = Random.real rng2
-                      val accept = dE <= 0.0 orelse (temp > 1.0e~6 andalso u < Math.exp (~dE / temp))
-                    in
-                      if accept then Array.update (slots, idx, newSlot) else ();
-                      anneal (iter + 1, rng3, temp * 0.985)
-                    end
-                end
-            val () = anneal (0, Random.fromSeed (#seed opts), 40.0)
+            val placements = VizLabel.place vizOpts vizItems
+            val placedMask = Array.array (m, false)
 
-            (* Phase 3: Strict collision-free acceptance in descending priority order *)
-            val acceptedBoxes = ref ([] : G2.box list)
-            val placedRev = ref ([] : placed_label list)
-            val droppedRev = ref ([] : point_label_req list)
-            val nodesRev = ref ([] : Draw.node list)
+            val placed = List.map (fn (pl : VizLabel.placement) =>
+              let
+                val idx = #id pl
+                val () = Array.update (placedMask, idx, true)
+                val prep = Vector.sub (prepared, idx)
+                val r = #req prep
+                val st = #style prep
+                val rawNd = VizText.drawText {
+                  book = #book opts,
+                  theme = #effTheme prep,
+                  sizePt = #fontSizePt prep,
+                  color = #color st,
+                  origin = #origin pl,
+                  anchorX = 0.0,
+                  anchorY = 0.0,
+                  maxWidthPt = NONE,
+                  align = FontLayout.AlignLeft,
+                  tabularNums = true
+                } (#text r)
+                val nd =
+                  case #haloColor st of
+                    NONE => rawNd
+                  | SOME hc => haloNode {haloColor = hc, haloWidthPt = #haloWidthPt st, node = rawNd}
+              in
+                {
+                  text = #text r,
+                  origin = #origin pl,
+                  anchor = #anchor r,
+                  bbox = #bbox pl,
+                  node = nd
+                } : placed_label
+              end) placements
 
-            fun finalize i =
-              if i >= m then ()
-              else
-                let
-                  val item = Vector.sub (prepared, i)
-                  val r = #req item
-                  val st = #style item
-                  val cands = #cands item
-                  val nCands = Vector.length cands
-                  val chosenSlot = Array.sub (slots, i)
-                  fun fitsBox b =
-                    insideBounds (boundsOpt, b)
-                    andalso not (List.exists (fn ab => boxesOverlap (b, ab)) (!acceptedBoxes))
-                  (* Prefer annealed slot if collision-free; otherwise try remaining slots *)
-                  val finalCandOpt =
-                    let val c0 = Vector.sub (cands, chosenSlot)
-                    in
-                      if fitsBox (#box c0) then SOME c0
-                      else
-                        let
-                          fun tryK k =
-                            if k >= nCands then NONE
-                            else
-                              let val ck = Vector.sub (cands, k)
-                              in if fitsBox (#box ck) then SOME ck else tryK (k + 1) end
-                        in
-                          tryK 0
-                        end
-                    end
-                in
-                  (case finalCandOpt of
-                     NONE => droppedRev := r :: !droppedRev
-                   | SOME cand =>
-                       let
-                         val rawNd = Draw.Paragraph {
-                           origin = #origin cand,
-                           paragraph = #para item,
-                           paint = Draw.Solid (#color st)
-                         }
-                         val nd =
-                           case #haloColor st of
-                             NONE => rawNd
-                           | SOME hc => haloNode {haloColor = hc, haloWidthPt = #haloWidthPt st, node = rawNd}
-                         val pl : placed_label = {
-                           text = #text r,
-                           origin = #origin cand,
-                           anchor = #anchor r,
-                           bbox = #box cand,
-                           node = nd
-                         }
-                       in
-                         acceptedBoxes := #box cand :: !acceptedBoxes;
-                         placedRev := pl :: !placedRev;
-                         nodesRev := nd :: !nodesRev
-                       end);
-                  finalize (i + 1)
-                end
-            val () = finalize 0
+            fun collectDropped (i, acc) =
+              if i >= m then List.rev acc
+              else if Array.sub (placedMask, i) then collectDropped (i + 1, acc)
+              else collectDropped (i + 1, #req (Vector.sub (prepared, i)) :: acc)
 
-            val emptyReqs = List.map #2 (List.filter (fn (_, r) =>
-              not (G2.isFinitePoint (#anchor r) andalso String.size (#text r) > 0)) sorted)
-            val placed = List.rev (!placedRev)
-            val dropped = List.rev (!droppedRev) @ emptyReqs
+            val dropped = collectDropped (0, []) @ List.map #2 invalidIndexed
+            val nodes = List.map #node placed
             val grp =
-              case List.rev (!nodesRev) of
+              case nodes of
                 [] => Draw.Empty
               | [single] => single
               | many => Draw.Group many

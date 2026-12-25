@@ -1,6 +1,6 @@
 # Index: S (sf-so)
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) **sf-so** [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-im](ia-im.md) [in](in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) **sf-so** [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `sf` (val): [DIST](../stats-core/sig/DIST.md#val-sf) (`stats/core`)
 - `sfdp_options` (type): [GRAPH_FORCE](../graphviz/sig/GRAPH_FORCE.md#type-sfdp_options) (`graphviz`)
@@ -360,7 +360,7 @@
 - `signal` (type): [POSIX_PROCESS](../basis/sig/POSIX_PROCESS.md#type-signal) (`basis`), [POSIX_SIGNAL](../basis/sig/POSIX_SIGNAL.md#type-signal) (`basis`), [UNIX](../basis/sig/UNIX.md#type-signal) (`basis`)
 - `signal` (val): [CL_CONTROL](../language/lisp/sig/CL_CONTROL.md#val-signal) (`language/lisp`), [SYSTEM_ARB](../test/property-basis/sig/SYSTEM_ARB.md#val-signal) (`test/property/basis`)
 - `Signalled` (con): [SUPERVISOR](../test/runner/sig/SUPERVISOR.md#con-signalled) (`test/runner`)
-- `SignalTrack` (con): [BIO_VIZ_TRACK](../bio-viz/sig/BIO_VIZ_TRACK.md#con-signaltrack) (`bio/viz`)
+- `SignalTrack` (con): [BIO_VIZ_TRACK](../bio-plot/sig/BIO_VIZ_TRACK.md#con-signaltrack) (`bio/plot`)
 - `signAt` (val): [REAL_INF](../math/realinf/sig/REAL_INF.md#val-signat) (`math/realinf`)
 - `SIGNATURE` (sig): [`logic`](../logic/sig/SIGNATURE.md)
 - `Signature` (con): [GRAPH_SHAPE](../graphviz/sig/GRAPH_SHAPE.md#con-signature) (`graphviz`)
@@ -563,7 +563,7 @@
 - `SLabelRef` (con): [CL_READER](../language/lisp/sig/CL_READER.md#con-slabelref) (`language/lisp`), [SCM_DATUM](../language/scheme/sig/SCM_DATUM.md#con-slabelref) (`language/scheme`)
 - `Slaney` (con): [SPEECH_FEATURE](../nlp-speech/sig/SPEECH_FEATURE.md#con-slaney) (`nlp/speech`), [STFT](../fft/sig/STFT.md#con-slaney) (`fft`)
 - `slant` (type): [FONT_BOOK](../font/sig/FONT_BOOK.md#type-slant) (`font`)
-- `Slanted` (con): [BIO_VIZ_PHYLO](../bio-viz/sig/BIO_VIZ_PHYLO.md#con-slanted) (`bio/viz`)
+- `Slanted` (con): [BIO_VIZ_PHYLO](../bio-plot/sig/BIO_VIZ_PHYLO.md#con-slanted) (`bio/plot`)
 - `slashExpansion` (val): [MOD_FORM](../math/modform/sig/MOD_FORM.md#val-slashexpansion) (`math/modform`)
 - `sleep` (val): [OS_PROCESS](../basis/sig/OS_PROCESS.md#val-sleep) (`basis`), [POSIX_PROCESS](../basis/sig/POSIX_PROCESS.md#val-sleep) (`basis`)
 - `sleepMicros` (val): [SQLITE_VFS](../sqlite/sig/SQLITE_VFS.md#val-sleepmicros) (`sqlite`)

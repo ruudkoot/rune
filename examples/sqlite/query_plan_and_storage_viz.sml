@@ -455,7 +455,7 @@ struct
         val () = need (Vector.length (#panels2d cf) = 4, "expected 4 panels in compiled figure")
 
         (* Render PNG, SVG 2, and PDF 2.0 and validate all 3 *)
-        val rasterImg = Plot.toImage (book, {dpi = 72.0}) figure
+        val rasterImg = Plot.toImage (book, {dpi = 72.0, supersample = 1}) figure
         val imgW = Image.width rasterImg
         val imgH = Image.height rasterImg
         val pngBytes = Png.encode rasterImg

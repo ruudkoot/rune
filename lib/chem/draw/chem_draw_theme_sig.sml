@@ -9,6 +9,7 @@ sig
   (* Visual theme controlling background, bond/atom ink, typography, bond
      metrics, canvas padding, and element-coloring policy. *)
   type t = {
+    base : VizTheme.t,
     name : string,
     background : Color.t,
     foreground : Color.t,
@@ -53,4 +54,9 @@ sig
 
      Example: `Color.approxEqual 1.0e~6 (elementColor monochrome 8, #foreground monochrome) andalso not (Color.approxEqual 1.0e~3 (elementColor rdkitLight 8, elementColor rdkitLight 7))` *)
   val elementColor : t -> int -> Color.t
+
+  (* `withBase viz theme` returns `theme` with `#base`, `#background`, `#foreground`, and `#typeface` updated from `viz`.
+
+     Example: `Color.luminance (#background (withBase VizTheme.dark rdkitLight)) < 0.1` *)
+  val withBase : VizTheme.t -> t -> t
 end

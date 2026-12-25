@@ -6,7 +6,7 @@ structure MeshDrawTheme :> MESH_DRAW_THEME =
 struct
   type t = {
     name : string,
-    viz : VizTheme.t,
+    base : VizTheme.t,
     surfaceColor : Color.t,
     wireColor : Color.t,
     wireWidthPt : real,
@@ -47,7 +47,7 @@ struct
 
   val studio : t = {
     name = "studio",
-    viz = VizTheme.publication,
+    base = VizTheme.publication,
     surfaceColor = Color.fromRgb8 (208, 214, 224),
     wireColor = Color.fromRgb8 (42, 50, 62),
     wireWidthPt = 0.65,
@@ -65,7 +65,7 @@ struct
 
   val blueprint : t = {
     name = "blueprint",
-    viz = blueprintViz,
+    base = blueprintViz,
     surfaceColor = Color.fromRgb8 (22, 68, 120),
     wireColor = Color.fromRgb8 (240, 248, 255),
     wireWidthPt = 0.75,
@@ -83,7 +83,7 @@ struct
 
   val clay : t = {
     name = "clay",
-    viz = VizTheme.classic,
+    base = VizTheme.classic,
     surfaceColor = Color.fromRgb8 (198, 108, 82),
     wireColor = Color.fromRgb8 (64, 42, 34),
     wireWidthPt = 0.65,
@@ -101,7 +101,7 @@ struct
 
   val cadShaded : t = {
     name = "cadShaded",
-    viz = VizTheme.minimal,
+    base = VizTheme.minimal,
     surfaceColor = Color.fromRgb8 (110, 148, 188),
     wireColor = Color.fromRgb8 (30, 40, 52),
     wireWidthPt = 0.70,
@@ -119,7 +119,7 @@ struct
 
   val darkInspect : t = {
     name = "darkInspect",
-    viz = VizTheme.dark,
+    base = VizTheme.dark,
     surfaceColor = Color.fromRgb8 (78, 92, 114),
     wireColor = Color.fromRgb8 (202, 212, 226),
     wireWidthPt = 0.70,
@@ -137,7 +137,7 @@ struct
 
   val wireframePaper : t = {
     name = "wireframePaper",
-    viz = VizTheme.tikz,
+    base = VizTheme.tikz,
     surfaceColor = Color.white,
     wireColor = Color.black,
     wireWidthPt = 0.75,
@@ -152,4 +152,25 @@ struct
     skyColor = Color.white,
     groundColor = Color.fromRgb8 (224, 224, 224)
   }
+
+  fun withBase (viz : VizTheme.t) (th : t) : t =
+    {
+      name = #name th,
+      base = viz,
+      surfaceColor = #surfaceColor th,
+      wireColor =
+        if Color.contrastRatio (#background viz, #wireColor th) < 2.0 then #foreground viz
+        else #wireColor th,
+      wireWidthPt = #wireWidthPt th,
+      boundaryColor = #boundaryColor th,
+      nonManifoldColor = #nonManifoldColor th,
+      normalArrowColor = #normalArrowColor th,
+      bvhBoxColor = #bvhBoxColor th,
+      sectionColor = #sectionColor th,
+      keyLightDir = #keyLightDir th,
+      fillLightDir = #fillLightDir th,
+      ambient = #ambient th,
+      skyColor = #skyColor th,
+      groundColor = #groundColor th
+    }
 end

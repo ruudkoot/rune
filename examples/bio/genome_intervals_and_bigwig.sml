@@ -318,17 +318,14 @@ struct
             heightPt = 44.0
           }
         ]
-        val svgDoc = BioVizTrack.toSvg (book, trackCfg, tracks)
-        val () = need (SvgValidate.isValid Svg.Svg2 svgDoc, "BioVizTrack SVG failed SvgValidate")
+        val scene = BioVizTrack.toDraw (book, trackCfg, tracks)
+        val svgDoc = SvgDraw.fromDraw scene
+        val () = need (SvgValidate.isValid Svg.Svg2 svgDoc, "BioVizTrack SvgDraw SVG failed SvgValidate")
         val svgText = Svg.toString svgDoc
         val () = need (String.isSubstring "<svg" svgText
-                       andalso String.isSubstring "ALPHA1" svgText
-                       andalso String.isSubstring "BigWig Coverage" svgText,
-                       "rendered SVG missing expected track labels")
-
-        val scene = BioVizTrack.toDraw (book, trackCfg, tracks)
-        val svgFromDraw = SvgDraw.fromDraw scene
-        val () = need (SvgValidate.isValid Svg.Svg2 svgFromDraw, "SvgDraw.fromDraw SVG failed SvgValidate")
+                       andalso String.isSubstring "<path" svgText
+                       andalso String.size svgText > 1000,
+                       "rendered SVG missing expected vector paths")
 
         val svgPath = OS.Path.concat (dir, "genome_tracks.svg")
         val () = writeText (svgPath, svgText)

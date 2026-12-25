@@ -1280,14 +1280,14 @@ struct
       ]
       val plotsSvgOk = List.all (fn fig =>
         let
-          val sc = FPL.toDraw book fig
+          val sc = Plot.toDraw book fig
           val svgDoc = SvgDraw.fromDraw sc
           val svgStr = Svg.toString svgDoc
         in
           #widthPt sc > 0.0 andalso SvgValidate.isValid Svg.Svg2 svgDoc
           andalso String.isSubstring "<svg" svgStr
         end) figs
-      val pngImg = FPL.toImage (book, {dpi = 72.0}) (List.hd figs)
+      val pngImg = Plot.toImage (book, {dpi = 72.0, supersample = 1}) (List.hd figs)
       val pngRt = Png.decode (Png.encode pngImg)
       val pngOk = Image.width pngRt = Image.width pngImg andalso Image.height pngRt = Image.height pngImg
 

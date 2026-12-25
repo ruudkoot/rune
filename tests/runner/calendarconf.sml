@@ -568,7 +568,7 @@ struct
             val pdfOk =
               PdfValidate.isValid PdfValidate.ProfilePdf2_0 pdfDoc
               andalso Byte.unpackStringVec (Word8VectorSlice.slice (pdfBytes, 0, SOME 8)) = "%PDF-2.0"
-            val img = Plot.toImage (book, {dpi = 72.0}) fig
+            val img = Plot.toImage (book, {dpi = 72.0, supersample = 1}) fig
             val pngDec = Png.decode (Png.encode img)
             val pngOk = Image.width pngDec = Image.width img andalso Image.height pngDec = Image.height img
           in

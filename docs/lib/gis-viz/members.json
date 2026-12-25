@@ -180,8 +180,8 @@
     {
      "kind": "datatype",
      "name": "legend_pos",
-     "spec": "datatype legend_pos =\n    LegendAuto\n  | LegendTopRight\n  | LegendTopLeft\n  | LegendBottomRight\n  | LegendBottomLeft\n  | LegendOutsideRight\n  | LegendNone",
-     "doc": "Placement of auto-generated and custom map legends relative to the map viewport.\n\n",
+     "spec": "datatype legend_pos = datatype VizText.legend_pos",
+     "doc": "Placement of auto-generated and custom map legends relative to the map viewport (alias of `VizText.legend_pos`).\n\n",
      "page": "sig/GEO_MAP.md#type-legend_pos"
     },
     {

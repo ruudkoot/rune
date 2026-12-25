@@ -209,13 +209,33 @@ struct
       val book = FontBook.default ()
       val sc = DotViz.renderDot book "digraph Empty {}"
       val xsc = DotViz.renderXdotString book "digraph Empty {}"
-      val cg = GraphViz.compile book (DotViz.fromDot (DotParse.parse "digraph Empty {}"))
-      val dotBack = DotViz.toDotWithLayout cg
+      val emptyCg = GraphViz.compile book (DotViz.fromDot (DotParse.parse "digraph Empty {}"))
+      val dotBack = DotViz.toDotWithLayout emptyCg
     in
       check ("empty DOT renders cleanly", #widthPt sc > 0.0 andalso #heightPt sc > 0.0);
       check ("empty xdot renders cleanly", #widthPt xsc > 0.0 andalso #heightPt xsc > 0.0);
       check ("empty toDotWithLayout produces valid graph",
              length (#stmts dotBack) >= 1)
+    end
+
+  fun testToPanel () =
+    let
+      val book = FontBook.default ()
+      val g1 = DotParse.parse "digraph A { rankdir=LR; a [shape=box]; a -> b; }"
+      val g2 = DotParse.parse "graph B { x -- y -- z; }"
+      val fig = VizFigure.row 10.0 [
+        VizFigure.single (DotViz.toPanel g1),
+        VizFigure.single (DotViz.toPanel g2)
+      ]
+      val comp = VizFigure.compile book fig
+    in
+      check ("DotViz.toPanel composes inside VizFigure.row with 2 panels and valid bounds",
+             Vector.length (#panels comp) = 2
+             andalso #widthPt (#scene comp) > 0.0
+             andalso #heightPt (#scene comp) > 0.0
+             andalso hasBox (#root (#scene comp))
+             andalso #minX (#screenRectPt (Vector.sub (#panels comp, 1)))
+                     > #maxX (#screenRectPt (Vector.sub (#panels comp, 0))))
     end
 
   val tests =
@@ -225,7 +245,8 @@ struct
        Test.it "layout-engines-and-render-dot" testLayoutEnginesAndRenderDot,
        Test.it "render-xdot" testRenderXdot,
        Test.it "to-dot-with-layout-roundtrip" testToDotWithLayoutRoundTrip,
-       Test.it "empty-graph" testEmptyGraph]
+       Test.it "empty-graph" testEmptyGraph,
+       Test.it "to-panel" testToPanel]
 end
 
 structure DotVizTestsMain =

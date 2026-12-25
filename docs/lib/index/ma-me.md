@@ -1,6 +1,6 @@
 # Index: M (ma-me)
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) **ma-me** [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-im](ia-im.md) [in](in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) **ma-me** [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `M` (con): [X64](../x64/sig/X64.md#con-m) (`x64`)
 - `m_a1` (val): [PARI](../compat/pari/sig/PARI-p1.md#val-m_a1) (`compat/pari`)
@@ -266,8 +266,8 @@
 - `manager` (type): [BDD](../bdd/sig/BDD.md#type-manager) (`bdd`)
 - `MAnd` (con): [MODAL](../logic/sig/MODAL.md#con-mand) (`logic`)
 - `maneuver` (type): [GEO_ROUTE](../gis-network/sig/GEO_ROUTE.md#type-maneuver) (`gis/network`)
-- `manhattan_config` (type): [BIO_VIZ_PLOT](../bio-viz/sig/BIO_VIZ_PLOT.md#type-manhattan_config) (`bio/viz`)
-- `manhattanPlot` (val): [BIO_VIZ_PLOT](../bio-viz/sig/BIO_VIZ_PLOT.md#val-manhattanplot) (`bio/viz`)
+- `manhattan_config` (type): [BIO_VIZ_PLOT](../bio-plot/sig/BIO_VIZ_PLOT.md#type-manhattan_config) (`bio/plot`)
+- `manhattanPlot` (val): [BIO_VIZ_PLOT](../bio-plot/sig/BIO_VIZ_PLOT.md#val-manhattanplot) (`bio/plot`)
 - `manifest_entry` (type): [ODF_PACKAGE](../odf-package/sig/ODF_PACKAGE.md#type-manifest_entry) (`odf/package`)
 - `manifestEntries` (val): [ODF_PACKAGE](../odf-package/sig/ODF_PACKAGE.md#val-manifestentries) (`odf/package`)
 - `manin` (val): [MOD_FORM](../math/modform/sig/MOD_FORM.md#val-manin) (`math/modform`)

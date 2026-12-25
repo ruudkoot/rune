@@ -41,6 +41,13 @@
     },
     {
      "kind": "val",
+     "name": "toPanel",
+     "spec": "val toPanel : DotAst.graph -> VizFigure.panel",
+     "doc": "`toPanel g` wraps `DotAst.graph` `g` as a `VizFigure.panel` composable inside heterogeneous figures.\n\n**Raises** `DotError.DotError` or `GraphError.GraphError` during figure compilation on invalid attributes or exceeded limits.\n\n**Example** `let val g = DotParse.parse \"digraph G { a -> b; }\" val comp = VizFigure.compile (FontBook.default ()) (VizFigure.single (toPanel g)) in Vector.length (#panels comp) = 1 end`\n\n",
+     "page": "sig/DOT_VIZ.md#val-topanel"
+    },
+    {
+     "kind": "val",
      "name": "renderXdot",
      "spec": "val renderXdot : FontBook.t -> DotAst.graph -> Draw.scene",
      "doc": "`renderXdot book g` renders positioned `xdot` operations (`_draw_`, `_ldraw_`,\n`_hdraw_`, `_tdraw_`, `_hldraw_`, `_tldraw_`, `xdot`) from `g` into `Draw.scene`.\n\n**Raises** `DotError.DotError` on malformed `xdot` streams or exceeded limits.\n\n**Example** `let val g = DotParse.parse \"digraph G { graph [bb=\\\"0,0,100,60\\\", _draw_=\\\"c 7 -#000000 e 50 30 20 10\\\"]; }\" val sc = renderXdot (FontBook.default ()) g in Real.== (#widthPt sc, 100.0) andalso Real.== (#heightPt sc, 60.0) end`\n\n",

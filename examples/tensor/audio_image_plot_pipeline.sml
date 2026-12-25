@@ -138,7 +138,7 @@ struct
             (Plot.plot2d [Plot.line rmsPts]))))
       val fig = Plot.col 10.0 [Plot.single p1, Plot.single p2]
       val book = FontBook.default ()
-      val imgOut = Plot.toImage (book, {dpi = 96.0}) fig
+      val imgOut = Plot.toImage (book, {dpi = 96.0, supersample = 1}) fig
       val svgDoc = SvgDraw.fromDraw (Plot.toDraw book fig)
       val () = writeBytes (OS.Path.concat (dir, "audio_pipeline.png"), Png.encode imgOut)
       val () = writeText (OS.Path.concat (dir, "audio_pipeline.svg"), Svg.toString svgDoc)

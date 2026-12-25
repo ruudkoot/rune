@@ -1,6 +1,6 @@
 # Index: S (su-sz)
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) **su-sz** [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-im](ia-im.md) [in](in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) **su-sz** [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `SUB` (con): [A64](../aarch64/sig/A64.md#con-sub) (`aarch64`), [X64](../x64/sig/X64.md#con-sub) (`x64`)
 - `Sub` (con): [DOT_HTML](../dot/sig/DOT_HTML.md#con-sub) (`dot`), [SPEECH_SSML](../nlp-speech/sig/SPEECH_SSML.md#con-sub) (`nlp/speech`), [ZMTP](../zmtp/sig/ZMTP.md#con-sub) (`zmtp`)
@@ -162,9 +162,9 @@
 - `SubVerLe` (con): [SCM_LIBRARY](../language/scheme/sig/SCM_LIBRARY.md#con-subverle) (`language/scheme`), [SCM_R6RS_LIB](../language/scheme/sig/SCM_R6RS_LIB.md#con-subverle) (`language/scheme`)
 - `SubVerNot` (con): [SCM_LIBRARY](../language/scheme/sig/SCM_LIBRARY.md#con-subvernot) (`language/scheme`), [SCM_R6RS_LIB](../language/scheme/sig/SCM_R6RS_LIB.md#con-subvernot) (`language/scheme`)
 - `SubVerOr` (con): [SCM_LIBRARY](../language/scheme/sig/SCM_LIBRARY.md#con-subveror) (`language/scheme`), [SCM_R6RS_LIB](../language/scheme/sig/SCM_R6RS_LIB.md#con-subveror) (`language/scheme`)
-- `subword_config` (type): [NLP_VIZ_TEXT](../nlp-viz/sig/NLP_VIZ_TEXT.md#type-subword_config) (`nlp/viz`)
-- `subwordBandColor` (val): [NLP_VIZ_THEME](../nlp-viz/sig/NLP_VIZ_THEME.md#val-subwordbandcolor) (`nlp/viz`)
-- `subwordsToDraw` (val): [NLP_VIZ_TEXT](../nlp-viz/sig/NLP_VIZ_TEXT.md#val-subwordstodraw) (`nlp/viz`)
+- `subword_config` (type): [NLP_VIZ_TEXT](../nlp-draw/sig/NLP_VIZ_TEXT.md#type-subword_config) (`nlp/draw`)
+- `subwordBandColor` (val): [NLP_VIZ_THEME](../nlp-draw/sig/NLP_VIZ_THEME.md#val-subwordbandcolor) (`nlp/draw`)
+- `subwordsToDraw` (val): [NLP_VIZ_TEXT](../nlp-draw/sig/NLP_VIZ_TEXT.md#val-subwordstodraw) (`nlp/draw`)
 - `succ` (val): [CHAR](../basis/sig/CHAR.md#val-succ) (`basis`), [IP_ADDR](../net-addr/sig/IP_ADDR.md#val-succ) (`net/addr`)
 - `Success` (con): [WAM_INTERP](../language/prolog/sig/WAM_INTERP.md#con-success) (`language/prolog`)
 - `success` (val): [OS_PROCESS](../basis/sig/OS_PROCESS.md#val-success) (`basis`)

@@ -4,7 +4,7 @@
 
 From the **Raises** paragraphs of the documented entries.
 
-- `DotError.DotError`: [`fromDot`](sig/DOT_VIZ.md#val-fromdot) of DOT_VIZ, [`fromDotWithBook`](sig/DOT_VIZ.md#val-fromdotwithbook) of DOT_VIZ, [`renderDot`](sig/DOT_VIZ.md#val-renderdot) of DOT_VIZ, [`renderDotAst`](sig/DOT_VIZ.md#val-renderdotast) of DOT_VIZ, [`renderXdot`](sig/DOT_VIZ.md#val-renderxdot) of DOT_VIZ, [`renderXdotString`](sig/DOT_VIZ.md#val-renderxdotstring) of DOT_VIZ
+- `DotError.DotError`: [`fromDot`](sig/DOT_VIZ.md#val-fromdot) of DOT_VIZ, [`fromDotWithBook`](sig/DOT_VIZ.md#val-fromdotwithbook) of DOT_VIZ, [`renderDot`](sig/DOT_VIZ.md#val-renderdot) of DOT_VIZ, [`renderDotAst`](sig/DOT_VIZ.md#val-renderdotast) of DOT_VIZ, [`toPanel`](sig/DOT_VIZ.md#val-topanel) of DOT_VIZ, [`renderXdot`](sig/DOT_VIZ.md#val-renderxdot) of DOT_VIZ, [`renderXdotString`](sig/DOT_VIZ.md#val-renderxdotstring) of DOT_VIZ
 
 ---
 

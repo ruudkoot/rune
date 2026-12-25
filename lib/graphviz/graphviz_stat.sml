@@ -688,6 +688,6 @@ struct
   fun toDraw (book : FontBook.t) (st : ('n, 'e) t) : Draw.scene =
     GraphViz.toDraw book (toDiagram st)
 
-  fun toImage (book : FontBook.t, cfg : {dpi : real}) (st : ('n, 'e) t) : Image.t =
-    GraphViz.toImage (book, cfg) (toDiagram st)
+  fun toImage (book : FontBook.t, opts : VizText.image_options) (st : ('n, 'e) t) : Image.t =
+    VizFigure.toImage (book, opts) (toFigure st)
 end

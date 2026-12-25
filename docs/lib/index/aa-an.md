@@ -1,6 +1,6 @@
 # Index: A (aa-an)
 
-[Overview](../README.md) &middot; **aa-an** [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; **aa-an** [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-im](ia-im.md) [in](in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `a` (val): [HTML_BUILD](../html/sig/HTML_BUILD.md#val-a) (`html`)
 - `a3` (val): [PDF_PAGE](../pdf/sig/PDF_PAGE.md#val-a3) (`pdf`)
@@ -655,7 +655,7 @@
 - `alignment` (type): [BIO_ALIGN](../bio/sig/BIO_ALIGN.md#type-alignment) (`bio`), [MD_AST](../markdown/sig/MD_AST.md#type-alignment) (`markdown`)
 - `alignment` (val): [C_LAYOUT](../language/c/sig/C_LAYOUT.md#val-alignment) (`language/c`)
 - `alignmentDoc` (val): [BIO_PRETTY](../bio/sig/BIO_PRETTY.md#val-alignmentdoc) (`bio`)
-- `AlignmentTrack` (con): [BIO_VIZ_TRACK](../bio-viz/sig/BIO_VIZ_TRACK.md#con-alignmenttrack) (`bio/viz`)
+- `AlignmentTrack` (con): [BIO_VIZ_TRACK](../bio-plot/sig/BIO_VIZ_TRACK.md#con-alignmenttrack) (`bio/plot`)
 - `AlignNone` (con): [GEOM2D](../geom2d/sig/GEOM2D.md#con-alignnone) (`geom2d`)
 - `AlignRight` (con): [DOT_HTML](../dot/sig/DOT_HTML.md#con-alignright) (`dot`), [FONT_LAYOUT](../font/sig/FONT_LAYOUT.md#con-alignright) (`font`), [MATHML_TYPES](../mathml/sig/MATHML_TYPES.md#con-alignright) (`mathml`), [MD_AST](../markdown/sig/MD_AST.md#con-alignright) (`markdown`)
 - `alignSegmentWords` (val): [SPEECH_TRANSCRIPT](../nlp-speech/sig/SPEECH_TRANSCRIPT.md#val-alignsegmentwords) (`nlp/speech`)
@@ -732,7 +732,7 @@
 - `allowSchemes` (val): [HTML_SANITIZE](../html/sig/HTML_SANITIZE.md#val-allowschemes) (`html`)
 - `AllowTrailing` (con): [ASN1_CONFIG](../asn1/sig/ASN1_CONFIG.md#con-allowtrailing) (`asn1`)
 - `allowUrlSchemes` (val): [HTML_SANITIZE](../html/sig/HTML_SANITIZE.md#val-allowurlschemes) (`html`)
-- `allPresets` (val): [NLP_VIZ_THEME](../nlp-viz/sig/NLP_VIZ_THEME.md#val-allpresets) (`nlp/viz`)
+- `allPresets` (val): [NLP_VIZ_THEME](../nlp-draw/sig/NLP_VIZ_THEME.md#val-allpresets) (`nlp/draw`)
 - `allProcedures` (val): [WAM_INTERP](../language/prolog/sig/WAM_INTERP.md#val-allprocedures) (`language/prolog`)
 - `allProperties` (val): [CSS_CASCADE](../css/sig/CSS_CASCADE.md#val-allproperties) (`css`)
 - `allSet` (val): [BIT_FLAGS](../basis/sig/BIT_FLAGS.md#val-allset) (`basis`)

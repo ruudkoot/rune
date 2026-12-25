@@ -144,7 +144,7 @@ struct
 
       val cfGS = Plot.compile book figGridShared
       val cfGF = Plot.compile book figGridFree
-      val imgWrap = Plot.toImage (book, {dpi = 72.0}) figWrapShared
+      val imgWrap = Plot.toImage (book, {dpi = 72.0, supersample = 1}) figWrapShared
     in
       check ("facetWrap builds 3 panels with automatic facet strip titles",
         Vector.length (#panels2d cfShared) = 3

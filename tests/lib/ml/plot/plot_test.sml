@@ -24,7 +24,7 @@ struct
       val svgDoc = SvgDraw.fromDraw sc
       val svgStr = Svg.toString svgDoc
       val hasSvg = String.isSubstring "<svg" svgStr andalso String.size svgStr > 100
-      val img = Plot.toImage (book, {dpi = 48.0}) fig
+      val img = Plot.toImage (book, {dpi = 48.0, supersample = 1}) fig
       val pngBytes = Png.encode img
       val pngOk =
         Image.width img > 20 andalso Image.height img > 20

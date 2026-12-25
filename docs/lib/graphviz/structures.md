@@ -33,6 +33,7 @@ the signature names and no others.
 | [`GraphViz3d`](str/GraphViz3d.md) | :> | [`GRAPH_VIZ_3D`](sig/GRAPH_VIZ_3D.md) |  |  | [lib/graphviz/graphviz\_3d.sml](../../../lib/graphviz/graphviz_3d.sml) |
 | [`GraphVizLimits`](str/GraphVizLimits.md) | :> | [`GRAPHVIZ_LIMITS`](sig/GRAPHVIZ_LIMITS.md) |  |  | [lib/graphviz/graphviz\_limits.sml](../../../lib/graphviz/graphviz_limits.sml) |
 | [`GraphVizStat`](str/GraphVizStat.md) | :> | [`GRAPH_VIZ_STAT`](sig/GRAPH_VIZ_STAT.md) |  |  | [lib/graphviz/graphviz\_stat.sml](../../../lib/graphviz/graphviz_stat.sml) |
+| [`GraphVizTikz`](str/GraphVizTikz.md) | :> | [`GRAPH_VIZ_TIKZ`](sig/GRAPH_VIZ_TIKZ.md) |  |  | [lib/graphviz/graphviz\_tikz.sml](../../../lib/graphviz/graphviz_tikz.sml) |
 | [`LayoutMetrics`](str/LayoutMetrics.md) | :> | [`LAYOUT_METRICS`](sig/LAYOUT_METRICS.md) |  |  | [lib/graphviz/layout\_metrics.sml](../../../lib/graphviz/layout_metrics.sml) |
 
 ---

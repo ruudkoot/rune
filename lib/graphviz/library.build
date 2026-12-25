@@ -20,7 +20,8 @@ exports (signature GRAPHVIZ_LIMITS, structure GraphVizLimits,
          signature GRAPH_ANIM, structure GraphAnim,
          signature GRAPH_VIZ, structure GraphViz,
          signature GRAPH_VIZ_STAT, structure GraphVizStat,
-         signature GRAPH_VIZ_3D, structure GraphViz3d)
+         signature GRAPH_VIZ_3D, structure GraphViz3d,
+         signature GRAPH_VIZ_TIKZ, structure GraphVizTikz)
 annotate "demand" in
   graphviz_limits_sig.sml
   graphviz_limits.sml
@@ -62,4 +63,6 @@ annotate "demand" in
   graphviz_stat.sml
   graphviz_3d_sig.sml
   graphviz_3d.sml
+  graphviz_tikz_sig.sml
+  graphviz_tikz.sml
 end

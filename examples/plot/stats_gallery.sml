@@ -434,7 +434,7 @@ struct
       val () = need (hitBoxOk, "hitTestFigure failed to pick Beta HitBoxplot on panel 2")
 
       (* 5. Pure-native raster output: Plot.toImage -> Png.encode & Tiff.encode. *)
-      val rasterImg = Plot.toImage (book, {dpi = 72.0}) galleryFig
+      val rasterImg = Plot.toImage (book, {dpi = 72.0, supersample = 1}) galleryFig
       val imgW = Image.width rasterImg
       val imgH = Image.height rasterImg
       val () = need (imgW > 600 andalso imgH > 300, "stats gallery raster dimensions too small")

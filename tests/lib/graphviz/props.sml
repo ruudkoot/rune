@@ -96,8 +96,8 @@ struct
     let
       val book = FontBook.default ()
       val d = GV.withSizePt (120.0, 90.0) (GV.withTitle "Det" (GV.chain () [0, 1, 2]))
-      val b1 = Image.toCompactBytes (GV.toImage (book, {dpi = 72.0}) d)
-      val b2 = Image.toCompactBytes (GV.toImage (book, {dpi = 72.0}) d)
+      val b1 = Image.toCompactBytes (GV.toImage (book, {dpi = 72.0, supersample = 1}) d)
+      val b2 = Image.toCompactBytes (GV.toImage (book, {dpi = 72.0, supersample = 1}) d)
       val n = Word8Vector.length b1
       fun eq i = i >= n orelse (Word8Vector.sub (b1, i) = Word8Vector.sub (b2, i) andalso eq (i + 1))
     in

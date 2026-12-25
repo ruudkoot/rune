@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 9 of 9 entries documented |
+| Documentation | 10 of 10 entries documented |
 | Tests | not listed |
 | Source | [lib/chem/draw/chem\_draw3d\_sig.sml](../../../../lib/chem/draw/chem_draw3d_sig.sml) |
 
@@ -69,7 +69,8 @@ sig
   } -&gt; ChemMol.t option -&gt; ChemQuantum.cube_grid -&gt; Draw3d.scene3d
   val <a href="#val-todraw">toDraw</a> : Draw3d.hsr_mode -&gt; Draw3d.scene3d -&gt; Draw.scene
   val <a href="#val-tosvg">toSvg</a> : Draw3d.hsr_mode -&gt; Draw3d.scene3d -&gt; Svg.document
-  val <a href="#val-toimage">toImage</a> : {<a href="#fld-toimage.dpi">dpi</a> : real, <a href="#fld-toimage.supersample">supersample</a> : int} -&gt; Draw3d.scene3d -&gt; Image.t
+  val <a href="#val-toimage">toImage</a> : VizText.image_options -&gt; Draw3d.scene3d -&gt; Image.t
+  val <a href="#val-topanel">toPanel</a> : Draw3d.hsr_mode -&gt; Draw3d.scene3d -&gt; VizFigure.panel
 end
 </pre>
 
@@ -238,19 +239,24 @@ val toSvg : Draw3d.hsr_mode -> Draw3d.scene3d -> Svg.document
 ### <a name="val-toimage"></a>`toImage`
 
 ```sml
-val toImage : {dpi : real, supersample : int} -> Draw3d.scene3d -> Image.t
+val toImage : VizText.image_options -> Draw3d.scene3d -> Image.t
 ```
 
-`toImage cfg sc3` rasterizes 3D scene `sc3` directly into an [`Image.t`](../../image/sig/IMAGE.md#type-t) via [`Draw3d.rasterizeZBuffer`](../../draw/sig/DRAW3D.md#val-rasterizezbuffer).
+`toImage opts sc3` rasterizes 3D scene `sc3` directly into an [`Image.t`](../../image/sig/IMAGE.md#type-t) via [`Draw3d.rasterizeZBuffer`](../../draw/sig/DRAW3D.md#val-rasterizezbuffer).
 
 **Raises** [`DrawRaster.RasterLimitError`](../../draw/sig/DRAW_RASTER.md#exn-rasterlimiterror) if `dpi` or canvas dimensions exceed [`DrawRaster.defaultLimits`](../../draw/sig/DRAW_RASTER.md#val-defaultlimits).
 
 **Example** `let val vp = {minX = 0.0, minY = 0.0, maxX = 32.0, maxY = 24.0} val sc3 = molToScene3d {style = Wireframe, theme = ChemDrawTheme.acs1996, confId = 0, camera = NONE, viewport = vp} ChemMol.empty val img = toImage {dpi = 72.0, supersample = 1} sc3 in Image.width img = 32 andalso Image.height img = 24 end`
 
-| Field | Type | Description |
-| --- | --- | --- |
-| <a name="fld-toimage.dpi"></a>`dpi` | `real` |  |
-| <a name="fld-toimage.supersample"></a>`supersample` | `int` |  |
+### <a name="val-topanel"></a>`toPanel`
+
+```sml
+val toPanel : Draw3d.hsr_mode -> Draw3d.scene3d -> VizFigure.panel
+```
+
+`toPanel hsr sc3` wraps 3D scene `sc3` projected with `hsr` as a composable [`VizFigure.panel`](../../viz/sig/VIZ_FIGURE.md#type-panel).
+
+**Example** `let val vp = {minX = 0.0, minY = 0.0, maxX = 64.0, maxY = 48.0} val sc3 = molToScene3d {style = Wireframe, theme = ChemDrawTheme.acs1996, confId = 0, camera = NONE, viewport = vp} ChemMol.empty val d = VizFigure.toDraw (FontBook.default ()) (VizFigure.single (toPanel Draw3d.DepthSortPainter sc3)) in Real.== (#widthPt d, 64.0) end`
 
 ## See also
 

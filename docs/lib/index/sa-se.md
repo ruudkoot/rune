@@ -1,6 +1,6 @@
 # Index: S (sa-se)
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) **sa-se** [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-im](ia-im.md) [in](in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) **sa-se** [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `S` (con): [A64](../aarch64/sig/A64.md#con-s) (`aarch64`), [BIDI](../unicode/sig/BIDI.md#con-s) (`unicode`), [CHEM_MOL](../chem/sig/CHEM_MOL.md#con-s) (`chem`), [GEOHASH](../gis/sig/GEOHASH.md#con-s) (`gis`), [HS_AST](../language/haskell/sig/HS_AST.md#con-s) (`language/haskell`)
 - `S` (str): [POSIX_FILE_SYS](../basis/sig/POSIX_FILE_SYS.md#str-s) (`basis`)
@@ -91,7 +91,7 @@
 - `sampleSizeTTest` (val): [POWER](../stats/sig/POWER.md#val-samplesizettest) (`stats`)
 - `sampleSlice` (val): [MCMC](../stats/sig/MCMC.md#val-sampleslice) (`stats`)
 - `sampleSmc` (val): [MCMC](../stats/sig/MCMC.md#val-samplesmc) (`stats`)
-- `sampleSpectrogram` (val): [NLP_VIZ_THEME](../nlp-viz/sig/NLP_VIZ_THEME.md#val-samplespectrogram) (`nlp/viz`)
+- `sampleSpectrogram` (val): [NLP_VIZ_THEME](../nlp-draw/sig/NLP_VIZ_THEME.md#val-samplespectrogram) (`nlp/draw`)
 - `samplesWritten` (val): [FLAC_STREAM](../flac/sig/FLAC_STREAM.md#val-sampleswritten) (`flac`)
 - `samToRel` (val): [BIO_REL](../bio-rel/sig/BIO_REL.md#val-samtorel) (`bio/rel`)
 - `SAnalyze` (con): [SQLITE_SQL](../sqlite/sig/SQLITE_SQL.md#con-sanalyze) (`sqlite`)

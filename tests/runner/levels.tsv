@@ -890,11 +890,11 @@ slow	lib/bio/cram	13.4
 slow	lib/bio/graph/graph	7.5
 slow	lib/bio/hts_variants	16.2
 slow	lib/bio/intervals_formats	8.6
+slow	lib/bio/plot/@check	4.3
+slow	lib/bio/plot/plot	30.6
 slow	lib/bio/props	17.0
 slow	lib/bio/rel/@check	4.6
 slow	lib/bio/rel/rel	19.4
-slow	lib/bio/viz/@check	4.3
-slow	lib/bio/viz/viz	30.6
 slow	lib/calendar/@bomb-bound	8.0
 slow	lib/calendar/@examples	26.3
 slow	lib/calendar/bench	24.2
@@ -902,6 +902,7 @@ slow	lib/calendar/business_finance	6.7
 slow	lib/calendar/civil_time	5.1
 slow	lib/calendar/diff_oracles	8.7
 slow	lib/calendar/multi_calendar	8.0
+slow	lib/calendar/plot/plot_calendar	24.0
 slow	lib/calendar/props	8.0
 slow	lib/calendar/ranges_allen	5.6
 slow	lib/calendar/recurrence	6.0
@@ -1343,6 +1344,7 @@ slow	lib/graphviz/shapes	11.9
 slow	lib/graphviz/space_filling	10.0
 slow	lib/graphviz/stat_ggraph	23.3
 slow	lib/graphviz/stress_mds	14.1
+slow	lib/graphviz/tikz	10.0
 slow	lib/graphviz/trees	11.1
 slow	lib/html/@bomb-bound	6.1
 slow	lib/html/@examples	18.1
@@ -1603,6 +1605,10 @@ slow	lib/nlp/@examples/2of3	43.4
 slow	lib/nlp/@examples/3of3	32.6
 slow	lib/nlp/bench	12.3
 slow	lib/nlp/corpus_eval_text	9.1
+slow	lib/nlp/draw/@check	4.8
+slow	lib/nlp/draw/@examples/1of2	38.6
+slow	lib/nlp/draw/@examples/2of2	32.2
+slow	lib/nlp/draw/draw	30.3
 slow	lib/nlp/foundation	4.6
 slow	lib/nlp/hunspell_spellcheck	9.6
 slow	lib/nlp/lang_detect	5.3
@@ -1625,10 +1631,6 @@ slow	lib/nlp/speech/whisper	25.1
 slow	lib/nlp/stemmer_lemmatizer	7.1
 slow	lib/nlp/tag	8.5
 slow	lib/nlp/tokenizers_hf	8.4
-slow	lib/nlp/viz/@check	4.8
-slow	lib/nlp/viz/@examples/1of2	38.6
-slow	lib/nlp/viz/@examples/2of2	32.2
-slow	lib/nlp/viz/viz	30.3
 slow	lib/nn/@bomb-bound	13.6
 slow	lib/nn/bench	19.4
 slow	lib/nn/foundation_test	12.6
@@ -1702,7 +1704,6 @@ slow	lib/plot/@examples	61.6
 slow	lib/plot/bench	37.0
 slow	lib/plot/contours_stream_ode	20.3
 slow	lib/plot/plot3d	18.6
-slow	lib/plot/plot_calendar	24.0
 slow	lib/plot/plot_stat_facets	15.8
 slow	lib/plot/props	17.1
 slow	lib/plot/samplers_math	19.1
@@ -1906,7 +1907,9 @@ slow	lib/uri/props	5.1
 slow	lib/uri/suite	4.1
 slow	lib/viz/@examples	21.6
 slow	lib/viz/figure	14.7
+slow	lib/viz/label	10.0
 slow	lib/viz/legend	11.8
+slow	lib/viz/text	10.0
 slow	lib/viz/theme	5.3
 slow	lib/wav/bench	4.1
 slow	lib/wav/float_file_roundtrip	4.0

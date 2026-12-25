@@ -161,7 +161,7 @@ struct
               }, fn (x, y) => Math.sin x * Math.cos y)
             ])))
       val cfCont = Plot.compile book figContour
-      val imgCont = Plot.toImage (book, {dpi = 72.0}) figContour
+      val imgCont = Plot.toImage (book, {dpi = 72.0, supersample = 1}) figContour
 
       (* Jobard-Lefer streamlines on vortex (-y, x) + quiver2d *)
       val figStream = Plot.single (
@@ -192,7 +192,7 @@ struct
                 odeOptions = Ode.defaultOptions
               }, fn (x, y) => (y, ~0.3 * y - Math.sin x))
             ])))
-      val imgOde = Plot.toImage (book, {dpi = 72.0}) figOde
+      val imgOde = Plot.toImage (book, {dpi = 72.0, supersample = 1}) figOde
     in
       check ("Filled contour emits Oklab gradient colorbar and inline labels",
         countLinearGradients (#root (#scene cfCont)) >= 1

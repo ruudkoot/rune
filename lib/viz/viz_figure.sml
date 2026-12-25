@@ -397,18 +397,146 @@ struct
   fun toDraw (book : FontBook.t) (fig : t) : Draw.scene =
     #scene (compile book fig)
 
-  fun toImage (book : FontBook.t, {dpi : real}) (fig : t) : Image.t =
+  fun downsampleBox (ss : int, outW : int, outH : int, src : Image.t) : Image.t =
     let
-      val sc = toDraw book fig
-      val opts : DrawRaster.options = {
-        dpi = dpi,
-        tolerancePx = 0.05,
-        hintText = FontRaster.HintNone,
-        lcdText = false,
-        clipRectPx = NONE,
-        limits = DrawRaster.defaultLimits
-      }
+      val ssW = Image.width src
+      val ssH = Image.height src
+      val outBytes = Word8Array.array (4 * outW * outH, 0w0)
+      fun clamp01 (x : real) : real =
+        if x <= 0.0 then 0.0 else if x >= 1.0 then 1.0 else x
+      fun toAlphaByte (a : real) : Word8.word =
+        Word8.fromInt (Int.max (0, Int.min (255, Real.round (clamp01 a * 255.0))))
+      fun row y =
+        if y >= outH then ()
+        else
+          let
+            val sy0 = y * ss
+            val sy1 = Int.min (ssH, sy0 + ss)
+            fun col x =
+              if x >= outW then ()
+              else
+                let
+                  val sx0 = x * ss
+                  val sx1 = Int.min (ssW, sx0 + ss)
+                  fun sumY (py, ra, ga, ba, aa, cnt) =
+                    if py >= sy1 then (ra, ga, ba, aa, cnt)
+                    else
+                      let
+                        fun sumX (px, r0, g0, b0, a0, c0) =
+                          if px >= sx1 then (r0, g0, b0, a0, c0)
+                          else
+                            let
+                              val (r8, g8, b8, a8) = Image.getRgba8 (src, px, py)
+                              val a = Real.fromInt (Word8.toInt a8) / 255.0
+                              val r = ColorSpace.srgb8ToLinear (Word8.toInt r8) * a
+                              val g = ColorSpace.srgb8ToLinear (Word8.toInt g8) * a
+                              val b = ColorSpace.srgb8ToLinear (Word8.toInt b8) * a
+                            in
+                              sumX (px + 1, r0 + r, g0 + g, b0 + b, a0 + a, c0 + 1)
+                            end
+                        val (r1, g1, b1, a1, c1) = sumX (sx0, ra, ga, ba, aa, cnt)
+                      in
+                        sumY (py + 1, r1, g1, b1, a1, c1)
+                      end
+                  val (rSum, gSum, bSum, aSum, cnt) = sumY (sy0, 0.0, 0.0, 0.0, 0.0, 0)
+                  val invCnt = if cnt > 0 then 1.0 / Real.fromInt cnt else 0.0
+                  val aAvg = clamp01 (aSum * invCnt)
+                  val k = (y * outW + x) * 4
+                in
+                  if aAvg <= 1.0e~9 then
+                    (Word8Array.update (outBytes, k, 0w0);
+                     Word8Array.update (outBytes, k + 1, 0w0);
+                     Word8Array.update (outBytes, k + 2, 0w0);
+                     Word8Array.update (outBytes, k + 3, 0w0))
+                  else
+                    let
+                      val invA = invCnt / aAvg
+                    in
+                      Word8Array.update (outBytes, k, Word8.fromInt (ColorSpace.linearToSrgb8Fast (rSum * invA)));
+                      Word8Array.update (outBytes, k + 1, Word8.fromInt (ColorSpace.linearToSrgb8Fast (gSum * invA)));
+                      Word8Array.update (outBytes, k + 2, Word8.fromInt (ColorSpace.linearToSrgb8Fast (bSum * invA)));
+                      Word8Array.update (outBytes, k + 3, toAlphaByte aAvg)
+                    end;
+                  col (x + 1)
+                end
+          in
+            col 0;
+            row (y + 1)
+          end
+      val () = row 0
     in
-      DrawRaster.rasterize opts sc
+      Image.fromBytes {
+        width = outW,
+        height = outH,
+        layout = Image.Rgba8,
+        colorSpace = Image.SRgb,
+        alpha = Image.Unassociated,
+        bytes = Word8Array.vector outBytes
+      }
     end
+
+  fun toImage (book : FontBook.t, {dpi : real, supersample : int} : VizText.image_options) (fig : t) : Image.t =
+    if supersample < 1 then
+      raise DrawRaster.RasterLimitError "Invalid supersample factor (must be >= 1)"
+    else
+      let
+        val sc = toDraw book fig
+      in
+        if supersample = 1 then
+          let
+            val opts : DrawRaster.options = {
+              dpi = dpi,
+              tolerancePx = 0.05,
+              hintText = FontRaster.HintNone,
+              lcdText = false,
+              clipRectPx = NONE,
+              limits = DrawRaster.defaultLimits
+            }
+          in
+            DrawRaster.rasterize opts sc
+          end
+        else
+          let
+            val lim = DrawRaster.defaultLimits
+            val ss0 = Int.min (8, supersample)
+            val baseDpi =
+              if not (Real.isFinite dpi) orelse dpi <= 0.0 then
+                raise DrawRaster.RasterLimitError "Invalid DPI (must be positive and finite)"
+              else dpi
+            val wf = #widthPt sc * (baseDpi / 72.0)
+            val hf = #heightPt sc * (baseDpi / 72.0)
+            val outW =
+              if not (Real.isFinite wf) orelse wf <= 0.0 then 1
+              else Int.max (1, Real.ceil (wf - 1.0e~9))
+            val outH =
+              if not (Real.isFinite hf) orelse hf <= 0.0 then 1
+              else Int.max (1, Real.ceil (hf - 1.0e~9))
+            fun fitSs s =
+              if s <= 1 then 1
+              else
+                let
+                  val sw = outW * s
+                  val sh = outH * s
+                in
+                  if sw <= #maxWidthPx lim
+                     andalso sh <= #maxHeightPx lim
+                     andalso sw <= Int.quot (#maxPixels lim, sh)
+                  then s
+                  else fitSs (s - 1)
+                end
+            val ss = fitSs ss0
+            val opts : DrawRaster.options = {
+              dpi = baseDpi * Real.fromInt ss,
+              tolerancePx = 0.05,
+              hintText = FontRaster.HintNone,
+              lcdText = false,
+              clipRectPx = NONE,
+              limits = lim
+            }
+            val hiRes = DrawRaster.rasterize opts sc
+          in
+            if ss = 1 then hiRes
+            else downsampleBox (ss, outW, outH, hiRes)
+          end
+      end
 end

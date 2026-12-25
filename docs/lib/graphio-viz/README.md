@@ -1,8 +1,7 @@
 # Graph Format Visualization
 
 Bidirectional visual-geometry bridges between `lib/graphio` graph formats and
-`lib/graphviz` ([`GraphIoViz`](str/GraphIoViz.md)), plus standalone and embeddable TikZ/PGF `.tex`
-export.
+`lib/graphviz` ([`GraphIoViz`](str/GraphIoViz.md)).
 
 Provides extraction and injection of visual layout geometry and styling for
 yFiles GraphML (`y:ShapeNode`, `y:GroupNode`, `y:PolyLineEdge`, `y:BezierEdge`,
@@ -10,8 +9,7 @@ yFiles GraphML (`y:ShapeNode`, `y:GroupNode`, `y:PolyLineEdge`, `y:BezierEdge`,
 `viz:color`, `viz:shape`, plus temporal `GraphDynamic` animation playback via
 `GraphAnim`), GML `graphics` (`x`, `y`, `w`, `h`, `type`, `fill`, `Line`), and
 ELK JSON (`x`, `y`, `width`, `height`, `sections`, `bendPoints`,
-`junctionPoints`), together with `toTikz` for generating clean `tikzpicture`
-LaTeX code. This library is Rune-only per `docs/plans/lib/graphviz.md`.
+`junctionPoints`). This library is Rune-only per `docs/plans/lib/graphviz.md`.
 
 [How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
@@ -19,7 +17,7 @@ LaTeX code. This library is Rune-only per `docs/plans/lib/graphviz.md`.
 
 | Signature |  |
 | --- | --- |
-| [`GRAPH_IO_VIZ`](sig/GRAPH_IO_VIZ.md) | Bidirectional visual-geometry codecs between `lib/graphio` formats and `lib/graphviz`, plus TikZ/PGF `.tex` export and GEXF dynamic animation. |
+| [`GRAPH_IO_VIZ`](sig/GRAPH_IO_VIZ.md) | Bidirectional visual-geometry codecs between `lib/graphio` formats and `lib/graphviz` plus GEXF dynamic animation. |
 
 ---
 

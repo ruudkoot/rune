@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 8 of 8 entries documented |
+| Documentation | 9 of 9 entries documented |
 | Tests | not listed |
 | Source | [lib/chem/draw/chem\_depict\_sig.sml](../../../../lib/chem/draw/chem_depict_sig.sml) |
 
@@ -57,6 +57,7 @@ sig
     <a href="#fld-gridtodraw.gappt">gapPt</a> : real,
     <a href="#fld-gridtodraw.theme">theme</a> : ChemDrawTheme.t
   } -&gt; (string * ChemMol.t) list -&gt; Draw.scene
+  val <a href="#val-topanel">toPanel</a> : options -&gt; ChemMol.t -&gt; VizFigure.panel
 end
 </pre>
 
@@ -188,6 +189,16 @@ val gridToDraw : FontBook.t * {
 | <a name="fld-gridtodraw.cellheightpt"></a>`cellHeightPt` | `real` |  |
 | <a name="fld-gridtodraw.gappt"></a>`gapPt` | `real` |  |
 | <a name="fld-gridtodraw.theme"></a>`theme` | `ChemDrawTheme.t` |  |
+
+### <a name="val-topanel"></a>`toPanel`
+
+```sml
+val toPanel : options -> ChemMol.t -> VizFigure.panel
+```
+
+`toPanel opts mol` wraps a 2D skeletal depiction of `mol` as a composable [`VizFigure.panel`](../../viz/sig/VIZ_FIGURE.md#type-panel).
+
+**Example** `let val fig = VizFigure.single (toPanel defaultOptions ChemMol.empty) val sc = VizFigure.toDraw (FontBook.default ()) fig in Real.== (#widthPt sc, 320.0) end`
 
 ## See also
 

@@ -849,7 +849,7 @@ struct
             end) figs
 
         (* Also verify pure-native Plot.toImage -> Png & Tiff round-trip *)
-        val imgStat = Plot.toImage (book, {dpi = 72.0}) fStatSingle
+        val imgStat = Plot.toImage (book, {dpi = 72.0, supersample = 1}) fStatSingle
         val pngDec = Png.decode (Png.encode imgStat)
         val tiffDec = Tiff.decode (Tiff.encode imgStat)
         val rasterRtOk =

@@ -292,8 +292,8 @@ struct
       val fig = VizFigure.col 8.0 [figW, figMt, figLs]
 
       val book = FontBook.default ()
-      val svgStr = Svg.toString (SvgDraw.fromDraw (FftPlot.toDraw book fig))
-      val pngBytes = Png.encode (FftPlot.toImage (book, {dpi = 72.0}) fig)
+      val svgStr = Svg.toString (SvgDraw.fromDraw (Plot.toDraw book fig))
+      val pngBytes = Png.encode (Plot.toImage (book, {dpi = 72.0, supersample = 1}) fig)
       val hdr = Png.inspectHeader pngBytes
       val () = need (String.isSubstring "<svg" svgStr andalso String.size svgStr > 500, "invalid SVG")
       val () = need (#width hdr > 100 andalso #height hdr > 100 andalso Word8Vector.length pngBytes > 100,

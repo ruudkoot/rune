@@ -1,6 +1,6 @@
 # Index: E (ea-en)
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) **ea-en** [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) **ea-en** [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-im](ia-im.md) [in](in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `E` (con): [GEOHASH](../gis/sig/GEOHASH.md#con-e) (`gis`), [HS_AST](../language/haskell/sig/HS_AST.md#con-e) (`language/haskell`)
 - `e` (val): [MATH](../basis/sig/MATH.md#val-e) (`basis`), [REAL_CONST](../math/realinf/sig/REAL_CONST.md#val-e) (`math/realinf`), [REAL_INF](../math/realinf/sig/REAL_INF.md#val-e) (`math/realinf`)
@@ -1042,7 +1042,7 @@
 - `Entities` (con): [SGML_DTD](../sgml/sig/SGML_DTD.md#con-entities) (`sgml`), [XML_DTD](../xml/sig/XML_DTD.md#con-entities) (`xml`)
 - `Entities` (str): [`entities`](../entities/str/Entities.md)
 - `entities` (val): [NLP_DOC](../nlp/sig/NLP_DOC.md#val-entities) (`nlp`)
-- `entitiesToDraw` (val): [NLP_VIZ_TEXT](../nlp-viz/sig/NLP_VIZ_TEXT.md#val-entitiestodraw) (`nlp/viz`)
+- `entitiesToDraw` (val): [NLP_VIZ_TEXT](../nlp-draw/sig/NLP_VIZ_TEXT.md#val-entitiestodraw) (`nlp/draw`)
 - `entitiesToRel` (val): [NLP_REL](../nlp-rel/sig/NLP_REL.md#val-entitiestorel) (`nlp/rel`)
 - `Entity` (con): [HS_USAGE](../language/haskell/sig/HS_USAGE.md#con-entity) (`language/haskell`), [SGML_CATALOG](../sgml/sig/SGML_CATALOG.md#con-entity) (`sgml`), [SGML_DTD](../sgml/sig/SGML_DTD.md#con-entity) (`sgml`), [SGML_POS](../sgml/sig/SGML_POS.md#con-entity) (`sgml`), [XDM_ATOMIC](../xdm/sig/XDM_ATOMIC.md#con-entity) (`xdm`), [XML_DTD](../xml/sig/XML_DTD.md#con-entity) (`xml`)
 - `entity` (type): [HS_AST](../language/haskell/sig/HS_AST.md#type-entity) (`language/haskell`), [HS_FOREIGN](../language/haskell/sig/HS_FOREIGN.md#type-entity) (`language/haskell`), [HS_MODULES](../language/haskell/sig/HS_MODULES.md#type-entity) (`language/haskell`), [NLP_DOC](../nlp/sig/NLP_DOC.md#type-entity) (`nlp`)

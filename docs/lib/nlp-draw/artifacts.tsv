@@ -1,0 +1,8 @@
+id	kind	page	anchor	source_hash	path	content_hash	bytes
+NLP_VIZ_PARSE-val-constituencytodraw-constituency-tree	draw-svg	sig/NLP_VIZ_PARSE.md	val-constituencytodraw	041302c519f9d4185c95cf82041af798	fig/NLP_VIZ_PARSE-val-constituencytodraw-constituency-tree.svg	78523ada821feec55154cacc9d5ac236	22673
+NLP_VIZ_PARSE-val-deparcstodraw-dep-arcs	draw-svg	sig/NLP_VIZ_PARSE.md	val-deparcstodraw	669dd79439daeb5161d70c4f0934ec4e	fig/NLP_VIZ_PARSE-val-deparcstodraw-dep-arcs.svg	015ad111264bef1f10d8caca12ee77b0	44538
+NLP_VIZ_SPEECH-val-speechtodraw-speech-multitier	draw-svg	sig/NLP_VIZ_SPEECH.md	val-speechtodraw	5f6eedc4dd3b4823364a8017ab9a155d	fig/NLP_VIZ_SPEECH-val-speechtodraw-speech-multitier.svg	66a4c4d057cd15c35571e29faec9a2da	48695
+NLP_VIZ_TEXT-val-bpemergetreetodraw-bpe-merge-tree	draw-svg	sig/NLP_VIZ_TEXT.md	val-bpemergetreetodraw	20116ae6a041c63c6103878d4731b820	fig/NLP_VIZ_TEXT-val-bpemergetreetodraw-bpe-merge-tree.svg	5b76970142aded103f41b8e842c726f5	29633
+NLP_VIZ_TEXT-val-confusionmatrixtodraw-confusion-matrix	draw-svg	sig/NLP_VIZ_TEXT.md	val-confusionmatrixtodraw	1dd030e3d5e197a443ec3fc45e1c4d97	fig/NLP_VIZ_TEXT-val-confusionmatrixtodraw-confusion-matrix.svg	7f97b49d52b8f055432ca0725a5de674	39077
+NLP_VIZ_TEXT-val-entitiestodraw-ner-pos-strip	draw-svg	sig/NLP_VIZ_TEXT.md	val-entitiestodraw	7334be4eddf4e6001f8611f9b1efbbce	fig/NLP_VIZ_TEXT-val-entitiestodraw-ner-pos-strip.svg	280ce25a3134736220470761b7da66cc	32720
+NLP_VIZ_TEXT-val-subwordstodraw-subword-strip	draw-svg	sig/NLP_VIZ_TEXT.md	val-subwordstodraw	7352422d28bd9548577536f7ada3529e	fig/NLP_VIZ_TEXT-val-subwordstodraw-subword-strip.svg	395f5fc779d1f443276553a16cc578ab	30604

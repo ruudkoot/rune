@@ -1,6 +1,6 @@
 # Index: L (li-lz)
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) **li-lz** [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-im](ia-im.md) [in](in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) **li-lz** [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `LI` (con): [SPARSE_EIGEN](../sparse/sig/SPARSE_EIGEN.md#con-li) (`sparse`)
 - `li` (val): [HTML_BUILD](../html/sig/HTML_BUILD.md#val-li) (`html`)
@@ -35,7 +35,7 @@
 - `liftpol` (val): [PARI](../compat/pari/sig/PARI-p1.md#val-liftpol) (`compat/pari`), [PARI_PART1](../compat/pari/sig/PARI_PART1.md#val-liftpol) (`compat/pari`)
 - `liftUnit` (val): [NN_LAYER](../nn/sig/NN_LAYER.md#val-liftunit) (`nn`)
 - `Light` (con): [CSS_MEDIA](../css/sig/CSS_MEDIA.md#con-light) (`css`)
-- `light` (val): [NLP_VIZ_THEME](../nlp-viz/sig/NLP_VIZ_THEME.md#val-light) (`nlp/viz`)
+- `light` (val): [NLP_VIZ_THEME](../nlp-draw/sig/NLP_VIZ_THEME.md#val-light) (`nlp/draw`)
 - `light_time_mode` (type): [ASTRO_EPHEM](../astro/sig/ASTRO_EPHEM.md#type-light_time_mode) (`astro`)
 - `lightCurvePlot` (val): [ASTRO_PLOT](../astro-plot/sig/ASTRO_PLOT.md#val-lightcurveplot) (`astro/plot`)
 - `LightDirectional` (con): [MESH_SCENE](../mesh/sig/MESH_SCENE.md#con-lightdirectional) (`mesh`)
@@ -551,7 +551,7 @@
 - `logLoss` (val): [ML_METRICS](../ml/sig/ML_METRICS.md#val-logloss) (`ml`)
 - `LogLossCrit` (con): [ML_TREE](../ml/sig/ML_TREE.md#con-loglosscrit) (`ml`)
 - `logm` (val): [LAPACK](../tensor/sig/LAPACK.md#val-logm) (`tensor`)
-- `logMelSpectrogram` (val): [GRAD_FFT](../fft-autograd/sig/GRAD_FFT.md#val-logmelspectrogram) (`fft/autograd`), [NLP_VIZ_SPEECH](../nlp-viz/sig/NLP_VIZ_SPEECH.md#val-logmelspectrogram) (`nlp/viz`)
+- `logMelSpectrogram` (val): [GRAD_FFT](../fft-autograd/sig/GRAD_FFT.md#val-logmelspectrogram) (`fft/autograd`), [NLP_VIZ_SPEECH](../nlp-draw/sig/NLP_VIZ_SPEECH.md#val-logmelspectrogram) (`nlp/draw`)
 - `logmReal` (val): [LAPACK](../tensor/sig/LAPACK.md#val-logmreal) (`tensor`)
 - `lognand` (val): [CL_NUM](../language/lisp/sig/CL_NUM.md#val-lognand) (`language/lisp`)
 - `logNdtr` (val): [AUTOGRAD](../autograd/sig/AUTOGRAD.md#val-logndtr) (`autograd`), [SPECIAL](../math/float/sig/SPECIAL.md#val-logndtr) (`math/float`)

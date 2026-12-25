@@ -1,6 +1,6 @@
 # Index: X
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) **x** [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-im](ia-im.md) [in](in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) **x** [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `X` (con): [A64](../aarch64/sig/A64.md#con-x) (`aarch64`), [X64](../x64/sig/X64.md#con-x) (`x64`)
 - `x` (val): [INT_POLY](../math/poly/sig/INT_POLY.md#val-x) (`math/poly`), [POLY](../math/poly/sig/POLY.md#val-x) (`math/poly`), [RAT_POLY](../math/poly/sig/RAT_POLY.md#val-x) (`math/poly`)
@@ -186,9 +186,9 @@
 - `XsltError` (exn): [XSLT](../xslt/sig/XSLT.md#exn-xslterror) (`xslt`)
 - `xsNamespace` (val): [XDM_ATOMIC](../xdm/sig/XDM_ATOMIC.md#val-xsnamespace) (`xdm`)
 - `XStrong` (con): [SPEECH_SSML](../nlp-speech/sig/SPEECH_SSML.md#con-xstrong) (`nlp/speech`)
-- `xToBusinessDate` (val): [PLOT_CALENDAR](../plot/sig/PLOT_CALENDAR.md#val-xtobusinessdate) (`plot`)
-- `xToDate` (val): [PLOT_CALENDAR](../plot/sig/PLOT_CALENDAR.md#val-xtodate) (`plot`)
-- `xToInstant` (val): [PLOT_CALENDAR](../plot/sig/PLOT_CALENDAR.md#val-xtoinstant) (`plot`)
+- `xToBusinessDate` (val): [PLOT_CALENDAR](../calendar-plot/sig/PLOT_CALENDAR.md#val-xtobusinessdate) (`calendar/plot`)
+- `xToDate` (val): [PLOT_CALENDAR](../calendar-plot/sig/PLOT_CALENDAR.md#val-xtodate) (`calendar/plot`)
+- `xToInstant` (val): [PLOT_CALENDAR](../calendar-plot/sig/PLOT_CALENDAR.md#val-xtoinstant) (`calendar/plot`)
 - `XUserDefined` (con): [ENCODING](../encoding/sig/ENCODING.md#con-xuserdefined) (`encoding`)
 - `XVA` (sig): [`finance`](../finance/sig/XVA.md)
 - `Xva` (str): [`finance`](../finance/str/Xva.md)

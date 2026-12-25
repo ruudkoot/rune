@@ -15,9 +15,8 @@ and jump discontinuity splitting, asymptotic-decider Marching Squares contours,
 Jobard-Lefer streamlines, ODE phase portraits, `Oklch` complex domain coloring,
 3D surfaces and attractors, R and ggplot2 statistical layers, multi-panel
 heterogeneous figures unified with `VizFigure.t`, and interaction-ready
-`Plot.compile` with inverse transforms and geometric `hitTestFigure`; `PlotStat`
+`Plot.compile` with inverse transforms and geometric `hitTestFigure`; and `PlotStat`
 for polymorphic record-projected aesthetics and `facetWrap`/`facetGrid` small
-multiples; and demand-loaded `PlotCalendar` over `lib/calendar` for civil-date,
-instant, and gap-compressed business-day axes, recession bands, step-hold series,
-and OHLC candlesticks. Pure native with zero external file format dependencies
-and Rune-only (see `docs/plans/lib/plot.md`, decisions D2, D3, D6-D9, and D11).
+multiples (calendar and financial time-series plotting lives in `lib/calendar/plot`).
+Pure native with zero external file format dependencies and Rune-only (see
+`docs/plans/lib/plot.md` and `docs/plans/lib/lib-refactor4.md`, decisions D2, D3, D6-D9, and D11).

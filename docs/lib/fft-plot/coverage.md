@@ -6,9 +6,9 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`FFT_PLOT`](sig/FFT_PLOT.md) | 12 | 12 | 100% | 10 | 10 |
+| [`FFT_PLOT`](sig/FFT_PLOT.md) | 10 | 10 | 100% | 8 | 8 |
 | [`FFT_PLOT_THEME`](sig/FFT_PLOT_THEME.md) | 8 | 8 | 100% | 3 | 3 |
-| **all** | 20 | 20 | 100% | 13 | 13 |
+| **all** | 18 | 18 | 100% | 11 | 11 |
 
 ## Members a signature describes
 
@@ -17,12 +17,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-2 structures have a page, with 20 members, of which 20 (100%) are described by a signature.
+2 structures have a page, with 18 members, of which 18 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 18 of them, in [`FFT_PLOT`](sig/FFT_PLOT.md) (11), [`FFT_PLOT_THEME`](sig/FFT_PLOT_THEME.md) (7).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 16 of them, in [`FFT_PLOT`](sig/FFT_PLOT.md) (9), [`FFT_PLOT_THEME`](sig/FFT_PLOT_THEME.md) (7).
 
 ---
 

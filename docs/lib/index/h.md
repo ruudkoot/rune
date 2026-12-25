@@ -1,6 +1,6 @@
 # Index: H
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) **h** [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) **h** [ia-im](ia-im.md) [in](in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `h` (val): [PHYS_CONST](../units/sig/PHYS_CONST.md#val-h) (`units`)
 - `H1` (con): [SPECTRAL](../fft/sig/SPECTRAL.md#con-h1) (`fft`)
@@ -43,7 +43,7 @@
 - `HalfStudentT` (con): [DIST](../stats-core/sig/DIST.md#con-halfstudentt) (`stats/core`)
 - `halfStudentT` (val): [LOG_PROB](../stats/sig/LOG_PROB.md#val-halfstudentt) (`stats`)
 - `halign` (type): [MATHML_TYPES](../mathml/sig/MATHML_TYPES.md#type-halign) (`mathml`)
-- `haloNode` (val): [GEO_LABEL](../gis-viz/sig/GEO_LABEL.md#val-halonode) (`gis/viz`)
+- `haloNode` (val): [GEO_LABEL](../gis-viz/sig/GEO_LABEL.md#val-halonode) (`gis/viz`), [VIZ_TEXT](../viz/sig/VIZ_TEXT.md#val-halonode) (`viz`)
 - `Halted` (exn): [PL_BUILTINS](../language/prolog/sig/PL_BUILTINS.md#exn-halted) (`language/prolog`)
 - `halvingGridSearchClass` (val): [ML_HPO](../ml/sig/ML_HPO.md#val-halvinggridsearchclass) (`ml`)
 - `halvingGridSearchReg` (val): [ML_HPO](../ml/sig/ML_HPO.md#val-halvinggridsearchreg) (`ml`)
@@ -386,7 +386,7 @@
 - `High` (con): [A64](../aarch64/sig/A64.md#con-high) (`aarch64`), [SPEECH_PHONEME](../nlp-speech/sig/SPEECH_PHONEME.md#con-high) (`nlp/speech`)
 - `high` (type): [A64](../aarch64/sig/A64.md#type-high) (`aarch64`)
 - `highlight` (type): [CHEM_DEPICT](../chem-draw/sig/CHEM_DEPICT.md#type-highlight) (`chem/draw`)
-- `highlight_config` (type): [NLP_VIZ_TEXT](../nlp-viz/sig/NLP_VIZ_TEXT.md#type-highlight_config) (`nlp/viz`)
+- `highlight_config` (type): [NLP_VIZ_TEXT](../nlp-draw/sig/NLP_VIZ_TEXT.md#type-highlight_config) (`nlp/draw`)
 - `HighlyRestrictive` (con): [UNICODE_SECURITY](../unicode/sig/UNICODE_SECURITY.md#con-highlyrestrictive) (`unicode`)
 - `HighMid` (con): [SPEECH_PHONEME](../nlp-speech/sig/SPEECH_PHONEME.md#con-highmid) (`nlp/speech`)
 - `highQuality` (val): [AUDIO_RESAMPLE](../audio/sig/AUDIO_RESAMPLE.md#val-highquality) (`audio`)
@@ -828,7 +828,7 @@
 - `HybridProduct` (con): [LEGAL](../finance/sig/LEGAL.md#con-hybridproduct) (`finance`)
 - `HybUnspecified` (con): [CHEM_MOL](../chem/sig/CHEM_MOL.md#con-hybunspecified) (`chem`)
 - `Hydrogen` (con): [CHEM_MOL](../chem/sig/CHEM_MOL.md#con-hydrogen) (`chem`)
-- `Hydrophobicity` (con): [BIO_VIZ_THEME](../bio-viz/sig/BIO_VIZ_THEME.md#con-hydrophobicity) (`bio/viz`)
+- `Hydrophobicity` (con): [BIO_VIZ_THEME](../bio-plot/sig/BIO_VIZ_THEME.md#con-hydrophobicity) (`bio/plot`)
 - `hyper` (type): [DUAL](../autograd/sig/DUAL.md#type-hyper) (`autograd`)
 - `hyper_qty` (type): [UNIT_AUTOGRAD](../units-tensor/sig/UNIT_AUTOGRAD.md#type-hyper_qty) (`units/tensor`)
 - `hyperAbs` (val): [DUAL](../autograd/sig/DUAL.md#val-hyperabs) (`autograd`)

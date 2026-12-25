@@ -1,2 +1,2 @@
-libraries font svg svg/draw plot bio bio/viz end
+libraries font svg svg/draw plot bio bio/plot end
 files motif_fmindex_dotplot.sml end

@@ -15,7 +15,7 @@
         - Quantitative LayoutMetrics comparison across canonical DAGs,
           clusters, trees, and networks for all 8 engines.
      3. Required live LuaLaTeX + PGF/TikZ (/usr/bin/lualatex):
-        compiles GraphIoViz.toTikz & GraphIoViz.toTikzFromLayout .tex exports
+        compiles GraphVizTikz.toTikz & GraphVizTikz.toTikzFromLayout .tex exports
         to valid PDF with 0 TeX errors.
      4. Optional auto-detected hooks: ELK CLI (--elk / --elk-cli PATH) and
         OGDF binary (--ogdf / --ogdf-bin PATH). *)
@@ -631,9 +631,9 @@ struct
                 val cg3 = GraphViz.compile book d3
 
                 val texSpecs = [
-                  ("clusters_elk", GraphIoViz.toTikz GraphIoViz.standaloneTikzOptions cg1),
-                  ("barbell_force", GraphIoViz.toTikz GraphIoViz.standaloneTikzOptions cg2),
-                  ("shapes_layout", GraphIoViz.toTikzFromLayout GraphIoViz.standaloneTikzOptions {
+                  ("clusters_elk", GraphVizTikz.toTikz GraphVizTikz.standaloneTikzOptions cg1),
+                  ("barbell_force", GraphVizTikz.toTikz GraphVizTikz.standaloneTikzOptions cg2),
+                  ("shapes_layout", GraphVizTikz.toTikzFromLayout GraphVizTikz.standaloneTikzOptions {
                     graph = g3, layout = #layout cg3,
                     nodeLabel = fn (_, s) => SOME s, edgeLabel = fn (_, s) => SOME s
                   })
@@ -658,7 +658,7 @@ struct
                 val allOk = List.all compileTex texSpecs
               in
                 recordBool (c, "lualatex/tikz-compile", allOk,
-                  "3 GraphIoViz.toTikz standalone .tex exports compiled with lualatex to valid PDF (0 TeX errors)")
+                  "3 GraphVizTikz.toTikz standalone .tex exports compiled with lualatex to valid PDF (0 TeX errors)")
               end
               handle ex => recordFail (c, "lualatex/tikz-compile", General.exnMessage ex))
       end

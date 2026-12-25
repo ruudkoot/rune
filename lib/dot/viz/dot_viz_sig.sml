@@ -58,6 +58,13 @@ sig
      Example: `let val sc = renderDotAst (FontBook.default ()) (DotParse.parse "digraph G { a -> b; }") in #widthPt sc > 0.0 end` *)
   val renderDotAst : FontBook.t -> DotAst.graph -> Draw.scene
 
+  (* `toPanel g` wraps `DotAst.graph` `g` as a `VizFigure.panel` composable inside heterogeneous figures.
+
+     Raises: `DotError.DotError` or `GraphError.GraphError` during figure compilation on invalid attributes or exceeded limits.
+
+     Example: `let val g = DotParse.parse "digraph G { a -> b; }" val comp = VizFigure.compile (FontBook.default ()) (VizFigure.single (toPanel g)) in Vector.length (#panels comp) = 1 end` *)
+  val toPanel : DotAst.graph -> VizFigure.panel
+
   (* `renderXdot book g` renders positioned `xdot` operations (`_draw_`, `_ldraw_`,
      `_hdraw_`, `_tdraw_`, `_hldraw_`, `_tldraw_`, `xdot`) from `g` into `Draw.scene`.
 

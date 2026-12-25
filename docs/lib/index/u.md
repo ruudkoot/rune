@@ -1,6 +1,6 @@
 # Index: U
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) **u** [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-im](ia-im.md) [in](in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) **u** [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `U16` (con): [DYN_SPARSE](../sparse/sig/DYN_SPARSE.md#con-u16) (`sparse`), [DYN_TENSOR](../tensor/sig/DYN_TENSOR.md#con-u16) (`tensor`), [GEO_RASTER](../gis-raster/sig/GEO_RASTER.md#con-u16) (`gis/raster`), [TENSOR_DTYPE](../tensor/sig/TENSOR_DTYPE.md#con-u16) (`tensor`)
 - `u16` (val): [TENSOR_DTYPE](../tensor/sig/TENSOR_DTYPE.md#val-u16) (`tensor`)
@@ -529,7 +529,7 @@
 - `upgradedComplexPartType` (val): [CL_SUBTYPE](../language/lisp/sig/CL_SUBTYPE.md#val-upgradedcomplexparttype) (`language/lisp`)
 - `upgradeServer` (val): [TLS_LOOP](../tls/sig/TLS_LOOP.md#val-upgradeserver) (`tls`)
 - `uplo` (type): [BLAS](../tensor/sig/BLAS.md#type-uplo) (`tensor`), [LAPACK](../tensor/sig/LAPACK.md#type-uplo) (`tensor`)
-- `uposColor` (val): [NLP_VIZ_THEME](../nlp-viz/sig/NLP_VIZ_THEME.md#val-uposcolor) (`nlp/viz`)
+- `uposColor` (val): [NLP_VIZ_THEME](../nlp-draw/sig/NLP_VIZ_THEME.md#val-uposcolor) (`nlp/draw`)
 - `uposTags` (val): [NLP_TAG](../nlp/sig/NLP_TAG.md#val-upostags) (`nlp`)
 - `uposToPos` (val): [LEMMATIZER](../nlp/sig/LEMMATIZER.md#val-upostopos) (`nlp`)
 - `Upper` (con): [BLAS](../tensor/sig/BLAS.md#con-upper) (`tensor`), [LAPACK](../tensor/sig/LAPACK.md#con-upper) (`tensor`), [SENTENCE_BREAK](../unicode/sig/SENTENCE_BREAK.md#con-upper) (`unicode`)
