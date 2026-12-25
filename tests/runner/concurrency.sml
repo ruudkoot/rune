@@ -119,8 +119,11 @@ struct
     let
       val all = List.filter RuntimeMutants.runnable (RuntimeMutants.mutants () handle Models.Failed _ => [])
       fun one (m : RuntimeMutants.mutant) =
-        let val (vm, requires) = if #tier m = "tsan" then ("bin/runevm-tsan", ["cc", "tsan"]) else ("bin/runevm", ["cc"])
-        in Test.requires requires (Test.needs ["bin/rune", vm] (ourselves (#id m, ["concurrency-mutant", #id m], 600, 1))) end
+        (* the build's name, for the supervisor, which gives a sanitizer's job
+           the address space it reserves *)
+        Test.requires (if #tier m = "tsan" then ["cc", "tsan"] else ["cc"])
+          (Test.needs ["bin/rune", RuntimeMutants.built m]
+             (ourselves (#id m, ["concurrency-mutant", #id m, RuntimeMutants.built m], 600, 1)))
     in
       [Test.tag "nightly" (Test.describe "mutants" (List.map one all)),
        Test.tag "check" (Test.requires ["cc"] (Test.needs ["bin/runevm"] (ourselves ("mutants-compile", ["concurrency-mutants-compile"], 300, 1))))]
@@ -133,7 +136,7 @@ struct
     | command ("concurrency-model" :: name :: configurations) = SOME (protect (fn () => Models.model (name, configurations)))
     | command ("concurrency-litmus" :: tests) = SOME (protect (fn () => Models.litmus tests))
     | command ["concurrency-tables"] = SOME (fn () => (protect Models.tables (); protect RuntimeMutants.check ()))
-    | command ["concurrency-mutant", id] = SOME (protect (fn () => RuntimeMutants.one id))
+    | command ("concurrency-mutant" :: id :: _) = SOME (protect (fn () => RuntimeMutants.one id))
     | command ["concurrency-mutants-compile"] = SOME (protect RuntimeMutants.compile)
     | command _ = NONE
 end

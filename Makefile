@@ -1366,6 +1366,10 @@ mutant-compiles:
 	$(CC) $(CFLAGS) -DRUNE_JIT=$(RUNE_JIT) $(MUTANT_FLAGS) -fsyntax-only $(addprefix $(MUTANT)/,$(MUTANT_SRCS))
 $(MUTANT)/runevm:
 	$(CC) $(CFLAGS) -DRUNE_JIT=$(RUNE_JIT) $(MUTANT_FLAGS) -o $@ $(addprefix $(MUTANT)/,$(NEW_SRCS)) $(GMP_LDLIBS) $(VM_LIBS)
+$(MUTANT)/io_test-asan:
+	$(CC) $(ASAN_CFLAGS) -I$(MUTANT)/runtime -o $@ tests/runtime/io_test.c $(patsubst runtime/%,$(MUTANT)/runtime/%,$(IO_LATE_RT)) $(VM_LIBS)
+$(MUTANT)/io_test-tsan:
+	$(TSAN_CC) $(TSAN_CFLAGS) -I$(MUTANT)/runtime -o $@ tests/runtime/io_test.c $(patsubst runtime/%,$(MUTANT)/runtime/%,$(IO_LATE_RT)) $(VM_LIBS)
 $(MUTANT)/runevm-tsan:
 	$(TSAN_CC) $(TSAN_CFLAGS) $(MUTANT_FLAGS) -o $@ $(addprefix $(MUTANT)/,$(NEW_SRCS)) $(GMP_LDLIBS) $(VM_LIBS)
 endif
