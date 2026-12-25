@@ -725,18 +725,19 @@ typedef struct VM {
        same on every engine and under every layout; --stats reports them. */
     uint64_t boxes_allocated;
     uint64_t box_bytes_allocated;
-    size_t young_boxes;      /* the bytes of the boxes alloc took since the last collection (heap_boxes) */
-    size_t alloc_room;       /* the bytes alloc has: alloc.size, or more while a slice point comes first (gc/cycle.c, slice_point) */
-    size_t slice_from;       /* alloc.used at the last slice point or minor collection */
     uint64_t barrier_runs;   /* the returns through the return barrier (--jit-stats) */
     size_t intinf_gmp_live, intinf_gmp_peak;   /* GMP's memory (runtime/intinf.c) */
     uint64_t intinf_gmp_allocated, intinf_gmp_allocations, intinf_gmp_calls;
     ApplyCounts apply;
+    /* ---- the worker's: of its alloc, what compiled code does not read */
+    size_t young_boxes;      /* the bytes of the boxes alloc took since the last collection (heap_boxes) */
+    size_t alloc_room;       /* the bytes alloc has: alloc.size, or more while a slice point comes first (gc/cycle.c, slice_point) */
+    size_t slice_from;       /* alloc.used at the last slice point or minor collection */
 #ifdef RUNE_CENSUS
     size_t census_used_stock;  /* alloc.used as the stock VM would count it (8-byte headers): the collector's trigger */
 #endif
-    /* its cache of return words (JitProgram.seen), which the walk of the
-       frames reads in line; NULL with VMShared.jit_program */
+    /* ---- the worker's: its cache of return words (JitProgram.seen), which
+       the walk of the frames reads in line; NULL with VMShared.jit_program */
     struct LandingSeen *jit_seen;
 
     struct VM *next_worker;  /* (FOR_WORKERS) */
