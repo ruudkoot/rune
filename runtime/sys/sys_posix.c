@@ -59,6 +59,7 @@ extern char **environ;
 #include <limits.h>
 #include <stddef.h>
 #include <sys/stat.h>
+#include "posix.h"
 #include <utime.h>
 #include <termios.h>
 #include <sys/ioctl.h>
@@ -405,6 +406,7 @@ static int kind_of(mode_t mode) {
     if (S_ISBLK(mode)) return 7;
     return 3;
 }
+int posix_kind(mode_t mode) { return kind_of(mode); }
 
 int sys_file_kind(const char *path) {
     struct stat st;
@@ -1961,7 +1963,7 @@ static int net_mode(int fd, int nonblocking) {
 }
 #endif
 
-static int net_recv_flags(int f) {
+int posix_recv_flags(int f) {
     int r = 0;
     if (f & NET_MSG_PEEK) r |= MSG_PEEK;
     if (f & NET_MSG_OOB) r |= MSG_OOB;
@@ -1971,7 +1973,7 @@ static int net_recv_flags(int f) {
 #endif
     return r;
 }
-static int net_send_flags(int f) {
+int posix_send_flags(int f) {
     int r = MSG_NOSIGNAL;
     if (f & NET_MSG_OOB) r |= MSG_OOB;
     if (f & NET_MSG_DONTROUTE) r |= MSG_DONTROUTE;
@@ -2145,7 +2147,7 @@ int64_t sys_net_recv(int h, char *buf, int64_t n, int flags) {
     ssize_t k;
     if (n < 0) return -EINVAL;
     NET_DONTWAIT_BEGIN(h, flags);
-    do k = recv(h, buf, (size_t)n, net_recv_flags(flags)); while (k < 0 && errno == EINTR);
+    do k = recv(h, buf, (size_t)n, posix_recv_flags(flags)); while (k < 0 && errno == EINTR);
     NET_DONTWAIT_END(h);
     return k < 0 ? NET_ERR() : (int64_t)k;
 }
@@ -2154,7 +2156,7 @@ int64_t sys_net_send(int h, const char *buf, int64_t n, int flags) {
     ssize_t k;
     if (n < 0) return -EINVAL;
     NET_DONTWAIT_BEGIN(h, flags);
-    do k = send(h, buf, (size_t)n, net_send_flags(flags)); while (k < 0 && errno == EINTR);
+    do k = send(h, buf, (size_t)n, posix_send_flags(flags)); while (k < 0 && errno == EINTR);
     NET_DONTWAIT_END(h);
     return k < 0 ? NET_ERR() : (int64_t)k;
 }
@@ -2187,7 +2189,7 @@ int64_t sys_net_sendv(int h, const char *const *bufs, const int64_t *lens, int c
     m.msg_iov = iov;
     m.msg_iovlen = (size_t)count;
     NET_DONTWAIT_BEGIN(h, flags);
-    do k = sendmsg(h, &m, net_send_flags(flags)); while (k < 0 && errno == EINTR);
+    do k = sendmsg(h, &m, posix_send_flags(flags)); while (k < 0 && errno == EINTR);
     NET_DONTWAIT_END(h);
     int e = errno;
     if (iov != small) free(iov);
@@ -2202,7 +2204,7 @@ int64_t sys_net_recvfrom(int h, char *buf, int64_t n, int flags, char *addr, int
     NET_DONTWAIT_BEGIN(h, flags);
     do {
         len = sizeof ss;
-        k = recvfrom(h, buf, (size_t)n, net_recv_flags(flags), (struct sockaddr *)&ss, &len);
+        k = recvfrom(h, buf, (size_t)n, posix_recv_flags(flags), (struct sockaddr *)&ss, &len);
     } while (k < 0 && errno == EINTR);
     NET_DONTWAIT_END(h);
     if (k < 0) return NET_ERR();
@@ -2220,7 +2222,7 @@ int64_t sys_net_sendto(int h, const char *buf, int64_t n, int flags, const char 
     if (r < 0) return r;
     if (n < 0) return -EINVAL;
     NET_DONTWAIT_BEGIN(h, flags);
-    do k = sendto(h, buf, (size_t)n, net_send_flags(flags), (struct sockaddr *)&ss, len); while (k < 0 && errno == EINTR);
+    do k = sendto(h, buf, (size_t)n, posix_send_flags(flags), (struct sockaddr *)&ss, len); while (k < 0 && errno == EINTR);
     NET_DONTWAIT_END(h);
     return k < 0 ? NET_ERR() : (int64_t)k;
 }
@@ -2250,33 +2252,23 @@ static void net_tlv_int(NetOut *o, int type, int value) {
     net_tlv(o, type, &b, 1);
 }
 
-int64_t sys_net_recvmsg(int h, char *buf, int64_t n, int flags, char *meta, int cap, int *mlen) {
-    struct sockaddr_storage ss;
-    struct iovec iov;
-    struct msghdr m;
-    union { struct cmsghdr align; char bytes[512]; } control;
-    ssize_t k;
-    if (n < 0 || cap < 3) return -EINVAL;
-    iov.iov_base = buf;
-    iov.iov_len = (size_t)n;
-    NET_DONTWAIT_BEGIN(h, flags);
-    do {
-        memset(&m, 0, sizeof m);
-        m.msg_name = &ss;
-        m.msg_namelen = sizeof ss;
-        m.msg_iov = &iov;
-        m.msg_iovlen = 1;
-        m.msg_control = control.bytes;
-        m.msg_controllen = sizeof control.bytes;
-        k = recvmsg(h, &m, net_recv_flags(flags));
-    } while (k < 0 && errno == EINTR);
-    NET_DONTWAIT_END(h);
-    if (k < 0) return NET_ERR();
+void posix_message_in(PosixMessage *x, char *buf, int64_t n) {
+    memset(&x->m, 0, sizeof x->m);
+    x->iov.iov_base = buf;
+    x->iov.iov_len = (size_t)n;
+    x->m.msg_name = &x->name;
+    x->m.msg_namelen = sizeof x->name;
+    x->m.msg_iov = &x->iov;
+    x->m.msg_iovlen = 1;
+    x->m.msg_control = x->control.bytes;
+    x->m.msg_controllen = sizeof x->control.bytes;
+}
+int posix_message_heard(PosixMessage *x, char *meta, int cap) {
     NetOut o = { (unsigned char *)meta, 2, cap };
-    int a = net_addr_out((struct sockaddr *)&ss, m.msg_namelen, meta + 2, cap - 2);
+    int a = net_addr_out((struct sockaddr *)&x->name, x->m.msg_namelen, meta + 2, cap - 2);
     if (a < 0) return a;
     o.at += a;
-    for (struct cmsghdr *c = CMSG_FIRSTHDR(&m); c; c = CMSG_NXTHDR(&m, c)) {
+    for (struct cmsghdr *c = CMSG_FIRSTHDR(&x->m); c; c = CMSG_NXTHDR(&x->m, c)) {
         const unsigned char *d = CMSG_DATA(c);
         int value;
         if (c->cmsg_level == IPPROTO_IP && c->cmsg_type == IP_PKTINFO) {
@@ -2326,44 +2318,53 @@ int64_t sys_net_recvmsg(int h, char *buf, int64_t n, int flags, char *meta, int 
         }
 #endif
     }
-    if (m.msg_flags & MSG_TRUNC) net_tlv(&o, NET_CM_TRUNC, NULL, 0);
-    if (m.msg_flags & MSG_CTRUNC) net_tlv(&o, NET_CM_CTRUNC, NULL, 0);
+    if (x->m.msg_flags & MSG_TRUNC) net_tlv(&o, NET_CM_TRUNC, NULL, 0);
+    if (x->m.msg_flags & MSG_CTRUNC) net_tlv(&o, NET_CM_CTRUNC, NULL, 0);
     net_put16((unsigned char *)meta, (unsigned)o.at);
-    *mlen = o.at;
+    return o.at;
+}
+int64_t sys_net_recvmsg(int h, char *buf, int64_t n, int flags, char *meta, int cap, int *mlen) {
+    PosixMessage x;
+    ssize_t k;
+    if (n < 0 || cap < 3) return -EINVAL;
+    NET_DONTWAIT_BEGIN(h, flags);
+    do {
+        posix_message_in(&x, buf, n);
+        k = recvmsg(h, &x.m, posix_recv_flags(flags));
+    } while (k < 0 && errno == EINTR);
+    NET_DONTWAIT_END(h);
+    if (k < 0) return NET_ERR();
+    int r = posix_message_heard(&x, meta, cap);
+    if (r < 0) return r;
+    *mlen = r;
     return (int64_t)k;
 }
 
-int64_t sys_net_sendmsg(int h, const char *const *bufs, const int64_t *lens, int count, int flags,
-                        const char *meta, int mn) {
-    struct sockaddr_storage ss;
+int posix_message_out(PosixMessage *x, int h, const char *meta, int mn) {
+    enum { ROOM = 256 };   /* of its control records */
     socklen_t len = 0;
-    struct iovec small[NET_IOV], *iov;
-    struct msghdr m;
-    union { struct cmsghdr align; char bytes[256]; } control;
     const unsigned char *p = (const unsigned char *)meta;
     int at, alen, family = -1;
-    ssize_t k;
-    if (mn < 1 || count < 0) return -EINVAL;
+    if (mn < 1) return -EINVAL;
     /* the destination: an address of the layer's encoding, or the family 0 */
     alen = p[0] == 4 ? 7 : p[0] == 6 ? 27 : (p[0] == 1 || p[0] == 2) && mn >= 3 ? 3 + (int)net_get16(p + 1) : 1;
     if (alen > mn) return -EINVAL;
     if (p[0] != 0) {
-        int r = net_addr_in(meta, alen, &ss, &len);
+        int r = net_addr_in(meta, alen, &x->name, &len);
         if (r < 0) return r;
-        family = ss.ss_family;
+        family = x->name.ss_family;
     }
-    memset(&m, 0, sizeof m);
-    memset(&control, 0, sizeof control);
-    m.msg_name = p[0] != 0 ? &ss : NULL;
-    m.msg_namelen = len;
-    m.msg_control = control.bytes;
+    memset(&x->m, 0, sizeof x->m);
+    memset(x->control.bytes, 0, ROOM);
+    x->m.msg_name = p[0] != 0 ? &x->name : NULL;
+    x->m.msg_namelen = len;
     size_t used = 0;
     for (at = alen; at + 2 <= mn; ) {
         int type = p[at], vn = p[at + 1];
         const unsigned char *v = p + at + 2;
         if (at + 2 + vn > mn) return -EINVAL;
         if (family < 0) family = net_family(h);
-        struct cmsghdr *c = (struct cmsghdr *)(void *)(control.bytes + used);
+        struct cmsghdr *c = (struct cmsghdr *)(void *)(x->control.bytes + used);
         if (type == NET_CM_PKTINFO && vn >= 5) {
             struct sockaddr_storage src;
             socklen_t sl;
@@ -2374,7 +2375,7 @@ int64_t sys_net_sendmsg(int h, const char *const *bufs, const int64_t *lens, int
                 memset(&pi, 0, sizeof pi);
                 pi.ipi6_addr = ((struct sockaddr_in6 *)(void *)&src)->sin6_addr;
                 pi.ipi6_ifindex = net_get32(v);
-                if (used + CMSG_SPACE(sizeof pi) > sizeof control.bytes) return -EINVAL;
+                if (used + CMSG_SPACE(sizeof pi) > ROOM) return -EINVAL;
                 c->cmsg_level = IPPROTO_IPV6; c->cmsg_type = IPV6_PKTINFO; c->cmsg_len = CMSG_LEN(sizeof pi);
                 memcpy(CMSG_DATA(c), &pi, sizeof pi);
                 used += CMSG_SPACE(sizeof pi);
@@ -2384,7 +2385,7 @@ int64_t sys_net_sendmsg(int h, const char *const *bufs, const int64_t *lens, int
                 memset(&pi, 0, sizeof pi);
                 pi.ipi_spec_dst = ((struct sockaddr_in *)(void *)&src)->sin_addr;
                 pi.ipi_ifindex = (int)net_get32(v);
-                if (used + CMSG_SPACE(sizeof pi) > sizeof control.bytes) return -EINVAL;
+                if (used + CMSG_SPACE(sizeof pi) > ROOM) return -EINVAL;
                 c->cmsg_level = IPPROTO_IP; c->cmsg_type = IP_PKTINFO; c->cmsg_len = CMSG_LEN(sizeof pi);
                 memcpy(CMSG_DATA(c), &pi, sizeof pi);
                 used += CMSG_SPACE(sizeof pi);
@@ -2394,7 +2395,7 @@ int64_t sys_net_sendmsg(int h, const char *const *bufs, const int64_t *lens, int
             }
         } else if (type == NET_CM_TCLASS && vn == 1) {
             int value = v[0];
-            if (used + CMSG_SPACE(sizeof value) > sizeof control.bytes) return -EINVAL;
+            if (used + CMSG_SPACE(sizeof value) > ROOM) return -EINVAL;
             if (family == AF_INET6) { c->cmsg_level = IPPROTO_IPV6; c->cmsg_type = IPV6_TCLASS; }
             else { c->cmsg_level = IPPROTO_IP; c->cmsg_type = IP_TOS; }
             c->cmsg_len = CMSG_LEN(sizeof value);
@@ -2403,7 +2404,7 @@ int64_t sys_net_sendmsg(int h, const char *const *bufs, const int64_t *lens, int
         } else if (type == NET_CM_SEGMENT && vn == 2) {
 #ifdef UDP_SEGMENT
             uint16_t size = (uint16_t)net_get16(v);
-            if (used + CMSG_SPACE(sizeof size) > sizeof control.bytes) return -EINVAL;
+            if (used + CMSG_SPACE(sizeof size) > ROOM) return -EINVAL;
             c->cmsg_level = IPPROTO_UDP; c->cmsg_type = UDP_SEGMENT; c->cmsg_len = CMSG_LEN(sizeof size);
             memcpy(CMSG_DATA(c), &size, sizeof size);
             used += CMSG_SPACE(sizeof size);
@@ -2413,14 +2414,24 @@ int64_t sys_net_sendmsg(int h, const char *const *bufs, const int64_t *lens, int
         } else return -EINVAL;
         at += 2 + vn;
     }
-    m.msg_controllen = used;
-    if (used == 0) m.msg_control = NULL;
+    x->m.msg_controllen = used;
+    x->m.msg_control = used == 0 ? NULL : x->control.bytes;
+    return 0;
+}
+int64_t sys_net_sendmsg(int h, const char *const *bufs, const int64_t *lens, int count, int flags,
+                        const char *meta, int mn) {
+    struct iovec small[NET_IOV], *iov;
+    PosixMessage x;
+    ssize_t k;
+    if (count < 0) return -EINVAL;
+    int r = posix_message_out(&x, h, meta, mn);
+    if (r < 0) return r;
     iov = net_iovecs(bufs, lens, &count, small);
     if (!iov) return -ENOMEM;
-    m.msg_iov = iov;
-    m.msg_iovlen = (size_t)count;
+    x.m.msg_iov = iov;
+    x.m.msg_iovlen = (size_t)count;
     NET_DONTWAIT_BEGIN(h, flags);
-    do k = sendmsg(h, &m, net_send_flags(flags)); while (k < 0 && errno == EINTR);
+    do k = sendmsg(h, &x.m, posix_send_flags(flags)); while (k < 0 && errno == EINTR);
     NET_DONTWAIT_END(h);
     int e = errno;
     if (iov != small) free(iov);
@@ -2459,7 +2470,7 @@ int sys_net_recvmmsg(int h, char *buf, const int64_t *offs, const int64_t *lens,
         mm[i].msg_hdr.msg_name = &ss[i];
         mm[i].msg_hdr.msg_namelen = sizeof ss[i];
     }
-    do k = recvmmsg(h, mm, (unsigned)count, net_recv_flags(flags), NULL); while (k < 0 && errno == EINTR);
+    do k = recvmmsg(h, mm, (unsigned)count, posix_recv_flags(flags), NULL); while (k < 0 && errno == EINTR);
     if (k < 0) return NET_ERR();
     for (int i = 0; i < k; i++)
         if (!net_batch_record(&o, mm[i].msg_len, mm[i].msg_hdr.msg_flags & MSG_TRUNC,
@@ -2505,7 +2516,7 @@ int sys_net_sendmmsg(int h, const char *const *bufs, const int64_t *lens, int co
         mm[i].msg_hdr.msg_iov = &iov[i];
         mm[i].msg_hdr.msg_iovlen = 1;
     }
-    do k = sendmmsg(h, mm, (unsigned)count, net_send_flags(flags)); while (k < 0 && errno == EINTR);
+    do k = sendmmsg(h, mm, (unsigned)count, posix_send_flags(flags)); while (k < 0 && errno == EINTR);
     return k < 0 ? NET_ERR() : k;
 #else
     int i;
