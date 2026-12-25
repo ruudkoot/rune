@@ -47,6 +47,7 @@ extern char **environ;
 #endif
 #include <sys/socket.h>
 #include <sys/un.h>
+#include <sys/uio.h>
 #include <fcntl.h>
 #include <signal.h>
 #include <pthread.h>
@@ -826,6 +827,15 @@ int64_t sys_spawn(const char *path, char *const argv[], char *const envp[], int 
     _exit(126);
 }
 
+int sys_child_ended(int64_t pid, int wait) {
+    siginfo_t s;
+    int r;
+    do {
+        s.si_pid = 0;
+        r = waitid(P_PID, (id_t)pid, &s, WEXITED | WNOWAIT | (wait ? 0 : WNOHANG));
+    } while (r != 0 && errno == EINTR);
+    return r != 0 ? -1 : s.si_pid != 0;
+}
 int sys_waitpid(int64_t pid, int flags, int64_t out[3]) {
     int status = 0;
     pid_t got = waitpid((pid_t)pid, &status, flags);
@@ -1278,6 +1288,41 @@ int64_t sys_write_fd(int fd, const char *buf, int64_t n) {
     pipe_hold(&old);
     do { k = write(fd, buf, (size_t)n); } while (k < 0 && errno == EINTR);
     pipe_release(fd, k < 0 && errno == EPIPE, &old);
+    return (int64_t)k;
+}
+/* Linux says it in a flag of the call, for a pipe since 6.5. Elsewhere, and
+   for a terminal, by a look first: another process that reads the same pipe
+   between the two makes the read wait. A pipe said to be ready to be written
+   to takes PIPE_BUF bytes. */
+int64_t sys_try_fd(int fd, char *buf, int64_t n, int write) {
+    ssize_t k;
+#if defined(RWF_NOWAIT)
+    struct iovec v;
+    v.iov_base = buf;
+    v.iov_len = (size_t)n;
+    if (write) {
+        sigset_t old;
+        pipe_hold(&old);
+        do k = pwritev2(fd, &v, 1, -1, RWF_NOWAIT); while (k < 0 && errno == EINTR);
+        pipe_release(fd, k < 0 && errno == EPIPE, &old);
+    } else do k = preadv2(fd, &v, 1, -1, RWF_NOWAIT); while (k < 0 && errno == EINTR);
+    if (k >= 0 || (errno != EOPNOTSUPP && errno != ENOSYS)) return (int64_t)k;
+#endif
+    struct pollfd q;
+    q.fd = fd; q.events = write ? POLLOUT : POLLIN; q.revents = 0;
+    do k = poll(&q, 1, 0); while (k < 0 && errno == EINTR);
+    if (k < 0) return -1;
+    if (k == 0) { errno = EAGAIN; return -1; }
+    return write ? sys_write_fd(fd, buf, n < PIPE_BUF ? n : PIPE_BUF) : sys_read_fd(fd, buf, n, NULL);
+}
+int64_t sys_pread_fd(int fd, char *buf, int64_t n, int64_t offset) {
+    ssize_t k;
+    do k = pread(fd, buf, (size_t)n, (off_t)offset); while (k < 0 && errno == EINTR);
+    return (int64_t)k;
+}
+int64_t sys_pwrite_fd(int fd, const char *buf, int64_t n, int64_t offset) {
+    ssize_t k;
+    do k = pwrite(fd, buf, (size_t)n, (off_t)offset); while (k < 0 && errno == EINTR);
     return (int64_t)k;
 }
 
@@ -2041,6 +2086,22 @@ int sys_net_bind(int h, const char *addr, int n) {
 
 int sys_net_listen(int h, int backlog) { return listen(h, backlog) == 0 ? 0 : NET_ERR(); }
 
+int sys_net_dontwait(void) { return MSG_DONTWAIT != 0; }
+int sys_net_addr_system(const char *addr, int n, SysAddr *out) {
+    struct sockaddr_storage ss;
+    socklen_t len;
+    int r = net_addr_in(addr, n, &ss, &len);
+    if (r < 0) return r;
+    addr_out(out, &ss, len);
+    return 0;
+}
+int sys_net_addr_encoded(const char *sockaddr, int n, char *addr, int cap) {
+    struct sockaddr_storage ss;
+    if (n < 0 || (size_t)n > sizeof ss) return -EINVAL;
+    memset(&ss, 0, sizeof ss);
+    memcpy(&ss, sockaddr, (size_t)n);
+    return net_addr_out((struct sockaddr *)&ss, (socklen_t)n, addr, cap);
+}
 /* A connect that a signal cuts short goes on by itself: it is in progress. */
 int sys_net_connect(int h, const char *addr, int n) {
     struct sockaddr_storage ss;

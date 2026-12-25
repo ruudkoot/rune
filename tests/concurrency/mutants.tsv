@@ -11,8 +11,8 @@
 #                wrong outcome is allowed without it (litmus/verdicts.tsv)
 #   file, text, replacement   the one edit of the C: the text is in the file exactly once (\n a line break, \t a tab, \\ a
 #                backslash)
-#   tier         what sees it, or is to: workers, heap, tsan, queues, directed or knob, the tiers of tests for workers, or
-#                suite, a test on one worker
+#   tier         what sees it, or is to: workers, heap, tsan, queues, directed or knob, the tiers of tests for workers,
+#                suite, a test on one worker, or io, tests/runtime/io_test.c under the address sanitizer
 #   runs, run    how many runs may be needed; the program, whose .args and .expected are beside it, and the options of runevm
 mutant	rule	state	model	file	text	replacement	tier	runs	run	note
 card-mark	a pointer into the nursery stored in an old object marks the card of its field	killed	-	runtime/vm.h	if (vm->gc.nursery && val_is_ptr(v) && heap_is_young(vm, val_ptr(v)) && !heap_is_young(vm, o)) gc_write(o, f);	(void)v;	heap	1	tests/thunks/barrier.sml --jit=off --gc-verify --heap-size 65536 --nursery 8192 --nursery-max 0	V4 is the same rule in a compare-and-swap
@@ -67,3 +67,14 @@ waiter-validate	a waiter reads the state again after it has read the owner	M17	O
 shade-run	a fiber whose stack a cycle has not shaded is shaded before it runs	M18	-	-	-	-	heap	-	-	-
 shade-end	a cycle does not end while stacks are left to shade	M18	-	-	-	-	heap	-	-	seen where a setting keeps the marker from shading them
 cycle-handshake	a cycle begins by a stop or a handshake, or the captures are shaded before the suspension's state is stored	M18	Thunk seed-nohs-cas_shade	-	-	-	heap	-	-	-
+io-look-again	a context that is to sleep says so and then looks at what it was sent	killed	-	runtime/io.c	if (__atomic_load_n(&io->called, __ATOMIC_SEQ_CST) || __atomic_load_n(&io->inbox, __ATOMIC_SEQ_CST)) ns = 0;	;	io	10	tests/runtime/io_test --only many-wakes	-
+io-ring-again	each sleep of a context can be ended by a ring	killed	-	runtime/io.c	__atomic_store_n(&io->rung, 0, __ATOMIC_SEQ_CST);	;	io	1	tests/runtime/io_test --only wakes	-
+io-close-last	a descriptor is closed by the last of the contexts that used it	killed	-	runtime/io.c	if (!e->uses && e->closing) { close_now(io, e); return; }	if (e->closing && !e->ending) { e->uses = NULL; close_now(io, e); return; }	io	1	tests/runtime/io_test --only closing	-
+io-close-bars	a descriptor that waits to be closed is given to no other context	killed	-	runtime/io.c	} else if (e->closing) { e = NULL; *why = -EBADF; }	}	io	1	tests/runtime/io_test --only closing	-
+io-close-ending	who asks for a number while the system closes it waits until that is done	killed	-	runtime/io.c	if (!e || !e->ending) return e;	return e;	io	20	tests/runtime/io_test --only numbers	-
+io-event-mark	what an epoll set says of a descriptor that was closed is nobody's	killed	-	runtime/sys/io_posix.c	if (d && of_desc(d) == of)	if (d)	io	1	tests/runtime/io_test --backend epoll --only copies	-
+io-helper-memory	a call on memory of its caller's is not left to the helper	killed	-	runtime/io.c	op->data == op->own_data)	1)	io	1	tests/runtime/io_test --only left-calls	-
+io-outlive	a record that nobody waits for keeps its buffer until the system has done with it	killed	-	runtime/io.c	op->orphan = 1;\n        give_up(io, op, IO_CANCELLED, 1);	op->orphan = 1;\n        char *b = op->own_data;\n        op->own_data = NULL;\n        give_up(io, op, IO_CANCELLED, 1);\n        free(b);	io	1	tests/runtime/io_test --backend late --only abandoned	epoll has done with it at once: only a completion that comes later shows it
+io-lent	a buffer of the backend's goes back to it	killed	-	runtime/io.c	if (!op->own_data && op->io->backend->release)	if (0)	io	1	tests/runtime/io_test --backend late --only lazy	-
+io-far	a completion that comes to another context goes to its own	killed	-	runtime/io.c	if (op->io != io) { far(io, op, r); return; }	;	io	5	tests/runtime/io_test --backend late --only closed-elsewhere	a port gives it to who used the descriptor first; epoll to its own always
+io-rung-out	a context is freed once nobody is in the middle of waking it	killed	-	runtime/io.c	while (__atomic_load_n(&io->ringing, __ATOMIC_SEQ_CST)) sys_time_sleep(20);	;	tsan	1	tests/runtime/io_test --only short-lived	-

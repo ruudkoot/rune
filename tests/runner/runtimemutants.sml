@@ -10,7 +10,9 @@
    that a row names are there and fail, and every seed of a model has a row.
    `compile` has the C compiler read each edited runtime. `one` builds the
    VM of one mutant and runs it: a mutant is killed where one of the row's
-   runs goes wrong, which none may on the VM without the edit. *)
+   runs goes wrong, which none may on the VM without the edit. The program
+   may be the C test of operations that wait (IoTests), which is then built
+   of the edited runtime, under a sanitizer, and has no VM. *)
 structure RuntimeMutants =
 struct
   open Sh
@@ -22,7 +24,7 @@ struct
   val file = "tests/concurrency/mutants.tsv"
   (* the tiers of tests for workers, in their order (docs/testing.md), and
      the suite as it is run on one worker *)
-  val tiers = ["workers", "heap", "tsan", "queues", "directed", "knob", "suite"]
+  val tiers = ["workers", "heap", "tsan", "queues", "directed", "knob", "suite", "io"]
 
   (* a text of the table, where a line break is \n, a tab \t and a backslash \\ *)
   fun unescape s =
@@ -51,6 +53,15 @@ struct
     | [] => raise Failed (#id m ^ ": no run")
   (* a mutant with a run of its own; what a model alone sees has none *)
   fun runnable (m : mutant) = #run m <> "-"
+  val ioTest = "tests/runtime/io_test"
+  fun inC (m : mutant) = #1 (program m) = ioTest
+  (* what a mutant's sources are built into, under the name it has unedited *)
+  fun built (m : mutant) =
+    case (#tier m, inC m) of
+      ("tsan", true) => "build/io_test-tsan"
+    | ("tsan", false) => "bin/runevm-tsan"
+    | (_, true) => "build/io_test-asan"
+    | (_, false) => "bin/runevm"
 
   (* the text of a file with the one edit *)
   fun edited (m : mutant, source) =
@@ -87,8 +98,9 @@ struct
          else (ok (List.all (fn f => f <> "-") edit, "no edit"); ignore (edited (m, read (#file m))));
          if runnable m then
            (ok (getOpt (Int.fromString (#runs m), 0) > 0, "how many runs? " ^ #runs m);
-            ok (exists (fromRoot (#1 (program m) ^ ".sml")) andalso exists (fromRoot (#1 (program m) ^ ".expected")),
-                "no program with what it prints: " ^ #1 (program m)))
+            if #tier m = "io" orelse inC m then ok (inC m, "not the test of its tier: " ^ #run m)
+            else ok (exists (fromRoot (#1 (program m) ^ ".sml")) andalso exists (fromRoot (#1 (program m) ^ ".expected")),
+                     "no program with what it prints: " ^ #1 (program m)))
          else ok (#state m = "model", "nothing runs it"))
     end
 
@@ -174,33 +186,37 @@ struct
       val () = need (runnable m, id ^ " has no run")
       val dir = run ^ "/concurrency/mutants/" ^ id
       val () = sources (dir, m)
-      val vm = if #tier m = "tsan" then "runevm-tsan" else "runevm"
+      val vm = OS.Path.file (built m)
       val () = make (dir, m, [dir ^ "/" ^ vm])
       val (base, options) = program m
-      val compiled = exec {cmd = [fromRoot "bin/rune", "--allow-prim", "-o", dir ^ "/program.rbc", fromRoot (base ^ ".sml")], dir = SOME root,
-                           stdin = "", stdout = dir ^ "/compile.log", stderr = dir ^ "/compile.log", timeout = 300}
+      val inC = inC m
+      val compiled = if inC then 0
+                     else exec {cmd = [fromRoot "bin/rune", "--allow-prim", "-o", dir ^ "/program.rbc", fromRoot (base ^ ".sml")], dir = SOME root,
+                                stdin = "", stdout = dir ^ "/compile.log", stderr = dir ^ "/compile.log", timeout = 300}
       val () = need (compiled = 0, base ^ ".sml does not compile: " ^ firstNonEmpty (dir ^ "/compile.log"))
-      val args = words (fromRoot (base ^ ".args"))
+      val args = if inC then [] else [dir ^ "/program.rbc"] @ words (fromRoot (base ^ ".args"))
       (* what is wrong with a run, if anything *)
       fun wrong (side, vm) k =
         let
           val here = dir ^ "/" ^ side ^ "-" ^ Int.toString k
           val () = mkdirs here
           val status = execEnv (setEnv ("TSAN_OPTIONS", "log_path='" ^ here ^ "/tsan'"))
-                         {cmd = [vm] @ options @ [dir ^ "/program.rbc"] @ args, dir = SOME here, stdin = "", stdout = here ^ "/out",
+                         {cmd = [vm] @ options @ args, dir = SOME here, stdin = "", stdout = here ^ "/out",
                           stderr = here ^ "/err", timeout = 300}
         in
           case LangChecks.tsanReports (here ^ "/err") of
             (report, _) :: _ => SOME report
           | [] =>
               if status = 124 then SOME "it does not end"
-              else if status <> 0 then SOME ("exit " ^ Int.toString status ^ " " ^ firstNonEmpty (here ^ "/err"))
+              else if status <> 0 then
+                SOME ("exit " ^ Int.toString status ^ " " ^ firstNonEmpty (if inC andalso firstNonEmpty (here ^ "/err") = "" then here ^ "/out" else here ^ "/err"))
+              else if inC then NONE
               else if not (same (here ^ "/out", fromRoot (base ^ ".expected"))) then SOME "another output"
               else NONE
         end
       val runs = valOf (Int.fromString (#runs m))
       fun first side = let fun go k = if k > runs then NONE else case wrong side k of NONE => go (k + 1) | SOME why => SOME (k, why) in go 1 end
-      val () = case first ("control", fromRoot ("bin/" ^ vm)) of
+      val () = case first ("control", fromRoot (built m)) of
                  NONE => ()
                | SOME (_, why) => raise Failed (id ^ ": the VM without the edit goes wrong: " ^ why)
     in

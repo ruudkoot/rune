@@ -161,6 +161,9 @@ int sys_exec(const char *path, char *const argv[], char *const envp[], int searc
 /* Wait for a child: out[] gets the process, then 0 exited, 1 signalled or
    2 stopped, then the status or the signal. */
 int sys_waitpid(int64_t pid, int flags, int64_t out[3]);
+/* Whether a child has ended, which stays to be waited for: 1, or 0 where it
+   runs on; -1 where there is no such child. With wait, once it has. */
+int sys_child_ended(int64_t pid, int wait);
 /* Start a program as fork, dup2 and exec would, without the fork, which not
    every system has: fds[] are the descriptors that become its standard
    input, output and error (-1: this process's own), and search looks for
@@ -243,6 +246,14 @@ int sys_pipe(int out[2]);
    catches it at *interrupt (sys_poll). */
 int64_t sys_read_fd(int fd, char *buf, int64_t n, const volatile int *interrupt);
 int64_t sys_write_fd(int fd, const char *buf, int64_t n);
+/* the same at an offset in a file, which leaves the descriptor's own
+   position where it is */
+int64_t sys_pread_fd(int fd, char *buf, int64_t n, int64_t offset);
+int64_t sys_pwrite_fd(int fd, const char *buf, int64_t n, int64_t offset);
+/* One read or write of a pipe, a terminal or a device that does not wait,
+   whatever the descriptor's mode, which others may share: EAGAIN where it
+   would. ENOSYS where the system has no such call (Windows). */
+int64_t sys_try_fd(int fd, char *buf, int64_t n, int write);
 int64_t sys_lseek_fd(int fd, int64_t offset, int whence);
 int sys_fsync(int fd);
 int sys_fcntl(int fd, int command, int argument);
@@ -508,6 +519,15 @@ int sys_net_socketpair(int domain, int kind, int flags, int out[2]);
 /* 1 or 0: put a socket in non-blocking mode or take it out; -1: ask. The
    mode before, or -e. */
 int sys_net_nonblocking(int h, int on);
+/* 1 where NET_MSG_DONTWAIT is a flag of the system's own call. 0 where a
+   call with it takes a socket that waits out of that mode and puts it back
+   (Windows), so that two threads that use one socket disturb each other: who
+   shares sockets between threads has each never wait instead. */
+int sys_net_dontwait(void);
+/* An address in the system's own form, the bytes of a sockaddr, from the
+   layer's encoding, and back: 0 and the encoding's length, or -e. */
+int sys_net_addr_system(const char *addr, int n, SysAddr *out);
+int sys_net_addr_encoded(const char *sockaddr, int n, char *addr, int cap);
 int sys_net_bind(int h, const char *addr, int n);
 int sys_net_listen(int h, int backlog);
 /* -EINPROGRESS: begun; sys_net_connect_result says how it ended */
@@ -590,5 +610,30 @@ SysThread *sys_thread_start(void (*run)(SysThread *self, void *arg), void *arg, 
 void sys_thread_exit(SysThread *self);
 /* waits for the thread to end and gives back what it was: 0, or -1 */
 int sys_thread_join(SysThread *t);
+
+/* What threads wait for each other by. NULL where there is no memory. A
+   lock is held by one thread at a time, which does not take it twice. */
+typedef struct SysLock SysLock;
+SysLock *sys_lock_new(void);
+void sys_lock_free(SysLock *l);
+void sys_lock_take(SysLock *l);
+void sys_lock_give(SysLock *l);
+/* A condition: sys_cond_wait lets go of the lock, sleeps until another
+   thread signals, or for no reason, and takes the lock again. */
+typedef struct SysCond SysCond;
+SysCond *sys_cond_new(void);
+void sys_cond_free(SysCond *c);
+void sys_cond_wait(SysCond *c, SysLock *l);
+void sys_cond_signal(SysCond *c, int all);
+/* A bell, which one thread waits for and any may ring, a signal's handler
+   too: a ring is kept until it is heard, several are heard as one.
+   sys_bell_wait sleeps for ns at most, without end where ns is negative: 1
+   where the bell rang, 0 where the time is up, -EINTR where a signal ended
+   the wait, -ENOSYS where there are no bells. */
+typedef struct SysBell SysBell;
+SysBell *sys_bell_new(void);
+void sys_bell_free(SysBell *b);
+void sys_bell_ring(SysBell *b);
+int sys_bell_wait(SysBell *b, int64_t ns);
 
 #endif
