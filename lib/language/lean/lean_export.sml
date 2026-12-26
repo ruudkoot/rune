@@ -165,30 +165,38 @@ struct
         (Names.num (table, name (e, p), IntInf.fromInt x), stop)
       end
 
+  (* What `find` finds for each of the numbers at `i`, which end in `]`, and the
+     end. *)
+  fun several find (e : export, s, i) =
+    let
+      fun more (i, found) =
+        let
+          val (n, i) = number (s, i)
+          val found = find (e, n) :: found
+        in
+          case String.sub (s, i) of
+            #"," => more (i + 1, found)
+          | #"]" => (rev found, i + 1)
+          | _ => raise Other
+        end
+    in
+      if String.sub (s, i) = #"]" then ([], i + 1) else more (i, [])
+    end
+
   (* {"const":{"name":X,"us":[U,...]},"ie":N}, from X on: the constant, its
      levels and the end of its object. *)
   fun quickConst (e as {tables = {levels = table, ...}, ...} : export, s, i) =
     let
       val (x, i) = number (s, i)
-      val i = after (s, i, ",\"us\":[")
-      fun more (i, us) =
-        let
-          val (u, i) = number (s, i)
-          val us = level (e, u) :: us
-        in
-          case String.sub (s, i) of
-            #"," => more (i + 1, us)
-          | #"]" => (rev us, i + 1)
-          | _ => raise Other
-        end
-      val (us, i) = if String.sub (s, i) = #"]" then ([], i + 1) else more (i, [])
+      val (us, i) = several level (e, s, after (s, i, ",\"us\":["))
     in
       at (s, i, #"}");
       (name (e, x), LeanLevel.instance (table, Vector.fromList us), i + 1)
     end
 
-  (* Reads lines for as long as it knows them. *)
-  fun quick (e as {tables = {terms = store, ...}, file, names, terms, first, shift, ...} : export) =
+  (* Reads lines for as long as it knows them, up to a theorem, which it
+     gives. *)
+  fun quick (e as {tables = {terms = store, ...}, file, names, terms, first, shift, at = place, ...} : export) =
     let
       val s = J.text file
       val first = !first
@@ -206,9 +214,10 @@ struct
          at (s, i + 1, #"\"");
          case String.sub (s, i + 2) of
            #"a" => app i
-         | #"i" => if String.sub (s, i + 3) = #"e" then lam i else aName i
+         | #"i" => if String.sub (s, i + 3) = #"e" then lamOrLet i else aName i
          | #"f" => pi i
          | #"c" => const i
+         | #"t" => theorem i
          | _ => raise Other)
 
       (* The line that ends at `i` was read. It gave the term `t`. *)
@@ -233,15 +242,36 @@ struct
           gave (i, TermStore.app (store, look (f, n), look (a, n)))
         end
 
-      (* {"ie":N,"lam":BINDER} *)
-      and lam i =
+      and lamOrLet i =
         let
           val n = !terms
           val i = follows (after (s, i, "{\"ie\":"), n)
+        in
+          if String.sub (s, i + 3) = #"a" then lam (i, n) else letIn (i, n)
+        end
+
+      (* {"ie":N,"lam":BINDER}, from the comma on *)
+      and lam (i, n) =
+        let
           val (b, t, i) = binder (e, s, after (s, i, ",\"lam\":"))
           val i = ends (s, i)
         in
           gave (i, TermStore.lam (store, 0, look (t, n), look (b, n)))
+        end
+
+      (* {"ie":N,"letE":{"body":B,"name":X,"nondep":false,"type":T,"value":V}},
+         from the comma on *)
+      and letIn (i, n) =
+        let
+          val (b, i) = number (s, after (s, i, ",\"letE\":{\"body\":"))
+          val (x, i) = number (s, after (s, i, ",\"name\":"))
+          val (t, i) = number (s, after (s, i, ",\"nondep\":false,\"type\":"))
+          val (v, i) = number (s, after (s, i, ",\"value\":"))
+          val () = at (s, i, #"}")
+          val i = ends (s, i + 1)
+        in
+          ignore (name (e, x));
+          gave (i, TermStore.letIn (store, 0, look (t, n), look (v, n), look (b, n)))
         end
 
       (* {"forallE":BINDER,"ie":N} *)
@@ -270,11 +300,34 @@ struct
           DynArray.push (names, x);
           next i
         end
+
+      (* {"thm":{"all":[X,...],"levelParams":[X,...],"name":X,"type":T,"value":V}} *)
+      and theorem i =
+        let
+          val n = !terms
+          val (all, i) = several name (e, s, after (s, i, "{\"thm\":{\"all\":["))
+          val (params, i) = several name (e, s, after (s, i, ",\"levelParams\":["))
+          val (x, i) = number (s, after (s, i, ",\"name\":"))
+          val (t, i) = number (s, after (s, i, ",\"type\":"))
+          val (v, i) = number (s, after (s, i, ",\"value\":"))
+          val () = at (s, i, #"}")
+          val i = ends (s, i + 1)
+          val constant = {name = name (e, x), params = params, ty = look (t, n)}
+          val value = look (v, n)
+        in
+          place := J.line file;
+          J.next (file, i);
+          SOME (LeanDecl.Theorem {constant = constant, value = value, all = all})
+        end
     in
+      (* What is wrong with the line, if anything is, is found and said when it
+         is read again below. *)
       line (J.start file)
-      handle Other => ()
-           | Subscript => ()     (* a number that stands for nothing *)
-           | Overflow => ()
+      handle Other => NONE
+           | Subscript => NONE        (* a number that stands for nothing *)
+           | Overflow => NONE
+           | TermStore.Full => NONE
+           | Size => NONE
     end
 
   (* ---- Every kind of line ---- *)
@@ -667,13 +720,15 @@ struct
   fun next (e as {file, at, ...} : export) =
     let
       fun go () =
-        (quick e;
-         if J.more file then
-           (at := J.line file;
-            case entry (e, J.value file) of
-              NONE => go ()
-            | some => some)
-         else NONE)
+        case quick e of
+          NONE =>
+            if J.more file then
+              (at := J.line file;
+               case entry (e, J.value file) of
+                 NONE => go ()
+               | some => some)
+            else NONE
+        | some => some
     in
       look e;
       guarded at go ()
