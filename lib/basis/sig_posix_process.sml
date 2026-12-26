@@ -172,14 +172,14 @@ sig
 
   (* `alarm t` asks for `Posix.Signal.alrm` in `t`, and is the time left of the alarm that was set before.
 
-     Reading: `Posix.Process.alarm/zero-cancels`. A time of zero asks for no
-     alarm, as POSIX has it, so it cancels the outstanding one and still
-     reports the time that was left of it.
-
      In a program that catches the user's interrupt
      (`Runtime.catchInterrupt`) and has spawned a fiber (`Fiber`) the alarm
      is no signal: it raises `SML90.Interrupt` in the fiber that asked for
      it, whether that runs then or waits.
+
+     Reading: `Posix.Process.alarm/zero-cancels`. A time of zero asks for no
+     alarm, as POSIX has it, so it cancels the outstanding one and still
+     reports the time that was left of it.
 
      Pinned by: `Posix.Process.alarm/*`
 
