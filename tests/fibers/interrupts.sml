@@ -128,6 +128,7 @@ val second = Time.fromSeconds 1
 val a = apart (fn () => (ignore (P.alarm second); OS.Process.sleep (Time.fromSeconds 100000); "slept"))
 val () = say ("an alarm: " ^ a ())
 val a = apart (fn () => (ignore (P.alarm second); P.pause (); "paused"))
+val () = (drain (); Runtime.collect ())   (* nothing names it but what will wake it *)
 val () = say ("in a pause: " ^ a ())
 val a = apart (fn () => (ignore (P.alarm (Time.fromSeconds 100)); let val left = P.alarm Time.zeroTime in "taken back, of " ^ Time.fmt 0 left end))
 val () = say (a ())

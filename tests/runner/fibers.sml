@@ -442,9 +442,10 @@ struct
   (* what a clock does (runtime/monitor.c): programs that hold in every
      order, with a turn ended every tenth of a millisecond, every one and
      after the quantum that there is where nothing is said. Where that is
-     never, spins is not over in two seconds, as it is in a few milliseconds
-     anywhere else *)
-  val anywhere = "spins" :: "results" :: "cells" :: "selectors" :: "thunkdead" :: "cafs" :: "errnos" :: "asks" :: "sleeps" :: "forks" :: ordered
+     never, those of `turning` are not over in two seconds, as they are in
+     some milliseconds anywhere else *)
+  val turning = ["spins", "naps"]
+  val anywhere = turning @ ["results", "cells", "selectors", "thunkdead", "cafs", "errnos", "asks", "forks"] @ ordered
   val quanta = [("short", ["--quantum=100"]), ("one", ["--quantum=1000"]), ("own", [])]
   fun monitor () =
     let
@@ -460,7 +461,7 @@ struct
                                               (engines @ [("verify", ["--gc-verify", "--gc-stress", "3", "--jit=all", "--jit-tier=2"]),
                                                           ("low", ["--gc", "low-pause", "--gc-stress", "3", "--gc-stress-cycles"])]))
                                   quanta;
-                         if k <> "spins" then ()
+                         if not (List.exists (fn t => t = k) turning) then ()
                          else List.app (fn (w, opts) =>
                                           let
                                             val d = dir ^ "/never-" ^ b ^ "-" ^ w
@@ -654,7 +655,7 @@ struct
                       ^ "|| echo \"FAIL fibers." ^ k ^ ": prints otherwise at $q $o\"; done; done"],
                     env = NONE, dir = NONE, stdin = NONE, timeout = Time.fromSeconds 1800, cap = 0, cpus = 2, memory = 1000,
                     pools = [], exclusive = false, after = [], judge = LangChecks.tsanJudge failLines} : Run.command Test.tree))
-      ["spins", "graph", "sleeps"])
+      ["spins", "graph", "naps"])
 
   fun tagged tags t = List.foldl (fn (tag, t) => Test.tag tag t) t tags
   fun on (m, tools) =
