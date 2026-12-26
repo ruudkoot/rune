@@ -527,7 +527,7 @@ typedef struct StackSeen {
 #define RAISE_FRAMES 64
 
 /* A program has as many of these as it has fibers, so what is here is
-   counted in bytes: 152, and its stack (docs/runtime.md, Fibers). */
+   counted in bytes: 168, and its stack (docs/runtime.md, Fibers). */
 typedef struct Fiber {
 #define X(type, kept, name) kept name;
     FIBER_RUNNING(X)
@@ -554,6 +554,10 @@ typedef struct Fiber {
     Value value;             /* what its next park returns, where permit says so */
     Value wait;              /* its present wait (fiber_wait), until that is over; unit where it has none */
     StackSeen *seen;         /* the collector's summary of its stack; NULL while it is too short to have one (gc_stack_record) */
+    /* where compiled code goes on with it: the landing of the RESULT it waits
+       at, where it left the worker in compiled code; NULL where the driver
+       is to find that (runtime/register/jit/emit.c, switch_to_next) */
+    const void *at;
     struct Fiber *next;      /* (VMShared.fibers) */
     struct Fiber *queue;     /* the next in the run queue, or of the structs that wait for a spawn */
 } Fiber;

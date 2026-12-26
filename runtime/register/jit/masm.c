@@ -1053,6 +1053,10 @@ static void store_count(Masm *m) {
     as_lea(&m->a, R_S0, COUNTR, -1, 1, -(int32_t)m->ahead);
     as_st64(&m->a, VMR, OFF(instructions), R_S0);
 }
+void ms_store_counts(Masm *m) {
+    store_count(m);
+    store_alloc(m);
+}
 static void writeback(Masm *m, uint32_t pc, int pushed) {
     if (!m->homes) return;
 #ifdef RUNE_JIT_CONV

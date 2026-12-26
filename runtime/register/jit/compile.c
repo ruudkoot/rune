@@ -4,6 +4,7 @@
 #include "sys/sys.h"
 #include "register/jit_emit.h"
 #include "register/live.h"
+#include "fiber.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -485,6 +486,12 @@ void jit_h_box_num(VM *vm, int32_t slot, uint64_t bits) {
     vm->stack[base + (size_t)slot] = v;
 }
 
+/* after a switch in line (emit.c, switch_to_next), where the driver is to
+   go on: the fiber waits in no compiled code, or a poll found something */
+int jit_h_switched(VM *vm) {
+    fiber_polls(vm);
+    return RUN_INTERP;
+}
 int jit_h_primpush(VM *vm, int prim, uint32_t at) {
     const uint8_t *L = vm->prog.code + at;
     uint32_t n = prim_arity[prim];
@@ -495,6 +502,7 @@ int jit_h_primpush(VM *vm, int prim, uint32_t at) {
     const void *native = handler_native(vm);
     int r = prim_table[prim](vm);
     if (r == 1) return after_raise(vm, native);
+    if (r == PRIM_SWITCHED && vm->fiber->at) { vm->jit_own.at = vm->fiber->at; return RUN_NATIVE; }   /* the other fiber left in compiled code */
     if (r >= PRIM_NEW_WORLD) return RUN_INTERP;   /* the VM is another program's, or another fiber's: the driver's to go on with */
     return 0;
 }
@@ -1201,7 +1209,7 @@ static int emit_function(Jit *j, Scan *sc) {
    trampoline (jit_region_init). One that is not here is called the long
    way (ms_call). */
 static const MsHelper helpers[] = {
-    (MsHelper)jit_h_prim, (MsHelper)jit_h_alloc, (MsHelper)jit_h_return, (MsHelper)jit_h_grow,
+    (MsHelper)jit_h_prim, (MsHelper)jit_h_alloc, (MsHelper)jit_h_return, (MsHelper)jit_h_grow, (MsHelper)jit_h_switched,
     (MsHelper)jit_h_push_handler, (MsHelper)jit_h_raise, (MsHelper)jit_h_string_order, (MsHelper)jit_h_values_equal,
     (MsHelper)jit_h_box_real, (MsHelper)jit_h_box_num, (MsHelper)jit_h_primpush, (MsHelper)jit_h_called, (MsHelper)jit_h_enter_interp,
     (MsHelper)jit_h_selected

@@ -83,6 +83,7 @@ static void polls_again(VM *vm) {
     if (vm->interrupt) vm_poll_soon(vm);
     vm_alloc_limit(vm);
 }
+void fiber_polls(VM *vm) { if (vm->interrupt | vm->fiber->limit_pending) polls_again(vm); }
 /* f, whose context is whole, made the fiber that runs; the one that ran has
    saved its own, or ended */
 static int fiber_run(VM *vm, Fiber *f) {
@@ -113,6 +114,7 @@ static void hold_thunks(VM *vm);
 static inline void fiber_leaves(VM *vm, Fiber *f) {
     if (vm->prog.reruns) hold_thunks(vm);
     fiber_save(vm, f);
+    f->at = NULL;
     f->rounding = vm->rounding;
     fiber_touch(vm, f);
 }

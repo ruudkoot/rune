@@ -3787,7 +3787,11 @@ in four modes of the JIT; every run prints what `NAME.expected` says and
 counts what the others count, since on one worker nothing of a schedule is
 left to chance. `fibers/ends` are the ways a program with fibers ends,
 `fibers/engines` what the stack VM and native code answer, which run no
-fibers, and `fibers/images` what an image refuses. A park inside a callback
+fibers, and `fibers/images` what an image refuses. `fibers/on/MACHINE`
+(`test-portability`, `test-windows`) runs the programs on the VMs for aarch64
+and for Windows, interpreted and compiled, and holds their counts to those
+here, and runs `engines` on those of 32 bits, of the other byte order and of
+the stack bytecode. A park inside a callback
 of foreign code is in `ffi/runtime` (`tests/ffi/callback-fibers.sml`). A new
 program of `tests/fibers` prints figures that no schedule and no collection
 moves, and gets its name in the list of `tests/runner/fibers.sml`.
