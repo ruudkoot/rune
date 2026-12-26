@@ -67,20 +67,37 @@ struct
      "  case Runtime.save \"cross.img\" of",
      "    Runtime.Saved => print (answer () ^ \"\\n\")",
      "  | Runtime.Restored => print (answer () ^ \"\\n\")", ""]
+  (* and of a program that used fibers, on a machine that runs them or on one
+     that has the first alone *)
+  val fiberSource = String.concatWith "\n"
+    ["val key : int Fiber.key = Fiber.key ()",
+     "val me = Fiber.self ()",
+     "val () = Fiber.setLocal (key, 7)",
+     "val ran = ref 0",
+     "val () = (ignore (Fiber.spawn (fn () => ran := 5)); Fiber.yield ()) handle Fail _ => ran := 5",
+     "val w : string Fiber.wait = Fiber.wait ()",
+     "val () = ignore (Fiber.unpark (w, \"given\"))",
+     "fun answer () =",
+     "  Int.toString (!ran) ^ \" \" ^ Int.toString (valOf (Fiber.getLocal key)) ^ \" \" ^ Bool.toString (me = Fiber.self ()) ^ \" \" ^ Fiber.park w",
+     "val () =",
+     "  case Runtime.save \"cross.img\" of",
+     "    Runtime.Saved => print (answer () ^ \"\\n\")",
+     "  | Runtime.Restored => print (answer () ^ \"\\n\")", ""]
 
-  fun imageCross family =
+  fun imageOf (family, what, source) =
     (case List.find (fn (name,_,_,_,_) => name=family) families of
        NONE => fail ("image: no family " ^ family)
      | SOME (_,compiler,native,vms,_) =>
-       let val dir=run ^ "/portability/image-" ^ family
-           val ()=(rmTree dir;mkdirs dir;write (dir ^ "/cross.sml",crossSource))
+       let val dir=run ^ "/portability/image-" ^ family ^ "/" ^ what
+           val ()=(rmTree dir;mkdirs dir;write (dir ^ "/cross.sml",source))
            val rbc=dir ^ "/cross.rbc"
            val status=Children.exec Subprocess.unlimited (fn e => e)
                 {cmd=[fromRoot compiler,dir ^ "/cross.sml","-o",rbc],dir=SOME root,stdin="",stdout=dir ^ "/compile.out",stderr=dir ^ "/compile.err",timeout=600}
            val ()=if status=0 then () else raise VMOracles.Failed ("image oracle compile failed: " ^ read (dir ^ "/compile.err"))
            val endpoints=List.map (fn vm => {name=OS.Path.file vm,program=fromRoot vm,directory=dir ^ "/" ^ OS.Path.file vm,windows=false,options=[],environment=fn e => e} : VMOracles.endpoint) (native :: vms)
        in VMOracles.images dir rbc "cross.img" endpoints end)
-    handle VMOracles.Failed message => fail message
+    handle VMOracles.Failed message => fail (what ^ ": " ^ message)
+  fun imageCross family = (imageOf (family, "cross", crossSource); imageOf (family, "fibers", fiberSource))
 
   fun command args =
     case args of

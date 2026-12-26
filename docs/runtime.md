@@ -900,7 +900,11 @@ raises `Size` instead (*What a program may have*).
 
 `OS.Process.exit` flushes the streams and runs what `OS.Process.atExit`
 registered; `Posix.Process.exit` ends the process at once and flushes
-nothing, as POSIX's `_exit` does. A fatal error of the VM -- a stack
+nothing, as POSIX's `_exit` does. The actions run once and in one fiber,
+the one that called `exit` or the first where it returned: another that
+exits meanwhile waits for the end of the process, whatever interrupts it,
+unless it is in a callback, which no fiber may leave, and ends it at once
+(`lib/basis/runeexit.sml`). A fatal error of the VM -- a stack
 underflow, a bad opcode, an argument of the wrong kind -- prints
 `runevm: fatal error at pc N in FUNC: ...` and exits with 2, where FUNC is
 what the source called the function, qualified by the structures it is in.
@@ -966,7 +970,9 @@ by the structure `Fiber` of the Basis Library
   parks or ends, none is ready and nothing outside the program is waited
   for, nothing could ever make one so: the run
   ends with `runevm: fatal error at pc N in FUNC: deadlock: no fiber can
-  run`, the first fiber's trace and status 2.
+  run`, the first fiber's trace and status 2. The user is outside the
+  program: where the fiber that catches the interrupt waits and does not
+  mask it, the worker waits for Ctrl-C and there is no deadlock.
 * **An interrupt for a fiber**, `fiber_interrupt (f, e)`
   (`Fiber.interrupt`), ends the wait that `f` is in or next comes to, by a
   raise ([Interrupts](#interrupts)).
@@ -980,8 +986,22 @@ by the structure `Fiber` of the Basis Library
   `fiber_spawn` raises the exception it is given, `fiber_yield` returns,
   `fiber_wait_park` returns the value that was given before it or is a deadlock,
   and `fiber_workers` is 1.
-* **An image** is refused, `EBUSY`, from the first use of a fiber's name on
-  (M9), as is the emulated fork; a true `fork` takes all the fibers along.
+* **An image** is of one fiber: `Runtime.save` and `Runtime.restore` are
+  refused, `EBUSY`, while the program has another. One that has ended is
+  none, nor is one that nothing can wake: where another seems to live, a
+  full collection says first whether it does (`fiber_others`). Which fiber
+  is left does not matter. The image holds its stack and what is its own:
+  its name, its local values, its wait with what that was given, its mask,
+  what waits to interrupt it, and whether the user's interrupt is for it.
+* **A child of `fork`** has one fiber as well, the one that called it, as a
+  child of POSIX's has one thread. In the child the others are gone as if
+  they had ended (`alone`): their waits are over, so that `unpark` is
+  `false`, their stacks are freed, and what they were evaluating is
+  under evaluation by nobody, so that a force of that raises `Loop`. What
+  they held -- a lock of the program's own, which is only a cell -- stays
+  held. The child ends when that fiber does, by an exit with status 0
+  where it was not the program's first: `posix_fork` takes the function
+  that does this, since the frames of the top level are not on its stack.
 
 **The switch.** A primitive that switches is called by `PRIMPUSH`, so what it
 returns is taken from the stack by the `RESULT` after it. It leaves the value
@@ -1156,10 +1176,9 @@ lost: a read that has its bytes gives them, a write of which some has gone
 says how much, and the interrupt is raised at the next poll. An alarm goes to
 its fiber the same way, whether that runs, is ready or waits.
 
-*In a child of `fork`* there are the fibers, and none of their operations,
-which the parent has: what waited for one is never made ready, and a wait
-that it had begun is over there, so that nothing is given to it. Sleeps and
-deadlines go on. An alarm is not inherited, as POSIX has it.
+*In a child of `fork`* there is the fiber that called it, which waits for
+nothing, and none of the operations, which the parent has. An alarm is not
+inherited, as POSIX has it.
 
 *Which backend.* The first that the system gives of `runtime/io_ops.h`'s
 list, or the one that `runevm --io=NAME` or, where that is not said, the
@@ -1228,7 +1247,8 @@ roadmap's D11; [of several fibers](#interrupts-and-fibers), below):
   program's and not the reader's (`rt_interrupt_is`,
   `lib/basis/streamio_fn.sml`);
 * an image keeps the exception and the mask, and the world started from it
-  catches the interrupt again, at the flag of the VM that runs it;
+  catches the interrupt again, at the flag of the VM that runs it, where the
+  image's fiber is the one it was for;
 * on Windows, where one process has no signal to send another, a program
   that catches the interrupt also watches, on a thread, the events that
   the variables `RUNE_INTERRUPT_EVENT` and `JPY_INTERRUPT_EVENT` name by
@@ -1292,6 +1312,7 @@ any point of its has none but where it gives the worker away.
 | in an operation of the system's, a sleep, or a child's wait | the operation is called off; it is heard of when that is over, and what it had brought by then is the program's: the primitive returns that, and the interrupt waits |
 | waiting for a suspension that another fiber evaluates | it leaves the chain of those that wait, which stays as it is |
 | ready, for its wait is over or its turn was ended | nothing: the interrupt waits |
+| in `Posix.Process.pause` | the pause returns, and the interrupt is raised after it |
 
 It comes back at the instruction it left at, where the exception is raised as
 `RAISE` raises it. What it was evaluating is then under evaluation by nobody,
@@ -1431,6 +1452,11 @@ debug loop is a loop of its own.
   cannot take up that code's.
 * **Not in an image.** The debugger is a process's: an image keeps none of
   it, and `runevm-stack`, which has no debug loop, refuses the hook.
+* **Fibers.** While the hook runs the others are stopped: it neither waits
+  nor loses its turn (`Fiber.slice`). A step is of the fiber it was asked
+  in (`Debugger.step_of`): the others go on where that one gives the worker
+  away, and a step does not stop in them. A breakpoint, a pause and a raise
+  stop whichever fiber comes there.
 
 `tests/repl/debug.in` stops a program at every mode of the JIT and wants the
 same frames and values; `tests/terminal/repl-debug.script` pauses a loop
@@ -1651,9 +1677,10 @@ of `tests/basis/deviations.txt`.
 
 `fork` is the one place where a platform lacks something the library cannot
 do without. Windows has none, so `Posix.Process.fork` starts a second VM and
-hands it this one's whole state -- the heap, the stacks, the program, the
-open files, sockets and directory streams -- and the child carries on from
-the `fork` as a copied process would (`runtime/image.c`). `runevm --emulate-fork`
+hands it this one's whole state -- the heap, the stack of the fiber that
+forks, the program, the open files, sockets and directory streams -- and the
+child carries on from the `fork` as a copied process would, with that fiber
+alone (`runtime/image.c`; [Fibers](#fibers)). `runevm --emulate-fork`
 takes that path on a POSIX system too, which is how `make check` tests it.
 
 The same image is what `Runtime.save` writes to a file and

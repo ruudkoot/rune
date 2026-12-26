@@ -26,7 +26,9 @@
 
    Beside that: `ends`, the ways a program with fibers is over; `engines`,
    what the primitives do on the VMs that run no fibers, the stack VM and
-   native code; `images`, that no image is saved of one; `deep` with a
+   native code; `images`, that an image holds one fiber with what is its
+   own, restored by the program itself and by `runevm --restore`, and that a
+   program of more saves none; `deep` with a
    recursion of a million calls, on a stack given a limit too; `first`, a
    suspension that the program evaluates before its first spawn, with what
    becomes of those that wait for it, and a ring of fibers that wait for
@@ -55,7 +57,7 @@ struct
   val programs = ["basic", "channel", "stacks", "cycle", "results", "deep", "dead", "rounding", "parked", "waits", "cells",
                   "thunks", "selectors", "lazy", "thunkdead", "cafs", "both", "cuts", "errnos"] @ ordered
   val everywhere = ["sleeps", "asks", "pipes", "child", "sockets"]   (* on Windows as well *)
-  val waiting = "children" :: "early" :: everywhere
+  val waiting = "children" :: "forks" :: "early" :: everywhere
   fun source k = "tests/fibers/" ^ k ^ ".sml"
   fun fail (k, what) = say ("FAIL fibers." ^ k ^ ": " ^ what ^ "\n")
 
@@ -294,6 +296,8 @@ struct
         [("return", 0, "begins\nruns\nreturns\n", []),
          ("exit", 0, "begins\nexits\n", []),
          ("atexit", 0, "begins\nreturns\na fiber of the exit's\nat the exit\n", []),
+         ("once", 1, "begins\nanother exits\nan action\nthe first returns\nthe third exits\nits end\n", []),
+         ("nested", 1, "begins\nan action exits\n", []),
          ("uncaught", 1, "begins\n", ["uncaught exception Lost", "fails"]),
          ("caught", 0, "begins\nlost 7\n", []),
          ("cut", 1, "begins\n", ["uncaught exception Lost", "wait", "<fiber start>"]),
@@ -386,10 +390,35 @@ struct
       val dir = run ^ "/fibers/" ^ k
       val () = scratch dir
     in
-      case compile (k, dir, ("O1", [])) of
-        SOME rbc => List.app (fn (w, opts) => ending (k, dir, w, "bin/runevm", opts, rbc, [], 0,
-                                                      "before: saved\nruns\nafter: busy\ninside: busy\n", [])) (calmly engines)
-      | NONE => ()
+      List.app
+        (fn b =>
+           case compile (k, dir, b) of
+             NONE => ()
+           | SOME rbc =>
+               List.app (fn (w, opts) =>
+                           let
+                             val name = #1 b ^ "-" ^ w
+                             fun again (n, status, printed) =
+                               let
+                                 val d = dir ^ "/run-" ^ name
+                                 val out = d ^ "/stdout-" ^ Int.toString n and err = d ^ "/stderr-" ^ Int.toString n
+                                 val code = exec {cmd = [vm] @ opts @ ["--restore", "fibers-" ^ Int.toString n ^ ".img"], dir = SOME d, stdin = "",
+                                                  stdout = out, stderr = err, timeout = 900}
+                               in
+                                 if code = status andalso read out = printed then ()
+                                 else fail (k, name ^ ": image " ^ Int.toString n ^ ": exit " ^ Int.toString code ^ ", prints " ^ String.toString (read out) ^ ": " ^ firstNonEmpty err)
+                               end
+                           in
+                             ending (k, dir, name, "bin/runevm", opts, rbc, [], 0, read (fromRoot "tests/fibers/images.expected"), []);
+                             List.app again
+                               [(1, 0, "  restored: true, its own, given, its interrupt masked there, one more there, an alarm false\n"),
+                                (2, 0, "  restored: a new one says 2, and is the other: false\n"),
+                                (3, 0, "  restored: it raises Loop\n  another there has nothing\n  once it is evaluated, 5 and 5\n"),
+                                (4, 128 + 2, ""),
+                                (5, 0, "  restored: caught\n")]
+                           end)
+                        (modes @ [("slices", ["--slice=7"]), ("clock", [])]))
+        builds
     end
 
   (* a recursion of a million calls, whose stack of tens of megabytes grows
@@ -415,7 +444,7 @@ struct
      after the quantum that there is where nothing is said. Where that is
      never, spins is not over in two seconds, as it is in a few milliseconds
      anywhere else *)
-  val anywhere = "spins" :: "results" :: "cells" :: "selectors" :: "thunkdead" :: "cafs" :: "errnos" :: "asks" :: "sleeps" :: ordered
+  val anywhere = "spins" :: "results" :: "cells" :: "selectors" :: "thunkdead" :: "cafs" :: "errnos" :: "asks" :: "sleeps" :: "forks" :: ordered
   val quanta = [("short", ["--quantum=100"]), ("one", ["--quantum=1000"]), ("own", [])]
   fun monitor () =
     let
@@ -522,7 +551,10 @@ struct
         val dir = run ^ "/fibers/" ^ k ^ "-has"
         val () = scratch dir
       in
-        waits (k, ways @ List.concat (List.map (fn b => List.map (fn (e, opts) => (b ^ "-" ^ e, "bin/runevm", ("--io=" ^ b) :: opts)) (calmly engines)) (backends dir)))
+        waits (k, ways @ (if k <> "forks" then []
+                          (* where the system has no fork the child is an image's *)
+                          else List.map (fn (e, opts) => ("emulated-" ^ e, "bin/runevm", "--emulate-fork" :: opts)) modes)
+                  @ List.concat (List.map (fn b => List.map (fn (e, opts) => (b ^ "-" ^ e, "bin/runevm", ("--io=" ^ b) :: opts)) (calmly engines)) (backends dir)))
       end
     else case k of "interrupts" => waits (k, List.map (fn (w, opts) => (w, "bin/runevm", opts)) modes) | "io" => io () | "ends" => ends () | "first" => first () | "linked" => linked () | "turns" => turns () | "monitor" => monitor () | "engines" => engineless () | "images" => images () | "deep" => deep () | _ => ordinary k
 

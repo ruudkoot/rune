@@ -11,7 +11,7 @@ struct
     need (((action ();false) handle IntInfChecks.Failed _ => true | Measured.Failed _ => true),"IntInf controller accepted planted " ^ label)
   fun one (c : context) () =
     let val ()=mkdirs (#directory c)
-        val magic="runevm image 18 isa 0123abcd\000"
+        val magic="runevm image 19 isa 0123abcd\000"
         val prefix=BytecodeFixture.u32 1 ^ BytecodeFixture.le 8 1 ^ String.implode(List.tabulate(64,fn _=> #"\000"))
         val image=magic ^ prefix
         val layout=IntInfHardening.savedPolicyLayout image
@@ -21,8 +21,8 @@ struct
         val ()=List.app(fn version=>invalidImage "unsupported image version"
           ("runevm image " ^ version ^ " isa 0123abcd\000" ^ prefix))["17","19"]
         val ()=invalidImage "truncated image prefix"(String.substring(image,0,size image-1))
-        val ()=invalidImage "missing image terminator" "runevm image 18 isa 0123abcd"
-        val ()=invalidImage "invalid image fingerprint"("runevm image 18 isa not-hex!\000" ^ prefix)
+        val ()=invalidImage "missing image terminator" "runevm image 19 isa 0123abcd"
+        val ()=invalidImage "invalid image fingerprint"("runevm image 19 isa not-hex!\000" ^ prefix)
         val ()=invalidImage "fork image used as saved policy"(magic ^ BytecodeFixture.u32 0 ^ String.extract(prefix,4,NONE))
         val ()=invalidImage "zero foreign identity floor"(magic ^ BytecodeFixture.u32 1 ^ BytecodeFixture.le 8 0 ^ String.extract(prefix,12,NONE))
         (* A skipped optional dependency still writes its report. Use a

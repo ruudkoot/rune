@@ -1320,7 +1320,7 @@ struct
 
   (* The descriptors of the host are abstract; these hold the numbers. *)
 
-  fun posix_fork () =
+  fun posix_fork (_ : unit -> unit) =
     case Posix.Process.fork () of
       NONE => 0
     | SOME pid => SysWord.toInt (Posix.Process.pidToWord pid)

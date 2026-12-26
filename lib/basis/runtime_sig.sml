@@ -195,7 +195,13 @@ sig
      from where it begins. `OS.Path` also refreshes its host syntax when an
      image resumes on a different operating system.
 
-     Raises: `OS.SysErr` if the image cannot be written. *)
+     An image holds one fiber (`Fiber`), the one that called `save`, with
+     its name, its local values and its mask. While another lives that
+     something could still wake there is no image to write; one that has
+     ended, or that nothing can wake, is not in the way.
+
+     Raises: `OS.SysErr` if the image cannot be written, with the error
+     `busy` where the program has other fibers. *)
   val save : string -> world
 
   (* `restore file` becomes the world that `save` wrote to `file`. It does
@@ -221,7 +227,8 @@ sig
      program freed -- so a program may restore as often as it likes without
      growing.
 
-     Raises: `OS.SysErr` if the image cannot be read. *)
+     Raises: `OS.SysErr` if the image cannot be read, and with the error
+     `busy`, before it is, where the program has other fibers. *)
   val restore : string -> 'a
 
   (* `link bytes` appends to the running program the unit that `bytes` is

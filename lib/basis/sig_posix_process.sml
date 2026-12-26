@@ -47,6 +47,13 @@ sig
      The child has a copy of everything the parent had: its memory, its open
      descriptors and its current directory.
 
+     Implementation: `Posix.Process.fork/one-fiber`. Of a program with
+     several fibers (`Fiber`) the child has the one that called `fork`, as
+     the child of a process with several threads has one. To the child the
+     others have ended: an `unpark` of one of their waits is `false`, and a
+     lock that one of them held stays held, so that a child does best to run
+     another program. It ends when its fiber does, as by `OS.Process.exit`.
+
      Raises: `OS.SysErr` if no process can be made.
 
      Implementation: `Posix.Process.fork/a-second-vm-where-there-is-none`.

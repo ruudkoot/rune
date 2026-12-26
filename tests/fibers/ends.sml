@@ -45,6 +45,24 @@ val () =
         ignore (Fiber.yield ());
         print "NOT REACHED\n"
       end
+  | "once" =>
+      (* one exits, whose action gives way; the first returns meanwhile, and
+         one more exits, which nothing brings back from there *)
+      let
+        fun say s = print (s ^ "\n")
+        val third = Fiber.spawn (fn () => (Fiber.yield (); say "the third exits"; OS.Process.exit OS.Process.success))
+      in
+        OS.Process.atExit (fn () =>
+          (say "an action"; Fiber.yield (); Fiber.yield ();
+           (_prim "fiber_interrupt" : unit ref * exn -> unit) (third, Lost 3); Fiber.yield (); Fiber.yield (); say "its end"));
+        ignore (Fiber.spawn (fn () => (say "another exits"; OS.Process.exit OS.Process.failure)));
+        Fiber.yield ();
+        say "the first returns"
+      end
+  | "nested" =>
+      (OS.Process.atExit (fn () => print "NOT REACHED\n");
+       OS.Process.atExit (fn () => (ignore (Fiber.spawn (fn () => print "NOT REACHED\n")); print "an action exits\n"; OS.Process.exit OS.Process.failure));
+       ignore (Fiber.spawn (fn () => OS.Process.exit OS.Process.success)); ignore (wait 1))
   | "first" => ignore (wait 2)
   | "spawned" => (ignore (Fiber.spawn (fn () => (ignore (wait 3); print "NOT REACHED\n"))); ignore (wait 2))
   | "ended" => (ignore (Fiber.spawn (fn () => print "over\n")); ignore (wait 2))

@@ -2591,7 +2591,10 @@ static void free_array(char **a) {
 /* Where the system has no fork, or runevm is given --emulate-fork, the child
    is a second VM handed this one's state (runtime/image.c), which is written
    while the argument is still on the stack. */
+/* posix_fork f: the child has the calling fiber alone, which calls f as it
+   ends if it was spawned (fiber_end) */
 static int p_posix_fork(VM *vm) {
+    check_obj(vm, ARG(0), K_CLOSURE, "posix_fork");
     if (foreign_live(vm->shared->foreign) || vm->addresses_used) { vm->fiber->io_errno = EBUSY; sys_set_errno(EBUSY); return ret(vm, 1, mk_int(-1)); }
     files_flush_standard(vm);
     if (vm->shared->gc_log) fflush(vm->shared->gc_log);
@@ -2599,7 +2602,7 @@ static int p_posix_fork(VM *vm) {
     if (vm->io) io_fork_begin(vm->shared->io_hub);
     int64_t pid = sys_fork();
     int why = sys_errno();
-    if (pid == 0) fiber_forked(vm); else if (vm->io) io_fork_parent(vm->shared->io_hub);
+    if (pid == 0) { fiber_forked(vm); fiber_ends(vm, ARG(0)); } else if (vm->io) io_fork_parent(vm->shared->io_hub);
     sys_set_errno(why);
     if (pid == 0) CENSUS_FORK_CHILD();   /* the child traces nothing: the parent's files are its */
     if (pid == 0) vm->shared->gc_log = NULL;     /* nor does it log: the parent's log is the parent's */
@@ -2689,7 +2692,7 @@ static int p_posix_kill(VM *vm) {
 }
 
 static int p_posix_alarm(VM *vm) { INT1("posix_alarm"); return ret(vm, 1, mk_int(fiber_alarm(vm, x))); }
-static int p_posix_pause(VM *vm) { return ret(vm, 1, mk_int(sys_pause())); }
+static int p_posix_pause(VM *vm) { return fiber_pause(vm); }
 static int p_posix_getpid(VM *vm) { return ret(vm, 1, mk_int(sys_getpid())); }
 static int p_posix_getppid(VM *vm) { return ret(vm, 1, mk_int(sys_getppid())); }
 static int p_posix_getuid(VM *vm) { return ret(vm, 1, mk_int(sys_getuid())); }
@@ -3122,6 +3125,7 @@ static int p_rt_debug_step(VM *vm) {
         if (x == DBG_ABORT) d->resume = DBG_ABORT;
         else if (x >= DBG_STEP_IN && x <= DBG_STEP_OUT) {
             d->step = (int)x;
+            d->step_of = vm->fiber;
             d->step_fp = d->stop_fp;
             if (!d->on) { dbg_set_on(vm, 1); began = 1; }
         } else { d->step = DBG_GO; d->step_fp = 0; }

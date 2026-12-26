@@ -183,6 +183,9 @@ static int stop(VM *vm, Debugger *d, int event, uint32_t at, Value exn) {
 int dbg_event(VM *vm, uint32_t pc, uint32_t key) {
     Debugger *d = vm->shared->dbg;
     size_t fp = vm_frame_id(vm);
+    /* the fiber that is stepped waits, and the others go on until it comes
+       back: nothing of theirs is a line of it or an end of its step (D52) */
+    if (d->step != DBG_GO && vm->fiber != d->step_of) return 0;
     if (!frame_keys(d, fp)) return 0;
     uint32_t old = d->frame_key[fp];
     d->frame_key[fp] = key;

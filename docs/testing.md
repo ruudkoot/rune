@@ -3808,7 +3808,11 @@ what they refuse, the ring taken away by a filter
 (`tests/runtime/io_test --ringless`), and to a native executable's.
 `fibers/ends` are the ways a program with fibers ends,
 `fibers/engines` what the stack VM and native code answer, which run no
-fibers, and `fibers/images` what an image refuses. All of these run under
+fibers, `fibers/forks` what a child of `fork` has of its parent's fibers,
+with the system's `fork` and the emulated one, under every setting of the
+collector, and `fibers/images` what an image refuses and what it keeps: the
+program saves four worlds and each is carried on by a VM of its own, on
+another machine too (`portability/*`). All of these run under
 `--slice=0`, where fibers switch only where they say so, since their figures
 or their counts are of that order. What the monitor does
 ([runtime.md](runtime.md), *Turns*) is in `fibers/monitor`: programs that hold

@@ -6,7 +6,10 @@
    a program that needs an order between two of them makes it, by a wait. A
    fiber that has to wait for something parks, which leaves the machine to
    the others, until another gives it what it waits for. The program ends
-   when its top level does, whatever the others are at.
+   when its top level does, whatever the others are at, or when one of them
+   calls `OS.Process.exit`. A child that `Posix.Process.fork` makes begins
+   with the fiber that called it alone, and so does the world of an image
+   (`Runtime.save`).
 
    Fibers share the values of the program. What two of them use at once is
    kept in the cells of `ATOMIC`, or in `ref` cells that a lock made of one
@@ -156,8 +159,10 @@ sig
   val park : 'a wait -> 'a
 
   (* `parkUntil (w, t)` is `SOME x` as `park w` is `x`, and `NONE` where
-     the clock of `Runtime.clock` reached `t` first. The wait is over either
-     way: an `unpark` of it that comes after the time is `false`.
+     the clock of `Runtime.clock` reached `t` first.
+
+     The wait is over either way: an `unpark` of it that comes after the time
+     is `false`.
 
      A time that has passed asks only whether the value is there. Several
      fibers whose times come wake in the order of their times.

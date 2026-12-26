@@ -185,7 +185,18 @@ keep these invariants:
   puts it on the list of the minor collection (`fiber_touch`), and code that
   walks frames beside the running stack does it through `fiber_walk_in` and
   `reg_stacks_each`. What ends a fiber's wait, whatever its reason, does it by
-  `fiber_wait_close` and goes on only where that gave it the fiber.
+  `fiber_wait_close` and goes on only where that gave it the fiber; an
+  interrupt does so in `fiber_cut` alone. A turn ends at a poll and nowhere
+  else, in any engine: none falls between a `RET` and its caller's reads of
+  `VM.rets`, nor between the entry of a suspension's code and its claim, and
+  what is asked of a worker for the next poll is decided in `fiber_asked`.
+  Other threads write `VM.interrupt`, which changes through
+  `vm_interrupt_bits` alone, and `VM.stack_room` and `VM.alloc_limit`, after
+  each write of which it is read again. A test that expects counts or what
+  one order alone gives runs under `--slice=N`, the deterministic schedule
+  (0: no turn ends by itself), and what holds in every order by the clock too
+  (`fibers/monitor`). A field of an object that the collector does not follow
+  has its case in `unscanned_field` (`runtime/image.c`), or an image loses it.
   `bin/rune-test run 'fibers/*'` runs them in every engine under every
   collector's stress.
 * **The stack VM's loop** (`runtime/stack/interp.c`, `runtime/stack/loop.h`) keeps its state in

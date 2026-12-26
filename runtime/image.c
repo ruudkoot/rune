@@ -152,6 +152,23 @@ static void put_string(Stream *s, const char *text) {
     put(s, text, (size_t)n);
 }
 
+/* A field that the collector does not follow (value.h, obj_scanned_fields),
+   as the world that is read has it, which has one fiber, the one that runs
+   here. A fiber's object and a wait name that one, or none (fiber.h); of any
+   other object such a field is dead, and may point to what is gone: an
+   indirection's but the first, and those of a suspension under evaluation,
+   whose evaluator the first spawn names again where it is there (fiber.c,
+   own_thunks) */
+static Value unscanned_field(VM *vm, const Obj *o) {
+    if (obj_is_fiber(o)) return fiber_named(vm, o) == vm->fiber ? FIBER_FIRST : FIBER_GONE;
+    return mk_unit();
+}
+/* and what a suspension's state says of the others: that one of them runs it */
+static uint16_t kept_contag(const Obj *o) {
+    unsigned c = obj_contag(o);
+    return (uint16_t)(obj_kind(o) == K_THUNK && c & THUNK_HELD ? c & ~(unsigned)THUNK_HELD : c);
+}
+
 /* An object of the heap's run (heap_number), whose offsets the pointers
    are: a header of its own width, then the fields, or the bytes of a
    string. */
@@ -160,7 +177,7 @@ static void put_object(Stream *s, Obj *o, VM *vm) {
            image's header has 32 bits of length (refused before, has_escaped) */
         if (obj_len(o) == LEN_ESCAPE) { s->ok = 0; return; }
         put_u8(s, obj_kind(o));
-        put_u16(s, obj_contag(o));
+        put_u16(s, kept_contag(o));
         put_u32(s, obj_len(o));
         if (obj_kind(o) == K_REAL || obj_kind(o) == K_BOX) {
             /* a box: its 64 bits as a number, whichever end the machine has first */
@@ -175,12 +192,9 @@ static void put_object(Stream *s, Obj *o, VM *vm) {
         } else if (!obj_has_fields(o)) {
             put(s, obj_bytes(o), obj_payload_bytes(obj_kind(o), obj_len(o)));
         } else {
-            /* the fields the collector does not follow are dead, and may
-               point to what is gone: an indirection's but the first, a
-               suspension's under evaluation (value.h, obj_scanned_fields) */
             Value *f = obj_fields(o);
             uint32_t live = obj_scanned_fields(o);
-            for (uint32_t i = 0; i < obj_len(o); i++) put_value(s, i < live ? f[i] : mk_unit(), vm);
+            for (uint32_t i = 0; i < obj_len(o); i++) put_value(s, i < live ? f[i] : unscanned_field(vm, o), vm);
         }
 }
 
@@ -194,6 +208,27 @@ static void put_heap(Stream *s, VM *vm) {
     if (vm->gc.nursery)
         for (size_t scan = 0; s->ok && scan < vm->alloc.used; scan += obj_size((Obj *)(vm->alloc.from + scan)))
             put_object(s, (Obj *)(vm->alloc.from + scan), vm);
+}
+
+/* What the fiber that runs has beside its stack, and what the program has of
+   fibers, of which it is the only one in the world that is read: format 19,
+   the concurrent-runtime roadmap's M9 */
+enum { ONE_USED = 1,        /* there is an object that names it (Fibers.used) */
+       ONE_CATCHES = 2,     /* the user's interrupt is for it (Fibers.catches) */
+       ONE_PERMIT = 4,      /* a value was given to its wait (Fiber.permit) */
+       ONE_CUT = 8,         /* a Fiber.interrupt of it waits, for its next wait, */
+       ONE_CUT_POLLS = 16,  /* or for its next poll too */
+       ONE__ALL = 31 };
+static void put_fiber(Stream *s, VM *vm) {
+    const Fibers *all = &vm->shared->sched;
+    const Fiber *f = vm->fiber;
+    put_u32(s, (uint32_t)((all->used ? ONE_USED : 0) | (all->catches == f ? ONE_CATCHES : 0) | (f->permit ? ONE_PERMIT : 0)
+                          | (f->pending & PENDING_WAITS ? ONE_CUT : 0) | (f->pending & PENDING_POLLS ? ONE_CUT_POLLS : 0)));
+    put_value(s, val_is_ptr(f->object) ? f->object : mk_unit(), vm);
+    put_value(s, f->local ? f->local : mk_unit(), vm);
+    put_value(s, val_is_ptr(f->wait) ? f->wait : mk_unit(), vm);
+    put_value(s, f->permit ? f->value : mk_unit(), vm);
+    put_value(s, all->ends ? vm_handle_get(vm, all->ends - 1) : mk_unit(), vm);
 }
 
 static void write_image(VM *vm, Stream *s, int kind) {
@@ -328,9 +363,10 @@ static void write_image(VM *vm, Stream *s, int kind) {
     for (int i = 0; i < NUM_BUILTIN_EXNS; i++) put_obj(s, vm->shared->builtin_exns[i], vm);
     for (int i = 0; i < REAL_BOXES; i++) put_obj(s, vm->shared->real_boxes[i], vm);
     /* the interrupt's exception and its mask (VM.interrupt): the world that
-       starts again catches it again (interrupt_again) */
+       starts again catches it again where its fiber did (interrupt_again) */
     put_u32(s, (uint32_t)vm->fiber->interrupt_mask);
     put_obj(s, vm->interrupt_exn, vm);
+    put_fiber(s, vm);
     /* the limits the program catches (VMShared.limit_exn, docs/runtime.md, Limits
        a program catches): armed, pending and the stack's reserve lent, the
        soft heap limit, the two exceptions; format 17, added by M7 */
@@ -422,11 +458,11 @@ static int has_escaped(VM *vm) {
 /* A run with native code (runevm --native, runtime/register/jit/aot.c, or a
    native executable's) is not one an image holds: its frames are laid out
    by lib/native, not as the bytecode's, which a restored world takes them
-   up as. Refused as live foreign memory is, EBUSY; and so is a program
-   that has used fibers (Fibers.used), whose stacks an image does not hold
-   yet (the concurrent-runtime roadmap's M9). */
+   up as. Refused as live foreign memory is, EBUSY. A child has the fiber
+   that runs, and no other (fiber_forked); a program saves itself only
+   where that is the only one (D52). */
 int64_t vm_fork(VM *vm) {
-    if (foreign_live(vm->shared->foreign) || vm->addresses_used || vm->shared->sched.used || vm->shared->jit.native || vm->shared->linked) { vm->fiber->io_errno = EBUSY; sys_set_errno(EBUSY); return -1; }
+    if (foreign_live(vm->shared->foreign) || vm->addresses_used || vm->shared->jit.native || vm->shared->linked) { vm->fiber->io_errno = EBUSY; sys_set_errno(EBUSY); return -1; }
     if (has_escaped(vm)) { vm->fiber->io_errno = EOVERFLOW; sys_set_errno(EOVERFLOW); return -1; }
     files_flush(vm);
     files_give_back(vm);
@@ -444,7 +480,7 @@ int64_t vm_fork(VM *vm) {
    what the system layer holds -- sockets, directory streams, a pipe -- is not
    in the image, and the files that are come back by their path. */
 int vm_save(VM *vm, const char *path) {
-    if (foreign_live(vm->shared->foreign) || vm->addresses_used || vm->shared->sched.used || vm->shared->jit.native || vm->shared->linked) { vm->fiber->io_errno = EBUSY; sys_set_errno(EBUSY); return 0; }
+    if (foreign_live(vm->shared->foreign) || vm->addresses_used || fiber_others(vm) || vm->shared->jit.native || vm->shared->linked) { vm->fiber->io_errno = EBUSY; sys_set_errno(EBUSY); return 0; }
     /* an object past an image's 32 bits of length: OS.SysErr, "Value too
        large", before the file is made */
     if (has_escaped(vm)) { vm->fiber->io_errno = EOVERFLOW; return 0; }
@@ -586,6 +622,8 @@ static int get_heap(Stream *s, VM *vm, size_t used) {
         } else {
             Value *f = obj_fields(o);
             for (uint32_t i = 0; i < obj_len(o); i++) f[i] = get_value(s);
+            /* a fiber's object names the one there is, or none: no address (unscanned_field) */
+            if (obj_is_fiber(o) && (len != 1 || (f[0] != FIBER_FIRST && f[0] != FIBER_GONE))) return 0;
         }
         scan += size;
     }
@@ -622,6 +660,25 @@ static int failed(Stream *s, char *err, size_t errlen, const char *msg) {
     if (s->f) fclose(s->f);
     snprintf(err, errlen, "%s", msg);
     return 0;
+}
+
+/* put_fiber's; 0 where it is not sound */
+static int get_fiber(Stream *s, VM *vm) {
+    Fibers *all = &vm->shared->sched;
+    Fiber *f = vm->fiber;
+    uint32_t is = get_u32(s);
+    f->object = get_value(s);
+    f->local = get_value(s);
+    f->wait = get_value(s);
+    f->value = get_value(s);
+    Value ends = get_value(s);
+    if (!s->ok || is > ONE__ALL) return 0;
+    all->used = (is & ONE_USED) != 0;
+    all->catches = is & ONE_CATCHES ? f : NULL;
+    f->permit = (is & ONE_PERMIT) != 0;
+    f->pending = (uint16_t)((is & ONE_CUT ? PENDING_WAITS : 0) | (is & ONE_CUT_POLLS ? PENDING_POLLS : 0));
+    fiber_ends(vm, ends);
+    return 1;
 }
 
 static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char *err, size_t errlen) {
@@ -861,11 +918,12 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
     for (int i = 0; i < REAL_BOXES; i++) vm->shared->real_boxes[i] = get_obj(&s);
     vm->fiber->interrupt_mask = (int)get_u32(&s);
     vm->interrupt_exn = get_obj(&s);
+    if (!get_fiber(&s, vm)) return failed(&s, err, errlen, "a bad fiber in the image");
     uint32_t limits = get_u32(&s);
     uint64_t heap_soft = get_u64(&s);
     if (!s.ok || limits > 31 || heap_soft > SIZE_MAX) return failed(&s, err, errlen, "bad limits in the image");
     vm->limit_armed = (int)(limits & 3);
-    vm->fiber->pending = (uint16_t)(limits >> 2 & PENDING_LIMITS);
+    vm->fiber->pending |= (uint16_t)(limits >> 2 & PENDING_LIMITS);
     vm->fiber->stack_lent = (int)(limits >> 4 & 1);
     vm->shared->heap_soft = (size_t)heap_soft;
     vm->limit_exn[LIMIT_STACK] = get_obj(&s);
@@ -999,6 +1057,7 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
        gives back in the world that starts again: 0 for the child of a fork,
        and 1 -- `Restored` -- for the program that saved itself. */
     if (vm->sp == 0) { snprintf(err, errlen, "the image has nothing on its stack"); return 0; }
+    if (kind == IMAGE_FORK) fiber_ends(vm, vm->stack[vm->sp - 1]);
     vm->sp--;
     vm_push(vm, mk_int(kind == IMAGE_FORK ? 0 : 1));
     vm_view(vm);
@@ -1012,10 +1071,9 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
    read into a world of its own is moved, vm_become), with none waiting;
    and given back to the system where it did not */
 static void interrupt_again(VM *vm) {
-    vm_interrupt_bits(vm, ~0, vm_pending_bit(vm));   /* a limit pending at the save (vm_limit_passed) */
+    vm_interrupt_bits(vm, ~0, vm_pending_bit(vm));   /* what was pending at the save (vm_limit_passed, Fiber.pending) */
     /* the calls' poll (vm.h, M6), and native code's allocations' (D30 B) */
-    vm->shared->sched.catches = vm->interrupt_exn ? vm->fiber : NULL;
-    if (vm->interrupt_exn) sys_interrupt_catch(&vm->interrupt, &vm->stack_room, &vm->alloc_limit, fiber_interrupted, vm);
+    if (vm->shared->sched.catches) sys_interrupt_catch(&vm->interrupt, &vm->stack_room, &vm->alloc_limit, fiber_interrupted, vm);
     else sys_interrupt_leave(&vm->interrupt);
 }
 
@@ -1042,7 +1100,7 @@ int vm_restore(VM *vm, const char *path, char *err, size_t errlen) {
    The world that was here is let go -- its files closed, its heap and its
    program freed -- which is what a program that restores in a loop needs. */
 int vm_become(VM *vm, const char *path) {
-    if (foreign_live(vm->shared->foreign) || vm->addresses_used || vm->shared->sched.used) { vm->fiber->io_errno = EBUSY; sys_set_errno(EBUSY); return 0; }
+    if (foreign_live(vm->shared->foreign) || vm->addresses_used || fiber_others(vm)) { vm->fiber->io_errno = EBUSY; sys_set_errno(EBUSY); return 0; }
     VM *next = vm_new();
     uint64_t floor;
     char err[256];
@@ -1082,7 +1140,7 @@ int vm_become(VM *vm, const char *path) {
        the image return when compiled code runs them (M6) */
     next->shared->ret_tramp = vm->shared->ret_tramp;
     next->shared->ret_word = vm->shared->ret_word;   /* (native-frames.md, M4) */
-    next->shared->barrier_stub = vm->shared->barrier_stub;   /* (M5: armed as the next collection begins the watermark) */
+    next->shared->barrier_stub = vm->shared->barrier_stub;   /* (M5) */
     vm_frames_to_interpreter(next);
     /* the JIT's state goes on, its code for the program before let go when
        it is next asked for (jit_make), which the epoch tells it */
@@ -1095,8 +1153,10 @@ int vm_become(VM *vm, const char *path) {
     next->shared->gc_verify = vm->shared->gc_verify;
     JitOwn own = vm->jit_own;   /* and the worker's part of it, which is not to go with this world */
     memset(&vm->jit_own, 0, sizeof own);
-    /* the context of operations that wait too: the process's (it is there
-       where --io= named its backend: a program with fibers was refused) */
+    /* the context of operations that wait too: the process's, in which
+       nothing waits, no other fiber being there, once the alarm is the
+       system's again, as it is until the first spawn */
+    fiber_alarm_given(vm);
     struct Io *io = vm->io;
     struct IoHub *io_hub = vm->shared->io_hub;
     vm->io = NULL;
@@ -1127,6 +1187,7 @@ int vm_become(VM *vm, const char *path) {
     vm->fiber = fiber;
     shared->workers = vm;
     shared->fibers = shared->sched.first = fiber;   /* (the world of an image has one) */
+    if (shared->sched.catches) shared->sched.catches = fiber;
     fiber->seen = vm->seen = &shared->first_seen;
     vm_view(vm);
     if (shared->barrier_stub) vm_frames_mark_low(vm, vm->fp_low);   /* the barrier where the frames were read without one */

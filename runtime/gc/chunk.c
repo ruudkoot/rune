@@ -492,6 +492,9 @@ int heap_relocate(VM *vm, uintptr_t old_base) {
 #define RELOCATE_VALUE(v) relocate_value(&r, (v))
 #define RELOCATE_OBJ(o) (*(o) = relocate_obj(&r, *(o)))
     OTHER_ROOTS(vm, RELOCATE_VALUE, RELOCATE_OBJ);
+    /* the one fiber's own (gc_fiber_values) */
+    Fiber *f = vm->fiber;
+    RELOCATE_VALUE(&f->object); RELOCATE_VALUE(&f->local); RELOCATE_VALUE(&f->value); RELOCATE_VALUE(&f->wait);
 #undef RELOCATE_VALUE
 #undef RELOCATE_OBJ
     free(vm->gc.segs);

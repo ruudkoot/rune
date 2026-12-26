@@ -624,6 +624,7 @@ typedef struct Fibers {
        where there is none; and that the first spawn has asked for one */
     struct Monitor *monitor;
     int monitored;
+    size_t ends;             /* what the first calls as it ends, where it was spawned: a fork's child (fiber_ends); a handle and one more, 0 for none */
 } Fibers;
 
 /* A worker's copies (above): vm_view makes them, and nothing else writes
@@ -1676,8 +1677,9 @@ typedef struct Debugger {
     int pending;             /* a pause asked for: at the next instruction of the user's (1, dbg_pause), or
                                 at the next on a line of the user's files (2, rt_debug_mode's 16) */
     int skip_raise;          /* rt_debug_return raising what it stopped for */
-    int step;                /* DBG_GO or DBG_STEP_*, and the frame it is of */
+    int step;                /* DBG_GO or DBG_STEP_*, and the frame it is of, and whose that is */
     size_t step_fp;
+    const Fiber *step_of;
     int resume;              /* how the stop ends: DBG_GO, or DBG_ABORT (the interrupt's exception raised) */
     size_t hook;             /* the hook closure, a handle (heap.c) */
     int has_hook;
@@ -1868,7 +1870,7 @@ int stack_apply(VM *vm, uint32_t n, int tail, uint32_t ret_pc);
 
 /* What each VM's instruction set gives (runtime/stack/isa_stack.c, runtime/register/isa_regs.c):
    the fingerprint an .rbc must carry, and the first bytes of an image. */
-#define ISA_IMAGE_MAGIC_SIZE sizeof("runevm image 18 isa 00000000")
+#define ISA_IMAGE_MAGIC_SIZE sizeof("runevm image 19 isa 00000000")
 extern const uint32_t isa_fingerprint;
 extern const char isa_image_magic[ISA_IMAGE_MAGIC_SIZE];
 const LineEntry *line_at(const Program *p, uint32_t pc);

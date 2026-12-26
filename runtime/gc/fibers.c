@@ -108,7 +108,7 @@ void gc_fibers_roots(VM *vm, void (*visit)(VM *, Value *)) {
     if (s->alarm_of) reached(vm, s->alarm_of);
     if (s->catches) reached(vm, s->catches);   /* (whom the user may wake) */
     if (s->nwaiting)
-        for (Fiber *f = vm->shared->fibers; f; f = f->next) if (f->state == FIBER_ASKS || f->timed) reached(vm, f);
+        for (Fiber *f = vm->shared->fibers; f; f = f->next) if (f->state == FIBER_ASKS || f->state == FIBER_PAUSES || f->timed) reached(vm, f);
 }
 
 size_t gc_fibers_scan(VM *vm, void (*visit)(VM *, Value *), int nothing_young, int cafs) {

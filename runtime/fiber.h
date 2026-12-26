@@ -38,6 +38,7 @@ enum { FIBER_RUNS = 0,      /* the worker's (vm->fiber) */
        FIBER_PARKED,        /* in its present wait (fiber_wait_park, fiber_wait_until) */
        FIBER_WAITS,         /* for a suspension another evaluates (vm_enter_slow) */
        FIBER_ASKS,          /* in an operation, or asleep: what it waits for comes from outside the program */
+       FIBER_PAUSES,        /* until an interrupt comes for it, masked or not (fiber_pause) */
        FIBER_ENDED,         /* a struct with no fiber: kept for the next spawn */
        FIBER_MADE };        /* one taken for a spawn, which has no fiber yet */
 
@@ -132,9 +133,14 @@ int fiber_close_known(VM *vm, int h, int64_t *result);
 /* a descriptor closed, by that or by sys_close_fd, whose answer it gives:
    whatever closes one that the program may have named closes it here */
 int fiber_close_fd(VM *vm, int fd);
-/* in the child of a fork: what fibers waited for in the parent's operations
-   nobody brings them here, and no alarm is set */
+/* in the child of a fork: the fiber that asked for it is the program's first
+   there, and alone (D52), and no alarm is set. ends: what is to be called as
+   that one ends, where it was spawned: what the program does at its end */
 void fiber_forked(VM *vm);
+void fiber_ends(VM *vm, Value ends);
+/* whether another fiber than the running one is there, which an image does not
+   hold: the unreachable collected first */
+int fiber_others(VM *vm);
 /* and given back as the VM is released, but for a call that a helper is in */
 void fiber_io_release(VM *vm);
 /* the user's interrupt came: for its handler (sys_interrupt_catch) */
@@ -145,8 +151,9 @@ void fiber_interrupt_given(VM *vm);
 static inline void fiber_interrupt_found(VM *vm) {
     if ((vm_asked(vm) & 1) && vm->shared->sched.catches != vm->fiber) fiber_interrupt_given(vm);
 }
-/* the bodies of time_sleep and posix_alarm */
+/* the bodies of time_sleep, posix_pause and posix_alarm */
 int fiber_sleep(VM *vm, int64_t microseconds);
+int fiber_pause(VM *vm);
 int64_t fiber_alarm(VM *vm, int64_t seconds);
 /* the program is about to be replaced by another (posix_exec), whose alarm
    the system has to keep */

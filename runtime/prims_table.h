@@ -1841,7 +1841,7 @@ static const unsigned char prim_result[] = {
   1,
   7,
   1,
-  1,
+  0,
   1,
   1,
   1,
@@ -2228,6 +2228,7 @@ static inline int prim_switches(int prim) {
   switch (prim) {
   case PRIM_time_sleep:
   case PRIM_posix_waitpid:
+  case PRIM_posix_pause:
   case PRIM_posix_read:
   case PRIM_posix_write:
   case PRIM_net_connect:

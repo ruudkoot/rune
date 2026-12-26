@@ -106,11 +106,29 @@ val () = say ("and it is this one's: " ^ caught (fn () => Int.toString (Fiber.pa
 val () = reaped pid
 val () = (stop := true; drain ())
 
+(* a pause: of the fiber alone, until an interrupt is for it, whether that is
+   raised in it or its mask keeps it; one for another is none of its *)
+val who = ref (Fiber.self ())
+val a = apart (fn () => (who := Fiber.self (); P.pause (); "WRONG"))
+val () = drain ()
+val pid = soon ()
+val () = say ("a pause: " ^ caught (fn () => (P.pause (); "WRONG")) ^ ", with another's " ^ Int.toString (stat outside) ^ " wait")
+val () = reaped pid
+val () = Fiber.interrupt (!who)
+val () = say ("another's: " ^ a ())
+val a = apart (fn () => (ignore (Runtime.maskInterrupt true); who := Fiber.self (); P.pause ();
+                         "on, " ^ caught (fn () => (Fiber.yield (); "masked")) ^ ", " ^ caught (fn () => (ignore (Runtime.maskInterrupt false); Fiber.yield (); "missed"))))
+val () = drain ()
+val () = Fiber.interrupt (!who)
+val () = say ("a masked one's: " ^ a ())
+
 (* an alarm: of the fiber that set it, in what it waits for and in what it
    does, the others going on; taken back; and set again *)
 val second = Time.fromSeconds 1
 val a = apart (fn () => (ignore (P.alarm second); OS.Process.sleep (Time.fromSeconds 100000); "slept"))
 val () = say ("an alarm: " ^ a ())
+val a = apart (fn () => (ignore (P.alarm second); P.pause (); "paused"))
+val () = say ("in a pause: " ^ a ())
 val a = apart (fn () => (ignore (P.alarm (Time.fromSeconds 100)); let val left = P.alarm Time.zeroTime in "taken back, of " ^ Time.fmt 0 left end))
 val () = say (a ())
 val () = say ("none: " ^ Time.fmt 0 (P.alarm Time.zeroTime))
