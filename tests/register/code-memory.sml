@@ -21,12 +21,17 @@ val here = IO.pipe () and there = IO.pipe ()
 val byte = Word8VectorSlice.full (Word8Vector.fromList [0w1])
 fun tell ({outfd, ...} : {infd : Posix.FileSys.file_desc, outfd : Posix.FileSys.file_desc}) = ignore (IO.writeVec (outfd, byte))
 fun wait ({infd, ...} : {infd : Posix.FileSys.file_desc, outfd : Posix.FileSys.file_desc}) = ignore (IO.readVec (infd, 1))
+(* each keeps one end of each pipe, so that a wait for one that died ends *)
+fun keep (told : {infd : Posix.FileSys.file_desc, outfd : Posix.FileSys.file_desc},
+          waited : {infd : Posix.FileSys.file_desc, outfd : Posix.FileSys.file_desc}) =
+  (IO.close (#infd told); IO.close (#outfd waited))
 
 val () = say ("both", "a", run a)
 val () =
   case P.fork () of
     NONE =>
       let
+        val () = keep (there, here)
         val first = run b
         val () = tell there
         val () = wait here
@@ -40,6 +45,7 @@ val () =
       in P.exit 0w0 end
   | SOME pid =>
       let
+        val () = keep (here, there)
         val () = wait there
         val first = run c
         val () = tell here
