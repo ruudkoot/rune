@@ -132,6 +132,20 @@ struct
         check ("PreserveAll keeps 2 entries", case Yaml.toMap vAll of SOME kvs => List.length kvs = 2 | NONE => false)
       end),
 
+    Test.it "long integers" (fn () =>
+      let
+        (* 50,000 digits: a reader that makes a product for each takes a minute *)
+        val long = "1" ^ CharVector.tabulate (49998, fn _ => #"0") ^ "7"
+        val longValue = IntInf.+ (IntInf.pow (IntInf.fromInt 10, 49999), IntInf.fromInt 7)
+        fun reads (cfg, text, v) = Yaml.equal (Yaml.parseWith cfg (text ^ "\n"), Yaml.Int v)
+        val yaml11 = YamlConfig.withSchema YamlSchema.yaml11 YamlConfig.default
+      in
+        check ("decimal", reads (YamlConfig.default, long, longValue));
+        check ("negative", reads (YamlConfig.default, "-" ^ long, IntInf.~ longValue));
+        check ("hexadecimal", reads (YamlConfig.default, "0x1" ^ CharVector.tabulate (40000, fn _ => #"0"), IntInf.pow (IntInf.fromInt 16, 40000)));
+        check ("1.1, with underscores", reads (yaml11, "1_" ^ String.extract (long, 1, NONE) ^ "_", longValue))
+      end),
+
     Test.it "custom schema and safeForYaml11 quoting" (fn () =>
       let
         val mySchema = YamlSchema.custom {

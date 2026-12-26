@@ -53,7 +53,9 @@ struct
        ("::ffff:192.0.2.1", "addr ::ffff:192.0.2.1")]
 
   fun refused () =
-    List.app (fn s => same ("refused " ^ s, read s, "NONE"))
+    (* 100,000 digits, for which a product each would take a minute *)
+    (check ("a long port", not (Option.isSome (HostPort.fromString ("h:" ^ CharVector.tabulate (100000, fn _ => #"9")))));
+     List.app (fn s => same ("refused " ^ s, read s, "NONE"))
       ["", ":80", ":", "example.com:", "example.com:65536", "example.com:99999999999999999999", "example.com:-1",
        "example.com:+80", "example.com:8o", "example.com: 80", "example.com:80:80", "example..com", ".example.com",
        "example.com..", ".", "..", "exa mple.com", "example.com/", "user@example.com", "example.com#x", "ex%61mple.com",
@@ -62,7 +64,7 @@ struct
        "fe80::1%eth0:80", "fe80::1%", "1:2:3:4:5:6:7:8:80", "::1::80", "192.0.2.1%eth0",
        "192.0.2.01", "192.0.2.01:80", "1.2.3", "1.2.3:80", "256.1.1.1", "0x7f.1", "example.123", "example.0x7f",
        "example.0x", "example.123.", "127.0.0.1.", "4294967295", "a\000b", "a\tb", "ex<ample", "ex>ample", "ex?ample",
-       "ex\\ample", "ex^ample", "ex|ample", "ex\127ample"]
+       "ex\\ample", "ex^ample", "ex|ample", "ex\127ample"])
 
   fun writing () =
     (List.app (fn (hp, out) => same ("toString " ^ out, HostPort.toString hp, out))

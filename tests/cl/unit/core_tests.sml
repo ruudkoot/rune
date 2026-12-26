@@ -364,6 +364,11 @@ struct
       val decodedProg = F.decodeProgram faslBytes
       val () = check ("ClFasl program round-trip", T.toString prog = T.toString decodedProg)
       val () = runExpectFix ("ClFasl decoded program executes", decodedProg, 3)
+      (* integers of an odd and an even number of hexadecimal digits, and one of 20,000 bytes *)
+      val ints = List.map (fn e => IntInf.+ (IntInf.pow (z 2, e), z 5)) [7, 8, 9, 12, 16, 61, 62, 63, 64, 65, 128, 160001]
+      val ints = z 0 :: z 1 :: z 15 :: z 16 :: z 255 :: z 256 :: ints @ List.map IntInf.~ ints
+      val intProg : C.program = {package = NONE, decls = [], init = C.Progn (List.map (fn i => C.Lit (C.CFix i)) ints)}
+      val () = check ("ClFasl integers round-trip", T.toString intProg = T.toString (F.decodeProgram (F.encodeProgram intProg)))
 
       val macLam : C.cl_lam = {
         id = 1, name = SOME (C.FunSym (usr "MY-MAC")),

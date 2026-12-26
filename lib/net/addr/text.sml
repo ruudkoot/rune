@@ -14,9 +14,7 @@ struct
   (* the value of a run of one or more decimal digits *)
   fun decimal s =
     if s = "" orelse not (CharVector.all isDigit s) then NONE
-    else SOME (CharVector.foldl (fn (c, n) => IntInf.+ (IntInf.* (n, IntInf.fromInt 10),
-                                                         IntInf.fromInt (Char.ord c - Char.ord #"0")))
-                                (IntInf.fromInt 0) s)
+    else IntInf.fromString s
 
   (* a port: decimal digits whose value is at most 65535 *)
   fun port s =

@@ -31,8 +31,6 @@ struct
     let
       val t = Ascii.trim s
       val n = size t
-      val ten = IntInf.fromInt 10
-      val zero = IntInf.fromInt 0
     in
       if n = 0 then NONE
       else
@@ -42,18 +40,14 @@ struct
           if s0 >= n then NONE
           else
             let
-              fun lp i acc =
-                if i >= n then
-                  let val signed = if neg then IntInf.~ acc else acc
-                  in (SOME (IntInf.toInt signed)) handle Overflow => NONE end
-                else
-                  let val c = String.sub (t, i)
-                  in
-                    if Ascii.isDigit c then
-                      lp (i + 1) (IntInf.+ (IntInf.* (acc, ten), IntInf.fromInt (ord c - ord #"0")))
-                    else NONE
-                  end
-            in lp s0 zero end
+              val digits = String.extract (t, s0, NONE)
+            in
+              if CharVector.all Ascii.isDigit digits then
+                case IntInf.fromString digits of
+                  SOME v => (SOME (IntInf.toInt (if neg then IntInf.~ v else v)) handle Overflow => NONE)
+                | NONE => NONE
+              else NONE
+            end
         end
     end
 
