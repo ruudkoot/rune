@@ -359,19 +359,31 @@ instruction, an image's at its resume point. There is no OSR exit:
 tier 1's frame is the interpreter's, so there is nothing to
 reconstruct; leaving code for the interpreter is handing the VM back.
 
-**Invalidation.** `jit_invalidate` resets a function's entry and its
-counters and frees its tables, and walks the VM's frames and handlers:
-a frame whose return word is a landing in the function's code is given
-the interpreter's, and its info word the caller's function and pc from
-the code's landings (`reg_frames_to_interpreter`), and every
-`Handler.native` in the code becomes NULL, so that a return or a raise
-into it goes to the interpreter, which goes on from that pc or the
-handler's. That is
-the whole of it, because the frames are the VM's (D4) and because no
+**Invalidation.** `jit_invalidate` marks what dies, the function and
+every one whose code jumps straight into code that does (`dies`), then walks
+the stacks once, however many die: a frame whose return word is a landing
+in code that dies is given the interpreter's, and its info word the
+caller's function and pc from the code's landings
+(`reg_frames_to_interpreter`), and every `Handler.native` in such code
+becomes NULL, so that a return or a raise into it goes to the interpreter,
+which goes on from that pc or the handler's; and last it resets the
+functions' entries and counters and frees their tables (`code_dies`). That
+is the whole of it, because the frames are the VM's (D4) and because no
 native code is on the machine stack while the interpreter runs (the
 driver's protocol): invalidation is only ever called from tier 0. The
 code's bytes stay in the region (dead bytes, counted by `--jit-stats`;
 reclaiming them is a later concern).
+
+**Every stack.** The stacks that are walked are all there are,
+the workers' and those of the fibers that wait (`reg_stacks_each`, over
+`VMShared.fibers`; docs/runtime.md, *The state, in three*), since an address
+of the region may lie in any of them: so for an invalidation, for the
+region's return stub and barrier when the region is made or the program
+becomes another (`jit_stubs_everywhere`), and for the debugger and an image,
+which send every frame to the interpreter (`vm_frames_to_interpreter`). No
+other worker runs meanwhile. Today there is one stack. What a walk costs is
+its frames and handlers, live or not, so `--jit-stats` says how many stacks,
+frames and handlers the invalidations walked.
 
 **A program that grows.** `Runtime.link` appends a unit's functions to the
 program (`runtime/loader.c`, `load_unit_mem`; docs/units.md), which the

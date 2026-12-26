@@ -75,6 +75,7 @@ enum { JIT_RET_DEFAULT = 0, JIT_RET_JMP, JIT_RET_CALL };
    store, so that a compiling thread could publish it too (D13). */
 typedef struct CodeObject {
     const void *entry;
+    int dying;              /* its code is being invalidated: the walk of the stacks takes every address of it out (jit_invalidate) */
     /* where the code begins: the entry of a call under --jit-returns=call,
        which stores the return address as the frame's return word and goes
        on at entry (native-frames.md, M7); entry itself else. The offsets
@@ -196,6 +197,8 @@ typedef struct JitProgram {
     uint64_t compiled;          /* functions given an entry */
     uint64_t compiled_opt;      /* of them, at tier 2 (M9) */
     uint64_t invalidated;       /* code objects invalidated */
+    uint64_t invalidations;     /* the times any were, each one walk of every stack; and what those walked */
+    uint64_t walked_stacks, walked_frames, walked_handlers;
     uint64_t dead_bytes;        /* their code, left in the region */
     double compile_seconds;     /* CPU time compiling (clock) */
     /* tier 2's homes, general ([0]) and of reals ([1]): the registers a
@@ -226,6 +229,7 @@ typedef struct JitProgram {
        and so of address, its function UINT32_MAX once it is invalidated */
     struct CodeRange { uintptr_t lo, hi; uint32_t func; } *ranges;
     uint32_t nranges, ranges_cap;
+    uint32_t *dying, ndying, dying_cap;   /* the functions an invalidation takes with it (jit_invalidate) */
     int native_loaded;          /* the native code made ahead of time was asked for (jit/aot.c), once */
     int apply_fast;             /* the general path's common cases compiled (jit/emit.c; RUNE_JIT_APPLY_FAST=0: not) */
     int code_ours;              /* code_mem is sys_code_alloc's, not an executable's own */
@@ -272,10 +276,12 @@ int jit_compile_tier(VM *vm, JitProgram *jit, uint32_t f, int tier);   /* at tie
 void jit_tier_up(VM *vm, JitProgram *jit, uint32_t f);
 /* Where the code of co goes on at pc, or NULL where no run begins there. */
 const void *jit_osr(const CodeObject *co, uint32_t pc);
-/* Function f interpreted again: its entry reset, and every frame and
-   handler that would return into its code made to return to the
-   interpreter instead. Never called while native code runs: the driver's
-   protocol has none on the machine stack when the interpreter does. */
+/* Function f interpreted again, and with it every function whose code jumps
+   straight into code that dies: their entries reset, and every frame and
+   handler of every stack that would return into their code made to return
+   to the interpreter instead, in one walk of the stacks however many die.
+   Never called while native code runs: the driver's protocol has none on
+   the machine stack when the interpreter does. */
 void jit_invalidate(VM *vm, JitProgram *jit, uint32_t f);
 /* caller's code jumps straight into callee's: said, for invalidation */
 void jit_depend(JitProgram *jit, uint32_t callee, uint32_t caller);
@@ -313,12 +319,22 @@ static inline uint32_t jit_seen_slot(Value w) { return (uint32_t)((w >> 1) * 0x9
 void jit_code_placed(VM *vm, JitProgram *jit, uint32_t f, const void *at, size_t size);
 /* --jit-perf-map: function f's code named in /tmp/perf-PID.map */
 void jit_perf_map(VM *vm, JitProgram *jit, uint32_t f);
-/* runtime/register/isa_regs.c: the frames whose return word is a landing
-   in the code at [lo, hi) made to return to the interpreter, each told
-   its caller's function and pc in its info word; and every frame that
-   returns to the interpreter given VMShared.ret_word, which the region's return
-   stub became */
-void reg_frames_to_interpreter(VM *vm, uintptr_t lo, uintptr_t hi);
+/* runtime/register/isa_regs.c: fn on every stack there is, the workers' and
+   the waiting fibers', each in turn the stack of the VM it is given; no
+   other worker runs meanwhile. An address of the region that a stack holds
+   -- a frame's return word, the barrier's, a handler's -- is written by
+   such a walk alone where it is not the running frames'. */
+void reg_stacks_each(VM *vm, void (*fn)(VM *vm, void *ctx), void *ctx);
+/* of the VM's own stack: the frames whose return word is a landing in the
+   code of a function whose code object is dying (codes NULL: in any) made
+   to return to the interpreter, each told its caller's function and pc in
+   its info word, and how many frames there are; and every frame that
+   returns to the interpreter given VMShared.ret_word, which the region's
+   return stub became */
+size_t reg_frames_to_interpreter(VM *vm, const CodeObject *codes);
 void reg_frames_ret_word(VM *vm);
+/* the stub the region has for a return to the interpreter, and the one of
+   the return barrier, made every stack's (jit_region_init, jit_make) */
+void jit_stubs_everywhere(VM *vm, JitProgram *jit);
 
 #endif

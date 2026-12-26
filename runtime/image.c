@@ -1104,6 +1104,7 @@ int vm_become(VM *vm, const char *path) {
     vm->shared = shared;
     vm->fiber = fiber;
     shared->workers = vm;
+    shared->fibers = fiber;
     vm_view(vm);
     interrupt_again(vm);
     return 1;

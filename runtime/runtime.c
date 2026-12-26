@@ -892,6 +892,7 @@ VM *vm_new(void) {
     vm->shared = &made->shared;
     vm->fiber = &made->fiber;
     vm->shared->workers = vm;
+    vm->shared->fibers = vm->fiber;
     vm->shared->ret_word = 1;   /* an immediate, until the JIT's region has the interpreter's return stub */
     vm_view(vm);
     return vm;

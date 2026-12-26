@@ -836,26 +836,47 @@ int vm_frames_install(VM *vm, const FrameRecord *frames, size_t n, const char **
     return 1;
 }
 
-/* the frames whose return word is a landing in [lo, hi) given the
+/* a waiting fiber's stack made the worker's, and the worker's the fiber's;
+   the same again puts both back */
+static void fiber_exchange(VM *vm, Fiber *f) {
+#define X(type, name) { type was = vm->name; vm->name = f->name; f->name = was; }
+    FIBER_RUNNING(X)
+#undef X
+}
+void reg_stacks_each(VM *vm, void (*fn)(VM *vm, void *ctx), void *ctx) {
+    FOR_WORKERS(vm, w) fn(w, ctx);
+    for (Fiber *f = vm->shared->fibers; f; f = f->next) {
+        int runs = 0;
+        FOR_WORKERS(vm, w) runs |= w->fiber == f;
+        if (runs) continue;
+        fiber_exchange(vm, f);
+        fn(vm, ctx);
+        fiber_exchange(vm, f);
+    }
+}
+/* the frames whose return word is a landing in code that dies given the
    interpreter's, their info words told their callers */
-void reg_frames_to_interpreter(VM *vm, uintptr_t lo, uintptr_t hi) {
+size_t reg_frames_to_interpreter(VM *vm, const CodeObject *codes) {
     FrameRef f;
-    for (int more = vm_frame_top(vm, &f); more; more = vm_frame_down(vm, &f)) {
-        Value w = ret_word_at(vm, f.base);
-        if (reg_interp_word(vm, w) || (uintptr_t)w - JIT_RET_BIAS < lo || (uintptr_t)w - JIT_RET_BIAS >= hi) continue;
+    size_t n = 0;
+    for (int more = vm_frame_top(vm, &f); more; more = vm_frame_down(vm, &f), n++) {
+        if (reg_interp_word(vm, ret_word_at(vm, f.base)) || (codes && !codes[f.caller_func].dying)) continue;
         vm->stack[f.base - 3] = reg_info(f.caller_func, f.ret_pc, REG_INFO_CALLER);
         set_ret_word_at(vm, f.base, ret_word(vm));
     }
-}
-void vm_frames_to_interpreter(VM *vm) {
-    reg_frames_to_interpreter(vm, 0, UINTPTR_MAX);
-    reg_frames_ret_word(vm);
+    return n;
 }
 void reg_frames_ret_word(VM *vm) {
     FrameRef f;
     for (int more = vm_frame_top(vm, &f); more; more = vm_frame_down(vm, &f))
         if (reg_interp_word(vm, ret_word_at(vm, f.base))) set_ret_word_at(vm, f.base, ret_word(vm));
 }
+static void stack_to_interpreter(VM *vm, void *ctx) {
+    (void)ctx;
+    reg_frames_to_interpreter(vm, NULL);
+    reg_frames_ret_word(vm);
+}
+void vm_frames_to_interpreter(VM *vm) { reg_stacks_each(vm, stack_to_interpreter, NULL); }
 
 /* Register-native safepoints name frame bases in the moving value stack. */
 void vm_safepoints_save(const VM *vm, NativeSafepoints *saved) {

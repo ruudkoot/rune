@@ -1523,7 +1523,10 @@ What the runtime keeps of one program is in three structs, by who owns it
   pinned register; the other two are reached from it.
 * **`Fiber`, a line of control's:** its stack and where it stands in it, its
   handlers, the watermark and the return barrier, the interrupt's mask and
-  the limit it passed, and the collector's summary of its stack.
+  the limit it passed, and the collector's summary of its stack. All of them
+  are on a list (`VMShared.fibers`), for what has to see every stack: the
+  JIT, whose code's addresses are return words there
+  (runtime/register/README.md, *Every stack*).
 * **`VMShared`, the program's:** its code, constants and globals, the roots
   C holds by value and the handles, the heap and the collector's state, the
   JIT's state and tables, the options, the open files.

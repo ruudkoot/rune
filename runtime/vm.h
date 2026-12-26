@@ -523,6 +523,7 @@ typedef struct Fiber {
     uint32_t raise_n;
     struct { uint32_t func, pc; } raise_frames[RAISE_FRAMES];
     StackSeen seen;          /* the collector's summary of its stack */
+    struct Fiber *next;      /* (VMShared.fibers) */
 } Fiber;
 
 /* A worker's copies (above): vm_view makes them, and nothing else writes
@@ -771,6 +772,8 @@ typedef struct VM {
 
 typedef struct VMShared {
     VM *workers;             /* every worker of the program's (FOR_WORKERS); one today */
+    Fiber *fibers;           /* and every fiber, running or not, each with a stack that may hold
+                                addresses of the JIT's code (reg_stacks_each); one today */
 
     /* ---- the program */
     Program prog;

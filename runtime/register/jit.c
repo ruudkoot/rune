@@ -33,7 +33,7 @@ void jit_release(JitProgram *jit) {
     if (!jit) return;
     free_tables(jit);
     free(jit->codes); free(jit->calls); free(jit->fill_from);
-    free(jit->fatals); free(jit->ranges);
+    free(jit->fatals); free(jit->ranges); free(jit->dying);
     free(jit->tramp_from); free(jit->tramp_to);
     if (jit->perf_map) fclose(jit->perf_map);
     if (jit->code_ours) sys_code_free(jit->code_mem, jit->code_cap);
@@ -124,25 +124,37 @@ static void landings_forget(VM *vm) {
     }
 }
 void nat_load(VM *vm, JitProgram *jit);
+static void dies(VM *vm, JitProgram *jit, uint32_t f);
+static void invalidate_dying(VM *vm, JitProgram *jit);
+
+static void stack_stubs(VM *vm, void *ctx) {
+    (void)ctx;
+    reg_frames_ret_word(vm);
+    reg_barrier_arm(vm);
+}
+void jit_stubs_everywhere(VM *vm, JitProgram *jit) {
+    VMShared *s = vm->shared;
+    s->ret_tramp = jit->ret_tramp;
+    s->ret_word = (Value)(uintptr_t)jit->ret_tramp + JIT_RET_BIAS;   /* (native-frames.md, M4) */
+    s->barrier_stub = (Value)(uintptr_t)jit->barrier + JIT_RET_BIAS;   /* (M5) */
+    vm_view(vm);
+    reg_stacks_each(vm, stack_stubs, NULL);
+}
 
 static void jit_make(VM *vm, JitProgram *jit) {
     Program *p = &vm->prog;
     /* a world Runtime.restore made has a VM of its own, which the region's
        return trampoline is given again, and its frames with it (M6) */
-    if (jit->ret_tramp && vm->shared->ret_tramp != jit->ret_tramp) {
-        vm->shared->ret_tramp = jit->ret_tramp;
-        vm->shared->ret_word = (Value)(uintptr_t)jit->ret_tramp + JIT_RET_BIAS;   /* (native-frames.md, M4) */
-        reg_frames_ret_word(vm);
-        vm->shared->barrier_stub = (Value)(uintptr_t)jit->barrier + JIT_RET_BIAS;   /* (M5) */
-        reg_barrier_arm(vm);
-    }
+    if (jit->ret_tramp && vm->shared->ret_tramp != jit->ret_tramp) jit_stubs_everywhere(vm, jit);
     /* the code made for the program before goes first: its frames return
        into the interpreter (jit_invalidate), since that code names the
        tables made again here. After Runtime.restore no frame returns into
        it; after a unit is loaded (Runtime.link, runtime/loader.c) the frames
        below the load do. */
-    if (jit->codes)
-        for (uint32_t f = 0; f < jit->nfuncs; f++) jit_invalidate(vm, jit, f);
+    if (jit->codes) {
+        for (uint32_t f = 0; f < jit->nfuncs; f++) dies(vm, jit, f);
+        invalidate_dying(vm, jit);
+    }
     free_tables(jit);
     free(jit->codes);
     jit->codes = calloc(p->nfuncs ? p->nfuncs : 1, sizeof(CodeObject));
@@ -255,7 +267,7 @@ const void *jit_osr(const CodeObject *co, uint32_t pc) {
 
 /* the range of the code of function f, at lo: of no function (lo is the
    region's, and rises with the order of the compiles) */
-static void range_dies(VM *vm, JitProgram *jit, uintptr_t lo) {
+static void range_dies(JitProgram *jit, uintptr_t lo) {
     uint32_t a = 0, b = jit->nranges;
     while (a < b) {
         uint32_t mid = a + (b - a) / 2;
@@ -263,7 +275,6 @@ static void range_dies(VM *vm, JitProgram *jit, uintptr_t lo) {
         else b = mid;
     }
     if (a < jit->nranges && jit->ranges[a].lo == lo) jit->ranges[a].func = UINT32_MAX;
-    landings_forget(vm);
 }
 void jit_code_placed(VM *vm, JitProgram *jit, uint32_t f, const void *at, size_t size) {
     if (jit->nranges == jit->ranges_cap) {
@@ -318,14 +329,37 @@ int jit_landing_info(VM *vm, Value w, uint32_t *func, uint32_t *pc) {
     return 1;
 }
 
-void jit_invalidate(VM *vm, JitProgram *jit, uint32_t f) {
+/* Invalidation, in three steps: what dies is marked, f and every function
+   whose code jumps straight into code that dies; the stacks are walked,
+   once, every address of that code taken out of them, while its landings
+   can still be read; and its code objects are emptied. */
+static void dies(VM *vm, JitProgram *jit, uint32_t f) {
     CodeObject *co = &jit->codes[f];
-    if (!co->entry) return;
-    uintptr_t lo = (uintptr_t)co->code, hi = lo + co->size;
-    /* the frames that return into the code return to the interpreter, told
-       where by the code's landings (native-frames.md, M4) */
-    if (vm->frames_active) reg_frames_to_interpreter(vm, lo, hi);
-    range_dies(vm, jit, lo);
+    if (!co->entry || co->dying) return;
+    if (jit->ndying == jit->dying_cap) {
+        uint32_t cap = jit->dying_cap ? 2 * jit->dying_cap : 64;
+        uint32_t *d = realloc(jit->dying, cap * sizeof *d);
+        if (!d) vm_no_memory(vm, "code objects");
+        jit->dying = d;
+        jit->dying_cap = cap;
+    }
+    co->dying = 1;
+    jit->dying[jit->ndying++] = f;
+}
+/* one stack: the frames that return into the code that dies return to the
+   interpreter, told where by the code's landings (native-frames.md, M4),
+   and its handlers are the interpreter's */
+static void stack_leaves_dying(VM *vm, void *ctx) {
+    JitProgram *jit = ctx;
+    jit->walked_stacks++;
+    jit->walked_frames += reg_frames_to_interpreter(vm, jit->codes);
+    jit->walked_handlers += vm->hp;
+    for (size_t i = 0; i < vm->hp; i++)
+        if (vm->handlers[i].native && jit->codes[vm->handlers[i].func].dying) vm->handlers[i].native = NULL;
+}
+static void code_dies(JitProgram *jit, uint32_t f) {
+    CodeObject *co = &jit->codes[f];
+    range_dies(jit, (uintptr_t)co->code);
     free(co->land_offs); free(co->land_pcs);
     co->land_offs = co->land_pcs = NULL;
     co->nlands = 0;
@@ -333,10 +367,6 @@ void jit_invalidate(VM *vm, JitProgram *jit, uint32_t f) {
     co->param_home = NULL;
     co->nparams = 0;
     co->reg_entry = -1;
-    for (size_t i = 0; i < vm->hp; i++) {
-        uintptr_t r = (uintptr_t)vm->handlers[i].native;
-        if (r >= lo && r < hi) vm->handlers[i].native = NULL;
-    }
     co->entry = NULL;
     co->code = NULL;
     jit->calls[f].entry = jit->call_interp;   /* calls go to the interpreter (M6) */
@@ -347,14 +377,28 @@ void jit_invalidate(VM *vm, JitProgram *jit, uint32_t f) {
     co->nosr = 0;
     jit->dead_bytes += co->size;
     co->size = 0;
-    jit->invalidated++;
-    /* the functions whose code jumps straight into this one's go with it */
-    uint32_t n = co->ncallers;
-    uint32_t *callers = co->callers;
+    free(co->callers);
     co->ncallers = co->callers_cap = 0;
     co->callers = NULL;
-    for (uint32_t i = 0; i < n; i++) jit_invalidate(vm, jit, callers[i]);
-    free(callers);
+    co->dying = 0;
+    jit->invalidated++;
+}
+static void invalidate_dying(VM *vm, JitProgram *jit) {
+    if (!jit->ndying) return;
+    /* (the list grows as it is read) */
+    for (uint32_t k = 0; k < jit->ndying; k++) {
+        const CodeObject *co = &jit->codes[jit->dying[k]];
+        for (uint32_t i = 0; i < co->ncallers; i++) dies(vm, jit, co->callers[i]);
+    }
+    jit->invalidations++;
+    reg_stacks_each(vm, stack_leaves_dying, jit);
+    for (uint32_t k = 0; k < jit->ndying; k++) code_dies(jit, jit->dying[k]);
+    jit->ndying = 0;
+    landings_forget(vm);
+}
+void jit_invalidate(VM *vm, JitProgram *jit, uint32_t f) {
+    dies(vm, jit, f);
+    invalidate_dying(vm, jit);
 }
 
 /* The program grew: a unit was loaded (runtime/loader.c, load_unit_mem),
@@ -481,6 +525,10 @@ void jit_print_stats(VM *vm) {
             (unsigned long long)jit->compiled, jit->nfuncs, (unsigned long long)jit->compiled_opt, jit->compile_seconds, (unsigned long long)jit->code_used,
             (unsigned long long)jit->dead_bytes, (unsigned long long)t.handed_native, (unsigned long long)t.handed_interp,
             (unsigned long long)t.osr_entries, (unsigned long long)t.deopts, (unsigned long long)jit->invalidated);
+    if (jit->invalidations)
+        fprintf(stderr, "runevm: jit: code invalidated %llu times, for which %llu stacks, %llu frames and %llu handlers were walked\n",
+                (unsigned long long)jit->invalidations, (unsigned long long)jit->walked_stacks,
+                (unsigned long long)jit->walked_frames, (unsigned long long)jit->walked_handlers);
     fprintf(stderr, "runevm: jit: the walks of the frames looked up %llu return words in the code's tables\n", (unsigned long long)t.walked_landings);
 #ifdef RUNE_ALLOC_RUNS
     {

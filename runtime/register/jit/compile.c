@@ -1266,15 +1266,11 @@ int jit_region_init(VM *vm, JitProgram *jit) {
     /* compiled code's RET goes where a frame's return word says, which for
        a frame not pushed by compiled code -- every one there is so far --
        is here (M6; native-frames.md, M4) */
-    vm->shared->ret_tramp = jit->ret_tramp = mem + ret_at;
-    vm->shared->ret_word = (Value)(uintptr_t)vm->shared->ret_tramp + JIT_RET_BIAS;
-    if (vm->frames_active) reg_frames_ret_word(vm);
+    jit->ret_tramp = mem + ret_at;
     /* and the stack's watermark is kept by the barrier from here on (M5) */
     jit->barrier = mem + barrier_at;
     jit->select = mem + select_at;
-    vm->shared->barrier_stub = (Value)(uintptr_t)jit->barrier + JIT_RET_BIAS;
-    vm_view(vm);
-    reg_barrier_arm(vm);
+    jit_stubs_everywhere(vm, jit);
     /* and a call to a function with no code goes here (M6) */
     jit->call_interp = mem + call_interp_at;
     for (uint32_t i = 0; jit->calls && i < jit->nfuncs; i++)
