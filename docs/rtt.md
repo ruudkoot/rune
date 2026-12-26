@@ -7,20 +7,17 @@ measurements behind them, is
 [plans/language/rtt.md](plans/language/rtt.md).
 
 **What works today.** The program, its commands and its report are here, and so
-is the reader of Lean's exports: `rtt check` reads such a file to its end and
-refuses one that is malformed, and `rtt check --read-only` says what it holds.
-No kernel and no eraser is written yet, nor the reader of Rocq's files, so that
-every other file is *declined*. `rtt check` tells an export of Lean from a `.vo`
-of Rocq by its first bytes, and says of a `.vo` whether it is of the version it
-is made for. Box, the language that compiled programs go through, is whole as a
-library: its lint, its text, its evaluator and the files of Peregrine; no command
-uses it yet.
+are the readers of Lean's exports and of Rocq's `.vo` files: `rtt check` reads
+such a file to its end and refuses one that is malformed, and `rtt check
+--read-only` says what it holds. No kernel and no eraser is written yet, so that
+every file that can be read is *declined*. Box, the language that compiled
+programs go through, is whole as a library: its lint, its text, its evaluator
+and the files of Peregrine; no command uses it yet.
 
 ## The commands
 
 ```sh
-bin/rtt check FILE                  # check the proofs in FILE and print a report
-bin/rtt check --read-only FILE      # read FILE, check nothing, and say what it holds
+bin/rtt check [OPTION...] FILE      # check the proofs in FILE and print a report
 bin/rtt compile [-o OUTPUT] FILE    # compile the program in FILE
 bin/rtt --version                   # rtt's version and the versions it reads
 bin/rtt --help
@@ -29,6 +26,21 @@ bin/rtt --help
 `FILE` is an export of Lean, as `lean4export` writes it, or a `.vo` of Rocq;
 `compile` is also to read the `.ast` files of Peregrine. What a file is, its
 contents say, not its name.
+
+| Option of `check` | |
+|---|---|
+| `--json` | the report as one object of JSON on one line |
+| `--read-only` | nothing is checked: what the file holds comes after the report (below); not with `--json` |
+| `--memory MIB` | how much of memory the check may hold; 4096 MiB unless it is given |
+| `--time SECONDS` | how long it may take; without end unless it is given |
+| `-Q DIR NAME`, `-R DIR NAME` | where the libraries are that a `.vo` requires (below) |
+
+A `.vo` requires other libraries and names them, `Stdlib.Lists.List`. `-Q DIR
+NAME`, given as often as there are directories, says that the files in `DIR` are
+the libraries whose names begin with `NAME`, as it does for `rocq`; `-R` is taken
+for the same, since the two differ in what a source may leave out alone. With one
+of them every library that `FILE` requires, itself or through another, is found
+and read before it. Without one, `FILE` is read alone.
 
 ### The answer
 
@@ -40,7 +52,7 @@ the same:
 | `accepted` | 0 | every declaration was checked |
 | `rejected` | 1 | the file is wrong: it is not well formed, or a declaration does not check |
 | `declined` | 2 | the file uses something, or needs a check, that rtt does not have; nothing is said of the proofs |
-| `out of resources` | 3 | a bound on memory or on depth was reached first; nothing is said of the proofs either |
+| `out of resources` | 3 | a bound on memory, on time, on depth or on the size of a table was reached first; nothing is said of the proofs either |
 | none | 4 | the command line is wrong, the file cannot be read, or rtt has a fault; the reason is on the standard error |
 
 Codes 0, 1 and 2 are those of the Lean kernel arena, where every other code
@@ -57,20 +69,35 @@ $ bin/rtt check Init.ndjson
 declined
   files       Init.ndjson
   rules       Lean 4.38.0-rc1
-  because     the kernel for Lean is not written yet
-  counts      declarations read 68493
+  because     the kernel for Lean is not written yet: the file was read, with its 68493 declarations
   unchecked   every declaration
 ```
+
+With `--json` the report is an object with the same parts (`CheckReport.json`),
+all of them always, and the exit code beside the verdict:
+
+```json
+{"verdict":"declined","exitCode":2,"files":["Init.ndjson"],"rules":"Lean 4.38.0-rc1","reasons":[{"declaration":null,"why":"the kernel for Lean is not written yet: the file was read, with its 68493 declarations"}],"counts":{},"axioms":[],"native":[],"unchecked":["every declaration"]}
+```
+
+**The limits** are rtt's own, since Rune's VM ends a program whose memory is
+full with status 2, which is *declined* here. `--memory` is for what is alive
+after a collection; the process takes up to about twice that, so a limit well
+below the machine's memory is what lets rtt write its report. The stack has the
+limit that the VM gives it, 1 GiB (`runevm --stack-size`), and passing it is *out
+of resources* too, and so are the bounds of the tables: 2^29 terms, names and
+numbers, and 2^31 values in one declaration.
 
 An acceptance does not say that a theorem means what its name says, nor that
 the file is what the prover holds.
 
 ### What a file holds
 
-`rtt check --read-only FILE` reads an export of Lean as `rtt check` does and
-checks nothing. Its verdict is *declined*, or *rejected* where the file is
-malformed, and after the report of a file that could be read come these lines,
-a word and what it says, in this order. (A `.vo` is *declined* without them.)
+`rtt check --read-only FILE` reads a file as `rtt check` does and checks nothing.
+Its verdict is *declined*, or *rejected* where the file is malformed, or *out of
+resources* at a limit, which are those of `rtt check`, and after the report of a
+file that could be read come lines of a word and what it says. They are always
+the same and in this order. For an export of Lean:
 
 | Line | Says |
 |---|---|
@@ -89,6 +116,22 @@ a word and what it says, in this order. (A `.vo` is *declined* without them.)
 | `largest-variable`, `largest-level`, `largest-natural-bits` | the largest index of a variable, the nodes of the largest level, the bits of the largest literal |
 | `naturals-from-B-bits N` | literals of B to B + 31 bits; the lines without one are left out |
 | `declarations-with-new-below-2^K N` | declarations for which between 2^(K-1) and 2^K - 1 expressions are given (none for K = 0); as before |
+
+For a `.vo` of Rocq, or for it and all that it requires:
+
+| Line | Says |
+|---|---|
+| `libraries` | how many were read |
+| `assumptions`, `definitions`, `opaque-constants`, `primitives` | the constants by what they are, those in modules, functors and module types among them |
+| `inductive-blocks`, `types`, `constructors` | the inductive types, and the blocks they were declared in |
+| `mutual-blocks`, `coinductive-blocks`, `template-blocks`, `primitive-records` | blocks of more than one type; of coinductive ones; those that are polymorphic by what they are applied to; types with primitive projections |
+| `polymorphic-declarations` | constants and blocks that bind levels or qualities |
+| `without-guard-check`, `without-positivity-check`, `without-universe-check` | declarations that say of themselves that Rocq left the check out |
+| `modules`, `functors`, `module-types` | modules within the library; those of them and of the types that have a parameter; module types |
+| `levels`, `level-constraints`, `qualities` | what the libraries and their proofs add to the global graph |
+| `proofs`, `missing-proofs` | the proofs of opaque constants, which the constants name by number: those of one functor's applications name one proof |
+| `terms`, and `rel-terms` to `array-terms` | the terms by Rocq's constructors, one that a file shares counted once |
+| `objects`, `objects-read-over` | the objects of OCaml that the files have, and those of them that nothing is known of |
 
 These are the figures by which the milestones of the plan choose bounds and
 layouts, and by which two versions of a corpus are told apart.
@@ -143,6 +186,32 @@ The names and the annotations of binders, and whether a `let` is one that does
 not depend on its value, are checked and not kept: they mean nothing to the
 kernel. An `mdata` is what it is around.
 
+## Compiled libraries of Rocq
+
+A `.vo` is a header with the number of a version and four values that OCaml's
+`Marshal` wrote, each with an MD5 digest: what the library declares, the proofs of
+its opaque constants, a summary, and code for Rocq's virtual machine. The
+structures `RocqVo` and `RocqLibraries` of `lib/language/rocq` read them.
+
+| Verdict | For |
+|---|---|
+| `rejected` | what Rocq does not write: segments that do not fill the file, a digest that is not that of its bytes, a value that is not of the type that is due there, down to each block's tag and size; a library that was compiled with another version of one that it requires, libraries that require one another in a circle, a file with another library than its name says |
+| `declined` | a file of another version of Rocq; rewrite rules and their symbols; a segment, or a primitive type or operation, that is not known here; a library that none of the directories has |
+| `out of resources` | values that are 200,000 deep in one another; a file whose declarations are many times its size by what they share; a store that is full |
+
+* **What is read over.** Two parts of a file are for Rocq's tactics and notations.
+  Their types are not written down anywhere, not in Rocq's own checker either, and
+  the reader passes over them, once it has seen that they are values at all.
+  `objects-read-over` counts what is in them, a fifth of the objects of Corelib
+  and Stdlib.
+* **What is dropped.** The code for the virtual machine is checked and not kept:
+  the kernel computes by the terms.
+* **NaN.** Rocq holds all NaNs to be one value and writes the bits that the
+  machine happened to make. Here every NaN of a file has the bits
+  `7FF8000000000000`.
+* **What is left to the kernel.** Whether a variable has a binder, a constant is
+  declared, or a constructor's type goes with its context.
+
 ## The versions
 
 One version of each system is read at a time, and its rules are followed:
@@ -159,13 +228,14 @@ two follow different rules.
 The versions are the structure `Pins` of `lib/language/cic`, which `rtt --version`
 prints. Both systems change their rules between versions, so a pin moves in a
 commit of its own, which runs the corpora and the comparisons with the official
-checkers again.
+checkers again, and for Rocq makes the files of `tests/rtt/rocq/small` again.
 
 ## What a yes rests on
 
 For `rtt check`: the exporter that wrote the file (for Lean; a `.vo` is Rocq's
 own), the reader with the libraries that read JSON and UTF-8 for it
-(`lib/json`, `lib/unicode`), the kernel, `IntInf` and GMP, Rune's compiler, its
+(`lib/json`, `lib/unicode`), or OCaml's values and their digests
+(`lib/ocamlmarshal`, `lib/digest`), the kernel, `IntInf` and GMP, Rune's compiler, its
 VM and collector. That is a different set from Lean's (C++, its compiler) and from
 Rocq's (OCaml), which is what makes a second yes worth having.
 
@@ -208,9 +278,19 @@ its parts without allocation. One signature serves both theories, since it
 holds syntax alone: a name, a sort, a level, an instance or a binder's
 annotation is a number to it, and the theory keeps the table that says what the
 number stands for. `PlainStore` is the store written to be read; readers and
-kernels name `TermStore`, which is where a faster one takes its place. Both are
-held to the same suite (`tests/lib/language/cic/term_store.sml`), and random
-terms are made in both and compared.
+kernels name `TermStore`, which is `PackedStore`: a word of 63 bits a node, with
+what does not fit it in side tables, 2^29 terms at most. Only `PackedStoreFn`
+knows how a word is laid out. Both are held to the same suite
+(`tests/lib/language/cic/term_store.sml`), random terms are made in both and
+compared, and the packed one is tested with hashes that are worth nothing too,
+so that two nodes are told apart by what they say.
+
+**The memory of a kernel** (`KernelMemory`) is its tables: what it has worked
+out, by the identities of values. They have one bound together and are emptied
+together, within a declaration when they reach it and after one when they hold
+more than is worth keeping. That costs work and changes no answer, so a bound
+of one entry, and emptying after every declaration, are modes to test a kernel
+in.
 
 **Box** ([its overview](../lib/language/box/README.md)) is where the erasers
 arrive and the way to Mid starts. Its terms are those of MetaRocq's erased

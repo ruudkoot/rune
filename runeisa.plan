@@ -19,6 +19,7 @@ library collections lib/collections
   export signature INTERN_TABLE
   export signature LIST_SORT
   export signature LRU_CACHE
+  export signature MEMO_TABLE
   export signature ORD_KEY
   export signature ORD_MAP
   export signature ORD_SET
@@ -36,6 +37,7 @@ library collections lib/collections
   export structure IntSet
   export structure IntTable
   export structure ListSort
+  export structure MemoTable
   export structure PriorityQueue
   export structure Queue
   export structure StringIntern
@@ -55,6 +57,8 @@ library collections lib/collections
   unit collections:hash_table.sml lib/collections/hash_table.sml ascii demand
   unit collections:intern_table_sig.sml lib/collections/intern_table_sig.sml ascii demand
   unit collections:intern_table.sml lib/collections/intern_table.sml ascii demand
+  unit collections:memo_table_sig.sml lib/collections/memo_table_sig.sml ascii demand
+  unit collections:memo_table.sml lib/collections/memo_table.sml ascii demand
   unit collections:dyn_array_sig.sml lib/collections/dyn_array_sig.sml ascii demand
   unit collections:dyn_array.sml lib/collections/dyn_array.sml ascii demand
   unit collections:char_buf_sig.sml lib/collections/char_buf_sig.sml ascii demand
@@ -93,5 +97,5 @@ program
 end
 provenance
   input runeisa.build 3377eb2e3e7973ea1794b47f8f980b592b3f09952e35ed5be54e10d74f3a8376
-  input lib/collections/library.build 484d1bc129a8c4c24ceb05e9ad7eaeb7a53f3b34a5af23ea12d5a578f44eb959
+  input lib/collections/library.build 5a62587baa4a8c0af2bd481e8ef31c0afd1be0d803d1f1e35c7dfde1479bac6d
 end

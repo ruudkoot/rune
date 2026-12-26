@@ -18,7 +18,8 @@ struct
           version ("nothing", NONE, "");
           Expect.that ("a short header is still a .vo's", RocqVo.recognise "Coq!");
           Expect.that ("less is not", not (RocqVo.recognise "Coq"));
-          Expect.that ("the release of a number", map RocqVo.release [90301, 90300, 81900] = ["9.3.1", "9.3.0", "8.19.0"])))]
+          Expect.that ("the release of a number",
+                       map RocqVo.release [90301, 90300, 81900] = ["9.3.1", "9.3.0", "8.19.0"])))]
 end
 
 structure RocqVoMain = Main (struct val name = "language/rocq/vo" val tests = RocqVoTest.suite end)

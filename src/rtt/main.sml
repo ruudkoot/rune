@@ -30,8 +30,10 @@ struct
     handle Options.Usage why => complain (why ^ "\nrtt: try rtt --help")
          | Check.Unknown why => complain why
          | IO.Io {name, cause, ...} => complain (name ^ ": " ^ why cause)
-         | Verdict.Stop (v, why) =>
-             (* a reader or a kernel ended without a report *)
-             (print (Verdict.toString v ^ "\n  " ^ why ^ "\n"); Verdict.exitCode v)
-         | e => complain ("a fault in rtt: " ^ exnMessage e)
+         | e =>
+             (case CheckLimits.reason e of
+                SOME (v, why) =>
+                  (* what is outside of a check ended, and so without a report *)
+                  (print (Verdict.toString v ^ "\n  " ^ why ^ "\n"); Verdict.exitCode v)
+              | NONE => complain ("a fault in rtt: " ^ exnMessage e))
 end
