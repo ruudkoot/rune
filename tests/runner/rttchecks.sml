@@ -123,7 +123,8 @@ struct
 
   (* The libraries that checking may name. This is the trusted base, so a line
      more here is a decision: what is it, and why does a kernel need it? *)
-  val allowed = ["basis", "collections", "language/cic", "language/lean", "language/rocq"]
+  val allowed =
+    ["basis", "collections", "digest", "language/cic", "language/lean", "language/rocq", "ocamlmarshal"]
 
   (* The folders of those that compiling has in them, and checking has not. *)
   val compiling = ["erase", "runtime"]

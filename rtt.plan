@@ -119,12 +119,106 @@ library language/lean lib/language/lean
   unit language/lean:lean_export_sig.sml lib/language/lean/lean_export_sig.sml ascii demand
   unit language/lean:lean_export.sml lib/language/lean/lean_export.sml ascii demand
 end
+library ocamlmarshal lib/ocamlmarshal
+  form header
+  requires collections
+  export signature OCAML_MARSHAL
+  export structure OCamlMarshal
+  unit ocamlmarshal:ocaml_marshal_sig.sml lib/ocamlmarshal/ocaml_marshal_sig.sml ascii demand
+  unit ocamlmarshal:ocaml_marshal.sml lib/ocamlmarshal/ocaml_marshal.sml ascii demand
+end
+library digest lib/digest
+  form header
+  export functor HkdfFn
+  export functor HmacFn
+  export functor Pbkdf2Fn
+  export signature BLAKE2
+  export signature CONSTANT_TIME
+  export signature DIGEST
+  export signature HKDF
+  export signature HMAC
+  export signature PBKDF2
+  export signature XOF
+  export structure Blake2b
+  export structure Blake2b256
+  export structure Blake2b512
+  export structure Blake2s
+  export structure Blake2s256
+  export structure ConstantTime
+  export structure HkdfSha256
+  export structure HkdfSha384
+  export structure HkdfSha512
+  export structure HmacMd5
+  export structure HmacSha1
+  export structure HmacSha224
+  export structure HmacSha256
+  export structure HmacSha384
+  export structure HmacSha3_256
+  export structure HmacSha3_512
+  export structure HmacSha512
+  export structure Md5
+  export structure Pbkdf2Sha1
+  export structure Pbkdf2Sha256
+  export structure Pbkdf2Sha384
+  export structure Pbkdf2Sha512
+  export structure Sha1
+  export structure Sha224
+  export structure Sha256
+  export structure Sha384
+  export structure Sha3_224
+  export structure Sha3_256
+  export structure Sha3_384
+  export structure Sha3_512
+  export structure Sha512
+  export structure Shake128
+  export structure Shake256
+  unit digest:digest_util.sml lib/digest/digest_util.sml ascii demand
+  unit digest:digest_sig.sml lib/digest/digest_sig.sml ascii demand
+  unit digest:xof_sig.sml lib/digest/xof_sig.sml ascii demand
+  unit digest:blake2_sig.sml lib/digest/blake2_sig.sml ascii demand
+  unit digest:constant_time_sig.sml lib/digest/constant_time_sig.sml ascii demand
+  unit digest:constant_time.sml lib/digest/constant_time.sml ascii demand
+  unit digest:sha1.sml lib/digest/sha1.sml ascii demand
+  unit digest:sha256.sml lib/digest/sha256.sml ascii demand
+  unit digest:sha512.sml lib/digest/sha512.sml ascii demand
+  unit digest:sha3.sml lib/digest/sha3.sml ascii demand
+  unit digest:blake2.sml lib/digest/blake2.sml ascii demand
+  unit digest:md5.sml lib/digest/md5.sml ascii demand
+  unit digest:hmac_sig.sml lib/digest/hmac_sig.sml ascii demand
+  unit digest:hmac_fn.sml lib/digest/hmac_fn.sml ascii demand
+  unit digest:pbkdf2_sig.sml lib/digest/pbkdf2_sig.sml ascii demand
+  unit digest:pbkdf2_fn.sml lib/digest/pbkdf2_fn.sml ascii demand
+  unit digest:hkdf_sig.sml lib/digest/hkdf_sig.sml ascii demand
+  unit digest:hkdf_fn.sml lib/digest/hkdf_fn.sml ascii demand
+end
 library language/rocq lib/language/rocq
   form header
+  requires ocamlmarshal
+  requires digest
+  requires language/cic
+  requires collections
+  export signature ROCQ_DECL
+  export signature ROCQ_LIBRARIES
+  export signature ROCQ_NAMES
+  export signature ROCQ_TABLE
   export signature ROCQ_VO
+  export structure RocqDecl
+  export structure RocqLibraries
+  export structure RocqNames
   export structure RocqVo
+  unit language/rocq:rocq_table_sig.sml lib/language/rocq/rocq_table_sig.sml ascii demand
+  unit language/rocq:rocq_table_fn.sml lib/language/rocq/rocq_table_fn.sml ascii demand
+  unit language/rocq:rocq_names_sig.sml lib/language/rocq/rocq_names_sig.sml ascii demand
+  unit language/rocq:rocq_names.sml lib/language/rocq/rocq_names.sml ascii demand
+  unit language/rocq:rocq_decl_sig.sml lib/language/rocq/rocq_decl_sig.sml ascii demand
+  unit language/rocq:rocq_decl.sml lib/language/rocq/rocq_decl.sml ascii demand
+  unit language/rocq:rocq_shapes.sml lib/language/rocq/rocq_shapes.sml ascii demand
+  unit language/rocq:rocq_segments.sml lib/language/rocq/rocq_segments.sml ascii demand
+  unit language/rocq:rocq_reader.sml lib/language/rocq/rocq_reader.sml ascii demand
   unit language/rocq:rocq_vo_sig.sml lib/language/rocq/rocq_vo_sig.sml ascii demand
   unit language/rocq:rocq_vo.sml lib/language/rocq/rocq_vo.sml ascii demand
+  unit language/rocq:rocq_libraries_sig.sml lib/language/rocq/rocq_libraries_sig.sml ascii demand
+  unit language/rocq:rocq_libraries.sml lib/language/rocq/rocq_libraries.sml ascii demand
 end
 library language/box lib/language/box
   form header
@@ -155,6 +249,8 @@ provenance
   input lib/collections/library.build 484d1bc129a8c4c24ceb05e9ad7eaeb7a53f3b34a5af23ea12d5a578f44eb959
   input lib/language/cic/library.build 67684fbd1ea166fc8087a9c12283618b965391800a3dc495b88932145b678dbe
   input lib/language/lean/library.build 273b98d0beb62970e4a0a669eea5ffd0267dca1033289672b3b93b4525344678
-  input lib/language/rocq/library.build 83adb373d3b1992d455a85159f4fb5f4a03ce29ef3b6eb89d3c60cb861aa9efd
+  input lib/ocamlmarshal/library.build 434160012dab8835f05990ba75b5f966e4b7ddf830c5093677086a2cc790a047
+  input lib/digest/library.build 84a1203b1a26b060154e51909ad3a517e4893155fa8d65382bfcd8534d44cb11
+  input lib/language/rocq/library.build e3e16402511971998104156aa2775848b9b2ad73c7bc49794110fb71d9f27e2b
   input lib/language/box/library.build 0c2611a3cd193a1a137ce494bcd41cf95e8b6ff751f1bd821cfd85922df2bdfc
 end

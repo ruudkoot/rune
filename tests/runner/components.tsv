@@ -197,6 +197,7 @@ tests/lib/language/cic/*	rtt
 tests/lib/language/lean/*	rtt
 tests/lib/language/rocq/*	rtt
 tests/lib/ocamlmarshal/*	rtt
+tests/rtt/rocq/*	rtt
 tests/lib/language/box/*	rtt
 tests/runner/rtt*	rtt
 
