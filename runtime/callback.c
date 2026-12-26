@@ -57,7 +57,8 @@ int vm_callback_apply(VM *vm, size_t handle, const char *input, size_t length,
     uint64_t old_live = vm->top_live;
     vm->callback_scope = &scope;
     vm->callback_depth++;
-    vm->fiber->interrupt_mask++;
+    int masked = vm->fiber->interrupt_mask;
+    vm->fiber->interrupt_mask = 1;
     vm->top_frame = NULL;
     vm->verify_frame = NULL;
     /* Preserve the input in a handle before pushing the callback frame. */
@@ -85,7 +86,10 @@ int vm_callback_apply(VM *vm, size_t handle, const char *input, size_t length,
     vm->callback_result = mk_unit();
     vm->callback_scope = scope.parent;
     vm->callback_depth--;
-    vm->fiber->interrupt_mask--;
+    /* as it was before the callback, whatever the callback made it
+       (rt_interrupt_mask), a limit it held back seen by the polls again */
+    vm->fiber->interrupt_mask = masked;
+    vm_limit_mask(vm, masked);
     if (vm->interrupt) vm_poll_soon(vm);   /* one that waited for the mask: the calls' polls and the allocations' see it */
     vm_alloc_limit(vm);
     vm->top_live = old_live;
