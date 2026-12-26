@@ -167,6 +167,17 @@ struct
         fun addresses vm options output subject =
           need(String.isSubstring "PASS raw addresses:" (command (OS.Path.file vm ^ "-addresses")
             (vm :: options @ [output,subject])),"raw address fixture did not finish")
+        (* what tests/ffi/stdio.sml and rf_cb_say print, in the order they print it *)
+        val stdioOutput =
+          let fun said 0 = ["C before 0","callback 0 by print","callback 0 by a stream","C after"]
+                | said n = let val s=Int.toString n
+                           in ["C before " ^ s,"callback " ^ s ^ " by print"] @ said(n-1) @ ["callback " ^ s ^ " by a stream","C after"] end
+          in String.concat(List.map(fn line=>line ^ "\n")(["program before the library","program before C"] @ said 0 @
+               ["program between two calls"] @ said 2 @ [String.implode(List.tabulate(9999,fn _=> #"x"))] @ said 0 @
+               ["error after C","program before the error","error after the program"] @ said 0 @ ["program at the end"])) end
+        fun stdio name args =
+          let val output=command name args
+          in need(output=stdioOutput,"C's output and the program's are out of order: " ^ output) end
         fun lifecycle vm output =
           let val image=output ^ ".image"
           in need(String.isSubstring "saved closed state" (command "save-closed" [vm,output,library,image]),"save fixture");
@@ -203,6 +214,9 @@ struct
                    val escapeOutput=bytecode ^ target ^ "-escape.rbc"
                    val ()=compile target "tests/ffi/escape.sml" escapeOutput
                    val ()=escapes ("windows-escape-" ^ target) [vm,winpath escapeOutput,subject]
+                   val stdioProgram=bytecode ^ target ^ "-stdio.rbc"
+                   val ()=compile target "tests/ffi/stdio.sml" stdioProgram
+                   val ()=stdio ("windows-stdio-" ^ target) [vm,winpath stdioProgram,subject]
                    val addressOutput=bytecode ^ target ^ "-address.rbc"
                    val ()=compile target "tests/ffi/address.mid" addressOutput
                    val nullOutput=bytecode ^ target ^ "-address-null.rbc"
@@ -278,6 +292,9 @@ struct
                    val escapeOutput=bytecode ^ target ^ "-escape.rbc"
                    val ()=compile target "tests/ffi/escape.sml" escapeOutput
                    val ()=escapes ("escape-" ^ target) ([vm] @ options @ [escapeOutput,library])
+                   val stdioProgram=bytecode ^ target ^ "-stdio.rbc"
+                   val ()=compile target "tests/ffi/stdio.sml" stdioProgram
+                   val ()=stdio ("stdio-" ^ target) ([vm] @ options @ [stdioProgram,library])
                    val addressOutput=bytecode ^ target ^ "-address.rbc"
                    val ()=compile target "tests/ffi/address.mid" addressOutput
                    val ()=addresses vm (options @ ["--gc-stress","7","--gc-verify"]) addressOutput library
@@ -309,6 +326,7 @@ struct
                     (bytecode ^ "registers-fibers.rbc") library) [["--jit=all"],["--jit=all","--jit-tier=2"]];
                   List.app(fn options=>escapes "escape-jit" (["bin/runevm"] @ options @ [bytecode ^ "registers-escape.rbc",library]))
                     [["--jit=all"],["--jit=all","--jit-tier=2"]];
+                  stdio "stdio-jit" ["bin/runevm","--jit=all","--jit-tier=2",bytecode ^ "registers-stdio.rbc",library];
                   List.app(fn options=>addresses "bin/runevm" (options @ ["--gc-stress","7","--gc-verify"])
                     (bytecode ^ "registers-address.rbc") library) [["--jit=all"],["--jit=all","--jit-tier=2"]];
                   List.app(fn options=>nullPage "address-null-jit" (["bin/runevm"] @ options @ [bytecode ^ "registers-address-null.rbc"]))
@@ -328,6 +346,8 @@ struct
                     ["env","RUNEVM_OPTIONS=--restore " ^ bytecode ^ "registers-stale.image",bytecode ^ "-native-stale"]),"native stale image consumer");
                   native "escape" "tests/ffi/escape.sml" (bytecode ^ "-native-escape");
                   escapes "native-escape" [bytecode ^ "-native-escape",library];
+                  native "stdio" "tests/ffi/stdio.sml" (bytecode ^ "-native-stdio");
+                  stdio "native-stdio" [bytecode ^ "-native-stdio",library];
                   native "callbacks" "tests/ffi/callbacks.sml" (bytecode ^ "-native-callbacks");
                   need(String.isSubstring "PASS foreign callbacks:" (command "native-callbacks" (nativeRun (bytecode ^ "-native-callbacks") [library])),"native callback fixture");
                   native "fibers" "tests/ffi/callback-fibers.sml" (bytecode ^ "-native-fibers");
