@@ -67,7 +67,7 @@ held then, and `docs/lib` is stale until then.
 
 | Gate | Milestone | Decisions | State |
 |---|---|---|---|
-| 1 | M1. The program, the libraries, the small corpora | D1-D3 | done but for the corpora, 2026-12-26 |
+| 1 | M1. The program, the libraries, the small corpora | D1-D3 | done 2026-12-26 |
 | | M2. Lean's export read | D4 | done 2026-12-26; its bound on instructions not met |
 | | M3. Rocq's `.vo` read | D4 | done 2026-12-26 |
 | | M4. The shared store, tables and verdicts; two repairs in the VM | D5, D7, D8, D11, D17 | in progress |
@@ -1715,12 +1715,17 @@ sooner.
 * **Done when:** `make rtt` and `make test-rtt` pass; `make check-docs` passes; the script, run twice on an empty
   directory, gives Init's and Std's exports with the same checksums.
 
-**Done but for the corpora** (87feb58066, 2026-12-26). `rtt` builds and answers *declined* for every file; `make
+**Done 2026-12-26 (87feb58066; the corpora 7129ae0ac0).** `rtt` builds and answers *declined* for every file; `make
 test-rtt` passes. One signature holds the terms of both theories, and it was not forced: the store has syntax only,
 and names, levels and sorts are numbers whose tables the theory keeps. Asking a term's kind and children allocates
 nothing and costs 29.2 instructions a node in the plain store [counted]. D1's rule is a test that asks the compiler
 what the build of `rtt check` loads and holds it to a list of libraries. The library of version arrays is left to M17,
 since a library must export something. Not done: `make install` and `make dist` do not know rtt yet.
+
+`make corpora` fetches, builds and checks four sets, 6.7 GB in all: Lean's tools, the exports of Init, Std and
+Init.Prelude, the arena with 466 tests, and Rocq 9.3.1 with Stdlib. Init and Std exported twice into empty directories are the same
+bytes, and equal those of E1. The arena's 400 tests of at most 100 KB are in `tests/rtt/arena`. The sets for M8 and M11,
+Mathlib and MathComp among them, have their sources pinned and are not built.
 
 #### M2. Lean's export read (after M1)
 
@@ -1756,7 +1761,7 @@ since a library must export something. Not done: `make install` and `make dist` 
 
 **Done 2026-12-26 (9cb34a709d).**
 
-- **It agrees with OCaml's own reader** on all 692 `.vo` files of Corelib, Ltac2 and Stdlib 9.3.1: 137,678 lines of declarations,
+- **It agrees with OCaml's own reader** on all 692 `.vo` files of Rocq 9.3.1's Corelib and Ltac2 and of Stdlib 9.2.0, the release that goes with it: 137,678 lines of declarations,
   with a hash of each part, over 25,358,875 nodes. Damaged files, every byte of a small one changed among them, are
   refused or read; none hangs or ends in an exception.
 - **It costs 22.8 G instructions, where the prototype took 11.2 G** and a tenth more was hoped for. The prototype computed no
@@ -2119,7 +2124,7 @@ Pinned on 2026-12-22. M1's script fetches them by commit and records their check
 | `lean4export` | `cd26dd8cde` | Apache 2.0 |
 | Peregrine | `2aff8695b9` | MIT |
 | Rocq4All | `e63fe9e33c` | MIT |
-| Rocq, Corelib, Stdlib | 9.3.1 (the experiments: 9.3.0) | LGPL 2.1 |
+| Rocq with Corelib; Stdlib | 9.3.1; 9.2.0 (the experiments: Rocq 9.3.0) | LGPL 2.1 |
 | MathComp | 2.6.0 | CeCILL-B |
 
 The proof of the Riemann hypothesis pins its own Mathlib and its own Tau Ceti, and M8 runs it with those. **Disk:** the
