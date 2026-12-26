@@ -451,8 +451,6 @@ int fiber_workers(VM *vm) {
 /* fiber_stat k: what the runtime counts of them, for tests and measures */
 int fiber_stat(VM *vm) {
     const Fibers *s = &vm->shared->sched;
-    size_t kept = 0;
-    for (const Fiber *f = vm->shared->fibers; f; f = f->next) kept++;
     uint64_t n;
     switch (val_int(vm->stack[vm->sp - 1])) {
     case 0: n = s->live + 1; break;        /* those that have neither ended nor been collected, the first among them */
@@ -462,7 +460,10 @@ int fiber_stat(VM *vm) {
     case 4: n = s->collected; break;
     case 5: n = s->switches; break;
     case 6: n = s->bytes; break;           /* the C heap's bytes that all but the first hold */
-    case 7: n = kept; break;               /* the structs there are */
+    case 7:                                /* the structs there are */
+        n = 0;
+        for (const Fiber *f = vm->shared->fibers; f; f = f->next) n++;
+        break;
     case 8: n = sizeof(Fiber); break;
     case 9: n = vm->stack_cap; break;      /* the values of the running fiber's stack */
     default: n = 0; break;
