@@ -19,6 +19,7 @@ struct
                                                source = "tests/lib/" ^ source ^ ".sml", judge = "props"})
       [("collections.collections", ["collections"], "collections/collections"),
        ("collections.props", ["collections"], "collections/props"),
+       ("collections.memo_table", ["collections"], "collections/memo_table"),
        ("binary.binary", ["binary"], "binary/binary"),
        ("binary.props", ["binary"], "binary/props"),
        ("source.source", ["unicode", "source"], "source/source"),

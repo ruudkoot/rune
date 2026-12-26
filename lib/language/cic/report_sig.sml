@@ -36,4 +36,18 @@ sig
      end. The first is the verdict alone. Each part after it has its name on
      its first line, and one thing a line. *)
   val lines : report -> string list
+
+  (* `json r` is the report as one object of JSON, for programs, on one line
+     without its end. It has the members of the record, all of them always, in
+     the record's order and `exitCode` after the verdict:
+
+     ```
+     {"verdict":"rejected","exitCode":1,"files":["a.ndjson"],"rules":"Lean 4",
+      "reasons":[{"declaration":"f","why":"it has another type"}],
+      "counts":{"theorems":12},"axioms":[],"native":[],"unchecked":[]}
+     ```
+
+     A `declaration` that is not there is `null`. The strings are written as
+     they are, so the object is in UTF-8 where they are. *)
+  val json : report -> string
 end

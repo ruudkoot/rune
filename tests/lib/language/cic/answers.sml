@@ -83,13 +83,31 @@ struct
                             reasons = [{declaration = SOME "b.foo", why = "the types differ"}],
                             counts = [("constants", 1)], axioms = [], native = [], unchecked = []})))
 
+  val json =
+    Test.it "a report for programs" (fn () =>
+      (eq ("accepted",
+           "{\"verdict\":\"accepted\",\"exitCode\":0,\"files\":[\"a.vo\",\"b.vo\"],\"rules\":\"Rocq X\",\"reasons\":[],"
+           ^ "\"counts\":{\"theorems\":12,\"axioms\":3},\"axioms\":[\"a\",\"b\"],\"native\":[],\"unchecked\":[]}",
+           fn () => Report.json
+                      {verdict = Verdict.Accepted, files = ["a.vo", "b.vo"], rules = "Rocq X", reasons = [],
+                       counts = [("theorems", 12), ("axioms", 3)], axioms = ["a", "b"], native = [], unchecked = []});
+       eq ("out of resources, with what a string may not have as it is",
+           "{\"verdict\":\"out of resources\",\"exitCode\":3,\"files\":[],\"rules\":\"\",\"reasons\":["
+           ^ "{\"declaration\":\"\206\177.\\\"x\\\\y\\\"\",\"why\":\"a\\u000Ab\\u0000\\u001F\127\"},{\"declaration\":null,\"why\":\"c\"}],"
+           ^ "\"counts\":{},\"axioms\":[],\"native\":[\"Nat.add\"],\"unchecked\":[\"all\"]}",
+           fn () => Report.json
+                      {verdict = Verdict.OutOfResources, files = [], rules = "",
+                       reasons = [{declaration = SOME "\206\177.\"x\\y\"", why = "a\nb\000\031\127"},
+                                  {declaration = NONE, why = "c"}],
+                       counts = [], axioms = [], native = ["Nat.add"], unchecked = ["all"]})))
+
   val pins =
     Test.it "pins" (fn () =>
       eqLines ("what --version prints",
                ["Lean 4.38.0-rc1, export formats 3.1.0 and 3.2.0", "Rocq 9.3, .vo files of version 90300"],
                fn () => Pins.lines))
 
-  val suite = Test.describe "language/cic/answers" [names, verdicts, report, pins]
+  val suite = Test.describe "language/cic/answers" [names, verdicts, report, json, pins]
 end
 
 structure AnswersMain = Main (struct val name = "language/cic/answers" val tests = AnswersTest.suite end)

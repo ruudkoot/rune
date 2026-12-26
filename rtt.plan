@@ -19,6 +19,7 @@ library collections lib/collections
   export signature INTERN_TABLE
   export signature LIST_SORT
   export signature LRU_CACHE
+  export signature MEMO_TABLE
   export signature ORD_KEY
   export signature ORD_MAP
   export signature ORD_SET
@@ -36,6 +37,7 @@ library collections lib/collections
   export structure IntSet
   export structure IntTable
   export structure ListSort
+  export structure MemoTable
   export structure PriorityQueue
   export structure Queue
   export structure StringIntern
@@ -55,6 +57,8 @@ library collections lib/collections
   unit collections:hash_table.sml lib/collections/hash_table.sml ascii demand
   unit collections:intern_table_sig.sml lib/collections/intern_table_sig.sml ascii demand
   unit collections:intern_table.sml lib/collections/intern_table.sml ascii demand
+  unit collections:memo_table_sig.sml lib/collections/memo_table_sig.sml ascii demand
+  unit collections:memo_table.sml lib/collections/memo_table.sml ascii demand
   unit collections:dyn_array_sig.sml lib/collections/dyn_array_sig.sml ascii demand
   unit collections:dyn_array.sml lib/collections/dyn_array.sml ascii demand
   unit collections:char_buf_sig.sml lib/collections/char_buf_sig.sml ascii demand
@@ -82,6 +86,8 @@ library language/cic lib/language/cic
   form header
   requires collections
   export functor TermTextFn
+  export signature CHECK_LIMITS
+  export signature KERNEL_MEMORY
   export signature NAMES
   export signature PINS
   export signature REPORT
@@ -89,6 +95,8 @@ library language/cic lib/language/cic
   export signature TERM_STORE
   export signature TERM_TEXT
   export signature VERDICT
+  export structure CheckLimits
+  export structure KernelMemory
   export structure Names
   export structure Pins
   export structure PlainStore
@@ -107,6 +115,10 @@ library language/cic lib/language/cic
   unit language/cic:names.sml lib/language/cic/names.sml ascii demand
   unit language/cic:verdict_sig.sml lib/language/cic/verdict_sig.sml ascii demand
   unit language/cic:verdict.sml lib/language/cic/verdict.sml ascii demand
+  unit language/cic:check_limits_sig.sml lib/language/cic/check_limits_sig.sml ascii demand
+  unit language/cic:check_limits.sml lib/language/cic/check_limits.sml ascii demand
+  unit language/cic:kernel_memory_sig.sml lib/language/cic/kernel_memory_sig.sml ascii demand
+  unit language/cic:kernel_memory.sml lib/language/cic/kernel_memory.sml ascii demand
   unit language/cic:report_sig.sml lib/language/cic/report_sig.sml ascii demand
   unit language/cic:report.sml lib/language/cic/report.sml ascii demand
   unit language/cic:pins_sig.sml lib/language/cic/pins_sig.sml ascii demand
@@ -154,8 +166,8 @@ end
 provenance
   input rtt.build 6e07bf99610de1f7100cd28468b60c4f1379f76c2e1623bddab14295a2ba8106
   input src/rtt/check.build 5354e53dae6ec1ba1677c3b094d401413449a0a16fc3ef2452b6f158ba58d288
-  input lib/collections/library.build 484d1bc129a8c4c24ceb05e9ad7eaeb7a53f3b34a5af23ea12d5a578f44eb959
-  input lib/language/cic/library.build a01e199e22963f4d5c328c30073b15a682bdfeb8f24d2aefbfb060ad9901c9c9
+  input lib/collections/library.build 5a62587baa4a8c0af2bd481e8ef31c0afd1be0d803d1f1e35c7dfde1479bac6d
+  input lib/language/cic/library.build 17316f16c4672598c54a599aea395f62605383b80e34555f8722a31bdb9e59ee
   input lib/language/lean/library.build ae4495574e11256a8cdf4053c022b41c7d2e3ebfdcb8cf0ae06604cbbe4ee6c8
   input lib/language/rocq/library.build f2566fc15fbc616ca83bb9da5c1873d121e6bf9ae31d0c8d5ceeac5a3618d117
   input lib/language/box/library.build 0c2611a3cd193a1a137ce494bcd41cf95e8b6ff751f1bd821cfd85922df2bdfc

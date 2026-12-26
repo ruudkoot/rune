@@ -1,5 +1,6 @@
 (* What the kernels of Lean and Rocq share: the store of terms, names, the
-   verdicts, the frame of a report and the pins (docs/plans/language/rtt.md,
+   verdicts, the limits of a check, the memory of a kernel, the frame of a
+   report and the pins (docs/plans/language/rtt.md,
    D2 and D5). Nothing here decides a question of either theory. Rune alone
    builds it. *)
 requires collections end
@@ -8,6 +9,8 @@ exports (structure TermKind, signature TERM_KIND,
          signature TERM_TEXT, functor TermTextFn,
          structure Names, signature NAMES,
          structure Verdict, signature VERDICT,
+         structure CheckLimits, signature CHECK_LIMITS,
+         structure KernelMemory, signature KERNEL_MEMORY,
          structure Report, signature REPORT,
          structure Pins, signature PINS)
 annotate "demand" in
@@ -22,6 +25,10 @@ annotate "demand" in
   names.sml
   verdict_sig.sml
   verdict.sml
+  check_limits_sig.sml
+  check_limits.sml
+  kernel_memory_sig.sml
+  kernel_memory.sml
   report_sig.sml
   report.sml
   pins_sig.sml
