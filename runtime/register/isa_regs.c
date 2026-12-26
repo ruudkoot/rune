@@ -67,7 +67,12 @@ static void facts_leave(Facts *f) {
     if (f->updates && !f->holes) f->p->reruns = 1;
     f->updates = f->holes = 0;
 }
-/* the instruction at `at`, whose list has n registers */
+/* the instruction at `at`, whose list has n registers; inlined into both
+   walks, since a call for each instruction adds four in a hundred to what
+   the load of a program costs */
+#if defined(__GNUC__)
+__attribute__((always_inline))
+#endif
 static inline void facts_of(Facts *f, const uint8_t *at, uint32_t n) {
     Program *p = f->p;
     Function *fn = &p->funcs[f->fi];
@@ -899,6 +904,8 @@ void isa_fiber_frame(VM *vm, Fiber *f, uint32_t start, Value closure) {
     f->pc = fn->code_offset;
     f->frames_active = 1;
     f->barrier_step = 1;
+    const JitProgram *jit = vm->shared->jit_program;
+    f->at = jit && start < jit->nfuncs ? jit->codes[start].entry : NULL;
 }
 /* A fiber waits at the RESULT of a primitive that switched, whose live
    registers the table of the return points has (live.c), or at its first

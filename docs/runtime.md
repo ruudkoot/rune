@@ -913,13 +913,13 @@ by the structure `Fiber` of the Basis Library
 ([FIBER](lib/basis/sig/FIBER.md)), which is little more than the primitives
 `fiber_*` ([bytecode.md](bytecode.md)) with types.
 
-* **A fiber is a struct of the C heap** (`Fiber`, `runtime/vm.h`; 160 bytes)
+* **A fiber is a struct of the C heap** (`Fiber`, `runtime/vm.h`; 168 bytes)
   that owns a value stack and handlers of its own, **and an object of the
   program's heap that names it**: a suspension's kind in a state of its own
   (`THUNK_FIBER`, `runtime/value.h`), whose one field is no pointer to the
   collector. The program's own top level is a fiber too, the first, whose
   struct is the VM's. A stack begins with 64 values and doubles as any does,
-  so a fiber that waits in a shallow call holds 672 bytes and no handler.
+  so a fiber that waits in a shallow call holds 680 bytes and no handler.
 * **`fiber_spawn (f, e)`** makes one that will run `f ()`, puts it at the end
   of the run queue and gives its name, a `unit ref` to a program's types,
   equal to itself alone. It begins with its parent's rounding mode of reals,
@@ -980,9 +980,12 @@ the fields of `FIBER_RUNNING` from the `VM` into the fiber's struct and the
 next one's back, and answers `PRIM_SWITCHED`, at which the loop takes its
 state from the `VM` again and goes on at the other fiber's `RESULT`. The
 order is a rule: no fiber is made ready before its context is saved
-(`tests/concurrency/models/Suspend.pml`). Compiled code hands the VM to the
-driver, which enters the other fiber's code where the frame that waits can be
-entered. The room for the stack's clean part, the polls' word where the
+(`tests/concurrency/models/Suspend.pml`). Compiled code does the same of
+`fiber_yield`, `fiber_park` and `fiber_wait_park` in line and jumps to where
+the other fiber left in compiled code; what is seldom so -- a value kept, a
+wait to refuse, a rounding mode or a poll to see to, a fiber that left in the
+interpreter -- goes through the primitive and the driver (`runtime/register/README.md`, *A switch of
+fibers*). The room for the stack's clean part, the polls' word where the
 interrupt or a limit waits, and the machine's rounding mode where the two
 differ are made again (`fiber_run`), and nothing else.
 

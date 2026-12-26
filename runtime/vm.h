@@ -512,7 +512,7 @@ typedef struct StackSeen {
 #define RAISE_FRAMES 64
 
 /* A program has as many of these as it has fibers, so what is here is
-   counted in bytes: 152, and its stack (docs/runtime.md, Fibers). */
+   counted in bytes: 168, and its stack (docs/runtime.md, Fibers). */
 typedef struct Fiber {
 #define X(type, kept, name) kept name;
     FIBER_RUNNING(X)
@@ -539,6 +539,10 @@ typedef struct Fiber {
     Value value;             /* what its next park returns, where permit says so */
     Value wait;              /* its present wait (fiber_wait), until that is over; unit where it has none */
     StackSeen *seen;         /* the collector's summary of its stack; NULL while it is too short to have one (gc_stack_record) */
+    /* where compiled code goes on with it: the landing of the RESULT it waits
+       at, where it left the worker in compiled code; NULL where the driver
+       is to find that (runtime/register/jit/emit.c, switch_to_next) */
+    const void *at;
     struct Fiber *next;      /* (VMShared.fibers) */
     struct Fiber *queue;     /* the next in the run queue, or of the structs that wait for a spawn */
 } Fiber;
@@ -641,8 +645,8 @@ typedef struct VM {
     size_t fp;
     /* (made again at a switch) the limit of compiled code's room checks (the
        calls' poll, M6): the address of the end of the stack's clean part
-       (stack_clean, below) less ROOM_SLACK values, so that a call whose
-       frame wants no more than those compares the frame's own base with it
+       (stack_clean, below) less a slack (vm_slack), so that a call whose
+       frame wants no more than that compares the frame's own base with it
        (native-frames.md, M4); 0 where an interrupt waits (vm_room) */
     uintptr_t stack_room;
     Value *stack;
@@ -1265,11 +1269,16 @@ void vm_grow_frames(VM *vm);                 /* make room for another frame */
    few, since a stack holds as many past every frame that compiled code
    calls, a fiber's as the first's; most functions' frames want fewer */
 #define ROOM_SLACK 64
+/* the same for native code (rune --native), whose functions want 72 values
+   past their frame (lib/native/backend/emit.sml, need) and whose programs
+   run no fibers yet */
+#define NATIVE_SLACK 256
+static inline size_t vm_slack(const VM *vm) { return vm->shared->jit.native || vm->shared->linked ? NATIVE_SLACK : ROOM_SLACK; }
 /* VM.stack_room for a clean part that ends at slot clean: a number, which
    lies before the stack where that part is shorter than the slack (a new
    fiber's), so that a check that has the need added is exact there too */
 static inline uintptr_t vm_room(const VM *vm, size_t clean) {
-    return vm->stack ? (uintptr_t)(vm->stack + clean) - ROOM_SLACK * sizeof(Value) : 1;
+    return vm->stack ? (uintptr_t)(vm->stack + clean) - vm_slack(vm) * sizeof(Value) : 1;
 }
 void vm_claim_stack(VM *vm, size_t need);
 void vm_stack_ahead(VM *vm, size_t need);   /* the same, where the stack it makes is far from the limit */
