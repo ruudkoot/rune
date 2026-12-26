@@ -72,6 +72,9 @@ struct
        (* the C test of the heap's hooks, on the runtime's objects *)
        shell ("heap", LangChecks.tsanOptions ^ inRoot ^ "exec build/heap_test-tsan", ["build/heap_test-tsan"], 600,
               LangChecks.tsanJudge failLines),
+       (* and that of a field that threads share *)
+       shell ("cells", LangChecks.tsanOptions ^ inRoot ^ "exec build/cells_test-tsan", ["build/cells_test-tsan"], 600,
+              LangChecks.tsanJudge failLines),
        (* the loader's and the options' refusals (VMChecks) *)
        shell ("refusals", LangChecks.tsanOptions ^ "d=$PWD; " ^ inRoot
                           ^ "exec bin/rune-windows vm --vm bin/runevm-tsan --def runtime/register/regs.def --out \"$d/vm\"",

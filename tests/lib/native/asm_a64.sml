@@ -70,9 +70,17 @@ struct
           fn a => let val l = N.label a in N.mulJo (a, 1, 2, l); N.bind (a, l) end)
     end
 
+  (* for the one worker a VM has on this machine *)
+  fun testShared () =
+    (is ("exchanged", [Mem (LDRX, 17, Off (2, 8)), Mem (STRX, 3, Off (2, 8)), mov (3, 17)], fn a => N.xchgMR (a, 2, 8, 3));
+     is ("compared and swapped",
+         [Mem (LDRX, 17, Off (2, 8)), Arith (SUBS, X, zr, 0, Reg 17), Bcond (NE, Int 8), Mem (STRX, 3, Off (2, 8)), mov (0, 17)],
+         fn a => N.casMR (a, 2, 8, 0, 3)))
+
   val tests =
     Test.describe "native/asm_a64"
-      [Test.it "offsets" testOffsets, Test.it "immediates" testImmediates, Test.it "copies" testCopies, Test.it "jumps" testJumps]
+      [Test.it "offsets" testOffsets, Test.it "immediates" testImmediates, Test.it "copies" testCopies, Test.it "jumps" testJumps,
+       Test.it "shared" testShared]
 end
 
 structure NativeAsmA64Main = Main (struct val name = "native/asm_a64" val tests = NativeAsmA64Tests.tests end)

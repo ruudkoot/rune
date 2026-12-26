@@ -78,6 +78,8 @@ void as_add_rm(Asm *a, int rd, int base, int32_t disp) { x64_add_rm(a, rd, base,
 void as_add_rm_to_mem(Asm *a, int base, int32_t disp, int rs) { x64_add_mr(a, base, disp, rs); }
 void as_sub_rm(Asm *a, int rd, int base, int32_t disp) { x64_sub_rm(a, rd, base, disp); }
 void as_cmp_rm(Asm *a, int r, int base, int32_t disp) { x64_cmp_rm(a, r, base, disp); }
+void as_xchg_mr(Asm *a, int base, int32_t disp, int r) { x64_xchg_mr(a, base, disp, r); }
+void as_cas_mr(Asm *a, int base, int32_t disp, int r) { x64_lock_cmpxchg_mr(a, base, disp, r); }
 void as_cmp_mi(Asm *a, int base, int32_t disp, int32_t v) { x64_cmp_mi(a, base, disp, v); }
 void as_cmp8_mi(Asm *a, int base, int32_t disp, int v) { x64_cmp8_mi(a, base, disp, v); }
 void as_cmp32_mi(Asm *a, int base, int32_t disp, int32_t v) { x64_cmp32_mi(a, base, disp, v); }

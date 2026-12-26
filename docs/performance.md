@@ -1585,6 +1585,15 @@ objects than it may; the test `measurement/operations` holds this tree to them.
 | `BinIO.input1` of a file | 36.02 | 1,639 | 301 | 171 | 119 |
 | `TextIO.inputLine` of a line of 15 characters | 309 | 13,914 | 3,926 | 2,945 | 2,567 |
 | `TextIO.inputAll`, of 4,000 characters | 104 | 6,408 | 3,361 | 3,259 | 2,114 |
+| a read and a compare-and-swap (`Atomic`), `+ 1` | 17 | 682 | 95 | 71 | 38 |
+| the same on an element of an array | 18 | 754 | 131 | 89 | 49 |
+| `Atomic.fetchAdd` | 9 | 339 | 55 | 41 | 24 |
+| `Atomic.exchange` | 8 | 315 | 50 | 35 | 18 |
+| `r := !r + 1` in a lock, an exchange and a store | 20 | 868 | 119 | 79 | 45 |
+| `Runtime.maskInterrupt`, set and put back | 16 | 439 | 91 | 71 | 48 |
+
+The atomic operations are locked instructions, whose price in cycles their number
+does not show; each figure is of its loop, as the assignment's is.
 
 Until 2026-12-25 the streams were C's `FILE`s. With the buffer of a file's stream
 in the heap and descriptors under it (docs/runtime.md, *The files*) a line written

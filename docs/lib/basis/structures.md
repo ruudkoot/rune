@@ -17,6 +17,8 @@ the signature names and no others.
 | [`Array`](str/Array.md) | : | [`ARRAY`](sig/ARRAY.md) |  | required |  | [lib/basis/array.sml](../../../lib/basis/array.sml) |
 | [`Array2`](str/Array2.md) | :> | [`ARRAY2`](sig/ARRAY2.md) |  | optional | is `RuneArray2` | [lib/basis/array2.sml](../../../lib/basis/array2.sml) |
 | [`ArraySlice`](str/ArraySlice.md) | : | [`ARRAY_SLICE`](sig/ARRAY_SLICE.md) |  | required |  | [lib/basis/arrayslice.sml](../../../lib/basis/arrayslice.sml) |
+| [`Atomic`](str/Atomic.md) | : | [`ATOMIC`](sig/ATOMIC.md) |  | extension |  | [lib/basis/atomic.sml](../../../lib/basis/atomic.sml) |
+| [`Atomic.Array`](str/Atomic.Array.md) | *in* | [`ATOMIC`](sig/ATOMIC.md) |  | extension |  | [lib/basis/atomic.sml](../../../lib/basis/atomic.sml) |
 | [`BinIO`](str/BinIO.md) | : | [`BIN_IO`](sig/BIN_IO.md) |  | required |  | [lib/basis/binio.sml](../../../lib/basis/binio.sml) |
 | [`BinIO`](str/BinIO.md) | : | [`IMPERATIVE_IO`](sig/IMPERATIVE_IO.md) |  | required |  | [lib/basis/binio.sml](../../../lib/basis/binio.sml) |
 | [`BinIO.StreamIO`](str/BinIO.StreamIO.md) | : | [`STREAM_IO`](sig/STREAM_IO.md) | `where type vector = Word8Vector.vector where type elem = Word8.word where type reader = BinPrimIO.reader where type writer = BinPrimIO.writer where type pos = Position.int` | required | an application of `RuneStreamIOFn` | [lib/basis/binio.sml](../../../lib/basis/binio.sml) |

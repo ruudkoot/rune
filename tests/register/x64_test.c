@@ -77,6 +77,11 @@ int main(void) {
     x64_init(&a); x64_bswap_r(&a, R11); fails += expect("bswap r11", &a, "490fcb"); x64_free(&a);
     x64_init(&a); x64_bswap_r(&a, RDX); fails += expect("bswap rdx", &a, "480fca"); x64_free(&a);
     x64_init(&a); x64_sub_rm(&a, RAX, R13, 0x10); fails += expect("sub rax, [r13+0x10]", &a, "492b4510"); x64_free(&a);
+    /* a word that threads share: an exchange, which locks as it is, and a compare and exchange, which must be told to */
+    x64_init(&a); x64_xchg_mr(&a, RCX, 8, RDX); fails += expect("xchg [rcx+8], rdx", &a, "48875108"); x64_free(&a);
+    x64_init(&a); x64_xchg_mr(&a, R13, 0, R9); fails += expect("xchg [r13], r9", &a, "4d874d00"); x64_free(&a);
+    x64_init(&a); x64_lock_cmpxchg_mr(&a, RCX, 8, RDX); fails += expect("lock cmpxchg [rcx+8], rdx", &a, "f0480fb15108"); x64_free(&a);
+    x64_init(&a); x64_lock_cmpxchg_mr(&a, R9, 16, R8); fails += expect("lock cmpxchg [r9+16], r8", &a, "f04d0fb14110"); x64_free(&a);
     x64_init(&a); x64_sub_rm(&a, R8, RBP, 8); fails += expect("sub r8, [rbp+8]", &a, "4c2b4508"); x64_free(&a);
     x64_init(&a); x64_add_ri(&a, R15, 3); fails += expect("add r15, 3", &a, "4983c703"); x64_free(&a);
     x64_init(&a); x64_lea(&a, RAX, R13, RBP, 1, 48); fails += expect("lea rax, [r13+rbp+48]", &a, "498d442d30"); x64_free(&a);

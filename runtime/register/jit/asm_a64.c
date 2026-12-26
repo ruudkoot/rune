@@ -108,6 +108,18 @@ void as_add_rm(Asm *a, int rd, int base, int32_t disp) { a64_ldr(a, R_T, base, d
 void as_add_rm_to_mem(Asm *a, int base, int32_t disp, int rs) { a64_ldr(a, R_T, base, disp); a64_add_rr(a, R_T, R_T, rs); a64_str(a, R_T, base, disp); }
 void as_sub_rm(Asm *a, int rd, int base, int32_t disp) { a64_ldr(a, R_T, base, disp); a64_sub_rr(a, rd, rd, R_T); }
 void as_cmp_rm(Asm *a, int r, int base, int32_t disp) { a64_ldr(a, R_T, base, disp); a64_cmp_rr(a, r, R_T); }
+/* for one worker (asm.h); for several, swpal and casal */
+void as_xchg_mr(Asm *a, int base, int32_t disp, int r) { a64_ldr(a, R_T, base, disp); a64_str(a, r, base, disp); a64_mov_rr(a, r, R_T); }
+void as_cas_mr(Asm *a, int base, int32_t disp, int r) {
+    AsmLabel other; as_label_init(&other);
+    a64_ldr(a, R_T, base, disp);
+    a64_cmp_rr(a, R_S0, R_T);
+    a64_bcond(a, A64_NE, &other);
+    a64_str(a, r, base, disp);
+    as_bind(a, &other);
+    a64_mov_rr(a, R_S0, R_T);   /* the flags are the comparison's still */
+    as_label_free(&other);
+}
 void as_cmp_mi(Asm *a, int base, int32_t disp, int32_t v) { a64_ldr(a, R_T, base, disp); a64_cmp_ri(a, R_T, v); }
 void as_cmp8_mi(Asm *a, int base, int32_t disp, int v) { a64_ldrb(a, R_T, base, disp); a64_cmp_ri(a, R_T, v); }
 void as_cmp32_mi(Asm *a, int base, int32_t disp, int32_t v) { a64_ldr32(a, R_T, base, disp); a64_cmp_ri(a, R_T, v); }

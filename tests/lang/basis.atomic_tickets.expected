@@ -1,0 +1,18 @@
+reals: 0 failed, 1048576
+large reals: 0 failed, 1.024E203
+large ints: 0 failed, true
+pairs: 0 failed, 6765 10946
+records of reals: 0 failed, 3
+strings: 0 failed, ababab
+functions: 0 failed, 7
+lists: 0 failed, 3 2 1 0
+a known cell: 0 failed, 3E100
+a known pair: 0 failed, 7 4
+an array: 0 failed, 1E12 1E13 1E13 1E12
+garbage: 0
+swapped: true true true true true
+again: false false false false false
+held: 1.10! 2.11! 3.12! 4.13! 5.14!
+later: true false 1E99 2E99
+exchanged: 2E99 5E99
+counted: 82

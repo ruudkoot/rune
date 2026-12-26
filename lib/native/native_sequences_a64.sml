@@ -93,6 +93,92 @@ struct
   fun needUnmarked (a, slow) =
     (N.cmp32MI (a, N.vm, 220, 0);
      N.jcc (a, N.NotEqual, slow))
+  fun elementAddress (a, r, b, ix) =
+    (N.leax (a, r, b, ix, 8, 0))
+  fun exchange (a, b, at, r, s, t, u) =
+    let
+      val l_a = N.label a
+    in
+    (N.testRI (a, r, 1);
+     N.jcc (a, N.NotEqual, l_a);
+     N.movRR (a, s, r);
+     N.ld64 (a, u, N.vm, 168);
+     N.subRR (a, s, u);
+     N.cmpRM (a, s, N.vm, 176);
+     N.jcc (a, N.AboveEq, l_a);
+     N.movRR (a, t, b);
+     N.subRR (a, t, u);
+     N.cmpRM (a, t, N.vm, 176);
+     N.jcc (a, N.Below, l_a);
+     N.movRR (a, t, b);
+     N.andRI (a, t, ~2097152);
+     N.lea (a, s, at, 8);
+     N.subRR (a, s, t);
+     N.movRR (a, u, s);
+     N.shrRI (a, u, 9);
+     N.addRM (a, u, t, 8);
+     N.addRR (a, u, t);
+     N.st8i (a, u, 0, 1);
+     N.shrRI (a, s, 15);
+     N.ld64 (a, u, t, 0);
+     N.addRR (a, u, t);
+     N.addRR (a, u, s);
+     N.st8i (a, u, 0, 1);
+     N.st8i (a, t, 85, 1);
+     N.bind (a, l_a);
+     N.xchgMR (a, at, 8, r))
+    end
+  fun exchangeImm (a, at, r) =
+    (N.xchgMR (a, at, 8, r))
+  fun swap (a, b, at, c, r, s, t, u) =
+    let
+      val l_a = N.label a
+    in
+    (N.testRI (a, r, 1);
+     N.jcc (a, N.NotEqual, l_a);
+     N.movRR (a, s, r);
+     N.ld64 (a, u, N.vm, 168);
+     N.subRR (a, s, u);
+     N.cmpRM (a, s, N.vm, 176);
+     N.jcc (a, N.AboveEq, l_a);
+     N.movRR (a, t, b);
+     N.subRR (a, t, u);
+     N.cmpRM (a, t, N.vm, 176);
+     N.jcc (a, N.Below, l_a);
+     N.movRR (a, t, b);
+     N.andRI (a, t, ~2097152);
+     N.lea (a, s, at, 8);
+     N.subRR (a, s, t);
+     N.movRR (a, u, s);
+     N.shrRI (a, u, 9);
+     N.addRM (a, u, t, 8);
+     N.addRR (a, u, t);
+     N.st8i (a, u, 0, 1);
+     N.shrRI (a, s, 15);
+     N.ld64 (a, u, t, 0);
+     N.addRR (a, u, t);
+     N.addRR (a, u, s);
+     N.st8i (a, u, 0, 1);
+     N.st8i (a, t, 85, 1);
+     N.bind (a, l_a);
+     N.casMR (a, at, 8, c, r))
+    end
+  fun swapImm (a, at, c, r) =
+    (N.casMR (a, at, 8, c, r))
+  fun fetchAdd (a, b, n, c, t, slow) =
+    let
+      val l_a = N.label a
+    in
+    (N.ld64 (a, c, b, 8);
+     N.bind (a, l_a);
+     N.testRI (a, c, 1);
+     N.jcc (a, N.Equal, slow);
+     N.lea (a, t, c, ~1);
+     N.addRR (a, t, n);
+     N.jcc (a, N.Ov, slow);
+     N.casMR (a, b, 8, c, t);
+     N.jcc (a, N.NotEqual, l_a))
+    end
   fun loadField (a, r, b, i) =
     (N.ld64 (a, r, b, (8 + 8 * i)))
   fun loadLen (a, r, b) =

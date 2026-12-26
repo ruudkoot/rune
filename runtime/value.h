@@ -398,6 +398,45 @@ static inline void obj_set_field(struct VM *vm, Obj *o, uint64_t i, Value v) {
     gc_barrier(vm, o, f, v);
     *f = v;
 }
+
+/* A FIELD THAT FIBERS SHARE (the structure Atomic and its primitives,
+   atomic_*; the concurrent-runtime roadmap, D46 to D48): the word of a
+   field of an object that exists, read, written, and read and written, each
+   in one step, all of them in one order that every worker sees, which C's
+   sequentially consistent operations give on every machine; a store goes
+   through the barrier as obj_set_field's does. obj_swap_field compares the
+   word, and nothing the word points to, and never fails where the field
+   holds it. The JIT's (ms_exchange_field and the others,
+   runtime/register/jit/masm.c) are the same operations.
+   obj_field_whole is a read in no order at all, of a field that another
+   worker may be writing: one read of the whole word, where C may make of a
+   loop over plain ones a copy of bytes, which gives half of one value and
+   half of another. A machine whose words are not of 64 bits has one worker
+   (D4), and nothing to order. */
+#if UINTPTR_MAX > UINT32_MAX
+#define WORD_LOAD(f, order) __atomic_load_n(f, order)
+#define WORD_EXCHANGE(f, v) __atomic_exchange_n(f, v, __ATOMIC_SEQ_CST)
+#define WORD_SWAP(f, old, v) __atomic_compare_exchange_n(f, old, v, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)
+#else
+#define WORD_LOAD(f, order) (*(f))
+static inline Value WORD_EXCHANGE(Value *f, Value v) { Value old = *f; *f = v; return old; }
+static inline int WORD_SWAP(Value *f, Value *old, Value v) { if (*f != *old) return 0; *f = v; return 1; }
+#endif
+static inline Value obj_field_whole(const Obj *o, uint64_t i) { return WORD_LOAD(&obj_fields_c(o)[i], __ATOMIC_RELAXED); }
+static inline Value obj_field_atomic(const Obj *o, uint64_t i) { return WORD_LOAD(&obj_fields_c(o)[i], __ATOMIC_SEQ_CST); }
+static inline Value obj_exchange_field(struct VM *vm, Obj *o, uint64_t i, Value v) {
+    Value *f = &OBJ_FIELDS(o)[i];
+    gc_barrier(vm, o, f, v);
+    return WORD_EXCHANGE(f, v);
+}
+/* v into the field where it holds old: whether it did. (Where it does not,
+   what the barrier did is only a card looked at and an object kept without
+   need.) */
+static inline int obj_swap_field(struct VM *vm, Obj *o, uint64_t i, Value old, Value v) {
+    Value *f = &OBJ_FIELDS(o)[i];
+    gc_barrier(vm, o, f, v);
+    return WORD_SWAP(f, &old, v);
+}
 /* whether the payload of an object of kind k, or of o, holds values the collector follows */
 static inline int kind_has_fields(int k) {
     return k != K_STRING && k != K_REAL && k != K_BOX && k != K_BYTES && k != K_REALS;

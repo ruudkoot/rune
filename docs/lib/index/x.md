@@ -35,6 +35,7 @@
 - `xavierUniform` (val): [NN_INIT](../nn/sig/NN_INIT.md#val-xavieruniform) (`nn`), [TENSOR](../tensor/sig/TENSOR.md#val-xavieruniform) (`tensor`)
 - `xchacha20Crypt` (val): [CHACHA20](../crypto/sig/CHACHA20.md#val-xchacha20crypt) (`crypto`)
 - `Xchg` (con): [X64](../x64/sig/X64.md#con-xchg) (`x64`)
+- `xchgMR` (val): [NATIVE_ASM](../native/sig/NATIVE_ASM.md#val-xchgmr) (`native`)
 - `xcorr` (val): [FFT_CONV](../fft/sig/FFT_CONV.md#val-xcorr) (`fft`)
 - `xdev` (val): [POSIX_ERROR](../basis/sig/POSIX_ERROR.md#val-xdev) (`basis`)
 - `XDM` (sig): [`xdm`](../xdm/sig/XDM.md)

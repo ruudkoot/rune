@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`NATIVE_ASM`](../sig/NATIVE_ASM.md) |
 | Status | required |
-| Members | 79 |
+| Members | 81 |
 | Tests | not listed |
 | Source | [lib/native/native\_asm.sml](../../../../lib/native/native_asm.sml) |
 
@@ -41,6 +41,7 @@ What each means is on [`NATIVE_ASM`](../sig/NATIVE_ASM.md); the types are this s
 | val | [`andRR`](../sig/NATIVE_ASM.md#val-andrr) | `X64Buffer.t * int * int -> unit` |
 | val | [`base`](../sig/NATIVE_ASM.md#val-base) | `int` |
 | val | [`bind`](../sig/NATIVE_ASM.md#val-bind) | `X64Buffer.t * int -> unit` |
+| val | [`casMR`](../sig/NATIVE_ASM.md#val-casmr) | `X64Buffer.t * int * int * int * int -> unit` |
 | val | [`cmp32MI`](../sig/NATIVE_ASM.md#val-cmp32mi) | `X64Buffer.t * int * int * int -> unit` |
 | val | [`cmp8MI`](../sig/NATIVE_ASM.md#val-cmp8mi) | `X64Buffer.t * int * int * int -> unit` |
 | val | [`cmpMI`](../sig/NATIVE_ASM.md#val-cmpmi) | `X64Buffer.t * int * int * int -> unit` |
@@ -104,6 +105,7 @@ What each means is on [`NATIVE_ASM`](../sig/NATIVE_ASM.md); the types are this s
 | val | [`testRR`](../sig/NATIVE_ASM.md#val-testrr) | `X64Buffer.t * int * int -> unit` |
 | val | [`trap`](../sig/NATIVE_ASM.md#val-trap) | `X64Buffer.t -> unit` |
 | val | [`vm`](../sig/NATIVE_ASM.md#val-vm) | `int` |
+| val | [`xchgMR`](../sig/NATIVE_ASM.md#val-xchgmr) | `X64Buffer.t * int * int * int -> unit` |
 | val | [`xorRR`](../sig/NATIVE_ASM.md#val-xorrr) | `X64Buffer.t * int * int -> unit` |
 
 ---

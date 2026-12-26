@@ -2209,7 +2209,8 @@ struct
      rest: the compiler compiling itself is 30 to 40 s of CPU in a mode of
      the JIT and 100 to 130 s interpreted, in odd and in deopt (the
      testing-time roadmap's E6); with NONE, the bootstrap in every mode
-     where the tree is run *)
+     where the tree is run. Under qemu a mode takes up to 37 minutes of CPU,
+     deopt the most, and has two hours for them *)
   fun jitTreeOf (vm, nm, checked) =
     let
       val prefix = if vm = "bin/runevm" then "" else "JIT_VM=" ^ vm ^ " "
@@ -2228,7 +2229,8 @@ struct
             @ [j ("@every-instruction", ["jit-every-instruction"],
                   (nm ^ "/@every-opcode") :: List.map (fn s => nm ^ "/" ^ jitName s) (langPerf @ ["tests/opt/prims.sml"]), 200, 600),
                j ("@boot-compile", ["jit-boot-compile"], [], 1500, 3600)])
-         @ List.map (fn (_, m, _) => modeTier m (j ("@boot-" ^ m, ["jit-boot", m], [nm ^ "/@boot-compile"], 1500, 3600))) bootModes
+         @ List.map (fn (_, m, _) => modeTier m (j ("@boot-" ^ m, ["jit-boot", m], [nm ^ "/@boot-compile"], 1500,
+                                                   if prefix = "" then 3600 else 7200))) bootModes
          @ [tier "campaign-only" (tier "nightly"
               (j ("@boot-compare", ["jit-boot-compare"], List.map (fn (_, m, _) => nm ^ "/@boot-" ^ m) bootModes, 100, 600)))]
          @ (case checked of

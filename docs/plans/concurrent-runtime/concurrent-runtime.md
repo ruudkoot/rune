@@ -15284,8 +15284,7 @@ be taken.
   `regs.sml`, `low.sml`, `lowlint.sml`; `tests/opt/every-opcode.rasm`, `tests/perf/`; `docs/ir.md`,
   `docs/bytecode.md`, `docs/runtime.md`.
 
-**Done** (2026-12-25, `b6a7724684` to `4a9b3fb59f`), but for three runs of the compiler under qemu that passed their time
-limit on a loaded machine and are being made again alone.
+**Done** (2026-12-25, `b6a7724684` to `4a9b3fb59f`).
 - *Where it is:* `VM` is a worker's, `Fiber` a line of control's and `VMShared` the program's (`runtime/vm.h`);
   `docs/runtime.md`, *The state, in three*, has the rules. There is one of each. The running fiber's fields that code
   reads at every instruction stay in the worker, listed once (`FIBER_RUNNING`), and are what a switch moves.
@@ -15299,6 +15298,14 @@ limit on a loaded machine and are being made again alone.
 - *What the split itself costs* is hidden in those by two mends of the collector made on the way. Against the base with
   the same two mends, at tier 2: `tailmerge-large` 1.016, `merge-large` 1.010, `kittmergesort-large` 1.008, the bootstrap
   1.006 `[counted]`. It is the load of the shared part for every object the collector moves or marks.
+- *Differs from the plan:* the handles C holds are the program's, one table, where M16 speaks of a table for each worker:
+  its roots are that one, and its seeded fault of another worker's table not scanned (V1) has no place. `io_errno` is
+  the fiber's, not the worker's.
+- *Under qemu* the compiler compiling itself with `--deopt-stress` for AArch64 took an hour of a loaded machine and
+  passed its limit, with the same bytes and counts as the other modes and the processor time of a tree without the
+  split; the limit is two hours there now.
+- *Found on the way and mended:* the collector read a byte past the end of a string under `--gc-stress-cycles`, on
+  master too.
 - *For later:* the collector's functions given the shared part in place of the worker would save that load `[inferred]`;
   M10 changes their signatures anyway. Whether the handlers stay among the fields a switch moves is M7's to measure.
 

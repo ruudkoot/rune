@@ -525,16 +525,28 @@ struct
     ("array_freeze", 519, 1),
     ("string_concat3", 520, 3),
     ("string_concat4", 521, 4),
-    ("file_buffer", 522, 3),
-    ("rt_uncaught", 523, 1)
+    ("atomic_get", 522, 1),
+    ("atomic_set", 523, 2),
+    ("atomic_exchange", 524, 2),
+    ("atomic_ticket", 525, 1),
+    ("ticket_value", 526, 1),
+    ("atomic_swap", 527, 3),
+    ("atomic_add", 528, 2),
+    ("atomic_array_get", 529, 2),
+    ("atomic_array_set", 530, 3),
+    ("atomic_array_exchange", 531, 3),
+    ("atomic_array_ticket", 532, 2),
+    ("atomic_array_swap", 533, 4),
+    ("file_buffer", 534, 3),
+    ("rt_uncaught", 535, 1)
   ]
   val byName =
     List.foldl (fn ((n, i, a), m) => StringMap.insert (m, n, (i, a))) StringMap.empty table
   (* find name = SOME (index, arity) *)
   fun find name = StringMap.find (byName, name)
   (* the primitives whose call may be dropped where nothing uses its
-     value: they neither raise, write, touch the system nor save an
-     image (Isa.effect) *)
+     value: they neither raise, write, touch the system, are atomic
+     nor save an image (Isa.effect) *)
   val removables = StringMap.fromList (List.map (fn n => (n, ())) [
     "poly_eq",
     "ptr_eq",
@@ -687,6 +699,7 @@ struct
     "int_lsl",
     "int_lsr",
     "int_asr",
+    "ticket_value",
     (* the compiler's own (PrimIsa.compilerOwn), which Lower makes others of *)
     "functor_cast",
     "functor_marker",
@@ -1247,6 +1260,18 @@ struct
             (* array_freeze *) ([6], 6),
             (* string_concat3 *) ([6, 6, 6], 6),
             (* string_concat4 *) ([6, 6, 6, 6], 6),
+            (* atomic_get *) ([6], 0),
+            (* atomic_set *) ([6, 0], 8),
+            (* atomic_exchange *) ([6, 0], 0),
+            (* atomic_ticket *) ([6], 0),
+            (* ticket_value *) ([0], 0),
+            (* atomic_swap *) ([6, 0, 0], 5),
+            (* atomic_add *) ([6, 1], 1),
+            (* atomic_array_get *) ([6, 1], 0),
+            (* atomic_array_set *) ([6, 1, 0], 8),
+            (* atomic_array_exchange *) ([6, 1, 0], 0),
+            (* atomic_array_ticket *) ([6, 1], 0),
+            (* atomic_array_swap *) ([6, 1, 0, 0], 5),
             (* file_buffer *) ([1, 6, 6], 8),
             (* rt_uncaught *) ([6], 8)]);
          repsAt i)
@@ -1787,6 +1812,18 @@ struct
             (* array_freeze *) (4, 0, 2),
             (* string_concat3 *) (9, 0, 0),
             (* string_concat4 *) (9, 0, 0),
+            (* atomic_get *) (64, 63, 63),
+            (* atomic_set *) (64, 63, 63),
+            (* atomic_exchange *) (64, 63, 63),
+            (* atomic_ticket *) (64, 63, 63),
+            (* ticket_value *) (0, 0, 0),
+            (* atomic_swap *) (64, 63, 63),
+            (* atomic_add *) (65, 63, 63),
+            (* atomic_array_get *) (65, 63, 63),
+            (* atomic_array_set *) (65, 63, 63),
+            (* atomic_array_exchange *) (65, 63, 63),
+            (* atomic_array_ticket *) (65, 63, 63),
+            (* atomic_array_swap *) (65, 63, 63),
             (* file_buffer *) (79, 63, 63),
             (* rt_uncaught *) (79, 63, 63)]);
          effectsAt i)
@@ -2335,6 +2372,18 @@ struct
              (* array_freeze *) ([Con ("array", [Var 0])], Con ("vector", [Var 0])),
              (* string_concat3 *) ([Con ("string", []), Con ("string", []), Con ("string", [])], Con ("string", [])),
              (* string_concat4 *) ([Con ("string", []), Con ("string", []), Con ("string", []), Con ("string", [])], Con ("string", [])),
+             (* atomic_get *) ([Con ("ref", [Var 0])], Var 0),
+             (* atomic_set *) ([Con ("ref", [Var 0]), Var 0], Con ("unit", [])),
+             (* atomic_exchange *) ([Con ("ref", [Var 0]), Var 0], Var 0),
+             (* atomic_ticket *) ([Con ("ref", [Var 0])], Con ("ticket", [Var 0])),
+             (* ticket_value *) ([Con ("ticket", [Var 0])], Var 0),
+             (* atomic_swap *) ([Con ("ref", [Var 0]), Con ("ticket", [Var 0]), Var 0], Con ("bool", [])),
+             (* atomic_add *) ([Con ("ref", [Con ("int", [])]), Con ("int", [])], Con ("int", [])),
+             (* atomic_array_get *) ([Con ("array", [Var 0]), Con ("int", [])], Var 0),
+             (* atomic_array_set *) ([Con ("array", [Var 0]), Con ("int", []), Var 0], Con ("unit", [])),
+             (* atomic_array_exchange *) ([Con ("array", [Var 0]), Con ("int", []), Var 0], Var 0),
+             (* atomic_array_ticket *) ([Con ("array", [Var 0]), Con ("int", [])], Con ("ticket", [Var 0])),
+             (* atomic_array_swap *) ([Con ("array", [Var 0]), Con ("int", []), Con ("ticket", [Var 0]), Var 0], Con ("bool", [])),
              (* file_buffer *) ([Con ("int", []), Con ("bytearray", []), Con ("ref", [Con ("int", [])])], Con ("unit", [])),
              (* rt_uncaught *) ([Arrow (Con ("unit", []), Con ("unit", []))], Con ("unit", []))]
         in types := SOME v; v end

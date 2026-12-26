@@ -282,6 +282,7 @@
 - `element` (val): [FD_SOLVER](../fd/sig/FD_SOLVER.md#val-element) (`fd`), [NATIVE_SEQUENCES](../native/sig/NATIVE_SEQUENCES.md#val-element) (`native`)
 - `element_data` (type): [HTML](../html/sig/HTML.md#type-element_data) (`html`), [SGML](../sgml/sig/SGML.md#type-element_data) (`sgml`), [XML](../xml/sig/XML.md#type-element_data) (`xml`)
 - `element_decl` (type): [MESH_PLY](../mesh-io/sig/MESH_PLY.md#type-element_decl) (`mesh/io`), [SGML_DTD](../sgml/sig/SGML_DTD.md#type-element_decl) (`sgml`)
+- `elementAddress` (val): [NATIVE_SEQUENCES](../native/sig/NATIVE_SEQUENCES.md#val-elementaddress) (`native`)
 - `elementColor` (val): [CHEM_DRAW_THEME](../chem-draw/sig/CHEM_DRAW_THEME.md#val-elementcolor) (`chem/draw`)
 - `ElementKind` (con): [XPATH_EVAL](../xpath/sig/XPATH_EVAL.md#con-elementkind) (`xpath`)
 - `elementName` (val): [UNIVERSAL_ALGEBRA](../logic/sig/UNIVERSAL_ALGEBRA.md#val-elementname) (`logic`)

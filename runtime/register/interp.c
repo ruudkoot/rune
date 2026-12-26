@@ -82,7 +82,7 @@
 __attribute__((noinline, cold))
 #endif
 static int poll_slow(VM *vm, uint32_t len, int call) {
-    if (!(vm->interrupt & 2) && vm->interrupt_mask) return 0;
+    if (!(vm->interrupt & 2) && vm->fiber->interrupt_mask) return 0;
     if ((vm->interrupt & 2) || ((vm->interrupt & 1) && vm->shared->dbg && vm->shared->dbg->pauses && dbg_pause(vm))) {
         vm->pc -= len;
         vm->instructions--;
