@@ -1531,7 +1531,7 @@ struct
      tagged ["check","test-compiler-api","test-lib","component:compiler"]
        (job "compiler-api" ["build-compiler-api"] []),
      tagged ["check","test","test-low-level","component:runtime"]
-       (Test.describe "basic" [vm,executable "heap" "build/heap_test" [],job "environ" ["build-environ"] []]),
+       (Test.describe "basic" [vm,executable "heap" "build/heap_test" [],executable "cells" "build/cells_test" [],job "environ" ["build-environ"] []]),
      tagged ["check","layout","test-heap","test-heap-hooks","component:runtime/gc"]
        (Test.describe "heap-hooks" (List.map (fn (name,binary) => executable name binary [])
           [("default","build/heap_test"),("gc-bits","build/heap_test-gcbits"),("cards","build/heap_test-cards")])),

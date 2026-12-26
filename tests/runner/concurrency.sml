@@ -72,12 +72,17 @@ struct
        (* the C test of the heap's hooks, on the runtime's objects *)
        shell ("heap", LangChecks.tsanOptions ^ inRoot ^ "exec build/heap_test-tsan", ["build/heap_test-tsan"], 600,
               LangChecks.tsanJudge failLines),
+       (* and that of a field that threads share *)
+       shell ("cells", LangChecks.tsanOptions ^ inRoot ^ "exec build/cells_test-tsan", ["build/cells_test-tsan"], 600,
+              LangChecks.tsanJudge failLines),
        (* the loader's and the options' refusals (VMChecks) *)
        shell ("refusals", LangChecks.tsanOptions ^ "d=$PWD; " ^ inRoot
                           ^ "exec bin/rune-windows vm --vm bin/runevm-tsan --def runtime/register/regs.def --out \"$d/vm\"",
               ["bin/rune-windows", "bin/runevm-tsan"], 600, LangChecks.tsanJudge failLines),
        (* several VMs of one process (VMState) *)
        VMState.tsan (),
+       (* operations that wait, on contexts of several threads (IoTests) *)
+       IoTests.tsan (),
        pending ("workers", "M16", "the suite on several workers, with no report")]))
 
   (* ---- the tiers of tests for workers, in the order in which a change is
@@ -117,8 +122,11 @@ struct
     let
       val all = List.filter RuntimeMutants.runnable (RuntimeMutants.mutants () handle Models.Failed _ => [])
       fun one (m : RuntimeMutants.mutant) =
-        let val (vm, requires) = if #tier m = "tsan" then ("bin/runevm-tsan", ["cc", "tsan"]) else ("bin/runevm", ["cc"])
-        in Test.requires requires (Test.needs ["bin/rune", vm] (ourselves (#id m, ["concurrency-mutant", #id m], 600, 1))) end
+        (* the build's name, for the supervisor, which gives a sanitizer's job
+           the address space it reserves *)
+        Test.requires (case #tier m of "tsan" => ["cc", "tsan"] | "windows" => ["windows"] | _ => ["cc"])
+          (Test.needs ["bin/rune", RuntimeMutants.built m]
+             (ourselves (#id m, ["concurrency-mutant", #id m, RuntimeMutants.built m], 600, 1)))
     in
       [Test.tag "nightly" (Test.describe "mutants" (List.map one all)),
        Test.tag "check" (Test.requires ["cc"] (Test.needs ["bin/runevm"] (ourselves ("mutants-compile", ["concurrency-mutants-compile"], 300, 1))))]
@@ -131,7 +139,7 @@ struct
     | command ("concurrency-model" :: name :: configurations) = SOME (protect (fn () => Models.model (name, configurations)))
     | command ("concurrency-litmus" :: tests) = SOME (protect (fn () => Models.litmus tests))
     | command ["concurrency-tables"] = SOME (fn () => (protect Models.tables (); protect RuntimeMutants.check ()))
-    | command ["concurrency-mutant", id] = SOME (protect (fn () => RuntimeMutants.one id))
+    | command ("concurrency-mutant" :: id :: _) = SOME (protect (fn () => RuntimeMutants.one id))
     | command ["concurrency-mutants-compile"] = SOME (protect RuntimeMutants.compile)
     | command _ = NONE
 end

@@ -326,12 +326,12 @@ static void write_image(VM *vm, Stream *s, int kind) {
     for (int i = 0; i < REAL_BOXES; i++) put_obj(s, vm->shared->real_boxes[i], vm);
     /* the interrupt's exception and its mask (VM.interrupt): the world that
        starts again catches it again (interrupt_again) */
-    put_u32(s, (uint32_t)vm->interrupt_mask);
+    put_u32(s, (uint32_t)vm->fiber->interrupt_mask);
     put_obj(s, vm->interrupt_exn, vm);
     /* the limits the program catches (VMShared.limit_exn, docs/runtime.md, Limits
        a program catches): armed, pending and the stack's reserve lent, the
        soft heap limit, the two exceptions; format 17, added by M7 */
-    put_u32(s, (uint32_t)(vm->limit_armed | vm->limit_pending << 2 | vm->stack_lent << 4));
+    put_u32(s, (uint32_t)(vm->limit_armed | vm->fiber->limit_pending << 2 | vm->stack_lent << 4));
     put_u64(s, (uint64_t)vm->shared->heap_soft);
     put_obj(s, vm->limit_exn[LIMIT_STACK], vm);
     put_obj(s, vm->limit_exn[LIMIT_HEAP], vm);
@@ -853,13 +853,13 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
     vm->consts_minor = 0;
     for (int i = 0; i < NUM_BUILTIN_EXNS; i++) vm->shared->builtin_exns[i] = get_obj(&s);
     for (int i = 0; i < REAL_BOXES; i++) vm->shared->real_boxes[i] = get_obj(&s);
-    vm->interrupt_mask = (int)get_u32(&s);
+    vm->fiber->interrupt_mask = (int)get_u32(&s);
     vm->interrupt_exn = get_obj(&s);
     uint32_t limits = get_u32(&s);
     uint64_t heap_soft = get_u64(&s);
     if (!s.ok || limits > 31 || heap_soft > SIZE_MAX) return failed(&s, err, errlen, "bad limits in the image");
     vm->limit_armed = (int)(limits & 3);
-    vm->limit_pending = (int)(limits >> 2 & 3);
+    vm->fiber->limit_pending = (int)(limits >> 2 & 3);
     vm->stack_lent = (int)(limits >> 4 & 1);
     vm->shared->heap_soft = (size_t)heap_soft;
     vm->limit_exn[LIMIT_STACK] = get_obj(&s);
@@ -1005,7 +1005,7 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
    read into a world of its own is moved, vm_become), with none waiting;
    and given back to the system where it did not */
 static void interrupt_again(VM *vm) {
-    vm_interrupt_bits(vm, ~0, vm->limit_pending && !vm->interrupt_mask ? INTERRUPT_LIMIT : 0);   /* a limit pending at the save (vm_limit_passed) */
+    vm_interrupt_bits(vm, ~0, vm->fiber->limit_pending && !vm->fiber->interrupt_mask ? INTERRUPT_LIMIT : 0);   /* a limit pending at the save (vm_limit_passed) */
     /* the calls' poll (vm.h, M6), and native code's allocations' (D30 B) */
     if (vm->interrupt_exn) sys_interrupt_catch(&vm->interrupt, &vm->stack_room, &vm->alloc_limit);
     else sys_interrupt_leave(&vm->interrupt);

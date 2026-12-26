@@ -74,6 +74,10 @@ it does under `runevm`.
 * **The runtime's sequences** -- tagging, overflow, allocation, the write
   barrier, an array's element, a real's word -- are those of the JIT's
   macro-assembler, generated from its C (*Keeping it in step*).
+* **Cells that fibers share** (`Atomic`, [ir.md](ir.md), *What fibers share*)
+  are read by one load and written by one locked instruction (`xchg`,
+  `lock cmpxchg`), the barrier before it, as at tier 2; on AArch64 by plain
+  loads and stores, which is right while a VM there has one worker.
 * **Division by a constant** divides nothing, as at tier 2: a power of two is a
   shift or a mask, and any other divisor the high half of a product with a
   number the compiler works out (`lib/native/backend/divide.sml`). This is so

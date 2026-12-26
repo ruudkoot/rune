@@ -9,3 +9,9 @@ assign	tests/perf/operations/basics.sml	assign 1000000	assign 2000000	1000000	r 
 output	tests/perf/operations/basics.sml	output 200000	output 400000	200000	TextIO.output of a line of 15 characters	46	0	0
 output1	tests/perf/operations/basics.sml	output1 200000	output1 400000	200000	TextIO.output1 of a character	37	0	0
 print	tests/perf/operations/basics.sml	print 200000	print 400000	200000	print of a line of 15 characters	9	0	0
+atomic-swap	tests/perf/operations/atomics.sml	swap 1000000	swap 2000000	1000000	a read and a compare-and-swap (Atomic), + 1	17	0	0
+atomic-add	tests/perf/operations/atomics.sml	add 1000000	add 2000000	1000000	Atomic.fetchAdd	9	0	0
+atomic-exchange	tests/perf/operations/atomics.sml	exchange 1000000	exchange 2000000	1000000	Atomic.exchange	8	0	0
+atomic-lock	tests/perf/operations/atomics.sml	lock 1000000	lock 2000000	1000000	r := !r + 1 in a lock's exchange and store	20	0	0
+atomic-element	tests/perf/operations/atomics.sml	elements 1000000	elements 2000000	1000000	atomic-swap on an element of an array	18	0	0
+interrupt-mask	tests/perf/operations/atomics.sml	mask 1000000	mask 2000000	1000000	Runtime.maskInterrupt, set and put back	16	0	0

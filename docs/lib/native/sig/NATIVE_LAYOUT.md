@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 105 of 105 entries documented |
+| Documentation | 108 of 108 entries documented |
 | Tests | not listed |
 | Source | [lib/native/native\_layout.sml](../../../../lib/native/native_layout.sml) |
 
@@ -64,6 +64,7 @@ sig
   val <a href="#val-vm_stack_room">VM_STACK_ROOM</a> : int
   val <a href="#val-vm_raw_delta">VM_RAW_DELTA</a> : int
   val <a href="#val-vm_interrupt">VM_INTERRUPT</a> : int
+  val <a href="#val-vm_fiber">VM_FIBER</a> : int
   val <a href="#val-vm_top_live">VM_TOP_LIVE</a> : int
   val <a href="#val-vm_top_frame">VM_TOP_FRAME</a> : int
   val <a href="#val-vm_func">VM_FUNC</a> : int
@@ -81,6 +82,8 @@ sig
   val <a href="#val-shared_builtin_exns">SHARED_BUILTIN_EXNS</a> : int
   val <a href="#val-shared_real_boxes">SHARED_REAL_BOXES</a> : int
   val <a href="#val-shared_linked">SHARED_LINKED</a> : int
+  val <a href="#val-fiber_interrupt_mask">FIBER_INTERRUPT_MASK</a> : int
+  val <a href="#val-fiber_limit_pending">FIBER_LIMIT_PENDING</a> : int
   val <a href="#val-handler_size">HANDLER_SIZE</a> : int
   val <a href="#val-handler_pc">HANDLER_PC</a> : int
   val <a href="#val-handler_func">HANDLER_FUNC</a> : int
@@ -370,6 +373,14 @@ val VM_INTERRUPT : int
 
 [`VM_INTERRUPT`](#val-vm_interrupt) is `offsetof(VM, interrupt)`.
 
+### <a name="val-vm_fiber"></a>`VM_FIBER`
+
+```sml
+val VM_FIBER : int
+```
+
+[`VM_FIBER`](#val-vm_fiber) is `offsetof(VM, fiber)`.
+
 ### <a name="val-vm_top_live"></a>`VM_TOP_LIVE`
 
 ```sml
@@ -505,6 +516,22 @@ val SHARED_LINKED : int
 ```
 
 [`SHARED_LINKED`](#val-shared_linked) is `offsetof(VMShared, linked)`.
+
+### <a name="val-fiber_interrupt_mask"></a>`FIBER_INTERRUPT_MASK`
+
+```sml
+val FIBER_INTERRUPT_MASK : int
+```
+
+[`FIBER_INTERRUPT_MASK`](#val-fiber_interrupt_mask) is `offsetof(Fiber, interrupt_mask)`.
+
+### <a name="val-fiber_limit_pending"></a>`FIBER_LIMIT_PENDING`
+
+```sml
+val FIBER_LIMIT_PENDING : int
+```
+
+[`FIBER_LIMIT_PENDING`](#val-fiber_limit_pending) is `offsetof(Fiber, limit_pending)`.
 
 ### <a name="val-handler_size"></a>`HANDLER_SIZE`
 

@@ -524,15 +524,27 @@ struct
     ("bytes_update_word", 518, 4),
     ("array_freeze", 519, 1),
     ("string_concat3", 520, 3),
-    ("string_concat4", 521, 4)
+    ("string_concat4", 521, 4),
+    ("atomic_get", 522, 1),
+    ("atomic_set", 523, 2),
+    ("atomic_exchange", 524, 2),
+    ("atomic_ticket", 525, 1),
+    ("ticket_value", 526, 1),
+    ("atomic_swap", 527, 3),
+    ("atomic_add", 528, 2),
+    ("atomic_array_get", 529, 2),
+    ("atomic_array_set", 530, 3),
+    ("atomic_array_exchange", 531, 3),
+    ("atomic_array_ticket", 532, 2),
+    ("atomic_array_swap", 533, 4)
   ]
   val byName =
     List.foldl (fn ((n, i, a), m) => StringMap.insert (m, n, (i, a))) StringMap.empty table
   (* find name = SOME (index, arity) *)
   fun find name = StringMap.find (byName, name)
   (* the primitives whose call may be dropped where nothing uses its
-     value: they neither raise, write, touch the system nor save an
-     image (Isa.effect) *)
+     value: they neither raise, write, touch the system, are atomic
+     nor save an image (Isa.effect) *)
   val removables = StringMap.fromList (List.map (fn n => (n, ())) [
     "poly_eq",
     "ptr_eq",
@@ -685,6 +697,7 @@ struct
     "int_lsl",
     "int_lsr",
     "int_asr",
+    "ticket_value",
     (* the compiler's own (PrimIsa.compilerOwn), which Lower makes others of *)
     "functor_cast",
     "functor_marker",
@@ -1244,7 +1257,19 @@ struct
             (* bytes_update_word *) ([6, 1, 1, 10], 8),
             (* array_freeze *) ([6], 6),
             (* string_concat3 *) ([6, 6, 6], 6),
-            (* string_concat4 *) ([6, 6, 6, 6], 6)]);
+            (* string_concat4 *) ([6, 6, 6, 6], 6),
+            (* atomic_get *) ([6], 0),
+            (* atomic_set *) ([6, 0], 8),
+            (* atomic_exchange *) ([6, 0], 0),
+            (* atomic_ticket *) ([6], 0),
+            (* ticket_value *) ([0], 0),
+            (* atomic_swap *) ([6, 0, 0], 5),
+            (* atomic_add *) ([6, 1], 1),
+            (* atomic_array_get *) ([6, 1], 0),
+            (* atomic_array_set *) ([6, 1, 0], 8),
+            (* atomic_array_exchange *) ([6, 1, 0], 0),
+            (* atomic_array_ticket *) ([6, 1], 0),
+            (* atomic_array_swap *) ([6, 1, 0, 0], 5)]);
          repsAt i)
   fun repsOf name = case find name of SOME (i, _) => repsAt i | NONE => NONE
   (* what each primitive may do, by its number (effectsAt) or its
@@ -1782,7 +1807,19 @@ struct
             (* bytes_update_word *) (5, 0, 4),
             (* array_freeze *) (4, 0, 2),
             (* string_concat3 *) (9, 0, 0),
-            (* string_concat4 *) (9, 0, 0)]);
+            (* string_concat4 *) (9, 0, 0),
+            (* atomic_get *) (64, 63, 63),
+            (* atomic_set *) (64, 63, 63),
+            (* atomic_exchange *) (64, 63, 63),
+            (* atomic_ticket *) (64, 63, 63),
+            (* ticket_value *) (0, 0, 0),
+            (* atomic_swap *) (64, 63, 63),
+            (* atomic_add *) (65, 63, 63),
+            (* atomic_array_get *) (65, 63, 63),
+            (* atomic_array_set *) (65, 63, 63),
+            (* atomic_array_exchange *) (65, 63, 63),
+            (* atomic_array_ticket *) (65, 63, 63),
+            (* atomic_array_swap *) (65, 63, 63)]);
          effectsAt i)
   fun effectsOf name = case find name of SOME (i, _) => effectsAt i | NONE => NONE
 end
@@ -2328,7 +2365,19 @@ struct
              (* bytes_update_word *) ([Con ("bytearray", []), Con ("int", []), Con ("int", []), Con ("Word64.word", [])], Con ("unit", [])),
              (* array_freeze *) ([Con ("array", [Var 0])], Con ("vector", [Var 0])),
              (* string_concat3 *) ([Con ("string", []), Con ("string", []), Con ("string", [])], Con ("string", [])),
-             (* string_concat4 *) ([Con ("string", []), Con ("string", []), Con ("string", []), Con ("string", [])], Con ("string", []))]
+             (* string_concat4 *) ([Con ("string", []), Con ("string", []), Con ("string", []), Con ("string", [])], Con ("string", [])),
+             (* atomic_get *) ([Con ("ref", [Var 0])], Var 0),
+             (* atomic_set *) ([Con ("ref", [Var 0]), Var 0], Con ("unit", [])),
+             (* atomic_exchange *) ([Con ("ref", [Var 0]), Var 0], Var 0),
+             (* atomic_ticket *) ([Con ("ref", [Var 0])], Con ("ticket", [Var 0])),
+             (* ticket_value *) ([Con ("ticket", [Var 0])], Var 0),
+             (* atomic_swap *) ([Con ("ref", [Var 0]), Con ("ticket", [Var 0]), Var 0], Con ("bool", [])),
+             (* atomic_add *) ([Con ("ref", [Con ("int", [])]), Con ("int", [])], Con ("int", [])),
+             (* atomic_array_get *) ([Con ("array", [Var 0]), Con ("int", [])], Var 0),
+             (* atomic_array_set *) ([Con ("array", [Var 0]), Con ("int", []), Var 0], Con ("unit", [])),
+             (* atomic_array_exchange *) ([Con ("array", [Var 0]), Con ("int", []), Var 0], Var 0),
+             (* atomic_array_ticket *) ([Con ("array", [Var 0]), Con ("int", [])], Con ("ticket", [Var 0])),
+             (* atomic_array_swap *) ([Con ("array", [Var 0]), Con ("int", []), Con ("ticket", [Var 0]), Var 0], Con ("bool", []))]
         in types := SOME v; v end
   (* find name = SOME (parameters, result) *)
   fun find name = case Prims.find name of SOME (i, _) => SOME (Vector.sub (all (), i)) | NONE => NONE

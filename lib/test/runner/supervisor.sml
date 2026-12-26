@@ -32,10 +32,60 @@ struct
   (* the grace a group has between TERM and KILL *)
   val grace = Time.fromSeconds 2
 
-  datatype state = Waiting | Running of {pid : int, start : Time.time, killedAt : Time.time option, why : outcome option}
+  datatype state = Waiting | Running of {pid : int, start : Time.time, killedAt : Time.time option, why : outcome option,
+                                                   others : int list}
                  | Done of bool
 
   fun signalGroup (pid, s) = (Subprocess.kill (pid, s); true) handle OS.SysErr _ => false
+
+  (* The groups of the processes under these, apart from their own: a job
+     may start a program in a group of its own, to end it as one, and a
+     signal to the job's group does not reach that. From Linux' /proc, each
+     process with its parent and its group; none where there is no /proc.
+     Asked before the job is sent anything, since a process whose parent
+     has ended is under nobody. Never the runner's own group. *)
+  fun processes () =
+    let
+      val dir = OS.FileSys.openDir "/proc"
+      fun one name =
+        let
+          val file = TextIO.openIn ("/proc/" ^ name ^ "/stat")
+          val line = TextIO.inputAll file before TextIO.closeIn file
+          (* PID (NAME) STATE PARENT GROUP ..., and a name may have any character *)
+          val (_, rest) = Substring.splitr (fn c => c <> #")") (Substring.full line)
+        in
+          case String.tokens Char.isSpace (Substring.string rest) of
+            _ :: parent :: group :: _ =>
+              (case (Int.fromString name, Int.fromString parent, Int.fromString group) of
+                 (SOME p, SOME q, SOME g) => SOME (p, q, g)
+               | _ => NONE)
+          | _ => NONE
+        end
+        handle IO.Io _ => NONE   (* it has ended *)
+      fun all found =
+        case OS.FileSys.readDir dir of
+          NONE => found
+        | SOME name =>
+            all (if CharVector.all Char.isDigit name then case one name of SOME p => p :: found | NONE => found else found)
+    in all [] before OS.FileSys.closeDir dir end
+    handle OS.SysErr _ => []
+  fun groupsUnder pids =
+    let
+      val table = processes ()
+      fun mem (x : int, xs) = List.exists (fn y => y = x) xs
+      fun under known =
+        case List.filter (fn (pid, parent, _) => mem (parent, known) andalso not (mem (pid, known))) table of
+          [] => known
+        | more => under (List.map #1 more @ known)
+      val tree = under pids
+      val mine = SysWord.toInt (Posix.Process.pidToWord (Posix.ProcEnv.getpgrp ()))
+    in
+      List.foldl (fn ((pid, _, group), groups) =>
+                    if mem (pid, tree) andalso group > 1 andalso group <> mine andalso not (mem (group, pids))
+                       andalso not (mem (group, groups))
+                    then group :: groups else groups)
+                 [] table
+    end
 
   (* A child's address space: 16 GiB, so that a test that grows without
      end stops there rather than taking the machine's memory, and every
@@ -100,7 +150,8 @@ struct
         let
           fun launch i =
             (let val pid = start (command i)
-             in Array.update (state, i, Running {pid = pid, start = Runtime.clock (), killedAt = NONE, why = NONE});
+             in Array.update (state, i, Running {pid = pid, start = Runtime.clock (), killedAt = NONE, why = NONE,
+                                                 others = []});
                 running := (pid, i) :: !running
              end)
             handle OS.SysErr (m, _) => finish (i, {outcome = Failed m, wall = Time.zeroTime, user = Time.zeroTime,
@@ -120,11 +171,12 @@ struct
                | SOME (_, i) =>
                    let
                      val () = running := List.filter (fn (p, _) => p <> pid) (!running)
-                     val (start, why) = case Array.sub (state, i) of
-                                          Running {start, why, ...} => (start, why)
-                                        | _ => (Runtime.clock (), NONE)
+                     val (start, why, others) = case Array.sub (state, i) of
+                                                  Running {start, why, others, ...} => (start, why, others)
+                                                | _ => (Runtime.clock (), NONE, [])
                      (* the group outlived its leader: kill the rest *)
                      val leaked = signalGroup (pid, probe) andalso (ignore (signalGroup (pid, kill)); true)
+                     val () = List.app (fn g => ignore (signalGroup (g, kill))) others
                      val c = command i
                      val outcome =
                        case why of
@@ -151,7 +203,7 @@ struct
           val () = if look then lastLook := now else ()
           fun one (_, i) =
             case Array.sub (state, i) of
-              Running {pid, start, killedAt, why} =>
+              Running {pid, start, killedAt, why, others} =>
                 (case (why, killedAt) of
                    (NONE, _) =>
                      let
@@ -163,11 +215,16 @@ struct
                      in
                        case reason of
                          NONE => ()
-                       | SOME w => (ignore (signalGroup (pid, term));
-                                    Array.update (state, i, Running {pid = pid, start = start, killedAt = SOME now,
-                                                                     why = SOME w}))
+                       | SOME w =>
+                           let val others = groupsUnder [pid]
+                           in List.app (fn g => ignore (signalGroup (g, term))) (pid :: others);
+                              Array.update (state, i, Running {pid = pid, start = start, killedAt = SOME now,
+                                                               why = SOME w, others = others})
+                           end
                      end
-                 | (SOME _, SOME k) => if Time.> (Time.- (now, k), grace) then ignore (signalGroup (pid, kill)) else ()
+                 | (SOME _, SOME k) => if Time.> (Time.- (now, k), grace) then
+                                          List.app (fn g => ignore (signalGroup (g, kill))) (pid :: others)
+                                        else ()
                  | _ => ())
             | _ => ()
         in
@@ -184,7 +241,8 @@ struct
     in
       loop ()
       handle e =>
-        (List.app (fn (pid, _) => ignore (signalGroup (pid, kill))) (!running);
+        (let val pids = List.map #1 (!running)
+         in List.app (fn g => ignore (signalGroup (g, kill))) (pids @ groupsUnder pids) end;
          List.app (fn (pid, _) => ignore (Subprocess.wait (SOME pid)) handle OS.SysErr _ => ()) (!running);
          raise e)
     end

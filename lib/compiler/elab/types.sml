@@ -116,10 +116,21 @@ struct
      as type names (Ty.arrowStamp). *)
   val anyTycon = mk ("any", 20, 0, false)
 
+  (* A ticket (docs/ir.md, What fibers share; the concurrent-runtime
+     roadmap's D48): the word an atomic cell of type t held when it was
+     read, by which atomic_swap knows whether the cell holds it still. No
+     datatype and not t, so that Lower gives it no representation (RAny):
+     no pass keeps a real's bits or a tuple's fields in its place and makes
+     the value again, which would be another word. A program of SML names it
+     `t _prim "ticket"`, with --allow-prim, and has one of atomic_ticket
+     alone, and its value of ticket_value. Stamps 21 to 28 are Mid's flat
+     types (Ty.flatStamp). *)
+  val ticketTycon = mk ("ticket", 29, 1, false)
+
   val builtinTycons =
     [intTycon, wordTycon, realTycon, charTycon, stringTycon, boolTycon, listTycon, refTycon,
      exnTycon, arrayTycon, vectorTycon, int64Tycon, word64Tycon, bytearrayTycon, realarrayTycon,
-     intinfTycon, suspTycon, anyTycon]
+     intinfTycon, suspTycon, anyTycon, ticketTycon]
 
   val intTy = TCon (intTycon, [])
   val wordTy = TCon (wordTycon, [])

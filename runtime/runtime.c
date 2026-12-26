@@ -174,7 +174,7 @@ static void clean_written(VM *vm) {
     if (vm->interrupt) vm_poll_soon(vm);
 }
 void vm_poll_soon(VM *vm) {
-    if (!(vm->interrupt & 2) && vm->interrupt_mask) return;   /* held by the mask, which raises it as it goes */
+    if (!(vm->interrupt & 2) && vm->fiber->interrupt_mask) return;   /* held by the mask, which raises it as it goes */
     vm->stack_room = 0;
 }
 
@@ -195,8 +195,8 @@ void vm_interrupt_bits(VM *vm, int clear, int set) {
 void vm_limit_passed(VM *vm, int k) {
     if (!(vm->limit_armed & (1 << k))) return;
     vm->limit_armed &= ~(1 << k);
-    vm->limit_pending |= 1 << k;
-    if (!vm->interrupt_mask) {
+    vm->fiber->limit_pending |= 1 << k;
+    if (!vm->fiber->interrupt_mask) {
         vm_interrupt_bits(vm, 0, INTERRUPT_LIMIT);
         vm->stack_room = 0;   /* compiled code's calls see it at their room checks (vm.h, M6) */
     }
@@ -263,9 +263,9 @@ static void stack_give_back(VM *vm) {
    RAISE raises it: the stack's first; the stack's reserve given back where
    the raise lands below the limit */
 int vm_limit_raise(VM *vm) {
-    int k = (vm->limit_pending & (1 << LIMIT_STACK)) ? LIMIT_STACK : LIMIT_HEAP;
-    vm->limit_pending &= ~(1 << k);
-    if (!vm->limit_pending) vm_interrupt_bits(vm, INTERRUPT_LIMIT, 0);
+    int k = (vm->fiber->limit_pending & (1 << LIMIT_STACK)) ? LIMIT_STACK : LIMIT_HEAP;
+    vm->fiber->limit_pending &= ~(1 << k);
+    if (!vm->fiber->limit_pending) vm_interrupt_bits(vm, INTERRUPT_LIMIT, 0);
     Obj *e = vm->limit_exn[k];
     if (!e) vm_fatal(vm, "a limit's exception with none to raise");
     int r = vm_raise(vm, mk_ptr(e));
@@ -292,7 +292,7 @@ void vm_limit_rearm(VM *vm, int k, Obj *exn) {
    polls slow while it holds it, and does again once it goes */
 void vm_limit_mask(VM *vm, int masked) {
     if (masked) vm_interrupt_bits(vm, INTERRUPT_LIMIT, 0);
-    else if (vm->limit_pending) { vm_interrupt_bits(vm, 0, INTERRUPT_LIMIT); vm->stack_room = 0; }
+    else if (vm->fiber->limit_pending) { vm_interrupt_bits(vm, 0, INTERRUPT_LIMIT); vm->stack_room = 0; }
 }
 void vm_claim_stack(VM *vm, size_t need) {
     vm_grow_stack(vm, need);
@@ -856,7 +856,7 @@ int vm_raise_loop(VM *vm) {
    handler but the one installed with the exception, so there is one. */
 int vm_interrupt(VM *vm) {
     /* the debugger's bit stays, and a pending limit's (vm_limit_passed) */
-    vm_interrupt_bits(vm, ~0, (vm->shared->dbg && vm->shared->dbg->on ? 2 : 0) | (vm->limit_pending && !vm->interrupt_mask ? INTERRUPT_LIMIT : 0));
+    vm_interrupt_bits(vm, ~0, (vm->shared->dbg && vm->shared->dbg->on ? 2 : 0) | (vm->fiber->limit_pending && !vm->fiber->interrupt_mask ? INTERRUPT_LIMIT : 0));
     vm_alloc_limit(vm);   /* the allocations' limit, which the interrupt made 0 (D30 B) */
     if (!vm->interrupt_exn) vm_fatal(vm, "an interrupt with no exception to raise");
     return vm_raise(vm, mk_ptr(vm->interrupt_exn));

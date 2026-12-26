@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`NATIVE_SEQUENCES`](../sig/NATIVE_SEQUENCES.md) |
 | Status | required |
-| Members | 34 |
+| Members | 40 |
 | Tests | not listed |
 | Source | [lib/native/native\_sequences\_a64.sml](../../../../lib/native/native_sequences_a64.sml) |
 
@@ -35,7 +35,11 @@ What each means is on [`NATIVE_SEQUENCES`](../sig/NATIVE_SEQUENCES.md); the type
 | val | [`checkIndex`](../sig/NATIVE_SEQUENCES.md#val-checkindex) | `A64Buffer.t * int * int * int * int -> unit` |
 | val | [`decodeReal`](../sig/NATIVE_SEQUENCES.md#val-decodereal) | `A64Buffer.t * int * int * int -> unit` |
 | val | [`element`](../sig/NATIVE_SEQUENCES.md#val-element) | `A64Buffer.t * int * int -> unit` |
+| val | [`elementAddress`](../sig/NATIVE_SEQUENCES.md#val-elementaddress) | `A64Buffer.t * int * int * int -> unit` |
 | val | [`encodeReal`](../sig/NATIVE_SEQUENCES.md#val-encodereal) | `A64Buffer.t * int * int * int * int -> unit` |
+| val | [`exchange`](../sig/NATIVE_SEQUENCES.md#val-exchange) | `A64Buffer.t * int * int * int * int * int * int -> unit` |
+| val | [`exchangeImm`](../sig/NATIVE_SEQUENCES.md#val-exchangeimm) | `A64Buffer.t * int * int -> unit` |
+| val | [`fetchAdd`](../sig/NATIVE_SEQUENCES.md#val-fetchadd) | `A64Buffer.t * int * int * int * int * int -> unit` |
 | val | [`intAdd`](../sig/NATIVE_SEQUENCES.md#val-intadd) | `A64Buffer.t * int * int * int -> unit` |
 | val | [`intMul`](../sig/NATIVE_SEQUENCES.md#val-intmul) | `A64Buffer.t * int * int * int -> unit` |
 | val | [`intNeg`](../sig/NATIVE_SEQUENCES.md#val-intneg) | `A64Buffer.t * int * int * int -> unit` |
@@ -52,6 +56,8 @@ What each means is on [`NATIVE_SEQUENCES`](../sig/NATIVE_SEQUENCES.md); the type
 | val | [`setField`](../sig/NATIVE_SEQUENCES.md#val-setfield) | `A64Buffer.t * int * int * int * int * int * int -> unit` |
 | val | [`storeField`](../sig/NATIVE_SEQUENCES.md#val-storefield) | `A64Buffer.t * int * int * int -> unit` |
 | val | [`stringByte`](../sig/NATIVE_SEQUENCES.md#val-stringbyte) | `A64Buffer.t * int * int * int -> unit` |
+| val | [`swap`](../sig/NATIVE_SEQUENCES.md#val-swap) | `A64Buffer.t * int * int * int * int * int * int * int -> unit` |
+| val | [`swapImm`](../sig/NATIVE_SEQUENCES.md#val-swapimm) | `A64Buffer.t * int * int * int -> unit` |
 | val | [`tagOfCon`](../sig/NATIVE_SEQUENCES.md#val-tagofcon) | `A64Buffer.t * int -> unit` |
 | val | [`untagInt`](../sig/NATIVE_SEQUENCES.md#val-untagint) | `A64Buffer.t * int -> unit` |
 | val | [`untagWord`](../sig/NATIVE_SEQUENCES.md#val-untagword) | `A64Buffer.t * int -> unit` |

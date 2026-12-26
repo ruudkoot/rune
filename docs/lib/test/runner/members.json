@@ -712,7 +712,7 @@
    ]
   },
   "SUPERVISOR": {
-   "doc": "Running jobs as children (docs/plans/unit-testing.md, D9 and D11): one\nloop that starts what the scheduler admits, reaps what ended, ends what\nran too long or wrote too much, and sleeps a little when nothing\nhappened. There are no threads and no handlers of signals but the\ninterrupt, so this loop is the runner.\n\nA job is a process in a process group of its own (a job on Windows), with\nits standard input from a file and its output and errors to files, which\na crash leaves on disk; its signals start at their default actions. A\njob that runs past its time is sent TERM, and KILL after a grace period;\none whose output passes its cap is stopped by its file-size limit and by\nthe loop, which looks at the files' sizes. When the job's process has\nended and its group has not, the rest of the group is killed and the job\nis said to have left processes behind.\n\n",
+   "doc": "Running jobs as children (docs/plans/unit-testing.md, D9 and D11): one\nloop that starts what the scheduler admits, reaps what ended, ends what\nran too long or wrote too much, and sleeps a little when nothing\nhappened. There are no threads and no handlers of signals but the\ninterrupt, so this loop is the runner.\n\nA job is a process in a process group of its own (a job on Windows), with\nits standard input from a file and its output and errors to files, which\na crash leaves on disk; its signals start at their default actions. A\njob that runs past its time is sent TERM, and KILL after a grace period;\none whose output passes its cap is stopped by its file-size limit and by\nthe loop, which looks at the files' sizes. When the job's process has\nended and its group has not, the rest of the group is killed and the job\nis said to have left processes behind. On Linux a job that is ended takes\nthe groups that its processes made with it.\n\n",
    "page": "sig/SUPERVISOR.md",
    "members": [
     {
@@ -754,7 +754,7 @@
      "kind": "val",
      "name": "run",
      "spec": "val run : {commands : command vector, cpus : int, memory : int,\n           finished : int * result -> verdict, tick : int -> unit} -> unit",
-     "doc": "`run {commands, cpus, memory, finished, tick}` runs `commands` as\n`Scheduler.admit` admits them, and tells `finished` each one's result.\n\nThe machine has `cpus` processors and `memory` megabytes. `tick` is\ncalled with the number running whenever the loop has nothing to do,\nfor a display.\n\n`finished` says what the command came to; one to run `Again` is\nstarted again. A command that waits for one that did not pass is not\nstarted, and is `Cancelled`. An interrupt (`SML90.Interrupt`) kills every\nrunning group and is raised again.\n\n",
+     "doc": "`run {commands, cpus, memory, finished, tick}` runs `commands` as\n`Scheduler.admit` admits them, and tells `finished` each one's result.\n\nThe machine has `cpus` processors and `memory` megabytes. `tick` is\ncalled with the number running whenever the loop has nothing to do,\nfor a display.\n\n`finished` says what the command came to; one to run `Again` is\nstarted again. A command that waits for one that did not pass is not\nstarted, and is `Cancelled`. An interrupt (`SML90.Interrupt`) kills every\nrunning group, and on Linux the groups made under it, and is raised\nagain.\n\n",
      "page": "sig/SUPERVISOR.md#val-run"
     }
    ]

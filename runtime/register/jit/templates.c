@@ -232,6 +232,12 @@ static void sx_store_field(const int64_t *p) { ms_store_field_reg(&M, R_S0, (uin
 static void sx_set_field(const int64_t *p) { ms_set_field_reg(&M, R_S0, (uint32_t)p[0], R_S1, 0); }
 static void sx_set_element(const int64_t *p) { (void)p; ms_set_element_reg(&M, R_S0, R_S1, R_S4, 0); }
 static void sx_set_element_imm(const int64_t *p) { (void)p; ms_set_element_reg(&M, R_S0, R_S1, R_S4, 1); }
+static void sx_element_address(const int64_t *p) { (void)p; ms_element_address(&M, R_S2, R_S0, R_S1); }
+static void sx_exchange(const int64_t *p) { (void)p; ms_exchange_field_reg(&M, R_S1, R_S4, R_S5, 0); }
+static void sx_exchange_imm(const int64_t *p) { (void)p; ms_exchange_field_reg(&M, R_S1, R_S4, R_S5, 1); }
+static void sx_swap(const int64_t *p) { (void)p; ms_swap_field_reg(&M, R_S1, R_S4, R_S5, 0); }
+static void sx_swap_imm(const int64_t *p) { (void)p; ms_swap_field_reg(&M, R_S1, R_S4, R_S5, 1); }
+static void sx_fetch_add(const int64_t *p) { (void)p; ms_add_field(&M, R_S1, R_S3, R_S0, R_S2, &slow_label); }
 static void sx_need_unmarked(const int64_t *p) { (void)p; ms_need_unmarked(&M, &slow_label); }
 static void sx_load_field(const int64_t *p) { ms_load_field_bits(&M, R_S1, R_S0, (uint32_t)p[0]); }
 static void sx_load_len(const int64_t *p) { (void)p; ms_load_len(&M, R_S1, R_S0); }
@@ -261,6 +267,18 @@ static const Op ops[] = {
       "stores the immediate `r` into element `ix` of the array in `b`|`ix` is the index's payload, and clobbered; an immediate needs no barrier." },
     { "needUnmarked (a, slow)", sx_need_unmarked, {{0,0}}, 0, 0, "",
       "goes to `slow` while the low-pause collector marks|A store is then the primitive's, in C." },
+    { "elementAddress (a, r, b, ix)", sx_element_address, {{0,0}}, 0, 0, "S0=b S1=ix S2=r",
+      "sets `r` to where element `ix` of the array in `b` is field 0|`ix` is the index's payload; `r` may be `ix`." },
+    { "exchange (a, b, at, r, s, t, u)", sx_exchange, {{0,0}}, 0, 0, "S1=b S4=at S5=r S2=s S3=t S6=u",
+      "exchanges `r` and field 0 at `at` of the object in `b`, through the barrier|In one step for every thread. `at` is `b`, or an element's address (`elementAddress`); `s`, `t` and `u` are clobbered." },
+    { "exchangeImm (a, at, r)", sx_exchange_imm, {{0,0}}, 0, 0, "S4=at S5=r",
+      "exchanges the immediate `r` and field 0 at `at`|As `exchange`; an immediate needs no barrier." },
+    { "swap (a, b, at, c, r, s, t, u)", sx_swap, {{0,0}}, 0, 0, "S0=c S1=b S4=at S5=r S2=s S3=t S6=u",
+      "stores `r` into field 0 at `at` of the object in `b` where it holds the word in `c`|In one step for every thread, through the barrier. Where the field holds another word, that is loaded into `c`; the flags say `Equal` where it stored. `at` is as for `exchange`, `c` the target's first scratch register; `s`, `t` and `u` are clobbered." },
+    { "swapImm (a, at, c, r)", sx_swap_imm, {{0,0}}, 0, 0, "S0=c S4=at S5=r",
+      "stores the immediate `r` into field 0 at `at` where it holds the word in `c`|As `swap`; an immediate needs no barrier." },
+    { "fetchAdd (a, b, n, c, t, slow)", sx_fetch_add, {{0,0}}, 0, 0, "S0=c S1=b S2=t S3=n",
+      "adds the int in `n` to field 0 of the object in `b`, and sets `c` to what the field held|In one step for every thread. To `slow`, nothing stored, on overflow and where the field holds no immediate; `c` is the target's first scratch register, and `t` is clobbered." },
     { "loadField (a, r, b, i)", sx_load_field, {{"i", 2}}, 1, 0, "S0=b S1=r",
       "loads field `i` of the object in `b` into `r`" },
     { "loadLen (a, r, b)", sx_load_len, {{0,0}}, 0, 0, "S0=b S1=r",

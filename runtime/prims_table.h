@@ -525,6 +525,18 @@ enum Prim {
   PRIM_array_freeze = 519,
   PRIM_string_concat3 = 520,
   PRIM_string_concat4 = 521,
+  PRIM_atomic_get = 522,
+  PRIM_atomic_set = 523,
+  PRIM_atomic_exchange = 524,
+  PRIM_atomic_ticket = 525,
+  PRIM_ticket_value = 526,
+  PRIM_atomic_swap = 527,
+  PRIM_atomic_add = 528,
+  PRIM_atomic_array_get = 529,
+  PRIM_atomic_array_set = 530,
+  PRIM_atomic_array_exchange = 531,
+  PRIM_atomic_array_ticket = 532,
+  PRIM_atomic_array_swap = 533,
   PRIM__COUNT
 };
 
@@ -1051,6 +1063,18 @@ static const char *const prim_names[] = {
   "array_freeze",
   "string_concat3",
   "string_concat4",
+  "atomic_get",
+  "atomic_set",
+  "atomic_exchange",
+  "atomic_ticket",
+  "ticket_value",
+  "atomic_swap",
+  "atomic_add",
+  "atomic_array_get",
+  "atomic_array_set",
+  "atomic_array_exchange",
+  "atomic_array_ticket",
+  "atomic_array_swap",
 };
 
 static const unsigned char prim_arity[] = {
@@ -1575,6 +1599,18 @@ static const unsigned char prim_arity[] = {
   4,
   1,
   3,
+  4,
+  1,
+  2,
+  2,
+  1,
+  1,
+  3,
+  2,
+  2,
+  3,
+  3,
+  2,
   4,
 };
 
@@ -2104,6 +2140,18 @@ static const unsigned char prim_result[] = {
   6,
   6,
   6,
+  0,
+  8,
+  0,
+  0,
+  0,
+  5,
+  1,
+  0,
+  8,
+  0,
+  0,
+  5,
 };
 
 #define RUNE_PRIM_LIST(X) \
@@ -2628,6 +2676,18 @@ static const unsigned char prim_result[] = {
   X(bytes_update_word) \
   X(array_freeze) \
   X(string_concat3) \
-  X(string_concat4)
+  X(string_concat4) \
+  X(atomic_get) \
+  X(atomic_set) \
+  X(atomic_exchange) \
+  X(atomic_ticket) \
+  X(ticket_value) \
+  X(atomic_swap) \
+  X(atomic_add) \
+  X(atomic_array_get) \
+  X(atomic_array_set) \
+  X(atomic_array_exchange) \
+  X(atomic_array_ticket) \
+  X(atomic_array_swap)
 
 #endif

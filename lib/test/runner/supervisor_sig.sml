@@ -11,7 +11,8 @@
    one whose output passes its cap is stopped by its file-size limit and by
    the loop, which looks at the files' sizes. When the job's process has
    ended and its group has not, the rest of the group is killed and the job
-   is said to have left processes behind.
+   is said to have left processes behind. On Linux a job that is ended takes
+   the groups that its processes made with it.
 
    Area: Testing *)
 signature SUPERVISOR =
@@ -62,7 +63,8 @@ sig
      `finished` says what the command came to; one to run `Again` is
      started again. A command that waits for one that did not pass is not
      started, and is `Cancelled`. An interrupt (`SML90.Interrupt`) kills every
-     running group and is raised again. *)
+     running group, and on Linux the groups made under it, and is raised
+     again. *)
   val run : {commands : command vector, cpus : int, memory : int,
              finished : int * result -> verdict, tick : int -> unit} -> unit
 end

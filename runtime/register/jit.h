@@ -18,7 +18,7 @@
 
 #include "vm.h"
 
-/* --jit=MODE (vm->jit.mode): which tiers run. No option gives
+/* --jit=MODE (vm->shared->jit.mode): which tiers run. No option gives
    JIT_DEFAULT, which jit_program makes the mode of the sweep's choosing
    (M6) the first time it is asked. */
 enum JitMode {

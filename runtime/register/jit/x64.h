@@ -109,6 +109,8 @@ void x64_sub_rm(X64 *a, int dst, int base, int32_t disp);       /* dst -= [base 
 void x64_sub_mr(X64 *a, int base, int32_t disp, int src);
 void x64_cmp_mr(X64 *a, int base, int32_t disp, int src);       /* [base + disp] against src */
 void x64_cmp_rm(X64 *a, int r, int base, int32_t disp);         /* r against [base + disp] */
+void x64_xchg_mr(X64 *a, int base, int32_t disp, int r);        /* r and [base + disp] exchanged, locked as it always is */
+void x64_lock_cmpxchg_mr(X64 *a, int base, int32_t disp, int r);  /* [base + disp] := r where it is rax (ZF), else rax := [base + disp] */
 void x64_cmp_mi(X64 *a, int base, int32_t disp, int32_t imm);   /* 64-bit compare with a sign-extended imm */
 void x64_cmp8_mi(X64 *a, int base, int32_t disp, int imm8);     /* byte compare */
 void x64_cmp32_mi(X64 *a, int base, int32_t disp, int32_t imm);

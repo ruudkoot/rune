@@ -515,6 +515,145 @@
     }
    ]
   },
+  "ATOMIC": {
+   "doc": "Cells whose every operation is one step, for a value that several fibers\nread and write.\n\nA read of a `ref` and a write that follows it are two steps: a fiber that\nreads a counter, adds to it and writes it back loses what another fiber\nadded in between. An operation of this structure is one step, which no\noperation of another fiber falls inside, and the operations on all these\ncells, the elements of an `Array` included, happen in one order that every\nfiber agrees on. Of a `ref` and of an array that two fibers use at once a\nprogram knows less: a read gives a value that some fiber wrote there, and\nnothing is said of the order in which writes to two cells are seen.\n\nAn update of any other kind reads the cell for a `ticket`, works out the\nnew value of the ticket's, and stores it where the cell still holds what\nthe ticket is for, or begins again:\n\n```sml\nfun update (c, f) =\n  let val k = ticket c\n  in if compareAndSet (c, k, f (value k)) then () else update (c, f)\n  end\n```\n\nA program that runs one fiber may use these cells too: to it they are\n`ref` cells of another type.\n\n> **Deviation** `ATOMIC/not-in-the-specification`. The specification says\nnothing of programs that do several things at once. This signature is\nRune's alone, and a program that uses it is not a portable one.\n\n**See also** `ARRAY`, `RUNTIME.maskInterrupt`\n\n",
+   "page": "sig/ATOMIC.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type 'a t",
+     "doc": "A cell that holds one value.\n\nIt is not a `ref`: `!` and `:=` do not apply to it, so that no use of\nit goes around the operations below, and it has no equality.\n\n",
+     "page": "sig/ATOMIC.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "new",
+     "spec": "val new : 'a -> 'a t",
+     "doc": "`new x` is a new cell that holds `x`.\n\n",
+     "page": "sig/ATOMIC.md#val-new"
+    },
+    {
+     "kind": "val",
+     "name": "get",
+     "spec": "val get : 'a t -> 'a",
+     "doc": "`get c` is what `c` holds.\n\n**Example** `get (new 1) = 1`\n\n",
+     "page": "sig/ATOMIC.md#val-get"
+    },
+    {
+     "kind": "val",
+     "name": "set",
+     "spec": "val set : 'a t * 'a -> unit",
+     "doc": "`set (c, x)` makes `c` hold `x`.\n\n**Example** `let val c = new 1 in set (c, 2); get c end = 2`\n\n",
+     "page": "sig/ATOMIC.md#val-set"
+    },
+    {
+     "kind": "val",
+     "name": "exchange",
+     "spec": "val exchange : 'a t * 'a -> 'a",
+     "doc": "`exchange (c, x)` makes `c` hold `x`, and is what it held before.\n\n**Example** `let val c = new 1 val old = exchange (c, 2) in (old, get c) end = (1, 2)`\n\n",
+     "page": "sig/ATOMIC.md#val-exchange"
+    },
+    {
+     "kind": "type",
+     "name": "ticket",
+     "spec": "type 'a ticket",
+     "doc": "A ticket for what a cell held when it was read, by which\n`compareAndSet` knows whether the cell holds it still.\n\nThe value itself does not say so. Two equal values may be one or two,\nand which they are is no question a program can ask of a `real`, a\ntuple or a function (`RUNTIME.same`): a real read from a cell and\ncompared with what the cell holds may be found another each time.\n\n",
+     "page": "sig/ATOMIC.md#type-ticket"
+    },
+    {
+     "kind": "val",
+     "name": "ticket",
+     "spec": "val ticket : 'a t -> 'a ticket",
+     "doc": "`ticket c` reads `c`, as `get` does, and is a ticket for what it\nheld.\n\n",
+     "page": "sig/ATOMIC.md#val-ticket"
+    },
+    {
+     "kind": "val",
+     "name": "value",
+     "spec": "val value : 'a ticket -> 'a",
+     "doc": "`value k` is the value that `k` is a ticket for.\n\n**Example** `value (ticket (new 1)) = 1`\n\n",
+     "page": "sig/ATOMIC.md#val-value"
+    },
+    {
+     "kind": "val",
+     "name": "compareAndSet",
+     "spec": "val compareAndSet : 'a t * 'a ticket * 'a -> bool",
+     "doc": "`compareAndSet (c, k, x)` makes `c` hold `x` and is `true` where `c`\nholds what `k` is a ticket for; else it changes nothing and is `false`.\n\nIt never fails without cause: where nothing was stored in `c` since\n`ticket c` made `k`, it is `true`. The other way round a cell that was\nchanged, and changed back to the same value, may hold what `k` is a\nticket for again, so `true` does not say that nothing was stored.\n\n**Example** `let val c = new 0.1 val k = ticket c in (compareAndSet (c, k, value k + 1.0), compareAndSet (c, k, 0.0)) end = (true, false)`\n\n",
+     "page": "sig/ATOMIC.md#val-compareandset"
+    },
+    {
+     "kind": "val",
+     "name": "fetchAdd",
+     "spec": "val fetchAdd : int t * int -> int",
+     "doc": "`fetchAdd (c, n)` adds `n` to the integer that `c` holds, and is what\n`c` held before.\n\n**Raises** `Overflow` when the sum is no `int`; `c` then holds what it\ndid.\n\n**Example** `let val c = new 5 val old = fetchAdd (c, ~2) in (old, get c) end = (5, 3)`\n\n",
+     "page": "sig/ATOMIC.md#val-fetchadd"
+    },
+    {
+     "kind": "structure",
+     "name": "Array",
+     "spec": "structure Array : sig ... end",
+     "doc": "Arrays each of whose elements is such a cell, in the space of an\narray.\n\n",
+     "page": "sig/ATOMIC.md#str-array"
+    },
+    {
+     "kind": "type",
+     "name": "Array.array",
+     "spec": "type 'a array",
+     "doc": "An array of cells. It is not an `ARRAY.array`, and has no\nequality.\n\n",
+     "page": "sig/ATOMIC.md#type-array.array"
+    },
+    {
+     "kind": "val",
+     "name": "Array.array",
+     "spec": "val array : int * 'a -> 'a array",
+     "doc": "`array (n, x)` is a new array of `n` cells that each hold `x`.\n\n**Raises** `Size` when `n` is negative or more than `ARRAY.maxLen`.\n\n",
+     "page": "sig/ATOMIC.md#val-array.array"
+    },
+    {
+     "kind": "val",
+     "name": "Array.length",
+     "spec": "val length : 'a array -> int",
+     "doc": "`length a` is the number of cells of `a`.\n\n**Example** `length (array (3, ())) = 3`\n\n",
+     "page": "sig/ATOMIC.md#val-array.length"
+    },
+    {
+     "kind": "val",
+     "name": "Array.get",
+     "spec": "val get : 'a array * int -> 'a",
+     "doc": "`get (a, i)` is what cell `i` of `a` holds; the first is cell 0.\n\n**Raises** `Subscript` when `a` has no cell `i`.\n\n**Example** `get (array (3, #\"x\"), 2) = #\"x\"`\n\n",
+     "page": "sig/ATOMIC.md#val-array.get"
+    },
+    {
+     "kind": "val",
+     "name": "Array.set",
+     "spec": "val set : 'a array * int * 'a -> unit",
+     "doc": "`set (a, i, x)` makes cell `i` of `a` hold `x`.\n\n**Raises** `Subscript` when `a` has no cell `i`.\n\n",
+     "page": "sig/ATOMIC.md#val-array.set"
+    },
+    {
+     "kind": "val",
+     "name": "Array.exchange",
+     "spec": "val exchange : 'a array * int * 'a -> 'a",
+     "doc": "`exchange (a, i, x)` makes cell `i` of `a` hold `x`, and is what it\nheld before.\n\n**Raises** `Subscript` when `a` has no cell `i`.\n\n",
+     "page": "sig/ATOMIC.md#val-array.exchange"
+    },
+    {
+     "kind": "val",
+     "name": "Array.ticket",
+     "spec": "val ticket : 'a array * int -> 'a ticket",
+     "doc": "`ticket (a, i)` reads cell `i` of `a`, and is a ticket for what it\nheld.\n\n**Raises** `Subscript` when `a` has no cell `i`.\n\n",
+     "page": "sig/ATOMIC.md#val-array.ticket"
+    },
+    {
+     "kind": "val",
+     "name": "Array.compareAndSet",
+     "spec": "val compareAndSet : 'a array * int * 'a ticket * 'a -> bool",
+     "doc": "`compareAndSet (a, i, k, x)` makes cell `i` of `a` hold `x` and is\n`true` where it holds what `k` is a ticket for; else it changes\nnothing and is `false`.\n\n**Raises** `Subscript` when `a` has no cell `i`.\n\n",
+     "page": "sig/ATOMIC.md#val-array.compareandset"
+    }
+   ]
+  },
   "BIN_IO": {
    "doc": "Binary files: the imperative streams of bytes, with the ways of opening a\nfile.\n\nIt is `IMPERATIVE_IO` over `Word8.word`, with the same three `open`\nfunctions as `TEXT_IO` and nothing else: there are no lines in a binary\nfile, no standard streams of bytes, and no `openString`.\n\n**See also** `TEXT_IO`, `IMPERATIVE_IO`, `STREAM_IO`, `PRIM_IO`, `BYTE`\n\n",
    "page": "sig/BIN_IO.md",
@@ -13390,6 +13529,7 @@
   "Array": "ARRAY",
   "Array2": "ARRAY2",
   "ArraySlice": "ARRAY_SLICE",
+  "Atomic": "ATOMIC",
   "BinIO": "BIN_IO",
   "BinIO.StreamIO": "STREAM_IO",
   "BinPrimIO": "PRIM_IO",
