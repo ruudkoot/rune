@@ -25,9 +25,15 @@
 
 #include "vm.h"
 
+/* A fiber is FIBER_PARKED in a park alone, where the value it waits for has
+   its place on the fiber's stack, and who gives one puts it there. One that
+   something else keeps from running is in a state of its own, whatever that
+   is: it may have begun a wait and handed it on before, and a value given to
+   that meanwhile is kept with the fiber (value, permit), as for one that
+   runs, until it parks. */
 enum { FIBER_RUNS = 0,      /* the worker's (vm->fiber) */
        FIBER_READY,         /* in the run queue */
-       FIBER_PARKED,        /* waits for a value, its place for it on its stack (fiber_unpark) */
+       FIBER_PARKED,        /* in its present wait (fiber_wait_park), or in fiber_park */
        FIBER_ENDED,         /* a struct with no fiber: kept for the next spawn */
        FIBER_MADE };        /* one taken for a spawn, which has no fiber yet */
 

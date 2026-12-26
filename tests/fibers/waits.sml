@@ -69,6 +69,14 @@ val () = say (raised (fn () => Fiber.park stale))
 val () = say (Int.toString (Fiber.park out))
 val () = say (raised (fn () => Fiber.park out))
 
+(* what a wait was given and its fiber did not take is gone with it: the park
+   on the next one is not done until that has a value, of its own type *)
+val untaken = Fiber.wait ()
+val a = Fiber.unpark (untaken, "of the old one")
+val next : int Fiber.wait = Fiber.wait ()
+val _ = Fiber.spawn (fn () => ignore (Fiber.unpark (next, 3)))
+val () = say ("given and not taken: " ^ Bool.toString a ^ ", then " ^ Int.toString (Fiber.park next))
+
 (* fibers of which nothing but their waits is held, through collections and
    more fibers; what is given to each is made after the last of them *)
 val sum = ref 0

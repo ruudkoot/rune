@@ -9,6 +9,7 @@ Fiber.park: not the present wait of this fiber
 the old one: false, the new: true
 2
 Fiber.park: not the present wait of this fiber
+given and not taken: true, then 3
 held 20, then 20, collected 30
 sum 1630, left 0
 int unit nil real boxed string pair function 

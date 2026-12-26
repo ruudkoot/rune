@@ -943,9 +943,14 @@ by the structure `Fiber` of the Basis Library
   is over: it was given a value, its fiber began another, or its fiber ended.
   Whatever ends a wait does it by one function, `fiber_wait_close`, which
   writes `FIBER_GONE` where the fiber's word was and says whether it was the
-  one that did. That a wait is an object and no number is the collector's
-  doing: what a parked fiber lives by is that something names it (below), and
-  what waits for a value is to be found by its wait alone.
+  one that did. The value goes on the stack of a fiber that is parked, and is
+  kept beside one that is not until it parks. `FIBER_PARKED` says that a value
+  has its place at the end of the stack, so it is the state of a fiber in a
+  park and of no other: a fiber may begin a wait, hand it on and then be kept
+  from running by something else, which has a state of its own for that. That
+  a wait is an object and no number is the collector's doing: what a parked
+  fiber lives by is that something names it (below), and what waits for a
+  value is to be found by its wait alone.
 * **The end.** What a fiber's function returns is dropped. The first fiber's
   return is the program's, whatever the others are doing; an exception that
   a fiber does not handle ends the program as one of the first does, its
