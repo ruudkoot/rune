@@ -9,13 +9,13 @@ assign	tests/perf/operations/basics.sml	assign 1000000	assign 2000000	1000000	r 
 output	tests/perf/operations/basics.sml	output 200000	output 400000	200000	TextIO.output of a line of 15 characters	44	0	0
 output1	tests/perf/operations/basics.sml	output1 200000	output1 400000	200000	TextIO.output1 of a character	37	0	0
 print	tests/perf/operations/basics.sml	print 200000	print 400000	200000	print of a line of 15 characters	9	0	0
-file-output	tests/perf/operations/streams.sml	output 200000	output 400000	200000	TextIO.output of a line of 15 characters to a file	26.19	0	0
+file-output	tests/perf/operations/streams.sml	output 200000	output 400000	200000	TextIO.output of a line of 15 characters to a file	26.2	0	0
 file-output1	tests/perf/operations/streams.sml	output1 200000	output1 400000	200000	TextIO.output1 of a character to a file	27.01	0.01	0
 file-bin-output1	tests/perf/operations/streams.sml	binOutput1 200000	binOutput1 400000	200000	BinIO.output1 of a byte to a file	27.02	0.01	0
-file-input1	tests/perf/operations/streams.sml	input1 1	input1 3	600000	TextIO.input1 of a file	32.02	33.03	1
-file-bin-input1	tests/perf/operations/streams.sml	binInput1 1	binInput1 3	600000	BinIO.input1 of a file	36.02	33.03	1
-file-inputLine	tests/perf/operations/streams.sml	inputLine 2	inputLine 12	200000	TextIO.inputLine of a line of 15 characters of a file	309.42	2341.29	12.03
-file-inputAll	tests/perf/operations/streams.sml	inputAll 10	inputAll 110	7500	4,000 characters of TextIO.inputAll of a file	105.38	8175.15	7.87
+file-input1	tests/perf/operations/streams.sml	input1 1	input1 3	600000	TextIO.input1 of a file	34.02	33.03	1
+file-bin-input1	tests/perf/operations/streams.sml	binInput1 1	binInput1 3	600000	BinIO.input1 of a file	38.02	33.03	1
+file-inputLine	tests/perf/operations/streams.sml	inputLine 2	inputLine 12	200000	TextIO.inputLine of a line of 15 characters of a file	310.45	2341.32	12.03
+file-inputAll	tests/perf/operations/streams.sml	inputAll 10	inputAll 110	7500	4,000 characters of TextIO.inputAll of a file	112.63	8183.05	8.2
 atomic-swap	tests/perf/operations/atomics.sml	swap 1000000	swap 2000000	1000000	a read and a compare-and-swap (Atomic), + 1	17	0	0
 atomic-add	tests/perf/operations/atomics.sml	add 1000000	add 2000000	1000000	Atomic.fetchAdd	9	0	0
 atomic-exchange	tests/perf/operations/atomics.sml	exchange 1000000	exchange 2000000	1000000	Atomic.exchange	8	0	0
@@ -31,5 +31,5 @@ fiber-buffer	examples/benchmarks/shared/fibers.sml,examples/benchmarks/shared/ta
 fiber-mutex	examples/benchmarks/shared/fibers.sml,examples/benchmarks/shared/task-fibers.sml,tests/perf/operations/fibers.sml	mutex 200000	mutex 400000	200000	r := !r + 1 in a mutex that no other fiber wants	54	0	0
 fiber-choice2	examples/benchmarks/shared/fibers.sml,examples/benchmarks/shared/task-fibers.sml,tests/perf/operations/fibers.sml	choice 50000 2	choice 100000 2	50000	a value of whichever of 2 channels has one	141	114.67	5.33
 fiber-choice8	examples/benchmarks/shared/fibers.sml,examples/benchmarks/shared/task-fibers.sml,tests/perf/operations/fibers.sml	choice 50000 8	choice 100000 8	50000	a value of whichever of 8 channels has one	360.02	283.57	12.45
-fiber-fork	examples/benchmarks/shared/fibers.sml,examples/benchmarks/shared/task-fibers.sml,tests/perf/operations/fibers.sml	fork 50000	fork 100000	50000	a task forked and joined, a fiber each	58	128	7
-fiber-each	examples/benchmarks/shared/fibers.sml,examples/benchmarks/shared/task-fibers.sml,tests/perf/operations/fibers.sml	each 50000 100	each 100000 100	50000	one of 100 fibers that are made and waited for together	41.42	112.4	4.03
+fiber-fork	examples/benchmarks/shared/fibers.sml,examples/benchmarks/shared/task-fibers.sml,tests/perf/operations/fibers.sml	fork 50000	fork 100000	50000	a task forked and joined, a fiber each	61	128	7
+fiber-each	examples/benchmarks/shared/fibers.sml,examples/benchmarks/shared/task-fibers.sml,tests/perf/operations/fibers.sml	each 50000 100	each 100000 100	50000	one of 100 fibers that are made and waited for together	44.42	112.4	4.03
