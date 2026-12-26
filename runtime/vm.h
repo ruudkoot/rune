@@ -568,6 +568,7 @@ typedef struct Fiber {
     struct Fiber *queue;     /* the next in the run queue, or of the structs that wait for a spawn */
 } Fiber;
 
+#define FIBER_QUANTUM 10000   /* VMShared.quantum, where nothing else is said */
 /* The program's fibers and their scheduler (runtime/fiber.c, and the
    collector's part, runtime/gc/fibers.c): one queue, one worker */
 typedef struct Fibers {
@@ -602,6 +603,10 @@ typedef struct Fibers {
     Timer alarm;             /* the program's alarm (posix_alarm), and who set it, NULL once that one has ended */
     Fiber *alarm_of;
     StackSeen unseen;        /* the summary of a stack that has none */
+    /* the thread that asks for a turn each quantum (runtime/monitor.c), NULL
+       where there is none; and that the first spawn has asked for one */
+    struct Monitor *monitor;
+    int monitored;
 } Fibers;
 
 /* A worker's copies (above): vm_view makes them, and nothing else writes
@@ -1051,6 +1056,7 @@ typedef struct VMShared {
        they give way themselves */
     int sliced;
     uint64_t slice;
+    int64_t quantum;         /* else the microseconds between two requests of the monitor's for a turn; 0: none (--quantum=N) */
     const char *io_name;     /* --io: the backend that operations that wait are to have; NULL: the first there is */
     /* --check-bytecode: a linked program's bytecode checked as a file's is
        (load_program_mem), and what the check finds of any program held to
@@ -1393,6 +1399,33 @@ void vm_grow_frames(VM *vm);                 /* make room for another frame */
    run no fibers yet */
 #define NATIVE_SLACK 256
 static inline size_t vm_slack(const VM *vm) { return vm->shared->jit.native || vm->shared->linked ? NATIVE_SLACK : ROOM_SLACK; }
+/* What asks something of the worker (VM.interrupt), and the word that its
+   compiled code's calls compare with (VM.stack_room), as the worker reads
+   and writes them: other threads write both at any time, the monitor and on
+   Windows the interrupt's. A request is never read out of stack_room, where
+   the worker may have written over a 0: the bit is what counts, which it
+   reads again after each write (clean_written) */
+static inline int vm_asked(const VM *vm) {
+#if defined(__GNUC__)
+    return __atomic_load_n(&vm->interrupt, __ATOMIC_RELAXED);
+#else
+    return vm->interrupt;
+#endif
+}
+static inline uintptr_t vm_room_left(const VM *vm) {
+#if defined(__GNUC__)
+    return __atomic_load_n(&vm->stack_room, __ATOMIC_RELAXED);
+#else
+    return vm->stack_room;
+#endif
+}
+static inline void vm_room_set(VM *vm, uintptr_t room) {
+#if defined(__GNUC__)
+    __atomic_store_n(&vm->stack_room, room, __ATOMIC_RELAXED);
+#else
+    vm->stack_room = room;
+#endif
+}
 /* VM.stack_room for a clean part that ends at slot clean: a number, which
    lies before the stack where that part is shorter than the slack (a new
    fiber's), so that a check that has the need added is exact there too */
@@ -1402,7 +1435,7 @@ static inline uintptr_t vm_room(const VM *vm, size_t clean) {
 void vm_claim_stack(VM *vm, size_t need);
 void vm_stack_ahead(VM *vm, size_t need);   /* the same, where the stack it makes is far from the limit */
 /* whether a poll raises the interrupt: one waits, and the mask lets it */
-static inline int vm_interrupted(const VM *vm) { return (vm->interrupt & 1) && !vm->fiber->interrupt_mask; }
+static inline int vm_interrupted(const VM *vm) { return (vm_asked(vm) & 1) && !vm->fiber->interrupt_mask; }
 /* VM.alloc_limit made again where alloc's room or --gc-stress has changed
    (native-frames.md, M8): every change of alloc.from or alloc.size ends
    with this. 0 too while the user's interrupt waits and the mask lets it
@@ -1579,6 +1612,12 @@ void vm_interrupt_bits(VM *vm, int clear, int set);
    the callee runs -- where compiled code's call polls -- never a jump
    back's. */
 #define INTERRUPT_LIMIT 4
+/* Bit 8: the monitor asks for a turn (runtime/monitor.c), of whichever fiber
+   runs, its mask or not; and what sets it, from another thread. The worker
+   clears it as it takes the request (register/interp.c, reg_poll_slow), and
+   nothing else does. */
+#define INTERRUPT_TURN 8
+void vm_ask_turn(VM *vm);
 #define LIMIT_STACK 0
 #define LIMIT_HEAP 1
 static inline int vm_limit_due(const VM *vm) { return vm->fiber->limit_pending && !vm->fiber->interrupt_mask; }
@@ -1660,8 +1699,11 @@ int dbg_in_user(const VM *vm);               /* the user's code runs: a frame ab
 /* whether a poll leaves for the debug loop (bit 2), or makes the user's
    interrupt a pause */
 static inline int vm_debug_leaves(VM *vm) {
-    return (vm->interrupt & 2) || ((vm->interrupt & 1) && vm->shared->dbg && vm->shared->dbg->pauses && !vm->fiber->interrupt_mask && dbg_pause(vm));
+    return (vm_asked(vm) & 2) || ((vm_asked(vm) & 1) && vm->shared->dbg && vm->shared->dbg->pauses && !vm->fiber->interrupt_mask && dbg_pause(vm));
 }
+/* whether compiled code leaves its poll to the interpreter's: for that, or
+   for a turn that the monitor asks for */
+static inline int vm_poll_leaves(VM *vm) { return vm_debug_leaves(vm) || (vm_asked(vm) & INTERRUPT_TURN); }
 /* The code of <debug>, in the VM's instruction set, at out (64 bytes);
    its length, 0 where the VM has no debugger (runtime/stack) */
 uint32_t debug_function_code(uint8_t *out, uint32_t *nlocals);

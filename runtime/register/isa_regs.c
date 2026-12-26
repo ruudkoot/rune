@@ -840,7 +840,7 @@ int vm_frames_install(VM *vm, const FrameRecord *frames, size_t n, const char **
     vm->func = frames[n - 1].func;
     free(words);
     vm->stack_clean = vm->sp;   /* nothing above it claimed (vm.h, M6) */
-    vm->stack_room = vm_room(vm, vm->sp);
+    vm_room_set(vm, vm_room(vm, vm->sp));
     vm->barrier_at = 0;
     vm_frames_mark_low(vm, 0);
     return 1;

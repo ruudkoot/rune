@@ -143,14 +143,15 @@ struct
           need(String.isSubstring "PASS foreign callbacks:" (command (OS.Path.file vm ^ "-callbacks")
             (vm :: options @ [output,subject])),"foreign callback fixture did not finish")
         (* callback-fibers.sml, and blocking.sml beside it. many: whether the
-           VM runs more than one fiber *)
+           VM runs more than one fiber; they switch only where they say so, as
+           the fixtures want it *)
         fun blockingOf output = output ^ "-blocking.rbc"
         fun compileFibers target output =
           (compile target "tests/ffi/callback-fibers.sml" output;compile target "tests/ffi/blocking.sml" (blockingOf output))
         fun fibers many vm options output subject =
           let val fibers=if many then "many" else "one fiber"
               fun run name output line=need(String.isSubstring (line ^ fibers) (command (OS.Path.file vm ^ name)
-                (vm :: options @ [output,subject])),name ^ ": the fixture did not finish")
+                (vm :: options @ (if many then ["--slice=0"] else []) @ [output,subject])),name ^ ": the fixture did not finish")
           in run "-fibers" output "PASS fibers in callbacks: ";
              run "-blocking" (blockingOf output) "PASS blocking calls: ";
              (* the program's end does not wait for a call that is under way,

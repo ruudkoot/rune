@@ -933,9 +933,9 @@ by the structure `Fiber` of the Basis Library
   force of a suspension that another fiber is evaluating, which waits for its
   value (*Suspensions* of [ir.md](ir.md)); a primitive that has to wait for
   something outside the program ([below](#what-fibers-wait-for-outside)); or
-  its end. What is ready runs first in, first out. Under `runevm --slice=N` a
-  fiber's turn ends at a call or a jump back too ([Turns](#turns)); nothing
-  else switches, no allocation and no return.
+  its end. What is ready runs first in, first out. And the runtime takes the
+  worker from a fiber that computes for long, at a call or a jump back
+  ([Turns](#turns)); nothing else switches, no allocation and no return.
 * **A fiber waits at a wait**, which is for one value and has the type of it:
   a fiber's name says nothing of the value its next park is to have, so
   nothing is given to a name. `fiber_wait ()` makes one, an object of 16
@@ -1060,7 +1060,23 @@ its caller's reads of them, which is what lets those results travel in cells
 that all fibers share (`tests/fibers/results.sml`), and none between a
 suspension's entry and its `BLACKHOLE`.
 
-**The deterministic schedule.** `runevm --slice=N` ends a turn at the first
+**The monitor.** A thread of the runtime's (`runtime/monitor.c`), started at
+the program's first spawn, asks the worker for a turn every 10 ms, the
+*quantum*; `runevm --quantum=N` makes it N microseconds, and 0 does without.
+It writes a bit of `VM.interrupt` and makes `VM.stack_room` 0
+(`vm_ask_turn`), which is what the polls look at as they are, so that nothing
+is added to the code that runs, and the interpreter's poll takes the request
+and then makes the turn. Compiled code leaves to it for that. One request
+stands for any number: a primitive that runs for a second, which never polls,
+is followed by one turn. The monitor runs no code of the program's and reads
+nothing of the VM; while the worker sleeps for what comes from outside, it
+sleeps too. It is a clock's schedule, another one in every run, and a program
+with one fiber has none. A turn that finds nobody ready looks at once at what
+comes from outside, so a fiber that computes keeps one that waits for a time
+or a pipe from running for a quantum at most.
+
+**The deterministic schedule.** `runevm --slice=N` does without the monitor
+and ends a turn at the first
 poll at which the fiber has run N instructions since it got the worker, or
 since a slice of its ended with nobody else ready. N is at least 2, since
 after one instruction a fiber would give way at the very poll it came back
@@ -1230,11 +1246,18 @@ The REPL catches it ([repl.md](repl.md), *Interrupts*). `tests/lang`'s
 catches the interrupt, as Ctrl-C does; `tests/repl/interrupt.in` sends the
 REPL `SIGINT` while a declaration loops.
 
-The flag has three bits: 1 the user's interrupt, which the system layer's
+The flag has four bits: 1 the user's interrupt, which the system layer's
 handler writes and the reads of a terminal look at; 2 the debugger's
 (*The debugger*), which only makes compiled code leave for the interpreter
-at its next poll; and 4, a limit the program catches waiting (*Limits a
-program catches*), which makes the polls go to their slow paths.
+at its next poll; 4, a limit the program catches waiting (*Limits a
+program catches*), which makes the polls go to their slow paths; and 8, the
+monitor's, that the fiber's turn is over ([Turns](#turns)), which no mask holds.
+Handlers and other threads write the flag too, so it is changed a bit at a time
+(`vm_interrupt_bits`), and whoever takes a request clears its bit before doing
+what it asks. A 0 in `VM.stack_room` or `VM.alloc_limit` may be overwritten by
+the worker, which therefore reads the flag again after each write of its own
+(`clean_written`, `vm_alloc_limit`); one that is left is an early look and no
+more.
 
 ## Limits a program catches
 
@@ -1534,8 +1557,9 @@ same layout on all three VMs -- the counts of `bin/runevm`, `runevm.exe` and
 
 What is *not* reproducible: the addresses of objects, the number of
 collections (it follows the heap size), and anything the system answers --
-the clock, the environment, the file system. A program with several fibers is
-as reproducible as one with one under `runevm --slice=N`
+the clock, the environment, the file system -- and, by default, where a program
+with several fibers switches, which a clock decides. It is
+as reproducible as one with one fiber under `runevm --slice=N`
 ([Turns](#turns)), its schedule being a matter of the count then.
 
 ## The system layer
@@ -2282,7 +2306,7 @@ loading goes on loading. A native executable loads units as `runevm` does, and r
 The whole command line -- `--disasm`, `--trace`, `--stats`, `--count`,
 `--gc-stress`, `--gc-stress-cycles`, `--gc-stress-full`, `--gc-verify`, `--checked`, `--check-bytecode`, `--heap-size`, `--heap-limit`,
 `--heap-fill`, `--heap-stack`, `--nursery`, `--gc`, `--old-space`, `--caf-tables`, `--stack-size`, `--equality-work`, `--gc-log`,
-`--emulate-fork`, `--restore`, `--name`, `--processors`, `--slice`, `--version` -- is described in
+`--emulate-fork`, `--restore`, `--name`, `--processors`, `--slice`, `--quantum`, `--version` -- is described in
 [bytecode.md](bytecode.md).
 
 ## Native code made ahead of time

@@ -23,21 +23,26 @@
 
 /* 0: on (the mask holds the interrupt, or nothing a jump back raises
    waits); 1: raised; 2: the VM at the instruction's start for the debug
-   loop (runtime/debug.c). Out of the loops' way, so that their code is
+   loop (runtime/debug.c); 3: another fiber runs, for the monitor asked for
+   a turn, and the VM is where that one goes on. Out of the loops' way, so that their code is
    what it was. */
 #if defined(__GNUC__)
 __attribute__((noinline, cold))
 #endif
 int reg_poll_slow(VM *vm, uint32_t len, int call) {
-    if (!(vm->interrupt & 2) && vm->fiber->interrupt_mask) return 0;
-    if ((vm->interrupt & 2) || ((vm->interrupt & 1) && vm->shared->dbg && vm->shared->dbg->pauses && dbg_pause(vm))) {
+    if (vm_debug_leaves(vm)) {
         vm->pc -= len;
         vm->instructions--;
         return 2;
     }
+    if (vm_asked(vm) & INTERRUPT_TURN) {
+        vm_interrupt_bits(vm, INTERRUPT_TURN, 0);   /* taken, before the turn */
+        if (fiber_asked(vm, len)) return 3;
+    }
+    if (vm->fiber->interrupt_mask) return 0;
     /* a limit the program catches, at a call alone (vm_limit_due), first */
     if (call && vm_limit_due(vm)) { vm_limit_raise(vm); return 1; }
-    if (!(vm->interrupt & 1)) return 0;
+    if (!(vm_asked(vm) & 1)) return 0;
     vm_interrupt(vm);
     return 1;
 }

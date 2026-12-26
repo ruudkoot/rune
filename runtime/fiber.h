@@ -156,6 +156,11 @@ void fiber_alarm_given(VM *vm);
    goes on, nobody else being ready, or C's frames of a callback being
    on the worker's stack (D15).
 
+   A poll does so for one of two reasons. As a rule the monitor asks for it
+   (monitor.c), each quantum of a clock, by a bit of VM.interrupt, which
+   every poll reads as it is: nothing is added to what runs, and where a
+   program switches is another place in every run.
+
    Under --slice=N, the deterministic schedule, a poll does so once the
    fiber has run N instructions since it was given the worker (VM.slice_end):
    the interpreter's loop for it asks at each (runtime/register/loop_words.h,
@@ -164,6 +169,7 @@ void fiber_alarm_given(VM *vm);
    (runtime/register/jit/compile.c, SLOW_SLICE). So a program makes the same
    switches on every engine and in every run. */
 int fiber_turn(VM *vm, uint32_t len);
+int fiber_asked(VM *vm, uint32_t len);   /* the same, for the monitor */
 /* a slice begins with the instruction after `instructions` */
 static inline void fiber_slice(VM *vm) {
     if (vm->shared->slice) vm->slice_end = vm->instructions + vm->shared->slice;
@@ -171,6 +177,17 @@ static inline void fiber_slice(VM *vm) {
 /* the least slice that lets a fiber on: at one instruction it would give way
    at the poll it came back to, for ever */
 #define FIBER_SLICE_LEAST 2
+
+/* the monitor started, where the program is to have one; and stopped, once
+   it writes nothing more. In the child of a fork its thread is not there.
+   The worker is about to sleep, or is awake again: the monitor need not
+   look meanwhile */
+typedef struct Monitor Monitor;
+void fiber_monitor_start(VM *vm);
+void fiber_monitor_stop(VM *vm);
+void fiber_monitor_forked(VM *vm);
+void fiber_monitor_asleep(Monitor *m);
+void fiber_monitor_awake(Monitor *m);
 
 /* the primitives' bodies, for prims.c */
 int fiber_spawn(VM *vm);

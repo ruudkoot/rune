@@ -38,11 +38,11 @@ void fiber_walk_begin(VM *vm, FiberWalk *w) {
     w->top_frame = vm->top_frame;
     w->verify_frame = vm->verify_frame;
     w->scope = vm->callback_scope;
-    w->room = vm->stack_room != 0;
+    w->room = vm_room_left(vm) != 0;
     fiber_save(vm, vm->fiber);
     vm->callback_scope = NULL;   /* a callback's frames are the running fiber's */
     vm->verify_frame = NULL;
-    vm->stack_room = 0;          /* the one that runs has it made again */
+    vm_room_set(vm, 0);          /* the one that runs has it made again */
 }
 void fiber_walk_in(VM *vm, Fiber *f) {
     fiber_load(vm, f);

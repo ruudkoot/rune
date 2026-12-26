@@ -22,7 +22,7 @@
 #define RAISED() NEXT
 #define NEW_PROGRAM() ((void)jit)
 #define POLL_BACK(len) \
-    if (vm->interrupt & 1) { \
+    if (vm_asked(vm) & 1) { \
         if (!vm->fiber->interrupt_mask) { \
             if (vm->shared->dbg->pauses && dbg_pause(vm)) { pc -= (len); count--; NEXT; } \
             SYNC(); vm_interrupt(vm); RELOAD(); RAISED(); \

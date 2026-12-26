@@ -34,4 +34,8 @@ val () = reached 1
 val () = loops 5
 val () = each (5, ways @ List.rev ways)
 val () = calls 13
+(* a program that no other could take the place of goes on as it was, with its turns *)
+val () = Posix.Process.exec ("no/such/program", ["program"]) handle OS.SysErr _ => ()
+val () = each (13, ways)
+val () = loops 17
 val () = print ("each had its turn: " ^ Int.toString (!turns) ^ ", " ^ Int.toString (!stage) ^ "\n")

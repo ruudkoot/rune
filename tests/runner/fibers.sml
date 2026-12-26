@@ -11,7 +11,11 @@
    `collections` interpreted, at tier 1, at tier 2 and under the
    invalidations of --jit-stress. Every run prints the program's
    `.expected`, and every run of a build counts the same instructions,
-   bytes and objects.
+   bytes and objects. They run under --slice=0 (docs/runtime.md, Turns), where
+   fibers switch at the places where they give way and at no other: their
+   figures, or their counts, are of that order. `monitor` is what a clock
+   does beside, which is what a program has by default, and
+   concurrency/tsan/fibers the same under the thread sanitizer (`tsan`).
 
    The programs of `waiting` (M11) wait for what comes from outside -- times,
    pipes, children, sockets -- so what a run counts depends on when that
@@ -69,10 +73,13 @@ struct
      ("low", ["--gc", "low-pause", "--heap-size", "65536", "--nursery", "8192"])]
   val engines = [("off", ["--jit=off"]), ("one", ["--jit=all"]), ("two", ["--jit=all", "--jit-tier=2"]),
                  ("stress", ["--jit=baseline", "--jit-calls=1", "--jit-work=1", "--jit-stress=5"])]
+  (* no turn ends but where a fiber says so (above) *)
+  val calm = "--slice=0"
   val ways =
-    Thunks.registerWays
+    List.map (fn (w, vm, opts) => (w, vm, calm :: opts))
+    (Thunks.registerWays
     @ List.concat (List.map (fn (c, copts) => List.map (fn (e, eopts) => (c ^ "-" ^ e, "bin/runevm", "--gc-verify" :: copts @ eopts)) engines)
-                            collections)
+                            collections))
 
   fun compile (k, dir, (b, opts)) =
     let
@@ -189,8 +196,10 @@ struct
            | NONE => ()
     end
 
-  val modes = engines @ [("deopt", ["--jit=all", "--jit-tier=2", "--deopt-stress=1"]), ("verify", ["--gc-verify", "--gc-stress", "1"]),
-                         ("low", ["--gc", "low-pause", "--gc-stress", "1", "--gc-stress-cycles"])]
+  fun calmly l = List.map (fn (w, opts) => (w, calm :: opts)) l
+  val modes =
+    calmly (engines @ [("deopt", ["--jit=all", "--jit-tier=2", "--deopt-stress=1"]), ("verify", ["--gc-verify", "--gc-stress", "1"]),
+                       ("low", ["--gc", "low-pause", "--gc-stress", "1", "--gc-stress-cycles"])])
 
   (* a program whose counts are not compared: at -O1 in the ways given, at
      the other levels in every engine. What waits is the runtime's, and is
@@ -203,7 +212,7 @@ struct
       List.app (fn b =>
                   case compile (k, dir, b) of
                     SOME rbc => List.app (fn (w, vm, opts) => check k (#1 b) (w, Thunks.runIn (dir, #1 b ^ "-" ^ w, vm, opts, rbc, [])))
-                                         (if #1 b = "O1" then ways else List.map (fn (w, opts) => (w, "bin/runevm", opts)) engines)
+                                         (if #1 b = "O1" then ways else List.map (fn (w, opts) => (w, "bin/runevm", opts)) (calmly engines))
                   | NONE => ()) builds
     end
 
@@ -377,7 +386,7 @@ struct
     in
       case compile (k, dir, ("O1", [])) of
         SOME rbc => List.app (fn (w, opts) => ending (k, dir, w, "bin/runevm", opts, rbc, [], 0,
-                                                      "before: saved\nruns\nafter: busy\ninside: busy\n", [])) engines
+                                                      "before: saved\nruns\nafter: busy\ninside: busy\n", [])) (calmly engines)
       | NONE => ()
     end
 
@@ -395,9 +404,41 @@ struct
                       (ending ("deep", dir, w, "bin/runevm", opts, rbc, ["1000000"], 0, read (fromRoot "tests/fibers/deep.expected"), []);
                        ending ("deep", dir, w ^ "-limit", "bin/runevm", ["--stack-size", "4194304"] @ opts, rbc, ["1000000"], 2, "",
                                ["stack overflow: the stack would exceed 4194304 bytes"])))
-                   engines
+                   (calmly engines)
       | NONE => ()
     end
+
+  (* what a clock does (runtime/monitor.c): programs that hold in every
+     order, with a turn ended every tenth of a millisecond, every one and
+     after the quantum that there is where nothing is said. Where that is
+     never, spins is not over in two seconds, as it is in a few milliseconds
+     anywhere else *)
+  val anywhere = "spins" :: "results" :: "cells" :: "selectors" :: "thunkdead" :: "cafs" :: "asks" :: "sleeps" :: ordered
+  val quanta = [("short", ["--quantum=100"]), ("one", ["--quantum=1000"]), ("own", [])]
+  fun monitor () =
+    let
+      val dir = run ^ "/fibers/monitor"
+      val () = scratch dir
+      fun each k =
+        List.app (fn (b, opts) =>
+                    case compile (k, dir, (k ^ "-" ^ b, opts)) of
+                      NONE => ()
+                    | SOME rbc =>
+                        (List.app (fn (q, qopts) =>
+                                     List.app (fn (w, wopts) => check k (b ^ " " ^ q) (w, Thunks.runIn (dir, k ^ "-" ^ b ^ "-" ^ q ^ "-" ^ w, "bin/runevm", qopts @ wopts, rbc, [])))
+                                              (engines @ [("verify", ["--gc-verify", "--gc-stress", "3", "--jit=all", "--jit-tier=2"]),
+                                                          ("low", ["--gc", "low-pause", "--gc-stress", "3", "--gc-stress-cycles"])]))
+                                  quanta;
+                         if k <> "spins" then ()
+                         else List.app (fn (w, opts) =>
+                                          let
+                                            val d = dir ^ "/never-" ^ b ^ "-" ^ w
+                                            val () = scratch d
+                                            val code = exec {cmd = [vm] @ opts @ [rbc], dir = NONE, stdin = "", stdout = d ^ "/stdout", stderr = d ^ "/stderr", timeout = 2}
+                                          in if code = 0 then fail (k, b ^ " " ^ w ^ ": its turns end by themselves") else () end)
+                                       [("quantum", ["--quantum=0"]), ("slice", [calm])]))
+                 (tl builds)
+    in List.app each anywhere end
 
   (* the suite's programs: the rows of its catalogue that carry the tag *)
   val catalogue = List.filter BenchCatalog.fibers (BenchCatalog.load (fromRoot "examples/benchmarks/manifest.tsv"))
@@ -442,12 +483,12 @@ struct
               val expected = read (fromRoot (path (#expected r)))
               val () = write (input, name ^ "\n" ^ String.concatWith " " (#args r) ^ "\n" ^ expected)
               val wanted = "RESULT " ^ expected ^ "PASS " ^ name ^ "\nSUMMARY 1 checks, 0 failed\n"
-              fun once n (w, opts) =
+              fun once' (n, turns) (w, opts) =
                 let
-                  val what = b ^ " " ^ #profile r ^ " " ^ sliced n ^ " " ^ w
-                  val d = dir ^ "/run-" ^ b ^ "-" ^ #profile r ^ "-" ^ Int.toString n ^ "-" ^ w
+                  val what = b ^ " " ^ #profile r ^ " " ^ n ^ " " ^ w
+                  val d = dir ^ "/run-" ^ b ^ "-" ^ #profile r ^ "-" ^ n ^ "-" ^ w
                   val () = scratch d
-                  val code = exec {cmd = [fromRoot "bin/runevm", sliced n] @ opts @ ["--count", rbc], dir = SOME d, stdin = input,
+                  val code = exec {cmd = [vm] @ turns @ opts @ ["--count", rbc], dir = SOME d, stdin = input,
                                    stdout = d ^ "/stdout", stderr = d ^ "/stderr", timeout = 900}
                 in
                   if code <> 0 then fail (name, what ^ ": exit " ^ Int.toString code ^ ": " ^ firstNonEmpty (d ^ "/stderr"))
@@ -455,6 +496,7 @@ struct
                   else ();
                   (what, read (d ^ "/stderr"))
                 end
+              fun once n = once' (Int.toString n, [sliced n])
               (* standard error is the counts and the switches, after what is
                  of the schedule, which no engine and no collection moves *)
               fun alike (n, ways) =
@@ -465,6 +507,8 @@ struct
                 | [] => ()
             in
               alike (0, if #profile r = "smoke" then suiteWays @ suiteStresses else suiteWays);
+              (* by a clock: right as well, and counted otherwise each time *)
+              List.app (fn (q, qopts) => List.app (fn (w, opts) => ignore (once' (q, qopts) (w, opts))) (suiteTurns (#profile r))) quanta;
               List.app (fn n => alike (n, suiteTurns (#profile r))) slices
             end
         in if status = 0 then List.app profile rows else fail (name, b ^ " does not compile: " ^ firstLine err) end
@@ -476,9 +520,9 @@ struct
         val dir = run ^ "/fibers/" ^ k ^ "-has"
         val () = scratch dir
       in
-        waits (k, ways @ List.concat (List.map (fn b => List.map (fn (e, opts) => (b ^ "-" ^ e, "bin/runevm", ("--io=" ^ b) :: opts)) engines) (backends dir)))
+        waits (k, ways @ List.concat (List.map (fn b => List.map (fn (e, opts) => (b ^ "-" ^ e, "bin/runevm", ("--io=" ^ b) :: opts)) (calmly engines)) (backends dir)))
       end
-    else case k of "interrupts" => waits (k, List.map (fn (w, opts) => (w, "bin/runevm", opts)) modes) | "io" => io () | "ends" => ends () | "first" => first () | "linked" => linked () | "turns" => turns () | "engines" => engineless () | "images" => images () | "deep" => deep () | _ => ordinary k
+    else case k of "interrupts" => waits (k, List.map (fn (w, opts) => (w, "bin/runevm", opts)) modes) | "io" => io () | "ends" => ends () | "first" => first () | "linked" => linked () | "turns" => turns () | "monitor" => monitor () | "engines" => engineless () | "images" => images () | "deep" => deep () | _ => ordinary k
 
   (* on the VM of another machine, from a build at -O2: one that runs fibers
      runs every program, interpreted and in the JIT, and counts what runevm
@@ -523,7 +567,7 @@ struct
         | SOME rbc =>
             let
               val printed = read (fromRoot ("tests/fibers/" ^ k ^ ".expected"))
-              val here = if counts then countOf (#3 (Thunks.runIn (dir ^ "/" ^ k, "here", "bin/runevm", ["--jit=off"], dir ^ "/" ^ k ^ "/O2.rbc", [])))
+              val here = if counts then countOf (#3 (Thunks.runIn (dir ^ "/" ^ k, "here", "bin/runevm", [calm, "--jit=off"], dir ^ "/" ^ k ^ "/O2.rbc", [])))
                          else ""
             in
               List.app (fn (w, opts) =>
@@ -551,7 +595,8 @@ struct
             in ends ("alone", [], 0, ""); ends ("waits", ["waits"], 2, "deadlock: no fiber can run") end
     in
       case runs of
-        Runs outside => (List.app (whole (true, engines @ stresses)) programs; List.app (whole (false, engines)) outside)
+        Runs outside => (List.app (whole (true, calmly (engines @ stresses))) programs; List.app (whole (false, calmly engines)) outside;
+                         List.app (whole (false, engines)) ["spins", "thunkorder"])   (* and by the clock *)
       | Refuses opts => none opts
     end
 
@@ -560,6 +605,22 @@ struct
     | command ["fibers-suite", name] = SOME (fn () => suite name)
     | command ["fibers-on", m] = SOME (fn () => elsewhere m)
     | command _ = NONE
+
+  (* the monitor and the worker under the thread sanitizer (Concurrency.tsan
+     holds these): no word between them that is not written and read as one
+     that threads share *)
+  fun tsan () =
+    Test.describe "fibers" (List.map (fn k =>
+      Test.needs ["bin/rune", "bin/runevm-tsan"]
+        (Test.it k {program = "/bin/sh",
+                    args = ["sh", "-c", LangChecks.tsanOptions
+                      ^ "d=$PWD; cd \"$RUNE_TEST_ROOT\" && bin/rune --allow-prim " ^ source k ^ " -o \"$d/" ^ k ^ ".rbc\" || exit 1; "
+                      ^ "for o in --jit=off \"--jit=all --jit-tier=2\"; do for q in 100 10000; do "
+                      ^ "bin/runevm-tsan --quantum=$q $o \"$d/" ^ k ^ ".rbc\" | cmp - tests/fibers/" ^ k ^ ".expected "
+                      ^ "|| echo \"FAIL fibers." ^ k ^ ": prints otherwise at $q $o\"; done; done"],
+                    env = NONE, dir = NONE, stdin = NONE, timeout = Time.fromSeconds 1800, cap = 0, cpus = 2, memory = 1000,
+                    pools = [], exclusive = false, after = [], judge = LangChecks.tsanJudge failLines} : Run.command Test.tree))
+      ["spins", "graph", "sleeps"])
 
   fun tagged tags t = List.foldl (fn (tag, t) => Test.tag tag t) t tags
   fun on (m, tools) =
@@ -570,7 +631,7 @@ struct
       (Test.describe "fibers"
         [tagged ["check", "test-register", "test-register-jit"]
            (Test.describe ""
-              (List.map (fn k => Oracles.job (k, ["fibers-one", k], [], 1, 1000, 3600)) (programs @ waiting @ ["ends", "engines", "images", "first", "linked", "turns", "interrupts"])
+              (List.map (fn k => Oracles.job (k, ["fibers-one", k], [], 1, 1000, 3600)) (programs @ waiting @ ["ends", "engines", "images", "first", "linked", "turns", "monitor", "interrupts"])
                @ [Test.describe "slices" (List.map (fn k => Oracles.job (k, ["fibers-slices", k], [], 1, 1000, 3600)) ("spins" :: programs))]
                @ [Test.needs ["build/io_test"] (Oracles.job ("io", ["fibers-one", "io"], [], 1, 1000, 3600)),
                   Test.tag "component:perf"

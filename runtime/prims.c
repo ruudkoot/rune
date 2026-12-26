@@ -1240,7 +1240,7 @@ static const volatile int *wait_flag(const VM *vm) { return vm->interrupt_exn ? 
 static int64_t read_fd(VM *vm, OpenFile *f, int fd, char *buf, int64_t n, int arity, int *raised) {
     int64_t got;
     *raised = 0;
-    while ((got = f ? file_read(vm, f, buf, n, wait_flag(vm)) : sys_read_fd(fd, buf, n, wait_flag(vm))) < 0 && sys_errno() == EINTR && (vm->interrupt & 1))
+    while ((got = f ? file_read(vm, f, buf, n, wait_flag(vm)) : sys_read_fd(fd, buf, n, wait_flag(vm))) < 0 && sys_errno() == EINTR && (vm_asked(vm) & 1))
         if (!vm->fiber->interrupt_mask) { vm->sp -= (size_t)arity; *raised = 1; return vm_interrupt(vm); }
     return got;
 }
@@ -2608,7 +2608,15 @@ static int exec_with(VM *vm, Value pathValue, Value argsValue, char **envp, int 
     char *path = c_string(vm, pathValue, "posix_exec");
     char **argv = string_array(vm, argsValue, "posix_exec", NULL);
     files_flush_standard(vm);
+    /* the monitor's thread is none of the next program's: it ends first, also
+       where the system's exec leaves this process waiting for another
+       (sys_win.c), and is there again where there is no next one */
+    int watched = vm->shared->sched.monitor != NULL;
+    if (watched) fiber_monitor_stop(vm);
     int r = sys_exec(path, argv, envp, search);
+    int why = sys_errno();
+    if (watched) fiber_monitor_start(vm);
+    sys_set_errno(why);
     free(path);
     free_array(argv);
     free_array(envp);
@@ -2778,7 +2786,7 @@ static int p_os_poll(VM *vm) {
     for (;;) {
         ready = sys_poll(wide_fds, wide_events, (int)n, wait_left(us, start), wait_flag(vm));
         if (ready >= 0 || sys_errno() != EINTR) break;
-        if ((vm->interrupt & 1) && !vm->fiber->interrupt_mask) {
+        if ((vm_asked(vm) & 1) && !vm->fiber->interrupt_mask) {
             free(fds); free(events); free(wide_fds); free(wide_events);
             vm->sp -= 3;
             return vm_interrupt(vm);
@@ -4441,7 +4449,7 @@ static int p_net_wait(VM *vm) {
     for (;;) {
         int r = sys_net_wait(h, ev, wait_left(us, start), wait_flag(vm));
         if (r != -EINTR) return ret(vm, 3, mk_int(r));
-        if ((vm->interrupt & 1) && !vm->fiber->interrupt_mask) { vm->sp -= 3; return vm_interrupt(vm); }
+        if ((vm_asked(vm) & 1) && !vm->fiber->interrupt_mask) { vm->sp -= 3; return vm_interrupt(vm); }
     }
 }
 static int p_net_poller_new(VM *vm) { return ret(vm, 1, mk_int(sys_net_poller_new(net_int(vm, ARG(0), "net_poller_new")))); }
@@ -4466,7 +4474,7 @@ static int p_net_poller_wait(VM *vm) {
             free(records);
             return ret(vm, 3, mk_int(r));
         }
-        if ((vm->interrupt & 1) && !vm->fiber->interrupt_mask) { free(records); vm->sp -= 3; return vm_interrupt(vm); }
+        if ((vm_asked(vm) & 1) && !vm->fiber->interrupt_mask) { free(records); vm->sp -= 3; return vm_interrupt(vm); }
     }
 }
 static int p_net_poller_close(VM *vm) { return ret(vm, 1, mk_int(sys_net_poller_close(net_int(vm, ARG(0), "net_poller_close")))); }

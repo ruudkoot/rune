@@ -87,10 +87,10 @@ __attribute__((noinline, cold))
 static void polls_again(VM *vm) {
     const Fiber *f = vm->fiber;
     vm_interrupt_bits(vm, INTERRUPT_LIMIT, f->limit_pending && !f->interrupt_mask ? INTERRUPT_LIMIT : 0);
-    if (vm->interrupt) vm_poll_soon(vm);
+    if (vm_asked(vm)) vm_poll_soon(vm);
     vm_alloc_limit(vm);
 }
-void fiber_polls(VM *vm) { if (vm->interrupt | vm->fiber->limit_pending) polls_again(vm); }
+void fiber_polls(VM *vm) { if (vm_asked(vm) | vm->fiber->limit_pending) polls_again(vm); }
 static int comes_back(VM *vm);
 /* f, whose context is whole, made the fiber that runs; the one that ran has
    saved its own, or ended */
@@ -104,12 +104,12 @@ static void fiber_on(VM *vm, Fiber *f) {
     vm->verify_frame = NULL;
     if (vm->raw) vm->raw_delta = (uintptr_t)vm->raw - (uintptr_t)vm->stack;
     if (f->rounding != vm->rounding) vm_rounding(vm, f->rounding);
-    vm->stack_room = vm_room(vm, vm->stack_clean);
+    vm_room_set(vm, vm_room(vm, vm->stack_clean));
 #if defined(__GNUC__)
     __atomic_thread_fence(__ATOMIC_SEQ_CST);   /* (an interrupt's handler makes it 0: vm_clean_stack) */
 #endif
     fiber_slice(vm);
-    if (vm->interrupt | f->limit_pending) polls_again(vm);
+    if (vm_asked(vm) | f->limit_pending) polls_again(vm);
     vm->shared->sched.switches++;
 }
 static inline int fiber_run(VM *vm, Fiber *f) {
@@ -320,7 +320,7 @@ static inline int interrupts(const VM *vm) {
 #if defined(__GNUC__)
     return __atomic_load_n(&vm->interrupt, __ATOMIC_SEQ_CST);
 #else
-    return vm->interrupt;
+    return vm_asked(vm);
 #endif
 }
 /* the next fiber to run: the first that is ready or, where none is, that
@@ -342,7 +342,9 @@ static Fiber *idle(VM *vm) {
         }
         if ((f = next_ready(s))) return f;
         if (!s->nwaiting) deadlock(vm);
+        if (s->monitor) fiber_monitor_asleep(s->monitor);
         (void)io_wait(vm->io, TIME_NEVER);
+        if (s->monitor) fiber_monitor_awake(s->monitor);
         hear(vm);
     }
 }
@@ -755,6 +757,7 @@ int fiber_spawn(VM *vm) {
         own_thunks(vm);
         fiber_slice(vm);
     }
+    if (!s->monitored) fiber_monitor_start(vm);
     Fiber *f = fiber_new(vm, need > FIBER_STACK ? need : FIBER_STACK);
     /* (should this collect, the struct is no fiber's yet: FIBER_MADE) */
     Obj *o = vm_alloc_fields(vm, K_THUNK, THUNK_FIBER, 1);
@@ -815,6 +818,16 @@ int fiber_turn(VM *vm, uint32_t len) {
     ready(s, me);
     s->preempted++;
     return fiber_run(vm, f);
+}
+
+/* The request for the next poll (INTERRUPT_TURN), taken: what the fiber
+   leaves its worker for there is decided here and nowhere else, whoever
+   asked. As yet that is a turn; a wait that a primitive leaves to the next
+   poll goes before it. The monitor's requests come seldom, so what is over
+   outside the program is asked after at each */
+int fiber_asked(VM *vm, uint32_t len) {
+    vm->shared->sched.turns = 0;
+    return fiber_turn(vm, len);
 }
 
 /* fiber_self () */
@@ -957,6 +970,7 @@ void fiber_alarm_given(VM *vm) {
 }
 void fiber_forked(VM *vm) {
     Fibers *s = &vm->shared->sched;
+    fiber_monitor_forked(vm);
     if (!vm->io) return;
     for (Fiber *f = vm->shared->fibers; f; f = f->next) {
         if (f->state != FIBER_ASKS || f->timed) continue;

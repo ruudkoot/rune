@@ -967,8 +967,9 @@ raised as noted.
   this process's own: the child of an emulated fork has the variable alone;
 * `runevm --slice=N file.rbc` gives a program's fibers turns of N instructions,
   N being 2 or more, or with 0 none that they do not end themselves, so that
-  the same program makes the same switches in every run ([runtime.md](runtime.md),
-  *Turns*);
+  the same program makes the same switches in every run. Without it a clock
+  ends them, every 10,000 microseconds or as many as `--quantum=N` says, 0 being
+  as `--slice=0` ([runtime.md](runtime.md), *Turns*);
 * `rune --dump-code file.sml` prints the generated code with symbolic labels
   before serialization; `--dump-lambda` prints the intermediate representation.
 

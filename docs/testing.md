@@ -3808,7 +3808,15 @@ what they refuse, the ring taken away by a filter
 (`tests/runtime/io_test --ringless`), and to a native executable's.
 `fibers/ends` are the ways a program with fibers ends,
 `fibers/engines` what the stack VM and native code answer, which run no
-fibers, and `fibers/images` what an image refuses. `fibers/first` is a
+fibers, and `fibers/images` what an image refuses. All of these run under
+`--slice=0`, where fibers switch only where they say so, since their figures
+or their counts are of that order. What the monitor does
+([runtime.md](runtime.md), *Turns*) is in `fibers/monitor`: programs that hold
+in every order run by its clock at a tenth of a millisecond, at one and at
+its own ten, `spins`, whose fibers compute until another has done something
+and never give way, among them, and that ends at `--quantum=0` for the time
+limit alone; `concurrency/tsan/fibers/NAME` runs three of them on the VM of the
+thread sanitizer. `fibers/first` is a
 suspension that the program evaluates before its first spawn, `fibers/linked`
 a program that grows by the unit with its first suspensions.
 

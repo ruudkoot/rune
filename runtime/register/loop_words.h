@@ -67,11 +67,12 @@ int reg_poll_slow(VM *vm, uint32_t len, int call);
    do-while: NEXT is `continue` in the switch's loop. */
 #define POLL_AT(len, call) \
     SLICE_OVER(len); \
-    if (vm->interrupt) { \
+    if (vm_asked(vm)) { \
         SYNC(); \
         switch (reg_poll_slow(vm, (len), (call))) { \
         case 1: RELOAD(); RAISED(); NEXT; \
         case 2: return RUN_INTERP; \
+        case 3: RELOAD(); count = vm->instructions; RESUME_NATIVE(vm->func, pc); NEXT; \
         default: break; \
         } \
     } else (void)0

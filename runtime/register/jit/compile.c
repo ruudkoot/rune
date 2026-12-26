@@ -409,11 +409,12 @@ const void *jit_h_raise(VM *vm, int32_t s) {
     return native;
 }
 /* what a poll found in the interrupt's flag (SLOW_INTERRUPT): JIT_LEAVE
-   where the debugger wants the debug loop (runtime/debug.c), JIT_BACK
+   where the debugger wants the debug loop (runtime/debug.c) or the monitor
+   asks for a turn, which the interpreter's poll takes, JIT_BACK
    where the mask holds the user's interrupt, else the interrupt raised as
    jit_h_raise raises */
 const void *jit_h_interrupt(VM *vm) {
-    if (vm_debug_leaves(vm)) return JIT_LEAVE;
+    if (vm_poll_leaves(vm)) return JIT_LEAVE;
     if (!vm_interrupted(vm)) return JIT_BACK;
     const void *native = handler_native(vm);
     vm_interrupt(vm);
@@ -423,7 +424,7 @@ const void *jit_h_interrupt(VM *vm) {
    raises a limit the program catches first, as the interpreter's call
    does; a jump back's poll does not (vm.h, INTERRUPT_LIMIT) */
 const void *jit_h_call_interrupt(VM *vm) {
-    if (vm_debug_leaves(vm)) return JIT_LEAVE;
+    if (vm_poll_leaves(vm)) return JIT_LEAVE;
     if (vm_limit_due(vm)) {
         const void *native = handler_native(vm);
         vm_limit_raise(vm);

@@ -880,7 +880,7 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
     vm->sp = (size_t)sp;
     for (size_t i = 0; i < vm->sp; i++) vm->stack[i] = get_value(&s);
     vm->stack_clean = vm->sp;   /* nothing above it claimed (vm.h, M6) */
-    vm->stack_room = vm_room(vm, vm->sp);
+    vm_room_set(vm, vm_room(vm, vm->sp));
 
     /* the frames, the top level's first, which the instruction set makes
        its own once the handlers are read too (vm_frames_install;
@@ -1065,6 +1065,7 @@ int vm_become(VM *vm, const char *path) {
     next->shared->io_name = vm->shared->io_name;
     next->shared->sliced = vm->shared->sliced;
     next->shared->slice = vm->shared->slice;
+    next->shared->quantum = vm->shared->quantum;
     files_flush(vm);
     if (!read_image(next, sys_fopen(path, "rb"), IMAGE_SAVE, &floor, err, sizeof err)) {
         vm_release(next);

@@ -519,18 +519,21 @@ struct
                   (side, dir)
                 end) sides
               val (command, env) = #run how engine
-              fun counting (prog :: args) = if engine = Native then prog :: args else prog :: "--count" :: args
-                | counting [] = []
+              fun options given (prog :: args) = if engine = Native then prog :: args else prog :: given @ args
+                | options _ [] = []
+              (* no turn ends by the clock, so that a program with fibers does the same in every run; a tree
+                 from before there were turns (runtime/monitor.c) has no such option *)
+              fun calm (side : side) = if exists (#tree side ^ "/runtime/monitor.c") then ["--quantum=0"] else []
               val countEnv = List.map (fn kv => if String.isPrefix "RUNEVM_OPTIONS=" kv then kv ^ " --count" else kv) env
               fun step (which, args, env) ((side : side, dir), deps) =
-                [add {label = #label p, engine = engine, side = #name side, step = which, dir = dir, args = args dir, env = env,
+                [add {label = #label p, engine = engine, side = #name side, step = which, dir = dir, args = args (side, dir), env = env,
                       input = #input how, pool = ["lane " ^ Int.toString k], cost = cost, deps = deps}]
-              val first = List.foldl (step (Count, fn _ => [taskset, "-c", cpu] @ counting command, countEnv))
+              val first = List.foldl (step (Count, fn (side, _) => [taskset, "-c", cpu] @ options ("--count" :: calm side) command, countEnv))
                                      (if engine = Native then native else bytecode) dirs
             in
               ignore (List.foldl (fn (n, deps) =>
-                List.foldl (step (Perf n, fn dir => [perf, "stat", "-x,", "-e", "instructions:u,cycles:u", "-o", dir ^ "/perf-" ^ Int.toString n,
-                                                     "--", taskset, "-c", cpu] @ command, env)) deps dirs)
+                List.foldl (step (Perf n, fn (side, dir) => [perf, "stat", "-x,", "-e", "instructions:u,cycles:u", "-o", dir ^ "/perf-" ^ Int.toString n,
+                                                     "--", taskset, "-c", cpu] @ options (calm side) command, env)) deps dirs)
                 first (List.tabulate (runs, fn n => n + 1)))
             end
         in List.app on wanted end
