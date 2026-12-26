@@ -3301,7 +3301,9 @@ rtt, which checks proofs of Lean and Rocq ([rtt.md](rtt.md);
   which it can be wrong, with the reason and the verdict that `docs/rtt.md`
   gives it, and files damaged at random -- a byte changed, a piece cut, doubled
   or moved -- which must be read or refused with a verdict, and the same way by
-  the reader's quick path and by its general one.
+  the reader's quick path and by its general one. `lean/arena.sml` reads the 400
+  tests of `tests/rtt/arena`: all are read to their end but the three that are
+  malformed on purpose, which are refused at the right line and column.
 
 ## The three oracles
 
