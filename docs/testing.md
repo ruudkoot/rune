@@ -3274,7 +3274,8 @@ runs in `nightly`) and `make test-lib`:
 
 rtt, which checks proofs of Lean and Rocq ([rtt.md](rtt.md);
 [plans/language/rtt.md](plans/language/rtt.md)), has the tag `test-rtt`, run by
-`make test-rtt`. All of it is in the tag `check` and in the level milestone:
+`make test-rtt`. All of it is in the tag `check`, and in the level milestone but
+for the suites of Box that take longer (`tests/runner/levels.tsv`):
 
 * **The driver (`rtt/driver`, `tests/runner/rttchecks.sml`):** each command and
   option, the first line and the parts of the report, and the exit code of each
