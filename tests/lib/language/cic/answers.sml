@@ -67,7 +67,7 @@ struct
                  "              Quot.sound",
                  "  native      none",
                  "  unchecked   none"],
-                fn () => Report.lines
+                fn () => CheckReport.lines
                            {verdict = Verdict.Accepted, files = ["a.ndjson"], rules = "Lean X", reasons = [],
                             counts = [("theorems", 12), ("axioms", 3)], axioms = ["propext", "Quot.sound"],
                             native = [], unchecked = []});
@@ -78,7 +78,7 @@ struct
                  "  rules       Rocq X",
                  "  because     b.foo: the types differ",
                  "  checked     1 constants"],
-                fn () => Report.lines
+                fn () => CheckReport.lines
                            {verdict = Verdict.Rejected, files = ["a.vo", "b.vo"], rules = "Rocq X",
                             reasons = [{declaration = SOME "b.foo", why = "the types differ"}],
                             counts = [("constants", 1)], axioms = [], native = [], unchecked = []})))
@@ -86,7 +86,7 @@ struct
   val pins =
     Test.it "pins" (fn () =>
       eqLines ("what --version prints",
-               ["Lean 4.38.0-rc1, export formats 3.1.0 and 3.2.0", "Rocq 9.3, .vo files of version 90300"],
+               ["Lean 4.38.0-rc1, export formats 3.1.0 and 3.2.0", "Rocq 9.3.1, .vo files of version 90301"],
                fn () => Pins.lines))
 
   val suite = Test.describe "language/cic/answers" [names, verdicts, report, pins]

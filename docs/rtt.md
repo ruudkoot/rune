@@ -67,9 +67,13 @@ One version of each system is read at a time, and its rules are followed:
 | | Version | Files |
 |---|---|---|
 | Lean | 4.38.0-rc1 | exports of the formats 3.1.0 and 3.2.0 |
-| Rocq | 9.3 | `.vo` files of version 90300 |
+| Rocq | 9.3.1 | `.vo` files of version 90301 |
 
-They are the structure `Pins` of `lib/language/cic`, which `rtt --version`
+A `.vo` of another version is *declined*, one of Rocq 9.3.0 (90300) among them:
+the guard of 9.3.0 accepts closed proofs of `False` that 9.3.1 refuses, so the
+two follow different rules.
+
+The versions are the structure `Pins` of `lib/language/cic`, which `rtt --version`
 prints. Both systems change their rules between versions, so a pin moves in a
 commit of its own, which runs the corpora and the comparisons with the official
 checkers again.

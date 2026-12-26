@@ -8,7 +8,7 @@ exports (structure TermKind, signature TERM_KIND,
          signature TERM_TEXT, functor TermTextFn,
          structure Names, signature NAMES,
          structure Verdict, signature VERDICT,
-         structure Report, signature REPORT,
+         structure CheckReport, signature CHECK_REPORT,
          structure Pins, signature PINS)
 annotate "demand" in
   term_kind_sig.sml
@@ -22,8 +22,8 @@ annotate "demand" in
   names.sml
   verdict_sig.sml
   verdict.sml
-  report_sig.sml
-  report.sml
+  check_report_sig.sml
+  check_report.sml
   pins_sig.sml
   pins.sml
 end

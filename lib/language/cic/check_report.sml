@@ -1,7 +1,7 @@
 (* Reports as text.
 
-   Implements: REPORT *)
-structure Report : REPORT =
+   Implements: CHECK_REPORT *)
+structure CheckReport : CHECK_REPORT =
 struct
   type reason = {declaration : string option, why : string}
 

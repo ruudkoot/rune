@@ -20,7 +20,7 @@ terms.
 | `TermTextFn` | terms as text, for tests and for finding faults |
 | `Names` | hierarchical names, each with a number |
 | `Verdict` | accepted, rejected, declined, out of resources, and their exit codes |
-| `Report` | what a check says beside its verdict |
+| `CheckReport` | what a check says beside its verdict |
 | `Pins` | the versions of Lean and Rocq |
 
 **Making and reading a term.** The identity function at the universe `u`, with

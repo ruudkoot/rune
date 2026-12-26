@@ -56,7 +56,7 @@ sig
 
      A part that would be read as something else, because it is empty, begins
      with a digit or has a character other than a letter, a digit, `_` or `'`
-     among those of ASCII, stands between `«` and `»`. The anonymous name is
-     `[anonymous]`. *)
+     among those of ASCII, stands between double angle quotes (U+00AB and
+     U+00BB), as Lean writes it. The anonymous name is `[anonymous]`. *)
   val toString : names * name -> string
 end

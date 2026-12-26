@@ -188,7 +188,8 @@ struct
       DynArray.push (cells, {node = n, range = rangeOf (s, n)});
       t
     end
-    handle Overflow => raise Full
+    (* a variable whose distance has no successor, or an array at its longest *)
+    handle Overflow => raise Full | Size => raise Full
 
   fun make (s as {table, ...} : store, n) =
     case table of
