@@ -1571,26 +1571,26 @@ each engine; with two trees, side by side. An operation has a limit in the table
 and the command fails where one costs more bytecode instructions, bytes or
 objects than it may; the test `measurement/operations` holds this tree to them.
 
-| Operation, 2026-12-25 | Bytecode | Interpreter | Tier 1 | Tier 2 | Native |
+| Operation, 2026-12-26 | Bytecode | Interpreter | Tier 1 | Tier 2 | Native |
 |---|---:|---:|---:|---:|---:|
-| a call of the naive `fib` | 7.5 | 344 | 45 | 26 | 18 |
-| `r := !r + 1` | 11 | 403 | 68 | 41 | 20 |
-| `TextIO.output` of a line | 44 | 1,712 | 434 | 310 | 234 |
-| `TextIO.output1` of a character | 37 | 1,265 | 344 | 256 | 184 |
-| `print` of a line | 9 | 353 | 143 | 135 | 119 |
-| `TextIO.output` of a line to a file | 26.19 | 1,201 | 315 | 252 | 189 |
-| `TextIO.output1` of a character to a file | 27.01 | 948 | 200 | 93 | 52 |
-| `BinIO.output1` of a byte to a file | 27.02 | 948 | 200 | 93 | 52 |
-| `TextIO.input1` of a file | 32.02 | 1,508 | 283 | 162 | 118 |
-| `BinIO.input1` of a file | 36.02 | 1,656 | 302 | 172 | 120 |
-| `TextIO.inputLine` of a line of 15 characters | 309 | 14,041 | 3,923 | 2,942 | 2,564 |
-| `TextIO.inputAll`, of 4,000 characters | 104 | 6,370 | 3,291 | 3,216 | 2,074 |
+| a call of the naive `fib` | 7.5 | 339 | 45 | 26 | 18 |
+| `r := !r + 1` | 11 | 397 | 68 | 41 | 20 |
+| `TextIO.output` of a line | 44 | 1,716 | 451 | 327 | 250 |
+| `TextIO.output1` of a character | 37 | 1,269 | 360 | 272 | 199 |
+| `print` of a line | 9 | 351 | 144 | 136 | 120 |
+| `TextIO.output` of a line to a file | 26.19 | 1,186 | 315 | 252 | 189 |
+| `TextIO.output1` of a character to a file | 27.01 | 937 | 200 | 93 | 52 |
+| `BinIO.output1` of a byte to a file | 27.02 | 937 | 200 | 93 | 52 |
+| `TextIO.input1` of a file | 32.02 | 1,494 | 282 | 161 | 117 |
+| `BinIO.input1` of a file | 36.02 | 1,639 | 301 | 171 | 119 |
+| `TextIO.inputLine` of a line of 15 characters | 309 | 13,914 | 3,926 | 2,945 | 2,567 |
+| `TextIO.inputAll`, of 4,000 characters | 104 | 6,408 | 3,361 | 3,259 | 2,114 |
 
 Until 2026-12-25 the streams were C's `FILE`s. With the buffer of a file's stream
 in the heap and descriptors under it (docs/runtime.md, *The files*) a line written
 to a file went from 45 bytecode instructions to 26 and from 445 machine
 instructions of tier 2 to 252, a character from 36 to 27 and from 280 to 93; a
-line printed kept its 9 and went from 246 to 135. No operation of the table became
+line printed kept its 9 and went from 246 to 136. No operation of the table became
 dearer. Opening a file for output did: to open one, write a line and close it went
 from 402 bytecode instructions to 424 and from 1,720 bytes to 5,912, since the
 buffer of 4,096 bytes was allocated by C before, where `--count` does not see it.
