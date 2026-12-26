@@ -31,7 +31,7 @@ struct
 
   val ordered = ["thunkorder", "graph", "lazygraph"]
   val programs = ["basic", "channel", "stacks", "cycle", "results", "deep", "dead", "rounding", "parked", "waits",
-                  "thunks", "selectors", "lazy", "thunkdead", "cafs"] @ ordered
+                  "thunks", "selectors", "lazy", "thunkdead", "cafs", "both"] @ ordered
   fun source k = "tests/fibers/" ^ k ^ ".sml"
   fun fail (k, what) = say ("FAIL fibers." ^ k ^ ": " ^ what ^ "\n")
 
