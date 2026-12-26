@@ -184,7 +184,9 @@ tests/cl/*	rlisp
 examples/hello.lisp	rlisp
 tests/runner/cl*	rlisp
 tests/runner/lisp-bomb-bound.sml	rlisp
+tools/corpora/*	rtt
 tests/rtt/arena/*	rtt
+tests/runner/corpora*	rtt
 
 # ---- the tools: the language server, runedoc, the REPL and its protocols
 runelsp.build	lsp
