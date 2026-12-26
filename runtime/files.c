@@ -10,7 +10,12 @@
    an array of its own, in the heap, and tells the VM of it (file_buffer):
    the VM writes it wherever a run ends or its files must be whole, by an
    exit, an uncaught exception, a limit, a fork by image or Runtime.save,
-   and no code of the program has to run for it. */
+   and no code of the program has to run for it.
+
+   C of the program's own (RuneForeign, Haskell's foreign imports) reads and
+   prints through C's stdin and stdout, which are buffers of their own. A
+   program that never asks for a library pays nothing for them; the others
+   share them from the first one on (files_share). */
 #include "vm.h"
 #include "sys/sys.h"
 #include <errno.h>
@@ -57,9 +62,10 @@ int files_make(VM *vm) {
     return 1;
 }
 
-/* n bytes to the file's descriptor: how many went, all of them or errno
-   says why not */
+/* n bytes to the file's descriptor, or to C's stdout where the file shares
+   it: how many went, all of them or errno says why not */
 static size_t write_out(const OpenFile *f, const char *p, size_t n) {
+    if (f->c == stdout) return fwrite(p, 1, n, stdout);
     size_t at = 0;
     while (at < n) {
         int64_t k = sys_write_file(f->fd, p + at, (int64_t)(n - at));
@@ -69,13 +75,17 @@ static size_t write_out(const OpenFile *f, const char *p, size_t n) {
     return at;
 }
 /* What could not be written stays where it waits, for the next try. */
-static int flush_own(OpenFile *f) {
+static int write_waiting(OpenFile *f) {
     if (!f->nout) return 0;
     size_t k = write_out(f, f->out, f->nout);
     if (k < f->nout) memmove(f->out, f->out + k, f->nout - k);
     f->nout -= k;
     if (f->each == SYS_OUT_BLOCKS) f->left = FILE_BUFFER - f->nout;
     return f->nout ? -1 : 0;
+}
+static int flush_own(OpenFile *f) {
+    if (write_waiting(f) < 0) return -1;
+    return f->c == stdout && fflush(stdout) != 0 ? -1 : 0;
 }
 static int flush_stream(VM *vm, OpenFile *f) {
     if (!f->buffer) return 0;
@@ -106,6 +116,7 @@ int file_put_slowly(VM *vm, OpenFile *f, const char *p, size_t n) {
         flush_own(file_standard(vm, 1));
         return write_out(f, p, n) == n ? 0 : -1;
     }
+    if (f->c == stdout) return write_waiting(f) == 0 && write_out(f, p, n) == n ? 0 : -1;
     if (!f->out) {
         f->out = malloc(FILE_BUFFER);
         if (!f->out) return write_out(f, p, n) == n ? 0 : -1;
@@ -121,6 +132,39 @@ int file_put_slowly(VM *vm, OpenFile *f, const char *p, size_t n) {
     return 0;
 }
 
+/* The program is about to have C of its own (the two operations of
+   foreign_prim.h that open a library, whose initialisers run at once): what
+   C prints by stdio and what the program prints keep their order from here
+   on, and so does what each reads of a file, at no cost to a call. The
+   standard output goes through C's stdout, what waits for it first, and is
+   written when that is; the standard input stays the descriptor's, C's
+   stdin giving back what it read ahead before the program reads on
+   (settle). Neither is done where the file is another descriptor than C's,
+   as one of several VMs may have it (runtime/copies.c), and nothing undoes
+   it. It writes the file as file_put does, and wants what that wants: no
+   other thread at the same file. */
+void files_share(VM *vm) {
+    OpenFile *in = file_standard(vm, 0), *out = file_standard(vm, 1);
+    if (!in->c && in->fd == 0) {
+        file_read_back(in);
+        in->c = stdin;
+    }
+    if (!out->c && out->fd == 1) {
+        out->c = stdout;
+        out->each = SYS_OUT_WRITES;   /* each write goes on, to C's buffer: */
+        out->left = 0;                /* file_put_slowly has them all */
+        (void)write_waiting(out);     /* what C will not take waits on, and the next write or flush tells */
+    }
+}
+/* The descriptor of a file shared with C is where C and the program are:
+   what C holds of the output is written, and what it read ahead of the
+   input given back. -1 where the write fails. */
+static int settle(const OpenFile *f) {
+    if (f->c == stdout) return fflush(stdout) == 0 ? 0 : -1;
+    if (f->c == stdin) sys_stdin_back();
+    return 0;
+}
+
 /* The bytes read ahead of the program are given back to a file that seeks,
    before a write to it, a seek, or another process that reads on from it. */
 void file_read_back(OpenFile *f) {
@@ -128,19 +172,21 @@ void file_read_back(OpenFile *f) {
     f->in_at = f->nin = 0;
 }
 int64_t file_tell(const OpenFile *f) {
+    if (settle(f) < 0) return -1;
     int64_t here = f->fd < 0 ? -1 : sys_lseek_fd(f->fd, 0, SEEK_CUR);
     return here < 0 ? -1 : here - (int64_t)(f->nin - f->in_at) + (int64_t)f->nout;
 }
 int file_seek(VM *vm, OpenFile *f, int64_t to) {
     if (f->fd < 0) { errno = EBADF; return -1; }
     if (to < 0) { errno = EINVAL; return -1; }
-    if (file_flush(vm, f) < 0) return -1;
+    if (file_flush(vm, f) < 0 || settle(f) < 0) return -1;
     if (sys_lseek_fd(f->fd, to, SEEK_SET) < 0) return -1;
     f->in_at = f->nin = 0;
     return 0;
 }
 int64_t file_left(const OpenFile *f) {
     if (f->fd < 0) return 0;
+    if (settle(f) < 0) return -1;
     int64_t here = sys_lseek_fd(f->fd, 0, SEEK_CUR);
     if (here < 0) return -1;
     int64_t end = sys_lseek_fd(f->fd, 0, SEEK_END);
@@ -187,7 +233,11 @@ void files_forget_heap(VM *vm) {
 }
 void files_give_back(VM *vm) {
     OpenFile *f;
-    for (size_t i = 0; i < vm->shared->nfiles; i++) if ((f = vm_file(vm, i)) && f->fd >= 0 && f->nin) file_read_back(f);
+    for (size_t i = 0; i < vm->shared->nfiles; i++) {
+        if (!(f = vm_file(vm, i)) || f->fd < 0) continue;
+        (void)settle(f);
+        if (f->nin) file_read_back(f);
+    }
 }
 /* The table of a VM that ends: its files closed, the standard ones left to
    the process. What waits in the heap was written by who ended the run. */
@@ -214,6 +264,7 @@ int64_t file_read(VM *vm, OpenFile *f, char *buf, int64_t n, const volatile int 
         return (int64_t)k;
     }
     if (f->nout) (void)file_flush(vm, f);   /* a file read and written */
+    (void)settle(f);
     return sys_read_fd(f->fd, buf, n, interrupt);
 }
 /* One byte, or -1 at the end or an error: reads ahead, for a line. */

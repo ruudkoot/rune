@@ -114,6 +114,7 @@ int64_t sys_write_file(int fd, const char *buf, int64_t n) {
     return fflush(f) != 0 || k == 0 ? -1 : (int64_t)k;
 }
 int sys_out_mode(int fd) { (void)fd; return SYS_OUT_LINES; }
+void sys_stdin_back(void) {}   /* descriptor 0 is C's stdin itself */
 int sys_fileno(FILE *file) { (void)file; return fail(); }
 int sys_desc_kind(int fd) { (void)fd; return fail(); }
 int sys_poll(const int *fds, int *events, int n, int64_t microseconds, const volatile int *interrupt) {
