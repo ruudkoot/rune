@@ -403,6 +403,7 @@ static void stack_leaves_dying(VM *vm, void *ctx) {
     jit->walked_stacks++;
     jit->walked_frames += reg_frames_to_interpreter(vm, jit->codes);
     jit->walked_handlers += vm->hp;
+    if (vm->frames_active && jit->codes[vm->func].dying) vm->fiber->at = NULL;
     for (size_t i = 0; i < vm->hp; i++)
         if (vm->handlers[i].native && jit->codes[vm->handlers[i].func].dying) vm->handlers[i].native = NULL;
 }

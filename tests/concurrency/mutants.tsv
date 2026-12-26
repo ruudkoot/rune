@@ -37,8 +37,10 @@ fiber-full-local	a fiber's local value is a root of a full collection	killed	-	r
 touched-given	a fiber that is given a value is on the list of those that ran	killed	-	runtime/fiber.c	        f->stack[f->sp++] = v;\n        fiber_touch(vm, f);	        f->stack[f->sp++] = v;	heap	1	tests/fibers/stacks.sml --jit=off --gc-stress 1 --gc-verify	-
 touched-new	a new fiber is on that list	killed	-	runtime/fiber.c	    fiber_touch(vm, f);\n    s->live++;	    s->live++;	heap	1	tests/fibers/stacks.sml --jit=off --gc-stress 1 --gc-verify	-
 touched-running	a fiber that leaves the worker is put on that list	killed	-	runtime/fiber.c	    f->rounding = vm->rounding;\n    fiber_touch(vm, f);	    f->rounding = vm->rounding;	heap	1	tests/fibers/stacks.sml --jit=off --gc-stress 1 --gc-verify	-
+touched-in-line	a fiber that is not on that list leaves compiled code through the switch in C, which puts it there	killed	-	runtime/register/jit/emit.c	    as_cmp8_mi(A, me, FIBER(touched), 0);\n    as_jcc(A, CC_E, slow);	    ;	heap	1	tests/fibers/stacks.sml --jit=all --gc-stress 1 --gc-verify	-
+jit-fiber-at	an invalidation takes away where a fiber that waits goes on in code that dies	killed	-	runtime/register/jit.c	    if (vm->frames_active && jit->codes[vm->func].dying) vm->fiber->at = NULL;	    ;	suite	1	tests/fibers/stacks.sml --jit=baseline --jit-calls=1 --jit-work=1 --jit-stress=1	-
 park-permit	an unpark of a fiber that runs leaves a permit	killed	Suspend no_permit	runtime/fiber.c	        f->value = v;\n        f->permit = 1;	        f->value = v;	suite	1	tests/fibers/basic.sml --jit=off	-
-park-after-switch	a fiber is marked parked once its context is saved	M7	Suspend parked_before_switch	-	-	-	directed	-	-	one worker cannot show it: it is run from M16
+park-after-switch	a fiber is marked parked once its context is saved	M16	Suspend parked_before_switch	-	-	-	directed	-	-	one worker cannot show it: it is run from M16
 park-in-loop	a wait parks again until what it waits for is there	M8	Suspend if_not_while	-	-	-	suite	-	-	the rule is the library's, in Standard ML
 results-ret	no switch between a RET and the caller's read of the results' slots	M9	-	-	-	-	suite	-	-	-
 results-handback	no switch where compiled code hands the VM back between the two	M9	-	-	-	-	suite	-	-	seen under one way of running the JIT of seven

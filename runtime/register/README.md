@@ -314,9 +314,21 @@ and rebuilt (deoptimisation).
 primitive that one waited in or at the first instruction of `<fiber
 start>`. The interpreter takes its state from the VM again and goes on
 there, in native code where the function has some and may be entered
-(`RESUME_NATIVE`); native code hands the VM to the driver (`jit_h_primpush`,
-`ms_handback_rax`), its homes in the frame since the sync before the call,
-and the driver enters the other fiber's code as it enters any frame's.
+(`RESUME_NATIVE`). Native code makes the switch of `fiber_yield` and of
+`fiber_park` itself (`switch_to_next`, `emit.c`), one sequence whatever the
+primitive that waits: its homes written back, the fields of `FIBER_RUNNING`
+moved out of the `VM` and the next fiber's into it, the queue changed, and a
+jump to the landing of the `RESULT` at which that fiber left (`Fiber.at`),
+the count and the allocation pointer staying in their registers. That is
+some 95 instructions, a third of what the way through the driver takes. It
+leaves to the primitive in C (`jit_h_primpush`), having changed nothing,
+whatever has more to do: a value that was kept for the fiber, a park with no
+other fiber ready, two rounding modes, an interrupt or a limit that waits,
+and a fiber that a minor collection took off the list of those that ran (a
+yield with no other ready is done where it stands). And where the
+next fiber left in the interpreter (`Fiber.at` is NULL), or its code died
+while it waited (`jit_invalidate` makes it NULL), the VM goes to the driver
+(`ms_handback_rax`), which enters that fiber's code as it enters any frame's.
 Liveness has the instruction after a primitive that switches as a return
 point (`waits_after`, `live.c`), so that a collection takes of the topmost
 frame of a fiber that waits what it takes of the frames below it.

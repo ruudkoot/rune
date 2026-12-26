@@ -899,6 +899,8 @@ void isa_fiber_frame(VM *vm, Fiber *f, uint32_t start, Value closure) {
     f->pc = fn->code_offset;
     f->frames_active = 1;
     f->barrier_step = 1;
+    const JitProgram *jit = vm->shared->jit_program;
+    f->at = jit && start < jit->nfuncs ? jit->codes[start].entry : NULL;
 }
 /* A fiber waits at the RESULT of a primitive that switched, whose live
    registers the table of the return points has (live.c), or at its first

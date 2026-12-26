@@ -169,7 +169,10 @@ keep these invariants:
   ready before its context is saved, and what a worker holds for the running
   one is a line of `FIBER_RUNNING` (`runtime/vm.h`), which the switch moves:
   a new field of the running frame, of the stack or of the handlers goes
-  there or is made again by `fiber_run`. A primitive that may switch has the
+  there or is made again by `fiber_run`. Compiled code has the switch in line
+  as well (`switch_to_next`, `runtime/register/jit/emit.c`), which changes
+  with `fiber_leaves`, `fiber_run` and the queue; it takes the lines of
+  `FIBER_RUNNING` from the table. A primitive that may switch has the
   effect `Switches` in `src/isa/prims.sml`, so that `PRIMPUSH` calls it, and
   is named in `prim_switches` (`runtime/fiber.h`) where its caller waits. Code
   that writes a value to the stack or the fields of a fiber that does not run
@@ -244,8 +247,8 @@ keep these invariants:
   code changes with its C in `runtime/prims.c`. A native address lives in a
   frame's return word (its header in the value stack, native-frames.md
   M4: an odd number, which the code objects' landings name), a handler's
-  `native`, the worker's `jit_own.at` and the table of calls
-  (`JitProgram.calls`) and nowhere else -- a known
+  `native`, the worker's `jit_own.at`, a waiting fiber's `Fiber.at` and the
+  table of calls (`JitProgram.calls`) and nowhere else -- a known
   call's jump into its callee's code, which a caller compiled after its
   callee has (one compiled before goes through the table for good: code
   once published is never written again, and `jit_code_write` alone writes

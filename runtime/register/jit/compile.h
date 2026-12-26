@@ -130,6 +130,7 @@ Value jit_h_select(VM *vm, int32_t r);
 int jit_h_return(VM *vm, uint64_t value);
 const void *jit_h_barrier(VM *vm, const Value *regs);
 int jit_h_enter_interp(VM *vm);
+int jit_h_switched(VM *vm);
 void jit_h_fatal(VM *vm, int what, int32_t a, int32_t b);
 void jit_h_fatal_at(VM *vm, uint32_t k, int64_t value);
 MsHelper jit_libm_of(int32_t prim);   /* emit.c: the C library's function a primitive on reals is, or NULL */

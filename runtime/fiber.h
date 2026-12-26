@@ -86,6 +86,8 @@ int fiber_stat(VM *vm);
 /* the stack of a fiber that ended or was found dead given back, and the
    struct kept for the next spawn or freed */
 void fiber_dropped(VM *vm, Fiber *f);
+/* after compiled code's own switch: what the polls read (fiber_run) */
+void fiber_polls(VM *vm);
 /* every fiber's memory, as the VM is released */
 void fibers_release(VM *vm);
 
