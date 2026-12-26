@@ -3716,21 +3716,33 @@ prototype, `vm-state/copies-windows/*` on the VMs for Windows, and
 `io/*` (`tests/runner/iotests.sml`) runs the C tests of
 [runtime.md](runtime.md), *Operations that wait*: `tests/runtime/timer_test.c`
 holds the heap of timers to a plain list, and `tests/runtime/io_test.c` asks
-everything of the interface alone, once for each backend: `io/epoll`,
-`io/place`, `io/first` (what the system gives when nobody says), `io/epoll-old`
-(a filter answers `ENOSYS` to the calls that came late to Linux) and `io/alone`
-(a build without threads), all of the tag `check`; under the address and the
-thread sanitizer (`io/asan/*`, `concurrency/tsan/io/*`), where the tests' own
-backend `late` (`tests/runtime/io_late.c`) completes as a ring or a port does;
-on Windows (`io/windows/port`, `io/windows/place` and `io/windows/32`) and on
-the machines of `make portability` (`io/portability/*`), in the profile `vm`
-and the nightly. A new backend adds
+everything of the interface alone, once for each backend: `io/uring`,
+`io/epoll`, `io/place`, `io/first` (what the system gives when nobody says),
+`io/uring-old` and `io/epoll-old` (a filter answers `ENOSYS` to the calls that
+came late to Linux), `io/uring-small` (a ring of 4 entries and 2 buffers that
+knows no operation that came after Linux 6.1, so that it is full, puts
+completions aside and is out of buffers all the time) and `io/alone` (a build
+without threads), all of the tag `check`. That a ring which is refused, at any
+of its three calls and by any error, leaves `epoll` in its place is the test
+`which` of each, and that a hundred processes that make one after another all
+run is `back-to-back`. On a machine that gives no ring `io/uring` says so and
+passes. They run too under
+the address and the thread sanitizer (`io/asan/*`, `concurrency/tsan/io/*`),
+where the tests' own backend `late` (`tests/runtime/io_late.c`) completes as a
+ring or a port does; on Windows (`io/windows/port`, `io/windows/place` and
+`io/windows/32`) and on the machines of `make portability`
+(`io/portability/*`), in the profile `vm` and the nightly. A new backend adds
 its name here and nothing to the test. By hand it is `build/io_test --backend
 NAME --only TEST` (`--list` names the tests), and `build/io_test --count WHAT
 N` does one thing N times (`timer`, `read`, `helped-read`, `echo`, `wake`), for
-a measure from outside: `strace -f -c`, `perf stat`; `build/io_test --late NS N`
-reports how late N sleeps of NS nanoseconds end. On Windows the test works in
-a directory of its own under `%TEMP%`, which goes with it.
+a measure from outside: `strace -f -c`, `perf stat`. `--count serve:C N` is a
+server that echoes N messages on C connections, with its client in a process
+of its own, so that `strace -c` and `perf stat --no-inherit` count the server
+alone; `serve-tried:C` and `serve-lazy:C` are the same with receives that say
+`IO_TRIED`, or `IO_LAZY` and `IO_REPEATS`.
+`build/io_test --late NS N` reports how late N sleeps of NS nanoseconds end.
+On Windows the test works in a directory of its own under `%TEMP%`, which goes
+with it.
 
 ### The protocol models
 

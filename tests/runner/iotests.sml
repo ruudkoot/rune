@@ -21,12 +21,19 @@ struct
           (* the first backend the system gives, and what each has to do
              without the calls that came late to Linux *)
           run ("first", "build/io_test", []),
+          (* a machine that has no ring says so and is done *)
+          run ("uring", "build/io_test", ["--backend", "uring"]),
+          run ("uring-old", "build/io_test", ["--backend", "uring", "--old"]),
+          (* 4 at once, on what Linux 6.1 has *)
+          run ("uring-small", "build/io_test-small", ["--backend", "uring"]),
+          run ("uring-small-old", "build/io_test-small", ["--backend", "uring", "--old"]),
           run ("epoll", "build/io_test", ["--backend", "epoll"]),
           run ("epoll-old", "build/io_test", ["--backend", "epoll", "--old"]),
           run ("place", "build/io_test", ["--backend", "place"]),
           run ("alone", "build/io_test-alone", [])]),
        tagged ["vm", "nightly", "test-register-asan"] (Test.requires ["cc"] (Test.describe "asan"
-         [run ("epoll", "build/io_test-asan", ["--backend", "epoll"]),
+         [run ("uring", "build/io_test-asan", ["--backend", "uring"]),
+          run ("epoll", "build/io_test-asan", ["--backend", "epoll"]),
           run ("epoll-old", "build/io_test-asan", ["--backend", "epoll", "--old"]),
           (* what a ring and a completion port ask of io.c (tests/runtime/io_late.c) *)
           run ("late", "build/io_test-asan", ["--backend", "late"]),
@@ -49,5 +56,5 @@ struct
                                            ^ "exec \"$RUNE_TEST_ROOT\"/build/io_test-tsan " ^ args],
                        env = NONE, dir = NONE, stdin = NONE, timeout = Time.fromSeconds 1200, cap = 0, cpus = 2, memory = 600,
                        pools = [], exclusive = false, after = [], judge = LangChecks.tsanJudge failLines} : Run.command Test.tree))
-      [("epoll", "--backend epoll"), ("late", "--backend late"), ("place", "--backend place")])
+      [("uring", "--backend uring"), ("epoll", "--backend epoll"), ("late", "--backend late"), ("place", "--backend place")])
 end

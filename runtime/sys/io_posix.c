@@ -1,4 +1,5 @@
-/* Operations that wait (io_backend.h) on Linux, by epoll. The system says
+/* Operations that wait (io_backend.h) on Linux, by epoll, where the ring
+   (io_uring.c) is not to be had, and the list of the two. The system says
    when a descriptor is ready and not when an operation is done, so an
    operation here is: try, wait until the descriptor is ready, try again.
 
@@ -17,6 +18,8 @@
 #include "io_backend.h"
 
 #if defined(__linux__)
+#include "io_posix.h"
+
 #include <sys/epoll.h>
 #include <sys/eventfd.h>
 #include <sys/syscall.h>
@@ -89,8 +92,7 @@ static int arm(Io *io, IoDesc *d) {
     return gone;
 }
 
-/* op, tried once by a call that does not wait: 1 where it is over */
-static int try_once(IoOp *op) {
+int io_posix_try(IoOp *op) {
     int64_t r;
     switch (op->kind) {
     case IO_POLL:
@@ -112,20 +114,23 @@ static int child_arm(Io *io, int fd, int how) {
     e.data.u64 = OF_CHILD | (uint32_t)fd;
     return epoll_ctl(((Epoll *)io->own)->set, how, fd, &e);
 }
+int io_posix_process(int pid) {
+#if defined(SYS_pidfd_open)
+    return (int)syscall(SYS_pidfd_open, pid, 0);
+#else
+    (void)pid;
+    return -1;
+#endif
+}
 /* the child has ended, or a descriptor of its process says when it has */
 static int child_start(Io *io, IoOp *op) {
-    int fd = -1, r = sys_child_ended(op->h, 0);
+    int r = sys_child_ended(op->h, 0);
     if (r != 0) { op->result = r < 0 ? -errno : 0; return IO_ENDED; }
-#if defined(SYS_pidfd_open)
-    fd = (int)syscall(SYS_pidfd_open, op->h, 0);
-    if (fd >= 0) {
-        if (child_arm(io, fd, EPOLL_CTL_ADD) != 0) { close(fd); fd = -1; }
-    }
-#endif
+    int fd = io_posix_process(op->h);
+    if (fd >= 0 && child_arm(io, fd, EPOLL_CTL_ADD) != 0) { close(fd); fd = -1; }
     ((EpollOp *)op->own)->process = fd;
     if (fd >= 0) return IO_BEGUN;
-    /* before Linux 5.3, or not allowed: it is asked now and then */
-    r = io_later(io, op, 5000000);
+    r = io_later(io, op, IO_POSIX_ASKS);
     if (r == 0) return IO_BEGUN;
     op->result = r;
     return IO_ENDED;
@@ -170,7 +175,7 @@ static int epoll_start(Io *io, IoOp *op) {
     /* who waits already for the same comes first */
     if (op->kind != IO_POLL)
         for (IoOp *o = d->ops; o != op; o = o->next) before |= o->kind != IO_POLL && (o->wants & wants);
-    if (!before && !(op->how & IO_TRIED) && try_once(op)) return IO_ENDED;
+    if (!before && !(op->how & IO_TRIED) && io_posix_try(op)) return IO_ENDED;
     if (op->kind == IO_CONNECT && !op->begun) {
         /* a listener of the Unix domain whose queue is full, which nothing
            says when it no longer is */
@@ -222,7 +227,7 @@ static void ready(Io *io, IoDesc *d, uint32_t events) {
             over = (seen & (wants | NET_EV_HUP | NET_EV_ERR)) != 0;
             op->result = seen;
         } else if ((wants & goes) && !(wants & full)) {
-            over = try_once(op);
+            over = io_posix_try(op);
             if (!over) full |= wants & EVENTS;
         }
         if (over) { op->wants = 0; io_ended(io, op); } else waits = 1;
@@ -272,7 +277,7 @@ static const IoBackend epoll = {
     "epoll", sizeof(Epoll), sizeof(EpollOp), epoll_open, epoll_close, epoll_close, epoll_start, epoll_cancel, epoll_sleep,
     epoll_wake, NULL, NULL, NULL
 };
-const IoBackend *const io_backends[] = { &epoll, NULL };
+const IoBackend *const io_backends[] = { &io_uring, &epoll, NULL };
 #else
 const IoBackend *const io_backends[] = { NULL };
 #endif
