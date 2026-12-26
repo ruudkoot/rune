@@ -414,9 +414,6 @@ const void *jit_h_raise(VM *vm, int32_t s) {
    jit_h_raise raises */
 const void *jit_h_interrupt(VM *vm) {
     if (vm_debug_leaves(vm)) return JIT_LEAVE;
-#ifdef RUNE_FIBER_TURNS
-    if (vm->interrupt & INTERRUPT_TURN) return JIT_LEAVE;   /* the interpreter's poll is another fiber's turn (runtime/fiber.h) */
-#endif
     if (!vm_interrupted(vm)) return JIT_BACK;
     const void *native = handler_native(vm);
     vm_interrupt(vm);
@@ -983,6 +980,11 @@ static void emit_slow(Masm *m, Slow *sp) {
         as_bind(&m->a, &leave);
         as_label_free(&leave);
         ms_exit(m, s.cur, s.ahead + 1, RUN_STAY);
+    } else if (s.kind == SLOW_SLICE) {
+        /* the fiber's slice is over (runtime/fiber.h, fiber_turn): the
+           instruction the interpreter's from its start, whose poll finds it
+           so too */
+        ms_exit(m, s.cur, s.ahead + 1, RUN_STAY);
     } else if (s.kind == SLOW_APPLY) {
         /* D15 C: the call from its start in C (jit_h_apply), and on in the
            interpreter, at the callee or at the RESULT */
@@ -1119,8 +1121,14 @@ static void known_after(Jit *j, const uint8_t *I, uint8_t op) {
     j->known[j->nknown].word = w;
     j->nknown++;
 }
+/* the instructions that poll: the calls, ENTER and a JUMP back (POLL and
+   POLL_BACK in the bodies of src/isa/regs.sml) */
+static int polls(uint8_t op, const uint8_t *I, uint32_t pc) {
+    return rop_flow[op] == FLOW_CALL || rop_flow[op] == FLOW_TAILCALL || (op == ROP_JUMP && (uint32_t)read_i32(I + 1) <= pc);
+}
 static int emit_function(Jit *j, Scan *sc) {
     const uint8_t *code = j->vm->prog.code;
+    int sliced = j->vm->shared->slice != 0;
     Masm *m = &j->m;
     uint32_t pc = j->from;
     int in_run = 0;
@@ -1164,6 +1172,20 @@ static int emit_function(Jit *j, Scan *sc) {
            a comparison. A call polls at its room check (M6: the stack's
            clean part, which an interrupt makes 0; emit.c, room) */
         m->ahead = run_left;   /* the run after this instruction, counted already (D9 B) */
+        /* the end of the fiber's slice (runevm --slice=N), before the
+           instruction does anything: here and not at a call's room check,
+           which one of a closure of another arity does not come to. The
+           count is what the interpreter's is at its poll, since what polls
+           ends its run */
+        if (sliced && polls(op, code + pc, pc)) {
+            Slow *s = ms_slow(m, SLOW_SLICE, j->next);
+            if (s) {
+                ms_role(m, MR_POLL);
+                as_cmp_rm(&m->a, COUNTR, VMR, (int32_t)offsetof(VM, slice_end));
+                as_jcc(&m->a, CC_AE, &s->here);
+                ms_role(m, MR_BODY);
+            }
+        }
         if (op == ROP_JUMP && (uint32_t)read_i32(code + pc + 1) <= pc) {
             Slow *s = ms_slow(m, SLOW_INTERRUPT, j->next);
             if (s) {

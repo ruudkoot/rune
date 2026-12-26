@@ -933,8 +933,9 @@ by the structure `Fiber` of the Basis Library
   force of a suspension that another fiber is evaluating, which waits for its
   value (*Suspensions* of [ir.md](ir.md)); a primitive that has to wait for
   something outside the program ([below](#what-fibers-wait-for-outside)); or
-  its end. Nothing else switches: no call, no jump back, no allocation. What
-  is ready runs first in, first out.
+  its end. What is ready runs first in, first out. Under `runevm --slice=N` a
+  fiber's turn ends at a call or a jump back too ([Turns](#turns)); nothing
+  else switches, no allocation and no return.
 * **A fiber waits at a wait**, which is for one value and has the type of it:
   a fiber's name says nothing of the value its next park is to have, so
   nothing is given to a name. `fiber_wait ()` makes one, an object of 16
@@ -1042,10 +1043,41 @@ machine's rounding mode is not seen by the switch, which compares what
 `fiber_stat k` tells the tests and the measurements how many fibers there
 are, ready, made, ended and collected, the switches, and the bytes of the C
 heap they hold. `tests/fibers` (`bin/rune-test run 'fibers/*'`) holds the
-above in every engine and mode of the JIT under every collector's stress;
-and `bin/runevm-turns` is a VM of the tests' own, whose fibers give way at
-every second poll too (`fiber_turn`), so that what holds of a suspension
-between two instructions is tried with another fiber's turn between them.
+above in every engine and mode of the JIT under every collector's stress, and
+at slices from two instructions to 100,000, so that what holds between two
+instructions is tried with another fiber's turn between them.
+
+### Turns
+
+A fiber's turn may end where it did not say so at a *poll* alone
+([Interrupts](#interrupts)): a call, the `ENTER` of a suspension or a jump
+back, before the instruction does anything (`fiber_turn`,
+`runtime/fiber.c`). The fiber goes behind those that are ready and begins that
+instruction again, counted once, when it is its turn. Where no other is ready
+it goes on, and so does one in a foreign callback, whose C frames cannot be
+left. There is no poll between the `RET` of a function of several results and
+its caller's reads of them, which is what lets those results travel in cells
+that all fibers share (`tests/fibers/results.sml`), and none between a
+suspension's entry and its `BLACKHOLE`.
+
+**The deterministic schedule.** `runevm --slice=N` ends a turn at the first
+poll at which the fiber has run N instructions since it got the worker, or
+since a slice of its ended with nobody else ready. N is at least 2, since
+after one instruction a fiber would give way at the very poll it came back
+to, or 0, with which no turn ends so: fibers give way where they say so and
+nowhere else. The count begins at the program's first spawn. So a program
+that hears nothing from outside makes the same switches in every run and on
+every engine, and `--count` says how many, on a line of its own:
+
+    runevm: fibers: 56 made, 2992 switches, 2206 at the end of a slice
+
+What is tested with it is a schedule that can be had again, and a run that goes
+wrong at a slice goes wrong there each time. The register loop has a copy of
+its own for it (`runtime/register/slice_loop.c`), which compares the count
+with `VM.slice_end` where it polls. Compiled code compares as such an
+instruction begins, its count being the loop's there, and leaves the
+instruction to that loop where the slice is over (`SLOW_SLICE`,
+`runtime/register/jit/compile.c`). A run without the option has neither.
 
 ### What fibers wait for outside
 
@@ -1502,7 +1534,9 @@ same layout on all three VMs -- the counts of `bin/runevm`, `runevm.exe` and
 
 What is *not* reproducible: the addresses of objects, the number of
 collections (it follows the heap size), and anything the system answers --
-the clock, the environment, the file system.
+the clock, the environment, the file system. A program with several fibers is
+as reproducible as one with one under `runevm --slice=N`
+([Turns](#turns)), its schedule being a matter of the count then.
 
 ## The system layer
 
@@ -2248,7 +2282,7 @@ loading goes on loading. A native executable loads units as `runevm` does, and r
 The whole command line -- `--disasm`, `--trace`, `--stats`, `--count`,
 `--gc-stress`, `--gc-stress-cycles`, `--gc-stress-full`, `--gc-verify`, `--checked`, `--check-bytecode`, `--heap-size`, `--heap-limit`,
 `--heap-fill`, `--heap-stack`, `--nursery`, `--gc`, `--old-space`, `--caf-tables`, `--stack-size`, `--equality-work`, `--gc-log`,
-`--emulate-fork`, `--restore`, `--name`, `--processors`, `--version` -- is described in
+`--emulate-fork`, `--restore`, `--name`, `--processors`, `--slice`, `--version` -- is described in
 [bytecode.md](bytecode.md).
 
 ## Native code made ahead of time

@@ -108,10 +108,7 @@ static void fiber_on(VM *vm, Fiber *f) {
 #if defined(__GNUC__)
     __atomic_thread_fence(__ATOMIC_SEQ_CST);   /* (an interrupt's handler makes it 0: vm_clean_stack) */
 #endif
-#ifdef RUNE_FIBER_TURNS
-    vm->shared->sched.polled = 0;
-    vm_interrupt_bits(vm, 0, INTERRUPT_TURN);
-#endif
+    fiber_slice(vm);
     if (vm->interrupt | f->limit_pending) polls_again(vm);
     vm->shared->sched.switches++;
 }
@@ -753,10 +750,7 @@ int fiber_spawn(VM *vm) {
         if (vm->stack_cap > UINT32_MAX) vm_limit(vm, "a stack of more than 32 GiB in a program that spawns fibers");
         if (vm->shared->stack_limit > most) vm->shared->stack_limit = most;
         own_thunks(vm);
-#ifdef RUNE_FIBER_TURNS
-        vm_interrupt_bits(vm, 0, INTERRUPT_TURN);
-        polls_again(vm);
-#endif
+        fiber_slice(vm);
     }
     Fiber *f = fiber_new(vm, need > FIBER_STACK ? need : FIBER_STACK);
     /* (should this collect, the struct is no fiber's yet: FIBER_MADE) */
@@ -805,20 +799,20 @@ int fiber_end(VM *vm) {
     return fiber_run(vm, f);
 }
 
-#ifdef RUNE_FIBER_TURNS
 int fiber_turn(VM *vm, uint32_t len) {
     Fibers *s = &vm->shared->sched;
-    if (!(vm->interrupt & INTERRUPT_TURN) || vm->callback_depth || !s->head) return 0;
-    if (!s->polled) { s->polled = 1; return 0; }
+    fiber_slice(vm);
+    if (vm->callback_depth) return 0;
     turn(vm);
     Fiber *f = next_ready(s), *me = vm->fiber;
+    if (!f) return 0;
     vm->pc -= len;
     vm->instructions--;
     fiber_leaves(vm, me);
     ready(s, me);
+    s->preempted++;
     return fiber_run(vm, f);
 }
-#endif
 
 /* fiber_self () */
 int fiber_self(VM *vm) { return answer(vm, 1, mk_ptr(fiber_object(vm, vm->fiber))); }

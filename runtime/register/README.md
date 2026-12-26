@@ -267,9 +267,13 @@ prints the general path's uses at exit, and the compiled code's
 
 ## The loop
 
-`runtime/register/interp.c` defines the words the bodies of `src/isa/regs.sml` are
-written in and includes `runtime/register/reg_loop.h` twice, as `loop_fast` and as
-`loop_traced` (`--trace`). The loop keeps in its own variables the
+`runtime/register/reg_words.h` and `loop_words.h` define the words the bodies of
+`src/isa/regs.sml` are written in, and `runtime/register/reg_loop.h` is the loop. It
+is included three times: as `loop_fast`, as `loop_traced` (`--trace`), both in
+`interp.c`, and in `slice_loop.c` as `loop_sliced`, which asks at each poll
+whether the fiber's slice is over (`--slice=N`; `SLICED`, `SLICE_OVER`), so that
+the first has nothing of it. A fourth is the debugger's, with words of its own
+(`debug_loop.c`). The loop keeps in its own variables the
 program's code, the pc (already past the instruction being run), the
 count of instructions, the frame's registers (`base`) and the stack
 pointer (`sp`), and in the VM, exact throughout, the frame's base and
@@ -873,6 +877,16 @@ back while the mask holds it and else raises it through
 whose slow path claims and then looks at the flag the same way (the
 stack's clean part above: the interrupt makes its end 0)
 ([docs/runtime.md](../../docs/runtime.md), *Interrupts*).
+
+Where a VM runs the deterministic schedule (`--slice=N`), whatever polls
+begins with a comparison of the count with `VM.slice_end` (`polls`,
+`compile.c`). It is there and not in the room check, since a call of a closure
+of another arity makes none. An instruction that polls ends its run, so
+`COUNTR` is what the loop's count is at the same poll, and the slow path
+(`SLOW_SLICE`) leaves the instruction to the interpreter from its start, as a
+`--deopt-stress` leave does: the loop's poll finds the slice over too, and
+ends the fiber's turn. A switch that compiled code makes itself begins the
+next fiber's slice.
 
 Made fast (M7): **the primitives of `fastprim.h` are in line**
 (`prim_inline` in `emit.c`), each exactly what `prim_fast` gives and to

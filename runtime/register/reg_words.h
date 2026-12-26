@@ -1,10 +1,11 @@
 /* What runtime/register's loops share (runtime/register/interp.c, which
-   has loop_fast and loop_traced, and runtime/register/debug_loop.c, which
-   has the debugger's): the words the bodies of src/isa/regs.sml are
+   has loop_fast and loop_traced, runtime/register/slice_loop.c, which has the
+   deterministic schedule's, and runtime/register/debug_loop.c, which has the
+   debugger's): the words the bodies of src/isa/regs.sml are
    written in that are the same in each. Each file defines the rest --
    HANDOVER, BACKWARD, POLL, RAISED and the others of the JIT and the
-   debugger -- and includes reg_loop.h. Two files, so that the debug loop
-   is no part of what the compiler weighs as it compiles the others. */
+   debugger -- or includes loop_words.h, and then reg_loop.h. Several files, so that
+   a loop is no part of what the compiler weighs as it compiles another. */
 #ifndef RUNE_REGISTER_WORDS_H
 #define RUNE_REGISTER_WORDS_H
 

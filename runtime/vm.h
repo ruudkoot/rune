@@ -581,13 +581,11 @@ typedef struct Fibers {
     Fiber **touched, **reached;
     size_t ntouched, touched_cap, nreached, reached_cap;
     uint32_t epoch;          /* the number of the full collection or cycle: Fiber.epoch says whom it reached */
-#ifdef RUNE_FIBER_TURNS
-    int polled;              /* the running fiber met a poll since it was given the worker (fiber_turn) */
-#endif
     int used;                /* a primitive of theirs made a fiber's object: the collector asks after them */
     int bounded;             /* a fiber was spawned: the stacks are bounded (FIBER_RUNNING) */
     uint64_t live;           /* spawned, and neither ended nor collected */
     uint64_t created, ended, collected, switches, waits;   /* (waits: for a suspension, runtime/fiber.c) */
+    uint64_t preempted;      /* the switches of them that a poll made (fiber_turn) */
     uint64_t created_then;   /* created at the last full collection (gc_fibers_sweep) */
     uint32_t start;          /* <fiber start>'s number, 0 while it is not known (isa_fiber_start) */
     size_t bytes, bytes_due; /* what the spawned ones hold of the C heap, and where that asks for a full collection */
@@ -864,6 +862,8 @@ typedef struct VM {
     StackSeen *seen;         /* the collector's summary of the running fiber's stack (Fiber.seen, or Fibers.unseen) */
     int rounding;            /* the rounding of reals as the machine's register has it (vm_rounding): Real's rounding
                                 mode is a fiber's own (D54), and a switch sets it where the two differ */
+    uint64_t slice_end;      /* --slice=N: the count of instructions from which a poll gives the worker to the next
+                                fiber (runtime/fiber.h, fiber_turn); UINT64_MAX while no poll is to */
     /* the frames the last raise to the REPL's handler left (VM.raise_mark),
        innermost first, by function and pc (rt_raise_trace) */
     uint32_t raise_n;
@@ -1046,6 +1046,11 @@ typedef struct VMShared {
     int stats;
     int count;               /* --count: report the deterministic counters at exit */
     int emulate_fork;        /* --emulate-fork: fork as Windows must, by a second VM (runtime/image.c) */
+    /* --slice=N, the deterministic schedule: the program's fibers take turns by
+       their count of instructions alone, N to a slice, or, where N is 0, as
+       they give way themselves */
+    int sliced;
+    uint64_t slice;
     const char *io_name;     /* --io: the backend that operations that wait are to have; NULL: the first there is */
     /* --check-bytecode: a linked program's bytecode checked as a file's is
        (load_program_mem), and what the check finds of any program held to
@@ -1574,7 +1579,6 @@ void vm_interrupt_bits(VM *vm, int clear, int set);
    the callee runs -- where compiled code's call polls -- never a jump
    back's. */
 #define INTERRUPT_LIMIT 4
-#define INTERRUPT_TURN 8   /* a fiber gives way at its polls: bin/runevm-turns alone (runtime/fiber.h, fiber_turn) */
 #define LIMIT_STACK 0
 #define LIMIT_HEAP 1
 static inline int vm_limit_due(const VM *vm) { return vm->fiber->limit_pending && !vm->fiber->interrupt_mask; }

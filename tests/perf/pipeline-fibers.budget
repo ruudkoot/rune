@@ -1,5 +1,6 @@
 benchmark pipeline-fibers normal
 nostack the stack VM makes no second fiber (docs/runtime.md, Fibers)
+vmargs --slice=0
 instructions 29622142
 bytes 34193165
 objects 1397701

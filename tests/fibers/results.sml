@@ -26,7 +26,7 @@ struct
   fun drain () = if stat ready > 0 then (yield (); drain ()) else ()
 end
 val nfibers = 6
-val rounds = 40
+val rounds = case CommandLine.arguments () of n :: _ => valOf (Int.fromString n) | [] => 40
 val errors = ref 0
 val checks = ref 0
 fun check b = (checks := !checks + 1; if b then () else errors := !errors + 1)

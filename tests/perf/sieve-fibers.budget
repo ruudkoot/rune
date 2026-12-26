@@ -1,5 +1,6 @@
 benchmark sieve-fibers normal
 nostack the stack VM makes no second fiber (docs/runtime.md, Fibers)
+vmargs --slice=0
 instructions 2318983
 bytes 1864913
 objects 87347

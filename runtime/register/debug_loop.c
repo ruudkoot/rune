@@ -2,6 +2,7 @@
    runtime/debug.c), in a file of its own beside interp.c's loops: the same
    bodies (reg_loop.h), with the debugger's words. */
 #include "reg_words.h"
+#include "fiber.h"
 
 /* The debug loop (the REPL roadmap's D22, M12; runtime/debug.c), which the
    driver runs while debug mode is on: interpreted throughout -- no code of

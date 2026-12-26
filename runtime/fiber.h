@@ -145,17 +145,32 @@ int64_t fiber_alarm(VM *vm, int64_t seconds);
    the system has to keep */
 void fiber_alarm_given(VM *vm);
 
-#ifdef RUNE_FIBER_TURNS
-/* bin/runevm-turns, a VM for the tests alone: from the first spawn on a
-   fiber gives the worker to the next that is ready at every second poll --
-   a call, an ENTER, a jump back -- and goes on later from that instruction,
-   len bytes long, begun again. So a program meets another's turn wherever
-   there is a poll, where runevm's fibers give way where they ask to alone.
-   0: it goes on. Compiled code leaves for the interpreter at each of its
-   polls (INTERRUPT_TURN), whose own poll counts it and whose loop then does
-   that instruction: a call's poll in the code begins the call again. */
+/* ---- preemption (D10) ----
+   A poll -- of a call, an ENTER, a jump back -- may give the worker to the
+   next fiber that is ready, the running one going behind them, to go on
+   later from the poll's instruction, len bytes long, begun again. Nowhere
+   else is a fiber taken from the worker: what a function returns besides its
+   first result travels in globals from its RET to its caller's reads
+   of them, and no poll falls between.
+   1: another fiber runs, the VM where that one goes on. 0: the running one
+   goes on, nobody else being ready, or C's frames of a callback being
+   on the worker's stack (D15).
+
+   Under --slice=N, the deterministic schedule, a poll does so once the
+   fiber has run N instructions since it was given the worker (VM.slice_end):
+   the interpreter's loop for it asks at each (runtime/register/loop_words.h,
+   SLICE_OVER), and compiled code asks as the instruction begins, where its
+   count is exact, and leaves the instruction to that loop
+   (runtime/register/jit/compile.c, SLOW_SLICE). So a program makes the same
+   switches on every engine and in every run. */
 int fiber_turn(VM *vm, uint32_t len);
-#endif
+/* a slice begins with the instruction after `instructions` */
+static inline void fiber_slice(VM *vm) {
+    if (vm->shared->slice) vm->slice_end = vm->instructions + vm->shared->slice;
+}
+/* the least slice that lets a fiber on: at one instruction it would give way
+   at the poll it came back to, for ever */
+#define FIBER_SLICE_LEAST 2
 
 /* the primitives' bodies, for prims.c */
 int fiber_spawn(VM *vm);

@@ -61,9 +61,8 @@ val () = List.app IO.close [infd, outfd]
    first one's being what counts where nothing runs *)
 val _ = Runtime.maskInterrupt true
 val pid = soon ()
-val () = say (caught (fn () => (OS.Process.sleep (ms 200); "slept through")))
+val () = say (caught (fn () => (reaped pid; OS.Process.sleep (ms 1); "slept through")))
 val () = say ("the mask gone: " ^ caught (fn () => (ignore (Runtime.maskInterrupt false); "missed")))
-val () = reaped pid
 
 (* an alarm: of the fiber that set it, in what it waits for and in what it
    does, the others going on; taken back; and set again *)

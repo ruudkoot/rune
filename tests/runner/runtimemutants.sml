@@ -24,9 +24,8 @@ struct
                  tier : string, runs : string, run : string, note : string}
   val file = "tests/concurrency/mutants.tsv"
   (* the tiers of tests for workers, in their order (docs/testing.md), and
-     the suite as it is run on one worker, and on one whose fibers give way
-     at polls *)
-  val tiers = ["workers", "heap", "tsan", "queues", "directed", "knob", "suite", "turns", "io", "windows"]
+     the suite as it is run on one worker *)
+  val tiers = ["workers", "heap", "tsan", "queues", "directed", "knob", "suite", "io", "windows"]
 
   (* a text of the table, where a line break is \n, a tab \t and a backslash \\ *)
   fun unescape s =
@@ -63,7 +62,6 @@ struct
       ("tsan", true) => "build/io_test-tsan"
     | ("windows", _) => "build/io_test.exe"
     | ("tsan", false) => "bin/runevm-tsan"
-    | ("turns", false) => "bin/runevm-turns"
     | (_, true) => "build/io_test-asan"
     | (_, false) => "bin/runevm"
 

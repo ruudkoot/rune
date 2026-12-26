@@ -1,6 +1,8 @@
 /* The body of runtime/register's loop (runtime/register/interp.c), which
-   includes it three times: as loop_fast, as loop_traced, TRACED saying
-   whether each instruction is printed first (runevm --trace), and as
+   includes it twice: as loop_fast, and as loop_traced, TRACED saying
+   whether each instruction is printed first (runevm --trace);
+   slice_loop.c as loop_sliced, SLICED saying whether a poll asks for the
+   end of the fiber's slice (runevm --slice); and debug_loop.c as
    loop_debug, whose DBG_CHECK looks at each instruction for the debugger
    (runtime/debug.c). Not a header of its own. */
 

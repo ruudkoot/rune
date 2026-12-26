@@ -1,5 +1,6 @@
 benchmark hashtable-fibers normal
 nostack the stack VM makes no second fiber (docs/runtime.md, Fibers)
+vmargs --slice=0
 instructions 3717062
 bytes 1512183
 objects 69908

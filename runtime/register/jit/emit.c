@@ -2747,6 +2747,11 @@ static void switch_to_next(Jit *j, int park, AsmLabel *none, AsmLabel *slow) {
 #define X(type, kept, name) if (!not_moved(OFF(name))) field_loaded(j, next, FIBER(name), sizeof(kept), OFF(name), sizeof(type));
     FIBER_RUNNING(X)
 #undef X
+    if (j->vm->shared->slice) {   /* its slice begins (fiber_slice), the count exact where a PRIMPUSH ends its run */
+        as_ld64(A, R_S0, shared, (int32_t)offsetof(VMShared, slice));
+        as_add_rr(A, R_S0, COUNTR);
+        as_st64(A, VMR, OFF(slice_end), R_S0);
+    }
     as_ld64(A, R_S0, next, FIBER(seen));
     as_test_rr(A, R_S0, R_S0);
     as_jcc(A, CC_NE, &seen);

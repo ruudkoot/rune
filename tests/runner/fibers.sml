@@ -27,10 +27,13 @@
    suspension that the program evaluates before its first spawn, with what
    becomes of those that wait for it, and a ring of fibers that wait for
    each other; `linked`, a program that grows by the unit with its first
-   suspensions, linked.sml loaded before linked_lazy.sml; and `turns`, the
-   programs of `ordered` on bin/runevm-turns, whose fibers give way at every
-   second poll (runtime/fiber.h, fiber_turn): they print what holds in every
-   order. `on/MACHINE` is the programs, or `engines`, on the VMs of other
+   suspensions, linked.sml loaded before linked_lazy.sml. `slices/NAME` is
+   the oracle `jit` for programs with fibers (docs/testing.md, Fibers): the
+   program under the deterministic schedule at each of `slices`, where every
+   mode of the JIT has to print, count and switch as the interpreter does;
+   and those of `ordered`, which print what holds in every order, print it
+   there too. `turns` is these at the shortest slices under every
+   collection. `on/MACHINE` is the programs, or `engines`, on the VMs of other
    machines.
 
    The benchmark suite's programs with fibers (examples/benchmarks/README.md,
@@ -38,7 +41,8 @@
    each a job `fibers/suite/NAME`: compiled at -O1 and -O2, a build prints on
    each of the three profiles what the form without fibers prints, and counts
    the same in every mode of the JIT and in small heaps; and on the smallest
-   profile under the collectors' stresses. *)
+   profile under the collectors' stresses. So it does at each of `slices`, on
+   the two smaller profiles (`suiteTurns`). *)
 structure Fibers =
 struct
   open Sh
@@ -110,15 +114,63 @@ struct
     in List.app build builds end
   fun ordinary k = inWays (ways, k) k
 
-  (* on the VM whose fibers give way at polls: every engine as it is and
-     with a cycle at every allocation, the interpreter with the other
-     collections too *)
+  (* the deterministic schedule (runevm --slice): without preemption, and
+     the slices that every program with fibers is held to (D60) *)
+  val slices = [2, 3, 7, 50, 1000, 100000]
+  fun sliced n = "--slice=" ^ Int.toString n
+
+  (* k at every slice in every mode of the oracle `jit`: what a run prints,
+     its counts and its switches are the interpreter's. at: the slices; args:
+     more of it than its .expected has; holds: what each prints, where that
+     is the same in every order *)
+  fun inSlices (k, at, args, holds) =
+    let
+      val dir = run ^ "/fibers/slices-" ^ k
+      val () = scratch dir
+      fun build (b, opts) =
+        case compile (k, dir, (b, opts)) of
+          NONE => ()
+        | SOME rbc =>
+            let
+              fun one n =
+                let
+                  fun once (w, jit, _) =
+                    let val (code, out, err) = Thunks.runIn (dir, b ^ "-" ^ Int.toString n ^ "-" ^ w, "bin/runevm", sliced n :: jit, rbc, args)
+                    in (w, (code, read out, read err)) end
+                  val runs = List.map once Oracles.jitModes
+                  fun say (w, what) = fail (k, b ^ " " ^ sliced n ^ " " ^ w ^ ": " ^ what)
+                  val (w0, (c0, o0, e0)) = hd runs
+                in
+                  (case holds of
+                     SOME s => if c0 = 0 andalso o0 = s then () else say (w0, "exit " ^ Int.toString c0 ^ ", prints " ^ String.toString o0 ^ ": " ^ String.toString e0)
+                   | NONE => if c0 <> 0 orelse String.isSubstring "runevm: fibers: " e0 then () else say (w0, "does not say what its fibers did: " ^ String.toString e0));
+                  List.app (fn (w, (c, o', e)) =>
+                              if c <> c0 then say (w, "exit " ^ Int.toString c ^ ", and " ^ Int.toString c0 ^ " " ^ w0 ^ ": " ^ String.toString e)
+                              else if o' <> o0 then say (w, "prints " ^ String.toString o' ^ ", and " ^ String.toString o0 ^ " " ^ w0)
+                              else if e <> e0 then say (w, "says " ^ String.toString e ^ ", and " ^ String.toString e0 ^ " " ^ w0)
+                              else ()) (tl runs)
+                end
+            in List.app one at end
+    in List.app build (List.filter (fn (b, _) => b <> "O0") builds) end
+  fun sliceOne k =
+    let val expected = read (fromRoot ("tests/fibers/" ^ k ^ ".expected"))
+    in
+      if k = "results" then inSlices (k, 0 :: slices, ["200"], SOME "results in globals: 7200 checks, 0 wrong\n")
+      else if k = "spins" then inSlices (k, slices, [], SOME expected)   (* which never ends without *)
+      else inSlices (k, 0 :: slices, [], if List.exists (fn x => x = k) ordered then SOME expected else NONE)
+    end
+
+  (* where the schedule is the least like a program's own: a turn at every
+     poll and at every second or third, every engine as it is and with a
+     cycle at every allocation, the interpreter with the other collections
+     too *)
   fun turns () =
     let
-      val vm = "bin/runevm-turns"
-      fun way (c, copts) (e, eopts) = (c ^ "-" ^ e, vm, "--gc-verify" :: copts @ eopts)
-      val each = List.concat (List.map (fn (c, copts) => List.map (way (c, copts)) (if c = "cycles" then engines else [("off", ["--jit=off"])])) collections)
-    in List.app (fn k => inWays (List.map (way ("plain", [])) engines @ each, "turns-" ^ k) k) ordered end
+      fun way (s, c, copts) (e, eopts) = (s ^ "-" ^ c ^ "-" ^ e, "bin/runevm", "--gc-verify" :: ("--slice=" ^ s) :: copts @ eopts)
+      fun each s =
+        List.map (way (s, "plain", [])) engines
+        @ List.concat (List.map (fn (c, copts) => List.map (way (s, c, copts)) (if c = "cycles" then engines else [("off", ["--jit=off"])])) collections)
+    in List.app (fn k => List.app (fn s => inWays (each s, "turns-" ^ s ^ "-" ^ k) k) ["2", "3"]) ordered end
 
   (* one run that ends in a way of its own: its status, what it prints, and
      what its messages say, in their order *)
@@ -365,6 +417,13 @@ struct
        ("compact-" ^ e, "--gc-compact" :: "--gc-stress" :: "211" :: eopts),
        ("cycles-" ^ e, "--gc" :: "low-pause" :: "--gc-stress" :: "7" :: "--gc-stress-cycles" :: eopts)])
       [("off", ["--jit=off"]), ("two", ["--jit=all", "--jit-tier=2"])])
+  (* how each profile is run at each slice: the smallest in every engine and
+     under collections that fall in the middle of turns, the normal one, on
+     which a program has its own numbers of fibers and rounds, interpreted and
+     compiled *)
+  fun suiteTurns "smoke" = engines @ List.filter (fn (w, _) => w <> "full-off" andalso w <> "compact-off") suiteStresses
+    | suiteTurns "normal" = [("off", ["--jit=off"]), ("two", ["--jit=all", "--jit-tier=2"])]
+    | suiteTurns _ = []
   fun suite name =
     let
       val dir = run ^ "/fibers/suite-" ^ name
@@ -383,12 +442,12 @@ struct
               val expected = read (fromRoot (path (#expected r)))
               val () = write (input, name ^ "\n" ^ String.concatWith " " (#args r) ^ "\n" ^ expected)
               val wanted = "RESULT " ^ expected ^ "PASS " ^ name ^ "\nSUMMARY 1 checks, 0 failed\n"
-              fun once (w, opts) =
+              fun once n (w, opts) =
                 let
-                  val what = b ^ " " ^ #profile r ^ " " ^ w
-                  val d = dir ^ "/run-" ^ b ^ "-" ^ #profile r ^ "-" ^ w
+                  val what = b ^ " " ^ #profile r ^ " " ^ sliced n ^ " " ^ w
+                  val d = dir ^ "/run-" ^ b ^ "-" ^ #profile r ^ "-" ^ Int.toString n ^ "-" ^ w
                   val () = scratch d
-                  val code = exec {cmd = [fromRoot "bin/runevm"] @ opts @ ["--count", rbc], dir = SOME d, stdin = input,
+                  val code = exec {cmd = [fromRoot "bin/runevm", sliced n] @ opts @ ["--count", rbc], dir = SOME d, stdin = input,
                                    stdout = d ^ "/stdout", stderr = d ^ "/stderr", timeout = 900}
                 in
                   if code <> 0 then fail (name, what ^ ": exit " ^ Int.toString code ^ ": " ^ firstNonEmpty (d ^ "/stderr"))
@@ -396,14 +455,17 @@ struct
                   else ();
                   (what, read (d ^ "/stderr"))
                 end
+              (* standard error is the counts and the switches, after what is
+                 of the schedule, which no engine and no collection moves *)
+              fun alike (n, ways) =
+                case List.map (once n) ways of
+                  (w0, e0) :: rest =>
+                    List.app (fn (w, e) => if e = e0 then ()
+                                           else fail (name, w ^ ": says " ^ String.toString e ^ ", and " ^ w0 ^ " " ^ String.toString e0)) rest
+                | [] => ()
             in
-              (* standard error is the counts, after what is of the schedule,
-                 which no engine and no collection moves *)
-              case List.map once (if #profile r = "smoke" then suiteWays @ suiteStresses else suiteWays) of
-                (w0, e0) :: rest =>
-                  List.app (fn (w, e) => if e = e0 then ()
-                                         else fail (name, w ^ ": says " ^ String.toString e ^ ", and " ^ w0 ^ " " ^ String.toString e0)) rest
-              | [] => ()
+              alike (0, if #profile r = "smoke" then suiteWays @ suiteStresses else suiteWays);
+              List.app (fn n => alike (n, suiteTurns (#profile r))) slices
             end
         in if status = 0 then List.app profile rows else fail (name, b ^ " does not compile: " ^ firstLine err) end
     in List.app build [("O1", []), ("O2", ["-O2"])] end
@@ -494,6 +556,7 @@ struct
     end
 
   fun command ["fibers-one", k] = SOME (fn () => one k)
+    | command ["fibers-slices", k] = SOME (fn () => sliceOne k)
     | command ["fibers-suite", name] = SOME (fn () => suite name)
     | command ["fibers-on", m] = SOME (fn () => elsewhere m)
     | command _ = NONE
@@ -508,6 +571,7 @@ struct
         [tagged ["check", "test-register", "test-register-jit"]
            (Test.describe ""
               (List.map (fn k => Oracles.job (k, ["fibers-one", k], [], 1, 1000, 3600)) (programs @ waiting @ ["ends", "engines", "images", "first", "linked", "turns", "interrupts"])
+               @ [Test.describe "slices" (List.map (fn k => Oracles.job (k, ["fibers-slices", k], [], 1, 1000, 3600)) ("spins" :: programs))]
                @ [Test.needs ["build/io_test"] (Oracles.job ("io", ["fibers-one", "io"], [], 1, 1000, 3600)),
                   Test.tag "component:perf"
                     (Test.describe "suite" (List.map (fn name => Oracles.job (name, ["fibers-suite", name], [], 1, 1000, 3600)) suitePrograms))])),

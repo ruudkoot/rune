@@ -3810,10 +3810,24 @@ what they refuse, the ring taken away by a filter
 `fibers/engines` what the stack VM and native code answer, which run no
 fibers, and `fibers/images` what an image refuses. `fibers/first` is a
 suspension that the program evaluates before its first spawn, `fibers/linked`
-a program that grows by the unit with its first suspensions, and
-`fibers/turns` the programs whose figures no schedule moves, on
-`bin/runevm-turns`, whose fibers give way at every second poll as well
-(`RUNE_FIBER_TURNS`, `runtime/fiber.h`). `fibers/on/MACHINE`
+a program that grows by the unit with its first suspensions.
+
+`fibers/slices/NAME` is the oracle `jit` for a program with fibers, under the
+deterministic schedule ([runtime.md](runtime.md), *Turns*): at `-O1` and
+`-O2`, without a slice (`--slice=0`) and at slices of 2, 3, 7, 50, 1000 and
+100,000 instructions, it is interpreted and run in every mode of the JIT that
+the oracle has, and each of these runs has to print what the interpreter
+prints, count what it counts and make the same switches, as many of them at
+the end of a slice. That a program is not written for preemption is no matter:
+it goes wrong in the same way everywhere. The programs whose figures no
+schedule moves (`ordered`) print those at every slice, and `results` makes its
+7,200 checks of several results in cells that all fibers share.
+`fibers/turns` runs the programs of `ordered` at the two shortest slices under
+every setting of the collector. A test of a program with fibers that has an
+expected output or a count says which schedule it runs in: the slice is a part
+of its input, as the options of a `.vmargs` file are.
+
+`fibers/on/MACHINE`
 (`test-portability`, `test-windows`) runs the programs on the VMs for aarch64
 and for Windows, interpreted and compiled, and holds their counts to those
 here; of those that wait it holds what they print, on Windows' backend and,
@@ -3862,8 +3876,7 @@ text, move the row with it. `concurrency/mutants-compile` (`check`) applies
 every edit and has the C compiler read the result, about four seconds of CPU
 a mutant. `concurrency/mutants/ID` (the nightly) builds the VM with the edit
 (`make MUTANT=DIR DIR/runevm`, in the test's own directory; under
-ThreadSanitizer where the row's tier is `tsan`, and as `bin/runevm-turns`,
-whose fibers give way at polls, where it is `turns`; where the program is
+ThreadSanitizer where the row's tier is `tsan`; where the program is
 `tests/runtime/io_test`, that C test on the edited runtime, under
 AddressSanitizer or the other, or for Windows where the tier is `windows`,
 whose sources `mutants-compile` leaves to this run) and runs the row's program
