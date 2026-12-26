@@ -1,0 +1,20 @@
+  in the child: fibers 1, ready 0, waits 0; the parked one's wait false, what another evaluated raises Loop
+by the first: exited
+  in the child: fibers 1, ready 0, waits 0; true, its own, given before
+  another there: fibers 2, ready 0, waits 0
+  a child's child: of the child
+  an action at the end
+  a child's child: exited
+  an action at the end
+by another: exited
+  evaluated: the child's, again the child's; fibers 1, ready 0, waits 0
+  an action at the end
+in what it evaluates: exited, exited
+raised: exited 1
+the parent: fibers 6, ready 0, waits 2; the ready one ran 1
+the parked one is over
+the evaluator has 7
+who waited has 7
+the one that read is over
+over
+  an action at the end

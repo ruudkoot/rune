@@ -431,6 +431,9 @@ int sys_code_marker(const char *path);
    when no flag catches it. */
 int sys_interrupt_catch(volatile int *flag, volatile uintptr_t *limit, volatile uintptr_t *alloc, void (*tell)(void *), void *who);
 void sys_interrupt_leave(volatile int *flag);
+/* what the interrupt is where nothing catches it, now: the end of the
+   process, unless that was started to ignore it */
+void sys_interrupt_rings(void);
 /* An interrupt from another process on Windows, which has no SIGINT to
    send one (docs/repl.md; the REPL roadmap's M13): sys_event_new makes an
    event a child inherits, by its handle's number, and sys_event_set sets
@@ -645,13 +648,19 @@ typedef struct SysThread SysThread;
 
 /* a thread that calls run(self, arg), on a stack of so many bytes: NULL
    where the system gives none, as sys_errno says. It ends when run returns
-   or at sys_thread_exit. */
+   or at sys_thread_exit. No signal is delivered to it, whose handler is to
+   end a wait of the thread that runs the program. */
 SysThread *sys_thread_start(void (*run)(SysThread *self, void *arg), void *arg, size_t stack);
 /* ends the calling thread, which self is, where it stands: no frame of it
    is unwound */
 void sys_thread_exit(SysThread *self);
 /* waits for the thread to end and gives back what it was: 0, or -1 */
 int sys_thread_join(SysThread *t);
+/* the same in the child of a fork, where the thread is not */
+void sys_thread_forget(SysThread *t);
+/* the calling thread, which self is and which runs a program: signals are
+   delivered to it as to the one that started it */
+void sys_thread_hears(SysThread *self);
 
 /* What threads wait for each other by. NULL where there is no memory. A
    lock is held by one thread at a time, which does not take it twice. */

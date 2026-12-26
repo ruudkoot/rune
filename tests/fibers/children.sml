@@ -89,9 +89,9 @@ val b = later (fn () => Bool.toString (OS.Process.isSuccess (Unix.reap (Unix.exe
 val () = say ("by the shell: " ^ a () ^ " " ^ b ())
 val () = drain ()
 
-(* a copy of the process, whose operations are the first one's: a fiber that
-   waits in one does so for ever in the copy, whatever its own wait is given
-   there, and one that begins to wait there has a context of its own *)
+(* a copy of the process, whose operations are the first one's: the fiber that
+   waits in one is not in the copy, nor its wait, and one that begins to wait
+   there has a context of its own *)
 val () =
   let
     val {infd, outfd} = IO.pipe ()

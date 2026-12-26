@@ -83,6 +83,8 @@ struct
        VMState.tsan (),
        (* operations that wait, on contexts of several threads (IoTests) *)
        IoTests.tsan (),
+       (* fibers, whose turns another thread ends (Fibers) *)
+       Fibers.tsan (),
        pending ("workers", "M16", "the suite on several workers, with no report")]))
 
   (* ---- the tiers of tests for workers, in the order in which a change is

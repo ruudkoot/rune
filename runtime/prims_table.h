@@ -553,15 +553,16 @@ enum Prim {
   PRIM_fiber_wait_until = 547,
   PRIM_rt_io_backend = 548,
   PRIM_foreign_blocking = 549,
-  PRIM_file_wait = 550,
-  PRIM_lock_try = 551,
-  PRIM_lock_take = 552,
-  PRIM_lock_give = 553,
-  PRIM_file_ready = 554,
-  PRIM_file_try_read = 555,
-  PRIM_file_try_write = 556,
-  PRIM_posix_try_read = 557,
-  PRIM_posix_try_write = 558,
+  PRIM_fiber_interrupt = 550,
+  PRIM_file_wait = 551,
+  PRIM_lock_try = 552,
+  PRIM_lock_take = 553,
+  PRIM_lock_give = 554,
+  PRIM_file_ready = 555,
+  PRIM_file_try_read = 556,
+  PRIM_file_try_write = 557,
+  PRIM_posix_try_read = 558,
+  PRIM_posix_try_write = 559,
   PRIM__COUNT
 };
 
@@ -1116,6 +1117,7 @@ static const char *const prim_names[] = {
   "fiber_wait_until",
   "rt_io_backend",
   "foreign_blocking",
+  "fiber_interrupt",
   "file_wait",
   "lock_try",
   "lock_take",
@@ -1678,6 +1680,7 @@ static const unsigned char prim_arity[] = {
   3,
   1,
   2,
+  2,
   1,
   1,
   2,
@@ -1865,7 +1868,7 @@ static const unsigned char prim_result[] = {
   1,
   7,
   1,
-  1,
+  0,
   1,
   1,
   1,
@@ -2243,6 +2246,7 @@ static const unsigned char prim_result[] = {
   5,
   6,
   0,
+  8,
   5,
   5,
   8,
@@ -2268,6 +2272,7 @@ static inline int prim_switches(int prim) {
   case PRIM_os_poll:
   case PRIM_posix_spawn:
   case PRIM_posix_waitpid:
+  case PRIM_posix_pause:
   case PRIM_posix_read:
   case PRIM_posix_write:
   case PRIM_netdb_host_byname:
@@ -2858,6 +2863,7 @@ static inline int prim_switches(int prim) {
   X(fiber_wait_until) \
   X(rt_io_backend) \
   X(foreign_blocking) \
+  X(fiber_interrupt) \
   X(file_wait) \
   X(lock_try) \
   X(lock_take) \

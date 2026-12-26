@@ -1,5 +1,6 @@
 benchmark bank-fibers normal
 nostack the stack VM makes no second fiber (docs/runtime.md, Fibers)
+vmargs --slice=0
 instructions 12525810
 bytes 12788802
 objects 543108

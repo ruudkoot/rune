@@ -119,7 +119,7 @@ int vm_callback_apply(VM *vm, size_t handle, const char *input, size_t length,
        (rt_interrupt_mask), a limit it held back seen by the polls again */
     vm->fiber->interrupt_mask = masked;
     vm_limit_mask(vm, masked);
-    if (vm->interrupt) vm_poll_soon(vm);   /* one that waited for the mask: the calls' polls and the allocations' see it */
+    if (vm_asked(vm)) vm_poll_soon(vm);   /* one that waited for the mask: the calls' polls and the allocations' see it */
     vm_alloc_limit(vm);
     vm->top_live = old_live;
     vm_safepoints_restore(vm, &saved);

@@ -2,7 +2,8 @@
    Fibers; docs/plans/concurrent-runtime/concurrent-runtime.md, D13, D40).
 
    The roots are the fiber that runs, those that are ready, those that wait
-   for what comes from outside the program and the first.
+   for what comes from outside the program -- an alarm and the user's
+   interrupt among that -- and the first.
    Of another, parked, the stack and the values are part of its object
    (K_THUNK, THUNK_FIBER): a collection that reaches one takes them then --
    the copier and the marking as they take the field that points to it
@@ -38,11 +39,11 @@ void fiber_walk_begin(VM *vm, FiberWalk *w) {
     w->top_frame = vm->top_frame;
     w->verify_frame = vm->verify_frame;
     w->scope = vm->callback_scope;
-    w->room = vm->stack_room != 0;
+    w->room = vm_room_left(vm) != 0;
     fiber_save(vm, vm->fiber);
     vm->callback_scope = NULL;   /* a callback's frames are the running fiber's */
     vm->verify_frame = NULL;
-    vm->stack_room = 0;          /* the one that runs has it made again */
+    vm_room_set(vm, 0);          /* the one that runs has it made again */
 }
 void fiber_walk_in(VM *vm, Fiber *f) {
     fiber_load(vm, f);
@@ -105,8 +106,9 @@ void gc_fibers_roots(VM *vm, void (*visit)(VM *, Value *)) {
     reached(vm, s->first);
     for (Fiber *f = s->head; f; f = f->queue) reached(vm, f);
     if (s->alarm_of) reached(vm, s->alarm_of);
+    if (s->catches) reached(vm, s->catches);   /* (whom the user may wake) */
     if (s->nwaiting || s->nlined)
-        for (Fiber *f = vm->shared->fibers; f; f = f->next) if (f->state == FIBER_ASKS || f->timed) reached(vm, f);
+        for (Fiber *f = vm->shared->fibers; f; f = f->next) if (f->state == FIBER_ASKS || f->state == FIBER_PAUSES || f->timed) reached(vm, f);
 }
 
 size_t gc_fibers_scan(VM *vm, void (*visit)(VM *, Value *), int nothing_young, int cafs) {
@@ -179,7 +181,7 @@ void gc_fibers_sweep(VM *vm, int full) {
     s->idle = NULL;
     s->nidle = 0;
     for (Fiber **at = &vm->shared->fibers, *f; (f = *at);) {
-        if ((f->state == FIBER_PARKED || f->state == FIBER_WAITS) && !f->timed && f->epoch != s->epoch && f != s->first && f != s->alarm_of) {
+        if ((f->state == FIBER_PARKED || f->state == FIBER_WAITS) && !f->timed && f->epoch != s->epoch && f != s->first && f != s->alarm_of && f != s->catches) {
             fiber_dropped(vm, f);
             s->idle = f->queue;   /* (on the list below, if it is kept) */
             s->nidle--;

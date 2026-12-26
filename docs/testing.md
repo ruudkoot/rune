@@ -3808,12 +3808,42 @@ what they refuse, the ring taken away by a filter
 (`tests/runtime/io_test --ringless`), and to a native executable's.
 `fibers/ends` are the ways a program with fibers ends,
 `fibers/engines` what the stack VM and native code answer, which run no
-fibers, and `fibers/images` what an image refuses. `fibers/first` is a
+fibers, `fibers/forks` what a child of `fork` has of its parent's fibers,
+with the system's `fork` and the emulated one, under every setting of the
+collector, and `fibers/images` what an image refuses and what it keeps: the
+program saves four worlds and each is carried on by a VM of its own, on
+another machine too (`portability/*`). All of these run under
+`--slice=0`, where fibers switch only where they say so, since their figures
+or their counts are of that order. What the monitor does
+([runtime.md](runtime.md), *Turns*) is in `fibers/monitor`: programs that hold
+in every order run by its clock at a tenth of a millisecond, at one and at
+its own ten, `spins`, whose fibers compute until another has done something
+and never give way, among them, and that ends at `--quantum=0` for the time
+limit alone; `concurrency/tsan/fibers/NAME` runs three of them on the VM of the
+thread sanitizer. `fibers/first` is a
 suspension that the program evaluates before its first spawn, `fibers/linked`
-a program that grows by the unit with its first suspensions, and
-`fibers/turns` the programs whose figures no schedule moves, on
-`bin/runevm-turns`, whose fibers give way at every second poll as well
-(`RUNE_FIBER_TURNS`, `runtime/fiber.h`). `fibers/on/MACHINE`
+a program that grows by the unit with its first suspensions.
+
+`cuts` is one fiber's interrupt for another, in each place where that may
+wait, and `errnos` two whose calls fail for different reasons with a poll
+before each asks why; `interrupts` has the user's interrupt and the alarm.
+
+`fibers/slices/NAME` is the oracle `jit` for a program with fibers, under the
+deterministic schedule ([runtime.md](runtime.md), *Turns*): at `-O1` and
+`-O2`, without a slice (`--slice=0`) and at slices of 2, 3, 7, 50, 1000 and
+100,000 instructions, it is interpreted and run in every mode of the JIT that
+the oracle has, and each of these runs has to print what the interpreter
+prints, count what it counts and make the same switches, as many of them at
+the end of a slice. That a program is not written for preemption is no matter:
+it goes wrong in the same way everywhere. The programs whose figures no
+schedule moves (`ordered`) print those at every slice, and `results` makes its
+7,200 checks of several results in cells that all fibers share.
+`fibers/turns` runs the programs of `ordered` at the two shortest slices under
+every setting of the collector. A test of a program with fibers that has an
+expected output or a count says which schedule it runs in: the slice is a part
+of its input, as the options of a `.vmargs` file are.
+
+`fibers/on/MACHINE`
 (`test-portability`, `test-windows`) runs the programs on the VMs for aarch64
 and for Windows, interpreted and compiled, and holds their counts to those
 here; of those that wait it holds what they print, on Windows' backend and,
@@ -3862,8 +3892,7 @@ text, move the row with it. `concurrency/mutants-compile` (`check`) applies
 every edit and has the C compiler read the result, about four seconds of CPU
 a mutant. `concurrency/mutants/ID` (the nightly) builds the VM with the edit
 (`make MUTANT=DIR DIR/runevm`, in the test's own directory; under
-ThreadSanitizer where the row's tier is `tsan`, and as `bin/runevm-turns`,
-whose fibers give way at polls, where it is `turns`; where the program is
+ThreadSanitizer where the row's tier is `tsan`; where the program is
 `tests/runtime/io_test`, that C test on the edited runtime, under
 AddressSanitizer or the other, or for Windows where the tier is `windows`,
 whose sources `mutants-compile` leaves to this run) and runs the row's program

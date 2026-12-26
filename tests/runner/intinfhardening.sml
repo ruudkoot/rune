@@ -10,7 +10,7 @@ struct
     let val start=case CharVector.findi(fn(_,ch)=>ch= #"\000")bytes of
             SOME(i,_)=>i+1 | NONE=>raise Failed "image header is not terminated"
         val magic=String.substring(bytes,0,start-1)
-        val magicPrefix="runevm image 18 isa "
+        val magicPrefix="runevm image 19 isa "
         val ()=need(size magic=size magicPrefix+8 andalso String.isPrefix magicPrefix magic,
                     "saved policy fixture requires image format 17")
         val ()=need(CharVector.all Char.isHexDigit(String.extract(magic,size magicPrefix,NONE)),

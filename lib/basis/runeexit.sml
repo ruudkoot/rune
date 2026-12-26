@@ -18,11 +18,17 @@ end
 
 structure RuneExit =
 struct
+  (* How far the end of the program has come: whether a fiber has begun it
+     (`run`), and which, once it is in what it calls for that. *)
+  datatype ending = NotYet | Begun | By of unit ref
+  val ending = ref NotYet
+  val self = _prim "fiber_self" : unit -> unit ref
+  fun called f = (ending := By (self ()); f () handle _ => ())
+
   val actions : (unit -> unit) list ref = ref []
-  val running = ref false
 
   (* "Calls in f to atExit are ignored": once the actions run, none is added. *)
-  fun atExit f = if !running then () else RuneLock.change (actions, fn fs => (f :: fs, ()))
+  fun atExit f = case !ending of NotYet => RuneLock.change (actions, fn fs => (f :: fs, ())) | _ => ()
   (* the first of what a list holds, taken from it *)
   fun first r = RuneLock.change (r, fn [] => ([], NONE) | x :: rest => (rest, SOME x))
 
@@ -35,7 +41,7 @@ struct
   fun flushAll () =
     case first holding of
       NONE => ()
-    | SOME (_, f) => ((f () handle _ => ()); flushAll ())
+    | SOME (_, f) => (called f; flushAll ())
   (* An uncaught exception ends the program without the epilogue, its actions
      not run; its streams are flushed all the same, by what the VM is given
      when the first has something to flush. *)
@@ -51,16 +57,38 @@ struct
     let fun drop [] = [] | drop ((k, f) :: rest) = if k = id then rest else (k, f) :: drop rest
     in RuneLock.change (holding, fn hs => (drop hs, ())) end
 
+  (* A fiber that asks for the end while another is at it -- by `exit`, or the
+     first by its return -- waits until that has come, whatever interrupts it.
+     In a function that foreign code called back no fiber can wait: the end is
+     at once. *)
+  fun waits () =
+    let
+      val w = (_prim "fiber_wait" : unit -> unit ref) ()
+      val again = ((_prim "fiber_wait_park" : unit ref * (exn * exn) -> unit) (w, (Option, Option)); true)
+                  handle Option => false | _ => true
+    in if again then waits () else () end
+
+  (* In the child of a fork, where the fiber that asked for it is alone: what
+     another left of the actions is for the child's own end. *)
+  fun forked () =
+    case !ending of
+      NotYet => ()
+    | By f => if f = self () then () else ending := NotYet
+    | Begun => ending := NotYet
+
   (* "The actions are executed in the reverse order of registration", and an
-     action that raises an exception, or registers another, is ignored. *)
+     action that raises an exception, or registers another, is ignored. They
+     are run once, by the fiber that asks for the end first. An action that
+     asks for it too has it at once, the rest of the actions left. *)
   fun run () =
-    if !running then ()
-    else
-      (running := true;
-       let
-         fun go () =
-           case first actions of
-             NONE => ()
-           | SOME f => ((f () handle _ => ()); go ())
-       in go (); flushAll () end)
+    case RuneLock.change (ending, fn NotYet => (Begun, NotYet) | e => (e, e)) of
+      NotYet =>
+        let
+          fun go () =
+            case first actions of
+              NONE => ()
+            | SOME f => (called f; go ())
+        in go (); flushAll () end
+    | Begun => waits ()
+    | By f => if f = self () then () else waits ()
 end

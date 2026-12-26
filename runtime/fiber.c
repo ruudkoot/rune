@@ -79,18 +79,17 @@ static inline Fiber *next_ready(Fibers *s) {
 }
 
 /* ---- the switch ---- */
-/* what the polls read of the fiber made the one that runs: its mask, a
-   limit pending in it, and an interrupt that waits */
+/* what the polls read of the fiber made the one that runs: its mask, what
+   is pending in it, and an interrupt that waits */
 #if defined(__GNUC__)
 __attribute__((noinline, cold))
 #endif
 static void polls_again(VM *vm) {
-    const Fiber *f = vm->fiber;
-    vm_interrupt_bits(vm, INTERRUPT_LIMIT, f->limit_pending && !f->interrupt_mask ? INTERRUPT_LIMIT : 0);
-    if (vm->interrupt) vm_poll_soon(vm);
+    vm_interrupt_bits(vm, INTERRUPT_PENDING, vm_pending_bit(vm));
+    if (vm_asked(vm)) vm_poll_soon(vm);
     vm_alloc_limit(vm);
 }
-void fiber_polls(VM *vm) { if (vm->interrupt | vm->fiber->limit_pending) polls_again(vm); }
+void fiber_polls(VM *vm) { if (vm_asked(vm) | vm->fiber->pending) polls_again(vm); }
 static int comes_back(VM *vm);
 /* f, whose context is whole, made the fiber that runs; the one that ran has
    saved its own, or ended */
@@ -104,15 +103,12 @@ static void fiber_on(VM *vm, Fiber *f) {
     vm->verify_frame = NULL;
     if (vm->raw) vm->raw_delta = (uintptr_t)vm->raw - (uintptr_t)vm->stack;
     if (f->rounding != vm->rounding) vm_rounding(vm, f->rounding);
-    vm->stack_room = vm_room(vm, vm->stack_clean);
+    vm_room_set(vm, vm_room(vm, vm->stack_clean));
 #if defined(__GNUC__)
     __atomic_thread_fence(__ATOMIC_SEQ_CST);   /* (an interrupt's handler makes it 0: vm_clean_stack) */
 #endif
-#ifdef RUNE_FIBER_TURNS
-    vm->shared->sched.polled = 0;
-    vm_interrupt_bits(vm, 0, INTERRUPT_TURN);
-#endif
-    if (vm->interrupt | f->limit_pending) polls_again(vm);
+    fiber_slice(vm);
+    if (vm_asked(vm) | f->pending) polls_again(vm);
     vm->shared->sched.switches++;
 }
 static inline int fiber_run(VM *vm, Fiber *f) {
@@ -131,7 +127,8 @@ static inline void fiber_leaves(VM *vm, Fiber *f) {
 }
 
 /* No fiber is ready, the one that ran waits or has ended, and none waits for
-   anything outside the program, so the program would wait for ever: the end
+   anything outside the program, nor for the user's interrupt (user_may_wake),
+   so the program would wait for ever: the end
    of the run, told of the first fiber's wait, which is what every program
    comes back to -- a fiber that nothing can wake is garbage, and only the
    first is never collected (D13). */
@@ -357,16 +354,35 @@ static void asks_cut(VM *vm, IoOp *op) {
     group_over(vm, op);
 }
 
-/* The user's interrupt raised in f, which waits, as it comes back; or where
-   it waits for nothing, or masks the interrupt, at its next poll that may */
-static void fiber_cut(VM *vm, Fiber *f) {
+/* f waits for its suspension no more: out of the chain of those that do
+   (fiber.h, fiber_waits_word), and the two words off its stack */
+static void waits_no_more(Fiber *f) {
+    Obj *o = val_ptr(f->stack[f->sp - 2]);
+    Fiber *last = thunk_owner(obj_field(o, 0));
+    if (last == f) obj_fill_field(o, 0, f->queue ? thunk_owned(f->queue) | THUNK_WAITS : fiber_waits_word(f));
+    else {
+        while (last->queue != f) last = last->queue;
+        last->queue = f->queue;
+    }
+    f->sp -= 2;
+}
+/* An interrupt for f, of a kind (Fiber.pending). Where f waits -- in a park, a
+   yield, an operation, a sleep, a pause, or for another's suspension -- and
+   does not mask it, that is over, and it is raised as f comes back. Else it is
+   pending in f until it is to be raised (D11, D53) */
+static void fiber_cut(VM *vm, Fiber *f, int kind) {
     Fibers *s = &vm->shared->sched;
-    int waits = f->state == FIBER_ASKS || f->state == FIBER_PARKED;
-    if (!waits || f->interrupt_mask) {
-        if (f == vm->fiber && f->state == FIBER_RUNS) { vm_interrupt_bits(vm, 0, 1); vm_poll_soon(vm); }
-        else f->again |= AGAIN_POLL;
+    f->pending |= (uint16_t)kind;
+    if (f == vm->fiber && f->state == FIBER_RUNS) { polls_again(vm); return; }
+    if (f->state == FIBER_PAUSES) {
+        /* what it waits for, which its mask keeps from being raised alone */
+        if (!f->interrupt_mask) f->again = AGAIN_CUT;
+        s->nwaiting--;
+        ready(s, f);
         return;
     }
+    if (f->interrupt_mask) return;
+    if (f->state == FIBER_YIELDS) { f->again = AGAIN_CUT; return; }
     if (f->lined) { line_cut(vm, f); return; }
     if (f->state == FIBER_ASKS && !f->timed) {
         f->again |= AGAIN_CUT;
@@ -374,13 +390,35 @@ static void fiber_cut(VM *vm, Fiber *f) {
         return;
     }
     if (f->state == FIBER_PARKED) {
-        if (!fiber_wait_close(vm, val_ptr(f->wait))) { f->again |= AGAIN_POLL; return; }   /* (another's to wake) */
+        if (!fiber_wait_close(vm, val_ptr(f->wait))) return;   /* (another's to wake) */
         f->wait = mk_unit();
-    }
+    } else if (f->state != FIBER_ASKS && f->state != FIBER_WAITS) return;
     if (vm->view.marking) gc_fiber_shade(vm, f);
+    if (f->state == FIBER_WAITS) waits_no_more(f);
     if (f->timed) time_over(vm, f);
     f->again = AGAIN_CUT;
     ready(s, f);
+}
+void fiber_interrupt_given(VM *vm) {
+    vm_interrupt_bits(vm, 1, 0);
+    if (vm->shared->sched.catches) fiber_cut(vm, vm->shared->sched.catches, PENDING_USER);
+}
+/* whether one is to be raised in the running fiber in place of the wait that
+   it comes to */
+static inline int cut_first(const VM *vm) {
+    return (vm->fiber->pending & PENDING_INTERRUPT) && !vm->fiber->interrupt_mask;
+}
+/* The fiber that the user's interrupt was for has ended: the next ends the
+   program, as before one asked for it, and so does one that came and that it
+   left waiting */
+static void catches_no_more(VM *vm) {
+    Fibers *s = &vm->shared->sched;
+    int left = s->catches->pending & PENDING_USER;
+    s->catches = NULL;
+    sys_interrupt_leave(&vm->interrupt);
+    if (!left && !(vm_asked(vm) & 1)) return;
+    vm_interrupt_bits(vm, 1, 0);
+    sys_interrupt_rings();
 }
 /* The alarm that a fiber set (fiber_alarm) interrupts it; where the program
    catches no interrupt, or the fiber has ended, it is the system's alarm,
@@ -390,7 +428,7 @@ static void alarm_rings(VM *vm) {
     Fiber *f = s->alarm_of;
     s->alarm_of = NULL;
     s->nwaiting--;
-    if (f && vm->interrupt_exn) fiber_cut(vm, f); else sys_alarm_rings();
+    if (f && s->catches) fiber_cut(vm, f, PENDING_POLLS); else sys_alarm_rings();
 }
 
 /* what is over in the context: its fibers ready, in the order it ended */
@@ -432,9 +470,13 @@ static inline int interrupts(const VM *vm) {
 #if defined(__GNUC__)
     return __atomic_load_n(&vm->interrupt, __ATOMIC_SEQ_CST);
 #else
-    return vm->interrupt;
+    return vm_asked(vm);
 #endif
 }
+/* whether the user's interrupt would end what the fiber waits for that asked
+   for it: a program at a prompt, say, whose evaluation waits for ever, is
+   the user's to stop and no deadlock */
+static inline int user_may_wake(const Fibers *s) { return s->catches && !s->catches->interrupt_mask; }
 /* the next fiber to run: the first that is ready or, where none is, that
    what the program waits for from outside makes so */
 #if defined(__GNUC__)
@@ -443,18 +485,17 @@ __attribute__((noinline))
 static Fiber *idle(VM *vm) {
     Fibers *s = &vm->shared->sched;
     for (Fiber *f;;) {
-        /* nobody runs to take the user's interrupt at a poll: the first
-           fiber's, which is the program's top level (M9: D53). Asked before
+        /* nobody runs to find the user's interrupt at a poll. Asked before
            the sleep: one that came after the last poll has found no context
            to wake, or `look` has taken that it was woken. One that comes
            after the question finds the context, and ends the sleep */
-        if ((interrupts(vm) & 1) && vm->interrupt_exn && !s->first->interrupt_mask) {
-            vm_interrupt_bits(vm, 1, 0);
-            fiber_cut(vm, s->first);
-        }
+        if (interrupts(vm) & 1) fiber_interrupt_given(vm);
         if ((f = next_ready(s))) return f;
-        if (!s->nwaiting) deadlock(vm);
+        if (!s->nwaiting && !user_may_wake(s)) deadlock(vm);
+        if (!vm->io) { (void)fiber_io(vm); continue; }   /* (one that came before found nothing to wake) */
+        if (s->monitor) fiber_monitor_asleep(s->monitor);
         (void)io_wait(vm->io, TIME_NEVER);
+        if (s->monitor) fiber_monitor_awake(s->monitor);
         hear(vm);
     }
 }
@@ -497,9 +538,11 @@ static int comes_back(VM *vm) {
         f->again = 0;
         if (prim) {
             op = word_by(vm->stack[--vm->sp]);
-            /* the operation came first, or some of it did */
-            if (again & AGAIN_CUT && op && (op->ended != IO_CANCELLED || op->moved || op->how & IO_REST)) again = AGAIN_POLL;
+            /* the operation came first, or some of it did: the interrupt
+               is pending still (fiber_cut) */
+            if (again & AGAIN_CUT && op && (op->ended != IO_CANCELLED || op->moved || op->how & IO_REST)) again &= ~(unsigned)AGAIN_CUT;
         }
+        if (again & AGAIN_ERRNO) sys_set_errno(f->kept_errno);
         if (again & AGAIN_CUT) {
             if (op && op->drop) op->drop(op->result, op->data, op->room);   /* (a call that was never made) */
             fiber_op_free(vm, op);
@@ -507,7 +550,6 @@ static int comes_back(VM *vm) {
             vm_interrupt(vm);
             return PRIM_SWITCHED;
         }
-        if (again & AGAIN_POLL) { vm_interrupt_bits(vm, 0, 1); vm_poll_soon(vm); }
         if (!prim) return PRIM_SWITCHED;
         s->answer = op;
         s->coming = 1;
@@ -524,8 +566,9 @@ IoOp *fiber_op(VM *vm, int kind, int64_t room) {
     if (!op) vm_no_memory(vm, "operations that wait");
     return op;
 }
+static void fiber_let_go(VM *vm, IoOp *op) { vm_let_go(vm, op->pin); op->pin = 0; }
 void fiber_op_free(VM *vm, IoOp *op) {
-    if (op) vm_let_go(vm, op->pin);
+    if (op) fiber_let_go(vm, op);
     io_op_free(op);
 }
 IoOp *fiber_answer(VM *vm) {
@@ -541,6 +584,11 @@ static int gives_way(VM *vm) {
 int fiber_waits(VM *vm, int prim, IoOp *op) {
     Fibers *s = &vm->shared->sched;
     Fiber *me = vm->fiber;
+    if (cut_first(vm)) {
+        if (op->drop) op->drop(op->result, op->data, op->room);
+        io_op_free(op);
+        return vm_interrupt(vm);
+    }
     op->who = (uint64_t)(uintptr_t)me;
     vm_push(vm, by_word(op));
     fiber_leaves(vm, me);
@@ -557,6 +605,7 @@ int fiber_waits(VM *vm, int prim, IoOp *op) {
 int fiber_waits_any(VM *vm, int prim, const int *h, const int *events, int n, int64_t deadline) {
     Fibers *s = &vm->shared->sched;
     Fiber *me = vm->fiber;
+    if (cut_first(vm)) return vm_interrupt(vm);
     IoOp *g = fiber_op(vm, IO_POLL, (int64_t)(sizeof(Group) + (size_t)n * sizeof(IoOp *)));
     Group *q = group_of(g);
     g->how = IO_GROUP;
@@ -599,6 +648,7 @@ int fiber_file_submits(VM *vm, OpenFile *f, IoOp *op) {
 }
 int fiber_waits_in(VM *vm, int prim, FiberLine *l, uint64_t mark) {
     Fiber *me = vm->fiber;
+    if (cut_first(vm)) return vm_interrupt(vm);
     vm_push(vm, mk_imm((int64_t)mark));
     vm_push(vm, by_word(l));
     fiber_leaves(vm, me);
@@ -612,6 +662,7 @@ int fiber_waits_in(VM *vm, int prim, FiberLine *l, uint64_t mark) {
     return gives_way(vm);
 }
 int fiber_waits_for(VM *vm, int prim, int64_t ns) {
+    if (cut_first(vm)) return vm_interrupt(vm);
     waits_for_time(vm, FIBER_ASKS, sys_clock_ns() + ns);
     vm->fiber->again = (uint16_t)(prim + 1);
     return gives_way(vm);
@@ -640,7 +691,7 @@ static int refuse_as(VM *vm, size_t n, uint32_t i) {
 
 /* ---- a fiber's life ---- */
 /* the first use of a fiber primitive that names a fiber: from here on the
-   collector asks after fibers, and no image is written or read (M9) */
+   collector asks after fibers */
 static void fibers_begin(VM *vm) {
     Fibers *s = &vm->shared->sched;
     s->used = 1;
@@ -708,7 +759,7 @@ void fiber_dropped(VM *vm, Fiber *f) {
     f->sp = f->stack_clean = f->fp = f->fp_low = f->hp = f->barrier_at = 0;
     f->raise_mark = 0;
     f->frames_active = 0;
-    f->interrupt_mask = f->limit_pending = f->io_errno = 0;
+    f->interrupt_mask = f->pending = f->io_errno = 0;
     f->stack_lent = f->permit = f->timed = f->lined = 0;
     f->again = 0;
     f->object = f->local = f->value = f->wait = mk_unit();
@@ -894,7 +945,7 @@ int vm_enter_slow(VM *vm, Value v) {
            foreign callback, whose C frames are on the worker's stack, no
            fiber can wait (D15) */
         if (!owner || owner == vm->fiber || vm->callback_depth) return vm_raise_loop(vm);
-        return waits(vm, o);
+        return cut_first(vm) ? vm_interrupt(vm) : waits(vm, o);
     }
     if (obj_contag(o) & THUNK_HELD) {
         if (runs(vm, o)) {
@@ -902,7 +953,7 @@ int vm_enter_slow(VM *vm, Value v) {
                once this fiber leaves the worker. */
             woken(vm, waiters(o), NULL);
         } else if (another_runs(vm, o)) {
-            if (!vm->callback_depth) return waits(vm, o);
+            if (!vm->callback_depth) return cut_first(vm) ? vm_interrupt(vm) : waits(vm, o);
         } else obj_set_contag(o, obj_contag(o) & 255);
     }
     return ENTER_RUNS;
@@ -927,11 +978,9 @@ int fiber_spawn(VM *vm) {
         if (vm->shared->stack_limit > most) vm->shared->stack_limit = most;
         own_thunks(vm);
         files_shared(vm);
-#ifdef RUNE_FIBER_TURNS
-        vm_interrupt_bits(vm, 0, INTERRUPT_TURN);
-        polls_again(vm);
-#endif
+        fiber_slice(vm);
     }
+    if (!s->monitored) fiber_monitor_start(vm);
     Fiber *f = fiber_new(vm, need > FIBER_STACK ? need : FIBER_STACK);
     /* (should this collect, the struct is no fiber's yet: FIBER_MADE) */
     Obj *o = vm_alloc_fields(vm, K_THUNK, THUNK_FIBER, 1);
@@ -963,40 +1012,86 @@ static void wait_over(VM *vm, Fiber *f) {
 }
 
 /* fiber_end v, <fiber start>'s: the closure has returned v, which nothing
-   reads, and the fiber is over */
+   reads, and the fiber is over. In the child of a fork it may be the
+   program's first, whose end is the program's: what that is to do first is
+   called where the closure was, and its return is the end */
 int fiber_end(VM *vm) {
     Fibers *s = &vm->shared->sched;
     Fiber *me = vm->fiber;
     size_t need;
-    if (me == s->first || vm->func != isa_fiber_start(vm, &need)) vm_fatal(vm, "fiber_end outside <fiber start>");
+    uint32_t start = isa_fiber_start(vm, &need);
+    if (vm->func != start) vm_fatal(vm, "fiber_end outside <fiber start>");
+    if (me == s->first) {
+        if (!s->ends) vm_exit(vm, 0);
+        Value ends = vm_handle_get(vm, s->ends - 1);
+        fiber_ends(vm, mk_unit());
+        fiber_save(vm, me);
+        me->hp = me->barrier_at = 0;
+        me->at = NULL;
+        isa_fiber_frame(vm, me, start, ends);
+        return fiber_run(vm, me);
+    }
     obj_set_field(vm, val_ptr(me->object), 0, FIBER_GONE);
     wait_over(vm, me);
     fiber_save(vm, me);   /* its stack and handlers may have moved */
     me->state = FIBER_ENDED;
     if (s->alarm_of == me) s->alarm_of = NULL;
+    if (s->catches == me) catches_no_more(vm);
     s->ended++;
     Fiber *f = next_fiber(vm);   /* (which may use the VM's context as it stands: gc_fiber_shade) */
     fiber_dropped(vm, me);
     return fiber_run(vm, f);
 }
 
-#ifdef RUNE_FIBER_TURNS
 int fiber_turn(VM *vm, uint32_t len) {
     Fibers *s = &vm->shared->sched;
-    if (!(vm->interrupt & INTERRUPT_TURN) || vm->callback_depth || !s->head) return 0;
-    if (!s->polled) { s->polled = 1; return 0; }
+    fiber_slice(vm);
+    if (vm->callback_depth) return 0;
     turn(vm);
     Fiber *f = next_ready(s), *me = vm->fiber;
+    if (!f) return 0;
     vm->pc -= len;
     vm->instructions--;
     fiber_leaves(vm, me);
+    /* between a primitive that failed and the one that asks why there may be
+       a poll, as at no other place where a fiber leaves the worker */
+    me->kept_errno = sys_errno();
+    me->again = AGAIN_ERRNO;
     ready(s, me);
+    s->preempted++;
     return fiber_run(vm, f);
 }
-#endif
+
+/* The request for the next poll (INTERRUPT_TURN), taken: what the fiber
+   leaves its worker for there is decided here and nowhere else, whoever
+   asked. As yet that is a turn; a wait that a primitive leaves to the next
+   poll goes before it. The monitor's requests come seldom, so what is over
+   outside the program is asked after at each */
+int fiber_asked(VM *vm, uint32_t len) {
+    vm->shared->sched.turns = 0;
+    return fiber_turn(vm, len);
+}
+
+void fiber_ends(VM *vm, Value ends) {
+    Fibers *s = &vm->shared->sched;
+    if (s->ends) vm_handle_free(vm, s->ends - 1);
+    s->ends = val_is_ptr(ends) ? vm_handle_new(vm, ends) + 1 : 0;
+}
 
 /* fiber_self () */
 int fiber_self(VM *vm) { return answer(vm, 1, mk_ptr(fiber_object(vm, vm->fiber))); }
+
+/* fiber_interrupt (f, e): an interrupt for the fiber f, which raises e: one
+   for the whole program, as rt_interrupt_catch's is */
+int fiber_interrupt(VM *vm) {
+    Value w = vm->stack[vm->sp - 2];
+    Obj *e = vm_expect_obj(vm, vm->stack[vm->sp - 1], K_EXN, "exception for an interrupt");
+    if (!val_is_ptr(w) || !obj_is_fiber(val_ptr(w))) vm_fatal(vm, "expected a fiber");
+    if (!vm->interrupt_exn) vm->interrupt_exn = e;
+    Fiber *f = fiber_named(vm, val_ptr(w));
+    if (f) fiber_cut(vm, f, f == vm->shared->sched.catches ? PENDING_POLLS : PENDING_WAITS);
+    return answer(vm, 2, mk_unit());
+}
 
 /* fiber_yield e: behind the fibers that are ready; e raised inside a
    foreign callback (D15), whether or not another is */
@@ -1004,11 +1099,13 @@ int fiber_yield(VM *vm) {
     Fibers *s = &vm->shared->sched;
     if (vm->callback_depth) return refuse(vm, 1);
     turn(vm);
+    if (cut_first(vm)) { vm->sp--; return vm_interrupt(vm); }
     Fiber *f = next_ready(s), *me = vm->fiber;
     answer(vm, 1, mk_unit());
     if (!f) return 0;
     fiber_leaves(vm, me);
     ready(s, me);
+    me->state = FIBER_YIELDS;
     return fiber_run(vm, f);
 }
 
@@ -1039,6 +1136,7 @@ int fiber_wait_park(VM *vm) {
         return answer(vm, 2, v);
     }
     if (vm->callback_depth) return refuse_as(vm, 2, 1);
+    if (cut_first(vm)) { wait_over(vm, me); vm->sp -= 2; return vm_interrupt(vm); }
     vm->sp -= 2;   /* the value's place is where w was */
     fiber_leaves(vm, me);
     me->state = FIBER_PARKED;
@@ -1056,6 +1154,7 @@ int fiber_wait_until(VM *vm) {
     int64_t us = val_int(vm->stack[vm->sp - 2]), at = us < 0 ? 0 : us > TIME_NEVER / 1000 ? TIME_NEVER : 1000 * us;
     if (!val_is_ptr(w) || w != me->wait) return refuse_as(vm, 3, 0);
     if (me->permit) return answer(vm, 3, mk_bool(1));
+    if (cut_first(vm) && !vm->callback_depth) { wait_over(vm, me); vm->sp -= 3; return vm_interrupt(vm); }
     int64_t left = at - sys_clock_ns();
     if (left > 0) {
         if (vm->callback_depth) return refuse_as(vm, 3, 1);
@@ -1073,6 +1172,7 @@ int fiber_wait_until(VM *vm) {
 /* time_sleep: the running fiber for so many microseconds, the others going
    on; where there is none, the program */
 int fiber_sleep(VM *vm, int64_t microseconds) {
+    if (microseconds > 0 && cut_first(vm)) { vm->sp--; return vm_interrupt(vm); }
     if (microseconds <= 0 || !fiber_may_wait(vm)) {
         sys_time_sleep(microseconds);
         return answer(vm, 1, mk_unit());
@@ -1081,6 +1181,21 @@ int fiber_sleep(VM *vm, int64_t microseconds) {
     answer(vm, 1, mk_unit());
     waits_for_time(vm, FIBER_ASKS, microseconds > (TIME_NEVER - now) / 1000 ? TIME_NEVER : now + 1000 * microseconds);
     return gives_way(vm);
+}
+
+/* posix_pause: the running fiber until an interrupt is for it, the others
+   going on (D52); where there is none, the program until a signal that it
+   catches comes. The signals that end the program do so wherever it waits */
+int fiber_pause(VM *vm) {
+    if (cut_first(vm)) { vm->sp--; return vm_interrupt(vm); }
+    if (!fiber_may_wait(vm)) return answer(vm, 1, mk_int(sys_pause()));
+    (void)fiber_io(vm);   /* (what the program waits by, in which that is heard of) */
+    Fiber *me = vm->fiber;
+    answer(vm, 1, mk_int(0));
+    fiber_leaves(vm, me);
+    me->state = FIBER_PAUSES;
+    one_waits(&vm->shared->sched);
+    return fiber_run(vm, next_fiber(vm));
 }
 
 /* posix_alarm: the program's one alarm, in so many seconds, 0 for none; the
@@ -1152,9 +1267,15 @@ static void lock_unlined(VM *vm, FiberLine *l) {
     vm_handle_free(vm, l->lock - 1);
     free(l);
 }
+/* nobody has it, or a fiber that is not here has: another of the parent's,
+   in the child of a fork, or of the world that an image was made of */
+static int lock_free(const VM *vm, Value w) {
+    const Fibers *s = &vm->shared->sched;
+    return w == LOCK_FREE || (!lock_line(w) && (uint64_t)val_imm(w) / 4 <= s->lone_below && w != mk_imm((int64_t)(s->lone + 1) * 4));
+}
 int fiber_lock_try(VM *vm) {
     Obj *o = lock_of(vm, vm->stack[vm->sp - 1]);
-    if (obj_field(o, 0) != LOCK_FREE) return answer(vm, 1, mk_bool(0));
+    if (!lock_free(vm, obj_field(o, 0))) return answer(vm, 1, mk_bool(0));
     obj_set_field(vm, o, 0, lock_word(vm->fiber));
     return answer(vm, 1, mk_bool(1));
 }
@@ -1164,7 +1285,7 @@ int fiber_lock_take(VM *vm, int prim) {
     if (fiber_came(vm)) return answer(vm, 2, mk_unit());   /* (it was handed on) */
     Obj *o = lock_of(vm, vm->stack[vm->sp - 2]);
     Value w = obj_field(o, 0), mine = lock_word(vm->fiber);
-    if (w == LOCK_FREE) {
+    if (lock_free(vm, w)) {
         obj_set_field(vm, o, 0, mine);
         return answer(vm, 2, mk_unit());
     }
@@ -1193,22 +1314,103 @@ int fiber_lock_give(VM *vm) {
 void fiber_alarm_given(VM *vm) {
     if (vm->shared->sched.alarm.place) sys_alarm((int)fiber_alarm(vm, 0));
 }
+int fiber_others(VM *vm) {
+    const Fibers *s = &vm->shared->sched;
+    if (vm->fiber != s->first) return 1;
+    if (s->live) vm_collect(vm);
+    return s->live != 0;
+}
+static void stack_freed(VM *vm, Fiber *f) {
+    if (f == vm->shared->sched.first) gc_seen_free(f->seen);
+    else if (f->seen) { gc_seen_free(f->seen); free(f->seen); f->seen = NULL; }
+    free(f->stack);
+    free(f->handlers);
+    free(f->raw);
+}
+/* The running fiber the only one, and the first, whose struct is the VM's.
+   Of the others, none of which ended, nothing goes on: their names are of no
+   fiber, their waits over, and what they evaluated is evaluated by nobody
+   (rule (a) above), as if each had been taken out of it by a raise. Their
+   memory is given back; what they alone held of the heap is garbage */
+static void alone(VM *vm) {
+    Fibers *s = &vm->shared->sched;
+    Fiber *me = vm->fiber, *first = s->first;
+    if (!s->used) return;
+    if (s->catches && s->catches != me) {
+        /* the user's interrupt was another's: here it ends the program */
+        s->catches = NULL;
+        sys_interrupt_leave(&vm->interrupt);
+        vm_interrupt_bits(vm, 1, 0);
+    }
+    FrameRef r;
+    FiberWalk w;
+    /* those that waited for it among the others: field 0 as it was before */
+    for (int more = vm_frame_top(vm, &r); more; more = vm_frame_down(vm, &r)) {
+        if (!r.closure || obj_kind(r.closure) != K_THUNK) continue;
+        (void)waiters(r.closure);
+        if (obj_contag(r.closure) == THUNK_BLACKHOLE && thunk_owner(obj_field(r.closure, 0)) == me) obj_fill_field(r.closure, 0, thunk_owned(first));
+    }
+    fiber_walk_begin(vm, &w);
+    for (Fiber *f = vm->shared->fibers; f; f = f->next) {
+        if (f == me || f->state >= FIBER_ENDED) continue;
+        fiber_walk_in(vm, f);
+        for (int more = vm_frame_top(vm, &r); more; more = vm_frame_down(vm, &r)) {
+            if (!r.closure || obj_kind(r.closure) != K_THUNK) continue;
+            (void)waiters(r.closure);
+            if (obj_contag(r.closure) == THUNK_BLACKHOLE) obj_fill_field(r.closure, 0, THUNK_NOBODY);
+        }
+        fiber_walk_out(vm, f);
+    }
+    fiber_walk_end(vm, &w);
+    for (Fiber *f = vm->shared->fibers, *n; f; f = n) {
+        n = f->next;
+        if (f == me) continue;
+        if (f->state < FIBER_ENDED) {
+            if (f->timed) time_over(vm, f);
+            if (val_is_ptr(f->object)) obj_set_field(vm, val_ptr(f->object), 0, FIBER_GONE);
+            wait_over(vm, f);
+        }
+        stack_freed(vm, f);
+        if (f != first) free(f);
+    }
+    if (me != first) {
+        if (val_is_ptr(me->object)) obj_set_field(vm, val_ptr(me->object), 0, FIBER_FIRST);
+        if (val_is_ptr(me->wait) && fiber_named(vm, val_ptr(me->wait)) == me) obj_set_field(vm, val_ptr(me->wait), 0, FIBER_FIRST);   /* (else a value was given to it) */
+        s->catches = s->catches ? first : NULL;
+        StackSeen *seen = first->seen;
+        memset(seen, 0, sizeof *seen);
+        if (me->seen) { *seen = *me->seen; free(me->seen); }
+        *first = *me;
+        first->seen = vm->seen = seen;
+        vm->fiber = first;
+        free(me);
+    }
+    first->next = first->queue = NULL;
+    first->touched = 0;
+    first->at = NULL;
+    vm->shared->fibers = first;
+    s->head = s->tail = s->idle = NULL;
+    s->nready = s->nidle = s->ntouched = s->nreached = s->nwaiting = s->nlined = s->bytes = 0;
+    s->ended = s->created - s->collected;
+    s->live = 0;
+}
 void fiber_forked(VM *vm) {
     Fibers *s = &vm->shared->sched;
-    if (!vm->io) return;
+    fiber_monitor_forked(vm);
+    if (vm->io && s->alarm.place) { io_timer_clear(vm->io, &s->alarm); s->alarm_of = NULL; }
+    /* what the others wait by is the parent's: nothing brings it here */
     for (Fiber *f = vm->shared->fibers; f; f = f->next) {
-        if (f->state != FIBER_ASKS || f->timed || f->lined) continue;
-        /* its operation is the parent's, so that nothing wakes it here: no
-           park's either, whose value would be taken for the operation's */
-        vm_let_go(vm, ((IoOp *)word_by(f->stack[f->sp - 1]))->pin);
-        group_lost(f);
-        wait_over(vm, f);
-        f->state = FIBER_PARKED;
-        f->again = 0;
-        s->nwaiting--;
+        if (f->lined) fiber_line_lost(vm, word_by(f->stack[f->sp - 1]));
+        else if (f->state == FIBER_ASKS && !f->timed) {
+            fiber_let_go(vm, word_by(f->stack[f->sp - 1]));
+            group_lost(f);
+        }
     }
-    s->nwaiting -= files_forked(vm);
-    if (s->alarm.place) { io_timer_clear(vm->io, &s->alarm); s->alarm_of = NULL; s->nwaiting--; }
+    if (vm->io) files_forked(vm);
+    alone(vm);
+    s->lone_below = s->serials + 1;
+    s->lone = vm->fiber->serial;
+    if (!vm->io) return;
     int r = io_fork_child(vm->shared->io_hub, vm->io);
     if (r < 0) { sys_set_errno(-r); vm->io = NULL; vm_fatal(vm, "operations that wait: not to be had in the child of a fork"); }
 }

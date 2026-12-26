@@ -58,7 +58,7 @@
     X("SHARED_REAL_BOXES", offsetof(VMShared, real_boxes)) \
     X("SHARED_LINKED", offsetof(VMShared, linked)) \
     X("FIBER_INTERRUPT_MASK", offsetof(Fiber, interrupt_mask)) \
-    X("FIBER_LIMIT_PENDING", offsetof(Fiber, limit_pending)) \
+    X("FIBER_PENDING", offsetof(Fiber, pending)) \
     X("HANDLER_SIZE", sizeof(Handler)) \
     X("HANDLER_PC", offsetof(Handler, pc)) \
     X("HANDLER_FUNC", offsetof(Handler, func)) \

@@ -32,6 +32,37 @@ val () =
   | "atexit" => (OS.Process.atExit (fn () => (ignore (Fiber.spawn (fn () => print "a fiber of the exit's\n")); Fiber.yield (); print "at the exit\n")); print "returns\n")
   | "uncaught" => (ignore (Fiber.spawn (fn () => ignore (fails 3))); Fiber.yield (); print "NOT REACHED\n")
   | "caught" => (ignore (Fiber.spawn (fn () => ignore (fails 3) handle Lost n => print ("lost " ^ Int.toString n ^ "\n"))); Fiber.yield ())
+  | "cut" => let val f = Fiber.spawn (fn () => ignore (wait 3)) in Fiber.yield (); (_prim "fiber_interrupt" : unit ref * exn -> unit) (f, Lost 1); Fiber.yield (); print "NOT REACHED\n" end
+  | "interrupt" =>
+      (* the fiber that asked for the user's has ended: it ends the program *)
+      let
+        val pid = _prim "posix_getpid" : unit -> int
+        val kill = _prim "posix_kill" : int * int -> int
+      in
+        ignore (Fiber.spawn (fn () => ignore ((_prim "rt_interrupt_catch" : exn -> bool) (Lost 2))));
+        Fiber.yield ();
+        ignore (kill (pid (), 2));
+        ignore (Fiber.yield ());
+        print "NOT REACHED\n"
+      end
+  | "once" =>
+      (* one exits, whose action gives way; the first returns meanwhile, and
+         one more exits, which nothing brings back from there *)
+      let
+        fun say s = print (s ^ "\n")
+        val third = Fiber.spawn (fn () => (Fiber.yield (); say "the third exits"; OS.Process.exit OS.Process.success))
+      in
+        OS.Process.atExit (fn () =>
+          (say "an action"; Fiber.yield (); Fiber.yield ();
+           (_prim "fiber_interrupt" : unit ref * exn -> unit) (third, Lost 3); Fiber.yield (); Fiber.yield (); say "its end"));
+        ignore (Fiber.spawn (fn () => (say "another exits"; OS.Process.exit OS.Process.failure)));
+        Fiber.yield ();
+        say "the first returns"
+      end
+  | "nested" =>
+      (OS.Process.atExit (fn () => print "NOT REACHED\n");
+       OS.Process.atExit (fn () => (ignore (Fiber.spawn (fn () => print "NOT REACHED\n")); print "an action exits\n"; OS.Process.exit OS.Process.failure));
+       ignore (Fiber.spawn (fn () => OS.Process.exit OS.Process.success)); ignore (wait 1))
   | "first" => ignore (wait 2)
   | "spawned" => (ignore (Fiber.spawn (fn () => (ignore (wait 3); print "NOT REACHED\n"))); ignore (wait 2))
   | "ended" => (ignore (Fiber.spawn (fn () => print "over\n")); ignore (wait 2))

@@ -1100,6 +1100,7 @@ char *sys_topology_file(const char *root, const char *path) {
 int sys_topology(struct Topology *t, int what) { (void)t; (void)what; errno = ENOSYS; return -1; }
 int sys_alarm(int seconds) { return (int)alarm((unsigned)seconds); }
 void sys_alarm_rings(void) { raise(SIGALRM); }
+void sys_interrupt_rings(void) { raise(SIGINT); }
 int sys_pause(void) { pause(); return 0; }
 static void term_restore(void);
 #ifdef RUNE_COV

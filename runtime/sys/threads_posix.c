@@ -12,6 +12,7 @@
 #include <poll.h>
 #include <pthread.h>
 #include <setjmp.h>
+#include <signal.h>
 #include <stdlib.h>
 #include <time.h>
 #include <unistd.h>
@@ -24,6 +25,7 @@ struct SysThread {
     void (*run)(SysThread *self, void *arg);
     void *arg;
     jmp_buf begun;
+    sigset_t before;   /* the signals held back where it was started */
 };
 
 static void *begin(void *arg) {
@@ -41,7 +43,15 @@ SysThread *sys_thread_start(void (*run)(SysThread *self, void *arg), void *arg, 
     int e = pthread_attr_init(&a);
     if (e == 0) {
         e = pthread_attr_setstacksize(&a, stack);
-        if (e == 0) e = pthread_create(&t->thread, &a, begin, t);
+        if (e == 0) {
+            /* it begins with what this thread holds back: all of them, so
+               that none comes to it before it could say so itself */
+            sigset_t all;
+            sigfillset(&all);
+            pthread_sigmask(SIG_SETMASK, &all, &t->before);
+            e = pthread_create(&t->thread, &a, begin, t);
+            pthread_sigmask(SIG_SETMASK, &t->before, NULL);
+        }
         pthread_attr_destroy(&a);
     }
     if (e == 0) return t;
@@ -58,6 +68,9 @@ int sys_thread_join(SysThread *t) {
     free(t);
     return 0;
 }
+
+void sys_thread_forget(SysThread *t) { free(t); }
+void sys_thread_hears(SysThread *self) { pthread_sigmask(SIG_SETMASK, &self->before, NULL); }
 
 struct SysLock { pthread_mutex_t m; };
 struct SysCond { pthread_cond_t c; };

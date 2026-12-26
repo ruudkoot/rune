@@ -195,7 +195,13 @@ sig
      from where it begins. `OS.Path` also refreshes its host syntax when an
      image resumes on a different operating system.
 
-     Raises: `OS.SysErr` if the image cannot be written. *)
+     An image holds one fiber (`Fiber`), the one that called `save`, with
+     its name, its local values and its mask. While another lives that
+     something could still wake there is no image to write; one that has
+     ended, or that nothing can wake, is not in the way.
+
+     Raises: `OS.SysErr` if the image cannot be written, with the error
+     `busy` where the program has other fibers. *)
   val save : string -> world
 
   (* `restore file` becomes the world that `save` wrote to `file`. It does
@@ -221,7 +227,8 @@ sig
      program freed -- so a program may restore as often as it likes without
      growing.
 
-     Raises: `OS.SysErr` if the image cannot be read. *)
+     Raises: `OS.SysErr` if the image cannot be read, and with the error
+     `busy`, before it is, where the program has other fibers. *)
   val restore : string -> 'a
 
   (* `link bytes` appends to the running program the unit that `bytes` is
@@ -263,11 +270,12 @@ sig
   val linkedUnits : unit -> string list
 
   (* `catchInterrupt ()` makes Ctrl-C, the user's interrupt, raise
-     `SML90.Interrupt` in the program from now on rather than end it.
+     `SML90.Interrupt` in the fiber that calls it from now on rather than
+     end the program.
 
      It is true; it is false where the system has no interrupt to catch,
      and the program goes on as before. The exception is raised where the
-     program next jumps back, as a loop does, or calls a function, or in a
+     fiber next jumps back, as a loop does, or calls a function, or in a
      read from a terminal that the interrupt cuts short, as a `raise` there
      would raise it: the handlers, the frames and `trace` are what they
      would be. A primitive that is running finishes first, but `=`, which
@@ -277,6 +285,11 @@ sig
      from an image that `save` wrote catches it as the program that saved it
      did.
 
+     In a program of several fibers it is for the one that called this last,
+     whichever runs when it comes, and ends a wait that this fiber is in, as
+     `Fiber.interrupt` does. Once that fiber has ended the interrupt ends the
+     program again.
+
      Implementation: `RUNTIME.catchInterrupt/polled`. The interrupt is
      looked at at a jump back and at a call, in the interpreters, in the
      code the JIT makes and in native code (`rune --native`), whose loops
@@ -284,7 +297,7 @@ sig
   val catchInterrupt : unit -> bool
 
   (* `maskInterrupt b` says whether an interrupt waits rather than being
-     raised, and is what it said before.
+     raised in the calling fiber, and is what it said before.
 
      From `maskInterrupt true` on, one waits until `maskInterrupt false`,
      which raises it, if one came, as it returns; so does the exception of
@@ -296,8 +309,9 @@ sig
             handle e => (ignore (maskInterrupt was); raise e)
          end
 
-     The mask is off when a program starts, and a world started from an
-     image has the mask its program had.
+     Each fiber has a mask of its own, off when it starts; it holds the
+     user's interrupt, `Fiber.interrupt`'s and an alarm's alike. A world
+     started from an image has the mask its program had.
 
      Raises: `SML90.Interrupt`, from `maskInterrupt false`, where one
      waited.
