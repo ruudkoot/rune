@@ -10,7 +10,7 @@
    that fails; the program that comes out is one that BoxLint accepts, whatever
    comes in. In a file of the typed kind the types of constants and of fields are
    those it says, with `any` for what is not a type of values applied to all it
-   takes, and only the variables of the terms get theirs from their use. In one of
+   takes and for a type that the file does not declare, and only the variables of the terms get theirs from their use. In one of
    the untyped kind everything does: a place has a type where all that comes to it
    is of that type, and `any` where two things of different types do. So a list
    that holds numbers alone is one of numbers, and `any` is in every list of a

@@ -106,7 +106,9 @@ struct
         | NONE => wrong ("the inductive type " ^ nameOf block ^ " is not declared")
 
       (* A type of the file, in which the variable i is `var i`: a type of values, and
-         `any` for what is none here. `opened` is the aliases that led to it. *)
+         `any` for what is none here. That a file does not declare a type is no fault
+         of it: Agda's leaves out one that no term uses. `opened` is the aliases that
+         led to the type. *)
       fun typeIn opened var t =
         let
           val inside = typeIn opened var
@@ -118,11 +120,13 @@ struct
           | (A.TArr (a, b), []) => B.TArrow (inside a, inside b)
           | (A.TVar i, []) => var i
           | (A.TInd i, args) =>
-              let val {name, vars, ...} = dataOf i
-              in
-                if List.length args < vars then B.TAny
-                else B.apply (B.TCon name, map inside (List.take (args, vars)))
-              end
+              if not (StringMap.member (!datas, key (#block i))) then B.TAny
+              else
+                let val {name, vars, ...} = dataOf i
+                in
+                  if List.length args < vars then B.TAny
+                  else B.apply (B.TCon name, map inside (List.take (args, vars)))
+                end
           | (A.TConst k, args) =>
               (case StringMap.find (!aliases, key k) of
                  SOME (SOME (n, body)) =>

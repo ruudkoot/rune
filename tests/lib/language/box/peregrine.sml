@@ -313,6 +313,8 @@ struct
        constant ("wrong", 1, TArr (TVar 0, TVar 1), SOME (lam ("x", Rel 0))),
        constant ("aliases", 0, apply (TConst (name "fn"), [TConst (name "nats"), TConst (name "opaque")]), SOME (lam ("x", Box))),
        constant ("less", 0, TArr (TConst (name "fn"), TConst (name "endless")), NONE),
+       (* a proposition that the file leaves out, since no term uses it *)
+       constant ("rec", 0, arrows ([ty "nat", ty "Acc"], ty "nat"), SOME (lam ("x", lam ("a", Rel 1)))),
        constant ("one", 0, ty "nat", SOME (apps (Const (name "id"), [Const (name "nats"), con ("nat", 1, [con ("nat", 0, [])])]))),
        constant ("two", 0, list (ty "nat"),
                  SOME (con ("list", 1, [apps (Const (name "id"), [Box, con ("nat", 0, [])]),
@@ -344,6 +346,7 @@ struct
                  "(define m.aliases : (-> (m.list m.nat) any) (cast-at-depth (-> (m.list m.nat) box) (-> (m.list m.nat) \
                  \any) (fn ((x.0 (m.list m.nat))) box box)))"),
        declared ("less", "(axiom m.less : (-> any m.nat any))"),
+       declared ("rec", "(define m.rec : (-> m.nat any m.nat) (fn ((x.0 m.nat) (a.1 any)) m.nat x.0))"),
        declared ("one", "(define m.one : m.nat (@m.id (type m.nat) box (con m.S () (con m.O ()))))"),
        declared ("two",
                  "(define m.two : (m.list m.nat) (con m.cons (m.nat) (@m.id (type m.nat) box (con m.O ())) (con m.cons \
