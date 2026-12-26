@@ -47,8 +47,15 @@ It was written on 2026-12-22 against master `f7c1221b9f`, on branch `rtt`.
 
 ## Status
 
-Written 2026-12-22. **No decision is taken and no milestone has started.** The owner answered three questions before it
-was written (*The owner's answers*), and D1 to D27 wait for their word.
+Written 2026-12-22. **Decided 2026-12-26 and in execution since then.** The owner answered three questions before it was
+written (*The owner's answers*), and on 2026-12-26 took D1 to D27, all as recommended. With D10 goes the way it
+proposes to keep the guard clean: one author reads Rocq's code and describes the rules in words, and another writes the
+SML from the description alone.
+
+**What is being implemented:** M1 to M21, the milestones that need no fibers. M22 waits for the concurrent-runtime
+roadmap, which is in execution too, and for the owner's word on M21's result (D25). The work is based on master
+`ae28b4a6c0`, 480 commits after the pin and with ir-and-optimization merged. Citations of the form `path:line` stay
+those of the pin `f7c1221b9f`.
 
 | Gate | Milestone | Decisions | State |
 |---|---|---|---|
@@ -851,8 +858,8 @@ tables of numbers and externs, and the array analysis.
 
 ## Decisions
 
-**None is taken yet.** Each section gives the question, the options, a recommendation, the evidence, the strongest
-argument against it and what would reopen it. The owner's three answers (*The owner's answers*) are taken as given and
+**All are taken as recommended (owner, 2026-12-26).** Each section gives the question, the options, the recommendation,
+the evidence, the strongest argument against it and what would reopen it, as they were put to the owner. The owner's three answers (*The owner's answers*) are taken as given and
 are not asked again.
 
 **Where your time is best spent:** D5, D10, D13, D14, D17, D18 and D25. D9, D16, D21, D24 and D27 are confirmations,
@@ -2117,7 +2124,7 @@ kernel must say so in its header and keep the licence's notice. The Rocq slice w
 
 ## For the owner
 
-- **Decisions.** D1 to D27 are recommendations. The ones most worth your time: D5 (two conversion loops), D10 (the guard
+- **Decisions.** Taken on 2026-12-26, all as recommended. The ones that were most worth your time: D5 (two conversion loops), D10 (the guard
   in full, or its hard cases named), D13 (which proof of the Riemann hypothesis, and the budgets), D14 (our own eraser),
   D17 (a change to Mid's contract), D18 (arrays) and D25 (the last gate).
 - **Your answer on the kernels is planned as you gave it.** Both run at full scale, side by side. I told you that would
