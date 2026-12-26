@@ -153,7 +153,7 @@ the line. Which verdict it is follows from what the four say:
 |---|---|
 | `rejected` | what no version of the format has: a line that is not JSON or was cut, bytes that are not UTF-8, half a surrogate pair (as `\ud800`, or as three bytes), a member given twice, one that is missing or of the wrong sort; a name, level or expression whose number is not the one after the last of its kind, or that refers to a number not given yet; a literal that is no number, or not of whole bytes; a first line that does not name a format, or another line that does; an empty file |
 | `declined` | what a later version may have: a format that is not one of the pins; a member, a kind of line, of name, of level or of expression, or a word (of the kinds of binders, hints, safeties, quotients) that is not of the format |
-| `out of resources` | what is beyond a bound of rtt's own: a number that counts something (a variable's index, a number of parameters) of 10^9 or more, a literal past what `IntInf` holds (some 40 million digits), a store that is full, the VM's limit on the heap |
+| `out of resources` | what is beyond a bound of rtt's own: a number that counts something (a number of parameters) of 10^9 or more, a variable's index or the number of a field of 2^29 or more, a literal past what `IntInf` holds (some 40 million digits), a store that is full, the VM's limit on the heap |
 
 So a malformed file is never *accepted*, a fault in it never ends rtt with code
 4, and what a newer exporter adds is not held against the proofs. Three

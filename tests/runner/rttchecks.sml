@@ -25,12 +25,14 @@ struct
     in S.rmTree dir; S.mkdirs dir; dir
     end
 
-  (* A program run to its end: its status, its output and its errors. *)
+  (* A program run to its end: its status, its output and its errors. One that
+     compiles takes seconds, and minutes on a machine with much else to do. *)
   fun run dir cmd =
     let
       val out = dir ^ "/out"
       val err = dir ^ "/err"
-      val status = S.exec {cmd = cmd, dir = NONE, stdin = "", stdout = out, stderr = err, timeout = 100}
+      val status = S.exec {cmd = cmd, dir = NONE, stdin = "", stdout = out, stderr = err, timeout = 300}
+      val () = need (status <> 124, String.concatWith " " cmd ^ ": not done in 300 s")
     in
       {status = status, out = S.read out, err = S.read err}
     end
@@ -418,7 +420,7 @@ struct
     Test.needs needs (Test.it name
       {program = "/bin/sh",
        args = ["sh", "-c", "exec \"$RUNE_TEST_ROOT\"/bin/rune-test rtt-" ^ name],
-       env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds 120, cap = 0, cpus = 1,
+       env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds 600, cap = 0, cpus = 1,
        memory = 300, pools = [], exclusive = false, after = [], judge = S.failLines})
 
   fun tree () : Run.command Test.tree =
