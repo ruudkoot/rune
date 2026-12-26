@@ -3827,7 +3827,9 @@ suspension that the program evaluates before its first spawn, `fibers/linked`
 a program that grows by the unit with its first suspensions.
 
 `cuts` is one fiber's interrupt for another, in each place where that may
-wait, and `errnos` two whose calls fail for different reasons with a poll
+wait, `looks` one whose call fails before a poll that looks at what comes from
+outside, where a call fails for another reason each time (`--io=epoll`), and
+`errnos` two whose calls fail for different reasons with a poll
 before each asks why; `interrupts` has the user's interrupt and the alarm.
 
 `fibers/slices/NAME` is the oracle `jit` for a program with fibers, under the

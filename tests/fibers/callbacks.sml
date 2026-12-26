@@ -18,7 +18,7 @@ val calls = ref 0 and disturbed = ref 0
 fun compare (p, q) =
   let
     val before' = Atomic.get steps
-    val _ = sum (1000, 0)
+    val _ = sum (5000, 0)
   in
     calls := !calls + 1;
     if Atomic.get steps = before' then () else disturbed := !disturbed + 1;

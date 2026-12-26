@@ -302,8 +302,10 @@ static void fiber_cut(VM *vm, Fiber *f, int kind) {
     ready(s, f);
 }
 void fiber_interrupt_given(VM *vm) {
+    int why = sys_errno();   /* (the running fiber's, which a poll keeps: what is taken back below is another's) */
     vm_interrupt_bits(vm, 1, 0);
     if (vm->shared->sched.catches) fiber_cut(vm, vm->shared->sched.catches, PENDING_USER);
+    sys_set_errno(why);
 }
 /* whether one is to be raised in the running fiber in place of the wait that
    it comes to */
@@ -872,15 +874,18 @@ int fiber_turn(VM *vm, uint32_t len) {
     Fibers *s = &vm->shared->sched;
     fiber_slice(vm);
     if (vm->callback_depth) return 0;
+    /* between a primitive that failed and the one that asks why there may be
+       a poll, as at no other place where a fiber leaves the worker: what it
+       is to be told is taken before the look at what is outside, whose calls
+       fail for reasons of their own, and is there again if it goes on */
+    int why = sys_errno();
     turn(vm);
     Fiber *f = next_ready(s), *me = vm->fiber;
-    if (!f) return 0;
+    if (!f) { sys_set_errno(why); return 0; }
     vm->pc -= len;
     vm->instructions--;
     fiber_leaves(vm, me);
-    /* between a primitive that failed and the one that asks why there may be
-       a poll, as at no other place where a fiber leaves the worker */
-    me->kept_errno = sys_errno();
+    me->kept_errno = why;
     me->again = AGAIN_ERRNO;
     ready(s, me);
     s->preempted++;

@@ -22,7 +22,9 @@
    comes and is not compared. They run in every way at -O1 and in every
    engine at the other levels and, on each engine, with each backend of
    operations that wait that the system gives (--io=NAME). `interrupts`, which takes seconds for each run, runs in
-   `modes` alone, and `io` holds --io and RUNEVM_IO to what they say.
+   `modes` alone, and `io` holds --io and RUNEVM_IO to what they say. `looks`,
+   which times how long it computes, runs where turns end by a count and by
+   the clock, with each backend.
 
    Beside that: `ends`, the ways a program with fibers is over; `engines`,
    what the primitives do on the VMs that run no fibers, the stack VM and
@@ -472,6 +474,26 @@ struct
                  (tl builds)
     in List.app each anywhere end
 
+  (* what a turn that a poll ends looks at first, whose calls fail *)
+  fun looks () =
+    let
+      val k = "looks"
+      val dir = run ^ "/fibers/" ^ k
+      val () = scratch dir
+      fun each b =
+        case compile (k, dir, b) of
+          NONE => ()
+        | SOME rbc =>
+            List.app (fn io =>
+                        List.app (fn (s, sopts) =>
+                                    List.app (fn (w, wopts) =>
+                                                let val name = #1 b ^ "-" ^ io ^ "-" ^ s ^ "-" ^ w
+                                                in check k (#1 b ^ " " ^ io ^ " " ^ s) (w, Thunks.runIn (dir, name, "bin/runevm", ("--io=" ^ io) :: sopts @ wopts, rbc, [])) end)
+                                             engines)
+                                 (List.map (fn n => (Int.toString n, [sliced n])) [2, 7, 50] @ quanta))
+                     (backends dir)
+    in List.app each (tl builds) end
+
   (* the suite's programs: the rows of its catalogue that carry the tag *)
   val catalogue = List.filter BenchCatalog.fibers (BenchCatalog.load (fromRoot "examples/benchmarks/manifest.tsv"))
   val suitePrograms = List.map #name (List.filter (fn r => #profile r = "smoke") catalogue)
@@ -557,7 +579,7 @@ struct
                           else List.map (fn (e, opts) => ("emulated-" ^ e, "bin/runevm", "--emulate-fork" :: opts)) modes)
                   @ List.concat (List.map (fn b => List.map (fn (e, opts) => (b ^ "-" ^ e, "bin/runevm", ("--io=" ^ b) :: opts)) (calmly engines)) (backends dir)))
       end
-    else case k of "interrupts" => waits (k, List.map (fn (w, opts) => (w, "bin/runevm", opts)) modes) | "io" => io () | "ends" => ends () | "first" => first () | "linked" => linked () | "turns" => turns () | "monitor" => monitor () | "engines" => engineless () | "images" => images () | "deep" => deep () | _ => ordinary k
+    else case k of "interrupts" => waits (k, List.map (fn (w, opts) => (w, "bin/runevm", opts)) modes) | "io" => io () | "ends" => ends () | "first" => first () | "linked" => linked () | "turns" => turns () | "monitor" => monitor () | "engines" => engineless () | "images" => images () | "looks" => looks () | "deep" => deep () | _ => ordinary k
 
   (* on the VM of another machine, from a build at -O2: one that runs fibers
      runs every program, interpreted and in the JIT, and counts what runevm
@@ -666,7 +688,7 @@ struct
       (Test.describe "fibers"
         [tagged ["check", "test-register", "test-register-jit"]
            (Test.describe ""
-              (List.map (fn k => Oracles.job (k, ["fibers-one", k], [], 1, 1000, 3600)) (programs @ waiting @ ["ends", "engines", "images", "first", "linked", "turns", "monitor", "interrupts"])
+              (List.map (fn k => Oracles.job (k, ["fibers-one", k], [], 1, 1000, 3600)) (programs @ waiting @ ["ends", "engines", "images", "first", "linked", "turns", "monitor", "looks", "interrupts"])
                @ [Test.describe "slices" (List.map (fn k => Oracles.job (k, ["fibers-slices", k], [], 1, 1000, 3600)) ("spins" :: "callbacks" :: programs))]
                @ [Test.needs ["build/io_test"] (Oracles.job ("io", ["fibers-one", "io"], [], 1, 1000, 3600)),
                   Test.tag "component:perf"
