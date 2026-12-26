@@ -106,9 +106,10 @@ keep these invariants:
   `lib/native/native_sequences.sml` (`native_sequences_a64.sml` for AArch64),
   which is generated from the JIT's macro-assembler (`runtime/register/jit/masm.c`, run against an assembler
   that prints SML by `bin/runenative-templates`): never write a layout fact
-  into the back end; after a change to `masm.c`, to `runtime/value.h` or to
-  those tables run `make templates`, since `check-templates` refuses a stale
-  file. A primitive the code does in line changes with its C code in
+  into the back end; after a change to `masm.c`, to `runtime/value.h`, to the
+  layout of `struct VM` or to those tables run `make templates`, since
+  `check-templates` refuses a stale file. A primitive the code does in line
+  changes with its C code in
   `runtime/prims.c`; `tests/opt/prims.sml` runs each on its edge cases. A rule
   of the frames that tier 2 keeps, native code keeps. `make
   test-register-native` holds it to what `runevm` prints.
@@ -164,6 +165,24 @@ keep these invariants:
   (`runtime/stack/isa_stack.c`, `runtime/register/isa_regs.c`), never
   through `vm->frames`; a handler, the stack's watermark and the debugger
   hold a frame's id, not its index (native-frames.md, M3).
+* **Fibers** (`runtime/fiber.h`, `runtime/fiber.c`, `runtime/gc/fibers.c`;
+  docs/runtime.md, *Fibers*) are the register VM's. Nothing makes a fiber
+  ready before its context is saved, and what a worker holds for the running
+  one is a line of `FIBER_RUNNING` (`runtime/vm.h`), which the switch moves:
+  a new field of the running frame, of the stack or of the handlers goes
+  there or is made again by `fiber_run`. Compiled code has the switch in line
+  as well (`switch_to_next`, `runtime/register/jit/emit.c`), which changes
+  with `fiber_leaves`, `fiber_run` and the queue; it takes the lines of
+  `FIBER_RUNNING` from the table. A primitive that may switch has the
+  effect `Switches` in `src/isa/prims.sml`, so that `PRIMPUSH` calls it, and
+  is named in `prim_switches` (`runtime/fiber.h`) where its caller waits. Code
+  that writes a value to the stack or the fields of a fiber that does not run
+  puts it on the list of the minor collection (`fiber_touch`), and code that
+  walks frames beside the running stack does it through `fiber_walk_in` and
+  `reg_stacks_each`. What ends a fiber's wait, whatever its reason, does it by
+  `fiber_wait_close` and goes on only where that gave it the fiber.
+  `bin/rune-test run 'fibers/*'` runs them in every engine under every
+  collector's stress.
 * **The stack VM's loop** (`runtime/stack/interp.c`, `runtime/stack/loop.h`) keeps its state in
   its own variables: a body of `src/isa/stack.sml` that is not shared is
   written in the loop's words (`PUSH`, `POP`, `TOP`, `LOCALV`, `JUMP_TO`,
@@ -231,10 +250,13 @@ keep these invariants:
   code changes with its C in `runtime/prims.c`. A native address lives in a
   frame's return word (its header in the value stack, native-frames.md
   M4: an odd number, which the code objects' landings name), a handler's
-  `native`, the driver's `jit->at` and the table of calls
-  (`JitProgram.calls`) and nowhere else -- a known
-  call's jump into its callee's code, patched in when the callee is
-  compiled, makes the caller depend on it (`jit_depend`) -- so that
+  `native`, the worker's `jit_own.at`, a waiting fiber's `Fiber.at` and the
+  table of calls (`JitProgram.calls`) and nowhere else -- a known
+  call's jump into its callee's code, which a caller compiled after its
+  callee has (one compiled before goes through the table for good: code
+  once published is never written again, and `jit_code_write` alone writes
+  the region, which is mapped twice so that no page's protection changes),
+  makes the caller depend on it (`jit_depend`) -- so that
   invalidating a function's code is a walk over the frames and handlers
   and a store into the table (`jit_invalidate`). Compiled code keeps the
   frame in `r14` alone: `VM.fp` and `VM.func` are right only where the
@@ -289,6 +311,10 @@ keep these invariants:
   `tests/concurrency/mutants.tsv`, with the edit that leaves it out and what
   sees that: a new rule brings its row, and a change that moves the text of
   an edit moves the row (`concurrency/tables`, in `check`, fails otherwise).
+  A new variable of the process has a line in `tests/runtime/state.tsv` that says
+  why several VMs may share it (`bin/rune-test run 'vm-state/*'`), and code
+  that changes a field of the shared part that `View` (`runtime/vm.h`)
+  copies ends with `vm_view`.
 * Compile-error behaviour is covered by `tests/errors/` (first error line must
   contain the `.expected` text). Warnings are covered by a `.cwarn` file next
   to a `tests/lang/` test (the compiler's stderr, compared exactly); a test
