@@ -3,8 +3,8 @@
 
    A switch is a primitive's, called by PRIMPUSH: what it would leave for
    the RESULT after it is on the fiber's stack when its context is saved --
-   a yield's unit at once, a park's value where fiber_unpark gives it -- so
-   that to run a fiber again is to load its context and go on at that
+   a yield's unit at once, a park's value where fiber_wait_unpark gives it
+   -- so that to run a fiber again is to load its context and go on at that
    RESULT (PRIM_SWITCHED). A fiber that was never run waits at the first
    instruction of <fiber start>, which calls its closure and then
    fiber_end.
@@ -328,50 +328,6 @@ int fiber_yield(VM *vm) {
     fiber_leaves(vm, me);
     ready(s, me);
     return fiber_run(vm, f);
-}
-
-/* fiber_park e: the value a fiber_unpark gave the fiber or, where none has,
-   gives it later, the others running until then; e raised where it would
-   wait inside a foreign callback (D15) */
-int fiber_park(VM *vm) {
-    Fibers *s = &vm->shared->sched;
-    Fiber *me = vm->fiber;
-    if (me->permit) {
-        Value v = me->value;
-        me->value = mk_unit();
-        me->permit = 0;
-        return answer(vm, 1, v);
-    }
-    if (vm->callback_depth) return refuse(vm, 1);
-    Fiber *f = next_ready(s);
-    if (!f) deadlock(vm);
-    vm->sp--;   /* the value's place is where e was */
-    fiber_leaves(vm, me);
-    me->state = FIBER_PARKED;
-    return fiber_run(vm, f);
-}
-
-/* fiber_unpark (f, v): v given to f -- to the park it waits in, and the
-   fiber made ready, or to its next -- and true; false, and nothing done,
-   where a value waits for it already or it has ended */
-int fiber_unpark(VM *vm) {
-    Fibers *s = &vm->shared->sched;
-    Value v = vm->stack[vm->sp - 1], name = vm->stack[vm->sp - 2];
-    if (!val_is_ptr(name) || !obj_is_fiber(val_ptr(name))) vm_fatal(vm, "expected fiber");
-    Fiber *f = fiber_named(vm, val_ptr(name));
-    if (!f || f->permit) return answer(vm, 2, mk_bool(0));
-    if (f->state == FIBER_PARKED) {
-        /* a cycle that marks takes a stack as it was when the cycle began */
-        if (vm->view.marking) gc_fiber_shade(vm, f);
-        f->stack[f->sp++] = v;
-        fiber_touch(vm, f);
-        ready(s, f);
-    } else {
-        f->value = v;
-        f->permit = 1;
-        if (f != vm->fiber) fiber_touch(vm, f);
-    }
-    return answer(vm, 2, mk_bool(1));
 }
 
 /* fiber_wait (): a new wait of the running fiber, whose present one it is

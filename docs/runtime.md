@@ -925,22 +925,21 @@ by the structure `Fiber` of the Basis Library
   equal to itself alone. It begins with its parent's rounding mode of reals,
   which is each fiber's own from then on.
 * **A fiber runs until it gives the worker away**: `fiber_yield`, which goes
-  behind those that are ready; `fiber_park`, which waits for a value; or its
-  end. Nothing else switches: no call, no jump back, no allocation. What is
-  ready runs first in, first out.
-* **`fiber_unpark (f, v)`** gives `f` the value its `fiber_park` returns.
-  Where `f` waits it is made ready; where it does not, the value is kept for
-  its next park, which then does not wait. One is kept: a second is refused
-  (`false`), as is one for a fiber that has ended. So a waiter that says
-  where it waits and then parks loses nothing by an unpark between the two.
-* **A wait** is what a program's types can keep, where a fiber's name says
-  nothing of the value its next park is to have. `fiber_wait ()` makes one,
-  an object of 16 bytes of the same kind and state as the fiber's own that
-  names the fiber too, and is the fiber's present wait (`Fiber.wait`) until it
-  is over. `fiber_wait_park (w, (e, e'))` is the value given to `w`, now or
-  later, and raises `e` where `w` is not the running fiber's present wait.
-  `fiber_wait_unpark (w, v)` ends `w` and gives it `v`, or is `false` where it
-  is over: it was given a value, its fiber began another, or its fiber ended.
+  behind those that are ready; `fiber_wait_park`, which waits for a value; or
+  its end. Nothing else switches: no call, no jump back, no allocation. What
+  is ready runs first in, first out.
+* **A fiber waits at a wait**, which is for one value and has the type of it:
+  a fiber's name says nothing of the value its next park is to have, so
+  nothing is given to a name. `fiber_wait ()` makes one, an object of 16
+  bytes of the same kind and state as the fiber's own that names the fiber
+  too, and is the fiber's present wait (`Fiber.wait`) until it is over.
+  `fiber_wait_park (w, (e, e'))` is the value given to `w`, now or later, and
+  raises `e` where `w` is not the running fiber's present wait.
+  `fiber_wait_unpark (w, v)` ends `w` and gives it `v`: a fiber parked at it
+  is made ready, and for one that is yet to park the value is kept, and its
+  park does not wait. So a fiber that says where it waits and then parks loses
+  nothing by an unpark between the two. It is `false` where `w` is over: it
+  was given a value, its fiber began another, or its fiber ended.
   Whatever ends a wait does it by one function, `fiber_wait_close`, which
   writes `FIBER_GONE` where the fiber's word was and says whether it was the
   one that did. The value goes on the stack of a fiber that is parked, and is
@@ -961,13 +960,13 @@ by the structure `Fiber` of the Basis Library
   run`, the first fiber's trace and status 2.
 * **A callback's C frames are the worker's**, and a fiber that left it there
   could not come back to them. So inside a foreign callback `fiber_yield`,
-  and a `fiber_park` that would wait, raise the exception they are given
-  (as `fiber_spawn` raises its own where there are no fibers); `fiber_spawn`
-  and `fiber_unpark` do what they do anywhere.
+  and a `fiber_wait_park` that would wait, raise the exception they are given
+  for it (as `fiber_spawn` raises its own where there are no fibers);
+  `fiber_spawn` and `fiber_wait_unpark` do what they do anywhere.
 * **Where there are none** -- the stack VM, native code, a VM of 32 bits or
   of the other byte order -- the program has the first fiber alone:
   `fiber_spawn` raises the exception it is given, `fiber_yield` returns,
-  `fiber_park` returns the value that was given before it or is a deadlock,
+  `fiber_wait_park` returns the value that was given before it or is a deadlock,
   and `fiber_workers` is 1. A program with suspensions (rhc's, lazy ML's)
   is refused at its first spawn until its suspensions know of fibers (M10).
 * **An image** is refused, `EBUSY`, from the first use of a fiber's name on
@@ -975,19 +974,20 @@ by the structure `Fiber` of the Basis Library
 
 **The switch.** A primitive that switches is called by `PRIMPUSH`, so what it
 returns is taken from the stack by the `RESULT` after it. It leaves the value
-there (`fiber_unpark` puts a parked fiber's on that fiber's stack), copies
+there (`fiber_wait_unpark` puts a parked fiber's on that fiber's stack), copies
 the fields of `FIBER_RUNNING` from the `VM` into the fiber's struct and the
 next one's back, and answers `PRIM_SWITCHED`, at which the loop takes its
 state from the `VM` again and goes on at the other fiber's `RESULT`. The
 order is a rule: no fiber is made ready before its context is saved
 (`tests/concurrency/models/Suspend.pml`). Compiled code does the same of
-`fiber_yield`, `fiber_park` and `fiber_wait_park` in line and jumps to where
-the other fiber left in compiled code; what is seldom so -- a value kept, a
-wait to refuse, a rounding mode or a poll to see to, a fiber that left in the
-interpreter -- goes through the primitive and the driver (`runtime/register/README.md`, *A switch of
-fibers*). The room for the stack's clean part, the polls' word where the
-interrupt or a limit waits, and the machine's rounding mode where the two
-differ are made again (`fiber_run`), and nothing else.
+`fiber_yield` and `fiber_wait_park` in line and jumps to where the other
+fiber left in compiled code; what is seldom so -- a value given before the
+park, a wait to refuse, a rounding mode or a poll to see to, a fiber that
+left in the interpreter -- goes through the primitive and the driver
+(`runtime/register/README.md`, *A switch of fibers*). The room for the
+stack's clean part, the polls' word where the interrupt or a limit waits, and
+the machine's rounding mode where the two differ are made again
+(`fiber_run`), and nothing else.
 
 **The collector** (D13, D40). No table keeps a fiber alive. The roots of a
 full collection and of a cycle are the running fiber, those that are ready
@@ -1004,7 +1004,7 @@ a value since the last one, a list the switch keeps (`Fibers.touched`),
 each from its watermark up, and does not look at the others: they hold
 nothing young. A cycle of the low-pause collector takes the ready fibers'
 stacks as it begins and a parked one's as it marks its object, or before
-`fiber_unpark` writes there; and the summary of a stack
+`fiber_wait_unpark` writes there; and the summary of a stack
 (*The roots*, above) is made for one of 512 values and more.
 
 **What a program may count on in C.** A C function that changes the

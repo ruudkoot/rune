@@ -33,7 +33,7 @@
    runs, until it parks. */
 enum { FIBER_RUNS = 0,      /* the worker's (vm->fiber) */
        FIBER_READY,         /* in the run queue */
-       FIBER_PARKED,        /* in its present wait (fiber_wait_park), or in fiber_park */
+       FIBER_PARKED,        /* in its present wait (fiber_wait_park) */
        FIBER_ENDED,         /* a struct with no fiber: kept for the next spawn */
        FIBER_MADE };        /* one taken for a spawn, which has no fiber yet */
 
@@ -80,7 +80,7 @@ static inline void fiber_touch(VM *vm, Fiber *f) { if (!f->touched) fiber_touche
    may wait as one that made a call does (register/live.c): what is live in
    it there is what is live at their RESULT */
 static inline int prim_switches(int prim) {
-    return prim == PRIM_fiber_yield || prim == PRIM_fiber_park || prim == PRIM_fiber_wait_park;
+    return prim == PRIM_fiber_yield || prim == PRIM_fiber_wait_park;
 }
 
 /* the primitives' bodies, for prims.c */
@@ -88,8 +88,6 @@ int fiber_spawn(VM *vm);
 int fiber_end(VM *vm);
 int fiber_self(VM *vm);
 int fiber_yield(VM *vm);
-int fiber_park(VM *vm);
-int fiber_unpark(VM *vm);
 int fiber_local(VM *vm);
 int fiber_local_set(VM *vm);
 int fiber_workers(VM *vm);

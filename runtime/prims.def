@@ -623,8 +623,6 @@ atomic_array_swap 4  'a array * int * 'a ticket * 'a -> bool   atomic_swap of an
 fiber_spawn      2  (unit -> 'a) * exn -> unit ref   A fiber that applies the function to (), ready to run behind those that are; what the function returns is let go, and an exception it raises ends the program. Raises the exception given where the engine runs one fiber alone.
 fiber_self       1  unit -> unit ref         The fiber that runs.
 fiber_yield      1  exn -> unit              Let every fiber that is ready run before going on. Raises the exception given inside a foreign callback.
-fiber_park       1  exn -> 'a                The value fiber_unpark gave the fiber, or, where none waits, the one it gives next, the other fibers running until then. Raises the exception given where it would wait inside a foreign callback; where no fiber can run the program ends, with a deadlock told.
-fiber_unpark     2  unit ref * 'a -> bool    Give a fiber the value its fiber_park returns, and true: the fiber made ready where it waits in one, else the value kept for its next. False, and nothing given, where a value is kept already or the fiber has ended.
 fiber_local      1  unit -> 'a               The running fiber's own value, () until it is set.
 fiber_local_set  1  'a -> unit               Set it.
 fiber_workers    1  unit -> int              How many workers run the program's fibers.

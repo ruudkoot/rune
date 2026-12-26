@@ -2606,8 +2606,8 @@ void emit_RESULTX(Jit *j, uint32_t pc, int32_t a, int32_t b) {
     ms_load_value(M, a, VMR, OFF(rets) + (int32_t)(sizeof(Value) * (uint32_t)b));
 }
 /* A switch of fibers in line (docs/plans/concurrent-runtime, D7): what
-   fiber_yield, fiber_park and fiber_wait_park of runtime/fiber.c do, for the
-   case that needs nothing of C. It is in two parts, so that a primitive that
+   fiber_yield and fiber_wait_park of runtime/fiber.c do, for the case that
+   needs nothing of C. It is in two parts, so that a primitive that
    waits has only its own question to write:
 
      switch_begin    the homes written back, and the running fiber in FIBER_ME
@@ -2625,15 +2625,15 @@ void emit_RESULTX(Jit *j, uint32_t pc, int32_t a, int32_t b) {
 
    One that parks (park 1) is then FIBER_PARKED, its stack ending where the
    value goes that makes it ready again, which who gives it puts there
-   (fiber_unpark, fiber_wait_unpark); one that yields is behind those that are ready, its unit
-   in place. Nothing of the frame is in a register then, and the frame that
+   (fiber_wait_unpark); one that yields is behind those that are ready, its
+   unit in place. Nothing of the frame is in a register then, and the frame that
    runs is another's: compiled code goes on at the landing that fiber left
    with (Fiber.at), the count and the allocation pointer staying in their
    registers, or, where it left without one, the driver does.
 
-   None of it asks whether the worker is in a foreign callback, where
-   all three refuse: a callback's bytecode is interpreted
-   to its end (vm_callback_loop), so that no compiled code runs in one. */
+   None of it asks whether the worker is in a foreign callback, where both
+   refuse: a callback's bytecode is interpreted to its end
+   (vm_callback_loop), so that no compiled code runs in one. */
 enum { FIBER_ME = R_S1, FIBER_ALL = R_S6 };
 #define FIBER(field) ((int32_t)offsetof(Fiber, field))
 #define SCHED(field) ((int32_t)offsetof(VMShared, sched.field))
@@ -2759,17 +2759,10 @@ static void yield_in_line(Jit *j, AsmLabel *done, AsmLabel *slow) {
     as_jmp(A, done);
     as_label_free(&alone);
 }
-/* fiber_park: the helper's where a value waits for it, or where none is
-   ready and the program is at its end */
-static void park_in_line(Jit *j, AsmLabel *slow) {
-    switch_begin(j);
-    as_cmp8_mi(A, FIBER_ME, FIBER(permit), 0);
-    as_jcc(A, CC_NE, slow);
-    switch_to_next(j, 1, slow, slow);
-}
-/* fiber_wait_park (w, e): the helper's too where the wait in register w is
-   not the running fiber's present one, which it refuses. (A wait is a
-   pointer, and a fiber that has none has unit there.) */
+/* fiber_wait_park (w, e): the helper's where the wait in register w is not
+   the running fiber's present one, which it refuses, where its value was
+   given already, or where no fiber is ready and the program is at its end.
+   (A wait is a pointer, and a fiber that has none has unit there.) */
 static void wait_park_in_line(Jit *j, int32_t w, AsmLabel *slow) {
     switch_begin(j);
     as_ld64(A, R_S0, BASER, (int32_t)sizeof(Value) * w);
@@ -2783,7 +2776,6 @@ void emit_PRIMPUSH(Jit *j, uint32_t pc, int32_t a, const uint8_t *L, uint32_t n)
     (void)pc; (void)n;
     AsmLabel done, slow, back; as_label_init(&done); as_label_init(&slow); as_label_init(&back);
     if (a == PRIM_fiber_yield) yield_in_line(j, &done, &slow);
-    else if (a == PRIM_fiber_park) park_in_line(j, &slow);
     else if (a == PRIM_fiber_wait_park) wait_park_in_line(j, read_i32(L), &slow);
     as_bind(A, &slow);
     ms_sync(M, j->next, 0);
