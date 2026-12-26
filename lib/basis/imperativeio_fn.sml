@@ -47,8 +47,14 @@ struct
      once has none made. *)
   fun input1With (any, InStream r) =
     let
+      fun taken () =
+        let
+          val t = RuneLock.ticket r
+          val s = RuneLock.value t
+          val (some, e, s) = case SIO.input1 s of SOME (e, s) => (true, e, s) | NONE => (false, any, #2 (SIO.inputN (s, 1)))
+        in if RuneLock.swap (r, t, s) then (some, e) else taken () end
       val (some, e) =
-        if !RuneLock.fibers then case input1 (InStream r) of SOME e => (true, e) | NONE => (false, any)
+        if !RuneLock.fibers then taken ()
         else
           case SIO.input1 (!r) of
             SOME (e, s) => (r := s; (true, e))

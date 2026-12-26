@@ -46,12 +46,13 @@ struct
      what f gives beside; f is applied again where another fiber changed r
      meanwhile *)
   type 'a ticket = 'a _prim "ticket"
+  fun ticket (r : 'a ref) = (_prim "atomic_ticket" : 'a ref -> 'a ticket) r
+  fun value (t : 'a ticket) = (_prim "ticket_value" : 'a ticket -> 'a) t
+  fun swap (r : 'a ref, t, x) = (_prim "atomic_swap" : 'a ref * 'a ticket * 'a -> bool) (r, t, x)
   fun change (r, f) =
     if !fibers then
-      let
-        val t = (_prim "atomic_ticket" : 'a ref -> 'a ticket) r
-        val (x, y) = f ((_prim "ticket_value" : 'a ticket -> 'a) t)
-      in if (_prim "atomic_swap" : 'a ref * 'a ticket * 'a -> bool) (r, t, x) then y else change (r, f) end
+      let val t = ticket r val (x, y) = f (value t)
+      in if swap (r, t, x) then y else change (r, f) end
     else let val (x, y) = f (!r) in r := x; y end
   (* r made true: whether it was *)
   fun set r = change (r, fn was => (true, was))

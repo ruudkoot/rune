@@ -36,7 +36,8 @@ keep these invariants:
   `tests/basis/<name>_sig.sml` matches it against the transcription;
   `make check-docs` (`bin/rune-doc-check docs-claims`) wants both.
 * Several fibers may use what `lib/basis` keeps in a cell of its own: such a
-  cell is changed by `RuneLock.change`, or by the one fiber that has a
+  cell is changed by `RuneLock.change`, by the ticket and the swap that it is
+  made of where a closure is too dear, or by the one fiber that has a
   `RuneLock.lock` (`lib/basis/runelock.sml`; docs/runtime.md, *The library's
   locks*), and costs a program without fibers one look at
   `RuneLock.fibers` at most.
