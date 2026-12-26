@@ -39,14 +39,16 @@ struct
      factor is written as a product since a constant may not have more bits
      than a word has, and the larger divisor is for a word of more than 40.
      The compiler works both out, and divides by a power of two with a
-     shift. *)
+     shift. What the mask has left is below the length of an array, so
+     `Word.toInt` has nothing to raise, and native code does it in line, where
+     it calls C for `toIntX`. *)
   fun place (k, mask) =
     let val p = Word.fromInt k * (0wx5E3779B9 * 0wx7F4A7C15)
     in
-      Word.toIntX (Word.andb (Word.div (p, if 0wx40000000 * 0w1024 <> 0w0 then 0wx40000000 else 0w256), mask))
+      Word.toInt (Word.andb (Word.div (p, if 0wx40000000 * 0w1024 <> 0w0 then 0wx40000000 else 0w256), mask))
     end
 
-  fun next (i, mask) = Word.toIntX (Word.andb (Word.fromInt (i + 1), mask))
+  fun next (i, mask) = Word.toInt (Word.andb (Word.fromInt (i + 1), mask))
 
   (* A field of the table is read where it is needed: the arrays are most of
      what a question costs, and a hit has no use for `none`. *)

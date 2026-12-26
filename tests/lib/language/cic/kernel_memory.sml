@@ -174,12 +174,12 @@ struct
           | grow (xs, i) = grow (i :: xs, i - 1)
       in
         domain ("of nothing", fn () => CheckLimits.start (limits (SOME 0, NONE)));
-        CheckLimits.start (limits (SOME (32 * 1048576), NONE));
-        stops ("a list without end", "memory, 32 MiB", fn () => grow ([], 1000));
-        CheckLimits.start (limits (SOME (32 * 1048576), NONE));
+        CheckLimits.start (limits (SOME (8 * 1048576), NONE));
+        stops ("a list without end", "memory, 8 MiB", fn () => grow ([], 1000));
+        CheckLimits.start (limits (SOME (8 * 1048576), NONE));
         stops ("a second time", "memory", fn () => grow ([], 1000));
         CheckLimits.start (limits (NONE, NONE));
-        Expect.that ("afterwards there is room", List.length (List.tabulate (3000000, fn i => i)) = 3000000)
+        Expect.that ("afterwards there is room", List.length (List.tabulate (600000, fn i => i)) = 600000)
       end)
 
   val reasons =

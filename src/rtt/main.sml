@@ -10,6 +10,7 @@ struct
       Options.Help => (print Options.usage; 0)
     | Options.Version => (printVersion (); 0)
     | Options.Check c => Check.run c
+    | Options.Read c => ReadOnly.run c
     | Options.Compile c => Compile.run c
 
   (* What the system says of a file it did not give. *)

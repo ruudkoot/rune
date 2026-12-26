@@ -320,6 +320,20 @@ struct
            Expect.raises ("nth past the end", fn Subscript => true | _ => false, fn () => S.nth (s, 3));
            Expect.raises ("nth below 0", fn Subscript => true | _ => false, fn () => S.nth (s, ~1))
          end),
+       (* What the reader of a file that numbers its terms rests on. *)
+       Test.it "without sharing a number for each call" (fn () =>
+         let
+           val s = S.new {shared = false}
+           fun numbers () = map (Int.toString o S.number) (Vector.foldr (op ::) [] (everyKind s))
+           fun from n = List.tabulate (22, fn i => Int.toString (n + i))
+           val () = eqTexts ("every kind", from 0, numbers)
+           val m = S.mark s
+         in
+           eqTexts ("the same nodes again", from 22, numbers);
+           eqTexts ("and again", from 44, numbers);
+           S.release (s, m);
+           eqTexts ("and after a release", from 22, numbers)
+         end),
        Test.it "sharing" (fn () =>
          let
            val s = S.new {shared = true}

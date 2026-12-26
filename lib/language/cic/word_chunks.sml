@@ -10,8 +10,9 @@ struct
 
   fun new () = ref (Array.array (1, none))
 
-  fun chunk i = Word.toIntX (Word.div (i, 0w16384))
-  fun offset i = Word.toIntX (Word.andb (i, 0w16383))
+  (* Below 2^29 for the places that are used, so there is nothing to raise. *)
+  fun chunk i = Word.toInt (Word.div (i, 0w16384))
+  fun offset i = Word.toInt (Word.andb (i, 0w16383))
 
   fun get (c, i) = Array.sub (Array.sub (!c, chunk i), offset i)
 

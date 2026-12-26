@@ -62,7 +62,7 @@ struct
   fun place ({parts, places, ...} : names, s) =
     let
       val h = PlaceIndex.spread (Word.fromLarge (Word32.toLarge (Hash.string s)))
-      val x = PlaceIndex.find (places, h, fn x => DynArray.sub (parts, Word.toIntX x) = s)
+      val x = PlaceIndex.find (places, h, fn x => DynArray.sub (parts, Word.toInt x) = s)
     in
       if PlaceIndex.isPlace x then x
       else
@@ -83,9 +83,9 @@ struct
       val w = WordChunks.get (words, n)
       val part = Word.andb (w, 0wx1FFFFFFF)
       val before' = Word.andb (Word.div (w, 0wx20000000), 0wx1FFFFFFF)
-      fun text () = DynArray.sub (parts, Word.toIntX part)
+      fun text () = DynArray.sub (parts, Word.toInt part)
     in
-      case Word.toIntX (Word.div (w, 0wx20000000 * 0wx20000000)) of
+      case Word.toInt (Word.div (w, 0wx20000000 * 0wx20000000)) of
         0 => Str (before', text ())
       | 1 => Num (before', Word.toLargeInt part)
       | 2 => Num (before', valOf (IntInf.fromString (text ())))
@@ -94,7 +94,7 @@ struct
 
   fun size ({used, ...} : names) = !used
 
-  fun number n = Word.toIntX n
+  fun number n = Word.toInt n
 
   fun nth (t, i) = if 0 <= i andalso i < size t then Word.fromInt i else raise Subscript
 

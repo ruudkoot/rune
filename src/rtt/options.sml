@@ -7,6 +7,7 @@ struct
       Help
     | Version
     | Check of Check.options
+    | Read of {file : string, limits : CheckLimits.limits}
     | Compile of {file : string, output : string option}
 
   (* The memory of a check that is given none, in MiB. *)
@@ -20,6 +21,7 @@ struct
      "          of rtt's own, and prints a report whose first line is the verdict",
      "compile   compiles the program in FILE to Rune's bytecode",
      "",
+     "  --read-only     read FILE and check nothing: say what it holds, or why it cannot be read",
      "  --json          print the report as one object of JSON",
      "  --memory MIB    how much of memory a check may hold, " ^ Int.toString memory ^ " MiB unless it is given",
      "  --time SECONDS  how long a check may take, without end unless it is given",
@@ -63,19 +65,28 @@ struct
 
   fun check args =
     let
-      fun go (json, heap, time, files, args) =
+      fun go (readOnly, json, heap, time, files, args) =
         case args of
           [] =>
-            Check {file = one ("check", rev files), json = json,
-                   limits = {heap = SOME (heap * 1048576), time = Option.map (Time.fromSeconds o Int.toLarge) time}}
-        | "--json" :: rest => go (true, heap, time, files, rest)
+            let
+              val file = one ("check", rev files)
+              val limits =
+                {heap = SOME (heap * 1048576), time = Option.map (Time.fromSeconds o Int.toLarge) time}
+            in
+              if not readOnly then Check {file = file, json = json, limits = limits}
+              else if json then raise Usage "check: --read-only prints for people alone, without --json"
+              else Read {file = file, limits = limits}
+            end
+        | "--read-only" :: rest => go (true, json, heap, time, files, rest)
+        | "--json" :: rest => go (readOnly, true, heap, time, files, rest)
         | "--memory" :: rest =>
-            let val (n, rest) = number ("--memory", "MiB", rest) in go (json, n, time, files, rest) end
+            let val (n, rest) = number ("--memory", "MiB", rest) in go (readOnly, json, n, time, files, rest) end
         | "--time" :: rest =>
-            let val (n, rest) = number ("--time", "seconds", rest) in go (json, heap, SOME n, files, rest) end
-        | a :: rest => if isOption a then raise unknown ("check", a) else go (json, heap, time, a :: files, rest)
+            let val (n, rest) = number ("--time", "seconds", rest) in go (readOnly, json, heap, SOME n, files, rest) end
+        | a :: rest =>
+            if isOption a then raise unknown ("check", a) else go (readOnly, json, heap, time, a :: files, rest)
     in
-      go (false, memory, NONE, [], args)
+      go (false, false, memory, NONE, [], args)
     end
 
   fun compile args =

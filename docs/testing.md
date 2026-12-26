@@ -3274,13 +3274,16 @@ runs in `nightly`) and `make test-lib`:
 
 rtt, which checks proofs of Lean and Rocq ([rtt.md](rtt.md);
 [plans/language/rtt.md](plans/language/rtt.md)), has the tag `test-rtt`, run by
-`make test-rtt`. All of it is in the tag `check` and in the level milestone:
+`make test-rtt`. All of it is in the tag `check`, and in the level milestone but
+for the suites of Box that take longer (`tests/runner/levels.tsv`):
 
 * **The driver (`rtt/driver`, `tests/runner/rttchecks.sml`):** each command and
   option, the first line and the parts of the report, and the exit code of each
   answer. A wrong command line, a file that is not there, a file of neither
   system and an output that cannot be written all end with code 4, never with
-  one that is a verdict.
+  one that is a verdict. An export of Lean with a line that is wrong, one that
+  was cut and one of a newer format get their verdicts, and `--read-only` prints
+  of a small one what was worked out by hand.
 * **The limits (`rtt/limits`):** `rtt check` on a kernel of the test's own
   (`tests/rtt/limits/check_lean.sml`) that takes memory, time or stack without
   end, or passes the bound of a table. Each is *out of resources* with code 3,
@@ -3298,11 +3301,34 @@ rtt, which checks proofs of Lean and Rocq ([rtt.md](rtt.md);
   signature: every kind of node with all its parts and its range, sharing, what
   is refused, and letting terms go; then random programs of makers, whose terms
   are compared between a store that shares and one that does not, and between the
-  store in use and `PlainStore`, node by node. The packed store is held to all of
-  that, and to a suite of its own past its chunks and its bounds, with its hash
+  store in use and `PlainStore`, node by node. Another implementation is one more
+  application of the functors `StoreSuite` and `Agree`. The packed store is held
+  to a suite of its own as well, past its chunks and its bounds, with its hash
   and with two that are worth nothing: one that is the same for every node and
   one with seven values. `cic/kernel_memory.sml` has the tables with a bound of
-  one, full, emptied and emptied at every declaration.
+  one, full, emptied and emptied at every declaration. `lean/export.sml` is the
+  reader's: each kind of line with what it is read as, a line for every way in
+  which it can be wrong, with the reason and the verdict that `docs/rtt.md`
+  gives it, and files damaged at random -- a byte changed, a piece cut, doubled
+  or moved -- which must be read or refused with a verdict, and the same way by
+  the reader's quick path and by its general one. `lean/arena.sml` reads the 400
+  tests of `tests/rtt/arena`: all are read to their end but the three that are
+  malformed on purpose, which are refused at the right line and column.
+* **Box (`tests/lib/language/box`):** `rules.box` has for each rule of the lint
+  what it accepts and what it refuses, with the message; `runs.box` has programs
+  with their values, or what they print, or where and why they stop, and each is
+  written as text and read back. `random.sml` makes programs that are right by
+  the way they are made: the lint accepts them, they give a value, and so do
+  their text, a copy with other variables and Peregrine's files of both kinds;
+  one that is damaged in a place is refused or does not get stuck, and a
+  file of Peregrine's with forms exchanged is refused or read to a program that
+  the lint accepts, which gives a value where it has no casts.
+  `peregrine.sml` reads Agda's programs from Peregrine's own tests
+  (`peregrine/PROVENANCE`), writes them back to the byte, and wants the values
+  that Peregrine records of them; `written.box` has programs of Box that go
+  through such files and those that cannot. The comparison with Peregrine's
+  evaluator itself is a run by hand: it needs a build of Peregrine by Rocq and
+  OCaml, of some hours.
 
 ## The three oracles
 

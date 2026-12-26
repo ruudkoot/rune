@@ -32,6 +32,10 @@
    A constant of more than 31 bits is written as a product, which the compiler
    works out, since a word may be too narrow to have it (`wide`).
 
+   What is made an `int` here is a field, below 2^29, a tag or a payload, below
+   2^58. So `Word.toInt` has nothing to raise, and it is used and not `toIntX`
+   since native code does it in line and calls C for the other.
+
    The hash is a parameter for the tests alone: with one that is the same for
    everything, each search has to tell nodes apart by what they say, which with
    `PackedStore`'s happens once in some billions.
@@ -132,7 +136,7 @@ struct
   fun new {shared} = bounded {shared = shared, most = most}
 
   fun size (Store {used, ...}) = !used
-  fun number (t : term) = Word.toIntX t
+  fun number (t : term) = Word.toInt t
   fun nth (s, i) = if 0 <= i andalso i < size s then Word.fromInt i else raise Subscript
 
   fun node (Store {chunks, ...}, t) = WordChunks.get (chunks, t)
@@ -141,8 +145,8 @@ struct
 
      A byte a term, in chunks as the words are. *)
 
-  fun chunk i = Word.toIntX (Word.div (i, 0w16384))
-  fun offset i = Word.toIntX (Word.andb (i, 0w16383))
+  fun chunk i = Word.toInt (Word.div (i, 0w16384))
+  fun offset i = Word.toInt (Word.andb (i, 0w16383))
 
   fun prepare (ranges, k) =
     let val n = Array.length (!ranges)
@@ -324,9 +328,9 @@ struct
   fun hashOf (Store {vectors, matches, fixes, cofixes, arrays, naturals, words, texts, ...}, w) =
     let
       val start = hash (pack (tag w, 0w0, low w))
-      fun of' (f, side) = f (DynArray.sub (side, Word.toIntX (high w)), start)
+      fun of' (f, side) = f (DynArray.sub (side, Word.toInt (high w)), start)
     in
-      case Word.toIntX (tag w) of
+      case Word.toInt (tag w) of
         20 => of' (alsoAll, vectors)
       | 21 => of' (hashCases, matches)
       | 22 => of' (hashFix, fixes)
@@ -358,7 +362,7 @@ struct
             val h = f (x, hash (pack (t, 0w0, l)))
             fun same i =
               let val w = WordChunks.get (chunks, i)
-              in tag w = t andalso low w = l andalso DynArray.sub (side, Word.toIntX (high w)) = x
+              in tag w = t andalso low w = l andalso DynArray.sub (side, Word.toInt (high w)) = x
               end
             val found = PlaceIndex.find (nodes, h, same)
           in
@@ -446,21 +450,21 @@ struct
          Apps, Case, Fix, CoFix, Array, Nat, Nat, Int, Int, Float, Str, Bytes]
     end
 
-  fun kind n = Vector.sub (kinds, Word.toIntX (tag n))
+  fun kind n = Vector.sub (kinds, Word.toInt (tag n))
 
   (* A function or a product with its type in the word: of a tag below 15. *)
   fun near n = n < 0w15 * (0wx20000000 * 0wx20000000)
 
-  fun index (_ : store, n) = Word.toIntX (low n)
-  fun universe (_ : store, n) = Word.toIntX (low n)
+  fun index (_ : store, n) = Word.toInt (low n)
+  fun universe (_ : store, n) = Word.toInt (low n)
 
   fun name (s, n) =
-    Word.toIntX (if n < 0w6 * (0wx20000000 * 0wx20000000) then low n else high (pairOf (s, high n)))
-  fun instance (_ : store, n) = Word.toIntX (high n)
+    Word.toInt (if n < 0w6 * (0wx20000000 * 0wx20000000) then low n else high (pairOf (s, high n)))
+  fun instance (_ : store, n) = Word.toInt (high n)
 
   fun function (_ : store, n) = low n
   fun argument (_ : store, n) = high n
-  fun arguments (Store {vectors, ...}, n) = DynArray.sub (vectors, Word.toIntX (high n))
+  fun arguments (Store {vectors, ...}, n) = DynArray.sub (vectors, Word.toInt (high n))
 
   (* The pair of a binder and its type, which a `let` has inside another. *)
   fun binding (s, n) =
@@ -470,31 +474,31 @@ struct
 
   fun binder (s, n) =
     let val t = tag n
-    in Word.toIntX (if t < 0w11 then t - 0w7 else if t < 0w15 then t - 0w11 else high (binding (s, n)))
+    in Word.toInt (if t < 0w11 then t - 0w7 else if t < 0w15 then t - 0w11 else high (binding (s, n)))
     end
 
   fun ty (s, n) = if near n then high n else low (binding (s, n))
   fun value (s, n) = low (pairOf (s, high n))
   fun body (_ : store, n) = low n
 
-  fun field (s, n) = Word.toIntX (low (pairOf (s, high n)))
+  fun field (s, n) = Word.toInt (low (pairOf (s, high n)))
   fun subject (_ : store, n) = low n
-  fun how (s, n) = Word.toIntX (high (pairOf (s, high n)))
+  fun how (s, n) = Word.toInt (high (pairOf (s, high n)))
 
-  fun match (Store {matches, ...}, n) = DynArray.sub (matches, Word.toIntX (high n))
-  fun fixpoint (Store {fixes, ...}, n) = DynArray.sub (fixes, Word.toIntX (high n))
-  fun cofixpoint (Store {cofixes, ...}, n) = DynArray.sub (cofixes, Word.toIntX (high n))
-  fun elements (Store {arrays, ...}, n) = DynArray.sub (arrays, Word.toIntX (high n))
+  fun match (Store {matches, ...}, n) = DynArray.sub (matches, Word.toInt (high n))
+  fun fixpoint (Store {fixes, ...}, n) = DynArray.sub (fixes, Word.toInt (high n))
+  fun cofixpoint (Store {cofixes, ...}, n) = DynArray.sub (cofixes, Word.toInt (high n))
+  fun elements (Store {arrays, ...}, n) = DynArray.sub (arrays, Word.toInt (high n))
 
   fun natural (Store {naturals, ...}, n) =
-    if tag n = 0w25 then IntInf.fromInt (Word.toIntX (payload n))
-    else DynArray.sub (naturals, Word.toIntX (high n))
+    if tag n = 0w25 then IntInf.fromInt (Word.toInt (payload n))
+    else DynArray.sub (naturals, Word.toInt (high n))
 
   fun word (Store {words, ...}, n) =
     if tag n = 0w27 then Word64.fromLarge (Word.toLarge (payload n))
-    else DynArray.sub (words, Word.toIntX (high n))
+    else DynArray.sub (words, Word.toInt (high n))
 
-  fun text (Store {texts, ...}, n) = DynArray.sub (texts, Word.toIntX (high n))
+  fun text (Store {texts, ...}, n) = DynArray.sub (texts, Word.toInt (high n))
 
   fun subterms f (s, n) =
     let

@@ -254,6 +254,7 @@ library json lib/json
   export signature JSON_CONFIG
   export signature JSON_CURSOR
   export signature JSON_DOC
+  export signature JSON_LINES
   export signature JSON_PATCH
   export signature JSON_POINTER
   export signature JSON_POS
@@ -263,6 +264,7 @@ library json lib/json
   export structure JsonConfig
   export structure JsonCursor
   export structure JsonDoc
+  export structure JsonLines
   export structure JsonPatch
   export structure JsonPointer
   export structure JsonPos
@@ -288,6 +290,8 @@ library json lib/json
   unit json:json_doc.sml lib/json/json_doc.sml ascii demand
   unit json:json_cursor_sig.sml lib/json/json_cursor_sig.sml ascii demand
   unit json:json_cursor.sml lib/json/json_cursor.sml ascii demand
+  unit json:json_lines_sig.sml lib/json/json_lines_sig.sml ascii demand
+  unit json:json_lines.sml lib/json/json_lines.sml ascii demand
 end
 library digest lib/digest
   form header
@@ -474,7 +478,7 @@ provenance
   input lib/source/library.build e94a0f1d0a7c3309920ece9121d869e79d09cf46f99d61f7256cfab4e240b6a1
   input lib/binary/library.build e7e6e9d23e59e46512dd87270d65dbb4cacb4bbd3774f20c6d8999462493fefa
   input lib/io/library.build b8cb8f28168d68142cbc2a14feef88f7e1ff160eb369e6f105f488fc2a6d3cef
-  input lib/json/library.build e6dd6c7b454a8f1204680b2e08d0d77aa4a349e7a8d2b08b18a71a13072ec1c3
+  input lib/json/library.build ab2f51f5c342db70e923845234dc765dcc0013c53b9276e8a58c30853330520e
   input lib/digest/library.build 84a1203b1a26b060154e51909ad3a517e4893155fa8d65382bfcd8534d44cb11
   input lib/language/c/library.build 52e609877a0cec491f42ca551c6be38ab73e452ebcd3d4af7983243eebeecf6d
   input lib/ffi/model/library.build fa3fc31d899fef95585ef185c7e16e1eeb7568f311dd2e0a21036d0f1acabb42

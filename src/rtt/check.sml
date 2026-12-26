@@ -8,6 +8,8 @@ struct
   (* A file that is of neither theory: there is no verdict on it. *)
   exception Unknown of string
 
+  fun unknown file = Unknown (file ^ " is neither an export of Lean nor a .vo of Rocq")
+
   (* Enough of a file to tell what it is. *)
   fun startOf file =
     let val f = BinIO.openIn file
@@ -22,7 +24,7 @@ struct
     in
       if RocqVo.recognise start then (CheckRocq.rules, fn () => CheckRocq.check {file = file, start = start})
       else if LeanExport.recognise start then (CheckLean.rules, fn () => CheckLean.check file)
-      else raise Unknown (file ^ " is neither an export of Lean nor a .vo of Rocq")
+      else raise unknown file
     end
 
   (* The report on a check that an exception ended, if that says a verdict. A

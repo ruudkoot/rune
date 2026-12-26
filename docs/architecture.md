@@ -568,7 +568,8 @@ own, `src/rtt/check.build`, and a test holds it to a list of libraries.
 
 **Compiling** is to go from the same terms through Box (`lib/language/box`), a
 typed erased language, to Mid, where it meets the compiler as rhc, rprolog,
-rscheme and rlisp do.
+rscheme and rlisp do. Box has a lint, which everything that makes or rewrites a
+program of it is held to, and an evaluator, which says what the program means.
 
 **Tests** are the tag `test-rtt` (`make test-rtt`; [testing.md](testing.md),
 *rtt's tests*).

@@ -10,6 +10,10 @@
    works out, since a word may be too narrow to have it. The owner sees to it
    that a word has 63 bits.
 
+   A slot's number is what a mask below the length of the array has left, so
+   `Word.toInt` has nothing to raise. Native code does it in line, and calls C
+   for `toIntX`.
+
    Implements: PLACE_INDEX *)
 structure PlaceIndex :> PLACE_INDEX =
 struct
@@ -34,7 +38,7 @@ struct
 
   fun seek (slots, m, h, same, i) =
     let
-      val e = Array.sub (slots, Word.toIntX i)
+      val e = Array.sub (slots, Word.toInt i)
       val x = Word.xorb (e, h)
     in
       if isPlace x andalso same x then x
@@ -53,21 +57,21 @@ struct
 
   (* The first empty slot from i. *)
   fun free (slots, m, i) =
-    if Array.sub (slots, Word.toIntX i) = empty then i else free (slots, m, Word.andb (i + 0w1, m))
+    if Array.sub (slots, Word.toInt i) = empty then i else free (slots, m, Word.andb (i + 0w1, m))
 
   fun double ({slots, ...} : index) =
     let
       val old = !slots
       val new = Array.array (2 * Array.length old, empty)
       val m = mask new
-      fun move e = if e = empty then () else Array.update (new, Word.toIntX (free (new, m, home (e, m))), e)
+      fun move e = if e = empty then () else Array.update (new, Word.toInt (free (new, m, home (e, m))), e)
     in
       Array.app move old; slots := new
     end
 
   (* A third of the slots stay empty. *)
   fun enter (x as {slots, count} : index, found, h, i) =
-    (Array.update (!slots, Word.toIntX (found - 0wx20000000), kept h + i);
+    (Array.update (!slots, Word.toInt (found - 0wx20000000), kept h + i);
      count := !count + 1;
      if 3 * !count >= 2 * Array.length (!slots) then double x else ())
 
@@ -79,8 +83,8 @@ struct
       val slots = !slots
       val m = mask slots
       val h = kept h
-      fun at i = Array.sub (slots, Word.toIntX i)
-      fun set (i, e) = Array.update (slots, Word.toIntX i, e)
+      fun at i = Array.sub (slots, Word.toInt i)
+      fun set (i, e) = Array.update (slots, Word.toInt i, e)
       fun next i = Word.andb (i + 0w1, m)
       fun slotOf i =
         if at i = h + x then i else if at i = empty then raise Fail "PlaceIndex.remove" else slotOf (next i)

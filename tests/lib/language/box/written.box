@@ -1,0 +1,123 @@
+; Programs of Box as Peregrine's files. tests/lib/language/box/peregrine.sml
+; reads this file as eval.sml reads runs.box: a line that starts with `;;` begins
+; a case, which is a program after the declarations of the prelude. Its text
+; after `gives:` is the value of the program and of what is read from its files of
+; both kinds, with numbers and lists written as such; after `refused:` it is why
+; there is no such file.
+
+;; prelude
+(data Nat : () (view natural) (zero :) (succ :v Nat))
+(data Int : () (view integer) (ofNat :v Nat) (negSucc :v Nat))
+(data Positive : () (view positive) (xI :v Positive) (xO :v Positive) (xH :))
+(data N : () (view binary-natural) (N0 :) (Npos :v Positive))
+(data Z : () (view binary-integer) (Z0 :) (Zpos :v Positive) (Zneg :v Positive))
+(data Bool : () (view (truth 1)) (false :) (true :))
+(data Empty : ())
+(data List :t ('a) (nil :t) (cons :tvv 'a (List 'a)))
+(data Prod :tt ('a 'b) (pair :ttvv 'a 'b))
+(data Stream :t ('a) coinductive (more :tvv 'a (Stream 'a)))
+(alias Pair ('a) (Prod 'a 'a))
+(abstract Byte : () (view (fixed 8 unsigned)))
+(abstract Word : () (view (fixed 64 unsigned)))
+(abstract Double : () (view float))
+(abstract Str : () (view string))
+(abstract Vec :t ('a) (view vector))
+
+;; numbers of every type gives: (pair [3, 0] (pair (ofNat 2) (pair (negSucc 2) (pair (Npos (xI (xO xH))) (pair N0 (pair (Zneg (xO xH)) (Zpos (xI xH))))))))
+(main (con pair ((List Nat) (Prod Int (Prod Int (Prod N (Prod N (Prod Z Z))))))
+        (con cons (Nat) (number Nat 3) (con cons (Nat) (number Nat 0) (con nil (Nat))))
+        (con pair (Int (Prod Int (Prod N (Prod N (Prod Z Z))))) (number Int 2)
+          (con pair (Int (Prod N (Prod N (Prod Z Z)))) (number Int -3)
+            (con pair (N (Prod N (Prod Z Z))) (number N 5)
+              (con pair (N (Prod Z Z)) (number N 0) (con pair (Z Z) (number Z -2) (number Z 3))))))))
+
+;; a number that is matched gives: [5, 2]
+(define pred :v (-> Nat Nat) (fn ((n.1 Nat)) Nat (match n.1 Nat (zero () n.1) (succ ((m.2 Nat)) m.2))))
+(define size :v (-> Int Nat) (fn ((i.1 Int)) Nat (match i.1 Nat (ofNat ((n.2 Nat)) n.2) (negSucc ((n.3 Nat)) (con succ () n.3)))))
+(main (con cons (Nat) (@pred (number Nat 6)) (con cons (Nat) (@size (number Int -2)) (con nil (Nat)))))
+
+;; what a machine has gives: (pair [[1 2] []] (pair "a\"" 0.5))
+(main (con pair ((Vec (Vec Byte)) (Prod Str Double))
+        (array (Vec (Vec Byte)) ((array (Vec Byte) ((number Byte 1) (number Byte 2)) (number Byte 0)) (array (Vec Byte) ())))
+        (con pair (Str Double) (text Str "a\"") (real Double 0.5))))
+
+;; a default gives: [0, 7, 7]
+(data Four : () (A :) (B :v Nat) (C :vv Nat Nat) (D :))
+(define f :v (-> Four Nat)
+  (fn ((x.1 Four)) Nat (match x.1 Nat (A () (number Nat 0)) (else (match x.1 Nat (C ((a.2 Nat) (b.3 Nat)) b.3) (else (number Nat 7)))))))
+(main (con cons (Nat) (@f (con A ())) (con cons (Nat) (@f (con B () (number Nat 1))) (con cons (Nat) (@f (con C () (number Nat 1) (number Nat 7))) (con nil (Nat))))))
+
+;; a match of a default alone gives: 1
+(main (match (con true ()) Nat (else (number Nat 1))))
+
+;; fields gives: [3, 2]
+(main (let ((p.1 (Pair Nat) (con pair (Nat Nat) (number Nat 2) (number Nat 3))))
+        (con cons (Nat) (field pair 1 p.1) (con cons (Nat) (field pair 0 p.1) (con nil (Nat))))))
+
+;; constants that name each other gives: [true, false]
+(define even :v (-> Nat Bool) (fn ((n.1 Nat)) Bool (match n.1 Bool (zero () (con true ())) (succ ((m.2 Nat)) (@odd m.2)))))
+(define odd :v (-> Nat Bool) (fn ((n.1 Nat)) Bool (match n.1 Bool (zero () (con false ())) (succ ((m.2 Nat)) (@even m.2)))))
+(main (con cons (Bool) (@even (number Nat 4)) (con cons (Bool) (@odd (number Nat 4)) (con nil (Bool)))))
+
+;; a constant that is a function by another gives: 2
+(define half :v (-> Nat Nat) (@guard (fn ((n.1 Nat)) Nat (match n.1 Nat (zero () n.1) (succ ((m.2 Nat)) (match m.2 Nat (zero () m.2) (succ ((k.3 Nat)) (con succ () (@half k.3)))))))))
+(define guard :v (-> (-> Nat Nat) Nat Nat) (fn ((f.1 (-> Nat Nat))) (-> Nat Nat) f.1))
+(main (@half (number Nat 5)))
+
+;; functions that name each other, for a term gives: [false, true]
+(main (fix ((even.1 ((n.2 Nat)) Bool (match n.2 Bool (zero () (con true ())) (succ ((m.3 Nat)) (odd.4 m.3))))
+            (odd.4 ((n.5 Nat)) Bool (match n.5 Bool (zero () (con false ())) (succ ((m.6 Nat)) (even.1 m.6)))))
+        (con cons (Bool) (even.1 (number Nat 3)) (con cons (Bool) (odd.4 (number Nat 3)) (con nil (Bool))))))
+
+;; types that are given gives: [2, 1]
+(define map :ttvv (forall ('a 'b) (-> (-> 'a 'b) (List 'a) (List 'b)))
+  (fn ((type 'a.1) (type 'b.2) (f.1 (-> 'a.1 'b.2))) (-> (List 'a.1) (List 'b.2))
+    (fix ((map.2 ((xs.3 (List 'a.1))) (List 'b.2)
+            (match xs.3 (List 'b.2) (nil () (con nil ('b.2))) (cons ((x.4 'a.1) (ys.5 (List 'a.1))) (con cons ('b.2) (f.1 x.4) (map.2 ys.5))))))
+      map.2)))
+(main (@map (type Nat) (type Nat) (fn ((n.1 Nat)) Nat (con succ () n.1))
+        (con cons (Nat) (number Nat 1) (con cons (Nat) (number Nat 0) (con nil (Nat))))))
+
+;; a type of rank two and one of another kind gives: (pair 1 [true])
+(data Monad :t (('m (-> * *))) (monad :tv (forall ('a) (-> 'a ('m 'a)))))
+(define both :v (-> (forall ('a) (-> 'a 'a)) (Prod Nat Bool))
+  (fn ((f.1 (forall ('a) (-> 'a 'a)))) (Prod Nat Bool) (con pair (Nat Bool) (f.1 (type Nat) (number Nat 1)) (f.1 (type Bool) (con true ())))))
+(define list : (Monad List)
+  (con monad (List) (fn ((type 'a.1) (x.1 'a.1)) (List 'a.1) (con cons ('a.1) x.1 (con nil ('a.1))))))
+(define return :ttvv (forall (('m (-> * *)) 'a) (-> (Monad 'm) 'a ('m 'a)))
+  (fn ((type 'm.1 (-> * *)) (type 'a.2) (d.1 (Monad 'm.1))) (-> 'a.2 ('m.1 'a.2)) ((field monad 0 d.1) (type 'a.2))))
+(main (con pair (Nat (List Bool))
+        (field pair 0 (@both (fn ((type 'a.1) (x.1 'a.1)) 'a.1 x.1)))
+        (@return (type List) (type Bool) @list (field pair 1 (@both (fn ((type 'a.2) (x.2 'a.2)) 'a.2 x.2))))))
+
+;; casts gives: [4]
+(define id :v (-> any any) (fn ((x.1 any)) any x.1))
+(main (cast-at-depth (List any) (List Nat) (con cons (any) (@id (cast Nat any (number Nat 4))) (con nil (any)))))
+
+;; a value that is computed late gives: 1
+(main (let ((l.1 (lazy Nat) (delay (con succ () (number Nat 0))))) (force l.1)))
+
+;; a type and a constant of one name gives: 3
+(define Nat : Nat (number Nat 3))
+(main @Nat)
+
+;; names with dots, and without any gives: [0, 0]
+(data "A.b..c" : () ("A.b..d" :) ("" :) ("A.b..c.e" :) ("." :))
+(define "" :v (-> "A.b..c" Nat) (fn ((x.1 "A.b..c")) Nat (match x.1 Nat ("A.b..d" () (number Nat 1)) (else (number Nat 0)))))
+(main (con cons (Nat) ("" (con "." ())) (con cons (Nat) ("" (con "A.b..c.e" ())) (con nil (Nat)))))
+
+;; an axiom gives: stops in main: it uses the axiom unknown, which nothing makes
+(axiom unknown : Nat)
+(main @unknown)
+
+;; a corecursive value refused: zeros: it is made with cofix, which Peregrine has not
+(define zeros : (Stream Nat) (cofix ((s.1 () (Stream Nat) (con more (Nat) (number Nat 0) s.1))) s.1))
+
+;; a constant that needs itself refused: x: it is no function, and needs itself
+(define x : (List Nat) (con cons (Nat) (number Nat 0) @x))
+
+;; a number too great for the machine refused: big: the number 4611686018427387904 is none of 63 bits
+(define big : Word (number Word 4611686018427387904))
+
+;; a number too great for its constructors refused: main: the number 10001 has too many constructors
+(main (number Nat 10001))
