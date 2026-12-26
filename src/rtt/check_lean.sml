@@ -4,7 +4,7 @@ structure CheckLean =
 struct
   val rules = "Lean " ^ Pins.lean
 
-  fun check file : Report.report =
+  fun check file : CheckReport.report =
     {verdict = Verdict.Declined, files = [file], rules = rules,
      reasons = [{declaration = NONE, why = "reading an export of Lean is not written yet"},
                 {declaration = NONE, why = "the kernel for Lean is not written yet"}],

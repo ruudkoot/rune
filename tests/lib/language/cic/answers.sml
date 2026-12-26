@@ -67,7 +67,7 @@ struct
                  "              Quot.sound",
                  "  native      none",
                  "  unchecked   none"],
-                fn () => Report.lines
+                fn () => CheckReport.lines
                            {verdict = Verdict.Accepted, files = ["a.ndjson"], rules = "Lean X", reasons = [],
                             counts = [("theorems", 12), ("axioms", 3)], axioms = ["propext", "Quot.sound"],
                             native = [], unchecked = []});
@@ -78,7 +78,7 @@ struct
                  "  rules       Rocq X",
                  "  because     b.foo: the types differ",
                  "  checked     1 constants"],
-                fn () => Report.lines
+                fn () => CheckReport.lines
                            {verdict = Verdict.Rejected, files = ["a.vo", "b.vo"], rules = "Rocq X",
                             reasons = [{declaration = SOME "b.foo", why = "the types differ"}],
                             counts = [("constants", 1)], axioms = [], native = [], unchecked = []})))

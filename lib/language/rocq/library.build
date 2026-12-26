@@ -1,6 +1,5 @@
 (* Rocq in Rune: the reader of its .vo files, its universes, its kernel and
    its eraser (docs/plans/language/rtt.md, D2). Rune alone builds it. *)
-requires language/cic end
 exports (structure RocqVo, signature ROCQ_VO)
 annotate "demand" in
   rocq_vo_sig.sml

@@ -6,7 +6,7 @@ structure CheckRocq =
 struct
   val rules = "Rocq " ^ Pins.rocq
 
-  fun declined (file, whys) : Report.report =
+  fun declined (file, whys) : CheckReport.report =
     {verdict = Verdict.Declined, files = [file], rules = rules,
      reasons = map (fn why => {declaration = NONE, why = why}) whys,
      counts = [], axioms = [], native = [], unchecked = ["every declaration"]}

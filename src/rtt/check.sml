@@ -28,7 +28,7 @@ struct
   fun run options =
     let val r = report options
     in
-      app (fn l => print (l ^ "\n")) (Report.lines r);
+      app (fn l => print (l ^ "\n")) (CheckReport.lines r);
       Verdict.exitCode (#verdict r)
     end
 end
