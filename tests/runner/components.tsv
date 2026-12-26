@@ -190,11 +190,13 @@ src/rtt/*	rtt
 lib/language/cic/*	rtt
 lib/language/lean/*	rtt
 lib/language/rocq/*	rtt
+lib/ocamlmarshal/*	rtt
 lib/language/box/*	rtt
 src/main/rtt-main.sml	rtt
 tests/lib/language/cic/*	rtt
 tests/lib/language/lean/*	rtt
 tests/lib/language/rocq/*	rtt
+tests/lib/ocamlmarshal/*	rtt
 tests/lib/language/box/*	rtt
 tests/runner/rtt*	rtt
 

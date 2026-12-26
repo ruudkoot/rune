@@ -550,7 +550,7 @@ keep these invariants:
   builds and tests them (`make test-rlisp`), while `make test-lib-hosts`, the
   host builds, and `make check-cross` leave them out.
   The same Rune-only rule applies to `lib/language/cic`, `lib/language/lean`,
-  `lib/language/rocq`, `lib/language/box` and rtt (`rtt.build`, `src/rtt`)
+  `lib/language/rocq`, `lib/language/box`, `lib/ocamlmarshal` and rtt (`rtt.build`, `src/rtt`)
   (docs/plans/language/rtt.md, D2): Rune alone builds and tests them
   (`make test-rtt`), while `make test-lib-hosts`, the host builds, and `make
   check-cross` leave them out. What `rtt check` names is its trusted base: its

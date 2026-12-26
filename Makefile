@@ -2079,7 +2079,7 @@ check-docs: check-docs-generated bin/rune-test bin/rune-doc-check
 
 check-docs-generated: $(RUNE) $(RUNEDOC) FORCE
 	$(RUNE_STACK) --basis-check
-	$(RUNEDOC) --lint lib/basis/*.sml lib/random/*.sml lib/rational/*.sml lib/bdd/*.sml lib/simplex/*.sml lib/fd/*.sml lib/test/property/*.sml lib/test/property/basis/*.sml lib/test/property/basis/*/*.sml lib/test/unit/*.sml lib/test/runner/*.sml lib/language/c/*.sml lib/language/cpp/*.sml lib/language/haskell/*.sml lib/language/prolog/*/*.sml lib/language/scheme/*/*.sml lib/language/lisp/*/*.sml lib/language/cic/*.sml lib/language/lean/*.sml lib/language/rocq/*.sml lib/language/box/*.sml lib/ffi/model/*.sml lib/ffi/marshal/*.sml lib/ffi/runtime/*.sml lib/sdl/*.sml lib/ffi/win32/common/*.sml lib/ffi/win32/native/*.sml lib/ffi/win32/sdldriver/*.sml lib/ffi/win32/model/*.sml lib/ffi/win32/mock/*.sml lib/net/*.sml lib/net/addr/*.sml lib/net/sim/*.sml lib/rdf/http/*.sml lib/rdf/sqlite/*.sml lib/midi/net/*.sml lib/json/path/*.sml lib/asn1/xer/*.sml lib/asn1/jer/*.sml lib/markdown/frontmatter/*.sml lib/odf/package/*.sml lib/svg/draw/*.sml lib/pdf/draw/*.sml lib/pdf/xmp/*.sml lib/mathml/draw/*.sml lib/mathml/eval/*.sml $(foreach l,$(REPL_LIBS),lib/$(l)/*.sml) lib/compiler/*.sml lib/compiler/*/*.sml lib/native/backend/*.sml src/*/*.sml && echo "lint-docs: OK (the comments of the libraries and of src are in the language of doc comments)"
+	$(RUNEDOC) --lint lib/basis/*.sml lib/random/*.sml lib/rational/*.sml lib/bdd/*.sml lib/simplex/*.sml lib/fd/*.sml lib/test/property/*.sml lib/test/property/basis/*.sml lib/test/property/basis/*/*.sml lib/test/unit/*.sml lib/test/runner/*.sml lib/language/c/*.sml lib/language/cpp/*.sml lib/language/haskell/*.sml lib/language/prolog/*/*.sml lib/language/scheme/*/*.sml lib/language/lisp/*/*.sml lib/language/cic/*.sml lib/language/lean/*.sml lib/language/rocq/*.sml lib/ocamlmarshal/*.sml lib/language/box/*.sml lib/ffi/model/*.sml lib/ffi/marshal/*.sml lib/ffi/runtime/*.sml lib/sdl/*.sml lib/ffi/win32/common/*.sml lib/ffi/win32/native/*.sml lib/ffi/win32/sdldriver/*.sml lib/ffi/win32/model/*.sml lib/ffi/win32/mock/*.sml lib/net/*.sml lib/net/addr/*.sml lib/net/sim/*.sml lib/rdf/http/*.sml lib/rdf/sqlite/*.sml lib/midi/net/*.sml lib/json/path/*.sml lib/asn1/xer/*.sml lib/asn1/jer/*.sml lib/markdown/frontmatter/*.sml lib/odf/package/*.sml lib/svg/draw/*.sml lib/pdf/draw/*.sml lib/pdf/xmp/*.sml lib/mathml/draw/*.sml lib/mathml/eval/*.sml $(foreach l,$(REPL_LIBS),lib/$(l)/*.sml) lib/compiler/*.sml lib/compiler/*/*.sml lib/native/backend/*.sml src/*/*.sml && echo "lint-docs: OK (the comments of the libraries and of src are in the language of doc comments)"
 	$(RUNEDOC) $(DOCS_BASIS) --check
 	$(RUNEDOC) $(DOCS_RANDOM) --check
 	$(RUNEDOC) $(DOCS_RATIONAL) --check
@@ -2098,6 +2098,7 @@ check-docs-generated: $(RUNE) $(RUNEDOC) FORCE
 	$(RUNEDOC) $(DOCS_LISP) --check
 	$(RUNEDOC) $(DOCS_CIC) --check
 	$(RUNEDOC) $(DOCS_LEAN) --check
+	$(RUNEDOC) $(DOCS_OCAMLMARSHAL) --check
 	$(RUNEDOC) $(DOCS_ROCQ) --check
 	$(RUNEDOC) $(DOCS_BOX) --check
 	$(RUNEDOC) $(DOCS_FFI_MODEL) --check
@@ -2448,7 +2449,11 @@ DOCS_CIC := --lib lib --library language/cic --out docs/lib/language/cic --basis
 DOCS_LEAN := --lib lib --library language/lean --out docs/lib/language/lean --basis-docs ../../basis \
              --library-docs language/cic ../cic --conventions ../../conventions.md
 DOCS_ROCQ := --lib lib --library language/rocq --out docs/lib/language/rocq --basis-docs ../../basis \
-             --library-docs language/cic ../cic --conventions ../../conventions.md
+             --library-docs language/cic ../cic --library-docs ocamlmarshal ../../ocamlmarshal \
+             --conventions ../../conventions.md
+# OCaml's marshalled values, which a .vo of Rocq is made of
+DOCS_OCAMLMARSHAL := --lib lib --library ocamlmarshal --out docs/lib/ocamlmarshal --basis-docs ../basis \
+                     --conventions ../conventions.md
 DOCS_BOX := --lib lib --library language/box --out docs/lib/language/box --basis-docs ../../basis \
             --conventions ../../conventions.md
 # the libraries of docs/plans/repl.md (The libraries), each in
@@ -2759,6 +2764,7 @@ DOCS_OVERVIEW := --lib lib --overview docs/lib \
 	--library-page language/lisp \
 	--library-page language/cic \
 	--library-page language/lean \
+	--library-page ocamlmarshal \
 	--library-page language/rocq \
 	--library-page language/box \
 	--library-page ffi/model \
@@ -2807,6 +2813,7 @@ docs: $(RUNEDOC) $(RUNE) $(RUNEVM_REGISTER) FORCE
 	$(RUNEDOC) $(DOCS_LISP)
 	$(RUNEDOC) $(DOCS_CIC)
 	$(RUNEDOC) $(DOCS_LEAN)
+	$(RUNEDOC) $(DOCS_OCAMLMARSHAL)
 	$(RUNEDOC) $(DOCS_ROCQ)
 	$(RUNEDOC) $(DOCS_BOX)
 	$(RUNEDOC) $(DOCS_FFI_MODEL)
