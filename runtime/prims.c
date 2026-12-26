@@ -1227,7 +1227,7 @@ static int64_t read_fd(VM *vm, int fd, char *buf, int64_t n, int arity, int *rai
     int64_t got;
     *raised = 0;
     while ((got = sys_read_fd(fd, buf, n, wait_flag(vm))) < 0 && sys_errno() == EINTR && (vm->interrupt & 1))
-        if (!vm->interrupt_mask) { vm->sp -= (size_t)arity; *raised = 1; return vm_interrupt(vm); }
+        if (!vm->fiber->interrupt_mask) { vm->sp -= (size_t)arity; *raised = 1; return vm_interrupt(vm); }
     return got;
 }
 
@@ -2012,7 +2012,10 @@ static int p_array_to_vector(VM *vm) {
     Obj *v = vm_try_alloc(vm, K_TUPLE, 0, n);
     if (!v) return raise_with(vm, 1, EXN_SIZE);
     Obj *a = val_ptr(ARG(0));   /* may have moved */
-    for (uint64_t i = 0; i < n; i++) obj_fill_field(v, i, obj_field(a, i));
+    /* each element read once and whole, while another fiber may store there
+       (docs/ir.md, What fibers share): not a loop the C compiler may make a
+       copy of bytes of */
+    for (uint64_t i = 0; i < n; i++) obj_fill_field(v, i, obj_field_whole(a, i));
     return ret(vm, 1, mk_ptr(v));
 }
 /* The array Vector.tabulate has filled, which nothing else holds, made its
@@ -2029,6 +2032,88 @@ static int p_vector_sub(VM *vm) {
     int64_t i = val_imm(ARG(0));
     if (i < 0 || past_last((uint64_t)i, a)) return raise_with(vm, 2, EXN_SUBSCRIPT);
     return ret(vm, 2, obj_field(a, i));
+}
+
+/* ---- cells that fibers share (the structure Atomic; the
+   concurrent-runtime roadmap, D46 to D49): a ref's field and an array's
+   elements, each operation one step in the order of all of them
+   (runtime/value.h, A field that fibers share). A ticket is the word a cell
+   held, so atomic_ticket is atomic_get by another type, and a swap compares
+   words: Runtime.same and `=` are other questions. */
+static Obj *atomic_cell(VM *vm, Value v, const char *name) { return check_obj(vm, v, K_REF, name); }
+/* the element that index names of the array: 0 where there is none */
+static int atomic_element(VM *vm, Value array, Value index, const char *name, Obj **a, uint64_t *i) {
+    *a = check_obj(vm, array, K_ARRAY, name);
+    check_tag(vm, index, T_INT, name);
+    int64_t at = val_imm(index);
+    *i = (uint64_t)at;
+    return at >= 0 && !past_last((uint64_t)at, *a);
+}
+static int p_atomic_get(VM *vm) { return ret(vm, 1, obj_field_atomic(atomic_cell(vm, ARG(0), "atomic_get"), 0)); }
+static int p_atomic_set(VM *vm) {
+    Obj *r = atomic_cell(vm, ARG(1), "atomic_set");
+    CENSUS_STORE(r, 0, ARG(0), 1, 15);
+    obj_exchange_field(vm, r, 0, ARG(0));
+    return ret(vm, 2, mk_unit());
+}
+static int p_atomic_exchange(VM *vm) {
+    Obj *r = atomic_cell(vm, ARG(1), "atomic_exchange");
+    CENSUS_STORE(r, 0, ARG(0), 1, 15);
+    return ret(vm, 2, obj_exchange_field(vm, r, 0, ARG(0)));
+}
+static int p_atomic_ticket(VM *vm) { return ret(vm, 1, obj_field_atomic(atomic_cell(vm, ARG(0), "atomic_ticket"), 0)); }
+static int p_ticket_value(VM *vm) { return ret(vm, 1, ARG(0)); }
+static int p_atomic_swap(VM *vm) {
+    Obj *r = atomic_cell(vm, ARG(2), "atomic_swap");
+    int swapped = obj_swap_field(vm, r, 0, ARG(1), ARG(0));
+    if (swapped) CENSUS_STORE(r, 0, ARG(0), 1, 15);
+    return ret(vm, 3, mk_bool(swapped));
+}
+static int p_atomic_add(VM *vm) {
+    int64_t n = val_imm(ARG(0));
+    check_tag(vm, ARG(0), T_INT, "atomic_add");
+    for (;;) {
+        Value old = obj_field_atomic(atomic_cell(vm, ARG(1), "atomic_add"), 0);
+        check_tag(vm, old, T_INT, "atomic_add");
+        int64_t was = val_imm(old), sum;
+        if (add_ov(was, n, &sum)) return raise_with(vm, 2, EXN_OVERFLOW);
+        /* an int past 63 bits is a box (RUNE_INT64), whose making may move
+           the cell and what it held: both are read again */
+        Value v = mk_int(sum);
+        Obj *r = val_ptr(ARG(1));
+        old = obj_field_atomic(r, 0);
+        if (val_imm(old) == was && obj_swap_field(vm, r, 0, old, v)) return ret(vm, 2, old);
+    }
+}
+static int p_atomic_array_get(VM *vm) {
+    Obj *a; uint64_t i;
+    if (!atomic_element(vm, ARG(1), ARG(0), "atomic_array_get", &a, &i)) return raise_with(vm, 2, EXN_SUBSCRIPT);
+    return ret(vm, 2, obj_field_atomic(a, i));
+}
+static int p_atomic_array_set(VM *vm) {
+    Obj *a; uint64_t i;
+    if (!atomic_element(vm, ARG(2), ARG(1), "atomic_array_set", &a, &i)) return raise_with(vm, 3, EXN_SUBSCRIPT);
+    CENSUS_STORE(a, i, ARG(0), 2, 15);
+    obj_exchange_field(vm, a, i, ARG(0));
+    return ret(vm, 3, mk_unit());
+}
+static int p_atomic_array_exchange(VM *vm) {
+    Obj *a; uint64_t i;
+    if (!atomic_element(vm, ARG(2), ARG(1), "atomic_array_exchange", &a, &i)) return raise_with(vm, 3, EXN_SUBSCRIPT);
+    CENSUS_STORE(a, i, ARG(0), 2, 15);
+    return ret(vm, 3, obj_exchange_field(vm, a, i, ARG(0)));
+}
+static int p_atomic_array_ticket(VM *vm) {
+    Obj *a; uint64_t i;
+    if (!atomic_element(vm, ARG(1), ARG(0), "atomic_array_ticket", &a, &i)) return raise_with(vm, 2, EXN_SUBSCRIPT);
+    return ret(vm, 2, obj_field_atomic(a, i));
+}
+static int p_atomic_array_swap(VM *vm) {
+    Obj *a; uint64_t i;
+    if (!atomic_element(vm, ARG(3), ARG(2), "atomic_array_swap", &a, &i)) return raise_with(vm, 4, EXN_SUBSCRIPT);
+    int swapped = obj_swap_field(vm, a, i, ARG(1), ARG(0));
+    if (swapped) CENSUS_STORE(a, i, ARG(0), 2, 15);
+    return ret(vm, 4, mk_bool(swapped));
 }
 
 /* Vectors made by copying the fields of others, in C, where the library
@@ -2630,7 +2715,7 @@ static int p_os_poll(VM *vm) {
     for (;;) {
         ready = sys_poll(wide_fds, wide_events, (int)n, wait_left(us, start), wait_flag(vm));
         if (ready >= 0 || sys_errno() != EINTR) break;
-        if ((vm->interrupt & 1) && !vm->interrupt_mask) {
+        if ((vm->interrupt & 1) && !vm->fiber->interrupt_mask) {
             free(fds); free(events); free(wide_fds); free(wide_events);
             vm->sp -= 3;
             return vm_interrupt(vm);
@@ -3245,9 +3330,9 @@ static int p_rt_interrupt_catch(VM *vm) {
    that waited for the mask raised here, as the mask goes */
 static int p_rt_interrupt_mask(VM *vm) {
     check_tag(vm, ARG(0), T_CON0, "rt_interrupt_mask");
-    int was = vm->interrupt_mask;
-    vm->interrupt_mask = val_imm(ARG(0)) != 0;
-    vm_limit_mask(vm, vm->interrupt_mask);
+    int was = vm->fiber->interrupt_mask;
+    vm->fiber->interrupt_mask = val_imm(ARG(0)) != 0;
+    vm_limit_mask(vm, vm->fiber->interrupt_mask);
     /* a limit's exception that waited for the mask first, then the user's interrupt */
     if (vm_limit_due(vm)) { vm->sp -= 1; return vm_limit_raise(vm); }
     if (vm_interrupted(vm)) { vm->sp -= 1; return vm_interrupt(vm); }
@@ -4174,7 +4259,7 @@ static int p_net_wait(VM *vm) {
     for (;;) {
         int r = sys_net_wait(h, ev, wait_left(us, start), wait_flag(vm));
         if (r != -EINTR) return ret(vm, 3, mk_int(r));
-        if ((vm->interrupt & 1) && !vm->interrupt_mask) { vm->sp -= 3; return vm_interrupt(vm); }
+        if ((vm->interrupt & 1) && !vm->fiber->interrupt_mask) { vm->sp -= 3; return vm_interrupt(vm); }
     }
 }
 static int p_net_poller_new(VM *vm) { return ret(vm, 1, mk_int(sys_net_poller_new(net_int(vm, ARG(0), "net_poller_new")))); }
@@ -4199,7 +4284,7 @@ static int p_net_poller_wait(VM *vm) {
             free(records);
             return ret(vm, 3, mk_int(r));
         }
-        if ((vm->interrupt & 1) && !vm->interrupt_mask) { free(records); vm->sp -= 3; return vm_interrupt(vm); }
+        if ((vm->interrupt & 1) && !vm->fiber->interrupt_mask) { free(records); vm->sp -= 3; return vm_interrupt(vm); }
     }
 }
 static int p_net_poller_close(VM *vm) { return ret(vm, 1, mk_int(sys_net_poller_close(net_int(vm, ARG(0), "net_poller_close")))); }

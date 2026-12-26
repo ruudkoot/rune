@@ -69,6 +69,8 @@ sig
   val VM_RAW_DELTA : int
   (* `VM_INTERRUPT` is `offsetof(VM, interrupt)`. *)
   val VM_INTERRUPT : int
+  (* `VM_FIBER` is `offsetof(VM, fiber)`. *)
+  val VM_FIBER : int
   (* `VM_TOP_LIVE` is `offsetof(VM, top_live)`. *)
   val VM_TOP_LIVE : int
   (* `VM_TOP_FRAME` is `offsetof(VM, top_frame)`. *)
@@ -103,6 +105,10 @@ sig
   val SHARED_REAL_BOXES : int
   (* `SHARED_LINKED` is `offsetof(VMShared, linked)`. *)
   val SHARED_LINKED : int
+  (* `FIBER_INTERRUPT_MASK` is `offsetof(Fiber, interrupt_mask)`. *)
+  val FIBER_INTERRUPT_MASK : int
+  (* `FIBER_LIMIT_PENDING` is `offsetof(Fiber, limit_pending)`. *)
+  val FIBER_LIMIT_PENDING : int
   (* `HANDLER_SIZE` is `sizeof(Handler)`. *)
   val HANDLER_SIZE : int
   (* `HANDLER_PC` is `offsetof(Handler, pc)`. *)
@@ -230,7 +236,7 @@ end
 
 structure NativeLayout : NATIVE_LAYOUT =
 struct
-  val layoutKey = 562214382
+  val layoutKey = 469742061
   val VM_STACK = 32
   val VM_CHECKED = 224
   val VM_SP = 40
@@ -258,6 +264,7 @@ struct
   val VM_STACK_ROOM = 24
   val VM_RAW_DELTA = 248
   val VM_INTERRUPT = 316
+  val VM_FIBER = 120
   val VM_TOP_LIVE = 320
   val VM_TOP_FRAME = 328
   val VM_FUNC = 12
@@ -275,6 +282,8 @@ struct
   val SHARED_BUILTIN_EXNS = 496
   val SHARED_REAL_BOXES = 632
   val SHARED_LINKED = 488
+  val FIBER_INTERRUPT_MASK = 128
+  val FIBER_LIMIT_PENDING = 132
   val HANDLER_SIZE = 32
   val HANDLER_PC = 0
   val HANDLER_FUNC = 4
@@ -334,5 +343,5 @@ struct
   val PAYLOAD_MIN = 8
   val CLOSURE_NARY0 = ~2
   val VM_RETS_N = 16
-  val PRIM_COUNT = 522
+  val PRIM_COUNT = 534
 end

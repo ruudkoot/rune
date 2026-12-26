@@ -216,6 +216,16 @@ void as_add_rm(Asm *a, int rd, int base, int32_t disp);
 void as_add_rm_to_mem(Asm *a, int base, int32_t disp, int rs);   /* [base + disp] += rs (64 bits) */
 void as_sub_rm(Asm *a, int rd, int base, int32_t disp);
 void as_cmp_rm(Asm *a, int r, int base, int32_t disp);
+/* A word that several threads may read and write, in one step each, all of
+   them in one order (Atomic; the concurrent-runtime roadmap's D47): r and
+   the word at [base + disp], which is aligned, exchanged; and r stored
+   there where the word is R_S0's, else R_S0 := the word, the flags of the
+   comparison (CC_E: stored). A load of a word (as_ld64) is one of them on
+   x86-64, whose loads none of these passes. On aarch64 all are plain loads
+   and stores, right while a VM there has one worker (D4). base and r are
+   not R_S0 in the second. */
+void as_xchg_mr(Asm *a, int base, int32_t disp, int r);
+void as_cas_mr(Asm *a, int base, int32_t disp, int r);
 void as_cmp_mi(Asm *a, int base, int32_t disp, int32_t v);
 void as_cmp8_mi(Asm *a, int base, int32_t disp, int v);
 void as_cmp32_mi(Asm *a, int base, int32_t disp, int32_t v);

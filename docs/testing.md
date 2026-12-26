@@ -3651,9 +3651,10 @@ with `-fsanitize=thread -O1` (`TSAN_CC` names another clang), and `make
 test-tsan` runs the tag `test-tsan`: `tests/lang` interpreted and with
 every function compiled at tier 2 (`lang/register-tsan/*`,
 `lang/register-tsan-opt/*`), the C tests of `tests/runtime`
-(`concurrency/tsan/heap`, `concurrency/tsan/io/*`, `ffi/runtime-tsan`), the
-refusals of the loader and the options (`concurrency/tsan/refusals`), two VMs
-of one process (`concurrency/tsan/vms/*`, below), and
+(`concurrency/tsan/heap`, `concurrency/tsan/cells`, `concurrency/tsan/io/*`,
+`ffi/runtime-tsan`), the refusals of the loader and the options
+(`concurrency/tsan/refusals`), two VMs of one process
+(`concurrency/tsan/vms/*`, below), and
 `concurrency/tsan/planted-race`. The tests are in the profile `vm` and the
 nightly, not in the tag `check`, and need the capability `tsan`, clang with
 its sanitizers' runtime (`make doctor` reports it).

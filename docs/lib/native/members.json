@@ -412,6 +412,20 @@
     },
     {
      "kind": "val",
+     "name": "xchgMR",
+     "spec": "val xchgMR : t * reg * int * reg -> unit",
+     "doc": "`xchgMR (a, b, k, r)` exchanges `r` and the 64 bits at `b + k`, in one step for every thread.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-xchgmr"
+    },
+    {
+     "kind": "val",
+     "name": "casMR",
+     "spec": "val casMR : t * reg * int * reg * reg -> unit",
+     "doc": "`casMR (a, b, k, c, r)` stores `r` at `b + k` where the 64 bits there are `c`'s, and else loads them into `c`, in one step for every thread.\n\nThe flags say `Equal` where it stored. `c` is the target's first\nscratch register, %rax on x86-64, whose instruction has no other.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-casmr"
+    },
+    {
+     "kind": "val",
      "name": "cmpMI",
      "spec": "val cmpMI : t * reg * int * int -> unit",
      "doc": "`cmpMI (a, b, k, n)` sets the flags of the 64 bits at `b + k` less `n`.\n\n",
@@ -837,6 +851,13 @@
     },
     {
      "kind": "val",
+     "name": "VM_FIBER",
+     "spec": "val VM_FIBER : int",
+     "doc": "`VM_FIBER` is `offsetof(VM, fiber)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_fiber"
+    },
+    {
+     "kind": "val",
      "name": "VM_TOP_LIVE",
      "spec": "val VM_TOP_LIVE : int",
      "doc": "`VM_TOP_LIVE` is `offsetof(VM, top_live)`.\n\n",
@@ -953,6 +974,20 @@
      "spec": "val SHARED_LINKED : int",
      "doc": "`SHARED_LINKED` is `offsetof(VMShared, linked)`.\n\n",
      "page": "sig/NATIVE_LAYOUT.md#val-shared_linked"
+    },
+    {
+     "kind": "val",
+     "name": "FIBER_INTERRUPT_MASK",
+     "spec": "val FIBER_INTERRUPT_MASK : int",
+     "doc": "`FIBER_INTERRUPT_MASK` is `offsetof(Fiber, interrupt_mask)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-fiber_interrupt_mask"
+    },
+    {
+     "kind": "val",
+     "name": "FIBER_LIMIT_PENDING",
+     "spec": "val FIBER_LIMIT_PENDING : int",
+     "doc": "`FIBER_LIMIT_PENDING` is `offsetof(Fiber, limit_pending)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-fiber_limit_pending"
     },
     {
      "kind": "val",
@@ -1525,6 +1560,48 @@
      "spec": "val needUnmarked : t * NativeAsm.label -> unit",
      "doc": "`needUnmarked (a, slow)` goes to `slow` while the low-pause collector marks.\n\nA store is then the primitive's, in C.\n\n",
      "page": "sig/NATIVE_SEQUENCES.md#val-needunmarked"
+    },
+    {
+     "kind": "val",
+     "name": "elementAddress",
+     "spec": "val elementAddress : t * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg -> unit",
+     "doc": "`elementAddress (a, r, b, ix)` sets `r` to where element `ix` of the array in `b` is field 0.\n\n`ix` is the index's payload; `r` may be `ix`.\n\n",
+     "page": "sig/NATIVE_SEQUENCES.md#val-elementaddress"
+    },
+    {
+     "kind": "val",
+     "name": "exchange",
+     "spec": "val exchange : t * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg -> unit",
+     "doc": "`exchange (a, b, at, r, s, t, u)` exchanges `r` and field 0 at `at` of the object in `b`, through the barrier.\n\nIn one step for every thread. `at` is `b`, or an element's address (`elementAddress`); `s`, `t` and `u` are clobbered.\n\n",
+     "page": "sig/NATIVE_SEQUENCES.md#val-exchange"
+    },
+    {
+     "kind": "val",
+     "name": "exchangeImm",
+     "spec": "val exchangeImm : t * NativeAsm.reg * NativeAsm.reg -> unit",
+     "doc": "`exchangeImm (a, at, r)` exchanges the immediate `r` and field 0 at `at`.\n\nAs `exchange`; an immediate needs no barrier.\n\n",
+     "page": "sig/NATIVE_SEQUENCES.md#val-exchangeimm"
+    },
+    {
+     "kind": "val",
+     "name": "swap",
+     "spec": "val swap : t * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg -> unit",
+     "doc": "`swap (a, b, at, c, r, s, t, u)` stores `r` into field 0 at `at` of the object in `b` where it holds the word in `c`.\n\nIn one step for every thread, through the barrier. Where the field holds another word, that is loaded into `c`; the flags say `Equal` where it stored. `at` is as for `exchange`, `c` the target's first scratch register; `s`, `t` and `u` are clobbered.\n\n",
+     "page": "sig/NATIVE_SEQUENCES.md#val-swap"
+    },
+    {
+     "kind": "val",
+     "name": "swapImm",
+     "spec": "val swapImm : t * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg -> unit",
+     "doc": "`swapImm (a, at, c, r)` stores the immediate `r` into field 0 at `at` where it holds the word in `c`.\n\nAs `swap`; an immediate needs no barrier.\n\n",
+     "page": "sig/NATIVE_SEQUENCES.md#val-swapimm"
+    },
+    {
+     "kind": "val",
+     "name": "fetchAdd",
+     "spec": "val fetchAdd : t * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.label -> unit",
+     "doc": "`fetchAdd (a, b, n, c, t, slow)` adds the int in `n` to field 0 of the object in `b`, and sets `c` to what the field held.\n\nIn one step for every thread. To `slow`, nothing stored, on overflow and where the field holds no immediate; `c` is the target's first scratch register, and `t` is clobbered.\n\n",
+     "page": "sig/NATIVE_SEQUENCES.md#val-fetchadd"
     },
     {
      "kind": "val",

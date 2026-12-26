@@ -56,6 +56,7 @@ struct
     | Shift of shift * size * count * operand
     | Bit of bitop * size * operand * operand
     | Xchg of size * operand * operand
+    | Cmpxchg of size * reg * mem
     | Push of operand
     | Pop of operand
     | Call of target
@@ -480,6 +481,10 @@ struct
     | Xchg (size, R s, dst as M _) => gen (a, p, fx, size, if isB size then 0x86 else 0x87, s, true, dst, false, 0)
     | Xchg (size, src as M _, R d) => gen (a, p, fx, size, if isB size then 0x86 else 0x87, d, true, src, false, 0)
     | Xchg _ => bad "xchg operands"
+    (* (the size's prefix before the lock's, as GNU as puts them) *)
+    | Cmpxchg (W, s, d) => gen (a, put (a, put (a, p, 0x66), 0xF0), fx, L, 0x0FB1, s, true, M d, false, 0)
+    | Cmpxchg (size, s, d) =>
+        gen (a, put (a, p, 0xF0), fx, size, if isB size then 0x0FB0 else 0x0FB1, s, true, M d, false, 0)
 
     | Push (R r) => emitO (a, p, 0, 0, 0x50, r, false)
     | Push (I v) =>
@@ -653,6 +658,7 @@ struct
          | Count k => two (shiftName h ^ suffix s, "$" ^ Int.toString k, opText s x))
     | Bit (bo, s, x, y) => two (bitName bo ^ suffix s, opText s x, opText s y)
     | Xchg (s, x, y) => two ("xchg" ^ suffix s, opText s x, opText s y)
+    | Cmpxchg (s, r, x) => two ("lock cmpxchg" ^ suffix s, regName (s, r), opText s (M x))
     | Push x => "pushq " ^ opText Q x
     | Pop x => "popq " ^ opText Q x
     | Call t => "call " ^ targetText (t, 5)

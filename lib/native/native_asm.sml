@@ -89,6 +89,10 @@ struct
   fun addMR (a, b, k, s) = emit (a, X.Alu (X.ADD, X.Q, R s, m (b, k)))
   fun subRM (a, d, b, k) = emit (a, X.Alu (X.SUB, X.Q, m (b, k), R d))
   fun cmpRM (a, x, b, k) = emit (a, X.Alu (X.CMP, X.Q, m (b, k), R x))
+  fun xchgMR (a, b, k, r) = emit (a, X.Xchg (X.Q, R r, m (b, k)))
+  fun casMR (a, b, k, c, r) =
+    if c = 0 then emit (a, X.Cmpxchg (X.Q, r, X.Base {base = SOME b, index = NONE, disp = X.Int (IntInf.fromInt k)}))
+    else raise X.Encode "a compare-and-swap with a register other than %rax"
   fun cmpMI (a, b, k, n) = emit (a, X.Alu (X.CMP, X.Q, i n, m (b, k)))
   fun cmp8MI (a, b, k, n) = emit (a, X.Alu (X.CMP, X.B, i n, m (b, k)))
   fun cmp32MI (a, b, k, n) = emit (a, X.Alu (X.CMP, X.L, i n, m (b, k)))

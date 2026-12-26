@@ -191,6 +191,8 @@ annotate "demand" "host=no" in
   rune_foreign.sml
   runtime_sig.sml
   runtime.sml
+  atomic_sig.sml
+  atomic.sml
   dynamic_sig.sml
   dynamic.sml
   compiler_sig.sml
@@ -360,6 +362,7 @@ annotate "seal" in
 end
 annotate "seal" "host=no" in
   seal_runtime.sml
+  seal_atomic.sml
   seal_compiler.sml
   seal_terminal.sml
   seal_subprocess.sml

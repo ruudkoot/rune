@@ -177,6 +177,15 @@ struct
   fun jmpR (a, r) = emit (a, A.Br r)
   fun jmpM (a, b, k) = (ld64 (a, own, b, k); jmpR (a, own))
   fun trap a = emit (a, A.Brk 0)
+  (* one step each while a VM has one worker on this machine, as asm_a64.c's
+     are; for several, the instructions swpal and casal *)
+  fun xchgMR (a, b, k, r) = (ld64 (a, own, b, k); st64 (a, b, k, r); movRR (a, r, own))
+  fun casMR (a, b, k, c, r) =
+    let val other = label a
+    in
+      ld64 (a, own, b, k); cmpRR (a, c, own); jcc (a, NotEqual, other);
+      st64 (a, b, k, r); bind (a, other); movRR (a, c, own)
+    end
   fun setcc (a, d, c) = emit (a, A.Select (A.CSINC, A.X, d, A.zr, A.zr, A.negate (cc c)))
 
   fun fld (a, f, b, k) = mem (a, A.LDRD, f, b, k, 8)

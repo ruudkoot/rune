@@ -108,6 +108,7 @@ sig
     | Shift of shift * size * count * operand
     | Bit of bitop * size * operand * operand    (* bit (register or immediate), base *)
     | Xchg of size * operand * operand
+    | Cmpxchg of size * reg * mem                (* locked: the register stored where memory is %rax's *)
     | Push of operand
     | Pop of operand
     | Call of target

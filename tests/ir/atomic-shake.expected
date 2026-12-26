@@ -1,0 +1,11 @@
+(* after shake *)
+(val g1 : int ref
+  (return (prim ref_new 1 : int -> int ref)))
+(val g2 : int
+  (return (prim atomic_get g1 : int ref -> int)))
+(val g3 : int ticket
+  (return (prim atomic_ticket g1 : int ref -> int ticket)))
+(val g4 : int
+  (return (prim atomic_exchange g1 2 : (int ref * int) -> int)))
+(val g5 : bool
+  (return (prim atomic_swap g1 g3 3 : (int ref * int ticket * int) -> bool)))

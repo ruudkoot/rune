@@ -229,6 +229,7 @@ Where the specification is wrong.
 
 Where the library departs from the specification.
 
+- `ATOMIC/not-in-the-specification` &mdash; [`ATOMIC`](sig/ATOMIC.md). The specification says nothing of programs that do several things at once. This signature is Rune's alone, and a program that uses it is not a portable one. *(no check pins it)*
 - `COMPILER/not-in-the-specification` &mdash; [`COMPILER`](sig/COMPILER.md). The specification regards a program as interactive (Chapter 8 of the Definition) and says nothing of how one is fed to the compiler, so the REPL's controls are every implementation's own. *(no check pins it)*
 - `DISPLAY/not-in-the-specification` &mdash; [`DISPLAY`](sig/DISPLAY.md). The specification knows no front but a text stream; this signature is Rune's own. *(no check pins it)*
 - `DYNAMIC/not-in-the-specification` &mdash; [`DYNAMIC`](sig/DYNAMIC.md). The Definition has no modules that come while a program runs. *(no check pins it)*

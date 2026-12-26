@@ -446,7 +446,7 @@ typedef struct VMHost {
 
    A field is written vm->shared->NAME or vm->fiber->NAME; the names that
    are a word of nothing else in the runtime are kept short by the macros
-   after the structs (vm->gc, vm->prog, vm->interrupt_mask).
+   after the structs (vm->gc, vm->prog, vm->stack_lent).
 
    Two things a worker holds that are not its own, each with one list, so
    that what has to be moved or made again is written down once:
@@ -941,7 +941,7 @@ typedef struct VMShared {
 /* The names of the other two structs that are a word of nothing else in the
    runtime, kept short: vm->gc is the shared part's. One that compiled code
    names is none of them, since it is then a member's name in offsetof too
-   (OFF and SHARED_OFF of register/jit/masm.h). */
+   (OFF, SHARED_OFF and FIBER_OFF of register/jit/masm.h). */
 #define prog             shared->prog
 #define prog_epoch       shared->prog_epoch
 #define consts_minor     shared->consts_minor
@@ -984,8 +984,6 @@ typedef struct VMShared {
 #define progname         shared->progname
 #define owns_args        shared->owns_args
 #define callback_loop    shared->callback_loop
-#define interrupt_mask   fiber->interrupt_mask
-#define limit_pending    fiber->limit_pending
 #define stack_lent       fiber->stack_lent
 #define io_errno         fiber->io_errno
 #define raise_n          fiber->raise_n
@@ -1199,7 +1197,7 @@ static inline uintptr_t vm_room(const VM *vm, size_t clean) {
 }
 void vm_claim_stack(VM *vm, size_t need);
 /* whether a poll raises the interrupt: one waits, and the mask lets it */
-static inline int vm_interrupted(const VM *vm) { return (vm->interrupt & 1) && !vm->interrupt_mask; }
+static inline int vm_interrupted(const VM *vm) { return (vm->interrupt & 1) && !vm->fiber->interrupt_mask; }
 /* VM.alloc_limit made again where alloc's room or --gc-stress has changed
    (native-frames.md, M8): every change of alloc.from or alloc.size ends
    with this. 0 too while the user's interrupt waits and the mask lets it
@@ -1374,7 +1372,7 @@ void vm_interrupt_bits(VM *vm, int clear, int set);
 #define INTERRUPT_LIMIT 4
 #define LIMIT_STACK 0
 #define LIMIT_HEAP 1
-static inline int vm_limit_due(const VM *vm) { return vm->limit_pending && !vm->interrupt_mask; }
+static inline int vm_limit_due(const VM *vm) { return vm->fiber->limit_pending && !vm->fiber->interrupt_mask; }
 void vm_limit_passed(VM *vm, int k);         /* limit k passed: its exception pending, where the program armed it */
 int vm_limit_raise(VM *vm);                  /* the pending limit's exception raised (vm_limit_due), as RAISE raises */
 void vm_limit_rearm(VM *vm, int k, Obj *exn);   /* the program's call: limit k armed with exn (and the stack's reserve given back where it can be) */
@@ -1453,7 +1451,7 @@ int dbg_in_user(const VM *vm);               /* the user's code runs: a frame ab
 /* whether a poll leaves for the debug loop (bit 2), or makes the user's
    interrupt a pause */
 static inline int vm_debug_leaves(VM *vm) {
-    return (vm->interrupt & 2) || ((vm->interrupt & 1) && vm->shared->dbg && vm->shared->dbg->pauses && !vm->interrupt_mask && dbg_pause(vm));
+    return (vm->interrupt & 2) || ((vm->interrupt & 1) && vm->shared->dbg && vm->shared->dbg->pauses && !vm->fiber->interrupt_mask && dbg_pause(vm));
 }
 /* The code of <debug>, in the VM's instruction set, at out (64 bytes);
    its length, 0 where the VM has no debugger (runtime/stack) */

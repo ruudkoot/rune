@@ -445,13 +445,13 @@ struct
                "  (* find name = SOME (index, arity) *)",
                "  fun find name = StringMap.find (byName, name)",
                "  (* the primitives whose call may be dropped where nothing uses its",
-               "     value: they neither raise, write, touch the system nor save an",
-               "     image (Isa.effect) *)",
+               "     value: they neither raise, write, touch the system, are atomic",
+               "     nor save an image (Isa.effect) *)",
                "  val removables = StringMap.fromList (List.map (fn n => (n, ())) ["]
             @ (let
                  val rs = List.filter (fn (p : primitive) =>
                                          not (List.exists (fn e => e = Raises orelse e = WritesHeap orelse e = System
-                                                                   orelse e = SavesImage orelse e = NewWorld)
+                                                                   orelse e = Atomic orelse e = SavesImage orelse e = NewWorld)
                                                           (#effects p))) prims
                  val names = List.map #name rs
                  val n = List.length names

@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`NATIVE_LAYOUT`](../sig/NATIVE_LAYOUT.md) |
 | Status | required |
-| Members | 105 |
+| Members | 108 |
 | Tests | not listed |
 | Source | [lib/native/native\_layout.sml](../../../../lib/native/native_layout.sml) |
 
@@ -28,6 +28,8 @@ What each means is on [`NATIVE_LAYOUT`](../sig/NATIVE_LAYOUT.md); the types are 
 | val | [`CHUNK_DIRTY_AT`](../sig/NATIVE_LAYOUT.md#val-chunk_dirty_at) | `int` |
 | val | [`CHUNK_SIZE`](../sig/NATIVE_LAYOUT.md#val-chunk_size) | `int` |
 | val | [`CLOSURE_NARY0`](../sig/NATIVE_LAYOUT.md#val-closure_nary0) | `int` |
+| val | [`FIBER_INTERRUPT_MASK`](../sig/NATIVE_LAYOUT.md#val-fiber_interrupt_mask) | `int` |
+| val | [`FIBER_LIMIT_PENDING`](../sig/NATIVE_LAYOUT.md#val-fiber_limit_pending) | `int` |
 | val | [`FRAME_BASE`](../sig/NATIVE_LAYOUT.md#val-frame_base) | `int` |
 | val | [`FRAME_CLOSURE`](../sig/NATIVE_LAYOUT.md#val-frame_closure) | `int` |
 | val | [`FRAME_FUNC`](../sig/NATIVE_LAYOUT.md#val-frame_func) | `int` |
@@ -91,6 +93,7 @@ What each means is on [`NATIVE_LAYOUT`](../sig/NATIVE_LAYOUT.md); the types are 
 | val | [`VM_CHECKED`](../sig/NATIVE_LAYOUT.md#val-vm_checked) | `int` |
 | val | [`VM_CONSTS`](../sig/NATIVE_LAYOUT.md#val-vm_consts) | `int` |
 | val | [`VM_DBG`](../sig/NATIVE_LAYOUT.md#val-vm_dbg) | `int` |
+| val | [`VM_FIBER`](../sig/NATIVE_LAYOUT.md#val-vm_fiber) | `int` |
 | val | [`VM_FP`](../sig/NATIVE_LAYOUT.md#val-vm_fp) | `int` |
 | val | [`VM_FP_LOW`](../sig/NATIVE_LAYOUT.md#val-vm_fp_low) | `int` |
 | val | [`VM_FRAMES`](../sig/NATIVE_LAYOUT.md#val-vm_frames) | `int` |

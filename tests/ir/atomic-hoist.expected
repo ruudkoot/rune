@@ -1,0 +1,36 @@
+(* after hoist *)
+function f0 <toplevel> (v1, 0 captured)
+  b0:
+    v2 = const 1
+    v3 = prim ref_new v2
+    v4 = tuple v3 v2
+    v5 = const 0
+    v6 = callk f1 v4 v5
+    v7 = setglobal g1 v6
+    v8 = ()
+    return v8
+  reps v2:int v3:ptr v5:int
+function f1 wait (v1 v2, 0 captured)
+  b0:
+    v3 = select 0 v1
+    v4 = select 1 v1
+    goto b1 v2 v3 v4
+  b1(v5 v6 v7):
+    v8 = prim atomic_get v6
+    v9 = prim int_ge v8 v7
+    if v9 b2 b3
+  b2:
+    return v5
+  b3:
+    v10 = prim atomic_get v6
+    v11 = const 0
+    v12 = prim int_lt v10 v11
+    if v12 b4 b5
+  b4:
+    v13 = prim int_neg v5
+    return v13
+  b5:
+    v14 = const 1
+    v15 = prim int_add v5 v14
+    goto b1 v15 v6 v7
+  reps v1:ptr v2:int v5:int v6:ptr v8:int v7:int v9:con0 v10:int v11:int v12:con0 v13:int v14:int v15:int v3:ptr v4:int

@@ -604,3 +604,17 @@ array_freeze     1  'a array -> 'a vector    The array made the vector of its el
 # --- strings joined at once (a chain of ^; ir-and-optimization M6) ---
 string_concat3   3  string * string * string -> string   Concatenation of three; raises Size as string_concat does.
 string_concat4   4  string * string * string * string -> string   Concatenation of four; raises Size as string_concat does.
+
+# --- cells that fibers share (Atomic; docs/plans/concurrent-runtime, D46 to D49, M8) ---
+atomic_get       1  'a ref -> 'a             Dereference, in the one order of the atomic operations.
+atomic_set       2  'a ref * 'a -> unit      Assignment, in that order.
+atomic_exchange  2  'a ref * 'a -> 'a        Assignment and what the cell held before, in one step.
+atomic_ticket    1  'a ref -> 'a ticket      Dereference, as atomic_get, into a ticket: the very word the cell held, which no pass takes a real or a tuple out of.
+ticket_value     1  'a ticket -> 'a          The value a ticket is of.
+atomic_swap      3  'a ref * 'a ticket * 'a -> bool   Compare and swap: where the cell holds the ticket's word, assign the value and answer true, in one step; else false.
+atomic_add       2  int ref * int -> int     Add to the int a cell holds and answer what it held, in one step; raises Overflow, and then assigns nothing.
+atomic_array_get 2  'a array * int -> 'a     atomic_get of an array's element; raises Subscript, as the four after it do.
+atomic_array_set 3  'a array * int * 'a -> unit   atomic_set of an array's element.
+atomic_array_exchange 3  'a array * int * 'a -> 'a   atomic_exchange of an array's element.
+atomic_array_ticket 2  'a array * int -> 'a ticket   atomic_ticket of an array's element.
+atomic_array_swap 4  'a array * int * 'a ticket * 'a -> bool   atomic_swap of an array's element (array, index, ticket, value).

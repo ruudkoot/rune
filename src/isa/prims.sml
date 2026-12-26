@@ -1122,7 +1122,35 @@ struct
         [{name = "string_concat3", arity = 3, ty = "string * string * string -> string", effects = [Raises, Allocates],
           doc = "Concatenation of three; raises Size as string_concat does."},
          {name = "string_concat4", arity = 4, ty = "string * string * string * string -> string", effects = [Raises, Allocates],
-          doc = "Concatenation of four; raises Size as string_concat does."}]]
+          doc = "Concatenation of four; raises Size as string_concat does."}],
+       (* the structure Atomic's operations on a ref and on an array's
+          elements, each one step to every fiber; ref_new, array_new and
+          array_length make its cells and measure its arrays *)
+       group "cells that fibers share (Atomic; docs/plans/concurrent-runtime, D46 to D49, M8)"
+        [{name = "atomic_get", arity = 1, ty = "'a ref -> 'a", effects = [Atomic],
+          doc = "Dereference, in the one order of the atomic operations."},
+         {name = "atomic_set", arity = 2, ty = "'a ref * 'a -> unit", effects = [Atomic],
+          doc = "Assignment, in that order."},
+         {name = "atomic_exchange", arity = 2, ty = "'a ref * 'a -> 'a", effects = [Atomic],
+          doc = "Assignment and what the cell held before, in one step."},
+         {name = "atomic_ticket", arity = 1, ty = "'a ref -> 'a ticket", effects = [Atomic],
+          doc = "Dereference, as atomic_get, into a ticket: the very word the cell held, which no pass takes a real or a tuple out of."},
+         {name = "ticket_value", arity = 1, ty = "'a ticket -> 'a", effects = [],
+          doc = "The value a ticket is of."},
+         {name = "atomic_swap", arity = 3, ty = "'a ref * 'a ticket * 'a -> bool", effects = [Atomic],
+          doc = "Compare and swap: where the cell holds the ticket's word, assign the value and answer true, in one step; else false."},
+         {name = "atomic_add", arity = 2, ty = "int ref * int -> int", effects = [Raises, Atomic],
+          doc = "Add to the int a cell holds and answer what it held, in one step; raises Overflow, and then assigns nothing."},
+         {name = "atomic_array_get", arity = 2, ty = "'a array * int -> 'a", effects = [Raises, Atomic],
+          doc = "atomic_get of an array's element; raises Subscript, as the four after it do."},
+         {name = "atomic_array_set", arity = 3, ty = "'a array * int * 'a -> unit", effects = [Raises, Atomic],
+          doc = "atomic_set of an array's element."},
+         {name = "atomic_array_exchange", arity = 3, ty = "'a array * int * 'a -> 'a", effects = [Raises, Atomic],
+          doc = "atomic_exchange of an array's element."},
+         {name = "atomic_array_ticket", arity = 2, ty = "'a array * int -> 'a ticket", effects = [Raises, Atomic],
+          doc = "atomic_ticket of an array's element."},
+         {name = "atomic_array_swap", arity = 4, ty = "'a array * int * 'a ticket * 'a -> bool", effects = [Raises, Atomic],
+          doc = "atomic_swap of an array's element (array, index, ticket, value)."}]]
 
   (* The compiler's own primitives, which Translate makes for the code of
      functors, of dynamic modules' slots and of open constructors, and

@@ -39,6 +39,7 @@
     X("VM_STACK_ROOM", offsetof(VM, stack_room)) \
     X("VM_RAW_DELTA", offsetof(VM, raw_delta)) \
     X("VM_INTERRUPT", offsetof(VM, interrupt)) \
+    X("VM_FIBER", offsetof(VM, fiber)) \
     X("VM_TOP_LIVE", offsetof(VM, top_live)) \
     X("VM_TOP_FRAME", offsetof(VM, top_frame)) \
     X("VM_FUNC", offsetof(VM, func)) \
@@ -56,6 +57,8 @@
     X("SHARED_BUILTIN_EXNS", offsetof(VMShared, builtin_exns)) \
     X("SHARED_REAL_BOXES", offsetof(VMShared, real_boxes)) \
     X("SHARED_LINKED", offsetof(VMShared, linked)) \
+    X("FIBER_INTERRUPT_MASK", offsetof(Fiber, interrupt_mask)) \
+    X("FIBER_LIMIT_PENDING", offsetof(Fiber, limit_pending)) \
     X("HANDLER_SIZE", sizeof(Handler)) \
     X("HANDLER_PC", offsetof(Handler, pc)) \
     X("HANDLER_FUNC", offsetof(Handler, func)) \
