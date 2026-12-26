@@ -159,10 +159,13 @@ struct
          and with them once the types of their fields can be read. *)
       fun put (kn, bodies : data list) = datas := StringMap.insert (!datas, key kn, Vector.fromList bodies)
 
+      fun once (declared, kn) = if StringMap.member (declared, key kn) then wrong (nameOf kn ^ " is declared twice") else ()
+
       fun announce (kn as (m, _), finite : A.recursivity, params, bodies) =
-        put (kn, map (fn (id, propositional, vars) =>
+        (once (!datas, kn);
+         put (kn, map (fn (id, propositional, vars) =>
                         {name = fresh typeNames (join (components m, id)), propositional = propositional, coinductive = finite = A.CoFinite,
-                         params = params, vars = vars, constructors = Vector.fromList []}) bodies)
+                         params = params, vars = vars, constructors = Vector.fromList []}) bodies))
 
       (* Two types of a module may have constructors of one name; the later one has its
          type's name before it. *)
@@ -596,6 +599,7 @@ struct
          says them, is put in, and gives what makes its declaration. *)
       fun constant (kn, scheme, body) =
         let
+          val () = once (!constants, kn)
           val name = fresh constantNames (nameOf kn)
           fun known c = constants := StringMap.insert (!constants, key kn, c)
         in
@@ -661,7 +665,7 @@ struct
             in
               at (nameOf kn, fn () => declareBlock (kn, map constructors bodies)); Types (fn () => dataDecls kn)
             end
-        | A.Alias _ => (constants := StringMap.insert (!constants, key kn, Erased); Types (fn () => []))
+        | A.Alias _ => (once (!constants, kn); constants := StringMap.insert (!constants, key kn, Erased); Types (fn () => []))
 
       fun announceUntyped (kn, d) =
         case d of

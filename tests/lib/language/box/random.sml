@@ -1,9 +1,10 @@
-(* libraries: test/unit test/property collections *)
+(* libraries: test/unit test/property collections sexpr *)
 (* Programs of Box made at random, each right by the way it is made. The lint
    accepts them and says their type; they end with a value, so nothing that the
    lint accepts gets stuck; their text, a copy with other variables and
    Peregrine's files of both kinds give the same value. One that is damaged in a
-   place is refused, or is right again. *)
+   place is refused, or is right again; and so is a file of Peregrine's in which
+   forms have taken the place of others of their sort. *)
 structure RandomBoxTest =
 struct
   open Box
@@ -304,16 +305,21 @@ struct
 
   (* ---- The properties ---- *)
 
+  fun holds (name, tests, property) =
+    let
+      val config =
+        {seed = NONE, tests = tests, maxSize = 100, maxDiscards = tests, maxShrinks = 3000, exhaustiveBelow = 0, smallScope = 0}
+      val result = Check.check config name property
+    in if Check.passed result then () else Expect.fail (Check.report name result)
+    end
+
   fun check (name, tests, streams, property) =
     Test.it name (fn () =>
       let
-        val config =
-          {seed = NONE, tests = tests, maxSize = 100, maxDiscards = tests, maxShrinks = 3000, exhaustiveBelow = 0, smallScope = 0}
         val choices = Gen.pair (Gen.listOf (Gen.intRange (50, 600)) (Gen.intRange (0, 99999)), Gen.intRange (0, 99999))
         fun text (cs, _) =
           let val (p, _) = make streams cs in "\n" ^ BoxText.show {decls = List.drop (#decls p, List.length declarations), main = #main p} end
-        val result = Check.check config name (Prop.forAllGen (choices, text) (fn (cs, extra) => property (make streams cs, extra)))
-      in if Check.passed result then () else Expect.fail (Check.report name result)
+      in holds (name, tests, Prop.forAllGen (choices, text) (fn (cs, extra) => property (make streams cs, extra)))
       end)
 
   fun same (a, b) = Prop.equal Arb.string (fn () => a, fn () => b)
@@ -405,13 +411,78 @@ struct
           (if allowed result then Prop.holds true else same ("a value or a refusal", BoxText.showExp e' ^ " " ^ said result))
     end
 
+  (* ---- Files with forms in the place of others ---- *)
+
+  fun readFile name =
+    let val file = TextIO.openIn ("tests/lib/language/box/peregrine/" ^ name)
+    in TextIO.inputAll file before TextIO.closeIn file
+    end
+
+  (* The sort of a form: a term, a type, a name, or that of its first word. *)
+  fun sortOf e =
+    let
+      fun word s =
+        if String.size s > 1 andalso Char.isUpper (String.sub (s, 1)) andalso Char.contains "tT" (String.sub (s, 0)) then String.substring (s, 0, 1)
+        else if Char.isDigit (String.sub (s, 0)) then "0"
+        else s
+    in
+      case e of
+        Sexpr.Atom s => word s
+      | Sexpr.List (Sexpr.Atom s :: _) => word s
+      | Sexpr.List _ => "("
+      | Sexpr.Str _ => "\""
+    end
+
+  fun forms e = e :: (case e of Sexpr.List es => List.concat (map forms es) | _ => [])
+
+  (* `file` with its form number `i` replaced by the `j`th of those of its sort. *)
+  fun exchange ((i, j), file) =
+    let
+      val all = forms file
+      val k = i mod List.length all
+      val sort = sortOf (List.nth (all, k))
+      val like = List.filter (fn e => sortOf e = sort) all
+      val new = List.nth (like, j mod List.length like)
+      val n = ref 0
+      fun go e =
+        let val here = !n
+        in
+          n := here + 1;
+          if here = k then new else case e of Sexpr.List es => Sexpr.List (map go es) | _ => e
+        end
+    in go file
+    end
+
+  fun files () =
+    let
+      val files =
+        Vector.fromList
+          (map (Sexpr.parse o readFile) ["Mutual.ast", "Demo2.ast", "Proj.typed.ast", "Map.typed.ast", "Equality.typed.ast", "STLC.typed.ast"])
+      val places = Gen.intRange (0, 99999)
+      val choices = Gen.pair (Gen.intRange (0, Vector.length files - 1), Gen.listOf (Gen.intRange (1, 3)) (Gen.pair (places, places)))
+      fun damaged (f, places) = Sexpr.toString (List.foldl exchange (Vector.sub (files, f)) places)
+      fun property choice =
+        case SOME (PeregrineBox.read (PeregrineAst.parse (damaged choice))) handle PeregrineAst.Error _ => NONE | PeregrineBox.Error _ => NONE of
+          NONE => Prop.cover 20.0 true "refused" (Prop.holds true)
+        | SOME p =>
+            Prop.cover 20.0 false "refused"
+              (case BoxLint.breaches p of
+                 b :: _ => same ("what the lint accepts", BoxLint.describe b)
+               | [] =>
+                   let val result = run p
+                   in if allowed result then Prop.holds true else same ("a value or a refusal", said result)
+                   end)
+    in holds ("files with forms exchanged", 400, Prop.forAllGen (choices, damaged) property)
+    end
+
   val suite =
     Test.describe "language/box/random"
       [check ("they are right, and give a value", 300, true, right),
        check ("a copy beside the program", 100, true, copied),
        check ("untyped files", 200, false, written PeregrineBox.Untyped),
        check ("typed files", 200, false, written PeregrineBox.Typed),
-       check ("damaged programs", 400, true, damaged)]
+       check ("damaged programs", 400, true, damaged),
+       Test.it "files with forms exchanged" files]
 end
 
 structure RandomBoxMain = Main (struct val name = "language/box/random" val tests = RandomBoxTest.suite end)

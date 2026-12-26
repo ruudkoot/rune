@@ -451,6 +451,10 @@ struct
        main ("a free variable", "the term has the free variable v", Named "v"),
        refuses ("the constant that is wrong", "m.a: nothing binds the variable 0",
                 Untyped ([((File ["m"], "a"), Constant (SOME (Rel 0)))], NONE)),
+       refuses ("a type declared twice", "m.t is declared twice",
+                let val t = ((File ["m"], "t"), Inductive {finite = Finite, params = 0, bodies = []}) in Untyped ([t, t], NONE) end),
+       refuses ("a constant declared twice", "m.a is declared twice",
+                Untyped ([((File ["m"], "a"), Constant (SOME Box)), ((File ["m"], "a"), Constant NONE)], NONE)),
        refuses ("a constant before the one that it names", "m.a: the constant m.b is not declared before it is used",
                 Untyped ([((File ["m"], "b"), Constant (SOME Box)), ((File ["m"], "a"), Constant (SOME (Const (File ["m"], "b"))))], NONE))]
     end

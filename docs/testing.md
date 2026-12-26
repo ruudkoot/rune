@@ -3301,7 +3301,8 @@ rtt, which checks proofs of Lean and Rocq ([rtt.md](rtt.md);
   written as text and read back. `random.sml` makes programs that are right by
   the way they are made: the lint accepts them, they give a value, and so do
   their text, a copy with other variables and Peregrine's files of both kinds;
-  one that is damaged in a place is refused or does not get stuck.
+  one that is damaged in a place is refused or does not get stuck, and so is a
+  file of Peregrine's with forms exchanged.
   `peregrine.sml` reads Agda's programs from Peregrine's own tests
   (`peregrine/PROVENANCE`), writes them back to the byte, and wants the values
   that Peregrine records of them; `written.box` has programs of Box that go
