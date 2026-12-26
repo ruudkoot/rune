@@ -264,9 +264,47 @@ struct
       NetConn.closeListener listener
     end
 
+  (* A write that nobody reads ends as its buffers are full: cancelled, or
+     by its deadline, it says how much of it the other side will get. *)
+  fun writtenInPart () =
+    let
+      val size = 12000000
+      val bytes = Word8VectorSlice.full (Word8Vector.tabulate (size, fn i => Word8.fromInt (i mod 251)))
+      fun ends (name, kind, stop) =
+        let
+          val l = NetLoop.create ()
+          val listener = Tcp.listen lo4
+          val c = Tcp.connect (hd (NetConn.listenerAddresses listener))
+          val d = NetConn.accept listener
+          val outcomes = ref []
+          fun begin () =
+            NetLoop.write (l, c, [bytes], fn out => outcomes := out :: !outcomes)
+          val () = stop (l, c, begin)
+          val () = NetConn.close c
+          val moved = case !outcomes of
+                        [Failed {kind = k, transferred, ...}] => if k = kind then transferred else ~1
+                      | _ => ~1
+          val b = Word8Array.array (65536, 0w0)
+          fun count n = case NetConn.read (d, Word8ArraySlice.full b) of 0 => n | k => count (n + k)
+          val got = count 0
+        in
+          check (name ^ ": a part was written", moved > 0 andalso moved < size);
+          Expect.eq Int.toString (name ^ ": what it says is what came", got, fn () => moved);
+          NetConn.close d;
+          NetConn.closeListener listener
+        end
+    in
+      ends ("cancelled", NetError.Cancelled, fn (l, _, begin) =>
+        let val t = begin ()
+        in NetLoop.runUntil (l, NetDeadline.after (Time.fromMilliseconds 50)); NetLoop.cancel t; runBounded l end);
+      ends ("its deadline", NetError.TimedOut, fn (l, c, begin) =>
+        (NetConn.setWriteDeadline (c, NetDeadline.after (Time.fromMilliseconds 50)); ignore (begin ()); runBounded l))
+    end
+
   val tests =
     Test.describe "net/loop"
       [Test.it "echo" echoMany, Test.it "timers" timers, Test.it "cancellation" cancellation,
+       Test.it "written-in-part" writtenInPart,
        Test.it "deadlines" deadlines, Test.it "names" names, Test.it "datagrams" datagrams,
        Test.it "ordered" ordered, Test.it "runUntil" until, Test.it "watch" watching,
        Test.it "queue-stress-b51" queueStress]
