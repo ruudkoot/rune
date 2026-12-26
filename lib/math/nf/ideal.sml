@@ -2030,14 +2030,10 @@ struct
                     let
                       val Idl {hnf = mHnf, ...} = modIdl
                       val _ = r2
+                      (* the length in bits, up to a multiple of 16 *)
                       fun bitLenInf (v : IntInf.int) : int =
-                        let
-                          fun go (x, acc) =
-                            if x = zeroI then acc
-                            else go (IntInf.~>> (x, 0w16), acc + 16)
-                        in
-                          go (IntInf.abs v, 0)
-                        end
+                        if v = zeroI then 0
+                        else (IntInf.log2 (IntInf.abs v) div 16 + 1) * 16
                       val maxBitsH =
                         let
                           fun scanH (i, j, best) =

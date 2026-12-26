@@ -81,16 +81,7 @@ struct
   (* ---- Integer primality & distinct prime factorization ---- *)
   local
     fun bitLen (x : IntInf.int) : int =
-      let
-        val mask30 = IntInf.- (IntInf.<< (oneI, 0w30), oneI)
-        fun smallLen (0, acc) = acc
-          | smallLen (w, acc) = smallLen (w div 2, acc + 1)
-        fun go (y, acc) =
-          if IntInf.<= (y, mask30) then acc + smallLen (IntInf.toInt y, 0)
-          else go (IntInf.~>> (y, 0w30), acc + 30)
-      in
-        if x = zeroI then 0 else go (IntInf.abs x, 0)
-      end
+      if x = zeroI then 0 else IntInf.log2 (IntInf.abs x) + 1
 
     fun modPow (base : IntInf.int, exp : IntInf.int, m : IntInf.int) : IntInf.int =
       let

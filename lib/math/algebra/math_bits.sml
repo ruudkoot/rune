@@ -9,31 +9,60 @@ struct
   val threeI : IntInf.int = IntInf.fromInt 3
   val fourI : IntInf.int = IntInf.fromInt 4
   val eightI : IntInf.int = IntInf.fromInt 8
-  val mask30 : IntInf.int = IntInf.- (IntInf.<< (oneI, 0w30), oneI)
 
+  (* The digits are read off by halves -- the quotient and the remainder by a
+     power of the base about the number's square root, then those of each --
+     and joined in pairs, so that a long number costs a few operations on
+     numbers of its length and not one for each digit. *)
   fun digits (x : IntInf.int, base : IntInf.int) : IntInf.int list =
     if IntInf.< (base, twoI) then
       MathError.raiseError (MathError.Domain, "MathBits.digits", "base must be >= 2")
     else
       let
         val ax = IntInf.abs x
-        fun go (y, acc) =
-          if y = zeroI then acc
-          else
-            let
-              val (q, r) = IntInf.quotRem (y, base)
-            in
-              go (q, r :: acc)
-            end
+        (* base, base^2, base^4, ... up to ax, the greatest first *)
+        fun powers (p, ps) =
+          if IntInf.> (p, ax) then ps else powers (IntInf.* (p, p), p :: ps)
+        (* the digits of y before acc, with the zeros in front: two for the
+           least of the powers, and twice as many for each one more *)
+        fun all (y, [], acc) = y :: acc
+          | all (y, p :: ps, acc) =
+              let
+                val (q, r) = IntInf.quotRem (y, p)
+              in
+                all (q, ps, all (r, ps, acc))
+              end
+        (* the same without the zeros in front *)
+        fun leading (y, [], acc) = if y = zeroI then acc else y :: acc
+          | leading (y, p :: ps, acc) =
+              if IntInf.< (y, p) then leading (y, ps, acc)
+              else
+                let
+                  val (q, r) = IntInf.quotRem (y, p)
+                in
+                  leading (q, ps, all (r, ps, acc))
+                end
       in
-        if ax = zeroI then [] else go (ax, [])
+        leading (ax, powers (base, []), [])
       end
 
   fun fromDigits (ds : IntInf.int list, base : IntInf.int) : IntInf.int =
     if IntInf.< (base, twoI) then
       MathError.raiseError (MathError.Domain, "MathBits.fromDigits", "base must be >= 2")
     else
-      List.foldl (fn (d, acc) => IntInf.+ (IntInf.* (acc, base), d)) zeroI ds
+      let
+        (* the numbers of a list, the least significant first, joined two by
+           two, where each stands for p times the one before it *)
+        fun pairs (lo :: hi :: rest, p, acc) =
+              pairs (rest, p, IntInf.+ (IntInf.* (hi, p), lo) :: acc)
+          | pairs (last, _, acc) = List.revAppend (acc, last)
+        fun join ([], _) = zeroI
+          | join ([d], _) = d
+          | join ([lo, hi], p) = IntInf.+ (IntInf.* (hi, p), lo)
+          | join (ds, p) = join (pairs (ds, p, []), IntInf.* (p, p))
+      in
+        join (List.rev ds, base)
+      end
 
   fun binary (x : IntInf.int) : int list =
     List.map IntInf.toInt (digits (x, twoI))
@@ -44,7 +73,7 @@ struct
     else
       List.foldl IntInf.+ zeroI (digits (x, base))
 
-  fun popcount30 (w0 : int) : int =
+  fun popcount (w0 : int) : int =
     let
       fun loop (w, acc) =
         if w = 0 then acc
@@ -58,37 +87,19 @@ struct
       loop (w0, 0)
     end
 
-  val popTbl : int vector = Vector.tabulate (256, popcount30)
+  (* the ones of each hexadecimal digit *)
+  val popTbl : int vector = Vector.tabulate (16, popcount)
 
   fun hammingWeight (x : IntInf.int) : int =
     let
-      fun go (y, acc) =
-        if y = zeroI then acc
-        else
-          let
-            val chunk = IntInf.toInt (IntInf.andb (y, mask30))
-            val b0 = Vector.sub (popTbl, chunk mod 256)
-            val b1 = Vector.sub (popTbl, (chunk div 256) mod 256)
-            val b2 = Vector.sub (popTbl, (chunk div 65536) mod 256)
-            val b3 = Vector.sub (popTbl, chunk div 16777216)
-          in
-            go (IntInf.~>> (y, 0w30), acc + b0 + b1 + b2 + b3)
-          end
+      fun value c = if Char.isDigit c then Char.ord c - 48 else Char.ord c - 55
     in
-      go (IntInf.abs x, 0)
+      CharVector.foldl (fn (c, acc) => acc + Vector.sub (popTbl, value c)) 0
+        (IntInf.fmt StringCvt.HEX (IntInf.abs x))
     end
 
   fun bitLength (x : IntInf.int) : int =
-    let
-      val ax = IntInf.abs x
-      fun smallLen (0, acc) = acc
-        | smallLen (w, acc) = smallLen (w div 2, acc + 1)
-      fun go (y, acc) =
-        if IntInf.<= (y, mask30) then acc + smallLen (IntInf.toInt y, 0)
-        else go (IntInf.~>> (y, 0w30), acc + 30)
-    in
-      if ax = zeroI then 0 else go (ax, 0)
-    end
+    if x = zeroI then 0 else IntInf.log2 (IntInf.abs x) + 1
 
   fun bitTest (x : IntInf.int, n : int) : bool =
     if n < 0 then

@@ -523,6 +523,48 @@ struct
       expectMathError ("digits-bad-base", MathError.Domain, fn () => MathBits.digits (z 10, z 1));
       expectMathError ("fromDigits-bad-base", MathError.Domain, fn () => MathBits.fromDigits ([z 1], z 0));
 
+      (* against a digit at a time, about every length the halving splits *)
+      List.app
+        (fn base =>
+          let
+            fun slowly (y, acc) =
+              if y = z 0 then acc
+              else slowly (IntInf.quot (y, base), IntInf.rem (y, base) :: acc)
+            fun value ds = List.foldl (fn (d, acc) => IntInf.+ (IntInf.* (acc, base), d)) (z 0) ds
+            fun check (e, x) =
+              let
+                val ds = slowly (x, [])
+                val label = IntInf.toString base ^ "^" ^ Int.toString e
+              in
+                Expect.that ("digits-" ^ label, MathBits.digits (x, base) = ds);
+                Expect.eq IntInf.toString ("fromDigits-" ^ label, x, fn () => MathBits.fromDigits (ds, base))
+              end
+            fun powers (e, p) =
+              if e > 18 then ()
+              else
+                (check (e, IntInf.- (p, z 1)); check (e, p); check (e, IntInf.+ (p, z 1));
+                 powers (e + 1, IntInf.* (p, base)))
+            (* digits outside the base, and zeros in front *)
+            val odd = List.tabulate (37, fn i => z ((i * 7919) mod 101 - 50))
+          in
+            powers (0, z 1);
+            Expect.eq IntInf.toString ("fromDigits-any", value odd, fn () => MathBits.fromDigits (odd, base));
+            Expect.eq IntInf.toString ("fromDigits-zeros", z 7,
+              fn () => MathBits.fromDigits ([z 0, z 0, z 0, z 0, z 7], base))
+          end)
+        [z 2, z 3, z 10, z 1000, zpow2 31, IntInf.+ (zpow2 64, z 13)];
+
+      (* a long number: its digits are not each a division of all of it *)
+      let
+        val long = IntInf.- (zpow2 100000, z 1)
+      in
+        Expect.eq IntInf.toString ("digits-long", long,
+          fn () => MathBits.fromDigits (MathBits.digits (long, z 10), z 10));
+        Expect.eq Int.toString ("binary-long", 100000, fn () => List.foldl op+ 0 (MathBits.binary long));
+        Expect.eq Int.toString ("hamming-long", 100000, fn () => MathBits.hammingWeight long);
+        Expect.eq Int.toString ("bitLen-long", 100000, fn () => MathBits.bitLength long)
+      end;
+
       Expect.that ("binary-0", MathBits.binary (z 0) = []);
       Expect.that ("binary-13", MathBits.binary (z 13) = [1, 1, 0, 1]);
       Expect.that ("binary-neg13", MathBits.binary (z ~13) = [1, 1, 0, 1]);
@@ -542,6 +584,15 @@ struct
       Expect.eq Int.toString ("bitLen-7", 3, fn () => MathBits.bitLength (z 7));
       Expect.eq Int.toString ("bitLen-8", 4, fn () => MathBits.bitLength (z 8));
       Expect.eq Int.toString ("bitLen-2p100", 101, fn () => MathBits.bitLength (zpow2 100));
+      List.app
+        (fn e =>
+          (Expect.eq Int.toString ("bitLen-2p" ^ Int.toString e, e + 1, fn () => MathBits.bitLength (zpow2 e));
+           Expect.eq Int.toString ("bitLen-neg-2p-1", e, fn () => MathBits.bitLength (IntInf.- (z 1, zpow2 e)));
+           Expect.eq Int.toString ("hamming-2p-1", e, fn () => MathBits.hammingWeight (IntInf.- (zpow2 e, z 1)));
+           Expect.eq Int.toString ("hamming-2p", 1, fn () => MathBits.hammingWeight (zpow2 e))))
+        [1, 7, 8, 15, 16, 29, 30, 31, 32, 60, 61, 62, 63, 64, 65, 127, 128];
+      Expect.eq Int.toString ("hamming-hex", 32,
+        fn () => MathBits.hammingWeight (valOf (StringCvt.scanString (IntInf.scan StringCvt.HEX) "123456789ABCDEF0")));
 
       (* bitTest, bitSet, bitClear, bitFlip, bitNeg, bitNegImply *)
       Expect.that ("bitTest-5",
