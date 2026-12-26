@@ -86,7 +86,7 @@ struct
   val pins =
     Test.it "pins" (fn () =>
       eqLines ("what --version prints",
-               ["Lean 4.38.0-rc1, export formats 3.1.0 and 3.2.0", "Rocq 9.3, .vo files of version 90300"],
+               ["Lean 4.38.0-rc1, export formats 3.1.0 and 3.2.0", "Rocq 9.3.1, .vo files of version 90301"],
                fn () => Pins.lines))
 
   val suite = Test.describe "language/cic/answers" [names, verdicts, report, pins]

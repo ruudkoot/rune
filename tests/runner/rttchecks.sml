@@ -42,9 +42,12 @@ struct
       val export = dir ^ "/a.ndjson"
       val () = S.write (export, "{\"meta\":{\"format\":{\"version\":\"3.2.0\"}}}\n")
       val vo = dir ^ "/a.vo"
-      val () = S.write (vo, "Coq!\000\001\096\188 and the rest")
+      (* 90301 = 1 * 65536 + 96 * 256 + 189 *)
+      val () = S.write (vo, "Coq!\000\001\096\189 and the rest")
       val oldVo = dir ^ "/old.vo"
-      val () = S.write (oldVo, "Coq!\000\001\095\144")
+      val () = S.write (oldVo, "Coq!\000\001\096\188 and the rest")
+      val shortVo = dir ^ "/short.vo"
+      val () = S.write (shortVo, "Coq!\000\001")
       val ast = dir ^ "/a.ast"
       val () = S.write (ast, "(Untyped () None)\n")
       val other = dir ^ "/a.txt"
@@ -78,14 +81,16 @@ struct
       let val {status, out, ...} = rtt ["--version"]
       in
         need (status = 0 andalso String.isPrefix "rtt " out, "rtt --version: " ^ out);
-        need (String.isSubstring "\nLean 4.38.0-rc1, export formats 3.1.0 and 3.2.0\nRocq 9.3, " out,
+        need (String.isSubstring "\nLean 4.38.0-rc1, export formats 3.1.0 and 3.2.0\nRocq 9.3.1, .vo files of version 90301\n" out,
               "rtt --version does not print the pins: " ^ out)
       end;
       says (["check", export], 2, "declined", "  rules       Lean 4.38.0-rc1\n");
-      says (["check", vo], 2, "declined", "  rules       Rocq 9.3\n");
-      (* 90000 = 1 * 65536 + 95 * 256 + 144 *)
+      says (["check", vo], 2, "declined", "  rules       Rocq 9.3.1\n");
       says (["check", oldVo], 2, "declined",
-            "  because     the file is of version 90000 of the format, not 90300\n");
+            "  because     the file was written by Rocq 9.3.0 (90300), and rtt reads those of Rocq 9.3.1 (90301) alone\n");
+      says (["check", shortVo], 2, "declined",
+            "  because     the file does not say which version of Rocq wrote it, "
+            ^ "and rtt reads those of Rocq 9.3.1 (90301) alone\n");
       says (["compile", export], 2, "declined", "Lean");
       says (["compile", vo, "-o", dir ^ "/a.rbc"], 2, "declined", "Rocq");
       says (["compile", ast], 2, "declined", "Peregrine");

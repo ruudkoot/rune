@@ -15,4 +15,7 @@ struct
         SOME (Word32.toInt word) handle Overflow => NONE
       end
     else NONE
+
+  fun release v =
+    String.concatWith "." (map Int.toString [v div 10000, v div 100 mod 100, v mod 100])
 end

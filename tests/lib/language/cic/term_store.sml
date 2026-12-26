@@ -312,6 +312,8 @@ struct
            domain ("a function that is not there", fn () => S.cofix (s, {index = 1, block = block 1}));
            domain ("an argument for each function",
                    fn () => S.fix (s, {decreasing = vec [], index = 0, block = block 1}));
+           Expect.raises ("a variable without a range", fn S.Full => true | _ => false,
+                          fn () => S.var (s, valOf Int.maxInt));
            eqInt ("nothing was added", 1, fn () => S.size s)
          end),
        Test.it "inversion" (fn () =>
