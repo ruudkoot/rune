@@ -893,6 +893,20 @@ static void reader(SysThread *self, void *arg) {
     io_op_free(r);
     io_free(mine);
 }
+static void writer(SysThread *self, void *arg) {
+    Reader *a = arg;
+    (void)self;
+    Io *mine = context(hub);
+    IoOp *w = io_op(mine, IO_WRITE, PIECE * 4);
+    w->h = a->h;
+    memset(w->data, 'w', PIECE * 4);
+    for (int i = 0; i < 100; i++) {
+        if (!io_submit(mine, w)) next_on(mine);
+        a->bytes += w->result;
+    }
+    io_op_free(w);
+    io_free(mine);
+}
 static int file_of(const char *name) {
     IoOp *o = path_op(IO_OPEN, name, NULL);
     o->flags = (int)(sys_const("O_RDWR") | sys_const("O_CREAT"));
@@ -937,6 +951,13 @@ static void positions(void) {
     for (int i = 0; i < THREADS; i++) { a[i].h = fd; a[i].mine = seen; a[i].bytes = 0; a[i].thread = sys_thread_start(reader, &a[i], 1 << 18); }
     for (int i = 0; i < THREADS; i++) if (a[i].thread) { sys_thread_join(a[i].thread); bytes += a[i].bytes; }
     if (a[0].thread) SAME("every byte once, in several contexts", bytes, WORDS * 4);
+    /* and written so, none over another's */
+    sys_lseek_fd(fd, 0, 0);
+    SAME("empty", sys_ftruncate(fd, 0), 0);
+    bytes = 0;
+    for (int i = 0; i < THREADS; i++) { a[i].bytes = 0; a[i].thread = sys_thread_start(writer, &a[i], 1 << 18); }
+    for (int i = 0; i < THREADS; i++) if (a[i].thread) { sys_thread_join(a[i].thread); bytes += a[i].bytes; }
+    SAME("as long as what was written", sys_lseek_fd(fd, 0, 2), bytes);
     /* closed past the interface, and its number another file's: that is read */
     SAME("closed", sys_close_fd(fd), 0);
     SAME("gone", whole_free(path_op(IO_UNLINK, "io_test.p", NULL)), 0);
