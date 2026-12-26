@@ -185,6 +185,19 @@ examples/hello.lisp	rlisp
 tests/runner/cl*	rlisp
 tests/runner/lisp-bomb-bound.sml	rlisp
 tools/corpora/*	rtt
+rtt.build	rtt
+rtt.plan	rtt
+src/rtt/*	rtt
+lib/language/cic/*	rtt
+lib/language/lean/*	rtt
+lib/language/rocq/*	rtt
+lib/language/box/*	rtt
+src/main/rtt-main.sml	rtt
+tests/lib/language/cic/*	rtt
+tests/lib/language/lean/*	rtt
+tests/lib/language/rocq/*	rtt
+tests/lib/language/box/*	rtt
+tests/runner/rtt*	rtt
 tests/rtt/arena/*	rtt
 tests/runner/corpora*	rtt
 

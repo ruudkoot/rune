@@ -420,6 +420,7 @@ A tier or a profile is a tag (`--tier T`, `--profile P`, the old names of
 | `test-rprolog` | rprolog's tests (*rprolog's tests* below): unit suites, interactive REPL and debugger suites, support-layer ABI, ISO 13211-1..4 conformance, SWI-parity extensions, and conformance-table audit |
 | `test-rscheme` | rscheme's tests (*rscheme's tests* below): unit suites, support-layer ABI, interactive REPL and debugger suites, five-standard conformance suites, opt-in 18-SRFI suite, differential oracle runs, and conformance-table audit |
 | `test-rlisp` | rlisp's tests (*rlisp's tests* below): unit suites, support-layer ABI, interactive REPL and restart-debugger suites, ANSI Common Lisp, CLOS/AMOP, and opt-in extension conformance suites, differential oracle runs, and conformance-table audit |
+| `test-rtt` | rtt's tests (*rtt's tests* below): the driver, the rule that checking stands alone, and the suites, checks and examples of its libraries |
 
 The profiles `vm`, `windows` and `portability` hold, almost all of them,
 tests the tag `check` does not, which the level campaign runs; `library`
@@ -556,6 +557,7 @@ tracked path matches. The components are:
 | `basis`, `runtime`, `runtime/gc`, `runtime/register`, `runtime/jit`, `runtime/stack` | the Basis and its tests; the VM and its parts |
 | `native`, `isa` | native code (`lib/native`, `lib/x64`, `lib/link`, `runtime/native`) and its tests; the description of the instruction sets and the reader of the stack bytecode |
 | `rhc`, `rprolog`, `rscheme`, `rlisp` | each language: `src/NAME`, `lib/language/...`, `share/NAME`, its build file and its tests |
+| `rtt` | the checker of Lean's and Rocq's proofs: `src/rtt`, `lib/language/{cic,lean,rocq,box}`, its build files and its tests |
 | `lsp`, `doc`, `repl`, `ffi`, `perf`, `dist`, `hosts`, `windows` | the language server, runedoc and the documents, the REPL and its protocols, the foreign functions, the measurements, the distribution, the other compilers, Windows |
 | `test`, `runner` | `lib/test/unit` and `lib/test/property`; `lib/test/runner` |
 | each library | `lib/NAME` with a `library.build`, its tests and examples, by its name (`json`, `xml`, `terminal`, ...) |
@@ -623,7 +625,7 @@ generated programs of functors, `functors/*`, below;
 tests* below; `tests/runner/hslang.sml`, `tests/runner/hsroundtrip.sml`,
 `tests/runner/hsconformance.sml`), and rprolog's (`pl/*`, *rprolog's tests*
 below), and rscheme's (`scm/*`, *rscheme's tests* below), and rlisp's (`cl/*`,
-*rlisp's tests* below). Scenario and protocol policy
+*rlisp's tests* below), and rtt's (`rtt/*`, *rtt's tests* below). Scenario and protocol policy
 is Standard ML. Heap, benchmark, native, terminal and low-level checks also
 have individual SML jobs. Make builds prerequisites; the three retained
 compatibility jobs for generated docs, benchmark coverage and ISA checks
@@ -3312,6 +3314,57 @@ runs in `nightly`) and `make test-lib`:
   `bin/rune-external clconf` runs external Common Lisp conformance and
   benchmark suites (`--conformance`, `--oracles`, `--bench`, `--all`,
   including Paul Dietz's `ansi-test` under `corpus/ansi-test` / `--dir DIR`).
+
+## rtt's tests
+
+rtt, which checks proofs of Lean and Rocq ([rtt.md](rtt.md);
+[plans/language/rtt.md](plans/language/rtt.md)), has the tag `test-rtt`, run by
+`make test-rtt`. All of it is in the tag `check`, and in the level milestone but
+for the suites of Box that take longer (`tests/runner/levels.tsv`):
+
+* **The driver (`rtt/driver`, `tests/runner/rttchecks.sml`):** each command and
+  option, the first line and the parts of the report, and the exit code of each
+  answer. A wrong command line, a file that is not there, a file of neither
+  system and an output that cannot be written all end with code 4, never with
+  one that is a verdict. An export of Lean with a line that is wrong, one that
+  was cut and one of a newer format get their verdicts, and `--read-only` prints
+  of a small one what was worked out by hand.
+* **Checking stands alone (`rtt/check-alone`):** what `rtt check` loads, as
+  `rune --basis-deps` lists it for `src/rtt/check.build` alone, is of the
+  libraries that the test allows, and of none of their folders `erase` and
+  `runtime`; the program's own units are of `src/rtt`; and `rtt.build` is made of
+  that build file. `rtt/check-alone-faults` plants a use of Box with its library
+  and without it, and a unit from outside, and wants each refused.
+* **The libraries (`tests/lib/language/{cic,lean,rocq,box}`):** their suites,
+  their `@check` and `@examples`, which `make test-lib` runs too.
+  `cic/term_store.sml` is the suite of the store of terms, a functor over the
+  signature: every kind of node with all its parts and its range, sharing, what
+  is refused, and letting terms go; then random programs of makers, whose terms
+  are compared between a store that shares and one that does not, and between the
+  store in use and `PlainStore`, node by node. Another implementation is one more
+  application of the functors `StoreSuite` and `Agree`. `lean/export.sml` is the
+  reader's: each kind of line with what it is read as, a line for every way in
+  which it can be wrong, with the reason and the verdict that `docs/rtt.md`
+  gives it, and files damaged at random -- a byte changed, a piece cut, doubled
+  or moved -- which must be read or refused with a verdict, and the same way by
+  the reader's quick path and by its general one. `lean/arena.sml` reads the 400
+  tests of `tests/rtt/arena`: all are read to their end but the three that are
+  malformed on purpose, which are refused at the right line and column.
+* **Box (`tests/lib/language/box`):** `rules.box` has for each rule of the lint
+  what it accepts and what it refuses, with the message; `runs.box` has programs
+  with their values, or what they print, or where and why they stop, and each is
+  written as text and read back. `random.sml` makes programs that are right by
+  the way they are made: the lint accepts them, they give a value, and so do
+  their text, a copy with other variables and Peregrine's files of both kinds;
+  one that is damaged in a place is refused or does not get stuck, and a
+  file of Peregrine's with forms exchanged is refused or read to a program that
+  the lint accepts, which gives a value where it has no casts.
+  `peregrine.sml` reads Agda's programs from Peregrine's own tests
+  (`peregrine/PROVENANCE`), writes them back to the byte, and wants the values
+  that Peregrine records of them; `written.box` has programs of Box that go
+  through such files and those that cannot. The comparison with Peregrine's
+  evaluator itself is a run by hand: it needs a build of Peregrine by Rocq and
+  OCaml, of some hours.
 
 ## The three oracles
 

@@ -57,12 +57,20 @@ roadmap, which is in execution too, and for the owner's word on M21's result (D2
 `ae28b4a6c0`, 480 commits after the pin and with ir-and-optimization merged. Citations of the form `path:line` stay
 those of the pin `f7c1221b9f`.
 
+**Rocq is 9.3.1 from now on, not 9.3.0** (2026-12-26, within D3's "9.3"). The guard of 9.3.0 accepts closed proofs of
+`False` that 9.3.1 refuses (`docs/bugreport/rocq/guard`), and `rocqchk` 9.3.0 accepts them too. The number in a `.vo` is
+90301. E4's figures for `rocqchk` are 9.3.0's and are taken again. Where a comparison is about modules, it is with
+`rocqchk`, since `rocq` does not look again at the bodies of an applied functor.
+
+**The documentation checks wait for the end** (the owner, 2026-12-26). *Done when* lines that name `make check-docs` are
+held then, and `docs/lib` is stale until then.
+
 | Gate | Milestone | Decisions | State |
 |---|---|---|---|
-| 1 | M1. The program, the libraries, the small corpora | D1-D3 | not started |
-| | M2. Lean's export read | D4 | not started |
-| | M3. Rocq's `.vo` read | D4 | not started |
-| | M4. The shared store, tables and verdicts; two repairs in the VM | D5, D7, D8, D11, D17 | not started |
+| 1 | M1. The program, the libraries, the small corpora | D1-D3 | done but for the corpora, 2026-12-26 |
+| | M2. Lean's export read | D4 | done 2026-12-26; its bound on instructions not met |
+| | M3. Rocq's `.vo` read | D4 | in progress |
+| | M4. The shared store, tables and verdicts; two repairs in the VM | D5, D7, D8, D11, D17 | in progress |
 | 2 | M5. Lean's kernel on the arena's tests, Init and Std | D5, D6, D8, D9, D26 | not started |
 | | M6. Rocq's conversion and typing on Corelib and Stdlib | D5, D6, D8, D10, D26 | not started |
 | | M7. Axioms and statements, for Lean | D11 | not started |
@@ -70,9 +78,9 @@ those of the pin `f7c1221b9f`.
 | | M9. Rocq's inductive types and modules | D9, D10 | not started |
 | | M10. The guard | D10 | not started |
 | | M11. MathComp, and Rocq at scale | D11, D13, D26 | not started |
-| 4 | M12. Box | D15-D17, D26 | not started |
+| 4 | M12. Box | D15-D17, D26 | done 2026-12-26 |
 | | M13. Lean erased | D14 | not started |
-| | M14. Box to Mid, and the first program | D17, D19, D21, D22 | not started |
+| | M14. Box to Mid, and the first program | D17, D19, D21, D22 | in progress, from Box's text; from Lean after M13 |
 | | M15. Rocq erased | D14, D19, D21 | not started |
 | 5 | M16. Instances specialised | D20 | not started |
 | | M17. Arrays and strings | D18 | not started |
@@ -109,6 +117,23 @@ In this roadmap's own work, kept because the gates must catch their like: a Rocq
 it because constants in functors' parameters were not checked; a MathComp figure 3.4 times `rocqchk`'s that no single
 module had shown (E4); and an array table that spoke against its own recommendation until a review asked what the
 recommendation rested on (E7).
+
+### Found while implementing it
+
+In Rune, on master, not mended yet:
+
+- **`IntInf.fromString` takes time quadratic in the digits:** 0.58 G instructions for 10,000 digits and 56.6 G for
+  100,000 (`lib/basis/intinf.sml`, `scan`, which multiplies the whole number by the radix for each digit). A literal
+  of 100 KB in an export holds `rtt check` for half a minute, and no limit can end it meanwhile. No file of Init, Std
+  or the arena has a literal of over 65 bits. **Planned in M8:** read the digits in halves, whose products are GMP's
+  (M2).
+
+In Rocq, each with a report under `docs/bugreport/rocq/guard`; nothing was sent to Rocq:
+
+- **Four proofs of `False` that 9.3.0 accepts,** all known upstream and refused by 9.3.1. Its list of critical bugs
+  says of two of them that 9.3 has the mend, which 9.3.0 does not.
+- **Two refusals of good definitions,** in 9.3.0, 9.3.1 and on master, which we did not find reported: an inner
+  function that is the argument of a variable, and branches whose types hold different inductive types at one place.
 
 ### Words used here
 
@@ -1690,6 +1715,13 @@ sooner.
 * **Done when:** `make rtt` and `make test-rtt` pass; `make check-docs` passes; the script, run twice on an empty
   directory, gives Init's and Std's exports with the same checksums.
 
+**Done but for the corpora** (87feb58066, 2026-12-26). `rtt` builds and answers *declined* for every file; `make
+test-rtt` passes. One signature holds the terms of both theories, and it was not forced: the store has syntax only,
+and names, levels and sorts are numbers whose tables the theory keeps. Asking a term's kind and children allocates
+nothing and costs 29.2 instructions a node in the plain store [counted]. D1's rule is a test that asks the compiler
+what the build of `rtt check` loads and holds it to a list of libraries. The library of version arrays is left to M17,
+since a library must export something. Not done: `make install` and `make dist` do not know rtt yet.
+
 #### M2. Lean's export read (after M1)
 
 * **What:** the reader of formats 3.1.0 and 3.2.0: names, levels, expressions, declarations, with every index checked,
@@ -1698,6 +1730,18 @@ sooner.
 * **Rests on:** D4.
 * **Done when:** the census of Init and Std equals E1's; the arena's tests of malformed input are refused; Init is read
   in no more than E1's instructions and a tenth more.
+
+**Done 2026-12-26 (4bf8318f3f), but for the last line.**
+
+- **The census equals E1's** but for two figures, *needed later* and *most in use*, where E1's program was wrong: it
+  left out variables. A second count, written apart, gives the new figures, and E1's follow from it.
+- **Of the arena's 466 files 15 are refused,** all of them meant to be, with the line. Damaged files, 105,000 in all,
+  end in a verdict each.
+- **Init needs 23.5 G instructions under the JIT, for a bound of 21.0 G,** with M4's packed store, and 16.4 G in
+  native code. E1's reader looked at about 9 of the 34 fixed characters of an application's line, and this one checks
+  them all [inferred to be most of the difference]. The check stays: the reader is part of what a verdict rests on.
+- **The trusted base grows** by `lib/json` and `lib/unicode`.
+- A file that was cut between two lines reads as a shorter file, and nothing in the format shows it.
 
 #### M3. Rocq's `.vo` read (after M1)
 
@@ -1792,11 +1836,12 @@ Rocq's libraries. The roadmap could stop here and be a finished checker.
 
 #### M8. Lean at scale (after M7)
 
-* **What:** the exports first. Mathlib's needs Lean to hold 6.19 GB of files beside its own tables, and the attempt made
-  here was stopped (E2). If 31 GB is too little: a larger machine, then an export in parts, then a reader of `.olean`
-  (D4). The bounds of the memory tables; reading and checking interleaved, so that the terms of a proof live only as
-  long as it does; the profile of the slowest declarations. Then the runs: Mathlib, Cslib, Cedar, the Navier-Stokes and
-  Euler proofs, Tau Ceti, the proof of the Riemann hypothesis with its challenge file, and runespec's Lean export.
+* **What:** the exports first. Mathlib's needs Lean to hold 6.19 GB of files beside its own tables, and the attempt
+  made here was stopped (E2). If 31 GB is too little: a larger machine, then an export in parts, then a reader of
+  `.olean` (D4). The bounds of the memory tables; reading and checking interleaved, so that the terms of a proof live
+  only as long as it does; the profile of the slowest declarations; `IntInf.fromString` in halves (*Found while
+  implementing it*). Then the runs: Mathlib, Cslib, Cedar, the Navier-Stokes and Euler proofs, Tau Ceti, the proof of
+  the Riemann hypothesis with its challenge file, and runespec's Lean export.
 * **What does not land:** a second thread or process, unless D12 is reopened by these runs.
 * **Rests on:** D7, D12, D13, D26 (4).
 * **Done when:** every export has its size and checksum in `docs/rtt.md`, with the command and the machine that made it;
@@ -1851,6 +1896,19 @@ Rocq's libraries. The roadmap could stop here and be a finished checker.
 * **Done when:** the text form round-trips every program of the tests; the lint has a case that it accepts and one that
   it refuses for every rule, an unmarked cast and a cast at depth among them (D17); Peregrine's own test programs are
   read and evaluated to the results its evaluator gives.
+
+**Done 2026-12-26 (efa6660411).** Box has 24 rules in its lint, each with a case accepted and one refused, and an
+evaluator that made 3 million calls in 3.5 s. Random programs that are right by the way they are made are accepted,
+give a value, and give the same one from their text and from Peregrine's files: 95,000 of them.
+
+- **Peregrine's evaluator was not built;** its dependencies alone are allowed 300 minutes in its own runs. 14 of
+  Agda's programs give the values that Peregrine records, which are those of its compiled programs and not, as this
+  roadmap had it, of its evaluator. Nine of Lean's give the recorded output of the evaluator, in a run by hand: that
+  repository has no licence.
+- **What the lint cannot see:** a type that a file declares wrongly, a cast of a function to a wrong type, which stops
+  where its result is used, and a mask that is shorter than its type.
+- **Written to Peregrine,** a program loses its views, its rank-n and lazy types, and the difference between
+  `Unreachable` and `Box`.
 
 #### M13. Lean erased (after M5, M12)
 
@@ -2036,7 +2094,7 @@ Pinned on 2026-12-22. M1's script fetches them by commit and records their check
 | `lean4export` | `cd26dd8cde` | Apache 2.0 |
 | Peregrine | `2aff8695b9` | MIT |
 | Rocq4All | `e63fe9e33c` | MIT |
-| Rocq, Corelib, Stdlib | 9.3.0 | LGPL 2.1 |
+| Rocq, Corelib, Stdlib | 9.3.1 (the experiments: 9.3.0) | LGPL 2.1 |
 | MathComp | 2.6.0 | CeCILL-B |
 
 The proof of the Riemann hypothesis pins its own Mathlib and its own Tau Ceti, and M8 runs it with those. **Disk:** the

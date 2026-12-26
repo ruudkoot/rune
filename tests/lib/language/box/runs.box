@@ -1,0 +1,449 @@
+; What programs of Box mean, by BoxEval with the externs of BoxPrims.
+; tests/lib/language/box/eval.sml reads this file. A line that starts with `;;`
+; begins a case, which is a program after the declarations of the prelude. Its
+; text after `gives:` is the value, after `prints:` what the program printed as a
+; string of SML, and after `stops in PLACE:` why it stopped there.
+
+;; prelude
+(data Nat : () (view natural) (zero :) (succ :v Nat))
+(data Int : () (view integer) (ofNat :v Nat) (negSucc :v Nat))
+(data Positive : () (view positive) (xI :v Positive) (xO :v Positive) (xH :))
+(data N : () (view binary-natural) (N0 :) (Npos :v Positive))
+(data Z : () (view binary-integer) (Z0 :) (Zpos :v Positive) (Zneg :v Positive))
+(data Bool : () (view (truth 1)) (false :) (true :))
+(data Unit : () (unit :))
+(data Empty : ())
+(data Peano : () (O :) (S :v Peano))
+(data List :t ('a) (nil :t) (cons :tvv 'a (List 'a)))
+(data Prod :tt ('a 'b) (pair :ttvv 'a 'b))
+(data Stream :t ('a) coinductive (more :tvv 'a (Stream 'a)))
+(data Monad :t (('m (-> * *)))
+  (monad :tvv (forall ('a) (-> 'a ('m 'a))) (forall ('a 'b) (-> ('m 'a) (-> 'a ('m 'b)) ('m 'b)))))
+(alias Id ('a) 'a)
+(alias State ('s 'a) (-> 's (Prod 'a 's)))
+(abstract Byte : () (view (fixed 8 unsigned)))
+(abstract Sint : () (view (fixed 8 signed)))
+(abstract Double : () (view float))
+(abstract Str : () (view string))
+(abstract Vec :t ('a) (view vector))
+(abstract Ref :t ('a))
+(extern add :vv (-> Nat Nat Nat) "number.add")
+(extern sub :vv (-> Nat Nat Nat) "number.sub")
+(extern mul :vv (-> Nat Nat Nat) "number.mul")
+(extern lt :vv (-> Nat Nat Bool) "number.lt")
+(extern print :v (-> Str Unit) "io.print")
+(define map :ttvv (forall ('a 'b) (-> (-> 'a 'b) (List 'a) (List 'b)))
+  (fn ((type 'a.1) (type 'b.2) (f.1 (-> 'a.1 'b.2))) (-> (List 'a.1) (List 'b.2))
+    (fix ((map.2 ((xs.3 (List 'a.1))) (List 'b.2)
+            (match xs.3 (List 'b.2)
+              (nil () (con nil ('b.2)))
+              (cons ((x.4 'a.1) (ys.5 (List 'a.1))) (con cons ('b.2) (f.1 x.4) (map.2 ys.5))))))
+      map.2)))
+(define upto :v (-> Nat (List Nat))
+  (fix ((upto.1 ((n.2 Nat) (acc.3 (List Nat))) (List Nat)
+          (match n.2 (List Nat)
+            (zero () acc.3)
+            (succ ((m.4 Nat)) (upto.1 m.4 (con cons (Nat) m.4 acc.3))))))
+    (fn ((n.5 Nat)) (List Nat) (upto.1 n.5 (con nil (Nat))))))
+(define sum :v (-> (List Nat) Nat)
+  (fix ((sum.1 ((xs.2 (List Nat))) Nat
+          (match xs.2 Nat (nil () (number Nat 0)) (cons ((x.3 Nat) (ys.4 (List Nat))) (@add x.3 (sum.1 ys.4))))))
+    sum.1))
+(define take :tvv (forall ('a) (-> Nat (Stream 'a) (List 'a)))
+  (fn ((type 'a.1)) (-> Nat (Stream 'a.1) (List 'a.1))
+    (fix ((take.1 ((n.2 Nat) (s.3 (Stream 'a.1))) (List 'a.1)
+            (match n.2 (List 'a.1)
+              (zero () (con nil ('a.1)))
+              (succ ((m.4 Nat))
+                (match s.3 (List 'a.1)
+                  (more ((x.5 'a.1) (rest.6 (Stream 'a.1))) (con cons ('a.1) x.5 (take.1 m.4 rest.6))))))))
+      take.1)))
+
+;; factorial gives: 265252859812191058636308480000000
+(define factorial :v (-> Nat Nat)
+  (fix ((f.1 ((n.2 Nat)) Nat (match n.2 Nat (zero () (number Nat 1)) (succ ((m.3 Nat)) (@mul n.2 (f.1 m.3)))))) f.1))
+(main (@factorial (number Nat 30)))
+
+;; even and odd gives: (pair true false)
+(define parity :v (-> Nat (Prod Bool Bool))
+  (fix ((even.1 ((n.2 Nat)) Bool (match n.2 Bool (zero () (con true ())) (succ ((m.3 Nat)) (odd.4 m.3))))
+        (odd.4 ((n.5 Nat)) Bool (match n.5 Bool (zero () (con false ())) (succ ((m.6 Nat)) (even.1 m.6)))))
+    (fn ((n.7 Nat)) (Prod Bool Bool) (con pair (Bool Bool) (even.1 n.7) (odd.4 n.7)))))
+(main (@parity (number Nat 1000)))
+
+;; a long list, which needs no stack gives: 5000050000
+(main (@sum (@map (type Nat) (type Nat) (@add (number Nat 1)) (@upto (number Nat 100000)))))
+
+;; constants that name each other gives: (cons 5 (cons 4 (cons 3 (cons 2 (cons 1 nil)))))
+(define down :v (-> Nat (List Nat)) (fn ((n.1 Nat)) (List Nat) (match n.1 (List Nat) (zero () (con nil (Nat))) (succ ((m.2 Nat)) (@next m.2)))))
+(define next :v (-> Nat (List Nat)) (fn ((n.1 Nat)) (List Nat) (con cons (Nat) (con succ () n.1) (@down n.1))))
+(main (@down (number Nat 5)))
+
+;; constructors of the numbers gives: (cons (pair 7 -8) (cons (pair 0 -1) nil))
+(define both :v (-> Nat (Prod Int Int)) (fn ((n.1 Nat)) (Prod Int Int) (con pair (Int Int) (con ofNat () n.1) (con negSucc () n.1))))
+(main (con cons ((Prod Int Int)) (@both (number Nat 7)) (con cons ((Prod Int Int)) (@both (number Nat 0)) (con nil ((Prod Int Int))))))
+
+;; integers taken apart gives: (cons 5 (cons 4 (cons 0 nil)))
+(define abs1 :v (-> Int Nat) (fn ((z.1 Int)) Nat (match z.1 Nat (ofNat ((n.2 Nat)) n.2) (negSucc ((n.3 Nat)) n.3))))
+(main (@map (type Int) (type Nat) @abs1
+  (con cons (Int) (number Int 5) (con cons (Int) (number Int -5) (con cons (Int) (number Int -1) (con nil (Int)))))))
+
+;; positive numbers by their bits gives: (cons false (cons true (cons true (cons false (cons true nil)))))
+(define bits :v (-> Positive (List Bool))
+  (fix ((bits.1 ((p.2 Positive)) (List Bool)
+          (match p.2 (List Bool)
+            (xI ((q.3 Positive)) (con cons (Bool) (con true ()) (bits.1 q.3)))
+            (xO ((q.4 Positive)) (con cons (Bool) (con false ()) (bits.1 q.4)))
+            (xH () (con cons (Bool) (con true ()) (con nil (Bool)))))))
+    bits.1))
+(main (@bits (number Positive 22)))
+
+;; positive numbers made gives: (cons 27 (cons 26 (cons 1 nil)))
+(define make :v (-> Positive (List Positive))
+  (fn ((p.1 Positive)) (List Positive)
+    (con cons (Positive) (con xI () p.1) (con cons (Positive) (con xO () p.1) (con cons (Positive) (con xH ()) (con nil (Positive)))))))
+(main (@make (number Positive 13)))
+
+;; numbers in binary gives: (cons (pair -5 0) (cons (pair 0 7) (cons (pair 5 3) nil)))
+(define opp :v (-> Z Z)
+  (fn ((z.1 Z)) Z (match z.1 Z (Z0 () (con Z0 ())) (Zpos ((p.2 Positive)) (con Zneg () p.2)) (Zneg ((p.3 Positive)) (con Zpos () p.3)))))
+(define toZ :v (-> N Z) (fn ((n.1 N)) Z (match n.1 Z (N0 () (number Z 0)) (Npos ((p.2 Positive)) (con Zpos () p.2)))))
+(define two :vv (-> Z N (Prod Z Z)) (fn ((z.1 Z) (n.2 N)) (Prod Z Z) (con pair (Z Z) (@opp z.1) (@toZ n.2))))
+(main (con cons ((Prod Z Z)) (@two (number Z 5) (number N 0)) (con cons ((Prod Z Z)) (@two (con Z0 ()) (con Npos () (number Positive 7)))
+  (con cons ((Prod Z Z)) (@two (number Z -5) (number N 3)) (con nil ((Prod Z Z)))))))
+
+;; a default gives: (cons 0 (cons 1 (cons 2 (cons 2 nil))))
+(define cut :v (-> Nat Nat)
+  (fn ((n.1 Nat)) Nat
+    (match n.1 Nat (succ ((m.2 Nat)) (match m.2 Nat (zero () (number Nat 1)) (else (number Nat 2)))) (else n.1))))
+(main (@map (type Nat) (type Nat) @cut (@upto (number Nat 4))))
+
+;; default of a cell gives: (pair 2 0)
+(define len2 :v (-> (List Nat) Nat)
+  (fn ((xs.1 (List Nat))) Nat (match xs.1 Nat (cons ((x.2 Nat) (ys.3 (List Nat))) x.2) (else (number Nat 0)))))
+(main (con pair (Nat Nat) (@len2 (con cons (Nat) (number Nat 2) (con nil (Nat)))) (@len2 (con nil (Nat)))))
+
+;; order of evaluation prints: "function 1 2 bound field a field b default 0"
+(define say :v (-> Str Nat) (fn ((s.1 Str)) Nat (let ((u.2 Unit (@print s.1))) (number Nat 0))))
+(define f :v (-> Nat (-> Nat Nat Nat)) (fn ((n.1 Nat)) (-> Nat Nat Nat) @add))
+(define v : Nat
+  (let ((a.1 Nat ((@f (@say (text Str "function "))) (@say (text Str "1 ")) (@say (text Str "2 "))))
+        (b.2 Nat (@say (text Str "bound ")))
+        (c.3 (Prod Nat Nat) (con pair (Nat Nat) (@say (text Str "field a ")) (@say (text Str "field b "))))
+        (d.4 (Vec Nat) (array (Vec Nat) () (@say (text Str "default ")))))
+    (field pair 0 c.3)))
+(extern digits :v (-> Nat Str) "number.text")
+(main (@print (@digits @v)))
+
+;; a constant is computed once, when it is used prints: "one first second "
+(define once : Nat (let ((u.1 Unit (@print (text Str "first ")))) (number Nat 1)))
+(define never : Nat (let ((u.1 Unit (@print (text Str "never ")))) (number Nat 1)))
+(main (let ((u.1 Unit (@print (text Str "one "))) (n.2 Nat (@add @once @once))) (@print (text Str "second "))))
+
+;; a lazy value is computed once, when it is forced prints: "before inside after "
+(main
+  (let ((t.1 (lazy Nat) (delay (let ((u.2 Unit (@print (text Str "inside ")))) (number Nat 1))))
+        (u.3 (lazy Nat) (delay (let ((u.4 Unit (@print (text Str "never ")))) (number Nat 1))))
+        (v.5 Unit (@print (text Str "before ")))
+        (n.6 Nat (@add (force t.1) (force t.1))))
+    (@print (text Str "after "))))
+
+;; a lazy value in a lazy value gives: 3
+(main (force (force (delay (delay (number Nat 3))))))
+
+;; a function of types alone computes its body at once prints: "made used used "
+(main
+  (let ((e.1 (forall ('a) (List 'a)) (fn ((type 'a.1)) (List 'a.1) (let ((u.2 Unit (@print (text Str "made ")))) (con nil ('a.1)))))
+        (n.3 (List Nat) (e.1 (type Nat)))
+        (u.4 Unit (@print (text Str "used ")))
+        (b.5 (List Bool) (e.1 (type Bool))))
+    (@print (text Str "used "))))
+
+;; two rounds of types, one of them waiting gives: (pair 4 true)
+(define k :ttv (forall ('a 'b) (-> 'a 'b (Prod 'a 'b)))
+  (fn ((type 'a.1)) (forall ('b) (-> 'a.1 'b (Prod 'a.1 'b)))
+    (let ((id.1 (forall ('c) (-> 'c 'c)) (fn ((type 'c.2) (x.3 'c.2)) 'c.2 x.3)))
+      (fn ((type 'b.3) (x.4 'a.1) (y.5 'b.3)) (Prod 'a.1 'b.3) (con pair ('a.1 'b.3) (id.1 (type 'a.1) x.4) (id.1 (type 'b.3) y.5))))))
+(main (@k (type Nat) (type Bool) (number Nat 4) (con true ())))
+
+;; partial and more than whole applications gives: (cons 11 (cons 12 nil))
+(define compose :tttvvv (forall ('a 'b 'c) (-> (-> 'b 'c) (-> 'a 'b) 'a 'c))
+  (fn ((type 'a.1) (type 'b.2) (type 'c.3) (g.1 (-> 'b.2 'c.3)) (f.2 (-> 'a.1 'b.2)) (x.3 'a.1)) 'c.3 (g.1 (f.2 x.3))))
+(define flip : (-> Nat Nat Nat) (@compose (type Nat) (type Nat) (type (-> Nat Nat)) @add (@add (number Nat 3))))
+(main (@map (type Nat) (type Nat) (@flip (number Nat 7))
+  (con cons (Nat) (number Nat 1) (con cons (Nat) (@compose (type Nat) (type Nat) (type Nat) (@add (number Nat 1)) (@add (number Nat 1)) (number Nat 0)) (con nil (Nat))))))
+
+;; what is left of a proof takes any argument gives: box
+(main ((cast any (-> Nat any) (cast box any box)) (number Nat 1)))
+
+;; a monad by its dictionary gives: (pair (cons 0 (cons 1 (cons 2 nil))) 3)
+(define stateMonad :t (forall ('s) (Monad (State 's)))
+  (fn ((type 's.1)) (Monad (State 's.1))
+    (con monad ((State 's.1))
+      (fn ((type 'a.2) (x.1 'a.2) (s.2 's.1)) (Prod 'a.2 's.1) (con pair ('a.2 's.1) x.1 s.2))
+      (fn ((type 'a.3) (type 'b.4) (m.3 (State 's.1 'a.3)) (f.4 (-> 'a.3 (State 's.1 'b.4)))) (State 's.1 'b.4)
+        (fn ((s.5 's.1)) (Prod 'b.4 's.1)
+          (match (m.3 s.5) (Prod 'b.4 's.1) (pair ((a.6 'a.3) (s.7 's.1)) (f.4 a.6 s.7))))))))
+(define mapM :tttvvv (forall (('m (-> * *)) 'a 'b) (-> (Monad 'm) (-> 'a ('m 'b)) (List 'a) ('m (List 'b))))
+  (fn ((type 'm.1 (-> * *)) (type 'a.2) (type 'b.3) (d.1 (Monad 'm.1)) (f.2 (-> 'a.2 ('m.1 'b.3)))) (-> (List 'a.2) ('m.1 (List 'b.3)))
+    (fix ((go.3 ((xs.4 (List 'a.2))) ('m.1 (List 'b.3))
+            (match xs.4 ('m.1 (List 'b.3))
+              (nil () ((field monad 0 d.1) (type (List 'b.3)) (con nil ('b.3))))
+              (cons ((x.5 'a.2) (ys.6 (List 'a.2)))
+                ((field monad 1 d.1) (type 'b.3) (type (List 'b.3)) (f.2 x.5)
+                  (fn ((y.7 'b.3)) ('m.1 (List 'b.3))
+                    ((field monad 1 d.1) (type (List 'b.3)) (type (List 'b.3)) (go.3 ys.6)
+                      (fn ((zs.8 (List 'b.3))) ('m.1 (List 'b.3))
+                        ((field monad 0 d.1) (type (List 'b.3)) (con cons ('b.3) y.7 zs.8))))))))))
+      go.3)))
+(define tick :v (-> Bool (State Nat Nat)) (fn ((b.1 Bool) (n.2 Nat)) (Prod Nat Nat) (con pair (Nat Nat) n.2 (con succ () n.2))))
+(main
+  (@mapM (type (State Nat)) (type Bool) (type Nat) (@stateMonad (type Nat)) @tick
+    (con cons (Bool) (con true ()) (con cons (Bool) (con true ()) (con cons (Bool) (con false ()) (con nil (Bool)))))
+    (number Nat 0)))
+
+;; the numbers of Fibonacci as a stream gives: (cons 0 (cons 1 (cons 1 (cons 2 (cons 3 (cons 5 (cons 8 (cons 13 (cons 21 (cons 34 nil))))))))))
+(define fibs : (Stream Nat)
+  (cofix ((fibs.1 ((a.2 Nat) (b.3 Nat)) (Stream Nat) (con more (Nat) a.2 (fibs.1 b.3 (@add a.2 b.3)))))
+    (fibs.1 (number Nat 0) (number Nat 1))))
+(main (@take (type Nat) (number Nat 10) @fibs))
+
+;; streams that name each other, and one that is its own tail gives: (pair (cons 0 (cons 1 (cons 0 (cons 1 nil)))) (cons 7 (cons 7 (cons 7 nil))))
+(define zeros : (Stream Nat)
+  (cofix ((zero.1 () (Stream Nat) (con more (Nat) (number Nat 0) one.2)) (one.2 () (Stream Nat) (con more (Nat) (number Nat 1) zero.1))) zero.1))
+(define sevens : (Stream Nat) (cofix ((s.1 () (Stream Nat) (con more (Nat) (number Nat 7) s.1))) s.1))
+(main (con pair ((List Nat) (List Nat)) (@take (type Nat) (number Nat 4) @zeros) (@take (type Nat) (number Nat 3) @sevens)))
+
+;; the parts of a stream are computed when they are asked for, and once prints: "take 1 2 again end "
+(extern digits :v (-> Nat Str) "number.text")
+(define say :v (-> Nat Nat) (fn ((n.1 Nat)) Nat (let ((u.2 Unit (@print (@digits n.1))) (v.3 Unit (@print (text Str " ")))) n.1)))
+(define from :v (-> Nat (Stream Nat)) (cofix ((from.1 ((n.2 Nat)) (Stream Nat) (con more (Nat) (@say n.2) (from.1 (con succ () n.2))))) from.1))
+(main
+  (let ((s.1 (Stream Nat) (@from (number Nat 1))) (u.2 Unit (@print (text Str "take "))) (a.3 (List Nat) (@take (type Nat) (number Nat 2) s.1))
+        (v.4 Unit (@print (text Str "again "))) (b.5 (List Nat) (@take (type Nat) (number Nat 2) s.1)))
+    (@print (text Str "end "))))
+
+;; a corecursive function that calls another before it gives gives: (cons 1 (cons 3 (cons 5 nil)))
+(define odds : (Stream Nat)
+  (cofix ((skip.1 ((b.2 Bool) (n.3 Nat)) (Stream Nat)
+            (match b.2 (Stream Nat)
+              (false () (skip.1 (con true ()) (con succ () n.3)))
+              (true () (con more (Nat) n.3 (skip.1 (con false ()) (con succ () n.3)))))))
+    (skip.1 (con false ()) (number Nat 0))))
+(main (@take (type Nat) (number Nat 3) @odds))
+
+;; the field of a late value gives: 4
+(define ones : (Stream Nat) (cofix ((s.1 () (Stream Nat) (con more (Nat) (number Nat 4) s.1))) s.1))
+(main (field more 0 (field more 1 @ones)))
+
+;; words wrap gives: (cons 4 (cons 254 (cons 255 (cons 2 nil))))
+(extern badd :vv (-> Byte Byte Byte) "number.add")
+(extern bsub :vv (-> Byte Byte Byte) "number.sub")
+(extern bnot :v (-> Byte Byte) "number.not")
+(extern bof :v (-> Nat Byte) "number.convert")
+(main (con cons (Byte) (@badd (number Byte 250) (number Byte 10)) (con cons (Byte) (@bsub (number Byte 0) (number Byte 2))
+  (con cons (Byte) (@bnot (number Byte 0)) (con cons (Byte) (@bof (number Nat 258)) (con nil (Byte)))))))
+
+;; signed words wrap gives: (cons -126 (cons 127 (cons -128 nil)))
+(extern sadd :vv (-> Sint Sint Sint) "number.add")
+(extern sof :v (-> Nat Sint) "number.convert")
+(main (con cons (Sint) (@sadd (number Sint 120) (number Sint 10)) (con cons (Sint) (@sadd (number Sint -128) (number Sint -1))
+  (con cons (Sint) (@sof (number Nat 128)) (con nil (Sint))))))
+
+;; subtraction stops at the end of its type gives: (pair 0 1)
+(extern psub :vv (-> Positive Positive Positive) "number.sub")
+(main (con pair (Nat Positive) (@sub (number Nat 3) (number Nat 5)) (@psub (number Positive 3) (number Positive 3))))
+
+;; divisions gives: (cons -4 (cons 1 (cons -3 (cons -1 (cons -4 (cons 1 (cons 4 (cons 1 (cons 0 (cons -7 nil))))))))))
+(extern div :vv (-> Z Z Z) "number.div")
+(extern mod :vv (-> Z Z Z) "number.mod")
+(extern quot :vv (-> Z Z Z) "number.quot")
+(extern rem :vv (-> Z Z Z) "number.rem")
+(extern ediv :vv (-> Z Z Z) "number.ediv")
+(extern emod :vv (-> Z Z Z) "number.emod")
+(define list :vv (-> Z (List Z) (List Z)) (fn ((x.1 Z) (xs.2 (List Z))) (List Z) (con cons (Z) x.1 xs.2)))
+(main
+  (@list (@div (number Z -7) (number Z 2)) (@list (@mod (number Z -7) (number Z 2))
+    (@list (@quot (number Z -7) (number Z 2)) (@list (@rem (number Z -7) (number Z 2))
+      (@list (@ediv (number Z -7) (number Z 2)) (@list (@emod (number Z -7) (number Z 2))
+        (@list (@ediv (number Z -7) (number Z -2)) (@list (@emod (number Z -7) (number Z -2))
+          (@list (@div (number Z -7) (number Z 0)) (@list (@emod (number Z -7) (number Z 0)) (con nil (Z)))))))))))))
+
+;; arithmetic by bits gives: (cons 8 (cons 14 (cons 6 (cons 40 (cons 2 (cons 6 (cons 3 (cons 1024 (cons 1 nil)))))))))
+(extern and :vv (-> Nat Nat Nat) "number.and")
+(extern or :vv (-> Nat Nat Nat) "number.or")
+(extern xor :vv (-> Nat Nat Nat) "number.xor")
+(extern shl :vv (-> Nat Nat Nat) "number.shl")
+(extern shr :vv (-> Nat Nat Nat) "number.shr")
+(extern gcd :vv (-> Nat Nat Nat) "number.gcd")
+(extern log2 :v (-> Nat Nat) "number.log2")
+(extern pow :vv (-> Nat Nat Nat) "number.pow")
+(define c :vv (-> Nat (List Nat) (List Nat)) (fn ((x.1 Nat) (xs.2 (List Nat))) (List Nat) (con cons (Nat) x.1 xs.2)))
+(define ten : Nat (number Nat 10))
+(main
+  (@c (@and @ten (number Nat 12)) (@c (@or @ten (number Nat 12)) (@c (@xor @ten (number Nat 12)) (@c (@shl @ten (number Nat 2)) (@c (@shr @ten (number Nat 2))
+    (@c (@gcd (number Nat 12) (number Nat 18)) (@c (@log2 @ten) (@c (@pow (number Nat 2) @ten) (@c (@pow (number Nat 0) (number Nat 0)) (con nil (Nat))))))))))))
+
+;; an array keeps its old version gives: (cons [1 2 3] (cons [1 9 3] (cons [1 2 3 4] (cons [1 2] nil))))
+(extern set :tvvv (forall ('a) (-> (Vec 'a) Nat 'a (Vec 'a))) "array.set")
+(extern push :tvv (forall ('a) (-> (Vec 'a) 'a (Vec 'a))) "array.push")
+(extern pop :tv (forall ('a) (-> (Vec 'a) (Vec 'a))) "array.pop")
+(define a : (Vec Nat) (array (Vec Nat) ((number Nat 1) (number Nat 2) (number Nat 3))))
+(main
+  (let ((b.1 (Vec Nat) (@set (type Nat) @a (number Nat 1) (number Nat 9))) (c.2 (Vec Nat) (@push (type Nat) @a (number Nat 4))) (d.3 (Vec Nat) (@pop (type Nat) @a)))
+    (con cons ((Vec Nat)) @a (con cons ((Vec Nat)) b.1 (con cons ((Vec Nat)) c.2 (con cons ((Vec Nat)) d.3 (con nil ((Vec Nat)))))))))
+
+;; arrays with a value for outside, and lists gives: (pair (cons 5 (cons 0 (cons 3 nil))) [5 5])
+(extern make :tvv (forall ('a) (-> Nat 'a (Vec 'a))) "array.make")
+(extern get :tvv (forall ('a) (-> (Vec 'a) Nat 'a)) "array.get")
+(extern size :tv (forall ('a) (-> (Vec 'a) Nat)) "array.size")
+(extern list :tv (forall ('a) (-> (Vec 'a) (List 'a))) "array.list")
+(extern ofList :tv (forall ('a) (-> (List 'a) (Vec 'a))) "array.ofList")
+(define a : (Vec Nat) (array (Vec Nat) ((number Nat 5) (number Nat 6) (number Nat 7)) (number Nat 0)))
+(define three : (List Nat)
+  (con cons (Nat) (@get (type Nat) @a (number Nat 0)) (con cons (Nat) (@get (type Nat) @a (number Nat 3)) (con cons (Nat) (@size (type Nat) @a) (con nil (Nat))))))
+(main (con pair ((List Nat) (Vec Nat)) (@list (type Nat) (@ofList (type Nat) @three)) (@make (type Nat) (number Nat 2) (number Nat 5))))
+
+;; strings gives: (cons "café!" (cons "af" (cons "!é" nil)))
+(extern append :vv (-> Str Str Str) "text.append")
+(extern slice :vvv (-> Str Nat Nat Str) "text.slice")
+(extern chars :v (-> Str (List Nat)) "text.chars")
+(extern ofChars :v (-> (List Nat) Str) "text.ofChars")
+(define reverse :v (-> (List Nat) (List Nat))
+  (fn ((xs.1 (List Nat))) (List Nat)
+    (fix ((go.2 ((xs.3 (List Nat)) (acc.4 (List Nat))) (List Nat)
+            (match xs.3 (List Nat) (nil () acc.4) (cons ((x.5 Nat) (ys.6 (List Nat))) (go.2 ys.6 (con cons (Nat) x.5 acc.4))))))
+      (go.2 xs.1 (con nil (Nat))))))
+(define s : Str (@append (text Str "caf\xc3;\xa9;") (text Str "!")))
+(main
+  (con cons (Str) @s
+    (con cons (Str) (@slice @s (number Nat 1) (number Nat 2))
+      (con cons (Str) (@slice (@ofChars (@reverse (@chars @s))) (number Nat 0) (number Nat 3)) (con nil (Str))))))
+
+;; strings compared and measured gives: (cons true (cons false (cons true (cons 5 (cons 99 (cons 0 nil))))))
+(extern eq :vv (-> Str Str Bool) "text.eq")
+(extern less :vv (-> Str Str Bool) "text.lt")
+(extern size :v (-> Str Nat) "text.size")
+(extern byte :vv (-> Str Nat Nat) "text.byte")
+(define c :tvv (forall ('a) (-> 'a (List any) (List any))) (fn ((type 'a.1) (x.1 'a.1) (xs.2 (List any))) (List any) (con cons (any) (cast 'a.1 any x.1) xs.2)))
+(define s : Str (text Str "caf\xc3;\xa9;"))
+(main
+  (@c (type Bool) (@eq @s @s) (@c (type Bool) (@less @s @s) (@c (type Bool) (@less (text Str "ab") (text Str "b"))
+    (@c (type Nat) (@size @s) (@c (type Nat) (@byte @s (number Nat 0)) (@c (type Nat) (@byte @s (number Nat 9)) (con nil (any)))))))))
+
+;; real numbers gives: (cons 0.75 (cons 0.15E1 (cons -0.5 (cons +inf.0 (cons 0.7E1 nil)))))
+(extern radd :vv (-> Double Double Double) "real.add")
+(extern rmul :vv (-> Double Double Double) "real.mul")
+(extern rdiv :vv (-> Double Double Double) "real.div")
+(extern rneg :v (-> Double Double) "real.neg")
+(extern rof :v (-> Nat Double) "real.ofNumber")
+(define half : Double (real Double 0.5))
+(define c :vv (-> Double (List Double) (List Double)) (fn ((x.1 Double) (xs.2 (List Double))) (List Double) (con cons (Double) x.1 xs.2)))
+(main
+  (@c (@radd @half (real Double 0.25)) (@c (@rmul (real Double 3.0) @half) (@c (@rneg @half) (@c (@rdiv @half (real Double 0.0)) (@c (@rof (number Nat 7)) (con nil (Double))))))))
+
+;; the program's arguments gives: (cons "one" (cons "two" nil))
+(extern args : (List Str) "io.args")
+(main @args)
+
+;; a cast at depth gives: (cons 1 nil)
+(main (cast-at-depth (List any) (List Nat) (con cons (any) (cast Nat any (number Nat 1)) (con nil (any)))))
+
+;; a cast in a polymorphic function gives: 1
+(define back :tv (forall ('a) (-> any 'a)) (fn ((type 'a.1) (x.1 any)) 'a.1 (cast any 'a.1 x.1)))
+(main (@back (type Nat) (cast Nat any (number Nat 1))))
+
+;; a cast to a function's type gives: 3
+(main ((cast any (-> Nat Nat) (cast (-> Nat Nat) any (@add (number Nat 1)))) (number Nat 2)))
+
+;; casts of late values gives: (cons 1 nil)
+(define ones : (Stream Nat) (cofix ((s.1 () (Stream Nat) (con more (Nat) (number Nat 1) s.1))) s.1))
+(main (@take (type Nat) (number Nat 1) (cast any (Stream Nat) (cast (Stream Nat) any @ones))))
+
+;; an axiom of a function's type may be handed on gives: 0
+(axiom ghost :v (-> Nat Nat))
+(define ignore :v (-> (-> Nat Nat) Nat) (fn ((f.1 (-> Nat Nat))) Nat (number Nat 0)))
+(main (@ignore @ghost))
+
+;; a cast to a type the value has not stops in wrong: true is cast to Nat, and is not of that type (cast 2 of wrong)
+(define wrong :v (-> Bool Nat) (fn ((b.1 Bool)) Nat (cast any Nat (cast Bool any b.1))))
+(main (@add (number Nat 1) (@wrong (con true ()))))
+
+;; a cast at depth of a list with a wrong element stops in main: (cons 1 (cons true nil)) is cast to (List Nat), and is not of that type (cast 3 of main)
+(main
+  (cast-at-depth (List any) (List Nat)
+    (con cons (any) (cast Nat any (number Nat 1)) (con cons (any) (cast Bool any (con true ())) (con nil (any))))))
+
+;; a cast to the type that a function is given stops in back: 1 is cast to Bool, and is not of that type (cast 1 of back)
+(define back :tv (forall ('a) (-> any 'a)) (fn ((type 'a.1) (x.1 any)) 'a.1 (cast any 'a.1 x.1)))
+(main (@back (type Bool) (cast Nat any (number Nat 1))))
+
+;; numbers of two types stops in main: 1 is cast to Int, and is not of that type (cast 2 of main)
+(main (cast any Int (cast Nat any (number Nat 1))))
+
+;; a function where none is stops in main: <function> is cast to Nat, and is not of that type (cast 2 of main)
+(main (cast any Nat (cast (-> Nat Nat) any (@add (number Nat 1)))))
+
+;; a function of a type stops in main: <function> is cast to (-> Nat Nat), and is not of that type (cast 2 of main)
+(define id :tv (forall ('a) (-> 'a 'a)) (fn ((type 'a.1) (x.1 'a.1)) 'a.1 x.1))
+(main ((cast any (-> Nat Nat) (cast (forall ('a) (-> 'a 'a)) any @id)) (number Nat 1)))
+
+;; what a cast has not looked at stops where it is used stops in sum, at sum.1: add: it is given true and 0
+(define bad : (List any)
+  (fix ((bad.1 ((n.2 Nat)) (List any)
+          (match n.2 (List any)
+            (zero () (con cons (any) (cast Bool any (con true ())) (con nil (any))))
+            (succ ((m.3 Nat)) (con cons (any) (cast Nat any n.2) (bad.1 m.3))))))
+    (bad.1 (number Nat 100000))))
+(define last :v (-> (List Nat) Nat)
+  (fix ((sum.1 ((xs.2 (List Nat)) (n.5 Nat)) Nat
+          (match xs.2 Nat (nil () n.5) (cons ((x.3 Nat) (ys.4 (List Nat))) (sum.1 ys.4 x.3)))))
+    (fn ((xs.6 (List Nat))) Nat (sum.1 xs.6 (number Nat 0)))))
+(main (@sum (con cons (Nat) (number Nat 99999) (con cons (Nat) (@last (cast-at-depth (List any) (List Nat) @bad)) (con nil (Nat))))))
+
+;; an axiom stops in main: it uses the axiom unknown, which nothing makes
+(axiom unknown : Nat)
+(main (@add (number Nat 1) @unknown))
+
+;; an axiom that is called stops in main: it calls the axiom ghost, which nothing makes
+(axiom ghost :v (-> Nat Nat))
+(main (@add (number Nat 1) (@ghost (number Nat 1))))
+
+;; an extern of no name in the table stops in f: it calls the extern read, which nothing makes
+(extern read :v (-> Str Str) "file.read")
+(define f :v (-> Str Unit) (fn ((s.1 Str)) Unit (@print (@read s.1))))
+(main (@f (text Str "x")))
+
+;; a constant that needs itself stops in b: the constant a is needed for its own value
+(define a : Nat (@add (number Nat 1) @b))
+(define b : Nat (@add (number Nat 1) @a))
+(main @a)
+
+;; a stream that never gives stops in take, at take.1: a value of the type Stream is asked for while it is computed
+(define s : (Stream Nat) (cofix ((s.1 () (Stream Nat) s.1)) s.1))
+(main (@take (type Nat) (number Nat 1) @s))
+
+;; a lazy value that needs itself stops in l: a value of the type lazy is asked for while it is computed
+(define l : (lazy Nat) (delay (@add (number Nat 1) (force @l))))
+(main (force @l))
+
+;; a branch that cannot be taken stops in head: it comes to a place that no run comes to
+(define head :tv (forall ('a) (-> (List 'a) 'a))
+  (fn ((type 'a.1) (xs.1 (List 'a.1))) 'a.1 (match xs.1 'a.1 (nil () (unreachable 'a.1)) (cons ((x.2 'a.1) (ys.3 (List 'a.1))) x.2))))
+(main (@head (type Nat) (con nil (Nat))))
+
+;; a value of an empty type stops in main: 0 is cast to Empty, and is not of that type (cast 4 of main)
+; a type of which nothing is known takes it, and the empty one does not
+(abstract Any : ())
+(main (cast any Empty (cast Any any (cast any Any (cast Nat any (number Nat 0))))))
+
+;; a match without branches stops in absurd: a match is on what is left of a proof or of a type
+(define absurd :v (-> Empty Nat) (fn ((e.1 Empty)) Nat (match e.1 Nat)))
+(main (@absurd (cast any Empty (cast box any box))))
+
+;; a proof that is computed with stops in main: a match is on what is left of a proof or of a type
+(main (match (cast any Nat (cast box any box)) Nat (zero () (number Nat 0)) (succ ((n.1 Nat)) n.1)))
+
+;; an element outside an array stops in main: get: the element 2 of an array of 2
+(extern get :tvv (forall ('a) (-> (Vec 'a) Nat 'a)) "array.get")
+(main (@get (type Nat) (array (Vec Nat) ((number Nat 1) (number Nat 2))) (number Nat 2)))

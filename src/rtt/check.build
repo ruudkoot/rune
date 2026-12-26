@@ -1,0 +1,11 @@
+(* `rtt check`: all that decides whether a proof is accepted, and nothing else
+   (docs/plans/language/rtt.md, D1). It is a build file of its own so that the
+   rule can be tested: the units that a compile of this file alone loads are
+   those that checking names, and tests/runner/rttchecks.sml refuses Box, an
+   eraser and the compiler among them (docs/rtt.md, Checking stands alone). *)
+libraries language/cic language/lean language/rocq end
+files
+  check_lean.sml
+  check_rocq.sml
+  check.sml
+end

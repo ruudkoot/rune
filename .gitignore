@@ -22,6 +22,7 @@ __pycache__/
 /lib/compiler/config.sml
 /src/rhc/config.sml
 /src/rprolog/config.sml
+/src/rtt/config.sml
 /src/rscheme/config.sml
 /src/rlisp/config.sml
 /corpus/ansi-test

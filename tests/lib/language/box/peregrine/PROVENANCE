@@ -1,0 +1,14 @@
+Programs of Agda, erased by agda2lambox, from the tests of Peregrine:
+https://github.com/peregrine-project/peregrine-tool, test/agda, at
+703bc51e4ec462b786b76e51db67baed03b2b3f6 (2026-01-22), under the MIT licence of LICENSE.
+
+NAME.ast is the untyped program and NAME.typed.ast the typed one. They are changed in
+their outer form alone, to what Peregrine's format has been since the next commit:
+- (ENV TERM) is (Untyped ENV (Some TERM)), and ENV is (Typed ENV (Some (tConst MAIN)))
+  with the constant that the untyped file runs, or None where there is none;
+- an escape of a character by its number, as \8759, is the character in UTF-8.
+Left out are BigDemo, whose tests its own repository leaves out as too big for the stack,
+and the untyped files of EtaCon, Test and Types, which end before their last bracket.
+
+The results that ../peregrine.sml wants are those that test/src/tests.ts there records of
+Peregrine's compiled programs, in shorter words; Irr and K have none recorded.

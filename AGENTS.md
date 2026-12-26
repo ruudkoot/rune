@@ -302,7 +302,10 @@ keep these invariants:
   are in `rscheme.build`, whose plan `rscheme.plan` is likewise in
   `RUNE_ONLY_PLANS` and read by no host (below); those of rlisp, the Common Lisp
   roadmap's compiler, are in `rlisp.build`, whose plan `rlisp.plan` is likewise
-  in `RUNE_ONLY_PLANS` and read by no host (below). After an edit of one of these
+  in `RUNE_ONLY_PLANS` and read by no host (below); those of rtt, the checker and
+  compiler for Lean and Rocq, are in `rtt.build` and, for the checking command,
+  `src/rtt/check.build`, whose plan `rtt.plan` is likewise in `RUNE_ONLY_PLANS`
+  and read by no host (below). After an edit of one of these
   build files, or of a build file they use, run `make plans` and commit what it
   prints (docs/building.md, How a host gets its list).
 * The Rune release that stage 0 starts from comes from `make hosts`
@@ -329,7 +332,7 @@ keep these invariants:
   are no longer required, being too buggy: a build of theirs that breaks is
   dropped, not worked around, until a newer release brings it back, and
   since 2026-12-24 all four are, from the nightly, from the comparison and
-  from what `make check-hosts` runs unless told their names. Nothing else -- rhc, rprolog, rscheme, rlisp, runedoc, a library
+  from what `make check-hosts` runs unless told their names. Nothing else -- rhc, rprolog, rscheme, rlisp, rtt, runedoc, a library
   the compiler does not need -- has to build with a compiler other than
   Rune. The host builds and the comparison are the hosts' suites (the tags
   `host:NAME`, `docs/testing.md`, *Hosts*): MLton's and Poly/ML's run each
@@ -546,6 +549,16 @@ keep these invariants:
   (`rlisp.build`, `src/rlisp`) (docs/plans/language/lisp.md, D17): Rune alone
   builds and tests them (`make test-rlisp`), while `make test-lib-hosts`, the
   host builds, and `make check-cross` leave them out.
+  The same Rune-only rule applies to `lib/language/cic`, `lib/language/lean`,
+  `lib/language/rocq`, `lib/language/box` and rtt (`rtt.build`, `src/rtt`)
+  (docs/plans/language/rtt.md, D2): Rune alone builds and tests them
+  (`make test-rtt`), while `make test-lib-hosts`, the host builds, and `make
+  check-cross` leave them out. What `rtt check` names is its trusted base: its
+  units are those of `src/rtt/check.build`, which name nothing of Box, of an
+  eraser or of the compiler, and a library that they come to name is added to
+  the list of `tests/runner/rttchecks.sml` with a reason (docs/rtt.md,
+  *Checking stands alone*). An implementation of the store of terms is held to
+  the suite of `tests/lib/language/cic/term_store.sml`.
   The compiler library retains the compiler's existing documented host
   compatibility adaptations when its sources move under `lib/compiler`;
   this extraction exception does not authorize workarounds in other

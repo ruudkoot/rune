@@ -146,9 +146,9 @@ RUNEDOC ?= bin/runedoc
 # program loads first, and the program's entry point, which is each system's own.
 PLANS    := rune.plan runeisa.plan runeffi.plan
 # the plans of the programs Rune alone builds, which no host reads: runedoc,
-# rune-repl, rhc, rprolog, rscheme and rlisp (over which
+# rune-repl, rhc, rprolog, rscheme, rlisp and rtt (over which
 # scripts/gen-version.sh --config works out their identities)
-RUNE_ONLY_PLANS := runedoc.plan rune-repl.plan rhc.plan rprolog.plan rscheme.plan rlisp.plan
+RUNE_ONLY_PLANS := runedoc.plan rune-repl.plan rhc.plan rprolog.plan rscheme.plan rlisp.plan rtt.plan
 plan-sources = $(filter-out build/config.sml src/main/%,$(shell sh scripts/plan-files.sh $(1)))
 SOURCES  := $(call plan-sources,rune.plan)
 GEN_SML  := lib/compiler/backend/opcodes.sml lib/compiler/backend/prims.sml lib/compiler/backend/regcodes.sml
@@ -161,6 +161,7 @@ SOURCES_RHC := $(call plan-sources,rhc.plan)
 SOURCES_RPROLOG := $(call plan-sources,rprolog.plan)
 SOURCES_RSCHEME := $(call plan-sources,rscheme.plan)
 SOURCES_RLISP := $(call plan-sources,rlisp.plan)
+SOURCES_RTT := $(call plan-sources,rtt.plan)
 BUILDFILES := build/rune.mlb build/rune.cm build/polyml-build.sml build/rune-mlkit.mlb build/runeisa.mlb build/runeisa.cm build/runeisa-polyml-build.sml build/runeisa-mlkit.mlb build/runeffi.mlb build/runeffi.cm build/runeffi-polyml-build.sml build/runeffi-mlkit.mlb
 VERSIONGEN := build/config.sml runtime/version.h lib/compiler/config.sml
 BUILDGEN := $(BUILDFILES) $(VERSIONGEN)
@@ -1104,6 +1105,25 @@ bin/rlisp: bin/rlisp.rbc bin/rlisp.support.layer/.done bin/rlisp.eval.layer/.don
 	printf '#!/bin/sh\nd=$$(cd "$$(dirname "$$0")" && pwd -P)\nset -- --share "$$d/../share/rlisp" --runtime "$$d/../build" --support "$$d/rlisp.support.layer" "$$@"\nif [ -d "$$d/rlisp.eval.layer" ]; then set -- --eval-support "$$d/rlisp.eval.layer" "$$@"; fi\nif [ -d "$$d/rlisp.stdlib.layer" ]; then set -- --stdlib "$$d/rlisp.stdlib.layer" "$$@"; fi\nif [ -d "$$d/rlisp.layer" ]; then set -- --snapshot "$$d/rlisp.layer" "$$@"; fi\nexec "$$d/runevm" "$$d/rlisp.rbc" "$$@"\n' > $@
 	chmod +x $@
 check-tools: bin/rlisp
+
+# ---------------------------------------------------------------- rtt
+# rtt, which checks proofs of Lean and Rocq and compiles their programs
+# (docs/rtt.md, docs/plans/language/rtt.md), which Rune alone builds. Its exit
+# code is a verdict, so the wrapper runs nothing after it.
+.PHONY: rtt test-rtt
+rtt: bin/rtt
+test-rtt: bin/rtt vm bin/rune-test
+	$(RUNE_TEST) --tier test-rtt
+src/rtt/config.sml: FORCE | $(VERSIONGEN)
+	@sh scripts/gen-version.sh --config rtt.plan $@
+bin/rtt.rbc: $(RUNE) rtt.build src/rtt/check.build $(SOURCES_RTT) src/main/rtt-main.sml
+	@mkdir -p bin
+	$(RUNE) --build rtt.build -o $@
+	touch $@
+bin/rtt: bin/rtt.rbc bin/runevm Makefile
+	printf '#!/bin/sh\nd=$$(cd "$$(dirname "$$0")" && pwd -P)\nexec "$$d/runevm" "$$d/rtt.rbc" "$$@"\n' > $@
+	chmod +x $@
+check-tools: bin/rtt
 
 # ---------------------------------------------------------------- runeffi
 # Runeffi is an SML program. Header processing is an explicit command and
@@ -2059,7 +2079,7 @@ check-docs: check-docs-generated bin/rune-test bin/rune-doc-check
 
 check-docs-generated: $(RUNE) $(RUNEDOC) FORCE
 	$(RUNE_STACK) --basis-check
-	$(RUNEDOC) --lint lib/basis/*.sml lib/random/*.sml lib/rational/*.sml lib/bdd/*.sml lib/simplex/*.sml lib/fd/*.sml lib/test/property/*.sml lib/test/property/basis/*.sml lib/test/property/basis/*/*.sml lib/test/unit/*.sml lib/test/runner/*.sml lib/language/c/*.sml lib/language/cpp/*.sml lib/language/haskell/*.sml lib/language/prolog/*/*.sml lib/language/scheme/*/*.sml lib/language/lisp/*/*.sml lib/ffi/model/*.sml lib/ffi/marshal/*.sml lib/ffi/runtime/*.sml lib/sdl/*.sml lib/ffi/win32/common/*.sml lib/ffi/win32/native/*.sml lib/ffi/win32/sdldriver/*.sml lib/ffi/win32/model/*.sml lib/ffi/win32/mock/*.sml lib/net/*.sml lib/net/addr/*.sml lib/net/sim/*.sml lib/rdf/http/*.sml lib/rdf/sqlite/*.sml lib/midi/net/*.sml lib/json/path/*.sml lib/asn1/xer/*.sml lib/asn1/jer/*.sml lib/markdown/frontmatter/*.sml lib/odf/package/*.sml lib/svg/draw/*.sml lib/pdf/draw/*.sml lib/pdf/xmp/*.sml lib/mathml/draw/*.sml lib/mathml/eval/*.sml $(foreach l,$(REPL_LIBS),lib/$(l)/*.sml) lib/compiler/*.sml lib/compiler/*/*.sml lib/native/backend/*.sml src/*/*.sml && echo "lint-docs: OK (the comments of the libraries and of src are in the language of doc comments)"
+	$(RUNEDOC) --lint lib/basis/*.sml lib/random/*.sml lib/rational/*.sml lib/bdd/*.sml lib/simplex/*.sml lib/fd/*.sml lib/test/property/*.sml lib/test/property/basis/*.sml lib/test/property/basis/*/*.sml lib/test/unit/*.sml lib/test/runner/*.sml lib/language/c/*.sml lib/language/cpp/*.sml lib/language/haskell/*.sml lib/language/prolog/*/*.sml lib/language/scheme/*/*.sml lib/language/lisp/*/*.sml lib/language/cic/*.sml lib/language/lean/*.sml lib/language/rocq/*.sml lib/language/box/*.sml lib/ffi/model/*.sml lib/ffi/marshal/*.sml lib/ffi/runtime/*.sml lib/sdl/*.sml lib/ffi/win32/common/*.sml lib/ffi/win32/native/*.sml lib/ffi/win32/sdldriver/*.sml lib/ffi/win32/model/*.sml lib/ffi/win32/mock/*.sml lib/net/*.sml lib/net/addr/*.sml lib/net/sim/*.sml lib/rdf/http/*.sml lib/rdf/sqlite/*.sml lib/midi/net/*.sml lib/json/path/*.sml lib/asn1/xer/*.sml lib/asn1/jer/*.sml lib/markdown/frontmatter/*.sml lib/odf/package/*.sml lib/svg/draw/*.sml lib/pdf/draw/*.sml lib/pdf/xmp/*.sml lib/mathml/draw/*.sml lib/mathml/eval/*.sml $(foreach l,$(REPL_LIBS),lib/$(l)/*.sml) lib/compiler/*.sml lib/compiler/*/*.sml lib/native/backend/*.sml src/*/*.sml && echo "lint-docs: OK (the comments of the libraries and of src are in the language of doc comments)"
 	$(RUNEDOC) $(DOCS_BASIS) --check
 	$(RUNEDOC) $(DOCS_RANDOM) --check
 	$(RUNEDOC) $(DOCS_RATIONAL) --check
@@ -2076,6 +2096,10 @@ check-docs-generated: $(RUNE) $(RUNEDOC) FORCE
 	$(RUNEDOC) $(DOCS_PROLOG) --check
 	$(RUNEDOC) $(DOCS_SCHEME) --check
 	$(RUNEDOC) $(DOCS_LISP) --check
+	$(RUNEDOC) $(DOCS_CIC) --check
+	$(RUNEDOC) $(DOCS_LEAN) --check
+	$(RUNEDOC) $(DOCS_ROCQ) --check
+	$(RUNEDOC) $(DOCS_BOX) --check
 	$(RUNEDOC) $(DOCS_FFI_MODEL) --check
 	$(RUNEDOC) $(DOCS_FFI_MARSHAL) --check
 	$(RUNEDOC) $(DOCS_FFI_RUNTIME) --check
@@ -2417,6 +2441,16 @@ DOCS_LISP := --lib lib --library language/lisp --out docs/lib/language/lisp --ba
              --library-docs math/float ../../math/float --library-docs bdd ../../bdd --library-docs random ../../random \
              --library-docs io ../../io --library-docs sexpr ../../sexpr \
              --conventions ../../conventions.md
+# rtt's libraries (docs/rtt.md): what the kernels of Lean and Rocq share, each
+# of the two, and the erased language
+DOCS_CIC := --lib lib --library language/cic --out docs/lib/language/cic --basis-docs ../../basis \
+            --library-docs collections ../../collections --conventions ../../conventions.md
+DOCS_LEAN := --lib lib --library language/lean --out docs/lib/language/lean --basis-docs ../../basis \
+             --library-docs language/cic ../cic --conventions ../../conventions.md
+DOCS_ROCQ := --lib lib --library language/rocq --out docs/lib/language/rocq --basis-docs ../../basis \
+             --library-docs language/cic ../cic --conventions ../../conventions.md
+DOCS_BOX := --lib lib --library language/box --out docs/lib/language/box --basis-docs ../../basis \
+            --conventions ../../conventions.md
 # the libraries of docs/plans/repl.md (The libraries), each in
 # docs/lib/NAME (DOC_LIBS). The heading of the library's
 # README.md is its name, on its pages and in the overview below.
@@ -2723,6 +2757,10 @@ DOCS_OVERVIEW := --lib lib --overview docs/lib \
 	--library-page language/prolog \
 	--library-page language/scheme \
 	--library-page language/lisp \
+	--library-page language/cic \
+	--library-page language/lean \
+	--library-page language/rocq \
+	--library-page language/box \
 	--library-page ffi/model \
 	--library-page ffi/marshal \
 	--library-page ffi/runtime \
@@ -2767,6 +2805,10 @@ docs: $(RUNEDOC) $(RUNE) $(RUNEVM_REGISTER) FORCE
 	$(RUNEDOC) $(DOCS_PROLOG)
 	$(RUNEDOC) $(DOCS_SCHEME)
 	$(RUNEDOC) $(DOCS_LISP)
+	$(RUNEDOC) $(DOCS_CIC)
+	$(RUNEDOC) $(DOCS_LEAN)
+	$(RUNEDOC) $(DOCS_ROCQ)
+	$(RUNEDOC) $(DOCS_BOX)
 	$(RUNEDOC) $(DOCS_FFI_MODEL)
 	$(RUNEDOC) $(DOCS_FFI_MARSHAL)
 	$(RUNEDOC) $(DOCS_FFI_RUNTIME)
@@ -3211,7 +3253,7 @@ RUNNER_SRCS := tests/runner/sh.sml tests/runner/canary.sml tests/runner/langchec
                tests/runner/hsoracles.sml tests/runner/hsfilter.sml tests/runner/hsoracles2010.sml tests/runner/hsrhccorpus.sml tests/runner/hslazyports.sml tests/runner/hscorpusrun.sml tests/runner/hsrhccorpus2010.sml tests/runner/hssimplifyfigures.sml tests/runner/hssnapshot.sml tests/runner/hsiface.sml tests/runner/hschecks.sml tests/runner/hsunits.sml tests/runner/hsstanding.sml \
                tests/runner/hslanguage.sml tests/runner/hsguards.sml tests/runner/hsffi.sml \
                tests/runner/plchecks.sml tests/runner/scmchecks.sml tests/runner/clchecks.sml \
-               tools/corpora/table.sml tests/runner/corpora.sml tests/runner/corporachecks.sml \
+               tools/corpora/table.sml tests/runner/corpora.sml tests/runner/corporachecks.sml tests/runner/rttchecks.sml \
                tests/runner/scale.sml tests/runner/gate.sml tests/runner/main.sml
 bin/rune-test.rbc: $(RUNE) $(RUNNER_SRCS) FORCE \
                    $(wildcard lib/collections/*.sml lib/checksum/*.sml lib/io/*.sml lib/unicode/*.sml lib/test/runner/*.sml lib/test/unit/*.sml lib/test/property/*.sml lib/random/*.sml lib/terminal/*.sml lib/json/*.sml lib/binary/*.sml lib/digest/*.sml)

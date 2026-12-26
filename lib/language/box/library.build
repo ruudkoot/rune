@@ -1,0 +1,31 @@
+(* Box, the typed language that the erasers of Lean and Rocq make and that
+   `rtt compile` turns into Mid (docs/plans/language/rtt.md, D2 and D15).
+   `rtt check` never names a unit of it. Rune alone builds it. *)
+requires collections source sexpr end
+exports (structure Box, signature BOX,
+         structure BoxTypes, signature BOX_TYPES,
+         structure BoxText, signature BOX_TEXT,
+         structure BoxLint, signature BOX_LINT,
+         structure BoxEval, signature BOX_EVAL,
+         structure BoxPrims, signature BOX_PRIMS,
+         structure PeregrineAst, signature PEREGRINE_AST,
+         structure PeregrineBox, signature PEREGRINE_BOX)
+annotate "demand" in
+  box_sig.sml
+  box.sml
+  box_types_sig.sml
+  box_types.sml
+  box_text_sig.sml
+  box_text.sml
+  box_lint_sig.sml
+  box_lint.sml
+  box_eval_sig.sml
+  box_eval.sml
+  box_prims_sig.sml
+  box_prims.sml
+  peregrine_ast_sig.sml
+  peregrine_ast.sml
+  peregrine_flow.sml
+  peregrine_box_sig.sml
+  peregrine_box.sml
+end
