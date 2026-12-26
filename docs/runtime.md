@@ -908,17 +908,18 @@ limit: those print what they are, without `fatal error`.
 A program may have several threads, its *fibers*, which the runtime runs in
 turn on its one worker (`runtime/fiber.h`, `runtime/fiber.c`,
 `runtime/gc/fibers.c`; docs/plans/concurrent-runtime, M7). They are the
-register VM's, in its loop and in both tiers of its JIT. There is no library
-over them yet: what there is are the primitives `fiber_*`
-([bytecode.md](bytecode.md)), which a program reaches with `--allow-prim`.
+register VM's, in its loop and in both tiers of its JIT. A program has them
+by the structure `Fiber` of the Basis Library
+([FIBER](lib/basis/sig/FIBER.md)), which is little more than the primitives
+`fiber_*` ([bytecode.md](bytecode.md)) with types.
 
-* **A fiber is a struct of the C heap** (`Fiber`, `runtime/vm.h`; 152 bytes)
+* **A fiber is a struct of the C heap** (`Fiber`, `runtime/vm.h`; 160 bytes)
   that owns a value stack and handlers of its own, **and an object of the
   program's heap that names it**: a suspension's kind in a state of its own
   (`THUNK_FIBER`, `runtime/value.h`), whose one field is no pointer to the
   collector. The program's own top level is a fiber too, the first, whose
   struct is the VM's. A stack begins with 64 values and doubles as any does,
-  so a fiber that waits in a shallow call holds 664 bytes and no handler.
+  so a fiber that waits in a shallow call holds 672 bytes and no handler.
 * **`fiber_spawn (f, e)`** makes one that will run `f ()`, puts it at the end
   of the run queue and gives its name, a `unit ref` to a program's types,
   equal to itself alone. It begins with its parent's rounding mode of reals,
@@ -932,6 +933,19 @@ over them yet: what there is are the primitives `fiber_*`
   its next park, which then does not wait. One is kept: a second is refused
   (`false`), as is one for a fiber that has ended. So a waiter that says
   where it waits and then parks loses nothing by an unpark between the two.
+* **A wait** is what a program's types can keep, where a fiber's name says
+  nothing of the value its next park is to have. `fiber_wait ()` makes one,
+  an object of 16 bytes of the same kind and state as the fiber's own that
+  names the fiber too, and is the fiber's present wait (`Fiber.wait`) until it
+  is over. `fiber_wait_park (w, (e, e'))` is the value given to `w`, now or
+  later, and raises `e` where `w` is not the running fiber's present wait.
+  `fiber_wait_unpark (w, v)` ends `w` and gives it `v`, or is `false` where it
+  is over: it was given a value, its fiber began another, or its fiber ended.
+  Whatever ends a wait does it by one function, `fiber_wait_close`, which
+  writes `FIBER_GONE` where the fiber's word was and says whether it was the
+  one that did. That a wait is an object and no number is the collector's
+  doing: what a parked fiber lives by is that something names it (below), and
+  what waits for a value is to be found by its wait alone.
 * **The end.** What a fiber's function returns is dropped. The first fiber's
   return is the program's, whatever the others are doing; an exception that
   a fiber does not handle ends the program as one of the first does, its

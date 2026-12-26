@@ -1,0 +1,124 @@
+(* Waits (runtime/fiber.h, fiber_wait), by the structure Fiber: what one
+   takes and refuses while its fiber runs, waits, has begun another and has
+   ended; and what the collectors make of one, which is all that a parked
+   fiber lives by, and which a fiber alone holds until it parks. *)
+val stat = _prim "fiber_stat" : int -> int
+val live = 0 val ready = 1 val collected = 4
+(* until every fiber but this one waits or is over *)
+fun drain () = if stat ready > 0 then (Fiber.yield (); drain ()) else ()
+fun say s = print (s ^ "\n")
+fun fresh k = List.tabulate (k, fn i => i)   (* made where it is called, so that a collection moves it *)
+fun total l = List.foldl op + 0 l
+fun raised f = (ignore (f ()); "no exception") handle Fail s => s
+val () = say (Bool.toString (stat live = 1) ^ ", and " ^ Bool.toString ((Fiber.spawn (fn () => ()); true) handle Fail _ => false))
+val () = drain ()
+
+(* given while its fiber runs, as it waits, and by itself; again each time *)
+fun one (name, runs) =
+  let
+    val out : int Fiber.wait = Fiber.wait ()
+    val its : int list Fiber.wait option ref = ref NONE
+    val _ = Fiber.spawn (fn () =>
+              let val w = Fiber.wait ()
+              in its := SOME w; if runs then Fiber.yield () else (); ignore (Fiber.unpark (out, total (Fiber.park w))) end)
+    val () = Fiber.yield ()
+    val w = valOf (!its)
+    val a = Fiber.unpark (w, fresh 10)
+    val b = Fiber.unpark (w, fresh 11)
+    val () = Fiber.yield ()
+    val c = Fiber.unpark (w, fresh 12)
+    val got = Fiber.park out
+  in say (name ^ ": " ^ String.concatWith " " (List.map Bool.toString [a, b, c]) ^ " " ^ Int.toString got) end
+val () = one ("to one that runs", true)
+val () = one ("to one that waits", false)
+
+(* a wait of a fiber that ended is nobody's, though its struct is another
+   fiber's now, which waits on a wait of its own *)
+val gone : string Fiber.wait option ref = ref NONE
+val _ = Fiber.spawn (fn () => gone := SOME (Fiber.wait ()))
+val () = drain ()
+val got = ref "nothing" and its : string Fiber.wait option ref = ref NONE
+val _ = Fiber.spawn (fn () => let val w = Fiber.wait () in its := SOME w; got := Fiber.park w end)
+val () = drain ()
+val a = Fiber.unpark (valOf (!gone), "another's")
+val () = drain ()
+val () = say ("of one that ended: " ^ Bool.toString a ^ ", " ^ !got)
+val b = Fiber.unpark (valOf (!its), "its own")
+val () = drain ()
+val () = say ("of the next: " ^ Bool.toString b ^ ", " ^ !got)
+(* ... and one that ended with a value it had been given and not taken *)
+val _ = Fiber.spawn (fn () => let val w = Fiber.wait () in gone := SOME w; Fiber.yield () end)
+val () = Fiber.yield ()
+val a = Fiber.unpark (valOf (!gone), "not taken")
+val () = drain ()
+val _ = Fiber.spawn (fn () => let val w = Fiber.wait () in its := SOME w; got := Fiber.park w end)
+val () = drain ()
+val b = Fiber.unpark (valOf (!its), "its own again")
+val () = drain ()
+val () = say ("after one not taken: " ^ Bool.toString a ^ ", " ^ Bool.toString b ^ ", " ^ !got)
+
+(* another fiber's wait, one of its own that is over, and a wait begun while
+   an older one is still held where somebody will serve it *)
+val mine : int Fiber.wait = Fiber.wait ()
+val _ = Fiber.spawn (fn () => say (raised (fn () => Fiber.park mine)))
+val () = drain ()
+val stale = Fiber.wait ()
+val out : int Fiber.wait = Fiber.wait ()
+val _ = Fiber.spawn (fn () => say ("the old one: " ^ Bool.toString (Fiber.unpark (stale, 1)) ^ ", the new: " ^ Bool.toString (Fiber.unpark (out, 2))))
+val () = say (raised (fn () => Fiber.park stale))
+val () = say (Int.toString (Fiber.park out))
+val () = say (raised (fn () => Fiber.park out))
+
+(* fibers of which nothing but their waits is held, through collections and
+   more fibers; what is given to each is made after the last of them *)
+val sum = ref 0
+val held : int list Fiber.wait list ref = ref []
+fun waits (0, _) = ()
+  | waits (n, keep) =
+      (ignore (Fiber.spawn (fn () =>
+         let val w = Fiber.wait () val l = fresh n
+         in if keep then held := w :: !held else (); ignore (fresh 5); let val given = total (Fiber.park w) in sum := !sum + given + total l end end));
+       waits (n - 1, keep))
+val () = (waits (20, true); drain (); Runtime.collect ())
+val alive = stat live
+val dropped = stat collected
+val () = (waits (30, false); drain (); Runtime.collect ())
+val () = say ("held " ^ Int.toString (alive - 1) ^ ", then " ^ Int.toString (stat live - 1) ^ ", collected " ^ Int.toString (stat collected - dropped))
+val () = List.app (fn w => ignore (Fiber.unpark (w, fresh 6))) (!held)
+val () = drain ()
+val () = say ("sum " ^ Int.toString (!sum) ^ ", left " ^ Int.toString (stat live - 1))
+
+(* a value of each representation, through a wait and a collection *)
+fun each (name, same, x) =
+  let
+    val out = Fiber.wait ()
+    val w = ref NONE
+    val _ = Fiber.spawn (fn () => let val mine = Fiber.wait () in w := SOME mine; ignore (Fiber.unpark (out, Fiber.park mine)) end)
+    val () = drain ()
+    val () = ignore (Fiber.unpark (valOf (!w), x ()))
+    val () = ignore (fresh 3)
+  in print (name ^ (if same (Fiber.park out, x ()) then " " else " DIFFERS ")) end
+val () = each ("int", op =, fn () => valOf Int.maxInt)
+val () = each ("unit", op =, fn () => ())
+val () = each ("nil", op =, fn () => [] : int list)
+val () = each ("real", Real.==, fn () => 0.1)
+val () = each ("boxed", Real.==, fn () => 1.0E300)
+val () = each ("string", op =, fn () => "a " ^ "string")
+val () = each ("pair", op =, fn () => (fresh 2, "b"))
+val () = each ("function", fn (f, g) => f 2 = 7 andalso g 2 = 7, fn () => let val l = fresh 3 in fn x => x + length l + 2 end)
+val () = print "\n"
+
+(* two that ask and answer by one wait a message, each a new one *)
+val there : (int * int Fiber.wait) Fiber.wait option ref = ref NONE
+fun server () =
+  let
+    val w = Fiber.wait ()
+    val () = there := SOME w
+    val (n, answer) = Fiber.park w
+  in ignore (Fiber.unpark (answer, n * n)); server () end
+val _ = Fiber.spawn server
+fun ask n =
+  case !there of
+    SOME w => let val mine = Fiber.wait () in if Fiber.unpark (w, (n, mine)) then Fiber.park mine else (Fiber.yield (); ask n) end
+  | NONE => (Fiber.yield (); ask n)
+val () = say (Int.toString (total (List.map ask (fresh 40))))

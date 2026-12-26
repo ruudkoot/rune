@@ -4,8 +4,8 @@ struct
   (* the version of the layout of an .rbc, and the fingerprint of the
      instruction set, which an .rbc and an image carry *)
   val rbcVersion = 6
-  val fingerprint = 15694072
-  val fingerprintHex = "00ef78f8"
+  val fingerprint = 2412350
+  val fingerprintHex = "0024cf3e"
   val HALT = 0
   val CONST = 1
   val INT = 2

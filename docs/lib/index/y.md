@@ -52,6 +52,7 @@
 - `yFromLParam` (val): [WIN32_VALUES](../ffi/win32/common/sig/WIN32_VALUES.md#val-yfromlparam) (`ffi/win32/common`)
 - `YFX` (con): [PL_OP](../language/prolog/sig/PL_OP.md#con-yfx) (`language/prolog`)
 - `Yiddish` (con): [STEMMER](../nlp/sig/STEMMER.md#con-yiddish) (`nlp`)
+- `yield` (val): [FIBER](../basis/sig/FIBER.md#val-yield) (`basis`)
 - `YIELD_CURVE` (sig): [`finance`](../finance/sig/YIELD_CURVE.md)
 - `YieldCurve` (str): [`finance`](../finance/str/YieldCurve.md)
 - `yieldCurve` (val): [MARKET](../finance/sig/MARKET.md#val-yieldcurve) (`finance`)

@@ -1696,6 +1696,9 @@ struct
   fun fiber_workers () = 1
   fun fiber_end (_ : 'a) : unit = raise Fail "fiber_end: Rune's alone"
   fun fiber_stat (_ : int) : int = unsupported 0
+  fun fiber_wait () : 'a ref = raise Fail "fiber_wait: Rune's alone"
+  fun fiber_wait_park (_ : 'a ref, _ : exn * exn) : 'a = raise Fail "fiber_wait_park: Rune's alone"
+  fun fiber_wait_unpark (_ : 'a ref, _ : 'a) : bool = raise Fail "fiber_wait_unpark: Rune's alone"
   fun rt_version () = unsupported ""
   fun rt_trace (_ : int) : (string * string * int * int) list = unsupported []
   fun rt_raise_mark (_ : int) : int = 0

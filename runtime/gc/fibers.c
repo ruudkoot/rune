@@ -63,6 +63,7 @@ void gc_fiber_values(VM *vm, Fiber *f, void (*visit)(VM *, Value *)) {
     if (val_is_ptr(f->object)) visit(vm, &f->object);
     if (val_is_ptr(f->local)) visit(vm, &f->local);
     if (val_is_ptr(f->value)) visit(vm, &f->value);
+    if (val_is_ptr(f->wait)) visit(vm, &f->wait);
 }
 
 static void reached(VM *vm, Fiber *f) {

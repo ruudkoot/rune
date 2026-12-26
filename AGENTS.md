@@ -175,7 +175,9 @@ keep these invariants:
   that writes a value to the stack or the fields of a fiber that does not run
   puts it on the list of the minor collection (`fiber_touch`), and code that
   walks frames beside the running stack does it through `fiber_walk_in` and
-  `reg_stacks_each`. `bin/rune-test run 'fibers/*'` runs them in every engine
+  `reg_stacks_each`. What ends a fiber's wait, whatever its reason, does it by
+  `fiber_wait_close` and goes on only where that gave it the fiber.
+  `bin/rune-test run 'fibers/*'` runs them in every engine
   under every collector's stress.
 * **The stack VM's loop** (`runtime/stack/interp.c`, `runtime/stack/loop.h`) keeps its state in
   its own variables: a body of `src/isa/stack.sml` that is not shared is

@@ -537,6 +537,7 @@ typedef struct Fiber {
     Value object;            /* what names it in the program's heap (runtime/fiber.h); 0 while the first fiber has none */
     Value local;             /* the program's one value a fiber (fiber_local); 0 until it is set */
     Value value;             /* what its next park returns, where permit says so */
+    Value wait;              /* its present wait (fiber_wait), until that is over; unit where it has none */
     StackSeen *seen;         /* the collector's summary of its stack; NULL while it is too short to have one (gc_stack_record) */
     struct Fiber *next;      /* (VMShared.fibers) */
     struct Fiber *queue;     /* the next in the run queue, or of the structs that wait for a spawn */

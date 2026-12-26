@@ -188,7 +188,7 @@
 - `spatial_hash` (type): [GEOM2D_SPATIAL](../geom2d/sig/GEOM2D_SPATIAL.md#type-spatial_hash) (`geom2d`)
 - `SpatiaLite` (str): [`gis/sqlite`](../gis-sqlite/str/SpatiaLite.md)
 - `spatialJoin` (val): [GEO_INDEX](../gis/sig/GEO_INDEX.md#val-spatialjoin) (`gis`)
-- `spawn` (val): [PTY](../basis/sig/PTY.md#val-spawn) (`basis`), [SUBPROCESS](../basis/sig/SUBPROCESS.md#val-spawn) (`basis`)
+- `spawn` (val): [FIBER](../basis/sig/FIBER.md#val-spawn) (`basis`), [PTY](../basis/sig/PTY.md#val-spawn) (`basis`), [SUBPROCESS](../basis/sig/SUBPROCESS.md#val-spawn) (`basis`)
 - `SpComponent` (con): [GRAPH_STRUCT](../graph/sig/GRAPH_STRUCT.md#con-spcomponent) (`graph`)
 - `speaker` (type): [AUDIO](../audio/sig/AUDIO.md#type-speaker) (`audio`)
 - `speakerMask` (val): [AUDIO](../audio/sig/AUDIO.md#val-speakermask) (`audio`)

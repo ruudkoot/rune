@@ -1,0 +1,15 @@
+true, and true
+to one that runs: true false false 45
+to one that waits: true false false 45
+of one that ended: false, nothing
+of the next: true, its own
+after one not taken: true, true, its own again
+Fiber.park: not the present wait of this fiber
+Fiber.park: not the present wait of this fiber
+the old one: false, the new: true
+2
+Fiber.park: not the present wait of this fiber
+held 20, then 20, collected 30
+sum 1630, left 0
+int unit nil real boxed string pair function 
+20540
