@@ -920,6 +920,51 @@ its own: `lib/image/color-lib-parity` is `lib/image/diff_oracles`'s
 without them gets. `scripts/doctor.sh` keeps its scopes for what must be
 there before anything is built.
 
+### The corpora of rtt
+
+rtt is tested on Lean's exported libraries, Rocq's compiled files and the
+tests of the Lean Kernel Arena. The arena's 400 tests of at most 100 KB are in
+`tests/rtt/arena`, whose directories are the verdicts; everything else is a
+*corpus*, a set of `tools/corpora/corpora.json` that `make corpora
+CORPORA=NAME` fetches by checksum, builds in a sandbox and keeps in
+`${RUNE_CORPORA:-~/.local/rune-corpora}` (`tools/corpora/README.md`). No target
+of make asks for one.
+
+A test finds its corpus with `tests/runner/corpora.sml`. `Corpora.requires
+"lean"` gives it the capability `corpus:lean`, so that where the set is not
+there, or was made from other pins than the table's, the test is skipped with
+the command that makes it (`run: make corpora CORPORA=lean`), and `bin/rune-test
+doctor FILTER` names it; `Corpora.file ("lean", "init.ndjson")` is the path of
+an output for the test's command line, and `Corpora.find` in a job gives the
+directory or the reason. `bin/rune-test corpus lean` is the capability's probe
+and prints either. Such a test is never of the tag `check`: a run that has to be
+complete would fail where there is no corpus.
+
+| The test reads | Its tags | Level |
+|---|---|---|
+| what is in the repository, `arena`, `lean`'s `init.ndjson`, Corelib of `rocq` | `nightly`, `campaign-only` | campaign |
+| `std.ndjson`, Stdlib, Mathlib and what is larger | `measure` | none; by name |
+
+The corpora's own tests are `rtt/corpora/*` (`tests/runner/corporachecks.sml`,
+the tag `test-rtt`), all but the last at the level campaign:
+
+* `table`: the table reads, a table made wrong is refused with a message that
+  names the fault, and the files of `tests/rtt/arena` with those that its
+  `larger.tsv` lists are the table's set `arena`, by their checksums.
+* `absent`: each way in which a set is not there is told apart.
+* `skipped`: what the runner says of a test without its corpus, with
+  the command that makes it.
+* `fetching`: `bin/rune-corpora` on an archive and a repository of its own,
+  without the network: what is taken from `--archives`, what is refused, and
+  that it stops where there is no `bwrap`.
+* `sandbox` (capability `bwrap`): what a build sees and what it
+  cannot do; that two directories of other names get the same bytes; and that a
+  build that fails, or that gives other bytes than the table's, is not kept.
+* `arena` (the corpus `arena`): the files in the repository are the
+  corpus's, byte for byte.
+* `verify/SET` (`measure`): `bin/rune-corpora verify SET`, which reads a set and
+  compares it with the table.
+
 ### Hosts
 
 Rune builds and tests itself with no system but the Rune release its stage

@@ -3259,7 +3259,9 @@ RUNNER_SRCS := tests/runner/sh.sml tests/runner/canary.sml tests/runner/langchec
                tests/runner/hsmeta.sml tests/runner/hsgen.sml tests/runner/hsreduce.sml tests/runner/hsinterp.sml tests/runner/hsdesugar.sml tests/runner/hssimplify.sml tests/runner/hsperf.sml tests/runner/hslint.sml tests/runner/hssource.sml tests/runner/hscorpus.sml \
                tests/runner/hsoracles.sml tests/runner/hsfilter.sml tests/runner/hsoracles2010.sml tests/runner/hsrhccorpus.sml tests/runner/hslazyports.sml tests/runner/hscorpusrun.sml tests/runner/hsrhccorpus2010.sml tests/runner/hssimplifyfigures.sml tests/runner/hssnapshot.sml tests/runner/hsiface.sml tests/runner/hschecks.sml tests/runner/hsunits.sml tests/runner/hsstanding.sml \
                tests/runner/hslanguage.sml tests/runner/hsguards.sml tests/runner/hsffi.sml \
-               tests/runner/plchecks.sml tests/runner/scmchecks.sml tests/runner/clchecks.sml tests/runner/rttchecks.sml tests/runner/rttrocq.sml \
+               tests/runner/plchecks.sml tests/runner/scmchecks.sml tests/runner/clchecks.sml tests/runner/rttchecks.sml \
+               tools/corpora/table.sml tools/corpora/process.sml tools/corpora/sandbox.sml \
+               tests/runner/corpora.sml tests/runner/corporachecks.sml tests/runner/rttrocq.sml \
                tests/runner/scale.sml tests/runner/gate.sml tests/runner/main.sml
 bin/rune-test.rbc: $(RUNE) $(RUNNER_SRCS) FORCE \
                    $(wildcard lib/collections/*.sml lib/checksum/*.sml lib/io/*.sml lib/unicode/*.sml lib/test/runner/*.sml lib/test/unit/*.sml lib/test/property/*.sml lib/random/*.sml lib/terminal/*.sml lib/json/*.sml lib/binary/*.sml lib/digest/*.sml)
@@ -3958,6 +3960,26 @@ bin/rune-generate.rbc: $(RUNE) $(GENERATE_DEPS) FORCE
 # Makefile change. bin/rune-matrix's wrapper does the same.
 bin/rune-generate bin/rune-inventory: $(RUNE) $(GENERATE_DEPS) bin/runevm Makefile | bin/rune-generate.rbc
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\nexec "$$d/runevm" "$$d/rune-generate.rbc" $(if $(filter bin/rune-inventory,$@),inventory )"$$@"\n' > $@
+	chmod +x $@
+
+# The corpora of the rtt roadmap (tools/corpora/README.md): exports of Lean's
+# libraries, Rocq's compiled files and the arena's tests, fetched by checksum
+# and commit and built in a sandbox, under ${RUNE_CORPORA:-~/.local/rune-corpora}.
+# CORPORA names the sets; without it the sets are listed. No other target asks
+# for one: a test without its corpus is skipped (tests/runner/corpora.sml).
+# CORPORA_JOBS is how many programs a build runs at a time (4), which the
+# table's memory is enough for.
+CORPORA ?=
+CORPORA_JOBS ?=
+CORPORA_SRCS := tests/runner/sh.sml tools/corpora/table.sml tools/corpora/process.sml tools/corpora/outputs.sml \
+                tools/corpora/sandbox.sml tools/corpora/fetch.sml tools/corpora/arena.sml tools/corpora/main.sml
+.PHONY: corpora
+corpora: bin/rune-corpora
+	bin/rune-corpora $(if $(CORPORA_JOBS),--jobs $(CORPORA_JOBS) )$(if $(strip $(CORPORA)),make $(CORPORA),list)
+bin/rune-corpora.rbc: $(RUNE) $(CORPORA_SRCS) FORCE
+	$(RUNE) --library collections --library io --library test/runner --library json --library binary --library digest --library source --library yaml $(CORPORA_SRCS) -o $@
+bin/rune-corpora: bin/rune-corpora.rbc bin/runevm Makefile
+	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\nexec "$$d/runevm" "$$d/rune-corpora.rbc" "$$@"\n' > $@
 	chmod +x $@
 
 # Portable relinking controller: post-bootstrap only, never a GMP/VM prerequisite.
