@@ -190,7 +190,10 @@ and room want no more compares its own frame's base, `r14`, and others
 that base plus the rest (native-frames.md, M4). Their slow path claims
 more (`vm_claim_stack`: the stack grown, the slots made `unit`,
 `CLEAN_AHEAD` past what is wanted, and the slack past the compared
-address at least); every collection makes the slots above the stack
+address at least). Where the stack ends before the slack does, which the
+check would find at every call made there, it is grown once more, unless
+that brings it near its limit (`vm_stack_ahead`): a fiber's stack of 64
+values is 128 long after its first call in compiled code. Every collection makes the slots above the stack
 pointer `unit` and keeps claimed no more than `CLEAN_AHEAD` of them
 (`vm_clean_stack`), and an image's stack is clean to its pointer. The
 clean part is the calls' poll too: the user's interrupt and the

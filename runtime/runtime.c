@@ -308,6 +308,12 @@ void vm_limit_mask(VM *vm, int masked) {
     if (masked) vm_interrupt_bits(vm, INTERRUPT_LIMIT, 0);
     else if (vm->fiber->limit_pending) { vm_interrupt_bits(vm, 0, INTERRUPT_LIMIT); vm->stack_room = 0; }
 }
+/* v and what follows it, up to end, made unit: four at a time, which the
+   C compiler does in two stores of 16 bytes */
+static void units(Value *v, const Value *end) {
+    for (; end - v >= 4; v += 4) v[0] = v[1] = v[2] = v[3] = mk_unit();
+    for (; v < end; v++) *v = mk_unit();
+}
 void vm_claim_stack(VM *vm, size_t need) {
     vm_grow_stack(vm, need);
     size_t to = need + CLEAN_AHEAD < vm->stack_cap ? need + CLEAN_AHEAD : vm->stack_cap;
@@ -317,14 +323,18 @@ void vm_claim_stack(VM *vm, size_t need) {
         return;
     }
     /* from the clean part's end, which an interrupt may have made 0 */
-    for (size_t k = vm->stack_clean > vm->sp ? vm->stack_clean : vm->sp; k < to; k++) vm->stack[k] = mk_unit();
+    units(vm->stack + (vm->stack_clean > vm->sp ? vm->stack_clean : vm->sp), vm->stack + to);
     vm->stack_clean = to;
     vm->stack_room = vm_room(vm, to);
     clean_written(vm);
 }
+void vm_stack_ahead(VM *vm, size_t need) {
+    if (need > vm->stack_cap && 2 * need * sizeof(Value) > stack_limit(vm) / 4) return;
+    vm_claim_stack(vm, need);
+}
 void vm_clean_stack(VM *vm) {
     size_t to = vm->sp + CLEAN_AHEAD < vm->stack_clean ? vm->sp + CLEAN_AHEAD : vm->stack_clean;
-    for (size_t k = vm->sp; k < to; k++) vm->stack[k] = mk_unit();
+    units(vm->stack + vm->sp, vm->stack + to);
     if (to > vm->sp) {
         vm->stack_clean = to;
         if (vm->stack_room) vm->stack_room = vm_room(vm, to);

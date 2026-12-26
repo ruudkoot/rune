@@ -1313,8 +1313,10 @@ void vm_grow_frames(VM *vm);                 /* make room for another frame */
    all that stays claimed */
 #define CLEAN_AHEAD 4096
 /* the values past a frame's base that compiled code's room check of it
-   promises without adding them (VM.stack_room): at most CLEAN_AHEAD */
-#define ROOM_SLACK 256
+   promises without adding them (VM.stack_room): at most CLEAN_AHEAD, and
+   few, since a stack holds as many past every frame that compiled code
+   calls, a fiber's as the first's; most functions' frames want fewer */
+#define ROOM_SLACK 64
 /* VM.stack_room for a clean part that ends at slot clean: a number, which
    lies before the stack where that part is shorter than the slack (a new
    fiber's), so that a check that has the need added is exact there too */
@@ -1322,6 +1324,7 @@ static inline uintptr_t vm_room(const VM *vm, size_t clean) {
     return vm->stack ? (uintptr_t)(vm->stack + clean) - ROOM_SLACK * sizeof(Value) : 1;
 }
 void vm_claim_stack(VM *vm, size_t need);
+void vm_stack_ahead(VM *vm, size_t need);   /* the same, where the stack it makes is far from the limit */
 /* whether a poll raises the interrupt: one waits, and the mask lets it */
 static inline int vm_interrupted(const VM *vm) { return (vm->interrupt & 1) && !vm->fiber->interrupt_mask; }
 /* VM.alloc_limit made again where alloc's room or --gc-stress has changed
