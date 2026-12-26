@@ -496,11 +496,20 @@ struct
   fun stampOf {dev : SysWord.word, ino : SysWord.word, size : Position.int, mtime : Time.time, ctime : Time.time} : stamp =
     {dev = wordOf dev, ino = wordOf ino, size = Position.toInt size,
      mtime = LargeInt.toInt (Time.toMicroseconds mtime), ctime = LargeInt.toInt (Time.toMicroseconds ctime)}
-  (* the same stamp: compared whole, in one step whatever field differs,
-     so that what a compile counts does not turn on which one does, nor on
-     the second a file was written in (tests/runner/oracles.sml, the
-     reproducible counts) *)
-  fun sameStamp (a : stamp, b : stamp) : bool = a = b
+  (* the same stamp, by the same work whatever field differs, so that what
+     a compile counts does not turn on which one does, nor on whether a file
+     was written twice in one tick of the filesystem's clock
+     (tests/runner/oracles.sml, the reproducible counts). Not by `=`, which
+     the compiler makes a comparison of one field after another, up to the
+     first that differs *)
+  fun sameStamp (a : stamp, b : stamp) : bool =
+    let fun differ (m, n) = Word.xorb (Word.fromInt m, Word.fromInt n)
+    in
+      Word.orb (differ (#dev a, #dev b),
+        Word.orb (differ (#ino a, #ino b),
+          Word.orb (differ (#size a, #size b),
+            Word.orb (differ (#mtime a, #mtime b), differ (#ctime a, #ctime b))))) = 0w0
+    end
   (* the later of its times, in seconds *)
   fun latestOf ({mtime, ctime, ...} : stamp) : LargeInt.int = LargeInt.fromInt (Int.max (mtime, ctime) div 1000000)
 
