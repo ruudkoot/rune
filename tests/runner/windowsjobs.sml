@@ -21,6 +21,7 @@ struct
     | command ["windows-exe-unwind"]=SOME (protect WindowsChecks.exeUnwind)
     | command ["windows-exe-bootstrap"]=SOME (protect WindowsChecks.exeBootstrap)
     | command ["windows-limits"]=SOME (protect WindowsChecks.limits)
+    | command ["windows-jit-region"]=SOME (protect WindowsChecks.jitRegion)
     | command ["windows-text-prepare"]=SOME (protect WindowsChecks.textPrepare)
     | command ["windows-text-oracle",bits]=SOME (protect (WindowsChecks.textOracle bits))
     | command ["windows-text-vm",vm]=SOME (protect (WindowsChecks.textVM vm))
@@ -80,7 +81,8 @@ struct
            @ [Test.requires ["llvm-readobj"] (exeJob "@headers" ["windows-exe-headers"]),
               exeJob "@unwind" ["windows-exe-unwind"],exeJob "@bootstrap" ["windows-exe-bootstrap"]])
         val tree=Test.describe "windows" (job "prepare" ["windows-prepare"] [] :: compile :: List.map one families
-                   @ (if selected then [] else [text,executables,Test.needs ["bin/rune-topology","bin/rune-topology.exe"]
+                   @ (if selected then [] else [text,executables,job "jit-region" ["windows-jit-region"] ["windows/prepare"],
+                                                Test.needs ["bin/rune-topology","bin/rune-topology.exe"]
                                                                   (job "limits" ["windows-limits"] ["windows/prepare"])]))
     in Test.requires ["windows"] (tags ((if selected then ["windows-selected"] else ["test-windows","nightly","windows","vm"])
                    @ ["component:windows"]) tree) end

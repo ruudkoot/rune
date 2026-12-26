@@ -234,12 +234,7 @@ void as_jmp(Asm *a, AsmLabel *l);
 void as_jcc(Asm *a, int cc, AsmLabel *l);
 void as_jmp_r(Asm *a, int r);
 void as_jmp_to(Asm *a, const void *at);
-/* a jump to l that as_patch_jmp may make a jump elsewhere once the code is
-   placed (a known call to a function compiled after it, performance M6):
-   the offset of what the patch writes; and the patch, to an address in
-   reach (the region's) */
-size_t as_jmp_site(Asm *a, AsmLabel *l);
-void as_patch_jmp(uint8_t *site, const void *to);
+void as_jmp_m(Asm *a, int base, int32_t disp);              /* to the address in memory at [base + disp] */
 void as_call_to(Asm *a, const void *at);                    /* a call of code at an address the code reaches: its region's */
 size_t as_trampoline(Asm *a, int win, uint64_t addr);       /* here, aligned: code that a call of it makes a call of C's addr with R_VM its first argument, by the convention; its offset */
 void as_call_r(Asm *a, int r);
@@ -259,9 +254,7 @@ void as_jmp_ret(Asm *a, int base, int32_t disp);
    padded before), which the callee's entry stores as its return word
    (as_pop_ret); the return through that word (as_ret_word: on x86-64
    `push [m]; ret`); and a return address made from the word, for a jump
-   to an entry that stores it again (as_push_ret). as_call_site is a call
-   to l that as_patch_call may make a call elsewhere: the offset of what
-   the patch writes. */
+   to an entry that stores it again (as_push_ret). */
 /* rd += v before such a call of call_len bytes (as_call_len): on x86-64
    an lea whose length makes the call end at an odd offset, so that no
    padding runs */
@@ -270,8 +263,6 @@ int as_call_len(int r);   /* the bytes of a call to a label or an address (r -1)
 void as_call_ret(Asm *a, AsmLabel *l);
 void as_call_ret_to(Asm *a, const void *at);
 void as_call_ret_r(Asm *a, int r);
-size_t as_call_site(Asm *a, AsmLabel *l);
-void as_patch_call(uint8_t *site, const void *to);
 void as_pop_ret(Asm *a, int base, int32_t disp);
 void as_push_ret(Asm *a, int base, int32_t disp);
 void as_ret_word(Asm *a, int base, int32_t disp);

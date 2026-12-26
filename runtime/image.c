@@ -1078,16 +1078,18 @@ int vm_become(VM *vm, const char *path) {
     /* the JIT's state goes on, its code for the program before let go when
        it is next asked for (jit_make), which the epoch tells it */
     next->shared->jit_program = vm->shared->jit_program;
-    next->jit_seen = vm->jit_seen;
     next->prog_epoch += vm->prog_epoch;
     next->apply = vm->apply;
     next->shared->host = vm->shared->host;
     next->shared->gc_log = vm->shared->gc_log;
     next->gc_log_t0 = vm->gc_log_t0;
     next->shared->gc_verify = vm->shared->gc_verify;
+    JitOwn own = vm->jit_own;   /* and the worker's part of it, which is not to go with this world */
+    memset(&vm->jit_own, 0, sizeof own);
     /* Nothing of this world is read again, so it goes before the other takes
        its place; the path was copied out of the heap by the caller. */
     if (vm_release(vm)) {
+        vm->jit_own = own;
         vm->io_errno = foreign_error(vm->shared->foreign)->error_number;
         sys_set_errno(vm->io_errno);
         vm_destroy(next);
@@ -1101,9 +1103,11 @@ int vm_become(VM *vm, const char *path) {
     *fiber = *next->fiber;
     *vm = *next;
     free(next);
+    vm->jit_own = own;
     vm->shared = shared;
     vm->fiber = fiber;
     shared->workers = vm;
+    shared->fibers = fiber;
     vm_view(vm);
     interrupt_again(vm);
     return 1;

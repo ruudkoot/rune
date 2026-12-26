@@ -206,6 +206,7 @@ typedef struct JitOptions {
     uint32_t stress;
     uint32_t tier;           /* --jit-tier=N: the tier functions are compiled at (0: the mode's; M9) */
     uint32_t deopt_stress;   /* --deopt-stress=N: code leaves for the interpreter at every Nth instruction boundary (M11) */
+    int region;              /* --jit-region=once|none: less than the system gives the memory of the code, as where a sandbox refuses it (runtime/register/jit.h, JitRegion); 0: what it gives */
     int returns;             /* --jit-returns=jmp|call: how compiled code returns (native-frames.md, M7); 0: the default */
     const char *native;      /* --native[=FILE]: the image of native code to load (jit/aot.c; "" beside the program); NULL: none */
     const char *native_rbc;  /* the program's file, which the image is checked against */
@@ -523,6 +524,7 @@ typedef struct Fiber {
     uint32_t raise_n;
     struct { uint32_t func, pc; } raise_frames[RAISE_FRAMES];
     StackSeen seen;          /* the collector's summary of its stack */
+    struct Fiber *next;      /* (VMShared.fibers) */
 } Fiber;
 
 /* A worker's copies (above): vm_view makes them, and nothing else writes
@@ -566,6 +568,29 @@ typedef struct OpenFile {
 #define FILE_BLOCKS 40       /* 8 files in the first block, twice as many in each after it */
 
 struct VMShared;
+
+/* A worker's own part of runtime/register's JIT (runtime/register/jit.h): the
+   words that its run writes at every crossing between the interpreter and
+   compiled code, apart from what is the program's -- the code, its region,
+   the table of calls: VMShared.jit_program -- so that two workers write no
+   word both. A world that becomes another (Runtime.restore) keeps it. */
+typedef struct JitOwn {
+    const void *at;          /* where compiled code is entered next (RUN_NATIVE) */
+    /* its cache of return words, which the walk of the frames reads in line
+       (JIT_SEEN; NULL while there is none), and the slots written since
+       they were last forgotten, each once */
+    struct LandingSeen *seen;
+    uint32_t *seen_used, nseen_used;
+    uint64_t stress_count;   /* --jit-stress: the calls into compiled code */
+    uint64_t deopt_count;    /* --deopt-stress: the boundaries passed since the code last left */
+    /* --jit-stats */
+    uint64_t handed_native;  /* the times the interpreter handed a frame to compiled code, and compiled code one back */
+    uint64_t handed_interp;
+    uint64_t osr_entries;    /* the times the interpreter went on in a function's code mid-way */
+    uint64_t deopts;         /* the times compiled code left mid-way (--deopt-stress) */
+    uint64_t walked_landings;   /* the return words of compiled code the walks of the frames looked up in the tables */
+    uint64_t *counts;        /* what the code counts of what it does (JitCount); NULL without --jit-stats */
+} JitOwn;
 
 typedef struct VM {
     /* First what compiled code reads and writes most, in 128 bytes:
@@ -745,9 +770,8 @@ typedef struct VM {
 #ifdef RUNE_CENSUS
     size_t census_used_stock;  /* alloc.used as the stock VM would count it (8-byte headers): the collector's trigger */
 #endif
-    /* ---- the worker's: its cache of return words (JitProgram.seen), which
-       the walk of the frames reads in line; NULL with VMShared.jit_program */
-    struct LandingSeen *jit_seen;
+    /* ---- the worker's: what its run writes of the JIT's */
+    JitOwn jit_own;
 
     struct VM *next_worker;  /* (FOR_WORKERS) */
 
@@ -758,6 +782,8 @@ typedef struct VM {
 
 typedef struct VMShared {
     VM *workers;             /* every worker of the program's (FOR_WORKERS); one today */
+    Fiber *fibers;           /* and every fiber, running or not, each with a stack that may hold
+                                addresses of the JIT's code (reg_stacks_each); one today */
 
     /* ---- the program */
     Program prog;
@@ -1598,9 +1624,14 @@ int vm_isa_after_load(VM *vm, char *err, size_t errlen);
 /* what the instruction set tells at the end of a run (--jit-stats,
    RUNE_APPLY_STATS), its last message; and what of it outlives its VM --
    the JIT's state, whose code the VM's thread may still have frames of
-   while it ends -- given back once that thread is gone (VMShared.jit_program) */
+   while it ends -- given back once that thread is gone (VMShared.jit_program);
+   and what of it is a worker's and holds no code, given back with the
+   worker (JitOwn). And what a fork makes of it, told in the child: the
+   memory of its code is the parent's too (sys_code_twice). */
+void vm_isa_forked(VM *vm);
 void vm_isa_report(VM *vm);
 void vm_isa_release(struct JitProgram *jit);
+void vm_isa_worker_release(VM *vm);
 /* The stack bytecode's general path of a call through a closure (D15 C;
    runtime/stack/isa_stack.c), for its loop: the closure and n arguments
    on the stack's top; a frame made (pushed at the closure, returning to

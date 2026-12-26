@@ -2501,6 +2501,7 @@ static int p_posix_fork(VM *vm) {
     int64_t pid = sys_fork();
     if (pid == 0) CENSUS_FORK_CHILD();   /* the child traces nothing: the parent's files are its */
     if (pid == 0) vm->shared->gc_log = NULL;     /* nor does it log: the parent's log is the parent's */
+    if (pid == 0) vm_isa_forked(vm);
     return ret(vm, 1, mk_int(pid));
 }
 

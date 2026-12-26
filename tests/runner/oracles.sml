@@ -1249,6 +1249,90 @@ struct
                  [("off", ["--jit=off"]), ("opt", ["--jit=all", "--jit-tier=2"])]
     end
 
+  (* the stress of invalidation invalidates: invalidated.sml, whose functions
+     are all compiled at their first call, as the mode stress of jitModes has
+     them, loses code while frames below return into it and handlers were
+     made by it, by what --jit-stats says, and prints what it is to; and at
+     tier 2, the heap and the frames checked at each collection (until the
+     concurrent runtime's M6 that mode invalidated nothing in any program of
+     tests/lang or tests/perf, and compared equal) *)
+  fun jitStress () =
+    let
+      val program = "tests/register/invalidated"
+      val dir = jitDir () ^ "/@stress"
+      val () = mkdirs dir
+      fun f x = dir ^ "/" ^ x
+      fun fail why = say ("FAIL jit.@stress: " ^ why ^ "\n")
+      val (_, stress, _) = valOf (List.find (fn (mode, _, _) => mode = "stress") jitModes)
+      (* the numbers of the line `code invalidated N times, for which S stacks, F frames and H handlers were walked` *)
+      fun walked l =
+        if String.isPrefix "runevm: jit: code invalidated " l then SOME (List.mapPartial Int.fromString (String.tokens Char.isSpace l))
+        else NONE
+      fun way (name, options) =
+        (ignore (exec {cmd = [jitVm (), "--jit-stats"] @ options @ ["prog.rbc"], dir = SOME dir, stdin = "",
+                       stdout = f ("stdout." ^ name), stderr = f ("stderr." ^ name), timeout = 600});
+         if not (same (f ("stdout." ^ name), program ^ ".expected")) then
+           fail (name ^ ": does not print " ^ program ^ ".expected: " ^ firstLine (f ("stderr." ^ name)))
+         else
+           case List.mapPartial walked (lines (read (f ("stderr." ^ name)))) of
+             [[times, stacks, frames, handlers]] =>
+               if times < 1000 then fail (name ^ ": code was invalidated only " ^ Int.toString times ^ " times")
+               else if stacks <> times then
+                 fail (name ^ ": " ^ Int.toString stacks ^ " stacks walked for " ^ Int.toString times ^ " invalidations, where there is one")
+               else if frames <= times orelse handlers <= times then fail (name ^ ": too few frames or handlers were walked")
+               else ()
+           | _ => fail (name ^ ": --jit-stats says nothing of invalidations"))
+    in
+      if exec {cmd = ["bin/rune", program ^ ".sml", "-o", f "prog.rbc"], dir = NONE, stdin = "", stdout = "", stderr = f "cerr",
+               timeout = 0} <> 0
+      then fail (program ^ ".sml does not compile: " ^ firstNonEmpty (f "cerr"))
+      else List.app way [("stress", stress),
+                         ("opt", ["--jit-calls=1", "--jit-work=1", "--jit-stress=5", "--gc-verify", "--nursery", "65536"])]
+    end
+
+  (* the memory of the code (README.md, The region): code-memory.sml, which
+     forks and goes on compiling on both sides of the fork, prints the same
+     however that memory is made, and --jit-stats says how it was: mapped
+     twice, with no page's protection changed since; once, with a change
+     before each write and after it; or not at all, with nothing compiled.
+     --jit-region makes what a system leaves that refuses the first, or
+     every executable page. *)
+  fun jitRegion () =
+    let
+      val program = "tests/register/code-memory"
+      val dir = jitDir () ^ "/@region"
+      val () = mkdirs dir
+      fun f x = dir ^ "/" ^ x
+      fun fail why = say ("FAIL jit.@region: " ^ why ^ "\n")
+      fun way (name, options, said, compiles) =
+        let
+          val status = exec {cmd = [jitVm (), "--jit-stats"] @ options @ ["prog.rbc"], dir = SOME dir, stdin = "",
+                             stdout = f ("stdout." ^ name), stderr = f ("stderr." ^ name), timeout = 600}
+          val stats = read (f ("stderr." ^ name))
+        in
+          if status <> 0 then fail (name ^ ": exits with " ^ Int.toString status ^ ": " ^ firstLine (f ("stderr." ^ name)))
+          else if not (same (f ("stdout." ^ name), program ^ ".expected")) then
+            fail (name ^ ": does not print " ^ program ^ ".expected: " ^ difference (program ^ ".expected", f ("stdout." ^ name)))
+          else if not (List.all (fn s => String.isSubstring s stats) said) then
+            fail (name ^ ": --jit-stats does not say " ^ String.concatWith " ... " said)
+          else if compiles = String.isSubstring "jit: 0 of " stats then
+            fail (name ^ (if compiles then ": nothing was compiled" else ": something was compiled"))
+          else ()
+        end
+      val twice = ["the code's memory is mapped twice", "; 0 changes of a page's protection"]
+    in
+      if exec {cmd = ["bin/rune", program ^ ".sml", "-o", f "prog.rbc"], dir = NONE, stdin = "", stdout = "", stderr = f "cerr",
+               timeout = 0} <> 0
+      then fail (program ^ ".sml does not compile: " ^ firstNonEmpty (f "cerr"))
+      else
+        List.app way
+          [("default", [], twice, true),
+           ("baseline", ["--jit=baseline", "--jit-calls=1", "--jit-work=1"], twice, true),
+           ("opt", ["--jit=all", "--jit-tier=2"], twice, true),
+           ("once", ["--jit-region=once"], ["the code's memory is mapped once"], true),
+           ("none", ["--jit-region=none"], ["no memory for code"], false)]
+    end
+
   (* A register program in the independent fixture assembler's text. *)
   fun assemble (rasm, rbc) =
     ((write (rbc, BytecodeFixture.assemble {opdefs = "runtime/register/regs.def", primdefs = "runtime/prims.def", listing = rasm}); true)
@@ -1335,11 +1419,17 @@ struct
      checkout's .rune holds the records of the libraries' indexes, which one
      mode writes and another, running beside it, reads, so that a mode's
      count turned on when it ran (the nightly of 2026-11-07, the slow
-     interpreter under qemu 10 instructions off) *)
+     interpreter under qemu 10 instructions off). The two that go back to the
+     interpreter most have the code's memory mapped once (JitRegion), so that
+     a program of this size runs that way too; and memory mapped twice is
+     shared, for which qemu runs every program as one of several threads,
+     each operand that the interpreter reads by a call: a third more of the
+     two that take longest *)
   val bootModes =
-    [("1", "off", ["--jit=off"]), ("2", "all", ["--jit=all"]), ("3", "odd", ["--jit=all", "--jit-only=odd"]),
+    [("1", "off", ["--jit=off"]), ("2", "all", ["--jit=all"]),
+     ("3", "odd", ["--jit=all", "--jit-only=odd", "--jit-region=once"]),
      ("4", "baseline", ["--jit=baseline"]), ("5", "opt", ["--jit=all", "--jit-tier=2"]),
-     ("6", "deopt", ["--jit=all", "--jit-tier=2", "--deopt-stress=7"])]
+     ("6", "deopt", ["--jit=all", "--jit-tier=2", "--deopt-stress=7", "--jit-region=once"])]
 
   fun jitBootCompile () =
     let val out = jitDir () ^ "-boot"
@@ -2119,6 +2209,8 @@ struct
     | ["jit-one-with", compiler, b, src] => SOME (fn () => jitOneWith (compiler, b, src))
     | ["jit-one-output", compiler, b, src] => SOME (fn () => jitOneOf false (compiler, b, src))
     | ["jit-probe"] => SOME jitProbe
+    | ["jit-region"] => SOME jitRegion
+    | ["jit-stress"] => SOME jitStress
     | ["aot-one", src] => SOME (fn () => aotOne (forHere, src, [("O1", [])]))
     | ["aot-one", "--levels", src] => SOME (fn () => aotOne (forHere, src, aotLevels))
     | ["aot-one", "--aarch64", src] => SOME (fn () => aotOne (forA64, src, [("O1", [])]))
@@ -2224,7 +2316,8 @@ struct
       Test.describe nm
         (List.map (tier "check")
            (List.map (fn src => j (jitName src, ["jit-one", src], [], 600, 3600)) (langPerf @ ["tests/opt/prims.sml"])
-            @ [j ("@probe", ["jit-probe"], [], 200, 600), j ("@every-opcode", ["jit-every-opcode"], [], 500, 600)]
+            @ [j ("@probe", ["jit-probe"], [], 200, 600), j ("@stress", ["jit-stress"], [], 200, 600), j ("@region", ["jit-region"], [], 200, 600),
+               j ("@every-opcode", ["jit-every-opcode"], [], 500, 600)]
             @ List.map (fn w => j ("@fatal-" ^ w, ["jit-fatal", w], [], 200, 600)) ["call", "decon", "global"]
             @ [j ("@every-instruction", ["jit-every-instruction"],
                   (nm ^ "/@every-opcode") :: List.map (fn s => nm ^ "/" ^ jitName s) (langPerf @ ["tests/opt/prims.sml"]), 200, 600),

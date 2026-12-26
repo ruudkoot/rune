@@ -159,63 +159,18 @@ void jit_landing_here(Jit *j, uint32_t pc) {
     j->nlands++;
 }
 
-void jit_pending(Jit *j, size_t off, uint32_t f, int call) {
-    if (j->npending == j->pending_cap) {
-        uint32_t cap = j->pending_cap ? 2 * j->pending_cap : 16;
-        void *p = realloc(j->pending, cap * sizeof *j->pending);
-        if (!p) { j->m.a.failed = 1; return; }
-        j->pending = p;
-        j->pending_cap = cap;
-    }
-    j->pending[j->npending].off = (uint32_t)off;
-    j->pending[j->npending].f = f;
-    j->pending[j->npending].call = call;
-    j->npending++;
-}
 /* code shared by the functions' code (item 24: jit/emit.c, apply_shared),
    n bytes that refer to nothing outside themselves by address: placed
-   from the region's top down, below what was placed before, its pages
-   alone made writable; NULL where the region has no room past its
-   functions and a megabyte for more */
-const void *jit_place_shared(JitProgram *jit, const uint8_t *code, size_t n) {
+   from the region's top down, below what was placed before; NULL where the
+   region has no room past its functions and a megabyte for more */
+const void *jit_place_shared(VM *vm, JitProgram *jit, const uint8_t *code, size_t n) {
     size_t size = (n + 15) & ~(size_t)15;
     if (!jit->code_mem || jit->code_top < jit->code_used + size + ((size_t)1 << 20)) return NULL;
     size_t at = jit->code_top - size;
-    size_t page = sys_code_page();
-    size_t lo = at & ~(page - 1), hi = (jit->code_top + page - 1) & ~(page - 1);
-    if (!sys_code_protect(jit->code_mem + lo, hi - lo, 0)) return NULL;
-    memcpy(jit->code_mem + at, code, n);
-    sys_code_protect(jit->code_mem + lo, hi - lo, 1);
-    sys_code_flush(jit->code_mem + at, n);
+    if (!jit_code_write(vm, jit, at, code, n)) return NULL;
     jit->code_top = at;
     return jit->code_mem + at;
 }
-#if JIT_TARGET
-/* function f has code: the known calls compiled while it had none made
-   jumps into it -- or calls, under --jit-returns=call, into the entry of
-   calls, where a jump pushed the return address first (M7) -- where their
-   callers' code is the same (M6) */
-static void patch_pending(JitProgram *jit, uint32_t f, int callret) {
-    CodeObject *co = &jit->codes[f];
-    const void *entry = callret ? (const void *)co->code : co->entry;
-    size_t page = sys_code_page();
-    for (uint32_t i = 0; i < co->npending; i++) {
-        struct PendingCall *pc = &co->pending[i];
-        if (jit->codes[pc->caller].code != pc->caller_entry) continue;   /* compiled again, or gone */
-        uint8_t *lo = (uint8_t *)((uintptr_t)pc->site & ~(uintptr_t)(page - 1));
-        size_t len = (uintptr_t)pc->site + 4 > (uintptr_t)lo + page ? 2 * page : page;
-        if (!sys_code_protect(lo, len, 0)) continue;
-        if (pc->call) as_patch_call(pc->site, entry);
-        else as_patch_jmp(pc->site, entry);
-        sys_code_protect(lo, len, 1);
-        sys_code_flush(pc->site, 4);
-        jit_depend(jit, f, pc->caller);
-    }
-    free(co->pending);
-    co->pending = NULL;
-    co->npending = co->pending_cap = 0;
-}
-#endif
 Site *jit_site(Jit *j, int kind, uint32_t pc) {
     if (!j->sites || j->nsites >= j->sites_cap) return NULL;
     Site *s = &j->sites[j->nsites++];
@@ -260,7 +215,7 @@ static int jit_h_apply(VM *vm) {
     if (r == REG_APPLY_ENTERED) {
         /* the function entered: into its code where it has some, else the interpreter */
         const CodeObject *co = &jit->codes[vm->func];
-        if (co->entry) { jit->at = co->entry; return RUN_NATIVE; }
+        if (co->entry) { vm->jit_own.at = co->entry; return RUN_NATIVE; }
         return RUN_INTERP;
     }
     /* a value, a partial application, for the RESULT after the call: put in
@@ -275,7 +230,7 @@ static int jit_h_apply(VM *vm) {
             vm->stack[vm->fp + (size_t)read_i32(code + ret_pc + 1)] = v;
             vm->pc = ret_pc + 5;
             vm->instructions++;   /* the RESULT, passed over here, which the interpreter runs */
-            jit->at = on;
+            vm->jit_own.at = on;
             return RUN_NATIVE;
         }
     }
@@ -285,8 +240,7 @@ static int jit_h_apply(VM *vm) {
 
 int jit_h_prim(VM *vm, int prim, int32_t d, uint32_t at) {
     const uint8_t *L = vm->prog.code + at;
-    JitProgram *jit = jit_program(vm);
-    if (jit->prim_calls) jit->prim_calls[prim]++;
+    if (vm->jit_own.counts) vm->jit_own.counts[JIT_PRIMS + prim]++;   /* --jit-stats */
     Value *base = vm->stack + vm->fp;
     uint32_t n = prim_arity[prim];
     if (prim_fast(vm, prim, n, base, L, &base[d])) return 0;
@@ -296,7 +250,7 @@ int jit_h_prim(VM *vm, int prim, int32_t d, uint32_t at) {
     }
     const void *native = vm->hp ? vm->handlers[vm->hp - 1].native : NULL;
     int r = prim_table[prim](vm);
-    if (r == 1) { if (native) { jit_program(vm)->at = native; return RUN_NATIVE; } return RUN_INTERP; }
+    if (r == 1) { if (native) { vm->jit_own.at = native; return RUN_NATIVE; } return RUN_INTERP; }
     if (r == PRIM_NEW_WORLD) vm_fatal(vm, "a primitive that changes the world in PRIM");
     Value v = vm_pop(vm);
     vm->stack[vm->fp + (size_t)d] = v;
@@ -395,6 +349,14 @@ int jit_h_enter_interp(VM *vm) {
     const Function *fn = &vm->prog.funcs[vm->func];
     vm->pc = fn->code_offset;
     vm->sp = vm->fp + fn->nlocals;
+    JitProgram *jit = vm->shared->jit_program;
+    CodeObject *co = &jit->codes[vm->func];
+    if (jit->stress && co->entry) {
+        /* --jit-stress, under which the table sends the calls of a function
+           that has code here too, to be counted (jit_compile_tier) */
+        if (++vm->jit_own.stress_count % jit->stress == 0) jit_invalidate(vm, jit, vm->func);
+        else { vm->jit_own.at = co->entry; return RUN_NATIVE; }
+    }
     return RUN_INTERP;
 }
 
@@ -421,22 +383,20 @@ static const void *handler_native(VM *vm) {
 /* what the driver is to do after a raise: into the handler's native code,
    or the interpreter */
 static int after_raise(VM *vm, const void *native) {
-    if (native) { jit_program(vm)->at = native; return RUN_NATIVE; }
+    if (native) { vm->jit_own.at = native; return RUN_NATIVE; }
     return RUN_INTERP;
 }
 
 /* PUSHHANDLER o, the handler's native code at native */
 void jit_h_push_handler(VM *vm, int32_t pc, const void *native) {
-    JitProgram *jit = jit_program(vm);
-    if (jit->prim_calls) jit->pushes_c++;   /* --jit-stats */
+    if (vm->jit_own.counts) vm->jit_own.counts[JIT_PUSHES_C]++;   /* --jit-stats */
     vm_push_handler(vm, (uint32_t)pc);
     vm->handlers[vm->hp - 1].native = native;
 }
 /* RAISE s: the handler's native code to go on at, or NULL for the
    interpreter; an uncaught exception ends the program in vm_raise */
 const void *jit_h_raise(VM *vm, int32_t s) {
-    JitProgram *jit = jit_program(vm);
-    if (jit->prim_calls) jit->raises_c++;   /* --jit-stats */
+    if (vm->jit_own.counts) vm->jit_own.counts[JIT_RAISES_C]++;   /* --jit-stats */
     Value v = vm->stack[vm->fp + (size_t)s];
     const void *native = handler_native(vm);
     vm_raise(vm, v);
@@ -1018,24 +978,14 @@ static void emit_slow(Masm *m, Slow *sp) {
         /* no reload: the VM may be in the callee's frame, whose slots are
            not this function's homes, and the code is left */
         ms_handback_rax(m);
-    } else if (s.kind == SLOW_CALL_TABLE) {
-        /* a known call to function s.a, which had no code when this was
-           compiled, through the table of calls (M6) -- until it has some,
-           when the jump here becomes a jump there (patch_pending) */
-        as_ld64(&m->a, R_S0, VMR, (int32_t)offsetof(VM, view.jit_calls));
-        as_ld64(&m->a, R_S0, R_S0, (int32_t)((size_t)s.a * sizeof(CallInfo) + offsetof(CallInfo, entry)));
-        as_mov_ri(&m->a, R_S6, 2 * (int64_t)s.a + 1);   /* the callee's word, for the stub of the interpreter (ms_emit_call_interp) */
-        as_jmp_r(&m->a, R_S0);
-
     } else if (s.kind == SLOW_INTERRUPT) {
         emit_poll(m, &s, s.n, (MsHelper)jit_h_interrupt);
     } else if (s.kind == SLOW_DEOPT) {
-        /* --deopt-stress: the Nth boundary reached (r11 is the counter's
-           address): the count begun again, the exit counted, and out
-           to the interpreter at s.pc, s.n instructions of the run left */
-        as_st64i(&m->a, R_S6, 0, 0);
-        as_mov_ri(&m->a, R_S6, (int64_t)(intptr_t)&j->jit->deopts);
-        as_add_mi(&m->a, R_S6, 0, 1);
+        /* --deopt-stress: the Nth boundary reached: the count begun again,
+           the exit counted, and out to the interpreter at s.pc, s.n
+           instructions of the run left */
+        as_st64i(&m->a, VMR, (int32_t)offsetof(VM, jit_own.deopt_count), 0);
+        as_add_mi(&m->a, VMR, (int32_t)offsetof(VM, jit_own.deopts), 1);
         ms_exit(m, s.pc, s.n);
     } else if (s.kind == SLOW_PRIM) {
         /* a primitive done in line, in a case that is the helper's (M7):
@@ -1228,9 +1178,8 @@ static int emit_function(Jit *j, Scan *sc) {
             Slow *s = ms_slow(m, SLOW_DEOPT, j->next);
             if (s) {
                 s->n = run_left;
-                as_mov_ri(&m->a, R_S6, (int64_t)(intptr_t)&j->jit->deopt_count);
-                as_add_mi(&m->a, R_S6, 0, 1);
-                as_cmp_mi(&m->a, R_S6, 0, (int32_t)j->jit->deopt_stress);
+                as_add_mi(&m->a, VMR, (int32_t)offsetof(VM, jit_own.deopt_count), 1);
+                as_cmp_mi(&m->a, VMR, (int32_t)offsetof(VM, jit_own.deopt_count), (int32_t)j->jit->deopt_stress);
                 as_jcc(&m->a, CC_AE, &s->here);
             }
         }
@@ -1259,13 +1208,15 @@ static const MsHelper helpers[] = {
 int jit_region_init(VM *vm, JitProgram *jit) {
 #if JIT_TARGET
     if (jit->code_mem) return 1;
+    if (jit->full) return 0;   /* refused before */
     size_t cap = (size_t)64 << 20;
     /* a native executable's own, in its bss, where its native code and
        the JIT's reach each other (LinkedProgram); else the system's */
     const LinkedProgram *lp = vm->shared->linked;
-    uint8_t *mem = lp && lp->region_size >= cap && (uintptr_t)LINKED_AT(lp, region) % sys_code_page() == 0
-                 ? (uint8_t *)(uintptr_t)LINKED_AT(lp, region) : sys_code_alloc(cap);
-    if (!mem) return 0;
+    uint8_t *own = lp && lp->region_size >= cap && (uintptr_t)LINKED_AT(lp, region) % sys_code_page() == 0
+                 ? (uint8_t *)(uintptr_t)LINKED_AT(lp, region) : NULL;
+    if (!jit_region_map(vm, jit, cap, own)) { jit->full = 1; return 0; }
+    uint8_t *mem = jit->code_mem;
     Asm a; as_init(&a);
     size_t enter_at = 0;
     ms_emit_enter(&a, JIT_WIN);
@@ -1306,12 +1257,14 @@ int jit_region_init(VM *vm, JitProgram *jit) {
         from[i] = at;
         to[i] = mem + as_trampoline(&a, JIT_WIN, at);
     }
-    if (a.failed || a.n > cap) { as_free(&a); free(from); free(to); return 0; }
-    memcpy(mem, a.buf, a.n);
-    jit->code_mem = mem;
-    jit->code_ours = !lp || mem != LINKED_AT(lp, region);
-    jit->code_cap = cap;
-    jit->code_top = cap;
+    /* nothing names the region until the stubs are there to run */
+    if (a.failed || a.n > cap || !jit_code_write(vm, jit, 0, a.buf, a.n)) {
+        as_free(&a); free(from); free(to);
+        jit_region_free(jit);
+        jit->region = JIT_REGION_NONE;
+        jit->full = 1;
+        return 0;
+    }
     jit->code_used = (a.n + 15) & ~(size_t)15;
     jit->enter_at = mem + enter_at;
     jit->leave_at = mem + leave_at;
@@ -1319,15 +1272,11 @@ int jit_region_init(VM *vm, JitProgram *jit) {
     /* compiled code's RET goes where a frame's return word says, which for
        a frame not pushed by compiled code -- every one there is so far --
        is here (M6; native-frames.md, M4) */
-    vm->shared->ret_tramp = jit->ret_tramp = mem + ret_at;
-    vm->shared->ret_word = (Value)(uintptr_t)vm->shared->ret_tramp + JIT_RET_BIAS;
-    if (vm->frames_active) reg_frames_ret_word(vm);
+    jit->ret_tramp = mem + ret_at;
     /* and the stack's watermark is kept by the barrier from here on (M5) */
     jit->barrier = mem + barrier_at;
     jit->select = mem + select_at;
-    vm->shared->barrier_stub = (Value)(uintptr_t)jit->barrier + JIT_RET_BIAS;
-    vm_view(vm);
-    reg_barrier_arm(vm);
+    jit_stubs_everywhere(vm, jit);
     /* and a call to a function with no code goes here (M6) */
     jit->call_interp = mem + call_interp_at;
     for (uint32_t i = 0; jit->calls && i < jit->nfuncs; i++)
@@ -1336,7 +1285,6 @@ int jit_region_init(VM *vm, JitProgram *jit) {
     jit->tramp_to = to;
     jit->tramp_mask = size - 1;
     as_free(&a);
-    if (!sys_code_protect(mem, cap, 1)) return 0;
     return 1;
 #else
     (void)vm; (void)jit;
@@ -1488,17 +1436,8 @@ int jit_compile_tier(VM *vm, JitProgram *jit, uint32_t f, int tier) {
         if (jit->code_used + size > jit->code_top) ok = 0;
         else {
             uint8_t *at = jit->code_mem + jit->code_used;
-            /* the pages the code lands in alone are made writable and
-               executable again: protecting the whole region, 64 MB, for
-               each function was most of a compile on Windows */
-            size_t page = sys_code_page();
-            size_t lo = jit->code_used & ~(page - 1);
-            size_t hi = (jit->code_used + size + page - 1) & ~(page - 1);
-            if (!sys_code_protect(jit->code_mem + lo, hi - lo, 0)) ok = 0;
+            if (!jit_code_write(vm, jit, jit->code_used, j.m.a.buf, j.m.a.n)) ok = 0;
             else {
-                memcpy(at, j.m.a.buf, j.m.a.n);
-                sys_code_protect(jit->code_mem + lo, hi - lo, 1);
-                sys_code_flush(at, j.m.a.n);
                 jit->code_used += size;
                 /* the table of pc to address: every target bound (M6) */
                 uint32_t nosr = 0;
@@ -1537,25 +1476,7 @@ int jit_compile_tier(VM *vm, JitProgram *jit, uint32_t f, int tier) {
                 co->size = (uint32_t)j.m.a.n;
                 co->code = at;
                 co->entry = at + j.entry.at;   /* published last */
-                jit->calls[f].entry = at;   /* where calls go (M6): the code's start, a call's entry under --jit-returns=call (M7) */
-                /* this code's known calls to functions with no code, to be
-                   patched when each is compiled; and those to this one */
-                for (uint32_t i = 0; i < j.npending; i++) {
-                    CodeObject *callee = &jit->codes[j.pending[i].f];
-                    if (callee->npending == callee->pending_cap) {
-                        uint32_t cap = callee->pending_cap ? 2 * callee->pending_cap : 4;
-                        struct PendingCall *pcs = realloc(callee->pending, cap * sizeof *pcs);
-                        if (!pcs) break;   /* not patched: the call keeps going through the table */
-                        callee->pending = pcs;
-                        callee->pending_cap = cap;
-                    }
-                    callee->pending[callee->npending].site = at + j.pending[i].off;
-                    callee->pending[callee->npending].caller = f;
-                    callee->pending[callee->npending].caller_entry = at;
-                    callee->pending[callee->npending].call = j.pending[i].call;
-                    callee->npending++;
-                }
-                if (co->npending) patch_pending(jit, f, j.callret);
+                if (!jit->stress) jit->calls[f].entry = at;   /* where calls go (M6): the code's start, a call's entry under --jit-returns=call (M7); under --jit-stress by the driver, which counts them (jit_h_enter_interp) */
                 jit->compiled++;
                 if (j.tier == 2) jit->compiled_opt++;
                 if (j.m.marks) jit_dump_function(&j, at);
@@ -1570,7 +1491,6 @@ int jit_compile_tier(VM *vm, JitProgram *jit, uint32_t f, int tier) {
     if (sync_live != j.live_in) free(sync_live);
     free(j.live_in); free(j.homes);
     free(j.sites);
-    free(j.pending);
     free(j.land_offs); free(j.land_pcs);
     free(sc.start); free(sc.target); free(sc.ends); free(sc.phantom);
     free(marks.at);

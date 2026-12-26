@@ -14,6 +14,14 @@
 #define M (&j->m)
 #define A (&j->m.a)
 
+/* --jit-stats: one more of what (JitCount) counted by the worker that runs
+   the code, r a scratch register of the emitter's */
+static void tally(Jit *j, int what, int r) {
+    if (!j->jit->stats) return;
+    as_ld64(A, r, VMR, OFF(jit_own.counts));
+    as_add_mi(A, r, 8 * what, 1);
+}
+
 void emit_HALT(Jit *j, uint32_t pc) {
     (void)pc;
     ms_sync(M, j->next, 0);
@@ -255,10 +263,7 @@ static int div_const(Jit *j, int32_t p, int32_t d, int32_t x, int32_t y, AsmLabe
             done = div_plan(&pl, op, sign, c, num64 ? 64 : DIV_PAYLOAD_BITS);
             break;
         }
-    if (j->jit->prim_calls) {   /* --jit-stats */
-        as_mov_ri(A, R_S0, (int64_t)(intptr_t)(done ? &j->jit->div_const : &j->jit->div_var));
-        as_add_mi(A, R_S0, 0, 1);
-    }
+    tally(j, done ? JIT_DIV_CONST : JIT_DIV_VAR, R_S0);
     if (!done) return 0;
     if (num64) ms_one_num64(M, x, tag, slow);
     else { ms_one_imm(M, x, tag, slow); ms_untag(M, R_S0, tag); }
@@ -300,10 +305,7 @@ static void equal(Jit *j, int32_t d, int32_t x, int32_t y, int poly, AsmLabel *s
         return;
     }
     AsmLabel done, heap; as_label_init(&done); as_label_init(&heap);
-    if (poly && j->jit->prim_calls) {   /* --jit-stats: poly_eq's calls from code */
-        as_mov_ri(A, R_S2, (int64_t)(intptr_t)&j->jit->eq_calls);
-        as_add_mi(A, R_S2, 0, 1);
-    }
+    if (poly) tally(j, JIT_EQ_CALLS, R_S2);
     ms_two_words(M, x, y, poly ? &heap : slow);
     as_cmp_rr(A, R_S0, R_S1);
     set_bool(j, d, CC_E);
@@ -330,10 +332,7 @@ static void equal(Jit *j, int32_t d, int32_t x, int32_t y, int poly, AsmLabel *s
         ms_bool_flags(M, R_S0);
         as_jmp(A, &done);
         as_bind(A, &walk);
-        if (j->jit->prim_calls) {   /* --jit-stats: and those walked in C */
-            as_mov_ri(A, R_S2, (int64_t)(intptr_t)&j->jit->eq_walked);
-            as_add_mi(A, R_S2, 0, 1);
-        }
+        tally(j, JIT_EQ_WALKED, R_S2);
         ms_sync(M, j->next, 0);
         ms_slot_addr(M, ms_arg(M, 1), x);
         ms_slot_addr(M, ms_arg(M, 2), y);
@@ -1095,10 +1094,7 @@ void emit_PRIM(Jit *j, uint32_t pc, int32_t a, int32_t b, const uint8_t *L, uint
     (void)pc;
     if (prim_inline(j, a, b, L, n)) return;
     AsmLabel raised, hand, done; as_label_init(&raised); as_label_init(&hand); as_label_init(&done);
-    if (j->jit->prim_calls) {   /* --jit-stats: the count of calls of this primitive */
-        as_mov_ri(A, R_S0, (int64_t)(intptr_t)&j->jit->prim_calls[a]);
-        as_add_mi(A, R_S0, 0, 1);
-    }
+    tally(j, JIT_PRIMS + a, R_S0);
     for (uint32_t i = 0; i < n; i++) ms_need_word(M, read_i32(L + 4 * i));   /* before anything is pushed */
     for (uint32_t i = 0; i < n; i++) ms_copy(M, (int32_t)(j->m.nlocals + i), read_i32(L + 4 * i));
     ms_sync(M, j->next, (int)n);
@@ -1427,10 +1423,23 @@ void emit_FIELD(Jit *j, uint32_t pc, int32_t a, int32_t b, int32_t c, int32_t d)
 #define HEADER_AT(above, k) ((int32_t)sizeof(Value) * ((int32_t)(above) - (k)))
 
 static void fill_unit(Jit *j, int base_reg, uint32_t fill_from, uint32_t nlocals);
+/* a known call to a function f that has no code as this one is compiled:
+   where the table of calls says (M6) -- its code, once it has some, or the
+   stub that hands the frame to the interpreter, whose registers are the
+   stack's clean part's, values every one (for a callee without an arity in
+   the section the caller filled them: make_registers). The table in r, and
+   the callee's word where the stub wants it (ms_emit_call_interp); the
+   entry's offset in the table. The code stays as it is when f is compiled:
+   nothing published is written (CallInfo). */
+static int32_t table_entry(Jit *j, int r, uint32_t f) {
+    as_ld64(A, r, VMR, OFF(view.jit_calls));
+    as_mov_ri(A, R_S6, 2 * (int64_t)f + 1);
+    return (int32_t)((size_t)f * sizeof(CallInfo) + offsetof(CallInfo, entry));
+}
 /* into the callee whose frame is on top and whose registers r14 now
    names: its code where it has some, else the interpreter, the VM made
    exact for it */
-static void to_callee(Jit *j, uint32_t f, const Function *fn) {
+static void to_callee(Jit *j, uint32_t f) {
     /* straight into the callee's code where it has some (M7): a call to
        this very function to its entry's label, another's by a jump to
        its address, which makes this function go when that one is
@@ -1446,23 +1455,14 @@ static void to_callee(Jit *j, uint32_t f, const Function *fn) {
        address as the frame's word (native-frames.md, M7): a jump there
        pushes the word first */
     if (j->callret) as_push_ret(A, BASER, HEADER_AT(0, 1));
-    /* else a jump to where the table of calls says (M6), out of line --
-       its code, once it has some, or the stub that hands the frame to the
-       interpreter, whose registers are the stack's clean part's, values
-       every one (for a callee without an arity in the section the caller
-       filled them: make_registers) -- which becomes a jump into its code
-       when it is compiled (patch_pending) */
-    (void)fn;
-    Slow *s = ms_slow(M, SLOW_CALL_TABLE, j->next);
-    if (!s) return;
-    s->a = (int32_t)f;
-    jit_pending(j, as_jmp_site(A, &s->here), f, 0);
+    int32_t at = table_entry(j, R_S0, f);
+    as_jmp_m(A, R_S0, at);
 }
 /* The same for a known call under --jit-returns=call (M7): a `call` into
    the callee's entry for calls, which stores the return address as the
    frame's return word -- its register entry's where the arguments are in
-   registers (reg) -- or into the slow path of the table of calls, whose
-   entries do so too */
+   registers (reg) -- or through the table of calls, whose entries do so
+   too */
 static void call_callee(Jit *j, uint32_t f, int reg) {
     if (f == j->f) { as_call_ret(A, reg ? &j->reg_call_entry : &j->call_entry); return; }
     const CodeObject *co = &j->jit->codes[f];
@@ -1471,10 +1471,9 @@ static void call_callee(Jit *j, uint32_t f, int reg) {
         as_call_ret_to(A, co->code + (reg ? co->reg_call : 0));
         return;
     }
-    Slow *s = ms_slow(M, SLOW_CALL_TABLE, j->next);
-    if (!s) return;
-    s->a = (int32_t)f;
-    jit_pending(j, as_call_site(A, &s->here), f, 1);
+    int32_t at = table_entry(j, R_S0, f);
+    as_ld64(A, R_S0, R_S0, at);
+    as_call_ret_r(A, R_S0);
 }
 /* room on the stack for need values above the frame's base, in the
    stack's clean part (VM.stack_clean, M6), or the slow path that claims
@@ -1633,7 +1632,7 @@ void emit_CALLK(Jit *j, uint32_t pc, int32_t a, int32_t b, const uint8_t *L, uin
     else as_add_ri(A, BASER, (int32_t)sizeof(Value) * (int32_t)(j->m.nlocals + MS_HEADER));
     ms_role(M, MR_JUMP);
     if (j->callret) call_callee(j, (uint32_t)a, ph != NULL);
-    else if (!ph) to_callee(j, (uint32_t)a, fn);
+    else if (!ph) to_callee(j, (uint32_t)a);
     else if (!reg_entry) as_jmp(A, &j->labels[0]);   /* itself, past its entry's landing */
     else {
         jit_depend(j->jit, (uint32_t)a, j->f);
@@ -1716,7 +1715,7 @@ void emit_TAILCALLK(Jit *j, uint32_t pc, int32_t a, int32_t b, const uint8_t *L,
         as_st64i(A, BASER, HEADER_AT(0, 2), (int32_t)mk_unit());
     }
     ms_role(M, MR_JUMP);
-    to_callee(j, (uint32_t)a, fn);
+    to_callee(j, (uint32_t)a);
     ms_role(M, MR_BODY);
 }
 /* ---- calls through a closure, in line (M7) ---- */
@@ -2017,7 +2016,7 @@ static void apply_fast(Jit *j, int32_t a, uint32_t n, const int32_t *args, AsmLa
         call_header(j, -1, fn->reads_closure, after, R_S3);
         as_add_ri(A, BASER, (int32_t)sizeof(Value) * (int32_t)above);
         ms_role(M, MR_JUMP);
-        to_callee(j, stub, fn);
+        to_callee(j, stub);
     }
     as_label_free(&pap); as_label_free(&make); as_label_free(&over); as_label_free(&more);
 }
@@ -2110,7 +2109,7 @@ static void apply_fast_tail(Jit *j, int32_t a, uint32_t n, const int32_t *args, 
         ms_role(M, MR_FRAME);
         if (fn->reads_closure) as_st64i(A, BASER, HEADER_AT(0, 2), (int32_t)mk_unit());
         ms_role(M, MR_JUMP);
-        to_callee(j, stub, fn);
+        to_callee(j, stub);
     }
     as_label_free(&pap); as_label_free(&make); as_label_free(&over); as_label_free(&more);
 }
@@ -2311,7 +2310,7 @@ static const void *apply_shared(Jit *j, uint32_t n, int tail) {
     m.win = j->m.win; m.nfields = UINT32_MAX;   /* (Windows's convention as the function's) */
     m.alloc_reg = 1;   /* as every function's code keeps it (compile.c) */
     emit_apply_shared(j->vm, &m, n, tail);
-    const void *at = m.a.failed ? NULL : jit_place_shared(jit, m.a.buf, m.a.n);
+    const void *at = m.a.failed ? NULL : jit_place_shared(j->vm, jit, m.a.buf, m.a.n);
     as_free(&m.a);
     jit->apply_shared[tail][n] = at;
     return at;
@@ -2625,10 +2624,7 @@ void emit_PRIMPUSH(Jit *j, uint32_t pc, int32_t a, const uint8_t *L, uint32_t n)
    else the helper, which grows the table */
 void emit_PUSHHANDLER(Jit *j, uint32_t pc, int32_t a) {
     AsmLabel full, pushed; as_label_init(&full); as_label_init(&pushed);
-    if (j->jit->prim_calls) {   /* --jit-stats */
-        as_mov_ri(A, R_S0, (int64_t)(intptr_t)&j->jit->pushes);
-        as_add_mi(A, R_S0, 0, 1);
-    }
+    tally(j, JIT_PUSHES, R_S0);
     as_ld64(A, R_S0, VMR, OFF(hp));
     as_cmp_rm(A, R_S0, VMR, OFF(handlers_cap));
     as_jcc(A, CC_AE, &full);
@@ -2675,10 +2671,7 @@ void emit_CATCH(Jit *j, uint32_t pc, int32_t a) {
 void emit_RAISE(Jit *j, uint32_t pc, int32_t a) {
     (void)pc;
     AsmLabel hand; as_label_init(&hand);
-    if (j->jit->prim_calls) {   /* --jit-stats */
-        as_mov_ri(A, R_S0, (int64_t)(intptr_t)&j->jit->raises);
-        as_add_mi(A, R_S0, 0, 1);
-    }
+    tally(j, JIT_RAISES, R_S0);
     /* the homes written back first: a raw one's word may be a box, whose
        helper clobbers rax */
     if (j->m.has_handlers) ms_writeback(M, M->cur_pc);

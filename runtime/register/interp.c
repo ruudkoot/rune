@@ -34,8 +34,8 @@
                 if (!me_->entry && ++me_->work >= jit->work_threshold) jit_tier_up(vm, jit, vm->func); \
                 if (!co_->entry && ++co_->calls >= jit->calls_threshold) jit_tier_up(vm, jit, (f)); \
             } \
-            if (co_->entry && jit->stress && ++jit->stress_count % jit->stress == 0) jit_invalidate(vm, jit, (f)); \
-            if (co_->entry) { SYNC(); jit->at = co_->entry; jit->handed_native++; return RUN_NATIVE; } \
+            if (co_->entry && jit->stress && ++vm->jit_own.stress_count % jit->stress == 0) jit_invalidate(vm, jit, (f)); \
+            if (co_->entry) { SYNC(); vm->jit_own.at = co_->entry; vm->jit_own.handed_native++; return RUN_NATIVE; } \
         } \
     } while (0)
 /* a JUMP back to t, the head of a loop (M6): the function's counter, its
@@ -48,7 +48,7 @@
             if (!co_->entry && JIT_TIERS(vm->shared->jit.mode) && ++co_->work >= jit->work_threshold) jit_tier_up(vm, jit, vm->func); \
             if (co_->entry) { \
                 const void *at_ = jit_osr(co_, (t)); \
-                if (at_) { pc = (t); SYNC(); jit->at = at_; jit->osr_entries++; return RUN_NATIVE; } \
+                if (at_) { pc = (t); SYNC(); vm->jit_own.at = at_; vm->jit_own.osr_entries++; return RUN_NATIVE; } \
             } \
         } \
     } while (0)
@@ -107,11 +107,11 @@ static int poll_slow(VM *vm, uint32_t len, int call) {
     do { \
         if (jit && jit->codes[(f)].entry) { \
             const void *at_ = jit_osr(&jit->codes[(f)], (at_pc)); \
-            if (at_) { SYNC(); jit->at = at_; jit->osr_entries++; return RUN_NATIVE; } \
+            if (at_) { SYNC(); vm->jit_own.at = at_; vm->jit_own.osr_entries++; return RUN_NATIVE; } \
         } \
     } while (0)
 /* a return into native code, at the address the frame kept */
-#define RETURN_NATIVE(at_) do { SYNC(); jit->at = (at_); jit->handed_native++; return RUN_NATIVE; } while (0)
+#define RETURN_NATIVE(at_) do { SYNC(); vm->jit_own.at = (at_); vm->jit_own.handed_native++; return RUN_NATIVE; } while (0)
 /* a return into compiled code, at the landing of the return word w, which
    takes the value v from the VM (the enter stub) with the frame that
    returns as it is: its landing pops it (native-frames.md, M4) */
@@ -120,8 +120,8 @@ static int poll_slow(VM *vm, uint32_t len, int call) {
         if (jit) { \
             SYNC(); \
             vm->ret_value = (v); \
-            jit->at = (const void *)(uintptr_t)((w) - JIT_RET_BIAS); \
-            jit->handed_native++; \
+            vm->jit_own.at = (const void *)(uintptr_t)((w) - JIT_RET_BIAS); \
+            vm->jit_own.handed_native++; \
             return RUN_NATIVE; \
         } \
     } while (0)
@@ -214,9 +214,9 @@ int vm_loop(VM *vm) {
             if (!co->entry && JIT_TIERS(vm->shared->jit.mode) && vm->pc == vm->prog.funcs[f].code_offset
                 && ++co->calls >= jit->calls_threshold) jit_tier_up(vm, jit, f);
             const void *at = co->entry ? jit_osr(co, vm->pc) : NULL;
-            if (at) { jit->at = at; jit->osr_entries++; r = RUN_NATIVE; }
+            if (at) { vm->jit_own.at = at; vm->jit_own.osr_entries++; r = RUN_NATIVE; }
         }
-        if (r == RUN_NATIVE) r = jit_run(vm, jit, jit->at);
+        if (r == RUN_NATIVE) r = jit_run(vm, jit, vm->jit_own.at);
         else r = vm->shared->trace ? loop_traced(vm, jit) : loop_fast(vm, jit);
         if (r == RUN_HALT) return 0;
     }
@@ -260,6 +260,8 @@ int vm_jit_arg(const char *arg, JitOptions *jit, int *check) {
     if (strcmp(arg, "--jit-check") == 0) { *check = 1; return 1; }
     if (strcmp(arg, "--native") == 0) { jit->native = ""; return 1; }
     if (strncmp(arg, "--native=", 9) == 0 && arg[9]) { jit->native = arg + 9; return 1; }
+    if (strcmp(arg, "--jit-region=once") == 0) { jit->region = JIT_REGION_ONCE; return 1; }
+    if (strcmp(arg, "--jit-region=none") == 0) { jit->region = JIT_REGION_NONE; return 1; }
     if (strcmp(arg, "--jit-returns=jmp") == 0) { jit->returns = JIT_RET_JMP; return 1; }
     if (strcmp(arg, "--jit-returns=call") == 0) { jit->returns = JIT_RET_CALL; return 1; }
     if (strcmp(arg, "--jit=off") == 0) { jit->mode = JIT_OFF; return 1; }

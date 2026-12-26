@@ -677,7 +677,11 @@ refuses the other's file and image.
   native code (`RUNEVM_JIT=MODE` in the environment where no `--jit=` is
   given, which `runevm-stack` ignores, since the compiler runs on it), `--jit-stats`
   prints at exit what the JIT did, and `--jit-check` runs a few bytes of
-  code from executable memory and exits. `runevm-stack` refuses all three
+  code from memory for code, made as the JIT makes its own, and exits.
+  `--jit-region=once|none` gives the JIT less than the system does: its
+  memory mapped once, whose protection changes as code is added, or none, as
+  in a sandbox that refuses more (runtime/register/README.md, *The region*).
+  `runevm-stack` refuses all four
   options: the JIT is `runtime/register`'s. Compiled code counts, allocates
   and prints what the loop does: the oracle `jit` of `tests/runner/oracles.sml` holds it to that.
   `--trace` runs every instruction interpreted, whatever `--jit=` says.

@@ -5505,6 +5505,32 @@ int sys_code_protect(void *code, size_t size, int executable) {
 }
 void sys_code_flush(void *code, size_t size) { FlushInstructionCache(GetCurrentProcess(), code, size); }
 void sys_code_free(void *code, size_t size) { (void)size; VirtualFree(code, 0, MEM_RELEASE); }
+/* A section of the paging file and two views of it. Not in the place of an
+   executable's own section (at), which no view can take: refused. There is
+   no fork (sys_has_fork), so no copy for a child. */
+void *sys_code_twice(size_t size, void *at, void **write) {
+    if (at) { errno = ENOSYS; return NULL; }
+    HANDLE h = CreateFileMappingW(INVALID_HANDLE_VALUE, NULL, PAGE_EXECUTE_READWRITE | SEC_COMMIT,
+                                  (DWORD)((uint64_t)size >> 32), (DWORD)size, NULL);
+    if (!h) { errno = errno_of_win(GetLastError()); return NULL; }
+    void *x = MapViewOfFile(h, FILE_MAP_READ | FILE_MAP_EXECUTE, 0, 0, size);
+    void *w = x ? MapViewOfFile(h, FILE_MAP_WRITE, 0, 0, size) : NULL;
+    DWORD e = GetLastError();
+    CloseHandle(h);   /* (the views keep the section) */
+    if (!w) {
+        if (x) UnmapViewOfFile(x);
+        errno = errno_of_win(e);
+        return NULL;
+    }
+    *write = w;
+    return x;
+}
+int sys_code_twice_again(void *code, void *write, size_t size, size_t low, size_t high) {
+    (void)code; (void)write; (void)size; (void)low; (void)high;
+    errno = ENOSYS;
+    return 0;
+}
+void sys_code_twice_free(void *code, void *write, size_t size) { (void)size; UnmapViewOfFile(code); UnmapViewOfFile(write); }
 int sys_code_marker(const char *path) { (void)path; errno = ENOSYS; return -1; }
 
 /* ---------------------------------------------------------- interrupts:

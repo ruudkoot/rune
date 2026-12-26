@@ -303,6 +303,13 @@ int sys_win_dde_stop(int info) { (void)info; return NOSYS_INT; }
 
 /* executable memory: none */
 void *sys_code_alloc(size_t size) { (void)size; fail(); return NULL; }
+void *sys_code_twice(size_t size, void *at, void **write) { (void)size; (void)at; (void)write; fail(); return NULL; }
+int sys_code_twice_again(void *code, void *write, size_t size, size_t low, size_t high) {
+    (void)code; (void)write; (void)size; (void)low; (void)high;
+    fail();
+    return 0;
+}
+void sys_code_twice_free(void *code, void *write, size_t size) { (void)code; (void)write; (void)size; }
 size_t sys_code_page(void) { return 4096; }
 int sys_code_protect(void *code, size_t size, int executable) { (void)code; (void)size; (void)executable; fail(); return 0; }
 void sys_code_flush(void *code, size_t size) { (void)code; (void)size; }

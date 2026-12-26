@@ -64,10 +64,6 @@ typedef struct Jit {
     Home *homes;
     uint64_t *live_in;
     AsmLabel *landings;
-    /* the known calls to functions without code, jumps to patch (M6): the
-       offset of each patch in this function's code, and the callee */
-    struct { uint32_t off, f; int call; } *pending;   /* call: a call's site (M7), else a jump's */
-    uint32_t npending, pending_cap;
     /* the landings of the calls (native-frames.md, M4): each one's offset
        in the code and the pc of the call's RESULT, in the order of the
        code (CodeObject.land_offs) */
@@ -99,9 +95,6 @@ enum JitFatal {
     FATAL_ENTER, FATAL_LOOP, FATAL_BLACKHOLE, FATAL_UPDATE, FATAL_SWITCHINT, FATAL_SWITCHWORD
 };
 
-/* a known call to function f, which has no code yet: its jump at off in
-   the code, patched when f is compiled (M6) */
-void jit_pending(Jit *j, size_t off, uint32_t f, int call);
 /* the label of the instruction at pc, for a jump */
 AsmLabel *jit_label(Jit *j, uint32_t pc);
 /* a fatal error at the instruction being emitted, out of line: the label to
@@ -117,7 +110,7 @@ void jit_fill(Jit *j, int kind, int fill, uint32_t n, int32_t d, int32_t a, int3
 /* an instruction tier 1 does not compile: the function stays interpreted */
 void jit_unsupported(Jit *j);
 /* code shared by the functions' code, placed in the region's top (item 24) */
-const void *jit_place_shared(JitProgram *jit, const uint8_t *code, size_t n);
+const void *jit_place_shared(VM *vm, JitProgram *jit, const uint8_t *code, size_t n);
 /* where the code is entered from outside at pc (tier 2: a landing that
    loads the homes; tier 1: the instruction's label) */
 AsmLabel *jit_landing(Jit *j, uint32_t pc);

@@ -151,21 +151,18 @@ void as_jmp(Asm *a, AsmLabel *l) { emit(a, "N.jmp (a, %s)", label(a, l)); }
 void as_jcc(Asm *a, int cc, AsmLabel *l) { emit(a, "N.jcc (a, N.%s, %s)", cond(a, cc), label(a, l)); }
 void as_jmp_r(Asm *a, int r) { emit(a, "N.jmpR (a, %s)", reg(a, r)); }
 void as_jmp_to(Asm *a, const void *at) { (void)at; NO("a jump to an address"); }
-size_t as_jmp_site(Asm *a, AsmLabel *l) { as_jmp(a, l); return 0; }
-void as_patch_jmp(uint8_t *site, const void *to) { (void)site; (void)to; }
+void as_jmp_m(Asm *a, int base, int32_t disp) { emit(a, "N.jmpM (a, %s, %d)", reg(a, base), (int)disp); }
 void as_call_to(Asm *a, const void *at) { (void)at; NO("a call of an address"); }
 size_t as_trampoline(Asm *a, int win, uint64_t addr) { (void)win; (void)addr; NO("a trampoline"); return 0; }
 void as_call_r(Asm *a, int r) { (void)r; NO("a call"); }
 void as_ret_align(Asm *a) { (void)a; }
 void as_ret_addr(Asm *a, int rd, AsmLabel *l) { as_lea_label(a, rd, l); }
-void as_jmp_ret(Asm *a, int base, int32_t disp) { emit(a, "N.jmpM (a, %s, %d)", reg(a, base), (int)disp); }
+void as_jmp_ret(Asm *a, int base, int32_t disp) { as_jmp_m(a, base, disp); }
 int as_call_len(int r) { (void)r; return 0; }
 void as_add_before_call(Asm *a, int rd, int32_t v, int call_len) { (void)call_len; as_add_ri(a, rd, v); }
 void as_call_ret(Asm *a, AsmLabel *l) { (void)l; NO("a call"); }
 void as_call_ret_to(Asm *a, const void *at) { (void)at; NO("a call of an address"); }
 void as_call_ret_r(Asm *a, int r) { (void)r; NO("a call"); }
-size_t as_call_site(Asm *a, AsmLabel *l) { as_call_ret(a, l); return 0; }
-void as_patch_call(uint8_t *site, const void *to) { (void)site; (void)to; }
 void as_pop_ret(Asm *a, int base, int32_t disp) { (void)base; (void)disp; NO("a return"); }
 void as_push_ret(Asm *a, int base, int32_t disp) { (void)base; (void)disp; NO("a return"); }
 void as_ret_word(Asm *a, int base, int32_t disp) { (void)base; (void)disp; NO("a return"); }
