@@ -3797,10 +3797,18 @@ primitives as they come. Each program is compiled at `-O0`, `-O1` and
 before and after every collection, under seven settings of the collector
 in four modes of the JIT; every run prints what `NAME.expected` says and
 counts what the others count, since on one worker nothing of a schedule is
-left to chance. `fibers/ends` are the ways a program with fibers ends,
+left to chance. Of a program whose fibers wait for something outside it --
+`sleeps`, `asks`, `pipes`, `children`, `sockets`, `interrupts` -- the counts
+are not compared, since the turns between two looks at the world are; all but
+the last run on each backend of the system too, which `--io` names.
+`fibers/io` holds that option and `RUNEVM_IO` to what they refuse, the ring
+taken away by a filter (`tests/runtime/io_test --ringless`), and to a native
+executable's. `fibers/ends` are the ways a program with fibers ends,
 `fibers/engines` what the stack VM and native code answer, which run no
 fibers, and `fibers/images` what an image refuses. A park inside a callback
-of foreign code is in `ffi/runtime` (`tests/ffi/callback-fibers.sml`). A new
+of foreign code is in `ffi/runtime` (`tests/ffi/callback-fibers.sml`), and
+so are the foreign calls that are declared to wait
+(`tests/ffi/blocking.sml`). A new
 program of `tests/fibers` prints figures that no schedule and no collection
 moves, and gets its name in the list of `tests/runner/fibers.sml`.
 

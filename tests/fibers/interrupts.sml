@@ -1,0 +1,96 @@
+(* The user's interrupt and the alarm where fibers wait (runtime/fiber.c,
+   idle, fiber_cut): where nothing runs the interrupt is the first fiber's,
+   whatever that waits for, and nothing that arrives is lost by it; masked,
+   it waits; and an alarm interrupts the fiber that set it. *)
+val stat = _prim "fiber_stat" : int -> int
+val live = 0 val ready = 1 val outside = 10
+fun drain () = if stat ready > 0 then (Fiber.yield (); drain ()) else ()
+fun say s = print (s ^ "\n")
+structure IO = Posix.IO
+structure P = Posix.Process
+val ms = Time.fromMilliseconds
+fun after n = Time.+ (Runtime.clock (), ms n)
+fun write (fd, s) = IO.writeVec (fd, Word8VectorSlice.full (Byte.stringToBytes s))
+fun read (fd, n) = Byte.bytesToString (IO.readVec (fd, n))
+(* n bytes of a text said again and again, made of few objects *)
+fun again (s, n) = if size s >= n then String.substring (s, 0, n) else again (s ^ s, n)
+fun caught f = f () handle SML90.Interrupt => "interrupted"
+val () = say ("catches: " ^ Bool.toString (Runtime.catchInterrupt ()))
+
+(* Ctrl-C a little later, from outside *)
+val spawn = _prim "posix_spawn" : string * string list * string list * int * int list -> int
+fun soon () = P.wordToPid (SysWord.fromInt (spawn ("/bin/sh", ["sh", "-c", "sleep 0.1; kill -INT $PPID"], [], 0, [~1, ~1, ~1])))
+fun reaped pid = ignore (P.waitpid (P.W_CHILD pid, []))
+fun sleeper () = ignore (Fiber.spawn (fn () => OS.Process.sleep (Time.fromSeconds 100000)))
+val () = sleeper ()
+
+(* in a park, whose wait is over then; in one with a time *)
+val w : int Fiber.wait = Fiber.wait ()
+val pid = soon ()
+val () = say ("a park: " ^ caught (fn () => Int.toString (Fiber.park w)) ^ ", " ^ Bool.toString (Fiber.unpark (w, 1)))
+val () = reaped pid
+val w : int Fiber.wait = Fiber.wait ()
+val pid = soon ()
+val () = say ("until a time: " ^ caught (fn () => Bool.toString (isSome (Fiber.parkUntil (w, after 100000000)))) ^ ", " ^ Bool.toString (Fiber.unpark (w, 1))
+              ^ ", " ^ Int.toString (stat outside))
+val () = reaped pid
+
+(* in a sleep; in a read, and what comes after it is the next read's; in a
+   write, which says nothing then of what went *)
+val pid = soon ()
+val () = say ("a sleep: " ^ caught (fn () => (OS.Process.sleep (Time.fromSeconds 100000); "slept")))
+val () = reaped pid
+val {infd, outfd} = IO.pipe ()
+val pid = soon ()
+val () = say ("a read: " ^ caught (fn () => read (infd, 10)))
+val () = reaped pid
+val _ = write (outfd, "after")
+val () = say ("the next: " ^ read (infd, 10))
+val pid = soon ()
+val () = say ("a write: " ^ caught (fn () => Int.toString (write (outfd, again ("x", 1000000)))))
+val () = reaped pid
+val () = List.app IO.close [infd, outfd]
+
+(* masked, it waits for the mask to go: here, and in a fiber's own mask, the
+   first one's being what counts where nothing runs *)
+val _ = Runtime.maskInterrupt true
+val pid = soon ()
+val () = say (caught (fn () => (OS.Process.sleep (ms 200); "slept through")))
+val () = say ("the mask gone: " ^ caught (fn () => (ignore (Runtime.maskInterrupt false); "missed")))
+val () = reaped pid
+
+(* an alarm: of the fiber that set it, in what it waits for and in what it
+   does, the others going on; taken back; and set again *)
+val second = Time.fromSeconds 1
+(* f in a fiber of its own, and what waits for what it gives *)
+fun apart f =
+  let
+    val got = ref NONE and who = ref NONE
+    fun get () = case !got of SOME s => s | NONE => let val w = Fiber.wait () in who := SOME w; Fiber.park w end
+  in
+    ignore (Fiber.spawn (fn () => let val s = caught f in got := SOME s; case !who of SOME w => ignore (Fiber.unpark (w, s)) | NONE => () end));
+    get
+  end
+val a = apart (fn () => (ignore (P.alarm second); OS.Process.sleep (Time.fromSeconds 100000); "slept"))
+val () = say ("an alarm: " ^ a ())
+val a = apart (fn () => (ignore (P.alarm (Time.fromSeconds 100)); let val left = P.alarm Time.zeroTime in "taken back, of " ^ Time.fmt 0 left end))
+val () = say (a ())
+val () = say ("none: " ^ Time.fmt 0 (P.alarm Time.zeroTime))
+val a = apart (fn () => (ignore (P.alarm second); let fun spin n = if n < 0 then "WRONG" else (Fiber.yield (); spin (n + 1)) in spin 0 end))
+val b = apart (fn () => (OS.Process.sleep (ms 1200); "the other goes on"))
+val () = say ("in what it does: " ^ a () ^ ", " ^ b ())
+(* one that comes as the operation is over takes nothing of what that brought:
+   the bytes were there before the time, and nobody looked until after it. (The
+   primitives alone: the interrupt is raised at the next call, which at -O0 is
+   one of readVec's own, and what that has read is then nobody's.) *)
+val {infd, outfd} = IO.pipe ()
+val came = ref "nothing" and fd = SysWord.toInt (Posix.FileSys.fdToWord infd)
+val until = after 1050
+val a = apart (fn () => (ignore (P.alarm second); (_prim "ref_set" : string ref * string -> unit) (came, (_prim "posix_read" : int * int -> string) (fd, 10)); let fun spin n = if n < 0 then "WRONG" else (Fiber.yield (); spin (n + 1)) in spin 0 end))
+val () = drain ()
+val _ = write (outfd, "in time")
+fun hold () = if Time.< (Runtime.clock (), until) then hold () else ()
+val () = hold ()
+val () = say ("after what had come: " ^ a () ^ ", " ^ !came)
+val () = List.app IO.close [infd, outfd]
+val () = say (Int.toString (stat outside) ^ " waits, " ^ Int.toString (stat live) ^ " fibers")

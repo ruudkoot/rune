@@ -1,0 +1,8 @@
+early
+before a time that is past
+nothing, in time
+false
+Fiber.park: not the present wait of this fiber
+Fiber.parkUntil: not the present wait of this fiber
+true: the next
+nothing

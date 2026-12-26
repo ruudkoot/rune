@@ -1,0 +1,15 @@
+catches: true
+a park: interrupted, false
+until a time: interrupted, false, 1
+a sleep: interrupted
+a read: interrupted
+the next: after
+a write: interrupted
+slept through
+the mask gone: interrupted
+an alarm: interrupted
+taken back, of 100
+none: 0
+in what it does: interrupted, the other goes on
+after what had come: interrupted, in time
+1 waits, 2 fibers

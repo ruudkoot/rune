@@ -200,7 +200,7 @@ posix_exece      3  string * string list * string list -> int   The same with th
 posix_spawn      5  string * string list * string list * int * int list -> int   Start a program as fork, dup2 and exec would, without the fork: the path, the arguments, the environment (given when bit 1 of the fourth argument is set; bit 0 searches PATH) and the descriptors of its standard input, output and error (~1: this process's own); its process, or ~1.
 posix_waitpid    2  int * int -> int list    Wait for a child: [process, 0 exited or 1 signalled or 2 stopped, status or signal]; [] on failure.
 posix_kill       2  int * int -> int         Send a signal to a process.
-posix_alarm      1  int -> int               Ask for SIGALRM in that many seconds; what was left of an earlier one.
+posix_alarm      1  int -> int               Ask for SIGALRM in that many seconds, or, in a program that has spawned a fiber and catches the user's interrupt, for that interrupt of the calling fiber; what was left of an earlier one.
 posix_pause      1  unit -> int              Wait for a signal.
 posix_getpid     1  unit -> int              This process.
 posix_getppid    1  unit -> int              Its parent.
@@ -633,3 +633,6 @@ fiber_stat       1  int -> int               What the runtime counts of the fibe
 fiber_wait       1  unit -> 'a ref           A new wait of the fiber that runs, for one value: its present wait, the one before being over. An object of its own, no ref to read or write.
 fiber_wait_park  2  'a ref * (exn * exn) -> 'a   The value given to the wait, at once or, where none was, when fiber_wait_unpark gives it, the other fibers running until then; the wait is over then. Raises the first exception where it is not the present wait of the fiber that runs, the second where it would wait inside a foreign callback; where no fiber can run the program ends, with a deadlock told.
 fiber_wait_unpark 2  'a ref * 'a -> bool      Give the wait its value and true, its fiber made ready where it is parked. False, and nothing given, where the wait is over: a value was given, its fiber began another or ended.
+fiber_wait_until 3  'a ref * int * (exn * exn) -> bool   Wait as fiber_wait_park does, but no longer than until the clock of rt_clock_ns reads that many microseconds: true where the wait has its value, which fiber_wait_park then gives at once; false where the time came first, and the wait is over. The exceptions as fiber_wait_park's.
+rt_io_backend    1  unit -> string           What the program's operations that wait are answered by: uring, epoll, port or place (runevm --io=), made ready if it was not; "" where the system lets it have none.
+foreign_blocking 2  Word64.word * string -> bool * Word64.word * string * string * int * Word32.word   What the operation of foreign that calls does, for a prepared call that may wait: its fiber waits while a helper thread makes it, and it enters no callback. The prepared call, its encoded arguments; the answer is foreign's.

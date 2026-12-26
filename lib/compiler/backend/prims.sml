@@ -549,7 +549,10 @@ struct
     ("fiber_stat", 543, 1),
     ("fiber_wait", 544, 1),
     ("fiber_wait_park", 545, 2),
-    ("fiber_wait_unpark", 546, 2)
+    ("fiber_wait_unpark", 546, 2),
+    ("fiber_wait_until", 547, 3),
+    ("rt_io_backend", 548, 1),
+    ("foreign_blocking", 549, 2)
   ]
   val byName =
     List.foldl (fn ((n, i, a), m) => StringMap.insert (m, n, (i, a))) StringMap.empty table
@@ -1295,7 +1298,10 @@ struct
             (* fiber_stat *) ([1], 1),
             (* fiber_wait *) ([8], 6),
             (* fiber_wait_park *) ([6, 6], 0),
-            (* fiber_wait_unpark *) ([6, 0], 5)]);
+            (* fiber_wait_unpark *) ([6, 0], 5),
+            (* fiber_wait_until *) ([6, 1, 6], 5),
+            (* rt_io_backend *) ([8], 6),
+            (* foreign_blocking *) ([10, 6], 6)]);
          repsAt i)
   fun repsOf name = case find name of SOME (i, _) => repsAt i | NONE => NONE
   (* what each primitive may do, by its number (effectsAt) or its
@@ -1858,7 +1864,10 @@ struct
             (* fiber_stat *) (64, 63, 63),
             (* fiber_wait *) (72, 63, 63),
             (* fiber_wait_park *) (79, 63, 63),
-            (* fiber_wait_unpark *) (64, 63, 63)]);
+            (* fiber_wait_unpark *) (64, 63, 63),
+            (* fiber_wait_until *) (79, 63, 63),
+            (* rt_io_backend *) (72, 63, 63),
+            (* foreign_blocking *) (79, 63, 63)]);
          effectsAt i)
   fun effectsOf name = case find name of SOME (i, _) => effectsAt i | NONE => NONE
 end
@@ -2429,7 +2438,10 @@ struct
              (* fiber_stat *) ([Con ("int", [])], Con ("int", [])),
              (* fiber_wait *) ([Con ("unit", [])], Con ("ref", [Var 0])),
              (* fiber_wait_park *) ([Con ("ref", [Var 0]), Tuple [Con ("exn", []), Con ("exn", [])]], Var 0),
-             (* fiber_wait_unpark *) ([Con ("ref", [Var 0]), Var 0], Con ("bool", []))]
+             (* fiber_wait_unpark *) ([Con ("ref", [Var 0]), Var 0], Con ("bool", [])),
+             (* fiber_wait_until *) ([Con ("ref", [Var 0]), Con ("int", []), Tuple [Con ("exn", []), Con ("exn", [])]], Con ("bool", [])),
+             (* rt_io_backend *) ([Con ("unit", [])], Con ("string", [])),
+             (* foreign_blocking *) ([Con ("Word64.word", []), Con ("string", [])], Tuple [Con ("bool", []), Con ("Word64.word", []), Con ("string", []), Con ("string", []), Con ("int", []), Con ("Word32.word", [])])]
         in types := SOME v; v end
   (* find name = SOME (parameters, result) *)
   fun find name = case Prims.find name of SOME (i, _) => SOME (Vector.sub (all (), i)) | NONE => NONE

@@ -392,6 +392,7 @@ struct
      ("env", "of a function whose closures capture"),
      ("pop", "is reached with"),
      ("image", "the image primitive posix_fork in PRIM"),
+     ("image@1", "the image primitive time_sleep in PRIM"),
      ("closure", ", of arity 2")]
   fun regverifyOne kind =
     let
@@ -400,7 +401,7 @@ struct
       val err = out ^ "/" ^ kind ^ ".err"
       val inject = if kind = "clean" then (fn e => e) else setEnv ("RUNE_REGVERIFY_INJECT", kind)
       val status = execEnv (inject o setEnv ("RUNE_REGVERIFY", "1"))
-                           {cmd = ["bin/rune", "tests/register/regverify.sml", "-o", out ^ "/" ^ kind ^ ".rbc"], dir = NONE,
+                           {cmd = ["bin/rune", "--allow-prim", "tests/register/regverify.sml", "-o", out ^ "/" ^ kind ^ ".rbc"], dir = NONE,
                             stdin = "", stdout = err, stderr = err, timeout = 0}
       val text = read err
     in

@@ -103,7 +103,8 @@ sig
 
   (* `sleep t` waits for the time `t`, and returns at once when `t` is not positive.
 
-     Nothing is raised, whatever `t` is.
+     Nothing is raised, whatever `t` is. It is the fiber that waits
+     (`Fiber`), and the others of the program run meanwhile.
 
      Example: `(sleep (Time.fromReal ~1.0); "returned") = "returned"` *)
   val sleep : Time.time -> unit

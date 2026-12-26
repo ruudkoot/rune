@@ -116,9 +116,10 @@ sig
      other fibers run until it is. Either way it takes the value, and a
      second `park w` raises `Fail`.
 
-     Where no fiber is ready to run either, nothing in the program can give
-     the value any more, and the program ends with the error "deadlock: no
-     fiber can run". A fiber that is parked on a wait that nothing else holds
+     Where no fiber is ready to run either, and none waits for anything from
+     outside the program -- a time, an operation of the system's -- nothing
+     can give the value any more, and the program ends with the error
+     "deadlock: no fiber can run". A fiber that is parked on a wait that nothing else holds
      is in the same place, though the others go on: it never runs again,
      none of its handlers either, and its memory is taken back.
 
@@ -129,6 +130,23 @@ sig
      Example: `let val w = wait () in ignore (unpark (w, "early")); park w
      end = "early"` *)
   val park : 'a wait -> 'a
+
+  (* `parkUntil (w, t)` is `SOME x` as `park w` is `x`, and `NONE` where
+     the clock of `Runtime.clock` reached `t` first. The wait is over either
+     way: an `unpark` of it that comes after the time is `false`.
+
+     A time that has passed asks only whether the value is there. Several
+     fibers whose times come wake in the order of their times.
+
+     Raises: `Fail` where `park w` does.
+
+     Example: `let val w = wait () in ignore (unpark (w, 1)); parkUntil (w,
+     Time.zeroTime) end = SOME 1`
+
+     Example: `let val w : int wait = wait () in (parkUntil (w, Time.+
+     (Runtime.clock (), Time.fromMilliseconds 1)), unpark (w, 1)) end =
+     (NONE, false)` *)
+  val parkUntil : 'a wait * Time.time -> 'a option
 
   (* `unpark (w, x)` gives `x` to the wait `w`, whose fiber is ready to run
      then, and is `true`; it is `false`, and does nothing, where `w` is over.

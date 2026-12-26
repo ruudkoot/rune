@@ -317,6 +317,10 @@ there, in native code where the function has some and may be entered
 (`RESUME_NATIVE`); native code hands the VM to the driver (`jit_h_primpush`,
 `ms_handback_rax`), its homes in the frame since the sync before the call,
 and the driver enters the other fiber's code as it enters any frame's.
+A primitive that has to wait for something outside the program answers the
+same way, and its second call, once that is over, is the scheduler's
+(`comes_back`, `runtime/fiber.c`) and no loop's: what goes on is its
+`RESULT`, as after any switch.
 Liveness has the instruction after a primitive that switches as a return
 point (`waits_after`, `live.c`), so that a collection takes of the topmost
 frame of a fiber that waits what it takes of the frames below it.

@@ -88,6 +88,18 @@ ForeignId foreign_callback(Foreign *foreign, int abi, ForeignType result, const 
 int foreign_callback_status(Foreign *foreign, ForeignId callback, int reset,
                             uint64_t *rejected, ForeignCallbackFault *first);
 int foreign_call(Foreign *foreign, ForeignId call, const ForeignValue *arguments, size_t count, ForeignValue *result, ForeignError *captured);
+/* A call that may wait (RuneForeign.blocking), in the parts of a foreign_call:
+   begun, which checks and leases what it uses, by the owning thread; made,
+   by any thread and once at most, which touches nothing of the registry;
+   ended, by the owner again, which frees it. No callback is entered from
+   it: on another thread because that is no owner's, on the owner's because
+   it is no activation. The arguments are the call's from here on, where it
+   is begun, and freed with it. NULL: refused, as foreign_call's -1.
+   foreign_call_end of one that was not made takes result NULL */
+typedef struct ForeignCall ForeignCall;
+ForeignCall *foreign_call_begin(Foreign *foreign, ForeignId call, ForeignValue *arguments, size_t count);
+void foreign_call_make(ForeignCall *call);
+void foreign_call_end(ForeignCall *call, ForeignValue *result, ForeignError *captured);
 /* Atomically guard a native-owned pointer through its annotated destructor.
    A native failure preserves ownership; success also retires the identity. */
 int foreign_dispose(Foreign *foreign, ForeignId resource, ForeignId call, const ForeignValue *arguments,

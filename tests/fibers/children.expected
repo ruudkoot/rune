@@ -1,0 +1,12 @@
+another runs
+1 waits: exited 3
+10 wait: exited, exited 1, exited 2, exited 3, exited 4, exited 5, exited 6, exited 7, exited 8, exited 9
+before: exited 4
+not yet: true
+ended: by signal F
+any: exited 6
+any news: stopped by 13
+and its end: exited 7
+none: error child
+by the shell: true false
+1 fiber is left, 0 waits

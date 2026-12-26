@@ -311,7 +311,7 @@ struct
           doc = "Processor time of this program in user mode, in microseconds."},
          {name = "time_sys", arity = 1, ty = "unit -> int", effects = anything,
           doc = "The same in system mode."},
-         {name = "time_sleep", arity = 1, ty = "int -> unit", effects = anything,
+         {name = "time_sleep", arity = 1, ty = "int -> unit", effects = Switches :: anything,
           doc = "Wait for that many microseconds; a negative time waits not at all."},
          {name = "time_gc_user", arity = 1, ty = "unit -> int", effects = anything,
           doc = "Processor time this program has spent collecting, in user mode, in microseconds."},
@@ -385,12 +385,12 @@ struct
           doc = "The same with the environment given."},
          {name = "posix_spawn", arity = 5, ty = "string * string list * string list * int * int list -> int", effects = anything,
           doc = "Start a program as fork, dup2 and exec would, without the fork: the path, the arguments, the environment (given when bit 1 of the fourth argument is set; bit 0 searches PATH) and the descriptors of its standard input, output and error (~1: this process's own); its process, or ~1."},
-         {name = "posix_waitpid", arity = 2, ty = "int * int -> int list", effects = anything,
+         {name = "posix_waitpid", arity = 2, ty = "int * int -> int list", effects = Switches :: anything,
           doc = "Wait for a child: [process, 0 exited or 1 signalled or 2 stopped, status or signal]; [] on failure."},
          {name = "posix_kill", arity = 2, ty = "int * int -> int", effects = anything,
           doc = "Send a signal to a process."},
          {name = "posix_alarm", arity = 1, ty = "int -> int", effects = anything,
-          doc = "Ask for SIGALRM in that many seconds; what was left of an earlier one."},
+          doc = "Ask for SIGALRM in that many seconds, or, in a program that has spawned a fiber and catches the user's interrupt, for that interrupt of the calling fiber; what was left of an earlier one."},
          {name = "posix_pause", arity = 1, ty = "unit -> int", effects = anything,
           doc = "Wait for a signal."},
          {name = "posix_getpid", arity = 1, ty = "unit -> int", effects = anything,
@@ -443,9 +443,9 @@ struct
           doc = "The same, with the second handle given."},
          {name = "posix_pipe", arity = 1, ty = "unit -> int list", effects = anything,
           doc = "A pipe, as [read handle, write handle]; [] on failure."},
-         {name = "posix_read", arity = 2, ty = "int * int -> string", effects = anything,
+         {name = "posix_read", arity = 2, ty = "int * int -> string", effects = Switches :: anything,
           doc = "Read at most n bytes; \"\" at end of file (sys_errno is then 0) or on failure. Raises Size for a negative n."},
-         {name = "posix_write", arity = 2, ty = "int * string -> int", effects = anything,
+         {name = "posix_write", arity = 2, ty = "int * string -> int", effects = Switches :: anything,
           doc = "Write the bytes; how many were written, or ~1."},
          {name = "posix_lseek", arity = 3, ty = "int * int * int -> int", effects = anything,
           doc = "Move the position; where it ends up, or ~1."},
@@ -965,17 +965,17 @@ struct
           doc = "Give a socket an address."},
          {name = "net_listen", arity = 2, ty = "int * int -> int", effects = anything,
           doc = "Let a socket accept that many waiting connections."},
-         {name = "net_connect", arity = 2, ty = "int * string -> int", effects = anything,
+         {name = "net_connect", arity = 2, ty = "int * string -> int", effects = Switches :: anything,
           doc = "Connect a socket to an address: 0, or ~EINPROGRESS where it goes on (net_connect_result says how it ended)."},
          {name = "net_connect_result", arity = 1, ty = "int -> int", effects = anything,
           doc = "How the connection a socket began ended: 0, or its error (SO_ERROR)."},
-         {name = "net_accept", arity = 3, ty = "int * int * bytearray -> int", effects = anything,
+         {name = "net_accept", arity = 3, ty = "int * int * bytearray -> int", effects = Switches :: anything,
           doc = "Take a connection (flags as net_socket's): the new socket; the peer's address written at the start of the array (Subscript below 112 bytes)."},
-         {name = "net_recv", arity = 5, ty = "int * bytearray * int * int * int -> int", effects = anything,
+         {name = "net_recv", arity = 5, ty = "int * bytearray * int * int * int -> int", effects = Switches :: anything,
           doc = "Receive into a run of a byte array with the flags: how many bytes, 0 at the end of the stream."},
-         {name = "net_send", arity = 5, ty = "int * string * int * int * int -> int", effects = anything,
+         {name = "net_send", arity = 5, ty = "int * string * int * int * int -> int", effects = Switches :: anything,
           doc = "Send a run of a string with the flags (and MSG_NOSIGNAL): how many bytes went."},
-         {name = "net_send_bytes", arity = 5, ty = "int * bytearray * int * int * int -> int", effects = anything,
+         {name = "net_send_bytes", arity = 5, ty = "int * bytearray * int * int * int -> int", effects = Switches :: anything,
           doc = "The same from a run of a byte array."},
          {name = "net_sendv", arity = 4, ty = "int * string list * int list * int -> int", effects = anything,
           doc = "Send runs of strings in order as one call: the strings, then their runs as offset and length after one another (at most 1024)."},
@@ -1009,7 +1009,7 @@ struct
           doc = "Set one whose value is a record: a membership of a group (the interface 4, the group's address, a source's or the family 0), a device's name."},
          {name = "net_getopt_bytes", arity = 3, ty = "int * int * bytearray -> int", effects = anything,
           doc = "Read one whose value is a record into the array: TCP_INFO (the round trip and its variance in microseconds, 4 each, the congestion window in bytes 8, the segment's size 4, the segments sent again 4), the peer's process, user and group (4 each). Its length."},
-         {name = "net_wait", arity = 3, ty = "int * int * int -> int", effects = anything,
+         {name = "net_wait", arity = 3, ty = "int * int * int -> int", effects = Switches :: anything,
           doc = "Wait until a socket is ready for the events (1 read, 2 write, 4 urgent) or the microseconds pass (~1: no limit): the events seen (also 8 hang-up, 16 error), 0 at the limit. The user's interrupt, caught, raises."},
          {name = "net_poller_new", arity = 1, ty = "int -> int", effects = anything,
           doc = "A poller, a set of sockets waited on together: epoll on Linux, poll elsewhere, WSAPoll on Windows; 1: the portable one."},
@@ -1154,9 +1154,11 @@ struct
        (* what the scheduler of runtime/fiber.c is asked (D8 of the
           concurrent-runtime roadmap); the typed structure over them is the
           library's. A fiber's object is no ref: `unit ref` is the type
-          that it is compared as, by identity. The three that may give the
-          worker away are called by PRIMPUSH, and fiber_spawn with them, by
-          which a loader knows a program that makes fibers. *)
+          that it is compared as, by identity. Those that may give the
+          worker away are called by PRIMPUSH, as is every primitive of
+          another group that may wait for what is outside the program, and
+          fiber_spawn with them, by which a loader knows a program that
+          makes fibers. *)
        group "fibers (docs/runtime.md, Fibers; docs/plans/concurrent-runtime, D8, M7)"
         [{name = "fiber_spawn", arity = 2, ty = "(unit -> 'a) * exn -> unit ref", effects = Switches :: anything,
           doc = "A fiber that applies the function to (), ready to run behind those that are; what the function returns is let go, and an exception it raises ends the program. Raises the exception given where the engine runs one fiber alone."},
@@ -1183,7 +1185,13 @@ struct
          {name = "fiber_wait_park", arity = 2, ty = "'a ref * (exn * exn) -> 'a", effects = Switches :: anything,
           doc = "The value given to the wait, at once or, where none was, when fiber_wait_unpark gives it, the other fibers running until then; the wait is over then. Raises the first exception where it is not the present wait of the fiber that runs, the second where it would wait inside a foreign callback; where no fiber can run the program ends, with a deadlock told."},
          {name = "fiber_wait_unpark", arity = 2, ty = "'a ref * 'a -> bool", effects = [System],
-          doc = "Give the wait its value and true, its fiber made ready where it is parked. False, and nothing given, where the wait is over: a value was given, its fiber began another or ended."}]]
+          doc = "Give the wait its value and true, its fiber made ready where it is parked. False, and nothing given, where the wait is over: a value was given, its fiber began another or ended."},
+         {name = "fiber_wait_until", arity = 3, ty = "'a ref * int * (exn * exn) -> bool", effects = Switches :: anything,
+          doc = "Wait as fiber_wait_park does, but no longer than until the clock of rt_clock_ns reads that many microseconds: true where the wait has its value, which fiber_wait_park then gives at once; false where the time came first, and the wait is over. The exceptions as fiber_wait_park's."},
+         {name = "rt_io_backend", arity = 1, ty = "unit -> string", effects = [Allocates, System],
+          doc = "What the program's operations that wait are answered by: uring, epoll, port or place (runevm --io=), made ready if it was not; \"\" where the system lets it have none."},
+         {name = "foreign_blocking", arity = 2, ty = "Word64.word * string -> bool * Word64.word * string * string * int * Word32.word", effects = Switches :: anything,
+          doc = "What the operation of foreign that calls does, for a prepared call that may wait: its fiber waits while a helper thread makes it, and it enters no callback. The prepared call, its encoded arguments; the answer is foreign's."}]]
 
   (* The compiler's own primitives, which Translate makes for the code of
      functors, of dynamic modules' slots and of open constructors, and

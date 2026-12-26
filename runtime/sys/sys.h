@@ -200,6 +200,9 @@ struct Topology;
 int sys_topology(struct Topology *t, int what);
 char *sys_topology_file(const char *root, const char *path);
 int sys_alarm(int seconds);
+/* what sys_alarm does once its time has come, now: the process ends as by
+   SIGALRM, unless it was started to ignore that */
+void sys_alarm_rings(void);
 int sys_pause(void);
 /* End the process at once with the status, flushing nothing and running
    nothing registered to run at exit (Posix.Process.exit). */
@@ -406,14 +409,16 @@ int sys_code_marker(const char *path);
    otherwise poll for it (runtime/register's compiled code: the limit of its
    room checks, VM.stack_room, performance M6; and of its allocations,
    VM.alloc_limit, which native code's loops that allocate take for their
-   poll, ir-and-optimization D30 B). Every flag that catches it is told, from
+   poll, ir-and-optimization D30 B). Then it calls tell(who), which wakes a
+   thread that sleeps with nothing to run (io_wake), and does nothing that a
+   signal's handler may not. Every flag that catches it is told, from
    whichever thread the interrupt comes on, so the words are changed as
    atomics. 0, or -1 and the error (ENOSYS in sys_none, which has no
    interrupt).
    sys_interrupt_leave: *flag catches it no more, and nothing writes the
-   three words once the call is back; the interrupt ends the process again
+   three words or calls tell once the call is back; the interrupt ends the process again
    when no flag catches it. */
-int sys_interrupt_catch(volatile int *flag, volatile uintptr_t *limit, volatile uintptr_t *alloc);
+int sys_interrupt_catch(volatile int *flag, volatile uintptr_t *limit, volatile uintptr_t *alloc, void (*tell)(void *), void *who);
 void sys_interrupt_leave(volatile int *flag);
 /* An interrupt from another process on Windows, which has no SIGINT to
    send one (docs/repl.md; the REPL roadmap's M13): sys_event_new makes an

@@ -23,10 +23,17 @@ struct
     (* what park refuses, in the order of fiber_wait_park *)
     val refused = (Fail "Fiber.park: not the present wait of this fiber",
                    Fail "Fiber.park: in a function that foreign code called back")
+    val refusedUntil = (Fail "Fiber.parkUntil: not the present wait of this fiber",
+                        Fail "Fiber.parkUntil: in a function that foreign code called back")
   in
     fun spawn f = (_prim "fiber_spawn" : (unit -> unit) * exn -> unit ref) (f, alone)
     fun yield () = (_prim "fiber_yield" : exn -> unit) yieldInCallback
     fun park w = (_prim "fiber_wait_park" : 'a ref * (exn * exn) -> 'a) (w, refused)
+    (* the wait first, for its value or the time; a value that came is there
+       for the park, which is what gives it its type *)
+    fun parkUntil (w, t) =
+      if (_prim "fiber_wait_until" : 'a ref * int * (exn * exn) -> bool) (w, Time.micros t, refusedUntil) then SOME (park w)
+      else NONE
   end
   val self = _prim "fiber_self" : unit -> unit ref
   val workers = _prim "fiber_workers" : unit -> int

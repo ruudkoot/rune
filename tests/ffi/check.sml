@@ -130,7 +130,7 @@ struct
         val bytecode = directory ^ "/calls"
         fun compileAs label options source output = ignore(command ("compile-" ^ label ^ "-" ^ OS.Path.file source)
           ([compilerRune] @ options @ (if (source="tests/ffi/memory.sml" orelse source="tests/ffi/owner.sml") then ["--library","ffi/marshal","--library","ffi/runtime"] else []) @
-           (if source="tests/ffi/escape.sml" orelse source="tests/ffi/callback-fibers.sml" then ["--allow-prim"] else []) @
+           (if source="tests/ffi/escape.sml" orelse source="tests/ffi/callback-fibers.sml" orelse source="tests/ffi/blocking.sml" then ["--allow-prim"] else []) @
            (if String.isSuffix ".mid" source then ["--read-mid"] else []) @ [source,"-o",output]))
         fun compile target = compileAs target ["--target=" ^ target]
         (* an executable of the same (rune --native), run with collections as the VMs' runs are *)
@@ -142,10 +142,22 @@ struct
         fun callbacks vm options output subject =
           need(String.isSubstring "PASS foreign callbacks:" (command (OS.Path.file vm ^ "-callbacks")
             (vm :: options @ [output,subject])),"foreign callback fixture did not finish")
-        (* many: whether the VM runs more than one *)
+        (* callback-fibers.sml, and blocking.sml beside it. many: whether the
+           VM runs more than one fiber *)
+        fun blockingOf output = output ^ "-blocking.rbc"
+        fun compileFibers target output =
+          (compile target "tests/ffi/callback-fibers.sml" output;compile target "tests/ffi/blocking.sml" (blockingOf output))
         fun fibers many vm options output subject =
-          need(String.isSubstring ("PASS fibers in callbacks: " ^ (if many then "many" else "one fiber")) (command (OS.Path.file vm ^ "-fibers")
-            (vm :: options @ [output,subject])),"fibers in callbacks fixture did not finish")
+          let val fibers=if many then "many" else "one fiber"
+              fun run name output line=need(String.isSubstring (line ^ fibers) (command (OS.Path.file vm ^ name)
+                (vm :: options @ [output,subject])),name ^ ": the fixture did not finish")
+          in run "-fibers" output "PASS fibers in callbacks: ";
+             run "-blocking" (blockingOf output) "PASS blocking calls: ";
+             (* the program's end does not wait for a call that is under way,
+                and leaves the VM to the process's (vm_exit): what --gc-verify
+                made for itself is then found by the leak checker *)
+             ignore(command (OS.Path.file vm ^ "-blocking-left")
+               (vm :: List.filter (fn option=>option<>"--gc-verify") options @ [blockingOf output,subject,"leaves"])) end
         fun memory vm options output subject =
           need(String.isSubstring "PASS native memory marshalling:" (command (OS.Path.file vm ^ "-memory")
             (vm :: options @ [output,subject])),"native memory fixture did not finish")
@@ -187,7 +199,7 @@ struct
                    val callbackOutput=bytecode ^ target ^ "-callbacks.rbc"
                    val ()=compile target "tests/ffi/callbacks.sml" callbackOutput
                    val fiberOutput=bytecode ^ target ^ "-fibers.rbc"
-                   val ()=compile target "tests/ffi/callback-fibers.sml" fiberOutput
+                   val ()=compileFibers target fiberOutput
                    val escapeOutput=bytecode ^ target ^ "-escape.rbc"
                    val ()=compile target "tests/ffi/escape.sml" escapeOutput
                    val ()=escapes ("windows-escape-" ^ target) [vm,winpath escapeOutput,subject]
@@ -260,7 +272,7 @@ struct
                    val ()=compile target "tests/ffi/callbacks.sml" callbackOutput
                    val ()=callbacks vm (options @ ["--gc-stress","7","--gc-verify"]) callbackOutput library
                    val fiberOutput=bytecode ^ target ^ "-fibers.rbc"
-                   val ()=compile target "tests/ffi/callback-fibers.sml" fiberOutput
+                   val ()=compileFibers target fiberOutput
                    val ()=List.app(fn stress=>fibers (target="registers") vm (options @ stress @ ["--gc-verify"]) fiberOutput library)
                      [["--gc-stress","7"],["--gc","low-pause","--gc-stress","3","--gc-stress-cycles"]]
                    val escapeOutput=bytecode ^ target ^ "-escape.rbc"
@@ -320,6 +332,8 @@ struct
                   need(String.isSubstring "PASS foreign callbacks:" (command "native-callbacks" (nativeRun (bytecode ^ "-native-callbacks") [library])),"native callback fixture");
                   native "fibers" "tests/ffi/callback-fibers.sml" (bytecode ^ "-native-fibers");
                   need(String.isSubstring "PASS fibers in callbacks: one fiber" (command "native-fibers" (nativeRun (bytecode ^ "-native-fibers") [library])),"native fibers in callbacks fixture");
+                  native "blocking" "tests/ffi/blocking.sml" (bytecode ^ "-native-blocking");
+                  need(String.isSubstring "PASS blocking calls: one fiber" (command "native-blocking" (nativeRun (bytecode ^ "-native-blocking") [library])),"native blocking calls fixture");
                   native "calls" "tests/ffi/calls.sml" (bytecode ^ "-native");
                   need(String.isSubstring "PASS foreign calls:" (command "native-calls" (nativeRun (bytecode ^ "-native") [library])),"native fixture");
                   native "memory" "tests/ffi/memory.sml" (bytecode ^ "-native-memory");
