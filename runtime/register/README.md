@@ -140,7 +140,7 @@ is the interpreter's, else the landing's code object, which says the
 caller's function and pc for each of its landings (`jit_landing_info`:
 the code by address among the region's code objects, the landing by its
 offset, the return words asked last kept by the worker that asked, one a
-slot of 65536 by a hash
+slot of 4096 by a hash
 of the word -- `JIT_SEEN_BITS`, `jit.h`: with 256 the code's layout
 decided which of a program's landings shared a slot, and so what a
 collection of a deep stack cost -- with how far below the frame the

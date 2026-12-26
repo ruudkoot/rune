@@ -311,26 +311,32 @@ int jit_landing_info(VM *vm, Value w, uint32_t *func, uint32_t *pc);
    JIT has no program), by jit_seen_slot, one slot a word: looked at in line by
    the walk first. Code that dies (jit_invalidate), and a program made
    again (jit_make), forget every worker's: the slots written since the last
-   time (JitOwn.seen_used) are emptied, not the whole cache, which a memset
-   of each function's at jit_make made 1.5 MiB a function; and a lookup
+   time (JitOwn.seen_used) are emptied, not the whole cache; and a lookup
    tests the word alone, as it did (an epoch's test cost a deep stack's
    walk 0.5%: rec, 100,000 frames).
-   JIT_SEEN_BITS is 16, 65536 slots (1.5 MiB, 24 bytes a slot, one cache a
-   worker): with 256 (8 bits), two landings a program's frames return to
-   often shared a slot as the code's layout fell -- the build's, and the
-   region's address in each run -- and then a walk of the frames read the
-   code's ranges for most frames, a collection of a deep stack the slower
-   by it: nofib's gg at -O1 +8% at tier 2 on one build of the VM against
-   another, 0.2% apart with 65536 (haskell98 M25, D17; SEL, impl/sel).
-   The slots and the list of those written (256 KiB) are pages of their
+   JIT_SEEN_BITS is 12, 4096 slots of 24 bytes, one cache a worker. The
+   slots needed are those of the words that a stack of the program's returns
+   to over and over, few, and enough more that two of them seldom share one:
+   that is chance, the code's layout and the region's address in each run,
+   and a walk of the frames then reads the code's ranges for most frames.
+   With 256 slots nofib's gg took 8% more on one build of the VM than on
+   another (haskell98 M25, D17), when a collection read a stack whole;
+   since one reads what ran since the last, 0.007%, and a cycle of 32
+   functions 200,000 deep 2.0%. 65536 slots, what there was then, one cache a
+   process, look up the least (the compiler compiling itself 1,488 words,
+   and 1,825 with 4096, of 71 billion instructions the same to 0.0004%), but
+   each word lands on a page of its own: 1.5 MiB of them for the compiler,
+   which every worker would touch. 4096 slots are 24 pages in all
+   (concurrent-runtime M6: 2^4 to 2^16 tried).
+   The slots and the list of those written (16 KiB) are pages of their
    own (sys_mem_reserve), which the system gives zeroed as they are first
    written: a program that walks few frames touches few of them, and
    malloc's arena is as it was. */
-#define JIT_SEEN_BITS 16
+#define JIT_SEEN_BITS 12
 #define JIT_SEEN (1u << JIT_SEEN_BITS)
-#define JIT_SEEN_ALIGN 65536   /* for sys_mem_reserve: a page and Windows' granularity, which any multiple of JIT_SEEN is a multiple of */
+#define JIT_SEEN_ALIGN 65536   /* for sys_mem_reserve: a page and Windows' granularity */
 struct LandingSeen { Value word; uint32_t func, pc; size_t below; };   /* below: how far below the frame its caller's base is, the caller's registers and the header; word 0: empty */
-#define JIT_SEEN_BYTES ((size_t)JIT_SEEN * (sizeof(struct LandingSeen) + sizeof(uint32_t)))   /* with the list of the slots written */
+#define JIT_SEEN_BYTES (((size_t)JIT_SEEN * (sizeof(struct LandingSeen) + sizeof(uint32_t)) + JIT_SEEN_ALIGN - 1) & ~(size_t)(JIT_SEEN_ALIGN - 1))   /* with the list of the slots written */
 static inline uint32_t jit_seen_slot(Value w) { return (uint32_t)((w >> 1) * 0x9E3779B97F4A7C15u >> (64 - JIT_SEEN_BITS)); }
 /* function f's code is placed at at, size bytes: its range, for jit_landing_info */
 void jit_code_placed(VM *vm, JitProgram *jit, uint32_t f, const void *at, size_t size);
