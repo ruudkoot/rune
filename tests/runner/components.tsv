@@ -197,6 +197,7 @@ tests/lib/language/lean/*	rtt
 tests/lib/language/rocq/*	rtt
 tests/lib/language/box/*	rtt
 tests/runner/rtt*	rtt
+tests/rtt/arena/*	rtt
 
 # ---- the tools: the language server, runedoc, the REPL and its protocols
 runelsp.build	lsp
