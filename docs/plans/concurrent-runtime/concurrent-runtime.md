@@ -112,7 +112,8 @@ hides a fault that fibers or workers would not (*Found while writing this roadma
 
 ## Status
 
-**In execution since 25 December 2026,** on branch `concurrent-runtime`; M1 to M5, M12, M13 and the first parts of M8 and M11 have landed. Written 28
+**In execution since 25 December 2026,** on branch `concurrent-runtime`; M1 to M8, M12, M13 and the
+first parts of M11 and M14 have landed. Written 28
 November 2026 and decided on 25 December: the owner took every decision as recommended but D48 (C) and D67 (A), so
 gate G0 is passed, and nothing is open with the owner; D26 was changed the same day (M13). What landed, and where it
 differs from what is planned here, stands at the end of a milestone's section, under **Done**.
@@ -121,9 +122,9 @@ differs from what is planned here, stands at the end of a milestone's section, u
 |---|---|---|---|
 | The owner's calls | | G0 | passed 2026-12-25 |
 | T, tests and measurement | M1 to M3 | | done 2026-12-25, but for the ceiling's figures on an idle machine; prototypes: the protocols' models, and fifteen seeded faults held against eleven techniques (E11) |
-| R, the runtime re-entrant | M4 to M6 | the standing gate, from here on after every milestone | M4 and M5 done; prototypes: N VMs in one process (E1), the JIT's code region (E12) |
-| F, fibers on one worker | M7, M8, M10, M9, M23 | | the first part of M8 done, the atomics; prototype: fibers on both engines with the count poll, the touched list and lazy stack marking (E2). None in native code (M23) |
-| I, asynchronous I/O on one worker | M11 to M14 | G1 | M12, M13 and the first part of M11 done; prototypes in C outside Rune (E4) |
+| R, the runtime re-entrant | M4 to M6 | the standing gate, from here on after every milestone | done 2026-12-26; prototypes: N VMs in one process (E1), the JIT's code region (E12) |
+| F, fibers on one worker | M7, M8, M10, M9, M23 | | M7 and M8 done; prototype: fibers on both engines with the count poll, the touched list and lazy stack marking (E2). None in native code (M23) |
+| I, asynchronous I/O on one worker | M11 to M14 | G1 | M12, M13 and the first parts of M11 and M14 done; prototypes in C outside Rune (E4) |
 | P, workers | M16, M15, M17 | G2 | not started; prototypes: workers over one heap behind a stop, interpreter only (E9); a scheduler outside Rune (E3) |
 | G, the scalable collector | M18 | | not started; a model outside Rune (E5c). M20 waits for a machine (D67) |
 | N, topology | M2 | | done 2026-12-25; prototype: a topology reader over 103 recorded machines (E3). M19 waits for a machine (D67) |
@@ -11317,6 +11318,9 @@ and ends the process without the exit actions that flush the stream layer's buff
 `lib/basis/streamio_fn.sml:319`), so D12's exit path must land with it `[inferred]`. Inside a foreign callback a
 read cannot park at all (D15).
 
+**As built** (M14's first part): the two share C's `stdout` from the first library a program opens, and what C read ahead
+of the standard input is given back (`files_share`, `runtime/files.c`).
+
 **The one-thread cost has no number.** A primitive that may park is called through `PRIMPUSH` and `RESULT`, one
 bytecode instruction more per call than `PRIM`, and a file's buffering moves from C to SML. The Basis is one library
 for both runtimes, so every `--count` budget of a program that writes re-bases, the compiler's own among them
@@ -15368,6 +15372,34 @@ be taken.
   `runtime/register/isa_regs.c`, `runtime/sys/sys.h`, `runtime/sys/sys_posix.c`, `runtime/sys/sys_win.c`,
   `runtime/sys/sys_none.c`, `runtime/register/README.md`, `AGENTS.md`, `docs/plans/jit.md`.
 
+**Done** (2026-12-26, `961f05771a` to `9c53c4b27b`).
+- *Where it is:* `runtime/register/jit/compile.c` (`jit_code_write`, the one function that writes code) over
+  `sys_code_twice` of `runtime/sys/sys.h`; `runtime/register/README.md` has the rules. Linux maps the region twice by
+  shared anonymous memory and, where that is refused, by a file in memory; Windows by a section with two views.
+  `runevm --jit-region=once|none` forces the other ways for the tests.
+- *Where a system refuses,* which the plan left open: one mapping whose protection changes, while there is one worker;
+  where that is refused too, no JIT, and the program is interpreted. The VM before died of a segmentation fault there,
+  under systemd's `MemoryDenyWriteExecute=yes` for one: master does today.
+- *A fork* shares the two mappings, so that parent and child would write into one region: the child takes a copy
+  before its first write. Neither this roadmap nor E12 had said so. Without the copy a program that compiles on both
+  sides prints wrong numbers or dies (`tests/register/code-memory.sml`).
+- *No protection call and no patch* once the region is made, the compiler compiling `nucleic`: 7,383 calls and 1,604
+  patches before, none now `[counted]`. A known call whose callee had no code goes through the table of calls, in
+  line.
+- *The gate* against the base, cumulative: counts and outputs the same, the bootstrap's bytes too. Medians of user
+  instructions 0.999 on the interpreter, 1.000 at tier 1, 1.000 at tier 2, 1.000 in native code; over 1%: `logic` at
+  tier 2, 1.011 (this milestone alone 1.014, where the plan's bound was 1.0121), and `life` on the interpreter, 1.011,
+  which is M8's first part `[counted]`. In cycles 0.991 to 1.015 on eight programs, on a loaded machine `[timed]`.
+- *The cache of return words* is a worker's, of 4,096 places in place of 65,536: 112 KiB at most for each worker
+  against 1.75 MiB; the compiler compiling itself looks up 1,825 words where it looked up 1,488 `[counted]`.
+- *Found on the way and mended:* `--jit-stress` had invalidated nothing in any of the 451 programs of `tests/lang` and
+  `tests/perf`, since it counted the interpreter's calls into code alone; 181 of them lose code under it now.
+- *For later:* what a core of AArch64 has to do before it runs code that another core wrote is M17's; a native
+  executable on Windows has its region mapped once, which is right for one worker (M23). That the handlers are walked
+  no test sees.
+- *The plan was wrong* in two places: Linux needs no file in memory, in which `perf` does not name the code; and the
+  count of what an invalidation walks over 10^3 to 10^6 parked fibers is M7's.
+
 ### M7. Fibers on the register VM, both engines (F; XL, the prototype is +1,336 -52 in 30 files from the pin, 207 of the lines generated; after M5 and M6)
 
 * **What:**
@@ -15452,6 +15484,37 @@ be taken.
   `tests/basis/host/rune-prim.sml`; new tests under `tests/runtime/`; `docs/bytecode.md`, `docs/runtime.md`,
   `runtime/register/README.md`, `docs/ffi/contracts.md`, `AGENTS.md`.
 
+**Done** (2026-12-26, `d4b8c1c76a` to `fd0b7a94b4`).
+- *Where it is:* `runtime/fiber.h`, `runtime/fiber.c`, `runtime/gc/fibers.c`; `switch_to_next` in
+  `runtime/register/jit/emit.c`; `docs/runtime.md`, *Fibers*; `tests/fibers`. A fiber's name is an object of the heap
+  in a third state of a suspension's kind, so that no collector tests anything new for a program without fibers.
+- *A switch* is 94.5 machine instructions at tier 2 and 92.5 at tier 1, in line in compiled code (D7's third form);
+  through the driver 276.5 and 275.5 `[counted]`. A fiber's struct is 168 bytes with M8's field, a waiting one 680
+  with its stack.
+- *The gate,* cumulative: counts and outputs the same; medians 0.998, 1.000, 1.000 and 1.000 (interpreter, tier 1,
+  tier 2, native); over 1%: `logic` at tier 2, 1.011 `[counted]`. The first form cost the interpreter 0.6% and native
+  code 0.7%: a branch that took a register of the interpreter's loop, and a slack that native code did not have. Both
+  are gone.
+- *Seen by a mutant each:* the collector's hooks, the list of the fibers that ran, the context saved before a fiber is
+  ready, the address that compiled code goes on at.
+- *Runs* on x86-64, on AArch64 under qemu and on Windows, whose counts are the same to the instruction. The stack VM
+  and native code (until M23) answer `spawn` with the exception they are given.
+- *Differs from the plan:* `fiber_park` and `fiber_unpark` are gone again: M8's typed wait took their place, and there
+  is one function that ends a wait, `fiber_wait_close`, for every reason there is.
+- *The closing suites* on `fd0b7a94b4` or on the same runtime a merge before it: AddressSanitizer 2,865, the heap's
+  checker 6,579, the collections' stress 4,400, the JIT and native code 5,364, Windows 3,646, ThreadSanitizer 1,344,
+  the 32-bit and big-endian machines and AArch64 5,873, the rest 4,355; none failed. The models of *Testing* did not
+  run: this machine has not their tools.
+- *Costs above the prototype's:* a switch on the interpreter 135.5 instructions against 104, marking a parked fiber in
+  a cycle 1,513 to 1,630 against 848, a spawn that takes an ended fiber's memory 1,311 interpreted against 804. *Below
+  them:* the switch in line, and a cycle's start, 35 stack slots for any number of fibers against 53 `[counted]`.
+- *An invalidation walks every parked stack:* 17.2 million stacks in 35 invalidations over 10^6 fibers `[counted]`. An
+  ordinary run invalidates nothing; a list of the stacks that hold a function's code would end it.
+- *Left:* a parked stack is not made smaller at a full collection, which E2b recommends: no program asks for it, and
+  it would touch every parked stack.
+- *The roadmap was wrong:* a slack of 64 values costs what 256 does in the JIT alone; native code keeps 256
+  (`NATIVE_SLACK`), and M23 chooses between that and an instruction a call.
+
 ### M8. The Basis extension structures and the atomics; the memory model written down (F; L, about 1,200 lines [estimate]; after M7)
 
 * **What:**
@@ -15531,7 +15594,7 @@ be taken.
   `docs/ir.md`, `docs/bytecode.md`.
 
 **The first part is done** (2026-12-26, `24fdcdca89` to `0db8dc2091`): `Atomic`, the mask in line and the contract. `Fiber`
-and the suite's fiber programs wait for M7.
+and the suite's fiber programs are the second, below.
 - *The primitives:* twelve, seven for a cell and five for an array's element, in line in the JIT and in native code. The
   interpreter's loop does the reads in line and the writes by a call, since in line they cost every other primitive one
   to three machine instructions.
@@ -15548,6 +15611,25 @@ and the suite's fiber programs wait for M7.
 - *Message passing is promised,* as D47 has it (D46, the sub-choice): the first text of `ATOMIC` left it out.
 - *Found on the way:* a callback from C that opened the interrupt's mask left it at -1 when it returned, so that the
   interrupt stayed masked for ever, on master too. A callback now gives back the mask it found.
+- **The second part** (2026-12-26, `b75dfd6706` to `b578b32eed`): the structure `Fiber`, the suite's thirteen programs
+  with fibers and the operations between them.
+- *A wait* is an object of two words that names its fiber until it is over; the value it is given lies on the parked
+  fiber's own stack. The park is in line in compiled code beside the switch.
+- *D50's fallback is not taken.* Machine instructions an operation at tier 2 against the same in C, with a lock word
+  (one `Atomic.exchange`) and the user's interrupt masked round it `[counted]`:
+
+  | | limit (D58) | without a lock | with the lock | and the mask |
+  |---|---|---|---|---|
+  | channel: ping-pong, ring, sieve | 1.6 | 0.98, 0.97, 0.95 | 1.08, 1.07, 1.05 | 1.18, 1.17, 1.15 |
+  | buffer of 16, one and one | 1.2 | 0.85 | 1.07 | **1.23** |
+  | buffer of 16, four and four | 1.2 | 0.92 | 1.12 | **1.26** |
+  | fork and join | 1.2 | 0.95 | 0.98 | no mask in it |
+  | choice of 2, of 8 | 3 | 2.01, 2.45 | 2.24, 2.91 | 2.42, **3.23** |
+
+  Three rows pass their limit with the mask in, each by less than a tenth: M21 brings them under or the owner restates
+  the limit at G1. The mask is 32 instructions a lock, 12 of them for a result that nobody reads.
+- *The suite's thirteen programs* print what their forms without fibers print, on three profiles, in every mode of the
+  JIT and under the collectors' stresses, each with a budget of counts.
 
 ### M9. Preemption and the deterministic schedule; interrupts, cancellation, `exit`, `fork`, images (F; L, about 1,500 lines [estimate], the count's poll in compiled code is 74 lines in the prototype; after M10 and M8)
 
@@ -15975,6 +16057,29 @@ and the suite's fiber programs wait for M7.
   `runtime/vm.h`, `runtime/io.c` (M11's), `runtime/sys/sys.h` and its three layers; `src/isa/prims.sml`;
   `tests/basis/host/rune-prim.sml`, `tests/perf/`, new tests under `tests/basis/` and `tests/runtime/`;
   `docs/language.md`, `docs/runtime.md`, `docs/performance.md`.
+
+**The first part is done** (2026-12-26, `7eb4e94c14` to `3c3f371cae`); the second, streams that wait as their fiber
+alone, follows M11.
+- *Where it is:* `runtime/files.c`: one table of open files over descriptors, their buffers in the runtime, no `FILE`
+  of C's.
+- *C's own output* keeps its place among the program's: from the first library or symbol that a program opens its
+  standard output goes through C's `stdout`, and what C read ahead of the standard input is given back before the
+  program reads on (`files_share`). The first form of this part had them apart, which two of rhc's programs showed at
+  the batch's check and no suite of the milestone's own.
+- *No operation costs more* on one worker. Machine instructions at tier 2, before and after `[counted]`: `print` 246
+  and 135, `output` to standard output 454 and 310, to a file 445 and 252, `output1` to a file 280 and 93; `input1`
+  and `inputLine` as before.
+- *What costs more is opening a file for output,* whose buffer lies in the heap now: 402 and 424 bytecode
+  instructions, 1,720 and 5,912 bytes, for one opened, written and closed; C's library allocated as much where
+  `--count` does not see it.
+- *The ends* write what waits: an exit, an uncaught exception, a limit, a fork, an exec, an image, C out of memory.
+- *A socket's non-blocking forms* make one attempt and leave the socket's mode as it was.
+- *The gate* of the merged tree (M6, M7, M8 and this), cumulative: medians of the strict programs 0.997, 1.000, 1.000
+  and 1.000 (interpreter, tier 1, tier 2, native), of the compiler's three runs 0.997, 0.993, 0.991 and 0.987; over
+  1%: `logic` at tier 2, 1.011 `[counted]`. The counts that moved: eleven programs by one instruction less and `tyan`
+  by 451 less, bytes and objects the same; the compiler compiling itself by 1,425,845 instructions more of 3.77
+  thousand million, M8's structures in the library's index. What the compiler writes is the same but for the
+  fingerprint of the instruction set.
 
 ### M15. The scheduler for workers (P; L, about 2,000 lines [estimate], the standalone prototype is 1,156 lines of scheduler and 174 of deque; after M16 and M2)
 
@@ -19301,6 +19406,28 @@ input is read past stdio, which would have written them. The Basis has `print` a
 as `TextIO.print` is written here (`lib/basis/textio.sml:180`); a call of the system for each `print` is what the
 primitive saves. The mend is M14's: the read writes the buffer out before it waits. What is left of the deviation, that
 a reader at the other end of a pipe sees the output of a long computation late, becomes a note at `TextIO.print`.
+
+**`restore-barrier`: a program that the JIT runs and that calls `Runtime.restore` goes on without the return
+barrier.** `read_image` installs the image's frames before `vm_become` gives the new world the barrier's stub, so the
+frame at the stack's watermark returns without raising it (`runtime/image.c`). A frame below the watermark that runs
+again is then left out by the next minor collection, which may lose what the frame has come to hold `[inferred]`; seen
+by `runevm --jit=all --gc-verify --gc-stress 1`: "the return barrier not at the stack's watermark", on `cr-b0`
+`[run]`. An image restored by `runevm --restore` is not touched by it `[inferred]`. Reproducer:
+`impl/M9/defects/restore-barrier.sml` of the drafts. **Mended in M9.**
+
+**`tags-directory`: the tests `tags/native` and `tags/register` write in one directory,** named by their VM, which is
+the same, so a campaign that runs both at once may see either fail (`tests/runner/tools.sml`; since `07ebe53b3e`,
+2026-12-22). **Mended** with M10 and M11 (`c2d73706ec`).
+
+**`zmtp-lost-message`: a wait on several of `Zmtp`'s sockets may lose a message, and send a part of one twice** (found
+2026-12-26 by the check of the fourth batch: `kernel/pipe` waited a minute for the kernel's last word on a cell). Both
+are master's. *The first:* one poll finds two connections ready, the loop reads both and stops at the first one's
+message; the second's bytes lay in its buffer, its function not yet called, and the next wait's read wrote over them.
+*The second:* a write that a wait's end cancelled was queued again whole, since `NetLoop.write` said of a cancelled
+write that it had moved nothing. Two sockets of one process show the first every time, a message of 12 MB the second
+(`impl/defects/zmtp/`) `[run]`. **Mended** in two commits of their own that name nothing of this roadmap (44f1b00457,
+bee5c952a8); tests `tests/lib/zmtp/zmtp.sml` (ready-at-once, flushed-in-part) and `tests/lib/net/loop.sml`
+(written-in-part), which fail without them.
 
 ## Appendix: prototypes
 
