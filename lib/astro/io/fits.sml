@@ -84,7 +84,7 @@ struct
   type document = hdu vector
 
   type read_options = {
-    limits : AstroError.limits,
+    limits : AstroLimits.t,
     strict : bool,
     verifyChecksums : bool,
     autoGunzip : bool,
@@ -101,7 +101,7 @@ struct
   val cardsPerBlock = 36
 
   fun fail (code, ctx, msg) =
-    raise AstroError.AstroError {
+    raise AstroError.Error {
       code = code,
       context = ctx,
       message = msg
@@ -110,7 +110,7 @@ struct
   val emptyHeader : header = {cards = [], rawBytes = NONE}
 
   val defaultReadOptions : read_options = {
-    limits = AstroError.defaultLimits,
+    limits = AstroLimits.default,
     strict = false,
     verifyChecksums = false,
     autoGunzip = true,
@@ -1058,7 +1058,7 @@ struct
     let
       val ctx = "Fits.resolveSource"
       val lim = #limits opts
-      val () = AstroError.validateLimits lim
+      val () = AstroLimits.validate lim
       val sz = ByteSource.size src
     in
       if not (#autoGunzip opts) orelse sz < IntInf.fromInt 2 then src
@@ -1159,7 +1159,7 @@ struct
       SOME (ValInt n, _) => n
     | _ => fail (AstroError.FormatError, ctx, "missing or invalid integer keyword " ^ key)
 
-  fun readNaxisShape (ctx : string, lim : AstroError.limits, hdr : header, prefix : string) : int list * IntInf.int =
+  fun readNaxisShape (ctx : string, lim : AstroLimits.t, hdr : header, prefix : string) : int list * IntInf.int =
     let
       val naxisInf = requireIntInf (ctx, hdr, prefix ^ "NAXIS")
       val () =
@@ -1201,7 +1201,7 @@ struct
         | NONE => fail (AstroError.UnsupportedFeature, ctx, "unsupported " ^ key ^ ": " ^ IntInf.toString bpInf)
     end
 
-  fun computeHduPayloadBytes (ctx : string, lim : AstroError.limits, strict : bool, isPrimary : bool, hdr : header)
+  fun computeHduPayloadBytes (ctx : string, lim : AstroLimits.t, strict : bool, isPrimary : bool, hdr : header)
       : hdu_kind * IntInf.int =
     let
       val kind =
@@ -1415,7 +1415,7 @@ struct
     | FitsTable.VarArray32 _ => 8
     | FitsTable.VarArray64 _ => 16
 
-  fun readBinTableSpecs (ctx : string, lim : AstroError.limits, hdr : header)
+  fun readBinTableSpecs (ctx : string, lim : AstroLimits.t, hdr : header)
       : int * int * IntInf.int * IntInf.int * FitsTable.column_spec list =
     let
       val naxis1Inf = requireIntInf (ctx, hdr, "NAXIS1")
@@ -1560,7 +1560,7 @@ struct
           Complex.rect (BinaryFloat.getF64BE (bytes, off + k * 16),
                         BinaryFloat.getF64BE (bytes, off + k * 16 + 8))))
 
-  fun readBinTableFromSource (lim : AstroError.limits, src : ByteSource.source, s : hdu_summary) : FitsTable.t =
+  fun readBinTableFromSource (lim : AstroLimits.t, src : ByteSource.source, s : hdu_summary) : FitsTable.t =
     let
       val ctx = "Fits.readBinTable"
       val (rowBytes, nrows, theap, heapBytes, specs) = readBinTableSpecs (ctx, lim, #header s)
@@ -1691,7 +1691,7 @@ struct
       (ct, w)
     end
 
-  fun readAsciiTableSpecs (ctx : string, lim : AstroError.limits, hdr : header)
+  fun readAsciiTableSpecs (ctx : string, lim : AstroLimits.t, hdr : header)
       : int * int * (FitsTable.column_spec * int * int * string option) list =
     let
       val rowBytesInf = requireIntInf (ctx, hdr, "NAXIS1")
@@ -1769,7 +1769,7 @@ struct
       (rowBytes, nrows, build 1)
     end
 
-  fun readAsciiTableFromSource (lim : AstroError.limits, src : ByteSource.source, s : hdu_summary) : FitsTable.t =
+  fun readAsciiTableFromSource (lim : AstroLimits.t, src : ByteSource.source, s : hdu_summary) : FitsTable.t =
     let
       val ctx = "Fits.readAsciiTable"
       val (rowBytes, nrows, colInfos) = readAsciiTableSpecs (ctx, lim, #header s)
@@ -2036,7 +2036,7 @@ struct
         end
     | _ => fail (AstroError.FormatError, ctx, "unexpected cell type in ZIMAGE compressed data column")
 
-  fun decodeZimage (lim : AstroError.limits, src : ByteSource.source, s : hdu_summary) : FitsArray.t =
+  fun decodeZimage (lim : AstroLimits.t, src : ByteSource.source, s : hdu_summary) : FitsArray.t =
     let
       val ctx = "Fits.decodeZimage"
       val hdr = #header s
@@ -2154,7 +2154,7 @@ struct
 
   (* ---- Reading Full HDUs & Documents ---- *)
 
-  fun readImageFromSource (lim : AstroError.limits, src : ByteSource.source, s : hdu_summary) : hdu_data =
+  fun readImageFromSource (lim : AstroLimits.t, src : ByteSource.source, s : hdu_summary) : hdu_data =
     let
       val ctx = "Fits.readImage"
       val hdr = #header s
@@ -2243,7 +2243,7 @@ struct
   fun readBytes (opts : read_options) (bytes : Word8Vector.vector) : document =
     let
       val lim = #limits opts
-      val () = AstroError.validateLimits lim
+      val () = AstroLimits.validate lim
       val () =
         if IntInf.fromInt (Word8Vector.length bytes) > #maxFileBytes lim then
           fail (AstroError.LimitExceeded, "Fits.readBytes", "input bytes exceed limits.maxFileBytes")
@@ -3007,7 +3007,7 @@ struct
   fun encodeAsciiTableBytes (hdr : header, tbl : FitsTable.t) : Word8Vector.vector =
     let
       val ctx = "Fits.encodeAsciiTableBytes"
-      val (_, nrows, colInfos) = readAsciiTableSpecs (ctx, AstroError.defaultLimits, hdr)
+      val (_, nrows, colInfos) = readAsciiTableSpecs (ctx, AstroLimits.default, hdr)
       val rowBytes = IntInf.toInt (requireIntInf (ctx, hdr, "NAXIS1"))
       val arr = Word8Array.array (nrows * rowBytes, 0w32)
       fun fmtCell (sp : FitsTable.column_spec, width : int, c : FitsTable.cell) : string =

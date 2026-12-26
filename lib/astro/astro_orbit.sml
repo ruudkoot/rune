@@ -157,7 +157,7 @@ struct
   val muSunKm3S2 = AstroConst.gmSun * 1.0e~9
 
   fun fail (code, ctx, msg) =
-    raise AstroError.AstroError {code = code, context = ctx, message = msg}
+    raise AstroError.Error {code = code, context = ctx, message = msg}
 
   fun invalidArg (ctx, msg) = fail (AstroError.InvalidArgument, ctx, msg)
   fun outOfRange (ctx, msg) = fail (AstroError.OutOfRange, ctx, msg)
@@ -1224,7 +1224,7 @@ struct
         year = year, month = month, day = day,
         hour = 0, minute = 0, second = 0.0
       })
-      handle AstroError.AstroError {message, ...} => formatErr (ctx, "invalid MPC epoch: " ^ message)
+      handle AstroError.Error {message, ...} => formatErr (ctx, "invalid MPC epoch: " ^ message)
     end
 
   fun meanToTrueAnomaly (meanAnomRad, ecc) =
@@ -1313,7 +1313,7 @@ struct
           year = year, month = month, day = dayInt,
           hour = 0, minute = 0, second = 0.0
         })
-        handle AstroError.AstroError {message, ...} => formatErr (ctx, "invalid comet date: " ^ message)
+        handle AstroError.Error {message, ...} => formatErr (ctx, "invalid comet date: " ^ message)
       val epoch = AstroTime.addDays (epoch0, fracDay)
       val qAu = parseRealStrict (ctx, "perihelionAu", sliceField (line, 30, 9))
       val ecc = parseRealStrict (ctx, "eccentricity", sliceField (line, 41, 8))

@@ -72,7 +72,7 @@ struct
   val cLight = AstroConst.c
 
   fun fail (code, ctx, msg) =
-    raise AstroError.AstroError {code = code, context = ctx, message = msg}
+    raise AstroError.Error {code = code, context = ctx, message = msg}
 
   fun invalidArg (ctx, msg) = fail (AstroError.InvalidArgument, ctx, msg)
   fun outOfRange (ctx, msg) = fail (AstroError.OutOfRange, ctx, msg)
@@ -2584,7 +2584,7 @@ struct
     in
       AstroTime.fromYmdHms (sc, {year = year, month = month, day = day, hour = hour, minute = minute, second = second})
     end
-    handle AstroError.AstroError {message, ...} => formatErr (ctx, "invalid DATEREF: " ^ message)
+    handle AstroError.Error {message, ...} => formatErr (ctx, "invalid DATEREF: " ^ message)
 
   (* ---- Pure header card helpers and -TAB extension resolution ---- *)
 

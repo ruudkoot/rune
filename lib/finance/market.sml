@@ -117,7 +117,8 @@ struct
   val maxHighamIters : int = 10000
 
   fun failExn (whereName : string, msg : string) : exn =
-    Money.FinanceError ("Market." ^ whereName ^ ": " ^ msg)
+    let val full = "Market." ^ whereName ^ ": " ^ msg
+    in FinanceError.Error {code = FinanceUtil.classifyCode (FinanceError.InvalidAmount, full), message = full} end
 
   fun fail (whereName : string, msg : string) : 'a =
     raise (failExn (whereName, msg))
@@ -645,7 +646,7 @@ struct
                 let
                   val v =
                     (VolSurface.impliedVolNormal s {expiry = t, forward = 0.05, strike = 0.05 + dk})
-                    handle Money.FinanceError _ =>
+                    handle FinanceError.Error _ =>
                       VolSurface.impliedVolNormal s {expiry = t, forward = 0.05, strike = 0.05}
                 in
                   "," :: fmtCanonReal v :: accK
@@ -1198,7 +1199,7 @@ struct
         if b = q then sha256Parts ["FX|SAME|", Money.currencyCode b]
         else
           let
-            val rateOpt = (SOME (fxSpot (m, b, q))) handle Money.FinanceError _ => NONE
+            val rateOpt = (SOME (fxSpot (m, b, q))) handle FinanceError.Error _ => NONE
           in
             case rateOpt of
               SOME r => sha256Parts ["FX|", Money.currencyCode b, "/", Money.currencyCode q, "|", fmtCanonReal r]
@@ -1534,7 +1535,7 @@ struct
                     val st = Vector.sub (strikeVec, j)
                     val v0 =
                       (VolSurface.impliedVolNormal s {expiry = ti, forward = refFwd, strike = st})
-                      handle Money.FinanceError _ =>
+                      handle FinanceError.Error _ =>
                         VolSurface.impliedVolNormal s {expiry = ti, forward = refFwd, strike = refFwd}
                   in
                     Real.max (1.0e~4, transform (ti, dk, v0))
@@ -1823,8 +1824,8 @@ struct
                   if c1 = c2 then acc2
                   else
                     let
-                      val rOld = (SOME (fxSpot (m, c1, c2))) handle Money.FinanceError _ => NONE
-                      val rNew = (SOME (fxSpot (m', c1, c2))) handle Money.FinanceError _ => NONE
+                      val rOld = (SOME (fxSpot (m, c1, c2))) handle FinanceError.Error _ => NONE
+                      val rNew = (SOME (fxSpot (m', c1, c2))) handle FinanceError.Error _ => NONE
                     in
                       case (rOld, rNew) of
                         (SOME a, SOME b) =>
@@ -2091,7 +2092,7 @@ struct
             else Tensor.get (oldMat, [r, c]) | _ => 0.0)
           val cm' =
             (correlationFromMatrix (#factors cm, mat'))
-            handle Money.FinanceError _ =>
+            handle FinanceError.Error _ =>
               nearestCorrelationMatrix {maxIters = 200, tol = 1.0e~12} (#factors cm, mat')
           val m' = withCorrelations (m, cm')
         in
@@ -2192,7 +2193,7 @@ struct
                 let
                   val v =
                     (VolSurface.impliedVolNormal s {expiry = t, forward = 0.05, strike = 0.05 + dk})
-                    handle Money.FinanceError _ => vRef
+                    handle FinanceError.Error _ => vRef
                 in
                   Real.abs (v - vRef) < 1.0e~14
                 end)

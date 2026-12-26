@@ -24,7 +24,7 @@ struct
   val usPerHalfDayInf : IntInf.int = 43200000000
 
   fun fail (code, ctx, msg) =
-    raise AstroError.AstroError {
+    raise AstroError.Error {
       code = code,
       context = ctx,
       message = msg
@@ -248,10 +248,10 @@ struct
       normalizeIntervals ranges
     end
 
-  fun smocFromUniqs (lim : AstroError.limits) (uniqs : Word64.word vector) : smoc =
+  fun smocFromUniqs (lim : AstroLimits.t) (uniqs : Word64.word vector) : smoc =
     let
       val ctx = "AstroMoc.smocFromUniqs"
-      val () = AstroError.validateLimits lim
+      val () = AstroLimits.validate lim
       val n = Vector.length uniqs
       val () =
         if n > #maxMocRanges lim then
@@ -601,10 +601,10 @@ struct
       loop (0, 0)
     end
 
-  fun smocFromAscii (lim : AstroError.limits) (text : string) : smoc =
+  fun smocFromAscii (lim : AstroLimits.t) (text : string) : smoc =
     let
       val ctx = "AstroMoc.smocFromAscii"
-      val () = AstroError.validateLimits lim
+      val () = AstroLimits.validate lim
       val maxRanges = #maxMocRanges lim
       val maxRangesInf = IntInf.fromInt maxRanges
       val toks = String.tokens Ascii.isSpace text
@@ -723,10 +723,10 @@ struct
       String.concatWith " " (List.map fmtGroup groups)
     end
 
-  fun tmocFromAscii (lim : AstroError.limits) (text : string) : tmoc =
+  fun tmocFromAscii (lim : AstroLimits.t) (text : string) : tmoc =
     let
       val ctx = "AstroMoc.tmocFromAscii"
-      val () = AstroError.validateLimits lim
+      val () = AstroLimits.validate lim
       val maxRanges = #maxMocRanges lim
       val maxRangesInf = IntInf.fromInt maxRanges
       val toks = String.tokens Ascii.isSpace text

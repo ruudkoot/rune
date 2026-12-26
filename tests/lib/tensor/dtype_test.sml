@@ -6,6 +6,7 @@
 structure TensorDtypeTests =
 struct
   structure E = TensorError
+  structure L = TensorLimits
   structure D = TensorDtype
   structure F16 = D.Float16
   structure BF16 = D.BFloat16
@@ -47,6 +48,10 @@ struct
         in
           Expect.eq (fn s => s) ("format " ^ cname, "[" ^ cname ^ "] " ^ msg, fn () => formatted);
           Expect.raises ("fail raises " ^ cname,
+            fn E.Error {code, message} => code = c andalso message = msg
+             | _ => false,
+            fn () => E.fail (c, msg));
+          Expect.raises ("TensorError alias matches " ^ cname,
             fn E.TensorError {code, message} => code = c andalso message = msg
              | _ => false,
             fn () => E.fail (c, msg))
@@ -58,7 +63,37 @@ struct
         andalso #maxHeaderBytes lim > 0
         andalso #maxEntries lim > 0
         andalso #maxEinsumOperands lim > 0
-        andalso #maxLapackIter lim > 0)
+        andalso #maxLapackIter lim > 0);
+      let
+        val dLim = L.default
+        val sLim = L.strict
+        val uLim = L.unlimited
+        val badLims : L.t list = [
+          {maxRank = 0, maxElements = IntInf.fromInt 1, maxBytes = IntInf.fromInt 1, maxHeaderBytes = 1, maxEntries = 1, maxEinsumOperands = 1, maxLapackIter = 1},
+          {maxRank = 1, maxElements = IntInf.fromInt 0, maxBytes = IntInf.fromInt 1, maxHeaderBytes = 1, maxEntries = 1, maxEinsumOperands = 1, maxLapackIter = 1},
+          {maxRank = 1, maxElements = IntInf.fromInt 1, maxBytes = IntInf.fromInt ~1, maxHeaderBytes = 1, maxEntries = 1, maxEinsumOperands = 1, maxLapackIter = 1},
+          {maxRank = 1, maxElements = IntInf.fromInt 1, maxBytes = IntInf.fromInt 1, maxHeaderBytes = 0, maxEntries = 1, maxEinsumOperands = 1, maxLapackIter = 1},
+          {maxRank = 1, maxElements = IntInf.fromInt 1, maxBytes = IntInf.fromInt 1, maxHeaderBytes = 1, maxEntries = ~2, maxEinsumOperands = 1, maxLapackIter = 1},
+          {maxRank = 1, maxElements = IntInf.fromInt 1, maxBytes = IntInf.fromInt 1, maxHeaderBytes = 1, maxEntries = 1, maxEinsumOperands = 0, maxLapackIter = 1},
+          {maxRank = 1, maxElements = IntInf.fromInt 1, maxBytes = IntInf.fromInt 1, maxHeaderBytes = 1, maxEntries = 1, maxEinsumOperands = 1, maxLapackIter = ~1}
+        ]
+      in
+        L.validate dLim;
+        L.validate sLim;
+        L.validate uLim;
+        check ("TensorLimits ordering unlimited >= default >= strict > 0",
+          #maxRank uLim >= #maxRank dLim andalso #maxRank dLim >= #maxRank sLim andalso #maxRank sLim > 0
+          andalso IntInf.>= (#maxElements uLim, #maxElements dLim)
+          andalso IntInf.>= (#maxElements dLim, #maxElements sLim)
+          andalso IntInf.> (#maxElements sLim, IntInf.fromInt 0)
+          andalso IntInf.>= (#maxBytes uLim, #maxBytes dLim)
+          andalso IntInf.>= (#maxBytes dLim, #maxBytes sLim)
+          andalso IntInf.> (#maxBytes sLim, IntInf.fromInt 0));
+        List.app (fn bl =>
+          Expect.raises ("TensorLimits.validate rejects non-positive",
+            fn E.Error {code = E.LimitExceeded, ...} => true | _ => false,
+            fn () => L.validate bl)) badLims
+      end
     end
 
   fun testFloat16Exhaustive () =

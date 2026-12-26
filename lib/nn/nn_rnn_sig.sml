@@ -1,8 +1,8 @@
 (* Differentiable recurrent neural-network cells (`rnnCell`, `lstmCell`,
    `gruCell`) and multi-layer bidirectional sequence layers (`rnn`, `lstm`, `gru`).
 
-   External equivalents: PyTorch torch.nn.RNN / LSTM / GRU,
-   JAX flax.linen.RNN / LSTMCell / GRUCell.
+   Equivalents: PyTorch `torch.nn.RNN` / `LSTM` / `GRU`,
+   JAX `flax.linen.RNN` / `LSTMCell` / `GRUCell`.
 
    Area: Machine learning, NLP, and vision *)
 signature NN_RNN =

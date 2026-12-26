@@ -2,7 +2,7 @@
    grid search, random search, successive halving, and GP-surrogate Bayesian
    optimization with `TensorOptimize.lbfgsB` acquisition maximization.
 
-   External equivalents: scikit-learn `GridSearchCV` / `RandomizedSearchCV` /
+   Equivalents: scikit-learn `GridSearchCV` / `RandomizedSearchCV` /
    `HalvingGridSearchCV` / `HalvingRandomSearchCV`, scikit-optimize
    `BayesSearchCV`, Optuna, Julia MLJTuning.jl.
 

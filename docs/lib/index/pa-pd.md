@@ -1,6 +1,6 @@
 # Index: P (pa-pd)
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-im](ia-im.md) [in](in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) **pa-pd** [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-im](ia-im.md) [in](in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) **pa-pd** [pe-pp](pe-pp.md) [pq-pz](pq-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `P` (con): [HS_AST](../language/haskell/sig/HS_AST.md#con-p) (`language/haskell`)
 - `p` (val): [HTML_BUILD](../html/sig/HTML_BUILD.md#val-p) (`html`)
@@ -257,9 +257,11 @@
 - `PARI_GEN` (sig): [`compat/pari`](../compat/pari/sig/PARI_GEN.md)
 - `PARI_PART1` (sig): [`compat/pari`](../compat/pari/sig/PARI_PART1.md)
 - `PARI_PLOT` (sig): [`compat/pari/plot`](../compat/pari-plot/sig/PARI_PLOT.md)
+- `PARI_REPL` (sig): [`compat/pari`](../compat/pari/sig/PARI_REPL.md)
 - `PariGen` (str): [`compat/pari`](../compat/pari/str/PariGen.md)
 - `PariPart1` (str): [`compat/pari`](../compat/pari/str/PariPart1.md)
 - `PariPlot` (str): [`compat/pari/plot`](../compat/pari-plot/str/PariPlot.md)
+- `PariRepl` (str): [`compat/pari`](../compat/pari/str/PariRepl.md)
 - `paris` (val): [CRS](../gis/sig/CRS.md#val-paris) (`gis`)
 - `Parity` (con): [NATIVE_ASM](../native/sig/NATIVE_ASM.md#con-parity) (`native`), [X64](../x64/sig/X64.md#con-parity) (`x64`)
 - `I.parmrk` (val): [POSIX_TTY](../basis/sig/POSIX_TTY.md#val-i.parmrk) (`basis`)

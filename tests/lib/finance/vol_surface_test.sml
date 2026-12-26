@@ -15,7 +15,7 @@ struct
 
   fun isFinanceError (ex : exn) : bool =
     case ex of
-      Money.FinanceError _ => true
+      FinanceError.Error _ => true
     | _ => false
 
   fun testFlatAndConversions () =

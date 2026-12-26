@@ -24,7 +24,7 @@ structure Lapack :> LAPACK
 Pure-SML dense linear algebra across `F64`, `F32`, `C128`, `C64` with
 batched 3D+ leading-dimension dispatch and pluggable `LAPACK_BACKEND` hooks.
 
-External equivalents: LAPACK (`dgetrf`/`dpotrf`/`dsytrf`/`dgeqrf`/`dgeqp3`/
+**Equivalents** LAPACK (`dgetrf`/`dpotrf`/`dsytrf`/`dgeqrf`/`dgeqp3`/
 `dgtsv`/`dptsv`/`dgbtrf` \+ `s`/`z`/`c`), NumPy numpy.linalg,
 SciPy scipy.linalg, Julia `LinearAlgebra`, Eigen.
 

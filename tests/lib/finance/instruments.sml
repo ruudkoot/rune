@@ -5,7 +5,7 @@ struct
   val check = Expect.that
 
   fun raisesFinanceError f =
-    (ignore (f ()); false) handle Money.FinanceError _ => true
+    (ignore (f ()); false) handle FinanceError.Error _ => true
 
   fun ymd (y, m, d) = CivilDate.fromYmd {year = y, month = m, day = d}
 
@@ -300,7 +300,7 @@ struct
       fun findInst name =
         case List.find (fn (nm, _) => nm = name) all13 of
           SOME (_, i) => i
-        | NONE => raise Money.FinanceError ("missing fixture: " ^ name)
+        | NONE => FinanceError.fail (FinanceError.MissingMarketData, "missing fixture: " ^ name)
 
       val cashI = findInst "cash"
       val fxFwdI = findInst "fx-fwd"

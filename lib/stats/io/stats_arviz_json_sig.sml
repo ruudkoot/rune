@@ -2,7 +2,7 @@
    `lib/json` and `lib/tensor/io` with pre-allocation `StatsLimits.t`
    enforcement (`maxJsonDepth`, `maxChains`, `maxDraws`, `maxBytes`).
 
-   External equivalents: Python ArviZ InferenceData JSON and NetCDF/NPZ
+   Equivalents: Python ArviZ `InferenceData` JSON and NetCDF/NPZ
    archive interchange.
 
    Area: Mathematics, time, and finance *)

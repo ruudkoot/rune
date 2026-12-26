@@ -36,6 +36,7 @@ val rs = PadicPoly.rootsPadic (f, p, 4)
 
 | Signature |  |
 | --- | --- |
+| [`MATH_PADIC_REPL`](sig/MATH_PADIC_REPL.md) | REPL display options and automatic `Compiler.addPrettyPrinter` hooks for [`Padic.field`](sig/PADIC.md#type-field) and [`Padic.t`](sig/PADIC.md#type-t). |
 | [`PADIC`](sig/PADIC.md) | Arbitrary-precision p-adic numbers `Q_p`, Teichmuller lifts, and p-adic elementary and Morita Gamma functions. |
 | [`PADIC_POLY`](sig/PADIC_POLY.md) | p-adic polynomial operations: Newton polygons, Hensel root lifting, p-adic root finding, and Round-4 / Montes factorization over `Q_p[x]`. |
 

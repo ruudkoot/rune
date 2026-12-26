@@ -63,7 +63,7 @@
    ]
   },
   "TENSOR_NPY": {
-   "doc": "Pure-SML NumPy `.npy` v1.0/v2.0/v3.0 codec with pre-allocation resource\nbomb protection, big/little-endian byte swapping, and C/Fortran order\npreservation across all 15 unboxed dtypes.\n\nExternal equivalents: NumPy numpy.save / numpy.load / numpy.lib.format.\n\n",
+   "doc": "Pure-SML NumPy `.npy` v1.0/v2.0/v3.0 codec with pre-allocation resource\nbomb protection, big/little-endian byte swapping, and C/Fortran order\npreservation across all 15 unboxed dtypes.\n\n**Equivalents** NumPy `numpy.save` / `numpy.load` / `numpy.lib.format`.\n\n",
    "page": "sig/TENSOR_NPY.md",
    "members": [
     {
@@ -146,7 +146,7 @@
    ]
   },
   "TENSOR_NPZ": {
-   "doc": "Pure-SML multi-array NumPy `.npz` archive reader and writer backed by\n`lib/zip` with ZIP-bomb and shape-overflow pre-allocation protection.\n\nExternal equivalents: NumPy numpy.savez / numpy.savez\\_compressed / numpy.load.\n\n",
+   "doc": "Pure-SML multi-array NumPy `.npz` archive reader and writer backed by\n`lib/zip` with ZIP-bomb and shape-overflow pre-allocation protection.\n\n**Equivalents** NumPy `numpy.savez` / `numpy.savez_compressed` / `numpy.load`.\n\n",
    "page": "sig/TENSOR_NPZ.md",
    "members": [
     {
@@ -187,7 +187,7 @@
    ]
   },
   "TENSOR_SAFETENSORS": {
-   "doc": "Pure-SML HuggingFace `.safetensors` codec with strict JSON header validation,\nzero-overlap/no-hole span verification, and pre-allocation bomb bounds\nsupporting `F64`, `F32`, `F16`, `BF16`, `I64`..`I8`, `U64`..`U8`, and `BOOL`.\n\nExternal equivalents: HuggingFace `safetensors` (`safe_open`/`save_file`/`load`).\n\n",
+   "doc": "Pure-SML HuggingFace `.safetensors` codec with strict JSON header validation,\nzero-overlap/no-hole span verification, and pre-allocation bomb bounds\nsupporting `F64`, `F32`, `F16`, `BF16`, `I64`..`I8`, `U64`..`U8`, and `BOOL`.\n\n**Equivalents** HuggingFace `safetensors` (`safe_open`/`save_file`/`load`).\n\n",
    "page": "sig/TENSOR_SAFETENSORS.md",
    "members": [
     {

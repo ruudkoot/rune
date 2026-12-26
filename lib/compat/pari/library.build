@@ -4,11 +4,14 @@
 requires rational random math/algebra math/data math/realinf math/nt math/poly math/padic math/linalg math/nf math/csa math/curve math/modform math/lfun end
 exports (signature PARI_GEN, structure PariGen,
          signature PARI, signature PARI_PART1, structure PariPart1,
-         structure Pari)
+         structure Pari,
+         signature PARI_REPL, structure PariRepl)
 annotate "demand" in
   pari_gen_sig.sml
   pari_gen.sml
   pari_sig.sml
   pari_part1.sml
   pari.sml
+  pari_repl_sig.sml
+  pari_repl.sml
 end

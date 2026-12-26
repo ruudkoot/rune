@@ -1,7 +1,7 @@
 (* Pure-SML DMG PMML 4.4 XML exporter (`xmlns="http://www.dmg.org/PMML-4_4"`,
    `version="4.4"`) built over `lib/xml`.
 
-   External equivalents: `sklearn2pmml`, R `pmml`, `jpmml`.
+   Equivalents: `sklearn2pmml`, R `pmml`, `jpmml`.
 
    Area: Machine learning, NLP, and vision *)
 signature ML_PMML =

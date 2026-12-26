@@ -1,6 +1,6 @@
 # Index: M (mf-mz)
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-im](ia-im.md) [in](in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) **mf-mz** [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-im](ia-im.md) [in](in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) **mf-mz** [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-pp](pe-pp.md) [pq-pz](pq-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `mf_symbol` (type): [MOD_FORM](../math/modform/sig/MOD_FORM.md#type-mf_symbol) (`math/modform`)
 - `mfatkin` (val): [PARI](../compat/pari/sig/PARI-p1.md#val-mfatkin) (`compat/pari`)
@@ -245,6 +245,7 @@
 - `MissingExtension` (con): [TLS_ERROR](../tls/sig/TLS_ERROR.md#con-missingextension) (`tls`)
 - `MissingFmt` (con): [WAV](../wav/sig/WAV.md#con-missingfmt) (`wav`)
 - `MissingManifest` (con): [ODF_PACKAGE](../odf-package/sig/ODF_PACKAGE.md#con-missingmanifest) (`odf/package`)
+- `MissingMarketData` (con): [FINANCE_ERROR](../finance/sig/FINANCE_ERROR.md#con-missingmarketdata) (`finance`)
 - `MissingObject` (con): [PDF_COS](../pdf/sig/PDF_COS.md#con-missingobject) (`pdf`)
 - `MissingParameter` (con): [NN_ERROR](../nn/sig/NN_ERROR.md#con-missingparameter) (`nn`)
 - `missingPrimitives` (val): [HS_DESUGAR](../language/haskell/sig/HS_DESUGAR.md#val-missingprimitives) (`language/haskell`)
@@ -318,6 +319,7 @@
 - `ML_GP` (sig): [`ml`](../ml/sig/ML_GP.md)
 - `ML_HPO` (sig): [`ml`](../ml/sig/ML_HPO.md)
 - `ML_LIBSVM` (sig): [`ml/io`](../ml-io/sig/ML_LIBSVM.md)
+- `ML_LIMITS` (sig): [`ml`](../ml/sig/ML_LIMITS.md)
 - `ML_LINEAR` (sig): [`ml`](../ml/sig/ML_LINEAR.md)
 - `ML_MATRIX` (sig): [`ml`](../ml/sig/ML_MATRIX.md)
 - `ML_METRICS` (sig): [`ml`](../ml/sig/ML_METRICS.md)
@@ -360,6 +362,7 @@
 - `MlJc69` (con): [BIO_PHYLO_INFER](../bio/sig/BIO_PHYLO_INFER.md#con-mljc69) (`bio`)
 - `MlK80` (con): [BIO_PHYLO_INFER](../bio/sig/BIO_PHYLO_INFER.md#con-mlk80) (`bio`)
 - `MlLibsvm` (str): [`ml/io`](../ml-io/str/MlLibsvm.md)
+- `MlLimits` (str): [`ml`](../ml/str/MlLimits.md)
 - `MlLinear` (str): [`ml`](../ml/str/MlLinear.md)
 - `MlMatrix` (str): [`ml`](../ml/str/MlMatrix.md)
 - `MlMetrics` (str): [`ml`](../ml/str/MlMetrics.md)

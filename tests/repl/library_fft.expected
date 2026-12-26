@@ -1,5 +1,5 @@
 - = = = - marked: :reload! comes back here
-- loaded lib/collections, lib/unicode, lib/pretty, lib/random, lib/rational, lib/math/algebra, lib/math/float, lib/binary, lib/tensor, lib/stats/core, lib/fft
+- loaded lib/collections, lib/unicode, lib/pretty, lib/pretty/repl, lib/random, lib/rational, lib/math/algebra, lib/math/float, lib/binary, lib/tensor, lib/stats/core, lib/fft
 - already loaded fft
 - val cp = C128Plan(n=24, alg=MixedRadix, factors=[8 * 3], mem=384 B)
   : FftPlan.c128_plan
@@ -126,6 +126,6 @@ type optsNd
 - stdIn:1:1: error: unbound variable or constructor: FftKernels.factorize
 - back to the mark
 - stdIn:1:1: error: unbound variable or constructor: FftPlan.planC128
-- loaded lib/collections, lib/unicode, lib/pretty, lib/random, lib/rational, lib/math/algebra, lib/math/float, lib/binary, lib/tensor, lib/stats/core, lib/fft
+- loaded lib/collections, lib/unicode, lib/pretty, lib/pretty/repl, lib/random, lib/rational, lib/math/algebra, lib/math/float, lib/binary, lib/tensor, lib/stats/core, lib/fft
 - val it = 8 : int
 - 

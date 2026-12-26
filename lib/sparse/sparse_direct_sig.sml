@@ -3,8 +3,8 @@
    and KLU BTF-LU (`SparseLu`), and sparse Householder QR (`SparseQr`), with
    optional `SparseBackend` F64 solve hooks and 1-norm condition estimation.
 
-   External equivalents: SciPy scipy.sparse.linalg.spsolve, MATLAB mldivide,
-   Julia LinearAlgebra backslash on SparseMatrixCSC.
+   Equivalents: SciPy `scipy.sparse.linalg.spsolve`, MATLAB `mldivide`,
+   Julia `LinearAlgebra` backslash on `SparseMatrixCSC`.
 
    Area: Mathematics, time, and finance *)
 signature SPARSE_DIRECT =
@@ -41,7 +41,7 @@ sig
      and fall back to `Ldlt` on `NotPositiveDefinite`, and remaining square
      matrices use `Lu`.
 
-     Raises: `SparseError.SparseError` on invalid options, unsupported dtype,
+     Raises: `SparseError.Error` on invalid options, unsupported dtype,
      non-finite inputs, resource limits, structural mismatches, or singularity. *)
   val factorize : options -> 'a SparseMat.t -> 'a factor
 
@@ -49,7 +49,7 @@ sig
 
      Accepts 1-D `[m]` or 2-D `[m, nrhs]` dense `Tensor.t` right-hand side `b`.
 
-     Raises: `SparseError.SparseError` (`InvalidDtype`, `DimensionMismatch`,
+     Raises: `SparseError.Error` (`InvalidDtype`, `DimensionMismatch`,
      `NonFiniteInput`, or `SingularMatrix`). *)
   val solveWith : 'a factor * 'a Tensor.t -> 'a Tensor.t
 
@@ -59,13 +59,13 @@ sig
      `SparseBackend.currentBackend ()` for 1-D `F64` systems meeting `minNnz`
      and `minFlops`, falling back to `solveWith (factorize opts a, b)`.
 
-     Raises: `SparseError.SparseError` on invalid inputs, limits, or singularity. *)
+     Raises: `SparseError.Error` on invalid inputs, limits, or singularity. *)
   val solve : options -> 'a SparseMat.t * 'a Tensor.t -> 'a Tensor.t
 
   (* `condest a` estimates the 1-norm condition number `kappa_1(A)` via `SparseLu` and `LinearOp.onenormest`.
 
      Returns `0.0` for `0 x 0` matrices and `Real.posInf` for singular or zero matrices.
 
-     Raises: `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, or `NonFiniteInput`). *)
+     Raises: `SparseError.Error` (`InvalidDtype`, `NotSquare`, or `NonFiniteInput`). *)
   val condest : 'a SparseMat.t -> real
 end

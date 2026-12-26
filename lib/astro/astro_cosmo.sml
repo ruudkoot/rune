@@ -49,21 +49,21 @@ struct
   val komatsuInvP = 1.0 / 1.83
 
   fun invalidArg (ctx, msg) =
-    raise AstroError.AstroError {
+    raise AstroError.Error {
       code = AstroError.InvalidArgument,
       context = ctx,
       message = msg
     }
 
   fun outOfRange (ctx, msg) =
-    raise AstroError.AstroError {
+    raise AstroError.Error {
       code = AstroError.OutOfRange,
       context = ctx,
       message = msg
     }
 
   fun convergenceFailure (ctx, msg) =
-    raise AstroError.AstroError {
+    raise AstroError.Error {
       code = AstroError.ConvergenceFailure,
       context = ctx,
       message = msg

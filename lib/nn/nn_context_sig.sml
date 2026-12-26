@@ -1,8 +1,8 @@
 (* Pure functional training/evaluation execution context carrying mode,
    splittable PRNG state, AMP dtype policy, and dynamic `GradScaler`.
 
-   External equivalents: PyTorch torch.cuda.amp.GradScaler and train/eval modes,
-   Flax nnx.Rngs, Optax mixed-precision state.
+   Equivalents: PyTorch `torch.cuda.amp.GradScaler` and train/eval modes,
+   Flax `nnx.Rngs`, Optax mixed-precision state.
 
    Area: Machine learning, NLP, and vision *)
 signature NN_CONTEXT =

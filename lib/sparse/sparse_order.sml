@@ -58,11 +58,11 @@ struct
             val v = Vector.sub (perm, i)
           in
             if v < 0 orelse v >= n then
-              E.fail E.IndexOutOfBounds
-                ("invertPerm: index " ^ Int.toString v ^ " out of bounds [0, " ^ Int.toString n ^ ")")
+              E.fail (E.IndexOutOfBounds,
+                ("invertPerm: index " ^ Int.toString v ^ " out of bounds [0, " ^ Int.toString n ^ ")"))
             else if Array.sub (inv, v) <> ~1 then
-              E.fail E.InvalidOption
-                ("invertPerm: duplicate index " ^ Int.toString v ^ " in permutation")
+              E.fail (E.InvalidOption,
+                ("invertPerm: duplicate index " ^ Int.toString v ^ " in permutation"))
             else
               (Array.update (inv, v, i); loop (i + 1))
           end
@@ -73,8 +73,8 @@ struct
 
   fun validateOrderPerm (n : int, perm : int vector, label : string) : unit =
     if Vector.length perm <> n then
-      E.fail E.DimensionMismatch
-        (label ^ ": expected length " ^ Int.toString n ^ ", got " ^ Int.toString (Vector.length perm))
+      E.fail (E.DimensionMismatch,
+        (label ^ ": expected length " ^ Int.toString n ^ ", got " ^ Int.toString (Vector.length perm)))
     else
       let
         val seen = Array.array (n, false)
@@ -85,11 +85,11 @@ struct
               val v = Vector.sub (perm, i)
             in
               if v < 0 orelse v >= n then
-                E.fail E.IndexOutOfBounds
-                  (label ^ ": index " ^ Int.toString v ^ " out of bounds [0, " ^ Int.toString n ^ ")")
+                E.fail (E.IndexOutOfBounds,
+                  (label ^ ": index " ^ Int.toString v ^ " out of bounds [0, " ^ Int.toString n ^ ")"))
               else if Array.sub (seen, v) then
-                E.fail E.InvalidOption
-                  (label ^ ": duplicate index " ^ Int.toString v)
+                E.fail (E.InvalidOption,
+                  (label ^ ": duplicate index " ^ Int.toString v))
               else
                 (Array.update (seen, v, true); loop (i + 1))
             end
@@ -99,8 +99,8 @@ struct
 
   fun validateParent (n : int, parent : int vector, label : string) : unit =
     if Vector.length parent <> n then
-      E.fail E.DimensionMismatch
-        (label ^ ": parent length " ^ Int.toString (Vector.length parent) ^ " <> " ^ Int.toString n)
+      E.fail (E.DimensionMismatch,
+        (label ^ ": parent length " ^ Int.toString (Vector.length parent) ^ " <> " ^ Int.toString n))
     else
       let
         fun loop i =
@@ -110,11 +110,11 @@ struct
               val p = Vector.sub (parent, i)
             in
               if p < ~1 orelse p >= n then
-                E.fail E.IndexOutOfBounds
-                  (label ^ ": parent[" ^ Int.toString i ^ "] = " ^ Int.toString p ^ " out of bounds")
+                E.fail (E.IndexOutOfBounds,
+                  (label ^ ": parent[" ^ Int.toString i ^ "] = " ^ Int.toString p ^ " out of bounds"))
               else if p = i then
-                E.fail E.InvalidOption
-                  (label ^ ": self-loop in parent at " ^ Int.toString i)
+                E.fail (E.InvalidOption,
+                  (label ^ ": self-loop in parent at " ^ Int.toString i))
               else
                 loop (i + 1)
             end
@@ -143,8 +143,8 @@ struct
       val ncols = M.cols a
       val () =
         if nrows <> ncols then
-          E.fail E.NotSquare
-            ("expected square matrix, got " ^ Int.toString nrows ^ " x " ^ Int.toString ncols)
+          E.fail (E.NotSquare,
+            ("expected square matrix, got " ^ Int.toString nrows ^ " x " ^ Int.toString ncols))
         else ()
       val n = nrows
     in
@@ -472,9 +472,9 @@ struct
       val ncols = M.cols a
       val () =
         if not ata andalso nrows <> ncols then
-          E.fail E.NotSquare
+          E.fail (E.NotSquare,
             ("etree: symmetric etree requires square matrix, got "
-             ^ Int.toString nrows ^ " x " ^ Int.toString ncols)
+             ^ Int.toString nrows ^ " x " ^ Int.toString ncols))
         else ()
       val csc = M.toCsc a
     in
@@ -525,7 +525,7 @@ struct
                         val k = !kRef
                       in
                         if k >= n then
-                          E.fail E.InvalidOption "postorder: cycle detected in parent"
+                          E.fail (E.InvalidOption, "postorder: cycle detected in parent")
                         else
                           (Array.update (post, k, u);
                            kRef := k + 1;
@@ -534,7 +534,7 @@ struct
                     else
                       (Array.update (head, u, Array.sub (next, c));
                        if sp >= n then
-                         E.fail E.InvalidOption "postorder: cycle detected in parent"
+                         E.fail (E.InvalidOption, "postorder: cycle detected in parent")
                        else
                          (Array.update (stack, sp, c);
                           loop (sp + 1)))
@@ -550,7 +550,7 @@ struct
           val () = scanRoots 0
           val () =
             if !kRef <> n then
-              E.fail E.InvalidOption "postorder: parent forest contains a cycle"
+              E.fail (E.InvalidOption, "postorder: parent forest contains a cycle")
             else ()
         in
           Array.vector post
@@ -718,9 +718,9 @@ struct
       val ncols = M.cols a
       val () =
         if not ata andalso nrows <> ncols then
-          E.fail E.NotSquare
+          E.fail (E.NotSquare,
             ("colCounts: symmetric counts require square matrix, got "
-             ^ Int.toString nrows ^ " x " ^ Int.toString ncols)
+             ^ Int.toString nrows ^ " x " ^ Int.toString ncols))
         else ()
       val () = validateParent (ncols, parent, "colCounts")
       val () = validateOrderPerm (ncols, post, "colCounts post")
@@ -735,9 +735,9 @@ struct
       val ncols = M.cols a
       val () =
         if nrows <> ncols then
-          E.fail E.NotSquare
+          E.fail (E.NotSquare,
             ("rowCounts: requires square matrix, got "
-             ^ Int.toString nrows ^ " x " ^ Int.toString ncols)
+             ^ Int.toString nrows ^ " x " ^ Int.toString ncols))
         else ()
       val n = nrows
       val () = validateParent (n, parent, "rowCounts")
@@ -847,9 +847,9 @@ struct
           NONE => ()
         | SOME p =>
             if Vector.length p <> m then
-              E.fail E.DimensionMismatch
+              E.fail (E.DimensionMismatch,
                 ("reach: pinv length " ^ Int.toString (Vector.length p)
-                 ^ " <> rows " ^ Int.toString m)
+                 ^ " <> rows " ^ Int.toString m))
             else
               let
                 fun chk i =
@@ -858,8 +858,8 @@ struct
                     let val pv = Vector.sub (p, i)
                     in
                       if pv < ~1 orelse pv >= n then
-                        E.fail E.IndexOutOfBounds
-                          ("reach: pinv[" ^ Int.toString i ^ "] = " ^ Int.toString pv ^ " out of bounds")
+                        E.fail (E.IndexOutOfBounds,
+                          ("reach: pinv[" ^ Int.toString i ^ "] = " ^ Int.toString pv ^ " out of bounds"))
                       else chk (i + 1)
                     end
               in
@@ -872,8 +872,8 @@ struct
           let val r = Vector.sub (rhsCols, i)
           in
             if r < 0 orelse r >= m then
-              E.fail E.IndexOutOfBounds
-                ("reach: rhs index " ^ Int.toString r ^ " out of range [0, " ^ Int.toString m ^ ")")
+              E.fail (E.IndexOutOfBounds,
+                ("reach: rhs index " ^ Int.toString r ^ " out of range [0, " ^ Int.toString m ^ ")"))
             else chkRhs (i + 1)
           end
       val () = chkRhs 0
@@ -3796,9 +3796,9 @@ struct
       val maxF = IntInf.fromInt (#maxFactorNnz L.default)
     in
       if IntInf.> (sum, maxF) orelse IntInf.> (sum, maxIntInf) then
-        E.fail E.FillLimitExceeded
+        E.fail (E.FillLimitExceeded,
           (label ^ ": estimated factor nnz " ^ IntInf.toString sum
-           ^ " exceeds maxFactorNnz " ^ IntInf.toString maxF)
+           ^ " exceeds maxFactorNnz " ^ IntInf.toString maxF))
       else
         IntInf.toInt sum
     end
@@ -3816,9 +3816,9 @@ struct
       val ncols = M.cols a
       val () =
         if nrows <> ncols then
-          E.fail E.NotSquare
+          E.fail (E.NotSquare,
             ("symbolicCholesky: requires square matrix, got "
-             ^ Int.toString nrows ^ " x " ^ Int.toString ncols)
+             ^ Int.toString nrows ^ " x " ^ Int.toString ncols))
         else ()
       val n = nrows
       val perm = computeOrder ord a
@@ -3951,8 +3951,8 @@ struct
       val nnz = M.nnz csr
       val () =
         if not (D.isFloat id orelse D.isComplex id) then
-          E.fail E.InvalidDtype
-            ("equilibration requires floating-point or complex dtype, got " ^ D.name dt)
+          E.fail (E.InvalidDtype,
+            ("equilibration requires floating-point or complex dtype, got " ^ D.name dt))
         else ()
       fun checkFinRv rv =
         let
@@ -3960,7 +3960,7 @@ struct
           fun loop i =
             if i >= len then ()
             else if Real.isFinite (RealVector.sub (rv, i)) then loop (i + 1)
-            else E.fail E.NonFiniteInput "non-finite value (NaN or Inf) in matrix"
+            else E.fail (E.NonFiniteInput, "non-finite value (NaN or Inf) in matrix")
         in
           loop 0
         end
@@ -3982,7 +3982,7 @@ struct
               val fin = T.all {axes = NONE, keepdims = false} (T.isFinite vt)
               val () =
                 if T.item fin then ()
-                else E.fail E.NonFiniteInput "non-finite value (NaN or Inf) in matrix"
+                else E.fail (E.NonFiniteInput, "non-finite value (NaN or Inf) in matrix")
               val tc = DT.unpackExn D.c128 (DT.pack vt)
               val mags = T.toRealVector (T.absC128 tc)
             in
@@ -3994,7 +3994,7 @@ struct
               val fin = T.all {axes = NONE, keepdims = false} (T.isFinite vt)
               val () =
                 if T.item fin then ()
-                else E.fail E.NonFiniteInput "non-finite value (NaN or Inf) in matrix"
+                else E.fail (E.NonFiniteInput, "non-finite value (NaN or Inf) in matrix")
               val tc = DT.unpackExn D.c64 (DT.pack vt)
               val mags = T.toRealVector (T.cast D.f64 (T.absC64 tc))
             in
@@ -4006,7 +4006,7 @@ struct
               val fin = T.all {axes = NONE, keepdims = false} (T.isFinite vt)
               val () =
                 if T.item fin then ()
-                else E.fail E.NonFiniteInput "non-finite value (NaN or Inf) in matrix"
+                else E.fail (E.NonFiniteInput, "non-finite value (NaN or Inf) in matrix")
               val mags = T.toRealVector (T.cast D.f64 (T.abs vt))
             in
               (csr, mags)
@@ -4056,17 +4056,17 @@ struct
     let
       val () =
         if maxSweeps < 0 then
-          E.fail E.InvalidOption ("equilibrateRuiz: maxSweeps must be >= 0, got " ^ Int.toString maxSweeps)
+          E.fail (E.InvalidOption, ("equilibrateRuiz: maxSweeps must be >= 0, got " ^ Int.toString maxSweeps))
         else if not (Real.isFinite tol) orelse tol < 0.0 then
-          E.fail E.InvalidOption ("equilibrateRuiz: tol must be finite and >= 0, got " ^ Real.toString tol)
+          E.fail (E.InvalidOption, ("equilibrateRuiz: tol must be finite and >= 0, got " ^ Real.toString tol))
         else ()
       val nrows = M.rows a
       val ncols = M.cols a
       val () =
         if symmetric andalso nrows <> ncols then
-          E.fail E.NotSquare
+          E.fail (E.NotSquare,
             ("equilibrateRuiz: symmetric = true requires square matrix, got "
-             ^ Int.toString nrows ^ " x " ^ Int.toString ncols)
+             ^ Int.toString nrows ^ " x " ^ Int.toString ncols))
         else ()
       val (csr, mags) = extractMagnitudesAndCheck a
       val dr = RealArray.array (nrows, 1.0)

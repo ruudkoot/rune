@@ -31,23 +31,23 @@ struct
   fun checkVec (dt : 'a D.dtype, expected : int, x : 'a T.t, who : string) : unit =
     (S.checkSameDtype (dt, T.dtype x);
      if T.rank x <> 1 orelse T.size x <> expected then
-       E.fail E.DimensionMismatch
+       E.fail (E.DimensionMismatch,
          (who ^ ": expected 1-D tensor of length " ^ Int.toString expected
-          ^ ", got shape [" ^ String.concatWith ", " (List.map Int.toString (T.shape x)) ^ "]")
+          ^ ", got shape [" ^ String.concatWith ", " (List.map Int.toString (T.shape x)) ^ "]"))
      else ())
 
   fun checkMat (dt : 'a D.dtype, expectedRows : int, x : 'a T.t, who : string) : int =
     (S.checkSameDtype (dt, T.dtype x);
      if T.rank x <> 2 then
-       E.fail E.DimensionMismatch (who ^ ": expected rank-2 tensor, got rank " ^ Int.toString (T.rank x))
+       E.fail (E.DimensionMismatch, (who ^ ": expected rank-2 tensor, got rank " ^ Int.toString (T.rank x)))
      else
        case T.shape x of
          [r, k] =>
            if r <> expectedRows then
-             E.fail E.DimensionMismatch
-               (who ^ ": expected " ^ Int.toString expectedRows ^ " rows, got " ^ Int.toString r)
+             E.fail (E.DimensionMismatch,
+               (who ^ ": expected " ^ Int.toString expectedRows ^ " rows, got " ^ Int.toString r))
            else k
-       | _ => E.fail E.DimensionMismatch (who ^ ": invalid matrix shape"))
+       | _ => E.fail (E.DimensionMismatch, (who ^ ": invalid matrix shape")))
 
   fun applyCols (dt : 'a D.dtype, outRows : int, kCols : int, mvFn : 'a T.t -> 'a T.t, x : 'a T.t) : 'a T.t =
     if kCols = 0 orelse outRows = 0 then T.zeros dt [outRows, kCols]
@@ -80,7 +80,7 @@ struct
           in
             x
           end
-      | NONE => E.fail E.UnsupportedOperation "LinearOp has no adjoint (rmatvec) implementation"
+      | NONE => E.fail (E.UnsupportedOperation, "LinearOp has no adjoint (rmatvec) implementation")
     end
 
   fun matmat (op1 : 'a t, x : 'a T.t) : 'a T.t =
@@ -96,7 +96,7 @@ struct
             | NONE => applyCols (#dtype op1, #nrows op1, k, #mv op1, x)
           val ky = checkMat (#dtype op1, #nrows op1, y, "LinearOp.matmat output")
           val () =
-            if ky <> k then E.fail E.DimensionMismatch "LinearOp.matmat output column count mismatch"
+            if ky <> k then E.fail (E.DimensionMismatch, "LinearOp.matmat output column count mismatch")
             else ()
         in
           y
@@ -116,10 +116,10 @@ struct
             | NONE =>
                 (case #rmv op1 of
                    SOME f => applyCols (#dtype op1, #ncols op1, k, f, y)
-                 | NONE => E.fail E.UnsupportedOperation "LinearOp has no adjoint (rmatmat) implementation")
+                 | NONE => E.fail (E.UnsupportedOperation, "LinearOp has no adjoint (rmatmat) implementation"))
           val kx = checkMat (#dtype op1, #ncols op1, x, "LinearOp.rmatmat output")
           val () =
-            if kx <> k then E.fail E.DimensionMismatch "LinearOp.rmatmat output column count mismatch"
+            if kx <> k then E.fail (E.DimensionMismatch, "LinearOp.rmatmat output column count mismatch")
             else ()
         in
           x
@@ -157,7 +157,7 @@ struct
     let
       val () =
         if T.rank a <> 2 then
-          E.fail E.DimensionMismatch ("LinearOp.fromDense requires rank-2 tensor, got rank " ^ Int.toString (T.rank a))
+          E.fail (E.DimensionMismatch, ("LinearOp.fromDense requires rank-2 tensor, got rank " ^ Int.toString (T.rank a)))
         else ()
       val (nrows, ncols) = case T.shape a of [r, c] => (r, c) | _ => (0, 0)
       val () = S.validateShape L.default (nrows, ncols)
@@ -223,7 +223,7 @@ struct
     let
       val () =
         if T.rank d <> 1 then
-          E.fail E.DimensionMismatch ("LinearOp.fromDiag requires 1-D tensor, got rank " ^ Int.toString (T.rank d))
+          E.fail (E.DimensionMismatch, ("LinearOp.fromDiag requires 1-D tensor, got rank " ^ Int.toString (T.rank d)))
         else ()
       val n = T.size d
       val () = S.validateDim L.default "n" n
@@ -248,7 +248,7 @@ struct
       val () = S.validateDim L.default "n" n
       val () =
         if D.id dt <> D.Bool andalso not (Option.isSome (D.ringOps dt)) then
-          E.fail E.InvalidDtype ("LinearOp.identity: dtype " ^ D.name dt ^ " has no identity")
+          E.fail (E.InvalidDtype, ("LinearOp.identity: dtype " ^ D.name dt ^ " has no identity"))
         else ()
     in
       {
@@ -284,7 +284,7 @@ struct
       val () = S.checkSameDtype (#dtype a, #dtype b)
       val () =
         if #nrows a <> #nrows b orelse #ncols a <> #ncols b then
-          E.fail E.DimensionMismatch "LinearOp.add shape mismatch"
+          E.fail (E.DimensionMismatch, "LinearOp.add shape mismatch")
         else ()
       val rmvOpt =
         case (#rmv a, #rmv b) of
@@ -313,7 +313,7 @@ struct
       val () = S.checkSameDtype (dt, #dtype b)
       val () =
         if #nrows a <> #nrows b orelse #ncols a <> #ncols b then
-          E.fail E.DimensionMismatch "LinearOp.sub shape mismatch"
+          E.fail (E.DimensionMismatch, "LinearOp.sub shape mismatch")
         else ()
       val rmvOpt =
         case (#rmv a, #rmv b) of
@@ -363,7 +363,7 @@ struct
       val dt = #dtype op1
       val () =
         if not (Option.isSome (D.ringOps dt)) then
-          E.fail E.InvalidDtype ("LinearOp.neg: dtype " ^ D.name dt ^ " has no negation")
+          E.fail (E.InvalidDtype, ("LinearOp.neg: dtype " ^ D.name dt ^ " has no negation"))
         else ()
       val rmvOpt = Option.map (fn f => fn y => T.neg (f y)) (#rmv op1)
       val rmmOpt =
@@ -387,9 +387,9 @@ struct
       val () = S.checkSameDtype (#dtype a, #dtype b)
       val () =
         if #ncols a <> #nrows b then
-          E.fail E.DimensionMismatch
+          E.fail (E.DimensionMismatch,
             ("LinearOp.compose dimension mismatch: (" ^ Int.toString (#nrows a) ^ ", " ^ Int.toString (#ncols a)
-             ^ ") o (" ^ Int.toString (#nrows b) ^ ", " ^ Int.toString (#ncols b) ^ ")")
+             ^ ") o (" ^ Int.toString (#nrows b) ^ ", " ^ Int.toString (#ncols b) ^ ")"))
         else ()
       val rmvOpt =
         case (#rmv a, #rmv b) of
@@ -416,7 +416,7 @@ struct
       val mvFn =
         case #rmv op1 of
           SOME f => f
-        | NONE => (fn _ => E.fail E.UnsupportedOperation "LinearOp.adjoint: underlying operator has no rmatvec")
+        | NONE => (fn _ => E.fail (E.UnsupportedOperation, "LinearOp.adjoint: underlying operator has no rmatvec"))
       val mmOpt =
         case (#rmm op1, #rmv op1) of
           (SOME f, _) => SOME f
@@ -443,7 +443,7 @@ struct
           val mvFn =
             case #rmv op1 of
               SOME f => (fn x => T.conj (f (T.conj x)))
-            | NONE => (fn _ => E.fail E.UnsupportedOperation "LinearOp.transpose: underlying operator has no rmatvec")
+            | NONE => (fn _ => E.fail (E.UnsupportedOperation, "LinearOp.transpose: underlying operator has no rmatvec"))
           val mmOpt =
             case #rmv op1 of
               SOME _ => SOME (fn x => T.conj (rmatmat (op1, T.conj x)))
@@ -466,9 +466,9 @@ struct
     let
       val () =
         if #nrows op1 <> #ncols op1 then
-          E.fail E.NotSquare "LinearOp.pow requires a square operator"
+          E.fail (E.NotSquare, "LinearOp.pow requires a square operator")
         else if k < 0 then
-          E.fail E.InvalidOption ("LinearOp.pow exponent must be non-negative, got " ^ Int.toString k)
+          E.fail (E.InvalidOption, ("LinearOp.pow exponent must be non-negative, got " ^ Int.toString k))
         else ()
       val dt = #dtype op1
       val n = #nrows op1
@@ -501,7 +501,7 @@ struct
     let
       val () =
         if #nrows op1 <> #ncols op1 then
-          E.fail E.NotSquare "LinearOp.shift requires a square operator"
+          E.fail (E.NotSquare, "LinearOp.shift requires a square operator")
         else ()
       val dt = #dtype op1
       val s = T.scalar dt sigma
@@ -527,7 +527,7 @@ struct
     let
       val () =
         if not (Option.isSome (#rmv op1)) then
-          E.fail E.UnsupportedOperation "LinearOp.normalEq requires an operator with rmatvec"
+          E.fail (E.UnsupportedOperation, "LinearOp.normalEq requires an operator with rmatvec")
         else ()
       val n = #ncols op1
       fun mvFn x = rmatvec (op1, matvec (op1, x))
@@ -550,13 +550,13 @@ struct
     let
       val () =
         if t < 1 orelse maxIter < 1 then
-          E.fail E.InvalidOption "onenormest requires t >= 1 and maxIter >= 1"
+          E.fail (E.InvalidOption, "onenormest requires t >= 1 and maxIter >= 1")
         else ()
       val dt = #dtype op1
       val id = D.id dt
       val () =
         if not (D.isFloat id orelse D.isComplex id) then
-          E.fail E.InvalidDtype ("onenormest requires float or complex dtype, got " ^ D.name dt)
+          E.fail (E.InvalidDtype, ("onenormest requires float or complex dtype, got " ^ D.name dt))
         else ()
       val m = #nrows op1
       val n = #ncols op1

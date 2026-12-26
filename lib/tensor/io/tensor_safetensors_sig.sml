@@ -2,7 +2,7 @@
    zero-overlap/no-hole span verification, and pre-allocation bomb bounds
    supporting `F64`, `F32`, `F16`, `BF16`, `I64`..`I8`, `U64`..`U8`, and `BOOL`.
 
-   External equivalents: HuggingFace `safetensors` (`safe_open`/`save_file`/`load`).
+   Equivalents: HuggingFace `safetensors` (`safe_open`/`save_file`/`load`).
 
    Area: Mathematics, time, and finance *)
 signature TENSOR_SAFETENSORS =

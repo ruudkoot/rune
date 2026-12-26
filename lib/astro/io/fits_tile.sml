@@ -20,7 +20,7 @@ struct
     | QSubDither2 of {qLevel : real, seed : int}
 
   fun fail (code, ctx, msg) =
-    raise AstroError.AstroError {
+    raise AstroError.Error {
       code = code,
       context = ctx,
       message = msg
@@ -95,7 +95,7 @@ struct
   fun beToLe (bp : FitsArray.bitpix, v : Word8Vector.vector) : Word8Vector.vector =
     leToBe (bp, v)
 
-  fun tileElementCount (ctx : string, lim : AstroError.limits, bp : FitsArray.bitpix, dims : int list) : int * int =
+  fun tileElementCount (ctx : string, lim : AstroLimits.t, bp : FitsArray.bitpix, dims : int list) : int * int =
     let
       fun prod ([], acc) = acc
         | prod (d :: ds, acc) =
@@ -1323,7 +1323,7 @@ struct
         end
     end
 
-  fun decodeHcompress1 (lim : AstroError.limits, smoothOpt : bool, bp : FitsArray.bitpix, dims : int list, compressed : Word8Vector.vector) : Word8Vector.vector =
+  fun decodeHcompress1 (lim : AstroLimits.t, smoothOpt : bool, bp : FitsArray.bitpix, dims : int list, compressed : Word8Vector.vector) : Word8Vector.vector =
     let
       val ctx = "FitsTile.decodeHcompress1"
       val (expNy, expNx) =
@@ -1754,7 +1754,7 @@ struct
             zzero = zzeroOpt,
             zblank = zblankOpt
           }
-          handle AstroError.AstroError {code = AstroError.LimitExceeded, ...} =>
+          handle AstroError.Error {code = AstroError.LimitExceeded, ...} =>
             {
               compressed = leToBe (zbitpix, leBytes),
               isUncompressed = true,
@@ -1772,7 +1772,7 @@ struct
           }
     end
 
-  fun decodeTile (lim : AstroError.limits) {
+  fun decodeTile (lim : AstroLimits.t) {
     compression : compression,
     quantize : quantize,
     tileIndex : int,

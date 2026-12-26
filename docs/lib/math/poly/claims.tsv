@@ -1,6 +1,7 @@
 name	kind	signature	realisations	status	origin	source
 GROEBNER	signature			required	declared	lib/math/poly/groebner_sig.sml
 INT_POLY	signature			required	declared	lib/math/poly/int_poly_sig.sml
+MATH_POLY_REPL	signature			required	declared	lib/math/poly/math_poly_repl_sig.sml
 MPOLY_CTX	signature			required	declared	lib/math/poly/mpoly_sig.sml
 NTT	signature			required	declared	lib/math/poly/ntt_sig.sml
 POLY	signature			required	declared	lib/math/poly/poly_sig.sml
@@ -14,6 +15,7 @@ Gf2Groebner	structure	GROEBNER	where type coeff = bool	required	claimed	lib/math
 GroebnerFn	functor	GROEBNER		required	claimed	lib/math/poly/groebner.sml
 IntPoly	structure	INT_POLY		required	ascribed	lib/math/poly/int_poly.sml
 MPoly	structure	MPOLY_CTX		required	ascribed	lib/math/poly/mpoly.sml
+MathPolyRepl	structure	MATH_POLY_REPL		required	claimed	lib/math/poly/math_poly_repl.sml
 Ntt	structure	NTT		required	claimed	lib/math/poly/ntt.sml
 PolyCtx	structure	POLY_CTX		required	ascribed	lib/math/poly/poly.sml
 PolyFactor	structure	POLY_FACTOR		required	ascribed	lib/math/poly/poly_factor.sml

@@ -8,7 +8,7 @@
    Equivalents: OpenAI `whisper`; `whisper.cpp`; HuggingFace
    `WhisperForConditionalGeneration`.
 
-   See also: `SPEECH_ERROR`, `SPEECH_FEATURE`, `SPEECH_TRANSCRIPT`, `GGUF`,
+   See also: `SPEECH_ERROR`, `SPEECH_LIMITS`, `SPEECH_FEATURE`, `SPEECH_TRANSCRIPT`, `GGUF`,
    `GGUF_QUANT`, `LLM_KV_CACHE`, `NN_OPS`, `TOKENIZER`, `TOKENIZER_STREAM` *)
 signature SPEECH_WHISPER =
 sig
@@ -86,7 +86,7 @@ sig
     weights : (string * Real32.real Tensor.t) list
   } -> model
 
-  (* `loadGgufBytes bytes` parses a GGUF v2/v3 or legacy GGML payload under `SpeechError.defaults`.
+  (* `loadGgufBytes bytes` parses a GGUF v2/v3 or legacy GGML payload under `SpeechLimits.default`.
 
      Dequantizes `F32`, `F16`, `BF16`, legacy quants (`Q4_0`, `Q4_1`, `Q5_0`, `Q5_1`, `Q8_0`, `Q8_1`),
      and K-quants (`Q2_K`..`Q8_K`, including `Q4_K`, `Q5_K`, `Q6_K`) via `Gguf` and `GgufQuant`.
@@ -97,7 +97,7 @@ sig
   (* `loadGgufWithLimits lim bytes` parses GGUF v2/v3 or legacy GGML bytes enforcing `lim` pre-allocation.
 
      Raises: `SpeechError.Error` with `ModelFormat`, `Quantization`, or `LimitExceeded` on bomb/bad inputs. *)
-  val loadGgufWithLimits : SpeechError.limits -> Word8Vector.vector -> model
+  val loadGgufWithLimits : SpeechLimits.t -> Word8Vector.vector -> model
 
   (* `loadGgufFile path` reads and parses a GGUF v2/v3 or legacy GGML model file from `path`.
 
@@ -107,7 +107,7 @@ sig
   (* `loadGgufFileWithLimits lim path` reads and parses a GGUF/GGML file from `path` enforcing `lim`.
 
      Raises: `SpeechError.Error` with `ModelFormat`, `Quantization`, or `LimitExceeded` on failure. *)
-  val loadGgufFileWithLimits : SpeechError.limits -> string -> model
+  val loadGgufFileWithLimits : SpeechLimits.t -> string -> model
 
   (* `loadSafetensors {weightsPath, configJsonPath, tokenizerJsonPath}` loads a HuggingFace Whisper model.
 
@@ -130,7 +130,7 @@ sig
   (* `loadSafetensorsWithLimits lim {weightsBytes, configJson, tokenizerJson}` loads with resource caps `lim`.
 
      Raises: `SpeechError.Error` with `ModelFormat`, `Quantization`, or `LimitExceeded` on failure. *)
-  val loadSafetensorsWithLimits : SpeechError.limits -> {
+  val loadSafetensorsWithLimits : SpeechLimits.t -> {
     weightsBytes : Word8Vector.vector,
     configJson : string,
     tokenizerJson : string
@@ -153,7 +153,7 @@ sig
   (* `detectLanguageWithLimits lim m audio` predicts spoken language enforcing `lim`.
 
      Raises: `SpeechError.Error` on audio, limit, or missing language-token errors. *)
-  val detectLanguageWithLimits : SpeechError.limits -> model -> Audio.t -> {
+  val detectLanguageWithLimits : SpeechLimits.t -> model -> Audio.t -> {
     language : string,
     probability : real,
     topK : (string * real) list
@@ -167,7 +167,7 @@ sig
   (* `transcribeWithLimits lim m opts audio` runs `transcribe` enforcing resource caps `lim`.
 
      Raises: `SpeechError.Error` on invalid options, audio, limits, or backend errors. *)
-  val transcribeWithLimits : SpeechError.limits -> model -> decode_options -> Audio.t -> SpeechTranscript.t
+  val transcribeWithLimits : SpeechLimits.t -> model -> decode_options -> Audio.t -> SpeechTranscript.t
 
   (* Built-in pure-SML Whisper ASR backend whose `transcribe` hook declines (`NONE`). *)
   val pureBackend : asr_backend

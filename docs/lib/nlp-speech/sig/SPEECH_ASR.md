@@ -25,6 +25,9 @@ Classical ASR decoders and language models: Sakoe-Chiba banded DTW, ARPA
 n-gram backoff LM, HMM-GMM Viterbi and token-passing beam search, and CTC
 greedy and prefix beam search with LM shallow fusion.
 
+**Equivalents** Kaldi HMM-GMM decoders; KenLM / SRILM ARPA backoff LMs;
+`torchaudio` / `flashlight` CTC beam search.
+
 ## Contents
 
 [Sakoe-Chiba Banded DTW](#sakoe-chiba-banded-dtw) &middot;
@@ -56,9 +59,9 @@ sig
   val <a href="#val-recognizedtw">recognizeDtw</a> : dtw_options -&gt; (string * real Tensor.t) list -&gt; real Tensor.t -&gt; dtw_result
   type <a href="#type-arpa_lm">arpa_lm</a>
   val <a href="#val-loadarpastring">loadArpaString</a> : string -&gt; arpa_lm
-  val <a href="#val-loadarpastringwithlimits">loadArpaStringWithLimits</a> : SpeechError.limits -&gt; string -&gt; arpa_lm
+  val <a href="#val-loadarpastringwithlimits">loadArpaStringWithLimits</a> : SpeechLimits.t -&gt; string -&gt; arpa_lm
   val <a href="#val-loadarpafile">loadArpaFile</a> : string -&gt; arpa_lm
-  val <a href="#val-loadarpafilewithlimits">loadArpaFileWithLimits</a> : SpeechError.limits -&gt; string -&gt; arpa_lm
+  val <a href="#val-loadarpafilewithlimits">loadArpaFileWithLimits</a> : SpeechLimits.t -&gt; string -&gt; arpa_lm
   val <a href="#val-arpaorder">arpaOrder</a> : arpa_lm -&gt; int
   val <a href="#val-arpacounts">arpaCounts</a> : arpa_lm -&gt; int list
   val <a href="#val-arpahasword">arpaHasWord</a> : arpa_lm -&gt; string -&gt; bool
@@ -109,7 +112,7 @@ sig
     <a href="#fld-hmmforcedalign.statepath">statePath</a> : (string * int) vector
   }
   val <a href="#val-hmmbeamdecode">hmmBeamDecode</a> : hmm_beam_options -&gt; word_hmm list -&gt; real Tensor.t -&gt; hmm_beam_result
-  val <a href="#val-hmmbeamdecodewithlimits">hmmBeamDecodeWithLimits</a> : SpeechError.limits -&gt; hmm_beam_options -&gt; word_hmm list -&gt; real Tensor.t -&gt; hmm_beam_result
+  val <a href="#val-hmmbeamdecodewithlimits">hmmBeamDecodeWithLimits</a> : SpeechLimits.t -&gt; hmm_beam_options -&gt; word_hmm list -&gt; real Tensor.t -&gt; hmm_beam_result
   type <a href="#type-ctc_token_span">ctc_token_span</a> = {
     <a href="#fld-ctc_token_span.token">token</a> : string,
     <a href="#fld-ctc_token_span.tokenid">tokenId</a> : int,
@@ -134,12 +137,12 @@ sig
   }
   val <a href="#val-defaultctcbeamoptions">defaultCtcBeamOptions</a> : ctc_beam_options
   val <a href="#val-ctcgreedy">ctcGreedy</a> : {<a href="#fld-ctcgreedy.blankid">blankId</a> : int, <a href="#fld-ctcgreedy.islogits">isLogits</a> : bool} -&gt; string vector -&gt; real Tensor.t -&gt; ctc_result
-  val <a href="#val-ctcgreedywithlimits">ctcGreedyWithLimits</a> : SpeechError.limits -&gt; {<a href="#fld-ctcgreedywithlimits.blankid">blankId</a> : int, <a href="#fld-ctcgreedywithlimits.islogits">isLogits</a> : bool} -&gt; string vector -&gt; real Tensor.t -&gt; ctc_result
+  val <a href="#val-ctcgreedywithlimits">ctcGreedyWithLimits</a> : SpeechLimits.t -&gt; {<a href="#fld-ctcgreedywithlimits.blankid">blankId</a> : int, <a href="#fld-ctcgreedywithlimits.islogits">isLogits</a> : bool} -&gt; string vector -&gt; real Tensor.t -&gt; ctc_result
   val <a href="#val-ctcprefixbeam">ctcPrefixBeam</a> : ctc_beam_options -&gt; string vector -&gt; real Tensor.t -&gt; {
     <a href="#fld-ctcprefixbeam.best">best</a> : ctc_result,
     <a href="#fld-ctcprefixbeam.nbest">nbest</a> : ctc_result list
   }
-  val <a href="#val-ctcprefixbeamwithlimits">ctcPrefixBeamWithLimits</a> : SpeechError.limits -&gt; ctc_beam_options -&gt; string vector -&gt; real Tensor.t -&gt; {
+  val <a href="#val-ctcprefixbeamwithlimits">ctcPrefixBeamWithLimits</a> : SpeechLimits.t -&gt; ctc_beam_options -&gt; string vector -&gt; real Tensor.t -&gt; {
     <a href="#fld-ctcprefixbeamwithlimits.best">best</a> : ctc_result,
     <a href="#fld-ctcprefixbeamwithlimits.nbest">nbest</a> : ctc_result list
   }
@@ -262,7 +265,7 @@ Loaded ARPA n-gram backoff language model storing base-10 log probabilities and 
 val loadArpaString : string -> arpa_lm
 ```
 
-`loadArpaString text` parses an ARPA `.arpa` language model under [`SpeechError.defaults`](../sig/SPEECH_ERROR.md#val-defaults).
+`loadArpaString text` parses an ARPA `.arpa` language model under [`SpeechLimits.default`](../sig/SPEECH_LIMITS.md#val-default).
 
 **Raises** [`SpeechError.Error`](../sig/SPEECH_ERROR.md#exn-error) with `ModelFormat` or `LimitExceeded` on invalid ARPA or exceeded caps.
 
@@ -271,14 +274,14 @@ val loadArpaString : string -> arpa_lm
 ### <a name="val-loadarpastringwithlimits"></a>`loadArpaStringWithLimits`
 
 ```sml
-val loadArpaStringWithLimits : SpeechError.limits -> string -> arpa_lm
+val loadArpaStringWithLimits : SpeechLimits.t -> string -> arpa_lm
 ```
 
 `loadArpaStringWithLimits lim text` parses an ARPA `.arpa` model enforcing resource limits `lim`.
 
 **Raises** [`SpeechError.Error`](../sig/SPEECH_ERROR.md#exn-error) with `ModelFormat` or `LimitExceeded` on invalid ARPA or exceeded caps.
 
-**Example** `SpeechAsr.arpaHasWord (SpeechAsr.loadArpaStringWithLimits SpeechError.strict "\\data\\\nngram 1=1\n\n\\1-grams:\n-0.5\thello\n\n\\end\\\n") "hello"`
+**Example** `SpeechAsr.arpaHasWord (SpeechAsr.loadArpaStringWithLimits SpeechLimits.strict "\\data\\\nngram 1=1\n\n\\1-grams:\n-0.5\thello\n\n\\end\\\n") "hello"`
 
 ### <a name="val-loadarpafile"></a>`loadArpaFile`
 
@@ -293,7 +296,7 @@ val loadArpaFile : string -> arpa_lm
 ### <a name="val-loadarpafilewithlimits"></a>`loadArpaFileWithLimits`
 
 ```sml
-val loadArpaFileWithLimits : SpeechError.limits -> string -> arpa_lm
+val loadArpaFileWithLimits : SpeechLimits.t -> string -> arpa_lm
 ```
 
 `loadArpaFileWithLimits lim path` reads and parses an ARPA `.arpa` model enforcing `lim`.
@@ -592,14 +595,14 @@ val hmmForcedAlign : word_hmm list -> real Tensor.t -> {
 val hmmBeamDecode : hmm_beam_options -> word_hmm list -> real Tensor.t -> hmm_beam_result
 ```
 
-`hmmBeamDecode opts lexicon feats` runs continuous token-passing beam decoding under [`SpeechError.defaults`](../sig/SPEECH_ERROR.md#val-defaults).
+`hmmBeamDecode opts lexicon feats` runs continuous token-passing beam decoding under [`SpeechLimits.default`](../sig/SPEECH_LIMITS.md#val-default).
 
 **Raises** [`SpeechError.Error`](../sig/SPEECH_ERROR.md#exn-error) with `ModelFormat`, `AudioFormat`, `Decode`, or `LimitExceeded`.
 
 ### <a name="val-hmmbeamdecodewithlimits"></a>`hmmBeamDecodeWithLimits`
 
 ```sml
-val hmmBeamDecodeWithLimits : SpeechError.limits -> hmm_beam_options -> word_hmm list -> real Tensor.t -> hmm_beam_result
+val hmmBeamDecodeWithLimits : SpeechLimits.t -> hmm_beam_options -> word_hmm list -> real Tensor.t -> hmm_beam_result
 ```
 
 `hmmBeamDecodeWithLimits lim opts lexicon feats` runs token-passing beam decoding enforcing `lim`.
@@ -706,7 +709,7 @@ val ctcGreedy : {blankId : int, isLogits : bool} -> string vector -> real Tensor
 ### <a name="val-ctcgreedywithlimits"></a>`ctcGreedyWithLimits`
 
 ```sml
-val ctcGreedyWithLimits : SpeechError.limits -> {blankId : int, isLogits : bool} -> string vector -> real Tensor.t -> ctc_result
+val ctcGreedyWithLimits : SpeechLimits.t -> {blankId : int, isLogits : bool} -> string vector -> real Tensor.t -> ctc_result
 ```
 
 `ctcGreedyWithLimits lim cfg vocab scores` runs greedy CTC decoding enforcing `lim`.
@@ -741,7 +744,7 @@ val ctcPrefixBeam : ctc_beam_options -> string vector -> real Tensor.t -> {
 ### <a name="val-ctcprefixbeamwithlimits"></a>`ctcPrefixBeamWithLimits`
 
 ```sml
-val ctcPrefixBeamWithLimits : SpeechError.limits -> ctc_beam_options -> string vector -> real Tensor.t -> {
+val ctcPrefixBeamWithLimits : SpeechLimits.t -> ctc_beam_options -> string vector -> real Tensor.t -> {
   best : ctc_result,
   nbest : ctc_result list
 }
@@ -792,7 +795,7 @@ val hmmToTranscript : {frameShiftSec : real, language : string option} -> hmm_be
 
 ## See also
 
-[`SPEECH_ERROR`](../sig/SPEECH_ERROR.md), [`SPEECH_FEATURE`](../sig/SPEECH_FEATURE.md), [`SPEECH_TRANSCRIPT`](../sig/SPEECH_TRANSCRIPT.md)
+[`SPEECH_ERROR`](../sig/SPEECH_ERROR.md), [`SPEECH_LIMITS`](../sig/SPEECH_LIMITS.md), [`SPEECH_FEATURE`](../sig/SPEECH_FEATURE.md), [`SPEECH_TRANSCRIPT`](../sig/SPEECH_TRANSCRIPT.md)
 
 ---
 

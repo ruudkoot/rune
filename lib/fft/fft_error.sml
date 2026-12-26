@@ -17,7 +17,10 @@ struct
     | UnsupportedWavelet
     | BackendError
 
-  exception FftError of {code : error_code, context : string, message : string}
+  type info = {code : error_code, context : string, message : string}
+
+  exception Error of info
+  exception FftError = Error
 
   type limits = {
     maxElements : IntInf.int,
@@ -84,5 +87,5 @@ struct
     end
 
   fun fail (code : error_code, context : string, message : string) : 'a =
-    raise FftError {code = code, context = context, message = message}
+    raise Error {code = code, context = context, message = message}
 end

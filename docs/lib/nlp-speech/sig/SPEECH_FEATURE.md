@@ -25,6 +25,9 @@ Acoustic DSP transforms, Whisper-exact log-Mel spectrograms, MFCCs, YIN F0
 pitch tracking, and Levinson-Durbin LPC/formant estimation over [`Audio.t`](../../audio/sig/AUDIO.md#type-t)
 and [`Tensor.t`](../../tensor/sig/TENSOR.md#type-t) backed by `lib/fft`.
 
+**Equivalents** `librosa.feature`, `torchaudio.transforms`, Kaldi `featbin`,
+`whisper.audio.log_mel_spectrogram`.
+
 ## Interface
 
 <pre>
@@ -55,7 +58,7 @@ sig
     <a href="#fld-stft.window">window</a> : window_kind,
     <a href="#fld-stft.center">center</a> : bool
   } -&gt; Audio.t -&gt; TensorDtype.complex128 Tensor.t
-  val <a href="#val-stftwithlimits">stftWithLimits</a> : SpeechError.limits -&gt; {
+  val <a href="#val-stftwithlimits">stftWithLimits</a> : SpeechLimits.t -&gt; {
     <a href="#fld-stftwithlimits.nfft">nFft</a> : int,
     <a href="#fld-stftwithlimits.hoplength">hopLength</a> : int,
     <a href="#fld-stftwithlimits.winlength">winLength</a> : int,
@@ -78,7 +81,7 @@ sig
     <a href="#fld-griffinlim.seed">seed</a> : Word64.word
   } -&gt; real Tensor.t -&gt; Audio.t
   val <a href="#val-whisperlogmel">whisperLogMel</a> : {<a href="#fld-whisperlogmel.nmels">nMels</a> : int} -&gt; Audio.t -&gt; Real32.real Tensor.t
-  val <a href="#val-whisperlogmelwithlimits">whisperLogMelWithLimits</a> : SpeechError.limits -&gt; {<a href="#fld-whisperlogmelwithlimits.nmels">nMels</a> : int} -&gt; Audio.t -&gt; Real32.real Tensor.t
+  val <a href="#val-whisperlogmelwithlimits">whisperLogMelWithLimits</a> : SpeechLimits.t -&gt; {<a href="#fld-whisperlogmelwithlimits.nmels">nMels</a> : int} -&gt; Audio.t -&gt; Real32.real Tensor.t
   val <a href="#val-mfcc">mfcc</a> : {
     <a href="#fld-mfcc.nmels">nMels</a> : int,
     <a href="#fld-mfcc.nmfcc">nMfcc</a> : int,
@@ -145,7 +148,7 @@ val window : window_kind * int -> real vector
 
 `window (kind, n)` computes a length-`n` periodic DSP window vector via [`SpectralWindow.window`](../../fft/sig/SPECTRAL_WINDOW.md#val-window).
 
-**Raises** [`SpeechError.Error`](../sig/SPEECH_ERROR.md#exn-error) if `n <= 0` or `n > #maxFftSize SpeechError.defaults`.
+**Raises** [`SpeechError.Error`](../sig/SPEECH_ERROR.md#exn-error) if `n <= 0` or `n > #maxFftSize SpeechLimits.default`.
 
 **Example** `Vector.length (SpeechFeature.window (SpeechFeature.Hann, 8)) = 8`
 
@@ -206,7 +209,7 @@ Multi-channel clips are mixed down to mono before framing.
 ### <a name="val-stftwithlimits"></a>`stftWithLimits`
 
 ```sml
-val stftWithLimits : SpeechError.limits -> {
+val stftWithLimits : SpeechLimits.t -> {
   nFft : int,
   hopLength : int,
   winLength : int,
@@ -299,7 +302,7 @@ Resamples to 16 kHz mono, pads/trims to 30 s, and applies 400-pt Hann STFT at ho
 ### <a name="val-whisperlogmelwithlimits"></a>`whisperLogMelWithLimits`
 
 ```sml
-val whisperLogMelWithLimits : SpeechError.limits -> {nMels : int} -> Audio.t -> Real32.real Tensor.t
+val whisperLogMelWithLimits : SpeechLimits.t -> {nMels : int} -> Audio.t -> Real32.real Tensor.t
 ```
 
 `whisperLogMelWithLimits lim {nMels} audio` runs [`whisperLogMel`](#val-whisperlogmel) enforcing `lim`.
@@ -401,7 +404,7 @@ val formants : {sampleRate : int, order : int} -> real vector -> {freqHz : real,
 
 ## See also
 
-[`SPEECH_ERROR`](../sig/SPEECH_ERROR.md), [`SPEECH_VAD`](../sig/SPEECH_VAD.md), `STFT`, `SPECTRAL_WINDOW`, `AUDIO`, `TENSOR`
+[`SPEECH_ERROR`](../sig/SPEECH_ERROR.md), [`SPEECH_LIMITS`](../sig/SPEECH_LIMITS.md), [`SPEECH_VAD`](../sig/SPEECH_VAD.md), `STFT`, `SPECTRAL_WINDOW`, `AUDIO`, `TENSOR`
 
 ---
 

@@ -12,23 +12,23 @@ documented when a comment describes it, alone or together with the entry before 
 | [`NN_CONTEXT`](sig/NN_CONTEXT.md) | 23 | 23 | 100% | 18 | 18 |
 | [`NN_CONV`](sig/NN_CONV.md) | 26 | 26 | 100% | 26 | 26 |
 | [`NN_DATA`](sig/NN_DATA.md) | 18 | 18 | 100% | 14 | 14 |
-| [`NN_ERROR`](sig/NN_ERROR.md) | 17 | 17 | 100% | 14 | 14 |
+| [`NN_ERROR`](sig/NN_ERROR.md) | 18 | 18 | 100% | 14 | 14 |
 | [`NN_INIT`](sig/NN_INIT.md) | 17 | 17 | 100% | 15 | 15 |
 | [`NN_LAYER`](sig/NN_LAYER.md) | 23 | 23 | 100% | 21 | 21 |
-| [`NN_LIMITS`](sig/NN_LIMITS.md) | 5 | 5 | 100% | 2 | 2 |
+| [`NN_LIMITS`](sig/NN_LIMITS.md) | 10 | 10 | 100% | 3 | 3 |
 | [`NN_LORA`](sig/NN_LORA.md) | 8 | 8 | 100% | 8 | 8 |
 | [`NN_LOSS`](sig/NN_LOSS.md) | 14 | 14 | 100% | 13 | 13 |
 | [`NN_NORM`](sig/NN_NORM.md) | 11 | 11 | 100% | 11 | 11 |
 | [`NN_OPS`](sig/NN_OPS.md) | 15 | 15 | 100% | 15 | 15 |
 | [`NN_OPTIM`](sig/NN_OPTIM.md) | 32 | 32 | 100% | 26 | 26 |
 | [`NN_QUANT`](sig/NN_QUANT.md) | 12 | 12 | 100% | 8 | 8 |
-| [`NN_REPL`](sig/NN_REPL.md) | 5 | 5 | 100% | 5 | 5 |
+| [`NN_REPL`](sig/NN_REPL.md) | 10 | 10 | 100% | 7 | 7 |
 | [`NN_RNN`](sig/NN_RNN.md) | 10 | 10 | 100% | 9 | 9 |
 | [`NN_SCHED`](sig/NN_SCHED.md) | 13 | 13 | 100% | 11 | 11 |
 | [`NN_TRAIN`](sig/NN_TRAIN.md) | 6 | 6 | 100% | 4 | 4 |
 | [`NN_TRANSFORMER`](sig/NN_TRANSFORMER.md) | 8 | 8 | 100% | 5 | 5 |
 | [`PARAM_TREE`](sig/PARAM_TREE.md) | 43 | 43 | 100% | 40 | 40 |
-| **all** | 354 | 354 | 100% | 305 | 305 |
+| **all** | 365 | 365 | 100% | 308 | 308 |
 
 ## Members a signature describes
 
@@ -37,7 +37,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-24 structures have a page, with 354 members, of which 354 (100%) are described by a signature.
+24 structures have a page, with 365 members, of which 365 (100%) are described by a signature.
 
 ---
 

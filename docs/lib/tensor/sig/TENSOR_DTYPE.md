@@ -25,7 +25,7 @@ Static dtype witnesses, IEEE binary16 ([`Float16`](#str-float16)) and bfloat16 (
 scalars, complex scalar aliases ([`complex128`](#type-complex128) definitionally equal to
 Complex.t), open boxed algebraic traits, and NEP-50 promotion rules.
 
-External equivalents: NumPy numpy.dtype, PyTorch torch.dtype,
+**Equivalents** NumPy numpy.dtype, PyTorch torch.dtype,
 Julia element types (`Float64`, `Float32`, [`Float16`](#str-float16), `ComplexF64`, `BigInt`, [`Rational`](#con-rational)).
 
 ## Contents

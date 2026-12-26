@@ -23,6 +23,9 @@ structure SparseBackend :> SPARSE_BACKEND
 
 Pluggable sparse accelerator backend hook registry with pure-SML fallback.
 
+**Equivalents** SciPy `scipy.sparse.linalg` accelerator backends; SuiteSparse /
+MKL Sparse BLAS; `FftBackend` and [`Blas.backend`](../../tensor/sig/BLAS.md#type-backend).
+
 ## Interface
 
 <pre>

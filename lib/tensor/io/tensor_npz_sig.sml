@@ -1,7 +1,7 @@
 (* Pure-SML multi-array NumPy `.npz` archive reader and writer backed by
    `lib/zip` with ZIP-bomb and shape-overflow pre-allocation protection.
 
-   External equivalents: NumPy numpy.savez / numpy.savez_compressed / numpy.load.
+   Equivalents: NumPy `numpy.savez` / `numpy.savez_compressed` / `numpy.load`.
 
    Area: Mathematics, time, and finance *)
 signature TENSOR_NPZ =

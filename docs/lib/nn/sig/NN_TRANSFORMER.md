@@ -24,8 +24,8 @@ structure NnTransformer :> NN_TRANSFORMER
 Transformer encoder/decoder layers and multi-layer stacks with Pre/Post-Norm,
 LayerNorm/RMSNorm, GQA/MQA, RoPE/ALiBi, SwiGLU/GeGLU FFN, and KV-cache.
 
-External equivalents: PyTorch torch.nn.TransformerEncoderLayer /
-TransformerDecoderLayer, HuggingFace Llama/Qwen/GPT decoder stacks.
+**Equivalents** PyTorch `torch.nn.TransformerEncoderLayer` /
+`TransformerDecoderLayer`, HuggingFace Llama/Qwen/GPT decoder stacks.
 
 ## Interface
 

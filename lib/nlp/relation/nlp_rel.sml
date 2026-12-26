@@ -52,7 +52,7 @@ struct
   fun wrapExn (exn : exn) : 'a =
     case exn of
       NlpError.Error _ => raise exn
-    | SpeechError.Error {category = SpeechError.LimitExceeded, message} =>
+    | SpeechError.Error {code = SpeechError.LimitExceeded, message} =>
         NlpError.fail (NlpError.LimitExceeded, message)
     | SpeechError.Error {message, ...} =>
         failFmt message

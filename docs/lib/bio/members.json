@@ -433,7 +433,7 @@
    ]
   },
   "BIO_ERROR": {
-   "doc": "Structured bioinformatics error diagnostics and strict/lenient parsing modes\nshared across all `lib/bio` codecs, indexes, and analysis engines.\n\n",
+   "doc": "Structured bioinformatics error diagnostics and strict/lenient parsing modes\nshared across all `lib/bio` codecs, indexes, and analysis engines.\n\n**Equivalents** Biopython `Bio` exceptions; HTSlib `errno` and `samtools`\ndiagnostic codes.\n\n**See also** `BIO_LIMITS`\n\n",
    "page": "sig/BIO_ERROR.md",
    "members": [
     {
@@ -442,6 +442,13 @@
      "spec": "datatype kind =\n    Io\n  | Format\n  | Codec\n  | Checksum\n  | Coordinate\n  | LimitExceeded\n  | Alphabet\n  | Index\n  | ReferenceMismatch\n  | InvalidArgument\n  | Unsupported",
      "doc": "Structured failure category identifying why a bioinformatics operation failed.\n\n",
      "page": "sig/BIO_ERROR.md#type-kind"
+    },
+    {
+     "kind": "type",
+     "name": "error_code",
+     "spec": "type error_code = kind",
+     "doc": "Canonical D12 alias for `kind`.\n\n",
+     "page": "sig/BIO_ERROR.md#type-error_code"
     },
     {
      "kind": "type",
@@ -484,6 +491,13 @@
      "spec": "val kindName : kind -> string",
      "doc": "`kindName k` returns the canonical uppercase ASCII name of `k`.\n\n",
      "page": "sig/BIO_ERROR.md#val-kindname"
+    },
+    {
+     "kind": "val",
+     "name": "codeToString",
+     "spec": "val codeToString : kind -> string",
+     "doc": "`codeToString k` returns the canonical uppercase ASCII name of `k` (alias for `kindName`).\n\n",
+     "page": "sig/BIO_ERROR.md#val-codetostring"
     },
     {
      "kind": "val",
@@ -954,7 +968,7 @@
    ]
   },
   "BIO_LIMITS": {
-   "doc": "Pre-allocation and streaming resource caps guarding every `lib/bio` parser,\ndecompressor, alignment matrix, and tree reader against adversarial inputs.\n\n",
+   "doc": "Pre-allocation and streaming resource caps guarding every `lib/bio` parser,\ndecompressor, alignment matrix, and tree reader against adversarial inputs.\n\n**Equivalents** HTSlib `hts_open` / `samtools` buffer caps; Biopython `SeqIO`\nbounded stream readers.\n\n**See also** `BIO_ERROR`\n\n",
    "page": "sig/BIO_LIMITS.md",
    "members": [
     {
@@ -965,6 +979,13 @@
      "page": "sig/BIO_LIMITS.md#type-limits"
     },
     {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t = limits",
+     "doc": "Canonical D12 alias for `limits`.\n\n",
+     "page": "sig/BIO_LIMITS.md#type-t"
+    },
+    {
      "kind": "val",
      "name": "defaultLimits",
      "spec": "val defaultLimits : limits",
@@ -973,10 +994,24 @@
     },
     {
      "kind": "val",
+     "name": "default",
+     "spec": "val default : t",
+     "doc": "Canonical D12 alias for `defaultLimits`.\n\n",
+     "page": "sig/BIO_LIMITS.md#val-default"
+    },
+    {
+     "kind": "val",
      "name": "strictLimits",
      "spec": "val strictLimits : limits",
      "doc": "Tighter limits intended for untrusted network or user-submitted inputs.\n\n",
      "page": "sig/BIO_LIMITS.md#val-strictlimits"
+    },
+    {
+     "kind": "val",
+     "name": "strict",
+     "spec": "val strict : t",
+     "doc": "Canonical D12 alias for `strictLimits`.\n\n",
+     "page": "sig/BIO_LIMITS.md#val-strict"
     },
     {
      "kind": "val",
@@ -1801,6 +1836,173 @@
     }
    ]
   },
+  "BIO_REPL": {
+   "doc": "REPL display options and automatic `Compiler.addPrettyPrinter` hooks for core\n`lib/bio` opaque types (`BioCoord.{pos, span, region}`,\n`BioSeq.{seq, dna2bit, qual, genetic_code}`, `BioInterval.index`,\n`BioMsa.msa`, `BioAlign.subst_matrix`,\n`BioFmIndex.{fm_index, minimizer_index, pwm}`, `BioHmm.profile`,\n`BioPhylo.{lca_index, node}`, and `BioPileup.engine`).\n\nWhen `lib/bio` is loaded in `rune-repl`, `BioRepl` automatically installs\ncustom pretty-printers. In batch programs compiled by `rune`, printer\nregistration is a zero-cost no-op.\n\n**Equivalents** Biopython `Bio.Seq.Seq` / `Bio.Align.MultipleSeqAlignment`\n`__repr__` formatters; Poly/ML `PolyML.addPrettyPrinter`.\n\n",
+   "page": "sig/BIO_REPL.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "print_options",
+     "spec": "type print_options = {\n  ascii : bool,\n  maxSeqPreview : int,\n  maxItems : int\n}",
+     "doc": "Display options governing `lib/bio` REPL pretty-printers.\n\n",
+     "page": "sig/BIO_REPL.md#type-print_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : print_options",
+     "doc": "Default REPL print options (`ascii = false`, `maxSeqPreview = 32`, `maxItems = 12`).\n\n",
+     "page": "sig/BIO_REPL.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "replOptions",
+     "spec": "val replOptions : print_options ref",
+     "doc": "Global mutable reference holding the active REPL display options for `lib/bio`.\n\n",
+     "page": "sig/BIO_REPL.md#val-reploptions"
+    },
+    {
+     "kind": "val",
+     "name": "setPrintOptions",
+     "spec": "val setPrintOptions : print_options -> unit",
+     "doc": "`setPrintOptions opts` updates `replOptions` to `opts`.\n\n",
+     "page": "sig/BIO_REPL.md#val-setprintoptions"
+    },
+    {
+     "kind": "val",
+     "name": "getPrintOptions",
+     "spec": "val getPrintOptions : unit -> print_options",
+     "doc": "`getPrintOptions ()` returns the current `!replOptions`.\n\n",
+     "page": "sig/BIO_REPL.md#val-getprintoptions"
+    },
+    {
+     "kind": "val",
+     "name": "prettyPos",
+     "spec": "val prettyPos : int -> unit -> BioCoord.pos -> Compiler.pretty",
+     "doc": "`prettyPos depth args p` formats `BioCoord.pos` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/BIO_REPL.md#val-prettypos"
+    },
+    {
+     "kind": "val",
+     "name": "prettySpan",
+     "spec": "val prettySpan : int -> unit -> BioCoord.span -> Compiler.pretty",
+     "doc": "`prettySpan depth args sp` formats `BioCoord.span` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/BIO_REPL.md#val-prettyspan"
+    },
+    {
+     "kind": "val",
+     "name": "prettyRegion",
+     "spec": "val prettyRegion : int -> unit -> BioCoord.region -> Compiler.pretty",
+     "doc": "`prettyRegion depth args r` formats `BioCoord.region` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/BIO_REPL.md#val-prettyregion"
+    },
+    {
+     "kind": "val",
+     "name": "prettySeq",
+     "spec": "val prettySeq : int -> unit -> BioSeq.seq -> Compiler.pretty",
+     "doc": "`prettySeq depth args s` formats `BioSeq.seq` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/BIO_REPL.md#val-prettyseq"
+    },
+    {
+     "kind": "val",
+     "name": "prettyDna2Bit",
+     "spec": "val prettyDna2Bit : int -> unit -> BioSeq.dna2bit -> Compiler.pretty",
+     "doc": "`prettyDna2Bit depth args d` formats `BioSeq.dna2bit` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/BIO_REPL.md#val-prettydna2bit"
+    },
+    {
+     "kind": "val",
+     "name": "prettyQual",
+     "spec": "val prettyQual : int -> unit -> BioSeq.qual -> Compiler.pretty",
+     "doc": "`prettyQual depth args q` formats `BioSeq.qual` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/BIO_REPL.md#val-prettyqual"
+    },
+    {
+     "kind": "val",
+     "name": "prettyGeneticCode",
+     "spec": "val prettyGeneticCode : int -> unit -> BioSeq.genetic_code -> Compiler.pretty",
+     "doc": "`prettyGeneticCode depth args gc` formats `BioSeq.genetic_code` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/BIO_REPL.md#val-prettygeneticcode"
+    },
+    {
+     "kind": "val",
+     "name": "prettyIntervalIndex",
+     "spec": "val prettyIntervalIndex : int -> ('a * int -> Compiler.pretty) -> 'a BioInterval.index -> Compiler.pretty",
+     "doc": "`prettyIntervalIndex depth showElem idx` formats `'a BioInterval.index` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/BIO_REPL.md#val-prettyintervalindex"
+    },
+    {
+     "kind": "val",
+     "name": "prettyMsa",
+     "spec": "val prettyMsa : int -> unit -> BioMsa.msa -> Compiler.pretty",
+     "doc": "`prettyMsa depth args m` formats `BioMsa.msa` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/BIO_REPL.md#val-prettymsa"
+    },
+    {
+     "kind": "val",
+     "name": "prettySubstMatrix",
+     "spec": "val prettySubstMatrix : int -> unit -> BioAlign.subst_matrix -> Compiler.pretty",
+     "doc": "`prettySubstMatrix depth args mat` formats `BioAlign.subst_matrix` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/BIO_REPL.md#val-prettysubstmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "prettyFmIndex",
+     "spec": "val prettyFmIndex : int -> unit -> BioFmIndex.fm_index -> Compiler.pretty",
+     "doc": "`prettyFmIndex depth args idx` formats `BioFmIndex.fm_index` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/BIO_REPL.md#val-prettyfmindex"
+    },
+    {
+     "kind": "val",
+     "name": "prettyMinimizerIndex",
+     "spec": "val prettyMinimizerIndex : int -> unit -> BioFmIndex.minimizer_index -> Compiler.pretty",
+     "doc": "`prettyMinimizerIndex depth args idx` formats `BioFmIndex.minimizer_index` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/BIO_REPL.md#val-prettyminimizerindex"
+    },
+    {
+     "kind": "val",
+     "name": "prettyPwm",
+     "spec": "val prettyPwm : int -> unit -> BioFmIndex.pwm -> Compiler.pretty",
+     "doc": "`prettyPwm depth args p` formats `BioFmIndex.pwm` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/BIO_REPL.md#val-prettypwm"
+    },
+    {
+     "kind": "val",
+     "name": "prettyHmmProfile",
+     "spec": "val prettyHmmProfile : int -> unit -> BioHmm.profile -> Compiler.pretty",
+     "doc": "`prettyHmmProfile depth args p` formats `BioHmm.profile` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/BIO_REPL.md#val-prettyhmmprofile"
+    },
+    {
+     "kind": "val",
+     "name": "prettyPhyloLca",
+     "spec": "val prettyPhyloLca : int -> unit -> BioPhylo.lca_index -> Compiler.pretty",
+     "doc": "`prettyPhyloLca depth args idx` formats `BioPhylo.lca_index` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/BIO_REPL.md#val-prettyphylolca"
+    },
+    {
+     "kind": "val",
+     "name": "prettyPhyloNode",
+     "spec": "val prettyPhyloNode : int -> unit -> BioPhylo.node -> Compiler.pretty",
+     "doc": "`prettyPhyloNode depth args nd` formats `BioPhylo.node` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/BIO_REPL.md#val-prettyphylonode"
+    },
+    {
+     "kind": "val",
+     "name": "prettyPileupEngine",
+     "spec": "val prettyPileupEngine : int -> unit -> BioPileup.engine -> Compiler.pretty",
+     "doc": "`prettyPileupEngine depth args eng` formats `BioPileup.engine` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/BIO_REPL.md#val-prettypileupengine"
+    },
+    {
+     "kind": "val",
+     "name": "installPrinters",
+     "spec": "val installPrinters : unit -> unit",
+     "doc": "`installPrinters ()` registers all seventeen `Compiler.addPrettyPrinter` hooks.\n\n",
+     "page": "sig/BIO_REPL.md#val-installprinters"
+    }
+   ]
+  },
   "BIO_SEQ": {
    "doc": "Immutable biological sequences, IUPAC DNA/RNA/Protein alphabets, compact\n2-bit DNA and 4-bit BAM encodings, Phred quality vectors, all 33 NCBI\ngenetic code tables, ORF finding, and k-mer / ntHash / minimizer / syncmer\nextraction.\n\n",
    "page": "sig/BIO_SEQ.md",
@@ -2164,6 +2366,7 @@
   "BioPhyloInfer": "BIO_PHYLO_INFER",
   "BioPileup": "BIO_PILEUP",
   "BioPopGen": "BIO_POPGEN",
+  "BioRepl": "BIO_REPL",
   "BioSeq": "BIO_SEQ"
  }
 }

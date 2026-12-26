@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 8 of 8 entries documented |
+| Documentation | 9 of 9 entries documented |
 | Tests | not listed |
 | Source | [lib/ml/ml\_error\_sig.sml](../../../../lib/ml/ml_error_sig.sml) |
 
@@ -24,6 +24,8 @@ structure MlError :> ML_ERROR
 Structured diagnostic error codes, exception, and pre-allocation resource
 limits shared across `lib/ml`, `lib/ml/io`, `lib/ml/relation`, and
 `lib/ml/plot`.
+
+**Equivalents** scikit-learn `exceptions`; [`StatsError`](../../stats-core/str/StatsError.md) and [`TensorError`](../../tensor/str/TensorError.md).
 
 ## Interface
 
@@ -44,6 +46,7 @@ sig
     | <a href="#con-invalidformat">InvalidFormat</a>
     | <a href="#con-unsupportedoperation">UnsupportedOperation</a>
   type <a href="#type-info">info</a> = {<a href="#fld-info.code">code</a> : error_code, <a href="#fld-info.message">message</a> : string}
+  exception <a href="#exn-error">Error</a> of info
   exception <a href="#exn-mlerror">MlError</a> of info
   type <a href="#type-limits">limits</a> = {
     <a href="#fld-limits.maxsamples">maxSamples</a> : int,
@@ -109,12 +112,20 @@ Diagnostic error classification for machine learning operations and codecs.
 type info = {code : error_code, message : string}
 ```
 
-Structured error payload carried by [`MlError`](#exn-mlerror).
+Structured error payload carried by [`Error`](#exn-error) and [`MlError`](#exn-mlerror).
 
 | Field | Type | Description |
 | --- | --- | --- |
 | <a name="fld-info.code"></a>`code` | `error_code` |  |
 | <a name="fld-info.message"></a>`message` | `string` |  |
+
+### <a name="exn-error"></a>`Error`
+
+```sml
+exception Error of info
+```
+
+Uniform exception raised on all machine learning domain, shape, convergence, and limit errors.
 
 ### <a name="exn-mlerror"></a>`MlError`
 
@@ -122,7 +133,7 @@ Structured error payload carried by [`MlError`](#exn-mlerror).
 exception MlError of info
 ```
 
-Exception raised on all machine learning domain, shape, convergence, and limit errors.
+Backwards-compatible alias for [`Error`](#exn-error).
 
 ### <a name="type-limits"></a>`limits`
 
@@ -194,9 +205,9 @@ val format : info -> string
 val fail : error_code * string -> 'a
 ```
 
-`fail (code, msg)` raises `MlError {code = code, message = msg}`.
+`fail (code, msg)` raises `Error {code = code, message = msg}`.
 
-**Raises** [`MlError`](#exn-mlerror) unconditionally.
+**Raises** [`Error`](#exn-error) unconditionally.
 
 ---
 

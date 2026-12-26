@@ -15,6 +15,7 @@ textual formatting and parsing.
 | Signature |  |
 | --- | --- |
 | [`RATIONAL`](sig/RATIONAL.md) | Arbitrary-precision exact rational numbers over `IntInf.int`, maintained in canonical reduced form with positive denominators. |
+| [`RATIONAL_REPL`](sig/RATIONAL_REPL.md) | REPL display options and automatic `Compiler.addPrettyPrinter` hook for [`Rational.t`](sig/RATIONAL.md#type-t). |
 
 ---
 

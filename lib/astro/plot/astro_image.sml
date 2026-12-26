@@ -52,7 +52,7 @@ struct
   }
 
   fun fail (code, ctx, msg) =
-    raise AstroError.AstroError {code = code, context = ctx, message = msg}
+    raise AstroError.Error {code = code, context = ctx, message = msg}
 
   fun invalidArg (ctx, msg) = fail (AstroError.InvalidArgument, ctx, msg)
   fun missingErr (ctx, msg) = fail (AstroError.MissingData, ctx, msg)
@@ -514,7 +514,7 @@ struct
              in
                (let val {vmin, vmax} = zscaleInterval (c, nSamples, w, h, vals)
                 in SOME (vmin, vmax) end)
-               handle AstroError.AstroError {code = AstroError.MissingData, ...} => NONE
+               handle AstroError.Error {code = AstroError.MissingData, ...} => NONE
              end)
       val outBytes = Word8Array.array (w * h * 3, 0w0)
       val () =

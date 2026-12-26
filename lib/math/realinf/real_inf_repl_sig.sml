@@ -1,14 +1,38 @@
-(* REPL display precision controls and `Compiler.addPrettyPrinter` hooks for
-   `BigFloat.t`, `RealBall.t`, `ComplexBall.t`, `RealInf.t`, and `ComplexInf.t`.
+(* REPL display precision controls, canonical `print_options`, and
+   `Compiler.addPrettyPrinter` hooks for `BigFloat.t`, `RealBall.t`,
+   `ComplexBall.t`, `RealInf.t`, and `ComplexInf.t` backed by `PrettyRepl`.
 
    When `lib/math/realinf` is loaded in `rune-repl` via `--library math/realinf` or
    `:load math/realinf`, `RealInfRepl` automatically installs custom pretty-printers
    for all five numeric types. In batch programs compiled by `rune`, printer
    registration is a zero-cost no-op.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics, time, and finance
+
+   Equivalents: Arb `arb_printn` / `acb_printn`; SymPy `mpmath.mp.dps` REPL
+   display; Python `decimal.getcontext().prec`. *)
 signature REAL_INF_REPL =
 sig
+  (* Formatting options controlling REPL display precision, budget, style, and ASCII mode. *)
+  type print_options = {
+    digits : int,                (* Decimal digits shown (`[1, 100000]`, default `20`). *)
+    maxBits : int,               (* Refinement bit budget (`[64, 1048576]`, default `1024`). *)
+    style : RealInf.repl_style,  (* Active `RealInf.repl_style` (`StyleAuto` by default). *)
+    ascii : bool                 (* When `true`, emit ASCII `+/-` instead of UTF-8 plus-minus (`false` by default). *)
+  }
+
+  (* Default realinf REPL print options (`digits = 20`, `maxBits = 1024`, `style = StyleAuto`, `ascii = false`). *)
+  val defaultOptions : print_options
+
+  (* Global mutable reference synchronized with `RealInf.repl*` display controls. *)
+  val replOptions : print_options ref
+
+  (* `setPrintOptions opts` clamps and applies `opts` to `replOptions` and `RealInf.repl*`. *)
+  val setPrintOptions : print_options -> unit
+
+  (* `getPrintOptions ()` returns the active print options synchronized from `RealInf.repl*`. *)
+  val getPrintOptions : unit -> print_options
+
   (* `setDigits d` sets `RealInf.replDigits` to `d` (clamped to `[1, 100000]`).
 
      Example: `(setDigits 25; getDigits () = 25)` *)

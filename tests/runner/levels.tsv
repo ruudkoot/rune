@@ -936,6 +936,7 @@ slow	lib/compat/pari/pari_core	42.2
 slow	lib/compat/pari/pari_plot_suite	43.4
 slow	lib/compat/pari/pari_upper	84.5
 slow	lib/compat/pari/plot/@check	4.5
+slow	lib/compat/pari/repl_test	12.0
 slow	lib/compiler/api	38.8
 slow	lib/compress/@examples	16.4
 slow	lib/compress/ccitt	6.6
@@ -1467,6 +1468,7 @@ slow	lib/markdown/update	10.7
 slow	lib/math/@bomb-bound	62.7
 slow	lib/math/algebra/core	5.1
 slow	lib/math/algebra/props	7.5
+slow	lib/math/algebra/repl_test	5.1
 slow	lib/math/algebra/rings_fields_groups	5.0
 slow	lib/math/bench	48.8
 slow	lib/math/csa/assoc_alg	20.5
@@ -1488,6 +1490,7 @@ slow	lib/math/lfun/props	29.0
 slow	lib/math/linalg/lattice_qform	11.9
 slow	lib/math/linalg/linalg_part1	8.9
 slow	lib/math/linalg/props	8.8
+slow	lib/math/linalg/repl_test	7.2
 slow	lib/math/modform/modform_adv	187.5
 slow	lib/math/modform/modform_core	47.4
 slow	lib/math/modform/modsym_padic	84.9
@@ -1504,10 +1507,12 @@ slow	lib/math/nt/prime_factor	29.6
 slow	lib/math/nt/props	6.1
 slow	lib/math/padic/padic	90.5
 slow	lib/math/padic/props	9.0
+slow	lib/math/padic/repl_test	8.2
 slow	lib/math/poly/factor_special_mpoly	43.5
 slow	lib/math/poly/poly_part1	82.5
 slow	lib/math/poly/props	9.5
 slow	lib/math/poly/ratfunc_series	6.6
+slow	lib/math/poly/repl_test	8.2
 slow	lib/math/realinf/@bomb-bound	20.3
 slow	lib/math/realinf/@examples	45.9
 slow	lib/math/realinf/analysis_lseries	266.1
@@ -1520,6 +1525,7 @@ slow	lib/math/realinf/props	12.0
 slow	lib/math/realinf/realinf_complexinf	26.8
 slow	lib/math/realinf/regressions	12.1
 slow	lib/math/realinf/regressions_layer12	9.8
+slow	lib/math/realinf/repl_test	9.0
 slow	lib/math/realinf/security	19.5
 slow	lib/math/realinf/special_ext	275.4
 slow	lib/math/realinf/special_part1	11.8
@@ -1731,6 +1737,7 @@ slow	lib/quic/props	9.2
 slow	lib/quic/wire_packet	9.2
 slow	lib/rational/props	7.1
 slow	lib/rational/rational	4.4
+slow	lib/rational/repl_test	4.6
 slow	lib/rdf/@bomb-bound	14.0
 slow	lib/rdf/@examples	18.7
 slow	lib/rdf/bench	11.5
@@ -2066,7 +2073,8 @@ slow	register/@bootstrap	170.5
 slow	repl-protocol/@faults	8.6
 slow	repl/all	90.6
 slow	repl/default	36.7
-slow	repl/off	61.1
+slow	repl/off/1of2	30.6
+slow	repl/off/2of2	30.5
 slow	repl/tier2	102.7
 slow	reproducible/@compare	1.0
 slow	reproducible/units-cold	13.2

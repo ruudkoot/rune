@@ -14,9 +14,9 @@ documented when a comment describes it, alone or together with the entry before 
 | [`CHEM_MOLFILE`](sig/CHEM_MOLFILE.md) | 26 | 26 | 100% | 24 | 24 |
 | [`CHEM_QUANTUM_IO`](sig/CHEM_QUANTUM_IO.md) | 14 | 14 | 100% | 13 | 13 |
 | [`CHEM_REACTION_IO`](sig/CHEM_REACTION_IO.md) | 10 | 10 | 100% | 10 | 10 |
-| [`CHEM_REPL`](sig/CHEM_REPL.md) | 10 | 10 | 100% | 6 | 6 |
+| [`CHEM_REPL`](sig/CHEM_REPL.md) | 15 | 15 | 100% | 8 | 8 |
 | [`CHEM_SMILES`](sig/CHEM_SMILES.md) | 9 | 9 | 100% | 9 | 9 |
-| **all** | 137 | 137 | 100% | 116 | 116 |
+| **all** | 142 | 142 | 100% | 118 | 118 |
 
 ## Members a signature describes
 
@@ -25,7 +25,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-11 structures have a page, with 137 members, of which 137 (100%) are described by a signature.
+11 structures have a page, with 142 members, of which 142 (100%) are described by a signature.
 
 ## Examples that are run
 

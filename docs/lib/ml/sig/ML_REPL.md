@@ -31,6 +31,9 @@ custom pretty-printers for [`MlTree.dt_classifier`](../sig/ML_TREE.md#type-dt_cl
 [`MlCluster.kmeans_model`](../sig/ML_CLUSTER.md#type-kmeans_model), and [`MlDimReduce.pca_model`](../sig/ML_DIM_REDUCE.md#type-pca_model). In batch programs
 compiled by `rune`, printer registration is a zero-cost no-op.
 
+**Equivalents** scikit-learn `__repr__` / HTML estimator diagrams;
+Poly/ML `PolyML.addPrettyPrinter`; [`PrettyRepl`](../../pretty-repl/str/PrettyRepl.md).
+
 ## Interface
 
 <pre>

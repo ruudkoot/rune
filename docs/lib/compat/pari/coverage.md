@@ -9,7 +9,8 @@ documented when a comment describes it, alone or together with the entry before 
 | [`PARI`](sig/PARI.md) | 1102 | 1102 | 100% | 1101 | 1101 |
 | [`PARI_GEN`](sig/PARI_GEN.md) | 19 | 19 | 100% | 14 | 14 |
 | [`PARI_PART1`](sig/PARI_PART1.md) | 518 | 518 | 100% | 517 | 517 |
-| **all** | 1639 | 1639 | 100% | 1632 | 1632 |
+| [`PARI_REPL`](sig/PARI_REPL.md) | 7 | 7 | 100% | 4 | 4 |
+| **all** | 1646 | 1646 | 100% | 1636 | 1636 |
 
 ## Members a signature describes
 
@@ -18,7 +19,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-3 structures have a page, with 1639 members, of which 1639 (100%) are described by a signature.
+4 structures have a page, with 1646 members, of which 1646 (100%) are described by a signature.
 
 ---
 

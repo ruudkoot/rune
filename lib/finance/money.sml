@@ -6,8 +6,6 @@
 (* Implements: MONEY *)
 structure Money :> MONEY =
 struct
-  exception FinanceError of string
-
   (* Packed equality-admitting currency representation: `(code, minorUnits, spotLagDays)`. *)
   type currency = string * int * int
 
@@ -83,7 +81,8 @@ struct
     | "BRL" => brl
     | "MXN" => mxn
     | "ZAR" => zar
-    | _ => raise FinanceError ("Money.currencyFromCode: unrecognized ISO 4217 code: " ^ code)
+    | _ => FinanceError.fail (FinanceError.InvalidCurrency,
+             "Money.currencyFromCode: unrecognized ISO 4217 code: " ^ code)
 
   fun isUpperAscii c = c >= #"A" andalso c <= #"Z"
 
@@ -92,11 +91,14 @@ struct
        orelse not (isUpperAscii (String.sub (code, 0)))
        orelse not (isUpperAscii (String.sub (code, 1)))
        orelse not (isUpperAscii (String.sub (code, 2)))
-    then raise FinanceError ("Money.customCurrency: code must be 3 uppercase ASCII letters: " ^ code)
+    then FinanceError.fail (FinanceError.InvalidCurrency,
+           "Money.customCurrency: code must be 3 uppercase ASCII letters: " ^ code)
     else if minorUnits < 0 orelse minorUnits > 6 then
-      raise FinanceError ("Money.customCurrency: minorUnits must be in 0..6, got " ^ Int.toString minorUnits)
+      FinanceError.fail (FinanceError.InvalidCurrency,
+        "Money.customCurrency: minorUnits must be in 0..6, got " ^ Int.toString minorUnits)
     else if spotLagDays < 0 orelse spotLagDays > 5 then
-      raise FinanceError ("Money.customCurrency: spotLagDays must be in 0..5, got " ^ Int.toString spotLagDays)
+      FinanceError.fail (FinanceError.InvalidCurrency,
+        "Money.customCurrency: spotLagDays must be in 0..5, got " ^ Int.toString spotLagDays)
     else (code, minorUnits, spotLagDays)
 
   fun currencyCode (code, _, _) = code
@@ -115,7 +117,8 @@ struct
 
   fun checkFinite (whereName, x) =
     if Real.isFinite x then x
-    else raise FinanceError (whereName ^ ": non-finite monetary value")
+    else FinanceError.fail (FinanceError.InvalidAmount,
+           whereName ^ ": non-finite monetary value")
 
   fun pow10 0 = 1.0
     | pow10 n = 10.0 * pow10 (n - 1)
@@ -127,13 +130,15 @@ struct
 
   fun add (a : amount, b : amount) : amount =
     if #currency a <> #currency b then
-      raise FinanceError ("Money.add: currency mismatch (" ^ currencyCode (#currency a) ^ " vs " ^ currencyCode (#currency b) ^ ")")
+      FinanceError.fail (FinanceError.InvalidCurrency,
+        "Money.add: currency mismatch (" ^ currencyCode (#currency a) ^ " vs " ^ currencyCode (#currency b) ^ ")")
     else
       {currency = #currency a, amount = checkFinite ("Money.add", #amount a + #amount b)}
 
   fun sub (a : amount, b : amount) : amount =
     if #currency a <> #currency b then
-      raise FinanceError ("Money.sub: currency mismatch (" ^ currencyCode (#currency a) ^ " vs " ^ currencyCode (#currency b) ^ ")")
+      FinanceError.fail (FinanceError.InvalidCurrency,
+        "Money.sub: currency mismatch (" ^ currencyCode (#currency a) ^ " vs " ^ currencyCode (#currency b) ^ ")")
     else
       {currency = #currency a, amount = checkFinite ("Money.sub", #amount a - #amount b)}
 
@@ -199,8 +204,9 @@ struct
         val rate = fxRate (#currency a, target)
       in
         if not (Real.isFinite rate) orelse rate <= 0.0 then
-          raise FinanceError ("Money.convert: non-positive or non-finite FX rate for "
-                              ^ currencyCode (#currency a) ^ "/" ^ currencyCode target)
+          FinanceError.fail (FinanceError.InvalidAmount,
+            "Money.convert: non-positive or non-finite FX rate for "
+            ^ currencyCode (#currency a) ^ "/" ^ currencyCode target)
         else
           {currency = target, amount = checkFinite ("Money.convert", #amount a * rate)}
       end

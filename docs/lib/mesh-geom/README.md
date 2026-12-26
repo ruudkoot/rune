@@ -22,7 +22,7 @@ parameterization, point-cloud processing, and REPL pretty-printing built on
 | [`MESH_PARAM`](sig/MESH_PARAM.md) | UV parameterization and atlas generation: Tutte barycentric/cotangent disk embedding, Levy et al. Least-Squares Conformal Maps (LSCM), automatic chart segmentation and seam cutting, skyline rectangle atlas packing, and conformal and area stretch distortion diagnostics. |
 | [`MESH_POINT_CLOUD`](sig/MESH_POINT_CLOUD.md) | 3D point-cloud containers, PCA normal estimation with MST consistent orientation, voxel/outlier filtering, Ball-Pivoting and Screened Poisson surface reconstruction, and Point-to-Point / Point-to-Plane Iterative Closest Point (ICP) registration. |
 | [`MESH_REMESH`](sig/MESH_REMESH.md) | Mesh decimation (Garland-Heckbert QEM with boundary and attribute preservation), subdivision surfaces (Loop, Catmull-Clark, Sqrt(3), Midpoint), Botsch-Kobbelt isotropic remeshing, and Laplacian / Taubin / implicit / bilateral smoothing. |
-| [`MESH_REPL`](sig/MESH_REPL.md) | Display-only REPL configuration and automatic `Compiler.addPrettyPrinter` hooks for `Mesh.t`, `PolyMesh.t`, `HalfEdge.t`, `MeshBvh.t`, [`MeshPointCloud.t`](sig/MESH_POINT_CLOUD.md#type-t), and `MeshScene.scene` activated upon `rune-repl --library mesh` or `:load mesh`. |
+| [`MESH_REPL`](sig/MESH_REPL.md) | Display-only REPL configuration and automatic `Compiler.addPrettyPrinter` hooks for `Mesh.t`, `PolyMesh.t`, `HalfEdge.t`, `MeshBvh.t`, [`MeshPointCloud.t`](sig/MESH_POINT_CLOUD.md#type-t), and `MeshScene.scene` activated upon `rune-repl --library mesh/geom` or `:load mesh/geom`. |
 
 ---
 

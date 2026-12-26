@@ -5,6 +5,7 @@
 From the **Raises** paragraphs of the documented entries.
 
 - `TensorError`: [`parse`](sig/EINSUM.md#val-parse) of EINSUM, [`makeSpec`](sig/EINSUM.md#val-makespec) of EINSUM, [`plan`](sig/EINSUM.md#val-plan) of EINSUM, [`contract`](sig/EINSUM.md#val-contract) of EINSUM, [`einsum`](sig/EINSUM.md#val-einsum) of EINSUM, [`einsumWith`](sig/EINSUM.md#val-einsumwith) of EINSUM, [`tensordot`](sig/EINSUM.md#val-tensordot) of EINSUM, [`kron`](sig/EINSUM.md#val-kron) of EINSUM, [`outer`](sig/EINSUM.md#val-outer) of EINSUM, [`inner`](sig/EINSUM.md#val-inner) of EINSUM, [`fail`](sig/TENSOR_ERROR.md#val-fail) of TENSOR_ERROR
+- `TensorError.Error`: [`validate`](sig/TENSOR_LIMITS.md#val-validate) of TENSOR_LIMITS
 - `TensorError.TensorError`: [`svd3x3`](sig/LAPACK.md#val-svd3x3) of LAPACK, [`randChoice`](sig/TENSOR.md#val-randchoice) of TENSOR, [`cdist`](sig/TENSOR.md#val-cdist) of TENSOR, [`pdist`](sig/TENSOR.md#val-pdist) of TENSOR, [`lbfgs`](sig/TENSOR_OPTIMIZE.md#val-lbfgs) of TENSOR_OPTIMIZE, [`lbfgsB`](sig/TENSOR_OPTIMIZE.md#val-lbfgsb) of TENSOR_OPTIMIZE, [`owlqn`](sig/TENSOR_OPTIMIZE.md#val-owlqn) of TENSOR_OPTIMIZE, [`conjugateGradient`](sig/TENSOR_OPTIMIZE.md#val-conjugategradient) of TENSOR_OPTIMIZE
 
 ---

@@ -17,6 +17,7 @@ the signature names and no others.
 | [`Gf2Groebner`](str/Gf2Groebner.md) | :> | [`GROEBNER`](sig/GROEBNER.md) | `where type coeff = bool` | an application of `GroebnerFn` | [lib/math/poly/groebner.sml](../../../../lib/math/poly/groebner.sml) |
 | [`IntPoly`](str/IntPoly.md) | :> | [`INT_POLY`](sig/INT_POLY.md) |  |  | [lib/math/poly/int\_poly.sml](../../../../lib/math/poly/int_poly.sml) |
 | [`MPoly`](str/MPoly.md) | :> | [`MPOLY_CTX`](sig/MPOLY_CTX.md) |  |  | [lib/math/poly/mpoly.sml](../../../../lib/math/poly/mpoly.sml) |
+| [`MathPolyRepl`](str/MathPolyRepl.md) | :> | [`MATH_POLY_REPL`](sig/MATH_POLY_REPL.md) |  |  | [lib/math/poly/math\_poly\_repl.sml](../../../../lib/math/poly/math_poly_repl.sml) |
 | [`Ntt`](str/Ntt.md) | :> | [`NTT`](sig/NTT.md) |  |  | [lib/math/poly/ntt.sml](../../../../lib/math/poly/ntt.sml) |
 | [`PolyCtx`](str/PolyCtx.md) | :> | [`POLY_CTX`](sig/POLY_CTX.md) |  |  | [lib/math/poly/poly.sml](../../../../lib/math/poly/poly.sml) |
 | [`PolyFactor`](str/PolyFactor.md) | :> | [`POLY_FACTOR`](sig/POLY_FACTOR.md) |  |  | [lib/math/poly/poly\_factor.sml](../../../../lib/math/poly/poly_factor.sml) |

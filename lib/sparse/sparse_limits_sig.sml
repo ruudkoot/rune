@@ -1,7 +1,10 @@
 (* Pre-allocation and factorization resource limits shared across
    `lib/sparse`, `lib/sparse/io`, and `lib/sparse/plot`.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics, time, and finance
+
+   Equivalents: SuiteSparse memory/fill caps; `TensorLimits`, `FftLimits`, and
+   `StatsLimits`. *)
 signature SPARSE_LIMITS =
 sig
   (* Pre-allocation and factorization resource bounds guarding against adversarial inputs and runaway fill. *)
@@ -26,6 +29,6 @@ sig
 
   (* `validate lim` checks that every resource bound in `lim` is strictly positive.
 
-     Raises: `SparseError.SparseError` (`InvalidOption`) if any bound in `lim` is `<= 0`. *)
+     Raises: `SparseError.Error` (`InvalidOption`) if any bound in `lim` is `<= 0`. *)
   val validate : t -> unit
 end

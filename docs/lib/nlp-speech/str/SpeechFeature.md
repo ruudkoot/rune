@@ -35,9 +35,9 @@ What each means is on [`SPEECH_FEATURE`](../sig/SPEECH_FEATURE.md); the types ar
 | val | [`mfcc`](../sig/SPEECH_FEATURE.md#val-mfcc) | `{cmvn : bool, deltas : bool, hopLength : int, lifter : real, nFft : int, nMels : int, nMfcc : int, scale : mel_scale} -> Audio.t -> real Tensor.t` |
 | val | [`pitchYin`](../sig/SPEECH_FEATURE.md#val-pitchyin) | `{fmax : real, fmin : real, frameLength : int, hopLength : int, threshold : real} -> Audio.t -> {f0Hz : real vector, voiced : bool vector}` |
 | val | [`stft`](../sig/SPEECH_FEATURE.md#val-stft) | `{center : bool, hopLength : int, nFft : int, winLength : int, window : window_kind} -> Audio.t -> {im : real, re : real} Tensor.t` |
-| val | [`stftWithLimits`](../sig/SPEECH_FEATURE.md#val-stftwithlimits) | `{maxAudioFrames : int, maxBeamWidth : int, maxDecodeTokens : int, maxFftSize : int, maxModelBytes : int, maxSampleRate : int, maxSsmlDepth : int, maxTensors : int} -> {center : bool, hopLength : int, nFft : int, winLength : int, window : window_kind} -> Audio.t -> {im : real, re : real} Tensor.t` |
+| val | [`stftWithLimits`](../sig/SPEECH_FEATURE.md#val-stftwithlimits) | `{maxAudioFrames : int, maxBeamWidth : int, maxDecodeTokens : int, maxFftSize : int, maxModelBytes : IntInf.int, maxSampleRate : int, maxSsmlDepth : int, maxTensors : int} -> {center : bool, hopLength : int, nFft : int, winLength : int, window : window_kind} -> Audio.t -> {im : real, re : real} Tensor.t` |
 | val | [`whisperLogMel`](../sig/SPEECH_FEATURE.md#val-whisperlogmel) | `{nMels : int} -> Audio.t -> Real32.real Tensor.t` |
-| val | [`whisperLogMelWithLimits`](../sig/SPEECH_FEATURE.md#val-whisperlogmelwithlimits) | `{maxAudioFrames : int, maxBeamWidth : int, maxDecodeTokens : int, maxFftSize : int, maxModelBytes : int, maxSampleRate : int, maxSsmlDepth : int, maxTensors : int} -> {nMels : int} -> Audio.t -> Real32.real Tensor.t` |
+| val | [`whisperLogMelWithLimits`](../sig/SPEECH_FEATURE.md#val-whisperlogmelwithlimits) | `{maxAudioFrames : int, maxBeamWidth : int, maxDecodeTokens : int, maxFftSize : int, maxModelBytes : IntInf.int, maxSampleRate : int, maxSsmlDepth : int, maxTensors : int} -> {nMels : int} -> Audio.t -> Real32.real Tensor.t` |
 | val | [`window`](../sig/SPEECH_FEATURE.md#val-window) | `window_kind * int -> real vector` |
 
 ---

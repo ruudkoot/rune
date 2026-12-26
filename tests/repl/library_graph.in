@@ -1,0 +1,15 @@
+(* lib/graph REPL session: :mark, :load graph, idempotent :load,
+   GraphRepl automatic pretty-printing for Graph.t and GraphCsr.t,
+   print_options toggles, and :reload! *);
+:mark
+:load graph
+:load graph
+val g = Graph.fromEdges Graph.Directed {nodes = ["a", "b", "c"], edges = [(0, 1, 2.5), (1, 2, 1.25)]};
+val csr = GraphCsr.fromEdges {direction = GraphCsr.Directed, nodeCount = 3, edges = [{src = 0, dst = 1, weight = 2.5, directed = true}, {src = 1, dst = 2, weight = 1.25, directed = true}]};
+GraphRepl.setPrintOptions {maxNodes = 2, maxEdges = 1, showDegrees = false, showWeights = false, precision = 2};
+g;
+csr;
+GraphRepl.setPrintOptions GraphRepl.defaultOptions;
+g;
+:reload!
+Graph.empty Graph.Directed;

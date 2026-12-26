@@ -25,7 +25,7 @@ Bomb-bounded versioned `.rstat` persistence combining RFC 8785 canonical JSON
 metadata with `.safetensors` tensor payloads across `lib/stats` models and
 [`Mcmc.inference_data`](../../stats/sig/MCMC.md#type-inference_data).
 
-External equivalents: Python `skops`, `safetensors`, `arviz` persistence.
+**Equivalents** Python `skops`, `safetensors`, `arviz` persistence.
 
 ## Contents
 

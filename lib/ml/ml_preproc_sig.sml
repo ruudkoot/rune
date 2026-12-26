@@ -2,7 +2,7 @@
    polynomial/spline basis expansion, categorical/ordinal/target encoding,
    discretization, and univariate/k-NN/iterative MICE imputation.
 
-   External equivalents: scikit-learn sklearn.preprocessing and
+   Equivalents: scikit-learn sklearn.preprocessing and
    sklearn.impute, R `recipes`/`mice`, Julia `MLJModels`/`FeatureTransforms`.
 
    Area: Machine learning, NLP, and vision *)

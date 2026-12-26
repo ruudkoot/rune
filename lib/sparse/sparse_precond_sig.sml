@@ -2,9 +2,9 @@
    IC(0)/MIC/ICT, ILU(0)/ILU(k)/ILUT/ILUTP, matrix-free Chebyshev polynomials,
    SPAI approximate inverses, and Ruge-Stuben and Smoothed Aggregation AMG.
 
-   External equivalents: SciPy scipy.sparse.linalg.spilu, PyAMG
-   ruge_stuben_solver and smoothed_aggregation_solver, Hypre BoomerAMG,
-   Trilinos Ifpack2 and MueLu, PETSc PC.
+   Equivalents: SciPy `scipy.sparse.linalg.spilu`, PyAMG
+   `ruge_stuben_solver` and `smoothed_aggregation_solver`, Hypre `BoomerAMG`,
+   Trilinos `Ifpack2` and `MueLu`, PETSc `PC`.
 
    Area: Mathematics, time, and finance *)
 signature SPARSE_PRECOND =
@@ -71,7 +71,7 @@ sig
      Supports `F64`, `F32`, `C128`, and `C64` matrices and factors the coarsest
      grid with `SparseDirect.factorize`.
 
-     Raises: `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `NonFiniteInput`, or `InvalidOption`). *)
+     Raises: `SparseError.Error` (`InvalidDtype`, `NotSquare`, `NonFiniteInput`, or `InvalidOption`). *)
   val setupAmg : amg_options -> 'a SparseMat.t -> 'a amg_hierarchy
 
   (* `amgLevels h` returns the number of grid levels in hierarchy `h`. *)
@@ -91,7 +91,7 @@ sig
 
   (* `amgSolve (h, b)` applies one AMG cycle to right-hand side vector `b` starting from zero initial guess.
 
-     Raises: `SparseError.SparseError` (`InvalidDtype`, `DimensionMismatch`, or `NonFiniteInput`). *)
+     Raises: `SparseError.Error` (`InvalidDtype`, `DimensionMismatch`, or `NonFiniteInput`). *)
   val amgSolve : 'a amg_hierarchy * 'a Tensor.t -> 'a Tensor.t
 
   (* ---- General Preconditioner Builders ---- *)
@@ -100,7 +100,7 @@ sig
 
      Supports `F64`, `F32`, `C128`, and `C64` matrices and fast-fails on non-finite entries.
 
-     Raises: `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `NonFiniteInput`,
+     Raises: `SparseError.Error` (`InvalidDtype`, `NotSquare`, `NonFiniteInput`,
      `InvalidOption`, or `Breakdown`). *)
   val build : precond_spec -> 'a SparseMat.t -> 'a LinearOp.t
 
@@ -108,6 +108,6 @@ sig
 
      Estimates `[eigMin, eigMax]` via Lanczos/power iteration when omitted.
 
-     Raises: `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `InvalidOption`, or `NonFiniteInput`). *)
+     Raises: `SparseError.Error` (`InvalidDtype`, `NotSquare`, `InvalidOption`, or `NonFiniteInput`). *)
   val buildChebyshev : {degree : int, eigMin : real option, eigMax : real option} -> 'a LinearOp.t -> 'a LinearOp.t
 end

@@ -18,9 +18,11 @@ the signature names and no others.
 | [`AstroCosmo`](str/AstroCosmo.md) | :> | [`ASTRO_COSMO`](sig/ASTRO_COSMO.md) |  |  | [lib/astro/astro\_cosmo.sml](../../../lib/astro/astro_cosmo.sml) |
 | [`AstroError`](str/AstroError.md) | :> | [`ASTRO_ERROR`](sig/ASTRO_ERROR.md) |  |  | [lib/astro/astro\_error.sml](../../../lib/astro/astro_error.sml) |
 | [`AstroFrame`](str/AstroFrame.md) | :> | [`ASTRO_FRAME`](sig/ASTRO_FRAME.md) |  |  | [lib/astro/astro\_frame.sml](../../../lib/astro/astro_frame.sml) |
+| [`AstroLimits`](str/AstroLimits.md) | :> | [`ASTRO_LIMITS`](sig/ASTRO_LIMITS.md) |  |  | [lib/astro/astro\_limits.sml](../../../lib/astro/astro_limits.sml) |
 | [`AstroMoc`](str/AstroMoc.md) | :> | [`ASTRO_MOC`](sig/ASTRO_MOC.md) |  |  | [lib/astro/astro\_moc.sml](../../../lib/astro/astro_moc.sml) |
 | [`AstroOrbit`](str/AstroOrbit.md) | :> | [`ASTRO_ORBIT`](sig/ASTRO_ORBIT.md) |  |  | [lib/astro/astro\_orbit.sml](../../../lib/astro/astro_orbit.sml) |
 | [`AstroPhot`](str/AstroPhot.md) | :> | [`ASTRO_PHOT`](sig/ASTRO_PHOT.md) |  |  | [lib/astro/astro\_phot.sml](../../../lib/astro/astro_phot.sml) |
+| [`AstroRepl`](str/AstroRepl.md) | :> | [`ASTRO_REPL`](sig/ASTRO_REPL.md) |  |  | [lib/astro/astro\_repl.sml](../../../lib/astro/astro_repl.sml) |
 | [`AstroSolve`](str/AstroSolve.md) | :> | [`ASTRO_SOLVE`](sig/ASTRO_SOLVE.md) |  |  | [lib/astro/astro\_solve.sml](../../../lib/astro/astro_solve.sml) |
 | [`AstroSpec`](str/AstroSpec.md) | :> | [`ASTRO_SPEC`](sig/ASTRO_SPEC.md) |  |  | [lib/astro/astro\_spec.sml](../../../lib/astro/astro_spec.sml) |
 | [`AstroTime`](str/AstroTime.md) | :> | [`ASTRO_TIME`](sig/ASTRO_TIME.md) |  |  | [lib/astro/astro\_time.sml](../../../lib/astro/astro_time.sml) |

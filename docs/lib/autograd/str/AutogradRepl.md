@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`AUTOGRAD_REPL`](../sig/AUTOGRAD_REPL.md) |
 | Status | required |
-| Members | 5 |
+| Members | 10 |
 | Tests | not listed |
 | Source | [lib/autograd/autograd\_repl.sml](../../../../lib/autograd/autograd_repl.sml) |
 
@@ -25,11 +25,16 @@ What each means is on [`AUTOGRAD_REPL`](../sig/AUTOGRAD_REPL.md); the types are 
 
 |  | Member | Is |
 | --- | --- | --- |
+| type | [`print_options`](../sig/AUTOGRAD_REPL.md#type-print_options) | `{lineWidth : int, precision : int, tensorOptions : {edgeItems : int, lineWidth : int, precision : int, showDtype : bool, showShape : bool, suppressSmall : bool, threshold : int, unicode : bool} option}` |
+| val | [`defaultOptions`](../sig/AUTOGRAD_REPL.md#val-defaultoptions) | `print_options` |
+| val | [`getPrintOptions`](../sig/AUTOGRAD_REPL.md#val-getprintoptions) | `unit -> print_options` |
 | val | [`installPrinters`](../sig/AUTOGRAD_REPL.md#val-installprinters) | `unit -> unit` |
 | val | [`prettyDual`](../sig/AUTOGRAD_REPL.md#val-prettydual) | `int -> unit -> Dual.t -> Compiler.pretty` |
 | val | [`prettyHyper`](../sig/AUTOGRAD_REPL.md#val-prettyhyper) | `int -> unit -> Dual.hyper -> Compiler.pretty` |
 | val | [`prettyTensorDual`](../sig/AUTOGRAD_REPL.md#val-prettytensordual) | `int -> ('a * int -> Compiler.pretty) -> 'a TensorDual.t -> Compiler.pretty` |
 | val | [`prettyVar`](../sig/AUTOGRAD_REPL.md#val-prettyvar) | `int -> ('a * int -> Compiler.pretty) -> 'a Autograd.var -> Compiler.pretty` |
+| val | [`replOptions`](../sig/AUTOGRAD_REPL.md#val-reploptions) | `print_options ref` |
+| val | [`setPrintOptions`](../sig/AUTOGRAD_REPL.md#val-setprintoptions) | `print_options -> unit` |
 
 ---
 

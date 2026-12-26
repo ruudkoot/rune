@@ -1,5 +1,67 @@
 {
  "signatures": {
+  "MATH_PADIC_REPL": {
+   "doc": "REPL display options and automatic `Compiler.addPrettyPrinter` hooks for\n`Padic.field` and `Padic.t`.\n\nWhen `lib/math/padic` is loaded in `rune-repl` via `--library math/padic` or\n`:load math/padic`, `MathPadicRepl` automatically installs custom\npretty-printers for p-adic fields and elements. Because `Padic.t` values do\nnot embed their prime `p`, `prime = NONE` displays valuation and relative\nprecision (`O(p^v)` / `<padic p^v * (u + O(p^k))>`), while setting\n`prime = SOME p` formats full base-`p` digit expansions via `Padic.toString`.\nIn batch programs compiled by `rune`, printer registration is a zero-cost\nno-op.\n\n**Equivalents** PARI/GP `t_PADIC` output; FLINT `padic_print`; SageMath\n`pAdicGenericElement` display.\n\n",
+   "page": "sig/MATH_PADIC_REPL.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "print_options",
+     "spec": "type print_options = {\n  prime : IntInf.int option\n}",
+     "doc": "Formatting options controlling REPL display of p-adic numbers.\n\n",
+     "page": "sig/MATH_PADIC_REPL.md#type-print_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : print_options",
+     "doc": "Default p-adic REPL print options (`prime = NONE`).\n\n",
+     "page": "sig/MATH_PADIC_REPL.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "replOptions",
+     "spec": "val replOptions : print_options ref",
+     "doc": "Global mutable reference holding the active REPL p-adic print options.\n\n",
+     "page": "sig/MATH_PADIC_REPL.md#val-reploptions"
+    },
+    {
+     "kind": "val",
+     "name": "setPrintOptions",
+     "spec": "val setPrintOptions : print_options -> unit",
+     "doc": "`setPrintOptions opts` updates `replOptions` to `opts` (validating `#prime opts` if `SOME p`).\n\n**Raises** `MathError.Error` with `NotPrime` if `#prime opts` is `SOME p` for non-prime `p`.\n\n",
+     "page": "sig/MATH_PADIC_REPL.md#val-setprintoptions"
+    },
+    {
+     "kind": "val",
+     "name": "getPrintOptions",
+     "spec": "val getPrintOptions : unit -> print_options",
+     "doc": "`getPrintOptions ()` returns the current `!replOptions`.\n\n",
+     "page": "sig/MATH_PADIC_REPL.md#val-getprintoptions"
+    },
+    {
+     "kind": "val",
+     "name": "prettyPadicField",
+     "spec": "val prettyPadicField : int -> unit -> Padic.field -> Compiler.pretty",
+     "doc": "`prettyPadicField depth args f` formats `Padic.field` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/MATH_PADIC_REPL.md#val-prettypadicfield"
+    },
+    {
+     "kind": "val",
+     "name": "prettyPadic",
+     "spec": "val prettyPadic : int -> unit -> Padic.t -> Compiler.pretty",
+     "doc": "`prettyPadic depth args x` formats `Padic.t` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/MATH_PADIC_REPL.md#val-prettypadic"
+    },
+    {
+     "kind": "val",
+     "name": "installPrinters",
+     "spec": "val installPrinters : unit -> unit",
+     "doc": "`installPrinters ()` re-installs all `Compiler.addPrettyPrinter` hooks for `lib/math/padic`.\n\n",
+     "page": "sig/MATH_PADIC_REPL.md#val-installprinters"
+    }
+   ]
+  },
   "PADIC": {
    "doc": "Arbitrary-precision p-adic numbers `Q_p`, Teichmuller lifts, and p-adic\nelementary and Morita Gamma functions.\n\n**Equivalents** PARI/GP `O(p^e)`, `padicprec`, `valuation`, `lift`, `liftint`,\n`teichmuller`, `exp`, `log`, `sqrt`, `sqrtn`, `gamma`, `lngamma`; FLINT\n`padic.h`; SageMath `Qp`.\n\n",
    "page": "sig/PADIC.md",
@@ -259,6 +321,7 @@
   }
  },
  "structures": {
+  "MathPadicRepl": "MATH_PADIC_REPL",
   "Padic": "PADIC",
   "PadicPoly": "PADIC_POLY"
  }

@@ -83,7 +83,7 @@ sig
     roundLo : real,
     roundHi : real,
     excludeBorder : bool,
-    limits : AstroError.limits
+    limits : AstroLimits.t
   }
 
   (* Configuration for SExtractor-style segmentation and multi-threshold saddle deblending. *)
@@ -93,7 +93,7 @@ sig
     connectivity : int,   (* `4` or `8` pixel connectivity. *)
     deblendLevels : int,  (* Multi-threshold saddle levels (`0` disables deblending; default `32`). *)
     deblendContrast : real, (* Minimum flux fraction for split child source (e.g. `0.005`). *)
-    limits : AstroError.limits
+    limits : AstroLimits.t
   }
 
   (* `daoStarFind cfg {image, maskOpt}` detects point sources in background-subtracted 2D `image` via matched Gaussian convolution. *)

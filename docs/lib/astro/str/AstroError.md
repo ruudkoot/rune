@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`ASTRO_ERROR`](../sig/ASTRO_ERROR.md) |
 | Status | required |
-| Members | 8 |
+| Members | 7 |
 | Tests | not listed |
 | Source | [lib/astro/astro\_error.sml](../../../../lib/astro/astro_error.sml) |
 
@@ -16,7 +16,7 @@
 structure AstroError :> ASTRO_ERROR
 ```
 
-Structured error diagnostics and unified pre-allocation DoS resource limits.
+Structured error diagnostics for `lib/astro*`.
 
 ## Members
 
@@ -24,14 +24,13 @@ What each means is on [`ASTRO_ERROR`](../sig/ASTRO_ERROR.md); the types are this
 
 |  | Member | Is |
 | --- | --- | --- |
-| datatype | [`code`](../sig/ASTRO_ERROR.md#type-code) | `InvalidArgument` &#124; `OutOfRange` &#124; `SingularTransform` &#124; `ConvergenceFailure` &#124; `FormatError` &#124; `ChecksumMismatch` &#124; `LimitExceeded` &#124; `UnsupportedFeature` &#124; `MissingData` &#124; `IoError` &#124; `SolveFailure` |
-| type | [`limits`](../sig/ASTRO_ERROR.md#type-limits) | `{maxAxes : int, maxElements : IntInf.int, maxFileBytes : IntInf.int, maxHdus : int, maxHeaderCards : int, maxHeapBytes : IntInf.int, maxMocRanges : int, maxSources : int, maxSpkSegments : int, maxTableCols : int, maxTableRows : int, maxTileBytes : int, maxXmlDepth : int}` |
-| exception | [`AstroError`](../sig/ASTRO_ERROR.md#exn-astroerror) | `of {code : code, context : string, message : string}` |
-| val | [`codeToString`](../sig/ASTRO_ERROR.md#val-codetostring) | `code -> string` |
-| val | [`defaultLimits`](../sig/ASTRO_ERROR.md#val-defaultlimits) | `limits` |
-| val | [`format`](../sig/ASTRO_ERROR.md#val-format) | `{code : code, context : string, message : string} -> string` |
-| val | [`strictLimits`](../sig/ASTRO_ERROR.md#val-strictlimits) | `limits` |
-| val | [`validateLimits`](../sig/ASTRO_ERROR.md#val-validatelimits) | `limits -> unit` |
+| type | [`code`](../sig/ASTRO_ERROR.md#type-code) | `error_code` |
+| datatype | [`error_code`](../sig/ASTRO_ERROR.md#type-error_code) | `InvalidArgument` &#124; `OutOfRange` &#124; `SingularTransform` &#124; `ConvergenceFailure` &#124; `FormatError` &#124; `ChecksumMismatch` &#124; `LimitExceeded` &#124; `UnsupportedFeature` &#124; `MissingData` &#124; `IoError` &#124; `SolveFailure` |
+| type | [`info`](../sig/ASTRO_ERROR.md#type-info) | `{code : error_code, context : string, message : string}` |
+| exception | [`Error`](../sig/ASTRO_ERROR.md#exn-error) | `of info` |
+| val | [`codeToString`](../sig/ASTRO_ERROR.md#val-codetostring) | `error_code -> string` |
+| val | [`fail`](../sig/ASTRO_ERROR.md#val-fail) | `error_code * string -> 'a` |
+| val | [`format`](../sig/ASTRO_ERROR.md#val-format) | `info -> string` |
 
 ---
 

@@ -18,7 +18,7 @@ struct
 
   fun expectSparseErr (label : string, expected : E.error_code, f : unit -> 'a) : unit =
     Expect.raises (label,
-      fn E.SparseError {code, ...} => code = expected | _ => false,
+      fn E.Error {code, ...} => code = expected | _ => false,
       f)
 
   fun r32 (x : real) : Real32.real = Real32.fromLarge IEEEReal.TO_NEAREST x
@@ -90,7 +90,7 @@ struct
         E.ConvergenceFailure, E.PatternMismatch, E.LimitExceeded,
         E.FillLimitExceeded, E.UnsupportedOperation
       ]
-      val names = List.map E.codeName allCodes
+      val names = List.map E.codeToString allCodes
       fun allDistinct [] = true
         | allDistinct (x :: xs) = not (List.exists (fn y => y = x) xs) andalso allDistinct xs
       val defLim = SL.default
@@ -107,16 +107,19 @@ struct
       ]
     in
       Expect.eq Int.toString ("17 error_code variants", 17, fn () => List.length allCodes);
-      check ("codeName non-empty and distinct",
+      check ("codeToString non-empty and distinct",
         List.all (fn s => String.size s > 0) names andalso allDistinct names);
       List.app (fn c =>
         let
-          val nm = E.codeName c
+          val nm = E.codeToString c
           val msg = "test-" ^ nm
         in
           Expect.eq (fn s => s) ("format " ^ nm, "[" ^ nm ^ "] " ^ msg,
             fn () => E.format {code = c, message = msg});
-          expectSparseErr ("fail raises " ^ nm, c, fn () => E.fail c msg)
+          expectSparseErr ("fail raises " ^ nm, c, fn () => E.fail (c, msg));
+          Expect.raises ("SparseError alias matches " ^ nm,
+            fn E.SparseError {code, ...} => code = c | _ => false,
+            fn () => E.fail (c, msg))
         end) allCodes;
       check ("SparseLimits.default >= strict and unlimited >= default",
         #maxDim unlLim >= #maxDim defLim andalso #maxDim defLim >= #maxDim strLim

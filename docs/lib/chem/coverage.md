@@ -14,14 +14,14 @@ documented when a comment describes it, alone or together with the entry before 
 | [`CHEM_FINGERPRINT`](sig/CHEM_FINGERPRINT.md) | 31 | 31 | 100% | 29 | 29 |
 | [`CHEM_FORCEFIELD`](sig/CHEM_FORCEFIELD.md) | 5 | 5 | 100% | 3 | 3 |
 | [`CHEM_GEOM3D`](sig/CHEM_GEOM3D.md) | 12 | 12 | 100% | 11 | 11 |
-| [`CHEM_LIMITS`](sig/CHEM_LIMITS.md) | 4 | 4 | 100% | 1 | 1 |
+| [`CHEM_LIMITS`](sig/CHEM_LIMITS.md) | 7 | 7 | 100% | 1 | 1 |
 | [`CHEM_MOL`](sig/CHEM_MOL.md) | 59 | 59 | 100% | 39 | 39 |
 | [`CHEM_PERCEIVE`](sig/CHEM_PERCEIVE.md) | 8 | 8 | 100% | 6 | 6 |
 | [`CHEM_QUANTUM`](sig/CHEM_QUANTUM.md) | 17 | 17 | 100% | 6 | 6 |
 | [`CHEM_REACTION`](sig/CHEM_REACTION.md) | 14 | 14 | 100% | 13 | 13 |
 | [`CHEM_SMARTS`](sig/CHEM_SMARTS.md) | 11 | 11 | 100% | 7 | 7 |
 | [`CHEM_STANDARDIZE`](sig/CHEM_STANDARDIZE.md) | 15 | 15 | 100% | 15 | 15 |
-| **all** | 261 | 261 | 100% | 205 | 205 |
+| **all** | 264 | 264 | 100% | 205 | 205 |
 
 ## Members a signature describes
 
@@ -30,7 +30,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-16 structures have a page, with 261 members, of which 261 (100%) are described by a signature.
+16 structures have a page, with 264 members, of which 264 (100%) are described by a signature.
 
 ## Examples that are run
 

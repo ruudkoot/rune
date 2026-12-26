@@ -25,7 +25,7 @@ Univariate statistical feature scoring (ANOVA F, chi-squared, and
 Kraskov/Ross KdTree mutual information), variance thresholding, k-best and
 percentile filters, model-based selection, and RFE/RFECV wrappers.
 
-External equivalents: scikit-learn sklearn.feature\_selection
+**Equivalents** scikit-learn sklearn.feature\_selection
 (`VarianceThreshold`, `f_classif`, `f_regression`, [`chi2`](#val-chi2),
 `mutual_info_classif`, `mutual_info_regression`, `SelectKBest`,
 `SelectPercentile`, `SelectFromModel`, `RFE`, `RFECV`), R `FSelectorRcpp`.

@@ -453,6 +453,68 @@
     }
    ]
   },
+  "MATH_LINALG_REPL": {
+   "doc": "REPL display options and automatic `Compiler.addPrettyPrinter` hooks for\n`IntMat.t` and `RatMat.t`.\n\nWhen `lib/math/linalg` is loaded in `rune-repl` via `--library math/linalg`\nor `:load math/linalg`, `MathLinalgRepl` automatically installs custom\npretty-printers for exact integer and rational matrices. In batch programs\ncompiled by `rune`, printer registration is a zero-cost no-op.\n\n**Equivalents** PARI/GP `t_MAT` output; FLINT `fmpz_mat_print_pretty` /\n`fmpq_mat_print`; SageMath `Matrix` display.\n\n",
+   "page": "sig/MATH_LINALG_REPL.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "print_options",
+     "spec": "type print_options = {\n  maxRows : int,\n  maxCols : int,\n  lineWidth : int\n}",
+     "doc": "Formatting options controlling REPL display of exact integer and rational matrices.\n\n",
+     "page": "sig/MATH_LINALG_REPL.md#type-print_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : print_options",
+     "doc": "Default linear algebra REPL print options (`maxRows = 8`, `maxCols = 8`, `lineWidth = 80`).\n\n",
+     "page": "sig/MATH_LINALG_REPL.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "replOptions",
+     "spec": "val replOptions : print_options ref",
+     "doc": "Global mutable reference holding the active REPL linear algebra print options.\n\n",
+     "page": "sig/MATH_LINALG_REPL.md#val-reploptions"
+    },
+    {
+     "kind": "val",
+     "name": "setPrintOptions",
+     "spec": "val setPrintOptions : print_options -> unit",
+     "doc": "`setPrintOptions opts` updates `replOptions` to `opts`.\n\n",
+     "page": "sig/MATH_LINALG_REPL.md#val-setprintoptions"
+    },
+    {
+     "kind": "val",
+     "name": "getPrintOptions",
+     "spec": "val getPrintOptions : unit -> print_options",
+     "doc": "`getPrintOptions ()` returns the current `!replOptions`.\n\n",
+     "page": "sig/MATH_LINALG_REPL.md#val-getprintoptions"
+    },
+    {
+     "kind": "val",
+     "name": "prettyIntMat",
+     "spec": "val prettyIntMat : int -> unit -> IntMat.t -> Compiler.pretty",
+     "doc": "`prettyIntMat depth args m` formats `IntMat.t` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/MATH_LINALG_REPL.md#val-prettyintmat"
+    },
+    {
+     "kind": "val",
+     "name": "prettyRatMat",
+     "spec": "val prettyRatMat : int -> unit -> RatMat.t -> Compiler.pretty",
+     "doc": "`prettyRatMat depth args m` formats `RatMat.t` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/MATH_LINALG_REPL.md#val-prettyratmat"
+    },
+    {
+     "kind": "val",
+     "name": "installPrinters",
+     "spec": "val installPrinters : unit -> unit",
+     "doc": "`installPrinters ()` re-installs all `Compiler.addPrettyPrinter` hooks for `lib/math/linalg`.\n\n",
+     "page": "sig/MATH_LINALG_REPL.md#val-installprinters"
+    }
+   ]
+  },
   "MATRIX": {
    "doc": "Static functor signature for dense matrices over a compile-time `RING`.\n\n",
    "page": "sig/MATRIX.md",
@@ -1001,6 +1063,7 @@
   "Lattice": "LATTICE",
   "MatCtx": "MAT_CTX",
   "MatFn": "MATRIX",
+  "MathLinalgRepl": "MATH_LINALG_REPL",
   "QuadForm": "QUAD_FORM",
   "RatMat": "RAT_MAT"
  }

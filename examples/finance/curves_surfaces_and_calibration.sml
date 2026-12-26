@@ -533,7 +533,7 @@ struct
           end | _ => 0.0)
       val wasNonPsd =
         (ignore (Market.correlationFromMatrix (selFactors, stressedMat)); false)
-        handle Money.FinanceError _ => true
+        handle FinanceError.Error _ => true
       val () = need (wasNonPsd, "expected stressed correlation matrix to require Higham PSD repair")
 
       val repairedCm = Market.nearestCorrelationMatrix {maxIters = 120, tol = 1.0e~10} (selFactors, stressedMat)

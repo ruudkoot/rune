@@ -25,7 +25,7 @@ Multi-family pure Standard ML autoregressive LLM inference runtime loading
 GGUF and HuggingFace Safetensors models across Llama, Mistral, Qwen2,
 Gemma/Gemma2, Phi-3, GPT-2, GPT-NeoX, and Mixtral/Qwen MoE.
 
-External equivalents: llama.cpp, HuggingFace `transformers`, `candle-transformers`.
+**Equivalents** llama.cpp, HuggingFace `transformers`, `candle-transformers`.
 
 ## Contents
 

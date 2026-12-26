@@ -4,7 +4,9 @@
    static market-dependency extraction, algebraic simplification, and
    path-step residual reduction.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics, time, and finance
+
+   Equivalents: `Peyton Jones et al. Composing Contracts`; `QuantLib` payoff combinators. *)
 signature CONTRACT =
 sig
   (* Maximum nesting depth permitted in a validated contract or observable AST (`512`). *)
@@ -107,7 +109,7 @@ sig
 
   (* `validate c` checks `maxContractDepth`, `maxContractNodes`, `maxExerciseDates`, and finiteness of all `Const` scalars.
 
-     Raises: `Money.FinanceError` if any safety bound or invariant is violated. *)
+     Raises: `FinanceError.Error` if any safety bound or invariant is violated. *)
   val validate : t -> unit
 
   (* `nodeCount c` returns the total number of contract, observable, and condition AST nodes in `c`. *)

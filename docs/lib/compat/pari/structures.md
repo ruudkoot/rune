@@ -17,6 +17,7 @@ the signature names and no others.
 | [`Pari`](str/Pari.md) | :> | [`PARI`](sig/PARI.md) |  |  | [lib/compat/pari/pari.sml](../../../../lib/compat/pari/pari.sml) |
 | [`PariGen`](str/PariGen.md) | :> | [`PARI_GEN`](sig/PARI_GEN.md) |  |  | [lib/compat/pari/pari\_gen.sml](../../../../lib/compat/pari/pari_gen.sml) |
 | [`PariPart1`](str/PariPart1.md) | :> | [`PARI_PART1`](sig/PARI_PART1.md) |  |  | [lib/compat/pari/pari\_part1.sml](../../../../lib/compat/pari/pari_part1.sml) |
+| [`PariRepl`](str/PariRepl.md) | :> | [`PARI_REPL`](sig/PARI_REPL.md) |  |  | [lib/compat/pari/pari\_repl.sml](../../../../lib/compat/pari/pari_repl.sml) |
 
 ---
 

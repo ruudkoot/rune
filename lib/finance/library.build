@@ -1,8 +1,10 @@
 (* Financial instruments, multi-curve and volatility calibration, derivative
    contract combinators, Monte Carlo and PDE pricing, risk, and XVA
    (docs/plans/lib/finance.md). *)
-requires unicode random digest checksum collections math/algebra math/float stats/core tensor calendar end
-exports (structure Money, signature MONEY,
+requires unicode random digest checksum collections math/algebra math/float stats/core tensor calendar pretty pretty/repl end
+exports (structure FinanceError, signature FINANCE_ERROR,
+         structure FinanceLimits, signature FINANCE_LIMITS,
+         structure Money, signature MONEY,
          structure YieldCurve, signature YIELD_CURVE,
          structure CreditCurve, signature CREDIT_CURVE,
          structure VolSurface, signature VOL_SURFACE,
@@ -14,8 +16,14 @@ exports (structure Money, signature MONEY,
          structure MonteCarlo, signature MONTE_CARLO,
          structure Pricing, signature PRICING,
          structure Xva, signature XVA,
-         structure Risk, signature RISK)
+         structure Risk, signature RISK,
+         structure FinancePretty, signature FINANCE_PRETTY,
+         structure FinanceRepl, signature FINANCE_REPL)
 annotate "demand" in
+  finance_error_sig.sml
+  finance_error.sml
+  finance_limits_sig.sml
+  finance_limits.sml
   money_sig.sml
   money.sml
   finance_util.sml
@@ -43,4 +51,8 @@ annotate "demand" in
   xva.sml
   risk_sig.sml
   risk.sml
+  finance_pretty_sig.sml
+  finance_pretty.sml
+  finance_repl_sig.sml
+  finance_repl.sml
 end

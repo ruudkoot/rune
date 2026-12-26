@@ -25,9 +25,9 @@ Sparse matrix preconditioners including Jacobi, Block Jacobi, SOR/SSOR,
 IC(0)/MIC/ICT, ILU(0)/ILU(k)/ILUT/ILUTP, matrix-free Chebyshev polynomials,
 SPAI approximate inverses, and Ruge-Stuben and Smoothed Aggregation AMG.
 
-External equivalents: SciPy scipy.sparse.linalg.spilu, PyAMG
-ruge\_stuben\_solver and smoothed\_aggregation\_solver, Hypre BoomerAMG,
-Trilinos Ifpack2 and MueLu, PETSc PC.
+**Equivalents** SciPy `scipy.sparse.linalg.spilu`, PyAMG
+`ruge_stuben_solver` and `smoothed_aggregation_solver`, Hypre `BoomerAMG`,
+Trilinos `Ifpack2` and `MueLu`, PETSc `PC`.
 
 ## Contents
 
@@ -258,7 +258,7 @@ val setupAmg : amg_options -> 'a SparseMat.t -> 'a amg_hierarchy
 Supports `F64`, `F32`, `C128`, and `C64` matrices and factors the coarsest
 grid with [`SparseDirect.factorize`](../sig/SPARSE_DIRECT.md#val-factorize).
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype`, `NotSquare`, `NonFiniteInput`, or `InvalidOption`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype`, `NotSquare`, `NonFiniteInput`, or `InvalidOption`).
 
 ### <a name="val-amglevels"></a>`amgLevels`
 
@@ -313,7 +313,7 @@ val amgSolve : 'a amg_hierarchy * 'a Tensor.t -> 'a Tensor.t
 
 `amgSolve (h, b)` applies one AMG cycle to right-hand side vector `b` starting from zero initial guess.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype`, `DimensionMismatch`, or `NonFiniteInput`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype`, `DimensionMismatch`, or `NonFiniteInput`).
 
 ## General Preconditioner Builders
 
@@ -327,7 +327,7 @@ val build : precond_spec -> 'a SparseMat.t -> 'a LinearOp.t
 
 Supports `F64`, `F32`, `C128`, and `C64` matrices and fast-fails on non-finite entries.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype`, `NotSquare`, `NonFiniteInput`,
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype`, `NotSquare`, `NonFiniteInput`,
 `InvalidOption`, or `Breakdown`).
 
 ### <a name="val-buildchebyshev"></a>`buildChebyshev`
@@ -340,7 +340,7 @@ val buildChebyshev : {degree : int, eigMin : real option, eigMax : real option} 
 
 Estimates `[eigMin, eigMax]` via Lanczos/power iteration when omitted.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype`, `NotSquare`, `InvalidOption`, or `NonFiniteInput`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype`, `NotSquare`, `InvalidOption`, or `NonFiniteInput`).
 
 | Field | Type | Description |
 | --- | --- | --- |

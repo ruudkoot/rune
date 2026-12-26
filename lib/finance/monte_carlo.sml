@@ -10,10 +10,10 @@ structure MonteCarlo :> MONTE_CARLO =
 struct
   (* ---- Public Constants & Types ---- *)
 
-  val maxScenarioCells : int = 25000000
+  val maxScenarioCells : int = IntInf.toInt (#maxScenarioCells FinanceLimits.default)
   val maxStepsPerYearCap : int = 3660
-  val maxGridDates : int = 200000
-  val maxLsmDegree : int = 6
+  val maxGridDates : int = #maxGridDates FinanceLimits.default
+  val maxLsmDegree : int = #maxLsmDegree FinanceLimits.default
   val maxLsmCols : int = 32
 
   type hw1f_params = {meanReversion : real, sigma : real}
@@ -79,7 +79,8 @@ struct
   val z95 : real = 1.959963984540054
 
   fun fail (whereName : string, msg : string) : 'a =
-    raise Money.FinanceError ("MonteCarlo." ^ whereName ^ ": " ^ msg)
+    let val full = "MonteCarlo." ^ whereName ^ ": " ^ msg
+    in FinanceError.fail (FinanceUtil.classifyCode (FinanceError.InvalidAmount, full), full) end
 
   val clamp = FinanceUtil.clamp
   val ln1p = Special.log1p
@@ -111,27 +112,36 @@ struct
           fail (whereName, "Heston rhoSpotVar must be finite with |rhoSpotVar| < 1.0")
         else ()
 
-  fun validateLsmDegree (whereName : string, deg : int) : unit =
-    if deg < 0 orelse deg > maxLsmDegree then
-      fail (whereName, "lsmPolynomialDegree must be in 0.." ^ Int.toString maxLsmDegree)
+  fun validateLsmDegreeWith (lim : FinanceLimits.t, whereName : string, deg : int) : unit =
+    if deg < 0 orelse deg > #maxLsmDegree lim then
+      FinanceError.fail (FinanceError.LimitExceeded,
+        "MonteCarlo." ^ whereName ^ ": lsmPolynomialDegree must be in 0.." ^ Int.toString (#maxLsmDegree lim))
     else ()
 
-  fun validateConfig (whereName : string, cfg : config) : unit =
+  fun validateConfigWith (lim : FinanceLimits.t, whereName : string, cfg : config) : unit =
     let
+      val () = FinanceLimits.validate lim
       val () =
         if #numPaths cfg < 1 then
           fail (whereName, "numPaths must be >= 1")
+        else if #numPaths cfg > #maxPaths lim then
+          FinanceError.fail (FinanceError.LimitExceeded,
+            "MonteCarlo." ^ whereName ^ ": numPaths (" ^ Int.toString (#numPaths cfg)
+            ^ ") exceeds maxPaths (" ^ Int.toString (#maxPaths lim) ^ ")")
         else if #maxStepsPerYear cfg < 1 orelse #maxStepsPerYear cfg > maxStepsPerYearCap then
           fail (whereName, "maxStepsPerYear must be in 1.." ^ Int.toString maxStepsPerYearCap)
         else ()
       val m = #model cfg
-      val () = validateLsmDegree (whereName, #lsmPolynomialDegree m)
+      val () = validateLsmDegreeWith (lim, whereName, #lsmPolynomialDegree m)
       val () = validateHw1f (whereName, #defaultHw1f m)
       val () = List.app (fn (_, hw) => validateHw1f (whereName, hw)) (#currencyHw1f m)
       val () = List.app (fn (_, dyn) => validateEquityDynamics (whereName, dyn)) (#equityModels m)
     in
       ()
     end
+
+  fun validateConfig (whereName : string, cfg : config) : unit =
+    validateConfigWith (FinanceLimits.default, whereName, cfg)
 
   fun validateDates (whereName : string, asOf : CivilDate.t, dates : CivilDate.t vector) : unit =
     let
@@ -213,7 +223,7 @@ struct
 
   (* ---- Simulation Time Grid Builder ---- *)
 
-  fun buildTimeGrid ({asOf, horizon, requiredDates, maxStepsPerYear} : {
+  fun buildTimeGridWithLimits (lim : FinanceLimits.t) ({asOf, horizon, requiredDates, maxStepsPerYear} : {
         asOf : CivilDate.t,
         horizon : CivilDate.t,
         requiredDates : CivilDate.t vector,
@@ -221,6 +231,7 @@ struct
       }) : CivilDate.t vector =
     let
       val whereName = "buildTimeGrid"
+      val () = FinanceLimits.validate lim
       val () =
         if CivilDate.compare (horizon, asOf) = LESS then
           fail (whereName, "horizon precedes asOf")
@@ -247,9 +258,11 @@ struct
               countTotal (rest, IntInf.+ (acc, IntInf.fromInt subSteps))
             end
       val totalDatesInf = countTotal (anchors, IntInf.fromInt 1)
+      val maxGD = #maxGridDates lim
       val () =
-        if IntInf.> (totalDatesInf, IntInf.fromInt maxGridDates) then
-          fail (whereName, "time grid size exceeds maximum bound (" ^ Int.toString maxGridDates ^ ")")
+        if IntInf.> (totalDatesInf, IntInf.fromInt maxGD) then
+          FinanceError.fail (FinanceError.LimitExceeded,
+            "MonteCarlo." ^ whereName ^ ": time grid size exceeds maximum bound (" ^ Int.toString maxGD ^ ")")
         else ()
       val totalDates = IntInf.toInt totalDatesInf
       val outArr : CivilDate.t Array.array = Array.array (totalDates, asOf)
@@ -284,6 +297,8 @@ struct
     in
       Array.vector outArr
     end
+
+  fun buildTimeGrid spec = buildTimeGridWithLimits FinanceLimits.default spec
 
   (* ---- Scenario Cube Internal Representation ---- *)
 
@@ -446,14 +461,14 @@ struct
 
   (* ---- Joint Multi-Factor Simulation ---- *)
 
-  fun simulate (cfg : config) ({market, dependencies, dates} : {
+  fun simulateWithLimits (lim : FinanceLimits.t) (cfg : config) ({market, dependencies, dates} : {
         market : Market.t,
         dependencies : Money.market_id_set,
         dates : CivilDate.t vector
       }) : scenario_cube =
     let
       val whereName = "simulate"
-      val () = validateConfig (whereName, cfg)
+      val () = validateConfigWith (lim, whereName, cfg)
       val asOf = Market.asOf market
       val () = validateDates (whereName, asOf, dates)
       val numPaths = #numPaths cfg
@@ -461,6 +476,12 @@ struct
       val seed = #seed cfg
       val model = #model cfg
       val numSteps = Vector.length dates
+      val () =
+        if numSteps > #maxGridDates lim then
+          FinanceError.fail (FinanceError.LimitExceeded,
+            "MonteCarlo.simulate: date grid length (" ^ Int.toString numSteps
+            ^ ") exceeds maxGridDates (" ^ Int.toString (#maxGridDates lim) ^ ")")
+        else ()
       val zeroHorizon = CivilDate.compare (Vector.sub (dates, numSteps - 1), asOf) = EQUAL
 
       (* 1. Collect all active market objects from dependencies. *)
@@ -524,10 +545,12 @@ struct
       (* 2. BOMB GUARD BEFORE ANY LARGE ALLOCATION. *)
       val cellCount =
         IntInf.* (IntInf.* (IntInf.fromInt numPaths, IntInf.fromInt numSteps), IntInf.fromInt numFactors)
+      val maxCells = #maxScenarioCells lim
       val () =
-        if IntInf.> (cellCount, IntInf.fromInt maxScenarioCells) then
-          fail (whereName, "scenario cells (" ^ IntInf.toString cellCount
-                ^ ") exceed maxScenarioCells (" ^ Int.toString maxScenarioCells ^ ")")
+        if IntInf.> (cellCount, maxCells) then
+          FinanceError.fail (FinanceError.LimitExceeded,
+            "MonteCarlo." ^ whereName ^ ": scenario cells (" ^ IntInf.toString cellCount
+            ^ ") exceed maxScenarioCells (" ^ IntInf.toString maxCells ^ ")")
         else ()
 
       (* 3. Resolve currency curves, FX spots/vols, equities, and credit curves. *)
@@ -661,7 +684,7 @@ struct
             val rawMat = Tensor.tabulate TensorDtype.f64 ([nBrown, nBrown], fn [i, j] => pairCorr (i, j) | _ => 0.0)
             val subCm =
               (Market.correlationFromMatrix (fNames, rawMat))
-              handle Money.FinanceError _ =>
+              handle FinanceError.Error _ =>
                 Market.nearestCorrelationMatrix {maxIters = 200, tol = 1.0e~10} (fNames, rawMat)
             val lMat = Market.choleskyFactor subCm
           in
@@ -1133,7 +1156,7 @@ struct
                                       (VolSurface.localVolDupire surf {
                                          expiry = #tMid ed, forward = #fMid ed, strike = sCurr
                                        }
-                                       handle Money.FinanceError _ => #sigGbm ed)
+                                       handle FinanceError.Error _ => #sigGbm ed)
                                   | NONE => #sigGbm ed
                                 val sigLoc = clamp (sigLocRaw, 0.01, 3.0)
                                 val dw = sigLoc * sigLoc * dt
@@ -1885,7 +1908,7 @@ struct
         val qStr = String.substring (s, 4, 3)
       in
         SOME (Money.currencyFromCode bStr, Money.currencyFromCode qStr)
-        handle Money.FinanceError _ => NONE
+        handle FinanceError.Error _ => NONE
       end
     else NONE
 
@@ -2669,7 +2692,7 @@ struct
       }) (contract : Contract.t) : real vector vector =
     let
       val whereName = "exposurePathsContract"
-      val () = validateLsmDegree (whereName, lsmDegree)
+      val () = validateLsmDegreeWith (FinanceLimits.default, whereName, lsmDegree)
       val _ = lookupCcyCube (whereName, cube, reportingCurrency)
       val numSteps = Vector.length (#dates cube)
       val numPaths = #numPaths cube
@@ -2805,7 +2828,7 @@ struct
       goC (c, [])
     end
 
-  fun priceContract (cfg : config) ({market, fixings, reportingCurrency, contract} : {
+  fun priceContractWithLimits (lim : FinanceLimits.t) (cfg : config) ({market, fixings, reportingCurrency, contract} : {
         market : Market.t,
         fixings : Market.fixings,
         reportingCurrency : Money.currency,
@@ -2813,7 +2836,7 @@ struct
       }) : mc_estimate =
     let
       val whereName = "priceContract"
-      val () = validateConfig (whereName, cfg)
+      val () = validateConfigWith (lim, whereName, cfg)
       val () = Contract.validate contract
       val asOf = Market.asOf market
 
@@ -2864,13 +2887,15 @@ struct
               val hDays = CivilDate.diffDays (asOf, horizonDate)
               val maxGapDays = Int.max (1, Real.floor (365.25 / Real.fromInt (#maxStepsPerYear cfg)))
               val estSteps = IntInf.+ (IntInf.fromInt 1, IntInf.div (IntInf.fromInt hDays, IntInf.fromInt maxGapDays))
+              val maxCells = #maxScenarioCells lim
               val () =
-                if IntInf.> (IntInf.* (IntInf.fromInt (#numPaths cfg), estSteps), IntInf.fromInt maxScenarioCells) then
-                  fail (whereName, "estimated simulation cell budget exceeds maxScenarioCells ("
-                        ^ Int.toString maxScenarioCells ^ ")")
+                if IntInf.> (IntInf.* (IntInf.fromInt (#numPaths cfg), estSteps), maxCells) then
+                  FinanceError.fail (FinanceError.LimitExceeded,
+                    "MonteCarlo." ^ whereName ^ ": estimated simulation cell budget exceeds maxScenarioCells ("
+                    ^ IntInf.toString maxCells ^ ")")
                 else ()
             in
-              buildTimeGrid {
+              buildTimeGridWithLimits lim {
                 asOf = asOf,
                 horizon = horizonDate,
                 requiredDates = Vector.fromList reqList,
@@ -2878,7 +2903,7 @@ struct
               }
             end
 
-      val cube = simulate cfg {market = market, dependencies = deps, dates = dates}
+      val cube = simulateWithLimits lim cfg {market = market, dependencies = deps, dates = dates}
       val numSteps = Vector.length (#dates cube)
       val numPaths = #numPaths cube
       val sched = evaluateContractToSchedule (whereName, cube, market, fixings, #lsmPolynomialDegree (#model cfg), contract)
@@ -2961,4 +2986,7 @@ struct
         effectivePaths = numPaths
       }
     end
+
+  fun simulate cfg spec = simulateWithLimits FinanceLimits.default cfg spec
+  fun priceContract cfg env = priceContractWithLimits FinanceLimits.default cfg env
 end

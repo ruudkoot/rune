@@ -7,14 +7,14 @@
     {
      "kind": "val",
      "name": "parseIersFinals2000A",
-     "spec": "val parseIersFinals2000A : AstroError.limits -> ByteSource.source -> AstroTime.eop_table",
+     "spec": "val parseIersFinals2000A : AstroLimits.t -> ByteSource.source -> AstroTime.eop_table",
      "doc": "`parseIersFinals2000A lim src` parses USNO/IERS finals2000A.all records from `src`.\n\n",
      "page": "sig/ASTRO_IO.md#val-parseiersfinals2000a"
     },
     {
      "kind": "val",
      "name": "parseIersEopc04",
-     "spec": "val parseIersEopc04 : AstroError.limits -> ByteSource.source -> AstroTime.eop_table",
+     "spec": "val parseIersEopc04 : AstroLimits.t -> ByteSource.source -> AstroTime.eop_table",
      "doc": "`parseIersEopc04 lim src` parses IERS `EOP 14/20 C04` tables from `src`.\n\n",
      "page": "sig/ASTRO_IO.md#val-parseierseopc04"
     },
@@ -49,7 +49,7 @@
     {
      "kind": "val",
      "name": "smocFromJson",
-     "spec": "val smocFromJson : AstroError.limits -> Json.value -> AstroMoc.smoc",
+     "spec": "val smocFromJson : AstroLimits.t -> Json.value -> AstroMoc.smoc",
      "doc": "`smocFromJson lim v` parses an IVOA MOC 2.0 JSON object via `lib/json`.\n\n",
      "page": "sig/ASTRO_IO.md#val-smocfromjson"
     },
@@ -112,14 +112,14 @@
     {
      "kind": "val",
      "name": "readQuadIndex",
-     "spec": "val readQuadIndex : AstroError.limits -> ByteSource.source -> AstroSolve.quad_index",
+     "spec": "val readQuadIndex : AstroLimits.t -> ByteSource.source -> AstroSolve.quad_index",
      "doc": "`readQuadIndex lim src` reads a Rune quad index from `src`.\n\n",
      "page": "sig/ASTRO_IO.md#val-readquadindex"
     },
     {
      "kind": "val",
      "name": "readAstrometryNetIndex",
-     "spec": "val readAstrometryNetIndex : AstroError.limits -> ByteSource.source -> AstroSolve.quad_index",
+     "spec": "val readAstrometryNetIndex : AstroLimits.t -> ByteSource.source -> AstroSolve.quad_index",
      "doc": "`readAstrometryNetIndex lim src` loads an upstream astrometry.net FITS index (`STARS`/`QUADS`/`CODES` and `KDTREE_*`) from `src`.\n\n",
      "page": "sig/ASTRO_IO.md#val-readastrometrynetindex"
     },
@@ -174,14 +174,14 @@
     {
      "kind": "val",
      "name": "parseVotable",
-     "spec": "val parseVotable : AstroError.limits -> Xml.document -> votable_doc",
+     "spec": "val parseVotable : AstroLimits.t -> Xml.document -> votable_doc",
      "doc": "`parseVotable lim doc` parses an IVOA VOTable 1.4/1.5 `Xml.document` (`TABLEDATA`, `BINARY`, or `BINARY2`).\n\n",
      "page": "sig/ASTRO_VO.md#val-parsevotable"
     },
     {
      "kind": "val",
      "name": "parseVotableString",
-     "spec": "val parseVotableString : AstroError.limits -> string -> votable_doc",
+     "spec": "val parseVotableString : AstroLimits.t -> string -> votable_doc",
      "doc": "`parseVotableString lim xmlText` parses UTF-8 VOTable XML text via `lib/xml`.\n\n",
      "page": "sig/ASTRO_VO.md#val-parsevotablestring"
     },
@@ -390,7 +390,7 @@
     {
      "kind": "type",
      "name": "read_options",
-     "spec": "type read_options = {\n  limits : AstroError.limits,\n  strict : bool,\n  verifyChecksums : bool,\n  autoGunzip : bool,\n  decompressTiles : bool\n}",
+     "spec": "type read_options = {\n  limits : AstroLimits.t,\n  strict : bool,\n  verifyChecksums : bool,\n  autoGunzip : bool,\n  decompressTiles : bool\n}",
      "doc": "Decoding/validation options.\n\n",
      "page": "sig/FITS.md#type-read_options"
     },
@@ -781,7 +781,7 @@
     {
      "kind": "val",
      "name": "fromBigEndianBytes",
-     "spec": "val fromBigEndianBytes : AstroError.limits -> {\n  bitpix : bitpix,\n  shape : int list,\n  scaling : scaling,\n  bytes : Word8Vector.vector\n} -> t",
+     "spec": "val fromBigEndianBytes : AstroLimits.t -> {\n  bitpix : bitpix,\n  shape : int list,\n  scaling : scaling,\n  bytes : Word8Vector.vector\n} -> t",
      "doc": "`fromBigEndianBytes lim {bitpix, shape, scaling, bytes}` decodes wire big-endian FITS bytes into native-endian `t`.\n\n",
      "page": "sig/FITS_ARRAY.md#val-frombigendianbytes"
     },

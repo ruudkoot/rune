@@ -46,14 +46,14 @@ struct
   }
 
   fun invalidArg (ctx, msg) =
-    raise AstroError.AstroError {
+    raise AstroError.Error {
       code = AstroError.InvalidArgument,
       context = ctx,
       message = msg
     }
 
   fun formatErr (ctx, msg) =
-    raise AstroError.AstroError {
+    raise AstroError.Error {
       code = AstroError.FormatError,
       context = ctx,
       message = msg
@@ -129,7 +129,7 @@ struct
         else if sR < 0.0 then (uR, mR, 0.0)
         else (uR, mR, sR)
       val units = Real.floor uR' handle Overflow =>
-        raise AstroError.AstroError {
+        raise AstroError.Error {
           code = AstroError.OutOfRange,
           context = ctx,
           message = "sexagesimal units overflow int"
@@ -494,7 +494,7 @@ struct
       val n = vecNorm v
     in
       if not (Real.isFinite n) orelse Real.== (n, 0.0) then
-        raise AstroError.AstroError {
+        raise AstroError.Error {
           code = AstroError.SingularTransform,
           context = "AstroConst.vecUnit",
           message = "cannot normalize zero or non-finite vector"

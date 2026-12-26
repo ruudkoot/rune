@@ -13,9 +13,9 @@ struct
 
   fun mapCompressError (Deflate.CompressError {code, message, ...}) : exn =
         if code = "OUTPUT-LIMIT" orelse code = "ZSTD-WINDOW-LIMIT" then
-          E.SparseError {code = E.LimitExceeded, message = "compressed stream limit exceeded: " ^ message}
+          E.Error {code = E.LimitExceeded, message = "compressed stream limit exceeded: " ^ message}
         else
-          E.SparseError {code = E.InvalidFormat, message = "compressed stream error (" ^ code ^ "): " ^ message}
+          E.Error {code = E.InvalidFormat, message = "compressed stream error (" ^ code ^ "): " ^ message}
     | mapCompressError ex = ex
 
   fun decompressGzipSource (lim : L.t) (path : string) : ByteSource.source =
@@ -26,9 +26,9 @@ struct
       val () =
         if IntInf.> (totalIn, cap) then
           (ByteSource.close src handle _ => ();
-           E.fail E.LimitExceeded
+           E.fail (E.LimitExceeded,
              ("compressed input size " ^ IntInf.toString totalIn
-              ^ " exceeds maxFormatBytes " ^ IntInf.toString cap))
+              ^ " exceeds maxFormatBytes " ^ IntInf.toString cap)))
         else ()
       val inf = Gzip.newInflater {maxOutput = SOME cap}
       val chunks = ref ([] : Word8Vector.vector list)
@@ -40,8 +40,8 @@ struct
             let val nextOut = IntInf.+ (!outBytes, IntInf.fromInt n)
             in
               if IntInf.> (nextOut, cap) then
-                E.fail E.LimitExceeded
-                  ("decompressed gzip stream exceeds maxFormatBytes " ^ IntInf.toString cap)
+                E.fail (E.LimitExceeded,
+                  ("decompressed gzip stream exceeds maxFormatBytes " ^ IntInf.toString cap))
               else
                 (outBytes := nextOut;
                  chunks := Word8VectorSlice.vector sl :: !chunks)
@@ -85,9 +85,9 @@ struct
       val () =
         if IntInf.> (totalIn, cap) then
           (ByteSource.close src handle _ => ();
-           E.fail E.LimitExceeded
+           E.fail (E.LimitExceeded,
              ("compressed input size " ^ IntInf.toString totalIn
-              ^ " exceeds maxFormatBytes " ^ IntInf.toString cap))
+              ^ " exceeds maxFormatBytes " ^ IntInf.toString cap)))
         else ()
       val winCap = IntInf.min (Zstd.defaultMaxWindowBytes, IntInf.max (IntInf.fromInt 1048576, cap))
       val inf = Zstd.newInflater {
@@ -104,8 +104,8 @@ struct
             let val nextOut = IntInf.+ (!outBytes, IntInf.fromInt n)
             in
               if IntInf.> (nextOut, cap) then
-                E.fail E.LimitExceeded
-                  ("decompressed zstd stream exceeds maxFormatBytes " ^ IntInf.toString cap)
+                E.fail (E.LimitExceeded,
+                  ("decompressed zstd stream exceeds maxFormatBytes " ^ IntInf.toString cap))
               else
                 (outBytes := nextOut;
                  chunks := Word8VectorSlice.vector sl :: !chunks)
@@ -258,6 +258,6 @@ struct
       else if String.isSuffix ".hb.gz" lower orelse String.isSuffix ".rb.gz" lower then #mat (readHbGzip lim opts path)
       else if String.isSuffix ".hb" lower orelse String.isSuffix ".rb" lower then #mat (SparseHb.readFile lim opts path)
       else if String.isSuffix ".npz" lower then SparseNpz.readFile lim path
-      else E.fail E.UnsupportedOperation ("unsupported sparse file extension for readAuto: '" ^ path ^ "'")
+      else E.fail (E.UnsupportedOperation, ("unsupported sparse file extension for readAuto: '" ^ path ^ "'"))
     end
 end

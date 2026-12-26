@@ -76,7 +76,7 @@ struct
   (* ---- Error Helpers ---- *)
 
   fun fail (code, ctx, msg) =
-    raise AstroError.AstroError {code = code, context = ctx, message = msg}
+    raise AstroError.Error {code = code, context = ctx, message = msg}
 
   fun invalidArg (ctx, msg) = fail (AstroError.InvalidArgument, ctx, msg)
   fun outOfRange (ctx, msg) = fail (AstroError.OutOfRange, ctx, msg)
@@ -830,9 +830,9 @@ struct
         | NONE => formatErr (ctx, "invalid numeric field: " ^ t)
     end
 
-  fun foldTextLines (ctx, lim : AstroError.limits, text : string, onLine : string -> unit) : unit =
+  fun foldTextLines (ctx, lim : AstroLimits.t, text : string, onLine : string -> unit) : unit =
     let
-      val _ = AstroError.validateLimits lim
+      val _ = AstroLimits.validate lim
       val n = size text
       val _ =
         if IntInf.fromInt n > #maxFileBytes lim then
@@ -883,7 +883,7 @@ struct
   fun parseIersFinals2000ALines lim feedLines =
     let
       val ctx = "AstroTime.parseIersFinals2000ALines"
-      val _ = AstroError.validateLimits lim
+      val _ = AstroLimits.validate lim
       val maxRows = #maxTableRows lim
       val countRef = ref 0
       val accRef : eop_entry list ref = ref []
@@ -960,7 +960,7 @@ struct
   fun parseIersEopc04Lines lim feedLines =
     let
       val ctx = "AstroTime.parseIersEopc04Lines"
-      val _ = AstroError.validateLimits lim
+      val _ = AstroLimits.validate lim
       val maxRows = #maxTableRows lim
       (* formatKind: NONE = autodetect, SOME true = 20 C04 (with HH), SOME false = 14 C04 *)
       val fmtRef : bool option ref = ref NONE
@@ -1453,7 +1453,7 @@ struct
           year = year, month = month, day = day,
           hour = hour, minute = minute, second = second
         })
-        handle AstroError.AstroError {code = AstroError.InvalidArgument, message, ...} =>
+        handle AstroError.Error {code = AstroError.InvalidArgument, message, ...} =>
           formatErr (ctx, message)
     in
       if tzOffsetSec = 0 then tm

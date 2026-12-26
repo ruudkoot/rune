@@ -40,8 +40,8 @@ conversions, and astrometric quad-index FITS persistence.
 <pre>
 signature ASTRO_IO =
 sig
-  val <a href="#val-parseiersfinals2000a">parseIersFinals2000A</a> : AstroError.limits -&gt; ByteSource.source -&gt; AstroTime.eop_table
-  val <a href="#val-parseierseopc04">parseIersEopc04</a> : AstroError.limits -&gt; ByteSource.source -&gt; AstroTime.eop_table
+  val <a href="#val-parseiersfinals2000a">parseIersFinals2000A</a> : AstroLimits.t -&gt; ByteSource.source -&gt; AstroTime.eop_table
+  val <a href="#val-parseierseopc04">parseIersEopc04</a> : AstroLimits.t -&gt; ByteSource.source -&gt; AstroTime.eop_table
   val <a href="#val-parseommxml">parseOmmXml</a> : Xml.document -&gt; AstroOrbit.gp_elements list
   val <a href="#val-parseommjson">parseOmmJson</a> : Json.value -&gt; AstroOrbit.gp_elements list
   val <a href="#val-wcsfromfitsheader">wcsFromFitsHeader</a> : {
@@ -50,7 +50,7 @@ sig
     <a href="#fld-wcsfromfitsheader.docopt">docOpt</a> : Fits.document option
   } -&gt; Wcs.t
   val <a href="#val-wcstofitsheader">wcsToFitsHeader</a> : {<a href="#fld-wcstofitsheader.wcs">wcs</a> : Wcs.t, <a href="#fld-wcstofitsheader.alt">alt</a> : char option} -&gt; Fits.header
-  val <a href="#val-smocfromjson">smocFromJson</a> : AstroError.limits -&gt; Json.value -&gt; AstroMoc.smoc
+  val <a href="#val-smocfromjson">smocFromJson</a> : AstroLimits.t -&gt; Json.value -&gt; AstroMoc.smoc
   val <a href="#val-smoctojson">smocToJson</a> : AstroMoc.smoc -&gt; Json.value
   val <a href="#val-smocfromfits">smocFromFits</a> : Fits.hdu -&gt; AstroMoc.smoc
   val <a href="#val-smoctofits">smocToFits</a> : AstroMoc.smoc -&gt; Fits.hdu
@@ -59,8 +59,8 @@ sig
   val <a href="#val-segmaptofitsarray">segMapToFitsArray</a> : AstroPhot.seg_map -&gt; FitsArray.t
   val <a href="#val-sourcestofitstable">sourcesToFitsTable</a> : AstroPhot.source vector -&gt; FitsTable.t
   val <a href="#val-writequadindex">writeQuadIndex</a> : AstroSolve.quad_index * ByteSink.sink -&gt; unit
-  val <a href="#val-readquadindex">readQuadIndex</a> : AstroError.limits -&gt; ByteSource.source -&gt; AstroSolve.quad_index
-  val <a href="#val-readastrometrynetindex">readAstrometryNetIndex</a> : AstroError.limits -&gt; ByteSource.source -&gt; AstroSolve.quad_index
+  val <a href="#val-readquadindex">readQuadIndex</a> : AstroLimits.t -&gt; ByteSource.source -&gt; AstroSolve.quad_index
+  val <a href="#val-readastrometrynetindex">readAstrometryNetIndex</a> : AstroLimits.t -&gt; ByteSource.source -&gt; AstroSolve.quad_index
   val <a href="#val-catalogfromfitstable">catalogFromFitsTable</a> : {
     <a href="#fld-catalogfromfitstable.table">table</a> : FitsTable.t,
     <a href="#fld-catalogfromfitstable.racol">raCol</a> : string,
@@ -76,7 +76,7 @@ end
 ### <a name="val-parseiersfinals2000a"></a>`parseIersFinals2000A`
 
 ```sml
-val parseIersFinals2000A : AstroError.limits -> ByteSource.source -> AstroTime.eop_table
+val parseIersFinals2000A : AstroLimits.t -> ByteSource.source -> AstroTime.eop_table
 ```
 
 `parseIersFinals2000A lim src` parses USNO/IERS finals2000A.all records from `src`.
@@ -84,7 +84,7 @@ val parseIersFinals2000A : AstroError.limits -> ByteSource.source -> AstroTime.e
 ### <a name="val-parseierseopc04"></a>`parseIersEopc04`
 
 ```sml
-val parseIersEopc04 : AstroError.limits -> ByteSource.source -> AstroTime.eop_table
+val parseIersEopc04 : AstroLimits.t -> ByteSource.source -> AstroTime.eop_table
 ```
 
 `parseIersEopc04 lim src` parses IERS `EOP 14/20 C04` tables from `src`.
@@ -147,7 +147,7 @@ val wcsToFitsHeader : {wcs : Wcs.t, alt : char option} -> Fits.header
 ### <a name="val-smocfromjson"></a>`smocFromJson`
 
 ```sml
-val smocFromJson : AstroError.limits -> Json.value -> AstroMoc.smoc
+val smocFromJson : AstroLimits.t -> Json.value -> AstroMoc.smoc
 ```
 
 `smocFromJson lim v` parses an IVOA MOC 2.0 JSON object via `lib/json`.
@@ -223,7 +223,7 @@ val writeQuadIndex : AstroSolve.quad_index * ByteSink.sink -> unit
 ### <a name="val-readquadindex"></a>`readQuadIndex`
 
 ```sml
-val readQuadIndex : AstroError.limits -> ByteSource.source -> AstroSolve.quad_index
+val readQuadIndex : AstroLimits.t -> ByteSource.source -> AstroSolve.quad_index
 ```
 
 `readQuadIndex lim src` reads a Rune quad index from `src`.
@@ -231,7 +231,7 @@ val readQuadIndex : AstroError.limits -> ByteSource.source -> AstroSolve.quad_in
 ### <a name="val-readastrometrynetindex"></a>`readAstrometryNetIndex`
 
 ```sml
-val readAstrometryNetIndex : AstroError.limits -> ByteSource.source -> AstroSolve.quad_index
+val readAstrometryNetIndex : AstroLimits.t -> ByteSource.source -> AstroSolve.quad_index
 ```
 
 `readAstrometryNetIndex lim src` loads an upstream astrometry.net FITS index (`STARS`/`QUADS`/`CODES` and `KDTREE_*`) from `src`.

@@ -875,9 +875,44 @@
    ]
   },
   "CHEM_REPL": {
-   "doc": "Display-only REPL configuration and automatic `Compiler.addPrettyPrinter`\nhooks for `ChemMol.t`, `ChemReaction.reaction`, `ChemBio.structure_bio`,\n`ChemCrystal.crystal`, and `ChemQuantumIo.qc_result` activated upon\n`rune-repl --library chem/io` or `:load chem/io`.\n\n**See also** `CHEM_FORMAT`, `CHEM_MOL`, `CHEM_REACTION`, `CHEM_REACTION_IO`, `CHEM_BIO`, `CHEM_CRYSTAL`, `CHEM_CRYSTAL_IO`, `CHEM_QUANTUM_IO`, `Pretty`, `Compiler`\n\n",
+   "doc": "Display-only REPL configuration and automatic `Compiler.addPrettyPrinter`\nhooks for `ChemMol.t`, `ChemReaction.reaction`, `ChemBio.structure_bio`,\n`ChemCrystal.crystal`, and `ChemQuantumIo.qc_result` activated upon\n`rune-repl --library chem/io` or `:load chem/io`.\n\n**Equivalents** RDKit `Chem.Draw` / IPython `_repr_svg_` display hooks;\nPoly/ML `PolyML.addPrettyPrinter`.\n\n**See also** `CHEM_FORMAT`, `CHEM_MOL`, `CHEM_REACTION`, `CHEM_REACTION_IO`,\n`CHEM_BIO`, `CHEM_CRYSTAL`, `CHEM_CRYSTAL_IO`, `CHEM_QUANTUM_IO`,\n`PrettyRepl`, `Pretty`, `Compiler`\n\n",
    "page": "sig/CHEM_REPL.md",
    "members": [
+    {
+     "kind": "type",
+     "name": "print_options",
+     "spec": "type print_options = {\n  maxAtoms : int,\n  ascii : bool,\n  showFormula : bool,\n  showProperties : bool\n}",
+     "doc": "Canonical REPL display options for `lib/chem/io` pretty-printers.\n\n",
+     "page": "sig/CHEM_REPL.md#type-print_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : print_options",
+     "doc": "Default REPL print options (`maxAtoms = 24`, `ascii = false`, `showFormula = true`, `showProperties = true`).\n\n",
+     "page": "sig/CHEM_REPL.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "replOptions",
+     "spec": "val replOptions : print_options ref",
+     "doc": "Global mutable reference holding the active REPL display options.\n\n",
+     "page": "sig/CHEM_REPL.md#val-reploptions"
+    },
+    {
+     "kind": "val",
+     "name": "setPrintOptions",
+     "spec": "val setPrintOptions : print_options -> unit",
+     "doc": "`setPrintOptions opts` updates `replOptions` and the synchronized toggle refs to `opts`.\n\n",
+     "page": "sig/CHEM_REPL.md#val-setprintoptions"
+    },
+    {
+     "kind": "val",
+     "name": "getPrintOptions",
+     "spec": "val getPrintOptions : unit -> print_options",
+     "doc": "`getPrintOptions ()` returns the current synchronized REPL print options.\n\n",
+     "page": "sig/CHEM_REPL.md#val-getprintoptions"
+    },
     {
      "kind": "val",
      "name": "maxAtoms",
@@ -910,14 +945,14 @@
      "kind": "val",
      "name": "prettyMol",
      "spec": "val prettyMol : ChemMol.t -> unit Pretty.doc",
-     "doc": "`prettyMol mol` formats `mol` as a `unit Pretty.doc` using the current REPL display refs.\n\n**Example** `String.isSubstring \"C2H6O\" (Pretty.render 80 (prettyMol (ChemSmiles.parse \"CCO\")))`\n\n",
+     "doc": "`prettyMol mol` formats `mol` as a `unit Pretty.doc` using the current REPL display options.\n\n**Example** `String.isSubstring \"C2H6O\" (Pretty.render 80 (prettyMol (ChemSmiles.parse \"CCO\")))`\n\n",
      "page": "sig/CHEM_REPL.md#val-prettymol"
     },
     {
      "kind": "val",
      "name": "prettyReaction",
      "spec": "val prettyReaction : ChemReaction.reaction -> unit Pretty.doc",
-     "doc": "`prettyReaction rxn` formats `rxn` as a `unit Pretty.doc` using `!ascii` and `!maxAtoms`.\n\n**Example** `String.isSubstring \"Reaction\" (Pretty.render 80 (prettyReaction (ChemReactionIo.parseSmirks \"C.O>>CO\")))`\n\n",
+     "doc": "`prettyReaction rxn` formats `rxn` as a `unit Pretty.doc` using the current `ascii` and `maxAtoms` options.\n\n**Example** `String.isSubstring \"Reaction\" (Pretty.render 80 (prettyReaction (ChemReactionIo.parseSmirks \"C.O>>CO\")))`\n\n",
      "page": "sig/CHEM_REPL.md#val-prettyreaction"
     },
     {
@@ -931,14 +966,14 @@
      "kind": "val",
      "name": "prettyCrystal",
      "spec": "val prettyCrystal : ChemCrystal.crystal -> unit Pretty.doc",
-     "doc": "`prettyCrystal cryst` formats periodic crystal `cryst` as a `unit Pretty.doc` using `!ascii` and `!maxAtoms`.\n\n**Example** `String.isSubstring \"Crystal\" (Pretty.render 80 (prettyCrystal (ChemCrystalIo.parsePoscar \"Cu\\n1.0\\n3.6 0 0\\n0 3.6 0\\n0 0 3.6\\nCu\\n1\\nDirect\\n0 0 0\\n\")))`\n\n",
+     "doc": "`prettyCrystal cryst` formats periodic crystal `cryst` as a `unit Pretty.doc` using the current `ascii` and `maxAtoms` options.\n\n**Example** `String.isSubstring \"Crystal\" (Pretty.render 80 (prettyCrystal (ChemCrystalIo.parsePoscar \"Cu\\n1.0\\n3.6 0 0\\n0 3.6 0\\n0 0 3.6\\nCu\\n1\\nDirect\\n0 0 0\\n\")))`\n\n",
      "page": "sig/CHEM_REPL.md#val-prettycrystal"
     },
     {
      "kind": "val",
      "name": "prettyQc",
      "spec": "val prettyQc : ChemQuantumIo.qc_result -> unit Pretty.doc",
-     "doc": "`prettyQc qc` formats quantum chemistry summary `qc` as a `unit Pretty.doc` using `!ascii`.\n\n**Example** `String.isSubstring \"ORCA\" (Pretty.render 80 (prettyQc (ChemQuantumIo.parseOrcaLog \"O   R   C   A\\nFINAL SINGLE POINT ENERGY     -1.0\\nORCA TERMINATED NORMALLY\\n\")))`\n\n",
+     "doc": "`prettyQc qc` formats quantum chemistry summary `qc` as a `unit Pretty.doc` using the current `ascii` option.\n\n**Example** `String.isSubstring \"ORCA\" (Pretty.render 80 (prettyQc (ChemQuantumIo.parseOrcaLog \"O   R   C   A\\nFINAL SINGLE POINT ENERGY     -1.0\\nORCA TERMINATED NORMALLY\\n\")))`\n\n",
      "page": "sig/CHEM_REPL.md#val-prettyqc"
     },
     {

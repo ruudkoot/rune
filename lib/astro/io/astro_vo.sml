@@ -83,7 +83,7 @@ struct
   val radToDeg = AstroConst.radToDeg
 
   fun fail (code, ctx, msg) =
-    raise AstroError.AstroError {code = code, context = ctx, message = msg}
+    raise AstroError.Error {code = code, context = ctx, message = msg}
 
   fun invalidArg (ctx, msg) = fail (AstroError.InvalidArgument, ctx, msg)
   fun formatErr (ctx, msg) = fail (AstroError.FormatError, ctx, msg)
@@ -504,10 +504,10 @@ struct
         | SOME vElem => Xml.attrVal (vElem, "null")
       val tnull =
         case (colType, nullSentinel) of
-          (FitsTable.ColByte, SOME ns) => (SOME (parseInt64Full (ctx, ns)) handle AstroError.AstroError _ => NONE)
-        | (FitsTable.ColInt16, SOME ns) => (SOME (parseInt64Full (ctx, ns)) handle AstroError.AstroError _ => NONE)
-        | (FitsTable.ColInt32, SOME ns) => (SOME (parseInt64Full (ctx, ns)) handle AstroError.AstroError _ => NONE)
-        | (FitsTable.ColInt64, SOME ns) => (SOME (parseInt64Full (ctx, ns)) handle AstroError.AstroError _ => NONE)
+          (FitsTable.ColByte, SOME ns) => (SOME (parseInt64Full (ctx, ns)) handle AstroError.Error _ => NONE)
+        | (FitsTable.ColInt16, SOME ns) => (SOME (parseInt64Full (ctx, ns)) handle AstroError.Error _ => NONE)
+        | (FitsTable.ColInt32, SOME ns) => (SOME (parseInt64Full (ctx, ns)) handle AstroError.Error _ => NONE)
+        | (FitsTable.ColInt64, SOME ns) => (SOME (parseInt64Full (ctx, ns)) handle AstroError.Error _ => NONE)
         | _ => NONE
       val vo : votable_field = {
         id = id,
@@ -783,7 +783,7 @@ struct
 
   (* ---- BINARY / BINARY2 Cell Decoding ---- *)
 
-  fun readCountedLen (ctx : string, lim : AstroError.limits, r : ByteReader.t) : int * ByteReader.t =
+  fun readCountedLen (ctx : string, lim : AstroLimits.t, r : ByteReader.t) : int * ByteReader.t =
     let
       val (w, r1) = ByteReader.readU32BE r
       val n32 = Binary.word32ToInt32 w
@@ -800,7 +800,7 @@ struct
       (n, r1)
     end
 
-  fun readBinaryCell (ctx : string, lim : AstroError.limits, pf : parsed_field, isNull : bool, r : ByteReader.t)
+  fun readBinaryCell (ctx : string, lim : AstroLimits.t, pf : parsed_field, isNull : bool, r : ByteReader.t)
       : FitsTable.cell * ByteReader.t =
     let
       val dt = #datatypeName (#vo pf)
@@ -1055,7 +1055,7 @@ struct
       ArrFixed {count = 0, ...} => true
     | _ => false
 
-  fun parseStreamBinary (ctx : string, lim : AstroError.limits, fields : parsed_field list,
+  fun parseStreamBinary (ctx : string, lim : AstroLimits.t, fields : parsed_field list,
                          isBinary2 : bool, streamElem : Xml.element) : FitsTable.t =
     let
       val _ =
@@ -1150,7 +1150,7 @@ struct
       else FitsTable.fromColumns cols
     end
 
-  fun parseTableElement (ctx : string, lim : AstroError.limits, inheritedCoosys : votable_coosys list,
+  fun parseTableElement (ctx : string, lim : AstroLimits.t, inheritedCoosys : votable_coosys list,
                          tblElem : Xml.element) : votable_table =
     let
       val id = Xml.attrVal (tblElem, "ID")
@@ -1234,10 +1234,10 @@ struct
       }
     end
 
-  fun parseVotable (lim : AstroError.limits) (doc : Xml.document) : votable_doc =
+  fun parseVotable (lim : AstroLimits.t) (doc : Xml.document) : votable_doc =
     let
       val ctx = "AstroVo.parseVotable"
-      val _ = AstroError.validateLimits lim
+      val _ = AstroLimits.validate lim
       val root = #root doc
       val _ = checkXmlDepth (ctx, #maxXmlDepth lim, root, 1)
       val _ =
@@ -1266,10 +1266,10 @@ struct
       }
     end
 
-  fun parseVotableString (lim : AstroError.limits) (xmlText : string) : votable_doc =
+  fun parseVotableString (lim : AstroLimits.t) (xmlText : string) : votable_doc =
     let
       val ctx = "AstroVo.parseVotableString"
-      val _ = AstroError.validateLimits lim
+      val _ = AstroLimits.validate lim
       val nBytes = IntInf.fromInt (String.size xmlText)
       val _ =
         if nBytes > #maxFileBytes lim then
@@ -2877,8 +2877,8 @@ struct
                in
                  regionContainsSky (obsCtx, reg) skyCoord
                end
-               handle AstroError.AstroError {code = AstroError.SingularTransform, ...} => false
-                    | AstroError.AstroError {code = AstroError.OutOfRange, ...} => false)
+               handle AstroError.Error {code = AstroError.SingularTransform, ...} => false
+                    | AstroError.Error {code = AstroError.OutOfRange, ...} => false)
     end
 
   (* ======================================================================== *)

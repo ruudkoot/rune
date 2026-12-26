@@ -68,16 +68,16 @@ sig
   val eopFromEntries : eop_entry list -> eop_table
 
   (* `parseIersFinals2000ALines lim feedLines` parses an IERS Bulletin A/B finals2000A.all or `.data` line stream into an `eop_table`. *)
-  val parseIersFinals2000ALines : AstroError.limits -> ((string -> unit) -> unit) -> eop_table
+  val parseIersFinals2000ALines : AstroLimits.t -> ((string -> unit) -> unit) -> eop_table
 
   (* `parseIersFinals2000AText lim text` parses an IERS Bulletin A/B finals2000A.all or `.data` string into an `eop_table`. *)
-  val parseIersFinals2000AText : AstroError.limits -> string -> eop_table
+  val parseIersFinals2000AText : AstroLimits.t -> string -> eop_table
 
   (* `parseIersEopc04Lines lim feedLines` parses an IERS `eopc04` 14/20 C04 daily EOP line stream into an `eop_table`. *)
-  val parseIersEopc04Lines : AstroError.limits -> ((string -> unit) -> unit) -> eop_table
+  val parseIersEopc04Lines : AstroLimits.t -> ((string -> unit) -> unit) -> eop_table
 
   (* `parseIersEopc04Text lim text` parses an IERS `eopc04` 14/20 C04 daily EOP string into an `eop_table`. *)
-  val parseIersEopc04Text : AstroError.limits -> string -> eop_table
+  val parseIersEopc04Text : AstroLimits.t -> string -> eop_table
 
   (* `eopAt ctx tm` interpolates `{dut1Sec, xpArcsec, ypArcsec, dXMas, dYMas}` at instant `tm`. *)
   val eopAt : context -> t -> eop_entry

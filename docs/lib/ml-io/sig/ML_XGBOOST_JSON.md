@@ -25,7 +25,7 @@ Official XGBoost JSON model interchange ([`MlGbdt.regressor_model`](../../ml/sig
 [`MlGbdt.classifier_model`](../../ml/sig/ML_GBDT.md#type-classifier_model)) with pre-allocation [`MlError.limits`](../../ml/sig/ML_ERROR.md#type-limits), nesting depth,
 and tree acyclicity verification.
 
-External equivalents: `XGBoost` (Booster.save\_model / load\_model JSON
+**Equivalents** `XGBoost` (Booster.save\_model / load\_model JSON
 format).
 
 ## Interface

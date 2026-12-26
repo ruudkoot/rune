@@ -11,7 +11,7 @@ struct
   val radToArcmin = 60.0 * AstroConst.radToDeg
 
   fun fail (code, ctx, msg) =
-    raise AstroError.AstroError {
+    raise AstroError.Error {
       code = code,
       context = ctx,
       message = msg
@@ -64,9 +64,9 @@ struct
 
   (* ---- IERS EOP ByteSource Parsers ---- *)
 
-  fun readSourceLines (ctx, lim : AstroError.limits, src : ByteSource.source) : string list =
+  fun readSourceLines (ctx, lim : AstroLimits.t, src : ByteSource.source) : string list =
     let
-      val _ = AstroError.validateLimits lim
+      val _ = AstroLimits.validate lim
       val totalSize = ByteSource.size src
         handle IO.Io {name, ...} => ioErr (ctx, "ByteSource.size failed: " ^ name)
       val _ =
@@ -113,14 +113,14 @@ struct
       loop (0, "", [])
     end
 
-  fun parseIersFinals2000A (lim : AstroError.limits) (src : ByteSource.source) : AstroTime.eop_table =
+  fun parseIersFinals2000A (lim : AstroLimits.t) (src : ByteSource.source) : AstroTime.eop_table =
     let
       val lines = readSourceLines ("AstroIo.parseIersFinals2000A", lim, src)
     in
       AstroTime.parseIersFinals2000ALines lim (fn emit => List.app emit lines)
     end
 
-  fun parseIersEopc04 (lim : AstroError.limits) (src : ByteSource.source) : AstroTime.eop_table =
+  fun parseIersEopc04 (lim : AstroLimits.t) (src : ByteSource.source) : AstroTime.eop_table =
     let
       val lines = readSourceLines ("AstroIo.parseIersEopc04", lim, src)
     in
@@ -174,7 +174,7 @@ struct
       val intl = case xmlFieldOpt (ommElem, "OBJECT_ID") of SOME s => s | NONE => ""
       val epochStr = xmlFieldReq (ctx, ommElem, "EPOCH")
       val epoch = AstroTime.fromIsoUtc epochStr
-        handle AstroError.AstroError {message, ...} => formatErr (ctx, "invalid OMM EPOCH: " ^ message)
+        handle AstroError.Error {message, ...} => formatErr (ctx, "invalid OMM EPOCH: " ^ message)
       val mm = parseRealStrict (ctx, "MEAN_MOTION", xmlFieldReq (ctx, ommElem, "MEAN_MOTION"))
       val ecc = parseRealStrict (ctx, "ECCENTRICITY", xmlFieldReq (ctx, ommElem, "ECCENTRICITY"))
       val inc = parseRealStrict (ctx, "INCLINATION", xmlFieldReq (ctx, ommElem, "INCLINATION"))
@@ -286,7 +286,7 @@ struct
         SOME s => s
       | NONE => missingErr (ctx, "missing OMM JSON field EPOCH")
       val epoch = AstroTime.fromIsoUtc epochStr
-        handle AstroError.AstroError {message, ...} => formatErr (ctx, "invalid OMM EPOCH: " ^ message)
+        handle AstroError.Error {message, ...} => formatErr (ctx, "invalid OMM EPOCH: " ^ message)
       val mm = jsonRealReq (ctx, obj, "MEAN_MOTION")
       val ecc = jsonRealReq (ctx, obj, "ECCENTRICITY")
       val inc = jsonRealReq (ctx, obj, "INCLINATION")
@@ -397,7 +397,7 @@ struct
                                        else formatErr (ctx, "empty cell in WCS table column '" ^ colName ^ "'")
                                      end)
                                )
-                               handle AstroError.AstroError {code = AstroError.FormatError, ...} => NONE
+                               handle AstroError.Error {code = AstroError.FormatError, ...} => NONE
                            in
                              case vecOpt of
                                SOME vec => (colName, vec) :: acc
@@ -466,10 +466,10 @@ struct
         | NONE => formatErr (ctx, "unparseable integer token '" ^ s ^ "'")
       end
 
-  fun smocFromJson (lim : AstroError.limits) (v : Json.value) : AstroMoc.smoc =
+  fun smocFromJson (lim : AstroLimits.t) (v : Json.value) : AstroMoc.smoc =
     let
       val ctx = "AstroIo.smocFromJson"
-      val () = AstroError.validateLimits lim
+      val () = AstroLimits.validate lim
       val maxRanges = #maxMocRanges lim
       val members =
         case Json.toObject v of
@@ -579,7 +579,7 @@ struct
             if u < 4 then formatErr (ctx, "invalid NUNIQ value < 4 in SMOC FITS table")
             else Word64.fromLargeInt (Int64.toLarge u)) raw
     in
-      AstroMoc.smocFromUniqs AstroError.defaultLimits uniqs
+      AstroMoc.smocFromUniqs AstroLimits.default uniqs
     end
 
   fun smocToFits (m : AstroMoc.smoc) : Fits.hdu =
@@ -879,7 +879,7 @@ struct
       loop 0
     end
 
-  fun checkSummaryTableLimits (ctx : string, lim : AstroError.limits, s : Fits.hdu_summary, isStarTable : bool) : unit =
+  fun checkSummaryTableLimits (ctx : string, lim : AstroLimits.t, s : Fits.hdu_summary, isStarTable : bool) : unit =
     let
       val hdr = #header s
       val () =
@@ -910,10 +910,10 @@ struct
       ()
     end
 
-  fun readQuadIndex (lim : AstroError.limits) (src : ByteSource.source) : AstroSolve.quad_index =
+  fun readQuadIndex (lim : AstroLimits.t) (src : ByteSource.source) : AstroSolve.quad_index =
     let
       val ctx = "AstroIo.readQuadIndex"
-      val () = AstroError.validateLimits lim
+      val () = AstroLimits.validate lim
       val opts : Fits.read_options = {
         limits = lim,
         strict = false,
@@ -1102,10 +1102,10 @@ struct
       }
     end
 
-  fun readAstrometryNetIndex (lim : AstroError.limits) (src : ByteSource.source) : AstroSolve.quad_index =
+  fun readAstrometryNetIndex (lim : AstroLimits.t) (src : ByteSource.source) : AstroSolve.quad_index =
     let
       val ctx = "AstroIo.readAstrometryNetIndex"
-      val () = AstroError.validateLimits lim
+      val () = AstroLimits.validate lim
       val opts : Fits.read_options = {
         limits = lim,
         strict = false,

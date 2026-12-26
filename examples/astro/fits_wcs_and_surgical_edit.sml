@@ -234,7 +234,7 @@ struct
       val doc0 = Vector.fromList [hdu0, hdu1, hdu2]
       val writeOpts : Fits.write_options = {writeChecksums = true, gzipOutput = false}
       val readOpts : Fits.read_options = {
-        limits = AstroError.defaultLimits,
+        limits = AstroLimits.default,
         strict = true,
         verifyChecksums = true,
         autoGunzip = true,

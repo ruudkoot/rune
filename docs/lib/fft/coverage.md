@@ -10,7 +10,8 @@ documented when a comment describes it, alone or together with the entry before 
 | [`FFT`](sig/FFT.md) | 43 | 43 | 100% | 38 | 38 |
 | [`FFT_BACKEND`](sig/FFT_BACKEND.md) | 14 | 14 | 100% | 3 | 3 |
 | [`FFT_CONV`](sig/FFT_CONV.md) | 38 | 38 | 100% | 35 | 35 |
-| [`FFT_ERROR`](sig/FFT_ERROR.md) | 9 | 9 | 100% | 3 | 3 |
+| [`FFT_ERROR`](sig/FFT_ERROR.md) | 11 | 11 | 100% | 3 | 3 |
+| [`FFT_LIMITS`](sig/FFT_LIMITS.md) | 5 | 5 | 100% | 1 | 1 |
 | [`FFT_PLAN`](sig/FFT_PLAN.md) | 23 | 23 | 100% | 17 | 17 |
 | [`FFT_PRETTY`](sig/FFT_PRETTY.md) | 55 | 55 | 100% | 51 | 51 |
 | [`FFT_REPL`](sig/FFT_REPL.md) | 14 | 14 | 100% | 13 | 13 |
@@ -20,7 +21,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`SPECTRAL_WINDOW`](sig/SPECTRAL_WINDOW.md) | 12 | 12 | 100% | 10 | 10 |
 | [`STFT`](sig/STFT.md) | 52 | 52 | 100% | 25 | 25 |
 | [`WAVELET`](sig/WAVELET.md) | 40 | 40 | 100% | 29 | 29 |
-| **all** | 441 | 441 | 100% | 327 | 327 |
+| **all** | 448 | 448 | 100% | 328 | 328 |
 
 ## Members a signature describes
 
@@ -29,7 +30,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-16 structures have a page, with 441 members, of which 441 (100%) are described by a signature.
+17 structures have a page, with 448 members, of which 448 (100%) are described by a signature.
 
 ## Examples that are run
 

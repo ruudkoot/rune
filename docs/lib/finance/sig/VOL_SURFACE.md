@@ -26,6 +26,8 @@ Gatheral SVI, Hagan SABR (lognormal Black and normal Bachelier), FX Delta
 risk-reversal/butterfly smile inversion, Dupire local volatility, and
 calendar/butterfly no-arbitrage checks.
 
+**Equivalents** QuantLib `BlackVolTermStructure` / `SABR` / `SVI`; OpenGamma Strata `BlackVolatilitySurface`.
+
 ## Interface
 
 <pre>
@@ -253,7 +255,7 @@ val flatBlack : {
 
 `flatBlack spec` constructs a constant lognormal Black volatility surface.
 
-**Raises** [`Money.FinanceError`](../sig/MONEY.md#exn-financeerror) if `#vol spec <= 0.0` or non-finite.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if `#vol spec <= 0.0` or non-finite.
 
 **Example** `let val s = flatBlack {id = "SPX", asOf = CivilDate.fromYmd {year = 2026, month = 1, day = 1}, dayCount = BusinessCalendar.Act365Fixed, vol = 0.2} in Real.abs (impliedVolBlack s {expiry = 1.0, forward = 100.0, strike = 100.0} - 0.2) < 1.0e~15 end`
 
@@ -277,7 +279,7 @@ val flatNormal : {
 
 `flatNormal spec` constructs a constant Bachelier normal volatility surface.
 
-**Raises** [`Money.FinanceError`](../sig/MONEY.md#exn-financeerror) if `#normalVol spec <= 0.0` or non-finite.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if `#normalVol spec <= 0.0` or non-finite.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -303,7 +305,7 @@ val fromStrikeGrid : {
 
 `fromStrikeGrid spec` builds a total-variance surface interpolated via PCHIP in log-moneyness and linear total variance across expiries.
 
-**Raises** [`Money.FinanceError`](../sig/MONEY.md#exn-financeerror) on mismatched dimensions, non-increasing expiries/strikes, or non-positive volatilities.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) on mismatched dimensions, non-increasing expiries/strikes, or non-positive volatilities.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -329,7 +331,7 @@ val fromSviSlices : {
 
 `fromSviSlices spec` builds a surface from calibrated Gatheral SVI expiry slices interpolated linearly in total variance.
 
-**Raises** [`Money.FinanceError`](../sig/MONEY.md#exn-financeerror) on invalid SVI constraints or non-increasing expiries.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) on invalid SVI constraints or non-increasing expiries.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -352,7 +354,7 @@ val fromSabrSlices : {
 
 `fromSabrSlices spec` builds a surface from Hagan SABR expiry slices under `#quoteType spec`.
 
-**Raises** [`Money.FinanceError`](../sig/MONEY.md#exn-financeerror) on invalid SABR parameters or non-increasing expiries.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) on invalid SABR parameters or non-increasing expiries.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -375,7 +377,7 @@ val fromFxDeltaSlices : {
 
 `fromFxDeltaSlices spec` inverts market-standard FX Delta quotes (`ATM`, `25D`/`10D` RR &amp; BF) to strike space and fits SABR expiry slices.
 
-**Raises** [`Money.FinanceError`](../sig/MONEY.md#exn-financeerror) on non-positive forwards/ATM vols or invalid delta spreads.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) on non-positive forwards/ATM vols or invalid delta spreads.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -400,7 +402,7 @@ val sabrImpliedVolBlack : sabr_params -> {forward : real, strike : real, expiry 
 
 `sabrImpliedVolBlack params q` evaluates the Hagan (2002) lognormal Black implied volatility for `q`.
 
-**Raises** [`Money.FinanceError`](../sig/MONEY.md#exn-financeerror) if `forward <= 0`, `strike <= 0`, `expiry <= 0`, or SABR parameters are invalid.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if `forward <= 0`, `strike <= 0`, `expiry <= 0`, or SABR parameters are invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -416,7 +418,7 @@ val sabrImpliedVolNormal : sabr_params -> {forward : real, strike : real, expiry
 
 `sabrImpliedVolNormal params q` evaluates the Hagan (2002) Bachelier normal implied volatility for `q`.
 
-**Raises** [`Money.FinanceError`](../sig/MONEY.md#exn-financeerror) if `expiry <= 0` or SABR parameters are invalid.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if `expiry <= 0` or SABR parameters are invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -437,7 +439,7 @@ val calibrateSviSlice : {
 
 `calibrateSviSlice spec` fits no-arbitrage-constrained SVI parameters to strike/Black-vol pairs via damped least squares.
 
-**Raises** [`Money.FinanceError`](../sig/MONEY.md#exn-financeerror) if fewer than 3 valid quotes are supplied.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if fewer than 3 valid quotes are supplied.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -461,7 +463,7 @@ val calibrateSabrSlice : {
 
 `calibrateSabrSlice spec` fits SABR `(alpha, rho, nu)` for fixed `#beta spec` to strike/vol quotes under `#quoteType spec`.
 
-**Raises** [`Money.FinanceError`](../sig/MONEY.md#exn-financeerror) if fewer than 3 valid quotes are supplied or `beta` is outside `[0, 1]`.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if fewer than 3 valid quotes are supplied or `beta` is outside `[0, 1]`.
 
 | Field | Type | Description |
 | --- | --- | --- |

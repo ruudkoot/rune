@@ -25,7 +25,7 @@ Gaussian process regression and Laplace-approximated classification over a
 composable kernel algebra with ARD length scales and analytical marginal
 likelihood gradients.
 
-External equivalents: scikit-learn `GaussianProcessRegressor` /
+**Equivalents** scikit-learn `GaussianProcessRegressor` /
 `GaussianProcessClassifier` / `kernels`, GPflow, GPyTorch, Julia
 GaussianProcesses.jl.
 

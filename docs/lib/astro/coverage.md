@@ -8,16 +8,18 @@ documented when a comment describes it, alone or together with the entry before 
 | --- | --- | --- | --- | --- | --- |
 | [`ASTRO_CONST`](sig/ASTRO_CONST.md) | 73 | 73 | 100% | 39 | 39 |
 | [`ASTRO_COSMO`](sig/ASTRO_COSMO.md) | 32 | 32 | 100% | 25 | 25 |
-| [`ASTRO_ERROR`](sig/ASTRO_ERROR.md) | 8 | 8 | 100% | 3 | 3 |
+| [`ASTRO_ERROR`](sig/ASTRO_ERROR.md) | 7 | 7 | 100% | 3 | 3 |
 | [`ASTRO_FRAME`](sig/ASTRO_FRAME.md) | 33 | 33 | 100% | 20 | 20 |
+| [`ASTRO_LIMITS`](sig/ASTRO_LIMITS.md) | 5 | 5 | 100% | 1 | 1 |
 | [`ASTRO_MOC`](sig/ASTRO_MOC.md) | 34 | 34 | 100% | 28 | 28 |
 | [`ASTRO_ORBIT`](sig/ASTRO_ORBIT.md) | 25 | 25 | 100% | 17 | 17 |
 | [`ASTRO_PHOT`](sig/ASTRO_PHOT.md) | 23 | 23 | 100% | 9 | 9 |
+| [`ASTRO_REPL`](sig/ASTRO_REPL.md) | 17 | 17 | 100% | 14 | 14 |
 | [`ASTRO_SOLVE`](sig/ASTRO_SOLVE.md) | 19 | 19 | 100% | 10 | 10 |
 | [`ASTRO_SPEC`](sig/ASTRO_SPEC.md) | 26 | 26 | 100% | 22 | 22 |
 | [`ASTRO_TIME`](sig/ASTRO_TIME.md) | 52 | 52 | 100% | 41 | 41 |
 | [`WCS`](sig/WCS.md) | 29 | 29 | 100% | 19 | 19 |
-| **all** | 354 | 354 | 100% | 233 | 233 |
+| **all** | 375 | 375 | 100% | 248 | 248 |
 
 ## Members a signature describes
 
@@ -26,7 +28,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-11 structures have a page, with 354 members, of which 354 (100%) are described by a signature.
+13 structures have a page, with 375 members, of which 375 (100%) are described by a signature.
 
 ---
 

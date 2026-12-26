@@ -1,0 +1,21 @@
+(* lib/astro REPL session: :mark, :load astro, idempotent :load,
+   AstroRepl automatic pretty-printing for angle, time, wcs, smoc, tmoc, cosmo,
+   ascii/precision toggles, and :reload! *);
+:mark
+:load astro
+:load astro
+val ang = AstroConst.deg 45.0;
+val tm = AstroTime.fromIsoUtc "2025-01-15T12:30:00Z";
+val cosmo = AstroCosmo.planck18;
+val wcs = Wcs.makeCelestialTan {frame = AstroFrame.ICRS, crpix = (512.0, 512.0), crvalDeg = (180.0, 45.0), cdMatrix = ((~0.000277778, 0.0), (0.0, 0.000277778)), distortion = Wcs.NoDistortion};
+val smoc = AstroMoc.smocFromUniqs AstroLimits.default (Vector.fromList [Word64.fromInt 16]);
+AstroRepl.setPrintOptions {ascii = true, maxItems = 6, precision = 2};
+ang;
+tm;
+cosmo;
+wcs;
+smoc;
+AstroRepl.setPrintOptions AstroRepl.defaultOptions;
+ang;
+:reload!
+AstroConst.deg 10.0;

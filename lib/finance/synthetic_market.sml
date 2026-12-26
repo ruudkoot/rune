@@ -35,7 +35,8 @@ struct
   val maxFixingDays : int = 50000
 
   fun failExn (whereName : string, msg : string) : exn =
-    Money.FinanceError ("SyntheticMarket." ^ whereName ^ ": " ^ msg)
+    let val full = "SyntheticMarket." ^ whereName ^ ": " ^ msg
+    in FinanceError.Error {code = FinanceUtil.classifyCode (FinanceError.InvalidAmount, full), message = full} end
 
   fun fail (whereName : string, msg : string) : 'a =
     raise (failExn (whereName, msg))

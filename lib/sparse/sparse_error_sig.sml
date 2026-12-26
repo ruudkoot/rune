@@ -1,7 +1,10 @@
 (* Structured diagnostic error codes and exception shared across
    `lib/sparse`, `lib/sparse/io`, and `lib/sparse/plot`.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics, time, and finance
+
+   Equivalents: SciPy `scipy.sparse` exceptions (`SparseEfficiencyWarning`,
+   `LinAlgError`, `ValueError`); SuiteSparse status codes; `TensorError`. *)
 signature SPARSE_ERROR =
 sig
   (* Diagnostic error classification for sparse operations, solvers, and codecs. *)
@@ -24,20 +27,23 @@ sig
     | FillLimitExceeded    (* Symbolic or numeric factorization fill-in exceeded `maxFactorNnz`. *)
     | UnsupportedOperation (* Operation is not supported for the given combination of arguments. *)
 
-  (* Structured error payload carried by `SparseError`. *)
+  (* Structured error payload carried by `Error` and `SparseError`. *)
   type info = {code : error_code, message : string}
 
-  (* Exception raised on all sparse domain, dimension, format, limit, and solver errors. *)
-  exception SparseError of {code : error_code, message : string}
+  (* Uniform exception raised on all sparse domain, dimension, format, limit, and solver errors. *)
+  exception Error of info
 
-  (* `codeName c` returns the canonical human-readable name of error code `c`. *)
-  val codeName : error_code -> string
+  (* Backwards-compatible alias for `Error`. *)
+  exception SparseError of info
 
-  (* `format info` formats `info` as `"[<codeName>] <message>"`. *)
-  val format : {code : error_code, message : string} -> string
+  (* `codeToString c` returns the canonical human-readable name of error code `c`. *)
+  val codeToString : error_code -> string
 
-  (* `fail code msg` raises `SparseError {code = code, message = msg}`.
+  (* `format info` formats `info` as `"[<codeToString>] <message>"`. *)
+  val format : info -> string
 
-     Raises: `SparseError` unconditionally. *)
-  val fail : error_code -> string -> 'a
+  (* `fail (code, msg)` raises `Error {code = code, message = msg}`.
+
+     Raises: `Error` unconditionally. *)
+  val fail : error_code * string -> 'a
 end

@@ -3,8 +3,8 @@
    pre-allocation resource limits, pointer/index validation, finite-input
    checks, and optional dense right-hand side support.
 
-   External equivalents: SciPy hb_read and hb_write, Harwell-Boeing /
-   Rutherford-Boeing format, Julia HarwellRutherfordBoeing.
+   Equivalents: SciPy `hb_read` and `hb_write`, Harwell-Boeing /
+   Rutherford-Boeing format, Julia `HarwellRutherfordBoeing`.
 
    Area: Mathematics, time, and finance *)
 signature SPARSE_HB =
@@ -41,7 +41,7 @@ sig
      Enforces `maxFormatBytes`, `maxDim`, `maxNnz`, Fortran format width bounds,
      and square shape for symmetric/Hermitian/skew matrices before allocating arrays.
 
-     Raises: `SparseError.SparseError` (`LimitExceeded`, `InvalidFormat`, `NotSquare`,
+     Raises: `SparseError.Error` (`LimitExceeded`, `InvalidFormat`, `NotSquare`,
      or `UnsupportedOperation`). *)
   val inspectSource : SparseLimits.t -> ByteSource.source -> header
 
@@ -50,7 +50,7 @@ sig
      Validates 1-based monotonic column pointers, in-bounds row indices, and
      finite scalar values, optionally expanding symmetric/Hermitian/skew triangles.
 
-     Raises: `SparseError.SparseError` (`LimitExceeded`, `InvalidFormat`, `IndexOutOfBounds`,
+     Raises: `SparseError.Error` (`LimitExceeded`, `InvalidFormat`, `IndexOutOfBounds`,
      `NotSquare`, `NonFiniteInput`, or `UnsupportedOperation`). *)
   val readSource : SparseLimits.t -> {expandSymmetry : bool} -> ByteSource.source -> {
     header : header,
@@ -60,7 +60,7 @@ sig
 
   (* `readFile lim {expandSymmetry} path` reads a Harwell-Boeing `.hb`/`.rb` file enforcing `lim`.
 
-     Raises: `SparseError.SparseError` or `IO.Io` on file, format, limit, or non-finite value errors. *)
+     Raises: `SparseError.Error` or `IO.Io` on file, format, limit, or non-finite value errors. *)
   val readFile : SparseLimits.t -> {expandSymmetry : bool} -> string -> {
     header : header,
     mat : DynSparse.t,
@@ -72,12 +72,12 @@ sig
      Emits assembled CSC storage with 1-based Fortran `(8I10)` pointers/indices
      and `(3E26.18)` or `(4I20)` numeric data.
 
-     Raises: `SparseError.SparseError` (`InvalidDtype`, `InvalidOption`, `NotSquare`,
+     Raises: `SparseError.Error` (`InvalidDtype`, `InvalidOption`, `NotSquare`,
      `NotSymmetric`, `NotHermitian`, `DimensionMismatch`, or `NonFiniteInput`). *)
   val writeSink : {title : string, key : string, symmetry : hb_symmetry} -> ByteSink.sink * DynSparse.t * DynTensor.t option -> unit
 
   (* `writeFile {title, key, symmetry} (path, mat, rhsOpt)` atomically writes HB output to `path`.
 
-     Raises: `SparseError.SparseError` or `IO.Io` on write, dtype, symmetry, or non-finite errors. *)
+     Raises: `SparseError.Error` or `IO.Io` on write, dtype, symmetry, or non-finite errors. *)
   val writeFile : {title : string, key : string, symmetry : hb_symmetry} -> string * DynSparse.t * DynTensor.t option -> unit
 end

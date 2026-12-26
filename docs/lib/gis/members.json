@@ -3095,6 +3095,124 @@
     }
    ]
   },
+  "GIS_REPL": {
+   "doc": "REPL display options and automatic `Compiler.addPrettyPrinter` hooks for\n`GeoGeom.geom`, `Crs.t`, `Proj.t`, `Proj.shift_grid`, `GeoPrepared.t`,\n`S2Cell.t`, `H3.t`, `'a GeoIndex.t`, and `'a GeoIndex.sphere_index`.\n\nWhen `lib/gis` is loaded in `rune-repl`, `GisRepl` automatically installs\ncustom pretty-printers via `PrettyRepl`. In batch programs compiled by `rune`,\nprinter registration is a zero-cost no-op.\n\n**Equivalents** `Shapely` `__repr__` / WKT REPL display; `pyproj` `CRS.__repr__` /\n`Transformer.__repr__`.\n\n",
+   "page": "sig/GIS_REPL.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "print_options",
+     "spec": "type print_options = {\n  precision : int,\n  maxCoords : int,\n  maxWidth : int,\n  showSrid : bool,\n  showDetails : bool\n}",
+     "doc": "Formatting options controlling coordinate precision, truncation, width, SRID display, and detail lines.\n\n",
+     "page": "sig/GIS_REPL.md#type-print_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : print_options",
+     "doc": "Default print options (`precision = 6`, `maxCoords = 16`, `maxWidth = 80`, `showSrid = true`, `showDetails = true`).\n\n",
+     "page": "sig/GIS_REPL.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "replOptions",
+     "spec": "val replOptions : print_options ref",
+     "doc": "Global mutable reference holding the active REPL GIS print options.\n\n",
+     "page": "sig/GIS_REPL.md#val-reploptions"
+    },
+    {
+     "kind": "val",
+     "name": "setPrintOptions",
+     "spec": "val setPrintOptions : print_options -> unit",
+     "doc": "`setPrintOptions opts` updates `replOptions` to `opts`.\n\n",
+     "page": "sig/GIS_REPL.md#val-setprintoptions"
+    },
+    {
+     "kind": "val",
+     "name": "getPrintOptions",
+     "spec": "val getPrintOptions : unit -> print_options",
+     "doc": "`getPrintOptions ()` returns the current `!replOptions`.\n\n",
+     "page": "sig/GIS_REPL.md#val-getprintoptions"
+    },
+    {
+     "kind": "val",
+     "name": "prettyGeoGeom",
+     "spec": "val prettyGeoGeom : int -> unit -> GeoGeom.t -> Compiler.pretty",
+     "doc": "`prettyGeoGeom depth args g` formats `GeoGeom.t` as a `Compiler.pretty` tree.\n\n",
+     "page": "sig/GIS_REPL.md#val-prettygeogeom"
+    },
+    {
+     "kind": "val",
+     "name": "prettyGeom",
+     "spec": "val prettyGeom : int -> unit -> GeoGeom.geom -> Compiler.pretty",
+     "doc": "`prettyGeom depth args g` formats `GeoGeom.geom` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/GIS_REPL.md#val-prettygeom"
+    },
+    {
+     "kind": "val",
+     "name": "prettyCrs",
+     "spec": "val prettyCrs : int -> unit -> Crs.t -> Compiler.pretty",
+     "doc": "`prettyCrs depth args crs` formats `Crs.t` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/GIS_REPL.md#val-prettycrs"
+    },
+    {
+     "kind": "val",
+     "name": "prettyProj",
+     "spec": "val prettyProj : int -> unit -> Proj.t -> Compiler.pretty",
+     "doc": "`prettyProj depth args tr` formats `Proj.t` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/GIS_REPL.md#val-prettyproj"
+    },
+    {
+     "kind": "val",
+     "name": "prettyShiftGrid",
+     "spec": "val prettyShiftGrid : int -> unit -> Proj.shift_grid -> Compiler.pretty",
+     "doc": "`prettyShiftGrid depth args grid` formats `Proj.shift_grid` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/GIS_REPL.md#val-prettyshiftgrid"
+    },
+    {
+     "kind": "val",
+     "name": "prettyPrepared",
+     "spec": "val prettyPrepared : int -> unit -> GeoPrepared.t -> Compiler.pretty",
+     "doc": "`prettyPrepared depth args p` formats `GeoPrepared.t` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/GIS_REPL.md#val-prettyprepared"
+    },
+    {
+     "kind": "val",
+     "name": "prettyS2Cell",
+     "spec": "val prettyS2Cell : int -> unit -> S2Cell.t -> Compiler.pretty",
+     "doc": "`prettyS2Cell depth args cell` formats `S2Cell.t` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/GIS_REPL.md#val-prettys2cell"
+    },
+    {
+     "kind": "val",
+     "name": "prettyH3",
+     "spec": "val prettyH3 : int -> unit -> H3.t -> Compiler.pretty",
+     "doc": "`prettyH3 depth args idx` formats `H3.t` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/GIS_REPL.md#val-prettyh3"
+    },
+    {
+     "kind": "val",
+     "name": "prettyGeoIndex",
+     "spec": "val prettyGeoIndex : int -> ('a * int -> Compiler.pretty) -> 'a GeoIndex.t -> Compiler.pretty",
+     "doc": "`prettyGeoIndex depth showVal idx` formats `'a GeoIndex.t` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/GIS_REPL.md#val-prettygeoindex"
+    },
+    {
+     "kind": "val",
+     "name": "prettySphereIndex",
+     "spec": "val prettySphereIndex : int -> ('a * int -> Compiler.pretty) -> 'a GeoIndex.sphere_index -> Compiler.pretty",
+     "doc": "`prettySphereIndex depth showVal idx` formats `'a GeoIndex.sphere_index` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/GIS_REPL.md#val-prettysphereindex"
+    },
+    {
+     "kind": "val",
+     "name": "installPrinters",
+     "spec": "val installPrinters : unit -> unit",
+     "doc": "`installPrinters ()` re-installs all `Compiler.addPrettyPrinter` hooks for `lib/gis`.\n\n",
+     "page": "sig/GIS_REPL.md#val-installprinters"
+    }
+   ]
+  },
   "H3": {
    "doc": "Bit-exact Uber H3 v4 hexagonal discrete global grid system (resolutions 0..15,\n122 base cells, 12 pentagons, grid traversal, compaction, polyfill, directed\nedges, and vertices) for `lib/gis`.\n\n**See also** `S2_CELL`, `GEOHASH`, `TILE_GRID`, `GEO_INDEX`, `GEO_SPHERE`\n\n",
    "page": "sig/H3.md",
@@ -4328,6 +4446,7 @@
   "Geohash": "GEOHASH",
   "GisError": "GIS_ERROR",
   "GisLimits": "GIS_LIMITS",
+  "GisRepl": "GIS_REPL",
   "H3": "H3",
   "Polyline": "POLYLINE",
   "Proj": "PROJ",

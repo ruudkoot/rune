@@ -8,18 +8,19 @@ documented when a comment describes it, alone or together with the entry before 
 | --- | --- | --- | --- | --- | --- |
 | [`BIO_ALIGN`](sig/BIO_ALIGN.md) | 29 | 29 | 100% | 8 | 8 |
 | [`BIO_COORD`](sig/BIO_COORD.md) | 31 | 31 | 100% | 27 | 27 |
-| [`BIO_ERROR`](sig/BIO_ERROR.md) | 8 | 8 | 100% | 4 | 4 |
+| [`BIO_ERROR`](sig/BIO_ERROR.md) | 10 | 10 | 100% | 5 | 5 |
 | [`BIO_FM_INDEX`](sig/BIO_FM_INDEX.md) | 21 | 21 | 100% | 16 | 16 |
 | [`BIO_HMM`](sig/BIO_HMM.md) | 15 | 15 | 100% | 10 | 10 |
 | [`BIO_INTERVAL`](sig/BIO_INTERVAL.md) | 27 | 27 | 100% | 20 | 20 |
-| [`BIO_LIMITS`](sig/BIO_LIMITS.md) | 5 | 5 | 100% | 1 | 1 |
+| [`BIO_LIMITS`](sig/BIO_LIMITS.md) | 8 | 8 | 100% | 1 | 1 |
 | [`BIO_MSA`](sig/BIO_MSA.md) | 19 | 19 | 100% | 14 | 14 |
 | [`BIO_PHYLO`](sig/BIO_PHYLO.md) | 28 | 28 | 100% | 20 | 20 |
 | [`BIO_PHYLO_INFER`](sig/BIO_PHYLO_INFER.md) | 17 | 17 | 100% | 10 | 10 |
 | [`BIO_PILEUP`](sig/BIO_PILEUP.md) | 22 | 22 | 100% | 5 | 5 |
 | [`BIO_POPGEN`](sig/BIO_POPGEN.md) | 25 | 25 | 100% | 9 | 9 |
+| [`BIO_REPL`](sig/BIO_REPL.md) | 23 | 23 | 100% | 20 | 20 |
 | [`BIO_SEQ`](sig/BIO_SEQ.md) | 49 | 49 | 100% | 39 | 39 |
-| **all** | 296 | 296 | 100% | 183 | 183 |
+| **all** | 324 | 324 | 100% | 204 | 204 |
 
 ## Members a signature describes
 
@@ -28,7 +29,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-13 structures have a page, with 296 members, of which 296 (100%) are described by a signature.
+14 structures have a page, with 324 members, of which 324 (100%) are described by a signature.
 
 ---
 

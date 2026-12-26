@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`MONEY`](../sig/MONEY.md) |
 | Status | required |
-| Members | 62 |
+| Members | 61 |
 | Tests | not listed |
 | Source | [lib/finance/money.sml](../../../../lib/finance/money.sml) |
 
@@ -29,7 +29,6 @@ What each means is on [`MONEY`](../sig/MONEY.md); the types are this structure's
 | type | [`market_id_set`](../sig/MONEY.md#type-market_id_set) | *a type of its own* |
 | datatype | [`risk_class`](../sig/MONEY.md#type-risk_class) | `Girr` &#124; `CsrNonSec` &#124; `EquityRisk` &#124; `FxRisk` &#124; `CommodityRisk` |
 | datatype | [`risk_factor_key`](../sig/MONEY.md#type-risk_factor_key) | `RatePillar` &#124; `FxSpotFactor` &#124; `VolFactor` &#124; `EquitySpotFactor` &#124; `DividendFactor` &#124; `CreditPillar` &#124; `CorrelationFactor` |
-| exception | [`FinanceError`](../sig/MONEY.md#exn-financeerror) | `of string` |
 | val | [`add`](../sig/MONEY.md#val-add) | `amount * amount -> amount` |
 | val | [`addBag`](../sig/MONEY.md#val-addbag) | `bag * bag -> bag` |
 | val | [`amountIn`](../sig/MONEY.md#val-amountin) | `bag * currency -> real` |

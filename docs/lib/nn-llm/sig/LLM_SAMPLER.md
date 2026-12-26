@@ -25,7 +25,7 @@ Composable pure-functional token sampling pipeline over deterministic
 [`Random.gen`](../../random/sig/RANDOM.md#type-gen), including greedy, temperature, top-k, top-p, min-p,
 typical-p, Mirostat v2, penalties, logit bias, and grammar masking.
 
-External equivalents: llama.cpp `llama_sampler`, HuggingFace `LogitsProcessorList`.
+**Equivalents** llama.cpp `llama_sampler`, HuggingFace `LogitsProcessorList`.
 
 ## Interface
 

@@ -7,7 +7,7 @@ and a rounded node is a direct dependency in another area. A solid arrow points 
 in the same area, and a dashed arrow points to a dependency in another area.
 
 Every library other than `basis` implicitly depends on `basis`. An arrow that a path of other arrows already implies is left out, so that what
-is left is the shape of the libraries rather than a wall of lines: the 1598 requirements between the 227 libraries become 542 arrows, leaving libraries with no other dependencies pointing directly to `basis`.
+is left is the shape of the libraries rather than a wall of lines: the 1615 requirements between the 227 libraries become 544 arrows, leaving libraries with no other dependencies pointing directly to `basis`.
 
 ## The areas
 
@@ -72,7 +72,7 @@ flowchart LR
   a12 -- 1 --> a1
   a12 -- 1 --> a13
   a12 -- 1 --> a2
-  a12 -- 1 --> a3
+  a12 -- 2 --> a3
   a12 -- 4 --> a5
   a17 -- 1 --> a16
   a17 -- 1 --> a4
@@ -95,7 +95,7 @@ flowchart LR
   a10 -- 7 --> a13
   a10 -- 1 --> a18
   a10 -- 2 --> a2
-  a10 -- 4 --> a3
+  a10 -- 3 --> a3
   a10 -- 1 --> a0
   a10 -- 4 --> a5
   a14 -- 1 --> a7
@@ -110,7 +110,7 @@ flowchart LR
   a15 -- 2 --> a10
   a15 -- 6 --> a13
   a15 -- 1 --> a2
-  a15 -- 2 --> a3
+  a15 -- 3 --> a3
   a15 -- 3 --> a5
   a13 -- 1 --> a9
   a13 -- 2 --> a8
@@ -121,7 +121,7 @@ flowchart LR
   a13 -- 7 --> a10
   a13 -- 2 --> a14
   a13 -- 4 --> a2
-  a13 -- 2 --> a3
+  a13 -- 3 --> a3
   a13 -- 1 --> a0
   a6 -- 1 --> a9
   a6 -- 1 --> a8
@@ -634,7 +634,6 @@ flowchart TD
   n7(["random"])
   n12(["unicode"])
   n13(["encoding"])
-  n16(["pretty/repl"])
   n20(["json"])
   n37(["dot/graph"])
   n38(["graphio"])
@@ -719,7 +718,6 @@ flowchart TD
   n112 -.-> n1
   n112 -.-> n7
   n113 -.-> n136
-  n114 -.-> n16
   n114 -.-> n154
   n114 -.-> n133
   n115 -.-> n78
@@ -742,7 +740,7 @@ flowchart TD
   n124["gis/network/io"]
   n2(["binary"])
   n5(["io"])
-  n15(["pretty"])
+  n16(["pretty/repl"])
   n20(["json"])
   n27(["protobuf"])
   n43(["xml"])
@@ -763,7 +761,7 @@ flowchart TD
   n124 --> n118
   n124 --> n123
   n117 -.-> n2
-  n117 -.-> n15
+  n117 -.-> n16
   n117 -.-> n90
   n117 -.-> n132
   n118 -.-> n20
@@ -789,6 +787,7 @@ flowchart TD
   n3(["checksum"])
   n7(["random"])
   n13(["encoding"])
+  n16(["pretty/repl"])
   n20(["json"])
   n26(["csv"])
   n31(["formula"])
@@ -807,6 +806,7 @@ flowchart TD
   n125 -.-> n41
   n125 -.-> n40
   n126 -.-> n59
+  n127 -.-> n16
   n127 -.-> n26
   n127 -.-> n3
   n128 -.-> n43
@@ -863,7 +863,7 @@ flowchart TD
   n5(["io"])
   n7(["random"])
   n12(["unicode"])
-  n15(["pretty"])
+  n16(["pretty/repl"])
   n20(["json"])
   n73(["digest"])
   n76(["compress"])
@@ -936,12 +936,13 @@ flowchart TD
   n134 -.-> n171
   n136 -.-> n0
   n137 -.-> n1
+  n137 -.-> n16
   n147 -.-> n107
   n147 -.-> n93
   n147 -.-> n104
   n148 -.-> n2
   n148 -.-> n7
-  n148 -.-> n15
+  n148 -.-> n16
   n149 -.-> n78
   n149 -.-> n20
   n150 -.-> n96
@@ -1004,6 +1005,7 @@ flowchart TD
   n6(["suffix"])
   n7(["random"])
   n13(["encoding"])
+  n16(["pretty/repl"])
   n20(["json"])
   n27(["protobuf"])
   n41(["regex"])
@@ -1046,6 +1048,7 @@ flowchart TD
   n216 -.-> n7
   n216 -.-> n41
   n216 -.-> n20
+  n216 -.-> n16
   n217 -.-> n13
   n217 -.-> n27
   n218 -.-> n13
@@ -1187,7 +1190,7 @@ flowchart TD
   n3(["checksum"])
   n4(["source"])
   n6(["suffix"])
-  n15(["pretty"])
+  n16(["pretty/repl"])
   n20(["json"])
   n43(["xml"])
   n76(["compress"])
@@ -1246,7 +1249,7 @@ flowchart TD
   n215 -.-> n76
   n215 -.-> n20
   n215 -.-> n43
-  n222 -.-> n15
+  n222 -.-> n16
   n222 -.-> n4
   n222 -.-> n161
   n223 -.-> n157

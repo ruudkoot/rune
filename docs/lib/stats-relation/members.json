@@ -1,7 +1,7 @@
 {
  "signatures": {
   "STATS_REL": {
-   "doc": "Relational DataFrame bridge between `lib/relation` (`Rel.t`),\n`lib/calendar` (`CalendarSeries`), and `lib/stats`: Wilkinson formula\nmaterialization, chronological time-series extraction, formula-driven\nmodel wrappers, and `broom`\\-style `tidy`, `glance`, and `augment` tables.\n\nExternal equivalents: R `stats::model.matrix` \\+ `broom::{tidy,glance,augment}`,\nPython patsy / formulaic on pandas DataFrame, Julia StatsModels.jl.\n\n",
+   "doc": "Relational DataFrame bridge between `lib/relation` (`Rel.t`),\n`lib/calendar` (`CalendarSeries`), and `lib/stats`: Wilkinson formula\nmaterialization, chronological time-series extraction, formula-driven\nmodel wrappers, and `broom`\\-style `tidy`, `glance`, and `augment` tables.\n\n**Equivalents** R `stats::model.matrix` \\+ `broom::{tidy,glance,augment}`,\nPython patsy / formulaic on pandas DataFrame, Julia StatsModels.jl.\n\n",
    "page": "sig/STATS_REL.md",
    "members": [
     {

@@ -265,7 +265,7 @@ struct
           nFft = 4, hopLength = 160, nMels = 40, fminHz = 0.0, fmaxHz = 8000.0,
           scale = SpeechFeature.Slaney
         } audio); false)
-        handle SpeechError.Error {category = SpeechError.AudioFormat, ...} => true
+        handle SpeechError.Error {code = SpeechError.AudioFormat, ...} => true
 
       val emptyAudio = Audio.silence {
         frames = 0, sampleRate = 16000, format = Audio.F32,

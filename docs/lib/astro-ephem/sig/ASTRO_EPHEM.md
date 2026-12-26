@@ -89,10 +89,10 @@ sig
     | <a href="#con-spkstack">SpkStack</a> of spk_kernel list
     | <a href="#con-jplde">JplDe</a> of jpl_de_kernel
   val <a href="#val-bodytonaifid">bodyToNaifId</a> : body -&gt; int
-  val <a href="#val-openspk">openSpk</a> : AstroError.limits -&gt; ByteSource.source -&gt; spk_kernel
+  val <a href="#val-openspk">openSpk</a> : AstroLimits.t -&gt; ByteSource.source -&gt; spk_kernel
   val <a href="#val-spksegments">spkSegments</a> : spk_kernel -&gt; spk_segment_info list
   val <a href="#val-closespk">closeSpk</a> : spk_kernel -&gt; unit
-  val <a href="#val-openjplde">openJplDe</a> : AstroError.limits -&gt; ByteSource.source -&gt; jpl_de_kernel
+  val <a href="#val-openjplde">openJplDe</a> : AstroLimits.t -&gt; ByteSource.source -&gt; jpl_de_kernel
   val <a href="#val-jpldeinfo">jplDeInfo</a> : jpl_de_kernel -&gt; {
     <a href="#fld-jpldeinfo.denumber">deNumber</a> : int,
     <a href="#fld-jpldeinfo.startjd">startJd</a> : real,
@@ -102,7 +102,7 @@ sig
     <a href="#fld-jpldeinfo.emrat">emrat</a> : real
   }
   val <a href="#val-closejplde">closeJplDe</a> : jpl_de_kernel -&gt; unit
-  val <a href="#val-parsetextkernel">parseTextKernel</a> : AstroError.limits -&gt; string -&gt; text_kernel
+  val <a href="#val-parsetextkernel">parseTextKernel</a> : AstroLimits.t -&gt; string -&gt; text_kernel
   val <a href="#val-textkernelreals">textKernelReals</a> : text_kernel * string -&gt; real vector option
   val <a href="#val-textkernelstrings">textKernelStrings</a> : text_kernel * string -&gt; string vector option
   val <a href="#val-epv00">epv00</a> : AstroTime.t -&gt; {<a href="#fld-epv00.heliocentric">heliocentric</a> : AstroConst.pv3, <a href="#fld-epv00.barycentric">barycentric</a> : AstroConst.pv3}
@@ -337,7 +337,7 @@ val bodyToNaifId : body -> int
 ### <a name="val-openspk"></a>`openSpk`
 
 ```sml
-val openSpk : AstroError.limits -> ByteSource.source -> spk_kernel
+val openSpk : AstroLimits.t -> ByteSource.source -> spk_kernel
 ```
 
 `openSpk lim src` indexes DAF/SPK headers from `src` in \$O(1)\$ data memory without reading Chebyshev records.
@@ -361,7 +361,7 @@ val closeSpk : spk_kernel -> unit
 ### <a name="val-openjplde"></a>`openJplDe`
 
 ```sml
-val openJplDe : AstroError.limits -> ByteSource.source -> jpl_de_kernel
+val openJplDe : AstroLimits.t -> ByteSource.source -> jpl_de_kernel
 ```
 
 `openJplDe lim src` indexes a binary JPL DE file (auto-detecting endianness, DE number, and constants).
@@ -401,7 +401,7 @@ val closeJplDe : jpl_de_kernel -> unit
 ### <a name="val-parsetextkernel"></a>`parseTextKernel`
 
 ```sml
-val parseTextKernel : AstroError.limits -> string -> text_kernel
+val parseTextKernel : AstroLimits.t -> string -> text_kernel
 ```
 
 `parseTextKernel lim text` parses a NAIF SPICE text kernel (`PCK` / `LSK` `KPL/...` `\begindata` assignments).

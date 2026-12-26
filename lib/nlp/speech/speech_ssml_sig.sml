@@ -2,7 +2,9 @@
 
    Area: Machine learning, NLP, and vision
 
-   See also: `SPEECH_ERROR`, `SPEECH_PHONEME`, `SPEECH_G2P`, `SPEECH_TTS` *)
+   Equivalents: W3C SSML 1.1; `lib/xml` typed markup parsers.
+
+   See also: `SPEECH_ERROR`, `SPEECH_LIMITS`, `SPEECH_PHONEME`, `SPEECH_G2P`, `SPEECH_TTS` *)
 signature SPEECH_SSML =
 sig
   (* Standardized SSML `<break>` strength levels. *)
@@ -81,7 +83,7 @@ sig
     | PhonemeSegment of {phonemes : SpeechPhoneme.phoneme list, prosody : prosody_state}
     | PauseSegment of {durationMs : int}
 
-  (* `parse xml` parses a W3C SSML 1.1 document string under `SpeechError.defaults`.
+  (* `parse xml` parses a W3C SSML 1.1 document string under `SpeechLimits.default`.
 
      Raises: `SpeechError.Error` with `SsmlSyntax` or `LimitExceeded`.
 
@@ -94,8 +96,8 @@ sig
 
      Raises: `SpeechError.Error` with `SsmlSyntax`, `Phoneme`, or `LimitExceeded`.
 
-     Example: `List.length (#nodes (SpeechSsml.parseWithLimits SpeechError.strict "<speak><s>Hi</s></speak>")) = 1` *)
-  val parseWithLimits : SpeechError.limits -> string -> document
+     Example: `List.length (#nodes (SpeechSsml.parseWithLimits SpeechLimits.strict "<speak><s>Hi</s></speak>")) = 1` *)
+  val parseWithLimits : SpeechLimits.t -> string -> document
 
   (* `toPlainText doc` extracts spoken plain text (applying `<sub>` aliases and `<say-as>` expansions).
 

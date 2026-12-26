@@ -9,7 +9,7 @@ struct
 
   fun wrapDiag (f : unit -> unit) : unit =
     f ()
-    handle AstroError.AstroError e => Expect.fail (AstroError.format e)
+    handle AstroError.Error e => Expect.fail (AstroError.format e)
 
   fun makeSyntheticSkyImage () : FitsArray.t =
     FitsArray.fromReals2d {width = 64, height = 64, bitpix = FitsArray.F64} (fn (x, y) =>

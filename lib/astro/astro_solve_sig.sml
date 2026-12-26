@@ -53,7 +53,7 @@ sig
     scaleHiArcmin : real,
     maxStarsPerCell : int,
     maxQuadsPerCell : int,
-    limits : AstroError.limits
+    limits : AstroLimits.t
   }
 
   (* Configuration for blind plate solving (`solve`). *)
@@ -68,7 +68,7 @@ sig
     logOddsThreshold : real,        (* Minimum Bayesian log-odds to accept solution (default `20.0`). *)
     maxImageStars : int,            (* Brightest detected stars considered (default `120`). *)
     enableTriangleFallback : bool,  (* Fall back to Groth (1986) 3-star triangles on sparse fields. *)
-    limits : AstroError.limits
+    limits : AstroLimits.t
   }
 
   (* Matched pair of image star and reference catalog star from a verified plate solve. *)

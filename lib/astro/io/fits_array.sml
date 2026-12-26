@@ -48,7 +48,7 @@ struct
   val nanReal : real = Real.posInf - Real.posInf
 
   fun fail (code, ctx, msg) =
-    raise AstroError.AstroError {
+    raise AstroError.Error {
       code = code,
       context = ctx,
       message = msg
@@ -218,10 +218,10 @@ struct
       }
     end
 
-  fun fromBigEndianBytes (lim : AstroError.limits) {bitpix = bp, shape = shp, scaling = sc, bytes = v} : t =
+  fun fromBigEndianBytes (lim : AstroLimits.t) {bitpix = bp, shape = shp, scaling = sc, bytes = v} : t =
     let
       val ctx = "FitsArray.fromBigEndianBytes"
-      val () = AstroError.validateLimits lim
+      val () = AstroLimits.validate lim
       val () = validateScaling (ctx, sc)
       val r = List.length shp
       val () =

@@ -28,6 +28,9 @@ When `lib/sparse` is loaded in `rune-repl`, [`SparseRepl`](../str/SparseRepl.md)
 installs custom pretty-printers. In batch programs compiled by `rune`,
 printer registration is a zero-cost no-op.
 
+**Equivalents** SciPy `scipy.sparse` `__repr__` hooks; Poly/ML
+`PolyML.addPrettyPrinter`; [`TensorRepl`](../../tensor/str/TensorRepl.md).
+
 ## Interface
 
 <pre>

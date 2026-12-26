@@ -82,6 +82,7 @@ val (lc, fac) = PolyFactor.factorIntPoly p
 | --- | --- |
 | [`GROEBNER`](sig/GROEBNER.md) | Multivariate polynomial Groebner bases (Buchberger with Gebauer-Moller criteria, Sugar selection, reduced bases, cofactor certificates, and ideal operations) over `FIELD`, `RingCtx.field_ctx`, [`MPoly.mono`](sig/MPOLY_CTX.md#type-mono), `MathError.Error`, and `MathBudget.t`. |
 | [`INT_POLY`](sig/INT_POLY.md) | Dense univariate polynomials over `Z` (`IntInf.int`) with Karatsuba/Kronecker multiplication, subresultant PRS, half-GCD, resultants, discriminants, Hensel lifting, and symbolic calculus. |
+| [`MATH_POLY_REPL`](sig/MATH_POLY_REPL.md) | REPL display options and automatic `Compiler.addPrettyPrinter` hooks for [`IntPoly.t`](sig/INT_POLY.md#type-t) and [`RatPoly.t`](sig/RAT_POLY.md#type-t). |
 | [`MPOLY_CTX`](sig/MPOLY_CTX.md) | Sparse multivariate polynomials over any `RingCtx`, multivariate substitution, differential operators (`diffop`), and multivariate integer factorization. |
 | [`NTT`](sig/NTT.md) | Exact modular Number-Theoretic Transforms (NTT) over prime fields and exact integer polynomial convolution via 3-prime CRT. |
 | [`POLY`](sig/POLY.md) | Static functor signature for univariate polynomials over a compile-time `RING`. |

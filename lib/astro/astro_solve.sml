@@ -39,7 +39,7 @@ struct
     scaleHiArcmin : real,
     maxStarsPerCell : int,
     maxQuadsPerCell : int,
-    limits : AstroError.limits
+    limits : AstroLimits.t
   }
 
   type solve_config = {
@@ -53,7 +53,7 @@ struct
     logOddsThreshold : real,
     maxImageStars : int,
     enableTriangleFallback : bool,
-    limits : AstroError.limits
+    limits : AstroLimits.t
   }
 
   type star_match = {
@@ -120,7 +120,7 @@ struct
   val radToArcmin = 60.0 * AstroConst.radToDeg
 
   fun fail (code, ctx, msg) =
-    raise AstroError.AstroError {
+    raise AstroError.Error {
       code = code,
       context = ctx,
       message = msg
@@ -541,7 +541,7 @@ struct
   fun buildIndex (cfg : build_config) (stars : catalog_star vector) : quad_index =
     let
       val ctx = "AstroSolve.buildIndex"
-      val () = AstroError.validateLimits (#limits cfg)
+      val () = AstroLimits.validate (#limits cfg)
       val lim = #limits cfg
       val nside = #healpixNside cfg
       val nside64 = Int64.fromInt nside
@@ -779,13 +779,13 @@ struct
         logOddsThreshold = 20.0,
         maxImageStars = 120,
         enableTriangleFallback = true,
-        limits = AstroError.defaultLimits
+        limits = AstroLimits.default
       }
     end
 
   fun validateSolveConfig (ctx : string, cfg : solve_config) =
     let
-      val () = AstroError.validateLimits (#limits cfg)
+      val () = AstroLimits.validate (#limits cfg)
       val () =
         if #imageWidth cfg <= 0 orelse #imageHeight cfg <= 0 then
           invalidArg (ctx, "imageWidth and imageHeight must be positive")
@@ -1107,7 +1107,7 @@ struct
               val cs = Vector.sub (stars, ci)
               val sky = AstroFrame.icrsDeg (#raDeg cs, #decDeg cs)
               val projOpt = SOME (Wcs.skyToPix Wcs.ZeroBased obsCtx wcs sky)
-                            handle AstroError.AstroError _ => NONE
+                            handle AstroError.Error _ => NONE
             in
               case projOpt of
                 NONE => projectCat (rest, acc, fieldCnt)
@@ -1202,7 +1202,7 @@ struct
                 sipOrder = sipOrd,
                 crpixOpt = SOME (crpix1, crpix2)
               }))
-              handle AstroError.AstroError _ => NONE
+              handle AstroError.Error _ => NONE
             end
           fun fitPairsFull (matches : (int * int * real * real * real) list, sipOrd : int option) : Wcs.t option =
             fitPairs (List.map (fn (si, ci, _, _, d) => (si, ci, d)) matches, sipOrd)

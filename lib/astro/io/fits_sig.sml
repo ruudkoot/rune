@@ -99,7 +99,7 @@ sig
 
   (* Decoding/validation options. *)
   type read_options = {
-    limits : AstroError.limits,
+    limits : AstroLimits.t,
     strict : bool,           (* Reject non-standard cards, unpadded blocks, or invalid `TFORM`. *)
     verifyChecksums : bool,  (* Verify `DATASUM` and `CHECKSUM` whenever present. *)
     autoGunzip : bool,       (* Transparently gunzip `.fits.gz` streams via `lib/compress`. *)

@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 17 of 17 entries documented |
+| Documentation | 18 of 18 entries documented |
 | Tests | not listed |
 | Source | [lib/nn/nn\_error\_sig.sml](../../../../lib/nn/nn_error_sig.sml) |
 
@@ -23,7 +23,7 @@ structure NnError :> NN_ERROR
 
 Structured error codes, exception payload, and diagnostic helpers for `lib/nn`.
 
-External equivalents: PyTorch RuntimeError / ValueError diagnostics,
+**Equivalents** PyTorch `RuntimeError` / `ValueError` diagnostics,
 JAX / Flax / ONNX Runtime status codes.
 
 ## Interface
@@ -42,6 +42,7 @@ sig
     | <a href="#con-numericalerror">NumericalError</a>
     | <a href="#con-ioerror">IoError</a>
   type <a href="#type-info">info</a> = {<a href="#fld-info.code">code</a> : error_code, <a href="#fld-info.opname">opName</a> : string, <a href="#fld-info.message">message</a> : string}
+  exception <a href="#exn-error">Error</a> of info
   exception <a href="#exn-nnerror">NnError</a> of info
   val <a href="#val-codetostring">codeToString</a> : error_code -&gt; string
   val <a href="#val-opname">opName</a> : info -&gt; string
@@ -95,7 +96,7 @@ Diagnostic error classification for neural networks, codecs, and runtimes.
 type info = {code : error_code, opName : string, message : string}
 ```
 
-Structured diagnostic payload carried by [`NnError`](#exn-nnerror).
+Structured diagnostic payload carried by [`Error`](#exn-error) and [`NnError`](#exn-nnerror).
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -103,13 +104,21 @@ Structured diagnostic payload carried by [`NnError`](#exn-nnerror).
 | <a name="fld-info.opname"></a>`opName` | `string` |  |
 | <a name="fld-info.message"></a>`message` | `string` |  |
 
+### <a name="exn-error"></a>`Error`
+
+```sml
+exception Error of info
+```
+
+Uniform exception raised on neural-network, codec, and training errors.
+
 ### <a name="exn-nnerror"></a>`NnError`
 
 ```sml
 exception NnError of info
 ```
 
-Exception raised on neural-network, codec, and training errors.
+Backwards-compatible alias for [`Error`](#exn-error).
 
 ### <a name="val-codetostring"></a>`codeToString`
 
@@ -149,9 +158,9 @@ val format : info -> string
 val fail : error_code * string * string -> 'a
 ```
 
-`fail (code, opName, msg)` raises `NnError {code = code, opName = opName, message = msg}`.
+`fail (code, opName, msg)` raises `Error {code = code, opName = opName, message = msg}`.
 
-**Raises** [`NnError`](#exn-nnerror) unconditionally.
+**Raises** [`Error`](#exn-error) unconditionally.
 
 ### <a name="val-shapeerror"></a>`shapeError`
 

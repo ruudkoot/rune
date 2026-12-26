@@ -481,6 +481,68 @@
     }
    ]
   },
+  "MATH_POLY_REPL": {
+   "doc": "REPL display options and automatic `Compiler.addPrettyPrinter` hooks for\n`IntPoly.t` and `RatPoly.t`.\n\nWhen `lib/math/poly` is loaded in `rune-repl` via `--library math/poly` or\n`:load math/poly`, `MathPolyRepl` automatically installs custom\npretty-printers for univariate integer and rational polynomials. In batch\nprograms compiled by `rune`, printer registration is a zero-cost no-op.\n\n**Equivalents** PARI/GP `t_POL` output; SymPy `Poly.__repr__`; SageMath\nunivariate polynomial display.\n\n",
+   "page": "sig/MATH_POLY_REPL.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "print_options",
+     "spec": "type print_options = {\n  varName : string,\n  maxDegree : int\n}",
+     "doc": "Formatting options controlling REPL display of univariate polynomials.\n\n",
+     "page": "sig/MATH_POLY_REPL.md#type-print_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : print_options",
+     "doc": "Default polynomial REPL print options (`varName = \"x\"`, `maxDegree = 64`).\n\n",
+     "page": "sig/MATH_POLY_REPL.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "replOptions",
+     "spec": "val replOptions : print_options ref",
+     "doc": "Global mutable reference holding the active REPL polynomial print options.\n\n",
+     "page": "sig/MATH_POLY_REPL.md#val-reploptions"
+    },
+    {
+     "kind": "val",
+     "name": "setPrintOptions",
+     "spec": "val setPrintOptions : print_options -> unit",
+     "doc": "`setPrintOptions opts` updates `replOptions` to `opts`.\n\n",
+     "page": "sig/MATH_POLY_REPL.md#val-setprintoptions"
+    },
+    {
+     "kind": "val",
+     "name": "getPrintOptions",
+     "spec": "val getPrintOptions : unit -> print_options",
+     "doc": "`getPrintOptions ()` returns the current `!replOptions`.\n\n",
+     "page": "sig/MATH_POLY_REPL.md#val-getprintoptions"
+    },
+    {
+     "kind": "val",
+     "name": "prettyIntPoly",
+     "spec": "val prettyIntPoly : int -> unit -> IntPoly.t -> Compiler.pretty",
+     "doc": "`prettyIntPoly depth args p` formats `IntPoly.t` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/MATH_POLY_REPL.md#val-prettyintpoly"
+    },
+    {
+     "kind": "val",
+     "name": "prettyRatPoly",
+     "spec": "val prettyRatPoly : int -> unit -> RatPoly.t -> Compiler.pretty",
+     "doc": "`prettyRatPoly depth args p` formats `RatPoly.t` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/MATH_POLY_REPL.md#val-prettyratpoly"
+    },
+    {
+     "kind": "val",
+     "name": "installPrinters",
+     "spec": "val installPrinters : unit -> unit",
+     "doc": "`installPrinters ()` re-installs all `Compiler.addPrettyPrinter` hooks for `lib/math/poly`.\n\n",
+     "page": "sig/MATH_POLY_REPL.md#val-installprinters"
+    }
+   ]
+  },
   "MPOLY_CTX": {
    "doc": "Sparse multivariate polynomials over any `RingCtx`, multivariate\nsubstitution, differential operators (`diffop`), and multivariate integer\nfactorization.\n\n**Equivalents** PARI/GP `substvec`, `diffop`, `variables`, `factor`\n(multivariate); FLINT `fmpz_mpoly.h`, `fmpq_mpoly.h`; SageMath\n`MPolynomialRing`.\n\n",
    "page": "sig/MPOLY_CTX.md",
@@ -1850,6 +1912,7 @@
   "GroebnerFn": "GROEBNER",
   "IntPoly": "INT_POLY",
   "MPoly": "MPOLY_CTX",
+  "MathPolyRepl": "MATH_POLY_REPL",
   "Ntt": "NTT",
   "PolyCtx": "POLY_CTX",
   "PolyFactor": "POLY_FACTOR",

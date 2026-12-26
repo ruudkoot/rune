@@ -20,6 +20,7 @@ the signature names and no others.
 | [`FftConv`](str/FftConv.md) | :> | [`FFT_CONV`](sig/FFT_CONV.md) |  |  | [lib/fft/fft\_conv.sml](../../../lib/fft/fft_conv.sml) |
 | [`FftConv.PartitionedConv`](str/FftConv.PartitionedConv.md) | *in* | [`FFT_CONV`](sig/FFT_CONV.md) |  |  | [lib/fft/fft\_conv.sml](../../../lib/fft/fft_conv.sml) |
 | [`FftError`](str/FftError.md) | :> | [`FFT_ERROR`](sig/FFT_ERROR.md) |  |  | [lib/fft/fft\_error.sml](../../../lib/fft/fft_error.sml) |
+| [`FftLimits`](str/FftLimits.md) | :> | [`FFT_LIMITS`](sig/FFT_LIMITS.md) |  |  | [lib/fft/fft\_limits.sml](../../../lib/fft/fft_limits.sml) |
 | [`FftPlan`](str/FftPlan.md) | :> | [`FFT_PLAN`](sig/FFT_PLAN.md) |  |  | [lib/fft/fft\_plan.sml](../../../lib/fft/fft_plan.sml) |
 | [`FftPretty`](str/FftPretty.md) | :> | [`FFT_PRETTY`](sig/FFT_PRETTY.md) |  |  | [lib/fft/fft\_pretty.sml](../../../lib/fft/fft_pretty.sml) |
 | [`FftRepl`](str/FftRepl.md) | :> | [`FFT_REPL`](sig/FFT_REPL.md) |  |  | [lib/fft/fft\_repl.sml](../../../lib/fft/fft_repl.sml) |

@@ -1,0 +1,137 @@
+# signature GRAPH_REPL
+
+[Graph](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **GRAPH_REPL**
+
+|  |  |
+| --- | --- |
+| Status | required |
+| Implementations | 1 |
+| Documentation | 8 of 8 entries documented |
+| Tests | not listed |
+| Source | [lib/graph/graph\_repl\_sig.sml](../../../../lib/graph/graph_repl_sig.sml) |
+
+## Synopsis
+
+```sml
+signature GRAPH_REPL
+structure GraphRepl :> GRAPH_REPL
+```
+
+| Implementation |  | Source |
+| --- | --- | --- |
+| [`GraphRepl`](../str/GraphRepl.md) | REPL display options and automatic `Compiler.addPrettyPrinter` hooks for `('n, 'e) Graph.t` and [`GraphCsr.t`](../sig/GRAPH_CSR.md#type-t). | [lib/graph/graph\_repl.sml](../../../../lib/graph/graph_repl.sml) |
+
+REPL display options and automatic [`Compiler.addPrettyPrinter`](../../basis/sig/COMPILER.md#val-addprettyprinter) hooks for
+`('n, 'e) Graph.t` and [`GraphCsr.t`](../sig/GRAPH_CSR.md#type-t).
+
+When `lib/graph` is loaded in `rune-repl`, [`GraphRepl`](../str/GraphRepl.md) automatically installs
+custom pretty-printers directly over [`Compiler.addPrettyPrinter`](../../basis/sig/COMPILER.md#val-addprettyprinter) without
+requiring `lib/pretty`. In batch programs compiled by `rune`, printer
+registration is a zero-cost no-op.
+
+**Equivalents** `NetworkX` `G.__str__` / `nx.info`; `igraph` `summary()`;
+`Boost.Graph` `print_graph`.
+
+## Interface
+
+<pre>
+signature GRAPH_REPL =
+sig
+  type <a href="#type-print_options">print_options</a> = {
+    <a href="#fld-print_options.maxnodes">maxNodes</a> : int,
+    <a href="#fld-print_options.maxedges">maxEdges</a> : int,
+    <a href="#fld-print_options.showdegrees">showDegrees</a> : bool,
+    <a href="#fld-print_options.showweights">showWeights</a> : bool,
+    <a href="#fld-print_options.precision">precision</a> : int
+  }
+  val <a href="#val-defaultoptions">defaultOptions</a> : print_options
+  val <a href="#val-reploptions">replOptions</a> : print_options ref
+  val <a href="#val-setprintoptions">setPrintOptions</a> : print_options -&gt; unit
+  val <a href="#val-getprintoptions">getPrintOptions</a> : unit -&gt; print_options
+  val <a href="#val-prettygraph">prettyGraph</a> : int -&gt; ('n * int -&gt; Compiler.pretty) * ('e * int -&gt; Compiler.pretty) -&gt; ('n, 'e) Graph.t -&gt; Compiler.pretty
+  val <a href="#val-prettycsr">prettyCsr</a> : int -&gt; unit -&gt; GraphCsr.t -&gt; Compiler.pretty
+  val <a href="#val-installprinters">installPrinters</a> : unit -&gt; unit
+end
+</pre>
+
+### <a name="type-print_options"></a>`print_options`
+
+```sml
+type print_options = {
+  maxNodes : int,
+  maxEdges : int,
+  showDegrees : bool,
+  showWeights : bool,
+  precision : int
+}
+```
+
+Formatting options controlling node/edge preview counts, degree display, and numeric precision.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-print_options.maxnodes"></a>`maxNodes` | `int` |  |
+| <a name="fld-print_options.maxedges"></a>`maxEdges` | `int` |  |
+| <a name="fld-print_options.showdegrees"></a>`showDegrees` | `bool` |  |
+| <a name="fld-print_options.showweights"></a>`showWeights` | `bool` |  |
+| <a name="fld-print_options.precision"></a>`precision` | `int` |  |
+
+### <a name="val-defaultoptions"></a>`defaultOptions`
+
+```sml
+val defaultOptions : print_options
+```
+
+Default print options (`maxNodes = 8`, `maxEdges = 12`, `showDegrees = true`, `showWeights = true`, `precision = 4`).
+
+### <a name="val-reploptions"></a>`replOptions`
+
+```sml
+val replOptions : print_options ref
+```
+
+Global mutable reference holding the active REPL graph print options.
+
+### <a name="val-setprintoptions"></a>`setPrintOptions`
+
+```sml
+val setPrintOptions : print_options -> unit
+```
+
+`setPrintOptions opts` updates [`replOptions`](#val-reploptions) to `opts`.
+
+### <a name="val-getprintoptions"></a>`getPrintOptions`
+
+```sml
+val getPrintOptions : unit -> print_options
+```
+
+`getPrintOptions ()` returns the current `!replOptions`.
+
+### <a name="val-prettygraph"></a>`prettyGraph`
+
+```sml
+val prettyGraph : int -> ('n * int -> Compiler.pretty) * ('e * int -> Compiler.pretty) -> ('n, 'e) Graph.t -> Compiler.pretty
+```
+
+`prettyGraph depth (showNode, showEdge) g` formats `('n, 'e) Graph.t` for [`Compiler.addPrettyPrinter`](../../basis/sig/COMPILER.md#val-addprettyprinter).
+
+### <a name="val-prettycsr"></a>`prettyCsr`
+
+```sml
+val prettyCsr : int -> unit -> GraphCsr.t -> Compiler.pretty
+```
+
+`prettyCsr depth args csr` formats [`GraphCsr.t`](../sig/GRAPH_CSR.md#type-t) for [`Compiler.addPrettyPrinter`](../../basis/sig/COMPILER.md#val-addprettyprinter).
+
+### <a name="val-installprinters"></a>`installPrinters`
+
+```sml
+val installPrinters : unit -> unit
+```
+
+`installPrinters ()` re-installs [`Compiler.addPrettyPrinter`](../../basis/sig/COMPILER.md#val-addprettyprinter) hooks for [`Graph.t`](../sig/GRAPH.md#type-t) and [`GraphCsr.t`](../sig/GRAPH_CSR.md#type-t).
+
+---
+
+<sub>Generated by runedoc from lib/graph/graph\_repl\_sig.sml; do not edit.</sub>

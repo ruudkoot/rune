@@ -28,7 +28,7 @@ struct
       else Expect.fail (Check.report name res)
     end
 
-  fun isAstroErr expectedCode (AstroError.AstroError {code, ...}) = (code = expectedCode)
+  fun isAstroErr expectedCode (AstroError.Error {code, ...}) = (code = expectedCode)
     | isAstroErr _ _ = false
 
   (* ---- Pure-Basis Binary Helpers for Synthetic SPK & JPL DE ---- *)
@@ -479,10 +479,10 @@ struct
         (4002, 4001, 1, 2, t0, t1, "C2", makeType2Payload (t0, 1000.0))
       ], false)
 
-      val kLE = AstroEphem.openSpk AstroError.defaultLimits (ByteSource.fromBytes spkBytesLE)
-      val kBE = AstroEphem.openSpk AstroError.defaultLimits (ByteSource.fromBytes spkBytesBE)
-      val kChain = AstroEphem.openSpk AstroError.defaultLimits (ByteSource.fromBytes spkBytesChain)
-      val kCyc = AstroEphem.openSpk AstroError.defaultLimits (ByteSource.fromBytes spkCyclicChain)
+      val kLE = AstroEphem.openSpk AstroLimits.default (ByteSource.fromBytes spkBytesLE)
+      val kBE = AstroEphem.openSpk AstroLimits.default (ByteSource.fromBytes spkBytesBE)
+      val kChain = AstroEphem.openSpk AstroLimits.default (ByteSource.fromBytes spkBytesChain)
+      val kCyc = AstroEphem.openSpk AstroLimits.default (ByteSource.fromBytes spkCyclicChain)
 
       val linearIds = [2001, 2002, 2003, 2008, 2009, 2012, 2013, 2020, 2021]
       val () =
@@ -525,7 +525,7 @@ struct
 
       (* Synthetic JPL DE440 *)
       val deBytes = buildSyntheticJplDe440 ()
-      val kDe = AstroEphem.openJplDe AstroError.defaultLimits (ByteSource.fromBytes deBytes)
+      val kDe = AstroEphem.openJplDe AstroLimits.default (ByteSource.fromBytes deBytes)
       val deInfo = AstroEphem.jplDeInfo kDe
       val resDeMoon = AstroEphem.stateRelative (AstroEphem.JplDe kDe) {
         target = AstroEphem.Moon,
@@ -547,7 +547,7 @@ struct
         "\\begintext",
         "trailing comment"
       ]
-      val tk = AstroEphem.parseTextKernel AstroError.defaultLimits textKern
+      val tk = AstroEphem.parseTextKernel AstroLimits.default textKern
       val radiiOpt = AstroEphem.textKernelReals (tk, "BODY399_RADII")
       val strsOpt = AstroEphem.textKernelStrings (tk, "STR_ARR")
     in
@@ -560,7 +560,7 @@ struct
         andalso List.length (AstroEphem.spkSegments kLE) = 10);
       Expect.raises ("DAF summary record cycle rejected",
         isAstroErr AstroError.FormatError,
-        fn () => AstroEphem.openSpk AstroError.defaultLimits (ByteSource.fromBytes spkCyclicDaf));
+        fn () => AstroEphem.openSpk AstroLimits.default (ByteSource.fromBytes spkCyclicDaf));
       Expect.raises ("SPK center-chain cycle rejected without hanging",
         isAstroErr AstroError.MissingData,
         fn () => AstroEphem.stateRelative (AstroEphem.SpkStack [kCyc]) {
@@ -615,9 +615,9 @@ struct
           (5009, 399, 1, 9, 0.0, 1000.0, "DUP-T9", dupType9),
           (5013, 399, 1, 13, 0.0, 1000.0, "DUP-T13", dupType13)
         ], false)
-        val kBad = AstroEphem.openSpk AstroError.defaultLimits (ByteSource.fromBytes badSpkBytes)
+        val kBad = AstroEphem.openSpk AstroLimits.default (ByteSource.fromBytes badSpkBytes)
         val tFive = AstroTime.addSeconds (AstroTime.j2000TDB, 5.0)
-        fun isAnyAstroErr (AstroError.AstroError _) = true | isAnyAstroErr _ = false
+        fun isAnyAstroErr (AstroError.Error _) = true | isAnyAstroErr _ = false
         val badDeBytes =
           let
             val ncf = 30
@@ -630,7 +630,7 @@ struct
           in
             Word8Array.vector arr
           end
-        val kBadDe = AstroEphem.openJplDe AstroError.defaultLimits (ByteSource.fromBytes badDeBytes)
+        val kBadDe = AstroEphem.openJplDe AstroLimits.default (ByteSource.fromBytes badDeBytes)
       in
         List.app (fn nid =>
           Expect.raises ("SPK malformed segment NAIF " ^ Int.toString nid ^ " raises AstroError",
@@ -954,7 +954,7 @@ struct
 
   fun wrapDiag (f : unit -> unit) : unit =
     f ()
-    handle AstroError.AstroError e => Expect.fail (AstroError.format e)
+    handle AstroError.Error e => Expect.fail (AstroError.format e)
 
   val tests =
     Test.describe "astro/ephem_orbit"

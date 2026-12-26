@@ -7,6 +7,7 @@
    above this core. *)
 requires binary collections unicode calendar units geom3d stats/core math/algebra math/float tensor random end
 exports (signature ASTRO_ERROR, structure AstroError,
+         signature ASTRO_LIMITS, structure AstroLimits,
          signature ASTRO_CONST, structure AstroConst,
          signature ASTRO_TIME, structure AstroTime,
          signature ASTRO_FRAME, structure AstroFrame,
@@ -16,10 +17,13 @@ exports (signature ASTRO_ERROR, structure AstroError,
          signature ASTRO_COSMO, structure AstroCosmo,
          signature ASTRO_SPEC, structure AstroSpec,
          signature ASTRO_PHOT, structure AstroPhot,
-         signature ASTRO_SOLVE, structure AstroSolve)
+         signature ASTRO_SOLVE, structure AstroSolve,
+         signature ASTRO_REPL, structure AstroRepl)
 annotate "demand" in
   astro_error_sig.sml
   astro_error.sml
+  astro_limits_sig.sml
+  astro_limits.sml
   astro_const_sig.sml
   astro_const.sml
   astro_time_sig.sml
@@ -42,4 +46,6 @@ annotate "demand" in
   astro_phot.sml
   astro_solve_sig.sml
   astro_solve.sml
+  astro_repl_sig.sml
+  astro_repl.sml
 end

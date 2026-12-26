@@ -24,7 +24,7 @@ struct
     T.shape t1 = T.shape t2
     andalso ListPair.all (fn (a, b) => approx (eps, a, b)) (T.toList t1, T.toList t2)
 
-  fun isErr (expected : E.error_code) (E.NnError {code, ...}) = code = expected
+  fun isErr (expected : E.error_code) (E.Error {code, ...}) = code = expected
     | isErr _ _ = false
 
   fun testNnError () =
@@ -59,16 +59,30 @@ struct
 
   fun testNnLimits () =
     let
-      val defLim = L.defaultLimits
-      val strLim = L.strictLimits
+      val defLim = L.default
+      val strLim = L.strict
+      val unlLim = L.unlimited
       val tLim = L.toTensorLimits defLim
+      val () = L.validate defLim
+      val () = L.validate strLim
+      val () = L.validate unlLim
       val () = L.validateTensorSize defLim [2, 3, 4] 8
     in
       check ("defaultLimits >= strictLimits bounds",
         #maxProtoDepth defLim >= #maxProtoDepth strLim
         andalso #maxNodes defLim >= #maxNodes strLim
         andalso IntInf.>= (#maxTensorBytes defLim, #maxTensorBytes strLim)
+        andalso #maxProtoDepth unlLim >= #maxProtoDepth defLim
+        andalso IntInf.>= (#maxTensorBytes unlLim, #maxTensorBytes defLim)
         andalso #maxRank tLim = #maxRank defLim);
+      Expect.raises ("validate rejects non-positive cap", isErr E.InvalidArgument,
+        fn () => L.validate {
+          maxProtoDepth = 0, maxMetadataDepth = 16, maxNodes = 100,
+          maxTensorBytes = IntInf.fromInt 100, maxHeaderBytes = 100,
+          maxStringBytes = 64, maxElements = IntInf.fromInt 1000,
+          maxEntries = 100, maxRank = 8, maxArrayLen = 100,
+          maxTokens = 100, maxMerges = 100, maxKvSeqLen = 100
+        });
       Expect.raises ("rank > maxRank raises LimitExceeded", isErr E.LimitExceeded,
         fn () => L.validateTensorSize strLim (List.tabulate (#maxRank strLim + 1, fn _ => 1)) 4);
       Expect.raises ("elements > maxElements raises LimitExceeded", isErr E.LimitExceeded,

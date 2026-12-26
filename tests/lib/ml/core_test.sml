@@ -9,13 +9,27 @@ struct
 
   fun isMlErr (expectedCode : MlError.error_code) (ex : exn) : bool =
     case ex of
-      MlError.MlError {code, ...} => code = expectedCode
+      MlError.Error {code, ...} => code = expectedCode
     | _ => false
 
   fun testMlError () =
     let
-      val lim = MlError.defaultLimits
+      val lim = MlLimits.default
+      val strLim = MlLimits.strict
+      val unlLim = MlLimits.unlimited
       val msg = MlError.format {code = MlError.NonFiniteInput, message = "bad nan"}
+      val badIntLim : MlLimits.t = {
+        maxSamples = 0, maxFeatures = 10, maxClasses = 10, maxTrees = 10,
+        maxTreeDepth = 4, maxNodes = 100, maxSupportVectors = 100,
+        maxBins = 16, maxClusters = 10, maxComponents = 10, maxIter = 100,
+        maxBytes = IntInf.fromInt 1024, maxJsonDepth = 16, maxPmmlDepth = 16
+      }
+      val badBytesLim : MlLimits.t = {
+        maxSamples = 10, maxFeatures = 10, maxClasses = 10, maxTrees = 10,
+        maxTreeDepth = 4, maxNodes = 100, maxSupportVectors = 100,
+        maxBins = 16, maxClusters = 10, maxComponents = 10, maxIter = 100,
+        maxBytes = IntInf.fromInt ~1, maxJsonDepth = 16, maxPmmlDepth = 16
+      }
     in
       check ("codeToString",
         MlError.codeToString MlError.InvalidConfig = "InvalidConfig"
@@ -27,8 +41,18 @@ struct
         andalso #maxFeatures lim = 1000000
         andalso #maxBins lim = 256
         andalso #maxTreeDepth lim = 64
-        andalso #maxBytes lim = IntInf.fromInt 536870912);
-      Expect.raises ("fail raises MlError", isMlErr MlError.EmptyData,
+        andalso #maxBytes lim = IntInf.fromInt 536870912
+        andalso #maxSamples strLim <= #maxSamples lim
+        andalso #maxSamples unlLim >= #maxSamples lim);
+      MlLimits.validate lim;
+      MlLimits.validate strLim;
+      MlLimits.validate unlLim;
+      check ("MlLimits.validate accepts default/strict/unlimited", true);
+      Expect.raises ("MlLimits.validate rejects maxSamples=0", isMlErr MlError.InvalidConfig,
+        fn () => MlLimits.validate badIntLim);
+      Expect.raises ("MlLimits.validate rejects maxBytes<0", isMlErr MlError.InvalidConfig,
+        fn () => MlLimits.validate badBytesLim);
+      Expect.raises ("fail raises MlError.Error", isMlErr MlError.EmptyData,
         fn () => MlError.fail (MlError.EmptyData, "empty"))
     end
 

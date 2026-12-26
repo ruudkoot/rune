@@ -10,7 +10,7 @@ struct
   val check = Expect.that
 
   fun raisesFinanceError (f : unit -> 'a) : bool =
-    (ignore (f ()); false) handle Money.FinanceError _ => true
+    (ignore (f ()); false) handle FinanceError.Error _ => true
 
   fun approxEq (a : real, b : real, tol : real) : bool =
     Real.isFinite a andalso Real.isFinite b andalso Real.abs (a - b) <= tol

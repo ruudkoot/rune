@@ -1,7 +1,7 @@
 (* Cross-validation splitters, out-of-fold evaluation and prediction, and
    learning and validation curve diagnostics over `MlPipe` estimator specs.
 
-   External equivalents: scikit-learn sklearn.model_selection, R `rsample` /
+   Equivalents: scikit-learn sklearn.model_selection, R `rsample` /
    `caret::trainControl`, Julia MLJ.jl resampling, Rust `linfa` CV.
 
    Area: Machine learning, NLP, and vision *)

@@ -13,7 +13,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`SPARSE_CHOL`](sig/SPARSE_CHOL.md) | 15 | 15 | 100% | 11 | 11 |
 | [`SPARSE_DIRECT`](sig/SPARSE_DIRECT.md) | 8 | 8 | 100% | 4 | 4 |
 | [`SPARSE_EIGEN`](sig/SPARSE_EIGEN.md) | 26 | 26 | 100% | 11 | 11 |
-| [`SPARSE_ERROR`](sig/SPARSE_ERROR.md) | 6 | 6 | 100% | 3 | 3 |
+| [`SPARSE_ERROR`](sig/SPARSE_ERROR.md) | 7 | 7 | 100% | 3 | 3 |
 | [`SPARSE_EXACT`](sig/SPARSE_EXACT.md) | 16 | 16 | 100% | 14 | 14 |
 | [`SPARSE_FUNC`](sig/SPARSE_FUNC.md) | 10 | 10 | 100% | 5 | 5 |
 | [`SPARSE_HB`](sig/SPARSE_HB.md) | 8 | 8 | 100% | 5 | 5 |
@@ -30,7 +30,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`SPARSE_REPL`](sig/SPARSE_REPL.md) | 7 | 7 | 100% | 6 | 6 |
 | [`SPARSE_TENSOR`](sig/SPARSE_TENSOR.md) | 46 | 46 | 100% | 36 | 36 |
 | [`SPARSE_TNS`](sig/SPARSE_TNS.md) | 6 | 6 | 100% | 5 | 5 |
-| **all** | 482 | 482 | 100% | 373 | 373 |
+| **all** | 483 | 483 | 100% | 373 | 373 |
 
 ## Members a signature describes
 
@@ -39,7 +39,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-27 structures have a page, with 482 members, of which 482 (100%) are described by a signature.
+27 structures have a page, with 483 members, of which 483 (100%) are described by a signature.
 
 ---
 

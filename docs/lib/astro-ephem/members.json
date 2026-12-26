@@ -70,7 +70,7 @@
     {
      "kind": "val",
      "name": "openSpk",
-     "spec": "val openSpk : AstroError.limits -> ByteSource.source -> spk_kernel",
+     "spec": "val openSpk : AstroLimits.t -> ByteSource.source -> spk_kernel",
      "doc": "`openSpk lim src` indexes DAF/SPK headers from `src` in \\$O(1)\\$ data memory without reading Chebyshev records.\n\n",
      "page": "sig/ASTRO_EPHEM.md#val-openspk"
     },
@@ -91,7 +91,7 @@
     {
      "kind": "val",
      "name": "openJplDe",
-     "spec": "val openJplDe : AstroError.limits -> ByteSource.source -> jpl_de_kernel",
+     "spec": "val openJplDe : AstroLimits.t -> ByteSource.source -> jpl_de_kernel",
      "doc": "`openJplDe lim src` indexes a binary JPL DE file (auto-detecting endianness, DE number, and constants).\n\n",
      "page": "sig/ASTRO_EPHEM.md#val-openjplde"
     },
@@ -112,7 +112,7 @@
     {
      "kind": "val",
      "name": "parseTextKernel",
-     "spec": "val parseTextKernel : AstroError.limits -> string -> text_kernel",
+     "spec": "val parseTextKernel : AstroLimits.t -> string -> text_kernel",
      "doc": "`parseTextKernel lim text` parses a NAIF SPICE text kernel (`PCK` / `LSK` `KPL/...` `\\begindata` assignments).\n\n",
      "page": "sig/ASTRO_EPHEM.md#val-parsetextkernel"
     },

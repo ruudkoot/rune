@@ -25,7 +25,7 @@ SciPy-compatible `.npz` sparse matrix and N-D sparse tensor archive codec
 built directly over `lib/zip` and [`TensorNpy`](../../tensor-io/str/TensorNpy.md), with zero-decompression
 header inspection and pre-allocation bomb limits.
 
-External equivalents: SciPy save\_npz and load\_npz, NumPy NPZ format.
+**Equivalents** SciPy `save_npz` and `load_npz`, NumPy `.npz` format.
 
 ## Interface
 
@@ -76,7 +76,7 @@ val inspectHeader : SparseLimits.t -> Word8Vector.vector -> header
 
 `inspectHeader lim bytes` inspects `.npz` metadata enforcing `lim` without decompressing data or index payloads.
 
-**Raises** [`SparseError.SparseError`](../../sparse/sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidFormat`, `InvalidDtype`, or `LimitExceeded`).
+**Raises** [`SparseError.Error`](../../sparse/sig/SPARSE_ERROR.md#exn-error) (`InvalidFormat`, `InvalidDtype`, or `LimitExceeded`).
 
 ### <a name="val-decode"></a>`decode`
 
@@ -89,7 +89,7 @@ val decode : SparseLimits.t -> Word8Vector.vector -> DynSparse.t
 Accepts CSR, CSC, COO, BSR (`[nblocks, br, bc]` array data), and DIA formats
 with `<i4` or `<i8` index and shape arrays while preserving explicit zeros.
 
-**Raises** [`SparseError.SparseError`](../../sparse/sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidFormat`, `InvalidDtype`, `DimensionMismatch`,
+**Raises** [`SparseError.Error`](../../sparse/sig/SPARSE_ERROR.md#exn-error) (`InvalidFormat`, `InvalidDtype`, `DimensionMismatch`,
 `IndexOutOfBounds`, or `LimitExceeded`).
 
 ### <a name="val-encode"></a>`encode`
@@ -103,7 +103,7 @@ val encode : {compress : bool} -> DynSparse.t -> Word8Vector.vector
 Uses Deflate when `compress = true` and Store otherwise. Converts `Bsc` to
 `Csc` before serialization.
 
-**Raises** [`SparseError.SparseError`](../../sparse/sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype` or `InvalidFormat`) for exact/boxed dtypes.
+**Raises** [`SparseError.Error`](../../sparse/sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype` or `InvalidFormat`) for exact/boxed dtypes.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -117,7 +117,7 @@ val readFile : SparseLimits.t -> string -> DynSparse.t
 
 `readFile lim path` reads and decodes a sparse `.npz` file at `path` enforcing `lim`.
 
-**Raises** [`SparseError.SparseError`](../../sparse/sig/SPARSE_ERROR.md#exn-sparseerror) or [`IO.Io`](../../basis/sig/IO.md#exn-io) on file, format, or limit errors.
+**Raises** [`SparseError.Error`](../../sparse/sig/SPARSE_ERROR.md#exn-error) or [`IO.Io`](../../basis/sig/IO.md#exn-io) on file, format, or limit errors.
 
 ### <a name="val-writefile"></a>`writeFile`
 
@@ -127,7 +127,7 @@ val writeFile : {compress : bool} -> string * DynSparse.t -> unit
 
 `writeFile {compress} (path, dyn)` writes `dyn` as a SciPy-compatible `.npz` file at `path`.
 
-**Raises** [`SparseError.SparseError`](../../sparse/sig/SPARSE_ERROR.md#exn-sparseerror) or [`IO.Io`](../../basis/sig/IO.md#exn-io) on write or dtype errors.
+**Raises** [`SparseError.Error`](../../sparse/sig/SPARSE_ERROR.md#exn-error) or [`IO.Io`](../../basis/sig/IO.md#exn-io) on write or dtype errors.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -141,7 +141,7 @@ val encodeTensor : {compress : bool} -> 'a SparseTensor.t -> Word8Vector.vector
 
 `encodeTensor {compress} t` serializes an N-D [`SparseTensor.t`](../../sparse/sig/SPARSE_TENSOR.md#type-t) (`Coo` or `Csf`) into `.npz` bytes.
 
-**Raises** [`SparseError.SparseError`](../../sparse/sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype` or `InvalidFormat`) for exact/boxed dtypes.
+**Raises** [`SparseError.Error`](../../sparse/sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype` or `InvalidFormat`) for exact/boxed dtypes.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -155,7 +155,7 @@ val decodeTensor : SparseLimits.t -> 'a TensorDtype.dtype -> Word8Vector.vector 
 
 `decodeTensor lim dt bytes` decodes an N-D sparse tensor `.npz` archive and checks dtype `dt`.
 
-**Raises** [`SparseError.SparseError`](../../sparse/sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidFormat`, `InvalidDtype`, `DimensionMismatch`,
+**Raises** [`SparseError.Error`](../../sparse/sig/SPARSE_ERROR.md#exn-error) (`InvalidFormat`, `InvalidDtype`, `DimensionMismatch`,
 `IndexOutOfBounds`, or `LimitExceeded`).
 
 ---

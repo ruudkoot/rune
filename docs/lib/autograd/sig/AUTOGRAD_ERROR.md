@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 7 of 7 entries documented |
+| Documentation | 8 of 8 entries documented |
 | Tests | not listed |
 | Source | [lib/autograd/autograd\_error\_sig.sml](../../../../lib/autograd/autograd_error_sig.sml) |
 
@@ -24,7 +24,7 @@ structure AutogradError :> AUTOGRAD_ERROR
 Structured diagnostic error codes, payload type, exception, and failure
 helpers for `lib/autograd`.
 
-External equivalents: PyTorch `RuntimeError` autograd diagnostics,
+**Equivalents** PyTorch `RuntimeError` autograd diagnostics,
 JAX differentiation error checks.
 
 ## Interface
@@ -43,6 +43,7 @@ sig
     | <a href="#con-gradcheckfailed">GradCheckFailed</a>
     | <a href="#con-invalidargument">InvalidArgument</a>
   type <a href="#type-info">info</a> = {<a href="#fld-info.code">code</a> : error_code, <a href="#fld-info.message">message</a> : string}
+  exception <a href="#exn-error">Error</a> of info
   exception <a href="#exn-autograderror">AutogradError</a> of info
   val <a href="#val-codetostring">codeToString</a> : error_code -&gt; string
   val <a href="#val-message">message</a> : info -&gt; string
@@ -86,12 +87,20 @@ Diagnostic error classification for forward- and reverse-mode AD.
 type info = {code : error_code, message : string}
 ```
 
-Structured error payload carried by [`AutogradError`](#exn-autograderror).
+Structured error payload carried by [`Error`](#exn-error) and [`AutogradError`](#exn-autograderror).
 
 | Field | Type | Description |
 | --- | --- | --- |
 | <a name="fld-info.code"></a>`code` | `error_code` |  |
 | <a name="fld-info.message"></a>`message` | `string` |  |
+
+### <a name="exn-error"></a>`Error`
+
+```sml
+exception Error of info
+```
+
+Uniform exception raised on all automatic differentiation domain and graph errors.
 
 ### <a name="exn-autograderror"></a>`AutogradError`
 
@@ -99,7 +108,7 @@ Structured error payload carried by [`AutogradError`](#exn-autograderror).
 exception AutogradError of info
 ```
 
-Exception raised on all automatic differentiation domain and graph errors.
+Backwards-compatible alias for [`Error`](#exn-error).
 
 ### <a name="val-codetostring"></a>`codeToString`
 

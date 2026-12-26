@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 23 of 23 entries documented |
+| Documentation | 24 of 24 entries documented |
 | Tests | not listed |
 | Source | [lib/finance/pricing\_sig.sml](../../../../lib/finance/pricing_sig.sml) |
 
@@ -25,6 +25,8 @@ Fair-value pricing dispatcher combining exact closed-form / Fourier
 analytical kernels, 1D Crank-Nicolson-Rannacher-PSOR finite-difference PDE,
 and contract-lowered Monte Carlo, plus fixed-income, swap, CDS, and option
 analytics.
+
+**Equivalents** QuantLib `PricingEngine` / `FdBlackScholesVanillaEngine` / `AnalyticHestonEngine`; OpenGamma Strata `Pricer`.
 
 ## Interface
 
@@ -155,6 +157,11 @@ sig
     <a href="#fld-priceinstrument.market">market</a> : Market.t,
     <a href="#fld-priceinstrument.fixings">fixings</a> : Market.fixings,
     <a href="#fld-priceinstrument.reportingcurrency">reportingCurrency</a> : Money.currency
+  } -&gt; Instrument.t -&gt; valuation
+  val <a href="#val-priceinstrumentwithlimits">priceInstrumentWithLimits</a> : FinanceLimits.t -&gt; method -&gt; {
+    <a href="#fld-priceinstrumentwithlimits.market">market</a> : Market.t,
+    <a href="#fld-priceinstrumentwithlimits.fixings">fixings</a> : Market.fixings,
+    <a href="#fld-priceinstrumentwithlimits.reportingcurrency">reportingCurrency</a> : Money.currency
   } -&gt; Instrument.t -&gt; valuation
   val <a href="#val-pricetrade">priceTrade</a> : method -&gt; {
     <a href="#fld-pricetrade.market">market</a> : Market.t,
@@ -404,7 +411,7 @@ val blackScholes : {
 
 `blackScholes spec` evaluates exact Black-Scholes-Merton (1973) price and first/second-order Greeks.
 
-**Raises** [`Money.FinanceError`](../sig/MONEY.md#exn-financeerror) if `spot <= 0`, `strike <= 0`, `vol <= 0`, or `expiry < 0`.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if `spot <= 0`, `strike <= 0`, `vol <= 0`, or `expiry < 0`.
 
 **Example** `let val g = blackScholes {optionKind = Instrument.Call, spot = 100.0, strike = 100.0, rate = 0.05, divYield = 0.0, vol = 0.2, expiry = 1.0} in Real.abs (#price g - 10.450583572185565) < 1.0e~9 end`
 
@@ -531,7 +538,7 @@ val impliedVolBlack : {
 
 `impliedVolBlack spec` inverts [`black76`](#val-black76) via safeguarded Brent root-finding to recover lognormal Black implied volatility.
 
-**Raises** [`Money.FinanceError`](../sig/MONEY.md#exn-financeerror) if `#targetPrice spec` violates no-arbitrage intrinsic bounds.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if `#targetPrice spec` violates no-arbitrage intrinsic bounds.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -572,13 +579,33 @@ val priceInstrument : method -> {
 
 `priceInstrument meth env inst` prices any [`Instrument.t`](../sig/INSTRUMENT.md#type-t) under pricing strategy `meth`.
 
-**Raises** [`Money.FinanceError`](../sig/MONEY.md#exn-financeerror) if `meth` is incompatible with `inst` (e.g. [`Pde1d`](#con-pde1d) on a 5-stock basket) or market inputs are missing.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if `meth` is incompatible with `inst` (e.g. [`Pde1d`](#con-pde1d) on a 5-stock basket) or market inputs are missing.
 
 | Field | Type | Description |
 | --- | --- | --- |
 | <a name="fld-priceinstrument.market"></a>`market` | `Market.t` |  |
 | <a name="fld-priceinstrument.fixings"></a>`fixings` | `Market.fixings` |  |
 | <a name="fld-priceinstrument.reportingcurrency"></a>`reportingCurrency` | `Money.currency` |  |
+
+### <a name="val-priceinstrumentwithlimits"></a>`priceInstrumentWithLimits`
+
+```sml
+val priceInstrumentWithLimits : FinanceLimits.t -> method -> {
+  market : Market.t,
+  fixings : Market.fixings,
+  reportingCurrency : Money.currency
+} -> Instrument.t -> valuation
+```
+
+`priceInstrumentWithLimits lim meth env inst` prices `inst` under `meth` while enforcing [`FinanceLimits.t`](../sig/FINANCE_LIMITS.md#type-t) bounds `lim`.
+
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if `lim` is invalid or any PDE / Monte Carlo resource limit is exceeded.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-priceinstrumentwithlimits.market"></a>`market` | `Market.t` |  |
+| <a name="fld-priceinstrumentwithlimits.fixings"></a>`fixings` | `Market.fixings` |  |
+| <a name="fld-priceinstrumentwithlimits.reportingcurrency"></a>`reportingCurrency` | `Money.currency` |  |
 
 ### <a name="val-pricetrade"></a>`priceTrade`
 

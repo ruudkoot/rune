@@ -1,6 +1,6 @@
-# Index: P (pe-po)
+# Index: P (pe-pp)
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-im](ia-im.md) [in](in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) **pe-po** [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-im](ia-im.md) [in](in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) **pe-pp** [pq-pz](pq-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `pe` (type): [BINFMT_PE](../binfmt/sig/BINFMT_PE.md#type-pe) (`binfmt`)
 - `Pe32` (con): [BINFMT_PE](../binfmt/sig/BINFMT_PE.md#con-pe32) (`binfmt`)
@@ -936,6 +936,18 @@
 - `powReal` (val): [COMPLEX](../math/float/sig/COMPLEX.md#val-powreal) (`math/float`), [COMPLEX_ELEM](../math/realinf/sig/COMPLEX_ELEM.md#val-powreal) (`math/realinf`), [DUAL](../autograd/sig/DUAL.md#val-powreal) (`autograd`)
 - `powRealOpt` (val): [UNIT_SCALAR](../units/sig/UNIT_SCALAR.md#val-powrealopt) (`units`)
 - `powSigned` (val): [GROUP](../math/algebra/sig/GROUP.md#val-powsigned) (`math/algebra`)
+- `PParen` (con): [HS_AST](../language/haskell/sig/HS_AST.md#con-pparen) (`language/haskell`)
+- `PParentRef` (con): [RNG_AST](../relaxng/sig/RNG_AST.md#con-pparentref) (`relaxng`)
+- `ppb` (val): [SI_UNITS](../units/sig/SI_UNITS.md#val-ppb) (`units`)
+- `Ppc64Rel24` (con): [BINFMT_ARCH](../binfmt/sig/BINFMT_ARCH.md#con-ppc64rel24) (`binfmt`)
+- `ppcOverlayPlot` (val): [STATS_PLOT](../stats-plot/sig/STATS_PLOT.md#val-ppcoverlayplot) (`stats/plot`)
+- `ppm` (val): [SI_UNITS](../units/sig/SI_UNITS.md#val-ppm) (`units`)
+- `PPMD` (sig): [`compress`](../compress/sig/PPMD.md)
+- `Ppmd` (con): [SEVEN_ZIP_FORMAT](../7z/sig/SEVEN_ZIP_FORMAT.md#con-ppmd) (`7z`)
+- `Ppmd` (str): [`compress`](../compress/str/Ppmd.md)
+- `Ppqn` (con): [MIDI_SMF](../midi/sig/MIDI_SMF.md#con-ppqn) (`midi`)
+- `PPrim` (con): [SCM_INTERP](../language/scheme/sig/SCM_INTERP.md#con-pprim) (`language/scheme`)
+- `PPun` (con): [HS_AST](../language/haskell/sig/HS_AST.md#con-ppun) (`language/haskell`)
 
 ---
 

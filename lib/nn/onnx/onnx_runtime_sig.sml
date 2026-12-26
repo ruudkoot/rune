@@ -2,7 +2,7 @@
    quantized INT8, recurrent, attention, and control-flow operators across
    opsets 11-21 with pluggable `NnBackend` and custom-op dispatch.
 
-   External equivalents: ONNX Runtime (onnxruntime.InferenceSession),
+   Equivalents: ONNX Runtime (onnxruntime.InferenceSession),
    Rust `ort::Session` / `tract`.
 
    Area: Machine learning, NLP, and vision *)

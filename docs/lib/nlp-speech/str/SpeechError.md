@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`SPEECH_ERROR`](../sig/SPEECH_ERROR.md) |
 | Status | required |
-| Members | 11 |
+| Members | 9 |
 | Tests | not listed |
 | Source | [lib/nlp/speech/speech\_error.sml](../../../../lib/nlp/speech/speech_error.sml) |
 
@@ -16,7 +16,8 @@
 structure SpeechError :> SPEECH_ERROR
 ```
 
-Structured error categories and resource limits for lib/nlp/speech.
+Structured diagnostic error codes and exception for `lib/nlp/speech` and
+`lib/nn/whisper`.
 
 ## Members
 
@@ -24,17 +25,15 @@ What each means is on [`SPEECH_ERROR`](../sig/SPEECH_ERROR.md); the types are th
 
 |  | Member | Is |
 | --- | --- | --- |
-| datatype | [`category`](../sig/SPEECH_ERROR.md#type-category) | `AudioFormat` &#124; `ModelFormat` &#124; `Quantization` &#124; `SsmlSyntax` &#124; `Phoneme` &#124; `Decode` &#124; `LimitExceeded` &#124; `BackendError` |
-| type | [`limits`](../sig/SPEECH_ERROR.md#type-limits) | `{maxAudioFrames : int, maxBeamWidth : int, maxDecodeTokens : int, maxFftSize : int, maxModelBytes : int, maxSampleRate : int, maxSsmlDepth : int, maxTensors : int}` |
-| exception | [`Error`](../sig/SPEECH_ERROR.md#exn-error) | `of {category : category, message : string}` |
-| val | [`categoryToString`](../sig/SPEECH_ERROR.md#val-categorytostring) | `category -> string` |
-| val | [`checkCap`](../sig/SPEECH_ERROR.md#val-checkcap) | `string * int * int -> unit` |
-| val | [`defaults`](../sig/SPEECH_ERROR.md#val-defaults) | `limits` |
+| type | [`category`](../sig/SPEECH_ERROR.md#type-category) | `error_code` |
+| datatype | [`error_code`](../sig/SPEECH_ERROR.md#type-error_code) | `AudioFormat` &#124; `ModelFormat` &#124; `Quantization` &#124; `SsmlSyntax` &#124; `Phoneme` &#124; `Decode` &#124; `LimitExceeded` &#124; `BackendError` |
+| type | [`info`](../sig/SPEECH_ERROR.md#type-info) | `{code : error_code, message : string}` |
+| exception | [`Error`](../sig/SPEECH_ERROR.md#exn-error) | `of info` |
+| val | [`categoryToString`](../sig/SPEECH_ERROR.md#val-categorytostring) | `error_code -> string` |
+| val | [`codeToString`](../sig/SPEECH_ERROR.md#val-codetostring) | `error_code -> string` |
 | val | [`exnToString`](../sig/SPEECH_ERROR.md#val-exntostring) | `exn -> string` |
-| val | [`fail`](../sig/SPEECH_ERROR.md#val-fail) | `category * string -> 'a` |
-| val | [`format`](../sig/SPEECH_ERROR.md#val-format) | `{category : category, message : string} -> string` |
-| val | [`strict`](../sig/SPEECH_ERROR.md#val-strict) | `limits` |
-| val | [`validateLimits`](../sig/SPEECH_ERROR.md#val-validatelimits) | `limits -> unit` |
+| val | [`fail`](../sig/SPEECH_ERROR.md#val-fail) | `error_code * string -> 'a` |
+| val | [`format`](../sig/SPEECH_ERROR.md#val-format) | `info -> string` |
 
 ---
 

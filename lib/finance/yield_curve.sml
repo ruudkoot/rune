@@ -92,22 +92,26 @@ struct
     interpData : interp_data
   }
 
-  val maxPillars : int = 512
+  val maxPillars : int = #maxCurvePillars FinanceLimits.default
 
   val maxRfrDays : int = 40000
 
   val epsMach : real = 2.220446049250313e~16
 
-  fun fail msg = raise Money.FinanceError ("YieldCurve." ^ msg)
-  fun failExn (whereName, msg) = Money.FinanceError ("YieldCurve." ^ whereName ^ ": " ^ msg)
+  fun failExn (whereName, msg) =
+    let val full = "YieldCurve." ^ whereName ^ ": " ^ msg
+    in FinanceError.Error {code = FinanceUtil.classifyCode (FinanceError.InvalidCurve, full), message = full} end
+
+  fun fail msg =
+    FinanceError.fail (FinanceUtil.classifyCode (FinanceError.InvalidCurve, msg), "YieldCurve." ^ msg)
 
   fun checkFinite (whereName : string, x : real) : real =
     FinanceUtil.checkFinite failExn (whereName, "value", x)
-    handle Money.FinanceError _ => fail (whereName ^ ": non-finite value")
+    handle FinanceError.Error _ => fail (whereName ^ ": non-finite value")
 
   fun checkPosFinite (whereName : string, x : real) : real =
     FinanceUtil.checkPosFinite failExn (whereName, "value", x)
-    handle Money.FinanceError _ => fail (whereName ^ ": value must be strictly positive and finite")
+    handle FinanceError.Error _ => fail (whereName ^ ": value must be strictly positive and finite")
 
   fun safeYearFrac (whereName : string, dc : BusinessCalendar.day_count, d1 : CivilDate.t, d2 : CivilDate.t) : real =
     FinanceUtil.safeYearFrac failExn (whereName, dc, d1, d2)
@@ -283,12 +287,14 @@ struct
       pillars = pil : (CivilDate.t * real) vector
     } : t =
     let
+      val () = FinanceLimits.validate FinanceLimits.default
+      val maxP = #maxCurvePillars FinanceLimits.default
       val n = Vector.length pil
       val () =
         if n = 0 then fail "fromDiscountFactors: pillars must be non-empty"
-        else if n > maxPillars then
+        else if n > maxP then
           fail ("fromDiscountFactors: pillar count " ^ Int.toString n
-                ^ " exceeds maxPillars (" ^ Int.toString maxPillars ^ ")")
+                ^ " exceeds maxPillars (" ^ Int.toString maxP ^ ")")
         else ()
       val timesArr : real Array.array = Array.array (n, 0.0)
       fun validate i =
@@ -770,7 +776,7 @@ struct
     in
       if Real.isFinite y then SOME y else NONE
     end
-    handle Money.FinanceError _ => NONE
+    handle FinanceError.Error _ => NONE
 
   fun solveZeroRate (
       whereName : string,
@@ -850,7 +856,8 @@ struct
                         ^ " (possible arbitrage or inconsistent quote)")
               | SOME (a, fa, b, fb) =>
                   if Real.== (a, b) then a
-                  else brentSolve (whereName ^ " (" ^ label ^ ")", f, a, fa, b, fb, 1.0e~14, 120)
+                  else brentSolve (whereName ^ " (" ^ label ^ ")", f, a, fa, b, fb, 1.0e~14,
+                         #maxBootstrapIters FinanceLimits.default)
             end
       | NONE =>
           fail (whereName ^ ": objective evaluation failed for helper " ^ label)
@@ -1187,12 +1194,14 @@ struct
       helpers : rate_helper list
     ) : t =
     let
+      val () = FinanceLimits.validate FinanceLimits.default
+      val maxP = #maxCurvePillars FinanceLimits.default
       val n = List.length helpers
       val () =
         if n = 0 then fail (whereName ^ ": helpers list must be non-empty")
-        else if n > maxPillars then
+        else if n > maxP then
           fail (whereName ^ ": helper count " ^ Int.toString n
-                ^ " exceeds maxPillars (" ^ Int.toString maxPillars ^ ")")
+                ^ " exceeds maxPillars (" ^ Int.toString maxP ^ ")")
         else ()
       val prepped = List.map (fn h => prepareHelper (whereName, anchor, h)) helpers
       val sorted = mergeSort (fn (a, b) => CivilDate.compare (prepMaturity a, prepMaturity b)) prepped
@@ -1388,12 +1397,14 @@ struct
         if #asOf baseCurve <> anchor then
           fail "bootstrapFxImpliedDiscount: baseDiscountCurve asOf does not match asOf"
         else ()
+      val () = FinanceLimits.validate FinanceLimits.default
+      val maxP = #maxCurvePillars FinanceLimits.default
       val n = List.length fxPillars
       val () =
         if n = 0 then fail "bootstrapFxImpliedDiscount: pillars must be non-empty"
-        else if n > maxPillars then
+        else if n > maxP then
           fail ("bootstrapFxImpliedDiscount: pillar count " ^ Int.toString n
-                ^ " exceeds maxPillars (" ^ Int.toString maxPillars ^ ")")
+                ^ " exceeds maxPillars (" ^ Int.toString maxP ^ ")")
         else ()
       fun convert ([], _, acc) = Vector.fromList (List.rev acc)
         | convert ({tenorLabel, maturity, outrightForward} :: rest, prevOpt, acc) =

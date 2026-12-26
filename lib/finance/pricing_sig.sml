@@ -3,7 +3,9 @@
    and contract-lowered Monte Carlo, plus fixed-income, swap, CDS, and option
    analytics.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics, time, and finance
+
+   Equivalents: QuantLib `PricingEngine` / `FdBlackScholesVanillaEngine` / `AnalyticHestonEngine`; OpenGamma Strata `Pricer`. *)
 signature PRICING =
 sig
   (* Maximum `(spaceNodes * timeSteps)` cell cap (`5000000`) and single-axis node cap (`50000`) for 1D PDE grids. *)
@@ -93,7 +95,7 @@ sig
 
   (* `blackScholes spec` evaluates exact Black-Scholes-Merton (1973) price and first/second-order Greeks.
 
-     Raises: `Money.FinanceError` if `spot <= 0`, `strike <= 0`, `vol <= 0`, or `expiry < 0`.
+     Raises: `FinanceError.Error` if `spot <= 0`, `strike <= 0`, `vol <= 0`, or `expiry < 0`.
 
      Example: `let val g = blackScholes {optionKind = Instrument.Call, spot = 100.0, strike = 100.0, rate = 0.05, divYield = 0.0, vol = 0.2, expiry = 1.0} in Real.abs (#price g - 10.450583572185565) < 1.0e~9 end` *)
   val blackScholes : {
@@ -149,7 +151,7 @@ sig
 
   (* `impliedVolBlack spec` inverts `black76` via safeguarded Brent root-finding to recover lognormal Black implied volatility.
 
-     Raises: `Money.FinanceError` if `#targetPrice spec` violates no-arbitrage intrinsic bounds. *)
+     Raises: `FinanceError.Error` if `#targetPrice spec` violates no-arbitrage intrinsic bounds. *)
   val impliedVolBlack : {
     optionKind : Instrument.call_put,
     forward : real,
@@ -168,8 +170,17 @@ sig
 
   (* `priceInstrument meth env inst` prices any `Instrument.t` under pricing strategy `meth`.
 
-     Raises: `Money.FinanceError` if `meth` is incompatible with `inst` (e.g. `Pde1d` on a 5-stock basket) or market inputs are missing. *)
+     Raises: `FinanceError.Error` if `meth` is incompatible with `inst` (e.g. `Pde1d` on a 5-stock basket) or market inputs are missing. *)
   val priceInstrument : method -> {
+    market : Market.t,
+    fixings : Market.fixings,
+    reportingCurrency : Money.currency
+  } -> Instrument.t -> valuation
+
+  (* `priceInstrumentWithLimits lim meth env inst` prices `inst` under `meth` while enforcing `FinanceLimits.t` bounds `lim`.
+
+     Raises: `FinanceError.Error` if `lim` is invalid or any PDE / Monte Carlo resource limit is exceeded. *)
+  val priceInstrumentWithLimits : FinanceLimits.t -> method -> {
     market : Market.t,
     fixings : Market.fixings,
     reportingCurrency : Money.currency

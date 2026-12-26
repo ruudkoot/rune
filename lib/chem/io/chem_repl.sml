@@ -5,10 +5,61 @@
    Implements: CHEM_REPL *)
 structure ChemRepl :> CHEM_REPL =
 struct
-  val maxAtoms : int ref = ref 24
-  val ascii : bool ref = ref false
-  val showFormula : bool ref = ref true
-  val showProperties : bool ref = ref true
+  type print_options = {
+    maxAtoms : int,
+    ascii : bool,
+    showFormula : bool,
+    showProperties : bool
+  }
+
+  val defaultOptions : print_options = {
+    maxAtoms = 24,
+    ascii = false,
+    showFormula = true,
+    showProperties = true
+  }
+
+  val replOptions : print_options ref = ref defaultOptions
+  val maxAtoms : int ref = ref (#maxAtoms defaultOptions)
+  val ascii : bool ref = ref (#ascii defaultOptions)
+  val showFormula : bool ref = ref (#showFormula defaultOptions)
+  val showProperties : bool ref = ref (#showProperties defaultOptions)
+  val shadowOpts : print_options ref = ref defaultOptions
+
+  fun mergeField (refVal, recVal, oldVal) =
+    if refVal <> oldVal then refVal
+    else if recVal <> oldVal then recVal
+    else oldVal
+
+  fun syncOptions () : print_options =
+    let
+      val prev = !shadowOpts
+      val cur = !replOptions
+      val merged : print_options = {
+        maxAtoms = mergeField (!maxAtoms, #maxAtoms cur, #maxAtoms prev),
+        ascii = mergeField (!ascii, #ascii cur, #ascii prev),
+        showFormula = mergeField (!showFormula, #showFormula cur, #showFormula prev),
+        showProperties = mergeField (!showProperties, #showProperties cur, #showProperties prev)
+      }
+    in
+      replOptions := merged;
+      maxAtoms := #maxAtoms merged;
+      ascii := #ascii merged;
+      showFormula := #showFormula merged;
+      showProperties := #showProperties merged;
+      shadowOpts := merged;
+      merged
+    end
+
+  fun setPrintOptions (opts : print_options) : unit =
+    (replOptions := opts;
+     maxAtoms := #maxAtoms opts;
+     ascii := #ascii opts;
+     showFormula := #showFormula opts;
+     showProperties := #showProperties opts;
+     shadowOpts := opts)
+
+  fun getPrintOptions () : print_options = syncOptions ()
 
   fun fmtFixed (dec : int) (x : real) : string =
     let
@@ -24,8 +75,8 @@ struct
     | joinLines [d] = d
     | joinLines (d :: ds) = Pretty.concat [d, Pretty.hardline, joinLines ds]
 
-  fun propLinesForMol (mol : ChemMol.t) : unit Pretty.doc list =
-    if not (!showProperties) then []
+  fun propLinesForMol (opts : print_options, mol : ChemMol.t) : unit Pretty.doc list =
+    if not (#showProperties opts) then []
     else
       let
         val kvPairs = ChemMol.props mol
@@ -43,7 +94,7 @@ struct
             let
               val {logP, ...} = ChemDescriptor.crippenLogPAndMR mol
               val tpsaVal = ChemDescriptor.tpsa {includeSandP = false} mol
-              val sep = if !ascii then " | " else " \194\183 "
+              val sep = if #ascii opts then " | " else " \194\183 "
             in
               [Pretty.text (
                  "Descriptors: LogP=" ^ fmtFixed 2 logP
@@ -54,11 +105,11 @@ struct
         descLine @ kvLine
       end
 
-  fun compactMolNoFormula (mol : ChemMol.t) : unit Pretty.doc =
+  fun compactMolNoFormula (opts : print_options, mol : ChemMol.t) : unit Pretty.doc =
     let
       val n = ChemMol.atomCount mol
       val m = ChemMol.bondCount mol
-      val sep = if !ascii then " | " else " \194\183 "
+      val sep = if #ascii opts then " | " else " \194\183 "
       val t = ChemMol.title mol
       val titlePart = if t = "" then "" else " \"" ^ t ^ "\""
       val hdr =
@@ -81,63 +132,36 @@ struct
 
   fun prettyMol (mol : ChemMol.t) : unit Pretty.doc =
     let
+      val opts = syncOptions ()
       val baseDoc =
-        if !showFormula then
-          ChemFormat.molToDoc {ascii = !ascii, maxAtoms = !maxAtoms} mol
+        if #showFormula opts then
+          ChemFormat.molToDoc {ascii = #ascii opts, maxAtoms = #maxAtoms opts} mol
         else
-          compactMolNoFormula mol
-      val extra = propLinesForMol mol
+          compactMolNoFormula (opts, mol)
+      val extra = propLinesForMol (opts, mol)
     in
       if List.null extra then baseDoc
       else Pretty.group (joinLines (baseDoc :: extra))
     end
 
   fun prettyReaction (rxn : ChemReaction.reaction) : unit Pretty.doc =
-    ChemFormat.reactionToDoc {ascii = !ascii, maxAtoms = !maxAtoms} rxn
+    let val opts = syncOptions ()
+    in ChemFormat.reactionToDoc {ascii = #ascii opts, maxAtoms = #maxAtoms opts} rxn end
 
   fun prettyBio (st : ChemBio.structure_bio) : unit Pretty.doc =
-    ChemFormat.bioToDoc {ascii = !ascii, maxChains = Int.max (1, !maxAtoms)} st
+    let val opts = syncOptions ()
+    in ChemFormat.bioToDoc {ascii = #ascii opts, maxChains = Int.max (1, #maxAtoms opts)} st end
 
   fun prettyCrystal (cryst : ChemCrystal.crystal) : unit Pretty.doc =
-    ChemFormat.crystalToDoc {ascii = !ascii, maxSites = !maxAtoms} cryst
+    let val opts = syncOptions ()
+    in ChemFormat.crystalToDoc {ascii = #ascii opts, maxSites = #maxAtoms opts} cryst end
 
   fun prettyQc (qc : ChemQuantumIo.qc_result) : unit Pretty.doc =
-    ChemFormat.qcToDoc {ascii = !ascii} qc
-
-  fun textNode (s : string) : Compiler.pretty =
-    let
-      val w = DisplayWidth.columns s
-    in
-      if w = String.size s then Compiler.PrettyString s
-      else Compiler.PrettyStringWithWidth (s, w)
-    end
+    let val opts = syncOptions ()
+    in ChemFormat.qcToDoc {ascii = #ascii opts} qc end
 
   fun docToPretty (doc : unit Pretty.doc) : Compiler.pretty =
-    let
-      val width = Int.max (40, !Compiler.lineLength)
-      val pieces = Pretty.layout width doc
-      fun spaces n =
-        if n <= 0 then ""
-        else CharVector.tabulate (n, fn _ => #" ")
-      fun loop ([], acc) =
-            Compiler.PrettyBlock (0, true, [], List.rev acc)
-        | loop (p :: ps, acc) =
-            case p of
-              Pretty.Text s => loop (ps, textNode s :: acc)
-            | Pretty.Newline ind =>
-                let
-                  val acc' = Compiler.PrettyLineBreak :: acc
-                  val acc'' =
-                    if ind > 0 then Compiler.PrettyString (spaces ind) :: acc'
-                    else acc'
-                in
-                  loop (ps, acc'')
-                end
-            | Pretty.Begin () => loop (ps, acc)
-            | Pretty.End => loop (ps, acc)
-    in
-      loop (pieces, [])
-    end
+    PrettyRepl.unitDocToPrettyWith (Int.max (40, !Compiler.lineLength)) doc
 
   val dots : Compiler.pretty =
     Compiler.PrettyBlock

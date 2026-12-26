@@ -4,7 +4,10 @@
 
    Area: Machine learning, NLP, and vision
 
-   See also: `SPEECH_ERROR`, `SPEECH_VAD`, `STFT`, `SPECTRAL_WINDOW`, `AUDIO`, `TENSOR` *)
+   Equivalents: `librosa.feature`, `torchaudio.transforms`, Kaldi `featbin`,
+   `whisper.audio.log_mel_spectrogram`.
+
+   See also: `SPEECH_ERROR`, `SPEECH_LIMITS`, `SPEECH_VAD`, `STFT`, `SPECTRAL_WINDOW`, `AUDIO`, `TENSOR` *)
 signature SPEECH_FEATURE =
 sig
   (* Analysis and synthesis window function shapes. *)
@@ -22,7 +25,7 @@ sig
 
   (* `window (kind, n)` computes a length-`n` periodic DSP window vector via `SpectralWindow.window`.
 
-     Raises: `SpeechError.Error` if `n <= 0` or `n > #maxFftSize SpeechError.defaults`.
+     Raises: `SpeechError.Error` if `n <= 0` or `n > #maxFftSize SpeechLimits.default`.
 
      Example: `Vector.length (SpeechFeature.window (SpeechFeature.Hann, 8)) = 8` *)
   val window : window_kind * int -> real vector
@@ -57,7 +60,7 @@ sig
   (* `stftWithLimits lim cfg audio` runs `stft cfg audio` under explicit resource bounds `lim`.
 
      Raises: `SpeechError.Error` on invalid STFT parameters or exceeded `lim` caps. *)
-  val stftWithLimits : SpeechError.limits -> {
+  val stftWithLimits : SpeechLimits.t -> {
     nFft : int,
     hopLength : int,
     winLength : int,
@@ -101,7 +104,7 @@ sig
   (* `whisperLogMelWithLimits lim {nMels} audio` runs `whisperLogMel` enforcing `lim`.
 
      Raises: `SpeechError.Error` if `nMels <= 0` or `audio` exceeds `lim`. *)
-  val whisperLogMelWithLimits : SpeechError.limits -> {nMels : int} -> Audio.t -> Real32.real Tensor.t
+  val whisperLogMelWithLimits : SpeechLimits.t -> {nMels : int} -> Audio.t -> Real32.real Tensor.t
 
   (* `mfcc cfg audio` computes `[nMfcc, nFrames]` (or `[3 * nMfcc, nFrames]`) MFCC features.
 

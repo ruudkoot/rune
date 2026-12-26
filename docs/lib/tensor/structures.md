@@ -24,6 +24,7 @@ the signature names and no others.
 | [`TensorDtype.BFloat16`](str/TensorDtype.BFloat16.md) | *in* | [`TENSOR_DTYPE`](sig/TENSOR_DTYPE.md) |  |  | [lib/tensor/tensor\_dtype.sml](../../../lib/tensor/tensor_dtype.sml) |
 | [`TensorDtype.Float16`](str/TensorDtype.Float16.md) | *in* | [`TENSOR_DTYPE`](sig/TENSOR_DTYPE.md) |  |  | [lib/tensor/tensor\_dtype.sml](../../../lib/tensor/tensor_dtype.sml) |
 | [`TensorError`](str/TensorError.md) | :> | [`TENSOR_ERROR`](sig/TENSOR_ERROR.md) |  |  | [lib/tensor/tensor\_error.sml](../../../lib/tensor/tensor_error.sml) |
+| [`TensorLimits`](str/TensorLimits.md) | :> | [`TENSOR_LIMITS`](sig/TENSOR_LIMITS.md) |  |  | [lib/tensor/tensor\_limits.sml](../../../lib/tensor/tensor_limits.sml) |
 | [`TensorOptimize`](str/TensorOptimize.md) | :> | [`TENSOR_OPTIMIZE`](sig/TENSOR_OPTIMIZE.md) |  |  | [lib/tensor/tensor\_optimize.sml](../../../lib/tensor/tensor_optimize.sml) |
 | [`TensorPretty`](str/TensorPretty.md) | :> | [`TENSOR_PRETTY`](sig/TENSOR_PRETTY.md) |  |  | [lib/tensor/tensor\_pretty.sml](../../../lib/tensor/tensor_pretty.sml) |
 | [`TensorRepl`](str/TensorRepl.md) | :> | [`TENSOR_REPL`](sig/TENSOR_REPL.md) |  |  | [lib/tensor/tensor\_repl.sml](../../../lib/tensor/tensor_repl.sml) |

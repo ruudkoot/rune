@@ -2,9 +2,9 @@
    general non-symmetric, and rectangular damped least-squares systems over
    `'a LinearOp.t` across `F64`, `F32`, `C128`, and `C64`.
 
-   External equivalents: SciPy scipy.sparse.linalg (`cg`, `minres`, `gmres`,
-   `lgmres`, `bicgstab`, `qmr`, `tfqmr`, `cgs`, `lsqr`, `lsmr`), PETSc KSP,
-   Julia Krylov.jl, Trilinos Belos.
+   Equivalents: SciPy `scipy.sparse.linalg` (`cg`, `minres`, `gmres`,
+   `lgmres`, `bicgstab`, `qmr`, `tfqmr`, `cgs`, `lsqr`, `lsmr`), PETSc `KSP`,
+   Julia `Krylov.jl`, Trilinos `Belos`.
 
    Area: Mathematics, time, and finance *)
 signature SPARSE_KRYLOV =
@@ -57,19 +57,19 @@ sig
 
   (* `cg opts args` solves SPD or HPD system `A x = b` via Preconditioned Conjugate Gradient.
 
-     Raises: `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,
+     Raises: `SparseError.Error` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,
      `InvalidOption`, or `NonFiniteInput`). *)
   val cg : options -> {a : 'a LinearOp.t, b : 'a Tensor.t, x0 : 'a Tensor.t option, precond : 'a LinearOp.t option} -> 'a solve_result
 
   (* `minres opts args` solves symmetric or Hermitian indefinite system `A x = b` via MINRES.
 
-     Raises: `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,
+     Raises: `SparseError.Error` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,
      `InvalidOption`, or `NonFiniteInput`). *)
   val minres : options -> {a : 'a LinearOp.t, b : 'a Tensor.t, x0 : 'a Tensor.t option, precond : 'a LinearOp.t option} -> 'a solve_result
 
   (* `symmlq opts args` solves symmetric or Hermitian indefinite system `A x = b` via SYMMLQ.
 
-     Raises: `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,
+     Raises: `SparseError.Error` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,
      `InvalidOption`, or `NonFiniteInput`). *)
   val symmlq : options -> {a : 'a LinearOp.t, b : 'a Tensor.t, x0 : 'a Tensor.t option, precond : 'a LinearOp.t option} -> 'a solve_result
 
@@ -77,55 +77,55 @@ sig
 
   (* `gmres opts args` solves general `A x = b` via restarted Arnoldi GMRES with 2-pass MGS reorthogonalization.
 
-     Raises: `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,
+     Raises: `SparseError.Error` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,
      `InvalidOption`, or `NonFiniteInput`). *)
   val gmres : options -> {a : 'a LinearOp.t, b : 'a Tensor.t, x0 : 'a Tensor.t option, precond : 'a LinearOp.t option} -> 'a solve_result
 
   (* `fgmres opts args` solves `A x = b` via Flexible GMRES supporting variable right preconditioners.
 
-     Raises: `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,
+     Raises: `SparseError.Error` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,
      `InvalidOption`, or `NonFiniteInput`). *)
   val fgmres : options -> {a : 'a LinearOp.t, b : 'a Tensor.t, x0 : 'a Tensor.t option, precond : 'a LinearOp.t option} -> 'a solve_result
 
   (* `lgmres opts args` solves `A x = b` via LGMRES augmenting restart subspaces with `outerK` error vectors.
 
-     Raises: `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,
+     Raises: `SparseError.Error` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,
      `InvalidOption`, or `NonFiniteInput`). *)
   val lgmres : options -> {a : 'a LinearOp.t, b : 'a Tensor.t, x0 : 'a Tensor.t option, precond : 'a LinearOp.t option} -> 'a solve_result
 
   (* `bicgstab opts args` solves `A x = b` via Van der Vorst BiCGSTAB.
 
-     Raises: `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,
+     Raises: `SparseError.Error` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,
      `InvalidOption`, or `NonFiniteInput`). *)
   val bicgstab : options -> {a : 'a LinearOp.t, b : 'a Tensor.t, x0 : 'a Tensor.t option, precond : 'a LinearOp.t option} -> 'a solve_result
 
   (* `bicgstabL opts args` solves `A x = b` via Sleijpen-Fokkema BiCGSTAB(ell) for `ell >= 1`.
 
-     Raises: `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,
+     Raises: `SparseError.Error` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,
      `InvalidOption`, or `NonFiniteInput`). *)
   val bicgstabL : options -> {a : 'a LinearOp.t, b : 'a Tensor.t, x0 : 'a Tensor.t option, precond : 'a LinearOp.t option} -> 'a solve_result
 
   (* `tfqmr opts args` solves `A x = b` via transpose-free QMR (`TFQMR`).
 
-     Raises: `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,
+     Raises: `SparseError.Error` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,
      `InvalidOption`, or `NonFiniteInput`). *)
   val tfqmr : options -> {a : 'a LinearOp.t, b : 'a Tensor.t, x0 : 'a Tensor.t option, precond : 'a LinearOp.t option} -> 'a solve_result
 
   (* `qmr opts args` solves `A x = b` via two-sided Lanczos QMR requiring `LinearOp.rmatvec`.
 
-     Raises: `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,
+     Raises: `SparseError.Error` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,
      `InvalidOption`, `NonFiniteInput`, or `UnsupportedOperation`). *)
   val qmr : options -> {a : 'a LinearOp.t, b : 'a Tensor.t, x0 : 'a Tensor.t option, precond : 'a LinearOp.t option} -> 'a solve_result
 
   (* `idrS opts args` solves `A x = b` via Induced Dimension Reduction `IDR(s)` for `s >= 1`.
 
-     Raises: `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,
+     Raises: `SparseError.Error` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,
      `InvalidOption`, or `NonFiniteInput`). *)
   val idrS : options -> {a : 'a LinearOp.t, b : 'a Tensor.t, x0 : 'a Tensor.t option, precond : 'a LinearOp.t option} -> 'a solve_result
 
   (* `cgs opts args` solves `A x = b` via Conjugate Gradient Squared (`CGS`).
 
-     Raises: `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,
+     Raises: `SparseError.Error` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,
      `InvalidOption`, or `NonFiniteInput`). *)
   val cgs : options -> {a : 'a LinearOp.t, b : 'a Tensor.t, x0 : 'a Tensor.t option, precond : 'a LinearOp.t option} -> 'a solve_result
 
@@ -133,13 +133,13 @@ sig
 
   (* `lsqr opts args` solves damped least-squares `min ||A x - b||_2^2 + damp^2 ||x||_2^2` via Golub-Kahan.
 
-     Raises: `SparseError.SparseError` (`InvalidDtype`, `DimensionMismatch`, `InvalidOption`,
+     Raises: `SparseError.Error` (`InvalidDtype`, `DimensionMismatch`, `InvalidOption`,
      `NonFiniteInput`, or `UnsupportedOperation`). *)
   val lsqr : options -> {a : 'a LinearOp.t, b : 'a Tensor.t, x0 : 'a Tensor.t option, precond : 'a LinearOp.t option} -> 'a solve_result
 
   (* `lsqrWithStats opts args` runs `lsqr` and also returns column standard errors, `anorm`, `acond`, and `xnorm`.
 
-     Raises: `SparseError.SparseError` (`InvalidDtype`, `DimensionMismatch`, `InvalidOption`,
+     Raises: `SparseError.Error` (`InvalidDtype`, `DimensionMismatch`, `InvalidOption`,
      `NonFiniteInput`, or `UnsupportedOperation`). *)
   val lsqrWithStats : options -> {a : 'a LinearOp.t, b : 'a Tensor.t, x0 : 'a Tensor.t option, precond : 'a LinearOp.t option} -> {
     result : 'a solve_result,
@@ -151,7 +151,7 @@ sig
 
   (* `lsmr opts args` solves damped least-squares minimizing `||A^H r||_2` monotonically.
 
-     Raises: `SparseError.SparseError` (`InvalidDtype`, `DimensionMismatch`, `InvalidOption`,
+     Raises: `SparseError.Error` (`InvalidDtype`, `DimensionMismatch`, `InvalidOption`,
      `NonFiniteInput`, or `UnsupportedOperation`). *)
   val lsmr : options -> {a : 'a LinearOp.t, b : 'a Tensor.t, x0 : 'a Tensor.t option, precond : 'a LinearOp.t option} -> 'a solve_result
 end

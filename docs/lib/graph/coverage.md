@@ -19,13 +19,14 @@ documented when a comment describes it, alone or together with the entry before 
 | [`GRAPH_HIERARCHY`](sig/GRAPH_HIERARCHY.md) | 25 | 25 | 100% | 20 | 20 |
 | [`GRAPH_HYPER`](sig/GRAPH_HYPER.md) | 20 | 20 | 100% | 14 | 14 |
 | [`GRAPH_ISO`](sig/GRAPH_ISO.md) | 15 | 15 | 100% | 6 | 6 |
-| [`GRAPH_LIMITS`](sig/GRAPH_LIMITS.md) | 5 | 5 | 100% | 3 | 3 |
+| [`GRAPH_LIMITS`](sig/GRAPH_LIMITS.md) | 9 | 9 | 100% | 3 | 3 |
 | [`GRAPH_MATCH`](sig/GRAPH_MATCH.md) | 15 | 15 | 100% | 8 | 8 |
 | [`GRAPH_PATH`](sig/GRAPH_PATH.md) | 34 | 34 | 100% | 24 | 24 |
 | [`GRAPH_PLANAR`](sig/GRAPH_PLANAR.md) | 14 | 14 | 100% | 7 | 7 |
+| [`GRAPH_REPL`](sig/GRAPH_REPL.md) | 8 | 8 | 100% | 5 | 5 |
 | [`GRAPH_STRUCT`](sig/GRAPH_STRUCT.md) | 21 | 21 | 100% | 13 | 13 |
 | [`GRAPH_TRAVERSE`](sig/GRAPH_TRAVERSE.md) | 39 | 39 | 100% | 22 | 22 |
-| **all** | 482 | 482 | 100% | 349 | 349 |
+| **all** | 494 | 494 | 100% | 354 | 354 |
 
 ## Members a signature describes
 
@@ -34,7 +35,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-19 structures have a page, with 482 members, of which 482 (100%) are described by a signature.
+20 structures have a page, with 494 members, of which 494 (100%) are described by a signature.
 
 ## Examples that are run
 

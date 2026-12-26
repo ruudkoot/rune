@@ -20,7 +20,8 @@ exports (signature GRAPH_ERROR, structure GraphError,
          signature GRAPH_CENTRALITY, structure GraphCentrality,
          signature GRAPH_COMMUNITY, structure GraphCommunity,
          signature GRAPH_ISO, structure GraphIso,
-         signature GRAPH_GEN, structure GraphGen)
+         signature GRAPH_GEN, structure GraphGen,
+         signature GRAPH_REPL, structure GraphRepl)
 annotate "demand" in
   graph_error_sig.sml
   graph_error.sml
@@ -60,4 +61,6 @@ annotate "demand" in
   graph_iso.sml
   graph_gen_sig.sml
   graph_gen.sml
+  graph_repl_sig.sml
+  graph_repl.sml
 end

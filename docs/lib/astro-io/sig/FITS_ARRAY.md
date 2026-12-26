@@ -84,7 +84,7 @@ sig
     <a href="#fld-fromnativebytes.scaling">scaling</a> : scaling,
     <a href="#fld-fromnativebytes.bytes">bytes</a> : Word8Vector.vector
   } -&gt; t
-  val <a href="#val-frombigendianbytes">fromBigEndianBytes</a> : AstroError.limits -&gt; {
+  val <a href="#val-frombigendianbytes">fromBigEndianBytes</a> : AstroLimits.t -&gt; {
     <a href="#fld-frombigendianbytes.bitpix">bitpix</a> : bitpix,
     <a href="#fld-frombigendianbytes.shape">shape</a> : int list,
     <a href="#fld-frombigendianbytes.scaling">scaling</a> : scaling,
@@ -349,7 +349,7 @@ val fromNativeBytes : {
 ### <a name="val-frombigendianbytes"></a>`fromBigEndianBytes`
 
 ```sml
-val fromBigEndianBytes : AstroError.limits -> {
+val fromBigEndianBytes : AstroLimits.t -> {
   bitpix : bitpix,
   shape : int list,
   scaling : scaling,

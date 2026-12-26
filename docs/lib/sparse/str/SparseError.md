@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`SPARSE_ERROR`](../sig/SPARSE_ERROR.md) |
 | Status | required |
-| Members | 6 |
+| Members | 7 |
 | Tests | not listed |
 | Source | [lib/sparse/sparse\_error.sml](../../../../lib/sparse/sparse_error.sml) |
 
@@ -27,9 +27,10 @@ What each means is on [`SPARSE_ERROR`](../sig/SPARSE_ERROR.md); the types are th
 | --- | --- | --- |
 | datatype | [`error_code`](../sig/SPARSE_ERROR.md#type-error_code) | `DimensionMismatch` &#124; `IndexOutOfBounds` &#124; `InvalidFormat` &#124; `InvalidDtype` &#124; `InvalidOption` &#124; `NonFiniteInput` &#124; `SingularMatrix` &#124; `NotPositiveDefinite` &#124; `NotSymmetric` &#124; `NotHermitian` &#124; `NotSquare` &#124; `Breakdown` &#124; `ConvergenceFailure` &#124; `PatternMismatch` &#124; `LimitExceeded` &#124; `FillLimitExceeded` &#124; `UnsupportedOperation` |
 | type | [`info`](../sig/SPARSE_ERROR.md#type-info) | `{code : error_code, message : string}` |
+| exception | [`Error`](../sig/SPARSE_ERROR.md#exn-error) | `of info` |
 | exception | [`SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) | `of info` |
-| val | [`codeName`](../sig/SPARSE_ERROR.md#val-codename) | `error_code -> string` |
-| val | [`fail`](../sig/SPARSE_ERROR.md#val-fail) | `error_code -> string -> 'a` |
+| val | [`codeToString`](../sig/SPARSE_ERROR.md#val-codetostring) | `error_code -> string` |
+| val | [`fail`](../sig/SPARSE_ERROR.md#val-fail) | `error_code * string -> 'a` |
 | val | [`format`](../sig/SPARSE_ERROR.md#val-format) | `info -> string` |
 
 ---

@@ -1,7 +1,7 @@
 {
  "signatures": {
   "SPEECH_WHISPER": {
-   "doc": "Pure-SML Whisper Encoder-Decoder Transformer, GGUF v2/v3 (with K-quants) &amp;\nlegacy GGML binary reader, HuggingFace `.safetensors` loader, `LlmKvCache`\ngreedy/beam decoding, `NnOps` forward kernels, `TokenizerStream` decoding,\nlanguage detection, and canonical `asr_backend` hooks.\n\n**Equivalents** OpenAI `whisper`; `whisper.cpp`; HuggingFace\n`WhisperForConditionalGeneration`.\n\n**See also** `SPEECH_ERROR`, `SPEECH_FEATURE`, `SPEECH_TRANSCRIPT`, `GGUF`,\n`GGUF_QUANT`, `LLM_KV_CACHE`, `NN_OPS`, `TOKENIZER`, `TOKENIZER_STREAM`\n\n",
+   "doc": "Pure-SML Whisper Encoder-Decoder Transformer, GGUF v2/v3 (with K-quants) &amp;\nlegacy GGML binary reader, HuggingFace `.safetensors` loader, `LlmKvCache`\ngreedy/beam decoding, `NnOps` forward kernels, `TokenizerStream` decoding,\nlanguage detection, and canonical `asr_backend` hooks.\n\n**Equivalents** OpenAI `whisper`; `whisper.cpp`; HuggingFace\n`WhisperForConditionalGeneration`.\n\n**See also** `SPEECH_ERROR`, `SPEECH_LIMITS`, `SPEECH_FEATURE`, `SPEECH_TRANSCRIPT`, `GGUF`,\n`GGUF_QUANT`, `LLM_KV_CACHE`, `NN_OPS`, `TOKENIZER`, `TOKENIZER_STREAM`\n\n",
    "page": "sig/SPEECH_WHISPER.md",
    "members": [
     {
@@ -85,13 +85,13 @@
      "kind": "val",
      "name": "loadGgufBytes",
      "spec": "val loadGgufBytes : Word8Vector.vector -> model",
-     "doc": "`loadGgufBytes bytes` parses a GGUF v2/v3 or legacy GGML payload under `SpeechError.defaults`.\n\nDequantizes `F32`, `F16`, `BF16`, legacy quants (`Q4_0`, `Q4_1`, `Q5_0`, `Q5_1`, `Q8_0`, `Q8_1`),\nand K-quants (`Q2_K`..`Q8_K`, including `Q4_K`, `Q5_K`, `Q6_K`) via `Gguf` and `GgufQuant`.\n\n**Raises** `SpeechError.Error` with `ModelFormat`, `Quantization`, or `LimitExceeded` on invalid data.\n\n",
+     "doc": "`loadGgufBytes bytes` parses a GGUF v2/v3 or legacy GGML payload under `SpeechLimits.default`.\n\nDequantizes `F32`, `F16`, `BF16`, legacy quants (`Q4_0`, `Q4_1`, `Q5_0`, `Q5_1`, `Q8_0`, `Q8_1`),\nand K-quants (`Q2_K`..`Q8_K`, including `Q4_K`, `Q5_K`, `Q6_K`) via `Gguf` and `GgufQuant`.\n\n**Raises** `SpeechError.Error` with `ModelFormat`, `Quantization`, or `LimitExceeded` on invalid data.\n\n",
      "page": "sig/SPEECH_WHISPER.md#val-loadggufbytes"
     },
     {
      "kind": "val",
      "name": "loadGgufWithLimits",
-     "spec": "val loadGgufWithLimits : SpeechError.limits -> Word8Vector.vector -> model",
+     "spec": "val loadGgufWithLimits : SpeechLimits.t -> Word8Vector.vector -> model",
      "doc": "`loadGgufWithLimits lim bytes` parses GGUF v2/v3 or legacy GGML bytes enforcing `lim` pre-allocation.\n\n**Raises** `SpeechError.Error` with `ModelFormat`, `Quantization`, or `LimitExceeded` on bomb/bad inputs.\n\n",
      "page": "sig/SPEECH_WHISPER.md#val-loadggufwithlimits"
     },
@@ -105,7 +105,7 @@
     {
      "kind": "val",
      "name": "loadGgufFileWithLimits",
-     "spec": "val loadGgufFileWithLimits : SpeechError.limits -> string -> model",
+     "spec": "val loadGgufFileWithLimits : SpeechLimits.t -> string -> model",
      "doc": "`loadGgufFileWithLimits lim path` reads and parses a GGUF/GGML file from `path` enforcing `lim`.\n\n**Raises** `SpeechError.Error` with `ModelFormat`, `Quantization`, or `LimitExceeded` on failure.\n\n",
      "page": "sig/SPEECH_WHISPER.md#val-loadgguffilewithlimits"
     },
@@ -126,7 +126,7 @@
     {
      "kind": "val",
      "name": "loadSafetensorsWithLimits",
-     "spec": "val loadSafetensorsWithLimits : SpeechError.limits -> {\n  weightsBytes : Word8Vector.vector,\n  configJson : string,\n  tokenizerJson : string\n} -> model",
+     "spec": "val loadSafetensorsWithLimits : SpeechLimits.t -> {\n  weightsBytes : Word8Vector.vector,\n  configJson : string,\n  tokenizerJson : string\n} -> model",
      "doc": "`loadSafetensorsWithLimits lim {weightsBytes, configJson, tokenizerJson}` loads with resource caps `lim`.\n\n**Raises** `SpeechError.Error` with `ModelFormat`, `Quantization`, or `LimitExceeded` on failure.\n\n",
      "page": "sig/SPEECH_WHISPER.md#val-loadsafetensorswithlimits"
     },
@@ -147,7 +147,7 @@
     {
      "kind": "val",
      "name": "detectLanguageWithLimits",
-     "spec": "val detectLanguageWithLimits : SpeechError.limits -> model -> Audio.t -> {\n  language : string,\n  probability : real,\n  topK : (string * real) list\n}",
+     "spec": "val detectLanguageWithLimits : SpeechLimits.t -> model -> Audio.t -> {\n  language : string,\n  probability : real,\n  topK : (string * real) list\n}",
      "doc": "`detectLanguageWithLimits lim m audio` predicts spoken language enforcing `lim`.\n\n**Raises** `SpeechError.Error` on audio, limit, or missing language-token errors.\n\n",
      "page": "sig/SPEECH_WHISPER.md#val-detectlanguagewithlimits"
     },
@@ -161,7 +161,7 @@
     {
      "kind": "val",
      "name": "transcribeWithLimits",
-     "spec": "val transcribeWithLimits : SpeechError.limits -> model -> decode_options -> Audio.t -> SpeechTranscript.t",
+     "spec": "val transcribeWithLimits : SpeechLimits.t -> model -> decode_options -> Audio.t -> SpeechTranscript.t",
      "doc": "`transcribeWithLimits lim m opts audio` runs `transcribe` enforcing resource caps `lim`.\n\n**Raises** `SpeechError.Error` on invalid options, audio, limits, or backend errors.\n\n",
      "page": "sig/SPEECH_WHISPER.md#val-transcribewithlimits"
     },

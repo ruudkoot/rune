@@ -5,18 +5,65 @@
    Implements: MESH_REPL *)
 structure MeshRepl :> MESH_REPL =
 struct
-  val maxItems : int ref = ref 16
-  val ascii : bool ref = ref false
-  val showDetails : bool ref = ref true
+  type print_options = {
+    maxItems : int,
+    ascii : bool,
+    showDetails : bool
+  }
 
-  fun sep () : string =
-    if !ascii then " | " else " \194\183 "
+  val defaultOptions : print_options = {
+    maxItems = 16,
+    ascii = false,
+    showDetails = true
+  }
 
-  fun branchMid () : string =
-    if !ascii then "|- " else "\226\148\156\226\148\128 "
+  val maxItems : int ref = ref (#maxItems defaultOptions)
+  val ascii : bool ref = ref (#ascii defaultOptions)
+  val showDetails : bool ref = ref (#showDetails defaultOptions)
+  val replOptions : print_options ref = ref defaultOptions
+  val lastReplOptions : print_options ref = ref defaultOptions
 
-  fun branchEnd () : string =
-    if !ascii then "`- " else "\226\148\148\226\148\128 "
+  fun syncOptions () : print_options =
+    let
+      val ro = !replOptions
+    in
+      if ro <> !lastReplOptions then
+        (maxItems := #maxItems ro;
+         ascii := #ascii ro;
+         showDetails := #showDetails ro;
+         lastReplOptions := ro;
+         ro)
+      else
+        let
+          val cur : print_options = {
+            maxItems = !maxItems,
+            ascii = !ascii,
+            showDetails = !showDetails
+          }
+        in
+          replOptions := cur;
+          lastReplOptions := cur;
+          cur
+        end
+    end
+
+  fun setPrintOptions (opts : print_options) : unit =
+    (maxItems := #maxItems opts;
+     ascii := #ascii opts;
+     showDetails := #showDetails opts;
+     replOptions := opts;
+     lastReplOptions := opts)
+
+  fun getPrintOptions () : print_options = syncOptions ()
+
+  fun sep (opts : print_options) : string =
+    if #ascii opts then " | " else " \194\183 "
+
+  fun branchMid (opts : print_options) : string =
+    if #ascii opts then "|- " else "\226\148\156\226\148\128 "
+
+  fun branchEnd (opts : print_options) : string =
+    if #ascii opts then "`- " else "\226\148\148\226\148\128 "
 
   fun fmtFixed (dec : int) (x : real) : string =
     if Real.isNan x then "nan"
@@ -48,16 +95,17 @@ struct
 
   fun prettyMesh (m : Mesh.t) : unit Pretty.doc =
     let
+      val opts = syncOptions ()
       val v = Mesh.vertexCount m
       val t = Mesh.triangleCount m
-      val s = sep ()
+      val s = sep opts
       val hdr =
         Pretty.text (
           "Mesh" ^ optQuoted (Mesh.name m) ^ ": "
           ^ Int.toString v ^ " vertices"
           ^ s ^ Int.toString t ^ " triangles")
       val extra =
-        if not (!showDetails) then []
+        if not (#showDetails opts) then []
         else
           let
             val chans =
@@ -85,11 +133,12 @@ struct
 
   fun prettyPolyMesh (pm : PolyMesh.t) : unit Pretty.doc =
     let
+      val opts = syncOptions ()
       val raw = PolyMesh.toRaw pm
       val v = PolyMesh.vertexCount pm
       val f = PolyMesh.faceCount pm
       val c = PolyMesh.cornerCount pm
-      val s = sep ()
+      val s = sep opts
       val kind =
         if f = 0 then "empty"
         else if PolyMesh.isPureTriangles pm then "triangles"
@@ -102,7 +151,7 @@ struct
           ^ s ^ Int.toString f ^ " faces (" ^ kind ^ ")"
           ^ s ^ Int.toString c ^ " corners")
       val extra =
-        if not (!showDetails) then []
+        if not (#showDetails opts) then []
         else
           let
             val chans =
@@ -123,12 +172,13 @@ struct
 
   fun prettyHalfEdge (he : HalfEdge.t) : unit Pretty.doc =
     let
+      val opts = syncOptions ()
       val v = HalfEdge.vertexCount he
       val e = HalfEdge.edgeCount he
       val f = HalfEdge.faceCount he
       val h = HalfEdge.halfEdgeCount he
       val chi = HalfEdge.eulerCharacteristic he
-      val s = sep ()
+      val s = sep opts
       val closedStr =
         if HalfEdge.isClosed he then "closed"
         else "open (" ^ Int.toString (List.length (HalfEdge.boundaryLoops he)) ^ " loops)"
@@ -142,7 +192,7 @@ struct
           ^ s ^ "chi=" ^ Int.toString chi
           ^ s ^ closedStr)
       val extra =
-        if not (!showDetails) then []
+        if not (#showDetails opts) then []
         else
           case HalfEdge.genus he of
             NONE => []
@@ -153,8 +203,9 @@ struct
 
   fun prettyBvh (bvh : MeshBvh.t) : unit Pretty.doc =
     let
+      val opts = syncOptions ()
       val st = MeshBvh.stats bvh
-      val s = sep ()
+      val s = sep opts
       val hdr =
         Pretty.text (
           "MeshBvh: "
@@ -164,7 +215,7 @@ struct
           ^ s ^ "depth=" ^ Int.toString (#maxDepth st)
           ^ s ^ "SAH=" ^ fmtFixed 2 (#sahCost st))
       val extra =
-        if not (!showDetails) then []
+        if not (#showDetails opts) then []
         else [Pretty.text ("Bounds: " ^ fmtBBox (MeshBvh.bounds bvh))]
     in
       Pretty.group (joinLines (hdr :: extra))
@@ -172,9 +223,10 @@ struct
 
   fun prettyPointCloud (pc : MeshPointCloud.t) : unit Pretty.doc =
     let
+      val opts = syncOptions ()
       val n = MeshPointCloud.pointCount pc
       val raw = MeshPointCloud.toRaw pc
-      val s = sep ()
+      val s = sep opts
       val chans =
         (if isSome (#normals raw) then ["normals"] else [])
         @ (if isSome (#colors raw) then ["colors"] else [])
@@ -186,7 +238,7 @@ struct
           "PointCloud: " ^ Int.toString n ^ " points"
           ^ (if List.null chans then "" else s ^ String.concatWith ", " chans))
       val extra =
-        if not (!showDetails) then []
+        if not (#showDetails opts) then []
         else [Pretty.text ("Bounds: " ^ fmtBBox (MeshPointCloud.bounds pc))]
     in
       Pretty.group (joinLines (hdr :: extra))
@@ -194,7 +246,8 @@ struct
 
   fun prettyScene (sc : MeshScene.scene) : unit Pretty.doc =
     let
-      val s = sep ()
+      val opts = syncOptions ()
+      val s = sep opts
       val nNodes = Vector.length (#nodes sc)
       val nRoots = Vector.length (#roots sc)
       val nMeshes = Vector.length (#meshes sc)
@@ -210,15 +263,15 @@ struct
           ^ s ^ Int.toString nSkins ^ " skins"
           ^ s ^ Int.toString nAnims ^ " animations")
       val nodeLines =
-        if not (!showDetails) orelse nNodes = 0 orelse !maxItems <= 0 then []
+        if not (#showDetails opts) orelse nNodes = 0 orelse #maxItems opts <= 0 then []
         else
           let
-            val cap = Int.min (!maxItems, nNodes)
+            val cap = Int.min (#maxItems opts, nNodes)
             val truncated = nNodes > cap
             fun fmtNode i =
               let
                 val nd = Vector.sub (#nodes sc, i)
-                val pfx = if i = cap - 1 andalso not truncated then branchEnd () else branchMid ()
+                val pfx = if i = cap - 1 andalso not truncated then branchEnd opts else branchMid opts
                 val tag =
                   case #name nd of
                     SOME nm => if nm = "" then "#" ^ Int.toString i else nm
@@ -237,7 +290,7 @@ struct
             val lines = List.tabulate (cap, fmtNode)
           in
             if truncated then
-              lines @ [Pretty.text (branchEnd () ^ "... (" ^ Int.toString (nNodes - cap) ^ " more)")]
+              lines @ [Pretty.text (branchEnd opts ^ "... (" ^ Int.toString (nNodes - cap) ^ " more)")]
             else
               lines
           end
@@ -247,7 +300,8 @@ struct
 
   fun prettyReport (rep : MeshRepair.mesh_report) : unit Pretty.doc =
     let
-      val s = sep ()
+      val opts = syncOptions ()
+      val s = sep opts
       val yesNo = fn true => "yes" | false => "no"
       val genusStr = case #genus rep of NONE => "n/a" | SOME g => Int.toString g
       val selfStr = case #selfIntersections rep of NONE => "unchecked" | SOME n => Int.toString n
@@ -260,20 +314,20 @@ struct
           ^ s ^ Int.toString (#connectedComponents rep) ^ " comp(s)")
       val l2 =
         Pretty.text (
-          branchMid () ^ "manifold=" ^ yesNo (#isManifold rep)
+          branchMid opts ^ "manifold=" ^ yesNo (#isManifold rep)
           ^ s ^ "watertight=" ^ yesNo (#isWatertight rep)
           ^ s ^ "oriented=" ^ yesNo (#isConsistentlyOriented rep)
           ^ s ^ "chi=" ^ Int.toString (#eulerCharacteristic rep)
           ^ s ^ "genus=" ^ genusStr)
       val l3 =
         Pretty.text (
-          branchMid () ^ "boundaryEdges=" ^ Int.toString (#boundaryEdges rep)
+          branchMid opts ^ "boundaryEdges=" ^ Int.toString (#boundaryEdges rep)
           ^ " (" ^ Int.toString (#boundaryLoops rep) ^ " loops)"
           ^ s ^ "nonManifoldE=" ^ Int.toString (#nonManifoldEdges rep)
           ^ s ^ "nonManifoldV=" ^ Int.toString (#nonManifoldVertices rep))
       val l4 =
         Pretty.text (
-          branchEnd () ^ "degen=" ^ Int.toString (#degenerateTriangles rep)
+          branchEnd opts ^ "degen=" ^ Int.toString (#degenerateTriangles rep)
           ^ s ^ "dup=" ^ Int.toString (#duplicateTriangles rep)
           ^ s ^ "unrefV=" ^ Int.toString (#unreferencedVertices rep)
           ^ s ^ "selfIsect=" ^ selfStr)

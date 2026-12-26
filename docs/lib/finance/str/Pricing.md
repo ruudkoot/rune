@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`PRICING`](../sig/PRICING.md) |
 | Status | required |
-| Members | 23 |
+| Members | 24 |
 | Tests | not listed |
 | Source | [lib/finance/pricing.sml](../../../../lib/finance/pricing.sml) |
 
@@ -43,6 +43,7 @@ What each means is on [`PRICING`](../sig/PRICING.md); the types are this structu
 | val | [`optionGreeks`](../sig/PRICING.md#val-optiongreeks) | `method -> {fixings : Market.fixings, market : Market.t} -> Instrument.t -> option_greeks` |
 | val | [`priceContract`](../sig/PRICING.md#val-pricecontract) | `{antithetic : bool, maxStepsPerYear : int, model : {currencyHw1f : (Money.currency * {meanReversion : real, sigma : real}) list, defaultHw1f : {meanReversion : real, sigma : real}, equityModels : (string * MonteCarlo.equity_dynamics) list, lsmPolynomialDegree : int}, numPaths : int, seed : Word64.word, timeGrid : CivilDate.t vector option} -> {fixings : Market.fixings, market : Market.t, reportingCurrency : Money.currency} -> Contract.t -> valuation` |
 | val | [`priceInstrument`](../sig/PRICING.md#val-priceinstrument) | `method -> {fixings : Market.fixings, market : Market.t, reportingCurrency : Money.currency} -> Instrument.t -> valuation` |
+| val | [`priceInstrumentWithLimits`](../sig/PRICING.md#val-priceinstrumentwithlimits) | `{maxBootstrapIters : int, maxCurvePillars : int, maxGridDates : int, maxLsmDegree : int, maxPaths : int, maxPdeSpaceNodes : int, maxPdeTimeSteps : int, maxScenarioCells : IntInf.int} -> method -> {fixings : Market.fixings, market : Market.t, reportingCurrency : Money.currency} -> Instrument.t -> valuation` |
 | val | [`priceTrade`](../sig/PRICING.md#val-pricetrade) | `method -> {fixings : Market.fixings, market : Market.t, perspective : string, reportingCurrency : Money.currency} -> {book : string option, counterparty : string, csaId : string option, id : string, instrument : Instrument.t, masterAgreementId : string option, ourParty : string, tradeDate : CivilDate.t} -> valuation` |
 | val | [`swapMetrics`](../sig/PRICING.md#val-swapmetrics) | `{fixings : Market.fixings, market : Market.t} -> Instrument.t -> swap_metrics` |
 

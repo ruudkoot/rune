@@ -25,7 +25,7 @@ Pure-SML HuggingFace `.safetensors` codec with strict JSON header validation,
 zero-overlap/no-hole span verification, and pre-allocation bomb bounds
 supporting `F64`, `F32`, `F16`, `BF16`, `I64`..`I8`, `U64`..`U8`, and [`BOOL`](../../basis/sig/BOOL.md).
 
-External equivalents: HuggingFace `safetensors` (`safe_open`/`save_file`/`load`).
+**Equivalents** HuggingFace `safetensors` (`safe_open`/`save_file`/`load`).
 
 ## Interface
 

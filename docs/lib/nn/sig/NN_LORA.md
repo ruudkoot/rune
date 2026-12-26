@@ -24,7 +24,7 @@ structure NnLora :> NN_LORA
 Parameter-efficient fine-tuning via Low-Rank Adaptation (`LoRA`):
 [`loraLinear`](#val-loralinear), adapter freezing/extraction, and lossless weight merge/unmerge.
 
-External equivalents: HuggingFace PEFT `LoraLinear` / `merge_and_unload`,
+**Equivalents** HuggingFace PEFT `LoraLinear` / `merge_and_unload`,
 Hu et al. (2021) LoRA.
 
 ## Interface

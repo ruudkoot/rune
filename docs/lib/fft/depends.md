@@ -7,7 +7,7 @@ five of `Int8`), with a structure and the sole signature it implements merged in
 `Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
 An arrow from one node to another means that the first needs the second to compile, as the
 library's index records it. An arrow that a path of other arrows already implies is left out, so
-that what is left is the shape of the library and not a wall of lines: the 88 requirements across 28 files become 14 nodes and 20 arrows.
+that what is left is the shape of the library and not a wall of lines: the 90 requirements across 30 files become 15 nodes and 21 arrows.
 The graph is acyclic.
 
 A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
@@ -23,7 +23,7 @@ node of the other.
 
 ```mermaid
 flowchart LR
-  a0["Mathematics, time, and finance<br>(14)"]
+  a0["Mathematics, time, and finance<br>(15)"]
 ```
 
 ## Mathematics, time, and finance
@@ -31,39 +31,41 @@ flowchart LR
 ```mermaid
 flowchart TD
   n0["FftError : FFT_ERROR"]
-  n1["FftBackend : FFT_BACKEND"]
-  n2["FftPlan : FFT_PLAN"]
-  n3["Fft : FFT"]
-  n4["Dct : DCT"]
-  n5["Harmonic : HARMONIC"]
-  n6["Nufft : NUFFT"]
-  n7["SpectralWindow : SPECTRAL_WINDOW"]
-  n8["FftConv : FFT_CONV"]
-  n9["Stft : STFT"]
-  n10["Spectral : SPECTRAL"]
-  n11["Wavelet : WAVELET"]
-  n12["FftPretty : FFT_PRETTY"]
-  n13["FftRepl : FFT_REPL"]
-  n2 --> n0
-  n3 --> n1
-  n3 --> n2
-  n4 --> n1
+  n1["FftLimits : FFT_LIMITS"]
+  n2["FftBackend : FFT_BACKEND"]
+  n3["FftPlan : FFT_PLAN"]
+  n4["Fft : FFT"]
+  n5["Dct : DCT"]
+  n6["Harmonic : HARMONIC"]
+  n7["Nufft : NUFFT"]
+  n8["SpectralWindow : SPECTRAL_WINDOW"]
+  n9["FftConv : FFT_CONV"]
+  n10["Stft : STFT"]
+  n11["Spectral : SPECTRAL"]
+  n12["Wavelet : WAVELET"]
+  n13["FftPretty : FFT_PRETTY"]
+  n14["FftRepl : FFT_REPL"]
+  n1 --> n0
+  n3 --> n0
   n4 --> n2
+  n4 --> n3
+  n5 --> n2
   n5 --> n3
-  n6 --> n2
-  n7 --> n2
-  n8 --> n2
-  n9 --> n4
-  n9 --> n7
-  n10 --> n3
-  n10 --> n7
-  n11 --> n2
-  n12 --> n8
-  n12 --> n5
-  n12 --> n6
-  n12 --> n9
-  n12 --> n11
+  n6 --> n4
+  n7 --> n3
+  n8 --> n3
+  n9 --> n3
+  n10 --> n5
+  n10 --> n8
+  n11 --> n4
+  n11 --> n8
+  n12 --> n3
+  n13 --> n9
+  n13 --> n6
+  n13 --> n7
+  n13 --> n10
   n13 --> n12
+  n14 --> n13
 ```
 
 ---

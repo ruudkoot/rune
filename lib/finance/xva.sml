@@ -92,7 +92,8 @@ struct
   val stdNormal : Dist.t = FinanceUtil.stdNormal
 
   fun failExn (whereName : string, msg : string) : exn =
-    Money.FinanceError ("Xva." ^ whereName ^ ": " ^ msg)
+    let val full = "Xva." ^ whereName ^ ": " ^ msg
+    in FinanceError.Error {code = FinanceUtil.classifyCode (FinanceError.InvalidContract, full), message = full} end
 
   fun fail (whereName : string, msg : string) : 'a =
     raise (failExn (whereName, msg))
@@ -602,7 +603,7 @@ struct
             else Tensor.get (mat, [i, j]) | _ => 0.0)
           val cm' =
             (Market.correlationFromMatrix (factors, mat'))
-            handle Money.FinanceError _ =>
+            handle FinanceError.Error _ =>
               Market.nearestCorrelationMatrix {maxIters = 200, tol = 1.0e~12} (factors, mat')
         in
           Market.withCorrelations (market, cm')
@@ -1034,7 +1035,7 @@ struct
                                   val fwd = spot * pForExp / pDomExp
                                   val vol =
                                     (VolSurface.impliedVolBlack surf {expiry = tau, forward = fwd, strike = strike})
-                                    handle Money.FinanceError _ =>
+                                    handle FinanceError.Error _ =>
                                       VolSurface.impliedVolBlack surf {expiry = tau, forward = fwd, strike = fwd}
                                   val px = bsmDfPrice (optionKind, spot, strike, pDomExp, pForExp, vol, tau)
                                   val v = signedN * settleAdj * px * fxToRep (quoteCcy, k, p)
@@ -1168,7 +1169,7 @@ struct
                                   val fwd = Real.max (1.0e~12, escrowSpot * dfQ / pExp)
                                   val vol =
                                     (VolSurface.impliedVolBlack surf {expiry = tau, forward = fwd, strike = strike})
-                                    handle Money.FinanceError _ =>
+                                    handle FinanceError.Error _ =>
                                       VolSurface.impliedVolBlack surf {expiry = tau, forward = fwd, strike = fwd}
                                   val px = bsmDfPrice (optionKind, escrowSpot, strike, pExp, dfQ, vol, tau)
                                   val v = signedC * settleAdj * px * fxToRep (eqCcy, k, p)
@@ -1635,7 +1636,7 @@ struct
                                             let
                                               val vol =
                                                 (VolSurface.impliedVolBlack surf {expiry = tau, forward = fwdRate, strike = strikeRate})
-                                                handle Money.FinanceError _ =>
+                                                handle FinanceError.Error _ =>
                                                   VolSurface.impliedVolBlack surf {expiry = tau, forward = fwdRate, strike = fwdRate}
                                             in
                                               black76Price (optKind, fwdRate, strikeRate, annuity, vol, tau)
@@ -1644,7 +1645,7 @@ struct
                                           let
                                             val nVol =
                                               (VolSurface.impliedVolNormal surf {expiry = tau, forward = fwdRate, strike = strikeRate})
-                                              handle Money.FinanceError _ =>
+                                              handle FinanceError.Error _ =>
                                                 VolSurface.impliedVolNormal surf {expiry = tau, forward = fwdRate, strike = fwdRate}
                                           in
                                             bachelierPrice (optKind, fwdRate, strikeRate, annuity, nVol, tau)
@@ -1753,7 +1754,7 @@ struct
                                             let
                                               val vol =
                                                 (VolSurface.impliedVolBlack surf {expiry = tReset, forward = fwd, strike = strikeRate})
-                                                handle Money.FinanceError _ =>
+                                                handle FinanceError.Error _ =>
                                                   VolSurface.impliedVolBlack surf {expiry = tReset, forward = fwd, strike = fwd}
                                             in
                                               black76Price (optKind, fwd, strikeRate, dfScaled, vol, tReset)
@@ -1762,7 +1763,7 @@ struct
                                           let
                                             val nVol =
                                               (VolSurface.impliedVolNormal surf {expiry = tReset, forward = fwd, strike = strikeRate})
-                                              handle Money.FinanceError _ =>
+                                              handle FinanceError.Error _ =>
                                                 VolSurface.impliedVolNormal surf {expiry = tReset, forward = fwd, strike = fwd}
                                           in
                                             bachelierPrice (optKind, fwd, strikeRate, dfScaled, nVol, tReset)

@@ -1,7 +1,7 @@
 {
  "signatures": {
   "ML_ANOMALY": {
-   "doc": "Anomaly and outlier detection algorithms: Isolation Forest, Local Outlier\nFactor, FastMCD Elliptic Envelope, and One-Class SVM pipeline adapter.\n\nExternal equivalents: `scikit-learn` (`IsolationForest`,\n`LocalOutlierFactor`, `EllipticEnvelope`, `OneClassSVM`), R `isotree` /\n`dbscan::lof` / `robustbase::covMcd`, Julia OutlierDetection.jl.\n\n",
+   "doc": "Anomaly and outlier detection algorithms: Isolation Forest, Local Outlier\nFactor, FastMCD Elliptic Envelope, and One-Class SVM pipeline adapter.\n\n**Equivalents** `scikit-learn` (`IsolationForest`,\n`LocalOutlierFactor`, `EllipticEnvelope`, `OneClassSVM`), R `isotree` /\n`dbscan::lof` / `robustbase::covMcd`, Julia OutlierDetection.jl.\n\n",
    "page": "sig/ML_ANOMALY.md",
    "members": [
     {
@@ -245,7 +245,7 @@
    ]
   },
   "ML_CALIBRATE": {
-   "doc": "Probability calibration (exact O(n) PAVA isotonic regression, Lin-Lin-Weng\nPlatt sigmoid scaling, temperature scaling, cross-validated calibrators, and\nthreshold tuning) and distribution-free split/CQR conformal prediction.\n\nExternal equivalents: scikit-learn sklearn.calibration,\nsklearn.isotonic, sklearn.model\\_selection.TunedThresholdClassifierCV,\nPython MAPIE, R isoreg/conformalInference.\n\n",
+   "doc": "Probability calibration (exact O(n) PAVA isotonic regression, Lin-Lin-Weng\nPlatt sigmoid scaling, temperature scaling, cross-validated calibrators, and\nthreshold tuning) and distribution-free split/CQR conformal prediction.\n\n**Equivalents** scikit-learn `sklearn.calibration`,\n`sklearn.isotonic`, `sklearn.model_selection.TunedThresholdClassifierCV`,\nPython `MAPIE`, R `isoreg`/`conformalInference`.\n\n",
    "page": "sig/ML_CALIBRATE.md",
    "members": [
     {
@@ -503,7 +503,7 @@
    ]
   },
   "ML_CLUSTER": {
-   "doc": "Unsupervised clustering algorithms: Lloyd/Elkan/MiniBatch K-Means, FasterPAM\nK-Medoids, DBSCAN, OPTICS, HDBSCAN, NN-chain Agglomerative, GMM, Variational\nBayesian GMM, Spectral, MeanShift, AffinityPropagation, and BIRCH.\n\nExternal equivalents: `scikit-learn` (sklearn.cluster, sklearn.mixture),\nscipy.cluster.hierarchy, `hdbscan`, R `stats::kmeans`/`hclust`/`mclust`,\nJulia Clustering.jl, Rust `linfa-clustering`.\n\n",
+   "doc": "Unsupervised clustering algorithms: Lloyd/Elkan/MiniBatch K-Means, FasterPAM\nK-Medoids, DBSCAN, OPTICS, HDBSCAN, NN-chain Agglomerative, GMM, Variational\nBayesian GMM, Spectral, MeanShift, AffinityPropagation, and BIRCH.\n\n**Equivalents** `scikit-learn` (sklearn.cluster, sklearn.mixture),\nscipy.cluster.hierarchy, `hdbscan`, R `stats::kmeans`/`hclust`/`mclust`,\nJulia Clustering.jl, Rust `linfa-clustering`.\n\n",
    "page": "sig/ML_CLUSTER.md",
    "members": [
     {
@@ -1439,7 +1439,7 @@
    ]
   },
   "ML_DIM_REDUCE": {
-   "doc": "Linear and nonlinear dimensionality reduction, matrix factorization, and\nmanifold learning algorithms: PCA (Full and Randomized SVD), Incremental PCA,\nTruncated SVD, Kernel PCA, NMF (MU and HALS CD), FastICA, Factor Analysis,\nDictionary Learning, Sparse Coder, MDS (Classical and SMACOF), Isomap, LLE,\nSpectral Embedding, t-SNE (Exact and Barnes-Hut), and UMAP.\n\nExternal equivalents: `scikit-learn` (sklearn.decomposition,\nsklearn.manifold), `umap-learn`, R `prcomp`/`NMF`/`fastICA`/`Rtsne`,\nJulia MultivariateStats.jl/ManifoldLearning.jl, Rust `linfa-reduction`.\n\n",
+   "doc": "Linear and nonlinear dimensionality reduction, matrix factorization, and\nmanifold learning algorithms: PCA (Full and Randomized SVD), Incremental PCA,\nTruncated SVD, Kernel PCA, NMF (MU and HALS CD), FastICA, Factor Analysis,\nDictionary Learning, Sparse Coder, MDS (Classical and SMACOF), Isomap, LLE,\nSpectral Embedding, t-SNE (Exact and Barnes-Hut), and UMAP.\n\n**Equivalents** `scikit-learn` (sklearn.decomposition,\nsklearn.manifold), `umap-learn`, R `prcomp`/`NMF`/`fastICA`/`Rtsne`,\nJulia MultivariateStats.jl/ManifoldLearning.jl, Rust `linfa-reduction`.\n\n",
    "page": "sig/ML_DIM_REDUCE.md",
    "members": [
     {
@@ -2362,7 +2362,7 @@
    ]
   },
   "ML_ERROR": {
-   "doc": "Structured diagnostic error codes, exception, and pre-allocation resource\nlimits shared across `lib/ml`, `lib/ml/io`, `lib/ml/relation`, and\n`lib/ml/plot`.\n\n",
+   "doc": "Structured diagnostic error codes, exception, and pre-allocation resource\nlimits shared across `lib/ml`, `lib/ml/io`, `lib/ml/relation`, and\n`lib/ml/plot`.\n\n**Equivalents** scikit-learn `exceptions`; `StatsError` and `TensorError`.\n\n",
    "page": "sig/ML_ERROR.md",
    "members": [
     {
@@ -2376,14 +2376,21 @@
      "kind": "type",
      "name": "info",
      "spec": "type info = {code : error_code, message : string}",
-     "doc": "Structured error payload carried by `MlError`.\n\n",
+     "doc": "Structured error payload carried by `Error` and `MlError`.\n\n",
      "page": "sig/ML_ERROR.md#type-info"
+    },
+    {
+     "kind": "exception",
+     "name": "Error",
+     "spec": "exception Error of info",
+     "doc": "Uniform exception raised on all machine learning domain, shape, convergence, and limit errors.\n\n",
+     "page": "sig/ML_ERROR.md#exn-error"
     },
     {
      "kind": "exception",
      "name": "MlError",
      "spec": "exception MlError of info",
-     "doc": "Exception raised on all machine learning domain, shape, convergence, and limit errors.\n\n",
+     "doc": "Backwards-compatible alias for `Error`.\n\n",
      "page": "sig/ML_ERROR.md#exn-mlerror"
     },
     {
@@ -2418,13 +2425,13 @@
      "kind": "val",
      "name": "fail",
      "spec": "val fail : error_code * string -> 'a",
-     "doc": "`fail (code, msg)` raises `MlError {code = code, message = msg}`.\n\n**Raises** `MlError` unconditionally.\n\n",
+     "doc": "`fail (code, msg)` raises `Error {code = code, message = msg}`.\n\n**Raises** `Error` unconditionally.\n\n",
      "page": "sig/ML_ERROR.md#val-fail"
     }
    ]
   },
   "ML_EXPLAIN": {
-   "doc": "Model explainability: permutation feature importance, 1-D and 2-D partial\ndependence with individual conditional expectation (ICE), exact\npolynomial-time TreeSHAP and TreeSHAP pairwise interactions, analytical\nLinearSHAP, and model-agnostic KernelSHAP.\n\nExternal equivalents: scikit-learn sklearn.inspection, Python `shap`\n(`TreeExplainer`, `LinearExplainer`, `KernelExplainer`), R `treeshap`/`iml`,\nXGBoost `pred_contribs`/`pred_interactions`.\n\n",
+   "doc": "Model explainability: permutation feature importance, 1-D and 2-D partial\ndependence with individual conditional expectation (ICE), exact\npolynomial-time TreeSHAP and TreeSHAP pairwise interactions, analytical\nLinearSHAP, and model-agnostic KernelSHAP.\n\n**Equivalents** scikit-learn sklearn.inspection, Python `shap`\n(`TreeExplainer`, `LinearExplainer`, `KernelExplainer`), R `treeshap`/`iml`,\nXGBoost `pred_contribs`/`pred_interactions`.\n\n",
    "page": "sig/ML_EXPLAIN.md",
    "members": [
     {
@@ -2521,7 +2528,7 @@
    ]
   },
   "ML_FEATURE": {
-   "doc": "Univariate statistical feature scoring (ANOVA F, chi-squared, and\nKraskov/Ross KdTree mutual information), variance thresholding, k-best and\npercentile filters, model-based selection, and RFE/RFECV wrappers.\n\nExternal equivalents: scikit-learn sklearn.feature\\_selection\n(`VarianceThreshold`, `f_classif`, `f_regression`, `chi2`,\n`mutual_info_classif`, `mutual_info_regression`, `SelectKBest`,\n`SelectPercentile`, `SelectFromModel`, `RFE`, `RFECV`), R `FSelectorRcpp`.\n\n",
+   "doc": "Univariate statistical feature scoring (ANOVA F, chi-squared, and\nKraskov/Ross KdTree mutual information), variance thresholding, k-best and\npercentile filters, model-based selection, and RFE/RFECV wrappers.\n\n**Equivalents** scikit-learn sklearn.feature\\_selection\n(`VarianceThreshold`, `f_classif`, `f_regression`, `chi2`,\n`mutual_info_classif`, `mutual_info_regression`, `SelectKBest`,\n`SelectPercentile`, `SelectFromModel`, `RFE`, `RFECV`), R `FSelectorRcpp`.\n\n",
    "page": "sig/ML_FEATURE.md",
    "members": [
     {
@@ -2968,7 +2975,7 @@
    ]
   },
   "ML_GBDT": {
-   "doc": "Histogram and exact gradient-boosted decision trees (`HistGbdtClassifier`,\n`HistGbdtRegressor`, `HistGbdtRanker`) with 2nd-order Newton leaf weights,\ndepth-wise and leaf-wise growth, native `NaN` and categorical splits,\nmonotonic and interaction constraints, and LambdaMART ranking.\n\nExternal equivalents: `XGBoost`, `LightGBM`, scikit-learn\n`HistGradientBoostingClassifier` / `HistGradientBoostingRegressor`.\n\n",
+   "doc": "Histogram and exact gradient-boosted decision trees (`HistGbdtClassifier`,\n`HistGbdtRegressor`, `HistGbdtRanker`) with 2nd-order Newton leaf weights,\ndepth-wise and leaf-wise growth, native `NaN` and categorical splits,\nmonotonic and interaction constraints, and LambdaMART ranking.\n\n**Equivalents** `XGBoost`, `LightGBM`, scikit-learn\n`HistGradientBoostingClassifier` / `HistGradientBoostingRegressor`.\n\n",
    "page": "sig/ML_GBDT.md",
    "members": [
     {
@@ -3184,7 +3191,7 @@
    ]
   },
   "ML_GP": {
-   "doc": "Gaussian process regression and Laplace-approximated classification over a\ncomposable kernel algebra with ARD length scales and analytical marginal\nlikelihood gradients.\n\nExternal equivalents: scikit-learn `GaussianProcessRegressor` /\n`GaussianProcessClassifier` / `kernels`, GPflow, GPyTorch, Julia\nGaussianProcesses.jl.\n\n",
+   "doc": "Gaussian process regression and Laplace-approximated classification over a\ncomposable kernel algebra with ARD length scales and analytical marginal\nlikelihood gradients.\n\n**Equivalents** scikit-learn `GaussianProcessRegressor` /\n`GaussianProcessClassifier` / `kernels`, GPflow, GPyTorch, Julia\nGaussianProcesses.jl.\n\n",
    "page": "sig/ML_GP.md",
    "members": [
     {
@@ -3330,7 +3337,7 @@
    ]
   },
   "ML_HPO": {
-   "doc": "Hyperparameter optimization over `MlPipe` specs and `MlSelect` CV splits:\ngrid search, random search, successive halving, and GP-surrogate Bayesian\noptimization with `TensorOptimize.lbfgsB` acquisition maximization.\n\nExternal equivalents: scikit-learn `GridSearchCV` / `RandomizedSearchCV` /\n`HalvingGridSearchCV` / `HalvingRandomSearchCV`, scikit-optimize\n`BayesSearchCV`, Optuna, Julia MLJTuning.jl.\n\n",
+   "doc": "Hyperparameter optimization over `MlPipe` specs and `MlSelect` CV splits:\ngrid search, random search, successive halving, and GP-surrogate Bayesian\noptimization with `TensorOptimize.lbfgsB` acquisition maximization.\n\n**Equivalents** scikit-learn `GridSearchCV` / `RandomizedSearchCV` /\n`HalvingGridSearchCV` / `HalvingRandomSearchCV`, scikit-optimize\n`BayesSearchCV`, Optuna, Julia MLJTuning.jl.\n\n",
    "page": "sig/ML_HPO.md",
    "members": [
     {
@@ -3447,8 +3454,56 @@
     }
    ]
   },
+  "ML_LIMITS": {
+   "doc": "Pre-allocation resource bounds shared across `lib/ml`, `lib/ml/io`,\n`lib/ml/relation`, and `lib/ml/plot` to guard against oversized datasets,\ndeep trees, and serialization bombs.\n\n**Equivalents** `TensorLimits`, `StatsLimits`, and `SparseLimits` resource\nguards; scikit-learn / XGBoost allocation caps.\n\n**See also** `ML_ERROR`\n\n",
+   "page": "sig/ML_LIMITS.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t = {\n  maxSamples : int,\n  maxFeatures : int,\n  maxClasses : int,\n  maxTrees : int,\n  maxTreeDepth : int,\n  maxNodes : int,\n  maxSupportVectors : int,\n  maxBins : int,\n  maxClusters : int,\n  maxComponents : int,\n  maxIter : int,\n  maxBytes : IntInf.int,\n  maxJsonDepth : int,\n  maxPmmlDepth : int\n}",
+     "doc": "Resource ceilings protecting ML estimators and codecs against adversarial inputs.\n\n",
+     "page": "sig/ML_LIMITS.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "limits",
+     "spec": "type limits = t",
+     "doc": "Backwards-compatible alias for `t`.\n\n",
+     "page": "sig/ML_LIMITS.md#type-limits"
+    },
+    {
+     "kind": "val",
+     "name": "default",
+     "spec": "val default : t",
+     "doc": "Default resource bounds rejecting adversarial bombs while allowing large datasets.\n\n",
+     "page": "sig/ML_LIMITS.md#val-default"
+    },
+    {
+     "kind": "val",
+     "name": "strict",
+     "spec": "val strict : t",
+     "doc": "Tight resource limits proven safe inside a 16 MiB fixed-heap VM.\n\n",
+     "page": "sig/ML_LIMITS.md#val-strict"
+    },
+    {
+     "kind": "val",
+     "name": "unlimited",
+     "spec": "val unlimited : t",
+     "doc": "Generous positive resource bounds for trusted large-scale ML workloads.\n\n",
+     "page": "sig/ML_LIMITS.md#val-unlimited"
+    },
+    {
+     "kind": "val",
+     "name": "validate",
+     "spec": "val validate : t -> unit",
+     "doc": "`validate lim` checks that every cap in `lim` is strictly positive (`> 0`).\n\n**Raises** `MlError.Error` with `MlError.InvalidConfig` if any cap is `<= 0`.\n\n**Example** `(validate default; true)`\n\n",
+     "page": "sig/ML_LIMITS.md#val-validate"
+    }
+   ]
+  },
   "ML_LINEAR": {
-   "doc": "Linear models for regression and classification, coordinate-descent sparse\nregularization paths, discriminant analysis, online SGD learners, and Naive\nBayes classifiers with dense and sparse CSR support.\n\nExternal equivalents: scikit-learn sklearn.linear\\_model,\nsklearn.discriminant\\_analysis, sklearn.naive\\_bayes, sklearn.kernel\\_ridge,\n`LIBLINEAR`, R `glmnet`/`MASS::lda`, Julia MLJLinearModels.jl.\n\n",
+   "doc": "Linear models for regression and classification, coordinate-descent sparse\nregularization paths, discriminant analysis, online SGD learners, and Naive\nBayes classifiers with dense and sparse CSR support.\n\n**Equivalents** scikit-learn sklearn.linear\\_model,\nsklearn.discriminant\\_analysis, sklearn.naive\\_bayes, sklearn.kernel\\_ridge,\n`LIBLINEAR`, R `glmnet`/`MASS::lda`, Julia MLJLinearModels.jl.\n\n",
    "page": "sig/ML_LINEAR.md",
    "members": [
     {
@@ -4754,7 +4809,7 @@
    ]
   },
   "ML_NEIGHBORS": {
-   "doc": "Spatial neighbor search indexes (`Brute`, `KdTree`, `BallTree`) across dense\nand sparse designs, k-NN and radius classifiers/regressors, and Nearest\nCentroid with optional shrinkage.\n\nExternal equivalents: scikit-learn sklearn.neighbors (`NearestNeighbors`,\n`KNeighborsClassifier`, `KNeighborsRegressor`, `RadiusNeighborsClassifier`,\n`RadiusNeighborsRegressor`, `NearestCentroid`, `KDTree`, `BallTree`),\nSciPy scipy.spatial.cKDTree, Julia NearestNeighbors.jl.\n\n",
+   "doc": "Spatial neighbor search indexes (`Brute`, `KdTree`, `BallTree`) across dense\nand sparse designs, k-NN and radius classifiers/regressors, and Nearest\nCentroid with optional shrinkage.\n\n**Equivalents** scikit-learn sklearn.neighbors (`NearestNeighbors`,\n`KNeighborsClassifier`, `KNeighborsRegressor`, `RadiusNeighborsClassifier`,\n`RadiusNeighborsRegressor`, `NearestCentroid`, `KDTree`, `BallTree`),\nSciPy scipy.spatial.cKDTree, Julia NearestNeighbors.jl.\n\n",
    "page": "sig/ML_NEIGHBORS.md",
    "members": [
     {
@@ -5228,7 +5283,7 @@
    ]
   },
   "ML_PREPROC": {
-   "doc": "Preprocessing transformers for scaling, non-linear power/quantile maps,\npolynomial/spline basis expansion, categorical/ordinal/target encoding,\ndiscretization, and univariate/k-NN/iterative MICE imputation.\n\nExternal equivalents: scikit-learn sklearn.preprocessing and\nsklearn.impute, R `recipes`/`mice`, Julia `MLJModels`/`FeatureTransforms`.\n\n",
+   "doc": "Preprocessing transformers for scaling, non-linear power/quantile maps,\npolynomial/spline basis expansion, categorical/ordinal/target encoding,\ndiscretization, and univariate/k-NN/iterative MICE imputation.\n\n**Equivalents** scikit-learn sklearn.preprocessing and\nsklearn.impute, R `recipes`/`mice`, Julia `MLJModels`/`FeatureTransforms`.\n\n",
    "page": "sig/ML_PREPROC.md",
    "members": [
     {
@@ -6151,7 +6206,7 @@
    ]
   },
   "ML_PRETTY": {
-   "doc": "Pretty-printing documents and tabular/tree summaries for machine learning\nmetrics, cross-validation results, hyperparameter search leaderboards,\nfitted models, feature importances, and Shapley explanations.\n\n",
+   "doc": "Pretty-printing documents and tabular/tree summaries for machine learning\nmetrics, cross-validation results, hyperparameter search leaderboards,\nfitted models, feature importances, and Shapley explanations.\n\n**Equivalents** scikit-learn `classification_report` / `export_text`;\nPython `shap` text plots.\n\n",
    "page": "sig/ML_PRETTY.md",
    "members": [
     {
@@ -6276,7 +6331,7 @@
    ]
   },
   "ML_REPL": {
-   "doc": "REPL display options and automatic `Compiler.addPrettyPrinter` hooks for\nopaque machine learning model types in `lib/ml`.\n\nWhen `lib/ml` is loaded in `rune-repl`, `MlRepl` automatically installs\ncustom pretty-printers for `MlTree.dt_classifier`, `MlTree.dt_regressor`,\n`MlTree.rf_classifier`, `MlTree.rf_regressor`, `MlGbdt.classifier_model`,\n`MlGbdt.regressor_model`, `MlSvm.svc_model`, `MlLinear.logistic_model`,\n`MlCluster.kmeans_model`, and `MlDimReduce.pca_model`. In batch programs\ncompiled by `rune`, printer registration is a zero-cost no-op.\n\n",
+   "doc": "REPL display options and automatic `Compiler.addPrettyPrinter` hooks for\nopaque machine learning model types in `lib/ml`.\n\nWhen `lib/ml` is loaded in `rune-repl`, `MlRepl` automatically installs\ncustom pretty-printers for `MlTree.dt_classifier`, `MlTree.dt_regressor`,\n`MlTree.rf_classifier`, `MlTree.rf_regressor`, `MlGbdt.classifier_model`,\n`MlGbdt.regressor_model`, `MlSvm.svc_model`, `MlLinear.logistic_model`,\n`MlCluster.kmeans_model`, and `MlDimReduce.pca_model`. In batch programs\ncompiled by `rune`, printer registration is a zero-cost no-op.\n\n**Equivalents** scikit-learn `__repr__` / HTML estimator diagrams;\nPoly/ML `PolyML.addPrettyPrinter`; `PrettyRepl`.\n\n",
    "page": "sig/ML_REPL.md",
    "members": [
     {
@@ -6380,7 +6435,7 @@
    ]
   },
   "ML_SELECT": {
-   "doc": "Cross-validation splitters, out-of-fold evaluation and prediction, and\nlearning and validation curve diagnostics over `MlPipe` estimator specs.\n\nExternal equivalents: scikit-learn sklearn.model\\_selection, R `rsample` /\n`caret::trainControl`, Julia MLJ.jl resampling, Rust `linfa` CV.\n\n",
+   "doc": "Cross-validation splitters, out-of-fold evaluation and prediction, and\nlearning and validation curve diagnostics over `MlPipe` estimator specs.\n\n**Equivalents** scikit-learn sklearn.model\\_selection, R `rsample` /\n`caret::trainControl`, Julia MLJ.jl resampling, Rust `linfa` CV.\n\n",
    "page": "sig/ML_SELECT.md",
    "members": [
     {
@@ -6554,7 +6609,7 @@
    ]
   },
   "ML_SVM": {
-   "doc": "Support vector machines: LIBSVM SMO (`Svc`, `NuSvc`, `Svr`, `NuSvr`,\n`OneClassSvm`) and LIBLINEAR coordinate descent (`LinearSvc`, `LinearSvr`).\n\nExternal equivalents: `scikit-learn` (sklearn.svm), `LIBSVM`, `LIBLINEAR`,\nR `e1071::svm`, Julia LIBSVM.jl, Rust `linfa-svm`.\n\n",
+   "doc": "Support vector machines: LIBSVM SMO (`Svc`, `NuSvc`, `Svr`, `NuSvr`,\n`OneClassSvm`) and LIBLINEAR coordinate descent (`LinearSvc`, `LinearSvr`).\n\n**Equivalents** `scikit-learn` (sklearn.svm), `LIBSVM`, `LIBLINEAR`,\nR `e1071::svm`, Julia LIBSVM.jl, Rust `linfa-svm`.\n\n",
    "page": "sig/ML_SVM.md",
    "members": [
     {
@@ -6917,7 +6972,7 @@
    ]
   },
   "ML_TREE": {
-   "doc": "Classification and regression decision trees (CART) with cost-complexity\npruning, Random Forests, Extra-Trees, and AdaBoost ensembles.\n\nExternal equivalents: scikit-learn sklearn.tree and sklearn.ensemble,\nR `rpart`/`ranger`/`randomForest`/`adabag`, Julia DecisionTree.jl.\n\n",
+   "doc": "Classification and regression decision trees (CART) with cost-complexity\npruning, Random Forests, Extra-Trees, and AdaBoost ensembles.\n\n**Equivalents** scikit-learn sklearn.tree and sklearn.ensemble,\nR `rpart`/`ranger`/`randomForest`/`adabag`, Julia DecisionTree.jl.\n\n",
    "page": "sig/ML_TREE.md",
    "members": [
     {
@@ -7439,6 +7494,7 @@
   "MlGbdt": "ML_GBDT",
   "MlGp": "ML_GP",
   "MlHpo": "ML_HPO",
+  "MlLimits": "ML_LIMITS",
   "MlLinear": "ML_LINEAR",
   "MlMatrix": "ML_MATRIX",
   "MlMetrics": "ML_METRICS",

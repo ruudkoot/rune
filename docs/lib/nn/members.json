@@ -1,7 +1,7 @@
 {
  "signatures": {
   "NN_ACTIVATION": {
-   "doc": "Differentiable neural-network activation functions and gated linear units\n(`SwiGLU`, `GeGLU`) over `'a Autograd.var`.\n\nExternal equivalents: PyTorch torch.nn.functional activations, JAX jax.nn,\nFlax linen activation functions.\n\n",
+   "doc": "Differentiable neural-network activation functions and gated linear units\n(`SwiGLU`, `GeGLU`) over `'a Autograd.var`.\n\n**Equivalents** PyTorch `torch.nn.functional` activations, JAX `jax.nn`,\nFlax `linen` activation functions.\n\n",
    "page": "sig/NN_ACTIVATION.md",
    "members": [
     {
@@ -168,7 +168,7 @@
    ]
   },
   "NN_ATTENTION": {
-   "doc": "Scaled dot-product attention (Flash-style tiled online softmax + analytic\ntiled backward), multi-head / grouped-query attention with KV-cache, RoPE\n(standard/PI/NTK/YaRN/Llama3), ALiBi, and positional encodings.\n\nExternal equivalents: PyTorch F.scaled\\_dot\\_product\\_attention / MultiheadAttention,\nFlashAttention (Dao et al. 2022), HuggingFace RoPE / ALiBi.\n\n",
+   "doc": "Scaled dot-product attention (Flash-style tiled online softmax + analytic\ntiled backward), multi-head / grouped-query attention with KV-cache, RoPE\n(standard/PI/NTK/YaRN/Llama3), ALiBi, and positional encodings.\n\n**Equivalents** PyTorch `F.scaled_dot_product_attention` / `MultiheadAttention`,\nFlashAttention (Dao et al. 2022), HuggingFace RoPE / ALiBi.\n\n",
    "page": "sig/NN_ATTENTION.md",
    "members": [
     {
@@ -314,7 +314,7 @@
    ]
   },
   "NN_BACKEND": {
-   "doc": "Pluggable accelerator hook registry for convolutions, Flash attention,\nquantized GEMV/GEMM, and ONNX operator dispatch.\n\nExternal equivalents: Blas.backend / Lapack.backend in `lib/tensor`,\nPyTorch custom C++/CUDA dispatch backends.\n\n",
+   "doc": "Pluggable accelerator hook registry for convolutions, Flash attention,\nquantized GEMV/GEMM, and ONNX operator dispatch.\n\n**Equivalents** Blas.backend / Lapack.backend in `lib/tensor`,\nPyTorch custom C++/CUDA dispatch backends.\n\n",
    "page": "sig/NN_BACKEND.md",
    "members": [
     {
@@ -355,7 +355,7 @@
    ]
   },
   "NN_CONTEXT": {
-   "doc": "Pure functional training/evaluation execution context carrying mode,\nsplittable PRNG state, AMP dtype policy, and dynamic `GradScaler`.\n\nExternal equivalents: PyTorch torch.cuda.amp.GradScaler and train/eval modes,\nFlax nnx.Rngs, Optax mixed-precision state.\n\n",
+   "doc": "Pure functional training/evaluation execution context carrying mode,\nsplittable PRNG state, AMP dtype policy, and dynamic `GradScaler`.\n\n**Equivalents** PyTorch `torch.cuda.amp.GradScaler` and train/eval modes,\nFlax `nnx.Rngs`, Optax mixed-precision state.\n\n",
    "page": "sig/NN_CONTEXT.md",
    "members": [
     {
@@ -522,7 +522,7 @@
    ]
   },
   "NN_CONV": {
-   "doc": "1-D/2-D/3-D convolutions, transposed convolutions, pooling layers, and 2-D\nspatial upsampling with fused `im2col`/`Blas.gemm` forward and `col2im` adjoints.\n\nExternal equivalents: PyTorch torch.nn.Conv1d/2d/3d / ConvTranspose1d/2d /\nMaxPool / AvgPool / AdaptiveAvgPool / Upsample, JAX flax.linen.Conv.\n\n",
+   "doc": "1-D/2-D/3-D convolutions, transposed convolutions, pooling layers, and 2-D\nspatial upsampling with fused `im2col`/`Blas.gemm` forward and `col2im` adjoints.\n\n**Equivalents** PyTorch `torch.nn.Conv1d`/`2d`/`3d` / `ConvTranspose1d`/`2d` /\n`MaxPool` / `AvgPool` / `AdaptiveAvgPool` / `Upsample`, JAX `flax.linen.Conv`.\n\n",
    "page": "sig/NN_CONV.md",
    "members": [
     {
@@ -710,7 +710,7 @@
    ]
   },
   "NN_DATA": {
-   "doc": "Immutable dataset abstractions (`Dataset`) and deterministic batched\niteration (`DataLoader`) using `Random.gen`.\n\nExternal equivalents: PyTorch torch.utils.data.{Dataset, DataLoader},\nTensorFlow tf.data.Dataset.\n\n",
+   "doc": "Immutable dataset abstractions (`Dataset`) and deterministic batched\niteration (`DataLoader`) using `Random.gen`.\n\n**Equivalents** PyTorch `torch.utils.data.Dataset` / `DataLoader`,\nTensorFlow `tf.data.Dataset`.\n\n",
    "page": "sig/NN_DATA.md",
    "members": [
     {
@@ -842,7 +842,7 @@
    ]
   },
   "NN_ERROR": {
-   "doc": "Structured error codes, exception payload, and diagnostic helpers for `lib/nn`.\n\nExternal equivalents: PyTorch RuntimeError / ValueError diagnostics,\nJAX / Flax / ONNX Runtime status codes.\n\n",
+   "doc": "Structured error codes, exception payload, and diagnostic helpers for `lib/nn`.\n\n**Equivalents** PyTorch `RuntimeError` / `ValueError` diagnostics,\nJAX / Flax / ONNX Runtime status codes.\n\n",
    "page": "sig/NN_ERROR.md",
    "members": [
     {
@@ -856,14 +856,21 @@
      "kind": "type",
      "name": "info",
      "spec": "type info = {code : error_code, opName : string, message : string}",
-     "doc": "Structured diagnostic payload carried by `NnError`.\n\n",
+     "doc": "Structured diagnostic payload carried by `Error` and `NnError`.\n\n",
      "page": "sig/NN_ERROR.md#type-info"
+    },
+    {
+     "kind": "exception",
+     "name": "Error",
+     "spec": "exception Error of info",
+     "doc": "Uniform exception raised on neural-network, codec, and training errors.\n\n",
+     "page": "sig/NN_ERROR.md#exn-error"
     },
     {
      "kind": "exception",
      "name": "NnError",
      "spec": "exception NnError of info",
-     "doc": "Exception raised on neural-network, codec, and training errors.\n\n",
+     "doc": "Backwards-compatible alias for `Error`.\n\n",
      "page": "sig/NN_ERROR.md#exn-nnerror"
     },
     {
@@ -898,7 +905,7 @@
      "kind": "val",
      "name": "fail",
      "spec": "val fail : error_code * string * string -> 'a",
-     "doc": "`fail (code, opName, msg)` raises `NnError {code = code, opName = opName, message = msg}`.\n\n**Raises** `NnError` unconditionally.\n\n",
+     "doc": "`fail (code, opName, msg)` raises `Error {code = code, opName = opName, message = msg}`.\n\n**Raises** `Error` unconditionally.\n\n",
      "page": "sig/NN_ERROR.md#val-fail"
     },
     {
@@ -967,7 +974,7 @@
    ]
   },
   "NN_INIT": {
-   "doc": "Deterministic neural-network parameter initializers parameterized by\n`'a TensorDtype.dtype` and splittable `Random.gen`.\n\nExternal equivalents: PyTorch torch.nn.init, JAX jax.nn.initializers,\nFlax linen.initializers.\n\n",
+   "doc": "Deterministic neural-network parameter initializers parameterized by\n`'a TensorDtype.dtype` and splittable `Random.gen`.\n\n**Equivalents** PyTorch `torch.nn.init`, JAX `jax.nn.initializers`,\nFlax `linen.initializers`.\n\n",
    "page": "sig/NN_INIT.md",
    "members": [
     {
@@ -1092,7 +1099,7 @@
    ]
   },
   "NN_LAYER": {
-   "doc": "Core composable neural-network module abstraction (`('a, 's) module`),\ndense/embedding/dropout/flatten layers, structural combinators, activation\ncheckpointing, and parameter summaries.\n\nExternal equivalents: Equinox Module, Flax nnx.Module, PyTorch nn.Module /\nSequential / Linear / Embedding / Dropout.\n\n",
+   "doc": "Core composable neural-network module abstraction (`('a, 's) module`),\ndense/embedding/dropout/flatten layers, structural combinators, activation\ncheckpointing, and parameter summaries.\n\n**Equivalents** Equinox `Module`, Flax `nnx.Module`, PyTorch `nn.Module` /\n`Sequential` / `Linear` / `Embedding` / `Dropout`.\n\n",
    "page": "sig/NN_LAYER.md",
    "members": [
     {
@@ -1259,7 +1266,7 @@
    ]
   },
   "NN_LIMITS": {
-   "doc": "Pre-allocation resource limits and tensor size validation for `lib/nn`\nand downstream ONNX, GGUF, tokenizer, and LLM runtimes.\n\nExternal equivalents: TensorError.limits, ONNX Runtime / llama.cpp\ndeserialization bounds.\n\n",
+   "doc": "Pre-allocation resource limits and tensor size validation for `lib/nn`\nand downstream ONNX, GGUF, tokenizer, and LLM runtimes.\n\n**Equivalents** `TensorLimits`, ONNX Runtime / `llama.cpp`\ndeserialization bounds.\n\n",
    "page": "sig/NN_LIMITS.md",
    "members": [
     {
@@ -1270,6 +1277,13 @@
      "page": "sig/NN_LIMITS.md#type-limits"
     },
     {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t = limits",
+     "doc": "Canonical D12 alias for `limits`.\n\n",
+     "page": "sig/NN_LIMITS.md#type-t"
+    },
+    {
      "kind": "val",
      "name": "defaultLimits",
      "spec": "val defaultLimits : limits",
@@ -1278,10 +1292,38 @@
     },
     {
      "kind": "val",
+     "name": "default",
+     "spec": "val default : t",
+     "doc": "Canonical D12 alias for `defaultLimits`.\n\n",
+     "page": "sig/NN_LIMITS.md#val-default"
+    },
+    {
+     "kind": "val",
      "name": "strictLimits",
      "spec": "val strictLimits : limits",
      "doc": "Conservative resource bounds suitable for untrusted inputs and capped heaps.\n\n",
      "page": "sig/NN_LIMITS.md#val-strictlimits"
+    },
+    {
+     "kind": "val",
+     "name": "strict",
+     "spec": "val strict : t",
+     "doc": "Canonical D12 alias for `strictLimits`.\n\n",
+     "page": "sig/NN_LIMITS.md#val-strict"
+    },
+    {
+     "kind": "val",
+     "name": "unlimited",
+     "spec": "val unlimited : t",
+     "doc": "Generous positive resource bounds for trusted large-scale neural-network workloads.\n\n",
+     "page": "sig/NN_LIMITS.md#val-unlimited"
+    },
+    {
+     "kind": "val",
+     "name": "validate",
+     "spec": "val validate : t -> unit",
+     "doc": "`validate lim` checks that every resource cap in `lim` is strictly positive (`> 0`).\n\n**Raises** `NnError.Error` with `InvalidArgument` if any cap is `<= 0`.\n\n",
+     "page": "sig/NN_LIMITS.md#val-validate"
     },
     {
      "kind": "val",
@@ -1300,7 +1342,7 @@
    ]
   },
   "NN_LORA": {
-   "doc": "Parameter-efficient fine-tuning via Low-Rank Adaptation (`LoRA`):\n`loraLinear`, adapter freezing/extraction, and lossless weight merge/unmerge.\n\nExternal equivalents: HuggingFace PEFT `LoraLinear` / `merge_and_unload`,\nHu et al. (2021) LoRA.\n\n",
+   "doc": "Parameter-efficient fine-tuning via Low-Rank Adaptation (`LoRA`):\n`loraLinear`, adapter freezing/extraction, and lossless weight merge/unmerge.\n\n**Equivalents** HuggingFace PEFT `LoraLinear` / `merge_and_unload`,\nHu et al. (2021) LoRA.\n\n",
    "page": "sig/NN_LORA.md",
    "members": [
     {
@@ -1362,7 +1404,7 @@
    ]
   },
   "NN_LOSS": {
-   "doc": "Numerically stable neural-network loss functions (`MSE`, `L1`, `SmoothL1`,\n`Huber`, `BCE`, `BCEWithLogits`, `NLL`, `CrossEntropy`, `KLDiv`,\n`CosineEmbedding`, `TripletMargin`, `Focal`, and log-space `CTC`).\n\nExternal equivalents: PyTorch torch.nn.functional losses / CTCLoss,\nOptax losses, JAX jax.nn.\n\n",
+   "doc": "Numerically stable neural-network loss functions (`MSE`, `L1`, `SmoothL1`,\n`Huber`, `BCE`, `BCEWithLogits`, `NLL`, `CrossEntropy`, `KLDiv`,\n`CosineEmbedding`, `TripletMargin`, `Focal`, and log-space `CTC`).\n\n**Equivalents** PyTorch `torch.nn.functional` losses / `CTCLoss`,\nOptax losses, JAX `jax.nn`.\n\n",
    "page": "sig/NN_LOSS.md",
    "members": [
     {
@@ -1466,7 +1508,7 @@
    ]
   },
   "NN_NORM": {
-   "doc": "Differentiable normalization layers (`BatchNorm1d`/`2d`, `LayerNorm`,\n`RMSNorm`, `GroupNorm`, `InstanceNorm`) with fused analytic VJPs.\n\nExternal equivalents: PyTorch torch.nn.BatchNorm1d/2d / LayerNorm / RMSNorm /\nGroupNorm / InstanceNorm, JAX flax.linen normalization layers.\n\n",
+   "doc": "Differentiable normalization layers (`BatchNorm1d`/`2d`, `LayerNorm`,\n`RMSNorm`, `GroupNorm`, `InstanceNorm`) with fused analytic VJPs.\n\n**Equivalents** PyTorch `torch.nn.BatchNorm1d`/`2d` / `LayerNorm` / `RMSNorm` /\n`GroupNorm` / `InstanceNorm`, JAX `flax.linen` normalization layers.\n\n",
    "page": "sig/NN_NORM.md",
    "members": [
     {
@@ -1660,7 +1702,7 @@
    ]
   },
   "NN_OPTIM": {
-   "doc": "Pure-functional Optax-composable gradient transforms, optimizers (`SGD`,\n`Adam`, `AdamW`, `RMSprop`, `Adagrad`, `Adadelta`, `Lion`, `Muon`, `L-BFGS`),\ngradient accumulation, and `ModelEma`.\n\nExternal equivalents: Optax (`chain`, `multi_transform`, `adamw`, `lion`, `muon`),\nPyTorch torch.optim.{SGD, AdamW, RMSprop, Adagrad, Adadelta, LBFGS}.\n\n",
+   "doc": "Pure-functional Optax-composable gradient transforms, optimizers (`SGD`,\n`Adam`, `AdamW`, `RMSprop`, `Adagrad`, `Adadelta`, `Lion`, `Muon`, `L-BFGS`),\ngradient accumulation, and `ModelEma`.\n\n**Equivalents** Optax (`chain`, `multi_transform`, `adamw`, `lion`, `muon`),\nPyTorch torch.optim.{SGD, AdamW, RMSprop, Adagrad, Adadelta, LBFGS}.\n\n",
    "page": "sig/NN_OPTIM.md",
    "members": [
     {
@@ -1890,7 +1932,7 @@
    ]
   },
   "NN_QUANT": {
-   "doc": "Post-training quantization (`PTQ` with MinMax, Percentile, and Entropy/KL\ncalibration) and Quantization-Aware Training (`QAT` Straight-Through Estimator).\n\nExternal equivalents: PyTorch torch.ao.quantization (`FakeQuantize`,\n`HistogramObserver`), TensorRT INT8 entropy calibration, JAX AQT.\n\n",
+   "doc": "Post-training quantization (`PTQ` with MinMax, Percentile, and Entropy/KL\ncalibration) and Quantization-Aware Training (`QAT` Straight-Through Estimator).\n\n**Equivalents** PyTorch torch.ao.quantization (`FakeQuantize`,\n`HistogramObserver`), TensorRT INT8 entropy calibration, JAX AQT.\n\n",
    "page": "sig/NN_QUANT.md",
    "members": [
     {
@@ -1980,9 +2022,44 @@
    ]
   },
   "NN_REPL": {
-   "doc": "REPL display formatters and automatic `Compiler.addPrettyPrinter` hooks for\n`NnError.info`, `'a ParamTree.t`, `NnContext.t`, and `NnQuant.qparams`.\n\nWhen `lib/nn` is loaded in `rune-repl`, `NnRepl` installs custom\npretty-printers automatically. In batch programs compiled by `rune`,\nprinter registration is a zero-cost no-op.\n\nExternal equivalents: PyTorch Module/state\\_dict repr, Flax NNX pretty printing.\n\n",
+   "doc": "REPL display formatters and automatic `Compiler.addPrettyPrinter` hooks for\n`NnError.info`, `'a ParamTree.t`, `NnContext.t`, and `NnQuant.qparams`.\n\nWhen `lib/nn` is loaded in `rune-repl`, `NnRepl` installs custom\npretty-printers automatically. In batch programs compiled by `rune`,\nprinter registration is a zero-cost no-op.\n\n**Equivalents** PyTorch Module/state\\_dict repr, Flax NNX pretty printing;\n`PrettyRepl`.\n\n",
    "page": "sig/NN_REPL.md",
    "members": [
+    {
+     "kind": "type",
+     "name": "print_options",
+     "spec": "type print_options = {\n  precision : int,\n  lineWidth : int\n}",
+     "doc": "Display options controlling scalar precision and layout width for REPL printers.\n\n",
+     "page": "sig/NN_REPL.md#type-print_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : print_options",
+     "doc": "Default neural-network REPL print options (`precision = 5`, `lineWidth = 80`).\n\n",
+     "page": "sig/NN_REPL.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "replOptions",
+     "spec": "val replOptions : print_options ref",
+     "doc": "Global mutable reference holding the active REPL neural-network print options.\n\n",
+     "page": "sig/NN_REPL.md#val-reploptions"
+    },
+    {
+     "kind": "val",
+     "name": "setPrintOptions",
+     "spec": "val setPrintOptions : print_options -> unit",
+     "doc": "`setPrintOptions opts` updates `replOptions` to `opts`.\n\n",
+     "page": "sig/NN_REPL.md#val-setprintoptions"
+    },
+    {
+     "kind": "val",
+     "name": "getPrintOptions",
+     "spec": "val getPrintOptions : unit -> print_options",
+     "doc": "`getPrintOptions ()` returns the current `!replOptions`.\n\n",
+     "page": "sig/NN_REPL.md#val-getprintoptions"
+    },
     {
      "kind": "val",
      "name": "prettyError",
@@ -2021,7 +2098,7 @@
    ]
   },
   "NN_RNN": {
-   "doc": "Differentiable recurrent neural-network cells (`rnnCell`, `lstmCell`,\n`gruCell`) and multi-layer bidirectional sequence layers (`rnn`, `lstm`, `gru`).\n\nExternal equivalents: PyTorch torch.nn.RNN / LSTM / GRU,\nJAX flax.linen.RNN / LSTMCell / GRUCell.\n\n",
+   "doc": "Differentiable recurrent neural-network cells (`rnnCell`, `lstmCell`,\n`gruCell`) and multi-layer bidirectional sequence layers (`rnn`, `lstm`, `gru`).\n\n**Equivalents** PyTorch `torch.nn.RNN` / `LSTM` / `GRU`,\nJAX `flax.linen.RNN` / `LSTMCell` / `GRUCell`.\n\n",
    "page": "sig/NN_RNN.md",
    "members": [
     {
@@ -2097,7 +2174,7 @@
    ]
   },
   "NN_SCHED": {
-   "doc": "Pure-functional learning-rate schedules (`int -> real`) and stateful\n`ReduceLROnPlateau` adaptive scheduler.\n\nExternal equivalents: PyTorch torch.optim.lr\\_scheduler,\nOptax schedules (`linear_schedule`, `cosine_decay_schedule`, ...).\n\n",
+   "doc": "Pure-functional learning-rate schedules (`int -> real`) and stateful\n`ReduceLROnPlateau` adaptive scheduler.\n\n**Equivalents** PyTorch torch.optim.lr\\_scheduler,\nOptax schedules (`linear_schedule`, `cosine_decay_schedule`, ...).\n\n",
    "page": "sig/NN_SCHED.md",
    "members": [
     {
@@ -2194,7 +2271,7 @@
    ]
   },
   "NN_TRAIN": {
-   "doc": "High-level pure-functional training steps, AMP mixed-precision step driver,\nevaluation loops, and epoch trainer with early stopping, EMA, and checkpoints.\n\nExternal equivalents: PyTorch Lightning Trainer, Flax TrainState,\nHuggingFace Trainer.\n\n",
+   "doc": "High-level pure-functional training steps, AMP mixed-precision step driver,\nevaluation loops, and epoch trainer with early stopping, EMA, and checkpoints.\n\n**Equivalents** PyTorch Lightning `Trainer`, Flax `TrainState`,\nHuggingFace `Trainer`.\n\n",
    "page": "sig/NN_TRAIN.md",
    "members": [
     {
@@ -2242,7 +2319,7 @@
    ]
   },
   "NN_TRANSFORMER": {
-   "doc": "Transformer encoder/decoder layers and multi-layer stacks with Pre/Post-Norm,\nLayerNorm/RMSNorm, GQA/MQA, RoPE/ALiBi, SwiGLU/GeGLU FFN, and KV-cache.\n\nExternal equivalents: PyTorch torch.nn.TransformerEncoderLayer /\nTransformerDecoderLayer, HuggingFace Llama/Qwen/GPT decoder stacks.\n\n",
+   "doc": "Transformer encoder/decoder layers and multi-layer stacks with Pre/Post-Norm,\nLayerNorm/RMSNorm, GQA/MQA, RoPE/ALiBi, SwiGLU/GeGLU FFN, and KV-cache.\n\n**Equivalents** PyTorch `torch.nn.TransformerEncoderLayer` /\n`TransformerDecoderLayer`, HuggingFace Llama/Qwen/GPT decoder stacks.\n\n",
    "page": "sig/NN_TRANSFORMER.md",
    "members": [
     {
@@ -2304,7 +2381,7 @@
    ]
   },
   "PARAM_TREE": {
-   "doc": "Immutable hierarchical parameter trees (`'a t`) and traced variable trees\n(`'a var_tree`) with dot-separated PyTorch/Safetensors keys, `Autograd`\ndifferentiation, and `.npy` directory checkpointing.\n\nExternal equivalents: JAX PyTree, Equinox Module trees, PyTorch `state_dict`.\n\n",
+   "doc": "Immutable hierarchical parameter trees (`'a t`) and traced variable trees\n(`'a var_tree`) with dot-separated PyTorch/Safetensors keys, `Autograd`\ndifferentiation, and `.npy` directory checkpointing.\n\n**Equivalents** JAX PyTree, Equinox Module trees, PyTorch `state_dict`.\n\n",
    "page": "sig/PARAM_TREE.md",
    "members": [
     {

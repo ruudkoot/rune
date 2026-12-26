@@ -26,7 +26,8 @@ struct
 
   type info = {code : error_code, message : string}
 
-  exception TensorError of info
+  exception Error of info
+  exception TensorError = Error
 
   type limits = {
     maxRank : int,
@@ -73,5 +74,5 @@ struct
     "[" ^ codeToString code ^ "] " ^ message
 
   fun fail (code : error_code, message : string) : 'a =
-    raise TensorError {code = code, message = message}
+    raise Error {code = code, message = message}
 end

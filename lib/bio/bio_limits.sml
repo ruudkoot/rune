@@ -1,6 +1,6 @@
-(* Pre-allocation and streaming resource caps for lib/bio parsers and engines. *)
+(* Pre-allocation and streaming resource caps for lib/bio parsers and engines.
 
-(* Implements: BIO_LIMITS *)
+   Implements: BIO_LIMITS *)
 structure BioLimits :> BIO_LIMITS =
 struct
   type limits = {
@@ -16,6 +16,8 @@ struct
     maxBigWigZoomLevels : int option,
     maxAuxTags : int option
   }
+
+  type t = limits
 
   local
     fun mib (n : int) : IntInf.int =
@@ -49,6 +51,9 @@ struct
       maxAuxTags = SOME 256
     }
   end
+
+  val default : t = defaultLimits
+  val strict : t = strictLimits
 
   val unlimited : limits = {
     maxSequenceBytes = NONE,

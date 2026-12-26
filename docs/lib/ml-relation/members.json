@@ -1,7 +1,7 @@
 {
  "signatures": {
   "ML_REL": {
-   "doc": "Zero-copy columnar DataFrame bridge between `lib/relation` (`Rel.t`) and\n`lib/ml`: feature extraction, mixed-type `RelColumnTransformer`, and\nattaching model outputs back onto `Rel.t`.\n\nExternal equivalents: Python `scikit-learn` (`ColumnTransformer` on\npandas.DataFrame), R `recipes` / `yardstick`, Julia MLJ.jl +\nDataFrames.jl.\n\n",
+   "doc": "Zero-copy columnar DataFrame bridge between `lib/relation` (`Rel.t`) and\n`lib/ml`: feature extraction, mixed-type `RelColumnTransformer`, and\nattaching model outputs back onto `Rel.t`.\n\n**Equivalents** Python `scikit-learn` (`ColumnTransformer` on\npandas.DataFrame), R `recipes` / `yardstick`, Julia MLJ.jl +\nDataFrames.jl.\n\n",
    "page": "sig/ML_REL.md",
    "members": [
     {

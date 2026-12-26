@@ -54,13 +54,13 @@ struct
       val zeroInf = IntInf.fromInt 0
       fun chkInt (name, v) =
         if v <= 0 then
-          SparseError.fail SparseError.InvalidOption
-            ("SparseLimits.validate: " ^ name ^ " must be > 0, got " ^ Int.toString v)
+          SparseError.fail (SparseError.InvalidOption,
+            "SparseLimits.validate: " ^ name ^ " must be > 0, got " ^ Int.toString v)
         else ()
       fun chkInf (name, v) =
         if IntInf.<= (v, zeroInf) then
-          SparseError.fail SparseError.InvalidOption
-            ("SparseLimits.validate: " ^ name ^ " must be > 0, got " ^ IntInf.toString v)
+          SparseError.fail (SparseError.InvalidOption,
+            "SparseLimits.validate: " ^ name ^ " must be > 0, got " ^ IntInf.toString v)
         else ()
     in
       chkInt ("maxDim", #maxDim lim);

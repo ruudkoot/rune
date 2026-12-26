@@ -3,7 +3,7 @@
    `stepsize__`, `treedepth__`, `n_leapfrog__`, `divergent__`, `energy__`), and
    multi-dimensional `param.1.2` parameter tensors.
 
-   External equivalents: CmdStan, R posterior `read_cmdstan_csv`, and ArviZ
+   Equivalents: CmdStan, R posterior `read_cmdstan_csv`, and ArviZ
    `from_cmdstan`.
 
    Area: Mathematics, time, and finance *)

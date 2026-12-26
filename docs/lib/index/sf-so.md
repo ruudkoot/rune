@@ -1,6 +1,6 @@
 # Index: S (sf-so)
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-im](ia-im.md) [in](in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) **sf-so** [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-im](ia-im.md) [in](in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-pp](pe-pp.md) [pq-pz](pq-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) **sf-so** [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `sf` (val): [DIST](../stats-core/sig/DIST.md#val-sf) (`stats/core`)
 - `sfdp_options` (type): [GRAPH_FORCE](../graphviz/sig/GRAPH_FORCE.md#type-sfdp_options) (`graphviz`)
@@ -444,6 +444,7 @@
 - `simSnapshotDisk` (val): [SQLITE_VFS](../sqlite/sig/SQLITE_VFS.md#val-simsnapshotdisk) (`sqlite`)
 - `simStats` (val): [SQLITE_VFS](../sqlite/sig/SQLITE_VFS.md#val-simstats) (`sqlite`)
 - `simulate` (val): [MONTE_CARLO](../finance/sig/MONTE_CARLO.md#val-simulate) (`finance`), [SCHEDULER](../test/runner/sig/SCHEDULER.md#val-simulate) (`test/runner`)
+- `simulateWithLimits` (val): [MONTE_CARLO](../finance/sig/MONTE_CARLO.md#val-simulatewithlimits) (`finance`)
 - `simulationSmooth` (val): [STATE_SPACE](../stats/sig/STATE_SPACE.md#val-simulationsmooth) (`stats`)
 - `simVfs` (val): [SQLITE_VFS](../sqlite/sig/SQLITE_VFS.md#val-simvfs) (`sqlite`)
 - `SIN` (con): [WCS](../astro/sig/WCS.md#con-sin) (`astro`)

@@ -31,7 +31,7 @@ struct
 
   fun wrapDiag (f : unit -> unit) : unit =
     f ()
-    handle AstroError.AstroError e => Expect.fail (AstroError.format e)
+    handle AstroError.Error e => Expect.fail (AstroError.format e)
 
   (* ---- Healpix ---- *)
 
@@ -272,9 +272,9 @@ struct
 
       (* ASCII, JSON, FITS codecs *)
       val asciiStr = AstroMoc.smocToAscii cone1
-      val backAscii = AstroMoc.smocFromAscii AstroError.defaultLimits asciiStr
+      val backAscii = AstroMoc.smocFromAscii AstroLimits.default asciiStr
       val jsonVal = AstroIo.smocToJson cone1
-      val backJson = AstroIo.smocFromJson AstroError.defaultLimits jsonVal
+      val backJson = AstroIo.smocFromJson AstroLimits.default jsonVal
       val fitsHdu = AstroIo.smocToFits cone1
       val backFits = AstroIo.smocFromFits fitsHdu
 
@@ -289,7 +289,7 @@ struct
       val tmI = AstroMoc.tmocIntersection (tm1, tm2)
       val tmD = AstroMoc.tmocDifference (tmU, tm2)
       val tmAsc = AstroMoc.tmocToAscii tm1
-      val tmBack = AstroMoc.tmocFromAscii AstroError.defaultLimits tmAsc
+      val tmBack = AstroMoc.tmocFromAscii AstroLimits.default tmAsc
 
       val st1 = AstroMoc.stmocFromPairs [(tm1, cone1)]
       val st2 = AstroMoc.stmocFromPairs [(tm2, cone2)]

@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 5 of 5 entries documented |
+| Documentation | 10 of 10 entries documented |
 | Tests | not listed |
 | Source | [lib/autograd/autograd\_repl\_sig.sml](../../../../lib/autograd/autograd_repl_sig.sml) |
 
@@ -28,14 +28,23 @@ When `lib/autograd` is loaded in `rune-repl`, [`AutogradRepl`](../str/AutogradRe
 custom pretty-printers automatically. In batch programs compiled by `rune`,
 printer registration is a zero-cost no-op.
 
-External equivalents: PyTorch Tensor repr with `grad_fn` metadata,
-JAX Array/Tracer pretty-printing.
+**Equivalents** PyTorch [`Tensor`](../../tensor/str/Tensor.md) repr with `grad_fn` metadata,
+JAX [`Array`](../../basis/str/Array.md)/`Tracer` pretty-printing; [`TensorRepl`](../../tensor/str/TensorRepl.md).
 
 ## Interface
 
 <pre>
 signature AUTOGRAD_REPL =
 sig
+  type <a href="#type-print_options">print_options</a> = {
+    <a href="#fld-print_options.precision">precision</a> : int,
+    <a href="#fld-print_options.linewidth">lineWidth</a> : int,
+    <a href="#fld-print_options.tensoroptions">tensorOptions</a> : TensorPretty.print_options option
+  }
+  val <a href="#val-defaultoptions">defaultOptions</a> : print_options
+  val <a href="#val-reploptions">replOptions</a> : print_options ref
+  val <a href="#val-setprintoptions">setPrintOptions</a> : print_options -&gt; unit
+  val <a href="#val-getprintoptions">getPrintOptions</a> : unit -&gt; print_options
   val <a href="#val-prettydual">prettyDual</a> : int -&gt; unit -&gt; Dual.t -&gt; Compiler.pretty
   val <a href="#val-prettyhyper">prettyHyper</a> : int -&gt; unit -&gt; Dual.hyper -&gt; Compiler.pretty
   val <a href="#val-prettytensordual">prettyTensorDual</a> : int -&gt; ('a * int -&gt; Compiler.pretty) -&gt; 'a TensorDual.t -&gt; Compiler.pretty
@@ -43,6 +52,56 @@ sig
   val <a href="#val-installprinters">installPrinters</a> : unit -&gt; unit
 end
 </pre>
+
+### <a name="type-print_options"></a>`print_options`
+
+```sml
+type print_options = {
+  precision : int,
+  lineWidth : int,
+  tensorOptions : TensorPretty.print_options option
+}
+```
+
+Formatting options controlling REPL display of duals, tensor duals, and AD variables.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-print_options.precision"></a>`precision` | `int` | Significant digits for scalar [`Dual.t`](../sig/DUAL.md#type-t) and [`Dual.hyper`](../sig/DUAL.md#type-hyper) display (`default: 6`). |
+| <a name="fld-print_options.linewidth"></a>`lineWidth` | `int` | Target layout width in columns (`default: 80`). |
+| <a name="fld-print_options.tensoroptions"></a>`tensorOptions` | `TensorPretty.print_options option` | Optional override for embedded tensor formatting (`NONE` uses `!TensorRepl.replOptions`). |
+
+### <a name="val-defaultoptions"></a>`defaultOptions`
+
+```sml
+val defaultOptions : print_options
+```
+
+Default autograd REPL print options (`precision = 6`, `lineWidth = 80`, `tensorOptions = NONE`).
+
+### <a name="val-reploptions"></a>`replOptions`
+
+```sml
+val replOptions : print_options ref
+```
+
+Global mutable reference holding the active REPL autograd print options.
+
+### <a name="val-setprintoptions"></a>`setPrintOptions`
+
+```sml
+val setPrintOptions : print_options -> unit
+```
+
+`setPrintOptions opts` updates [`replOptions`](#val-reploptions) to `opts`.
+
+### <a name="val-getprintoptions"></a>`getPrintOptions`
+
+```sml
+val getPrintOptions : unit -> print_options
+```
+
+`getPrintOptions ()` returns the current `!replOptions`.
 
 ### <a name="val-prettydual"></a>`prettyDual`
 

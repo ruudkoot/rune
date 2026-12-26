@@ -93,7 +93,7 @@ sig
     <a href="#fld-dao_config.roundlo">roundLo</a> : real,
     <a href="#fld-dao_config.roundhi">roundHi</a> : real,
     <a href="#fld-dao_config.excludeborder">excludeBorder</a> : bool,
-    <a href="#fld-dao_config.limits">limits</a> : AstroError.limits
+    <a href="#fld-dao_config.limits">limits</a> : AstroLimits.t
   }
   type <a href="#type-seg_config">seg_config</a> = {
     <a href="#fld-seg_config.threshold">threshold</a> : real,
@@ -101,7 +101,7 @@ sig
     <a href="#fld-seg_config.connectivity">connectivity</a> : int,
     <a href="#fld-seg_config.deblendlevels">deblendLevels</a> : int,
     <a href="#fld-seg_config.deblendcontrast">deblendContrast</a> : real,
-    <a href="#fld-seg_config.limits">limits</a> : AstroError.limits
+    <a href="#fld-seg_config.limits">limits</a> : AstroLimits.t
   }
   val <a href="#val-daostarfind">daoStarFind</a> : dao_config -&gt; {
     <a href="#fld-daostarfind.image">image</a> : image2d,
@@ -350,7 +350,7 @@ type dao_config = {
   roundLo : real,
   roundHi : real,
   excludeBorder : bool,
-  limits : AstroError.limits
+  limits : AstroLimits.t
 }
 ```
 
@@ -365,7 +365,7 @@ Configuration for DAOStarFinder 2D Gaussian matched-filter point-source detectio
 | <a name="fld-dao_config.roundlo"></a>`roundLo` | `real` |  |
 | <a name="fld-dao_config.roundhi"></a>`roundHi` | `real` |  |
 | <a name="fld-dao_config.excludeborder"></a>`excludeBorder` | `bool` |  |
-| <a name="fld-dao_config.limits"></a>`limits` | `AstroError.limits` |  |
+| <a name="fld-dao_config.limits"></a>`limits` | `AstroLimits.t` |  |
 
 ### <a name="type-seg_config"></a>`seg_config`
 
@@ -376,7 +376,7 @@ type seg_config = {
   connectivity : int,
   deblendLevels : int,
   deblendContrast : real,
-  limits : AstroError.limits
+  limits : AstroLimits.t
 }
 ```
 
@@ -389,7 +389,7 @@ Configuration for SExtractor-style segmentation and multi-threshold saddle deble
 | <a name="fld-seg_config.connectivity"></a>`connectivity` | `int` | `4` or `8` pixel connectivity. |
 | <a name="fld-seg_config.deblendlevels"></a>`deblendLevels` | `int` | Multi-threshold saddle levels (`0` disables deblending; default `32`). |
 | <a name="fld-seg_config.deblendcontrast"></a>`deblendContrast` | `real` | Minimum flux fraction for split child source (e.g. `0.005`). |
-| <a name="fld-seg_config.limits"></a>`limits` | `AstroError.limits` |  |
+| <a name="fld-seg_config.limits"></a>`limits` | `AstroLimits.t` |  |
 
 ### <a name="val-daostarfind"></a>`daoStarFind`
 

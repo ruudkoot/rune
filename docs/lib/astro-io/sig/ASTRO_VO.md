@@ -71,8 +71,8 @@ sig
     <a href="#fld-votable_doc.description">description</a> : string option,
     <a href="#fld-votable_doc.tables">tables</a> : votable_table list
   }
-  val <a href="#val-parsevotable">parseVotable</a> : AstroError.limits -&gt; Xml.document -&gt; votable_doc
-  val <a href="#val-parsevotablestring">parseVotableString</a> : AstroError.limits -&gt; string -&gt; votable_doc
+  val <a href="#val-parsevotable">parseVotable</a> : AstroLimits.t -&gt; Xml.document -&gt; votable_doc
+  val <a href="#val-parsevotablestring">parseVotableString</a> : AstroLimits.t -&gt; string -&gt; votable_doc
   val <a href="#val-tovotablexml">toVotableXml</a> : votable_encoding -&gt; votable_doc -&gt; Xml.document
   val <a href="#val-fromfitstable">fromFitsTable</a> : {<a href="#fld-fromfitstable.name">name</a> : string option, <a href="#fld-fromfitstable.coosys">coosys</a> : votable_coosys list, <a href="#fld-fromfitstable.table">table</a> : FitsTable.t} -&gt; votable_table
   datatype <a href="#type-region_coord_sys">region_coord_sys</a> =
@@ -232,7 +232,7 @@ Complete VOTable XML document containing one or more `<RESOURCE>` tables.
 ### <a name="val-parsevotable"></a>`parseVotable`
 
 ```sml
-val parseVotable : AstroError.limits -> Xml.document -> votable_doc
+val parseVotable : AstroLimits.t -> Xml.document -> votable_doc
 ```
 
 `parseVotable lim doc` parses an IVOA VOTable 1.4/1.5 [`Xml.document`](../../xml/sig/XML.md#type-document) (`TABLEDATA`, [`BINARY`](../../binary/sig/BINARY.md), or `BINARY2`).
@@ -240,7 +240,7 @@ val parseVotable : AstroError.limits -> Xml.document -> votable_doc
 ### <a name="val-parsevotablestring"></a>`parseVotableString`
 
 ```sml
-val parseVotableString : AstroError.limits -> string -> votable_doc
+val parseVotableString : AstroLimits.t -> string -> votable_doc
 ```
 
 `parseVotableString lim xmlText` parses UTF-8 VOTable XML text via `lib/xml`.

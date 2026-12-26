@@ -254,9 +254,17 @@ struct
       val docUtf8 = Pretty.render 100 (R.prettyDoc doc)
       val treeUtf8 = Pretty.render 100 (R.prettyParseTree tree)
       val evalUtf8 = Pretty.render 100 (R.prettyEval evalRep)
+      val savedOpts = R.getPrintOptions ()
+      val () = R.setPrintOptions {maxTokens = 2, ascii = true, showSpans = true}
+      val docViaSet = Pretty.render 100 (R.prettyDoc doc)
+      val optsRoundtrip = R.getPrintOptions ()
+      val () = R.setPrintOptions savedOpts
       val () = R.installPrinters ()
     in
       restore ();
+      check ("setPrintOptions / getPrintOptions syncs with legacy refs",
+        #maxTokens optsRoundtrip = 2 andalso #ascii optsRoundtrip andalso #showSpans optsRoundtrip
+        andalso docViaSet = docAscii);
       check ("prettyDoc ascii truncates at maxTokens=2 and includes spans, entities, props",
         String.isSubstring "Doc:" docAscii
         andalso String.isSubstring "more tokens" docAscii

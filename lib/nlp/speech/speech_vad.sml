@@ -92,14 +92,14 @@ struct
       : {active : bool vector, hopSec : real, frameEnergyDb : real vector} =
     let
       val () = validateOptions opts
-      val lim = SpeechError.defaults
+      val lim = SpeechLimits.default
       val sr = Audio.sampleRate a
       val totalSamples = Audio.frameCount a
-      val () = SpeechError.checkCap ("sampleRate", #maxSampleRate lim, sr)
-      val () = SpeechError.checkCap ("audioFrames", #maxAudioFrames lim, totalSamples)
+      val () = SpeechLimits.checkCap ("sampleRate", #maxSampleRate lim, sr)
+      val () = SpeechLimits.checkCap ("audioFrames", #maxAudioFrames lim, totalSamples)
       val frameLen = Int.max (16, (sr * #frameMs opts) div 1000)
       val hopLen = Int.max (1, (sr * #hopMs opts) div 1000)
-      val () = SpeechError.checkCap ("fftSize", #maxFftSize lim, frameLen)
+      val () = SpeechLimits.checkCap ("fftSize", #maxFftSize lim, frameLen)
       val hopSec = Real.fromInt hopLen / Real.fromInt sr
     in
       if totalSamples < frameLen then

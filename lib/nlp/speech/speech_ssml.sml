@@ -429,12 +429,19 @@ struct
         Sub {alias = alias, text = String.concat (List.rev textBuf)}
     | F_Voice (v, cs) => Voice (v, List.rev cs)
 
-  fun parseWithLimits (lim : SpeechError.limits) (xml : string) : document =
+  fun parseWithLimits (lim : SpeechLimits.t) (xml : string) : document =
     let
-      val () = SpeechError.validateLimits lim
-      val () = SpeechError.checkCap ("ssmlBytes", #maxModelBytes lim, String.size xml)
+      val () = SpeechLimits.validate lim
+      val () = SpeechLimits.checkCapInf ("ssmlBytes", #maxModelBytes lim, IntInf.fromInt (String.size xml))
+      val maxInt31 =
+        case Int.maxInt of
+          SOME m => Int.min (m, 1073741823)
+        | NONE => 1073741823
+      val maxBytesCap =
+        if IntInf.> (#maxModelBytes lim, IntInf.fromInt maxInt31) then maxInt31
+        else IntInf.toInt (#maxModelBytes lim)
       val xmlLim : XmlConfig.limits = {
-        maxInputBytes = SOME (#maxModelBytes lim),
+        maxInputBytes = SOME maxBytesCap,
         maxElementDepth = SOME (#maxSsmlDepth lim),
         maxEntityDepth = SOME 4,
         maxEntityExpansions = SOME 32,
@@ -473,7 +480,7 @@ struct
             | XmlStream.StartElement {name, attributes, ...} =>
                 let
                   val newDepth = depth + 1
-                  val () = SpeechError.checkCap ("ssmlDepth", #maxSsmlDepth lim, newDepth)
+                  val () = SpeechLimits.checkCap ("ssmlDepth", #maxSsmlDepth lim, newDepth)
                   val lname = checkElementNs name
                   val isRoot = null stack andalso not (Option.isSome result)
                   val frame = openTagFrame (lname, attributes, isRoot)
@@ -501,7 +508,7 @@ struct
                failSyntax (XmlPos.formatError err)
     end
 
-  fun parse xml = parseWithLimits SpeechError.defaults xml
+  fun parse xml = parseWithLimits SpeechLimits.default xml
 
   fun sayAsToText (kind : say_as_kind, txt : string) : string =
     let

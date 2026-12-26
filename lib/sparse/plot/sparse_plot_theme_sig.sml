@@ -1,7 +1,9 @@
 (* Visual themes for sparse matrix spy plots, fill-in comparisons, Krylov
    convergence traces, eigenvalue spectra, and AMG hierarchy diagnostics.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics, time, and finance
+
+   Equivalents: Matplotlib `rcParams` / Seaborn themes; `PlotTheme`. *)
 signature SPARSE_PLOT_THEME =
 sig
   (* Visual theme pairing a `PlotTheme.t` with sparse-specific colors and density colormap. *)

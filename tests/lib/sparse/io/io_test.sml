@@ -23,7 +23,7 @@ struct
 
   fun expectSparseErr (label : string, expected : E.error_code, f : unit -> 'a) : unit =
     Expect.raises (label,
-      fn E.SparseError {code, ...} => code = expected | _ => false,
+      fn E.Error {code, ...} => code = expected | _ => false,
       f)
 
   fun tensorCloseF64 (eps : real) (a : T.f64, b : T.f64) : bool =
@@ -78,7 +78,7 @@ struct
 
   fun runCheck (label : string, f : unit -> bool) : unit =
     Expect.check (label, fn () =>
-      (f ()) handle E.SparseError e => Expect.fail (label ^ ": " ^ E.format e))
+      (f ()) handle E.Error e => Expect.fail (label ^ ": " ^ E.format e))
 
   fun testSparseNpzFormatsAndDtypes () =
     let

@@ -24,6 +24,9 @@ structure SparseLimits :> SPARSE_LIMITS
 Pre-allocation and factorization resource limits shared across
 `lib/sparse`, `lib/sparse/io`, and `lib/sparse/plot`.
 
+**Equivalents** SuiteSparse memory/fill caps; [`TensorLimits`](../../tensor/str/TensorLimits.md), `FftLimits`, and
+`StatsLimits`.
+
 ## Interface
 
 <pre>
@@ -103,7 +106,7 @@ val validate : t -> unit
 
 `validate lim` checks that every resource bound in `lim` is strictly positive.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidOption`) if any bound in `lim` is `<= 0`.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidOption`) if any bound in `lim` is `<= 0`.
 
 ---
 

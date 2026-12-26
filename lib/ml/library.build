@@ -1,8 +1,9 @@
 (* Pure Standard ML '97 classical machine learning foundations, datasets,
    evaluation metrics, and open composable estimator pipelines
    (docs/plans/lib/ml.md). *)
-requires collections random pretty tensor sparse math/algebra math/float stats/core end
+requires collections random pretty pretty/repl tensor sparse math/algebra math/float stats/core end
 exports (signature ML_ERROR, structure MlError,
+         signature ML_LIMITS, structure MlLimits,
          signature ML_MATRIX, structure MlMatrix,
          signature ML_DATASET, structure MlDataset,
          signature ML_METRICS, structure MlMetrics,
@@ -27,6 +28,8 @@ exports (signature ML_ERROR, structure MlError,
 annotate "demand" in
   ml_error_sig.sml
   ml_error.sml
+  ml_limits_sig.sml
+  ml_limits.sml
   ml_matrix_sig.sml
   ml_matrix.sml
   ml_dataset_sig.sml

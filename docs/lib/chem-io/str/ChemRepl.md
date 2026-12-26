@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`CHEM_REPL`](../sig/CHEM_REPL.md) |
 | Status | required |
-| Members | 10 |
+| Members | 15 |
 | Tests | not listed |
 | Source | [lib/chem/io/chem\_repl.sml](../../../../lib/chem/io/chem_repl.sml) |
 
@@ -26,7 +26,10 @@ What each means is on [`CHEM_REPL`](../sig/CHEM_REPL.md); the types are this str
 
 |  | Member | Is |
 | --- | --- | --- |
+| type | [`print_options`](../sig/CHEM_REPL.md#type-print_options) | `{ascii : bool, maxAtoms : int, showFormula : bool, showProperties : bool}` |
 | val | [`ascii`](../sig/CHEM_REPL.md#val-ascii) | `bool ref` |
+| val | [`defaultOptions`](../sig/CHEM_REPL.md#val-defaultoptions) | `print_options` |
+| val | [`getPrintOptions`](../sig/CHEM_REPL.md#val-getprintoptions) | `unit -> print_options` |
 | val | [`installPrinters`](../sig/CHEM_REPL.md#val-installprinters) | `unit -> unit` |
 | val | [`maxAtoms`](../sig/CHEM_REPL.md#val-maxatoms) | `int ref` |
 | val | [`prettyBio`](../sig/CHEM_REPL.md#val-prettybio) | `{conect : (int * int) list, id : string, models : {chains : {id : string, residues : {atoms : {altLoc : string, atomicNum : int, bFactor : real, charge : string, element : string, isHet : bool, name : string, occupancy : real, pos : {x : real, y : real, z : real}, serial : int} vector, iCode : string, isHet : bool, name : string, secStruct : ChemBio.sec_struct, seqId : int} vector} vector, id : int} vector, spaceGroup : string option, title : string, unitCell : {a : real, alpha : real, b : real, beta : real, c : real, gamma : real} option} -> unit Pretty.doc` |
@@ -34,6 +37,8 @@ What each means is on [`CHEM_REPL`](../sig/CHEM_REPL.md); the types are this str
 | val | [`prettyMol`](../sig/CHEM_REPL.md#val-prettymol) | `ChemMol.t -> unit Pretty.doc` |
 | val | [`prettyQc`](../sig/CHEM_REPL.md#val-prettyqc) | `{atomicNums : int vector, basisCount : int, converged : bool, coords : {x : real, y : real, z : real} vector, dipole : {dx : real, dy : real, dz : real} option, homoIndex : int option, lowdinCharges : real vector option, moEnergies : real vector, mulCharges : real vector option, program : string, scfEnergies : real list, vibFreqs : real vector} -> unit Pretty.doc` |
 | val | [`prettyReaction`](../sig/CHEM_REPL.md#val-prettyreaction) | `ChemReaction.reaction -> unit Pretty.doc` |
+| val | [`replOptions`](../sig/CHEM_REPL.md#val-reploptions) | `print_options ref` |
+| val | [`setPrintOptions`](../sig/CHEM_REPL.md#val-setprintoptions) | `print_options -> unit` |
 | val | [`showFormula`](../sig/CHEM_REPL.md#val-showformula) | `bool ref` |
 | val | [`showProperties`](../sig/CHEM_REPL.md#val-showproperties) | `bool ref` |
 

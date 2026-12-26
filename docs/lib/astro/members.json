@@ -748,64 +748,57 @@
    ]
   },
   "ASTRO_ERROR": {
-   "doc": "Structured error diagnostics and unified pre-allocation DoS resource limits\nshared across `lib/astro`, `lib/astro/plot`, and `lib/astro/relation`.\n\n",
+   "doc": "Structured error diagnostics shared across `lib/astro`, `lib/astro/io`,\n`lib/astro/ephem`, `lib/astro/healpix`, `lib/astro/plot`, and\n`lib/astro/relation`.\n\n**Equivalents** Astropy `astropy.utils.exceptions.AstropyError`; ERFA/SOFA status codes.\n\n**See also** `ASTRO_LIMITS`\n\n",
    "page": "sig/ASTRO_ERROR.md",
    "members": [
     {
      "kind": "datatype",
-     "name": "code",
-     "spec": "datatype code =\n    InvalidArgument\n  | OutOfRange\n  | SingularTransform\n  | ConvergenceFailure\n  | FormatError\n  | ChecksumMismatch\n  | LimitExceeded\n  | UnsupportedFeature\n  | MissingData\n  | IoError\n  | SolveFailure",
-     "doc": "Structured failure classification carried by `AstroError`.\n\n",
-     "page": "sig/ASTRO_ERROR.md#type-code"
-    },
-    {
-     "kind": "exception",
-     "name": "AstroError",
-     "spec": "exception AstroError of {\n  code : code,\n  context : string,\n  message : string\n}",
-     "doc": "Raised on invalid astronomical inputs, malformed files, convergence failures, or limit breaches.\n\n",
-     "page": "sig/ASTRO_ERROR.md#exn-astroerror"
+     "name": "error_code",
+     "spec": "datatype error_code =\n    InvalidArgument\n  | OutOfRange\n  | SingularTransform\n  | ConvergenceFailure\n  | FormatError\n  | ChecksumMismatch\n  | LimitExceeded\n  | UnsupportedFeature\n  | MissingData\n  | IoError\n  | SolveFailure",
+     "doc": "Structured failure classification carried by `Error`.\n\n",
+     "page": "sig/ASTRO_ERROR.md#type-error_code"
     },
     {
      "kind": "type",
-     "name": "limits",
-     "spec": "type limits = {\n  maxFileBytes : IntInf.int,\n  maxHeaderCards : int,\n  maxHdus : int,\n  maxAxes : int,\n  maxElements : IntInf.int,\n  maxHeapBytes : IntInf.int,\n  maxTileBytes : int,\n  maxTableRows : int,\n  maxTableCols : int,\n  maxSpkSegments : int,\n  maxMocRanges : int,\n  maxSources : int,\n  maxXmlDepth : int\n}",
-     "doc": "Bounded DoS limits enforced before bulk allocation across all parsers and solvers.\n\n",
-     "page": "sig/ASTRO_ERROR.md#type-limits"
+     "name": "code",
+     "spec": "type code = error_code",
+     "doc": "Backwards-compatible alias for `error_code`.\n\n",
+     "page": "sig/ASTRO_ERROR.md#type-code"
     },
     {
-     "kind": "val",
-     "name": "defaultLimits",
-     "spec": "val defaultLimits : limits",
-     "doc": "Production default limits suitable for observatory images, catalogs, and JPL kernels.\n\n",
-     "page": "sig/ASTRO_ERROR.md#val-defaultlimits"
+     "kind": "type",
+     "name": "info",
+     "spec": "type info = {\n  code : error_code,\n  context : string,\n  message : string\n}",
+     "doc": "Structured diagnostic payload carried by `Error`.\n\n",
+     "page": "sig/ASTRO_ERROR.md#type-info"
     },
     {
-     "kind": "val",
-     "name": "strictLimits",
-     "spec": "val strictLimits : limits",
-     "doc": "Tight limits suitable for untrusted network or multi-tenant file inspection (`16 MiB` caps).\n\n",
-     "page": "sig/ASTRO_ERROR.md#val-strictlimits"
+     "kind": "exception",
+     "name": "Error",
+     "spec": "exception Error of info",
+     "doc": "Raised on invalid astronomical inputs, malformed files, convergence failures, or limit breaches.\n\n",
+     "page": "sig/ASTRO_ERROR.md#exn-error"
     },
     {
      "kind": "val",
      "name": "codeToString",
-     "spec": "val codeToString : code -> string",
+     "spec": "val codeToString : error_code -> string",
      "doc": "`codeToString c` formats error code `c` as an uppercase ASCII identifier.\n\n",
      "page": "sig/ASTRO_ERROR.md#val-codetostring"
     },
     {
      "kind": "val",
      "name": "format",
-     "spec": "val format : {code : code, context : string, message : string} -> string",
-     "doc": "`format {code, context, message}` renders a concise diagnostic line for logs and errors.\n\n",
+     "spec": "val format : info -> string",
+     "doc": "`format info` renders a concise diagnostic line for logs and errors.\n\n",
      "page": "sig/ASTRO_ERROR.md#val-format"
     },
     {
      "kind": "val",
-     "name": "validateLimits",
-     "spec": "val validateLimits : limits -> unit",
-     "doc": "`validateLimits lim` raises `AstroError` (`InvalidArgument`) if any bound in `lim` is non-positive.\n\n",
-     "page": "sig/ASTRO_ERROR.md#val-validatelimits"
+     "name": "fail",
+     "spec": "val fail : error_code * string -> 'a",
+     "doc": "`fail (c, msg)` raises `Error {code = c, context = \"\", message = msg}`.\n\n**Raises** `Error` unconditionally.\n\n",
+     "page": "sig/ASTRO_ERROR.md#val-fail"
     }
    ]
   },
@@ -1046,6 +1039,47 @@
     }
    ]
   },
+  "ASTRO_LIMITS": {
+   "doc": "Unified pre-allocation DoS resource limits shared across `lib/astro`,\n`lib/astro/io`, `lib/astro/ephem`, `lib/astro/healpix`, `lib/astro/plot`,\nand `lib/astro/relation`.\n\n**Equivalents** Astropy `astropy.io.fits` resource guards; CFITSIO/ERFA bounded\nallocation policies.\n\n**See also** `ASTRO_ERROR`\n\n",
+   "page": "sig/ASTRO_LIMITS.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t = {\n  maxFileBytes : IntInf.int,\n  maxHeaderCards : int,\n  maxHdus : int,\n  maxAxes : int,\n  maxElements : IntInf.int,\n  maxHeapBytes : IntInf.int,\n  maxTileBytes : int,\n  maxTableRows : int,\n  maxTableCols : int,\n  maxSpkSegments : int,\n  maxMocRanges : int,\n  maxSources : int,\n  maxXmlDepth : int\n}",
+     "doc": "Bounded DoS limits enforced before bulk allocation across all parsers and solvers.\n\n",
+     "page": "sig/ASTRO_LIMITS.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "default",
+     "spec": "val default : t",
+     "doc": "Production default limits suitable for observatory images, catalogs, and JPL kernels.\n\n",
+     "page": "sig/ASTRO_LIMITS.md#val-default"
+    },
+    {
+     "kind": "val",
+     "name": "strict",
+     "spec": "val strict : t",
+     "doc": "Tight limits suitable for untrusted network or multi-tenant file inspection (`16 MiB` caps).\n\n",
+     "page": "sig/ASTRO_LIMITS.md#val-strict"
+    },
+    {
+     "kind": "val",
+     "name": "unlimited",
+     "spec": "val unlimited : t",
+     "doc": "Generous positive resource bounds for trusted large-scale reductions.\n\n",
+     "page": "sig/ASTRO_LIMITS.md#val-unlimited"
+    },
+    {
+     "kind": "val",
+     "name": "validate",
+     "spec": "val validate : t -> unit",
+     "doc": "`validate lim` raises `AstroError.Error` (`InvalidArgument`) if any bound in `lim` is non-positive.\n\n**Raises** `AstroError.Error` when any field in `lim` is `<= 0`.\n\n",
+     "page": "sig/ASTRO_LIMITS.md#val-validate"
+    }
+   ]
+  },
   "ASTRO_MOC": {
    "doc": "IVOA MOC 2.0 (Multi-Order Coverage) spatial (`SMOC`), temporal (`TMOC`), and\nspace-time (`STMOC`) sky/time coverage maps with O(n+m) set algebra and\nlossless ASCII codecs. (JSON and FITS `NUNIQ` codecs live in `AstroIo`.)\n\n",
    "page": "sig/ASTRO_MOC.md",
@@ -1095,7 +1129,7 @@
     {
      "kind": "val",
      "name": "smocFromUniqs",
-     "spec": "val smocFromUniqs : AstroError.limits -> Word64.word vector -> smoc",
+     "spec": "val smocFromUniqs : AstroLimits.t -> Word64.word vector -> smoc",
      "doc": "`smocFromUniqs lim uniqs` builds a normalized SMOC from IVOA UNIQ cell identifiers.\n\n",
      "page": "sig/ASTRO_MOC.md#val-smocfromuniqs"
     },
@@ -1263,7 +1297,7 @@
     {
      "kind": "val",
      "name": "smocFromAscii",
-     "spec": "val smocFromAscii : AstroError.limits -> string -> smoc",
+     "spec": "val smocFromAscii : AstroLimits.t -> string -> smoc",
      "doc": "`smocFromAscii lim text` parses an IVOA MOC 2.0 ASCII SMOC string (e.g. `\"1/1-2 4 2/12-14\"`).\n\n",
      "page": "sig/ASTRO_MOC.md#val-smocfromascii"
     },
@@ -1277,7 +1311,7 @@
     {
      "kind": "val",
      "name": "tmocFromAscii",
-     "spec": "val tmocFromAscii : AstroError.limits -> string -> tmoc",
+     "spec": "val tmocFromAscii : AstroLimits.t -> string -> tmoc",
      "doc": "`tmocFromAscii lim text` parses an IVOA MOC 2.0 ASCII TMOC (`\"t...\"`).\n\n",
      "page": "sig/ASTRO_MOC.md#val-tmocfromascii"
     },
@@ -1534,14 +1568,14 @@
     {
      "kind": "type",
      "name": "dao_config",
-     "spec": "type dao_config = {\n  fwhm : real,\n  threshold : real,\n  sharpLo : real,\n  sharpHi : real,\n  roundLo : real,\n  roundHi : real,\n  excludeBorder : bool,\n  limits : AstroError.limits\n}",
+     "spec": "type dao_config = {\n  fwhm : real,\n  threshold : real,\n  sharpLo : real,\n  sharpHi : real,\n  roundLo : real,\n  roundHi : real,\n  excludeBorder : bool,\n  limits : AstroLimits.t\n}",
      "doc": "Configuration for DAOStarFinder 2D Gaussian matched-filter point-source detection.\n\n",
      "page": "sig/ASTRO_PHOT.md#type-dao_config"
     },
     {
      "kind": "type",
      "name": "seg_config",
-     "spec": "type seg_config = {\n  threshold : real,\n  minArea : int,\n  connectivity : int,\n  deblendLevels : int,\n  deblendContrast : real,\n  limits : AstroError.limits\n}",
+     "spec": "type seg_config = {\n  threshold : real,\n  minArea : int,\n  connectivity : int,\n  deblendLevels : int,\n  deblendContrast : real,\n  limits : AstroLimits.t\n}",
      "doc": "Configuration for SExtractor-style segmentation and multi-threshold saddle deblending.\n\n",
      "page": "sig/ASTRO_PHOT.md#type-seg_config"
     },
@@ -1638,6 +1672,131 @@
     }
    ]
   },
+  "ASTRO_REPL": {
+   "doc": "REPL display options and automatic `Compiler.addPrettyPrinter` hooks for core\n`lib/astro` opaque types (`AstroConst.angle`, `AstroTime.t`,\n`AstroTime.eop_table`, `AstroOrbit.sgp4_sat`, `Wcs.t`, `AstroMoc.smoc`,\n`AstroMoc.tmoc`, `AstroMoc.stmoc`, `AstroCosmo.t`, `AstroPhot.epsf`, and\n`AstroSolve.quad_index`).\n\nWhen `lib/astro` is loaded in `rune-repl`, `AstroRepl` automatically installs\ncustom pretty-printers. In batch programs compiled by `rune`, printer\nregistration is a zero-cost no-op.\n\n**Equivalents** Astropy `astropy.coordinates.SkyCoord` / `astropy.time.Time`\n`__repr__` formatters; Poly/ML `PolyML.addPrettyPrinter`.\n\n",
+   "page": "sig/ASTRO_REPL.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "print_options",
+     "spec": "type print_options = {\n  ascii : bool,\n  maxItems : int,\n  precision : int\n}",
+     "doc": "Display options governing `lib/astro` REPL pretty-printers.\n\n",
+     "page": "sig/ASTRO_REPL.md#type-print_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : print_options",
+     "doc": "Default REPL print options (`ascii = false`, `maxItems = 12`, `precision = 3`).\n\n",
+     "page": "sig/ASTRO_REPL.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "replOptions",
+     "spec": "val replOptions : print_options ref",
+     "doc": "Global mutable reference holding the active REPL display options for `lib/astro`.\n\n",
+     "page": "sig/ASTRO_REPL.md#val-reploptions"
+    },
+    {
+     "kind": "val",
+     "name": "setPrintOptions",
+     "spec": "val setPrintOptions : print_options -> unit",
+     "doc": "`setPrintOptions opts` updates `replOptions` to `opts`.\n\n",
+     "page": "sig/ASTRO_REPL.md#val-setprintoptions"
+    },
+    {
+     "kind": "val",
+     "name": "getPrintOptions",
+     "spec": "val getPrintOptions : unit -> print_options",
+     "doc": "`getPrintOptions ()` returns the current `!replOptions`.\n\n",
+     "page": "sig/ASTRO_REPL.md#val-getprintoptions"
+    },
+    {
+     "kind": "val",
+     "name": "prettyAngle",
+     "spec": "val prettyAngle : int -> unit -> AstroConst.angle -> Compiler.pretty",
+     "doc": "`prettyAngle depth args a` formats `AstroConst.angle` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/ASTRO_REPL.md#val-prettyangle"
+    },
+    {
+     "kind": "val",
+     "name": "prettyTime",
+     "spec": "val prettyTime : int -> unit -> AstroTime.t -> Compiler.pretty",
+     "doc": "`prettyTime depth args tm` formats `AstroTime.t` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/ASTRO_REPL.md#val-prettytime"
+    },
+    {
+     "kind": "val",
+     "name": "prettyEopTable",
+     "spec": "val prettyEopTable : int -> unit -> AstroTime.eop_table -> Compiler.pretty",
+     "doc": "`prettyEopTable depth args tab` formats `AstroTime.eop_table` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/ASTRO_REPL.md#val-prettyeoptable"
+    },
+    {
+     "kind": "val",
+     "name": "prettySgp4Sat",
+     "spec": "val prettySgp4Sat : int -> unit -> AstroOrbit.sgp4_sat -> Compiler.pretty",
+     "doc": "`prettySgp4Sat depth args sat` formats `AstroOrbit.sgp4_sat` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/ASTRO_REPL.md#val-prettysgp4sat"
+    },
+    {
+     "kind": "val",
+     "name": "prettyWcs",
+     "spec": "val prettyWcs : int -> unit -> Wcs.t -> Compiler.pretty",
+     "doc": "`prettyWcs depth args w` formats `Wcs.t` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/ASTRO_REPL.md#val-prettywcs"
+    },
+    {
+     "kind": "val",
+     "name": "prettySmoc",
+     "spec": "val prettySmoc : int -> unit -> AstroMoc.smoc -> Compiler.pretty",
+     "doc": "`prettySmoc depth args m` formats `AstroMoc.smoc` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/ASTRO_REPL.md#val-prettysmoc"
+    },
+    {
+     "kind": "val",
+     "name": "prettyTmoc",
+     "spec": "val prettyTmoc : int -> unit -> AstroMoc.tmoc -> Compiler.pretty",
+     "doc": "`prettyTmoc depth args m` formats `AstroMoc.tmoc` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/ASTRO_REPL.md#val-prettytmoc"
+    },
+    {
+     "kind": "val",
+     "name": "prettyStmoc",
+     "spec": "val prettyStmoc : int -> unit -> AstroMoc.stmoc -> Compiler.pretty",
+     "doc": "`prettyStmoc depth args m` formats `AstroMoc.stmoc` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/ASTRO_REPL.md#val-prettystmoc"
+    },
+    {
+     "kind": "val",
+     "name": "prettyCosmo",
+     "spec": "val prettyCosmo : int -> unit -> AstroCosmo.t -> Compiler.pretty",
+     "doc": "`prettyCosmo depth args c` formats `AstroCosmo.t` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/ASTRO_REPL.md#val-prettycosmo"
+    },
+    {
+     "kind": "val",
+     "name": "prettyEpsf",
+     "spec": "val prettyEpsf : int -> unit -> AstroPhot.epsf -> Compiler.pretty",
+     "doc": "`prettyEpsf depth args e` formats `AstroPhot.epsf` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/ASTRO_REPL.md#val-prettyepsf"
+    },
+    {
+     "kind": "val",
+     "name": "prettyQuadIndex",
+     "spec": "val prettyQuadIndex : int -> unit -> AstroSolve.quad_index -> Compiler.pretty",
+     "doc": "`prettyQuadIndex depth args idx` formats `AstroSolve.quad_index` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/ASTRO_REPL.md#val-prettyquadindex"
+    },
+    {
+     "kind": "val",
+     "name": "installPrinters",
+     "spec": "val installPrinters : unit -> unit",
+     "doc": "`installPrinters ()` registers all eleven `Compiler.addPrettyPrinter` hooks.\n\n",
+     "page": "sig/ASTRO_REPL.md#val-installprinters"
+    }
+   ]
+  },
   "ASTRO_SOLVE": {
    "doc": "Blind geometric-asterism astronomical plate solving: Lang et al. (2010)\n4-star quad hash index builder, Groth (1986) 3-star triangle similarity\nfallback, Bayesian log-odds verification, and iterative `TAN` \\+ `SIP`\nWCS fitting. (FITS/index persistence codecs live in `AstroIo`.)\n\n",
    "page": "sig/ASTRO_SOLVE.md",
@@ -1680,14 +1839,14 @@
     {
      "kind": "type",
      "name": "build_config",
-     "spec": "type build_config = {\n  name : string,\n  healpixNside : int,\n  scaleLoArcmin : real,\n  scaleHiArcmin : real,\n  maxStarsPerCell : int,\n  maxQuadsPerCell : int,\n  limits : AstroError.limits\n}",
+     "spec": "type build_config = {\n  name : string,\n  healpixNside : int,\n  scaleLoArcmin : real,\n  scaleHiArcmin : real,\n  maxStarsPerCell : int,\n  maxQuadsPerCell : int,\n  limits : AstroLimits.t\n}",
      "doc": "Configuration for building a Rune multi-scale HEALPix 4-star quad index from a star catalog.\n\n",
      "page": "sig/ASTRO_SOLVE.md#type-build_config"
     },
     {
      "kind": "type",
      "name": "solve_config",
-     "spec": "type solve_config = {\n  imageWidth : int,\n  imageHeight : int,\n  scaleLoArcsecPix : real option,\n  scaleHiArcsecPix : real option,\n  centerHintOpt : {center : AstroFrame.sky_coord, radius : AstroConst.angle} option,\n  sipOrder : int option,\n  matchTolPix : real,\n  logOddsThreshold : real,\n  maxImageStars : int,\n  enableTriangleFallback : bool,\n  limits : AstroError.limits\n}",
+     "spec": "type solve_config = {\n  imageWidth : int,\n  imageHeight : int,\n  scaleLoArcsecPix : real option,\n  scaleHiArcsecPix : real option,\n  centerHintOpt : {center : AstroFrame.sky_coord, radius : AstroConst.angle} option,\n  sipOrder : int option,\n  matchTolPix : real,\n  logOddsThreshold : real,\n  maxImageStars : int,\n  enableTriangleFallback : bool,\n  limits : AstroLimits.t\n}",
      "doc": "Configuration for blind plate solving (`solve`).\n\n",
      "page": "sig/ASTRO_SOLVE.md#type-solve_config"
     },
@@ -2042,28 +2201,28 @@
     {
      "kind": "val",
      "name": "parseIersFinals2000ALines",
-     "spec": "val parseIersFinals2000ALines : AstroError.limits -> ((string -> unit) -> unit) -> eop_table",
+     "spec": "val parseIersFinals2000ALines : AstroLimits.t -> ((string -> unit) -> unit) -> eop_table",
      "doc": "`parseIersFinals2000ALines lim feedLines` parses an IERS Bulletin A/B finals2000A.all or `.data` line stream into an `eop_table`.\n\n",
      "page": "sig/ASTRO_TIME.md#val-parseiersfinals2000alines"
     },
     {
      "kind": "val",
      "name": "parseIersFinals2000AText",
-     "spec": "val parseIersFinals2000AText : AstroError.limits -> string -> eop_table",
+     "spec": "val parseIersFinals2000AText : AstroLimits.t -> string -> eop_table",
      "doc": "`parseIersFinals2000AText lim text` parses an IERS Bulletin A/B finals2000A.all or `.data` string into an `eop_table`.\n\n",
      "page": "sig/ASTRO_TIME.md#val-parseiersfinals2000atext"
     },
     {
      "kind": "val",
      "name": "parseIersEopc04Lines",
-     "spec": "val parseIersEopc04Lines : AstroError.limits -> ((string -> unit) -> unit) -> eop_table",
+     "spec": "val parseIersEopc04Lines : AstroLimits.t -> ((string -> unit) -> unit) -> eop_table",
      "doc": "`parseIersEopc04Lines lim feedLines` parses an IERS `eopc04` 14/20 C04 daily EOP line stream into an `eop_table`.\n\n",
      "page": "sig/ASTRO_TIME.md#val-parseierseopc04lines"
     },
     {
      "kind": "val",
      "name": "parseIersEopc04Text",
-     "spec": "val parseIersEopc04Text : AstroError.limits -> string -> eop_table",
+     "spec": "val parseIersEopc04Text : AstroLimits.t -> string -> eop_table",
      "doc": "`parseIersEopc04Text lim text` parses an IERS `eopc04` 14/20 C04 daily EOP string into an `eop_table`.\n\n",
      "page": "sig/ASTRO_TIME.md#val-parseierseopc04text"
     },
@@ -2550,9 +2709,11 @@
   "AstroCosmo": "ASTRO_COSMO",
   "AstroError": "ASTRO_ERROR",
   "AstroFrame": "ASTRO_FRAME",
+  "AstroLimits": "ASTRO_LIMITS",
   "AstroMoc": "ASTRO_MOC",
   "AstroOrbit": "ASTRO_ORBIT",
   "AstroPhot": "ASTRO_PHOT",
+  "AstroRepl": "ASTRO_REPL",
   "AstroSolve": "ASTRO_SOLVE",
   "AstroSpec": "ASTRO_SPEC",
   "AstroTime": "ASTRO_TIME",

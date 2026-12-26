@@ -411,7 +411,7 @@
    ]
   },
   "STATS_LIMITS": {
-   "doc": "Pre-allocation resource bounds for statistical modeling, MCMC, formulas, and\ncodecs in `lib/stats*`, following Rune's canonical `<Lib>Limits` convention.\n\n",
+   "doc": "Pre-allocation resource bounds for statistical modeling, MCMC, formulas, and\ncodecs in `lib/stats*`, following Rune's canonical `<Lib>Limits` convention.\n\n**Equivalents** `TensorLimits`, `SparseLimits`, and `FftLimits` resource guards.\n\n",
    "page": "sig/STATS_LIMITS.md",
    "members": [
     {

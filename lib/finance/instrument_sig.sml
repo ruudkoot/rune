@@ -3,7 +3,9 @@
    `CustomContract` payoffs, with lossless lowering to `Contract.t`, directed
    `trade` perspective, and `portfolio` containers.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics, time, and finance
+
+   Equivalents: QuantLib `Instrument` / `Swap` / `VanillaOption`; OpenGamma Strata `Trade` / `Product`. *)
 signature INSTRUMENT =
 sig
   (* Option payoff parity (call vs. put). *)
@@ -256,7 +258,7 @@ sig
 
      Realized `#fixings env` are substituted for resets prior to `#asOf env`.
 
-     Raises: `Money.FinanceError` if required historical fixings or schedules are invalid. *)
+     Raises: `FinanceError.Error` if required historical fixings or schedules are invalid. *)
   val toContract : {
     asOf : CivilDate.t,
     market : Market.t,
@@ -265,7 +267,7 @@ sig
 
   (* `validatePortfolio pf` checks unique trade IDs, consistent `ourParty`, `maxPortfolioTrades`, and valid underlying contracts.
 
-     Raises: `Money.FinanceError` if any portfolio invariant fails. *)
+     Raises: `FinanceError.Error` if any portfolio invariant fails. *)
   val validatePortfolio : portfolio -> unit
 
   (* `toLegalRefs pf` extracts `Legal.trade_ref` descriptors for `Legal.resolveNettingSets`. *)

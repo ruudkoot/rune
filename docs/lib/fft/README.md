@@ -22,6 +22,7 @@ split-radix, Rader, and Bluestein kernels.
 | [`FFT_BACKEND`](sig/FFT_BACKEND.md) | Pluggable FFT and trigonometric transform accelerator hook registry. |
 | [`FFT_CONV`](sig/FFT_CONV.md) | 1-D, 2-D, and N-D FFT convolution, cross-correlation, autocorrelation, Overlap-Add (`oaConvolve`), Overlap-Save (`osConvolve`), O(1)-memory streaming uniformly partitioned convolution (`PartitionedConv`), and frequency-domain Wiener and Tikhonov deconvolution. |
 | [`FFT_ERROR`](sig/FFT_ERROR.md) | Structured diagnostic error codes, exception, and pre-allocation resource limits shared across `lib/fft`, `lib/fft/autograd`, and `lib/fft/plot`. |
+| [`FFT_LIMITS`](sig/FFT_LIMITS.md) | Pre-allocation resource bounds shared across `lib/fft`, `lib/fft/autograd`, and `lib/fft/plot` to guard against oversized plans, NUFFT grids, and wavelet/STFT segment bombs. |
 | [`FFT_PLAN`](sig/FFT_PLAN.md) | Reusable immutable 1-D FFT plans, prime/smooth length helpers, and zero-allocation in-place / out-of-place execution over unboxed arrays and mutable tensors. |
 | [`FFT_PRETTY`](sig/FFT_PRETTY.md) | Structured `lib/pretty` layout formatters and string summaries for FFT plans, resource limits, backend descriptors, window metrics, wavelet families and packet trees, streaming state, and spectral peak tables. |
 | [`FFT_REPL`](sig/FFT_REPL.md) | REPL display options and automatic `Compiler.addPrettyPrinter` hooks for FFT plans, wavelet packet trees, streaming convolution/STFT state, NUFFT plans, and Chirp-Z plans. |

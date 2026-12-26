@@ -69,8 +69,8 @@ struct
     | D.F32 => false
     | D.C128 => true
     | D.C64 => true
-    | _ => E.fail E.InvalidDtype
-             (who ^ " supports F64, F32, C128, C64; got " ^ D.name dt)
+    | _ => E.fail (E.InvalidDtype,
+             (who ^ " supports F64, F32, C128, C64; got " ^ D.name dt))
 
   fun checkFiniteRealArr (arr : RealArray.array, len : int) : bool =
     let
@@ -93,25 +93,25 @@ struct
 
   fun validateOptions (opts : options, who : string) : unit =
     if not (Real.isFinite (#rtol opts)) orelse #rtol opts < 0.0 then
-      E.fail E.InvalidOption (who ^ ": rtol must be finite and >= 0")
+      E.fail (E.InvalidOption, (who ^ ": rtol must be finite and >= 0"))
     else if not (Real.isFinite (#atol opts)) orelse #atol opts < 0.0 then
-      E.fail E.InvalidOption (who ^ ": atol must be finite and >= 0")
+      E.fail (E.InvalidOption, (who ^ ": atol must be finite and >= 0"))
     else if #maxIter opts < 0 then
-      E.fail E.InvalidOption (who ^ ": maxIter must be >= 0")
+      E.fail (E.InvalidOption, (who ^ ": maxIter must be >= 0"))
     else if #restart opts < 1 then
-      E.fail E.InvalidOption (who ^ ": restart must be >= 1")
+      E.fail (E.InvalidOption, (who ^ ": restart must be >= 1"))
     else if #outerK opts < 0 then
-      E.fail E.InvalidOption (who ^ ": outerK must be >= 0")
+      E.fail (E.InvalidOption, (who ^ ": outerK must be >= 0"))
     else if #s opts < 1 then
-      E.fail E.InvalidOption (who ^ ": s must be >= 1")
+      E.fail (E.InvalidOption, (who ^ ": s must be >= 1"))
     else if #ell opts < 1 then
-      E.fail E.InvalidOption (who ^ ": ell must be >= 1")
+      E.fail (E.InvalidOption, (who ^ ": ell must be >= 1"))
     else if not (Real.isFinite (#damp opts)) orelse #damp opts < 0.0 then
-      E.fail E.InvalidOption (who ^ ": damp must be finite and >= 0")
+      E.fail (E.InvalidOption, (who ^ ": damp must be finite and >= 0"))
     else if not (Real.isFinite (#btol opts)) orelse #btol opts < 0.0 then
-      E.fail E.InvalidOption (who ^ ": btol must be finite and >= 0")
+      E.fail (E.InvalidOption, (who ^ ": btol must be finite and >= 0"))
     else if not (Real.isFinite (#conlim opts)) orelse #conlim opts < 0.0 then
-      E.fail E.InvalidOption (who ^ ": conlim must be finite and >= 0")
+      E.fail (E.InvalidOption, (who ^ ": conlim must be finite and >= 0"))
     else ()
 
   fun tensorToArr (isCpx : bool, t : 'a T.t, who : string) : RealArray.array =
@@ -125,7 +125,7 @@ struct
         val n = RealVector.length rv
       in
         if not (checkFiniteRealVec rv) then
-          E.fail E.NonFiniteInput (who ^ ": non-finite value in input tensor")
+          E.fail (E.NonFiniteInput, (who ^ ": non-finite value in input tensor"))
         else
           let val arr = RealArray.array (n, 0.0)
           in RealArray.copyVec {src = rv, dst = arr, di = 0}; arr end
@@ -149,7 +149,7 @@ struct
                  RealArray.update (arr, 2 * i + 1, im);
                  cp (i + 1))
               else
-                E.fail E.NonFiniteInput (who ^ ": non-finite value in complex input tensor")
+                E.fail (E.NonFiniteInput, (who ^ ": non-finite value in complex input tensor"))
             end
         val () = cp 0
       in
@@ -379,13 +379,13 @@ struct
       val (m, n) = LO.shape op1
       val () =
         if requireSquare andalso m <> n then
-          E.fail E.NotSquare (who ^ ": expected square operator, got " ^ Int.toString m ^ " x " ^ Int.toString n)
+          E.fail (E.NotSquare, (who ^ ": expected square operator, got " ^ Int.toString m ^ " x " ^ Int.toString n))
         else ()
       val () = S.checkSameDtype (dt, T.dtype b)
       val () =
         if T.rank b <> 1 orelse T.size b <> m then
-          E.fail E.DimensionMismatch
-            (who ^ ": b must be 1-D of length " ^ Int.toString m ^ ", got size " ^ Int.toString (T.size b))
+          E.fail (E.DimensionMismatch,
+            (who ^ ": b must be 1-D of length " ^ Int.toString m ^ ", got size " ^ Int.toString (T.size b)))
         else ()
       val bArr = tensorToArr (isCpx, b, who)
       val xArr =
@@ -394,8 +394,8 @@ struct
         | SOME xv =>
             (S.checkSameDtype (dt, T.dtype xv);
              if T.rank xv <> 1 orelse T.size xv <> n then
-               E.fail E.DimensionMismatch
-                 (who ^ ": x0 must be 1-D of length " ^ Int.toString n ^ ", got size " ^ Int.toString (T.size xv))
+               E.fail (E.DimensionMismatch,
+                 (who ^ ": x0 must be 1-D of length " ^ Int.toString n ^ ", got size " ^ Int.toString (T.size xv)))
              else tensorToArr (isCpx, xv, who))
       val () =
         case precond of
@@ -407,9 +407,9 @@ struct
               val expectedDim = n
             in
               if mr <> expectedDim orelse mc <> expectedDim then
-                E.fail E.DimensionMismatch
+                E.fail (E.DimensionMismatch,
                   (who ^ ": preconditioner shape (" ^ Int.toString mr ^ ", " ^ Int.toString mc
-                   ^ ") incompatible with (" ^ Int.toString expectedDim ^ ", " ^ Int.toString expectedDim ^ ")")
+                   ^ ") incompatible with (" ^ Int.toString expectedDim ^ ", " ^ Int.toString expectedDim ^ ")"))
               else ()
             end
       val lenM = vLen (isCpx, m)
@@ -429,7 +429,7 @@ struct
               val am = wrapMv (fn v => LO.matvec (mp, v)) mr
               val amt = wrapMv (fn v =>
                 LO.rmatvec (mp, v)
-                handle E.SparseError {code = E.UnsupportedOperation, ...} => LO.matvec (mp, v)) mr
+                handle E.Error {code = E.UnsupportedOperation, ...} => LO.matvec (mp, v)) mr
             in
               (am, amt, true)
             end

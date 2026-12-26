@@ -2,7 +2,7 @@
    bomb protection, big/little-endian byte swapping, and C/Fortran order
    preservation across all 15 unboxed dtypes.
 
-   External equivalents: NumPy numpy.save / numpy.load / numpy.lib.format.
+   Equivalents: NumPy `numpy.save` / `numpy.load` / `numpy.lib.format`.
 
    Area: Mathematics, time, and finance *)
 signature TENSOR_NPY =

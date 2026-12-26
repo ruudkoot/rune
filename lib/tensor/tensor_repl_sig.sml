@@ -6,7 +6,10 @@
    installs custom pretty-printers. In batch programs compiled by `rune`,
    printer registration is a zero-cost no-op.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics, time, and finance
+
+   Equivalents: NumPy `numpy.set_printoptions`; PyTorch `torch.set_printoptions`;
+   Poly/ML `PolyML.addPrettyPrinter`. *)
 signature TENSOR_REPL =
 sig
   (* Global mutable reference holding the active REPL tensor print options. *)

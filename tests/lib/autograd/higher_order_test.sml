@@ -282,6 +282,10 @@ struct
         let val v = A.variable t x
         in prettyToString (AR.prettyVar 3 (fn _ => Compiler.PrettyString "") v) end)
       val v0 = prettyToString (AR.prettyVar 0 (fn _ => Compiler.PrettyString "") vConst)
+      val origOpts = AR.getPrintOptions ()
+      val () = AR.setPrintOptions {precision = 3, lineWidth = 60, tensorOptions = NONE}
+      val dPrec3 = prettyToString (AR.prettyDual 3 () (Dual.make (1.23456, 2.34567)))
+      val () = AR.setPrintOptions origOpts
     in
       check ("AutogradRepl depth=0 emits '...'",
         d0 = "..." andalso h0 = "..." andalso td0 = "..." andalso v0 = "...");
@@ -290,7 +294,13 @@ struct
         andalso contains ("hyper(primal=", h3) andalso contains ("d12=", h3)
         andalso contains ("tensor_dual(", td3) andalso contains ("tangent=", td3)
         andalso contains ("var(tracked=false", vc3)
-        andalso contains ("var(tracked=true", vt3))
+        andalso contains ("var(tracked=true", vt3));
+      check ("AutogradRepl print_options round-trip",
+        #precision (AR.getPrintOptions ()) = #precision AR.defaultOptions
+        andalso contains ("1.23", dPrec3));
+      Expect.raises ("AutogradError.Error catches AutogradError.fail",
+        fn E.Error {code = E.InvalidArgument, ...} => true | _ => false,
+        fn () => E.fail (E.InvalidArgument, "test"))
     end
 
   val tests =

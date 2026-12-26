@@ -18,13 +18,13 @@ documented when a comment describes it, alone or together with the entry before 
 | [`REL_OLTP`](sig/REL_OLTP.md) | 23 | 23 | 100% | 20 | 20 |
 | [`REL_PLAN`](sig/REL_PLAN.md) | 18 | 18 | 100% | 8 | 8 |
 | [`REL_RECORD`](sig/REL_RECORD.md) | 7 | 7 | 100% | 6 | 6 |
-| [`REL_REPL`](sig/REL_REPL.md) | 12 | 12 | 100% | 6 | 6 |
+| [`REL_REPL`](sig/REL_REPL.md) | 18 | 18 | 100% | 9 | 9 |
 | [`REL_SCHEMA`](sig/REL_SCHEMA.md) | 6 | 6 | 100% | 1 | 1 |
 | [`REL_SQLITE`](sig/REL_SQLITE.md) | 7 | 7 | 100% | 7 | 7 |
 | [`REL_TABLE`](sig/REL_TABLE.md) | 14 | 14 | 100% | 10 | 10 |
 | [`REL_WCOJ`](sig/REL_WCOJ.md) | 18 | 18 | 100% | 11 | 11 |
 | [`SEMIRING`](sig/SEMIRING.md) | 8 | 8 | 100% | 5 | 5 |
-| **all** | 567 | 567 | 100% | 452 | 452 |
+| **all** | 573 | 573 | 100% | 455 | 455 |
 
 ## Members a signature describes
 
@@ -33,7 +33,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-23 structures have a page, with 566 members, of which 566 (100%) are described by a signature.
+23 structures have a page, with 572 members, of which 572 (100%) are described by a signature.
 
 ## Examples that are run
 

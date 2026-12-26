@@ -74,8 +74,8 @@ struct
     | D.F32 => false
     | D.C128 => true
     | D.C64 => true
-    | _ => E.fail E.InvalidDtype
-             (who ^ " supports F64, F32, C128, C64; got " ^ D.name dt)
+    | _ => E.fail (E.InvalidDtype,
+             (who ^ " supports F64, F32, C128, C64; got " ^ D.name dt))
 
   fun checkFiniteRealVec (rv : RealVector.vector, who : string) : unit =
     let
@@ -83,14 +83,14 @@ struct
       fun loop i =
         if i >= n then ()
         else if Real.isFinite (RealVector.sub (rv, i)) then loop (i + 1)
-        else E.fail E.NonFiniteInput (who ^ ": non-finite value (NaN or Inf)")
+        else E.fail (E.NonFiniteInput, (who ^ ": non-finite value (NaN or Inf)"))
     in
       loop 0
     end
 
   fun checkFiniteTensor (t : 'a T.t, who : string) : unit =
     if T.item (T.all {axes = NONE, keepdims = false} (T.isFinite t)) then ()
-    else E.fail E.NonFiniteInput (who ^ ": non-finite value (NaN or Inf)")
+    else E.fail (E.NonFiniteInput, (who ^ ": non-finite value (NaN or Inf)"))
 
   fun checkSquareMat (a : 'a M.t, who : string) : int =
     let
@@ -98,9 +98,9 @@ struct
       val nc = M.cols a
     in
       if nr <> nc then
-        E.fail E.NotSquare
+        E.fail (E.NotSquare,
           (who ^ ": expected square matrix, got "
-           ^ Int.toString nr ^ " x " ^ Int.toString nc)
+           ^ Int.toString nr ^ " x " ^ Int.toString nc))
       else nr
     end
 
@@ -146,7 +146,7 @@ struct
                RealArray.update (arr, 2 * i + 1, im);
                loop (i + 1))
             else
-              E.fail E.NonFiniteInput "SparsePrecond: non-finite complex value"
+              E.fail (E.NonFiniteInput, "SparsePrecond: non-finite complex value")
           end
       val () = loop 0
     in
@@ -211,7 +211,7 @@ struct
                    RealArray.update (arr, 2 * i + 1, im);
                    loop (i + 1))
                 else
-                  E.fail E.NonFiniteInput (who ^ ": non-finite entry in matrix")
+                  E.fail (E.NonFiniteInput, (who ^ ": non-finite entry in matrix"))
               end
           val () = loop 0
         in
@@ -362,7 +362,7 @@ struct
     let
       val () =
         if bsz < 1 then
-          E.fail E.InvalidOption ("PrecondBlockJacobi: block size must be >= 1, got " ^ Int.toString bsz)
+          E.fail (E.InvalidOption, ("PrecondBlockJacobi: block size must be >= 1, got " ^ Int.toString bsz))
         else ()
       val n = checkSquareMat (a, "SparsePrecond.buildBlockJacobi")
       val ncsr = extractNumCsr (isCpx, a, "SparsePrecond.buildBlockJacobi")
@@ -544,8 +544,8 @@ struct
     let
       val () =
         if not (Real.isFinite omega) orelse omega <= 0.0 orelse omega >= 2.0 then
-          E.fail E.InvalidOption
-            ("SparsePrecond SOR/SSOR omega must be finite in (0, 2), got " ^ Real.toString omega)
+          E.fail (E.InvalidOption,
+            ("SparsePrecond SOR/SSOR omega must be finite in (0, 2), got " ^ Real.toString omega))
         else ()
     in
       case ncsr of
@@ -1041,8 +1041,8 @@ struct
     let
       val () =
         if not (Real.isFinite diagShift) orelse diagShift < 0.0 then
-          E.fail E.InvalidOption
-            ("PrecondMic: diagShift must be finite and >= 0, got " ^ Real.toString diagShift)
+          E.fail (E.InvalidOption,
+            ("PrecondMic: diagShift must be finite and >= 0, got " ^ Real.toString diagShift))
         else ()
     in
       case ncsr of
@@ -1150,7 +1150,7 @@ struct
               fun factorWithShift (attempt, shift) =
                 if tryFactor shift then ()
                 else if attempt >= 24 then
-                  E.fail E.Breakdown "SparsePrecond IC(0)/MIC: failed to find positive-definite diagonal shift"
+                  E.fail (E.Breakdown, "SparsePrecond IC(0)/MIC: failed to find positive-definite diagonal shift")
                 else
                   let
                     val nextS = if Real.== (shift, 0.0) then 1.0e~4 else shift * 2.0
@@ -1274,7 +1274,7 @@ struct
               fun factorWithShift (attempt, shift) =
                 if tryFactor shift then ()
                 else if attempt >= 24 then
-                  E.fail E.Breakdown "SparsePrecond IC(0)/MIC: failed to find positive-definite diagonal shift"
+                  E.fail (E.Breakdown, "SparsePrecond IC(0)/MIC: failed to find positive-definite diagonal shift")
                 else
                   let
                     val nextS = if Real.== (shift, 0.0) then 1.0e~4 else shift * 2.0
@@ -1346,11 +1346,11 @@ struct
     let
       val () =
         if not (Real.isFinite dropTol) orelse dropTol < 0.0 then
-          E.fail E.InvalidOption ("PrecondIct: dropTol must be finite and >= 0, got " ^ Real.toString dropTol)
+          E.fail (E.InvalidOption, ("PrecondIct: dropTol must be finite and >= 0, got " ^ Real.toString dropTol))
         else if not (Real.isFinite fillFactor) orelse fillFactor < 1.0 then
-          E.fail E.InvalidOption ("PrecondIct: fillFactor must be finite and >= 1.0, got " ^ Real.toString fillFactor)
+          E.fail (E.InvalidOption, ("PrecondIct: fillFactor must be finite and >= 1.0, got " ^ Real.toString fillFactor))
         else if not (Real.isFinite diagShift) orelse diagShift < 0.0 then
-          E.fail E.InvalidOption ("PrecondIct: diagShift must be finite and >= 0, got " ^ Real.toString diagShift)
+          E.fail (E.InvalidOption, ("PrecondIct: diagShift must be finite and >= 0, got " ^ Real.toString diagShift))
         else ()
     in
       case ncsr of
@@ -1484,7 +1484,7 @@ struct
                     SOME res => res
                   | NONE =>
                       if attempt >= 24 then
-                        E.fail E.Breakdown "SparsePrecond ICT: failed to find positive-definite diagonal shift"
+                        E.fail (E.Breakdown, "SparsePrecond ICT: failed to find positive-definite diagonal shift")
                       else loopShift (attempt + 1, if Real.== (shift, 0.0) then 1.0e~4 else shift * 2.0)
 
                 val (lRows, lDiag) = loopShift (0, diagShift)
@@ -1659,7 +1659,7 @@ struct
                   SOME res => res
                 | NONE =>
                     if attempt >= 24 then
-                      E.fail E.Breakdown "SparsePrecond ICT: failed to find positive-definite diagonal shift"
+                      E.fail (E.Breakdown, "SparsePrecond ICT: failed to find positive-definite diagonal shift")
                     else loopShift (attempt + 1, if Real.== (shift, 0.0) then 1.0e~4 else shift * 2.0)
 
               val (lRows, lDiag) = loopShift (0, diagShift)
@@ -2169,7 +2169,7 @@ struct
     let
       val () =
         if level < 0 then
-          E.fail E.InvalidOption ("PrecondIluk: level must be >= 0, got " ^ Int.toString level)
+          E.fail (E.InvalidOption, ("PrecondIluk: level must be >= 0, got " ^ Int.toString level))
         else ()
       (* Clean symbolic ILU(k) storing (col, lev) in uRowsLevs *)
       fun buildSym (n : int, rp : int vector, ci : int vector) =
@@ -2431,14 +2431,14 @@ struct
     let
       val () =
         if not (Real.isFinite dropTol) orelse dropTol < 0.0 then
-          E.fail E.InvalidOption ("PrecondIlut/Ilutp: dropTol must be >= 0, got " ^ Real.toString dropTol)
+          E.fail (E.InvalidOption, ("PrecondIlut/Ilutp: dropTol must be >= 0, got " ^ Real.toString dropTol))
         else if not (Real.isFinite fillFactor) orelse fillFactor < 1.0 then
-          E.fail E.InvalidOption ("PrecondIlut/Ilutp: fillFactor must be >= 1.0, got " ^ Real.toString fillFactor)
+          E.fail (E.InvalidOption, ("PrecondIlut/Ilutp: fillFactor must be >= 1.0, got " ^ Real.toString fillFactor))
         else
           case pivTolOpt of
             SOME p =>
               if not (Real.isFinite p) orelse p < 0.0 orelse p > 1.0 then
-                E.fail E.InvalidOption ("PrecondIlutp: pivTol must be in [0, 1], got " ^ Real.toString p)
+                E.fail (E.InvalidOption, ("PrecondIlutp: pivTol must be in [0, 1], got " ^ Real.toString p))
               else ()
           | NONE => ()
       val doPivot = Option.isSome pivTolOpt
@@ -3275,9 +3275,9 @@ struct
       val nc = LO.cols op1
       val () =
         if n <> nc then
-          E.fail E.NotSquare ("buildChebyshev: expected square operator, got " ^ Int.toString n ^ " x " ^ Int.toString nc)
+          E.fail (E.NotSquare, ("buildChebyshev: expected square operator, got " ^ Int.toString n ^ " x " ^ Int.toString nc))
         else if degree < 1 then
-          E.fail E.InvalidOption ("buildChebyshev: degree must be >= 1, got " ^ Int.toString degree)
+          E.fail (E.InvalidOption, ("buildChebyshev: degree must be >= 1, got " ^ Int.toString degree))
         else ()
       val (estMin, estMax) =
         case (eigMin, eigMax) of
@@ -3287,14 +3287,14 @@ struct
       val lMax = Option.getOpt (eigMax, estMax)
       val () =
         if not (Real.isFinite lMin) orelse not (Real.isFinite lMax) orelse lMin <= 0.0 orelse lMax < lMin then
-          E.fail E.InvalidOption
+          E.fail (E.InvalidOption,
             ("buildChebyshev: require 0 < eigMin <= eigMax, got ["
-             ^ Real.toString lMin ^ ", " ^ Real.toString lMax ^ "]")
+             ^ Real.toString lMin ^ ", " ^ Real.toString lMax ^ "]"))
         else ()
       val rmvOpt =
         SOME (fn y =>
           chebyshevApply (degree, lMin, lMax, fn z => LO.rmatvec (op1, z), dt, y)
-          handle E.SparseError {code = E.UnsupportedOperation, ...} =>
+          handle E.Error {code = E.UnsupportedOperation, ...} =>
             chebyshevApply (degree, lMin, lMax, fn z => LO.matvec (op1, z), dt, y))
     in
       LO.fromFn dt {
@@ -3313,9 +3313,9 @@ struct
     let
       val () =
         if maxFill < 1 then
-          E.fail E.InvalidOption ("PrecondSpai: maxFill must be >= 1, got " ^ Int.toString maxFill)
+          E.fail (E.InvalidOption, ("PrecondSpai: maxFill must be >= 1, got " ^ Int.toString maxFill))
         else if not (Real.isFinite eps) orelse eps < 0.0 then
-          E.fail E.InvalidOption ("PrecondSpai: eps must be finite and >= 0, got " ^ Real.toString eps)
+          E.fail (E.InvalidOption, ("PrecondSpai: eps must be finite and >= 0, got " ^ Real.toString eps))
         else ()
       val n = checkSquareMat (a, "SparsePrecond.buildSpai")
       val csr = M.toCsr a
@@ -3735,22 +3735,22 @@ struct
 
   fun validateAmgOptions (opts : amg_options) : unit =
     if not (Real.isFinite (#theta opts)) orelse #theta opts <= 0.0 orelse #theta opts >= 1.0 then
-      E.fail E.InvalidOption ("setupAmg: theta must be in (0, 1), got " ^ Real.toString (#theta opts))
+      E.fail (E.InvalidOption, ("setupAmg: theta must be in (0, 1), got " ^ Real.toString (#theta opts)))
     else if not (Real.isFinite (#omega opts)) orelse #omega opts <= 0.0 then
-      E.fail E.InvalidOption ("setupAmg: omega must be > 0, got " ^ Real.toString (#omega opts))
+      E.fail (E.InvalidOption, ("setupAmg: omega must be > 0, got " ^ Real.toString (#omega opts)))
     else if #preSmooth opts < 0 orelse #postSmooth opts < 0 then
-      E.fail E.InvalidOption "setupAmg: preSmooth and postSmooth must be >= 0"
+      E.fail (E.InvalidOption, "setupAmg: preSmooth and postSmooth must be >= 0")
     else if #maxLevels opts < 1 orelse #coarseSize opts < 1 then
-      E.fail E.InvalidOption "setupAmg: maxLevels and coarseSize must be >= 1"
+      E.fail (E.InvalidOption, "setupAmg: maxLevels and coarseSize must be >= 1")
     else
       case #smoother opts of
         SmoothSsor w =>
           if not (Real.isFinite w) orelse w <= 0.0 orelse w >= 2.0 then
-            E.fail E.InvalidOption ("setupAmg: SmoothSsor omega must be in (0, 2), got " ^ Real.toString w)
+            E.fail (E.InvalidOption, ("setupAmg: SmoothSsor omega must be in (0, 2), got " ^ Real.toString w))
           else ()
       | SmoothChebyshev d =>
           if d < 1 then
-            E.fail E.InvalidOption ("setupAmg: SmoothChebyshev degree must be >= 1, got " ^ Int.toString d)
+            E.fail (E.InvalidOption, ("setupAmg: SmoothChebyshev degree must be >= 1, got " ^ Int.toString d))
           else ()
       | _ => ()
 
@@ -4580,7 +4580,7 @@ struct
                 }
                 val fac =
                   SD.factorize dirOpts coarsestMat
-                  handle E.SparseError _ =>
+                  handle E.Error _ =>
                     let
                       val reg = M.add (coarsestMat, M.scale (1.0e~12, M.eye D.f64 nc))
                     in
@@ -4692,7 +4692,7 @@ struct
                 }
                 val fac =
                   SD.factorize dirOpts coarsestMat
-                  handle E.SparseError _ =>
+                  handle E.Error _ =>
                     let
                       val reg = M.add (coarsestMat, M.scale ({re = 1.0e~12, im = 0.0}, M.eye D.c128 nc))
                     in
@@ -4974,7 +4974,7 @@ struct
               val lvl = Vector.sub (lvls, lvlIdx)
             in
               case lvl of
-                LvlCpx _ => E.fail E.InvalidDtype "internal"
+                LvlCpx _ => E.fail (E.InvalidDtype, "internal")
               | LvlReal {n, mat, pMat, rMat, ...} =>
                   if lvlIdx + 1 >= numLvls orelse not (Option.isSome pMat) then
                     coarseSolve b
@@ -5035,7 +5035,7 @@ struct
               val lvl = Vector.sub (lvls, lvlIdx)
             in
               case lvl of
-                LvlReal _ => E.fail E.InvalidDtype "internal"
+                LvlReal _ => E.fail (E.InvalidDtype, "internal")
               | LvlCpx {n, mat, pMat, rMat, ...} =>
                   if lvlIdx + 1 >= numLvls orelse not (Option.isSome pMat) then
                     coarseSolve b
@@ -5088,8 +5088,8 @@ struct
         | LvlCpx {n, ...} => n
       val () =
         if T.rank b <> 1 orelse T.size b <> n then
-          E.fail E.DimensionMismatch
-            ("SparsePrecond.amgSolve: expected 1-D vector of length " ^ Int.toString n)
+          E.fail (E.DimensionMismatch,
+            ("SparsePrecond.amgSolve: expected 1-D vector of length " ^ Int.toString n))
         else ()
       val () = checkFiniteTensor (b, "SparsePrecond.amgSolve")
     in

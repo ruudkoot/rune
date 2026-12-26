@@ -24,7 +24,7 @@ structure GradLapack :> GRAD_LAPACK
 Differentiable dense linear algebra primitives over [`Lapack`](../../tensor/str/Lapack.md) with exact
 first- and higher-order reverse-mode adjoints and degeneracy broadening.
 
-External equivalents: PyTorch torch.linalg, JAX jax.numpy.linalg,
+**Equivalents** PyTorch `torch.linalg`, JAX `jax.numpy.linalg`,
 Giles (2008), Murray (2016), Townsend (2016).
 
 ## Interface

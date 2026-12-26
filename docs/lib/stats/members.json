@@ -3734,7 +3734,7 @@
    ]
   },
   "STATS_PRETTY": {
-   "doc": "Pretty-printing documents and publication tables (`ASCII`, `Markdown`, `LaTeX`,\nand `HTML`) for hypothesis tests, regression, GLMs, GAMs, mixed models,\neconometrics, survival, time series, and Bayesian MCMC diagnostics.\n\n",
+   "doc": "Pretty-printing documents and publication tables (`ASCII`, `Markdown`, `LaTeX`,\nand `HTML`) for hypothesis tests, regression, GLMs, GAMs, mixed models,\neconometrics, survival, time series, and Bayesian MCMC diagnostics.\n\n**Equivalents** R `summary()` / `stargazer`; Python `statsmodels` summary tables.\n\n",
    "page": "sig/STATS_PRETTY.md",
    "members": [
     {
@@ -4265,7 +4265,7 @@
    ]
   },
   "STATS_REPL": {
-   "doc": "REPL display options and automatic `Compiler.addPrettyPrinter` hooks for\nopaque statistical model types in `lib/stats`.\n\nWhen `lib/stats` is loaded in `rune-repl`, `StatsRepl` automatically installs\ncustom pretty-printers for `Regression`, `Glm`, `Gam`, `MixedEffects`,\n`Econometrics`, `Survival`, `TimeSeries`, and `BayesModel` opaque model types.\nIn batch programs compiled by `rune`, printer registration is a zero-cost no-op.\n\n",
+   "doc": "REPL display options and automatic `Compiler.addPrettyPrinter` hooks for\nopaque statistical model types in `lib/stats`.\n\nWhen `lib/stats` is loaded in `rune-repl`, `StatsRepl` automatically installs\ncustom pretty-printers for `Regression`, `Glm`, `Gam`, `MixedEffects`,\n`Econometrics`, `Survival`, `TimeSeries`, and `BayesModel` opaque model types.\nIn batch programs compiled by `rune`, printer registration is a zero-cost no-op.\n\n**Equivalents** R `summary()`; Python `statsmodels` summary tables;\nPoly/ML `PolyML.addPrettyPrinter`; `PrettyRepl`.\n\n",
    "page": "sig/STATS_REPL.md",
    "members": [
     {

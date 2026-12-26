@@ -2,7 +2,7 @@
 
    Provides batched 3D+ `matmul`/`bmm`, in-place `*Into` entry points, `F16`/`BF16` mixed-precision `F64` accumulation with single-step RNE rounding, and pluggable `BLAS_BACKEND` hooks for future native FFI accelerators (OpenBLAS/BLIS/Accelerate/MKL).
 
-   External equivalents: Netlib/OpenBLAS/BLIS CBLAS (`dgemm`, `sgemm`, `zgemm`,
+   Equivalents: Netlib/OpenBLAS/BLIS CBLAS (`dgemm`, `sgemm`, `zgemm`,
    `cgemm`, `dtrsm`, `dsyrk`, ...), NumPy `matmul`/`dot`, Julia LinearAlgebra.BLAS.
 
    Area: Mathematics, time, and finance *)

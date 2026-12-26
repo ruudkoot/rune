@@ -2,7 +2,7 @@
    SentencePiece BPE, SentencePiece Unigram Viterbi, and WordPiece, loaded from
    GGUF metadata or HuggingFace tokenizer.json.
 
-   External equivalents: HuggingFace `tokenizers`, `sentencepiece`, `tiktoken`,
+   Equivalents: HuggingFace `tokenizers`, `sentencepiece`, `tiktoken`,
    llama.cpp `llama_vocab`.
 
    Area: Machine learning, NLP, and vision *)

@@ -28,7 +28,7 @@ sig
   val smocFromCells : {maxOrder : int, cells : (int * Word64.word) vector} -> smoc
 
   (* `smocFromUniqs lim uniqs` builds a normalized SMOC from IVOA UNIQ cell identifiers. *)
-  val smocFromUniqs : AstroError.limits -> Word64.word vector -> smoc
+  val smocFromUniqs : AstroLimits.t -> Word64.word vector -> smoc
 
   (* `smocFromCone {order, lon, lat, radius}` covers the spherical disc around `(lon, lat)` at resolution `order`. *)
   val smocFromCone : {order : int, lon : AstroConst.angle, lat : AstroConst.angle, radius : AstroConst.angle} -> smoc
@@ -104,13 +104,13 @@ sig
   (* ---- IVOA MOC 2.0 Codecs (ASCII) ---- *)
 
   (* `smocFromAscii lim text` parses an IVOA MOC 2.0 ASCII SMOC string (e.g. `"1/1-2 4 2/12-14"`). *)
-  val smocFromAscii : AstroError.limits -> string -> smoc
+  val smocFromAscii : AstroLimits.t -> string -> smoc
 
   (* `smocToAscii m` serializes `m` as canonical IVOA MOC 2.0 ASCII. *)
   val smocToAscii : smoc -> string
 
   (* `tmocFromAscii lim text` parses an IVOA MOC 2.0 ASCII TMOC (`"t..."`). *)
-  val tmocFromAscii : AstroError.limits -> string -> tmoc
+  val tmocFromAscii : AstroLimits.t -> string -> tmoc
 
   (* `tmocToAscii m` serializes `m` as IVOA MOC 2.0 ASCII TMOC. *)
   val tmocToAscii : tmoc -> string

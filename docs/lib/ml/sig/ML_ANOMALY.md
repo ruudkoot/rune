@@ -24,7 +24,7 @@ structure MlAnomaly :> ML_ANOMALY
 Anomaly and outlier detection algorithms: Isolation Forest, Local Outlier
 Factor, FastMCD Elliptic Envelope, and One-Class SVM pipeline adapter.
 
-External equivalents: `scikit-learn` (`IsolationForest`,
+**Equivalents** `scikit-learn` (`IsolationForest`,
 `LocalOutlierFactor`, `EllipticEnvelope`, `OneClassSVM`), R `isotree` /
 `dbscan::lof` / `robustbase::covMcd`, Julia OutlierDetection.jl.
 

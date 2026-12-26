@@ -25,7 +25,7 @@ Linear models for regression and classification, coordinate-descent sparse
 regularization paths, discriminant analysis, online SGD learners, and Naive
 Bayes classifiers with dense and sparse CSR support.
 
-External equivalents: scikit-learn sklearn.linear\_model,
+**Equivalents** scikit-learn sklearn.linear\_model,
 sklearn.discriminant\_analysis, sklearn.naive\_bayes, sklearn.kernel\_ridge,
 `LIBLINEAR`, R `glmnet`/`MASS::lda`, Julia MLJLinearModels.jl.
 

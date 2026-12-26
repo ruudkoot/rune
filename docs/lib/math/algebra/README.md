@@ -39,6 +39,7 @@ val (s, r) = MathBits.sqrtInt (IntInf.fromInt 1000)
 | [`GROUP`](sig/GROUP.md) | Group with exact inverses. |
 | [`INTEGRAL_DOMAIN`](sig/INTEGRAL_DOMAIN.md) | Commutative integral domain (no nonzero zero-divisors) with exact divisibility. |
 | [`MATH_ALG`](sig/MATH_ALG.md) | Canonical static ring and field structures shared by `lib/math/*` and `lib/logic`. |
+| [`MATH_ALGEBRA_REPL`](sig/MATH_ALGEBRA_REPL.md) | REPL display options and automatic `Compiler.addPrettyPrinter` hooks for [`Zn.ring`](sig/ZN.md#type-ring), [`Zn.elem`](sig/ZN.md#type-elem), [`FiniteField.field`](sig/FINITE_FIELD_MOD.md#type-field), and [`FiniteField.elt`](sig/FINITE_FIELD_MOD.md#type-elt). |
 | [`MATH_BITS`](sig/MATH_BITS.md) | Exact integer bit, radix-digit, shift, valuation, and integer-root operations over Rune's GMP-backed `IntInf.int`. |
 | [`MATH_BUDGET`](sig/MATH_BUDGET.md) | Explicit resource budgets preventing DoS allocation across polynomial, matrix, factoring, number-field, modular-form, and data-loading algorithms. |
 | [`MATH_ERROR`](sig/MATH_ERROR.md) | Structured error taxonomy, mathematical rigor markers, and proof-status types shared across all `lib/math/*` libraries. |

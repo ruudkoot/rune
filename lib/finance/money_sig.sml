@@ -2,12 +2,11 @@
    market dependency identifiers, structured risk-factor pillar keys, and
    ISDA SIMM / Basel III FRTB risk-class taxonomy.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics, time, and finance
+
+   Equivalents: QuantLib `Money` / `Currency`; OpenGamma Strata `CurrencyAmount` / `MultiCurrencyAmount`. *)
 signature MONEY =
 sig
-  (* Unified domain, calibration, pricing, currency-mismatch, and DoS-guard exception. *)
-  exception FinanceError of string
-
   (* ISO 4217 currency identifier carrying minor-unit precision and default spot lag. *)
   eqtype currency
 
@@ -101,14 +100,14 @@ sig
 
   (* `currencyFromCode code` looks up a built-in uppercase 3-letter ISO 4217 currency code.
 
-     Raises: `FinanceError` if `code` is not a recognized built-in currency code.
+     Raises: `FinanceError.Error` if `code` is not a recognized built-in currency code.
 
      Example: `currencyFromCode "USD" = usd` *)
   val currencyFromCode : string -> currency
 
   (* `customCurrency spec` constructs a custom 3-letter uppercase ISO currency with validated `minorUnits` (`0..6`) and `spotLagDays` (`0..5`).
 
-     Raises: `FinanceError` if `code` is not 3 ASCII uppercase letters or counts are out of range. *)
+     Raises: `FinanceError.Error` if `code` is not 3 ASCII uppercase letters or counts are out of range. *)
   val customCurrency : {code : string, minorUnits : int, spotLagDays : int} -> currency
 
   (* `currencyCode c` returns the 3-letter ISO 4217 code string of `c`.
@@ -127,7 +126,7 @@ sig
 
   (* `money (c, x)` constructs a finite currency-tagged `amount`.
 
-     Raises: `FinanceError` if `x` is NaN or infinite. *)
+     Raises: `FinanceError.Error` if `x` is NaN or infinite. *)
   val money : currency * real -> amount
 
   (* `zero c` returns `{currency = c, amount = 0.0}`. *)
@@ -135,14 +134,14 @@ sig
 
   (* `add (a, b)` adds two same-currency monetary amounts.
 
-     Raises: `FinanceError` if `#currency a <> #currency b` or the sum is non-finite.
+     Raises: `FinanceError.Error` if `#currency a <> #currency b` or the sum is non-finite.
 
      Example: `Real.abs (#amount (add (money (usd, 10.0), money (usd, 2.5))) - 12.5) < 1.0e~12` *)
   val add : amount * amount -> amount
 
   (* `sub (a, b)` subtracts `b` from `a` in the same currency.
 
-     Raises: `FinanceError` if `#currency a <> #currency b` or the difference is non-finite. *)
+     Raises: `FinanceError.Error` if `#currency a <> #currency b` or the difference is non-finite. *)
   val sub : amount * amount -> amount
 
   (* `neg a` negates the amount of `a` while preserving its currency. *)
@@ -150,7 +149,7 @@ sig
 
   (* `scale (k, a)` multiplies the amount of `a` by finite scalar `k`.
 
-     Raises: `FinanceError` if `k` or the product is non-finite. *)
+     Raises: `FinanceError.Error` if `k` or the product is non-finite. *)
   val scale : real * amount -> amount
 
   (* `roundMinor a` rounds `#amount a` to the nearest minor unit of `#currency a`. *)
@@ -158,7 +157,7 @@ sig
 
   (* `convert fxRate target a` converts `a` into `target` currency using `fxRate (source, target)` (quote-per-base multiplier).
 
-     Raises: `FinanceError` if the FX rate is non-positive or non-finite. *)
+     Raises: `FinanceError.Error` if the FX rate is non-positive or non-finite. *)
   val convert : (currency * currency -> real) -> currency -> amount -> amount
 
   (* `formatAmount a` formats `a` as `"1234.50 USD"` rounded to its minor-unit decimals. *)
@@ -190,7 +189,7 @@ sig
 
   (* `scaleBag (k, b)` multiplies every balance in `b` by finite scalar `k`.
 
-     Raises: `FinanceError` if `k` is non-finite. *)
+     Raises: `FinanceError.Error` if `k` is non-finite. *)
   val scaleBag : real * bag -> bag
 
   (* `valueIn fxRate target b` converts and sums every currency balance in `b` into `target`. *)

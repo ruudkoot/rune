@@ -25,8 +25,8 @@ Core composable neural-network module abstraction (`('a, 's) module`),
 dense/embedding/dropout/flatten layers, structural combinators, activation
 checkpointing, and parameter summaries.
 
-External equivalents: Equinox Module, Flax nnx.Module, PyTorch nn.Module /
-Sequential / Linear / Embedding / Dropout.
+**Equivalents** Equinox `Module`, Flax `nnx.Module`, PyTorch `nn.Module` /
+`Sequential` / `Linear` / `Embedding` / `Dropout`.
 
 ## Contents
 

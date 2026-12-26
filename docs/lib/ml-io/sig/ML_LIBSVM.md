@@ -28,7 +28,7 @@ Constant-memory streaming LIBSVM sparse dataset reader/writer and official
 translate to 0-based [`SparseMat.f64`](../../sparse/sig/SPARSE_MAT.md#type-f64) column indices on read and back
 to 1-based indices on write.
 
-External equivalents: `LIBSVM` (`svm-train`/`svm-predict`), scikit-learn
+**Equivalents** `LIBSVM` (`svm-train`/`svm-predict`), scikit-learn
 sklearn.datasets.load\_svmlight\_file / dump\_svmlight\_file.
 
 ## Interface

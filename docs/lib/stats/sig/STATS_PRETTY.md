@@ -25,6 +25,8 @@ Pretty-printing documents and publication tables ([`ASCII`](../../unicode/sig/AS
 and `HTML`) for hypothesis tests, regression, GLMs, GAMs, mixed models,
 econometrics, survival, time series, and Bayesian MCMC diagnostics.
 
+**Equivalents** R `summary()` / [`stargazer`](#val-stargazer); Python `statsmodels` summary tables.
+
 ## Contents
 
 [Document Formatters](#document-formatters) &middot;

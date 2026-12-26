@@ -125,33 +125,46 @@ struct
   fun failDecode (msg : string) : 'a = SpeechError.fail (SpeechError.Decode, msg)
   fun failLimit (msg : string) : 'a = SpeechError.fail (SpeechError.LimitExceeded, msg)
 
-  fun safeIntInfBound (label : string, cap : int, v : IntInf.int) : int =
+  val maxInt31 : int =
+    case Int.maxInt of
+      SOME m => Int.min (m, 1073741823)
+    | NONE => 1073741823
+
+  fun clampInt31 (v : IntInf.int) : int =
+    if IntInf.<= (v, IntInf.fromInt 0) then 0
+    else if IntInf.> (v, IntInf.fromInt maxInt31) then maxInt31
+    else IntInf.toInt v
+
+  fun safeIntInfBound (label : string, cap : IntInf.int, v : IntInf.int) : int =
     if IntInf.< (v, IntInf.fromInt 0) then
       failModel (label ^ " must be non-negative")
-    else if IntInf.> (v, IntInf.fromInt cap) then
-      failLimit (label ^ " exceeds limit (" ^ IntInf.toString v ^ " > " ^ Int.toString cap ^ ")")
+    else if IntInf.> (v, cap) then
+      failLimit (label ^ " exceeds limit (" ^ IntInf.toString v ^ " > " ^ IntInf.toString cap ^ ")")
+    else if IntInf.> (v, IntInf.fromInt maxInt31) then
+      failLimit (label ^ " exceeds 31-bit address limit (" ^ IntInf.toString v ^ ")")
     else
       IntInf.toInt v
 
   fun mapNnExn (f : unit -> 'a) : 'a =
     f ()
-    handle NnError.NnError {code = NnError.LimitExceeded, message, ...} => failLimit message
-         | NnError.NnError {code = NnError.UnsupportedOp, message, ...} => failQuant message
-         | NnError.NnError {message, ...} => failModel message
+    handle NnError.Error {code = NnError.LimitExceeded, message, ...} => failLimit message
+         | NnError.Error {code = NnError.UnsupportedOp, message, ...} => failQuant message
+         | NnError.Error {message, ...} => failModel message
 
-  fun toNnLimits (lim : SpeechError.limits) : NnLimits.limits =
+  fun toNnLimits (lim : SpeechLimits.t) : NnLimits.t =
     let
-      val maxEnt = Int.max (#maxTensors lim, Int.min (#maxModelBytes lim, Int.max (4096, #maxTensors lim * 16)))
-      val maxArr = Int.min (#maxModelBytes lim, Int.max (65536, #maxModelBytes lim))
+      val mbInt = clampInt31 (#maxModelBytes lim)
+      val maxEnt = Int.max (#maxTensors lim, Int.min (mbInt, Int.max (4096, #maxTensors lim * 16)))
+      val maxArr = Int.min (mbInt, Int.max (65536, mbInt))
     in
       {
         maxProtoDepth = 32,
         maxMetadataDepth = 16,
         maxNodes = #maxTensors lim,
-        maxTensorBytes = IntInf.fromInt (#maxModelBytes lim),
-        maxHeaderBytes = #maxModelBytes lim,
-        maxStringBytes = #maxModelBytes lim,
-        maxElements = IntInf.fromInt (#maxModelBytes lim),
+        maxTensorBytes = #maxModelBytes lim,
+        maxHeaderBytes = mbInt,
+        maxStringBytes = mbInt,
+        maxElements = #maxModelBytes lim,
         maxEntries = maxEnt,
         maxRank = 8,
         maxArrayLen = maxArr,
@@ -556,9 +569,9 @@ struct
       else ()
     end
 
-  fun checkConfigMemCap (lim : SpeechError.limits, cfg : config) : unit =
+  fun checkConfigMemCap (lim : SpeechLimits.t, cfg : config) : unit =
     let
-      val cap = IntInf.fromInt (#maxModelBytes lim)
+      val cap = #maxModelBytes lim
       fun mulCheck (lbl, a, b) =
         let val p = IntInf.* (IntInf.fromInt a, IntInf.fromInt b)
         in
@@ -768,11 +781,11 @@ struct
 
   (* ---- GGUF v2/v3 (via Gguf + GgufQuant) & Legacy GGML Reader ---- *)
 
-  fun loadGgufFromSource (lim : SpeechError.limits, src : ByteSource.source) : model =
+  fun loadGgufFromSource (lim : SpeechLimits.t, src : ByteSource.source) : model =
     let
       val nnLim = toNnLimits lim
       val hdr = mapNnExn (fn () => Gguf.inspectSource nnLim src)
-      val () = SpeechError.checkCap ("tensors", #maxTensors lim, List.length (#tensors hdr))
+      val () = SpeechLimits.checkCap ("tensors", #maxTensors lim, List.length (#tensors hdr))
       val loadedTensors =
         List.map (fn (info : Gguf.tensor_info) =>
           let
@@ -789,7 +802,7 @@ struct
       buildModelFromParts (cfg, vocab, NONE, loadedTensors)
     end
 
-  fun parseLegacyGgml (lim : SpeechError.limits, bytes : Word8Vector.vector,
+  fun parseLegacyGgml (lim : SpeechLimits.t, bytes : Word8Vector.vector,
                        hasVersion : bool, alignData : bool) : model =
     let
       val totalLen = Word8Vector.length bytes
@@ -838,7 +851,7 @@ struct
 
       (* Vocab section *)
       val (nVocabToks, p15) = readI32 (p14, "vocab token count")
-      val () = SpeechError.checkCap ("ggmlVocabTokens", #maxModelBytes lim, nVocabToks)
+      val () = SpeechLimits.checkCapInf ("ggmlVocabTokens", #maxModelBytes lim, IntInf.fromInt nVocabToks)
       fun readToks (i, p, acc) =
         if i >= nVocabToks then (List.rev acc, p)
         else
@@ -851,12 +864,12 @@ struct
           end
       val (tokList, posTensors) = readToks (0, p15, [])
 
-      val maxElemsInf = IntInf.fromInt (#maxModelBytes lim)
+      val maxElemsInf = #maxModelBytes lim
       fun readTensors (count, p, acc) =
         if p >= totalLen then List.rev acc
         else
           let
-            val () = SpeechError.checkCap ("tensors", #maxTensors lim, count + 1)
+            val () = SpeechLimits.checkCap ("tensors", #maxTensors lim, count + 1)
             val (nDims, pa) = readI32 (p, "tensor n_dims")
             val () = if nDims < 1 orelse nDims > 4 then failModel "GGML tensor n_dims out of range (1..4)" else ()
             val (nameLen, pb) = readI32 (pa, "tensor name_len")
@@ -922,11 +935,11 @@ struct
       buildModelFromParts (cfg, tokVec, NONE, loadedTensors)
     end
 
-  fun loadGgufWithLimits (lim : SpeechError.limits) (bytes : Word8Vector.vector) : model =
+  fun loadGgufWithLimits (lim : SpeechLimits.t) (bytes : Word8Vector.vector) : model =
     let
-      val () = SpeechError.validateLimits lim
+      val () = SpeechLimits.validate lim
       val totalLen = Word8Vector.length bytes
-      val () = SpeechError.checkCap ("modelBytes", #maxModelBytes lim, totalLen)
+      val () = SpeechLimits.checkCapInf ("modelBytes", #maxModelBytes lim, IntInf.fromInt totalLen)
       val () = if totalLen < 4 then failModel "model file shorter than 4-byte magic" else ()
       val magic = Byte.bytesToString (Word8VectorSlice.vector (Word8VectorSlice.slice (bytes, 0, SOME 4)))
     in
@@ -948,38 +961,38 @@ struct
         failModel ("unrecognized GGUF/GGML magic header: '" ^ magic ^ "'")
     end
 
-  fun loadGgufBytes bytes = loadGgufWithLimits SpeechError.defaults bytes
+  fun loadGgufBytes bytes = loadGgufWithLimits SpeechLimits.default bytes
 
-  fun readBoundedBytes (lim : SpeechError.limits, label : string, path : string) : Word8Vector.vector =
+  fun readBoundedBytes (lim : SpeechLimits.t, label : string, path : string) : Word8Vector.vector =
     let
-      val () = SpeechError.validateLimits lim
+      val () = SpeechLimits.validate lim
     in
-      FileIo.readBytesBounded (IntInf.fromInt (#maxModelBytes lim), path)
+      FileIo.readBytesBounded (#maxModelBytes lim, path)
       handle FileIo.FileTooLarge _ =>
                failLimit (label ^ " file exceeds maxModelBytes: " ^ path)
            | IO.Io {name, ...} =>
                failModel ("failed to read " ^ label ^ " file: " ^ name)
     end
 
-  fun readBoundedText (lim : SpeechError.limits, label : string, path : string) : string =
+  fun readBoundedText (lim : SpeechLimits.t, label : string, path : string) : string =
     let
-      val () = SpeechError.validateLimits lim
+      val () = SpeechLimits.validate lim
     in
-      FileIo.readTextBounded (IntInf.fromInt (#maxModelBytes lim), path)
+      FileIo.readTextBounded (#maxModelBytes lim, path)
       handle FileIo.FileTooLarge _ =>
                failLimit (label ^ " file exceeds maxModelBytes: " ^ path)
            | IO.Io {name, ...} =>
                failModel ("failed to read " ^ label ^ " file: " ^ name)
     end
 
-  fun loadGgufFileWithLimits (lim : SpeechError.limits) (path : string) : model =
+  fun loadGgufFileWithLimits (lim : SpeechLimits.t) (path : string) : model =
     let
-      val () = SpeechError.validateLimits lim
+      val () = SpeechLimits.validate lim
       val src =
         ByteSource.fromFile path
         handle IO.Io {name, ...} => failModel ("failed to read GGUF file: " ^ name)
       val fileSize = ByteSource.size src
-      val maxBytesInf = IntInf.fromInt (#maxModelBytes lim)
+      val maxBytesInf = #maxModelBytes lim
       val () =
         if IntInf.> (fileSize, maxBytesInf) then
           (ByteSource.close src;
@@ -1008,24 +1021,25 @@ struct
         end
     end
 
-  fun loadGgufFile path = loadGgufFileWithLimits SpeechError.defaults path
+  fun loadGgufFile path = loadGgufFileWithLimits SpeechLimits.default path
 
   (* ---- HuggingFace .safetensors Loader ---- *)
 
-  fun loadSafetensorsWithLimits (lim : SpeechError.limits)
+  fun loadSafetensorsWithLimits (lim : SpeechLimits.t)
       ({weightsBytes, configJson, tokenizerJson} :
         {weightsBytes : Word8Vector.vector, configJson : string, tokenizerJson : string}) : model =
     let
-      val () = SpeechError.validateLimits lim
-      val () = SpeechError.checkCap ("weightsBytes", #maxModelBytes lim, Word8Vector.length weightsBytes)
-      val () = SpeechError.checkCap ("configJsonBytes", #maxModelBytes lim, String.size configJson)
-      val () = SpeechError.checkCap ("tokenizerJsonBytes", #maxModelBytes lim, String.size tokenizerJson)
+      val () = SpeechLimits.validate lim
+      val () = SpeechLimits.checkCapInf ("weightsBytes", #maxModelBytes lim, IntInf.fromInt (Word8Vector.length weightsBytes))
+      val () = SpeechLimits.checkCapInf ("configJsonBytes", #maxModelBytes lim, IntInf.fromInt (String.size configJson))
+      val () = SpeechLimits.checkCapInf ("tokenizerJsonBytes", #maxModelBytes lim, IntInf.fromInt (String.size tokenizerJson))
+      val mbInt = clampInt31 (#maxModelBytes lim)
 
-      val tLim : TensorError.limits = {
+      val tLim : TensorLimits.t = {
         maxRank = 8,
-        maxElements = IntInf.fromInt (#maxModelBytes lim),
-        maxBytes = IntInf.fromInt (#maxModelBytes lim),
-        maxHeaderBytes = Int.min (16777216, #maxModelBytes lim),
+        maxElements = #maxModelBytes lim,
+        maxBytes = #maxModelBytes lim,
+        maxHeaderBytes = Int.min (16777216, mbInt),
         maxEntries = #maxTensors lim,
         maxEinsumOperands = 16,
         maxLapackIter = 100
@@ -1033,11 +1047,11 @@ struct
 
       val decoded =
         TensorSafetensors.decode tLim weightsBytes
-        handle TensorError.TensorError {code = TensorError.LimitExceeded, message} =>
+        handle TensorError.Error {code = TensorError.LimitExceeded, message} =>
                  failLimit ("safetensors: " ^ message)
-             | TensorError.TensorError {code = TensorError.UnsupportedDtype, message} =>
+             | TensorError.Error {code = TensorError.UnsupportedDtype, message} =>
                  failQuant ("safetensors: " ^ message)
-             | TensorError.TensorError {message, ...} =>
+             | TensorError.Error {message, ...} =>
                  failModel ("safetensors: " ^ message)
 
       val f32Tensors =
@@ -1068,16 +1082,16 @@ struct
              | NONE => cfgInt (ks, default))
 
       val nLim : NlpLimits.t = {
-        maxInputBytes = #maxModelBytes lim,
+        maxInputBytes = mbInt,
         maxTokens = #maxDecodeTokens lim,
-        maxVocabSize = Int.max (65536, #maxModelBytes lim div 4),
-        maxMerges = Int.max (65536, #maxModelBytes lim div 4),
+        maxVocabSize = Int.max (65536, mbInt div 4),
+        maxMerges = Int.max (65536, mbInt div 4),
         maxAffixRules = 1024,
         maxCompoundDepth = 8,
         maxSuggestions = 16,
         maxChartLen = 128,
         maxBeamWidth = #maxBeamWidth lim,
-        maxDecompressedBytes = #maxModelBytes lim
+        maxDecompressedBytes = mbInt
       }
 
       val tok =
@@ -1112,11 +1126,11 @@ struct
       buildModelFromParts (cfg, vocab, SOME tok, f32Tensors)
     end
 
-  fun loadSafetensorsBytes args = loadSafetensorsWithLimits SpeechError.defaults args
+  fun loadSafetensorsBytes args = loadSafetensorsWithLimits SpeechLimits.default args
 
   fun loadSafetensors {weightsPath, configJsonPath, tokenizerJsonPath} =
     let
-      val lim = SpeechError.defaults
+      val lim = SpeechLimits.default
     in
       loadSafetensorsWithLimits lim {
         weightsBytes = readBoundedBytes (lim, "safetensors weights", weightsPath),
@@ -1219,7 +1233,7 @@ struct
       layerNormF32 (xEnc, #encLnPost w)
     end
 
-  fun encodeAudioWithLimits (lim : SpeechError.limits) (m : model) (audio : Audio.t) : Real32.real Tensor.t =
+  fun encodeAudioWithLimits (lim : SpeechLimits.t) (m : model) (audio : Audio.t) : Real32.real Tensor.t =
     let
       val mel = SpeechFeature.whisperLogMelWithLimits lim {nMels = #nMels (#config m)} audio
     in
@@ -1227,7 +1241,7 @@ struct
     end
 
   fun encodeAudio (m : model) (audio : Audio.t) : Real32.real Tensor.t =
-    encodeAudioWithLimits SpeechError.defaults m audio
+    encodeAudioWithLimits SpeechLimits.default m audio
 
   (* ---- Whisper KV-Cached Decoder (via LlmKvCache) ---- *)
 
@@ -1421,7 +1435,7 @@ struct
         end
     end
 
-  fun detectLanguageWithLimits (lim : SpeechError.limits) (m : model) (audio : Audio.t)
+  fun detectLanguageWithLimits (lim : SpeechLimits.t) (m : model) (audio : Audio.t)
       : {language : string, probability : real, topK : (string * real) list} =
     let
       val encOut = encodeAudioWithLimits lim m audio
@@ -1432,7 +1446,7 @@ struct
     end
 
   fun detectLanguage (m : model) (audio : Audio.t) =
-    detectLanguageWithLimits SpeechError.defaults m audio
+    detectLanguageWithLimits SpeechLimits.default m audio
 
   fun decodeTextIds (m : model, ids : int list) : string =
     if null ids then ""
@@ -1562,17 +1576,17 @@ struct
     finished : bool
   }
 
-  fun validateDecodeOptions (lim : SpeechError.limits, opts : decode_options) : unit =
-    (SpeechError.validateLimits lim;
+  fun validateDecodeOptions (lim : SpeechLimits.t, opts : decode_options) : unit =
+    (SpeechLimits.validate lim;
      if #beamWidth opts <= 0 then failDecode "beamWidth must be >= 1"
-     else SpeechError.checkCap ("beamWidth", #maxBeamWidth lim, #beamWidth opts);
+     else SpeechLimits.checkCap ("beamWidth", #maxBeamWidth lim, #beamWidth opts);
      if #maxDecodeTokens opts <= 0 then failDecode "maxDecodeTokens must be >= 1"
-     else SpeechError.checkCap ("decodeTokens", #maxDecodeTokens lim, #maxDecodeTokens opts);
+     else SpeechLimits.checkCap ("decodeTokens", #maxDecodeTokens lim, #maxDecodeTokens opts);
      if not (Real.isFinite (#temperature opts)) orelse #temperature opts < 0.0 then
        failDecode "temperature must be finite and >= 0.0"
      else ())
 
-  fun transcribePure (lim : SpeechError.limits, m : model, opts : decode_options, audio : Audio.t)
+  fun transcribePure (lim : SpeechLimits.t, m : model, opts : decode_options, audio : Audio.t)
       : SpeechTranscript.t =
     let
       val () = validateDecodeOptions (lim, opts)
@@ -1725,7 +1739,7 @@ struct
       }
     end
 
-  fun transcribeWithLimits (lim : SpeechError.limits) (m : model) (opts : decode_options) (audio : Audio.t)
+  fun transcribeWithLimits (lim : SpeechLimits.t) (m : model) (opts : decode_options) (audio : Audio.t)
       : SpeechTranscript.t =
     let
       val () = validateDecodeOptions (lim, opts)
@@ -1736,5 +1750,5 @@ struct
     end
 
   fun transcribe (m : model) (opts : decode_options) (audio : Audio.t) : SpeechTranscript.t =
-    transcribeWithLimits SpeechError.defaults m opts audio
+    transcribeWithLimits SpeechLimits.default m opts audio
 end

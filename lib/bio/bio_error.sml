@@ -1,6 +1,6 @@
-(* Structured bioinformatics error diagnostics and strict/lenient parsing modes. *)
+(* Structured bioinformatics error diagnostics and strict/lenient parsing modes.
 
-(* Implements: BIO_ERROR *)
+   Implements: BIO_ERROR *)
 structure BioError :> BIO_ERROR =
 struct
   datatype kind =
@@ -15,6 +15,8 @@ struct
     | ReferenceMismatch
     | InvalidArgument
     | Unsupported
+
+  type error_code = kind
 
   type info = {
     kind : kind,
@@ -46,6 +48,8 @@ struct
     | kindName ReferenceMismatch = "REFERENCE_MISMATCH"
     | kindName InvalidArgument = "INVALID_ARGUMENT"
     | kindName Unsupported = "UNSUPPORTED"
+
+  val codeToString = kindName
 
   fun format ({kind, code, message, source, line, offset} : info) : string =
     let

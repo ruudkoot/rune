@@ -24,6 +24,8 @@ structure DynSparse :> DYN_SPARSE
 Dynamically-typed existential 2-D sparse matrix wrapper with NEP-50 dtype
 promotion for heterogeneous scientific I/O and pipelines.
 
+**Equivalents** SciPy `scipy.sparse.sparray`; [`DynTensor`](../../tensor/str/DynTensor.md).
+
 ## Interface
 
 <pre>
@@ -152,7 +154,7 @@ val unpackExn : 'a TensorDtype.dtype -> t -> 'a SparseMat.t
 
 `unpackExn dt d` extracts the statically-typed sparse matrix matching `dt`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype`) on dtype mismatch.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype`) on dtype mismatch.
 
 ### <a name="val-dtypeid"></a>`dtypeId`
 
@@ -210,7 +212,7 @@ val cast : TensorDtype.dtype_id -> t -> t
 
 `cast dtId d` converts `d` to target runtime dtype `dtId`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype`) if `dtId` is incompatible or an unmapped [`Boxed`](#con-boxed) ID.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype`) if `dtId` is incompatible or an unmapped [`Boxed`](#con-boxed) ID.
 
 ### <a name="val-promotepair"></a>`promotePair`
 
@@ -220,7 +222,7 @@ val promotePair : t * t -> t * t
 
 `promotePair (a, b)` casts `a` and `b` to their NEP-50 common dtype.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype`) if `a` and `b` have no common dtype.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype`) if `a` and `b` have no common dtype.
 
 ### <a name="val-tocsr"></a>`toCsr`
 
@@ -286,7 +288,7 @@ val add : t * t -> t
 
 `add (a, b)` promotes `a` and `b` via NEP-50 and computes sparse `a + b`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`DimensionMismatch` or `InvalidDtype`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`DimensionMismatch` or `InvalidDtype`).
 
 ### <a name="val-matmul"></a>`matMul`
 
@@ -296,7 +298,7 @@ val matMul : t * t -> t
 
 `matMul (a, b)` promotes `a` and `b` via NEP-50 and computes sparse `a * b`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`DimensionMismatch`, `InvalidDtype`, or `LimitExceeded`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`DimensionMismatch`, `InvalidDtype`, or `LimitExceeded`).
 
 ### <a name="val-matvec"></a>`matVec`
 
@@ -306,7 +308,7 @@ val matVec : t * DynTensor.t -> DynTensor.t
 
 `matVec (a, x)` promotes `a` and 1-D `x` via NEP-50 and computes `a * x`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`DimensionMismatch` or `InvalidDtype`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`DimensionMismatch` or `InvalidDtype`).
 
 ---
 

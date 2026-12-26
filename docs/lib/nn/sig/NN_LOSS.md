@@ -25,8 +25,8 @@ Numerically stable neural-network loss functions (`MSE`, `L1`, `SmoothL1`,
 `Huber`, `BCE`, `BCEWithLogits`, `NLL`, `CrossEntropy`, `KLDiv`,
 `CosineEmbedding`, `TripletMargin`, `Focal`, and log-space `CTC`).
 
-External equivalents: PyTorch torch.nn.functional losses / CTCLoss,
-Optax losses, JAX jax.nn.
+**Equivalents** PyTorch `torch.nn.functional` losses / `CTCLoss`,
+Optax losses, JAX `jax.nn`.
 
 ## Contents
 

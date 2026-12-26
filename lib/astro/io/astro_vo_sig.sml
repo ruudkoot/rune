@@ -53,10 +53,10 @@ sig
   }
 
   (* `parseVotable lim doc` parses an IVOA VOTable 1.4/1.5 `Xml.document` (`TABLEDATA`, `BINARY`, or `BINARY2`). *)
-  val parseVotable : AstroError.limits -> Xml.document -> votable_doc
+  val parseVotable : AstroLimits.t -> Xml.document -> votable_doc
 
   (* `parseVotableString lim xmlText` parses UTF-8 VOTable XML text via `lib/xml`. *)
-  val parseVotableString : AstroError.limits -> string -> votable_doc
+  val parseVotableString : AstroLimits.t -> string -> votable_doc
 
   (* `toVotableXml enc doc` serializes `doc` as a valid IVOA VOTable 1.4 `Xml.document` using encoding `enc`. *)
   val toVotableXml : votable_encoding -> votable_doc -> Xml.document

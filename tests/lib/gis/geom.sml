@@ -206,12 +206,36 @@ struct
         andalso G.coordEqual (Vector.sub (circle, 0), Vector.sub (circle, 24)))
     end
 
+  fun testGisRepl () =
+    let
+      val () = GisRepl.installPrinters ()
+      val saved = GisRepl.getPrintOptions ()
+      val () = GisRepl.setPrintOptions {
+        precision = 4, maxCoords = 8, maxWidth = 80, showSrid = true, showDetails = true
+      }
+      val pt = G.withSrid (SOME 4326) (G.point (G.xy (1.25, 2.5)))
+      val tr = Proj.create (Crs.wgs84, Crs.webMercator)
+      val cell = S2Cell.fromToken "14"
+      val h = H3.fromString "8928308280fffff"
+      val p0 = GisRepl.prettyGeoGeom 0 () pt
+      val p1 = GisRepl.prettyGeoGeom 4 () pt
+      val pCrs = GisRepl.prettyCrs 4 () Crs.wgs84
+      val pProj = GisRepl.prettyProj 4 () tr
+      val pS2 = GisRepl.prettyS2Cell 4 () cell
+      val pH3 = GisRepl.prettyH3 4 () h
+      val () = GisRepl.setPrintOptions saved
+      val _ = (p0, p1, pCrs, pProj, pS2, pH3)
+    in
+      check ("GisRepl options restored", #precision (GisRepl.getPrintOptions ()) = #precision saved)
+    end
+
   val tests =
     Test.describe "gis/geom"
       [Test.it "error-and-limits" testErrorAndLimits,
        Test.it "coords-and-constructors" testCoordsAndConstructors,
        Test.it "envelope-and-transforms" testEnvelopeAndTransforms,
-       Test.it "curve-linearization" testCurveLinearization]
+       Test.it "curve-linearization" testCurveLinearization,
+       Test.it "gis-repl" testGisRepl]
 end
 
 structure GisGeomMain = Main (struct val name = "gis/geom" val tests = GisGeomTests.tests end)

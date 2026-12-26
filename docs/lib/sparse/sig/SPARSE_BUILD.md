@@ -24,7 +24,7 @@ structure SparseBuild :> SPARSE_BUILD
 Incremental mutable sparse matrix builders ([`CooBuilder`](#str-coobuilder), [`Dok`](#str-dok), [`Lil`](#str-lil))
 producing immutable [`SparseMat.t`](../sig/SPARSE_MAT.md#type-t) matrices.
 
-External equivalents: SciPy `dok_array` / `lil_array`, Eigen `Triplet`
+**Equivalents** SciPy `dok_array` / `lil_array`, Eigen `Triplet`
 assembly, Julia `spzeros` incremental builders.
 
 ## Interface
@@ -116,7 +116,7 @@ val create : 'a TensorDtype.dtype -> int * int -> 'a t
 
 `create dt (rows, cols)` creates an empty builder for a `rows x cols` matrix of dtype `dt`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) if dimensions are negative or exceed [`SparseLimits.default`](../sig/SPARSE_LIMITS.md#val-default).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) if dimensions are negative or exceed [`SparseLimits.default`](../sig/SPARSE_LIMITS.md#val-default).
 
 #### <a name="val-coobuilder.createwithlimits"></a>`createWithLimits`
 
@@ -126,7 +126,7 @@ val createWithLimits : SparseLimits.t -> 'a TensorDtype.dtype -> int * int -> 'a
 
 `createWithLimits lim dt (rows, cols)` creates an empty builder enforcing resource limits `lim`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) if dimensions are negative or exceed `#maxDim lim`.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) if dimensions are negative or exceed `#maxDim lim`.
 
 #### <a name="val-coobuilder.reserve"></a>`reserve`
 
@@ -136,7 +136,7 @@ val reserve : 'a t * int -> unit
 
 `reserve (b, cap)` ensures `b` has capacity for at least `cap` entries without exceeding `maxNnz`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidOption` or `LimitExceeded`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidOption` or `LimitExceeded`).
 
 #### <a name="val-coobuilder.push"></a>`push`
 
@@ -146,7 +146,7 @@ val push : 'a t * int * int * 'a -> unit
 
 `push (b, r, c, v)` appends triplet `(r, c, v)` to `b` (preserving explicit zeros).
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`IndexOutOfBounds` or `LimitExceeded`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`IndexOutOfBounds` or `LimitExceeded`).
 
 #### <a name="val-coobuilder.pushmany"></a>`pushMany`
 
@@ -156,7 +156,7 @@ val pushMany : 'a t * (int * int * 'a) list -> unit
 
 `pushMany (b, xs)` appends all `(r, c, v)` triplets in `xs` to `b`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`IndexOutOfBounds` or `LimitExceeded`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`IndexOutOfBounds` or `LimitExceeded`).
 
 #### <a name="val-coobuilder.nnz"></a>`nnz`
 
@@ -174,7 +174,7 @@ val toCsr : duplicate_policy -> 'a t -> 'a SparseMat.t
 
 `toCsr policy b` freezes `b` into a canonical CSR [`SparseMat.t`](../sig/SPARSE_MAT.md#type-t) using `policy` for duplicates.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidFormat`) if `policy = Reject` and duplicates exist.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidFormat`) if `policy = Reject` and duplicates exist.
 
 #### <a name="val-coobuilder.tocsc"></a>`toCsc`
 
@@ -184,7 +184,7 @@ val toCsc : duplicate_policy -> 'a t -> 'a SparseMat.t
 
 `toCsc policy b` freezes `b` into a canonical CSC [`SparseMat.t`](../sig/SPARSE_MAT.md#type-t) using `policy` for duplicates.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidFormat`) if `policy = Reject` and duplicates exist.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidFormat`) if `policy = Reject` and duplicates exist.
 
 #### <a name="val-coobuilder.tocoo"></a>`toCoo`
 
@@ -202,7 +202,7 @@ val toBsr : int * int -> duplicate_policy -> 'a t -> 'a SparseMat.t
 
 `toBsr blockShape policy b` freezes `b` into a canonical BSR [`SparseMat.t`](../sig/SPARSE_MAT.md#type-t) with tile `blockShape`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) if `blockShape` or duplicate policy is violated.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) if `blockShape` or duplicate policy is violated.
 
 ### <a name="str-dok"></a>`Dok`
 
@@ -224,7 +224,7 @@ val create : 'a TensorDtype.dtype -> int * int -> 'a t
 
 `create dt (rows, cols)` creates an empty DOK builder of dtype `dt` and shape `(rows, cols)`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) if dimensions are negative or exceed [`SparseLimits.default`](../sig/SPARSE_LIMITS.md#val-default).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) if dimensions are negative or exceed [`SparseLimits.default`](../sig/SPARSE_LIMITS.md#val-default).
 
 #### <a name="val-dok.get"></a>`get`
 
@@ -234,7 +234,7 @@ val get : 'a t * int * int -> 'a
 
 `get (d, r, c)` returns the stored value at `(r, c)` or zero if absent.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`IndexOutOfBounds`) if `(r, c)` is out of bounds.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`IndexOutOfBounds`) if `(r, c)` is out of bounds.
 
 #### <a name="val-dok.set"></a>`set`
 
@@ -244,7 +244,7 @@ val set : 'a t * int * int * 'a -> unit
 
 `set (d, r, c, v)` inserts or overwrites `(r, c)` with `v` (preserving explicit zeros).
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`IndexOutOfBounds` or `LimitExceeded`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`IndexOutOfBounds` or `LimitExceeded`).
 
 #### <a name="val-dok.addto"></a>`addTo`
 
@@ -254,7 +254,7 @@ val addTo : 'a t * int * int * 'a -> unit
 
 `addTo (d, r, c, v)` adds `v` to `(r, c)` (inserting `v` if `(r, c)` is absent).
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`IndexOutOfBounds` or `LimitExceeded`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`IndexOutOfBounds` or `LimitExceeded`).
 
 #### <a name="val-dok.delete"></a>`delete`
 
@@ -264,7 +264,7 @@ val delete : 'a t * int * int -> unit
 
 `delete (d, r, c)` removes `(r, c)` from `d` if present.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`IndexOutOfBounds`) if `(r, c)` is out of bounds.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`IndexOutOfBounds`) if `(r, c)` is out of bounds.
 
 #### <a name="val-dok.contains"></a>`contains`
 
@@ -274,7 +274,7 @@ val contains : 'a t * int * int -> bool
 
 `contains (d, r, c)` returns `true` iff `(r, c)` is explicitly stored in `d`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`IndexOutOfBounds`) if `(r, c)` is out of bounds.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`IndexOutOfBounds`) if `(r, c)` is out of bounds.
 
 #### <a name="val-dok.nnz"></a>`nnz`
 
@@ -328,7 +328,7 @@ val create : 'a TensorDtype.dtype -> int * int -> 'a t
 
 `create dt (rows, cols)` creates an empty LIL builder of dtype `dt` and shape `(rows, cols)`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) if dimensions are negative or exceed limits.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) if dimensions are negative or exceed limits.
 
 #### <a name="val-lil.get"></a>`get`
 
@@ -338,7 +338,7 @@ val get : 'a t * int * int -> 'a
 
 `get (l, r, c)` returns the entry at `(r, c)` or zero if absent.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`IndexOutOfBounds`) if `(r, c)` is out of bounds.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`IndexOutOfBounds`) if `(r, c)` is out of bounds.
 
 #### <a name="val-lil.set"></a>`set`
 
@@ -348,7 +348,7 @@ val set : 'a t * int * int * 'a -> unit
 
 `set (l, r, c, v)` inserts or replaces `(r, c)` with `v` in sorted row `r`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`IndexOutOfBounds` or `LimitExceeded`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`IndexOutOfBounds` or `LimitExceeded`).
 
 #### <a name="val-lil.rowentries"></a>`rowEntries`
 
@@ -358,7 +358,7 @@ val rowEntries : 'a t * int -> (int * 'a) list
 
 `rowEntries (l, r)` returns the stored `(col, val)` pairs of row `r` in ascending column order.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`IndexOutOfBounds`) if `r` is out of bounds.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`IndexOutOfBounds`) if `r` is out of bounds.
 
 #### <a name="val-lil.setrow"></a>`setRow`
 
@@ -368,7 +368,7 @@ val setRow : 'a t * int * (int * 'a) list -> unit
 
 `setRow (l, r, entries)` replaces row `r` with `(col, val)` pairs sorted by column.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`IndexOutOfBounds` or `LimitExceeded`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`IndexOutOfBounds` or `LimitExceeded`).
 
 #### <a name="val-lil.nnz"></a>`nnz`
 

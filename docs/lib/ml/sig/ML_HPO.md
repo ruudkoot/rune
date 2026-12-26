@@ -25,7 +25,7 @@ Hyperparameter optimization over [`MlPipe`](../str/MlPipe.md) specs and [`MlSele
 grid search, random search, successive halving, and GP-surrogate Bayesian
 optimization with [`TensorOptimize.lbfgsB`](../../tensor/sig/TENSOR_OPTIMIZE.md#val-lbfgsb) acquisition maximization.
 
-External equivalents: scikit-learn `GridSearchCV` / `RandomizedSearchCV` /
+**Equivalents** scikit-learn `GridSearchCV` / `RandomizedSearchCV` /
 `HalvingGridSearchCV` / `HalvingRandomSearchCV`, scikit-optimize
 `BayesSearchCV`, Optuna, Julia MLJTuning.jl.
 

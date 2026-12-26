@@ -1,11 +1,32 @@
 (* Display-only REPL configuration and automatic `Compiler.addPrettyPrinter`
    hooks for `Mesh.t`, `PolyMesh.t`, `HalfEdge.t`, `MeshBvh.t`,
    `MeshPointCloud.t`, and `MeshScene.scene` activated upon
-   `rune-repl --library mesh` or `:load mesh`.
+   `rune-repl --library mesh/geom` or `:load mesh/geom`.
 
-   Area: Graphics *)
+   Area: Graphics
+
+   Equivalents: `Trimesh` / `Open3D` / `PyVista` REPL `__repr__` formatters. *)
 signature MESH_REPL =
 sig
+  (* Display options controlling component preview count, ASCII borders, and detail lines. *)
+  type print_options = {
+    maxItems : int,
+    ascii : bool,
+    showDetails : bool
+  }
+
+  (* Default print options (`maxItems = 16`, `ascii = false`, `showDetails = true`). *)
+  val defaultOptions : print_options
+
+  (* Global mutable reference holding the active REPL mesh print options. *)
+  val replOptions : print_options ref
+
+  (* `setPrintOptions opts` updates `replOptions` and legacy refs to `opts`. *)
+  val setPrintOptions : print_options -> unit
+
+  (* `getPrintOptions ()` returns the synchronized active print options. *)
+  val getPrintOptions : unit -> print_options
+
   (* Maximum scene nodes or components expanded in REPL pretty output (default `16`). *)
   val maxItems : int ref
 

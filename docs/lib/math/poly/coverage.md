@@ -8,6 +8,7 @@ documented when a comment describes it, alone or together with the entry before 
 | --- | --- | --- | --- | --- | --- |
 | [`GROEBNER`](sig/GROEBNER.md) | 26 | 26 | 100% | 17 | 17 |
 | [`INT_POLY`](sig/INT_POLY.md) | 41 | 41 | 100% | 36 | 36 |
+| [`MATH_POLY_REPL`](sig/MATH_POLY_REPL.md) | 8 | 8 | 100% | 5 | 5 |
 | [`MPOLY_CTX`](sig/MPOLY_CTX.md) | 17 | 17 | 100% | 14 | 14 |
 | [`NTT`](sig/NTT.md) | 17 | 17 | 100% | 11 | 11 |
 | [`POLY`](sig/POLY.md) | 19 | 19 | 100% | 14 | 14 |
@@ -17,7 +18,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`RAT_FUNC_CTX`](sig/RAT_FUNC_CTX.md) | 14 | 14 | 100% | 13 | 13 |
 | [`RAT_POLY`](sig/RAT_POLY.md) | 37 | 37 | 100% | 32 | 32 |
 | [`SPECIAL_POLY`](sig/SPECIAL_POLY.md) | 18 | 18 | 100% | 17 | 17 |
-| **all** | 254 | 254 | 100% | 217 | 217 |
+| **all** | 262 | 262 | 100% | 222 | 222 |
 
 ## Members a signature describes
 
@@ -26,7 +27,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-11 structures have a page, with 261 members, of which 261 (100%) are described by a signature.
+12 structures have a page, with 269 members, of which 269 (100%) are described by a signature.
 
 ## Examples that are run
 

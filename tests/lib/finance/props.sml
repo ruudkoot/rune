@@ -537,7 +537,7 @@ struct
               end
           val validStrict =
             ((ignore (Market.correlationFromMatrix (factors, sigMat)); true)
-             handle Money.FinanceError _ => false)
+             handle FinanceError.Error _ => false)
 
           (* 2. FX triangular consistency & CIP forward parity *)
           val sEurUsd = randReal (r, 0.85, 1.35)

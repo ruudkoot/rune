@@ -1,8 +1,8 @@
 (* Differentiable normalization layers (`BatchNorm1d`/`2d`, `LayerNorm`,
    `RMSNorm`, `GroupNorm`, `InstanceNorm`) with fused analytic VJPs.
 
-   External equivalents: PyTorch torch.nn.BatchNorm1d/2d / LayerNorm / RMSNorm /
-   GroupNorm / InstanceNorm, JAX flax.linen normalization layers.
+   Equivalents: PyTorch `torch.nn.BatchNorm1d`/`2d` / `LayerNorm` / `RMSNorm` /
+   `GroupNorm` / `InstanceNorm`, JAX `flax.linen` normalization layers.
 
    Area: Machine learning, NLP, and vision *)
 signature NN_NORM =

@@ -24,7 +24,7 @@ structure MlPersist :> ML_PERSIST
 Bomb-bounded versioned `.rml` model persistence combining RFC 8785 canonical
 JSON metadata with `.safetensors` binary tensor weights.
 
-External equivalents: Python `skops`, `joblib`/`safetensors`, Julia
+**Equivalents** Python `skops`, `joblib`/`safetensors`, Julia
 MLJ.save.
 
 ## Interface

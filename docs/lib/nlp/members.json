@@ -1008,9 +1008,44 @@
    ]
   },
   "NLP_REPL": {
-   "doc": "Display-only REPL configuration and `Compiler.addPrettyPrinter` hooks for\n`NlpDoc.t` and `NlpParse.tree`, plus Wadler-Lindig formatters for\n`NlpEval.classification_report`, activated upon `rune-repl --library nlp`.\n\n**See also** `NLP_DOC`, `NLP_PARSE`, `NLP_EVAL`, `Pretty`, `Compiler`\n\n",
+   "doc": "Display-only REPL configuration and `Compiler.addPrettyPrinter` hooks for\n`NlpDoc.t` and `NlpParse.tree`, plus Wadler-Lindig formatters for\n`NlpEval.classification_report`, activated upon `rune-repl --library nlp`.\n\n**Equivalents** spaCy `Doc` / NLTK `Tree` pretty-printing; Poly/ML\n`PolyML.addPrettyPrinter`; `PrettyRepl`.\n\n**See also** `NLP_DOC`, `NLP_PARSE`, `NLP_EVAL`, `PrettyRepl`, `Pretty`, `Compiler`\n\n",
    "page": "sig/NLP_REPL.md",
    "members": [
+    {
+     "kind": "type",
+     "name": "print_options",
+     "spec": "type print_options = {\n  maxTokens : int,\n  ascii : bool,\n  showSpans : bool\n}",
+     "doc": "Display options controlling token truncation, ASCII vs UTF-8 glyphs, and byte spans.\n\n",
+     "page": "sig/NLP_REPL.md#type-print_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : print_options",
+     "doc": "Default NLP REPL print options (`maxTokens = 24`, `ascii = false`, `showSpans = true`).\n\n",
+     "page": "sig/NLP_REPL.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "replOptions",
+     "spec": "val replOptions : print_options ref",
+     "doc": "Global mutable reference holding the active REPL NLP print options.\n\n",
+     "page": "sig/NLP_REPL.md#val-reploptions"
+    },
+    {
+     "kind": "val",
+     "name": "setPrintOptions",
+     "spec": "val setPrintOptions : print_options -> unit",
+     "doc": "`setPrintOptions opts` updates `replOptions` and legacy toggle refs to `opts`.\n\n",
+     "page": "sig/NLP_REPL.md#val-setprintoptions"
+    },
+    {
+     "kind": "val",
+     "name": "getPrintOptions",
+     "spec": "val getPrintOptions : unit -> print_options",
+     "doc": "`getPrintOptions ()` returns the current synchronized REPL print options.\n\n",
+     "page": "sig/NLP_REPL.md#val-getprintoptions"
+    },
     {
      "kind": "val",
      "name": "maxTokens",

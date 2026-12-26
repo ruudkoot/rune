@@ -1,6 +1,8 @@
 (* Resource caps and solver budgets for `lib/graph`.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics, time, and finance
+
+   Equivalents: `NetworkX` / `igraph` graph size guards; `Boost.Graph` resource bounds. *)
 signature GRAPH_LIMITS =
 sig
   (* Resource limits enforced by graph constructors, planarizers, and solvers. *)
@@ -12,10 +14,22 @@ sig
     exactBudget : {maxNodes : int, maxSteps : int, maxPivots : int}
   }
 
+  (* Canonical alias for `limits` matching `<Lib>Limits.t`. *)
+  type t = limits
+
   (* Default resource limits permitting large networks while bounding runaway allocations.
 
      Example: `#maxNodes defaultLimits > 0 andalso #maxEdges defaultLimits > 0` *)
   val defaultLimits : limits
+
+  (* Canonical default resource limits (`defaultLimits`). *)
+  val default : t
+
+  (* Tighter resource limits suitable for untrusted inputs or small-heap VMs. *)
+  val strict : t
+
+  (* Generous resource limits for large trusted graphs. *)
+  val unlimited : t
 
   (* `validate lim` verifies that every field in `lim` is non-negative.
 

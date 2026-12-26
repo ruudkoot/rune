@@ -2557,7 +2557,7 @@
    ]
   },
   "GRAPH_LIMITS": {
-   "doc": "Resource caps and solver budgets for `lib/graph`.\n\n",
+   "doc": "Resource caps and solver budgets for `lib/graph`.\n\n**Equivalents** `NetworkX` / `igraph` graph size guards; `Boost.Graph` resource bounds.\n\n",
    "page": "sig/GRAPH_LIMITS.md",
    "members": [
     {
@@ -2568,11 +2568,39 @@
      "page": "sig/GRAPH_LIMITS.md#type-limits"
     },
     {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t = limits",
+     "doc": "Canonical alias for `limits` matching `<Lib>Limits.t`.\n\n",
+     "page": "sig/GRAPH_LIMITS.md#type-t"
+    },
+    {
      "kind": "val",
      "name": "defaultLimits",
      "spec": "val defaultLimits : limits",
      "doc": "Default resource limits permitting large networks while bounding runaway allocations.\n\n**Example** `#maxNodes defaultLimits > 0 andalso #maxEdges defaultLimits > 0`\n\n",
      "page": "sig/GRAPH_LIMITS.md#val-defaultlimits"
+    },
+    {
+     "kind": "val",
+     "name": "default",
+     "spec": "val default : t",
+     "doc": "Canonical default resource limits (`defaultLimits`).\n\n",
+     "page": "sig/GRAPH_LIMITS.md#val-default"
+    },
+    {
+     "kind": "val",
+     "name": "strict",
+     "spec": "val strict : t",
+     "doc": "Tighter resource limits suitable for untrusted inputs or small-heap VMs.\n\n",
+     "page": "sig/GRAPH_LIMITS.md#val-strict"
+    },
+    {
+     "kind": "val",
+     "name": "unlimited",
+     "spec": "val unlimited : t",
+     "doc": "Generous resource limits for large trusted graphs.\n\n",
+     "page": "sig/GRAPH_LIMITS.md#val-unlimited"
     },
     {
      "kind": "val",
@@ -3056,6 +3084,68 @@
     }
    ]
   },
+  "GRAPH_REPL": {
+   "doc": "REPL display options and automatic `Compiler.addPrettyPrinter` hooks for\n`('n, 'e) Graph.t` and `GraphCsr.t`.\n\nWhen `lib/graph` is loaded in `rune-repl`, `GraphRepl` automatically installs\ncustom pretty-printers directly over `Compiler.addPrettyPrinter` without\nrequiring `lib/pretty`. In batch programs compiled by `rune`, printer\nregistration is a zero-cost no-op.\n\n**Equivalents** `NetworkX` `G.__str__` / `nx.info`; `igraph` `summary()`;\n`Boost.Graph` `print_graph`.\n\n",
+   "page": "sig/GRAPH_REPL.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "print_options",
+     "spec": "type print_options = {\n  maxNodes : int,\n  maxEdges : int,\n  showDegrees : bool,\n  showWeights : bool,\n  precision : int\n}",
+     "doc": "Formatting options controlling node/edge preview counts, degree display, and numeric precision.\n\n",
+     "page": "sig/GRAPH_REPL.md#type-print_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : print_options",
+     "doc": "Default print options (`maxNodes = 8`, `maxEdges = 12`, `showDegrees = true`, `showWeights = true`, `precision = 4`).\n\n",
+     "page": "sig/GRAPH_REPL.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "replOptions",
+     "spec": "val replOptions : print_options ref",
+     "doc": "Global mutable reference holding the active REPL graph print options.\n\n",
+     "page": "sig/GRAPH_REPL.md#val-reploptions"
+    },
+    {
+     "kind": "val",
+     "name": "setPrintOptions",
+     "spec": "val setPrintOptions : print_options -> unit",
+     "doc": "`setPrintOptions opts` updates `replOptions` to `opts`.\n\n",
+     "page": "sig/GRAPH_REPL.md#val-setprintoptions"
+    },
+    {
+     "kind": "val",
+     "name": "getPrintOptions",
+     "spec": "val getPrintOptions : unit -> print_options",
+     "doc": "`getPrintOptions ()` returns the current `!replOptions`.\n\n",
+     "page": "sig/GRAPH_REPL.md#val-getprintoptions"
+    },
+    {
+     "kind": "val",
+     "name": "prettyGraph",
+     "spec": "val prettyGraph : int -> ('n * int -> Compiler.pretty) * ('e * int -> Compiler.pretty) -> ('n, 'e) Graph.t -> Compiler.pretty",
+     "doc": "`prettyGraph depth (showNode, showEdge) g` formats `('n, 'e) Graph.t` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/GRAPH_REPL.md#val-prettygraph"
+    },
+    {
+     "kind": "val",
+     "name": "prettyCsr",
+     "spec": "val prettyCsr : int -> unit -> GraphCsr.t -> Compiler.pretty",
+     "doc": "`prettyCsr depth args csr` formats `GraphCsr.t` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/GRAPH_REPL.md#val-prettycsr"
+    },
+    {
+     "kind": "val",
+     "name": "installPrinters",
+     "spec": "val installPrinters : unit -> unit",
+     "doc": "`installPrinters ()` re-installs `Compiler.addPrettyPrinter` hooks for `Graph.t` and `GraphCsr.t`.\n\n",
+     "page": "sig/GRAPH_REPL.md#val-installprinters"
+    }
+   ]
+  },
   "GRAPH_STRUCT": {
    "doc": "Structural graph classes and decompositions: series-parallel recognition,\nchordal PEO/LexBFS/MCS, vertex and edge coloring, cliques, cover, and MIS.\n\n",
    "page": "sig/GRAPH_STRUCT.md",
@@ -3507,6 +3597,7 @@
   "GraphMatch": "GRAPH_MATCH",
   "GraphPath": "GRAPH_PATH",
   "GraphPlanar": "GRAPH_PLANAR",
+  "GraphRepl": "GRAPH_REPL",
   "GraphStruct": "GRAPH_STRUCT",
   "GraphTraverse": "GRAPH_TRAVERSE"
  }

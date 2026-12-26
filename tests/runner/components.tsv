@@ -319,6 +319,7 @@ tests/lib/astro/*	astro
 examples/astro/*	astro
 tools/astro/*	astro
 tests/runner/astro*	astro
+tests/repl/library_astro*	astro
 lib/bdd/*	bdd
 tests/lib/bdd/*	bdd
 lib/binary/*	binary
@@ -357,6 +358,7 @@ tests/lib/compat/pari/*	compat/pari
 tests/lib/math/bench.sml	compat/pari
 tests/runner/math-bomb-bound.sml	compat/pari
 tests/runner/pariconf.sml	compat/pari
+tests/repl/library_pari*	compat/pari
 lib/compress/*	compress
 tests/lib/compress/*	compress
 lib/crypto/*	crypto
@@ -411,6 +413,7 @@ lib/finance/*	finance
 tests/lib/finance/*	finance
 examples/finance/*	finance
 tests/runner/finance*	finance
+tests/repl/library_finance*	finance
 lib/font/*	font
 tests/lib/font/*	font
 examples/font/*	font
@@ -443,6 +446,7 @@ lib/gis/*	gis
 tests/lib/gis/*	gis
 tests/runner/gis*	gis
 examples/gis/*	gis
+tests/repl/library_gis*	gis
 lib/graph/exact/*	graph/exact
 tests/lib/graph/exact/*	graph/exact
 lib/graph/sparse/*	graph/sparse
@@ -452,6 +456,7 @@ tests/lib/graph/*	graph
 examples/graph/*	graph
 tests/runner/graphconf.sml	graph
 tests/runner/graph-bomb-bound.sml	graph
+tests/repl/library_graph*	graph
 lib/graphio/viz/*	graphio/viz
 tests/lib/graphio/viz/*	graphio/viz
 lib/graphio/*	graphio
@@ -520,6 +525,7 @@ lib/math/padic/*	math/padic
 tests/lib/math/padic/*	math/padic
 lib/math/linalg/*	math/linalg
 tests/lib/math/linalg/*	math/linalg
+tests/repl/library_math*	math/linalg
 lib/math/nf/*	math/nf
 tests/lib/math/nf/*	math/nf
 examples/math/number_fields_and_class_groups*	math/nf
@@ -598,6 +604,7 @@ lib/random/*	random
 tests/lib/random/*	random
 lib/rational/*	rational
 tests/lib/rational/*	rational
+tests/repl/library_rational*	rational
 lib/math/realinf/*	math/realinf
 tests/lib/math/realinf/*	math/realinf
 examples/realinf/*	math/realinf
@@ -797,6 +804,7 @@ lib/bio/*	bio
 tests/lib/bio/*	bio
 examples/bio/*	bio
 tests/runner/bio*	bio
+tests/repl/library_bio*	bio
 lib/toml/*	toml
 tests/lib/toml/*	toml
 examples/toml/*	toml

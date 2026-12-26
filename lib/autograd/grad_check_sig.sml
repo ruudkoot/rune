@@ -1,8 +1,8 @@
 (* Central finite-difference gradient and Hessian verification utilities for
    `'a Autograd.var` functions across `F64`, `F32`, `F16`, `BF16`, `C128`, and `C64`.
 
-   External equivalents: PyTorch torch.autograd.gradcheck / gradgradcheck,
-   JAX jax.test_util.check_grads.
+   Equivalents: PyTorch `torch.autograd.gradcheck` / `gradgradcheck`,
+   JAX `jax.test_util.check_grads`.
 
    Area: Mathematics, time, and finance *)
 signature GRAD_CHECK =

@@ -50,6 +50,7 @@ and re-wrapping the result.
 | [`PARI`](sig/PARI.md) | Complete shallow PARI/GP 2.19.1 mathematical compatibility facade over [`PariGen.ctx`](sig/PARI_GEN.md#type-ctx) and [`PariGen.gen`](sig/PARI_GEN.md#type-gen). |
 | [`PARI_GEN`](sig/PARI_GEN.md) | Shallow dynamic GP value model ([`PariGen.gen`](sig/PARI_GEN.md#type-gen)) and immutable GP context. |
 | [`PARI_PART1`](sig/PARI_PART1.md) | Wave-B shallow PARI/GP 2.19.1 compatibility implementation covering all 517 lower-domain mathematical GP functions over [`PariGen.ctx`](sig/PARI_GEN.md#type-ctx) and [`PariGen.gen`](sig/PARI_GEN.md#type-gen). |
+| [`PARI_REPL`](sig/PARI_REPL.md) | REPL display options and automatic `Compiler.addPrettyPrinter` hook for [`PariGen.t`](sig/PARI_GEN.md#type-t). |
 
 ---
 

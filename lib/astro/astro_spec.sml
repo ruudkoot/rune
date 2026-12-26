@@ -44,21 +44,21 @@ struct
     (2.0 * AstroConst.gmSun) / (AstroConst.c * AstroConst.c * AstroConst.c)
 
   fun invalidArg (ctx, msg) =
-    raise AstroError.AstroError {
+    raise AstroError.Error {
       code = AstroError.InvalidArgument,
       context = ctx,
       message = msg
     }
 
   fun outOfRange (ctx, msg) =
-    raise AstroError.AstroError {
+    raise AstroError.Error {
       code = AstroError.OutOfRange,
       context = ctx,
       message = msg
     }
 
   fun convFailure (ctx, msg) =
-    raise AstroError.AstroError {
+    raise AstroError.Error {
       code = AstroError.ConvergenceFailure,
       context = ctx,
       message = msg

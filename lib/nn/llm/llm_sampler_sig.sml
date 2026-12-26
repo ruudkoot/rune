@@ -2,7 +2,7 @@
    `Random.gen`, including greedy, temperature, top-k, top-p, min-p,
    typical-p, Mirostat v2, penalties, logit bias, and grammar masking.
 
-   External equivalents: llama.cpp `llama_sampler`, HuggingFace `LogitsProcessorList`.
+   Equivalents: llama.cpp `llama_sampler`, HuggingFace `LogitsProcessorList`.
 
    Area: Machine learning, NLP, and vision *)
 signature LLM_SAMPLER =

@@ -105,7 +105,7 @@ sig
   }
   type <a href="#type-document">document</a> = hdu vector
   type <a href="#type-read_options">read_options</a> = {
-    <a href="#fld-read_options.limits">limits</a> : AstroError.limits,
+    <a href="#fld-read_options.limits">limits</a> : AstroLimits.t,
     <a href="#fld-read_options.strict">strict</a> : bool,
     <a href="#fld-read_options.verifychecksums">verifyChecksums</a> : bool,
     <a href="#fld-read_options.autogunzip">autoGunzip</a> : bool,
@@ -392,7 +392,7 @@ Complete multi-HDU FITS document ([`Primary`](#con-primary) at index 0 followed 
 
 ```sml
 type read_options = {
-  limits : AstroError.limits,
+  limits : AstroLimits.t,
   strict : bool,
   verifyChecksums : bool,
   autoGunzip : bool,
@@ -404,7 +404,7 @@ Decoding/validation options.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-read_options.limits"></a>`limits` | `AstroError.limits` |  |
+| <a name="fld-read_options.limits"></a>`limits` | `AstroLimits.t` |  |
 | <a name="fld-read_options.strict"></a>`strict` | `bool` | Reject non-standard cards, unpadded blocks, or invalid `TFORM`. |
 | <a name="fld-read_options.verifychecksums"></a>`verifyChecksums` | `bool` | Verify `DATASUM` and `CHECKSUM` whenever present. |
 | <a name="fld-read_options.autogunzip"></a>`autoGunzip` | `bool` | Transparently gunzip `.fits.gz` streams via `lib/compress`. |

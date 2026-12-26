@@ -7,12 +7,13 @@ struct
   val raises = Expect.raises
 
   structure SE = SpeechError
+  structure SL = SpeechLimits
   structure SW = SpeechWhisper
   structure ST = SpeechTranscript
   structure GQ = GgufQuant
   structure NB = NnBackend
 
-  fun isCat cat (SE.Error {category = c, ...}) = c = cat
+  fun isCat cat (SE.Error {code = c, ...}) = c = cat
     | isCat _ _ = false
 
   fun approx (a : real, b : real, tol : real) : bool =
@@ -219,7 +220,7 @@ struct
     let
       val (bytes3, expF32, expF16, expQ8, expQ40, expQ41) = buildGgufPayload 3
       val (bytes2, _, _, _, _, _) = buildGgufPayload 2
-      val m3 = SW.loadGgufWithLimits SE.strict bytes3
+      val m3 = SW.loadGgufWithLimits SL.strict bytes3
       val m2 = SW.loadGgufBytes bytes2
 
       val tmpPath = "/tmp/rune_m16_test_" ^ Int.toString (Word8Vector.length bytes3) ^ ".gguf"
@@ -284,7 +285,7 @@ struct
         ],
         tensors = [("w_q4k", qtQ4K), ("w_q5k", qtQ5K), ("w_q6k", qtQ6K)]
       }
-      val mGguf = SW.loadGgufWithLimits SE.strict ggufBytes
+      val mGguf = SW.loadGgufWithLimits SL.strict ggufBytes
 
       fun maxAbsDiff (xs : real list, ys : real list) : real =
         ListPair.foldl (fn (a, b, mx) => Real.max (mx, Real.abs (a - b))) 0.0 (xs, ys)
@@ -315,7 +316,7 @@ struct
       val () = ByteBuf.pushString (legacyBuf, tName)
       val () = ByteBuf.padAlign (legacyBuf, 32)
       val () = ByteBuf.pushBytes (legacyBuf, #bytes qtQ6K)
-      val mLegacy = SW.loadGgufWithLimits SE.strict (ByteBuf.toVector legacyBuf)
+      val mLegacy = SW.loadGgufWithLimits SL.strict (ByteBuf.toVector legacyBuf)
       val dLegacyQ6K = maxAbsDiff (refList, tensorToRealList (valOf (SW.getTensor (mLegacy, "w_q6k_bin"))))
     in
       check ("B23 GGUF Q4_K dequantizes accurately (< 0.25)", dQ4K < 0.25);
@@ -363,8 +364,8 @@ struct
           ByteBuf.toVector buf
         end
 
-      val mRaw = SW.loadGgufWithLimits SE.strict (mkLegacy ("lmgg", false))
-      val mJt = SW.loadGgufWithLimits SE.strict (mkLegacy ("tjgg", true))
+      val mRaw = SW.loadGgufWithLimits SL.strict (mkLegacy ("lmgg", false))
+      val mJt = SW.loadGgufWithLimits SL.strict (mkLegacy ("tjgg", true))
       val t1 = valOf (SW.getTensor (mRaw, "test.q8"))
       val t2 = valOf (SW.getTensor (mJt, "test.q8"))
     in
@@ -419,7 +420,7 @@ struct
         ^ "\"<|endoftext|>\":0,\"<|startoftranscript|>\":1,\"<|en|>\":2,\"<|transcribe|>\":3,\"<|notimestamps|>\":4,"
         ^ "\"hello\":5,\"\\u0120world\":6,\"!\":7},\"merges\":[]}}"
 
-      val mMem = SW.loadSafetensorsWithLimits SE.strict {
+      val mMem = SW.loadSafetensorsWithLimits SL.strict {
         weightsBytes = weightsBytes,
         configJson = configJson,
         tokenizerJson = tokenizerJson
@@ -799,19 +800,19 @@ struct
       val audio = mkSineAudio (220.0, 0.1, 16000)
     in
       raises ("GGUF 10^9 tensor count bomb rejected", isCat SE.LimitExceeded, fn () =>
-        SW.loadGgufWithLimits SE.strict (ByteBuf.toVector tensorBombBuf));
+        SW.loadGgufWithLimits SL.strict (ByteBuf.toVector tensorBombBuf));
       raises ("GGUF 10^12 tensor shape bomb rejected", isCat SE.LimitExceeded, fn () =>
-        SW.loadGgufWithLimits SE.strict (ByteBuf.toVector shapeBombBuf));
+        SW.loadGgufWithLimits SL.strict (ByteBuf.toVector shapeBombBuf));
       raises ("GGUF 10^9 metadata KV bomb rejected", isCat SE.LimitExceeded, fn () =>
-        SW.loadGgufWithLimits SE.strict (ByteBuf.toVector kvBombBuf));
+        SW.loadGgufWithLimits SL.strict (ByteBuf.toVector kvBombBuf));
       raises ("GGUF metadata array count bomb rejected", isCat SE.LimitExceeded, fn () =>
-        SW.loadGgufWithLimits SE.strict (ByteBuf.toVector arrBombBuf));
+        SW.loadGgufWithLimits SL.strict (ByteBuf.toVector arrBombBuf));
       raises ("GGUF unsupported quantization type rejected", isCat SE.Quantization, fn () =>
         SW.loadGgufBytes (ByteBuf.toVector badQuantBuf));
       raises ("GGUF invalid magic rejected", isCat SE.ModelFormat, fn () =>
         SW.loadGgufBytes badMagic);
       raises ("transcribe rejects beamWidth > maxBeamWidth", isCat SE.LimitExceeded, fn () =>
-        SW.transcribeWithLimits SE.strict m {
+        SW.transcribeWithLimits SL.strict m {
           language = NONE, task = SW.Transcribe, beamWidth = 32,
           temperature = 0.0, maxDecodeTokens = 8, timestamps = false
         } audio)
@@ -931,7 +932,7 @@ struct
           val () = ByteBuf.pushZeros (buf, (base + off5) - ByteBuf.length buf)
           val () = ByteBuf.pushBytes (buf, pQ41Signed)
 
-          val model = SW.loadGgufWithLimits SE.strict (ByteBuf.toVector buf)
+          val model = SW.loadGgufWithLimits SL.strict (ByteBuf.toVector buf)
           val outF32 = tensorToRealList (valOf (SW.getTensor (model, "w_f32")))
           val outF16 = tensorToRealList (valOf (SW.getTensor (model, "w_f16")))
           val outQ8 = tensorToRealList (valOf (SW.getTensor (model, "w_q8_0")))

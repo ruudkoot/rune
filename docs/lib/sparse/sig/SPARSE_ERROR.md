@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 6 of 6 entries documented |
+| Documentation | 7 of 7 entries documented |
 | Tests | not listed |
 | Source | [lib/sparse/sparse\_error\_sig.sml](../../../../lib/sparse/sparse_error_sig.sml) |
 
@@ -23,6 +23,9 @@ structure SparseError :> SPARSE_ERROR
 
 Structured diagnostic error codes and exception shared across
 `lib/sparse`, `lib/sparse/io`, and `lib/sparse/plot`.
+
+**Equivalents** SciPy `scipy.sparse` exceptions (`SparseEfficiencyWarning`,
+`LinAlgError`, `ValueError`); SuiteSparse status codes; [`TensorError`](../../tensor/str/TensorError.md).
 
 ## Interface
 
@@ -48,10 +51,11 @@ sig
     | <a href="#con-filllimitexceeded">FillLimitExceeded</a>
     | <a href="#con-unsupportedoperation">UnsupportedOperation</a>
   type <a href="#type-info">info</a> = {<a href="#fld-info.code">code</a> : error_code, <a href="#fld-info.message">message</a> : string}
-  exception <a href="#exn-sparseerror">SparseError</a> of {<a href="#fld-sparseerror.code">code</a> : error_code, <a href="#fld-sparseerror.message">message</a> : string}
-  val <a href="#val-codename">codeName</a> : error_code -&gt; string
-  val <a href="#val-format">format</a> : {<a href="#fld-format.code">code</a> : error_code, <a href="#fld-format.message">message</a> : string} -&gt; string
-  val <a href="#val-fail">fail</a> : error_code -&gt; string -&gt; 'a
+  exception <a href="#exn-error">Error</a> of info
+  exception <a href="#exn-sparseerror">SparseError</a> of info
+  val <a href="#val-codetostring">codeToString</a> : error_code -&gt; string
+  val <a href="#val-format">format</a> : info -&gt; string
+  val <a href="#val-fail">fail</a> : error_code * string -&gt; 'a
 end
 </pre>
 
@@ -106,56 +110,54 @@ Diagnostic error classification for sparse operations, solvers, and codecs.
 type info = {code : error_code, message : string}
 ```
 
-Structured error payload carried by [`SparseError`](#exn-sparseerror).
+Structured error payload carried by [`Error`](#exn-error) and [`SparseError`](#exn-sparseerror).
 
 | Field | Type | Description |
 | --- | --- | --- |
 | <a name="fld-info.code"></a>`code` | `error_code` |  |
 | <a name="fld-info.message"></a>`message` | `string` |  |
 
+### <a name="exn-error"></a>`Error`
+
+```sml
+exception Error of info
+```
+
+Uniform exception raised on all sparse domain, dimension, format, limit, and solver errors.
+
 ### <a name="exn-sparseerror"></a>`SparseError`
 
 ```sml
-exception SparseError of {code : error_code, message : string}
+exception SparseError of info
 ```
 
-Exception raised on all sparse domain, dimension, format, limit, and solver errors.
+Backwards-compatible alias for [`Error`](#exn-error).
 
-| Field | Type | Description |
-| --- | --- | --- |
-| <a name="fld-sparseerror.code"></a>`code` | `error_code` |  |
-| <a name="fld-sparseerror.message"></a>`message` | `string` |  |
-
-### <a name="val-codename"></a>`codeName`
+### <a name="val-codetostring"></a>`codeToString`
 
 ```sml
-val codeName : error_code -> string
+val codeToString : error_code -> string
 ```
 
-`codeName c` returns the canonical human-readable name of error code `c`.
+`codeToString c` returns the canonical human-readable name of error code `c`.
 
 ### <a name="val-format"></a>`format`
 
 ```sml
-val format : {code : error_code, message : string} -> string
+val format : info -> string
 ```
 
-`format info` formats `info` as `"[<codeName>] <message>"`.
-
-| Field | Type | Description |
-| --- | --- | --- |
-| <a name="fld-format.code"></a>`code` | `error_code` |  |
-| <a name="fld-format.message"></a>`message` | `string` |  |
+`format info` formats `info` as `"[<codeToString>] <message>"`.
 
 ### <a name="val-fail"></a>`fail`
 
 ```sml
-val fail : error_code -> string -> 'a
+val fail : error_code * string -> 'a
 ```
 
-`fail code msg` raises `SparseError {code = code, message = msg}`.
+`fail (code, msg)` raises `Error {code = code, message = msg}`.
 
-**Raises** [`SparseError`](#exn-sparseerror) unconditionally.
+**Raises** [`Error`](#exn-error) unconditionally.
 
 ---
 

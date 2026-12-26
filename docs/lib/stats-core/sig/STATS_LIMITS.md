@@ -24,6 +24,8 @@ structure StatsLimits :> STATS_LIMITS
 Pre-allocation resource bounds for statistical modeling, MCMC, formulas, and
 codecs in `lib/stats*`, following Rune's canonical `<Lib>Limits` convention.
 
+**Equivalents** `TensorLimits`, `SparseLimits`, and `FftLimits` resource guards.
+
 ## Interface
 
 <pre>

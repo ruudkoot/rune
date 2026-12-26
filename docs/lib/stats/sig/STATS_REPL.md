@@ -29,6 +29,9 @@ custom pretty-printers for [`Regression`](../str/Regression.md), [`Glm`](../str/
 [`Econometrics`](../str/Econometrics.md), [`Survival`](../str/Survival.md), [`TimeSeries`](../str/TimeSeries.md), and [`BayesModel`](../str/BayesModel.md) opaque model types.
 In batch programs compiled by `rune`, printer registration is a zero-cost no-op.
 
+**Equivalents** R `summary()`; Python `statsmodels` summary tables;
+Poly/ML `PolyML.addPrettyPrinter`; [`PrettyRepl`](../../pretty-repl/str/PrettyRepl.md).
+
 ## Interface
 
 <pre>

@@ -24,7 +24,7 @@ structure OnnxOpt :> ONNX_OPT
 Static shape and type inference, constant folding, dead-node and
 common-subexpression elimination, and inference operator fusion for ONNX graphs.
 
-External equivalents: ONNX Optimizer (`onnxoptimizer`), ONNX Runtime
+**Equivalents** ONNX Optimizer (`onnxoptimizer`), ONNX Runtime
 Graph Optimizations (`GraphTransformer`).
 
 ## Interface

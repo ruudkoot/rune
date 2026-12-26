@@ -128,13 +128,13 @@ struct
     | D.F32 => false
     | D.C128 => true
     | D.C64 => true
-    | _ => E.fail E.InvalidDtype
-        ("SparseLu supports F64, F32, C128, C64; got " ^ D.name dt)
+    | _ => E.fail (E.InvalidDtype,
+        ("SparseLu supports F64, F32, C128, C64; got " ^ D.name dt))
 
   fun checkSameDtype (dt1 : 'a D.dtype, dt2 : 'b D.dtype, who : string) : unit =
     if sameDtypeId (D.id dt1, D.id dt2) then ()
-    else E.fail E.InvalidDtype
-      (who ^ ": dtype mismatch (" ^ D.name dt1 ^ " vs " ^ D.name dt2 ^ ")")
+    else E.fail (E.InvalidDtype,
+      (who ^ ": dtype mismatch (" ^ D.name dt1 ^ " vs " ^ D.name dt2 ^ ")"))
 
   fun validateOptions (opts : options) : unit =
     let
@@ -143,13 +143,13 @@ struct
       val lim = #limits opts
     in
       if not (Real.isFinite tol) orelse tol < 0.0 orelse tol > 1.0 then
-        E.fail E.InvalidOption
-          ("SparseLu: pivTol must be finite and in [0.0, 1.0], got " ^ Real.toString tol)
+        E.fail (E.InvalidOption,
+          ("SparseLu: pivTol must be finite and in [0.0, 1.0], got " ^ Real.toString tol))
       else if refSteps < 0 then
-        E.fail E.InvalidOption
-          ("SparseLu: refineSteps must be >= 0, got " ^ Int.toString refSteps)
+        E.fail (E.InvalidOption,
+          ("SparseLu: refineSteps must be >= 0, got " ^ Int.toString refSteps))
       else if #maxDim lim < 0 orelse #maxNnz lim < 0 orelse #maxFactorNnz lim < 0 then
-        E.fail E.InvalidOption "SparseLu: negative resource limit in options"
+        E.fail (E.InvalidOption, "SparseLu: negative resource limit in options")
       else ()
     end
 
@@ -196,7 +196,7 @@ struct
             fun loop i =
               if i >= nnz then ()
               else if Real.isFinite (RealVector.sub (rv, i)) then loop (i + 1)
-              else E.fail E.NonFiniteInput "SparseLu: non-finite entry in matrix"
+              else E.fail (E.NonFiniteInput, "SparseLu: non-finite entry in matrix")
             val () = loop 0
           in
             RealVals rv
@@ -212,7 +212,7 @@ struct
               if i >= nnz then ()
               else if Real.isFinite (RealVector.sub (rv, i)) then
                 (RealArray.update (arr, i, RealVector.sub (rv, i)); loop (i + 1))
-              else E.fail E.NonFiniteInput "SparseLu: non-finite entry in matrix"
+              else E.fail (E.NonFiniteInput, "SparseLu: non-finite entry in matrix")
             val () = loop 0
           in
             RealVals (RealArray.vector arr)
@@ -234,7 +234,7 @@ struct
                     (RealArray.update (reArr, i, re);
                      RealArray.update (imArr, i, im);
                      loop (i + 1))
-                  else E.fail E.NonFiniteInput "SparseLu: non-finite entry in matrix"
+                  else E.fail (E.NonFiniteInput, "SparseLu: non-finite entry in matrix")
                 end
             val () = loop 0
           in
@@ -257,14 +257,14 @@ struct
                     (RealArray.update (reArr, i, re);
                      RealArray.update (imArr, i, im);
                      loop (i + 1))
-                  else E.fail E.NonFiniteInput "SparseLu: non-finite entry in matrix"
+                  else E.fail (E.NonFiniteInput, "SparseLu: non-finite entry in matrix")
                 end
             val () = loop 0
           in
             CpxVals (RealArray.vector reArr, RealArray.vector imArr)
           end
-      | _ => E.fail E.InvalidDtype
-          ("SparseLu supports F64, F32, C128, C64; got " ^ D.name (M.dtype csr))
+      | _ => E.fail (E.InvalidDtype,
+          ("SparseLu supports F64, F32, C128, C64; got " ^ D.name (M.dtype csr)))
     end
 
   fun sortPairsAsc (arr : (int * int) array, lo : int, hi : int) : unit =
@@ -490,21 +490,21 @@ struct
       val ncols = M.cols a
       val () =
         if nrows <> ncols then
-          E.fail E.NotSquare
+          E.fail (E.NotSquare,
             ("SparseLu.analyze: expected square matrix, got "
-             ^ Int.toString nrows ^ " x " ^ Int.toString ncols)
+             ^ Int.toString nrows ^ " x " ^ Int.toString ncols))
         else ()
       val n = nrows
       val lim = #limits opts
       val () =
         if n > #maxDim lim then
-          E.fail E.LimitExceeded
+          E.fail (E.LimitExceeded,
             ("SparseLu.analyze: dimension " ^ Int.toString n
-             ^ " exceeds maxDim " ^ Int.toString (#maxDim lim))
+             ^ " exceeds maxDim " ^ Int.toString (#maxDim lim)))
         else if M.nnz a > #maxNnz lim then
-          E.fail E.LimitExceeded
+          E.fail (E.LimitExceeded,
             ("SparseLu.analyze: nnz " ^ Int.toString (M.nnz a)
-             ^ " exceeds maxNnz " ^ Int.toString (#maxNnz lim))
+             ^ " exceeds maxNnz " ^ Int.toString (#maxNnz lim)))
         else ()
       val csr = M.toCsr a
       val _ = extractSparseValuesAndCheck csr
@@ -760,13 +760,13 @@ struct
       val ncols = M.cols a
       val () =
         if nrows <> ncols then
-          E.fail E.NotSquare
+          E.fail (E.NotSquare,
             (who ^ ": expected square matrix, got "
-             ^ Int.toString nrows ^ " x " ^ Int.toString ncols)
+             ^ Int.toString nrows ^ " x " ^ Int.toString ncols))
         else if nrows <> #n sym then
-          E.fail E.PatternMismatch
+          E.fail (E.PatternMismatch,
             (who ^ ": dimension mismatch (" ^ Int.toString nrows
-             ^ " <> " ^ Int.toString (#n sym) ^ ")")
+             ^ " <> " ^ Int.toString (#n sym) ^ ")"))
         else ()
       val csr = M.toCsr a
       val vals = extractSparseValuesAndCheck csr
@@ -777,16 +777,16 @@ struct
       val n = #n sym
       val () =
         if Vector.length ci <> Vector.length patCi then
-          E.fail E.PatternMismatch (who ^ ": nnz differs from symbolic pattern")
+          E.fail (E.PatternMismatch, (who ^ ": nnz differs from symbolic pattern"))
         else ()
       fun chkRp i =
         if i > n then ()
         else if Vector.sub (rp, i) = Vector.sub (patRp, i) then chkRp (i + 1)
-        else E.fail E.PatternMismatch (who ^ ": rowPtr differs from symbolic pattern")
+        else E.fail (E.PatternMismatch, (who ^ ": rowPtr differs from symbolic pattern"))
       fun chkCi k =
         if k >= Vector.length ci then ()
         else if Vector.sub (ci, k) = Vector.sub (patCi, k) then chkCi (k + 1)
-        else E.fail E.PatternMismatch (who ^ ": colIdx differs from symbolic pattern")
+        else E.fail (E.PatternMismatch, (who ^ ": colIdx differs from symbolic pattern"))
     in
       chkRp 0;
       chkCi 0;
@@ -872,9 +872,9 @@ struct
                       IntInf.+ (IntInf.fromInt (!lnzRef + addL), IntInf.fromInt (!unzRef + addU)))
         in
           if IntInf.> (tot, IntInf.fromInt maxTotalFactorNnz) then
-            E.fail E.FillLimitExceeded
+            E.fail (E.FillLimitExceeded,
               ("SparseLu: factor nnz " ^ IntInf.toString tot
-               ^ " exceeds maxFactorNnz " ^ Int.toString maxTotalFactorNnz)
+               ^ " exceeds maxFactorNnz " ^ Int.toString maxTotalFactorNnz))
           else ()
         end
 
@@ -1055,7 +1055,7 @@ struct
                       val av = Real.abs (RealArray.sub (x, i))
                     in
                       if not (Real.isFinite av) then
-                        E.fail E.SingularMatrix "SparseLu: non-finite pivot encountered"
+                        E.fail (E.SingularMatrix, "SparseLu: non-finite pivot encountered")
                       else if av > maxAbs then findMax (t + 1, i, av)
                       else findMax (t + 1, maxRow, maxAbs)
                     end
@@ -1064,8 +1064,8 @@ struct
             val (maxRow, maxAbs) = findMax (top, ~1, ~1.0)
             val () =
               if maxRow = ~1 orelse Real.== (maxAbs, 0.0) orelse not (Real.isFinite maxAbs) then
-                E.fail E.SingularMatrix
-                  ("SparseLu: numerically singular matrix at column " ^ Int.toString k)
+                E.fail (E.SingularMatrix,
+                  ("SparseLu: numerically singular matrix at column " ^ Int.toString k))
               else ()
 
             fun okDiagCand cand =
@@ -1245,9 +1245,9 @@ struct
                       IntInf.+ (IntInf.fromInt (!lnzRef + addL), IntInf.fromInt (!unzRef + addU)))
         in
           if IntInf.> (tot, IntInf.fromInt maxTotalFactorNnz) then
-            E.fail E.FillLimitExceeded
+            E.fail (E.FillLimitExceeded,
               ("SparseLu: factor nnz " ^ IntInf.toString tot
-               ^ " exceeds maxFactorNnz " ^ Int.toString maxTotalFactorNnz)
+               ^ " exceeds maxFactorNnz " ^ Int.toString maxTotalFactorNnz))
           else ()
         end
 
@@ -1447,7 +1447,7 @@ struct
                       val av = hypot (RealArray.sub (xRe, i), RealArray.sub (xIm, i))
                     in
                       if not (Real.isFinite av) then
-                        E.fail E.SingularMatrix "SparseLu: non-finite pivot encountered"
+                        E.fail (E.SingularMatrix, "SparseLu: non-finite pivot encountered")
                       else if av > maxAbs then findMax (t + 1, i, av)
                       else findMax (t + 1, maxRow, maxAbs)
                     end
@@ -1456,8 +1456,8 @@ struct
             val (maxRow, maxAbs) = findMax (top, ~1, ~1.0)
             val () =
               if maxRow = ~1 orelse Real.== (maxAbs, 0.0) orelse not (Real.isFinite maxAbs) then
-                E.fail E.SingularMatrix
-                  ("SparseLu: numerically singular matrix at column " ^ Int.toString k)
+                E.fail (E.SingularMatrix,
+                  ("SparseLu: numerically singular matrix at column " ^ Int.toString k))
               else ()
 
             fun okDiagCand cand =
@@ -1633,15 +1633,15 @@ struct
       val opts = #opts sym
       val () =
         if #structurallySingular sym then
-          E.fail E.SingularMatrix "SparseLu: matrix is structurally singular"
+          E.fail (E.SingularMatrix, "SparseLu: matrix is structurally singular")
         else ()
       val maxFactorNnz = #maxFactorNnz (#limits opts)
       val minFactorNnz = IntInf.* (IntInf.fromInt 2, IntInf.fromInt n)
       val () =
         if IntInf.> (minFactorNnz, IntInf.fromInt maxFactorNnz) then
-          E.fail E.FillLimitExceeded
+          E.fail (E.FillLimitExceeded,
             ("SparseLu: minimum factor nnz " ^ IntInf.toString minFactorNnz
-             ^ " exceeds maxFactorNnz " ^ Int.toString maxFactorNnz)
+             ^ " exceeds maxFactorNnz " ^ Int.toString maxFactorNnz))
         else ()
       val (dr, dc, hasScaling) = computeEquilibration (#equilibrate opts, n, csr)
     in
@@ -1736,8 +1736,8 @@ struct
                       let
                         val () =
                           if IntInf.> (IntInf.fromInt (usedSoFar + 2), IntInf.fromInt maxFactorNnz) then
-                            E.fail E.FillLimitExceeded
-                              ("SparseLu: factor nnz exceeds maxFactorNnz " ^ Int.toString maxFactorNnz)
+                            E.fail (E.FillLimitExceeded,
+                              ("SparseLu: factor nnz exceeds maxFactorNnz " ^ Int.toString maxFactorNnz))
                           else ()
                         val src = #singletonSrcIdx bSym
                         val rawV = if src < 0 then 0.0 else RealVector.sub (aRv, src)
@@ -1747,8 +1747,8 @@ struct
                                * RealVector.sub (dc, Vector.sub (qBtf, bStart))
                       in
                         if Real.== (v, 0.0) orelse not (Real.isFinite v) then
-                          E.fail E.SingularMatrix
-                            ("SparseLu: zero pivot in 1x1 BTF block " ^ Int.toString b)
+                          E.fail (E.SingularMatrix,
+                            ("SparseLu: zero pivot in 1x1 BTF block " ^ Int.toString b))
                         else
                           (nnzLRef := !nnzLRef + 1;
                            nnzURef := !nnzURef + 1;
@@ -1873,8 +1873,8 @@ struct
                       let
                         val () =
                           if IntInf.> (IntInf.fromInt (usedSoFar + 2), IntInf.fromInt maxFactorNnz) then
-                            E.fail E.FillLimitExceeded
-                              ("SparseLu: factor nnz exceeds maxFactorNnz " ^ Int.toString maxFactorNnz)
+                            E.fail (E.FillLimitExceeded,
+                              ("SparseLu: factor nnz exceeds maxFactorNnz " ^ Int.toString maxFactorNnz))
                           else ()
                         val src = #singletonSrcIdx bSym
                         val (rawR, rawI) =
@@ -1889,8 +1889,8 @@ struct
                         val mag = hypot (vr, vi)
                       in
                         if Real.== (mag, 0.0) orelse not (Real.isFinite mag) then
-                          E.fail E.SingularMatrix
-                            ("SparseLu: zero pivot in 1x1 BTF block " ^ Int.toString b)
+                          E.fail (E.SingularMatrix,
+                            ("SparseLu: zero pivot in 1x1 BTF block " ^ Int.toString b))
                         else
                           let
                             val ur = vr / mag
@@ -2123,7 +2123,7 @@ struct
              in
                permOut 0
              end)
-    | _ => E.fail E.InvalidDtype "internal dtype mismatch in solveBlockReal"
+    | _ => E.fail (E.InvalidDtype, "internal dtype mismatch in solveBlockReal")
 
   fun solveBlockCpx (bf : block_fac, mode : solve_mode,
                      wRe : RealArray.array, wIm : RealArray.array, off : int,
@@ -2312,7 +2312,7 @@ struct
              in
                permOut 0
              end)
-    | _ => E.fail E.InvalidDtype "internal dtype mismatch in solveBlockCpx"
+    | _ => E.fail (E.InvalidDtype, "internal dtype mismatch in solveBlockCpx")
 
   fun solveOnceReal (fac : 'a factor, mode : solve_mode, bArr : RealArray.array, xOut : RealArray.array,
                      w : RealArray.array, xHat : RealArray.array, tmpZ : RealArray.array) : unit =
@@ -2329,7 +2329,7 @@ struct
       val uOffRv =
         case #uOffVal fac of
           RealVals rv => rv
-        | _ => E.fail E.InvalidDtype "internal dtype mismatch in solveOnceReal"
+        | _ => E.fail (E.InvalidDtype, "internal dtype mismatch in solveOnceReal")
       val dr = #dr fac
       val dc = #dc fac
       val hasScaling = #hasScaling fac
@@ -2473,7 +2473,7 @@ struct
       val (uOffRe, uOffIm) =
         case #uOffVal fac of
           CpxVals p => p
-        | _ => E.fail E.InvalidDtype "internal dtype mismatch in solveOnceCpx"
+        | _ => E.fail (E.InvalidDtype, "internal dtype mismatch in solveOnceCpx")
       val dr = #dr fac
       val dc = #dc fac
       val hasScaling = #hasScaling fac
@@ -2630,7 +2630,7 @@ struct
       val aRv =
         case #aVal fac of
           RealVals rv => rv
-        | _ => E.fail E.InvalidDtype "internal dtype mismatch in residualReal"
+        | _ => E.fail (E.InvalidDtype, "internal dtype mismatch in residualReal")
     in
       case mode of
         ModeNormal =>
@@ -2699,7 +2699,7 @@ struct
       val (aRe, aIm) =
         case #aVal fac of
           CpxVals p => p
-        | _ => E.fail E.InvalidDtype "internal dtype mismatch in residualCpx"
+        | _ => E.fail (E.InvalidDtype, "internal dtype mismatch in residualCpx")
       val conjSign = case mode of ModeConjTrans => ~1.0 | _ => 1.0
     in
       case mode of
@@ -2906,7 +2906,7 @@ struct
       val fin = T.all {axes = NONE, keepdims = false} (T.isFinite t)
     in
       if T.item fin then ()
-      else E.fail E.NonFiniteInput (who ^ ": non-finite value in right-hand side")
+      else E.fail (E.NonFiniteInput, (who ^ ": non-finite value in right-hand side"))
     end
 
   fun solveInternal (fac : 'a factor, mode : solve_mode, b : 'a T.t, allow1D : bool, allow2D : bool, who : string) : 'a T.t =
@@ -2919,21 +2919,21 @@ struct
       val (is2D, kCols) =
         if rank = 1 andalso allow1D then
           if T.size b <> n then
-            E.fail E.DimensionMismatch
+            E.fail (E.DimensionMismatch,
               (who ^ ": expected 1-D vector of length " ^ Int.toString n
-               ^ ", got " ^ Int.toString (T.size b))
+               ^ ", got " ^ Int.toString (T.size b)))
           else (false, 1)
         else if rank = 2 andalso allow2D then
           case T.shape b of
             [r, k] =>
               if r <> n then
-                E.fail E.DimensionMismatch
-                  (who ^ ": expected " ^ Int.toString n ^ " rows, got " ^ Int.toString r)
+                E.fail (E.DimensionMismatch,
+                  (who ^ ": expected " ^ Int.toString n ^ " rows, got " ^ Int.toString r))
               else (true, k)
-          | _ => E.fail E.DimensionMismatch (who ^ ": invalid matrix shape")
+          | _ => E.fail (E.DimensionMismatch, (who ^ ": invalid matrix shape"))
         else
-          E.fail E.DimensionMismatch
-            (who ^ ": invalid rhs rank " ^ Int.toString rank)
+          E.fail (E.DimensionMismatch,
+            (who ^ ": invalid rhs rank " ^ Int.toString rank))
       val () = checkFiniteTensor (b, who)
       val outShape = if is2D then [n, kCols] else [n]
     in
@@ -3054,8 +3054,8 @@ struct
       case T.rank b of
         1 => solveVec (fac, b)
       | 2 => solveDense (fac, b)
-      | r => E.fail E.DimensionMismatch
-          ("SparseLu.solve: expected 1-D or 2-D rhs tensor, got rank " ^ Int.toString r)
+      | r => E.fail (E.DimensionMismatch,
+          ("SparseLu.solve: expected 1-D or 2-D rhs tensor, got rank " ^ Int.toString r))
     end
 
   (* ---- Diagnostics, Determinants & Condition Estimation ---- *)
@@ -3101,13 +3101,13 @@ struct
       val () = checkSameDtype (dt, M.dtype a, "SparseLu.condest")
       val () =
         if M.rows a <> M.cols a then
-          E.fail E.NotSquare
+          E.fail (E.NotSquare,
             ("SparseLu.condest: expected square matrix, got "
-             ^ Int.toString (M.rows a) ^ " x " ^ Int.toString (M.cols a))
+             ^ Int.toString (M.rows a) ^ " x " ^ Int.toString (M.cols a)))
         else if M.rows a <> n then
-          E.fail E.DimensionMismatch
+          E.fail (E.DimensionMismatch,
             ("SparseLu.condest: matrix dimension " ^ Int.toString (M.rows a)
-             ^ " does not match factor dimension " ^ Int.toString n)
+             ^ " does not match factor dimension " ^ Int.toString n))
         else ()
       val _ = extractSparseValuesAndCheck (M.toCsr a)
     in

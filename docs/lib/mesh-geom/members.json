@@ -424,9 +424,44 @@
    ]
   },
   "MESH_REPL": {
-   "doc": "Display-only REPL configuration and automatic `Compiler.addPrettyPrinter`\nhooks for `Mesh.t`, `PolyMesh.t`, `HalfEdge.t`, `MeshBvh.t`,\n`MeshPointCloud.t`, and `MeshScene.scene` activated upon\n`rune-repl --library mesh` or `:load mesh`.\n\n",
+   "doc": "Display-only REPL configuration and automatic `Compiler.addPrettyPrinter`\nhooks for `Mesh.t`, `PolyMesh.t`, `HalfEdge.t`, `MeshBvh.t`,\n`MeshPointCloud.t`, and `MeshScene.scene` activated upon\n`rune-repl --library mesh/geom` or `:load mesh/geom`.\n\n**Equivalents** `Trimesh` / `Open3D` / `PyVista` REPL `__repr__` formatters.\n\n",
    "page": "sig/MESH_REPL.md",
    "members": [
+    {
+     "kind": "type",
+     "name": "print_options",
+     "spec": "type print_options = {\n  maxItems : int,\n  ascii : bool,\n  showDetails : bool\n}",
+     "doc": "Display options controlling component preview count, ASCII borders, and detail lines.\n\n",
+     "page": "sig/MESH_REPL.md#type-print_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : print_options",
+     "doc": "Default print options (`maxItems = 16`, `ascii = false`, `showDetails = true`).\n\n",
+     "page": "sig/MESH_REPL.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "replOptions",
+     "spec": "val replOptions : print_options ref",
+     "doc": "Global mutable reference holding the active REPL mesh print options.\n\n",
+     "page": "sig/MESH_REPL.md#val-reploptions"
+    },
+    {
+     "kind": "val",
+     "name": "setPrintOptions",
+     "spec": "val setPrintOptions : print_options -> unit",
+     "doc": "`setPrintOptions opts` updates `replOptions` and legacy refs to `opts`.\n\n",
+     "page": "sig/MESH_REPL.md#val-setprintoptions"
+    },
+    {
+     "kind": "val",
+     "name": "getPrintOptions",
+     "spec": "val getPrintOptions : unit -> print_options",
+     "doc": "`getPrintOptions ()` returns the synchronized active print options.\n\n",
+     "page": "sig/MESH_REPL.md#val-getprintoptions"
+    },
     {
      "kind": "val",
      "name": "maxItems",

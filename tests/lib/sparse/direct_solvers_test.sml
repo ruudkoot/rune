@@ -26,7 +26,7 @@ struct
 
   fun expectSparseErr (label : string, expected : E.error_code, f : unit -> 'a) : unit =
     Expect.raises (label,
-      fn E.SparseError {code, ...} => code = expected | _ => false,
+      fn E.Error {code, ...} => code = expected | _ => false,
       f)
 
   fun r32 (x : real) : Real32.real = Real32.fromLarge IEEEReal.TO_NEAREST x

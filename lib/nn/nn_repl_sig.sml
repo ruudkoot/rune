@@ -5,11 +5,30 @@
    pretty-printers automatically. In batch programs compiled by `rune`,
    printer registration is a zero-cost no-op.
 
-   External equivalents: PyTorch Module/state_dict repr, Flax NNX pretty printing.
+   Equivalents: PyTorch Module/state_dict repr, Flax NNX pretty printing;
+   `PrettyRepl`.
 
    Area: Machine learning, NLP, and vision *)
 signature NN_REPL =
 sig
+  (* Display options controlling scalar precision and layout width for REPL printers. *)
+  type print_options = {
+    precision : int, (* Significant digits for numeric scalars in context summaries (`default: 5`). *)
+    lineWidth : int  (* Target layout width in columns (`default: 80`). *)
+  }
+
+  (* Default neural-network REPL print options (`precision = 5`, `lineWidth = 80`). *)
+  val defaultOptions : print_options
+
+  (* Global mutable reference holding the active REPL neural-network print options. *)
+  val replOptions : print_options ref
+
+  (* `setPrintOptions opts` updates `replOptions` to `opts`. *)
+  val setPrintOptions : print_options -> unit
+
+  (* `getPrintOptions ()` returns the current `!replOptions`. *)
+  val getPrintOptions : unit -> print_options
+
   (* `prettyError depth args info` formats `NnError.info` for `Compiler.addPrettyPrinter`. *)
   val prettyError : int -> unit -> NnError.info -> Compiler.pretty
 

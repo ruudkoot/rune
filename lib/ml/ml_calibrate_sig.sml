@@ -2,9 +2,9 @@
    Platt sigmoid scaling, temperature scaling, cross-validated calibrators, and
    threshold tuning) and distribution-free split/CQR conformal prediction.
 
-   External equivalents: scikit-learn sklearn.calibration,
-   sklearn.isotonic, sklearn.model_selection.TunedThresholdClassifierCV,
-   Python MAPIE, R isoreg/conformalInference.
+   Equivalents: scikit-learn `sklearn.calibration`,
+   `sklearn.isotonic`, `sklearn.model_selection.TunedThresholdClassifierCV`,
+   Python `MAPIE`, R `isoreg`/`conformalInference`.
 
    Area: Machine learning, NLP, and vision *)
 signature ML_CALIBRATE =

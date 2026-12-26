@@ -16,7 +16,8 @@ struct
 
   type info = {code : error_code, opName : string, message : string}
 
-  exception NnError of info
+  exception Error of info
+  exception NnError = Error
 
   fun codeToString (c : error_code) : string =
     case c of
@@ -39,7 +40,7 @@ struct
     else "[" ^ codeToString code ^ "] " ^ name ^ ": " ^ msg
 
   fun fail (code : error_code, name : string, msg : string) : 'a =
-    raise NnError {code = code, opName = name, message = msg}
+    raise Error {code = code, opName = name, message = msg}
 
   fun shapeError (name : string, msg : string) : 'a =
     fail (ShapeMismatch, name, msg)

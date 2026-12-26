@@ -136,14 +136,14 @@ struct
       val am = IntInf.mod (a, p)
     in
       if am = intInfZero then
-        E.fail E.SingularMatrix ("division by zero modulo " ^ IntInf.toString p)
+        E.fail (E.SingularMatrix, ("division by zero modulo " ^ IntInf.toString p))
       else
         let
           val (g, s, _) = extGcdInf (am, p)
         in
           if g <> intInfOne then
-            E.fail E.SingularMatrix
-              ("element " ^ IntInf.toString am ^ " is not invertible modulo " ^ IntInf.toString p)
+            E.fail (E.SingularMatrix,
+              ("element " ^ IntInf.toString am ^ " is not invertible modulo " ^ IntInf.toString p))
           else
             IntInf.mod (s, p)
         end
@@ -179,8 +179,8 @@ struct
   in
     fun primeField (p : IntInf.int) : IntInf.int D.dtype =
       if IntInf.< (p, intInfTwo) orelse not (isPrimeInf p) then
-        E.fail E.InvalidOption
-          ("primeField: modulus must be a prime >= 2, got " ^ IntInf.toString p)
+        E.fail (E.InvalidOption,
+          ("primeField: modulus must be a prime >= 2, got " ^ IntInf.toString p))
       else
         case bstLookup IntInf.compare (!primeCache, p) of
           SOME dt => dt
@@ -239,10 +239,10 @@ struct
         ring = rOps,
         div = fn (a, b) =>
           if b then a
-          else E.fail E.SingularMatrix "division by zero in GF(2)",
+          else E.fail (E.SingularMatrix, "division by zero in GF(2)"),
         inv = fn b =>
           if b then true
-          else E.fail E.SingularMatrix "division by zero in GF(2)",
+          else E.fail (E.SingularMatrix, "division by zero in GF(2)"),
         isZero = not,
         abs = NONE
       }
@@ -287,10 +287,10 @@ struct
         ring = rOps,
         div = fn (a, b) =>
           if toB b then a
-          else E.fail E.SingularMatrix "division by zero in GF(2)",
+          else E.fail (E.SingularMatrix, "division by zero in GF(2)"),
         inv = fn b =>
           if toB b then oneV
-          else E.fail E.SingularMatrix "division by zero in GF(2)",
+          else E.fail (E.SingularMatrix, "division by zero in GF(2)"),
         isZero = fn a => not (toB a),
         abs = NONE
       }
@@ -305,19 +305,19 @@ struct
         case D.fieldOps dt of
           SOME f => f
         | NONE =>
-            E.fail E.InvalidDtype
-              (opName ^ ": dtype " ^ D.name dt ^ " has no field operations")
+            E.fail (E.InvalidDtype,
+              (opName ^ ": dtype " ^ D.name dt ^ " has no field operations"))
       else
-        E.fail E.InvalidDtype
-          (opName ^ ": requires exact field dtype, got " ^ D.name dt)
+        E.fail (E.InvalidDtype,
+          (opName ^ ": requires exact field dtype, got " ^ D.name dt))
     end
 
   fun checkCompatibleDtype (opName : string, dtA : 'a D.dtype, dtB : 'a D.dtype) : unit =
     if isGf2Dtype dtA andalso isGf2Dtype dtB then ()
     else if sameId (D.id dtA, D.id dtB) then ()
     else
-      E.fail E.InvalidDtype
-        (opName ^ ": dtype mismatch (" ^ D.name dtA ^ " vs " ^ D.name dtB ^ ")")
+      E.fail (E.InvalidDtype,
+        (opName ^ ": dtype mismatch (" ^ D.name dtA ^ " vs " ^ D.name dtB ^ ")"))
 
   fun rationalBitLenFn (dt : 'a D.dtype) : ('a -> int) option =
     if D.id dt <> D.Rational then NONE
@@ -923,9 +923,9 @@ struct
                             val () = activeNnz := !activeNnz + dNnz
                             val () =
                               if !lNnz + !uNnz + !activeNnz > maxFill then
-                                E.fail E.FillLimitExceeded
+                                E.fail (E.FillLimitExceeded,
                                   ("Markowitz LU factor fill-in exceeded maxFactorNnz "
-                                   ^ Int.toString maxFill)
+                                   ^ Int.toString maxFill))
                               else ()
                             val () = Array.update (rows, r, newR)
                             val newDeg = List.length newR
@@ -1086,7 +1086,7 @@ struct
             val diagV =
               case diagOpt of
                 SOME dv => dv
-              | NONE => E.fail E.SingularMatrix "zero diagonal pivot in sparse U"
+              | NONE => E.fail (E.SingularMatrix, "zero diagonal pivot in sparse U")
           in
             Array.update (w, i, divF (rhsAcc, diagV));
             rowLoop (i - 1)
@@ -1123,15 +1123,15 @@ struct
       val n = M.cols a
       val () =
         if m <> n then
-          E.fail E.NotSquare
-            ("solve: expected square matrix, got " ^ Int.toString m ^ "x" ^ Int.toString n)
+          E.fail (E.NotSquare,
+            ("solve: expected square matrix, got " ^ Int.toString m ^ "x" ^ Int.toString n))
         else ()
     in
       case T.shape b of
         [mb] =>
           if mb <> n then
-            E.fail E.DimensionMismatch
-              ("solve: vector length " ^ Int.toString mb ^ " <> matrix dim " ^ Int.toString n)
+            E.fail (E.DimensionMismatch,
+              ("solve: vector length " ^ Int.toString mb ^ " <> matrix dim " ^ Int.toString n))
           else if n = 0 then
             T.zeros dtB [0]
           else
@@ -1139,9 +1139,9 @@ struct
               val lu = markowitzLu a
               val () =
                 if #rank lu < n then
-                  E.fail E.SingularMatrix
+                  E.fail (E.SingularMatrix,
                     ("solve: matrix is singular (rank " ^ Int.toString (#rank lu)
-                     ^ " < " ^ Int.toString n ^ ")")
+                     ^ " < " ^ Int.toString n ^ ")"))
                 else ()
               val bVec = T.toVector b
               val xVec = solveLuCol (fOpsA, lu, bVec, n)
@@ -1150,8 +1150,8 @@ struct
             end
       | [mb, k] =>
           if mb <> n then
-            E.fail E.DimensionMismatch
-              ("solve: rhs rows " ^ Int.toString mb ^ " <> matrix dim " ^ Int.toString n)
+            E.fail (E.DimensionMismatch,
+              ("solve: rhs rows " ^ Int.toString mb ^ " <> matrix dim " ^ Int.toString n))
           else if n = 0 orelse k = 0 then
             T.zeros dtB [n, k]
           else
@@ -1159,9 +1159,9 @@ struct
               val lu = markowitzLu a
               val () =
                 if #rank lu < n then
-                  E.fail E.SingularMatrix
+                  E.fail (E.SingularMatrix,
                     ("solve: matrix is singular (rank " ^ Int.toString (#rank lu)
-                     ^ " < " ^ Int.toString n ^ ")")
+                     ^ " < " ^ Int.toString n ^ ")"))
                 else ()
               val bMat = T.toVector b
               val xCols =
@@ -1182,9 +1182,9 @@ struct
               T.fromVector dtB ([n, k], xFlat)
             end
       | _ =>
-          E.fail E.DimensionMismatch
+          E.fail (E.DimensionMismatch,
             ("solve: expected rank-1 or rank-2 right-hand side, got rank "
-             ^ Int.toString (T.rank b))
+             ^ Int.toString (T.rank b)))
     end
 
   fun extractNullBasisFromLu (dt : 'a D.dtype, fOps : 'a D.field_ops, lu : 'a lu_result, n : int)
@@ -1231,12 +1231,12 @@ struct
         case T.shape b of
           [mb] =>
             if mb <> m then
-              E.fail E.DimensionMismatch
-                ("solveAll: vector length " ^ Int.toString mb ^ " <> rows " ^ Int.toString m)
+              E.fail (E.DimensionMismatch,
+                ("solveAll: vector length " ^ Int.toString mb ^ " <> rows " ^ Int.toString m))
             else ()
         | _ =>
-            E.fail E.DimensionMismatch
-              ("solveAll: expected 1-D vector of length " ^ Int.toString m)
+            E.fail (E.DimensionMismatch,
+              ("solveAll: expected 1-D vector of length " ^ Int.toString m))
       val bVec = T.toVector b
       val lu = markowitzLu a
       val rRank = #rank lu
@@ -1310,8 +1310,8 @@ struct
       val n = M.cols a
       val () =
         if m <> n then
-          E.fail E.NotSquare
-            ("det: expected square matrix, got " ^ Int.toString m ^ "x" ^ Int.toString n)
+          E.fail (E.NotSquare,
+            ("det: expected square matrix, got " ^ Int.toString m ^ "x" ^ Int.toString n))
         else ()
     in
       if n = 0 then oneV
@@ -1576,9 +1576,9 @@ struct
                             val () = activeNnz := !activeNnz + dNnz
                             val () =
                               if !activeNnz > maxFill then
-                                E.fail E.FillLimitExceeded
+                                E.fail (E.FillLimitExceeded,
                                   ("structuredGe fill-in exceeded maxFactorNnz "
-                                   ^ Int.toString maxFill)
+                                   ^ Int.toString maxFill))
                               else ()
                             val () = Array.update (rows, r, newR)
                             val nd = List.length newR
@@ -1907,7 +1907,7 @@ struct
       val db = Vector.length b - 1
     in
       if db = 0 andalso isZero (Vector.sub (b, 0)) then
-        E.fail E.SingularMatrix "polynomial division by zero"
+        E.fail (E.SingularMatrix, "polynomial division by zero")
       else if da < db then
         (Vector.fromList [zeroV], a)
       else
@@ -1997,21 +1997,21 @@ struct
       val n = M.cols a
       val () =
         if m <> n then
-          E.fail E.NotSquare
-            ("wiedemannSolve: expected square matrix, got " ^ Int.toString m ^ "x" ^ Int.toString n)
+          E.fail (E.NotSquare,
+            ("wiedemannSolve: expected square matrix, got " ^ Int.toString m ^ "x" ^ Int.toString n))
         else ()
       val (nColsB, bColsVec) =
         case T.shape b of
           [mb] =>
             if mb <> n then
-              E.fail E.DimensionMismatch
-                ("wiedemannSolve: vector length " ^ Int.toString mb ^ " <> " ^ Int.toString n)
+              E.fail (E.DimensionMismatch,
+                ("wiedemannSolve: vector length " ^ Int.toString mb ^ " <> " ^ Int.toString n))
             else
               (1, Vector.fromList [T.toVector b])
         | [mb, k] =>
             if mb <> n then
-              E.fail E.DimensionMismatch
-                ("wiedemannSolve: rhs rows " ^ Int.toString mb ^ " <> " ^ Int.toString n)
+              E.fail (E.DimensionMismatch,
+                ("wiedemannSolve: rhs rows " ^ Int.toString mb ^ " <> " ^ Int.toString n))
             else
               let
                 val bFlat = T.toVector b
@@ -2020,9 +2020,9 @@ struct
                   Vector.tabulate (n, fn r => Vector.sub (bFlat, r * k + c))))
               end
         | _ =>
-            E.fail E.DimensionMismatch
+            E.fail (E.DimensionMismatch,
               ("wiedemannSolve: expected rank-1 or rank-2 right-hand side, got rank "
-               ^ Int.toString (T.rank b))
+               ^ Int.toString (T.rank b)))
     in
       if n = 0 orelse nColsB = 0 then
         T.zeros dtB (T.shape b)
@@ -2042,7 +2042,7 @@ struct
                   val lu = markowitzLu a
                 in
                   if #rank lu < n then
-                    E.fail E.SingularMatrix "wiedemannSolve: matrix is singular"
+                    E.fail (E.SingularMatrix, "wiedemannSolve: matrix is singular")
                   else
                     (Vector.tabulate (n, fn _ => zeroV), st0)
                 end
@@ -2055,7 +2055,7 @@ struct
                         val lu = markowitzLu a
                       in
                         if #rank lu < n then
-                          E.fail E.SingularMatrix "wiedemannSolve: matrix is singular"
+                          E.fail (E.SingularMatrix, "wiedemannSolve: matrix is singular")
                         else
                           (solveLuCol (fOps, lu, rhsVec, n), st)
                       end
@@ -2459,11 +2459,11 @@ struct
     let
       val () =
         if blockSize < 1 then
-          E.fail E.InvalidOption
-            ("blockWiedemannNullspace: blockSize must be >= 1, got " ^ Int.toString blockSize)
+          E.fail (E.InvalidOption,
+            ("blockWiedemannNullspace: blockSize must be >= 1, got " ^ Int.toString blockSize))
         else if maxBasis < 0 then
-          E.fail E.InvalidOption
-            ("blockWiedemannNullspace: maxBasis must be >= 0, got " ^ Int.toString maxBasis)
+          E.fail (E.InvalidOption,
+            ("blockWiedemannNullspace: maxBasis must be >= 0, got " ^ Int.toString maxBasis))
         else ()
       val dt = M.dtype a
       val fOps = requireExactField ("blockWiedemannNullspace", dt)
@@ -2649,7 +2649,7 @@ struct
                     end
                   else ()
                 end)
-               handle E.SparseError {code = E.FillLimitExceeded, ...} => ())
+               handle E.Error {code = E.FillLimitExceeded, ...} => ())
             else ()
         in
           List.rev (!basisRev)
@@ -2662,8 +2662,8 @@ struct
     let
       val () =
         if maxBasis < 0 then
-          E.fail E.InvalidOption
-            ("wiedemannNullspace: maxBasis must be >= 0, got " ^ Int.toString maxBasis)
+          E.fail (E.InvalidOption,
+            ("wiedemannNullspace: maxBasis must be >= 0, got " ^ Int.toString maxBasis))
         else ()
       val dt = M.dtype a
       val fOps = requireExactField ("wiedemannNullspace", dt)
@@ -2799,8 +2799,8 @@ struct
       val () =
         if isGf2Dtype dt then ()
         else
-          E.fail E.InvalidDtype
-            ("blockWiedemannGf2Nullspace: expected gf2 or bool matrix, got " ^ D.name dt)
+          E.fail (E.InvalidDtype,
+            ("blockWiedemannGf2Nullspace: expected gf2 or bool matrix, got " ^ D.name dt))
       val csr = M.toCsr a
       val m = M.rows csr
       val n = M.cols csr
@@ -3101,8 +3101,8 @@ struct
     let
       val () =
         if maxBasis < 0 then
-          E.fail E.InvalidOption
-            ("blockWiedemannGf2Nullspace: maxBasis must be >= 0, got " ^ Int.toString maxBasis)
+          E.fail (E.InvalidOption,
+            ("blockWiedemannGf2Nullspace: maxBasis must be >= 0, got " ^ Int.toString maxBasis))
         else ()
       val (m, n, rows) = gf2ExtractCleanRows a
     in
@@ -3379,7 +3379,7 @@ struct
                     end
                   else ()
                 end)
-               handle E.SparseError {code = E.FillLimitExceeded, ...} => ())
+               handle E.Error {code = E.FillLimitExceeded, ...} => ())
             else ()
         in
           List.rev (!basisRev)
@@ -3579,7 +3579,7 @@ struct
                 val qLu = markowitzLu qMat
               in
                 if #rank qLu < n then
-                  E.fail E.SingularMatrix "dixonSolve: matrix is singular"
+                  E.fail (E.SingularMatrix, "dixonSolve: matrix is singular")
                 else
                   tryPrime (primeIdx + 1)
               end
@@ -3686,7 +3686,7 @@ struct
                 SOME cols => cols
               | NONE =>
                   if primeIdx >= 8 then
-                    E.fail E.SingularMatrix "dixonSolve: failed exact verification after prime retries"
+                    E.fail (E.SingularMatrix, "dixonSolve: failed exact verification after prime retries")
                   else
                     tryPrime (primeIdx + 1)
             end
@@ -3702,24 +3702,24 @@ struct
     let
       val () =
         if D.id (M.dtype a) <> D.Rational then
-          E.fail E.InvalidDtype ("dixonSolve: expected rational matrix, got " ^ D.name (M.dtype a))
+          E.fail (E.InvalidDtype, ("dixonSolve: expected rational matrix, got " ^ D.name (M.dtype a)))
         else if T.dtypeId b <> D.Rational then
-          E.fail E.InvalidDtype ("dixonSolve: expected rational vector, got " ^ D.name (T.dtype b))
+          E.fail (E.InvalidDtype, ("dixonSolve: expected rational vector, got " ^ D.name (T.dtype b)))
         else ()
       val m = M.rows a
       val n = M.cols a
       val () =
         if m <> n then
-          E.fail E.NotSquare
-            ("dixonSolve: expected square matrix, got " ^ Int.toString m ^ "x" ^ Int.toString n)
+          E.fail (E.NotSquare,
+            ("dixonSolve: expected square matrix, got " ^ Int.toString m ^ "x" ^ Int.toString n))
         else ()
       val fOpsQ = requireExactField ("dixonSolve", D.rational)
     in
       case T.shape b of
         [mb] =>
           if mb <> n then
-            E.fail E.DimensionMismatch
-              ("dixonSolve: vector length " ^ Int.toString mb ^ " <> " ^ Int.toString n)
+            E.fail (E.DimensionMismatch,
+              ("dixonSolve: vector length " ^ Int.toString mb ^ " <> " ^ Int.toString n))
           else if n = 0 then
             T.zeros D.rational [0]
           else
@@ -3732,8 +3732,8 @@ struct
             end
       | [mb, k] =>
           if mb <> n then
-            E.fail E.DimensionMismatch
-              ("dixonSolve: rhs rows " ^ Int.toString mb ^ " <> " ^ Int.toString n)
+            E.fail (E.DimensionMismatch,
+              ("dixonSolve: rhs rows " ^ Int.toString mb ^ " <> " ^ Int.toString n))
           else if n = 0 orelse k = 0 then
             T.zeros D.rational [n, k]
           else
@@ -3750,25 +3750,25 @@ struct
               T.fromVector D.rational ([n, k], xFlat)
             end
       | _ =>
-          E.fail E.DimensionMismatch
+          E.fail (E.DimensionMismatch,
             ("dixonSolve: expected rank-1 or rank-2 right-hand side, got rank "
-             ^ Int.toString (T.rank b))
+             ^ Int.toString (T.rank b)))
     end
 
   fun dixonSolveInt (a : M.z_t, b : T.z_t) : T.q_t =
     let
       val () =
         if D.id (M.dtype a) <> D.IntInf then
-          E.fail E.InvalidDtype ("dixonSolveInt: expected intinf matrix, got " ^ D.name (M.dtype a))
+          E.fail (E.InvalidDtype, ("dixonSolveInt: expected intinf matrix, got " ^ D.name (M.dtype a)))
         else if T.dtypeId b <> D.IntInf then
-          E.fail E.InvalidDtype ("dixonSolveInt: expected intinf vector, got " ^ D.name (T.dtype b))
+          E.fail (E.InvalidDtype, ("dixonSolveInt: expected intinf vector, got " ^ D.name (T.dtype b)))
         else ()
       val m = M.rows a
       val n = M.cols a
       val () =
         if m <> n then
-          E.fail E.NotSquare
-            ("dixonSolveInt: expected square matrix, got " ^ Int.toString m ^ "x" ^ Int.toString n)
+          E.fail (E.NotSquare,
+            ("dixonSolveInt: expected square matrix, got " ^ Int.toString m ^ "x" ^ Int.toString n))
         else ()
       fun extractZCsr () =
         let
@@ -3803,8 +3803,8 @@ struct
       case T.shape b of
         [mb] =>
           if mb <> n then
-            E.fail E.DimensionMismatch
-              ("dixonSolveInt: vector length " ^ Int.toString mb ^ " <> " ^ Int.toString n)
+            E.fail (E.DimensionMismatch,
+              ("dixonSolveInt: vector length " ^ Int.toString mb ^ " <> " ^ Int.toString n))
           else if n = 0 then
             T.zeros D.rational [0]
           else
@@ -3816,8 +3816,8 @@ struct
             end
       | [mb, k] =>
           if mb <> n then
-            E.fail E.DimensionMismatch
-              ("dixonSolveInt: rhs rows " ^ Int.toString mb ^ " <> " ^ Int.toString n)
+            E.fail (E.DimensionMismatch,
+              ("dixonSolveInt: rhs rows " ^ Int.toString mb ^ " <> " ^ Int.toString n))
           else if n = 0 orelse k = 0 then
             T.zeros D.rational [n, k]
           else
@@ -3833,8 +3833,8 @@ struct
               T.fromVector D.rational ([n, k], xFlat)
             end
       | _ =>
-          E.fail E.DimensionMismatch
+          E.fail (E.DimensionMismatch,
             ("dixonSolveInt: expected rank-1 or rank-2 right-hand side, got rank "
-             ^ Int.toString (T.rank b))
+             ^ Int.toString (T.rank b)))
     end
 end

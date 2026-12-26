@@ -1,7 +1,7 @@
 {
  "signatures": {
   "STATS_ARVIZ_JSON": {
-   "doc": "ArviZ-compatible `InferenceData` JSON and `.npz` archive interchange over\n`lib/json` and `lib/tensor/io` with pre-allocation `StatsLimits.t`\nenforcement (`maxJsonDepth`, `maxChains`, `maxDraws`, `maxBytes`).\n\nExternal equivalents: Python ArviZ InferenceData JSON and NetCDF/NPZ\narchive interchange.\n\n",
+   "doc": "ArviZ-compatible `InferenceData` JSON and `.npz` archive interchange over\n`lib/json` and `lib/tensor/io` with pre-allocation `StatsLimits.t`\nenforcement (`maxJsonDepth`, `maxChains`, `maxDraws`, `maxBytes`).\n\n**Equivalents** Python ArviZ `InferenceData` JSON and NetCDF/NPZ\narchive interchange.\n\n",
    "page": "sig/STATS_ARVIZ_JSON.md",
    "members": [
     {
@@ -98,7 +98,7 @@
    ]
   },
   "STATS_PERSIST": {
-   "doc": "Bomb-bounded versioned `.rstat` persistence combining RFC 8785 canonical JSON\nmetadata with `.safetensors` tensor payloads across `lib/stats` models and\n`Mcmc.inference_data`.\n\nExternal equivalents: Python `skops`, `safetensors`, `arviz` persistence.\n\n",
+   "doc": "Bomb-bounded versioned `.rstat` persistence combining RFC 8785 canonical JSON\nmetadata with `.safetensors` tensor payloads across `lib/stats` models and\n`Mcmc.inference_data`.\n\n**Equivalents** Python `skops`, `safetensors`, `arviz` persistence.\n\n",
    "page": "sig/STATS_PERSIST.md",
    "members": [
     {
@@ -496,7 +496,7 @@
    ]
   },
   "STATS_STAN_CSV": {
-   "doc": "Constant-memory streaming CmdStan-compatible CSV draws codec preserving `#`\nadaptation metadata comments, sampler diagnostics (`lp__`, `accept_stat__`,\n`stepsize__`, `treedepth__`, `n_leapfrog__`, `divergent__`, `energy__`), and\nmulti-dimensional `param.1.2` parameter tensors.\n\nExternal equivalents: CmdStan, R posterior `read_cmdstan_csv`, and ArviZ\n`from_cmdstan`.\n\n",
+   "doc": "Constant-memory streaming CmdStan-compatible CSV draws codec preserving `#`\nadaptation metadata comments, sampler diagnostics (`lp__`, `accept_stat__`,\n`stepsize__`, `treedepth__`, `n_leapfrog__`, `divergent__`, `energy__`), and\nmulti-dimensional `param.1.2` parameter tensors.\n\n**Equivalents** CmdStan, R posterior `read_cmdstan_csv`, and ArviZ\n`from_cmdstan`.\n\n",
    "page": "sig/STATS_STAN_CSV.md",
    "members": [
     {

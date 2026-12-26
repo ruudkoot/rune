@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`REAL_INF_REPL`](../sig/REAL_INF_REPL.md) |
 | Status | required |
-| Members | 14 |
+| Members | 19 |
 | Tests | not listed |
 | Source | [lib/math/realinf/real\_inf\_repl.sml](../../../../../lib/math/realinf/real_inf_repl.sml) |
 
@@ -16,15 +16,22 @@
 structure RealInfRepl :> REAL_INF_REPL
 ```
 
+REPL display precision controls, canonical [`print_options`](../sig/REAL_INF_REPL.md#type-print_options), and
+[`Compiler.addPrettyPrinter`](../../../basis/sig/COMPILER.md#val-addprettyprinter) hooks for [`BigFloat.t`](../sig/BIG_FLOAT.md#type-t), [`RealBall.t`](../sig/REAL_BALL.md#type-t),
+[`ComplexBall.t`](../sig/COMPLEX_BALL.md#type-t), [`RealInf.t`](../sig/REAL_INF.md#type-t), and [`ComplexInf.t`](../sig/COMPLEX_INF.md#type-t) backed by [`PrettyRepl`](../../../pretty-repl/str/PrettyRepl.md).
+
 ## Members
 
 What each means is on [`REAL_INF_REPL`](../sig/REAL_INF_REPL.md); the types are this structure's own.
 
 |  | Member | Is |
 | --- | --- | --- |
+| type | [`print_options`](../sig/REAL_INF_REPL.md#type-print_options) | `{ascii : bool, digits : int, maxBits : int, style : RealInf.repl_style}` |
+| val | [`defaultOptions`](../sig/REAL_INF_REPL.md#val-defaultoptions) | `print_options` |
 | val | [`getAscii`](../sig/REAL_INF_REPL.md#val-getascii) | `unit -> bool` |
 | val | [`getDigits`](../sig/REAL_INF_REPL.md#val-getdigits) | `unit -> int` |
 | val | [`getMaxBits`](../sig/REAL_INF_REPL.md#val-getmaxbits) | `unit -> int` |
+| val | [`getPrintOptions`](../sig/REAL_INF_REPL.md#val-getprintoptions) | `unit -> print_options` |
 | val | [`getStyle`](../sig/REAL_INF_REPL.md#val-getstyle) | `unit -> RealInf.repl_style` |
 | val | [`installPrinters`](../sig/REAL_INF_REPL.md#val-installprinters) | `unit -> unit` |
 | val | [`prettyBigFloat`](../sig/REAL_INF_REPL.md#val-prettybigfloat) | `int -> unit -> BigFloat.t -> Compiler.pretty` |
@@ -32,9 +39,11 @@ What each means is on [`REAL_INF_REPL`](../sig/REAL_INF_REPL.md); the types are 
 | val | [`prettyComplexInf`](../sig/REAL_INF_REPL.md#val-prettycomplexinf) | `int -> unit -> ComplexInf.t -> Compiler.pretty` |
 | val | [`prettyRealBall`](../sig/REAL_INF_REPL.md#val-prettyrealball) | `int -> unit -> RealBall.t -> Compiler.pretty` |
 | val | [`prettyRealInf`](../sig/REAL_INF_REPL.md#val-prettyrealinf) | `int -> unit -> RealInf.t -> Compiler.pretty` |
+| val | [`replOptions`](../sig/REAL_INF_REPL.md#val-reploptions) | `print_options ref` |
 | val | [`setAscii`](../sig/REAL_INF_REPL.md#val-setascii) | `bool -> unit` |
 | val | [`setDigits`](../sig/REAL_INF_REPL.md#val-setdigits) | `int -> unit` |
 | val | [`setMaxBits`](../sig/REAL_INF_REPL.md#val-setmaxbits) | `int -> unit` |
+| val | [`setPrintOptions`](../sig/REAL_INF_REPL.md#val-setprintoptions) | `print_options -> unit` |
 | val | [`setStyle`](../sig/REAL_INF_REPL.md#val-setstyle) | `RealInf.repl_style -> unit` |
 
 ---

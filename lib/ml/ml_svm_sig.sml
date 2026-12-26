@@ -1,7 +1,7 @@
 (* Support vector machines: LIBSVM SMO (`Svc`, `NuSvc`, `Svr`, `NuSvr`,
    `OneClassSvm`) and LIBLINEAR coordinate descent (`LinearSvc`, `LinearSvr`).
 
-   External equivalents: `scikit-learn` (sklearn.svm), `LIBSVM`, `LIBLINEAR`,
+   Equivalents: `scikit-learn` (sklearn.svm), `LIBSVM`, `LIBLINEAR`,
    R `e1071::svm`, Julia LIBSVM.jl, Rust `linfa-svm`.
 
    Area: Machine learning, NLP, and vision *)

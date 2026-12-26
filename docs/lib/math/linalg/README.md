@@ -59,6 +59,7 @@ val minVecs = Lattice.qfMinim {gram = e8, boundOpt = NONE, maxVecsOpt = NONE}
 | --- | --- |
 | [`INT_MAT`](sig/INT_MAT.md) | Exact dense integer linear algebra over `Z`: Bareiss/modular determinant, Hermite Normal Form (HNF), Smith Normal Form (SNF), integer kernels, images, linear solving, permanents, characteristic/minimal polynomials, Frobenius normal form, and `matrixqz`. |
 | [`LATTICE`](sig/LATTICE.md) | Exact and real lattice reduction, integer relation detection, short and closest vector enumeration, and lattice automorphism/isomorphism groups. |
+| [`MATH_LINALG_REPL`](sig/MATH_LINALG_REPL.md) | REPL display options and automatic `Compiler.addPrettyPrinter` hooks for [`IntMat.t`](sig/INT_MAT.md#type-t) and [`RatMat.t`](sig/RAT_MAT.md#type-t). |
 | [`MATRIX`](sig/MATRIX.md) | Static functor signature for dense matrices over a compile-time `RING`. |
 | [`MAT_CTX`](sig/MAT_CTX.md) | Runtime-context exact linear algebra over any `RingCtx` / `FieldCtx` and modular linear algebra over `Z/dZ`. |
 | [`QUAD_FORM`](sig/QUAD_FORM.md) | General n-ary quadratic forms over exact integers and rationals. |

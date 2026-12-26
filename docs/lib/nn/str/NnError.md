@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`NN_ERROR`](../sig/NN_ERROR.md) |
 | Status | required |
-| Members | 17 |
+| Members | 18 |
 | Tests | not listed |
 | Source | [lib/nn/nn\_error.sml](../../../../lib/nn/nn_error.sml) |
 
@@ -26,6 +26,7 @@ What each means is on [`NN_ERROR`](../sig/NN_ERROR.md); the types are this struc
 | --- | --- | --- |
 | datatype | [`error_code`](../sig/NN_ERROR.md#type-error_code) | `ShapeMismatch` &#124; `DtypeMismatch` &#124; `InvalidArgument` &#124; `MissingParameter` &#124; `FormatError` &#124; `LimitExceeded` &#124; `UnsupportedOp` &#124; `NumericalError` &#124; `IoError` |
 | type | [`info`](../sig/NN_ERROR.md#type-info) | `{code : error_code, message : string, opName : string}` |
+| exception | [`Error`](../sig/NN_ERROR.md#exn-error) | `of info` |
 | exception | [`NnError`](../sig/NN_ERROR.md#exn-nnerror) | `of info` |
 | val | [`argError`](../sig/NN_ERROR.md#val-argerror) | `string * string -> 'a` |
 | val | [`codeToString`](../sig/NN_ERROR.md#val-codetostring) | `error_code -> string` |

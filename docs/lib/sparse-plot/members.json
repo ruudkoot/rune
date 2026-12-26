@@ -1,7 +1,7 @@
 {
  "signatures": {
   "SPARSE_PLOT": {
-   "doc": "Publication-grade sparse matrix and solver `Plot.figure` builders over\n`lib/plot` and `lib/viz`: sparsity spy plots, ordering fill-in comparisons,\nelimination trees, Krylov convergence traces, spectra, and AMG hierarchies.\n\n",
+   "doc": "Publication-grade sparse matrix and solver `Plot.figure` builders over\n`lib/plot` and `lib/viz`: sparsity spy plots, ordering fill-in comparisons,\nelimination trees, Krylov convergence traces, spectra, and AMG hierarchies.\n\n**Equivalents** Matplotlib `pyplot.spy`; SciPy / PyAMG convergence and\nelimination-tree diagnostic plots.\n\n",
    "page": "sig/SPARSE_PLOT.md",
    "members": [
     {
@@ -63,7 +63,7 @@
    ]
   },
   "SPARSE_PLOT_THEME": {
-   "doc": "Visual themes for sparse matrix spy plots, fill-in comparisons, Krylov\nconvergence traces, eigenvalue spectra, and AMG hierarchy diagnostics.\n\n",
+   "doc": "Visual themes for sparse matrix spy plots, fill-in comparisons, Krylov\nconvergence traces, eigenvalue spectra, and AMG hierarchy diagnostics.\n\n**Equivalents** Matplotlib `rcParams` / Seaborn themes; `PlotTheme`.\n\n",
    "page": "sig/SPARSE_PLOT_THEME.md",
    "members": [
     {

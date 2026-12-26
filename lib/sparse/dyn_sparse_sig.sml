@@ -1,7 +1,9 @@
 (* Dynamically-typed existential 2-D sparse matrix wrapper with NEP-50 dtype
    promotion for heterogeneous scientific I/O and pipelines.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics, time, and finance
+
+   Equivalents: SciPy `scipy.sparse.sparray`; `DynTensor`. *)
 signature DYN_SPARSE =
 sig
   (* Opaque existential payload for user-defined `TensorDtype.Boxed` sparse matrices. *)
@@ -36,7 +38,7 @@ sig
 
   (* `unpackExn dt d` extracts the statically-typed sparse matrix matching `dt`.
 
-     Raises: `SparseError.SparseError` (`InvalidDtype`) on dtype mismatch. *)
+     Raises: `SparseError.Error` (`InvalidDtype`) on dtype mismatch. *)
   val unpackExn : 'a TensorDtype.dtype -> t -> 'a SparseMat.t
 
   (* `dtypeId d` returns the runtime `TensorDtype.dtype_id` of `d`. *)
@@ -59,12 +61,12 @@ sig
 
   (* `cast dtId d` converts `d` to target runtime dtype `dtId`.
 
-     Raises: `SparseError.SparseError` (`InvalidDtype`) if `dtId` is incompatible or an unmapped `Boxed` ID. *)
+     Raises: `SparseError.Error` (`InvalidDtype`) if `dtId` is incompatible or an unmapped `Boxed` ID. *)
   val cast : TensorDtype.dtype_id -> t -> t
 
   (* `promotePair (a, b)` casts `a` and `b` to their NEP-50 common dtype.
 
-     Raises: `SparseError.SparseError` (`InvalidDtype`) if `a` and `b` have no common dtype. *)
+     Raises: `SparseError.Error` (`InvalidDtype`) if `a` and `b` have no common dtype. *)
   val promotePair : t * t -> t * t
 
   (* `toCsr d` converts `d` to canonical CSR format. *)
@@ -90,16 +92,16 @@ sig
 
   (* `add (a, b)` promotes `a` and `b` via NEP-50 and computes sparse `a + b`.
 
-     Raises: `SparseError.SparseError` (`DimensionMismatch` or `InvalidDtype`). *)
+     Raises: `SparseError.Error` (`DimensionMismatch` or `InvalidDtype`). *)
   val add : t * t -> t
 
   (* `matMul (a, b)` promotes `a` and `b` via NEP-50 and computes sparse `a * b`.
 
-     Raises: `SparseError.SparseError` (`DimensionMismatch`, `InvalidDtype`, or `LimitExceeded`). *)
+     Raises: `SparseError.Error` (`DimensionMismatch`, `InvalidDtype`, or `LimitExceeded`). *)
   val matMul : t * t -> t
 
   (* `matVec (a, x)` promotes `a` and 1-D `x` via NEP-50 and computes `a * x`.
 
-     Raises: `SparseError.SparseError` (`DimensionMismatch` or `InvalidDtype`). *)
+     Raises: `SparseError.Error` (`DimensionMismatch` or `InvalidDtype`). *)
   val matVec : t * DynTensor.t -> DynTensor.t
 end

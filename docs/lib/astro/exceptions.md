@@ -4,6 +4,8 @@
 
 From the **Raises** paragraphs of the documented entries.
 
+- `AstroError.Error`: [`validate`](sig/ASTRO_LIMITS.md#val-validate) of ASTRO_LIMITS
+- `Error`: [`fail`](sig/ASTRO_ERROR.md#val-fail) of ASTRO_ERROR
 
 ---
 

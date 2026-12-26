@@ -25,6 +25,9 @@ Publication-grade sparse matrix and solver [`Plot.figure`](../../plot/sig/PLOT.m
 `lib/plot` and `lib/viz`: sparsity spy plots, ordering fill-in comparisons,
 elimination trees, Krylov convergence traces, spectra, and AMG hierarchies.
 
+**Equivalents** Matplotlib `pyplot.spy`; SciPy / PyAMG convergence and
+elimination-tree diagnostic plots.
+
 ## Interface
 
 <pre>

@@ -5,7 +5,10 @@
    installs custom pretty-printers. In batch programs compiled by `rune`,
    printer registration is a zero-cost no-op.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics, time, and finance
+
+   Equivalents: SciPy `scipy.sparse` `__repr__` hooks; Poly/ML
+   `PolyML.addPrettyPrinter`; `TensorRepl`. *)
 signature SPARSE_REPL =
 sig
   (* Global mutable reference holding the active REPL sparse print options. *)

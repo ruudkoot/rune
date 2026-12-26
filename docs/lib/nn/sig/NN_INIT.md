@@ -24,8 +24,8 @@ structure NnInit :> NN_INIT
 Deterministic neural-network parameter initializers parameterized by
 `'a TensorDtype.dtype` and splittable [`Random.gen`](../../random/sig/RANDOM.md#type-gen).
 
-External equivalents: PyTorch torch.nn.init, JAX jax.nn.initializers,
-Flax linen.initializers.
+**Equivalents** PyTorch `torch.nn.init`, JAX `jax.nn.initializers`,
+Flax `linen.initializers`.
 
 ## Interface
 

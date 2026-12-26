@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 5 of 5 entries documented |
+| Documentation | 9 of 9 entries documented |
 | Tests | not listed |
 | Source | [lib/graph/graph\_limits\_sig.sml](../../../../lib/graph/graph_limits_sig.sml) |
 
@@ -23,6 +23,8 @@ structure GraphLimits :> GRAPH_LIMITS
 
 Resource caps and solver budgets for `lib/graph`.
 
+**Equivalents** `NetworkX` / `igraph` graph size guards; `Boost.Graph` resource bounds.
+
 ## Interface
 
 <pre>
@@ -35,7 +37,11 @@ sig
     <a href="#fld-limits.maxisostates">maxIsoStates</a> : int,
     <a href="#fld-limits.exactbudget">exactBudget</a> : {maxNodes : int, maxSteps : int, maxPivots : int}
   }
+  type <a href="#type-t">t</a> = limits
   val <a href="#val-defaultlimits">defaultLimits</a> : limits
+  val <a href="#val-default">default</a> : t
+  val <a href="#val-strict">strict</a> : t
+  val <a href="#val-unlimited">unlimited</a> : t
   val <a href="#val-validate">validate</a> : limits -&gt; unit
   val <a href="#val-checknodes">checkNodes</a> : limits * int -&gt; unit
   val <a href="#val-checkedges">checkEdges</a> : limits * int -&gt; unit
@@ -64,6 +70,14 @@ Resource limits enforced by graph constructors, planarizers, and solvers.
 | <a name="fld-limits.maxisostates"></a>`maxIsoStates` | `int` |  |
 | <a name="fld-limits.exactbudget"></a>`exactBudget` | `{maxNodes : int, maxSteps : int, maxPivots : int}` |  |
 
+### <a name="type-t"></a>`t`
+
+```sml
+type t = limits
+```
+
+Canonical alias for [`limits`](#type-limits) matching `<Lib>Limits.t`.
+
 ### <a name="val-defaultlimits"></a>`defaultLimits`
 
 ```sml
@@ -73,6 +87,30 @@ val defaultLimits : limits
 Default resource limits permitting large networks while bounding runaway allocations.
 
 **Example** `#maxNodes defaultLimits > 0 andalso #maxEdges defaultLimits > 0`
+
+### <a name="val-default"></a>`default`
+
+```sml
+val default : t
+```
+
+Canonical default resource limits ([`defaultLimits`](#val-defaultlimits)).
+
+### <a name="val-strict"></a>`strict`
+
+```sml
+val strict : t
+```
+
+Tighter resource limits suitable for untrusted inputs or small-heap VMs.
+
+### <a name="val-unlimited"></a>`unlimited`
+
+```sml
+val unlimited : t
+```
+
+Generous resource limits for large trusted graphs.
 
 ### <a name="val-validate"></a>`validate`
 

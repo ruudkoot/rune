@@ -26,9 +26,9 @@ sparse LU with partial threshold pivoting and KLU-style BTF block-triangular
 decomposition, optional MC64/Ruiz equilibration, symbolic/numeric reuse,
 iterative refinement, and Hager-Higham 1-norm condition estimation.
 
-External equivalents: SciPy scipy.sparse.linalg.splu (SuperLU), SuiteSparse
-UMFPACK and KLU, R Matrix::lu, Julia SuiteSparse.UMFPACK.lu and KLU.jl,
-Eigen SparseLU.
+**Equivalents** SciPy `scipy.sparse.linalg.splu` (`SuperLU`), SuiteSparse
+`UMFPACK` and `KLU`, R `Matrix::lu`, Julia `SuiteSparse.UMFPACK.lu` and `KLU.jl`,
+Eigen `SparseLU`.
 
 ## Interface
 
@@ -120,7 +120,7 @@ val analyze : options -> 'a SparseMat.t -> 'a symbolic
 Validates finite values and computes BTF blocks and fill-reducing orderings
 for `F64`, `F32`, `C128`, and `C64` matrices.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype`, `NotSquare`, `InvalidOption`, `NonFiniteInput`, or `LimitExceeded`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype`, `NotSquare`, `InvalidOption`, `NonFiniteInput`, or `LimitExceeded`).
 
 ### <a name="val-factorize"></a>`factorize`
 
@@ -130,7 +130,7 @@ val factorize : 'a symbolic * 'a SparseMat.t -> 'a factor
 
 `factorize (sym, a)` computes the numeric sparse LU factorization using symbolic analysis `sym`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype`, `NotSquare`, `PatternMismatch`, `NonFiniteInput`, `SingularMatrix`, or `FillLimitExceeded`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype`, `NotSquare`, `PatternMismatch`, `NonFiniteInput`, `SingularMatrix`, or `FillLimitExceeded`).
 
 ### <a name="val-refactor"></a>`refactor`
 
@@ -140,7 +140,7 @@ val refactor : 'a factor * 'a SparseMat.t -> 'a factor
 
 `refactor (fac, a)` updates the numeric LU factorization for a matrix `a` sharing `fac`'s pattern.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype`, `NotSquare`, `PatternMismatch`, `NonFiniteInput`, `SingularMatrix`, or `FillLimitExceeded`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype`, `NotSquare`, `PatternMismatch`, `NonFiniteInput`, `SingularMatrix`, or `FillLimitExceeded`).
 
 ### <a name="val-solvevec"></a>`solveVec`
 
@@ -150,7 +150,7 @@ val solveVec : 'a factor * 'a Tensor.t -> 'a Tensor.t
 
 `solveVec (fac, b)` solves `A x = b` for 1-D right-hand side vector `b`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype`, `DimensionMismatch`, or `NonFiniteInput`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype`, `DimensionMismatch`, or `NonFiniteInput`).
 
 ### <a name="val-solvedense"></a>`solveDense`
 
@@ -160,7 +160,7 @@ val solveDense : 'a factor * 'a Tensor.t -> 'a Tensor.t
 
 `solveDense (fac, b)` solves `A X = B` for 2-D multi-RHS dense matrix `B`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype`, `DimensionMismatch`, or `NonFiniteInput`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype`, `DimensionMismatch`, or `NonFiniteInput`).
 
 ### <a name="val-solve"></a>`solve`
 
@@ -170,7 +170,7 @@ val solve : options -> 'a SparseMat.t * 'a Tensor.t -> 'a Tensor.t
 
 `solve opts (a, b)` analyzes, factorizes, and solves `A x = b` for 1-D or 2-D `b`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) on invalid options, pattern, singularity, fill limit, or dimensions.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) on invalid options, pattern, singularity, fill limit, or dimensions.
 
 ### <a name="val-solvet"></a>`solveT`
 
@@ -180,7 +180,7 @@ val solveT : 'a factor * 'a Tensor.t -> 'a Tensor.t
 
 `solveT (fac, b)` solves transposed system `A^T x = b` for 1-D or 2-D `b`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype`, `DimensionMismatch`, or `NonFiniteInput`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype`, `DimensionMismatch`, or `NonFiniteInput`).
 
 ### <a name="val-solveh"></a>`solveH`
 
@@ -190,7 +190,7 @@ val solveH : 'a factor * 'a Tensor.t -> 'a Tensor.t
 
 `solveH (fac, b)` solves conjugate-transposed system `A^H x = b` for 1-D or 2-D `b`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype`, `DimensionMismatch`, or `NonFiniteInput`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype`, `DimensionMismatch`, or `NonFiniteInput`).
 
 ### <a name="val-nnzfactor"></a>`nnzFactor`
 
@@ -234,7 +234,7 @@ val condest : 'a factor * 'a SparseMat.t -> real
 
 `condest (fac, a)` estimates the 1-norm condition number `kappa_1(A)` via [`LinearOp.onenormest`](../sig/LINEAR_OP.md#val-onenormest).
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype`, `NotSquare`, `DimensionMismatch`, or `NonFiniteInput`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype`, `NotSquare`, `DimensionMismatch`, or `NonFiniteInput`).
 
 ---
 

@@ -26,8 +26,8 @@ Sparse symmetric/Hermitian eigensolvers ([`eigsh`](#val-eigsh) Thick-Restart Lan
 sparse SVD ([`svds`](#val-svds) Thick-Restart Golub-Kahan-Lanczos and [`svdsRandomized`](#val-svdsrandomized))
 across `F64`, `F32`, `C128`, and `C64`.
 
-External equivalents: SciPy scipy.sparse.linalg ([`eigsh`](#val-eigsh), [`eigs`](#val-eigs), [`lobpcg`](#val-lobpcg),
-[`svds`](#val-svds)), ARPACK-NG, PROPACK, SLEPc, Julia Arpack.jl and KrylovKit.jl.
+**Equivalents** SciPy `scipy.sparse.linalg` ([`eigsh`](#val-eigsh), [`eigs`](#val-eigs), [`lobpcg`](#val-lobpcg),
+[`svds`](#val-svds)), `ARPACK-NG`, `PROPACK`, `SLEPc`, Julia `Arpack.jl` and `KrylovKit.jl`.
 
 ## Contents
 
@@ -446,7 +446,7 @@ val eigsh : eigsh_options -> {a : 'a SparseMat.t, b : 'a SparseMat.t option} -> 
 Consults `SparseBackend.currentBackend().eigshF64` when `b = NONE`, `mode = ModeRegular`,
 and dtype is `F64`. In `ModeShiftInvert sigma`, [`LargestMag`](#con-largestmag) targets eigenvalues closest to `sigma`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,
 `InvalidOption`, `NonFiniteInput`, `NotSymmetric`, `NotHermitian`, or `NotPositiveDefinite`).
 
 | Field | Type | Description |
@@ -462,7 +462,7 @@ val eigshOp : eigsh_options -> {a : 'a LinearOp.t, bOp : 'a LinearOp.t option} -
 
 `eigshOp opts {a, bOp}` computes `k` eigenpairs of matrix-free symmetric/Hermitian `a` via Thick-Restart Lanczos.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,
 `InvalidOption`, `NonFiniteInput`, or `Breakdown`).
 
 | Field | Type | Description |
@@ -480,7 +480,7 @@ val lobpcg : lobpcg_options -> {a : 'a LinearOp.t, b : 'a LinearOp.t option, pre
 
 Uses `B`\-orthogonal Rayleigh-Ritz via [`Lapack.eighGen`](../../tensor/sig/LAPACK.md#val-eighgen) over `[X, W, P]` with soft locking.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,
 `InvalidOption`, or `NonFiniteInput`).
 
 | Field | Type | Description |
@@ -503,7 +503,7 @@ val eigs : eigs_options -> {a : 'a SparseMat.t, b : 'a SparseMat.t option} -> 'a
 Consults `SparseBackend.currentBackend().eigsF64` when `b = NONE`, `sigma = NONE`, and dtype is `F64`.
 Lifts real inputs to `C128` automatically when `sigma` has non-zero imaginary part.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,
 `InvalidOption`, `NonFiniteInput`, or `SingularMatrix`).
 
 | Field | Type | Description |
@@ -519,7 +519,7 @@ val eigsOp : eigs_options -> {a : 'a LinearOp.t} -> 'a eigs_result
 
 `eigsOp opts {a}` computes `k` eigenpairs of matrix-free `a` via Stewart Krylov-Schur.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype`, `NotSquare`, `InvalidOption`, or `NonFiniteInput`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype`, `NotSquare`, `InvalidOption`, or `NonFiniteInput`).
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -537,7 +537,7 @@ val svds : svds_options -> 'a SparseMat.t -> 'a svds_result
 
 Returns `u : [m, k]`, `s : [k]` (descending for [`SvdLargest`](#con-svdlargest), ascending for [`SvdSmallest`](#con-svdsmallest)), and `vh : [k, n]`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype`, `InvalidOption`, or `NonFiniteInput`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype`, `InvalidOption`, or `NonFiniteInput`).
 
 ### <a name="val-svdsop"></a>`svdsOp`
 
@@ -547,7 +547,7 @@ val svdsOp : svds_options -> 'a LinearOp.t -> 'a svds_result
 
 `svdsOp opts linOp` computes `k` singular triplets of matrix-free `linOp` via Thick-Restart Golub-Kahan-Lanczos.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype`, `InvalidOption`, `NonFiniteInput`, or `UnsupportedOperation`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype`, `InvalidOption`, `NonFiniteInput`, or `UnsupportedOperation`).
 
 ### <a name="val-svdsrandomized"></a>`svdsRandomized`
 
@@ -561,7 +561,7 @@ val svdsRandomized : {k : int, oversampling : int, nPowerIter : int, seed : Word
 
 `svdsRandomized opts a` computes rank-`k` truncated SVD via Halko-Martinsson-Tropp QR-stabilized power iterations.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype`, `InvalidOption`, or `NonFiniteInput`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype`, `InvalidOption`, or `NonFiniteInput`).
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -583,7 +583,7 @@ val powerIteration : {tol : real, maxIter : int, seed : Word64.word} -> 'a Linea
 
 `powerIteration opts linOp` computes the dominant real eigenvalue and unit eigenvector of square `linOp`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype`, `NotSquare`, `InvalidOption`, or `NonFiniteInput`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype`, `NotSquare`, `InvalidOption`, or `NonFiniteInput`).
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -604,7 +604,7 @@ val inverseIteration : {shift : real, tol : real, maxIter : int, seed : Word64.w
 
 `inverseIteration opts a` computes the eigenvalue nearest `shift` and eigenvector of square `a`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype`, `NotSquare`, `InvalidOption`, `NonFiniteInput`, or `SingularMatrix`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype`, `NotSquare`, `InvalidOption`, `NonFiniteInput`, or `SingularMatrix`).
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -621,7 +621,7 @@ val subspaceIteration : {k : int, tol : real, maxIter : int, seed : Word64.word}
 
 `subspaceIteration opts linOp` computes `k` dominant eigenpairs via QR-stabilized orthogonal subspace iteration.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype`, `NotSquare`, `InvalidOption`, or `NonFiniteInput`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype`, `NotSquare`, `InvalidOption`, or `NonFiniteInput`).
 
 | Field | Type | Description |
 | --- | --- | --- |

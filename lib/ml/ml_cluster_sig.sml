@@ -2,7 +2,7 @@
    K-Medoids, DBSCAN, OPTICS, HDBSCAN, NN-chain Agglomerative, GMM, Variational
    Bayesian GMM, Spectral, MeanShift, AffinityPropagation, and BIRCH.
 
-   External equivalents: `scikit-learn` (sklearn.cluster, sklearn.mixture),
+   Equivalents: `scikit-learn` (sklearn.cluster, sklearn.mixture),
    scipy.cluster.hierarchy, `hdbscan`, R `stats::kmeans`/`hclust`/`mclust`,
    Julia Clustering.jl, Rust `linfa-clustering`.
 

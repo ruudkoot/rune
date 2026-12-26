@@ -3,7 +3,7 @@
    elementwise ufuncs, pairwise-compensated reductions, sorting, random
    initializers, and shared numerical/ML helpers.
 
-   External equivalents: NumPy `ndarray`, PyTorch torch.Tensor,
+   Equivalents: NumPy `ndarray`, PyTorch torch.Tensor,
    Julia `AbstractArray`/`Array`, Rust `ndarray::ArrayBase`.
 
    Area: Mathematics, time, and finance *)

@@ -40,7 +40,7 @@ struct
     BombHarness.expectReject {
       name = name,
       run = f,
-      isExpected = fn E.SparseError {code, ...} => List.exists (fn c => c = code) codes
+      isExpected = fn E.Error {code, ...} => List.exists (fn c => c = code) codes
                     | _ => false
     }
 

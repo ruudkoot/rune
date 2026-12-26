@@ -26,6 +26,7 @@ the signature names and no others.
 | [`BioPhyloInfer`](str/BioPhyloInfer.md) | :> | [`BIO_PHYLO_INFER`](sig/BIO_PHYLO_INFER.md) |  |  | [lib/bio/bio\_phylo\_infer.sml](../../../lib/bio/bio_phylo_infer.sml) |
 | [`BioPileup`](str/BioPileup.md) | :> | [`BIO_PILEUP`](sig/BIO_PILEUP.md) |  |  | [lib/bio/bio\_pileup.sml](../../../lib/bio/bio_pileup.sml) |
 | [`BioPopGen`](str/BioPopGen.md) | :> | [`BIO_POPGEN`](sig/BIO_POPGEN.md) |  |  | [lib/bio/bio\_popgen.sml](../../../lib/bio/bio_popgen.sml) |
+| [`BioRepl`](str/BioRepl.md) | :> | [`BIO_REPL`](sig/BIO_REPL.md) |  |  | [lib/bio/bio\_repl.sml](../../../lib/bio/bio_repl.sml) |
 | [`BioSeq`](str/BioSeq.md) | :> | [`BIO_SEQ`](sig/BIO_SEQ.md) |  |  | [lib/bio/bio\_seq.sml](../../../lib/bio/bio_seq.sml) |
 
 ---

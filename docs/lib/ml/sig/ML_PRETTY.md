@@ -25,6 +25,9 @@ Pretty-printing documents and tabular/tree summaries for machine learning
 metrics, cross-validation results, hyperparameter search leaderboards,
 fitted models, feature importances, and Shapley explanations.
 
+**Equivalents** scikit-learn `classification_report` / `export_text`;
+Python `shap` text plots.
+
 ## Interface
 
 <pre>

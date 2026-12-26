@@ -12,6 +12,7 @@ GEO_TOPO	signature			required	declared	lib/gis/geo_topo_sig.sml
 GEO_VALID	signature			required	declared	lib/gis/geo_valid_sig.sml
 GIS_ERROR	signature			required	declared	lib/gis/gis_error_sig.sml
 GIS_LIMITS	signature			required	declared	lib/gis/gis_limits_sig.sml
+GIS_REPL	signature			required	declared	lib/gis/gis_repl_sig.sml
 H3	signature			required	declared	lib/gis/h3_sig.sml
 POLYLINE	signature			required	declared	lib/gis/polyline_sig.sml
 PROJ	signature			required	declared	lib/gis/proj_sig.sml
@@ -32,6 +33,7 @@ Geodesy	structure	GEODESY		required	claimed	lib/gis/geodesy.sml
 Geohash	structure	GEOHASH		required	claimed	lib/gis/geohash.sml
 GisError	structure	GIS_ERROR		required	claimed	lib/gis/gis_error.sml
 GisLimits	structure	GIS_LIMITS		required	claimed	lib/gis/gis_limits.sml
+GisRepl	structure	GIS_REPL		required	claimed	lib/gis/gis_repl.sml
 H3	structure	H3		required	claimed	lib/gis/h3.sml
 Polyline	structure	POLYLINE		required	claimed	lib/gis/polyline.sml
 Proj	structure	PROJ		required	claimed	lib/gis/proj.sml

@@ -1,0 +1,37 @@
+(* lib/math/{algebra,poly,padic,linalg} REPL session: :mark, :load,
+   automatic pretty-printing for Zn, FiniteField, IntPoly, RatPoly, Padic,
+   IntMat, RatMat, print_options toggles, and :reload! *);
+:mark
+:load math/algebra
+:load math/poly
+:load math/padic
+:load math/linalg
+val r = Zn.make (IntInf.fromInt 13);
+val x = Zn.ofInt (r, IntInf.fromInt 5);
+val ff = FiniteField.init (IntInf.fromInt 5, 2);
+val g = FiniteField.gen ff;
+MathAlgebraRepl.setPrintOptions {varName = "t", showModWrapper = true};
+x;
+g;
+MathAlgebraRepl.setPrintOptions MathAlgebraRepl.defaultOptions;
+val ip = IntPoly.fromCoeffs (Vector.fromList (List.map IntInf.fromInt [1, ~2, 3]));
+val rp = RatPoly.fromCoeffs (Vector.fromList [Rational.make (IntInf.fromInt 1, IntInf.fromInt 2), Rational.fromInt 1]);
+val hi = IntPoly.pow (IntPoly.fromCoeffs (Vector.fromList (List.map IntInf.fromInt [1, 1])), 10);
+MathPolyRepl.setPrintOptions {varName = "z", maxDegree = 4};
+ip;
+hi;
+MathPolyRepl.setPrintOptions MathPolyRepl.defaultOptions;
+val f5 = Padic.makeField (IntInf.fromInt 5);
+val px = Padic.fromInt (f5, IntInf.fromInt 17, 4);
+val pz = Padic.zero (f5, 3);
+MathPadicRepl.setPrintOptions {prime = SOME (IntInf.fromInt 5)};
+px;
+MathPadicRepl.setPrintOptions MathPadicRepl.defaultOptions;
+val im = IntMat.fromRows (Vector.fromList [Vector.fromList (List.map IntInf.fromInt [1, 2]), Vector.fromList (List.map IntInf.fromInt [3, 4])]);
+val rm = RatMat.hilbert 2;
+val big = IntMat.identity 10;
+MathLinalgRepl.setPrintOptions {maxRows = 2, maxCols = 3, lineWidth = 20};
+IntMat.fromRows (Vector.fromList [Vector.fromList (List.map IntInf.fromInt [100000, 200000, 300000]), Vector.fromList (List.map IntInf.fromInt [400000, 500000, 600000])]);
+MathLinalgRepl.setPrintOptions MathLinalgRepl.defaultOptions;
+:reload!
+Zn.make (IntInf.fromInt 7);

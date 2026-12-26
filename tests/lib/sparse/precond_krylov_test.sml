@@ -18,7 +18,7 @@ struct
 
   fun expectSparseErr (label : string, expected : E.error_code, f : unit -> 'a) : unit =
     Expect.raises (label,
-      fn E.SparseError {code, ...} => code = expected | _ => false,
+      fn E.Error {code, ...} => code = expected | _ => false,
       f)
 
   fun relResidF64 (a : SM.f64, x : T.f64, b : T.f64) : real =
@@ -409,7 +409,7 @@ struct
         {re = Real.fromInt (i + 1), im = ~0.5 * Real.fromInt i} | _ => {re = 0.0, im = 0.0})
       fun runSafe (label, f) =
         Expect.check (label, fn () =>
-          (f ()) handle E.SparseError e => Expect.fail (label ^ ": " ^ E.format e))
+          (f ()) handle E.Error e => Expect.fail (label ^ ": " ^ E.format e))
     in
       check ("CG callback, warm start x0 = 0 iters, history",
         #converged resCg andalso #reason resCg = SK.Converged

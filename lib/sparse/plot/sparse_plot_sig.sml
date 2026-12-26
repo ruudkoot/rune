@@ -2,7 +2,10 @@
    `lib/plot` and `lib/viz`: sparsity spy plots, ordering fill-in comparisons,
    elimination trees, Krylov convergence traces, spectra, and AMG hierarchies.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics, time, and finance
+
+   Equivalents: Matplotlib `pyplot.spy`; SciPy / PyAMG convergence and
+   elimination-tree diagnostic plots. *)
 signature SPARSE_PLOT =
 sig
   (* Figure configuration options shared across all sparse diagnostic plot builders. *)

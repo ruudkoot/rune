@@ -12,11 +12,12 @@ documented when a comment describes it, alone or together with the entry before 
 | [`LAPACK`](sig/LAPACK.md) | 64 | 64 | 100% | 56 | 56 |
 | [`TENSOR`](sig/TENSOR.md) | 256 | 256 | 100% | 234 | 234 |
 | [`TENSOR_DTYPE`](sig/TENSOR_DTYPE.md) | 75 | 75 | 100% | 42 | 42 |
-| [`TENSOR_ERROR`](sig/TENSOR_ERROR.md) | 8 | 8 | 100% | 3 | 3 |
+| [`TENSOR_ERROR`](sig/TENSOR_ERROR.md) | 9 | 9 | 100% | 3 | 3 |
+| [`TENSOR_LIMITS`](sig/TENSOR_LIMITS.md) | 5 | 5 | 100% | 1 | 1 |
 | [`TENSOR_OPTIMIZE`](sig/TENSOR_OPTIMIZE.md) | 5 | 5 | 100% | 4 | 4 |
 | [`TENSOR_PRETTY`](sig/TENSOR_PRETTY.md) | 7 | 7 | 100% | 5 | 5 |
 | [`TENSOR_REPL`](sig/TENSOR_REPL.md) | 9 | 9 | 100% | 8 | 8 |
-| **all** | 505 | 505 | 100% | 417 | 417 |
+| **all** | 511 | 511 | 100% | 418 | 418 |
 
 ## Members a signature describes
 
@@ -25,7 +26,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-13 structures have a page, with 505 members, of which 505 (100%) are described by a signature.
+14 structures have a page, with 511 members, of which 511 (100%) are described by a signature.
 
 ---
 

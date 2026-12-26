@@ -25,6 +25,8 @@ Multi-curve interest-rate term structures: OIS/CSA discount curves, IBOR/RFR
 tenor projection curves, FX-swap-implied cross-currency basis curves,
 arbitrage-aware interpolation, and Brent sequential bootstrapping.
 
+**Equivalents** QuantLib `YieldTermStructure` / `PiecewiseYieldCurve`; OpenGamma Strata `DiscountCurve`.
+
 ## Interface
 
 <pre>
@@ -310,7 +312,7 @@ val flat : {
 
 `flat spec` builds a flat continuously compounded yield curve at `#continuousRate spec`.
 
-**Raises** [`Money.FinanceError`](../sig/MONEY.md#exn-financeerror) if `#continuousRate spec` is non-finite.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if `#continuousRate spec` is non-finite.
 
 **Example** `let val d0 = CivilDate.fromYmd {year = 2026, month = 1, day = 1} val c = flat {id = "USD-OIS", currency = Money.usd, asOf = d0, continuousRate = 0.04, dayCount = BusinessCalendar.Act365Fixed} in Real.abs (discount (c, d0) - 1.0) < 1.0e~15 end`
 
@@ -337,7 +339,7 @@ val fromDiscountFactors : {
 
 `fromDiscountFactors spec` builds a curve directly from strictly increasing pillar dates and positive discount factors.
 
-**Raises** [`Money.FinanceError`](../sig/MONEY.md#exn-financeerror) if pillars are empty, unsorted, exceed [`maxPillars`](#val-maxpillars), or have non-positive discount factors.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if pillars are empty, unsorted, exceed [`maxPillars`](#val-maxpillars), or have non-positive discount factors.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -364,7 +366,7 @@ val fromZeroRates : {
 
 `fromZeroRates spec` builds a curve from strictly increasing pillar dates and zero rates under `#compounding spec`.
 
-**Raises** [`Money.FinanceError`](../sig/MONEY.md#exn-financeerror) if pillars are invalid or produce non-positive discount factors.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if pillars are invalid or produce non-positive discount factors.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -391,7 +393,7 @@ val bootstrapDiscount : {
 
 `bootstrapDiscount spec` sequentially bootstraps an OIS/discount curve from `#helpers spec` via safeguarded Brent root-finding.
 
-**Raises** [`Money.FinanceError`](../sig/MONEY.md#exn-financeerror) on duplicate/unsorted maturities, arbitrage violations, or solver failure.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) on duplicate/unsorted maturities, arbitrage violations, or solver failure.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -418,7 +420,7 @@ val bootstrapProjection : {
 
 `bootstrapProjection spec` bootstraps a multi-curve tenor projection curve given an already calibrated `#discountCurve spec`.
 
-**Raises** [`Money.FinanceError`](../sig/MONEY.md#exn-financeerror) on invalid helpers, currency mismatch, or solver failure.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) on invalid helpers, currency mismatch, or solver failure.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -449,7 +451,7 @@ val bootstrapFxImpliedDiscount : {
 
 Calibrates against `#baseDiscountCurve spec`.
 
-**Raises** [`Money.FinanceError`](../sig/MONEY.md#exn-financeerror) if spot or outright forwards are non-positive or pillars are invalid.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if spot or outright forwards are non-positive or pillars are invalid.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -526,7 +528,7 @@ val discount : t * CivilDate.t -> real
 
 `discount (c, d)` evaluates the discount factor `P(asOf, d)` (`1.0` at `d = asOf`).
 
-**Raises** [`Money.FinanceError`](../sig/MONEY.md#exn-financeerror) if `d` precedes `asOf c`.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if `d` precedes `asOf c`.
 
 ### <a name="val-discountattime"></a>`discountAtTime`
 
@@ -536,7 +538,7 @@ val discountAtTime : t * real -> real
 
 `discountAtTime (c, tYears)` evaluates `P(0, tYears)` for `tYears >= 0.0`.
 
-**Raises** [`Money.FinanceError`](../sig/MONEY.md#exn-financeerror) if `tYears < 0.0` or non-finite.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if `tYears < 0.0` or non-finite.
 
 ### <a name="val-forwarddiscount"></a>`forwardDiscount`
 
@@ -546,7 +548,7 @@ val forwardDiscount : t * CivilDate.t * CivilDate.t -> real
 
 `forwardDiscount (c, d1, d2)` evaluates `P(asOf, d2) / P(asOf, d1)` for `asOf <= d1 <= d2`.
 
-**Raises** [`Money.FinanceError`](../sig/MONEY.md#exn-financeerror) if `d1 < asOf c` or `d2 < d1`.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if `d1 < asOf c` or `d2 < d1`.
 
 ### <a name="val-zerorate"></a>`zeroRate`
 
@@ -556,7 +558,7 @@ val zeroRate : t * rate_compounding * CivilDate.t -> real
 
 `zeroRate (c, comp, d)` returns the zero rate at `d` under compounding convention `comp`.
 
-**Raises** [`Money.FinanceError`](../sig/MONEY.md#exn-financeerror) if `d < asOf c` or `Periodic m` has `m <= 0`.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if `d < asOf c` or `Periodic m` has `m <= 0`.
 
 ### <a name="val-zerorateattime"></a>`zeroRateAtTime`
 
@@ -582,7 +584,7 @@ val forwardRate : t * BusinessCalendar.day_count * CivilDate.t * CivilDate.t -> 
 
 `forwardRate (c, dc, d1, d2)` evaluates the simply compounded forward rate `(P(0, d1)/P(0, d2) - 1) / tau(d1, d2)`.
 
-**Raises** [`Money.FinanceError`](../sig/MONEY.md#exn-financeerror) if `d2 <= d1` or `d1 < asOf c`.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if `d2 <= d1` or `d1 < asOf c`.
 
 ### <a name="val-compoundedrfr"></a>`compoundedRfr`
 

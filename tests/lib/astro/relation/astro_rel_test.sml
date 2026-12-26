@@ -11,7 +11,7 @@ struct
 
   fun wrapDiag (f : unit -> unit) : unit =
     f ()
-    handle AstroError.AstroError e => Expect.fail (AstroError.format e)
+    handle AstroError.Error e => Expect.fail (AstroError.format e)
 
   fun colSpec (name, ct, rep, tnull) : FitsTable.column_spec = {
     name = name,
@@ -96,7 +96,7 @@ struct
         in 1000.0 * Math.exp (~0.2 * (dx * dx + dy * dy)) end)
       val {sources, ...} = AstroPhot.detectSources {
         threshold = 10.0, minArea = 3, connectivity = 8,
-        deblendLevels = 0, deblendContrast = 0.005, limits = AstroError.defaultLimits
+        deblendLevels = 0, deblendContrast = 0.005, limits = AstroLimits.default
       } {image = AstroIo.fitsArrayToImage2d img, rmsOpt = NONE, maskOpt = NONE}
       val rSrc = AstroRel.sourcesToRel sources
 

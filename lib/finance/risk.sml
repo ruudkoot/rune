@@ -108,7 +108,8 @@ struct
   (* ---- General Helpers & Validation ---- *)
 
   fun failExn (whereName : string, msg : string) : exn =
-    Money.FinanceError ("Risk." ^ whereName ^ ": " ^ msg)
+    let val full = "Risk." ^ whereName ^ ": " ^ msg
+    in FinanceError.Error {code = FinanceUtil.classifyCode (FinanceError.InvalidContract, full), message = full} end
 
   fun fail (whereName : string, msg : string) : 'a =
     raise (failExn (whereName, msg))

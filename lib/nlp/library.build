@@ -2,7 +2,7 @@
    Rune-only (AGENTS.md). *)
 requires
   collections suffix unicode binary random
-  regex json pretty source io
+  regex json pretty pretty/repl source io
 end
 exports (
   signature NLP_ERROR,      structure NlpError,

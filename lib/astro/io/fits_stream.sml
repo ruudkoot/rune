@@ -11,7 +11,7 @@ struct
   val cardsPerBlock = 36
 
   fun fail (code, ctx, msg) =
-    raise AstroError.AstroError {
+    raise AstroError.Error {
       code = code,
       context = ctx,
       message = msg
@@ -106,7 +106,7 @@ struct
     let
       val ctx = "FitsStream.openReader"
       val lim = #limits opts
-      val () = AstroError.validateLimits lim
+      val () = AstroLimits.validate lim
       val sz = ByteSource.size src
     in
       if not (#autoGunzip opts) orelse sz < IntInf.fromInt 2 then (src, false)
@@ -257,7 +257,7 @@ struct
         end
     end
 
-  fun readBinTableMeta (ctx : string, lim : AstroError.limits, hdr : Fits.header) =
+  fun readBinTableMeta (ctx : string, lim : AstroLimits.t, hdr : Fits.header) =
     let
       val rowBytes = requireInt (ctx, hdr, "NAXIS1")
       val nrowsInf = requireIntInf (ctx, hdr, "NAXIS2")
@@ -367,7 +367,7 @@ struct
         FitsTable.Complex64Cell (Vector.tabulate (count, fn k =>
           Complex.rect (BinaryFloat.getF64BE (bytes, off + k * 16), BinaryFloat.getF64BE (bytes, off + k * 16 + 8))))
 
-  fun readVlaSlice (ctx : string, lim : AstroError.limits, src : ByteSource.source, heapBase : IntInf.int, heapSize : IntInf.int, ct : FitsTable.col_type, countInf : IntInf.int, offInf : IntInf.int) : FitsTable.cell =
+  fun readVlaSlice (ctx : string, lim : AstroLimits.t, src : ByteSource.source, heapBase : IntInf.int, heapSize : IntInf.int, ct : FitsTable.col_type, countInf : IntInf.int, offInf : IntInf.int) : FitsTable.cell =
     if countInf = 0 then decodeBinCellSlice (ct, 0, Word8Vector.fromList [], 0)
     else if countInf < 0 orelse offInf < 0 then
       fail (AstroError.FormatError, ctx, "negative VLA descriptor")
@@ -467,7 +467,7 @@ struct
       | _ => fail (AstroError.InvalidArgument, ctx, "HDU is not an IMAGE or ZIMAGE")
     end
 
-  and streamPlainImage (ctx, lim : AstroError.limits, src, s : Fits.hdu_summary, hdr, chunkRows, f) =
+  and streamPlainImage (ctx, lim : AstroLimits.t, src, s : Fits.hdu_summary, hdr, chunkRows, f) =
     let
       val naxis = requireInt (ctx, hdr, "NAXIS")
     in
@@ -537,7 +537,7 @@ struct
         end
     end
 
-  and streamZimage (ctx, lim : AstroError.limits, src, s : Fits.hdu_summary, hdr, chunkRows, f) =
+  and streamZimage (ctx, lim : AstroLimits.t, src, s : Fits.hdu_summary, hdr, chunkRows, f) =
     let
       val znaxis = requireInt (ctx, hdr, "ZNAXIS")
     in
@@ -841,7 +841,7 @@ struct
       | _ => fail (AstroError.InvalidArgument, ctx, "HDU is not a TABLE or BINTABLE")
     end
 
-  and streamBinTable (ctx, lim : AstroError.limits, src, s : Fits.hdu_summary, hdr, chunkRows, f) =
+  and streamBinTable (ctx, lim : AstroLimits.t, src, s : Fits.hdu_summary, hdr, chunkRows, f) =
     let
       val bt = readBinTableMeta (ctx, lim, hdr)
       val nrows = #nrows bt
@@ -907,7 +907,7 @@ struct
       if nrows = 0 then () else loop 0
     end
 
-  and streamAsciiTable (ctx, lim : AstroError.limits, src, s : Fits.hdu_summary, hdr, chunkRows, f) =
+  and streamAsciiTable (ctx, lim : AstroLimits.t, src, s : Fits.hdu_summary, hdr, chunkRows, f) =
     let
       val rowBytes = requireInt (ctx, hdr, "NAXIS1")
       val nrowsInf = requireIntInf (ctx, hdr, "NAXIS2")
@@ -1491,7 +1491,7 @@ struct
         rowBytes = rowBytes,
         expectedRows = expectedRows,
         rowsWritten = ref 0,
-        heapBuf = ByteBuf.newBounded {initial = 64, maxBytes = IntInf.toInt (#maxHeapBytes AstroError.defaultLimits)},
+        heapBuf = ByteBuf.newBounded {initial = 64, maxBytes = IntInf.toInt (#maxHeapBytes AstroLimits.default)},
         datasumAcc = ref 0w0,
         datasumRemBuf = Word8Array.array (4, 0w0),
         datasumRemLen = ref 0,

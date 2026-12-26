@@ -25,8 +25,8 @@ Sparse matrix exponential action ([`expmv`](#val-expmv) via Al-Mohy and Higham 2
 and Krylov matrix-function action `f(t A) v` ([`Exp`](#con-exp), [`Phi`](#con-phi), [`Sqrt`](#con-sqrt),
 [`CosSqrt`](#con-cossqrt), [`SincSqrt`](#con-sincsqrt), and [`Custom`](#con-custom)) across `F64`, `F32`, `C128`, and `C64`.
 
-External equivalents: SciPy scipy.sparse.linalg.expm\_multiply, Expokit,
-SLEPc MFN, Julia ExponentialUtilities.jl and KrylovKit.expintegrator.
+**Equivalents** SciPy `scipy.sparse.linalg.expm_multiply`, `Expokit`,
+SLEPc `MFN`, Julia `ExponentialUtilities.jl` and `KrylovKit.expintegrator`.
 
 ## Interface
 
@@ -151,7 +151,7 @@ val expmv : expmv_options -> {a : 'a SparseMat.t, t : real, v : 'a Tensor.t} -> 
 
 `expmv opts {a, t, v}` computes `exp(t A) v` without forming dense `exp(t A)`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,
 `InvalidOption`, or `NonFiniteInput`).
 
 | Field | Type | Description |
@@ -170,7 +170,7 @@ val expmvOp : expmv_options -> {a : 'a LinearOp.t, trace : 'a option, t : real, 
 
 When `trace = SOME tr`, shifts `a` by `(tr / n) * I` before estimating norms.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,
 `InvalidOption`, `NonFiniteInput`, or `UnsupportedOperation`).
 
 | Field | Type | Description |
@@ -188,7 +188,7 @@ val expmvMulti : expmv_options -> {a : 'a SparseMat.t, t : real, b : 'a Tensor.t
 
 `expmvMulti opts {a, t, b}` computes `exp(t A) B` for rank-2 `[n, k]` dense matrix `B`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,
 `InvalidOption`, or `NonFiniteInput`).
 
 | Field | Type | Description |
@@ -205,7 +205,7 @@ val expmvGrid : expmv_options -> {a : 'a SparseMat.t, t0 : real, t1 : real, numS
 
 `expmvGrid opts {a, t0, t1, numSteps, v}` evaluates `exp(t_j A) v` on `numSteps` equispaced times `t0 .. t1`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,
 `InvalidOption`, or `NonFiniteInput`).
 
 | Field | Type | Description |
@@ -229,7 +229,7 @@ val action : action_options -> {a : 'a LinearOp.t, func : mat_fn, t : real, v : 
 
 `action opts {a, func, t, v}` approximates `f(t A) v` via Arnoldi Krylov projection.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,
 `InvalidOption`, or `NonFiniteInput`).
 
 | Field | Type | Description |

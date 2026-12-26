@@ -16,7 +16,7 @@ struct
 
   fun isFinanceError (ex : exn) : bool =
     case ex of
-      Money.FinanceError _ => true
+      FinanceError.Error _ => true
     | _ => false
 
   fun isLowerTriangular (m : Tensor.f64) : bool =
@@ -106,7 +106,7 @@ struct
         Market.requireFixing (fx2, "USD-SOFR", asOfDate));
       check ("requireFixing missing error zero-pads 4-digit year in ISO date",
         (ignore (Market.requireFixing (fx0, "USD-SOFR", CivilDate.fromYmd {year = 42, month = 3, day = 5})); false)
-        handle Money.FinanceError message => String.isSubstring "0042-03-05" message);
+        handle FinanceError.Error {message, ...} => String.isSubstring "0042-03-05" message);
       Expect.raises ("addFixing NaN raises", isFinanceError, fn () =>
         Market.addFixing (fx0, "USD-SOFR", d1, nanVal));
       Expect.raises ("addFixing Inf raises", isFinanceError, fn () =>

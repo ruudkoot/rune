@@ -98,7 +98,7 @@ struct
       fun unwrapSibling (BoxedDyn b) : 'a M.t =
         case reconstruct dt (#nrows b, #ncols b, #payload b) of
           SOME m => m
-        | NONE => E.fail E.InvalidDtype ("boxed sparse dtype mismatch for " ^ D.name dt)
+        | NONE => E.fail (E.InvalidDtype, ("boxed sparse dtype mismatch for " ^ D.name dt))
     in
       BoxedDyn {
         dtypeId = D.id dt,
@@ -119,7 +119,7 @@ struct
         matVecFn = fn x =>
           let
             val xt = DT.unpackExn dt x handle TensorError.TensorError {message, ...} =>
-              E.fail E.InvalidDtype message
+              E.fail (E.InvalidDtype, message)
           in
             DT.pack (M.matVec (a, xt))
           end
@@ -198,8 +198,8 @@ struct
   fun unpackExn (dt : 'a D.dtype) (d : t) : 'a M.t =
     case unpack dt d of
       SOME a => a
-    | NONE => E.fail E.InvalidDtype
-        ("DynSparse.unpackExn: expected " ^ D.name dt ^ ", got " ^ D.idName (dtypeId d))
+    | NONE => E.fail (E.InvalidDtype,
+        ("DynSparse.unpackExn: expected " ^ D.name dt ^ ", got " ^ D.idName (dtypeId d)))
 
   fun shape (d : t) : int * int =
     case d of
@@ -251,7 +251,7 @@ struct
     | IntInf a => M.cast dstDt a
     | Rational a => M.cast dstDt a
     | Boxed (BoxedDyn b) =>
-        E.fail E.InvalidDtype ("cannot cast from boxed dtype " ^ D.idName (#dtypeId b))
+        E.fail (E.InvalidDtype, ("cannot cast from boxed dtype " ^ D.idName (#dtypeId b)))
 
   fun cast (dstId : D.dtype_id) (d : t) : t =
     if S.sameId (dtypeId d, dstId) then d
@@ -275,7 +275,7 @@ struct
       | D.IntInf => IntInf (castTo D.intInf d)
       | D.Rational => Rational (castTo D.rational d)
       | D.Boxed {name, ...} =>
-          E.fail E.InvalidDtype ("cannot cast dynamically to boxed dtype " ^ name)
+          E.fail (E.InvalidDtype, ("cannot cast dynamically to boxed dtype " ^ name))
 
   fun promotePair (a : t, b : t) : t * t =
     let
@@ -286,8 +286,8 @@ struct
       else
         case D.promoteId (idA, idB) of
           SOME cid => (cast cid a, cast cid b)
-        | NONE => E.fail E.InvalidDtype
-            ("no common dtype for " ^ D.idName idA ^ " and " ^ D.idName idB)
+        | NONE => E.fail (E.InvalidDtype,
+            ("no common dtype for " ^ D.idName idA ^ " and " ^ D.idName idB))
     end
 
   fun toCsr (d : t) : t =
@@ -377,7 +377,7 @@ struct
     | (IntInf x, IntInf y) => IntInf (M.add (x, y))
     | (Rational x, Rational y) => Rational (M.add (x, y))
     | (Boxed (BoxedDyn x), Boxed y) => Boxed (#addFn x y)
-    | _ => E.fail E.InvalidDtype "incompatible dtypes in DynSparse.add"
+    | _ => E.fail (E.InvalidDtype, "incompatible dtypes in DynSparse.add")
 
   fun matMul (a : t, b : t) : t =
     case promotePair (a, b) of
@@ -399,7 +399,7 @@ struct
     | (IntInf x, IntInf y) => IntInf (M.matMul (x, y))
     | (Rational x, Rational y) => Rational (M.matMul (x, y))
     | (Boxed (BoxedDyn x), Boxed y) => Boxed (#matMulFn x y)
-    | _ => E.fail E.InvalidDtype "incompatible dtypes in DynSparse.matMul"
+    | _ => E.fail (E.InvalidDtype, "incompatible dtypes in DynSparse.matMul")
 
   fun matVec (a : t, x : DT.t) : DT.t =
     let
@@ -410,11 +410,11 @@ struct
         else
           case D.promoteId (idA, idX) of
             SOME c => c
-          | NONE => E.fail E.InvalidDtype
-              ("no common dtype for " ^ D.idName idA ^ " and " ^ D.idName idX)
+          | NONE => E.fail (E.InvalidDtype,
+              ("no common dtype for " ^ D.idName idA ^ " and " ^ D.idName idX))
       val a' = cast cid a
       val x' = DT.cast cid x handle TensorError.TensorError {message, ...} =>
-        E.fail E.InvalidDtype message
+        E.fail (E.InvalidDtype, message)
     in
       case (a', x') of
         (F64 m, DT.F64 v) => DT.pack (M.matVec (m, v))
@@ -435,6 +435,6 @@ struct
       | (IntInf m, DT.IntInf v) => DT.pack (M.matVec (m, v))
       | (Rational m, DT.Rational v) => DT.pack (M.matVec (m, v))
       | (Boxed (BoxedDyn b), _) => #matVecFn b x'
-      | _ => E.fail E.InvalidDtype "incompatible dtypes in DynSparse.matVec"
+      | _ => E.fail (E.InvalidDtype, "incompatible dtypes in DynSparse.matVec")
     end
 end

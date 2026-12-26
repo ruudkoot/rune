@@ -16,6 +16,10 @@ the signature names and no others.
 | --- | --- | --- | --- | --- | --- |
 | [`Contract`](str/Contract.md) | :> | [`CONTRACT`](sig/CONTRACT.md) |  |  | [lib/finance/contract.sml](../../../lib/finance/contract.sml) |
 | [`CreditCurve`](str/CreditCurve.md) | :> | [`CREDIT_CURVE`](sig/CREDIT_CURVE.md) |  |  | [lib/finance/credit\_curve.sml](../../../lib/finance/credit_curve.sml) |
+| [`FinanceError`](str/FinanceError.md) | :> | [`FINANCE_ERROR`](sig/FINANCE_ERROR.md) |  |  | [lib/finance/finance\_error.sml](../../../lib/finance/finance_error.sml) |
+| [`FinanceLimits`](str/FinanceLimits.md) | :> | [`FINANCE_LIMITS`](sig/FINANCE_LIMITS.md) |  |  | [lib/finance/finance\_limits.sml](../../../lib/finance/finance_limits.sml) |
+| [`FinancePretty`](str/FinancePretty.md) | :> | [`FINANCE_PRETTY`](sig/FINANCE_PRETTY.md) |  |  | [lib/finance/finance\_pretty.sml](../../../lib/finance/finance_pretty.sml) |
+| [`FinanceRepl`](str/FinanceRepl.md) | :> | [`FINANCE_REPL`](sig/FINANCE_REPL.md) |  |  | [lib/finance/finance\_repl.sml](../../../lib/finance/finance_repl.sml) |
 | [`Instrument`](str/Instrument.md) | :> | [`INSTRUMENT`](sig/INSTRUMENT.md) |  |  | [lib/finance/instrument.sml](../../../lib/finance/instrument.sml) |
 | [`Legal`](str/Legal.md) | :> | [`LEGAL`](sig/LEGAL.md) |  |  | [lib/finance/legal.sml](../../../lib/finance/legal.sml) |
 | [`Market`](str/Market.md) | :> | [`MARKET`](sig/MARKET.md) |  |  | [lib/finance/market.sml](../../../lib/finance/market.sml) |

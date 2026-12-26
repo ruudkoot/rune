@@ -80,7 +80,7 @@ sig
   val bodyToNaifId : body -> int
 
   (* `openSpk lim src` indexes DAF/SPK headers from `src` in $O(1)$ data memory without reading Chebyshev records. *)
-  val openSpk : AstroError.limits -> ByteSource.source -> spk_kernel
+  val openSpk : AstroLimits.t -> ByteSource.source -> spk_kernel
 
   (* `spkSegments k` lists metadata for every SPK segment indexed in `k`. *)
   val spkSegments : spk_kernel -> spk_segment_info list
@@ -89,7 +89,7 @@ sig
   val closeSpk : spk_kernel -> unit
 
   (* `openJplDe lim src` indexes a binary JPL DE file (auto-detecting endianness, DE number, and constants). *)
-  val openJplDe : AstroError.limits -> ByteSource.source -> jpl_de_kernel
+  val openJplDe : AstroLimits.t -> ByteSource.source -> jpl_de_kernel
 
   (* `jplDeInfo k` returns metadata `{deNumber, startJd, stopJd, stepDays, auKm, emrat}` of `k`. *)
   val jplDeInfo : jpl_de_kernel -> {
@@ -105,7 +105,7 @@ sig
   val closeJplDe : jpl_de_kernel -> unit
 
   (* `parseTextKernel lim text` parses a NAIF SPICE text kernel (`PCK` / `LSK` `KPL/...` `\begindata` assignments). *)
-  val parseTextKernel : AstroError.limits -> string -> text_kernel
+  val parseTextKernel : AstroLimits.t -> string -> text_kernel
 
   (* `textKernelReals (k, name)` looks up a numeric array variable in `k`. *)
   val textKernelReals : text_kernel * string -> real vector option

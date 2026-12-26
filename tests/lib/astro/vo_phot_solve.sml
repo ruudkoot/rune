@@ -30,7 +30,7 @@ struct
 
   fun wrapDiag (f : unit -> unit) : unit =
     f ()
-    handle AstroError.AstroError e => Expect.fail (AstroError.format e)
+    handle AstroError.Error e => Expect.fail (AstroError.format e)
 
   fun colSpec (name, ct, rep, tnull) : FitsTable.column_spec = {
     name = name,
@@ -96,8 +96,8 @@ struct
         List.all (fn enc =>
           let
             val xmlDoc = AstroVo.toVotableXml enc vdoc
-            val parsed = AstroVo.parseVotable AstroError.defaultLimits xmlDoc
-            val parsed2 = AstroVo.parseVotableString AstroError.defaultLimits (Xml.toString xmlDoc)
+            val parsed = AstroVo.parseVotable AstroLimits.default xmlDoc
+            val parsed2 = AstroVo.parseVotableString AstroLimits.default (Xml.toString xmlDoc)
             val tBack = #data (List.hd (#tables parsed))
             val tBack2 = #data (List.hd (#tables parsed2))
             val ras = FitsTable.getReals (tBack, "RA")
@@ -280,7 +280,7 @@ struct
         sharpLo = 0.1, sharpHi = 1.5,
         roundLo = ~1.0, roundHi = 1.0,
         excludeBorder = true,
-        limits = AstroError.defaultLimits
+        limits = AstroLimits.default
       }
       val daoSrcs = AstroPhot.daoStarFind daoCfg {image = sub, maskOpt = NONE}
 
@@ -290,7 +290,7 @@ struct
         connectivity = 8,
         deblendLevels = 32,
         deblendContrast = 0.005,
-        limits = AstroError.defaultLimits
+        limits = AstroLimits.default
       }
       val {sources = segSrcs, segMap} = AstroPhot.detectSources segCfg {
         image = sub, rmsOpt = SOME (#rmsMap bg), maskOpt = NONE
@@ -462,13 +462,13 @@ struct
         scaleHiArcmin = 1800.0,
         maxStarsPerCell = 40,
         maxQuadsPerCell = 80,
-        limits = AstroError.defaultLimits
+        limits = AstroLimits.default
       }
       val idx = AstroSolve.buildIndex buildCfg bright
       val (sink, getBytes) = ByteSink.toBytes ()
       val () = AstroIo.writeQuadIndex (idx, sink)
       val idxBytes = getBytes ()
-      val idxBack = AstroIo.readQuadIndex AstroError.defaultLimits (ByteSource.fromBytes idxBytes)
+      val idxBack = AstroIo.readQuadIndex AstroLimits.default (ByteSource.fromBytes idxBytes)
       val info = AstroSolve.indexInfo idxBack
 
       val ctx = AstroFrame.defaultObsContext AstroTime.j2000TT
@@ -532,7 +532,7 @@ struct
         logOddsThreshold = 15.0,
         maxImageStars = 80,
         enableTriangleFallback = true,
-        limits = AstroError.defaultLimits
+        limits = AstroLimits.default
       }
       val (resRotOpt, rng1) = AstroSolve.solve solveCfgRot {
         indexes = [idxBack],
@@ -601,7 +601,7 @@ struct
         end)
       val daoFound = AstroPhot.daoStarFind {
         fwhm = 3.8, threshold = 10.0, sharpLo = 0.1, sharpHi = 1.5,
-        roundLo = ~1.0, roundHi = 1.0, excludeBorder = true, limits = AstroError.defaultLimits
+        roundLo = ~1.0, roundHi = 1.0, excludeBorder = true, limits = AstroLimits.default
       } {image = AstroIo.fitsArrayToImage2d skyImg, maskOpt = NONE}
       val (resPhotOpt, _) = AstroSolve.solveFromPhotSources {
         imageWidth = wImg, imageHeight = hImg,
@@ -609,7 +609,7 @@ struct
         centerHintOpt = NONE, sipOrder = NONE,
         matchTolPix = 3.0, logOddsThreshold = 15.0,
         maxImageStars = 60, enableTriangleFallback = true,
-        limits = AstroError.defaultLimits
+        limits = AstroLimits.default
       } {indexes = [idxBack], sources = daoFound, rng = rng2}
 
       (* Test 4: solveTriangleInMemory + synthetic astrometry.net reader *)
@@ -629,7 +629,7 @@ struct
         centerHintOpt = NONE, sipOrder = NONE,
         matchTolPix = 2.5, logOddsThreshold = 10.0,
         maxImageStars = 40, enableTriangleFallback = true,
-        limits = AstroError.defaultLimits
+        limits = AstroLimits.default
       } {catalog = localStars, stars = localImgStars}
 
       (* Synthetic astrometry.net index reader check *)
@@ -637,7 +637,7 @@ struct
       val synQuads = [(0, 1, 2, 3), (0, 2, 4, 5)]
       val synCodes = [(0.3, 0.4, 0.6, 0.7), (0.2, 0.5, 0.4, 0.8)]
       val anetBytes = makeSyntheticAstrometryNetFits (synStarSubset, synQuads, synCodes)
-      val anetIdx = AstroIo.readAstrometryNetIndex AstroError.defaultLimits (ByteSource.fromBytes anetBytes)
+      val anetIdx = AstroIo.readAstrometryNetIndex AstroLimits.default (ByteSource.fromBytes anetBytes)
       val anetInfo = AstroSolve.indexInfo anetIdx
       val _ = ignore triCat
     in

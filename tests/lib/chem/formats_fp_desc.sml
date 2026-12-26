@@ -173,15 +173,24 @@ struct
       val docMol = Pretty.render 80 (ChemFormat.molToDoc {ascii = true, maxAtoms = 10} etoh)
       val docRxn = Pretty.render 80 (ChemFormat.reactionToDoc {ascii = true, maxAtoms = 10} rxn)
       val () = ChemRepl.installPrinters ()
+      val savedOpts = ChemRepl.getPrintOptions ()
       val () = ChemRepl.ascii := true
+      val syncedOpts = ChemRepl.getPrintOptions ()
       val replMol = Pretty.render 80 (ChemRepl.prettyMol etoh)
       val replRxn = Pretty.render 80 (ChemRepl.prettyReaction rxn)
+      val () = ChemRepl.setPrintOptions {maxAtoms = 10, ascii = false, showFormula = false, showProperties = false}
+      val compactMol = Pretty.render 80 (ChemRepl.prettyMol etoh)
+      val () = ChemRepl.setPrintOptions savedOpts
     in
       check ("ChemFormat Pretty.doc formatters and ChemRepl printers render formulas and reactions",
              String.isSubstring "C2H6O" docMol
              andalso String.isSubstring "Reaction" docRxn
              andalso String.isSubstring "C2H6O" replMol
-             andalso String.isSubstring "Reaction" replRxn)
+             andalso String.isSubstring "Reaction" replRxn
+             andalso #ascii syncedOpts = true
+             andalso not (String.isSubstring "C2H6O" compactMol)
+             andalso not (!ChemRepl.ascii)
+             andalso #showFormula (ChemRepl.getPrintOptions ()) = true)
     end
 
   fun testBitVectAndCountOps () =

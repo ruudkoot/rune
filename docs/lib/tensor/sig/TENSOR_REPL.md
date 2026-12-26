@@ -29,6 +29,9 @@ When `lib/tensor` is loaded in `rune-repl`, [`TensorRepl`](../str/TensorRepl.md)
 installs custom pretty-printers. In batch programs compiled by `rune`,
 printer registration is a zero-cost no-op.
 
+**Equivalents** NumPy `numpy.set_printoptions`; PyTorch `torch.set_printoptions`;
+Poly/ML `PolyML.addPrettyPrinter`.
+
 ## Interface
 
 <pre>

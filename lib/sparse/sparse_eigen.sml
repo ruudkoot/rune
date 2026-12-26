@@ -136,8 +136,8 @@ struct
     | D.F32 => false
     | D.C128 => true
     | D.C64 => true
-    | _ => E.fail E.InvalidDtype
-             (who ^ " supports F64, F32, C128, C64; got " ^ D.name dt)
+    | _ => E.fail (E.InvalidDtype,
+             (who ^ " supports F64, F32, C128, C64; got " ^ D.name dt))
 
   fun checkFiniteRealVec (rv : RealVector.vector, who : string) : unit =
     let
@@ -145,7 +145,7 @@ struct
       fun lp i =
         if i >= len then ()
         else if Real.isFinite (RealVector.sub (rv, i)) then lp (i + 1)
-        else E.fail E.NonFiniteInput (who ^ ": non-finite value in matrix or vector")
+        else E.fail (E.NonFiniteInput, (who ^ ": non-finite value in matrix or vector"))
     in lp 0 end
 
   fun checkFiniteSparse (a : 'a M.t, who : string) : unit =
@@ -161,26 +161,26 @@ struct
             let val t = T.fromVector dt ([nnz], M.values a)
             in
               if T.item (T.all {axes = NONE, keepdims = false} (T.isFinite t)) then ()
-              else E.fail E.NonFiniteInput (who ^ ": non-finite entry in matrix")
+              else E.fail (E.NonFiniteInput, (who ^ ": non-finite entry in matrix"))
             end
         | DS.C128 _ =>
             let val t = T.fromVector dt ([nnz], M.values a)
             in
               if T.item (T.all {axes = NONE, keepdims = false} (T.isFinite t)) then ()
-              else E.fail E.NonFiniteInput (who ^ ": non-finite entry in matrix")
+              else E.fail (E.NonFiniteInput, (who ^ ": non-finite entry in matrix"))
             end
         | DS.C64 _ =>
             let val t = T.fromVector dt ([nnz], M.values a)
             in
               if T.item (T.all {axes = NONE, keepdims = false} (T.isFinite t)) then ()
-              else E.fail E.NonFiniteInput (who ^ ": non-finite entry in matrix")
+              else E.fail (E.NonFiniteInput, (who ^ ": non-finite entry in matrix"))
             end
-        | _ => E.fail E.InvalidDtype (who ^ ": unsupported dtype " ^ D.name dt)
+        | _ => E.fail (E.InvalidDtype, (who ^ ": unsupported dtype " ^ D.name dt))
     end
 
   fun checkFiniteTensor (t : 'a T.t, who : string) : unit =
     if T.item (T.all {axes = NONE, keepdims = false} (T.isFinite t)) then ()
-    else E.fail E.NonFiniteInput (who ^ ": non-finite value (NaN or Inf)")
+    else E.fail (E.NonFiniteInput, (who ^ ": non-finite value (NaN or Inf)"))
 
   fun cMul (ar : real, ai : real, br : real, bi : real) : real * real =
     (ar * br - ai * bi, ar * bi + ai * br)
@@ -758,28 +758,28 @@ struct
       val k = #k opts
     in
       if k < 1 orelse k > n then
-        E.fail E.InvalidOption
-          (who ^ ": k must satisfy 1 <= k <= n (" ^ Int.toString n ^ "), got " ^ Int.toString k)
+        E.fail (E.InvalidOption,
+          (who ^ ": k must satisfy 1 <= k <= n (" ^ Int.toString n ^ "), got " ^ Int.toString k))
       else if not (Real.isFinite (#tol opts)) orelse #tol opts < 0.0 then
-        E.fail E.InvalidOption (who ^ ": tol must be finite and >= 0")
+        E.fail (E.InvalidOption, (who ^ ": tol must be finite and >= 0"))
       else if #maxIter opts < 1 then
-        E.fail E.InvalidOption (who ^ ": maxIter must be >= 1")
+        E.fail (E.InvalidOption, (who ^ ": maxIter must be >= 1"))
       else
         (case #ncv opts of
            NONE => ()
          | SOME c =>
              if c < k orelse c > n then
-               E.fail E.InvalidOption
-                 (who ^ ": ncv must satisfy k <= ncv <= n, got " ^ Int.toString c)
+               E.fail (E.InvalidOption,
+                 (who ^ ": ncv must satisfy k <= ncv <= n, got " ^ Int.toString c))
              else ());
       case #mode opts of
         ModeRegular => ()
       | ModeShiftInvert s =>
-          if Real.isFinite s then () else E.fail E.NonFiniteInput (who ^ ": non-finite sigma")
+          if Real.isFinite s then () else E.fail (E.NonFiniteInput, (who ^ ": non-finite sigma"))
       | ModeBuckling s =>
-          if Real.isFinite s then () else E.fail E.NonFiniteInput (who ^ ": non-finite sigma")
+          if Real.isFinite s then () else E.fail (E.NonFiniteInput, (who ^ ": non-finite sigma"))
       | ModeCayley s =>
-          if Real.isFinite s then () else E.fail E.NonFiniteInput (who ^ ": non-finite sigma")
+          if Real.isFinite s then () else E.fail (E.NonFiniteInput, (who ^ ": non-finite sigma"))
     end
 
   fun whichSymToStr (w : which_sym) : string =
@@ -798,7 +798,7 @@ struct
       val nc = M.cols a
       val () =
         if nr <> nc then
-          E.fail E.NotSquare ("SparseEigen.eigsh: expected square matrix A, got " ^ Int.toString nr ^ " x " ^ Int.toString nc)
+          E.fail (E.NotSquare, ("SparseEigen.eigsh: expected square matrix A, got " ^ Int.toString nr ^ " x " ^ Int.toString nc))
         else ()
       val () = checkFiniteSparse (a, "SparseEigen.eigsh")
       val () =
@@ -807,7 +807,7 @@ struct
         | SOME bMat =>
             (S.checkSameDtype (dt, M.dtype bMat);
              if M.rows bMat <> nr orelse M.cols bMat <> nr then
-               E.fail E.DimensionMismatch "SparseEigen.eigsh: B dimensions must match A"
+               E.fail (E.DimensionMismatch, "SparseEigen.eigsh: B dimensions must match A")
              else checkFiniteSparse (bMat, "SparseEigen.eigsh"))
       val () = validateEigshOpts (nr, opts, "SparseEigen.eigsh")
 
@@ -824,7 +824,7 @@ struct
               in
                 if nnz >= #minNnz bk andalso IntInf.>= (flops, #minFlops bk) then
                   let
-                    val csr64 = case DS.pack csr of DS.F64 mf => mf | _ => E.fail E.InvalidDtype "internal"
+                    val csr64 = case DS.pack csr of DS.F64 mf => mf | _ => E.fail (E.InvalidDtype, "internal")
                     val desc : B.csr_f64_desc = {
                       nrows = nr, ncols = nc,
                       rowPtr = M.rowPtr csr64, colIdx = M.colIdx csr64, values = M.valuesReal csr64
@@ -896,8 +896,8 @@ struct
               else M.isHermitian {tol = 1.0e~7} (valOf a128Opt)
             val () =
               if not isSym then
-                E.fail (if isCpx then E.NotHermitian else E.NotSymmetric)
-                  "SparseEigen.eigsh: matrix A must be symmetric/Hermitian"
+                E.fail (if isCpx then E.NotHermitian else E.NotSymmetric,
+                  "SparseEigen.eigsh: matrix A must be symmetric/Hermitian")
               else ()
 
             fun solveDir64 (fac : real SD.factor) (arr : RealArray.array) : RealArray.array =
@@ -1027,7 +1027,7 @@ struct
       val (nr, nc) = LO.shape op1
       val () =
         if nr <> nc then
-          E.fail E.NotSquare "SparseEigen.eigshOp: operator must be square"
+          E.fail (E.NotSquare, "SparseEigen.eigshOp: operator must be square")
         else ()
       val () =
         case bOp of
@@ -1035,7 +1035,7 @@ struct
         | SOME bop =>
             (S.checkSameDtype (dt, LO.dtype bop);
              if LO.rows bop <> nr orelse LO.cols bop <> nr then
-               E.fail E.DimensionMismatch "SparseEigen.eigshOp: bOp dimensions must match op"
+               E.fail (E.DimensionMismatch, "SparseEigen.eigshOp: bOp dimensions must match op")
              else ())
       val () = validateEigshOpts (nr, opts, "SparseEigen.eigshOp")
 
@@ -1179,13 +1179,13 @@ struct
       val (nr, nc) = LO.shape a
       val k = #k opts
       val () =
-        if nr <> nc then E.fail E.NotSquare "SparseEigen.lobpcg: A must be square"
+        if nr <> nc then E.fail (E.NotSquare, "SparseEigen.lobpcg: A must be square")
         else if k < 1 orelse k > nr then
-          E.fail E.InvalidOption ("SparseEigen.lobpcg: k must be in [1, n], got " ^ Int.toString k)
+          E.fail (E.InvalidOption, ("SparseEigen.lobpcg: k must be in [1, n], got " ^ Int.toString k))
         else if not (Real.isFinite (#tol opts)) orelse #tol opts < 0.0 then
-          E.fail E.InvalidOption "SparseEigen.lobpcg: tol must be finite and >= 0"
+          E.fail (E.InvalidOption, "SparseEigen.lobpcg: tol must be finite and >= 0")
         else if #maxIter opts < 1 then
-          E.fail E.InvalidOption "SparseEigen.lobpcg: maxIter must be >= 1"
+          E.fail (E.InvalidOption, "SparseEigen.lobpcg: maxIter must be >= 1")
         else ()
       val () =
         case b of
@@ -1193,7 +1193,7 @@ struct
         | SOME bm =>
             (S.checkSameDtype (dt, LO.dtype bm);
              if LO.rows bm <> nr orelse LO.cols bm <> nr then
-               E.fail E.DimensionMismatch "SparseEigen.lobpcg: B shape mismatch"
+               E.fail (E.DimensionMismatch, "SparseEigen.lobpcg: B shape mismatch")
              else ())
       val () =
         case precond of
@@ -1201,7 +1201,7 @@ struct
         | SOME pm =>
             (S.checkSameDtype (dt, LO.dtype pm);
              if LO.rows pm <> nr orelse LO.cols pm <> nr then
-               E.fail E.DimensionMismatch "SparseEigen.lobpcg: precond shape mismatch"
+               E.fail (E.DimensionMismatch, "SparseEigen.lobpcg: precond shape mismatch")
              else ())
       val () =
         case x0 of
@@ -1209,7 +1209,7 @@ struct
         | SOME xt =>
             (S.checkSameDtype (dt, T.dtype xt);
              if T.shape xt <> [nr, k] then
-               E.fail E.DimensionMismatch "SparseEigen.lobpcg: x0 must have shape [n, k]"
+               E.fail (E.DimensionMismatch, "SparseEigen.lobpcg: x0 must have shape [n, k]")
              else checkFiniteTensor (xt, "SparseEigen.lobpcg"))
 
       val rng = ref (Random.fromSeed (if #seed opts = 0w0 then (0wx9E3779B97F4A7C15 : Word64.word) else #seed opts))
@@ -2343,23 +2343,23 @@ struct
     let val k = #k opts
     in
       if k < 1 orelse k > n then
-        E.fail E.InvalidOption (who ^ ": k must satisfy 1 <= k <= n, got " ^ Int.toString k)
+        E.fail (E.InvalidOption, (who ^ ": k must satisfy 1 <= k <= n, got " ^ Int.toString k))
       else if not (Real.isFinite (#tol opts)) orelse #tol opts < 0.0 then
-        E.fail E.InvalidOption (who ^ ": tol must be finite and >= 0")
+        E.fail (E.InvalidOption, (who ^ ": tol must be finite and >= 0"))
       else if #maxIter opts < 1 then
-        E.fail E.InvalidOption (who ^ ": maxIter must be >= 1")
+        E.fail (E.InvalidOption, (who ^ ": maxIter must be >= 1"))
       else
         (case #ncv opts of
            NONE => ()
          | SOME c =>
              if c < k orelse c > n then
-               E.fail E.InvalidOption (who ^ ": ncv must satisfy k <= ncv <= n, got " ^ Int.toString c)
+               E.fail (E.InvalidOption, (who ^ ": ncv must satisfy k <= ncv <= n, got " ^ Int.toString c))
              else ());
       case #sigma opts of
         NONE => ()
       | SOME {re, im} =>
           if Real.isFinite re andalso Real.isFinite im then ()
-          else E.fail E.NonFiniteInput (who ^ ": non-finite sigma")
+          else E.fail (E.NonFiniteInput, (who ^ ": non-finite sigma"))
     end
 
   fun whichGenToStr (w : which_gen) : string =
@@ -2373,7 +2373,7 @@ struct
       val nr = M.rows a
       val nc = M.cols a
       val () =
-        if nr <> nc then E.fail E.NotSquare "SparseEigen.eigs: matrix A must be square" else ()
+        if nr <> nc then E.fail (E.NotSquare, "SparseEigen.eigs: matrix A must be square") else ()
       val () = checkFiniteSparse (a, "SparseEigen.eigs")
       val () =
         case b of
@@ -2381,7 +2381,7 @@ struct
         | SOME bMat =>
             (S.checkSameDtype (dt, M.dtype bMat);
              if M.rows bMat <> nr orelse M.cols bMat <> nr then
-               E.fail E.DimensionMismatch "SparseEigen.eigs: B dimensions must match A"
+               E.fail (E.DimensionMismatch, "SparseEigen.eigs: B dimensions must match A")
              else checkFiniteSparse (bMat, "SparseEigen.eigs"))
       val () = validateEigsOpts (nr, opts, "SparseEigen.eigs")
 
@@ -2397,7 +2397,7 @@ struct
               in
                 if nnz >= #minNnz bk andalso IntInf.>= (flops, #minFlops bk) then
                   let
-                    val csr64 = case DS.pack csr of DS.F64 mf => mf | _ => E.fail E.InvalidDtype "internal"
+                    val csr64 = case DS.pack csr of DS.F64 mf => mf | _ => E.fail (E.InvalidDtype, "internal")
                     val desc : B.csr_f64_desc = {
                       nrows = nr, ncols = nc,
                       rowPtr = M.rowPtr csr64, colIdx = M.colIdx csr64, values = M.valuesReal csr64
@@ -2546,7 +2546,7 @@ struct
       val dt = LO.dtype op1
       val isCpx = checkSupportedDtype (dt, "SparseEigen.eigsOp")
       val (nr, nc) = LO.shape op1
-      val () = if nr <> nc then E.fail E.NotSquare "SparseEigen.eigsOp: operator must be square" else ()
+      val () = if nr <> nc then E.fail (E.NotSquare, "SparseEigen.eigsOp: operator must be square") else ()
       val () = validateEigsOpts (nr, opts, "SparseEigen.eigsOp")
       val kryOpts = {
         rtol = Real.min (1.0e~12, #tol opts * 1.0e~2),
@@ -3030,18 +3030,18 @@ struct
       val k = #k opts
     in
       if k < 1 orelse k > minDim then
-        E.fail E.InvalidOption
-          (who ^ ": k must satisfy 1 <= k <= min(m, n) (" ^ Int.toString minDim ^ "), got " ^ Int.toString k)
+        E.fail (E.InvalidOption,
+          (who ^ ": k must satisfy 1 <= k <= min(m, n) (" ^ Int.toString minDim ^ "), got " ^ Int.toString k))
       else if not (Real.isFinite (#tol opts)) orelse #tol opts < 0.0 then
-        E.fail E.InvalidOption (who ^ ": tol must be finite and >= 0")
+        E.fail (E.InvalidOption, (who ^ ": tol must be finite and >= 0"))
       else if #maxIter opts < 1 then
-        E.fail E.InvalidOption (who ^ ": maxIter must be >= 1")
+        E.fail (E.InvalidOption, (who ^ ": maxIter must be >= 1"))
       else
         case #ncv opts of
           NONE => ()
         | SOME c =>
             if c < k orelse c > minDim then
-              E.fail E.InvalidOption (who ^ ": ncv must satisfy k <= ncv <= min(m, n)")
+              E.fail (E.InvalidOption, (who ^ ": ncv must satisfy k <= ncv <= min(m, n)"))
             else ()
     end
 
@@ -3116,9 +3116,9 @@ struct
       val minDim = Int.min (m, n)
       val () =
         if k < 1 orelse k > minDim then
-          E.fail E.InvalidOption "SparseEigen.svdsRandomized: k must be in [1, min(m, n)]"
+          E.fail (E.InvalidOption, "SparseEigen.svdsRandomized: k must be in [1, min(m, n)]")
         else if oversampling < 0 orelse nPowerIter < 0 then
-          E.fail E.InvalidOption "SparseEigen.svdsRandomized: oversampling and nPowerIter must be >= 0"
+          E.fail (E.InvalidOption, "SparseEigen.svdsRandomized: oversampling and nPowerIter must be >= 0")
         else ()
       val () = checkFiniteSparse (a, "SparseEigen.svdsRandomized")
       val l = Int.min (minDim, k + oversampling)
@@ -3196,11 +3196,11 @@ struct
       val isCpx = checkSupportedDtype (dt, "SparseEigen.powerIteration")
       val (nr, nc) = LO.shape op1
       val () =
-        if nr <> nc then E.fail E.NotSquare "SparseEigen.powerIteration: operator must be square"
+        if nr <> nc then E.fail (E.NotSquare, "SparseEigen.powerIteration: operator must be square")
         else if not (Real.isFinite tol) orelse tol < 0.0 then
-          E.fail E.InvalidOption "SparseEigen.powerIteration: tol must be finite and >= 0"
+          E.fail (E.InvalidOption, "SparseEigen.powerIteration: tol must be finite and >= 0")
         else if maxIter < 1 then
-          E.fail E.InvalidOption "SparseEigen.powerIteration: maxIter must be >= 1"
+          E.fail (E.InvalidOption, "SparseEigen.powerIteration: maxIter must be >= 1")
         else ()
     in
       if nr = 0 then
@@ -3263,13 +3263,13 @@ struct
       val isCpx = checkSupportedDtype (dt, "SparseEigen.inverseIteration")
       val (nr, nc) = M.shape a
       val () =
-        if nr <> nc then E.fail E.NotSquare "SparseEigen.inverseIteration: matrix must be square"
+        if nr <> nc then E.fail (E.NotSquare, "SparseEigen.inverseIteration: matrix must be square")
         else if not (Real.isFinite shift) then
-          E.fail E.NonFiniteInput "SparseEigen.inverseIteration: non-finite shift"
+          E.fail (E.NonFiniteInput, "SparseEigen.inverseIteration: non-finite shift")
         else if not (Real.isFinite tol) orelse tol < 0.0 then
-          E.fail E.InvalidOption "SparseEigen.inverseIteration: tol must be finite and >= 0"
+          E.fail (E.InvalidOption, "SparseEigen.inverseIteration: tol must be finite and >= 0")
         else if maxIter < 1 then
-          E.fail E.InvalidOption "SparseEigen.inverseIteration: maxIter must be >= 1"
+          E.fail (E.InvalidOption, "SparseEigen.inverseIteration: maxIter must be >= 1")
         else ()
       val () = checkFiniteSparse (a, "SparseEigen.inverseIteration")
     in
@@ -3315,13 +3315,13 @@ struct
       val isCpx = checkSupportedDtype (dt, "SparseEigen.subspaceIteration")
       val (nr, nc) = LO.shape op1
       val () =
-        if nr <> nc then E.fail E.NotSquare "SparseEigen.subspaceIteration: operator must be square"
+        if nr <> nc then E.fail (E.NotSquare, "SparseEigen.subspaceIteration: operator must be square")
         else if k < 1 orelse k > nr then
-          E.fail E.InvalidOption "SparseEigen.subspaceIteration: k must be in [1, n]"
+          E.fail (E.InvalidOption, "SparseEigen.subspaceIteration: k must be in [1, n]")
         else if not (Real.isFinite tol) orelse tol < 0.0 then
-          E.fail E.InvalidOption "SparseEigen.subspaceIteration: tol must be finite and >= 0"
+          E.fail (E.InvalidOption, "SparseEigen.subspaceIteration: tol must be finite and >= 0")
         else if maxIter < 1 then
-          E.fail E.InvalidOption "SparseEigen.subspaceIteration: maxIter must be >= 1"
+          E.fail (E.InvalidOption, "SparseEigen.subspaceIteration: maxIter must be >= 1")
         else ()
       val rng = ref (Random.fromSeed (if seed = 0w0 then 0wx9E3779B97F4A7C15 else seed))
       val o64Opt = if not isCpx then SOME (opToF64 op1) else NONE

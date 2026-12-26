@@ -25,7 +25,7 @@ ArviZ-compatible `InferenceData` JSON and `.npz` archive interchange over
 `lib/json` and `lib/tensor/io` with pre-allocation [`StatsLimits.t`](../../stats-core/sig/STATS_LIMITS.md#type-t)
 enforcement (`maxJsonDepth`, `maxChains`, `maxDraws`, `maxBytes`).
 
-External equivalents: Python ArviZ InferenceData JSON and NetCDF/NPZ
+**Equivalents** Python ArviZ `InferenceData` JSON and NetCDF/NPZ
 archive interchange.
 
 ## Interface

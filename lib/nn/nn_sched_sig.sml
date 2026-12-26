@@ -1,7 +1,7 @@
 (* Pure-functional learning-rate schedules (`int -> real`) and stateful
    `ReduceLROnPlateau` adaptive scheduler.
 
-   External equivalents: PyTorch torch.optim.lr_scheduler,
+   Equivalents: PyTorch torch.optim.lr_scheduler,
    Optax schedules (`linear_schedule`, `cosine_decay_schedule`, ...).
 
    Area: Machine learning, NLP, and vision *)

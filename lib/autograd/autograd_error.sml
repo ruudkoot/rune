@@ -17,7 +17,8 @@ struct
 
   type info = {code : error_code, message : string}
 
-  exception AutogradError of info
+  exception Error of info
+  exception AutogradError = Error
 
   fun codeToString (c : error_code) : string =
     case c of
@@ -37,5 +38,5 @@ struct
     "[" ^ codeToString code ^ "] " ^ msg
 
   fun fail (code : error_code, msg : string) : 'a =
-    raise AutogradError {code = code, message = msg}
+    raise Error {code = code, message = msg}
 end

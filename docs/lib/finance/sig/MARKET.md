@@ -26,6 +26,8 @@ calibrated curves/surfaces from immutable historical fixings, paired with
 PSD correlation matrices (Higham 2002 repair), Sha256 component fingerprints,
 and selective incremental recalibration on factor bumps.
 
+**Equivalents** QuantLib `Quote` / `RelinkableHandle`; OpenGamma Strata `MarketData` / `ImmutableMarketData`.
+
 ## Interface
 
 <pre>
@@ -206,7 +208,7 @@ val addFixing : fixings * string * CivilDate.t * real -> fixings
 
 `addFixing (fx, indexId, date, value)` records a historical fixing observation for `(indexId, date)`.
 
-**Raises** [`Money.FinanceError`](../sig/MONEY.md#exn-financeerror) if `value` is non-finite.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if `value` is non-finite.
 
 **Example** `let val d = CivilDate.fromYmd {year = 2026, month = 1, day = 2} val fx = addFixing (emptyFixings, "USD-SOFR", d, 0.0425) in case lookupFixing (fx, "USD-SOFR", d) of SOME v => Real.abs (v - 0.0425) < 1.0e~15 | NONE => false end`
 
@@ -232,7 +234,7 @@ val lookupFixing : fixings * string * CivilDate.t -> real option
 val requireFixing : fixings * string * CivilDate.t -> real
 ```
 
-`requireFixing (fx, indexId, date)` returns the recorded fixing or raises [`Money.FinanceError`](../sig/MONEY.md#exn-financeerror) if missing.
+`requireFixing (fx, indexId, date)` returns the recorded fixing or raises [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if missing.
 
 ### <a name="val-recorddefault"></a>`recordDefault`
 
@@ -242,7 +244,7 @@ val recordDefault : fixings * string * {defaultDate : CivilDate.t, realizedRecov
 
 `recordDefault (fx, entityId, info)` records a historical credit default event prior to [`asOf`](#val-asof).
 
-**Raises** [`Money.FinanceError`](../sig/MONEY.md#exn-financeerror) if `#realizedRecovery info` is outside `[0.0, 1.0]`.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if `#realizedRecovery info` is outside `[0.0, 1.0]`.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -270,7 +272,7 @@ val identityCorrelation : string vector -> correlation_matrix
 
 `identityCorrelation factors` creates an identity correlation matrix over distinct `factors`.
 
-**Raises** [`Money.FinanceError`](../sig/MONEY.md#exn-financeerror) if `factors` contains duplicate names.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if `factors` contains duplicate names.
 
 ### <a name="val-correlationfrommatrix"></a>`correlationFromMatrix`
 
@@ -280,7 +282,7 @@ val correlationFromMatrix : string vector * Tensor.f64 -> correlation_matrix
 
 `correlationFromMatrix (factors, mat)` validates symmetry, unit diagonal, `[-1, 1]` bounds, and positive-semidefiniteness of `mat`.
 
-**Raises** [`Money.FinanceError`](../sig/MONEY.md#exn-financeerror) if `mat` is not a valid PSD correlation matrix.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if `mat` is not a valid PSD correlation matrix.
 
 ### <a name="val-nearestcorrelationmatrix"></a>`nearestCorrelationMatrix`
 
@@ -290,7 +292,7 @@ val nearestCorrelationMatrix : {maxIters : int, tol : real} -> string vector * T
 
 `nearestCorrelationMatrix opts (factors, mat)` projects `mat` onto the nearest PSD unit-diagonal correlation matrix via Higham (2002).
 
-**Raises** [`Money.FinanceError`](../sig/MONEY.md#exn-financeerror) if `mat` is not square, non-finite, or `factors` mismatches dimension.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if `mat` is not square, non-finite, or `factors` mismatches dimension.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -390,7 +392,7 @@ val withBootstrappedProjectionCurve : t * {
 
 `withBootstrappedProjectionCurve (m, spec)` bootstraps a projection curve against `#discountCurveId spec`, records its recipe, and installs it in `m`.
 
-**Raises** [`Money.FinanceError`](../sig/MONEY.md#exn-financeerror) if `#discountCurveId spec` is missing or forms a dependency cycle.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if `#discountCurveId spec` is missing or forms a dependency cycle.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -417,7 +419,7 @@ val yieldCurve : t * string -> YieldCurve.t
 
 `yieldCurve (m, curveId)` retrieves the calibrated yield curve `curveId`.
 
-**Raises** [`Money.FinanceError`](../sig/MONEY.md#exn-financeerror) if `curveId` is not present in `m`.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if `curveId` is not present in `m`.
 
 ### <a name="val-discountcurveforcurrency"></a>`discountCurveForCurrency`
 
@@ -427,7 +429,7 @@ val discountCurveForCurrency : t * Money.currency -> YieldCurve.t
 
 `discountCurveForCurrency (m, ccy)` retrieves the default OIS discount curve bound to `ccy`.
 
-**Raises** [`Money.FinanceError`](../sig/MONEY.md#exn-financeerror) if no default discount curve is registered for `ccy`.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if no default discount curve is registered for `ccy`.
 
 ### <a name="val-withfxspot"></a>`withFxSpot`
 
@@ -437,7 +439,7 @@ val withFxSpot : t * Money.currency * Money.currency * real -> t
 
 `withFxSpot (m, base, quote, rate)` registers spot exchange rate `rate` (quote units per 1 base unit).
 
-**Raises** [`Money.FinanceError`](../sig/MONEY.md#exn-financeerror) if `base = quote` or `rate <= 0.0` or non-finite.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if `base = quote` or `rate <= 0.0` or non-finite.
 
 ### <a name="val-fxspot"></a>`fxSpot`
 
@@ -447,7 +449,7 @@ val fxSpot : t * Money.currency * Money.currency -> real
 
 `fxSpot (m, base, quote)` returns `1.0` when `base = quote`, direct or inverse spot, or triangular cross rate via available hub currencies.
 
-**Raises** [`Money.FinanceError`](../sig/MONEY.md#exn-financeerror) if no FX path connects `base` and `quote`.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if no FX path connects `base` and `quote`.
 
 ### <a name="val-fxforward"></a>`fxForward`
 
@@ -465,7 +467,7 @@ val withEquity : t * equity_data -> t
 
 `withEquity (m, eq)` installs equity spot, dividend yield, discrete dividends, and curve/vol bindings in `m`.
 
-**Raises** [`Money.FinanceError`](../sig/MONEY.md#exn-financeerror) if `#spot eq <= 0.0` or non-finite.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if `#spot eq <= 0.0` or non-finite.
 
 ### <a name="val-equity"></a>`equity`
 
@@ -475,7 +477,7 @@ val equity : t * string -> equity_data
 
 `equity (m, ticker)` retrieves equity market data for `ticker`.
 
-**Raises** [`Money.FinanceError`](../sig/MONEY.md#exn-financeerror) if `ticker` is absent.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if `ticker` is absent.
 
 ### <a name="val-equityforward"></a>`equityForward`
 
@@ -501,7 +503,7 @@ val volSurface : t * string -> VolSurface.t
 
 `volSurface (m, surfaceId)` retrieves volatility surface `surfaceId`.
 
-**Raises** [`Money.FinanceError`](../sig/MONEY.md#exn-financeerror) if `surfaceId` is absent.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if `surfaceId` is absent.
 
 ### <a name="val-withcreditcurve"></a>`withCreditCurve`
 
@@ -541,7 +543,7 @@ val creditCurve : t * string -> CreditCurve.t
 
 `creditCurve (m, entityId)` retrieves the credit survival curve for `entityId`.
 
-**Raises** [`Money.FinanceError`](../sig/MONEY.md#exn-financeerror) if `entityId` is absent.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if `entityId` is absent.
 
 ### <a name="val-withcorrelations"></a>`withCorrelations`
 
@@ -591,7 +593,7 @@ val applyBump : t * (Money.risk_factor_key * bump_value) -> t * Money.market_id_
 
 `applyBump (m, (factor, bump))` applies `bump` to `factor`, selectively re-bootstraps ONLY curves/surfaces depending on `factor`, and returns `(bumpedMarket, dirtyIds)`.
 
-**Raises** [`Money.FinanceError`](../sig/MONEY.md#exn-financeerror) if `factor` is unknown or the bumped quote violates positivity/arbitrage bounds.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if `factor` is unknown or the bumped quote violates positivity/arbitrage bounds.
 
 ### <a name="val-rollasof"></a>`rollAsOf`
 
@@ -603,7 +605,7 @@ val rollAsOf : t * CivilDate.t -> t
 
 Term-structure zero rates and implied vols are held fixed by residual tenor.
 
-**Raises** [`Money.FinanceError`](../sig/MONEY.md#exn-financeerror) if `newAsOf < asOf m`.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if `newAsOf < asOf m`.
 
 ---
 

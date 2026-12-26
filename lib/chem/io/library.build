@@ -4,7 +4,7 @@
    Rune-only (AGENTS.md). *)
 requires
   collections unicode binary digest
-  graph geom3d pretty source io compress json xml chem
+  graph geom3d pretty pretty/repl source io compress json xml chem
 end
 exports (
   signature CHEM_SMILES,      structure ChemSmiles,

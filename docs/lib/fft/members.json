@@ -974,10 +974,24 @@
      "page": "sig/FFT_ERROR.md#type-error_code"
     },
     {
+     "kind": "type",
+     "name": "info",
+     "spec": "type info = {code : error_code, context : string, message : string}",
+     "doc": "Structured error payload carried by `Error` and `FftError`.\n\n",
+     "page": "sig/FFT_ERROR.md#type-info"
+    },
+    {
+     "kind": "exception",
+     "name": "Error",
+     "spec": "exception Error of info",
+     "doc": "Uniform structured exception raised on all `lib/fft` domain, shape, limit, and backend errors.\n\n",
+     "page": "sig/FFT_ERROR.md#exn-error"
+    },
+    {
      "kind": "exception",
      "name": "FftError",
-     "spec": "exception FftError of {code : error_code, context : string, message : string}",
-     "doc": "Structured exception raised on all `lib/fft` domain, shape, limit, and backend errors.\n\n",
+     "spec": "exception FftError of info",
+     "doc": "Backwards-compatible alias for `Error`.\n\n",
      "page": "sig/FFT_ERROR.md#exn-ffterror"
     },
     {
@@ -1028,6 +1042,47 @@
      "spec": "val fail : error_code * string * string -> 'a",
      "doc": "`fail (code, context, msg)` raises `FftError {code = code, context = context, message = msg}`.\n\n**Raises** `FftError` unconditionally.\n\n",
      "page": "sig/FFT_ERROR.md#val-fail"
+    }
+   ]
+  },
+  "FFT_LIMITS": {
+   "doc": "Pre-allocation resource bounds shared across `lib/fft`, `lib/fft/autograd`,\nand `lib/fft/plot` to guard against oversized plans, NUFFT grids, and\nwavelet/STFT segment bombs.\n\n**Equivalents** `FFTW` planner memory policies; `scipy.fft` size guards;\n`TensorLimits` and `SparseLimits`.\n\n**See also** `FFT_ERROR`\n\n",
+   "page": "sig/FFT_LIMITS.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t = {\n  maxElements : IntInf.int,\n  maxPlanBytes : IntInf.int,\n  maxRank : int,\n  maxNufftGrid : IntInf.int,\n  maxSegments : int,\n  maxWaveletLevel : int\n}",
+     "doc": "Pre-allocation resource bounds enforced before allocating large plans or grids.\n\n",
+     "page": "sig/FFT_LIMITS.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "default",
+     "spec": "val default : t",
+     "doc": "Production resource bounds permitting large transforms while blocking overflow bombs.\n\n",
+     "page": "sig/FFT_LIMITS.md#val-default"
+    },
+    {
+     "kind": "val",
+     "name": "strict",
+     "spec": "val strict : t",
+     "doc": "Tight resource bounds suitable for untrusted inputs and bounded 16 MiB heap tests.\n\n",
+     "page": "sig/FFT_LIMITS.md#val-strict"
+    },
+    {
+     "kind": "val",
+     "name": "unlimited",
+     "spec": "val unlimited : t",
+     "doc": "Generous positive resource bounds for trusted large-scale scientific workloads.\n\n",
+     "page": "sig/FFT_LIMITS.md#val-unlimited"
+    },
+    {
+     "kind": "val",
+     "name": "validate",
+     "spec": "val validate : t -> unit",
+     "doc": "`validate lim` checks that every resource bound in `lim` is strictly positive (`> 0`).\n\n**Raises** `FftError.Error` (`InvalidArgument`) if any bound in `lim` is `<= 0`.\n\n",
+     "page": "sig/FFT_LIMITS.md#val-validate"
     }
    ]
   },
@@ -3178,6 +3233,7 @@
   "FftBackend": "FFT_BACKEND",
   "FftConv": "FFT_CONV",
   "FftError": "FFT_ERROR",
+  "FftLimits": "FFT_LIMITS",
   "FftPlan": "FFT_PLAN",
   "FftPretty": "FFT_PRETTY",
   "FftRepl": "FFT_REPL",

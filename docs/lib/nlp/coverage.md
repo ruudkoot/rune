@@ -14,7 +14,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`NLP_LIMITS`](sig/NLP_LIMITS.md) | 5 | 5 | 100% | 2 | 2 |
 | [`NLP_PARSE`](sig/NLP_PARSE.md) | 19 | 19 | 100% | 14 | 14 |
 | [`NLP_PIPELINE`](sig/NLP_PIPELINE.md) | 15 | 15 | 100% | 11 | 11 |
-| [`NLP_REPL`](sig/NLP_REPL.md) | 7 | 7 | 100% | 4 | 4 |
+| [`NLP_REPL`](sig/NLP_REPL.md) | 12 | 12 | 100% | 6 | 6 |
 | [`NLP_SEGMENT`](sig/NLP_SEGMENT.md) | 15 | 15 | 100% | 12 | 12 |
 | [`NLP_SIMILARITY`](sig/NLP_SIMILARITY.md) | 17 | 17 | 100% | 16 | 16 |
 | [`NLP_SPAN`](sig/NLP_SPAN.md) | 19 | 19 | 100% | 16 | 16 |
@@ -22,7 +22,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`NLP_TAG`](sig/NLP_TAG.md) | 27 | 27 | 100% | 17 | 17 |
 | [`NLP_TEXT`](sig/NLP_TEXT.md) | 26 | 26 | 100% | 9 | 9 |
 | [`NLP_TRIE`](sig/NLP_TRIE.md) | 26 | 26 | 100% | 19 | 19 |
-| **all** | 309 | 309 | 100% | 208 | 208 |
+| **all** | 314 | 314 | 100% | 210 | 210 |
 
 ## Members a signature describes
 
@@ -31,7 +31,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-19 structures have a page, with 309 members, of which 309 (100%) are described by a signature.
+19 structures have a page, with 314 members, of which 314 (100%) are described by a signature.
 
 ## Examples that are run
 

@@ -11,6 +11,7 @@ BIO_PHYLO	signature			required	declared	lib/bio/bio_phylo_sig.sml
 BIO_PHYLO_INFER	signature			required	declared	lib/bio/bio_phylo_infer_sig.sml
 BIO_PILEUP	signature			required	declared	lib/bio/bio_pileup_sig.sml
 BIO_POPGEN	signature			required	declared	lib/bio/bio_popgen_sig.sml
+BIO_REPL	signature			required	declared	lib/bio/bio_repl_sig.sml
 BIO_SEQ	signature			required	declared	lib/bio/bio_seq_sig.sml
 BioAlign	structure	BIO_ALIGN		required	claimed	lib/bio/bio_align.sml
 BioCoord	structure	BIO_COORD		required	claimed	lib/bio/bio_coord.sml
@@ -24,4 +25,5 @@ BioPhylo	structure	BIO_PHYLO		required	claimed	lib/bio/bio_phylo.sml
 BioPhyloInfer	structure	BIO_PHYLO_INFER		required	claimed	lib/bio/bio_phylo_infer.sml
 BioPileup	structure	BIO_PILEUP		required	claimed	lib/bio/bio_pileup.sml
 BioPopGen	structure	BIO_POPGEN		required	claimed	lib/bio/bio_popgen.sml
+BioRepl	structure	BIO_REPL		required	claimed	lib/bio/bio_repl.sml
 BioSeq	structure	BIO_SEQ		required	claimed	lib/bio/bio_seq.sml

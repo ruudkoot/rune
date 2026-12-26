@@ -377,6 +377,8 @@ struct
         (pTrain0, optSt0, ctxAmp)
 
       (* 4. NnRepl *)
+      val savedReplOpts = NR.getPrintOptions ()
+      val () = NR.setPrintOptions {precision = 4, lineWidth = 72}
       val () = NR.installPrinters ()
       fun pStr p =
         case p of
@@ -391,6 +393,10 @@ struct
       val sPt3 = pStr (NR.prettyParamTree 3 (fn _ => Compiler.PrettyString "") pTrain0)
       val sCtx3 = pStr (NR.prettyContext 3 () ctxAmp)
       val sQp3 = pStr (NR.prettyQParams 3 () qpMm)
+      val optsOk =
+        #precision (NR.getPrintOptions ()) = 4
+        andalso #lineWidth (NR.getPrintOptions ()) = 72
+      val () = NR.setPrintOptions savedReplOpts
     in
       check ("Quant PTQ & QAT STE gradient",
         T.shape dqMm = [4, 4] andalso maxQErr < 0.02
@@ -413,7 +419,7 @@ struct
         andalso Option.isSome (#ema fitRes)
         andalso not (#skipped ampRes) andalso Real.isFinite (#loss ampRes));
       check ("NnRepl formatting",
-        sErr0 = "..." andalso sPt0 = "..."
+        optsOk andalso sErr0 = "..." andalso sPt0 = "..."
         andalso String.size sErr3 > 3 andalso String.size sPt3 > 3
         andalso String.size sCtx3 > 3 andalso String.size sQp3 > 3)
     end

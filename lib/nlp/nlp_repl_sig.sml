@@ -4,9 +4,31 @@
 
    Area: Machine learning, NLP, and vision
 
-   See also: `NLP_DOC`, `NLP_PARSE`, `NLP_EVAL`, `Pretty`, `Compiler` *)
+   Equivalents: spaCy `Doc` / NLTK `Tree` pretty-printing; Poly/ML
+   `PolyML.addPrettyPrinter`; `PrettyRepl`.
+
+   See also: `NLP_DOC`, `NLP_PARSE`, `NLP_EVAL`, `PrettyRepl`, `Pretty`, `Compiler` *)
 signature NLP_REPL =
 sig
+  (* Display options controlling token truncation, ASCII vs UTF-8 glyphs, and byte spans. *)
+  type print_options = {
+    maxTokens : int, (* Maximum tokens or entries displayed in REPL pretty output (`default: 24`). *)
+    ascii : bool,    (* When `true`, render 7-bit ASCII formatting instead of UTF-8 symbols (`default: false`). *)
+    showSpans : bool (* When `true`, show byte spans on formatted tokens and entities (`default: true`). *)
+  }
+
+  (* Default NLP REPL print options (`maxTokens = 24`, `ascii = false`, `showSpans = true`). *)
+  val defaultOptions : print_options
+
+  (* Global mutable reference holding the active REPL NLP print options. *)
+  val replOptions : print_options ref
+
+  (* `setPrintOptions opts` updates `replOptions` and legacy toggle refs to `opts`. *)
+  val setPrintOptions : print_options -> unit
+
+  (* `getPrintOptions ()` returns the current synchronized REPL print options. *)
+  val getPrintOptions : unit -> print_options
+
   (* Maximum tokens or entries displayed in REPL pretty output (default `24`). *)
   val maxTokens : int ref
 

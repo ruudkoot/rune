@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`UNITS_REPL`](../sig/UNITS_REPL.md) |
 | Status | required |
-| Members | 11 |
+| Members | 16 |
 | Tests | not listed |
 | Source | [lib/units/units\_repl.sml](../../../../lib/units/units_repl.sml) |
 
@@ -27,7 +27,10 @@ What each means is on [`UNITS_REPL`](../sig/UNITS_REPL.md); the types are this s
 
 |  | Member | Is |
 | --- | --- | --- |
+| type | [`print_options`](../sig/UNITS_REPL.md#type-print_options) | `{ascii : bool, maxVecPreview : int, sigDigits : int option}` |
 | val | [`ascii`](../sig/UNITS_REPL.md#val-ascii) | `bool ref` |
+| val | [`defaultOptions`](../sig/UNITS_REPL.md#val-defaultoptions) | `print_options` |
+| val | [`getPrintOptions`](../sig/UNITS_REPL.md#val-getprintoptions) | `unit -> print_options` |
 | val | [`installPrinters`](../sig/UNITS_REPL.md#val-installprinters) | `unit -> unit` |
 | val | [`maxVecPreview`](../sig/UNITS_REPL.md#val-maxvecpreview) | `int ref` |
 | val | [`prettyDim`](../sig/UNITS_REPL.md#val-prettydim) | `Dimension.t -> unit Pretty.doc` |
@@ -37,6 +40,8 @@ What each means is on [`UNITS_REPL`](../sig/UNITS_REPL.md); the types are this s
 | val | [`prettyUncertain`](../sig/UNITS_REPL.md#val-prettyuncertain) | `UncertainQuantity.t -> unit Pretty.doc` |
 | val | [`prettyUnit`](../sig/UNITS_REPL.md#val-prettyunit) | `Unit.t -> unit Pretty.doc` |
 | val | [`prettyVec`](../sig/UNITS_REPL.md#val-prettyvec) | `QuantityVec.t -> unit Pretty.doc` |
+| val | [`replOptions`](../sig/UNITS_REPL.md#val-reploptions) | `print_options ref` |
+| val | [`setPrintOptions`](../sig/UNITS_REPL.md#val-setprintoptions) | `print_options -> unit` |
 | val | [`sigDigits`](../sig/UNITS_REPL.md#val-sigdigits) | `int option ref` |
 
 ---

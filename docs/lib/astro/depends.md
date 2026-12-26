@@ -7,7 +7,7 @@ five of `Int8`), with a structure and the sole signature it implements merged in
 `Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
 An arrow from one node to another means that the first needs the second to compile, as the
 library's index records it. An arrow that a path of other arrows already implies is left out, so
-that what is left is the shape of the library and not a wall of lines: the 60 requirements across 22 files become 11 nodes and 11 arrows.
+that what is left is the shape of the library and not a wall of lines: the 85 requirements across 26 files become 13 nodes and 17 arrows.
 The graph is acyclic.
 
 A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
@@ -23,7 +23,7 @@ node of the other.
 
 ```mermaid
 flowchart LR
-  a0["Science and engineering<br>(11)"]
+  a0["Science and engineering<br>(13)"]
 ```
 
 ## Science and engineering
@@ -31,27 +31,35 @@ flowchart LR
 ```mermaid
 flowchart TD
   n0["AstroError : ASTRO_ERROR"]
-  n1["AstroConst : ASTRO_CONST"]
-  n2["AstroTime : ASTRO_TIME"]
-  n3["AstroFrame : ASTRO_FRAME"]
-  n4["AstroOrbit : ASTRO_ORBIT"]
-  n5["Wcs : WCS"]
-  n6["AstroMoc : ASTRO_MOC"]
-  n7["AstroCosmo : ASTRO_COSMO"]
-  n8["AstroSpec : ASTRO_SPEC"]
-  n9["AstroPhot : ASTRO_PHOT"]
-  n10["AstroSolve : ASTRO_SOLVE"]
+  n1["AstroLimits : ASTRO_LIMITS"]
+  n2["AstroConst : ASTRO_CONST"]
+  n3["AstroTime : ASTRO_TIME"]
+  n4["AstroFrame : ASTRO_FRAME"]
+  n5["AstroOrbit : ASTRO_ORBIT"]
+  n6["Wcs : WCS"]
+  n7["AstroMoc : ASTRO_MOC"]
+  n8["AstroCosmo : ASTRO_COSMO"]
+  n9["AstroSpec : ASTRO_SPEC"]
+  n10["AstroPhot : ASTRO_PHOT"]
+  n11["AstroSolve : ASTRO_SOLVE"]
+  n12["AstroRepl : ASTRO_REPL"]
   n1 --> n0
-  n2 --> n1
+  n2 --> n0
   n3 --> n2
+  n3 --> n1
   n4 --> n3
-  n5 --> n3
-  n6 --> n2
-  n7 --> n1
-  n8 --> n3
-  n9 --> n0
-  n10 --> n9
-  n10 --> n5
+  n5 --> n4
+  n6 --> n4
+  n7 --> n3
+  n8 --> n2
+  n9 --> n4
+  n10 --> n1
+  n11 --> n10
+  n11 --> n6
+  n12 --> n8
+  n12 --> n7
+  n12 --> n5
+  n12 --> n11
 ```
 
 ---

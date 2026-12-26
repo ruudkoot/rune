@@ -71,7 +71,7 @@ sig
     <a href="#fld-build_config.scalehiarcmin">scaleHiArcmin</a> : real,
     <a href="#fld-build_config.maxstarspercell">maxStarsPerCell</a> : int,
     <a href="#fld-build_config.maxquadspercell">maxQuadsPerCell</a> : int,
-    <a href="#fld-build_config.limits">limits</a> : AstroError.limits
+    <a href="#fld-build_config.limits">limits</a> : AstroLimits.t
   }
   type <a href="#type-solve_config">solve_config</a> = {
     <a href="#fld-solve_config.imagewidth">imageWidth</a> : int,
@@ -84,7 +84,7 @@ sig
     <a href="#fld-solve_config.logoddsthreshold">logOddsThreshold</a> : real,
     <a href="#fld-solve_config.maximagestars">maxImageStars</a> : int,
     <a href="#fld-solve_config.enabletrianglefallback">enableTriangleFallback</a> : bool,
-    <a href="#fld-solve_config.limits">limits</a> : AstroError.limits
+    <a href="#fld-solve_config.limits">limits</a> : AstroLimits.t
   }
   type <a href="#type-star_match">star_match</a> = {
     <a href="#fld-star_match.imageidx">imageIdx</a> : int,
@@ -248,7 +248,7 @@ type build_config = {
   scaleHiArcmin : real,
   maxStarsPerCell : int,
   maxQuadsPerCell : int,
-  limits : AstroError.limits
+  limits : AstroLimits.t
 }
 ```
 
@@ -262,7 +262,7 @@ Configuration for building a Rune multi-scale HEALPix 4-star quad index from a s
 | <a name="fld-build_config.scalehiarcmin"></a>`scaleHiArcmin` | `real` |  |
 | <a name="fld-build_config.maxstarspercell"></a>`maxStarsPerCell` | `int` |  |
 | <a name="fld-build_config.maxquadspercell"></a>`maxQuadsPerCell` | `int` |  |
-| <a name="fld-build_config.limits"></a>`limits` | `AstroError.limits` |  |
+| <a name="fld-build_config.limits"></a>`limits` | `AstroLimits.t` |  |
 
 ### <a name="type-solve_config"></a>`solve_config`
 
@@ -278,7 +278,7 @@ type solve_config = {
   logOddsThreshold : real,
   maxImageStars : int,
   enableTriangleFallback : bool,
-  limits : AstroError.limits
+  limits : AstroLimits.t
 }
 ```
 
@@ -296,7 +296,7 @@ Configuration for blind plate solving ([`solve`](#val-solve)).
 | <a name="fld-solve_config.logoddsthreshold"></a>`logOddsThreshold` | `real` | Minimum Bayesian log-odds to accept solution (default `20.0`). |
 | <a name="fld-solve_config.maximagestars"></a>`maxImageStars` | `int` | Brightest detected stars considered (default `120`). |
 | <a name="fld-solve_config.enabletrianglefallback"></a>`enableTriangleFallback` | `bool` | Fall back to Groth (1986) 3-star triangles on sparse fields. |
-| <a name="fld-solve_config.limits"></a>`limits` | `AstroError.limits` |  |
+| <a name="fld-solve_config.limits"></a>`limits` | `AstroLimits.t` |  |
 
 ### <a name="type-star_match"></a>`star_match`
 

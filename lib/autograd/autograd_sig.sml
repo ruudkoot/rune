@@ -1,8 +1,8 @@
 (* Witness-typed dynamic reverse-mode automatic differentiation (`'a var`)
    over lexically scoped `tape` graphs with broadcasting adjoints and custom VJPs.
 
-   External equivalents: PyTorch torch.autograd, JAX jax.grad / jax.vjp,
-   TensorFlow tf.GradientTape.
+   Equivalents: PyTorch `torch.autograd`, JAX `jax.grad` / `jax.vjp`,
+   TensorFlow `tf.GradientTape`.
 
    Area: Mathematics, time, and finance *)
 signature AUTOGRAD =

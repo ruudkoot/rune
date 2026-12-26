@@ -101,7 +101,9 @@ struct
   fun testLimitsValidationB15 () =
     let
       val () = ChemLimits.validate ChemLimits.defaults
+      val () = ChemLimits.validate ChemLimits.default
       val () = ChemLimits.validate ChemLimits.strict
+      val () = ChemLimits.validate ChemLimits.unlimited
       val badZeroAtoms = rejectsWith ChemError.Format (fn () =>
         ChemLimits.validate (withMaxAtoms 0 ChemLimits.defaults))
       val badNegBonds = rejectsWith ChemError.Format (fn () =>

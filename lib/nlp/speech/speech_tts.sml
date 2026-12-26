@@ -55,7 +55,7 @@ struct
       val sr = #sampleRate v
       val () =
         if sr < 8000 then failAudio ("sampleRate must be >= 8000, got " ^ Int.toString sr)
-        else SpeechError.checkCap ("sampleRate", #maxSampleRate SpeechError.defaults, sr)
+        else SpeechLimits.checkCap ("sampleRate", #maxSampleRate SpeechLimits.default, sr)
     in
       checkFiniteRange ("basePitchHz", #basePitchHz v, 40.0, 500.0);
       checkFiniteRange ("speakingRate", #speakingRate v, 0.1, 10.0);
@@ -419,7 +419,7 @@ struct
       val frameLen = Int.max (1, (sr * 5) div 1000)
       val nFrames = Vector.length frames
       val totalSamples = nFrames * frameLen
-      val () = SpeechError.checkCap ("audioFrames", #maxAudioFrames SpeechError.defaults, totalSamples)
+      val () = SpeechLimits.checkCap ("audioFrames", #maxAudioFrames SpeechLimits.default, totalSamples)
 
       val outArr = RealArray.array (totalSamples, 0.0)
       val epochsRev = ref ([] : int list)
@@ -879,7 +879,7 @@ struct
           [] => 0
         | c :: cs =>
             RealVector.length c + List.foldl (fn (x, acc) => acc + Int.max (1, RealVector.length x - fadeN)) 0 cs
-      val () = SpeechError.checkCap ("audioFrames", #maxAudioFrames SpeechError.defaults, totalLen)
+      val () = SpeechLimits.checkCap ("audioFrames", #maxAudioFrames SpeechLimits.default, totalLen)
       val outArr = RealArray.array (Int.max (1, totalLen), 0.0)
 
       fun concatChunks (chunks : RealVector.vector list, offset : int, isFirst : bool) =

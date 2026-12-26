@@ -26,8 +26,8 @@ inspection, pre-allocation resource limits (`maxFormatBytes`, `maxDim`,
 `maxNnz`, `maxDenseBytes`), symmetry validation, and explicit zero
 preservation.
 
-External equivalents: SciPy mmread and mmwrite, NIST Matrix Market format,
-R Matrix readMM and writeMM, Julia MatrixMarket.
+**Equivalents** SciPy `mmread` and `mmwrite`, NIST Matrix Market format,
+R Matrix `readMM` and `writeMM`, Julia `MatrixMarket`.
 
 ## Interface
 
@@ -154,7 +154,7 @@ val inspectSource : SparseLimits.t -> ByteSource.source -> header
 Enforces `maxFormatBytes`, `maxDim`, `maxNnz`, and for [`Array`](#con-array) format checks
 `rows * cols <= maxNnz` and `rows * cols <= maxDenseBytes` without allocating matrix arrays.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`LimitExceeded`, `InvalidFormat`, or `NotSquare`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`LimitExceeded`, `InvalidFormat`, or `NotSquare`).
 
 ### <a name="val-readsource"></a>`readSource`
 
@@ -169,7 +169,7 @@ entries (`row >= col`) for symmetric/skew-symmetric/Hermitian inputs, enforces
 `2 * nnz <= maxNnz` when `expandSymmetry = true`, checks skew-symmetric zero diagonal
 and Hermitian real diagonal, and rejects `NaN`/`+/-Inf` with `NonFiniteInput`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`LimitExceeded`, `InvalidFormat`, `IndexOutOfBounds`,
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`LimitExceeded`, `InvalidFormat`, `IndexOutOfBounds`,
 `NotSquare`, or `NonFiniteInput`).
 
 | Field | Type | Description |
@@ -184,7 +184,7 @@ val readFile : SparseLimits.t -> {expandSymmetry : bool} -> string -> header * D
 
 `readFile lim {expandSymmetry} path` reads a Matrix Market `.mtx` file enforcing limits `lim`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) or [`IO.Io`](../../basis/sig/IO.md#exn-io) on file, format, limit, or non-finite value errors.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) or [`IO.Io`](../../basis/sig/IO.md#exn-io) on file, format, limit, or non-finite value errors.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -201,7 +201,7 @@ val writeSink : {symmetry : mtx_symmetry, comments : string list} -> ByteSink.si
 Validates square shape and symmetry/skew-symmetry/Hermitian consistency when
 `symmetry <> General` and emits only the lower triangle (`row >= col`).
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidDtype`, `InvalidOption`, `NotSquare`,
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidDtype`, `InvalidOption`, `NotSquare`,
 `NotSymmetric`, `NotHermitian`, or `NonFiniteInput`).
 
 | Field | Type | Description |
@@ -217,7 +217,7 @@ val writeFile : {symmetry : mtx_symmetry, comments : string list} -> string * Dy
 
 `writeFile {symmetry, comments} (path, dyn)` atomically writes `dyn` in Matrix Market format to `path`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) or [`IO.Io`](../../basis/sig/IO.md#exn-io) on write, dtype, symmetry, or non-finite errors.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) or [`IO.Io`](../../basis/sig/IO.md#exn-io) on write, dtype, symmetry, or non-finite errors.
 
 | Field | Type | Description |
 | --- | --- | --- |

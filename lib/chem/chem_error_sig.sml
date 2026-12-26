@@ -3,6 +3,9 @@
 
    Area: Science and engineering
 
+   Equivalents: RDKit `MolSanitizeException` / `Chem` error diagnostics;
+   OpenBabel `OBMessageHandler`.
+
    See also: `CHEM_LIMITS`, `SourcePos` *)
 signature CHEM_ERROR =
 sig

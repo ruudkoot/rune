@@ -29,7 +29,7 @@ struct
       else Expect.fail (Check.report name res)
     end
 
-  fun isAstroErr expectedCode (AstroError.AstroError {code, ...}) = (code = expectedCode)
+  fun isAstroErr expectedCode (AstroError.Error {code, ...}) = (code = expectedCode)
     | isAstroErr _ _ = false
 
   fun angSepDeg (ra1Deg, dec1Deg, ra2Deg, dec2Deg) =
@@ -44,11 +44,12 @@ struct
 
   fun testAstroError () =
     let
-      val def = AstroError.defaultLimits
-      val str = AstroError.strictLimits
-      val () = AstroError.validateLimits def
-      val () = AstroError.validateLimits str
-      val bad : AstroError.limits = {
+      val def = AstroLimits.default
+      val str = AstroLimits.strict
+      val () = AstroLimits.validate def
+      val () = AstroLimits.validate str
+      val () = AstroLimits.validate AstroLimits.unlimited
+      val bad : AstroLimits.t = {
         maxFileBytes = #maxFileBytes def,
         maxHeaderCards = 0,
         maxHdus = #maxHdus def,
@@ -63,7 +64,7 @@ struct
         maxSources = #maxSources def,
         maxXmlDepth = #maxXmlDepth def
       }
-      val badBytes : AstroError.limits = {
+      val badBytes : AstroLimits.t = {
         maxFileBytes = IntInf.fromInt ~1,
         maxHeaderCards = #maxHeaderCards def,
         maxHdus = #maxHdus def,
@@ -97,11 +98,33 @@ struct
         context = "Fits.read",
         message = "bad card"
       }
+      val () = AstroRepl.installPrinters ()
+      val savedOpts = AstroRepl.getPrintOptions ()
+      val () = AstroRepl.setPrintOptions {ascii = true, maxItems = 8, precision = 2}
+      fun renderP p =
+        let val buf = ref []
+        in Compiler.prettyPrint (fn s => buf := s :: (!buf), 80) p;
+           String.concat (List.rev (!buf))
+        end
+      val angStr = renderP (AstroRepl.prettyAngle 2 () (AstroConst.deg 45.0))
+      val tmStr = renderP (AstroRepl.prettyTime 2 () AstroTime.j2000TT)
+      val wcsStr = renderP (AstroRepl.prettyWcs 2 () (Wcs.makeCelestialTan {
+        frame = AstroFrame.ICRS,
+        crpix = (100.0, 100.0),
+        crvalDeg = (180.0, 0.0),
+        cdMatrix = ((~1.0/3600.0, 0.0), (0.0, 1.0/3600.0)),
+        distortion = Wcs.NoDistortion
+      }))
+      val smocStr = renderP (AstroRepl.prettySmoc 2 () AstroMoc.emptySmoc)
+      val cosmoStr = renderP (AstroRepl.prettyCosmo 2 () AstroCosmo.planck18)
+      val () = AstroRepl.setPrintOptions savedOpts
     in
       check ("strictLimits tighter than defaultLimits",
         #maxFileBytes str < #maxFileBytes def
         andalso #maxElements str < #maxElements def
         andalso #maxTableRows str < #maxTableRows def);
+      check ("unlimited exceeds default",
+        #maxFileBytes AstroLimits.unlimited > #maxFileBytes def);
       check ("all 11 error codes non-empty distinct strings",
         List.all (fn s => String.size s > 0) names
         andalso List.length names = 11);
@@ -109,12 +132,22 @@ struct
         String.isSubstring (AstroError.codeToString AstroError.FormatError) fmt
         andalso String.isSubstring "Fits.read" fmt
         andalso String.isSubstring "bad card" fmt);
+      Expect.raises ("AstroError.fail raises Error",
+        isAstroErr AstroError.MissingData,
+        fn () => AstroError.fail (AstroError.MissingData, "absent"));
       Expect.raises ("validateLimits rejects zero maxHeaderCards",
         isAstroErr AstroError.InvalidArgument,
-        fn () => AstroError.validateLimits bad);
+        fn () => AstroLimits.validate bad);
       Expect.raises ("validateLimits rejects negative maxFileBytes",
         isAstroErr AstroError.InvalidArgument,
-        fn () => AstroError.validateLimits badBytes)
+        fn () => AstroLimits.validate badBytes);
+      check ("AstroRepl printers format core opaque types",
+        String.isSubstring "45.00 deg" angStr
+        andalso String.isSubstring "AstroTime(" tmStr
+        andalso String.isSubstring "Wcs(" wcsStr
+        andalso String.isSubstring "SMOC(" smocStr
+        andalso String.isSubstring "Cosmo(" cosmoStr
+        andalso #ascii (AstroRepl.getPrintOptions ()) = false)
     end
 
   (* ---- AstroConst ---- *)
@@ -337,7 +370,7 @@ struct
         makeFinalsLine ("60477.00", " 0.124000", " 0.342000", " 0.0480000", "  0.220", " -0.080")
       ]
       val eopFinals =
-        AstroIo.parseIersFinals2000A AstroError.defaultLimits (ByteSource.fromBytes (Byte.stringToBytes finalsText))
+        AstroIo.parseIersFinals2000A AstroLimits.default (ByteSource.fromBytes (Byte.stringToBytes finalsText))
 
       (* Synthetic IERS EOP C04 line: YYYY MM DD MJD x y UT1-UTC LOD dX dY ... *)
       val eopc04Text = String.concatWith "\n" [
@@ -346,7 +379,7 @@ struct
         "2024 06 16 60477 0.124000 0.342000 0.0480000 0.0010000 0.000220 -0.000080 0.0 0.0 0.0 0.0 0.0 0.0"
       ]
       val eopC04 =
-        AstroIo.parseIersEopc04 AstroError.defaultLimits (ByteSource.fromBytes (Byte.stringToBytes eopc04Text))
+        AstroIo.parseIersEopc04 AstroLimits.default (ByteSource.fromBytes (Byte.stringToBytes eopc04Text))
 
       val ctxFinals : AstroTime.context = {
         leapTable = DateTime.defaultIersLeapTable,

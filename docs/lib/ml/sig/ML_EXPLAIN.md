@@ -26,7 +26,7 @@ dependence with individual conditional expectation (ICE), exact
 polynomial-time TreeSHAP and TreeSHAP pairwise interactions, analytical
 LinearSHAP, and model-agnostic KernelSHAP.
 
-External equivalents: scikit-learn sklearn.inspection, Python `shap`
+**Equivalents** scikit-learn sklearn.inspection, Python `shap`
 (`TreeExplainer`, `LinearExplainer`, `KernelExplainer`), R `treeshap`/`iml`,
 XGBoost `pred_contribs`/`pred_interactions`.
 

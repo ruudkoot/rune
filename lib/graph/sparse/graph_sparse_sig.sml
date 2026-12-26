@@ -2,7 +2,7 @@
    for adjacency, combinatorial and normalized Laplacians, incidence, and
    Markov transition matrices, plus graph construction from sparse adjacency.
 
-   External equivalents: NetworkX `to_scipy_sparse_array`, `laplacian_matrix`,
+   Equivalents: NetworkX `to_scipy_sparse_array`, `laplacian_matrix`,
    `normalized_laplacian_matrix`, `incidence_matrix`, `from_scipy_sparse_array`,
    igraph `get_adjacency_sparse`.
 

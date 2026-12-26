@@ -26,6 +26,8 @@ ISDA 1992/2002 Master Agreements, VM/IM Credit Support Annexes (thresholds,
 MTAs, independent amounts, one-way/two-way posting, Margin Period of Risk),
 and deterministic as-of netting-set and collateral-pool resolution.
 
+**Equivalents** OpenGamma Strata `LegalEntity` / `IsdaCreditCurve`; ORE `NettingSetManager`.
+
 ## Interface
 
 <pre>
@@ -369,7 +371,7 @@ val withParty : book * party -> book
 
 `withParty (b, p)` registers or updates party `p` in `b`.
 
-**Raises** [`Money.FinanceError`](../sig/MONEY.md#exn-financeerror) if `#id p` is empty or funding spreads are non-finite.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if `#id p` is empty or funding spreads are non-finite.
 
 **Example** `let val p = {id = "US", name = "Rune Bank", creditCurveId = "US-CDS", fundingSpreadPosBps = 45.0, fundingSpreadNegBps = 35.0, rating = SOME "AA"} val b = withParty (emptyBook, p) in #id (party (b, "US")) = "US" end`
 
@@ -381,7 +383,7 @@ val withMasterAgreement : book * master_agreement -> book
 
 `withMasterAgreement (b, ma)` registers ISDA Master Agreement `ma` in `b`.
 
-**Raises** [`Money.FinanceError`](../sig/MONEY.md#exn-financeerror) if `partyA = partyB`, dates are inverted, or ID is empty.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if `partyA = partyB`, dates are inverted, or ID is empty.
 
 ### <a name="val-withcsa"></a>`withCsa`
 
@@ -391,7 +393,7 @@ val withCsa : book * csa -> book
 
 `withCsa (b, annex)` registers Credit Support Annex `annex` in `b`.
 
-**Raises** [`Money.FinanceError`](../sig/MONEY.md#exn-financeerror) if thresholds/MTAs/MPoR are negative, dates are inverted, or parent MA is missing.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if thresholds/MTAs/MPoR are negative, dates are inverted, or parent MA is missing.
 
 ### <a name="val-party"></a>`party`
 
@@ -401,7 +403,7 @@ val party : book * party_id -> party
 
 `party (b, pid)` looks up legal entity `pid` in `b`.
 
-**Raises** [`Money.FinanceError`](../sig/MONEY.md#exn-financeerror) if `pid` is not registered.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if `pid` is not registered.
 
 ### <a name="val-masteragreement"></a>`masterAgreement`
 
@@ -411,7 +413,7 @@ val masterAgreement : book * string -> master_agreement
 
 `masterAgreement (b, maId)` looks up ISDA Master Agreement `maId` in `b`.
 
-**Raises** [`Money.FinanceError`](../sig/MONEY.md#exn-financeerror) if `maId` is not registered.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if `maId` is not registered.
 
 ### <a name="val-csa"></a>`csa`
 
@@ -421,7 +423,7 @@ val csa : book * string -> csa
 
 `csa (b, csaId)` looks up Credit Support Annex `csaId` in `b`.
 
-**Raises** [`Money.FinanceError`](../sig/MONEY.md#exn-financeerror) if `csaId` is not registered.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) if `csaId` is not registered.
 
 ### <a name="val-ismasteractiveon"></a>`isMasterActiveOn`
 
@@ -454,7 +456,7 @@ val resolveNettingSets : {
 
 Trades without an active enforceable ISDA MA stay unnetted; netted trades are grouped with their active CSA collateral pools.
 
-**Raises** [`Money.FinanceError`](../sig/MONEY.md#exn-financeerror) on duplicate trade IDs, unknown counterparties, or mismatched explicit agreement references.
+**Raises** [`FinanceError.Error`](../sig/FINANCE_ERROR.md#exn-error) on duplicate trade IDs, unknown counterparties, or mismatched explicit agreement references.
 
 | Field | Type | Description |
 | --- | --- | --- |

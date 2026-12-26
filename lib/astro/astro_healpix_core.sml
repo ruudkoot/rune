@@ -13,7 +13,7 @@ struct
   val invHalfPi = 2.0 / pi
 
   fun fail (code, ctx, msg) =
-    raise AstroError.AstroError {
+    raise AstroError.Error {
       code = code,
       context = ctx,
       message = msg
@@ -736,7 +736,7 @@ struct
       val verts = Vector.map (fn v => #1 (AstroConst.vecUnit v)) vertices
       val sumV = Vector.foldl (fn (v, acc) => AstroConst.vecAdd (v, acc)) (AstroConst.vec3 (0.0, 0.0, 0.0)) verts
       val (centroid, _) = AstroConst.vecUnit sumV
-        handle AstroError.AstroError _ => invalidArg (ctx, "degenerate polygon vertices")
+        handle AstroError.Error _ => invalidArg (ctx, "degenerate polygon vertices")
       val edges = Vector.tabulate (nv, fn i =>
         let
           val a = Vector.sub (verts, i)

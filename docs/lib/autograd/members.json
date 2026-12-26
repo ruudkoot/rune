@@ -1,7 +1,7 @@
 {
  "signatures": {
   "AUTOGRAD": {
-   "doc": "Witness-typed dynamic reverse-mode automatic differentiation (`'a var`)\nover lexically scoped `tape` graphs with broadcasting adjoints and custom VJPs.\n\nExternal equivalents: PyTorch torch.autograd, JAX jax.grad / jax.vjp,\nTensorFlow tf.GradientTape.\n\n",
+   "doc": "Witness-typed dynamic reverse-mode automatic differentiation (`'a var`)\nover lexically scoped `tape` graphs with broadcasting adjoints and custom VJPs.\n\n**Equivalents** PyTorch `torch.autograd`, JAX `jax.grad` / `jax.vjp`,\nTensorFlow `tf.GradientTape`.\n\n",
    "page": "sig/AUTOGRAD.md",
    "members": [
     {
@@ -973,7 +973,7 @@
    ]
   },
   "AUTOGRAD_ERROR": {
-   "doc": "Structured diagnostic error codes, payload type, exception, and failure\nhelpers for `lib/autograd`.\n\nExternal equivalents: PyTorch `RuntimeError` autograd diagnostics,\nJAX differentiation error checks.\n\n",
+   "doc": "Structured diagnostic error codes, payload type, exception, and failure\nhelpers for `lib/autograd`.\n\n**Equivalents** PyTorch `RuntimeError` autograd diagnostics,\nJAX differentiation error checks.\n\n",
    "page": "sig/AUTOGRAD_ERROR.md",
    "members": [
     {
@@ -987,14 +987,21 @@
      "kind": "type",
      "name": "info",
      "spec": "type info = {code : error_code, message : string}",
-     "doc": "Structured error payload carried by `AutogradError`.\n\n",
+     "doc": "Structured error payload carried by `Error` and `AutogradError`.\n\n",
      "page": "sig/AUTOGRAD_ERROR.md#type-info"
+    },
+    {
+     "kind": "exception",
+     "name": "Error",
+     "spec": "exception Error of info",
+     "doc": "Uniform exception raised on all automatic differentiation domain and graph errors.\n\n",
+     "page": "sig/AUTOGRAD_ERROR.md#exn-error"
     },
     {
      "kind": "exception",
      "name": "AutogradError",
      "spec": "exception AutogradError of info",
-     "doc": "Exception raised on all automatic differentiation domain and graph errors.\n\n",
+     "doc": "Backwards-compatible alias for `Error`.\n\n",
      "page": "sig/AUTOGRAD_ERROR.md#exn-autograderror"
     },
     {
@@ -1028,9 +1035,44 @@
    ]
   },
   "AUTOGRAD_REPL": {
-   "doc": "REPL display formatters and automatic `Compiler.addPrettyPrinter` hooks for\n`Dual.t`, `Dual.hyper`, `'a TensorDual.t`, and `'a Autograd.var`.\n\nWhen `lib/autograd` is loaded in `rune-repl`, `AutogradRepl` installs\ncustom pretty-printers automatically. In batch programs compiled by `rune`,\nprinter registration is a zero-cost no-op.\n\nExternal equivalents: PyTorch Tensor repr with `grad_fn` metadata,\nJAX Array/Tracer pretty-printing.\n\n",
+   "doc": "REPL display formatters and automatic `Compiler.addPrettyPrinter` hooks for\n`Dual.t`, `Dual.hyper`, `'a TensorDual.t`, and `'a Autograd.var`.\n\nWhen `lib/autograd` is loaded in `rune-repl`, `AutogradRepl` installs\ncustom pretty-printers automatically. In batch programs compiled by `rune`,\nprinter registration is a zero-cost no-op.\n\n**Equivalents** PyTorch `Tensor` repr with `grad_fn` metadata,\nJAX `Array`/`Tracer` pretty-printing; `TensorRepl`.\n\n",
    "page": "sig/AUTOGRAD_REPL.md",
    "members": [
+    {
+     "kind": "type",
+     "name": "print_options",
+     "spec": "type print_options = {\n  precision : int,\n  lineWidth : int,\n  tensorOptions : TensorPretty.print_options option\n}",
+     "doc": "Formatting options controlling REPL display of duals, tensor duals, and AD variables.\n\n",
+     "page": "sig/AUTOGRAD_REPL.md#type-print_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : print_options",
+     "doc": "Default autograd REPL print options (`precision = 6`, `lineWidth = 80`, `tensorOptions = NONE`).\n\n",
+     "page": "sig/AUTOGRAD_REPL.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "replOptions",
+     "spec": "val replOptions : print_options ref",
+     "doc": "Global mutable reference holding the active REPL autograd print options.\n\n",
+     "page": "sig/AUTOGRAD_REPL.md#val-reploptions"
+    },
+    {
+     "kind": "val",
+     "name": "setPrintOptions",
+     "spec": "val setPrintOptions : print_options -> unit",
+     "doc": "`setPrintOptions opts` updates `replOptions` to `opts`.\n\n",
+     "page": "sig/AUTOGRAD_REPL.md#val-setprintoptions"
+    },
+    {
+     "kind": "val",
+     "name": "getPrintOptions",
+     "spec": "val getPrintOptions : unit -> print_options",
+     "doc": "`getPrintOptions ()` returns the current `!replOptions`.\n\n",
+     "page": "sig/AUTOGRAD_REPL.md#val-getprintoptions"
+    },
     {
      "kind": "val",
      "name": "prettyDual",
@@ -1069,7 +1111,7 @@
    ]
   },
   "DUAL": {
-   "doc": "First-order dual numbers (`t`) and second-order hyper-dual numbers (`hyper`)\nfor exact forward-mode scalar differentiation.\n\nExternal equivalents: JAX jax.jvp scalar duals, Julia ForwardDiff.Dual,\nFike &amp; Alonso (2011) hyper-dual numbers.\n\n",
+   "doc": "First-order dual numbers (`t`) and second-order hyper-dual numbers (`hyper`)\nfor exact forward-mode scalar differentiation.\n\n**Equivalents** JAX `jax.jvp` scalar duals, Julia `ForwardDiff.Dual`,\nFike &amp; Alonso (2011) hyper-dual numbers.\n\n",
    "page": "sig/DUAL.md",
    "members": [
     {
@@ -1607,7 +1649,7 @@
    ]
   },
   "GRAD_CHECK": {
-   "doc": "Central finite-difference gradient and Hessian verification utilities for\n`'a Autograd.var` functions across `F64`, `F32`, `F16`, `BF16`, `C128`, and `C64`.\n\nExternal equivalents: PyTorch torch.autograd.gradcheck / gradgradcheck,\nJAX jax.test\\_util.check\\_grads.\n\n",
+   "doc": "Central finite-difference gradient and Hessian verification utilities for\n`'a Autograd.var` functions across `F64`, `F32`, `F16`, `BF16`, `C128`, and `C64`.\n\n**Equivalents** PyTorch `torch.autograd.gradcheck` / `gradgradcheck`,\nJAX `jax.test_util.check_grads`.\n\n",
    "page": "sig/GRAD_CHECK.md",
    "members": [
     {
@@ -1676,7 +1718,7 @@
    ]
   },
   "GRAD_LAPACK": {
-   "doc": "Differentiable dense linear algebra primitives over `Lapack` with exact\nfirst- and higher-order reverse-mode adjoints and degeneracy broadening.\n\nExternal equivalents: PyTorch torch.linalg, JAX jax.numpy.linalg,\nGiles (2008), Murray (2016), Townsend (2016).\n\n",
+   "doc": "Differentiable dense linear algebra primitives over `Lapack` with exact\nfirst- and higher-order reverse-mode adjoints and degeneracy broadening.\n\n**Equivalents** PyTorch `torch.linalg`, JAX `jax.numpy.linalg`,\nGiles (2008), Murray (2016), Townsend (2016).\n\n",
    "page": "sig/GRAD_LAPACK.md",
    "members": [
     {
@@ -1738,7 +1780,7 @@
    ]
   },
   "TENSOR_DUAL": {
-   "doc": "Forward-mode dual tensors pairing primal and tangent `'a Tensor.t` values\nfor exact Jacobian-vector products (`jvp`) and forward-mode Jacobians (`jacfwd`).\n\nExternal equivalents: JAX jax.jvp / jax.jacfwd / custom\\_jvp,\nPyTorch torch.func.jvp / torch.func.jacfwd.\n\n",
+   "doc": "Forward-mode dual tensors pairing primal and tangent `'a Tensor.t` values\nfor exact Jacobian-vector products (`jvp`) and forward-mode Jacobians (`jacfwd`).\n\n**Equivalents** JAX `jax.jvp` / `jax.jacfwd` / `custom_jvp`,\nPyTorch `torch.func.jvp` / `torch.func.jacfwd`.\n\n",
    "page": "sig/TENSOR_DUAL.md",
    "members": [
     {

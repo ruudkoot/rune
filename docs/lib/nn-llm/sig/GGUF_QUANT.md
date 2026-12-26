@@ -24,7 +24,7 @@ structure GgufQuant :> GGUF_QUANT
 Bit-exact GGML, K-Quant, IQ, and TQ block quantization, dequantization, and
 fused integer-activation quantized matrix multiplication kernels.
 
-External equivalents: llama.cpp / `ggml` (`ggml-quants.c`, `vec_dot`),
+**Equivalents** llama.cpp / `ggml` (`ggml-quants.c`, `vec_dot`),
 `candle-core::quantized`.
 
 ## Contents

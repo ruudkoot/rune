@@ -25,6 +25,8 @@ Streaming Gzip and Zstandard compressed Matrix Market (`.mtx.gz`/`.mtx.zst`),
 Harwell-Boeing (`.hb.gz`), and FROSTT (`.tns.gz`/`.tns.zst`) sparse matrix
 and tensor readers and writers with decompressed-byte bomb limits.
 
+**Equivalents** Python `gzip` / `zstandard` \+ `scipy.io.mmread` / `hb_read`.
+
 ## Interface
 
 <pre>
@@ -58,7 +60,7 @@ val readMtxGzip : SparseLimits.t -> {expandSymmetry : bool} -> string -> SparseM
 
 Enforces `#maxFormatBytes lim` on the decompressed byte stream before parsing.
 
-**Raises** [`SparseError.SparseError`](../../sparse/sig/SPARSE_ERROR.md#exn-sparseerror) or [`IO.Io`](../../basis/sig/IO.md#exn-io) on file, compression, limit, format, or non-finite errors.
+**Raises** [`SparseError.Error`](../../sparse/sig/SPARSE_ERROR.md#exn-error) or [`IO.Io`](../../basis/sig/IO.md#exn-io) on file, compression, limit, format, or non-finite errors.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -72,7 +74,7 @@ val writeMtxGzip : {symmetry : SparseMtx.mtx_symmetry, comments : string list} -
 
 `writeMtxGzip {symmetry, comments} (path, dyn)` writes `dyn` as Gzip-compressed Matrix Market to `path`.
 
-**Raises** [`SparseError.SparseError`](../../sparse/sig/SPARSE_ERROR.md#exn-sparseerror) or [`IO.Io`](../../basis/sig/IO.md#exn-io) on write, dtype, symmetry, or non-finite errors.
+**Raises** [`SparseError.Error`](../../sparse/sig/SPARSE_ERROR.md#exn-error) or [`IO.Io`](../../basis/sig/IO.md#exn-io) on write, dtype, symmetry, or non-finite errors.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -89,7 +91,7 @@ val readMtxZstd : SparseLimits.t -> {expandSymmetry : bool} -> string -> SparseM
 
 Enforces `#maxFormatBytes lim` on the decompressed byte stream before parsing.
 
-**Raises** [`SparseError.SparseError`](../../sparse/sig/SPARSE_ERROR.md#exn-sparseerror) or [`IO.Io`](../../basis/sig/IO.md#exn-io) on file, compression, limit, format, or non-finite errors.
+**Raises** [`SparseError.Error`](../../sparse/sig/SPARSE_ERROR.md#exn-error) or [`IO.Io`](../../basis/sig/IO.md#exn-io) on file, compression, limit, format, or non-finite errors.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -103,7 +105,7 @@ val writeMtxZstd : {symmetry : SparseMtx.mtx_symmetry, comments : string list} -
 
 `writeMtxZstd {symmetry, comments} (path, dyn)` writes `dyn` as Zstandard-compressed Matrix Market to `path`.
 
-**Raises** [`SparseError.SparseError`](../../sparse/sig/SPARSE_ERROR.md#exn-sparseerror) or [`IO.Io`](../../basis/sig/IO.md#exn-io) on write, dtype, symmetry, or non-finite errors.
+**Raises** [`SparseError.Error`](../../sparse/sig/SPARSE_ERROR.md#exn-error) or [`IO.Io`](../../basis/sig/IO.md#exn-io) on write, dtype, symmetry, or non-finite errors.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -122,7 +124,7 @@ val readHbGzip : SparseLimits.t -> {expandSymmetry : bool} -> string -> {
 
 `readHbGzip lim {expandSymmetry} path` streams and decompresses a `.hb.gz` file enforcing `lim`.
 
-**Raises** [`SparseError.SparseError`](../../sparse/sig/SPARSE_ERROR.md#exn-sparseerror) or [`IO.Io`](../../basis/sig/IO.md#exn-io) on file, compression, limit, format, or non-finite errors.
+**Raises** [`SparseError.Error`](../../sparse/sig/SPARSE_ERROR.md#exn-error) or [`IO.Io`](../../basis/sig/IO.md#exn-io) on file, compression, limit, format, or non-finite errors.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -136,7 +138,7 @@ val writeHbGzip : {title : string, key : string, symmetry : SparseHb.hb_symmetry
 
 `writeHbGzip {title, key, symmetry} (path, dyn, rhsOpt)` writes Gzip-compressed Harwell-Boeing output to `path`.
 
-**Raises** [`SparseError.SparseError`](../../sparse/sig/SPARSE_ERROR.md#exn-sparseerror) or [`IO.Io`](../../basis/sig/IO.md#exn-io) on write, dtype, symmetry, or non-finite errors.
+**Raises** [`SparseError.Error`](../../sparse/sig/SPARSE_ERROR.md#exn-error) or [`IO.Io`](../../basis/sig/IO.md#exn-io) on write, dtype, symmetry, or non-finite errors.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -152,7 +154,7 @@ val readTnsGzip : SparseLimits.t -> 'a TensorDtype.dtype -> {shape : int list op
 
 `readTnsGzip lim dt {shape} path` streams and decompresses a `.tns.gz` file into a canonical [`SparseTensor.t`](../../sparse/sig/SPARSE_TENSOR.md#type-t).
 
-**Raises** [`SparseError.SparseError`](../../sparse/sig/SPARSE_ERROR.md#exn-sparseerror) or [`IO.Io`](../../basis/sig/IO.md#exn-io) on file, compression, limit, format, or non-finite errors.
+**Raises** [`SparseError.Error`](../../sparse/sig/SPARSE_ERROR.md#exn-error) or [`IO.Io`](../../basis/sig/IO.md#exn-io) on file, compression, limit, format, or non-finite errors.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -166,7 +168,7 @@ val writeTnsGzip : string * 'a SparseTensor.t -> unit
 
 `writeTnsGzip (path, t)` writes `t` as Gzip-compressed FROSTT `.tns.gz` to `path`.
 
-**Raises** [`SparseError.SparseError`](../../sparse/sig/SPARSE_ERROR.md#exn-sparseerror) or [`IO.Io`](../../basis/sig/IO.md#exn-io) on write, format, or non-finite errors.
+**Raises** [`SparseError.Error`](../../sparse/sig/SPARSE_ERROR.md#exn-error) or [`IO.Io`](../../basis/sig/IO.md#exn-io) on write, format, or non-finite errors.
 
 ### <a name="val-readtnszstd"></a>`readTnsZstd`
 
@@ -176,7 +178,7 @@ val readTnsZstd : SparseLimits.t -> 'a TensorDtype.dtype -> {shape : int list op
 
 `readTnsZstd lim dt {shape} path` streams and decompresses a `.tns.zst` file into a canonical [`SparseTensor.t`](../../sparse/sig/SPARSE_TENSOR.md#type-t).
 
-**Raises** [`SparseError.SparseError`](../../sparse/sig/SPARSE_ERROR.md#exn-sparseerror) or [`IO.Io`](../../basis/sig/IO.md#exn-io) on file, compression, limit, format, or non-finite errors.
+**Raises** [`SparseError.Error`](../../sparse/sig/SPARSE_ERROR.md#exn-error) or [`IO.Io`](../../basis/sig/IO.md#exn-io) on file, compression, limit, format, or non-finite errors.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -190,7 +192,7 @@ val writeTnsZstd : string * 'a SparseTensor.t -> unit
 
 `writeTnsZstd (path, t)` writes `t` as Zstandard-compressed FROSTT `.tns.zst` to `path`.
 
-**Raises** [`SparseError.SparseError`](../../sparse/sig/SPARSE_ERROR.md#exn-sparseerror) or [`IO.Io`](../../basis/sig/IO.md#exn-io) on write, format, or non-finite errors.
+**Raises** [`SparseError.Error`](../../sparse/sig/SPARSE_ERROR.md#exn-error) or [`IO.Io`](../../basis/sig/IO.md#exn-io) on write, format, or non-finite errors.
 
 ### <a name="val-readauto"></a>`readAuto`
 
@@ -200,7 +202,7 @@ val readAuto : SparseLimits.t -> {expandSymmetry : bool} -> string -> DynSparse.
 
 `readAuto lim {expandSymmetry} path` dispatches by file extension to read `.mtx`, `.mtx.gz`, `.mtx.zst`, `.hb`, `.hb.gz`, `.rb`, `.rb.gz`, or `.npz`.
 
-**Raises** [`SparseError.SparseError`](../../sparse/sig/SPARSE_ERROR.md#exn-sparseerror) or [`IO.Io`](../../basis/sig/IO.md#exn-io) on unsupported extensions, limits, or format errors.
+**Raises** [`SparseError.Error`](../../sparse/sig/SPARSE_ERROR.md#exn-error) or [`IO.Io`](../../basis/sig/IO.md#exn-io) on unsupported extensions, limits, or format errors.
 
 | Field | Type | Description |
 | --- | --- | --- |

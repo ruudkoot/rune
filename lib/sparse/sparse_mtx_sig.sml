@@ -3,8 +3,8 @@
    `maxNnz`, `maxDenseBytes`), symmetry validation, and explicit zero
    preservation.
 
-   External equivalents: SciPy mmread and mmwrite, NIST Matrix Market format,
-   R Matrix readMM and writeMM, Julia MatrixMarket.
+   Equivalents: SciPy `mmread` and `mmwrite`, NIST Matrix Market format,
+   R Matrix `readMM` and `writeMM`, Julia `MatrixMarket`.
 
    Area: Mathematics, time, and finance *)
 signature SPARSE_MTX =
@@ -44,7 +44,7 @@ sig
      Enforces `maxFormatBytes`, `maxDim`, `maxNnz`, and for `Array` format checks
      `rows * cols <= maxNnz` and `rows * cols <= maxDenseBytes` without allocating matrix arrays.
 
-     Raises: `SparseError.SparseError` (`LimitExceeded`, `InvalidFormat`, or `NotSquare`). *)
+     Raises: `SparseError.Error` (`LimitExceeded`, `InvalidFormat`, or `NotSquare`). *)
   val inspectSource : SparseLimits.t -> ByteSource.source -> header
 
   (* `readSource lim {expandSymmetry} src` streams a Matrix Market source into `header * DynSparse.t`.
@@ -54,13 +54,13 @@ sig
      `2 * nnz <= maxNnz` when `expandSymmetry = true`, checks skew-symmetric zero diagonal
      and Hermitian real diagonal, and rejects `NaN`/`+/-Inf` with `NonFiniteInput`.
 
-     Raises: `SparseError.SparseError` (`LimitExceeded`, `InvalidFormat`, `IndexOutOfBounds`,
+     Raises: `SparseError.Error` (`LimitExceeded`, `InvalidFormat`, `IndexOutOfBounds`,
      `NotSquare`, or `NonFiniteInput`). *)
   val readSource : SparseLimits.t -> {expandSymmetry : bool} -> ByteSource.source -> header * DynSparse.t
 
   (* `readFile lim {expandSymmetry} path` reads a Matrix Market `.mtx` file enforcing limits `lim`.
 
-     Raises: `SparseError.SparseError` or `IO.Io` on file, format, limit, or non-finite value errors. *)
+     Raises: `SparseError.Error` or `IO.Io` on file, format, limit, or non-finite value errors. *)
   val readFile : SparseLimits.t -> {expandSymmetry : bool} -> string -> header * DynSparse.t
 
   (* `writeSink {symmetry, comments} (sink, dyn)` writes `dyn` in Matrix Market coordinate format to `sink`.
@@ -68,12 +68,12 @@ sig
      Validates square shape and symmetry/skew-symmetry/Hermitian consistency when
      `symmetry <> General` and emits only the lower triangle (`row >= col`).
 
-     Raises: `SparseError.SparseError` (`InvalidDtype`, `InvalidOption`, `NotSquare`,
+     Raises: `SparseError.Error` (`InvalidDtype`, `InvalidOption`, `NotSquare`,
      `NotSymmetric`, `NotHermitian`, or `NonFiniteInput`). *)
   val writeSink : {symmetry : mtx_symmetry, comments : string list} -> ByteSink.sink * DynSparse.t -> unit
 
   (* `writeFile {symmetry, comments} (path, dyn)` atomically writes `dyn` in Matrix Market format to `path`.
 
-     Raises: `SparseError.SparseError` or `IO.Io` on write, dtype, symmetry, or non-finite errors. *)
+     Raises: `SparseError.Error` or `IO.Io` on write, dtype, symmetry, or non-finite errors. *)
   val writeFile : {symmetry : mtx_symmetry, comments : string list} -> string * DynSparse.t -> unit
 end

@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`NN_LIMITS`](../sig/NN_LIMITS.md) |
 | Status | required |
-| Members | 5 |
+| Members | 10 |
 | Tests | not listed |
 | Source | [lib/nn/nn\_limits.sml](../../../../lib/nn/nn_limits.sml) |
 
@@ -25,10 +25,15 @@ What each means is on [`NN_LIMITS`](../sig/NN_LIMITS.md); the types are this str
 |  | Member | Is |
 | --- | --- | --- |
 | type | [`limits`](../sig/NN_LIMITS.md#type-limits) | `{maxArrayLen : int, maxElements : IntInf.int, maxEntries : int, maxHeaderBytes : int, maxKvSeqLen : int, maxMerges : int, maxMetadataDepth : int, maxNodes : int, maxProtoDepth : int, maxRank : int, maxStringBytes : int, maxTensorBytes : IntInf.int, maxTokens : int}` |
-| val | [`defaultLimits`](../sig/NN_LIMITS.md#val-defaultlimits) | `limits` |
-| val | [`strictLimits`](../sig/NN_LIMITS.md#val-strictlimits) | `limits` |
-| val | [`toTensorLimits`](../sig/NN_LIMITS.md#val-totensorlimits) | `limits -> {maxBytes : IntInf.int, maxEinsumOperands : int, maxElements : IntInf.int, maxEntries : int, maxHeaderBytes : int, maxLapackIter : int, maxRank : int}` |
-| val | [`validateTensorSize`](../sig/NN_LIMITS.md#val-validatetensorsize) | `limits -> int list -> int -> unit` |
+| type | [`t`](../sig/NN_LIMITS.md#type-t) | `{maxArrayLen : int, maxElements : IntInf.int, maxEntries : int, maxHeaderBytes : int, maxKvSeqLen : int, maxMerges : int, maxMetadataDepth : int, maxNodes : int, maxProtoDepth : int, maxRank : int, maxStringBytes : int, maxTensorBytes : IntInf.int, maxTokens : int}` |
+| val | [`default`](../sig/NN_LIMITS.md#val-default) | `t` |
+| val | [`defaultLimits`](../sig/NN_LIMITS.md#val-defaultlimits) | `t` |
+| val | [`strict`](../sig/NN_LIMITS.md#val-strict) | `t` |
+| val | [`strictLimits`](../sig/NN_LIMITS.md#val-strictlimits) | `t` |
+| val | [`toTensorLimits`](../sig/NN_LIMITS.md#val-totensorlimits) | `t -> {maxBytes : IntInf.int, maxEinsumOperands : int, maxElements : IntInf.int, maxEntries : int, maxHeaderBytes : int, maxLapackIter : int, maxRank : int}` |
+| val | [`unlimited`](../sig/NN_LIMITS.md#val-unlimited) | `t` |
+| val | [`validate`](../sig/NN_LIMITS.md#val-validate) | `t -> unit` |
+| val | [`validateTensorSize`](../sig/NN_LIMITS.md#val-validatetensorsize) | `t -> int list -> int -> unit` |
 
 ---
 

@@ -5,9 +5,55 @@
    Implements: NLP_REPL *)
 structure NlpRepl :> NLP_REPL =
 struct
-  val maxTokens : int ref = ref 24
-  val ascii : bool ref = ref false
-  val showSpans : bool ref = ref true
+  type print_options = {
+    maxTokens : int,
+    ascii : bool,
+    showSpans : bool
+  }
+
+  val defaultOptions : print_options = {
+    maxTokens = 24,
+    ascii = false,
+    showSpans = true
+  }
+
+  val replOptions : print_options ref = ref defaultOptions
+  val maxTokens : int ref = ref (#maxTokens defaultOptions)
+  val ascii : bool ref = ref (#ascii defaultOptions)
+  val showSpans : bool ref = ref (#showSpans defaultOptions)
+  val shadowOpts : print_options ref = ref defaultOptions
+
+  fun mergeField (refVal, recVal, oldVal) =
+    if refVal <> oldVal then refVal
+    else if recVal <> oldVal then recVal
+    else oldVal
+
+  fun syncOptions () : print_options =
+    let
+      val prev = !shadowOpts
+      val cur = !replOptions
+      val merged : print_options = {
+        maxTokens = mergeField (!maxTokens, #maxTokens cur, #maxTokens prev),
+        ascii = mergeField (!ascii, #ascii cur, #ascii prev),
+        showSpans = mergeField (!showSpans, #showSpans cur, #showSpans prev)
+      }
+    in
+      replOptions := merged;
+      maxTokens := #maxTokens merged;
+      ascii := #ascii merged;
+      showSpans := #showSpans merged;
+      shadowOpts := merged;
+      merged
+    end
+
+  fun setPrintOptions (opts : print_options) : unit =
+    (replOptions := opts;
+     maxTokens := #maxTokens opts;
+     ascii := #ascii opts;
+     showSpans := #showSpans opts;
+     shadowOpts := opts)
+
+  fun getPrintOptions () : print_options = syncOptions ()
 
   fun fmtFixed (dec : int) (x : real) : string =
     let
@@ -52,7 +98,8 @@ struct
 
   fun prettyDoc (doc : NlpDoc.t) : unit Pretty.doc =
     let
-      val useAscii = !ascii
+      val opts = syncOptions ()
+      val useAscii = #ascii opts
       val sep = if useAscii then " | " else " \194\183 "
       val bullet = if useAscii then "* " else "\226\148\156\226\148\128 "
       val tailBullet = if useAscii then "` " else "\226\148\148\226\148\128 "
@@ -76,9 +123,9 @@ struct
       val textLine =
         if raw = "" then []
         else [Pretty.text ("Text: \"" ^ truncateText 72 raw ^ "\"")]
-      val limit = Int.max (0, !maxTokens)
+      val limit = Int.max (0, #maxTokens opts)
       val showN = Int.min (nToks, limit)
-      val spansOn = !showSpans
+      val spansOn = #showSpans opts
       fun fmtTok i =
         let
           val tok = Vector.sub (toks, i)
@@ -156,12 +203,13 @@ struct
 
   fun prettyParseTree (tr : NlpParse.tree) : unit Pretty.doc =
     let
-      val useAscii = !ascii
+      val opts = syncOptions ()
+      val useAscii = #ascii opts
       val midBranch = if useAscii then "|- " else "\226\148\156\226\148\128 "
       val lastBranch = if useAscii then "`- " else "\226\148\148\226\148\128 "
       val midCont = if useAscii then "|  " else "\226\148\130  "
       val lastCont = "   "
-      val nodeLimit = Int.max (16, Int.max (0, !maxTokens) * 4)
+      val nodeLimit = Int.max (16, Int.max (0, #maxTokens opts) * 4)
       val visited = ref 0
       val linesRev = ref ([] : unit Pretty.doc list)
 
@@ -208,7 +256,8 @@ struct
 
   fun prettyEval (rep : NlpEval.classification_report) : unit Pretty.doc =
     let
-      val useAscii = !ascii
+      val opts = syncOptions ()
+      val useAscii = #ascii opts
       val sep = if useAscii then " | " else " \194\183 "
       val bullet = if useAscii then "* " else "\226\148\156\226\148\128 "
       val tailBullet = if useAscii then "` " else "\226\148\148\226\148\128 "
@@ -221,7 +270,7 @@ struct
           ^ sep ^ "kappa=" ^ fmtFixed 4 (#kappa rep))
       val clsList = #perClass rep
       val nCls = List.length clsList
-      val limit = Int.max (1, !maxTokens)
+      val limit = Int.max (1, #maxTokens opts)
       val showN = Int.min (nCls, limit)
       fun fmtCls i =
         let
@@ -270,40 +319,8 @@ struct
       Pretty.group (joinLines (header :: clsLines @ matLines))
     end
 
-  fun textNode (s : string) : Compiler.pretty =
-    let
-      val w = DisplayWidth.columns s
-    in
-      if w = String.size s then Compiler.PrettyString s
-      else Compiler.PrettyStringWithWidth (s, w)
-    end
-
   fun docToPretty (doc : unit Pretty.doc) : Compiler.pretty =
-    let
-      val width = Int.max (40, !Compiler.lineLength)
-      val pieces = Pretty.layout width doc
-      fun spaces n =
-        if n <= 0 then ""
-        else CharVector.tabulate (n, fn _ => #" ")
-      fun loop ([], acc) =
-            Compiler.PrettyBlock (0, true, [], List.rev acc)
-        | loop (p :: ps, acc) =
-            case p of
-              Pretty.Text s => loop (ps, textNode s :: acc)
-            | Pretty.Newline ind =>
-                let
-                  val acc' = Compiler.PrettyLineBreak :: acc
-                  val acc'' =
-                    if ind > 0 then Compiler.PrettyString (spaces ind) :: acc'
-                    else acc'
-                in
-                  loop (ps, acc'')
-                end
-            | Pretty.Begin () => loop (ps, acc)
-            | Pretty.End => loop (ps, acc)
-    in
-      loop (pieces, [])
-    end
+    PrettyRepl.unitDocToPrettyWith (Int.max (40, !Compiler.lineLength)) doc
 
   val dots : Compiler.pretty =
     Compiler.PrettyBlock

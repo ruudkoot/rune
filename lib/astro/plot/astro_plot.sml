@@ -75,7 +75,7 @@ struct
   val radToDeg = AstroConst.radToDeg
 
   fun fail (code, ctx, msg) =
-    raise AstroError.AstroError {code = code, context = ctx, message = msg}
+    raise AstroError.Error {code = code, context = ctx, message = msg}
 
   fun invalidArg (ctx, msg) = fail (AstroError.InvalidArgument, ctx, msg)
   fun missingErr (ctx, msg) = fail (AstroError.MissingData, ctx, msg)
@@ -333,7 +333,7 @@ struct
               in
                 SOME c'
               end
-              handle AstroError.AstroError _ => NONE
+              handle AstroError.Error _ => NONE
 
             fun trySkyGridToPix (lonDeg : real, latDeg : real) : (real * real) option =
               let
@@ -347,7 +347,7 @@ struct
               in
                 if Real.isFinite px andalso Real.isFinite py then SOME (px, py) else NONE
               end
-              handle AstroError.AstroError _ => NONE
+              handle AstroError.Error _ => NONE
 
             (* Estimate sky bounding box in gridFrame by sampling 9x9 points *)
             val skySamples =
@@ -797,7 +797,7 @@ struct
                          if Real.isFinite px andalso Real.isFinite py then SOME (pixToScreen (px, py))
                          else NONE
                        end
-                       handle AstroError.AstroError _ => NONE)
+                       handle AstroError.Error _ => NONE)
                 fun radToPt rVal =
                   case #coordSys reg of
                     AstroVo.RegionPixel => rVal * pxScale

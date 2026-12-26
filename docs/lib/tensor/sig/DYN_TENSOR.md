@@ -24,6 +24,9 @@ structure DynTensor :> DYN_TENSOR
 Dynamically-typed existential tensor wrapper with NEP-50 dtype promotion,
 for `.npy`/`.npz`/`.safetensors` codecs and heterogeneous pipelines.
 
+**Equivalents** NumPy heterogeneous `ndarray` (`dtype`); PyTorch
+type-erased `at::Tensor`; ONNX Runtime `OrtValue`.
+
 ## Interface
 
 <pre>

@@ -6,6 +6,7 @@ LAPACK	signature			required	declared	lib/tensor/lapack_sig.sml
 TENSOR	signature			required	declared	lib/tensor/tensor_sig.sml
 TENSOR_DTYPE	signature			required	declared	lib/tensor/tensor_dtype_sig.sml
 TENSOR_ERROR	signature			required	declared	lib/tensor/tensor_error_sig.sml
+TENSOR_LIMITS	signature			required	declared	lib/tensor/tensor_limits_sig.sml
 TENSOR_OPTIMIZE	signature			required	declared	lib/tensor/tensor_optimize_sig.sml
 TENSOR_PRETTY	signature			required	declared	lib/tensor/tensor_pretty_sig.sml
 TENSOR_REPL	signature			required	declared	lib/tensor/tensor_repl_sig.sml
@@ -16,6 +17,7 @@ Lapack	structure	LAPACK		required	claimed	lib/tensor/lapack.sml
 Tensor	structure	TENSOR		required	claimed	lib/tensor/tensor.sml
 TensorDtype	structure	TENSOR_DTYPE		required	claimed	lib/tensor/tensor_dtype.sml
 TensorError	structure	TENSOR_ERROR		required	claimed	lib/tensor/tensor_error.sml
+TensorLimits	structure	TENSOR_LIMITS		required	claimed	lib/tensor/tensor_limits.sml
 TensorOptimize	structure	TENSOR_OPTIMIZE		required	claimed	lib/tensor/tensor_optimize.sml
 TensorPretty	structure	TENSOR_PRETTY		required	claimed	lib/tensor/tensor_pretty.sml
 TensorRepl	structure	TENSOR_REPL		required	claimed	lib/tensor/tensor_repl.sml

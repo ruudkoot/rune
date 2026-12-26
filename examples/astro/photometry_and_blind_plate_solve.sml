@@ -236,7 +236,7 @@ struct
                   let
                     val pixOpt =
                       SOME (Wcs.skyToPix Wcs.ZeroBased obsCtx trueWcs sky)
-                      handle AstroError.AstroError _ => NONE
+                      handle AstroError.Error _ => NONE
                   in
                     case pixOpt of
                       NONE => collect (i + 1, acc)
@@ -335,7 +335,7 @@ struct
         roundLo = ~0.8,
         roundHi = 0.8,
         excludeBorder = true,
-        limits = AstroError.defaultLimits
+        limits = AstroLimits.default
       } {image = subImg, maskOpt = NONE}
       val () = need (Vector.length daoSrcs >= 10, "DAOStarFind detected too few stars")
 
@@ -345,7 +345,7 @@ struct
         connectivity = 8,
         deblendLevels = 16,
         deblendContrast = 0.005,
-        limits = AstroError.defaultLimits
+        limits = AstroLimits.default
       } {image = subImg, rmsOpt = SOME (#rmsMap bg), maskOpt = NONE}
       val () = need (Vector.length (#sources segOut) >= 10, "segmentation detected too few stars")
 
@@ -382,7 +382,7 @@ struct
         scaleHiArcmin = 1200.0,
         maxStarsPerCell = 30,
         maxQuadsPerCell = 450,
-        limits = AstroError.defaultLimits
+        limits = AstroLimits.default
       }
       val quadIdx = AstroSolve.buildIndex buildCfg catalogStars
       val idxInfo = AstroSolve.indexInfo quadIdx
@@ -400,7 +400,7 @@ struct
         logOddsThreshold = 15.0,
         maxImageStars = 60,
         enableTriangleFallback = true,
-        limits = AstroError.defaultLimits
+        limits = AstroLimits.default
       }
       val (solveOpt, _) = AstroSolve.solveFromPhotSources solveCfg {
         indexes = [quadIdx],
@@ -465,7 +465,7 @@ struct
         description = SOME "Blind-solved Orion photometry catalog",
         tables = [voTbl]
       }
-      val _ = AstroVo.parseVotable AstroError.defaultLimits (AstroVo.toVotableXml AstroVo.VoTableData voDoc)
+      val _ = AstroVo.parseVotable AstroLimits.default (AstroVo.toVotableXml AstroVo.VoTableData voDoc)
 
       (* 6. Render WCS finder chart with N/E compass, graticules, apertures & matched stars. *)
       val basePanelCfg = AstroPlot.defaultWcsPanelConfig

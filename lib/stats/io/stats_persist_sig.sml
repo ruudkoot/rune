@@ -2,7 +2,7 @@
    metadata with `.safetensors` tensor payloads across `lib/stats` models and
    `Mcmc.inference_data`.
 
-   External equivalents: Python `skops`, `safetensors`, `arviz` persistence.
+   Equivalents: Python `skops`, `safetensors`, `arviz` persistence.
 
    Area: Mathematics, time, and finance *)
 signature STATS_PERSIST =

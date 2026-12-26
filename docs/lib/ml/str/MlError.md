@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`ML_ERROR`](../sig/ML_ERROR.md) |
 | Status | required |
-| Members | 8 |
+| Members | 9 |
 | Tests | not listed |
 | Source | [lib/ml/ml\_error.sml](../../../../lib/ml/ml_error.sml) |
 
@@ -29,6 +29,7 @@ What each means is on [`ML_ERROR`](../sig/ML_ERROR.md); the types are this struc
 | datatype | [`error_code`](../sig/ML_ERROR.md#type-error_code) | `InvalidConfig` &#124; `InvalidInput` &#124; `ShapeMismatch` &#124; `NonFiniteInput` &#124; `EmptyData` &#124; `NotFitted` &#124; `InvalidLabel` &#124; `ConvergenceFailure` &#124; `SingularCovariance` &#124; `LimitExceeded` &#124; `InvalidFormat` &#124; `UnsupportedOperation` |
 | type | [`info`](../sig/ML_ERROR.md#type-info) | `{code : error_code, message : string}` |
 | type | [`limits`](../sig/ML_ERROR.md#type-limits) | `{maxBins : int, maxBytes : IntInf.int, maxClasses : int, maxClusters : int, maxComponents : int, maxFeatures : int, maxIter : int, maxJsonDepth : int, maxNodes : int, maxPmmlDepth : int, maxSamples : int, maxSupportVectors : int, maxTreeDepth : int, maxTrees : int}` |
+| exception | [`Error`](../sig/ML_ERROR.md#exn-error) | `of info` |
 | exception | [`MlError`](../sig/ML_ERROR.md#exn-mlerror) | `of info` |
 | val | [`codeToString`](../sig/ML_ERROR.md#val-codetostring) | `error_code -> string` |
 | val | [`defaultLimits`](../sig/ML_ERROR.md#val-defaultlimits) | `limits` |

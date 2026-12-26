@@ -25,7 +25,7 @@ Streaming 1-based FROSTT `.tns` sparse tensor reader and writer with
 pre-allocation resource limits (`maxFormatBytes`, `maxTensorRank`,
 `maxDim`, `maxNnz`) and finite-input validation.
 
-External equivalents: FROSTT `.tns` tensor format, SPLATT / TACO `.tns`
+**Equivalents** FROSTT `.tns` tensor format, SPLATT / TACO `.tns`
 readers.
 
 ## Interface
@@ -72,7 +72,7 @@ val inspectSource : SparseLimits.t -> ByteSource.source -> header
 
 `inspectSource lim src` streams `.tns` lines in O(1) entry memory to return [`header`](#type-header).
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`LimitExceeded`, `InvalidFormat`, or `IndexOutOfBounds`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`LimitExceeded`, `InvalidFormat`, or `IndexOutOfBounds`).
 
 ### <a name="val-readsource"></a>`readSource`
 
@@ -84,7 +84,7 @@ val readSource : SparseLimits.t -> 'a TensorDtype.dtype -> {shape : int list opt
 
 When `shape` is `NONE`, mode extents are inferred from maximum 1-based coordinates.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`LimitExceeded`, `InvalidFormat`, `IndexOutOfBounds`, `NonFiniteInput`, or `InvalidDtype`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`LimitExceeded`, `InvalidFormat`, `IndexOutOfBounds`, `NonFiniteInput`, or `InvalidDtype`).
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -98,7 +98,7 @@ val readFile : SparseLimits.t -> 'a TensorDtype.dtype -> {shape : int list optio
 
 `readFile lim dt {shape} path` reads a `.tns` file enforcing limits `lim`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) or [`IO.Io`](../../basis/sig/IO.md#exn-io) on file, format, limit, or non-finite value errors.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) or [`IO.Io`](../../basis/sig/IO.md#exn-io) on file, format, limit, or non-finite value errors.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -112,7 +112,7 @@ val writeSink : ByteSink.sink * 'a SparseTensor.t -> unit
 
 `writeSink (sink, t)` writes sparse tensor `t` in 1-based FROSTT `.tns` text format to `sink`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidFormat` or `NonFiniteInput`).
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) (`InvalidFormat` or `NonFiniteInput`).
 
 ### <a name="val-writefile"></a>`writeFile`
 
@@ -122,7 +122,7 @@ val writeFile : string * 'a SparseTensor.t -> unit
 
 `writeFile (path, t)` atomically writes sparse tensor `t` in 1-based FROSTT `.tns` format to `path`.
 
-**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) or [`IO.Io`](../../basis/sig/IO.md#exn-io) on write, format, or non-finite value errors.
+**Raises** [`SparseError.Error`](../sig/SPARSE_ERROR.md#exn-error) or [`IO.Io`](../../basis/sig/IO.md#exn-io) on write, format, or non-finite value errors.
 
 ---
 

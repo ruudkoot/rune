@@ -37,7 +37,7 @@ What each means is on [`SPEECH_SSML`](../sig/SPEECH_SSML.md); the types are this
 | type | [`voice_attrs`](../sig/SPEECH_SSML.md#type-voice_attrs) | `{age : int option, gender : string option, language : string option, name : string option}` |
 | val | [`flatten`](../sig/SPEECH_SSML.md#val-flatten) | `document -> segment list` |
 | val | [`parse`](../sig/SPEECH_SSML.md#val-parse) | `string -> document` |
-| val | [`parseWithLimits`](../sig/SPEECH_SSML.md#val-parsewithlimits) | `{maxAudioFrames : int, maxBeamWidth : int, maxDecodeTokens : int, maxFftSize : int, maxModelBytes : int, maxSampleRate : int, maxSsmlDepth : int, maxTensors : int} -> string -> document` |
+| val | [`parseWithLimits`](../sig/SPEECH_SSML.md#val-parsewithlimits) | `{maxAudioFrames : int, maxBeamWidth : int, maxDecodeTokens : int, maxFftSize : int, maxModelBytes : IntInf.int, maxSampleRate : int, maxSsmlDepth : int, maxTensors : int} -> string -> document` |
 | val | [`toPlainText`](../sig/SPEECH_SSML.md#val-toplaintext) | `document -> string` |
 | val | [`toXml`](../sig/SPEECH_SSML.md#val-toxml) | `document -> string` |
 

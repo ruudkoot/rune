@@ -96,7 +96,7 @@ sig
   } -> t
 
   (* `fromBigEndianBytes lim {bitpix, shape, scaling, bytes}` decodes wire big-endian FITS bytes into native-endian `t`. *)
-  val fromBigEndianBytes : AstroError.limits -> {
+  val fromBigEndianBytes : AstroLimits.t -> {
     bitpix : bitpix,
     shape : int list,
     scaling : scaling,

@@ -24,6 +24,8 @@ structure SparsePlotTheme :> SPARSE_PLOT_THEME
 Visual themes for sparse matrix spy plots, fill-in comparisons, Krylov
 convergence traces, eigenvalue spectra, and AMG hierarchy diagnostics.
 
+**Equivalents** Matplotlib `rcParams` / Seaborn themes; [`PlotTheme`](../../plot/str/PlotTheme.md).
+
 ## Interface
 
 <pre>

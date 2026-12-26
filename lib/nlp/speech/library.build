@@ -7,6 +7,7 @@ requires
 end
 exports (
   signature SPEECH_ERROR,      structure SpeechError,
+  signature SPEECH_LIMITS,     structure SpeechLimits,
   signature SPEECH_FEATURE,    structure SpeechFeature,
   signature SPEECH_VAD,        structure SpeechVad,
   signature SPEECH_PHONEME,    structure SpeechPhoneme,
@@ -18,6 +19,7 @@ exports (
 )
 annotate "demand" in
   speech_error_sig.sml      speech_error.sml
+  speech_limits_sig.sml     speech_limits.sml
   speech_feature_sig.sml    speech_feature.sml
   speech_vad_sig.sml        speech_vad.sml
   speech_phoneme_sig.sml    speech_phoneme.sml

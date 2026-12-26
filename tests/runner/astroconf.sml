@@ -334,7 +334,7 @@ struct
       (* 2. Synthetic SPK Type 2 kernel KAT *)
       val spkBytes = buildSyntheticSpkBytes ()
       val spkSrc = ByteSource.fromBytes spkBytes
-      val spk = AstroEphem.openSpk AstroError.strictLimits spkSrc
+      val spk = AstroEphem.openSpk AstroLimits.strict spkSrc
       val segs = AstroEphem.spkSegments spk
       val tHalf = AstroTime.fromJd2 (AstroTime.TDB, 2451545.5, 0.0) (* +43200 s past J2000 -> tau = 0.5 *)
       val stSpk = AstroEphem.stateRelative (AstroEphem.SpkStack [spk]) {
@@ -362,7 +362,7 @@ struct
         "DELTET/K         = 1.657D-3\n",
         "\\begintext\n"
       ]
-      val tk = AstroEphem.parseTextKernel AstroError.strictLimits lskText
+      val tk = AstroEphem.parseTextKernel AstroLimits.strict lskText
       val dtaOk =
         case AstroEphem.textKernelReals (tk, "DELTET/DELTA_T_A") of
           SOME v => Vector.length v = 1 andalso approx (Vector.sub (v, 0), 32.184, 1.0e~12)
@@ -616,7 +616,7 @@ struct
           val hdu = Fits.primaryHdu (Fits.emptyHeader, SOME arr)
           val bytes = Fits.writeBytes {writeChecksums = true, gzipOutput = false} (Vector.fromList [hdu])
           val doc = Fits.readBytes {
-            limits = AstroError.defaultLimits,
+            limits = AstroLimits.default,
             strict = true,
             verifyChecksums = true,
             autoGunzip = false,
@@ -665,7 +665,7 @@ struct
       ]
       val btBytes = Fits.writeBytes {writeChecksums = true, gzipOutput = true} btDoc
       val btRead = Fits.readBytes {
-        limits = AstroError.defaultLimits,
+        limits = AstroLimits.default,
         strict = true,
         verifyChecksums = true,
         autoGunzip = true,
@@ -727,7 +727,7 @@ struct
       val () = ByteSink.close sink
       val surgBytes = getSurgBytes ()
       val surgDoc = Fits.readBytes {
-        limits = AstroError.defaultLimits,
+        limits = AstroLimits.default,
         strict = true,
         verifyChecksums = false,
         autoGunzip = false,
@@ -815,8 +815,8 @@ struct
       val parsevalErr = Real.abs (mapEnergy - specEnergy)
 
       (* 3. IVOA MOC 2.0 SMOC/TMOC/STMOC + ASCII/JSON/FITS codecs *)
-      val m1 = AstroMoc.smocFromAscii AstroError.strictLimits "1/1-2 4 2/20-21"
-      val m2 = AstroMoc.smocFromAscii AstroError.strictLimits "1/2-3"
+      val m1 = AstroMoc.smocFromAscii AstroLimits.strict "1/1-2 4 2/20-21"
+      val m2 = AstroMoc.smocFromAscii AstroLimits.strict "1/2-3"
       val mu = AstroMoc.smocUnion (m1, m2)
       val mi = AstroMoc.smocIntersection (m1, m2)
       val md = AstroMoc.smocDifference (mu, m2)
@@ -824,7 +824,7 @@ struct
       val deMorgan =
         AstroMoc.smocToAscii (AstroMoc.smocComplement (AstroMoc.smocUnion (m1, m2))) =
         AstroMoc.smocToAscii (AstroMoc.smocIntersection (mc, AstroMoc.smocComplement m2))
-      val mJson = AstroIo.smocFromJson AstroError.strictLimits (AstroIo.smocToJson m1)
+      val mJson = AstroIo.smocFromJson AstroLimits.strict (AstroIo.smocToJson m1)
       val mFits = AstroIo.smocFromFits (AstroIo.smocToFits m1)
       val codecOk =
         AstroMoc.smocToAscii mJson = AstroMoc.smocToAscii m1
@@ -945,7 +945,7 @@ struct
       fun testVoClean enc =
         let
           val x = AstroVo.toVotableXml enc vdoc
-          val parsed = AstroVo.parseVotable AstroError.strictLimits x
+          val parsed = AstroVo.parseVotable AstroLimits.strict x
         in
           case #tables parsed of
             [tOut] =>
@@ -1061,7 +1061,7 @@ struct
         scaleHiArcmin = 900.0,
         maxStarsPerCell = 80,
         maxQuadsPerCell = 200,
-        limits = AstroError.defaultLimits
+        limits = AstroLimits.default
       } catStars
       val solveCfg0 = AstroSolve.defaultSolveConfig {imageWidth = 1024, imageHeight = 1024}
       val solveCfg : AstroSolve.solve_config = {
@@ -1075,7 +1075,7 @@ struct
         logOddsThreshold = 15.0,
         maxImageStars = 80,
         enableTriangleFallback = true,
-        limits = AstroError.defaultLimits
+        limits = AstroLimits.default
       }
       val (solOpt, _) = AstroSolve.solve solveCfg {
         indexes = [idx],
@@ -1214,7 +1214,7 @@ struct
           else
             let
               val doc = Fits.readFile {
-                limits = AstroError.defaultLimits, strict = true, verifyChecksums = true,
+                limits = AstroLimits.default, strict = true, verifyChecksums = true,
                 autoGunzip = true, decompressTiles = true
               } astroFits
               val matchOk =
@@ -1285,7 +1285,7 @@ struct
         val ns = Int64.fromInt 16
         val pRing = Word64.fromInt 777
         val pNest = Healpix.ring2nest ns pRing
-        val mAscii = AstroMoc.smocToAscii (AstroMoc.smocFromAscii AstroError.strictLimits "1/1-2 4")
+        val mAscii = AstroMoc.smocToAscii (AstroMoc.smocFromAscii AstroLimits.strict "1/1-2 4")
         val pyCode = String.concat [
           "import sys, healpy as hp, mocpy\n",
           "ns = int(sys.argv[1])\n",
@@ -1384,7 +1384,7 @@ struct
         val wcsCnt = ref 0
         val firstErr = ref ""
         val opts : Fits.read_options = {
-          limits = AstroError.defaultLimits,
+          limits = AstroLimits.default,
           strict = false,
           verifyChecksums = true,
           autoGunzip = true,
@@ -1445,7 +1445,7 @@ struct
     else
       let
         val src = ByteSource.fromFile path
-        val spk = AstroEphem.openSpk AstroError.defaultLimits src
+        val spk = AstroEphem.openSpk AstroLimits.default src
         val segs = AstroEphem.spkSegments spk
         val evaluated = ref 0
         val sampleObs : (int * int * real * real * real * real) option ref = ref NONE
@@ -1519,7 +1519,7 @@ struct
         val () = List.app (fn path =>
           let
             val src = ByteSource.fromFile path
-            val idx = AstroIo.readAstrometryNetIndex AstroError.defaultLimits src
+            val idx = AstroIo.readAstrometryNetIndex AstroLimits.default src
             val () = ByteSource.close src
             val info = AstroSolve.indexInfo idx
           in
@@ -1606,7 +1606,7 @@ struct
                 if not shouldRun then ()
                 else
                   case (f ()
-                        handle AstroError.AstroError e => (SOME false, AstroError.format e)
+                        handle AstroError.Error e => (SOME false, AstroError.format e)
                              | ex => (SOME false, "exception: " ^ Sh.exnText ex)) of
                     (SOME true, m) =>
                       (ConfHarness.recordPass (tally, name);

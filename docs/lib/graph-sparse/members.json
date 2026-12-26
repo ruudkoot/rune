@@ -35,7 +35,7 @@
    ]
   },
   "GRAPH_SPARSE": {
-   "doc": "Bridges between `GraphCsr.view` graph projections and `SparseMat.f64` matrices\nfor adjacency, combinatorial and normalized Laplacians, incidence, and\nMarkov transition matrices, plus graph construction from sparse adjacency.\n\nExternal equivalents: NetworkX `to_scipy_sparse_array`, `laplacian_matrix`,\n`normalized_laplacian_matrix`, `incidence_matrix`, `from_scipy_sparse_array`,\nigraph `get_adjacency_sparse`.\n\n",
+   "doc": "Bridges between `GraphCsr.view` graph projections and `SparseMat.f64` matrices\nfor adjacency, combinatorial and normalized Laplacians, incidence, and\nMarkov transition matrices, plus graph construction from sparse adjacency.\n\n**Equivalents** NetworkX `to_scipy_sparse_array`, `laplacian_matrix`,\n`normalized_laplacian_matrix`, `incidence_matrix`, `from_scipy_sparse_array`,\nigraph `get_adjacency_sparse`.\n\n",
    "page": "sig/GRAPH_SPARSE.md",
    "members": [
     {

@@ -4,6 +4,7 @@ FFT	signature			required	declared	lib/fft/fft_sig.sml
 FFT_BACKEND	signature			required	declared	lib/fft/fft_backend_sig.sml
 FFT_CONV	signature			required	declared	lib/fft/fft_conv_sig.sml
 FFT_ERROR	signature			required	declared	lib/fft/fft_error_sig.sml
+FFT_LIMITS	signature			required	declared	lib/fft/fft_limits_sig.sml
 FFT_PLAN	signature			required	declared	lib/fft/fft_plan_sig.sml
 FFT_PRETTY	signature			required	declared	lib/fft/fft_pretty_sig.sml
 FFT_REPL	signature			required	declared	lib/fft/fft_repl_sig.sml
@@ -18,6 +19,7 @@ Fft	structure	FFT		required	claimed	lib/fft/fft.sml
 FftBackend	structure	FFT_BACKEND		required	claimed	lib/fft/fft_backend.sml
 FftConv	structure	FFT_CONV		required	claimed	lib/fft/fft_conv.sml
 FftError	structure	FFT_ERROR		required	claimed	lib/fft/fft_error.sml
+FftLimits	structure	FFT_LIMITS		required	claimed	lib/fft/fft_limits.sml
 FftPlan	structure	FFT_PLAN		required	claimed	lib/fft/fft_plan.sml
 FftPretty	structure	FFT_PRETTY		required	claimed	lib/fft/fft_pretty.sml
 FftRepl	structure	FFT_REPL		required	claimed	lib/fft/fft_repl.sml

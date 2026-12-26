@@ -75,10 +75,10 @@ sig
   val <a href="#val-emptyeop">emptyEop</a> : eop_table
   val <a href="#val-defaultcontext">defaultContext</a> : context
   val <a href="#val-eopfromentries">eopFromEntries</a> : eop_entry list -&gt; eop_table
-  val <a href="#val-parseiersfinals2000alines">parseIersFinals2000ALines</a> : AstroError.limits -&gt; ((string -&gt; unit) -&gt; unit) -&gt; eop_table
-  val <a href="#val-parseiersfinals2000atext">parseIersFinals2000AText</a> : AstroError.limits -&gt; string -&gt; eop_table
-  val <a href="#val-parseierseopc04lines">parseIersEopc04Lines</a> : AstroError.limits -&gt; ((string -&gt; unit) -&gt; unit) -&gt; eop_table
-  val <a href="#val-parseierseopc04text">parseIersEopc04Text</a> : AstroError.limits -&gt; string -&gt; eop_table
+  val <a href="#val-parseiersfinals2000alines">parseIersFinals2000ALines</a> : AstroLimits.t -&gt; ((string -&gt; unit) -&gt; unit) -&gt; eop_table
+  val <a href="#val-parseiersfinals2000atext">parseIersFinals2000AText</a> : AstroLimits.t -&gt; string -&gt; eop_table
+  val <a href="#val-parseierseopc04lines">parseIersEopc04Lines</a> : AstroLimits.t -&gt; ((string -&gt; unit) -&gt; unit) -&gt; eop_table
+  val <a href="#val-parseierseopc04text">parseIersEopc04Text</a> : AstroLimits.t -&gt; string -&gt; eop_table
   val <a href="#val-eopat">eopAt</a> : context -&gt; t -&gt; eop_entry
   val <a href="#val-deltatseconds">deltaTSeconds</a> : real -&gt; real
   val <a href="#val-j2000tt">j2000TT</a> : t
@@ -273,7 +273,7 @@ val eopFromEntries : eop_entry list -> eop_table
 ### <a name="val-parseiersfinals2000alines"></a>`parseIersFinals2000ALines`
 
 ```sml
-val parseIersFinals2000ALines : AstroError.limits -> ((string -> unit) -> unit) -> eop_table
+val parseIersFinals2000ALines : AstroLimits.t -> ((string -> unit) -> unit) -> eop_table
 ```
 
 `parseIersFinals2000ALines lim feedLines` parses an IERS Bulletin A/B finals2000A.all or `.data` line stream into an [`eop_table`](#type-eop_table).
@@ -281,7 +281,7 @@ val parseIersFinals2000ALines : AstroError.limits -> ((string -> unit) -> unit) 
 ### <a name="val-parseiersfinals2000atext"></a>`parseIersFinals2000AText`
 
 ```sml
-val parseIersFinals2000AText : AstroError.limits -> string -> eop_table
+val parseIersFinals2000AText : AstroLimits.t -> string -> eop_table
 ```
 
 `parseIersFinals2000AText lim text` parses an IERS Bulletin A/B finals2000A.all or `.data` string into an [`eop_table`](#type-eop_table).
@@ -289,7 +289,7 @@ val parseIersFinals2000AText : AstroError.limits -> string -> eop_table
 ### <a name="val-parseierseopc04lines"></a>`parseIersEopc04Lines`
 
 ```sml
-val parseIersEopc04Lines : AstroError.limits -> ((string -> unit) -> unit) -> eop_table
+val parseIersEopc04Lines : AstroLimits.t -> ((string -> unit) -> unit) -> eop_table
 ```
 
 `parseIersEopc04Lines lim feedLines` parses an IERS `eopc04` 14/20 C04 daily EOP line stream into an [`eop_table`](#type-eop_table).
@@ -297,7 +297,7 @@ val parseIersEopc04Lines : AstroError.limits -> ((string -> unit) -> unit) -> eo
 ### <a name="val-parseierseopc04text"></a>`parseIersEopc04Text`
 
 ```sml
-val parseIersEopc04Text : AstroError.limits -> string -> eop_table
+val parseIersEopc04Text : AstroLimits.t -> string -> eop_table
 ```
 
 `parseIersEopc04Text lim text` parses an IERS `eopc04` 14/20 C04 daily EOP string into an [`eop_table`](#type-eop_table).

@@ -25,7 +25,7 @@ Einstein summation notation parser, typed contraction combinators,
 [`Naive`](#con-naive)/[`Greedy`](#con-greedy)/[`Optimal`](#con-optimal) contraction path planner lowering binary
 contractions to [`Blas.gemm`](../sig/BLAS.md#val-gemm), plus [`tensordot`](#val-tensordot)/[`kron`](#val-kron)/[`outer`](#val-outer)/[`inner`](#val-inner).
 
-External equivalents: NumPy [`einsum`](#val-einsum)/`einsum_path`/[`tensordot`](#val-tensordot)/[`kron`](#val-kron)/[`outer`](#val-outer)/[`inner`](#val-inner),
+**Equivalents** NumPy [`einsum`](#val-einsum)/`einsum_path`/[`tensordot`](#val-tensordot)/[`kron`](#val-kron)/[`outer`](#val-outer)/[`inner`](#val-inner),
 `opt_einsum`, PyTorch torch.einsum, Julia OMEinsum.jl / Tullio.jl.
 
 ## Interface

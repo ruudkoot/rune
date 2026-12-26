@@ -73,9 +73,9 @@ sig
     <a href="#fld-buildsyntheticmodel.weights">weights</a> : (string * Real32.real Tensor.t) list
   } -&gt; model
   val <a href="#val-loadggufbytes">loadGgufBytes</a> : Word8Vector.vector -&gt; model
-  val <a href="#val-loadggufwithlimits">loadGgufWithLimits</a> : SpeechError.limits -&gt; Word8Vector.vector -&gt; model
+  val <a href="#val-loadggufwithlimits">loadGgufWithLimits</a> : SpeechLimits.t -&gt; Word8Vector.vector -&gt; model
   val <a href="#val-loadgguffile">loadGgufFile</a> : string -&gt; model
-  val <a href="#val-loadgguffilewithlimits">loadGgufFileWithLimits</a> : SpeechError.limits -&gt; string -&gt; model
+  val <a href="#val-loadgguffilewithlimits">loadGgufFileWithLimits</a> : SpeechLimits.t -&gt; string -&gt; model
   val <a href="#val-loadsafetensors">loadSafetensors</a> : {
     <a href="#fld-loadsafetensors.weightspath">weightsPath</a> : string,
     <a href="#fld-loadsafetensors.configjsonpath">configJsonPath</a> : string,
@@ -86,7 +86,7 @@ sig
     <a href="#fld-loadsafetensorsbytes.configjson">configJson</a> : string,
     <a href="#fld-loadsafetensorsbytes.tokenizerjson">tokenizerJson</a> : string
   } -&gt; model
-  val <a href="#val-loadsafetensorswithlimits">loadSafetensorsWithLimits</a> : SpeechError.limits -&gt; {
+  val <a href="#val-loadsafetensorswithlimits">loadSafetensorsWithLimits</a> : SpeechLimits.t -&gt; {
     <a href="#fld-loadsafetensorswithlimits.weightsbytes">weightsBytes</a> : Word8Vector.vector,
     <a href="#fld-loadsafetensorswithlimits.configjson">configJson</a> : string,
     <a href="#fld-loadsafetensorswithlimits.tokenizerjson">tokenizerJson</a> : string
@@ -97,13 +97,13 @@ sig
     <a href="#fld-detectlanguage.probability">probability</a> : real,
     <a href="#fld-detectlanguage.topk">topK</a> : (string * real) list
   }
-  val <a href="#val-detectlanguagewithlimits">detectLanguageWithLimits</a> : SpeechError.limits -&gt; model -&gt; Audio.t -&gt; {
+  val <a href="#val-detectlanguagewithlimits">detectLanguageWithLimits</a> : SpeechLimits.t -&gt; model -&gt; Audio.t -&gt; {
     <a href="#fld-detectlanguagewithlimits.language">language</a> : string,
     <a href="#fld-detectlanguagewithlimits.probability">probability</a> : real,
     <a href="#fld-detectlanguagewithlimits.topk">topK</a> : (string * real) list
   }
   val <a href="#val-transcribe">transcribe</a> : model -&gt; decode_options -&gt; Audio.t -&gt; SpeechTranscript.t
-  val <a href="#val-transcribewithlimits">transcribeWithLimits</a> : SpeechError.limits -&gt; model -&gt; decode_options -&gt; Audio.t -&gt; SpeechTranscript.t
+  val <a href="#val-transcribewithlimits">transcribeWithLimits</a> : SpeechLimits.t -&gt; model -&gt; decode_options -&gt; Audio.t -&gt; SpeechTranscript.t
   val <a href="#val-purebackend">pureBackend</a> : asr_backend
   val <a href="#val-currentbackend">currentBackend</a> : unit -&gt; asr_backend
   val <a href="#val-registerbackend">registerBackend</a> : asr_backend -&gt; unit
@@ -284,7 +284,7 @@ Missing weight tensors are initialized cleanly to zero/identity defaults.
 val loadGgufBytes : Word8Vector.vector -> model
 ```
 
-`loadGgufBytes bytes` parses a GGUF v2/v3 or legacy GGML payload under [`SpeechError.defaults`](../../nlp-speech/sig/SPEECH_ERROR.md#val-defaults).
+`loadGgufBytes bytes` parses a GGUF v2/v3 or legacy GGML payload under [`SpeechLimits.default`](../../nlp-speech/sig/SPEECH_LIMITS.md#val-default).
 
 Dequantizes `F32`, `F16`, `BF16`, legacy quants (`Q4_0`, `Q4_1`, `Q5_0`, `Q5_1`, `Q8_0`, `Q8_1`),
 and K-quants (`Q2_K`..`Q8_K`, including `Q4_K`, `Q5_K`, `Q6_K`) via [`Gguf`](../../nn-llm/str/Gguf.md) and [`GgufQuant`](../../nn-llm/str/GgufQuant.md).
@@ -294,7 +294,7 @@ and K-quants (`Q2_K`..`Q8_K`, including `Q4_K`, `Q5_K`, `Q6_K`) via [`Gguf`](../
 ### <a name="val-loadggufwithlimits"></a>`loadGgufWithLimits`
 
 ```sml
-val loadGgufWithLimits : SpeechError.limits -> Word8Vector.vector -> model
+val loadGgufWithLimits : SpeechLimits.t -> Word8Vector.vector -> model
 ```
 
 `loadGgufWithLimits lim bytes` parses GGUF v2/v3 or legacy GGML bytes enforcing `lim` pre-allocation.
@@ -314,7 +314,7 @@ val loadGgufFile : string -> model
 ### <a name="val-loadgguffilewithlimits"></a>`loadGgufFileWithLimits`
 
 ```sml
-val loadGgufFileWithLimits : SpeechError.limits -> string -> model
+val loadGgufFileWithLimits : SpeechLimits.t -> string -> model
 ```
 
 `loadGgufFileWithLimits lim path` reads and parses a GGUF/GGML file from `path` enforcing `lim`.
@@ -364,7 +364,7 @@ val loadSafetensorsBytes : {
 ### <a name="val-loadsafetensorswithlimits"></a>`loadSafetensorsWithLimits`
 
 ```sml
-val loadSafetensorsWithLimits : SpeechError.limits -> {
+val loadSafetensorsWithLimits : SpeechLimits.t -> {
   weightsBytes : Word8Vector.vector,
   configJson : string,
   tokenizerJson : string
@@ -414,7 +414,7 @@ val detectLanguage : model -> Audio.t -> {
 ### <a name="val-detectlanguagewithlimits"></a>`detectLanguageWithLimits`
 
 ```sml
-val detectLanguageWithLimits : SpeechError.limits -> model -> Audio.t -> {
+val detectLanguageWithLimits : SpeechLimits.t -> model -> Audio.t -> {
   language : string,
   probability : real,
   topK : (string * real) list
@@ -444,7 +444,7 @@ val transcribe : model -> decode_options -> Audio.t -> SpeechTranscript.t
 ### <a name="val-transcribewithlimits"></a>`transcribeWithLimits`
 
 ```sml
-val transcribeWithLimits : SpeechError.limits -> model -> decode_options -> Audio.t -> SpeechTranscript.t
+val transcribeWithLimits : SpeechLimits.t -> model -> decode_options -> Audio.t -> SpeechTranscript.t
 ```
 
 `transcribeWithLimits lim m opts audio` runs [`transcribe`](#val-transcribe) enforcing resource caps `lim`.
@@ -489,7 +489,7 @@ val withBackend : asr_backend -> (unit -> 'a) -> 'a
 
 ## See also
 
-`SPEECH_ERROR`, `SPEECH_FEATURE`, `SPEECH_TRANSCRIPT`, `GGUF`,
+`SPEECH_ERROR`, `SPEECH_LIMITS`, `SPEECH_FEATURE`, `SPEECH_TRANSCRIPT`, `GGUF`,
 `GGUF_QUANT`, `LLM_KV_CACHE`, `NN_OPS`, `TOKENIZER`, `TOKENIZER_STREAM`
 
 ---

@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`AUTOGRAD_ERROR`](../sig/AUTOGRAD_ERROR.md) |
 | Status | required |
-| Members | 7 |
+| Members | 8 |
 | Tests | not listed |
 | Source | [lib/autograd/autograd\_error.sml](../../../../lib/autograd/autograd_error.sml) |
 
@@ -28,6 +28,7 @@ What each means is on [`AUTOGRAD_ERROR`](../sig/AUTOGRAD_ERROR.md); the types ar
 | datatype | [`error_code`](../sig/AUTOGRAD_ERROR.md#type-error_code) | `NotScalarLoss` &#124; `TapeClosed` &#124; `DtypeMismatch` &#124; `UnsupportedDtype` &#124; `ShapeMismatch` &#124; `NonFiniteGradient` &#124; `DegenerateSpectrum` &#124; `GradCheckFailed` &#124; `InvalidArgument` |
 | type | [`info`](../sig/AUTOGRAD_ERROR.md#type-info) | `{code : error_code, message : string}` |
 | exception | [`AutogradError`](../sig/AUTOGRAD_ERROR.md#exn-autograderror) | `of info` |
+| exception | [`Error`](../sig/AUTOGRAD_ERROR.md#exn-error) | `of info` |
 | val | [`codeToString`](../sig/AUTOGRAD_ERROR.md#val-codetostring) | `error_code -> string` |
 | val | [`fail`](../sig/AUTOGRAD_ERROR.md#val-fail) | `error_code * string -> 'a` |
 | val | [`format`](../sig/AUTOGRAD_ERROR.md#val-format) | `info -> string` |

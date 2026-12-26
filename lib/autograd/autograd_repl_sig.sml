@@ -5,12 +5,31 @@
    custom pretty-printers automatically. In batch programs compiled by `rune`,
    printer registration is a zero-cost no-op.
 
-   External equivalents: PyTorch Tensor repr with `grad_fn` metadata,
-   JAX Array/Tracer pretty-printing.
+   Equivalents: PyTorch `Tensor` repr with `grad_fn` metadata,
+   JAX `Array`/`Tracer` pretty-printing; `TensorRepl`.
 
    Area: Mathematics, time, and finance *)
 signature AUTOGRAD_REPL =
 sig
+  (* Formatting options controlling REPL display of duals, tensor duals, and AD variables. *)
+  type print_options = {
+    precision : int,                                  (* Significant digits for scalar `Dual.t` and `Dual.hyper` display (`default: 6`). *)
+    lineWidth : int,                                  (* Target layout width in columns (`default: 80`). *)
+    tensorOptions : TensorPretty.print_options option (* Optional override for embedded tensor formatting (`NONE` uses `!TensorRepl.replOptions`). *)
+  }
+
+  (* Default autograd REPL print options (`precision = 6`, `lineWidth = 80`, `tensorOptions = NONE`). *)
+  val defaultOptions : print_options
+
+  (* Global mutable reference holding the active REPL autograd print options. *)
+  val replOptions : print_options ref
+
+  (* `setPrintOptions opts` updates `replOptions` to `opts`. *)
+  val setPrintOptions : print_options -> unit
+
+  (* `getPrintOptions ()` returns the current `!replOptions`. *)
+  val getPrintOptions : unit -> print_options
+
   (* `prettyDual depth args d` formats `Dual.t` for `Compiler.addPrettyPrinter`. *)
   val prettyDual : int -> unit -> Dual.t -> Compiler.pretty
 

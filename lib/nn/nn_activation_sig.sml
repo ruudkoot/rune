@@ -1,8 +1,8 @@
 (* Differentiable neural-network activation functions and gated linear units
    (`SwiGLU`, `GeGLU`) over `'a Autograd.var`.
 
-   External equivalents: PyTorch torch.nn.functional activations, JAX jax.nn,
-   Flax linen activation functions.
+   Equivalents: PyTorch `torch.nn.functional` activations, JAX `jax.nn`,
+   Flax `linen` activation functions.
 
    Area: Machine learning, NLP, and vision *)
 signature NN_ACTIVATION =

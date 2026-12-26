@@ -103,8 +103,8 @@ struct
     | D.C128 => KC128
     | D.C64 => KC64
     | _ =>
-        E.fail E.InvalidDtype
-          ("SparseLdlt supports F64, F32, C128, and C64; got " ^ D.name dt)
+        E.fail (E.InvalidDtype,
+          ("SparseLdlt supports F64, F32, C128, and C64; got " ^ D.name dt))
 
   fun isComplexKind (k : scalar_kind) : bool =
     case k of
@@ -119,14 +119,14 @@ struct
       val lim = #limits opts
     in
       if not (Real.isFinite tol) orelse tol < 0.0 orelse tol > 1.0 then
-        E.fail E.InvalidOption
-          ("SparseLdlt: pivTol must be finite in [0.0, 1.0], got " ^ Real.toString tol)
+        E.fail (E.InvalidOption,
+          ("SparseLdlt: pivTol must be finite in [0.0, 1.0], got " ^ Real.toString tol))
       else if refSteps < 0 then
-        E.fail E.InvalidOption
-          ("SparseLdlt: refineSteps must be >= 0, got " ^ Int.toString refSteps)
+        E.fail (E.InvalidOption,
+          ("SparseLdlt: refineSteps must be >= 0, got " ^ Int.toString refSteps))
       else if #maxFactorNnz lim < 0 then
-        E.fail E.InvalidOption
-          ("SparseLdlt: maxFactorNnz must be >= 0, got " ^ Int.toString (#maxFactorNnz lim))
+        E.fail (E.InvalidOption,
+          ("SparseLdlt: maxFactorNnz must be >= 0, got " ^ Int.toString (#maxFactorNnz lim)))
       else ()
     end
 
@@ -162,7 +162,7 @@ struct
                     val im = RealVector.sub (rv, 2 * i + 1)
                   in
                     if not (Real.isFinite re andalso Real.isFinite im) then
-                      E.fail E.NonFiniteInput "non-finite value (NaN or Inf) in sparse matrix"
+                      E.fail (E.NonFiniteInput, "non-finite value (NaN or Inf) in sparse matrix")
                     else
                       let val a = S.hypot (re, im)
                       in scan (i + 1, if a > mx then a else mx) end
@@ -178,7 +178,7 @@ struct
                   let val v = RealVector.sub (rv, i)
                   in
                     if not (Real.isFinite v) then
-                      E.fail E.NonFiniteInput "non-finite value (NaN or Inf) in sparse matrix"
+                      E.fail (E.NonFiniteInput, "non-finite value (NaN or Inf) in sparse matrix")
                     else
                       let val a = Real.abs v
                       in scan (i + 1, if a > mx then a else mx) end
@@ -201,10 +201,10 @@ struct
     in
       if isComplexKind k then
         if M.isHermitian {tol = tol} csr then ()
-        else E.fail E.NotHermitian "SparseLdlt: complex matrix is not Hermitian"
+        else E.fail (E.NotHermitian, "SparseLdlt: complex matrix is not Hermitian")
       else
         if M.isSymmetric {tol = tol} csr then ()
-        else E.fail E.NotSymmetric "SparseLdlt: real matrix is not symmetric"
+        else E.fail (E.NotSymmetric, "SparseLdlt: real matrix is not symmetric")
     end
 
   fun validateAndPrepare (a : 'a M.t)
@@ -216,9 +216,9 @@ struct
       val ncols = M.cols a
       val () =
         if nrows <> ncols then
-          E.fail E.NotSquare
+          E.fail (E.NotSquare,
             ("SparseLdlt: requires square matrix, got "
-             ^ Int.toString nrows ^ " x " ^ Int.toString ncols)
+             ^ Int.toString nrows ^ " x " ^ Int.toString ncols))
         else ()
       val csr = M.toCsr a
       val (vals, maxAbs) = extractValsAndCheckFinite (k, csr)
@@ -618,9 +618,9 @@ struct
         val maxF = IntInf.fromInt maxFactorNnz
         val nnzL =
           if IntInf.> (nnzInf, maxF) then
-            E.fail E.FillLimitExceeded
+            E.fail (E.FillLimitExceeded,
               ("SparseLdlt: estimated factor nnz " ^ IntInf.toString nnzInf
-               ^ " exceeds maxFactorNnz " ^ IntInf.toString maxF)
+               ^ " exceeds maxFactorNnz " ^ IntInf.toString maxF))
           else IntInf.toInt nnzInf
         val strictNnz = nnzL - n
         val lCp = Array.array (n + 1, 0)
@@ -710,9 +710,9 @@ struct
           val maxF = IntInf.fromInt (#maxFactorNnz (#limits opts))
           val () =
             if IntInf.> (nnzEstInf, maxF) then
-              E.fail E.FillLimitExceeded
+              E.fail (E.FillLimitExceeded,
                 ("SparseLdlt: symbolic factor nnz " ^ IntInf.toString nnzEstInf
-                 ^ " exceeds maxFactorNnz " ^ IntInf.toString maxF)
+                 ^ " exceeds maxFactorNnz " ^ IntInf.toString maxF))
             else ()
           val (lCp, lRi, nnzSimple) =
             case #mode opts of
@@ -866,8 +866,8 @@ struct
               val () = if isC then RealArray.update (yIm, k, 0.0) else ()
               val () =
                 if Real.== (dk, 0.0) orelse not (Real.isFinite (1.0 / dk)) then
-                  E.fail E.SingularMatrix
-                    ("SparseLdlt: zero or non-finite pivot at step " ^ Int.toString k)
+                  E.fail (E.SingularMatrix,
+                    ("SparseLdlt: zero or non-finite pivot at step " ^ Int.toString k))
                 else ()
             in
               RealArray.update (dDiag, k, dk);
@@ -943,9 +943,9 @@ struct
         val maxFInf = IntInf.fromInt maxFactorNnz
         val () =
           if IntInf.> (!nnzAccum, maxFInf) then
-            E.fail E.FillLimitExceeded
+            E.fail (E.FillLimitExceeded,
               ("SparseLdlt: factor size " ^ IntInf.toString (!nnzAccum)
-               ^ " exceeds maxFactorNnz " ^ IntInf.toString maxFInf)
+               ^ " exceeds maxFactorNnz " ^ IntInf.toString maxFInf))
           else ()
 
         fun addFillCount delta =
@@ -954,9 +954,9 @@ struct
             let val next = IntInf.+ (!nnzAccum, IntInf.fromInt delta)
             in
               if IntInf.> (next, maxFInf) then
-                E.fail E.FillLimitExceeded
+                E.fail (E.FillLimitExceeded,
                   ("SparseLdlt: fill-in " ^ IntInf.toString next
-                   ^ " exceeds maxFactorNnz " ^ IntInf.toString maxFInf)
+                   ^ " exceeds maxFactorNnz " ^ IntInf.toString maxFInf))
               else nnzAccum := next
             end
 
@@ -1083,8 +1083,8 @@ struct
           let
             val () =
               if Real.== (diagP, 0.0) orelse not (Real.isFinite (1.0 / diagP)) then
-                E.fail E.SingularMatrix
-                  ("SparseLdlt: zero or non-finite 1x1 pivot at step " ^ Int.toString k)
+                E.fail (E.SingularMatrix,
+                  ("SparseLdlt: zero or non-finite 1x1 pivot at step " ^ Int.toString k))
               else ()
             val () = Array.update (elim, p, true)
             val () = Array.update (rowCols, p, [])
@@ -1122,8 +1122,8 @@ struct
             val s = Real.max (Real.abs diagU, Real.max (Real.abs diagR, magOf (eRe, eIm)))
             val () =
               if Real.== (s, 0.0) orelse not (Real.isFinite (1.0 / s)) then
-                E.fail E.SingularMatrix
-                  ("SparseLdlt: singular 2x2 pivot at step " ^ Int.toString k)
+                E.fail (E.SingularMatrix,
+                  ("SparseLdlt: singular 2x2 pivot at step " ^ Int.toString k))
               else ()
             val td00 = diagU / s
             val td11 = diagR / s
@@ -1132,8 +1132,8 @@ struct
             val tdet = td00 * td11 - (teRe * teRe + teIm * teIm)
             val () =
               if Real.== (tdet, 0.0) orelse not (Real.isFinite (1.0 / tdet)) then
-                E.fail E.SingularMatrix
-                  ("SparseLdlt: singular 2x2 pivot determinant at step " ^ Int.toString k)
+                E.fail (E.SingularMatrix,
+                  ("SparseLdlt: singular 2x2 pivot determinant at step " ^ Int.toString k))
               else ()
             val inv00 = td11 / tdet
             val inv11 = td00 / tdet
@@ -1246,8 +1246,8 @@ struct
               val (diagU, entriesU, r, lambda) = computeActiveCol u
             in
               if Real.== (diagU, 0.0) andalso Real.== (lambda, 0.0) then
-                E.fail E.SingularMatrix
-                  ("SparseLdlt: singular zero column at step " ^ Int.toString k)
+                E.fail (E.SingularMatrix,
+                  ("SparseLdlt: singular zero column at step " ^ Int.toString k))
               else if not (Real.== (diagU, 0.0)) andalso Real.abs diagU >= alpha * lambda then
                 (emit1x1 (k, u, diagU, entriesU);
                  loopK (k + 1, u + 1))
@@ -1524,8 +1524,8 @@ struct
         if n <> #n sym orelse not (sameIntVector (rp, #origRowPtr sym))
            orelse not (sameIntVector (ci, #origColIdx sym))
         then
-          E.fail E.PatternMismatch
-            "SparseLdlt.factorize: matrix sparsity pattern does not match symbolic analysis"
+          E.fail (E.PatternMismatch,
+            "SparseLdlt.factorize: matrix sparsity pattern does not match symbolic analysis")
         else ()
     in
       factorizeWith (
@@ -1541,8 +1541,8 @@ struct
         if n <> #n f orelse not (sameIntVector (rp, #origRowPtr f))
            orelse not (sameIntVector (ci, #origColIdx f))
         then
-          E.fail E.PatternMismatch
-            "SparseLdlt.refactor: matrix sparsity pattern does not match existing factor"
+          E.fail (E.PatternMismatch,
+            "SparseLdlt.refactor: matrix sparsity pattern does not match existing factor")
         else ()
       val parent =
         case #mode (#opts f) of
@@ -1936,7 +1936,7 @@ struct
               val fin = T.all {axes = NONE, keepdims = false} (T.isFinite b)
             in
               if T.item fin then ()
-              else E.fail E.NonFiniteInput "SparseLdlt: non-finite value (NaN or Inf) in RHS"
+              else E.fail (E.NonFiniteInput, "SparseLdlt: non-finite value (NaN or Inf) in RHS")
             end
     end
 
@@ -1949,12 +1949,12 @@ struct
         case T.shape b of
           [m] =>
             if m = n then ()
-            else E.fail E.DimensionMismatch
-              ("SparseLdlt.solveVec: expected length " ^ Int.toString n ^ ", got " ^ Int.toString m)
+            else E.fail (E.DimensionMismatch,
+              ("SparseLdlt.solveVec: expected length " ^ Int.toString n ^ ", got " ^ Int.toString m))
         | shp =>
-            E.fail E.DimensionMismatch
+            E.fail (E.DimensionMismatch,
               ("SparseLdlt.solveVec: expected 1-D vector of length " ^ Int.toString n
-               ^ ", got rank " ^ Int.toString (List.length shp))
+               ^ ", got rank " ^ Int.toString (List.length shp)))
       val () = checkFiniteRhs b
     in
       if n = 0 then T.zeros dt [0]
@@ -2020,12 +2020,12 @@ struct
         case T.shape b of
           [m, k] =>
             if m = n then k
-            else E.fail E.DimensionMismatch
-              ("SparseLdlt.solveDense: expected " ^ Int.toString n ^ " rows, got " ^ Int.toString m)
+            else E.fail (E.DimensionMismatch,
+              ("SparseLdlt.solveDense: expected " ^ Int.toString n ^ " rows, got " ^ Int.toString m))
         | shp =>
-            E.fail E.DimensionMismatch
+            E.fail (E.DimensionMismatch,
               ("SparseLdlt.solveDense: expected 2-D matrix [" ^ Int.toString n
-               ^ ", nrhs], got rank " ^ Int.toString (List.length shp))
+               ^ ", nrhs], got rank " ^ Int.toString (List.length shp)))
       val () = checkFiniteRhs b
     in
       if n = 0 orelse nrhs = 0 then T.zeros dt [n, nrhs]
@@ -2127,8 +2127,8 @@ struct
       case T.rank b of
         1 => solveVec (fac, b)
       | 2 => solveDense (fac, b)
-      | r => E.fail E.DimensionMismatch
-          ("SparseLdlt.solve: expected 1-D or 2-D RHS tensor, got rank " ^ Int.toString r)
+      | r => E.fail (E.DimensionMismatch,
+          ("SparseLdlt.solve: expected 1-D or 2-D RHS tensor, got rank " ^ Int.toString r))
     end
 
   (* ---- Factor Inspection ---- *)

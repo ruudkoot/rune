@@ -24,7 +24,7 @@ structure TensorNpz :> TENSOR_NPZ
 Pure-SML multi-array NumPy `.npz` archive reader and writer backed by
 `lib/zip` with ZIP-bomb and shape-overflow pre-allocation protection.
 
-External equivalents: NumPy numpy.savez / numpy.savez\_compressed / numpy.load.
+**Equivalents** NumPy `numpy.savez` / `numpy.savez_compressed` / `numpy.load`.
 
 ## Interface
 

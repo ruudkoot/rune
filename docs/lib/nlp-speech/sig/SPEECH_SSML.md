@@ -23,6 +23,8 @@ structure SpeechSsml :> SPEECH_SSML
 
 W3C SSML 1.1 parser, AST, and prosody-flattening engine over `lib/xml`.
 
+**Equivalents** W3C SSML 1.1; `lib/xml` typed markup parsers.
+
 ## Interface
 
 <pre>
@@ -83,7 +85,7 @@ sig
     | <a href="#con-phonemesegment">PhonemeSegment</a> of {<a href="#fld-phonemesegment.phonemes">phonemes</a> : SpeechPhoneme.phoneme list, <a href="#fld-phonemesegment.prosody">prosody</a> : prosody_state}
     | <a href="#con-pausesegment">PauseSegment</a> of {<a href="#fld-pausesegment.durationms">durationMs</a> : int}
   val <a href="#val-parse">parse</a> : string -&gt; document
-  val <a href="#val-parsewithlimits">parseWithLimits</a> : SpeechError.limits -&gt; string -&gt; document
+  val <a href="#val-parsewithlimits">parseWithLimits</a> : SpeechLimits.t -&gt; string -&gt; document
   val <a href="#val-toplaintext">toPlainText</a> : document -&gt; string
   val <a href="#val-toxml">toXml</a> : document -&gt; string
   val <a href="#val-flatten">flatten</a> : document -&gt; segment list
@@ -325,7 +327,7 @@ Flattened synthesis item produced by [`flatten`](#val-flatten).
 val parse : string -> document
 ```
 
-`parse xml` parses a W3C SSML 1.1 document string under [`SpeechError.defaults`](../sig/SPEECH_ERROR.md#val-defaults).
+`parse xml` parses a W3C SSML 1.1 document string under [`SpeechLimits.default`](../sig/SPEECH_LIMITS.md#val-default).
 
 **Raises** [`SpeechError.Error`](../sig/SPEECH_ERROR.md#exn-error) with `SsmlSyntax` or `LimitExceeded`.
 
@@ -334,7 +336,7 @@ val parse : string -> document
 ### <a name="val-parsewithlimits"></a>`parseWithLimits`
 
 ```sml
-val parseWithLimits : SpeechError.limits -> string -> document
+val parseWithLimits : SpeechLimits.t -> string -> document
 ```
 
 `parseWithLimits lim xml` parses an SSML 1.1 document enforcing `lim` bounds.
@@ -343,7 +345,7 @@ Rejects entity-expansion bombs and element nesting exceeding `#maxSsmlDepth lim`
 
 **Raises** [`SpeechError.Error`](../sig/SPEECH_ERROR.md#exn-error) with `SsmlSyntax`, [`Phoneme`](#con-phoneme), or `LimitExceeded`.
 
-**Example** `List.length (#nodes (SpeechSsml.parseWithLimits SpeechError.strict "<speak><s>Hi</s></speak>")) = 1`
+**Example** `List.length (#nodes (SpeechSsml.parseWithLimits SpeechLimits.strict "<speak><s>Hi</s></speak>")) = 1`
 
 ### <a name="val-toplaintext"></a>`toPlainText`
 
@@ -377,7 +379,7 @@ val flatten : document -> segment list
 
 ## See also
 
-[`SPEECH_ERROR`](../sig/SPEECH_ERROR.md), [`SPEECH_PHONEME`](../sig/SPEECH_PHONEME.md), [`SPEECH_G2P`](../sig/SPEECH_G2P.md), [`SPEECH_TTS`](../sig/SPEECH_TTS.md)
+[`SPEECH_ERROR`](../sig/SPEECH_ERROR.md), [`SPEECH_LIMITS`](../sig/SPEECH_LIMITS.md), [`SPEECH_PHONEME`](../sig/SPEECH_PHONEME.md), [`SPEECH_G2P`](../sig/SPEECH_G2P.md), [`SPEECH_TTS`](../sig/SPEECH_TTS.md)
 
 ---
 

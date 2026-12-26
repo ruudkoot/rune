@@ -37,15 +37,15 @@ What each means is on [`SPEECH_TRANSCRIPT`](../sig/SPEECH_TRANSCRIPT.md); the ty
 | val | [`evaluateWer`](../sig/SPEECH_TRANSCRIPT.md#val-evaluatewer) | `{hypothesis : t, reference : t} -> {alignment : NlpSimilarity.edit_op list, counts : {deletions : int, hits : int, insertions : int, refLen : int, substitutions : int}, rate : real}` |
 | val | [`evaluateWerText`](../sig/SPEECH_TRANSCRIPT.md#val-evaluatewertext) | `{hypothesis : t, reference : string} -> {alignment : NlpSimilarity.edit_op list, counts : {deletions : int, hits : int, insertions : int, refLen : int, substitutions : int}, rate : real}` |
 | val | [`fromJsonString`](../sig/SPEECH_TRANSCRIPT.md#val-fromjsonstring) | `string -> t` |
-| val | [`fromJsonStringWithLimits`](../sig/SPEECH_TRANSCRIPT.md#val-fromjsonstringwithlimits) | `{maxAudioFrames : int, maxBeamWidth : int, maxDecodeTokens : int, maxFftSize : int, maxModelBytes : int, maxSampleRate : int, maxSsmlDepth : int, maxTensors : int} -> string -> t` |
+| val | [`fromJsonStringWithLimits`](../sig/SPEECH_TRANSCRIPT.md#val-fromjsonstringwithlimits) | `{maxAudioFrames : int, maxBeamWidth : int, maxDecodeTokens : int, maxFftSize : int, maxModelBytes : IntInf.int, maxSampleRate : int, maxSsmlDepth : int, maxTensors : int} -> string -> t` |
 | val | [`fromSegments`](../sig/SPEECH_TRANSCRIPT.md#val-fromsegments) | `{language : string option, segments : segment list} -> t` |
 | val | [`fromSegmentsWithDuration`](../sig/SPEECH_TRANSCRIPT.md#val-fromsegmentswithduration) | `{durationSec : real, language : string option, segments : segment list} -> t` |
 | val | [`fromSrtFile`](../sig/SPEECH_TRANSCRIPT.md#val-fromsrtfile) | `string -> t` |
 | val | [`fromSrtString`](../sig/SPEECH_TRANSCRIPT.md#val-fromsrtstring) | `string -> t` |
-| val | [`fromSrtStringWithLimits`](../sig/SPEECH_TRANSCRIPT.md#val-fromsrtstringwithlimits) | `{maxAudioFrames : int, maxBeamWidth : int, maxDecodeTokens : int, maxFftSize : int, maxModelBytes : int, maxSampleRate : int, maxSsmlDepth : int, maxTensors : int} -> string -> t` |
+| val | [`fromSrtStringWithLimits`](../sig/SPEECH_TRANSCRIPT.md#val-fromsrtstringwithlimits) | `{maxAudioFrames : int, maxBeamWidth : int, maxDecodeTokens : int, maxFftSize : int, maxModelBytes : IntInf.int, maxSampleRate : int, maxSsmlDepth : int, maxTensors : int} -> string -> t` |
 | val | [`fromVttFile`](../sig/SPEECH_TRANSCRIPT.md#val-fromvttfile) | `string -> t` |
 | val | [`fromVttString`](../sig/SPEECH_TRANSCRIPT.md#val-fromvttstring) | `string -> t` |
-| val | [`fromVttStringWithLimits`](../sig/SPEECH_TRANSCRIPT.md#val-fromvttstringwithlimits) | `{maxAudioFrames : int, maxBeamWidth : int, maxDecodeTokens : int, maxFftSize : int, maxModelBytes : int, maxSampleRate : int, maxSsmlDepth : int, maxTensors : int} -> string -> t` |
+| val | [`fromVttStringWithLimits`](../sig/SPEECH_TRANSCRIPT.md#val-fromvttstringwithlimits) | `{maxAudioFrames : int, maxBeamWidth : int, maxDecodeTokens : int, maxFftSize : int, maxModelBytes : IntInf.int, maxSampleRate : int, maxSsmlDepth : int, maxTensors : int} -> string -> t` |
 | val | [`fullText`](../sig/SPEECH_TRANSCRIPT.md#val-fulltext) | `t -> string` |
 | val | [`language`](../sig/SPEECH_TRANSCRIPT.md#val-language) | `t -> string option` |
 | val | [`mergeAdjacent`](../sig/SPEECH_TRANSCRIPT.md#val-mergeadjacent) | `{maxGapSec : real, sameSpeakerOnly : bool} -> t -> t` |

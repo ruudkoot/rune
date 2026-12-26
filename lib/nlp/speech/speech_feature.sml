@@ -39,13 +39,13 @@ struct
       Slaney => (Stft.Slaney, Stft.MelNormSlaney)
     | Htk => (Stft.Htk, Stft.MelNormNone)
 
-  fun toFftLimits (lim : SpeechError.limits) : FftError.limits = {
+  fun toFftLimits (lim : SpeechLimits.t) : FftLimits.t = {
     maxElements = IntInf.fromInt (#maxAudioFrames lim),
-    maxPlanBytes = #maxPlanBytes FftError.defaultLimits,
-    maxRank = #maxRank FftError.defaultLimits,
-    maxNufftGrid = #maxNufftGrid FftError.defaultLimits,
-    maxSegments = Int.max (#maxSegments FftError.defaultLimits, #maxAudioFrames lim),
-    maxWaveletLevel = #maxWaveletLevel FftError.defaultLimits
+    maxPlanBytes = #maxPlanBytes FftLimits.default,
+    maxRank = #maxRank FftLimits.default,
+    maxNufftGrid = #maxNufftGrid FftLimits.default,
+    maxSegments = Int.max (#maxSegments FftLimits.default, #maxAudioFrames lim),
+    maxWaveletLevel = #maxWaveletLevel FftLimits.default
   }
 
   (* ---- Window Generation (delegated to SpectralWindow) ---- *)
@@ -54,7 +54,7 @@ struct
     let
       val () =
         if n <= 0 then failAudio ("window length must be positive, got " ^ Int.toString n)
-        else SpeechError.checkCap ("fftSize", #maxFftSize SpeechError.defaults, n)
+        else SpeechLimits.checkCap ("fftSize", #maxFftSize SpeechLimits.default, n)
       val wT = mapFftExn (fn () =>
         SpectralWindow.window (toSpectralWindow kind, n, SpectralWindow.Periodic))
       val rv = Tensor.toRealVector wT
@@ -69,14 +69,14 @@ struct
     let
       val () =
         if nFft <= 0 then failAudio "melFilterbank: nFft must be positive"
-        else SpeechError.checkCap ("fftSize", #maxFftSize SpeechError.defaults, nFft)
+        else SpeechLimits.checkCap ("fftSize", #maxFftSize SpeechLimits.default, nFft)
       val () =
         if nMels <= 0 orelse nMels > 1024 then
           failAudio ("melFilterbank: nMels must be in 1..1024, got " ^ Int.toString nMels)
         else ()
       val () =
         if sampleRate <= 0 then failAudio "melFilterbank: sampleRate must be positive"
-        else SpeechError.checkCap ("sampleRate", #maxSampleRate SpeechError.defaults, sampleRate)
+        else SpeechLimits.checkCap ("sampleRate", #maxSampleRate SpeechLimits.default, sampleRate)
       val nyquist = Real.fromInt sampleRate * 0.5
       val () =
         if fmin < 0.0 orelse fmin >= fmax orelse fmax > nyquist + 1.0e~6 then
@@ -99,9 +99,9 @@ struct
 
   (* ---- Audio Extraction & Reflect Padding ---- *)
 
-  fun checkAudioLimits (lim : SpeechError.limits, a : Audio.t) : unit =
-    (SpeechError.checkCap ("sampleRate", #maxSampleRate lim, Audio.sampleRate a);
-     SpeechError.checkCap ("audioFrames", #maxAudioFrames lim, Audio.frameCount a))
+  fun checkAudioLimits (lim : SpeechLimits.t, a : Audio.t) : unit =
+    (SpeechLimits.checkCap ("sampleRate", #maxSampleRate lim, Audio.sampleRate a);
+     SpeechLimits.checkCap ("audioFrames", #maxAudioFrames lim, Audio.frameCount a))
 
   fun extractMono (a : Audio.t) : RealVector.vector =
     let
@@ -155,7 +155,7 @@ struct
 
   (* ---- STFT / ISTFT / Griffin-Lim (delegated to lib/fft Stft) ---- *)
 
-  fun makeStftOpts (lim : SpeechError.limits, nFft : int, hopLength : int,
+  fun makeStftOpts (lim : SpeechLimits.t, nFft : int, hopLength : int,
                     winLength : int, wKind : window_kind) : Stft.stft_opts =
     {
       nFft = nFft,
@@ -169,19 +169,19 @@ struct
       limits = toFftLimits lim
     }
 
-  fun validateStftParams (lim : SpeechError.limits, nFft : int, hopLength : int, winLength : int) : unit =
+  fun validateStftParams (lim : SpeechLimits.t, nFft : int, hopLength : int, winLength : int) : unit =
     (if nFft <= 0 then failAudio "stft: nFft must be positive"
-     else SpeechError.checkCap ("fftSize", #maxFftSize lim, nFft);
+     else SpeechLimits.checkCap ("fftSize", #maxFftSize lim, nFft);
      if hopLength <= 0 then failAudio "stft: hopLength must be positive"
      else if winLength <= 0 orelse winLength > nFft then
        failAudio ("winLength (" ^ Int.toString winLength ^ ") must satisfy 1 <= winLength <= nFft (" ^ Int.toString nFft ^ ")")
      else ())
 
-  fun stftWithLimits (lim : SpeechError.limits)
+  fun stftWithLimits (lim : SpeechLimits.t)
       ({nFft : int, hopLength : int, winLength : int, window : window_kind, center : bool})
       (a : Audio.t) : TensorDtype.complex128 Tensor.t =
     let
-      val () = SpeechError.validateLimits lim
+      val () = SpeechLimits.validate lim
       val () = checkAudioLimits (lim, a)
       val () = validateStftParams (lim, nFft, hopLength, winLength)
       val samples = extractMono a
@@ -194,20 +194,20 @@ struct
       else
         let
           val nFrames = 1 + (paddedLen - nFft) div hopLength
-          val () = SpeechError.checkCap ("audioFrames", #maxAudioFrames lim, nFreqs * nFrames)
+          val () = SpeechLimits.checkCap ("audioFrames", #maxAudioFrames lim, nFreqs * nFrames)
           val opts = makeStftOpts (lim, nFft, hopLength, winLength, window)
         in
           mapFftExn (fn () => Stft.stft opts (Tensor.fromRealVector ([paddedLen], padded)))
         end
     end
 
-  fun stft cfg a = stftWithLimits SpeechError.defaults cfg a
+  fun stft cfg a = stftWithLimits SpeechLimits.default cfg a
 
   fun samplesToAudio (sampleRate : int, samples : RealVector.vector) : Audio.t =
     let
       val () =
         if sampleRate <= 0 then failAudio "sampleRate must be positive"
-        else SpeechError.checkCap ("sampleRate", #maxSampleRate SpeechError.defaults, sampleRate)
+        else SpeechLimits.checkCap ("sampleRate", #maxSampleRate SpeechLimits.default, sampleRate)
       val n = RealVector.length samples
       val bytes = Word8Array.array (n * 4, 0w0)
       fun fill i =
@@ -232,14 +232,14 @@ struct
     let
       val () =
         if sampleRate <= 0 then failAudio "istft: sampleRate must be positive"
-        else SpeechError.checkCap ("sampleRate", #maxSampleRate SpeechError.defaults, sampleRate)
+        else SpeechLimits.checkCap ("sampleRate", #maxSampleRate SpeechLimits.default, sampleRate)
       val (nFreqs, nFrames) =
         case Tensor.shape spec of
           [nf, nt] => (nf, nt)
         | _ => failAudio "istft: expected 2-D spectrogram [nFreqs, nFrames]"
       val () = if nFreqs < 2 then failAudio "istft: frequency bin count must be >= 2" else ()
       val nFft = 2 * (nFreqs - 1)
-      val () = SpeechError.checkCap ("fftSize", #maxFftSize SpeechError.defaults, nFft)
+      val () = SpeechLimits.checkCap ("fftSize", #maxFftSize SpeechLimits.default, nFft)
       val () =
         if hopLength <= 0 then failAudio "istft: hopLength must be positive"
         else if winLength <= 0 orelse winLength > nFft then
@@ -250,7 +250,7 @@ struct
       else
         let
           val fullLen = nFft + (nFrames - 1) * hopLength
-          val () = SpeechError.checkCap ("audioFrames", #maxAudioFrames SpeechError.defaults, fullLen)
+          val () = SpeechLimits.checkCap ("audioFrames", #maxAudioFrames SpeechLimits.default, fullLen)
           val opts : Stft.istft_opts = {
             nFft = nFft,
             hopLength = hopLength,
@@ -261,7 +261,7 @@ struct
             onesided = true,
             length = NONE,
             nolaTol = 1.0e~11,
-            limits = toFftLimits SpeechError.defaults
+            limits = toFftLimits SpeechLimits.default
           }
           val wavT = mapFftExn (fn () => Stft.istft opts spec)
         in
@@ -275,29 +275,29 @@ struct
     let
       val () =
         if nIter <= 0 then failAudio "griffinLim: nIter must be positive"
-        else SpeechError.checkCap ("decodeTokens", #maxDecodeTokens SpeechError.defaults, nIter)
+        else SpeechLimits.checkCap ("decodeTokens", #maxDecodeTokens SpeechLimits.default, nIter)
       val () =
         if sampleRate <= 0 then failAudio "griffinLim: sampleRate must be positive"
-        else SpeechError.checkCap ("sampleRate", #maxSampleRate SpeechError.defaults, sampleRate)
+        else SpeechLimits.checkCap ("sampleRate", #maxSampleRate SpeechLimits.default, sampleRate)
       val (nFreqs, nFrames) =
         case Tensor.shape mag of
           [nf, nt] => (nf, nt)
         | _ => failAudio "griffinLim: expected 2-D magnitude spectrogram [nFreqs, nFrames]"
       val () = if nFreqs < 2 then failAudio "griffinLim: nFreqs must be >= 2" else ()
       val nFft = 2 * (nFreqs - 1)
-      val () = SpeechError.checkCap ("fftSize", #maxFftSize SpeechError.defaults, nFft)
+      val () = SpeechLimits.checkCap ("fftSize", #maxFftSize SpeechLimits.default, nFft)
       val () =
         if hopLength <= 0 then failAudio "griffinLim: hopLength must be positive"
         else if winLength <= 0 orelse winLength > nFft then
           failAudio ("winLength (" ^ Int.toString winLength ^ ") must satisfy 1 <= winLength <= nFft (" ^ Int.toString nFft ^ ")")
         else ()
-      val () = SpeechError.checkCap ("audioFrames", #maxAudioFrames SpeechError.defaults, nFreqs * nFrames)
+      val () = SpeechLimits.checkCap ("audioFrames", #maxAudioFrames SpeechLimits.default, nFreqs * nFrames)
     in
       if nFrames = 0 then samplesToAudio (sampleRate, RealVector.fromList [])
       else
         let
           val fullLen = nFft + (nFrames - 1) * hopLength
-          val () = SpeechError.checkCap ("audioFrames", #maxAudioFrames SpeechError.defaults, fullLen)
+          val () = SpeechLimits.checkCap ("audioFrames", #maxAudioFrames SpeechLimits.default, fullLen)
           val nonNegMag = Tensor.maximum (mag, Tensor.zerosLike mag)
           val glOpts : Stft.griffin_lim_opts = {
             stft = {
@@ -309,7 +309,7 @@ struct
               center = true,
               padMode = Stft.Reflect,
               onesided = true,
-              limits = toFftLimits SpeechError.defaults
+              limits = toFftLimits SpeechLimits.default
             },
             nIter = nIter,
             momentum = 0.99,
@@ -325,9 +325,9 @@ struct
 
   (* ---- Whisper-Exact Log-Mel Spectrogram (delegated to Stft.melSpectrogram) ---- *)
 
-  fun whisperLogMelWithLimits (lim : SpeechError.limits) {nMels : int} (a : Audio.t) : Real32.real Tensor.t =
+  fun whisperLogMelWithLimits (lim : SpeechLimits.t) {nMels : int} (a : Audio.t) : Real32.real Tensor.t =
     let
-      val () = SpeechError.validateLimits lim
+      val () = SpeechLimits.validate lim
       val () = checkAudioLimits (lim, a)
       val () =
         if nMels <= 0 orelse nMels > 1024 then
@@ -338,8 +338,8 @@ struct
       val targetSamples = 480000
       val nFrames = 3000
       val pad = nFft div 2
-      val () = SpeechError.checkCap ("fftSize", #maxFftSize lim, nFft)
-      val () = SpeechError.checkCap ("audioFrames", #maxAudioFrames lim, targetSamples)
+      val () = SpeechLimits.checkCap ("fftSize", #maxFftSize lim, nFft)
+      val () = SpeechLimits.checkCap ("audioFrames", #maxAudioFrames lim, targetSamples)
 
       val mono =
         if Audio.channelCount a = 1 then a
@@ -421,7 +421,7 @@ struct
       }
     end
 
-  fun whisperLogMel cfg a = whisperLogMelWithLimits SpeechError.defaults cfg a
+  fun whisperLogMel cfg a = whisperLogMelWithLimits SpeechLimits.default cfg a
 
   (* ---- MFCC + Lifter + CMVN + Deltas (delegated to Stft.melSpectrogram & Dct) ---- *)
 
@@ -455,8 +455,8 @@ struct
   fun mfcc {nMels : int, nMfcc : int, nFft : int, hopLength : int, scale : mel_scale,
             lifter : real, deltas : bool, cmvn : bool} (a : Audio.t) : real Tensor.t =
     let
-      val () = checkAudioLimits (SpeechError.defaults, a)
-      val () = validateStftParams (SpeechError.defaults, nFft, hopLength, nFft)
+      val () = checkAudioLimits (SpeechLimits.default, a)
+      val () = validateStftParams (SpeechLimits.default, nFft, hopLength, nFft)
       val () =
         if nMels <= 0 orelse nMels > 1024 then
           failAudio ("mfcc: nMels must be in 1..1024, got " ^ Int.toString nMels)
@@ -474,10 +474,10 @@ struct
         let
           val nFrames = 1 + (paddedLen - nFft) div hopLength
           val nFreqs = nFft div 2 + 1
-          val () = SpeechError.checkCap ("audioFrames", #maxAudioFrames SpeechError.defaults, nFreqs * nFrames)
+          val () = SpeechLimits.checkCap ("audioFrames", #maxAudioFrames SpeechLimits.default, nFreqs * nFrames)
           val (sc, nm) = toMelScale scale
           val melOpts : Stft.mel_spectrogram_opts = {
-            stft = makeStftOpts (SpeechError.defaults, nFft, hopLength, nFft, Hann),
+            stft = makeStftOpts (SpeechLimits.default, nFft, hopLength, nFft, Hann),
             fs = Real.fromInt sr,
             nMels = nMels,
             fmin = 0.0,
@@ -499,7 +499,7 @@ struct
               n = NONE,
               axis = ~2,
               norm = Dct.Ortho,
-              limits = toFftLimits SpeechError.defaults
+              limits = toFftLimits SpeechLimits.default
             } logMelT)
           val dctVec = Tensor.toRealVector dctT
           val liftVec =
@@ -573,13 +573,13 @@ struct
   fun pitchYin {frameLength : int, hopLength : int, fmin : real, fmax : real, threshold : real}
       (a : Audio.t) : {f0Hz : real vector, voiced : bool vector} =
     let
-      val () = checkAudioLimits (SpeechError.defaults, a)
+      val () = checkAudioLimits (SpeechLimits.default, a)
       val sr = Audio.sampleRate a
       val srR = Real.fromInt sr
       val () =
         if frameLength < 4 orelse hopLength <= 0 then
           failAudio "pitchYin: frameLength must be >= 4 and hopLength > 0"
-        else SpeechError.checkCap ("fftSize", #maxFftSize SpeechError.defaults, frameLength)
+        else SpeechLimits.checkCap ("fftSize", #maxFftSize SpeechLimits.default, frameLength)
       val () =
         if fmin <= 0.0 orelse fmin >= fmax orelse fmax > srR * 0.5 then
           failAudio "pitchYin: invalid frequency bounds"
@@ -861,7 +861,7 @@ struct
     let
       val () =
         if sampleRate <= 0 then failAudio "formants: sampleRate must be positive"
-        else SpeechError.checkCap ("sampleRate", #maxSampleRate SpeechError.defaults, sampleRate)
+        else SpeechLimits.checkCap ("sampleRate", #maxSampleRate SpeechLimits.default, sampleRate)
       val () =
         if order < 2 then failAudio "formants: order must be >= 2"
         else ()

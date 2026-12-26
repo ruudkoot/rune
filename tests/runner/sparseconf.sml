@@ -463,8 +463,8 @@ struct
   fun runOfflineCase (c : ctx, name : string, f : unit -> bool * string) : unit =
     let
       val () = #totalN c := !(#totalN c) + 1
-      val (ok, detail) = f () handle SE.SparseError info => (false, "SparseError: " ^ SE.format info)
-                                   | TensorError.TensorError info => (false, "TensorError: " ^ TensorError.format info)
+      val (ok, detail) = f () handle SE.Error info => (false, "SparseError: " ^ SE.format info)
+                                   | TensorError.Error info => (false, "TensorError: " ^ TensorError.format info)
                                    | exn => (false, "exception: " ^ General.exnMessage exn)
     in
       if ok then
@@ -505,8 +505,8 @@ struct
             end
           else
             let
-              val (ok, msg) = liveFn () handle SE.SparseError info => (false, "SparseError: " ^ SE.format info)
-                                             | TensorError.TensorError info => (false, "TensorError: " ^ TensorError.format info)
+              val (ok, msg) = liveFn () handle SE.Error info => (false, "SparseError: " ^ SE.format info)
+                                             | TensorError.Error info => (false, "TensorError: " ^ TensorError.format info)
                                              | exn => (false, "exception: " ^ General.exnMessage exn)
             in
               if ok then

@@ -24,7 +24,7 @@ structure MlSelect :> ML_SELECT
 Cross-validation splitters, out-of-fold evaluation and prediction, and
 learning and validation curve diagnostics over [`MlPipe`](../str/MlPipe.md) estimator specs.
 
-External equivalents: scikit-learn sklearn.model\_selection, R `rsample` /
+**Equivalents** scikit-learn sklearn.model\_selection, R `rsample` /
 `caret::trainControl`, Julia MLJ.jl resampling, Rust `linfa` CV.
 
 ## Contents

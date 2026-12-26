@@ -6,12 +6,13 @@ struct
   val raises = Expect.raises
 
   structure SE = SpeechError
+  structure SL = SpeechLimits
   structure SF = SpeechFeature
   structure SV = SpeechVad
 
   val twoPi = 2.0 * Math.pi
 
-  fun isCat cat (SE.Error {category = c, ...}) = c = cat
+  fun isCat cat (SE.Error {code = c, ...}) = c = cat
     | isCat _ _ = false
 
   fun cAbsSq ({re, im} : TensorDtype.complex128) : real = re * re + im * im
@@ -39,11 +40,21 @@ struct
         (SE.LimitExceeded, "LimitExceeded"),
         (SE.BackendError, "BackendError")
       ]
-      val badLim : SE.limits = {
+      val badLim : SL.t = {
         maxAudioFrames = 0,
         maxSampleRate = 16000,
         maxFftSize = 4096,
-        maxModelBytes = 1024,
+        maxModelBytes = IntInf.fromInt 1024,
+        maxTensors = 16,
+        maxSsmlDepth = 8,
+        maxBeamWidth = 4,
+        maxDecodeTokens = 64
+      }
+      val badBytesLim : SL.t = {
+        maxAudioFrames = 1000,
+        maxSampleRate = 16000,
+        maxFftSize = 4096,
+        maxModelBytes = IntInf.fromInt 0,
         maxTensors = 16,
         maxSsmlDepth = 8,
         maxBeamWidth = 4,
@@ -51,20 +62,27 @@ struct
       }
     in
       List.app (fn (c, s) =>
-        check ("categoryToString " ^ s, SE.categoryToString c = s)) cats;
+        check ("codeToString " ^ s, SE.codeToString c = s)) cats;
       check ("format message",
-        SE.format {category = SE.AudioFormat, message = "bad sr"} = "AudioFormat: bad sr");
+        SE.format {code = SE.AudioFormat, message = "bad sr"} = "[AudioFormat] bad sr");
       check ("exnToString Error",
-        SE.exnToString (SE.Error {category = SE.Decode, message = "eof"}) = "Decode: eof");
+        SE.exnToString (SE.Error {code = SE.Decode, message = "eof"}) = "[Decode] eof");
       check ("exnToString other", String.size (SE.exnToString Subscript) > 0);
-      SE.validateLimits SE.defaults;
-      SE.validateLimits SE.strict;
+      SL.validate SL.default;
+      SL.validate SL.strict;
+      SL.validate SL.unlimited;
       check ("strict tighter than defaults",
-        #maxFftSize SE.strict < #maxFftSize SE.defaults
-        andalso #maxAudioFrames SE.strict < #maxAudioFrames SE.defaults);
-      SE.checkCap ("fft", 400, 400);
-      raises ("validateLimits rejects 0", isCat SE.LimitExceeded, fn () => SE.validateLimits badLim);
-      raises ("checkCap rejects overflow", isCat SE.LimitExceeded, fn () => SE.checkCap ("fft", 400, 401));
+        #maxFftSize SL.strict < #maxFftSize SL.default
+        andalso #maxAudioFrames SL.strict < #maxAudioFrames SL.default
+        andalso IntInf.<= (#maxModelBytes SL.strict, #maxModelBytes SL.default)
+        andalso IntInf.>= (#maxModelBytes SL.unlimited, #maxModelBytes SL.default));
+      SL.checkCap ("fft", 400, 400);
+      SL.checkCapInf ("modelBytes", IntInf.fromInt 1024, IntInf.fromInt 1024);
+      raises ("validate rejects 0", isCat SE.LimitExceeded, fn () => SL.validate badLim);
+      raises ("validate rejects 0 maxModelBytes", isCat SE.LimitExceeded, fn () => SL.validate badBytesLim);
+      raises ("checkCap rejects overflow", isCat SE.LimitExceeded, fn () => SL.checkCap ("fft", 400, 401));
+      raises ("checkCapInf rejects overflow", isCat SE.LimitExceeded,
+        fn () => SL.checkCapInf ("modelBytes", IntInf.fromInt 1024, IntInf.fromInt 1025));
       raises ("fail raises Error", isCat SE.Phoneme, fn () => SE.fail (SE.Phoneme, "bad"))
     end
 
@@ -425,11 +443,11 @@ struct
       val tiny = makeToneAudio (16000, 64, 440.0, 0.5)
       val badRate = Audio.retagSampleRate 1000000 tiny
       val clip2000 = makeToneAudio (16000, 2000, 440.0, 0.5)
-      val strictFrames : SE.limits = {
+      val strictFrames : SL.t = {
         maxAudioFrames = 500,
         maxSampleRate = 48000,
         maxFftSize = 512,
-        maxModelBytes = 1024,
+        maxModelBytes = IntInf.fromInt 1024,
         maxTensors = 16,
         maxSsmlDepth = 8,
         maxBeamWidth = 4,

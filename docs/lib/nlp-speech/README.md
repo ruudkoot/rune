@@ -25,9 +25,10 @@ inference lives in `lib/nn/whisper`.)
 | Signature |  |
 | --- | --- |
 | [`SPEECH_ASR`](sig/SPEECH_ASR.md) | Classical ASR decoders and language models: Sakoe-Chiba banded DTW, ARPA n-gram backoff LM, HMM-GMM Viterbi and token-passing beam search, and CTC greedy and prefix beam search with LM shallow fusion. |
-| [`SPEECH_ERROR`](sig/SPEECH_ERROR.md) | Structured error categories and resource limits for `lib/nlp/speech`. |
+| [`SPEECH_ERROR`](sig/SPEECH_ERROR.md) | Structured diagnostic error codes and exception shared across `lib/nlp/speech` and `lib/nn/whisper`. |
 | [`SPEECH_FEATURE`](sig/SPEECH_FEATURE.md) | Acoustic DSP transforms, Whisper-exact log-Mel spectrograms, MFCCs, YIN F0 pitch tracking, and Levinson-Durbin LPC/formant estimation over `Audio.t` and `Tensor.t` backed by `lib/fft`. |
 | [`SPEECH_G2P`](sig/SPEECH_G2P.md) | Grapheme-to-phoneme conversion (CMUdict + NRL/Elovitz English LTS rules) and spoken-form text normalization. |
+| [`SPEECH_LIMITS`](sig/SPEECH_LIMITS.md) | Pre-allocation and decoding resource bounds shared across `lib/nlp/speech` and `lib/nn/whisper` to guard against oversized audio, STFT, SSML, and model bombs. |
 | [`SPEECH_PHONEME`](sig/SPEECH_PHONEME.md) | Phoneme inventories, distinctive articulatory features, IPA/ARPAbet/X-SAMPA conversions, and Maximal-Onset syllabification. |
 | [`SPEECH_SSML`](sig/SPEECH_SSML.md) | W3C SSML 1.1 parser, AST, and prosody-flattening engine over `lib/xml`. |
 | [`SPEECH_TRANSCRIPT`](sig/SPEECH_TRANSCRIPT.md) | Timed speech transcripts, SubRip (.srt) and WebVTT (.vtt) subtitle codecs, JSON serialization, forced word-timing alignment, and WER/CER evaluation. |

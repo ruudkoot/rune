@@ -1,8 +1,8 @@
 (* Deterministic neural-network parameter initializers parameterized by
    `'a TensorDtype.dtype` and splittable `Random.gen`.
 
-   External equivalents: PyTorch torch.nn.init, JAX jax.nn.initializers,
-   Flax linen.initializers.
+   Equivalents: PyTorch `torch.nn.init`, JAX `jax.nn.initializers`,
+   Flax `linen.initializers`.
 
    Area: Machine learning, NLP, and vision *)
 signature NN_INIT =

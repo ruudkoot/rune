@@ -1,0 +1,139 @@
+# signature FINANCE_ERROR
+
+[Financial instruments, derivatives pricing, risk, and XVA](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **FINANCE_ERROR**
+
+|  |  |
+| --- | --- |
+| Status | required |
+| Implementations | 1 |
+| Documentation | 6 of 6 entries documented |
+| Tests | not listed |
+| Source | [lib/finance/finance\_error\_sig.sml](../../../../lib/finance/finance_error_sig.sml) |
+
+## Synopsis
+
+```sml
+signature FINANCE_ERROR
+structure FinanceError :> FINANCE_ERROR
+```
+
+| Implementation |  | Source |
+| --- | --- | --- |
+| [`FinanceError`](../str/FinanceError.md) | Structured diagnostic error codes and exception for `lib/finance`. | [lib/finance/finance\_error.sml](../../../../lib/finance/finance_error.sml) |
+
+Structured diagnostic error codes and exception for `lib/finance`, replacing
+unstructured `Money.FinanceError of string` under Rune's canonical
+`<Lib>Error` convention.
+
+**Equivalents** QuantLib [`Error`](#exn-error); OpenGamma Strata `IllegalArgumentException` /
+`MarketDataNotFoundException`.
+
+## Interface
+
+<pre>
+signature FINANCE_ERROR =
+sig
+  datatype <a href="#type-error_code">error_code</a> =
+      <a href="#con-invalidcurrency">InvalidCurrency</a>
+    | <a href="#con-invalidamount">InvalidAmount</a>
+    | <a href="#con-invaliddate">InvalidDate</a>
+    | <a href="#con-invalidcurve">InvalidCurve</a>
+    | <a href="#con-invalidsurface">InvalidSurface</a>
+    | <a href="#con-missingmarketdata">MissingMarketData</a>
+    | <a href="#con-invalidcontract">InvalidContract</a>
+    | <a href="#con-convergencefailure">ConvergenceFailure</a>
+    | <a href="#con-limitexceeded">LimitExceeded</a>
+    | <a href="#con-unsupportedoperation">UnsupportedOperation</a>
+  type <a href="#type-info">info</a> = {<a href="#fld-info.code">code</a> : error_code, <a href="#fld-info.message">message</a> : string}
+  exception <a href="#exn-error">Error</a> of info
+  val <a href="#val-codetostring">codeToString</a> : error_code -&gt; string
+  val <a href="#val-format">format</a> : info -&gt; string
+  val <a href="#val-fail">fail</a> : error_code * string -&gt; 'a
+end
+</pre>
+
+### <a name="type-error_code"></a>`error_code`
+
+```sml
+datatype error_code =
+    InvalidCurrency
+  | InvalidAmount
+  | InvalidDate
+  | InvalidCurve
+  | InvalidSurface
+  | MissingMarketData
+  | InvalidContract
+  | ConvergenceFailure
+  | LimitExceeded
+  | UnsupportedOperation
+```
+
+Diagnostic error classification for pricing, curves, markets, risk, and XVA.
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-invalidcurrency"></a>`InvalidCurrency` |  | Unknown, malformed, or mismatched ISO-4217 currency code. |
+| <a name="con-invalidamount"></a>`InvalidAmount` |  | Non-finite, negative-where-positive-required, or overflowing monetary amount. |
+| <a name="con-invaliddate"></a>`InvalidDate` |  | Invalid schedule, maturity, or valuation date ordering. |
+| <a name="con-invalidcurve"></a>`InvalidCurve` |  | Non-monotone pillars, invalid discount factor, or curve bootstrap failure. |
+| <a name="con-invalidsurface"></a>`InvalidSurface` |  | Arbitrage-violating or malformed volatility surface / SABR parameters. |
+| <a name="con-missingmarketdata"></a>`MissingMarketData` |  | Required discount curve, credit curve, FX rate, or vol surface absent. |
+| <a name="con-invalidcontract"></a>`InvalidContract` |  | Malformed derivative instrument, leg, or barrier specification. |
+| <a name="con-convergencefailure"></a>`ConvergenceFailure` |  | Root-finder, curve bootstrapper, or PDE/calibration solver failed to converge. |
+| <a name="con-limitexceeded"></a>`LimitExceeded` |  | Scenario cell, grid date, path count, or LSM degree limit exceeded. |
+| <a name="con-unsupportedoperation"></a>`UnsupportedOperation` |  | Unsupported pricing model, exercise style, or convention combination. |
+
+### <a name="type-info"></a>`info`
+
+```sml
+type info = {code : error_code, message : string}
+```
+
+Structured error payload carried by [`Error`](#exn-error).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-info.code"></a>`code` | `error_code` |  |
+| <a name="fld-info.message"></a>`message` | `string` |  |
+
+### <a name="exn-error"></a>`Error`
+
+```sml
+exception Error of info
+```
+
+Uniform structured exception raised across `lib/finance`.
+
+### <a name="val-codetostring"></a>`codeToString`
+
+```sml
+val codeToString : error_code -> string
+```
+
+`codeToString code` returns the canonical human-readable name of `code`.
+
+**Example** `codeToString InvalidCurrency = "InvalidCurrency"`
+
+### <a name="val-format"></a>`format`
+
+```sml
+val format : info -> string
+```
+
+`format info` formats `info` as `"[<codeToString>] <message>"`.
+
+**Example** `format {code = InvalidDate, message = "bad"} = "[InvalidDate] bad"`
+
+### <a name="val-fail"></a>`fail`
+
+```sml
+val fail : error_code * string -> 'a
+```
+
+`fail (code, msg)` raises `Error {code = code, message = msg}`.
+
+**Raises** [`Error`](#exn-error) unconditionally.
+
+---
+
+<sub>Generated by runedoc from lib/finance/finance\_error\_sig.sml; do not edit.</sub>

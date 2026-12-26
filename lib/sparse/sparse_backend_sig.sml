@@ -1,6 +1,9 @@
 (* Pluggable sparse accelerator backend hook registry with pure-SML fallback.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics, time, and finance
+
+   Equivalents: SciPy `scipy.sparse.linalg` accelerator backends; SuiteSparse /
+   MKL Sparse BLAS; `FftBackend` and `Blas.backend`. *)
 signature SPARSE_BACKEND =
 sig
   (* Contiguous CSR descriptor for `F64` matrices passed to native sparse backend hooks. *)

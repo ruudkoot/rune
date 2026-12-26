@@ -932,16 +932,16 @@ struct
     ("lib-calendar-bomb-bound", "calendar", false, ["rational", "calendar"], "tests/runner/calendar-bomb-bound.sml"),
     ("lib-binary-bomb-bound", "binary", false, ["collections", "binary"], "tests/runner/binary-bomb-bound.sml"),
     ("lib-io-bomb-bound", "io", false, ["binary", "io"], "tests/runner/io-bomb-bound.sml"),
-    ("lib-finance-bomb-bound", "finance", false, ["random", "binary", "digest", "calendar", "math/algebra", "math/float", "stats/core", "tensor", "finance"], "tests/runner/finance-bomb-bound.sml"),
+    ("lib-finance-bomb-bound", "finance", false, ["random", "binary", "digest", "calendar", "math/algebra", "math/float", "stats/core", "tensor", "pretty", "pretty/repl", "finance"], "tests/runner/finance-bomb-bound.sml"),
     ("lib-logic-bomb-bound", "logic", false, ["collections", "unicode", "pretty", "random", "binary", "digest", "rational", "bdd", "logic", "math/algebra", "math/nt", "math/realinf", "math/poly"], "tests/runner/logic-bomb-bound.sml"),
     ("lib-sqlite-bomb-bound", "sqlite", false, ["sqlite"], "tests/runner/sqlite-bomb-bound.sml"),
-    ("lib-relation-bomb-bound", "relation", false, ["collections", "sqlite", "csv", "relation"], "tests/runner/relation-bomb-bound.sml"),
-    ("lib-cube-bomb-bound", "cube", false, ["collections", "unicode", "pretty", "digest", "json", "xml", "calendar", "stats/core", "rational", "sqlite", "csv", "relation", "formula", "cube"], "tests/runner/cube-bomb-bound.sml"),
-    ("lib-realinf-bomb-bound", "math/realinf", false, ["rational", "collections", "math/algebra", "math/realinf"], "tests/runner/realinf-bomb-bound.sml"),
-    ("lib-tensor-bomb-bound", "tensor", false, ["binary", "collections", "io", "zip", "json", "rational", "math/float", "tensor", "tensor/io"], "tests/runner/tensor-bomb-bound.sml"),
-    ("lib-sparse-bomb-bound", "sparse", false, ["binary", "collections", "unicode", "rational", "random", "pretty", "io", "compress", "zip", "tensor", "tensor/io", "sparse", "sparse/io"], "tests/runner/sparse-bomb-bound.sml"),
-    ("lib-fft-bomb-bound", "fft", false, ["collections", "random", "math/float", "tensor", "pretty", "stats/core", "fft"], "tests/runner/fft-bomb-bound.sml"),
-    ("lib-nn-bomb-bound", "nn", false, ["binary", "collections", "unicode", "random", "pretty", "io", "json", "math/float", "tensor", "tensor/io", "autograd", "nn", "nn/onnx", "nn/llm"], "tests/runner/nn-bomb-bound.sml"),
+    ("lib-relation-bomb-bound", "relation", false, ["collections", "pretty", "pretty/repl", "sqlite", "csv", "relation"], "tests/runner/relation-bomb-bound.sml"),
+    ("lib-cube-bomb-bound", "cube", false, ["collections", "unicode", "pretty", "pretty/repl", "digest", "json", "xml", "calendar", "stats/core", "rational", "sqlite", "csv", "relation", "formula", "cube"], "tests/runner/cube-bomb-bound.sml"),
+    ("lib-realinf-bomb-bound", "math/realinf", false, ["rational", "collections", "math/algebra", "pretty", "pretty/repl", "math/realinf"], "tests/runner/realinf-bomb-bound.sml"),
+    ("lib-tensor-bomb-bound", "tensor", false, ["binary", "collections", "io", "zip", "json", "rational", "math/float", "pretty", "pretty/repl", "tensor", "tensor/io"], "tests/runner/tensor-bomb-bound.sml"),
+    ("lib-sparse-bomb-bound", "sparse", false, ["binary", "collections", "unicode", "rational", "random", "pretty", "pretty/repl", "io", "compress", "zip", "tensor", "tensor/io", "sparse", "sparse/io"], "tests/runner/sparse-bomb-bound.sml"),
+    ("lib-fft-bomb-bound", "fft", false, ["collections", "random", "math/float", "tensor", "pretty", "pretty/repl", "stats/core", "fft"], "tests/runner/fft-bomb-bound.sml"),
+    ("lib-nn-bomb-bound", "nn", false, ["binary", "collections", "unicode", "random", "pretty", "pretty/repl", "io", "json", "math/float", "tensor", "tensor/io", "autograd", "nn", "nn/onnx", "nn/llm"], "tests/runner/nn-bomb-bound.sml"),
     ("lib-yaml-bomb-bound", "yaml", false, ["yaml"], "tests/runner/yaml-bomb-bound.sml"),
     ("lib-yaml-stream-bound", "yaml", true, ["yaml"], "tests/runner/yaml-stream-bound.sml"),
     ("lib-toml-bomb-bound", "toml", false, ["toml"], "tests/runner/toml-bomb-bound.sml"),
@@ -985,16 +985,16 @@ struct
     ("lib-astro-bomb-bound", "astro", false, ["collections", "binary", "unicode", "io", "compress", "checksum", "pretty", "json", "xml", "calendar", "math/algebra", "math/float", "tensor", "random", "fft", "astro", "astro/io", "astro/ephem", "astro/healpix"], "tests/runner/astro-bomb-bound.sml"),
     ("lib-bio-bomb-bound", "bio", false, ["binary", "collections", "unicode", "checksum", "digest", "compress", "io", "math/algebra", "math/float", "stats/core", "tensor", "random", "pretty", "json", "xml", "bio", "bio/io"], "tests/runner/bio-bomb-bound.sml"),
     ("lib-chem-bomb-bound", "chem", false, ["collections", "binary", "io", "compress", "math/algebra", "math/float", "tensor", "geom3d", "chem", "chem/io"], "tests/runner/chem-bomb-bound.sml"),
-    ("lib-gis-bomb-bound", "gis", false, ["gis"], "tests/runner/gis-bomb-bound.sml"),
+    ("lib-gis-bomb-bound", "gis", false, ["pretty", "pretty/repl", "gis"], "tests/runner/gis-bomb-bound.sml"),
     ("lib-gis-io-bomb-bound", "gis/io", false, ["binary", "compress", "zip", "xml", "json", "protobuf", "gis", "gis/io"], "tests/runner/gis-io-bomb-bound.sml"),
     ("lib-gis-raster-bomb-bound", "gis/raster", false, ["binary", "tiff", "gis", "gis/raster"], "tests/runner/gis-raster-bomb-bound.sml"),
     ("lib-gis-sqlite-bomb-bound", "gis/sqlite", false, ["sqlite", "protobuf", "gis", "gis/sqlite"], "tests/runner/gis-sqlite-bomb-bound.sml"),
     ("lib-gis-geoip-bomb-bound", "gis/geoip", false, ["binary", "net/addr", "gis", "gis/geoip"], "tests/runner/gis-geoip-bomb-bound.sml"),
-    ("lib-ml-bomb-bound", "ml", false, ["collections", "random", "unicode", "pretty", "io", "json", "xml", "tensor", "tensor/io", "sparse", "math/algebra", "math/float", "stats/core", "ml", "ml/io"], "tests/runner/ml-bomb-bound.sml"),
-    ("lib-stats-bomb-bound", "stats", false, ["collections", "random", "unicode", "pretty", "io", "json", "tensor", "tensor/io", "sparse", "math/algebra", "math/float", "fft", "stats/core", "autograd", "stats", "stats/io"], "tests/runner/stats-bomb-bound.sml"),
-    ("lib-nlp-bomb-bound", "nlp", false, ["collections", "unicode", "encoding", "regex", "json", "binary", "io", "compress", "xml", "protobuf", "audio", "math/float", "tensor", "tensor/io", "fft", "autograd", "nn", "nn/llm", "nn/whisper", "nlp", "nlp/tokenizers", "nlp/morph", "nlp/speech"], "tests/runner/nlp-bomb-bound.sml"),
+    ("lib-ml-bomb-bound", "ml", false, ["collections", "random", "unicode", "pretty", "pretty/repl", "io", "json", "xml", "tensor", "tensor/io", "sparse", "math/algebra", "math/float", "stats/core", "ml", "ml/io"], "tests/runner/ml-bomb-bound.sml"),
+    ("lib-stats-bomb-bound", "stats", false, ["collections", "random", "unicode", "pretty", "pretty/repl", "io", "json", "tensor", "tensor/io", "sparse", "math/algebra", "math/float", "fft", "stats/core", "autograd", "stats", "stats/io"], "tests/runner/stats-bomb-bound.sml"),
+    ("lib-nlp-bomb-bound", "nlp", false, ["collections", "unicode", "encoding", "regex", "json", "binary", "io", "compress", "xml", "protobuf", "audio", "pretty", "pretty/repl", "math/float", "tensor", "tensor/io", "fft", "autograd", "nn", "nn/llm", "nn/whisper", "nlp", "nlp/tokenizers", "nlp/morph", "nlp/speech"], "tests/runner/nlp-bomb-bound.sml"),
     ("lib-mesh-bomb-bound", "mesh", false, ["collections", "binary", "unicode", "source", "pretty", "pretty/repl", "io", "compress", "zip", "json", "xml", "image", "png", "jpeg", "geom2d", "geom3d", "tensor", "sparse", "graph", "rational", "random", "mesh", "mesh/csg", "mesh/geom", "mesh/io"], "tests/runner/mesh-bomb-bound.sml"),
-    ("lib-units-bomb-bound", "units", false, ["collections", "unicode", "rational", "pretty", "source", "calendar", "units"], "tests/runner/units-bomb-bound.sml")
+    ("lib-units-bomb-bound", "units", false, ["collections", "unicode", "rational", "pretty", "pretty/repl", "source", "calendar", "units"], "tests/runner/units-bomb-bound.sml")
   ]
 
   fun runBound (key, lib, isStream, libs, src) =
@@ -2573,7 +2573,7 @@ struct
     | "plot" => ["collections", "random", "color", "geom2d", "geom3d", "math/float", "stats/core", "font", "image", "draw", "viz"]
     | "calendar/plot" => ["color", "viz", "calendar", "plot"]
     | "graphviz" => ["collections", "random", "color", "geom2d", "geom3d", "tensor", "sparse", "font", "image", "draw", "viz", "graph"]
-    | "finance" => ["unicode", "random", "binary", "digest", "checksum", "collections", "math/algebra", "math/float", "stats/core", "tensor", "calendar"]
+    | "finance" => ["unicode", "random", "binary", "digest", "checksum", "collections", "math/algebra", "math/float", "stats/core", "tensor", "calendar", "pretty", "pretty/repl"]
     | "logic" => ["collections", "binary", "unicode", "pretty", "digest", "bdd"]
     | "graph" => ["collections", "random"]
     | "graph/exact" => ["collections", "graph", "simplex", "fd"]
@@ -2613,15 +2613,15 @@ struct
     | "regex" => ["collections", "unicode"]
     | "sqlite" => ["collections", "binary", "unicode", "encoding", "json", "calendar", "random", "pretty", "regex"]
     | "csv" => ["collections", "source", "io", "unicode"]
-    | "relation" => ["collections", "pretty", "random", "json", "calendar", "rational", "sqlite", "csv"]
-    | "cube" => ["collections", "unicode", "pretty", "checksum", "json", "xml", "calendar", "stats/core", "rational", "sqlite", "csv", "relation"]
+    | "relation" => ["collections", "pretty", "pretty/repl", "random", "json", "calendar", "rational", "sqlite", "csv"]
+    | "cube" => ["collections", "unicode", "pretty", "pretty/repl", "checksum", "json", "xml", "calendar", "stats/core", "rational", "sqlite", "csv", "relation"]
     | "bio" => ["binary", "collections", "unicode", "math/algebra", "math/float", "stats/core", "tensor", "random", "suffix"]
     | "bio/io" => ["binary", "collections", "unicode", "checksum", "digest", "compress", "io", "pretty", "json", "xml", "bio"]
     | "bio/plot" => ["collections", "color", "geom2d", "font", "draw", "viz", "plot", "bio", "bio/io"]
     | "bio/graph" => ["collections", "graph", "bio", "bio/io"]
     | "bio/relation" => ["collections", "relation", "bio", "bio/io"]
-    | "math/realinf" => ["rational", "collections", "math/algebra"]
-    | "tensor" => ["binary", "collections", "rational", "random", "pretty", "math/float"]
+    | "math/realinf" => ["rational", "collections", "math/algebra", "pretty", "pretty/repl"]
+    | "tensor" => ["binary", "collections", "rational", "random", "pretty", "pretty/repl", "math/float"]
     | "tensor/io" => ["binary", "io", "zip", "json", "tensor"]
     | "tensor/image" => ["tensor", "image"]
     | "tensor/audio" => ["tensor", "audio"]
@@ -2630,14 +2630,14 @@ struct
     | "protobuf" => ["binary", "io"]
     | "suffix" => ["collections", "unicode"]
     | "pretty/repl" => ["unicode", "pretty"]
-    | "sparse" => ["binary", "collections", "unicode", "rational", "random", "pretty", "io", "tensor"]
+    | "sparse" => ["binary", "collections", "unicode", "rational", "random", "pretty", "pretty/repl", "io", "tensor"]
     | "sparse/io" => ["binary", "collections", "unicode", "io", "compress", "zip", "tensor", "tensor/io", "sparse"]
     | "sparse/plot" => ["collections", "color", "geom2d", "font", "image", "draw", "viz", "plot", "tensor", "sparse"]
-    | "autograd" => ["collections", "random", "pretty", "math/float", "tensor"]
-    | "fft" => ["collections", "pretty", "random", "math/float", "tensor", "stats/core"]
+    | "autograd" => ["collections", "random", "pretty", "pretty/repl", "math/float", "tensor"]
+    | "fft" => ["collections", "pretty", "pretty/repl", "random", "math/float", "tensor", "stats/core"]
     | "fft/autograd" => ["collections", "math/float", "tensor", "autograd", "fft"]
     | "fft/plot" => ["collections", "color", "geom2d", "font", "image", "draw", "viz", "plot", "math/float", "tensor", "fft"]
-    | "nn" => ["binary", "collections", "unicode", "random", "pretty", "io", "math/float", "tensor", "tensor/io", "autograd"]
+    | "nn" => ["binary", "collections", "unicode", "random", "pretty", "pretty/repl", "io", "math/float", "tensor", "tensor/io", "autograd"]
     | "nn/onnx" => ["binary", "collections", "unicode", "io", "math/float", "protobuf", "tensor", "nn"]
     | "nn/llm" => ["binary", "collections", "unicode", "random", "pretty", "io", "json", "tensor", "tensor/io", "nn", "nlp", "nlp/tokenizers"]
     | "nn/whisper" => ["collections", "binary", "io", "json", "audio", "tensor", "tensor/io", "nlp", "nlp/tokenizers", "nlp/speech", "nn", "nn/llm"]
@@ -2693,7 +2693,7 @@ struct
     | "link" => ["binary", "collections", "unicode", "digest", "aarch64", "binfmt"]
     | "net" => ["net/addr", "collections"]
     | "net/sim" => ["net/addr", "net", "random"]
-    | "gis" => ["binary", "collections", "unicode", "pretty", "geom2d", "math/float"]
+    | "gis" => ["binary", "collections", "unicode", "pretty", "pretty/repl", "geom2d", "math/float"]
     | "gis/io" => ["gis", "binary", "collections", "unicode", "encoding", "compress", "checksum", "json", "xml", "zip", "calendar", "io", "protobuf"]
     | "gis/sqlite" => ["gis", "binary", "collections", "unicode", "json", "sqlite"]
     | "gis/raster" => ["gis", "binary", "collections", "unicode", "image", "tiff", "io"]
@@ -2703,7 +2703,7 @@ struct
     | "gis/network/io" => ["gis", "gis/io", "gis/network", "collections", "json"]
     | "html" => ["collections", "unicode", "encoding", "entities", "pretty", "xml", "uri", "css", "source", "io"]
     | "chem" => ["collections", "checksum", "random", "rational", "math/algebra", "math/float", "math/linalg", "tensor", "graph", "geom2d", "geom3d", "units", "mesh", "source"]
-    | "chem/io" => ["collections", "unicode", "binary", "digest", "graph", "geom3d", "pretty", "source", "io", "compress", "json", "xml", "chem"]
+    | "chem/io" => ["collections", "unicode", "binary", "digest", "graph", "geom3d", "pretty", "pretty/repl", "source", "io", "compress", "json", "xml", "chem"]
     | "chem/draw" => ["collections", "color", "geom2d", "geom3d", "font", "image", "draw", "svg", "svg/draw", "viz", "chem", "chem/io"]
     | "test/property" => ["random"]
     | "test/property/basis" => ["random", "test/property"]
@@ -2715,15 +2715,15 @@ struct
     | "astro/healpix" => ["collections", "unicode", "math/float", "random", "fft", "astro", "astro/io"]
     | "astro/plot" => ["collections", "color", "geom2d", "image", "font", "draw", "viz", "plot", "astro", "astro/io", "astro/ephem", "astro/healpix"]
     | "astro/relation" => ["collections", "calendar", "relation", "astro", "astro/io"]
-    | "ml" => ["collections", "random", "pretty", "tensor", "sparse", "math/algebra", "math/float", "stats/core"]
+    | "ml" => ["collections", "random", "pretty", "pretty/repl", "tensor", "sparse", "math/algebra", "math/float", "stats/core"]
     | "ml/io" => ["collections", "io", "json", "xml", "tensor", "tensor/io", "sparse", "math/float", "ml"]
     | "ml/relation" => ["collections", "unicode", "tensor", "math/float", "stats/core", "relation", "ml"]
     | "ml/plot" => ["collections", "color", "geom2d", "font", "image", "draw", "viz", "plot", "tensor", "math/float", "stats/core", "ml"]
-    | "stats" => ["collections", "random", "unicode", "pretty", "tensor", "sparse", "math/algebra", "math/float", "fft", "stats/core", "autograd"]
+    | "stats" => ["collections", "random", "unicode", "pretty", "pretty/repl", "tensor", "sparse", "math/algebra", "math/float", "fft", "stats/core", "autograd"]
     | "stats/relation" => ["collections", "unicode", "calendar", "tensor", "math/float", "stats/core", "relation", "stats"]
     | "stats/io" => ["collections", "unicode", "io", "json", "tensor", "tensor/io", "math/float", "stats/core", "stats"]
     | "stats/plot" => ["collections", "color", "geom2d", "font", "image", "draw", "viz", "plot", "tensor", "math/algebra", "stats/core", "stats"]
-    | "nlp" => ["collections", "suffix", "unicode", "binary", "random", "regex", "json", "pretty", "source", "io"]
+    | "nlp" => ["collections", "suffix", "unicode", "binary", "random", "regex", "json", "pretty", "pretty/repl", "source", "io"]
     | "nlp/tokenizers" => ["collections", "unicode", "encoding", "binary", "random", "regex", "json", "io", "protobuf", "nlp"]
     | "nlp/morph" => ["collections", "unicode", "encoding", "io", "compress", "nlp"]
     | "nlp/speech" => ["collections", "unicode", "binary", "io", "xml", "audio", "math/float", "tensor", "fft", "nlp"]
@@ -2734,7 +2734,7 @@ struct
     | "mesh/geom" => ["collections", "random", "pretty", "pretty/repl", "geom2d", "geom3d", "tensor", "sparse", "graph", "mesh"]
     | "mesh/io" => ["collections", "binary", "unicode", "source", "io", "compress", "zip", "json", "xml", "image", "png", "jpeg", "geom3d", "mesh", "mesh/geom"]
     | "mesh/draw" => ["collections", "random", "color", "geom2d", "geom3d", "font", "image", "draw", "viz", "mesh", "mesh/geom"]
-    | "units" => ["collections", "unicode", "rational", "pretty", "source", "calendar"]
+    | "units" => ["collections", "unicode", "rational", "pretty", "pretty/repl", "source", "calendar"]
     | "units/tensor" => ["collections", "unicode", "rational", "pretty", "source", "calendar", "units", "tensor", "autograd"]
     | "units/realinf" => ["collections", "unicode", "rational", "pretty", "source", "calendar", "units", "math/realinf"]
     | "units/relation" => ["collections", "unicode", "rational", "pretty", "source", "calendar", "units", "relation"]

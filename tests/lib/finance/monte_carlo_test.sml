@@ -7,7 +7,7 @@ struct
   val stdNormal : Dist.t = Dist.Normal {mu = 0.0, sigma = 1.0}
 
   fun raisesFinanceError f =
-    (ignore (f ()); false) handle Money.FinanceError _ => true
+    (ignore (f ()); false) handle FinanceError.Error _ => true
 
   fun ymd (y, m, d) = CivilDate.fromYmd {year = y, month = m, day = d}
 

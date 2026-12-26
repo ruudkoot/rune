@@ -24,7 +24,7 @@ structure Onnx :> ONNX
 Pure Standard ML ONNX IR v3-v10 protobuf codec, bounded streaming inspector,
 canonical external-data resolver, graph validator, and [`DynTensor.t`](../../tensor/sig/DYN_TENSOR.md#type-t) bridge.
 
-External equivalents: ONNX Python onnx.ModelProto / onnx.load /
+**Equivalents** ONNX Python onnx.ModelProto / onnx.load /
 onnx.save / onnx.checker, Rust `tract-onnx` / `ort`.
 
 ## Contents

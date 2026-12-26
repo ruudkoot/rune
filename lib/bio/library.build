@@ -14,7 +14,8 @@ exports (signature BIO_ERROR, structure BioError,
          signature BIO_POPGEN, structure BioPopGen,
          signature BIO_PILEUP, structure BioPileup,
          signature BIO_PHYLO, structure BioPhylo,
-         signature BIO_PHYLO_INFER, structure BioPhyloInfer)
+         signature BIO_PHYLO_INFER, structure BioPhyloInfer,
+         signature BIO_REPL, structure BioRepl)
 annotate "demand" in
   bio_error_sig.sml       bio_error.sml
   bio_limits_sig.sml      bio_limits.sml
@@ -29,4 +30,5 @@ annotate "demand" in
   bio_pileup_sig.sml      bio_pileup.sml
   bio_phylo_sig.sml       bio_phylo.sml
   bio_phylo_infer_sig.sml bio_phylo_infer.sml
+  bio_repl_sig.sml        bio_repl.sml
 end

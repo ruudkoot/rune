@@ -25,7 +25,7 @@ Pure Standard ML self-contained LLM tokenizer supporting Byte-Level BPE,
 SentencePiece BPE, SentencePiece Unigram Viterbi, and WordPiece, loaded from
 GGUF metadata or HuggingFace tokenizer.json.
 
-External equivalents: HuggingFace `tokenizers`, `sentencepiece`, `tiktoken`,
+**Equivalents** HuggingFace `tokenizers`, `sentencepiece`, `tiktoken`,
 llama.cpp `llama_vocab`.
 
 ## Contents

@@ -4,8 +4,8 @@
    and underdetermined minimum-norm solves for real (`F64`, `F32`) and complex
    (`C128`, `C64`) sparse matrices.
 
-   External equivalents: SuiteSparse SPQR, CSparse cs_qr, SciPy
-   scipy.sparse.linalg, R Matrix::qr, Julia SuiteSparse.SPQR.qr.
+   Equivalents: SuiteSparse `SPQR`, CSparse `cs_qr`, SciPy
+   `scipy.sparse.linalg`, R `Matrix::qr`, Julia `SuiteSparse.SPQR.qr`.
 
    Area: Mathematics, time, and finance *)
 signature SPARSE_QR =
@@ -33,19 +33,19 @@ sig
      Validates supported dtype (`F64`, `F32`, `C128`, `C64`), finiteness, option
      bounds, and factor fill-in against `maxFactorNnz` in `limits`.
 
-     Raises: `SparseError.SparseError` (`InvalidDtype`, `InvalidOption`, `NonFiniteInput`,
+     Raises: `SparseError.Error` (`InvalidDtype`, `InvalidOption`, `NonFiniteInput`,
      `LimitExceeded`, or `FillLimitExceeded`). *)
   val analyze : options -> 'a SparseMat.t -> 'a symbolic
 
   (* `factorize (sym, a)` computes numeric sparse Householder QR factors `V` and `R` using `sym`.
 
-     Raises: `SparseError.SparseError` (`InvalidDtype`, `DimensionMismatch`, `NonFiniteInput`,
+     Raises: `SparseError.Error` (`InvalidDtype`, `DimensionMismatch`, `NonFiniteInput`,
      `PatternMismatch`, or `FillLimitExceeded`). *)
   val factorize : 'a symbolic * 'a SparseMat.t -> 'a factor
 
   (* `refactor (fac, a)` recomputes numeric QR factors for `a` reusing the symbolic pattern of `fac`.
 
-     Raises: `SparseError.SparseError` (`InvalidDtype`, `DimensionMismatch`, `NonFiniteInput`,
+     Raises: `SparseError.Error` (`InvalidDtype`, `DimensionMismatch`, `NonFiniteInput`,
      `PatternMismatch`, or `FillLimitExceeded`). *)
   val refactor : 'a factor * 'a SparseMat.t -> 'a factor
 
@@ -55,14 +55,14 @@ sig
 
      Accepts `[m]` or `[m, nrhs]` dense `Tensor.t` matching the dtype of `fac`.
 
-     Raises: `SparseError.SparseError` (`InvalidDtype`, `DimensionMismatch`, or `NonFiniteInput`). *)
+     Raises: `SparseError.Error` (`InvalidDtype`, `DimensionMismatch`, or `NonFiniteInput`). *)
   val applyQ : 'a factor * 'a Tensor.t -> 'a Tensor.t
 
   (* `applyQH (fac, y)` applies the conjugate transpose `Q^H` (`Q^T` if real) to `y`.
 
      Accepts `[m]` or `[m, nrhs]` dense `Tensor.t` matching the dtype of `fac`.
 
-     Raises: `SparseError.SparseError` (`InvalidDtype`, `DimensionMismatch`, or `NonFiniteInput`). *)
+     Raises: `SparseError.Error` (`InvalidDtype`, `DimensionMismatch`, or `NonFiniteInput`). *)
   val applyQH : 'a factor * 'a Tensor.t -> 'a Tensor.t
 
   (* `rFactor fac` returns the `m x n` upper triangular or trapezoidal factor `R` in CSC format. *)
@@ -81,7 +81,7 @@ sig
 
      Accepts `[m]` or `[m, nrhs]` dense `Tensor.t` right-hand side `b`.
 
-     Raises: `SparseError.SparseError` (`InvalidDtype`, `InvalidOption`, `DimensionMismatch`,
+     Raises: `SparseError.Error` (`InvalidDtype`, `InvalidOption`, `DimensionMismatch`,
      `NonFiniteInput`, `SingularMatrix`, `LimitExceeded`, or `FillLimitExceeded`). *)
   val solveLeastSquares : options -> 'a SparseMat.t * 'a Tensor.t -> 'a Tensor.t
 
@@ -89,7 +89,7 @@ sig
 
      Also handles square full-rank `m = n` systems; accepts `[m]` or `[m, nrhs]` dense `b`.
 
-     Raises: `SparseError.SparseError` (`InvalidDtype`, `InvalidOption`, `DimensionMismatch`,
+     Raises: `SparseError.Error` (`InvalidDtype`, `InvalidOption`, `DimensionMismatch`,
      `NonFiniteInput`, `SingularMatrix`, `LimitExceeded`, or `FillLimitExceeded`). *)
   val solveMinNorm : options -> 'a SparseMat.t * 'a Tensor.t -> 'a Tensor.t
 
@@ -97,7 +97,7 @@ sig
 
      Accepts `[m]` or `[m, nrhs]` dense `Tensor.t` right-hand side `b`.
 
-     Raises: `SparseError.SparseError` (`InvalidDtype`, `DimensionMismatch`, `NonFiniteInput`,
+     Raises: `SparseError.Error` (`InvalidDtype`, `DimensionMismatch`, `NonFiniteInput`,
      or `SingularMatrix`). *)
   val solve : 'a factor * 'a Tensor.t -> 'a Tensor.t
 end

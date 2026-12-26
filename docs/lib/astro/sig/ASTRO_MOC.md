@@ -43,7 +43,7 @@ sig
   val <a href="#val-emptysmoc">emptySmoc</a> : smoc
   val <a href="#val-fullskysmoc">fullSkySmoc</a> : smoc
   val <a href="#val-smocfromcells">smocFromCells</a> : {<a href="#fld-smocfromcells.maxorder">maxOrder</a> : int, <a href="#fld-smocfromcells.cells">cells</a> : (int * Word64.word) vector} -&gt; smoc
-  val <a href="#val-smocfromuniqs">smocFromUniqs</a> : AstroError.limits -&gt; Word64.word vector -&gt; smoc
+  val <a href="#val-smocfromuniqs">smocFromUniqs</a> : AstroLimits.t -&gt; Word64.word vector -&gt; smoc
   val <a href="#val-smocfromcone">smocFromCone</a> : {<a href="#fld-smocfromcone.order">order</a> : int, <a href="#fld-smocfromcone.lon">lon</a> : AstroConst.angle, <a href="#fld-smocfromcone.lat">lat</a> : AstroConst.angle, <a href="#fld-smocfromcone.radius">radius</a> : AstroConst.angle} -&gt; smoc
   val <a href="#val-smocfrompolygon">smocFromPolygon</a> : {<a href="#fld-smocfrompolygon.order">order</a> : int, <a href="#fld-smocfrompolygon.vertices">vertices</a> : AstroConst.vec3 vector} -&gt; smoc
   val <a href="#val-smocmaxorder">smocMaxOrder</a> : smoc -&gt; int
@@ -67,9 +67,9 @@ sig
   val <a href="#val-stmocquerytime">stmocQueryTime</a> : stmoc * {<a href="#fld-stmocquerytime.lon">lon</a> : AstroConst.angle, <a href="#fld-stmocquerytime.lat">lat</a> : AstroConst.angle} -&gt; tmoc
   val <a href="#val-stmocunion">stmocUnion</a> : stmoc * stmoc -&gt; stmoc
   val <a href="#val-stmocintersection">stmocIntersection</a> : stmoc * stmoc -&gt; stmoc
-  val <a href="#val-smocfromascii">smocFromAscii</a> : AstroError.limits -&gt; string -&gt; smoc
+  val <a href="#val-smocfromascii">smocFromAscii</a> : AstroLimits.t -&gt; string -&gt; smoc
   val <a href="#val-smoctoascii">smocToAscii</a> : smoc -&gt; string
-  val <a href="#val-tmocfromascii">tmocFromAscii</a> : AstroError.limits -&gt; string -&gt; tmoc
+  val <a href="#val-tmocfromascii">tmocFromAscii</a> : AstroLimits.t -&gt; string -&gt; tmoc
   val <a href="#val-tmoctoascii">tmocToAscii</a> : tmoc -&gt; string
 end
 </pre>
@@ -134,7 +134,7 @@ val smocFromCells : {maxOrder : int, cells : (int * Word64.word) vector} -> smoc
 ### <a name="val-smocfromuniqs"></a>`smocFromUniqs`
 
 ```sml
-val smocFromUniqs : AstroError.limits -> Word64.word vector -> smoc
+val smocFromUniqs : AstroLimits.t -> Word64.word vector -> smoc
 ```
 
 `smocFromUniqs lim uniqs` builds a normalized SMOC from IVOA UNIQ cell identifiers.
@@ -357,7 +357,7 @@ val stmocIntersection : stmoc * stmoc -> stmoc
 ### <a name="val-smocfromascii"></a>`smocFromAscii`
 
 ```sml
-val smocFromAscii : AstroError.limits -> string -> smoc
+val smocFromAscii : AstroLimits.t -> string -> smoc
 ```
 
 `smocFromAscii lim text` parses an IVOA MOC 2.0 ASCII SMOC string (e.g. `"1/1-2 4 2/12-14"`).
@@ -373,7 +373,7 @@ val smocToAscii : smoc -> string
 ### <a name="val-tmocfromascii"></a>`tmocFromAscii`
 
 ```sml
-val tmocFromAscii : AstroError.limits -> string -> tmoc
+val tmocFromAscii : AstroLimits.t -> string -> tmoc
 ```
 
 `tmocFromAscii lim text` parses an IVOA MOC 2.0 ASCII TMOC (`"t..."`).

@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 11 of 11 entries documented |
+| Documentation | 16 of 16 entries documented |
 | Tests | not listed |
 | Source | [lib/units/units\_repl\_sig.sml](../../../../lib/units/units_repl_sig.sml) |
 
@@ -26,11 +26,22 @@ hooks for [`Dimension.t`](../sig/DIMENSION.md#type-t), [`Unit.t`](../sig/UNIT.md
 [`ExactQuantity.t`](../sig/QUANTITY_POLY.md#type-t), [`UncertainQuantity.t`](../sig/UNCERTAIN_QUANTITY.md#type-t), and [`QuantityVec.t`](../sig/QUANTITY_VEC.md#type-t), activated
 upon `rune-repl --library units` or `:load units`.
 
+**Equivalents** `Pint` / `Astropy Units` / Julia `Unitful.jl` REPL display.
+
 ## Interface
 
 <pre>
 signature UNITS_REPL =
 sig
+  type <a href="#type-print_options">print_options</a> = {
+    <a href="#fld-print_options.ascii">ascii</a> : bool,
+    <a href="#fld-print_options.maxvecpreview">maxVecPreview</a> : int,
+    <a href="#fld-print_options.sigdigits">sigDigits</a> : int option
+  }
+  val <a href="#val-defaultoptions">defaultOptions</a> : print_options
+  val <a href="#val-reploptions">replOptions</a> : print_options ref
+  val <a href="#val-setprintoptions">setPrintOptions</a> : print_options -&gt; unit
+  val <a href="#val-getprintoptions">getPrintOptions</a> : unit -&gt; print_options
   val <a href="#val-ascii">ascii</a> : bool ref
   val <a href="#val-maxvecpreview">maxVecPreview</a> : int ref
   val <a href="#val-sigdigits">sigDigits</a> : int option ref
@@ -44,6 +55,56 @@ sig
   val <a href="#val-installprinters">installPrinters</a> : unit -&gt; unit
 end
 </pre>
+
+### <a name="type-print_options"></a>`print_options`
+
+```sml
+type print_options = {
+  ascii : bool,
+  maxVecPreview : int,
+  sigDigits : int option
+}
+```
+
+Display options controlling ASCII vs UTF-8 output, vector preview count, and significant digits.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-print_options.ascii"></a>`ascii` | `bool` |  |
+| <a name="fld-print_options.maxvecpreview"></a>`maxVecPreview` | `int` |  |
+| <a name="fld-print_options.sigdigits"></a>`sigDigits` | `int option` |  |
+
+### <a name="val-defaultoptions"></a>`defaultOptions`
+
+```sml
+val defaultOptions : print_options
+```
+
+Default print options (`ascii = false`, `maxVecPreview = 8`, `sigDigits = NONE`).
+
+### <a name="val-reploptions"></a>`replOptions`
+
+```sml
+val replOptions : print_options ref
+```
+
+Global mutable reference holding the active REPL units print options.
+
+### <a name="val-setprintoptions"></a>`setPrintOptions`
+
+```sml
+val setPrintOptions : print_options -> unit
+```
+
+`setPrintOptions opts` updates [`replOptions`](#val-reploptions) and legacy refs to `opts`.
+
+### <a name="val-getprintoptions"></a>`getPrintOptions`
+
+```sml
+val getPrintOptions : unit -> print_options
+```
+
+`getPrintOptions ()` returns the synchronized active print options.
 
 ### <a name="val-ascii"></a>`ascii`
 

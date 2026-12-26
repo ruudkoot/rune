@@ -102,7 +102,7 @@ struct
   val wfSiderealRadS = (twoPi * 1.00273781191135448) / AstroConst.secondsPerDay
 
   fun fail (code, ctx, msg) =
-    raise AstroError.AstroError {code = code, context = ctx, message = msg}
+    raise AstroError.Error {code = code, context = ctx, message = msg}
 
   fun invalidArg (ctx, msg) = fail (AstroError.InvalidArgument, ctx, msg)
   fun singularErr (ctx, msg) = fail (AstroError.SingularTransform, ctx, msg)

@@ -167,7 +167,7 @@ struct
   val moonRadiusKm = 1737.4
 
   fun fail (code, ctx, msg) =
-    raise AstroError.AstroError {code = code, context = ctx, message = msg}
+    raise AstroError.Error {code = code, context = ctx, message = msg}
 
   fun invalidArg (ctx, msg) = fail (AstroError.InvalidArgument, ctx, msg)
   fun singularErr (ctx, msg) = fail (AstroError.SingularTransform, ctx, msg)
@@ -405,10 +405,10 @@ struct
         | NONE => formatErr (ctx, "invalid numeric value in text kernel: " ^ tok)
       end
 
-  fun parseTextKernel (lim : AstroError.limits) (text : string) : text_kernel =
+  fun parseTextKernel (lim : AstroLimits.t) (text : string) : text_kernel =
     let
       val ctx = "AstroEphem.parseTextKernel"
-      val _ = AstroError.validateLimits lim
+      val _ = AstroLimits.validate lim
       val _ =
         if IntInf.fromInt (size text) > #maxFileBytes lim then
           limitErr (ctx, "text kernel exceeds maxFileBytes")
@@ -627,10 +627,10 @@ struct
         else (Real.floor r handle Overflow => formatErr (ctx, "integer field overflow in DAF/SPK"))
       end
 
-  fun openSpk (lim : AstroError.limits) (src : ByteSource.source) : spk_kernel =
+  fun openSpk (lim : AstroLimits.t) (src : ByteSource.source) : spk_kernel =
     let
       val ctx = "AstroEphem.openSpk"
-      val _ = AstroError.validateLimits lim
+      val _ = AstroLimits.validate lim
       val fileSize = ByteSource.size src
       val _ =
         if fileSize < IntInf.fromInt 1024 then
@@ -1513,10 +1513,10 @@ struct
 
   (* ---- JPL DE Binary Ephemeris O(1)-Memory Reader ---- *)
 
-  fun openJplDe (lim : AstroError.limits) (src : ByteSource.source) : jpl_de_kernel =
+  fun openJplDe (lim : AstroLimits.t) (src : ByteSource.source) : jpl_de_kernel =
     let
       val ctx = "AstroEphem.openJplDe"
-      val _ = AstroError.validateLimits lim
+      val _ = AstroLimits.validate lim
       val fileSize = ByteSource.size src
       val _ =
         if fileSize < IntInf.fromInt 2856 then
@@ -3515,7 +3515,7 @@ struct
                 let
                   val sunOpt =
                     (SOME (stateRelativeToRoot (prov, rootId, Sun, tdb1, tdb2)))
-                    handle AstroError.AstroError {code = AstroError.MissingData, ...} => NONE
+                    handle AstroError.Error {code = AstroError.MissingData, ...} => NONE
                 in
                   case sunOpt of
                     NONE => (u0, 0.0)

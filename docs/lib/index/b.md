@@ -1,6 +1,6 @@
 # Index: B
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) **b** [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-im](ia-im.md) [in](in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) **b** [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-im](ia-im.md) [in](in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-pp](pe-pp.md) [pq-pz](pq-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `B` (con): [A64](../aarch64/sig/A64.md#con-b) (`aarch64`), [BIDI](../unicode/sig/BIDI.md#con-b) (`unicode`), [X64](../x64/sig/X64.md#con-b) (`x64`)
 - `b0` (val): [POSIX_TTY](../basis/sig/POSIX_TTY.md#val-b0) (`basis`)
@@ -623,6 +623,7 @@
 - `BIO_POPGEN` (sig): [`bio`](../bio/sig/BIO_POPGEN.md)
 - `BIO_PRETTY` (sig): [`bio/io`](../bio-io/sig/BIO_PRETTY.md)
 - `BIO_REL` (sig): [`bio/relation`](../bio-relation/sig/BIO_REL.md)
+- `BIO_REPL` (sig): [`bio`](../bio/sig/BIO_REPL.md)
 - `BIO_SAM` (sig): [`bio/io`](../bio-io/sig/BIO_SAM.md)
 - `BIO_SEQ` (sig): [`bio`](../bio/sig/BIO_SEQ.md)
 - `bio_style` (type): [CHEM_DRAW3D](../chem-draw/sig/CHEM_DRAW3D.md#type-bio_style) (`chem/draw`)
@@ -664,6 +665,7 @@
 - `BioPretty` (str): [`bio/io`](../bio-io/str/BioPretty.md)
 - `Bior` (con): [WAVELET](../fft/sig/WAVELET.md#con-bior) (`fft`)
 - `BioRel` (str): [`bio/relation`](../bio-relation/str/BioRel.md)
+- `BioRepl` (str): [`bio`](../bio/str/BioRepl.md)
 - `BioSam` (str): [`bio/io`](../bio-io/str/BioSam.md)
 - `BioSeq` (str): [`bio`](../bio/str/BioSeq.md)
 - `bioToDoc` (val): [CHEM_FORMAT](../chem-io/sig/CHEM_FORMAT.md#val-biotodoc) (`chem/io`)
@@ -1257,6 +1259,7 @@
 - `buildSyntheticModel` (val): [SPEECH_WHISPER](../nn-whisper/sig/SPEECH_WHISPER.md#val-buildsyntheticmodel) (`nn/whisper`)
 - `buildTimeDimension` (val): [CUBE_DIM](../cube/sig/CUBE_DIM.md#val-buildtimedimension) (`cube`)
 - `buildTimeGrid` (val): [MONTE_CARLO](../finance/sig/MONTE_CARLO.md#val-buildtimegrid) (`finance`)
+- `buildTimeGridWithLimits` (val): [MONTE_CARLO](../finance/sig/MONTE_CARLO.md#val-buildtimegridwithlimits) (`finance`)
 - `buildToUnicodeCMap` (val): [PDF_FONT](../pdf/sig/PDF_FONT.md#val-buildtounicodecmap) (`pdf`)
 - `buildUtf8` (val): [SUFFIX_ARRAY](../suffix/sig/SUFFIX_ARRAY.md#val-buildutf8) (`suffix`)
 - `buildVocab` (val): [NLP_STATS](../nlp/sig/NLP_STATS.md#val-buildvocab) (`nlp`)

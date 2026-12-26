@@ -161,7 +161,7 @@ struct
       val hpDoc0 = Vector.fromList [Fits.primaryHdu (Fits.emptyHeader, NONE), hpHdu]
       val hpBytes = Fits.writeBytes {writeChecksums = true, gzipOutput = false} hpDoc0
       val hpDoc1 = Fits.readBytes {
-        limits = AstroError.defaultLimits,
+        limits = AstroLimits.default,
         strict = true,
         verifyChecksums = true,
         autoGunzip = false,
@@ -205,12 +205,12 @@ struct
                      "SMOC difference identity failed")
 
       val asciiTxt = AstroMoc.smocToAscii smocUnion
-      val smocFromAsc = AstroMoc.smocFromAscii AstroError.defaultLimits asciiTxt
+      val smocFromAsc = AstroMoc.smocFromAscii AstroLimits.default asciiTxt
       val () = need (approx (1.0e~12, AstroMoc.smocSkyFraction smocFromAsc, fU),
                      "SMOC ASCII round-trip failed")
 
       val jsonVal = AstroIo.smocToJson smocUnion
-      val smocFromJs = AstroIo.smocFromJson AstroError.defaultLimits jsonVal
+      val smocFromJs = AstroIo.smocFromJson AstroLimits.default jsonVal
       val () = need (approx (1.0e~12, AstroMoc.smocSkyFraction smocFromJs, fU),
                      "SMOC JSON round-trip failed")
 

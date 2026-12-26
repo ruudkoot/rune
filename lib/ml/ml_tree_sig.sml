@@ -1,7 +1,7 @@
 (* Classification and regression decision trees (CART) with cost-complexity
    pruning, Random Forests, Extra-Trees, and AdaBoost ensembles.
 
-   External equivalents: scikit-learn sklearn.tree and sklearn.ensemble,
+   Equivalents: scikit-learn sklearn.tree and sklearn.ensemble,
    R `rpart`/`ranger`/`randomForest`/`adabag`, Julia DecisionTree.jl.
 
    Area: Machine learning, NLP, and vision *)

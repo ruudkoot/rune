@@ -48,10 +48,10 @@ struct
 
     fun reserve (b : 'a t, cap : int) : unit =
       if cap < 0 then
-        E.fail E.InvalidOption ("reserve capacity must be non-negative, got " ^ Int.toString cap)
+        E.fail (E.InvalidOption, ("reserve capacity must be non-negative, got " ^ Int.toString cap))
       else if cap > #maxNnz (#limits b) then
-        E.fail E.LimitExceeded
-          ("reserve capacity " ^ Int.toString cap ^ " exceeds maxNnz " ^ Int.toString (#maxNnz (#limits b)))
+        E.fail (E.LimitExceeded,
+          ("reserve capacity " ^ Int.toString cap ^ " exceeds maxNnz " ^ Int.toString (#maxNnz (#limits b))))
       else
         let
           val curCap = Array.length (!(#rows b))
@@ -85,14 +85,14 @@ struct
       let
         val () =
           if r < 0 orelse r >= #nrows b orelse c < 0 orelse c >= #ncols b then
-            E.fail E.IndexOutOfBounds
-              ("CooBuilder.push index (" ^ Int.toString r ^ ", " ^ Int.toString c ^ ") out of bounds")
+            E.fail (E.IndexOutOfBounds,
+              ("CooBuilder.push index (" ^ Int.toString r ^ ", " ^ Int.toString c ^ ") out of bounds"))
           else ()
         val n = !(#len b)
         val maxN = #maxNnz (#limits b)
         val () =
           if n >= maxN then
-            E.fail E.LimitExceeded ("CooBuilder.push exceeds maxNnz " ^ Int.toString maxN)
+            E.fail (E.LimitExceeded, ("CooBuilder.push exceeds maxNnz " ^ Int.toString maxN))
           else ()
         val curCap = Array.length (!(#rows b))
         val () =
@@ -211,9 +211,9 @@ struct
                           val nextK = findEnd (k + 1)
                         in
                           if nextK > k + 1 andalso policy = Reject then
-                            E.fail E.InvalidFormat
+                            E.fail (E.InvalidFormat,
                               ("duplicate coordinate (" ^ Int.toString r ^ ", " ^ Int.toString c
-                               ^ ") rejected under Reject policy")
+                               ^ ") rejected under Reject policy"))
                           else
                             let val (_, lastIdx) = Array.sub (pairs, nextK - 1)
                             in keptIdxs := lastIdx :: !keptIdxs; step (nextK, cntR + 1) end
@@ -288,8 +288,8 @@ struct
 
     fun checkIdx (d : 'a t, r : int, c : int) : unit =
       if r < 0 orelse r >= #nrows d orelse c < 0 orelse c >= #ncols d then
-        E.fail E.IndexOutOfBounds
-          ("Dok index (" ^ Int.toString r ^ ", " ^ Int.toString c ^ ") out of bounds")
+        E.fail (E.IndexOutOfBounds,
+          ("Dok index (" ^ Int.toString r ^ ", " ^ Int.toString c ^ ") out of bounds"))
       else ()
 
     fun rehash (d : 'a t) : unit =
@@ -354,7 +354,7 @@ struct
             val maxN = #maxNnz L.default
             val () =
               if n >= maxN then
-                E.fail E.LimitExceeded ("Dok.set exceeds maxNnz " ^ Int.toString maxN)
+                E.fail (E.LimitExceeded, ("Dok.set exceeds maxNnz " ^ Int.toString maxN))
               else ()
           in
             Array.update (b, slot, (r, c, v) :: bucket);
@@ -369,7 +369,7 @@ struct
         val addFn =
           case #addOp d of
             SOME f => f
-          | NONE => E.fail E.InvalidDtype ("Dok.addTo: dtype " ^ D.name (#dtype d) ^ " has no addition")
+          | NONE => E.fail (E.InvalidDtype, ("Dok.addTo: dtype " ^ D.name (#dtype d) ^ " has no addition"))
         val b = !(#buckets d)
         val cap = Array.length b
         val slot = Word.toInt (Word.andb (hashKey (r, c), Word.fromInt (cap - 1)))
@@ -389,7 +389,7 @@ struct
             val maxN = #maxNnz L.default
             val () =
               if n >= maxN then
-                E.fail E.LimitExceeded ("Dok.addTo exceeds maxNnz " ^ Int.toString maxN)
+                E.fail (E.LimitExceeded, ("Dok.addTo exceeds maxNnz " ^ Int.toString maxN))
               else ()
           in
             Array.update (b, slot, (r, c, v) :: bucket);
@@ -478,7 +478,7 @@ struct
         val rowPtrBytes = IntInf.* (IntInf.fromInt nrows, IntInf.fromInt 8)
         val () =
           if IntInf.> (rowPtrBytes, #maxDenseBytes lim) then
-            E.fail E.LimitExceeded "Lil.create rows exceed maxDenseBytes"
+            E.fail (E.LimitExceeded, "Lil.create rows exceed maxDenseBytes")
           else ()
       in
         {
@@ -493,13 +493,13 @@ struct
 
     fun checkRow (l : 'a t, r : int) : unit =
       if r < 0 orelse r >= #nrows l then
-        E.fail E.IndexOutOfBounds ("Lil row " ^ Int.toString r ^ " out of bounds")
+        E.fail (E.IndexOutOfBounds, ("Lil row " ^ Int.toString r ^ " out of bounds"))
       else ()
 
     fun checkIdx (l : 'a t, r : int, c : int) : unit =
       (checkRow (l, r);
        if c < 0 orelse c >= #ncols l then
-         E.fail E.IndexOutOfBounds ("Lil col " ^ Int.toString c ^ " out of bounds")
+         E.fail (E.IndexOutOfBounds, ("Lil col " ^ Int.toString c ^ " out of bounds"))
        else ())
 
     fun get (l : 'a t, r : int, c : int) : 'a =
@@ -533,7 +533,7 @@ struct
             val maxN = #maxNnz L.default
             val () =
               if n >= maxN then
-                E.fail E.LimitExceeded ("Lil.set exceeds maxNnz " ^ Int.toString maxN)
+                E.fail (E.LimitExceeded, ("Lil.set exceeds maxNnz " ^ Int.toString maxN))
               else ()
           in
             #count l := n + 1
@@ -552,7 +552,7 @@ struct
         val () =
           List.app (fn (c, _) =>
             if c < 0 orelse c >= ncols then
-              E.fail E.IndexOutOfBounds ("Lil.setRow col " ^ Int.toString c ^ " out of bounds")
+              E.fail (E.IndexOutOfBounds, ("Lil.setRow col " ^ Int.toString c ^ " out of bounds"))
             else ()) entries
         (* Merge-sort ascending by (col, seq) so later entries win on duplicates *)
         fun tagSeq (_, []) = []
@@ -576,7 +576,7 @@ struct
         val maxN = #maxNnz L.default
         val () =
           if newNnz > maxN then
-            E.fail E.LimitExceeded ("Lil.setRow exceeds maxNnz " ^ Int.toString maxN)
+            E.fail (E.LimitExceeded, ("Lil.setRow exceeds maxNnz " ^ Int.toString maxN))
           else ()
       in
         Array.update (#rowsData l, r, sorted);

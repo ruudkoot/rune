@@ -61,7 +61,7 @@ struct
     roundLo : real,
     roundHi : real,
     excludeBorder : bool,
-    limits : AstroError.limits
+    limits : AstroLimits.t
   }
 
   type seg_config = {
@@ -70,7 +70,7 @@ struct
     connectivity : int,
     deblendLevels : int,
     deblendContrast : real,
-    limits : AstroError.limits
+    limits : AstroLimits.t
   }
 
   datatype overlap_mode =
@@ -139,7 +139,7 @@ struct
   }
 
   fun fail (code, ctx, msg) =
-    raise AstroError.AstroError {
+    raise AstroError.Error {
       code = code,
       context = ctx,
       message = msg
@@ -720,7 +720,7 @@ struct
   fun daoStarFind (cfg : dao_config) {image, maskOpt} : source vector =
     let
       val ctx = "AstroPhot.daoStarFind"
-      val () = AstroError.validateLimits (#limits cfg)
+      val () = AstroLimits.validate (#limits cfg)
       val (w, h, pix) = extract2d (ctx, image)
       val mOpt = extract2dMatch (ctx, "maskOpt", w, h, maskOpt)
       val fwhm = #fwhm cfg
@@ -1213,7 +1213,7 @@ struct
   fun detectSources (cfg : seg_config) {image, rmsOpt, maskOpt} : {sources : source vector, segMap : seg_map} =
     let
       val ctx = "AstroPhot.detectSources"
-      val () = AstroError.validateLimits (#limits cfg)
+      val () = AstroLimits.validate (#limits cfg)
       val (w, h, pix) = extract2d (ctx, image)
       val rOpt = extract2dMatch (ctx, "rmsOpt", w, h, rmsOpt)
       val mOpt = extract2dMatch (ctx, "maskOpt", w, h, maskOpt)

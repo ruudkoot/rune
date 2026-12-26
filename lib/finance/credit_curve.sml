@@ -33,12 +33,16 @@ struct
 
   val epsMach : real = 2.220446049250313e~16
 
-  fun fail msg = raise Money.FinanceError ("CreditCurve." ^ msg)
-  fun failExn (whereName, msg) = Money.FinanceError ("CreditCurve." ^ whereName ^ ": " ^ msg)
+  fun failExn (whereName, msg) =
+    let val full = "CreditCurve." ^ whereName ^ ": " ^ msg
+    in FinanceError.Error {code = FinanceUtil.classifyCode (FinanceError.InvalidCurve, full), message = full} end
+
+  fun fail msg =
+    FinanceError.fail (FinanceUtil.classifyCode (FinanceError.InvalidCurve, msg), "CreditCurve." ^ msg)
 
   fun checkFinite (whereName : string, x : real) : real =
     FinanceUtil.checkFinite failExn (whereName, "value", x)
-    handle Money.FinanceError _ => fail (whereName ^ ": non-finite value")
+    handle FinanceError.Error _ => fail (whereName ^ ": non-finite value")
 
   fun checkRecovery (whereName : string, r : real) : real =
     if Real.isFinite r andalso r >= 0.0 andalso r < 1.0 then r
@@ -632,7 +636,8 @@ struct
                     in
                       if Real.abs fhi <= 1.0e~14 then hi
                       else if fhi > 0.0 then
-                        brentSolve ("bootstrapCds (" ^ lbl ^ ")", obj, lo, flo, hi, fhi, 1.0e~14, 120)
+                        brentSolve ("bootstrapCds (" ^ lbl ^ ")", obj, lo, flo, hi, fhi, 1.0e~14,
+                          #maxBootstrapIters FinanceLimits.default)
                       else
                         findUpper (rest, hi, fhi)
                     end
