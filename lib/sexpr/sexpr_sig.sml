@@ -55,6 +55,13 @@ sig
      Raises: `ParseError` on syntax errors, trailing tokens, or exceeded limits. *)
   val parseSpannedWith : config -> string option -> string -> spanned
 
+  (* `parseAllSpannedWith cfg source s` parses zero or more top-level spanned S-expressions from `s` tagged with `source`.
+
+     Raises: `ParseError` on malformed input or exceeded limits.
+
+     Example: `List.map Sexpr.stripSpans (Sexpr.parseAllSpannedWith Sexpr.defaultConfig NONE "a (b)") = Sexpr.parseAll "a (b)"` *)
+  val parseAllSpannedWith : config -> string option -> string -> spanned list
+
   (* `stripSpans x` drops all spans from `x`. *)
   val stripSpans : spanned -> t
 

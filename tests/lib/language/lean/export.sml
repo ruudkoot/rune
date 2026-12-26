@@ -168,6 +168,7 @@ struct
      "{\"def\":{\"all\":[],\"hints\":\"abbrev\",\"levelParams\":[4,5],\"name\":3,\"safety\":\"partial\",\"type\":1,\"value\":6}}",
      "{\"def\":{\"all\":[3],\"hints\":\"opaque\",\"levelParams\":[],\"name\":3,\"safety\":\"unsafe\",\"type\":1,\"value\":6}}",
      "{\"thm\":{\"all\":[3],\"levelParams\":[],\"name\":3,\"type\":1,\"value\":12}}",
+     "{\"thm\":{\"all\":[3,2],\"levelParams\":[5,4],\"name\":2,\"type\":0,\"value\":7}}",
      "{\"opaque\":{\"all\":[3],\"isUnsafe\":true,\"levelParams\":[],\"name\":3,\"type\":1,\"value\":6}}",
      "{\"quot\":{\"kind\":\"type\",\"levelParams\":[4],\"name\":1,\"type\":0}}",
      "{\"quot\":{\"kind\":\"ctor\",\"levelParams\":[],\"name\":1,\"type\":0}}",
@@ -202,6 +203,7 @@ struct
      "def N.7[u x] : #1 := #6 abbreviation partial []",
      "def N.7[] : #1 := #6 irreducible unsafe [N.7]",
      "thm N.7[] : #1 := #12 [N.7]",
+     "thm N.zero[x u] : #0 := #7 [N.7 N.zero]",
      "opaque N.7[] : #1 := #6 unsafe [N.7]",
      "quot N[u] : #0 type",
      "quot N[] : #0 mk",
@@ -230,12 +232,15 @@ struct
                                             githash = "abc", format = "3.2.0"})
         val () = that ("counts at first", E.counts e = {names = 1, levels = 1, terms = 0})
         val first = E.next e
+        fun rest n =
+          case E.next e of
+            SOME _ => (Expect.eq Int.toString ("a line", n, fn () => E.line e); rest (n + 1))
+          | NONE => that ("all of them", n = 1 + length whole)
       in
         that ("a declaration", isSome first);
         that ("its line", E.line e = 1 + length parts + 1);
         that ("counts then", E.counts e = {names = 7, levels = 5, terms = 13});
-        ignore (E.next e);
-        that ("the next one's line", E.line e = 1 + length parts + 2)
+        rest (1 + length parts + 2)
       end
     end
 

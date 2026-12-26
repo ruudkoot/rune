@@ -3274,8 +3274,9 @@ runs in `nightly`) and `make test-lib`:
 
 rtt, which checks proofs of Lean and Rocq ([rtt.md](rtt.md);
 [plans/language/rtt.md](plans/language/rtt.md)), has the tag `test-rtt`, run by
-`make test-rtt`. All of it is in the tag `check` and in the level milestone, but
-for what needs a corpus:
+`make test-rtt`. All of it is in the tag `check` but what needs a corpus, and
+that in the level milestone but for the suites of Box that take longer
+(`tests/runner/levels.tsv`):
 
 * **The driver (`rtt/driver`, `tests/runner/rttchecks.sml`):** each command and
   option, the first line and the parts of the report, and the exit code of each
@@ -3320,6 +3321,21 @@ for what needs a corpus:
   the repository. `rtt/rocq-corelib` (`nightly`, `campaign-only`) and
   `rtt/rocq-stdlib` (`measure`) compile the first with the OCaml of the corpus
   `rocq` and compare them on all of its files.
+* **Box (`tests/lib/language/box`):** `rules.box` has for each rule of the lint
+  what it accepts and what it refuses, with the message; `runs.box` has programs
+  with their values, or what they print, or where and why they stop, and each is
+  written as text and read back. `random.sml` makes programs that are right by
+  the way they are made: the lint accepts them, they give a value, and so do
+  their text, a copy with other variables and Peregrine's files of both kinds;
+  one that is damaged in a place is refused or does not get stuck, and a
+  file of Peregrine's with forms exchanged is refused or read to a program that
+  the lint accepts, which gives a value where it has no casts.
+  `peregrine.sml` reads Agda's programs from Peregrine's own tests
+  (`peregrine/PROVENANCE`), writes them back to the byte, and wants the values
+  that Peregrine records of them; `written.box` has programs of Box that go
+  through such files and those that cannot. The comparison with Peregrine's
+  evaluator itself is a run by hand: it needs a build of Peregrine by Rocq and
+  OCaml, of some hours.
 
 ## The three oracles
 

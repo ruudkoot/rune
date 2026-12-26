@@ -1,0 +1,312 @@
+; The rules of BoxLint: what each accepts, and what it refuses with which words.
+; tests/lib/language/box/lint.sml reads this file. A line that starts with `;;`
+; begins a case, which is a program after the declarations of the prelude; the
+; text after `refuses:` is the breach, whole.
+
+;; prelude
+(data Nat : () (view natural) (zero :) (succ :v Nat))
+(data Int : () (view integer) (ofNat :v Nat) (negSucc :v Nat))
+(data Bool : () (view (truth 1)) (false :) (true :))
+(data Empty : ())
+(data List :t ('a) (nil :t) (cons :tvv 'a (List 'a)))
+(data Prod :tt ('a 'b) (pair :ttvv 'a 'b))
+(data Stream :t ('a) coinductive (more :tvv 'a (Stream 'a)))
+(data Monad :t (('m (-> * *)))
+  (monad :tvv (forall ('a) (-> 'a ('m 'a))) (forall ('a 'b) (-> ('m 'a) (-> 'a ('m 'b)) ('m 'b)))))
+(alias Id ('a) 'a)
+(alias State ('s 'a) (-> 's (Prod 'a 's)))
+(abstract Byte : () (view (fixed 8 unsigned)))
+(abstract Sint : () (view (fixed 63 signed)))
+(abstract Double : () (view float))
+(abstract Str : () (view string))
+(abstract Vec :t ('a) (view vector))
+(abstract Ptr :t ('a))
+(extern add :vv (-> Nat Nat Nat) "number.add")
+(axiom choice :t (forall ('a) 'a))
+
+;; decl accepts
+; the three kinds of names do not meet
+(data same : () (same :))
+(define same : same (con same ()))
+;; decl refuses: [decl] in List: the type List is declared twice
+(abstract List : ())
+;; decl refuses: [decl] in Other: the constructor nil is declared twice
+(data Other : () (nil :))
+;; decl refuses: [decl] in choice: the constant choice is declared twice
+(define choice : Nat (number Nat 1))
+
+;; alias accepts
+(alias Twice ('a) (Prod (Id 'a) (Id 'a)))
+(define both : (Twice Nat) (con pair (Nat (Id Nat)) (number Nat 1) (number Nat 2)))
+;; alias refuses: [alias] in Up: the alias stands for itself: Up, Down, Up
+(alias Up () (List Down))
+(alias Down () (-> Up Nat))
+
+;; view accepts
+(data Positive : () (view positive) (xI :v Positive) (xO :v Positive) (xH :))
+(data N : () (view binary-natural) (N0 :) (Npos :v Positive))
+(data Z : () (view binary-integer) (Z0 :) (Zpos :v Positive) (Zneg :v Positive))
+(define minus : Z (number Z -5))
+;; view refuses: [view] in Pair: Pair is to be held as a natural number, and is not of a zero and a successor
+(data Pair : () (view natural) (left :) (right :v Nat))
+;; view refuses: [view] in Sign: Sign is to be held as an integer, and is not of two constructors on a natural number
+(data Sign : () (view integer) (plus :v Int) (minus :v Int))
+;; view refuses: [view] in Three: Three is to be held as a truth value, and is not of two constructors without fields
+(data Three : () (view (truth 2)) (one :) (two :))
+;; view refuses: [view] in P: P is to be held as a positive number, and is not of 2p + 1, 2p and 1
+(data P : () (view positive) (xH :) (xO :v P) (xI :v P))
+;; view refuses: [view] in N: N is to be held as a natural number in binary, and is not of zero and a positive number
+(data N : () (view binary-natural) (N0 :) (Npos :v Nat))
+;; view refuses: [view] in Z: Z is to be held as an integer in binary, and is not of zero and a positive and a negative number
+(data Z : () (view binary-integer) (Z0 :) (Zpos :v Nat) (Zneg :v Nat))
+;; view refuses: [view] in Box8: Box8 is to be held as what only an abstract type can be
+(data Box8 : () (view (fixed 8 unsigned)) (mk :v Nat))
+;; view refuses: [view] in Num: Num is to be held as what only an inductive type can be
+(abstract Num : () (view natural))
+;; view refuses: [view] in Word0: Word0 is to be held as a number of 0 bits
+(abstract Word0 : () (view (fixed 0 unsigned)))
+;; view refuses: [view] in Arr: Arr is to be held as an array, and does not take one type of values
+(abstract Arr : () (view vector))
+;; view refuses: [view] in Txt: Txt is to be held as a string, and takes types
+(abstract Txt :t ('a) (view string))
+
+;; mask accepts
+; a proof between the two that are left, and a type that is known from the value
+(data Sub :te ('a) (sub :teve 'a))
+(define first :teve (forall ('a) (-> 'a 'a)) (fn ((type 'a.1) (x.1 'a.1)) 'a.1 x.1))
+;; mask accepts
+; the original takes a state, which the alias of its type hides
+(define get :v (State Nat Nat) (fn ((s.1 Nat)) (Prod Nat Nat) (con pair (Nat Nat) s.1 s.1)))
+;; mask refuses: [mask] in Sub: the mask of sub has 0 values for 1
+(data Sub :t ('a) (sub :te 'a))
+;; mask refuses: [mask] in Sub: the mask of Sub has 0 types for 1
+(data Sub :e ('a) (sub :tv 'a))
+;; mask refuses: [mask] in first: the mask keeps a value that (forall ('a) (-> 'a 'a)) does not take there
+(define first :vt (forall ('a) (-> 'a 'a)) (fn ((type 'a.1) (x.1 'a.1)) 'a.1 x.1))
+;; mask refuses: [mask] in other: the mask keeps a type that (-> Nat Nat) does not take there
+(axiom other :vt (-> Nat Nat))
+
+;; unique accepts
+; a variable and a type variable have numbers of their own
+(define first :tv (forall ('a) (-> 'a 'a)) (fn ((type 'a.1) (x.1 'a.1)) 'a.1 x.1))
+;; unique refuses: [unique] in twice, at y.2: the variable 1 is bound twice
+(define twice :v (-> Nat Nat)
+  (fn ((x.1 Nat)) Nat (let ((y.2 Nat (let ((x.1 Nat x.1)) x.1))) y.2)))
+;; unique refuses: [unique] in types: the type variable 1 is bound twice
+(define types :tt (forall ('a 'b) Nat) (fn ((type 'a.1) (type 'b.1)) Nat (number Nat 0)))
+
+;; scope accepts
+(define use : Nat (let ((x.1 Nat (number Nat 1)) (y.2 Nat x.1)) y.2))
+;; scope refuses: [scope] in use, at x.1: the variable 1 is not bound here
+(define use : Nat (let ((x.1 Nat x.1)) x.1))
+;; scope refuses: [scope] in use: the variable 2 is not bound here
+(define use : Nat
+  (match (con nil (Nat)) Nat (nil () n.2) (cons ((n.2 Nat) (ns.3 (List Nat))) n.2)))
+
+;; tyscope accepts
+(define later : (forall ('a) (-> 'a Nat)) (fn ((type 'a.1) (x.1 'a.1)) Nat (number Nat 0)))
+;; tyscope refuses: [tyscope] in later: the type variable 'v.1 is not bound here
+(define later : (forall ('a) (-> 'a Nat)) (fn ((x.1 'a.1) (type 'a.1)) Nat (number Nat 0)))
+;; tyscope refuses: [tyscope] in Open: nothing binds the variable 1 outwards
+(alias Open ('a) (bound 1))
+
+;; tycon accepts
+; a type that is declared after its use
+(define far : Far (con far ()))
+(data Far : () (far :))
+;; tycon refuses: [tycon] in far: the type Far is not declared
+(axiom far : Far)
+
+;; kind accepts
+(axiom state : (Monad (State Nat)))
+(axiom list : (Monad List))
+;; kind refuses: [kind] in list: Monad takes a type of the kind (-> * *), and (List Nat) is of the kind *
+(axiom list : (Monad (List Nat)))
+;; kind refuses: [kind] in some: List is of the kind (-> * *), and a type of values is wanted
+(axiom some : (-> List Nat))
+;; kind refuses: [kind] in nat: Nat takes no argument, and is given Nat
+(axiom nat : (Nat Nat))
+;; kind refuses: [kind] in some: a type of the kind * is wanted, and List is of the kind (-> * *)
+(define some : Nat (@choice (type List)))
+
+;; const accepts
+; constants that name each other
+(define ping :v (-> Nat Nat) (fn ((n.1 Nat)) Nat (@pong n.1)))
+(define pong :v (-> Nat Nat) (fn ((n.1 Nat)) Nat (@ping n.1)))
+;; const refuses: [const] in ping: the constant pong is not declared
+(define ping :v (-> Nat Nat) (fn ((n.1 Nat)) Nat (@pong n.1)))
+
+;; define accepts
+(define run :vv (-> (State Nat Bool) Nat (Prod Bool Nat)) (fn ((m.1 (State Nat Bool)) (s.2 Nat)) (Prod Bool Nat) (m.1 s.2)))
+;; define refuses: [define] in one: it is declared of the type Bool, and is of the type Nat
+(define one : Bool (number Nat 1))
+
+;; fn accepts
+(define const2 :vv (-> Nat Nat Nat) (fn ((x.1 Nat)) (-> Nat Nat) (fn ((y.2 Nat)) Nat x.1)))
+;; fn refuses: [fn] in none: a function takes nothing
+(define none : Nat (fn () Nat (number Nat 0)))
+;; fn refuses: [fn] in wrong: a function is to give Bool, and gives Nat
+(define wrong :v (-> Nat Bool) (fn ((x.1 Nat)) Bool x.1))
+
+;; app accepts
+; to a part of what it takes, and to more than the function itself takes
+(define part :v (-> Nat Nat) (@add (number Nat 1)))
+(define more : Nat (@choice (type (-> Nat Nat)) (number Nat 1)))
+;; app refuses: [app] in bad: a function of Nat is given a value of the type Bool
+(define bad : Nat (@add (number Nat 1) (con true ())))
+;; app refuses: [app] in bad: a value is given to what is of the type Nat
+(define bad : Nat (@add (number Nat 1) (number Nat 2) (number Nat 3)))
+;; app refuses: [app] in bad: the type Nat is given to what is of the type (-> Nat Nat Nat)
+(define bad : Nat (@add (type Nat) (number Nat 2)))
+;; app refuses: [app] in bad: a value is given to what is of the type box
+(define bad : box (box box))
+;; app refuses: [app] in bad: a function of Nat is given a value of the type any
+(define bad :v (-> any Nat) (fn ((x.1 any)) Nat (@add x.1 (number Nat 1))))
+
+;; let accepts
+(define poly : Nat
+  (let ((id.1 (forall ('a) (-> 'a 'a)) (fn ((type 'a.2) (x.2 'a.2)) 'a.2 x.2))
+        (n.3 (Id Nat) (id.1 (type Nat) (number Nat 1))))
+    n.3))
+;; let refuses: [let] in bad, at x.1: the value of x.1 is wanted of the type Bool, and is of the type Nat
+(define bad : Nat (let ((x.1 Bool (number Nat 1))) (number Nat 1)))
+
+;; con accepts
+(define one : (List (List Nat)) (con cons ((List Nat)) (con nil (Nat)) (con nil ((List Nat)))))
+;; con refuses: [con] in one: the constructor snoc is not declared
+(define one : (List Nat) (con snoc (Nat)))
+;; con refuses: [con] in one: the constructor nil takes 1 type, and is given 0
+(define one : (List Nat) (con nil ()))
+;; con refuses: [con] in one: the constructor cons takes 2 fields, and is given 1
+(define one : (List Nat) (con cons (Nat) (number Nat 1)))
+;; con refuses: [con] in one: a field of cons is wanted of the type Nat, and is of the type Bool
+(define one : (List Nat) (con cons (Nat) (con true ()) (con nil (Nat))))
+
+;; match accepts
+(define pred :v (-> Nat Nat) (fn ((n.1 Nat)) Nat (match n.1 Nat (zero () (number Nat 0)) (succ ((m.2 Nat)) m.2))))
+;; match accepts
+; a branch that cannot happen, a default, and a type without constructors
+(define head :tve (forall ('a) (-> (List 'a) 'a))
+  (fn ((type 'a.1) (xs.1 (List 'a.1))) 'a.1
+    (match xs.1 'a.1 (nil () (unreachable 'a.1)) (cons ((x.2 'a.1) (ys.3 (List 'a.1))) x.2))))
+(define isZero :v (-> Nat Bool) (fn ((n.1 Nat)) Bool (match n.1 Bool (zero () (con true ())) (else (con false ())))))
+(define absurd :v (-> Empty Nat) (fn ((e.1 Empty)) Nat (match e.1 Nat)))
+;; match refuses: [match] in f: a value of the type (-> Nat Nat) is matched, which has no constructors
+(define f : Nat (match (@add (number Nat 1)) Nat))
+;; match refuses: [match] in f: there is no branch of succ where it would be
+(define f :v (-> Nat Nat) (fn ((n.1 Nat)) Nat (match n.1 Nat (zero () (number Nat 0)))))
+;; match refuses: [match] in f: there is no branch of zero where it would be, but one of succ
+(define f :v (-> Nat Nat)
+  (fn ((n.1 Nat)) Nat (match n.1 Nat (succ ((m.2 Nat)) m.2) (zero () (number Nat 0)))))
+;; match refuses: [match] in f: the branch of nil is not of a constructor of Nat, or is there twice or out of order
+(define f :v (-> Nat Nat)
+  (fn ((n.1 Nat)) Nat (match n.1 Nat (zero () n.1) (succ ((m.2 Nat)) m.2) (nil () n.1))))
+;; match refuses: [match] in f: the default is for no constructor
+(define f :v (-> Nat Nat)
+  (fn ((n.1 Nat)) Nat (match n.1 Nat (zero () n.1) (succ ((m.2 Nat)) m.2) (else n.1))))
+;; match refuses: [match] in f: the branch of succ binds 0 fields of 1
+(define f :v (-> Nat Nat) (fn ((n.1 Nat)) Nat (match n.1 Nat (zero () n.1) (succ () n.1))))
+;; match refuses: [match] in f: the field m.2 of succ is of the type Nat, and its binder says Bool
+(define f :v (-> Nat Nat) (fn ((n.1 Nat)) Nat (match n.1 Nat (zero () n.1) (succ ((m.2 Bool)) n.1))))
+;; match refuses: [match] in f: the branch of zero is wanted of the type Nat, and is of the type Bool
+(define f :v (-> Nat Nat) (fn ((n.1 Nat)) Nat (match n.1 Nat (zero () (con true ())) (succ ((m.2 Nat)) m.2))))
+;; match refuses: [match] in f: the default is wanted of the type Nat, and is of the type Bool
+(define f :v (-> Nat Nat) (fn ((n.1 Nat)) Nat (match n.1 Nat (zero () n.1) (else (con true ())))))
+
+;; field accepts
+(define snd :ttv (forall ('a 'b) (-> (Prod 'a 'b) 'b))
+  (fn ((type 'a.1) (type 'b.2) (p.1 (Prod 'a.1 'b.2))) 'b.2 (field pair 1 p.1)))
+;; field refuses: [field] in f: the field 2 of pair is asked, which is not there
+(define f :v (-> (Prod Nat Nat) Nat) (fn ((p.1 (Prod Nat Nat))) Nat (field pair 2 p.1)))
+;; field refuses: [field] in f: the field 0 of cons, whose type has other constructors, is asked
+(define f :v (-> (List Nat) Nat) (fn ((p.1 (List Nat))) Nat (field cons 0 p.1)))
+;; field refuses: [field] in f: the field 0 of pair is asked of a value of the type Nat
+(define f :v (-> Nat Nat) (fn ((p.1 Nat)) Nat (field pair 0 p.1)))
+;; field refuses: [field] in f: the field 0 of none is asked, which is not declared
+(define f :v (-> Nat Nat) (fn ((p.1 Nat)) Nat (field none 0 p.1)))
+
+;; fix accepts
+; two functions that name each other
+(define even :v (-> Nat Bool)
+  (fix ((even.1 ((n.2 Nat)) Bool (match n.2 Bool (zero () (con true ())) (succ ((m.3 Nat)) (odd.4 m.3))))
+        (odd.4 ((n.5 Nat)) Bool (match n.5 Bool (zero () (con false ())) (succ ((m.6 Nat)) (even.1 m.6)))))
+    even.1))
+;; fix refuses: [fix] in loop: the function x.1 takes no value
+(define loop : (forall ('a) 'a) (fix ((x.1 ((type 'a.1)) 'a.1 (x.1 (type 'a.1)))) x.1))
+;; fix refuses: [fix] in loop: it defines nothing
+(define loop : Nat (fix () (number Nat 0)))
+;; fix refuses: [fn] in loop, at f.1: a function is to give Bool, and gives Nat
+(define loop :v (-> Nat Bool) (fix ((f.1 ((n.2 Nat)) Bool n.2)) f.1))
+
+;; cofix accepts
+(define ones : (Stream Nat) (cofix ((s.1 () (Stream Nat) (con more (Nat) (number Nat 1) s.1))) s.1))
+(define from :v (-> Nat (Stream Nat))
+  (cofix ((f.1 ((n.2 Nat)) (Stream Nat) (con more (Nat) n.2 (f.1 (con succ () n.2))))) f.1))
+;; cofix refuses: [cofix] in all: all.1 gives a value of (List Nat), which is not coinductive
+(define all : (List Nat) (cofix ((all.1 () (List Nat) (con cons (Nat) (number Nat 1) all.1))) all.1))
+
+;; literal accepts
+(define byte : Byte (number Byte 255))
+(define low : Sint (number Sint -4611686018427387904))
+(define big : Nat (number Nat 123456789012345678901234567890))
+(define half : Double (real Double 0.5))
+(define text : Str (text Str "a \"b\"\n"))
+(define neg : Int (number Int -1))
+;; literal refuses: [literal] in f: (number Nat -1) is not a value of its type
+(define f : Nat (number Nat -1))
+;; literal refuses: [literal] in f: (number Byte 256) is not a value of its type
+(define f : Byte (number Byte 256))
+;; literal refuses: [literal] in f: (number Sint 4611686018427387904) is not a value of its type
+(define f : Sint (number Sint 4611686018427387904))
+;; literal refuses: [literal] in f: (number Str 1) is not a value of its type
+(define f : Str (number Str 1))
+;; literal refuses: [literal] in f: (number Bool 1) is not a value of its type
+(define f : Bool (number Bool 1))
+;; literal refuses: [literal] in f: (text Nat "1") is not a value of its type
+(define f : Nat (text Nat "1"))
+;; literal refuses: [literal] in f: a literal is of the type (List Nat), which has no view
+(define f : (List Nat) (number (List Nat) 1))
+
+;; array accepts
+(define row : (Vec Nat) (array (Vec Nat) ((number Nat 1) (number Nat 2)) (number Nat 0)))
+(define none : (Vec Bool) (array (Vec Bool) ()))
+;; array refuses: [array] in row: an element is wanted of the type Nat, and is of the type Bool
+(define row : (Vec Nat) (array (Vec Nat) ((number Nat 1) (con true ()))))
+;; array refuses: [array] in row: the default is wanted of the type Nat, and is of the type Bool
+(define row : (Vec Nat) (array (Vec Nat) ((number Nat 1)) (con true ())))
+;; array refuses: [array] in row: an array is of the type (List Nat), which is not held as one
+(define row : (List Nat) (array (List Nat) ((number Nat 1))))
+
+;; force accepts
+(define later : (lazy Nat) (delay (@add (number Nat 1) (number Nat 1))))
+(define now : Nat (force @later))
+;; force refuses: [force] in now: a value of the type Nat is forced
+(define now : Nat (force (number Nat 1)))
+
+;; cast accepts
+; out of any and into it, and between two types through it
+(define f :v (-> any Nat) (fn ((x.1 any)) Nat (cast any Nat x.1)))
+(define g :v (-> (-> Nat Nat) any) (fn ((x.1 (-> Nat Nat))) any (cast (-> Nat Nat) any x.1)))
+(define h :v (-> Nat Bool) (fn ((x.1 Nat)) Bool (cast any Bool (cast Nat any x.1))))
+;; cast accepts
+; an alias of any is any
+(define f :v (-> (Id any) Nat) (fn ((x.1 any)) Nat (cast (Id any) Nat x.1)))
+;; cast refuses: [cast] in f: the cast from Nat to Bool does not go through any
+(define f :v (-> Nat Bool) (fn ((x.1 Nat)) Bool (cast Nat Bool x.1)))
+;; cast refuses: [cast] in f: the cast from (List any) to (List Nat) is at depth, and is not marked
+(define f :v (-> (List any) (List Nat)) (fn ((x.1 (List any))) (List Nat) (cast (List any) (List Nat) x.1)))
+;; cast refuses: [cast] in f: what is cast is wanted of the type any, and is of the type Bool
+(define f :v (-> Bool Nat) (fn ((x.1 Bool)) Nat (cast any Nat x.1)))
+
+;; depth accepts
+(define f :v (-> (List any) (List Nat)) (fn ((x.1 (List any))) (List Nat) (cast-at-depth (List any) (List Nat) x.1)))
+(define g :v (-> (-> Nat any) (-> any Nat)) (fn ((x.1 (-> Nat any))) (-> any Nat) (cast-at-depth (-> Nat any) (-> any Nat) x.1)))
+; what a pass that puts any for a type variable may leave
+(define h :v (-> any Nat) (fn ((x.1 any)) Nat (cast-at-depth any Nat x.1)))
+;; depth refuses: [depth] in f: (List Bool) and (List Nat) differ in more than any
+(define f :v (-> (List Bool) (List Nat)) (fn ((x.1 (List Bool))) (List Nat) (cast-at-depth (List Bool) (List Nat) x.1)))
+;; depth refuses: [depth] in f: (Prod any Nat) and (Prod Nat Bool) differ in more than any
+(define f :v (-> (Prod any Nat) (Prod Nat Bool))
+  (fn ((x.1 (Prod any Nat))) (Prod Nat Bool) (cast-at-depth (Prod any Nat) (Prod Nat Bool) x.1)))
+;; depth refuses: [depth] in f: what is cast is wanted of the type (List any), and is of the type Nat
+(define f :v (-> Nat (List Nat)) (fn ((x.1 Nat)) (List Nat) (cast-at-depth (List any) (List Nat) x.1)))

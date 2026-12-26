@@ -443,12 +443,55 @@ library language/rocq lib/language/rocq
   unit language/rocq:rocq_libraries_sig.sml lib/language/rocq/rocq_libraries_sig.sml ascii demand
   unit language/rocq:rocq_libraries.sml lib/language/rocq/rocq_libraries.sml ascii demand
 end
+library sexpr lib/sexpr
+  form header
+  requires collections
+  requires unicode
+  requires source
+  requires pretty
+  export signature SEXPR
+  export structure Sexpr
+  unit sexpr:sexpr_sig.sml lib/sexpr/sexpr_sig.sml ascii demand
+  unit sexpr:sexpr.sml lib/sexpr/sexpr.sml ascii demand
+end
 library language/box lib/language/box
   form header
+  requires collections
+  requires source
+  requires sexpr
+  export signature BOX
+  export signature BOX_EVAL
+  export signature BOX_LINT
+  export signature BOX_PRIMS
+  export signature BOX_TEXT
+  export signature BOX_TYPES
   export signature PEREGRINE_AST
+  export signature PEREGRINE_BOX
+  export structure Box
+  export structure BoxEval
+  export structure BoxLint
+  export structure BoxPrims
+  export structure BoxText
+  export structure BoxTypes
   export structure PeregrineAst
+  export structure PeregrineBox
+  unit language/box:box_sig.sml lib/language/box/box_sig.sml ascii demand
+  unit language/box:box.sml lib/language/box/box.sml ascii demand
+  unit language/box:box_types_sig.sml lib/language/box/box_types_sig.sml ascii demand
+  unit language/box:box_types.sml lib/language/box/box_types.sml ascii demand
+  unit language/box:box_text_sig.sml lib/language/box/box_text_sig.sml ascii demand
+  unit language/box:box_text.sml lib/language/box/box_text.sml ascii demand
+  unit language/box:box_lint_sig.sml lib/language/box/box_lint_sig.sml ascii demand
+  unit language/box:box_lint.sml lib/language/box/box_lint.sml ascii demand
+  unit language/box:box_eval_sig.sml lib/language/box/box_eval_sig.sml ascii demand
+  unit language/box:box_eval.sml lib/language/box/box_eval.sml ascii demand
+  unit language/box:box_prims_sig.sml lib/language/box/box_prims_sig.sml ascii demand
+  unit language/box:box_prims.sml lib/language/box/box_prims.sml ascii demand
   unit language/box:peregrine_ast_sig.sml lib/language/box/peregrine_ast_sig.sml ascii demand
   unit language/box:peregrine_ast.sml lib/language/box/peregrine_ast.sml ascii demand
+  unit language/box:peregrine_flow.sml lib/language/box/peregrine_flow.sml ascii demand
+  unit language/box:peregrine_box_sig.sml lib/language/box/peregrine_box_sig.sml ascii demand
+  unit language/box:peregrine_box.sml lib/language/box/peregrine_box.sml ascii demand
 end
 program
   requires collections
@@ -485,5 +528,6 @@ provenance
   input lib/ocamlmarshal/library.build 434160012dab8835f05990ba75b5f966e4b7ddf830c5093677086a2cc790a047
   input lib/digest/library.build 84a1203b1a26b060154e51909ad3a517e4893155fa8d65382bfcd8534d44cb11
   input lib/language/rocq/library.build e3e16402511971998104156aa2775848b9b2ad73c7bc49794110fb71d9f27e2b
-  input lib/language/box/library.build 0c2611a3cd193a1a137ce494bcd41cf95e8b6ff751f1bd821cfd85922df2bdfc
+  input lib/sexpr/library.build a310c7ef1de23a4cf54759bdb497245aff419f51a94aa064c0f877394fdeea09
+  input lib/language/box/library.build e3c0527eb541ee725d329b50531abb88aab3a5ac46d6b5c42f8162c7747d667a
 end
