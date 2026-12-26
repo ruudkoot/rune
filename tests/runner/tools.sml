@@ -2589,7 +2589,8 @@ struct
     | "language/cic" => ["collections"]
     | "language/box" => ["collections", "source", "sexpr"]
     | "language/lean" => ["language/cic", "collections", "json", "unicode"]
-    | "language/rocq" => ["language/cic", "collections"]
+    | "ocamlmarshal" => ["collections"]
+    | "language/rocq" => ["language/cic", "ocamlmarshal", "digest", "collections"]
     | "language/cpp" => ["language/c", "collections", "io", "unicode"]
     | "language/haskell" => ["unicode", "language/cpp", "collections", "binary", "source", "rational"]
     | "ffi/model" => ["collections", "json", "language/c"]
@@ -2750,7 +2751,7 @@ struct
           (List.tabulate (n, fn i => let val k = Int.toString (i + 1) and m = Int.toString n
                                      in job (k ^ "of" ^ m, ["lib-examples-part", lib, "guarded", k, m] @ exampleLibraries lib, [], 300, 600) end))
   val replLibs = ["random", "collections", "binary", "source", "checksum", "io", "unicode", "encoding", "idna", "uri", "entities", "json", "json/path", "yaml", "toml", "ini", "sexpr", "asn1", "asn1/xer", "asn1/jer", "sgml", "terminal", "digest", "crypto", "pki", "tls", "quic", "http", "jsonrpc", "dap", "pretty", "markdown", "markdown/frontmatter", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "relaxng", "xquery", "xslt", "xproc", "compress", "archive", "zip", "arj", "lha", "7z", "tar", "xmldsig", "formula", "opc", "ooxml", "odf/package", "odf", "mathml", "mathml/draw", "mathml/eval", "rdf", "rdf/http", "rdf/sqlite", "riff", "ogg", "midi", "midi/net", "audio", "wav", "flac", "binfmt", "binfmt/obj", "x64", "aarch64", "native", "link", "color", "geom2d", "geom3d", "math/float", "math/stats", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "svg/draw", "pdf", "pdf/draw", "pdf/xmp", "calendar", "viz", "plot", "graphviz", "finance", "logic", "graph", "dot", "dot/viz", "graphio", "graphio/viz", "sqlite", "csv", "relation", "cube", "zmtp", "jupyter", "lsp", "rational", "math/algebra", "math/nt", "math/realinf", "math/poly", "math/padic", "math/linalg", "math/nf", "math/csa", "math/curve", "math/modform", "math/lfun", "compat/pari", "compat/pari/plot", "tensor", "tensor/io", "sparse", "sparse/io", "sparse/plot", "autograd", "fft", "fft/autograd", "fft/plot", "nn", "nn/onnx", "nn/llm", "ml", "ml/io", "ml/relation", "ml/plot", "stats", "stats/relation", "stats/io", "stats/plot", "bdd", "simplex", "fd", "language/c", "language/cpp", "language/haskell", "language/prolog", "language/scheme", "language/lisp", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common", "net/addr", "net", "net/sim", "html", "astro", "astro/plot", "astro/relation", "bio", "bio/viz", "bio/graph", "bio/rel", "chem", "chem/draw", "gis", "gis/io", "gis/sqlite", "gis/raster", "gis/viz", "gis/geoip", "gis/network", "nlp", "nlp/speech", "nlp/viz", "nlp/rel", "mesh", "mesh/io", "mesh/draw", "units", "units/tensor", "units/realinf", "units/relation", "units/plot",
-                  "language/cic", "language/lean", "language/rocq", "language/box"]
+                  "language/cic", "language/lean", "ocamlmarshal", "language/rocq", "language/box"]
   val native = Lang.native
 
   (* the libraries' suites that compare with programs of other systems, which
@@ -2777,7 +2778,7 @@ struct
     else if lib = "language/prolog" then "rprolog"
     else if lib = "language/scheme" then "rscheme"
     else if lib = "language/lisp" then "rlisp"
-    else if List.exists (fn l => l = lib) ["language/cic", "language/lean", "language/rocq", "language/box"] then "rtt"
+    else if List.exists (fn l => l = lib) ["language/cic", "language/lean", "ocamlmarshal", "language/rocq", "language/box"] then "rtt"
     else lib
 
   (* the tags of a library's tests: its component, and of rtt's libraries the

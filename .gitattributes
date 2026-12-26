@@ -31,6 +31,8 @@ tests/hs/roundtrip/layout/lay.col.newlinechars_ff.braces -text
 # tests/hs/corpus/trees.tsv pins, a CR LF and white space as they are
 # (tests/hs/corpus/README.md; hs-corpus/vendored compares them).
 tests/hs/corpus/vendored/** -text -whitespace
+# Compiled files of Rocq, whose segments have digests (tests/rtt/rocq/README.md)
+tests/rtt/rocq/small/*.vo binary
 # The arena's tests of Lean kernels keep their bytes, some of which are no text
 # on purpose (tests/rtt/arena/README.md; rtt/corpora/table compares them).
 tests/rtt/arena/good/** -text -whitespace

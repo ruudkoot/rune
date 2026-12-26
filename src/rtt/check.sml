@@ -3,9 +3,10 @@
    Whatever happens, the exit code says what `Verdict` says it does. *)
 structure Check =
 struct
-  type options = {file : string}
+  type options = CheckRocq.options
 
-  (* A file that is of neither theory: there is no verdict on it. *)
+  (* A file that is of neither theory, or was asked for as if it were of the
+     other: there is no verdict on it. *)
   exception Unknown of string
 
   fun unknown file = Unknown (file ^ " is neither an export of Lean nor a .vo of Rocq")
@@ -18,13 +19,24 @@ struct
       handle e => (BinIO.closeIn f; raise e)
     end
 
-  fun report ({file} : options) =
+  datatype theory =
+      Lean
+    | Rocq
+
+  (* Which theory a file is of. *)
+  fun theory ({file, roots} : options) =
     let val start = startOf file
     in
-      if RocqVo.recognise start then CheckRocq.check {file = file, start = start}
-      else if LeanExport.recognise start then CheckLean.check file
-      else raise unknown file
+      if RocqVo.recognise start then Rocq
+      else if not (LeanExport.recognise start) then raise unknown file
+      else if null roots then Lean
+      else raise Unknown (file ^ " is an export of Lean, which requires no library: -Q and -R are for a .vo of Rocq")
     end
+
+  fun report (options : options) =
+    case theory options of
+      Rocq => CheckRocq.check options
+    | Lean => CheckLean.check (#file options)
 
   (* Prints the report and is the exit code. *)
   fun run options =

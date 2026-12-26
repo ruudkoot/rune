@@ -13,13 +13,18 @@ struct
     end
     handle Verdict.Stop (v, why) => (CheckLean.report (file, v, why, []), [])
 
-  fun run {file} =
+  fun rocq (options : Check.options) =
+    let val (files, census) = RocqCensus.lines options
+    in (CheckRocq.report (files, Verdict.Declined, why, []), census)
+    end
+    handle Verdict.Stop (v, why) => (CheckRocq.report ([#file options], v, why, []), [])
+
+  fun run options =
     let
-      val start = Check.startOf file
       val (report, census) =
-        if RocqVo.recognise start then (CheckRocq.check {file = file, start = start}, [])
-        else if LeanExport.recognise start then lean file
-        else raise Check.unknown file
+        case Check.theory options of
+          Check.Rocq => rocq options
+        | Check.Lean => lean (#file options)
     in
       app (fn l => print (l ^ "\n")) (CheckReport.lines report @ census);
       Verdict.exitCode (#verdict report)

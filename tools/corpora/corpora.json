@@ -1,0 +1,562 @@
+{
+  "sources": {
+    "lean-4.38.0-rc1": {
+      "what": "Lean 4.38.0-rc1 for Linux on x86-64: the compiler, Init, Std, Lean and Lake, with their compiled files",
+      "url": "https://github.com/leanprover/lean4/releases/download/v4.38.0-rc1/lean-4.38.0-rc1-linux.tar.zst",
+      "file": "lean-4.38.0-rc1-linux.tar.zst",
+      "bytes": 684798466,
+      "sha256": "c16c21c370fc7a2ac176bf63413354be151503eaa39f3d888bdd39472a92054c",
+      "licence": "Apache-2.0, with the licences of what it bundles (LICENSES in the archive: GMP LGPL-3.0, LLVM Apache-2.0)"
+    },
+    "lean-4.38.0-rc2": {
+      "what": "Lean 4.38.0-rc2 for Linux on x86-64",
+      "url": "https://github.com/leanprover/lean4/releases/download/v4.38.0-rc2/lean-4.38.0-rc2-linux.tar.zst",
+      "file": "lean-4.38.0-rc2-linux.tar.zst",
+      "bytes": 684773806,
+      "sha256": "b812fbdacc61221f732a61f451e5a67a334e271a634272d4fca2f537a2e4f84a",
+      "licence": "Apache-2.0, with the licences of what it bundles"
+    },
+    "lean-4.37.0": {
+      "what": "Lean 4.37.0 for Linux on x86-64, which con-leche names",
+      "url": "https://github.com/leanprover/lean4/releases/download/v4.37.0/lean-4.37.0-linux.tar.zst",
+      "file": "lean-4.37.0-linux.tar.zst",
+      "bytes": 661249391,
+      "sha256": "7b808df6098591a7f3ce1d473e7a6d55043683fc9fb35242db744ce871f25a43",
+      "licence": "Apache-2.0, with the licences of what it bundles"
+    },
+    "lean-4.36.0": {
+      "what": "Lean 4.36.0 for Linux on x86-64, which Cedar names",
+      "url": "https://github.com/leanprover/lean4/releases/download/v4.36.0/lean-4.36.0-linux.tar.zst",
+      "file": "lean-4.36.0-linux.tar.zst",
+      "bytes": 607649028,
+      "sha256": "2b7ab1ed8b92d2e6abfaf41344823b510064dbc9c0260cac73eb496ab2dea6eb",
+      "licence": "Apache-2.0, with the licences of what it bundles"
+    },
+    "lean-4.34.1": {
+      "what": "Lean 4.34.1 for Linux on x86-64, which reachability names",
+      "url": "https://github.com/leanprover/lean4/releases/download/v4.34.1/lean-4.34.1-linux.tar.zst",
+      "file": "lean-4.34.1-linux.tar.zst",
+      "bytes": 580432872,
+      "sha256": "47bf4bbd78f70c2e9670598ab7124d92b6efb7330ff33e5fbb4030f6fd72e4e4",
+      "licence": "Apache-2.0, with the licences of what it bundles"
+    },
+    "lean-4.34.0-rc2": {
+      "what": "Lean 4.34.0-rc2 for Linux on x86-64, which the Navier-Stokes and Euler proofs name",
+      "url": "https://github.com/leanprover/lean4/releases/download/v4.34.0-rc2/lean-4.34.0-rc2-linux.tar.zst",
+      "file": "lean-4.34.0-rc2-linux.tar.zst",
+      "bytes": 580281129,
+      "sha256": "3d011041203acacf300d343a39673f7d233743397993797c941346ae9e5df1a8",
+      "licence": "Apache-2.0, with the licences of what it bundles"
+    },
+    "lean4export": {
+      "what": "The exporter of compiled Lean modules, format 3.2.0; the toolchains from 4.35.0 bundle it as leanexport",
+      "url": "https://github.com/leanprover/lean4export",
+      "commit": "cd26dd8cde59abdaac66874e05bbfd4131d8452b",
+      "licence": "Apache-2.0"
+    },
+    "lean4export-4.34.0": {
+      "what": "The exporter at its tag v4.34.0, for the toolchains that do not bundle it",
+      "url": "https://github.com/leanprover/lean4export",
+      "commit": "076e8e57707e813375e8f9da8bf989799ace9680",
+      "licence": "Apache-2.0"
+    },
+    "lean4export-4.34.0-rc2": {
+      "what": "The exporter at its tag v4.34.0-rc2",
+      "url": "https://github.com/leanprover/lean4export",
+      "commit": "cacf989bd75f608700820f6afc595f32e7a99a4d",
+      "licence": "Apache-2.0"
+    },
+    "arena": {
+      "what": "The Lean Kernel Arena: tests for checkers of Lean's exports",
+      "url": "https://github.com/leanprover/lean-kernel-arena",
+      "commit": "54aba9629398390e38c9e35a5214bae7d502a1c0",
+      "licence": "Apache-2.0"
+    },
+    "mathlib": {
+      "what": "Mathlib at its tag v4.38.0-rc1, as the arena pins it",
+      "url": "https://github.com/leanprover-community/mathlib4",
+      "commit": "59eeb892afd065d2c2235b764388c2ea2f47e00b",
+      "licence": "Apache-2.0"
+    },
+    "cslib": {
+      "what": "Cslib, computer science in Lean, as the arena pins it",
+      "url": "https://github.com/leanprover/cslib",
+      "commit": "8279282593a9c0903f6632ff173309b06808747f",
+      "licence": "Apache-2.0"
+    },
+    "cedar-spec": {
+      "what": "The Lean model of the policy language Cedar, as the arena pins it",
+      "url": "https://github.com/cedar-policy/cedar-spec",
+      "commit": "326d93c24490c90607a3e257318e9c6a049c8116",
+      "licence": "Apache-2.0"
+    },
+    "NavierStokesAndEuler": {
+      "what": "Proofs of blowup for the Navier-Stokes and Euler equations, as the arena pins them",
+      "url": "https://github.com/openai/NavierStokesAndEuler",
+      "commit": "f9e8bc5b38b6e212696e8a30e3e91517af887bbd",
+      "licence": "Apache-2.0"
+    },
+    "con-leche": {
+      "what": "con-leche, a checker of Lean's kernel proved sound in Lean, as the arena pins it",
+      "url": "https://github.com/leanprover/con-leche",
+      "commit": "2605918cd2ebcb897eb357b29d3a3b7f8298a31e",
+      "licence": "Apache-2.0"
+    },
+    "reachability": {
+      "what": "Reachability in finite graphs by computation in the kernel, as the arena pins it",
+      "url": "https://github.com/Arrow7000/reachability",
+      "commit": "d822b1c70b4a6ec858b54ee51f12b0cb30628982",
+      "licence": "Apache-2.0"
+    },
+    "TauCeti": {
+      "what": "Tau Ceti, mathematics beyond Mathlib",
+      "url": "https://github.com/TauCetiProject/TauCeti",
+      "commit": "98f1a4b6f14194fa5087ba2ed66ce3289eb99fd0",
+      "licence": "Apache-2.0"
+    },
+    "riemann-hypothesis": {
+      "what": "The proof of the Riemann hypothesis, compact edition; its manifest pins its own Mathlib (3b556f815b) and Tau Ceti (234714a1a4)",
+      "url": "https://github.com/leanprover-community/riemann-hypothesis",
+      "commit": "cd181234705059a5719c24808d66945e79a23cab",
+      "licence": "Apache-2.0"
+    },
+    "ocaml": {
+      "what": "OCaml 4.14.1; a .vo holds the version of the compiler that built Rocq, so it is pinned with the library",
+      "url": "https://github.com/ocaml/ocaml/archive/4.14.1.tar.gz",
+      "file": "ocaml-4.14.1.tar.gz",
+      "bytes": 5498436,
+      "sha256": "776006e6f0b9bcfb6d9d74381c588e587432ca85562fde93bb80472a5145b028",
+      "licence": "LGPL-2.1 with OCaml's linking exception"
+    },
+    "findlib": {
+      "what": "ocamlfind 1.9.8",
+      "url": "https://github.com/ocaml/ocamlfind/archive/refs/tags/findlib-1.9.8.tar.gz",
+      "file": "findlib-1.9.8.tar.gz",
+      "bytes": 169953,
+      "sha256": "d6899935ccabf67f067a9af3f3f88d94e310075d13c648fa03ff498769ce039d",
+      "licence": "MIT"
+    },
+    "dune": {
+      "what": "dune 3.25.0",
+      "url": "https://github.com/ocaml/dune/releases/download/3.25.0/dune-3.25.0.tbz",
+      "file": "dune-3.25.0.tbz",
+      "bytes": 3264947,
+      "sha256": "1d706779fa8405769a1ae667e4baaf4220ed87ec9d8be9d4fea0cf75bd79013b",
+      "licence": "MIT"
+    },
+    "zarith": {
+      "what": "Zarith 1.14, integers over GMP for OCaml",
+      "url": "https://github.com/ocaml/Zarith/archive/release-1.14.tar.gz",
+      "file": "zarith-1.14.tar.gz",
+      "bytes": 91788,
+      "sha256": "5db9dcbd939153942a08581fabd846d0f3f2b8c67fe68b855127e0472d4d1859",
+      "licence": "LGPL-2.0 with a linking exception"
+    },
+    "rocq": {
+      "what": "Rocq 9.3.1: the prover, its checker, Corelib and Ltac2. Not 9.3.0, whose kernel and rocqchk accept proofs of False that 9.3.1 refuses; a .vo of one is refused by the other",
+      "url": "https://github.com/rocq-prover/rocq/releases/download/V9.3.1/rocq-9.3.1.tar.gz",
+      "file": "rocq-9.3.1.tar.gz",
+      "bytes": 6760513,
+      "sha256": "2faee603cb93d283558ece301961d06ded0cb60cdb27d312b18e03d7002f53c3",
+      "licence": "LGPL-2.1"
+    },
+    "stdlib": {
+      "what": "Rocq's Stdlib 9.2.0, the last release, which goes with Rocq 9.3 (Stdlib has versions of its own)",
+      "url": "https://github.com/rocq-prover/stdlib/releases/download/V9.2.0/stdlib-9.2.0.tar.gz",
+      "file": "stdlib-9.2.0.tar.gz",
+      "bytes": 1849636,
+      "sha256": "f2ee1cb0b9af3e7b20625f0e9ec4becb7a27bb453d53b9bc0ea3d67bc8b3142c",
+      "licence": "LGPL-2.1"
+    },
+    "opam": {
+      "what": "opam 2.6.1 for Linux on x86-64, one static program",
+      "url": "https://github.com/ocaml/opam/releases/download/2.6.1/opam-2.6.1-x86_64-linux",
+      "file": "opam-2.6.1-x86_64-linux",
+      "bytes": 9456240,
+      "sha256": "b533d393a6967150d6ef41cb3d71e147e93ecbabeb59e921aa412c0ae79ebe3d",
+      "licence": "LGPL-2.1 with a linking exception"
+    },
+    "opam-repository": {
+      "what": "opam's index of packages, whose entries give the checksum of each source, as of 2026-12-26",
+      "url": "https://github.com/ocaml/opam-repository",
+      "commit": "c3aacf3337902a4739fecb71607e5e7a524aca1d",
+      "licence": "CC0-1.0"
+    },
+    "opam-rocq": {
+      "what": "Rocq's index of packages for opam, which has MathComp 2.6.0, as of 2026-12-26",
+      "url": "https://github.com/rocq-prover/opam",
+      "commit": "39ff49be3a18fbb4e1b482004f793b3d7c026a0d",
+      "licence": "LGPL-2.1"
+    }
+  },
+  "needs": {
+    "git": {"probe": "command -v git", "hint": "install git (apt, dnf, pacman: git)"},
+    "curl": {"probe": "command -v curl", "hint": "install curl (apt, dnf, pacman: curl)"},
+    "zstd": {"probe": "command -v zstd", "hint": "install zstd, which tar reads Lean's archives with (apt, dnf, pacman: zstd)"},
+    "bzip2": {"probe": "command -v bzip2", "hint": "install bzip2 (apt, dnf, pacman: bzip2)"},
+    "python3": {"probe": "test -x /usr/bin/python3", "hint": "install python3 as /usr/bin/python3 (apt, dnf: python3)"},
+    "cc": {"probe": "command -v gcc && command -v make", "hint": "install a C compiler and make (apt: build-essential; dnf: gcc make)"},
+    "gmp": {"probe": "echo '#include <gmp.h>' | gcc -E - ", "hint": "install GMP's header (apt: libgmp-dev; dnf: gmp-devel)"}
+  },
+  "sets": [
+    {
+      "name": "lean-tools",
+      "what": "the Lean toolchain 4.38.0-rc1 and lean4export at its pin",
+      "sources": ["lean-4.38.0-rc1", "lean4export"],
+      "needs": ["git", "curl", "zstd"],
+      "memory": "3G",
+      "disk": 5000,
+      "minutes": 60,
+      "build": [
+        "tar -xf /sources/lean-4.38.0-rc1-linux.tar.zst -C $OUT --strip-components=1",
+        "printf '#!/bin/sh\\n# for `elan which lean`, which Mathlib and the arena ask\\ncommand -v \"$2\"\\n' > $OUT/bin/elan",
+        "chmod +x $OUT/bin/elan",
+        "cd lean4export",
+        "lake build",
+        "cp .lake/build/bin/lean4export $OUT/bin/"
+      ],
+      "outputs": [
+        {"path": "bin/lean", "bytes": 9240, "sha256": "f79edd623480783806074fe59bb1713856f94dccf1d82adad37f3204185f3c3a", "what": "the compiler"},
+        {"path": "bin/lean4export", "bytes": 278288184, "sha256": "b43737229801e0ae6d4987ec108f17385f953856627d79e578c0a166f1cde232", "what": "the exporter"}
+      ]
+    },
+    {
+      "name": "lean",
+      "what": "exports, in format 3.2.0, of Init, of Init.Prelude alone and of Std (which has all of Init)",
+      "sets": ["lean-tools"],
+      "memory": "3G",
+      "disk": 1500,
+      "minutes": 60,
+      "build": [
+        "export LEAN_ABORT_ON_PANIC=1",
+        "lean4export Init.Prelude > $OUT/init-prelude.ndjson",
+        "lean4export Init > $OUT/init.ndjson",
+        "lean4export Std > $OUT/std.ndjson"
+      ],
+      "outputs": [
+        {"path": "init-prelude.ndjson", "bytes": 4008938, "sha256": "7a146beac19250762fc384ef3327ae69b59101536e013eda55661f729db75619",
+         "what": "Init.Prelude, the first module"},
+        {"path": "init.ndjson", "bytes": 396791172, "sha256": "08ba5bcf28eed731b5861392c6e13b1a35f1ffef94d1f1872230b3f895636883",
+         "what": "Init"},
+        {"path": "std.ndjson", "bytes": 655560418, "sha256": "4c8792a97bbc4b0d45232da2fc6eb325f13162f30dbd1a8c9e5610234a15cda5",
+         "what": "Std"}
+      ]
+    },
+    {
+      "name": "arena",
+      "what": "the arena's small tests: exports to accept (tests/good) and to reject (tests/bad)",
+      "sources": ["arena"],
+      "sets": ["lean-tools"],
+      "needs": ["git", "curl", "python3"],
+      "memory": "5G",
+      "disk": 2000,
+      "minutes": 240,
+      "recipe": "arena",
+      "outputs": [
+        {"path": "tests", "suffix": ".ndjson", "files": 466, "bytes": 80110672,
+         "sha256": "70af6e6c341bf4813e94d56b70f5a99d7af6a00442a81d5395999a17fee4a87e",
+         "what": "the tests of the arena's archive lean-arena-tests.tar.gz"},
+        {"path": "more", "suffix": ".ndjson", "files": 14, "bytes": 25512341,
+         "sha256": "d9a200c39422a8a8d9e830491aa9e02a6e3156cd739ff6502436b3cd240f8c11",
+         "what": "what the archive leaves out: tests of more than 10 MiB (good) and those whose verdict is open (either)"}
+      ]
+    },
+    {
+      "name": "rocq",
+      "what": "Rocq 9.3.1 with Corelib and Ltac2, and Stdlib 9.2.0: their compiled files, and the rocq and rocqchk of the same build",
+      "sources": ["ocaml", "findlib", "dune", "zarith", "rocq", "stdlib"],
+      "needs": ["curl", "bzip2", "cc", "gmp"],
+      "memory": "3G",
+      "disk": 4000,
+      "minutes": 240,
+      "build": [
+        "unpack() { mkdir \"$1\"; tar -xf \"/sources/$2\" -C \"$1\" --strip-components=1; cd \"$1\"; }",
+        "unpack ocaml ocaml-4.14.1.tar.gz",
+        "./configure --prefix=$OUT --disable-ocamldoc --disable-ocamltest --disable-debugger",
+        "make -j$JOBS",
+        "make install",
+        "cd /work",
+        "unpack findlib findlib-1.9.8.tar.gz",
+        "./configure -bindir $OUT/bin -sitelib $OUT/lib -mandir $OUT/man -config $OUT/lib/findlib.conf -no-custom -no-camlp4",
+        "make all opt",
+        "make install",
+        "cd /work",
+        "unpack dune dune-3.25.0.tbz",
+        "ocaml boot/bootstrap.ml -j $JOBS",
+        "cp _boot/dune.exe $OUT/bin/dune",
+        "cd /work",
+        "unpack zarith zarith-1.14.tar.gz",
+        "./configure",
+        "make",
+        "make install",
+        "cd /work",
+        "unpack rocq rocq-9.3.1.tar.gz",
+        "./configure -release -relocatable -native-compiler no",
+        "dune build -p rocq-runtime -j $JOBS --promote-install-files=false @install",
+        "dune install --prefix $OUT rocq-runtime",
+        "make dunestrap COQ_SPLIT=1 'DUNESTRAPOPT=-p rocq-core'",
+        "dune build -p rocq-core -j $JOBS --promote-install-files=false @install",
+        "dune install --prefix $OUT rocq-core",
+        "cd /work",
+        "unpack stdlib stdlib-9.2.0.tar.gz",
+        "make -j$JOBS",
+        "make install",
+        "mv $OUT/bin/rocq $OUT/bin/rocq.opt",
+        "printf '%s\\n' '#!/bin/sh' '# rocq.opt, told where the OCaml libraries beside it are' 'd=$(dirname \"$(dirname \"$(readlink -f \"$0\")\")\")' 'export OCAMLFIND_CONF=\"$d/lib/findlib.conf\" OCAMLPATH=\"$d/lib\"' 'exec \"$d/bin/rocq.opt\" \"$@\"' > $OUT/bin/rocq",
+        "chmod +x $OUT/bin/rocq"
+      ],
+      "outputs": [
+        {"path": "lib/coq", "suffix": ".vo", "files": 692, "bytes": 44956138,
+         "sha256": "91667a4eb0286fd79c9fd348e19da9c37de571d82eba26950b2b96a1cc5cac6a",
+         "what": "the compiled files: theories (Corelib), user-contrib/Ltac2 and user-contrib/Stdlib"}
+      ]
+    },
+    {
+      "name": "mathlib",
+      "what": "the export of Mathlib, as the arena pins it",
+      "sources": ["mathlib"],
+      "sets": ["lean-tools"],
+      "needs": ["git", "curl"],
+      "memory": "16G",
+      "disk": 25000,
+      "minutes": 480,
+      "network": [
+        "cd mathlib",
+        "lake exe cache get"
+      ],
+      "build": [
+        "cd mathlib",
+        "LEAN_ABORT_ON_PANIC=1 lake env lean4export Mathlib > $OUT/mathlib.ndjson"
+      ],
+      "outputs": [
+        {"path": "mathlib.ndjson", "what": "Mathlib, with the modules it imports"}
+      ]
+    },
+    {
+      "name": "cslib",
+      "what": "the export of Cslib, as the arena pins it",
+      "sources": ["cslib"],
+      "sets": ["lean-tools"],
+      "needs": ["git", "curl"],
+      "memory": "16G",
+      "disk": 25000,
+      "minutes": 480,
+      "network": [
+        "cd cslib",
+        "lake exe cache get"
+      ],
+      "build": [
+        "cd cslib",
+        "lake build Cslib",
+        "LEAN_ABORT_ON_PANIC=1 lake env lean4export Cslib > $OUT/cslib.ndjson"
+      ],
+      "outputs": [
+        {"path": "cslib.ndjson", "what": "Cslib, with the modules it imports"}
+      ]
+    },
+    {
+      "name": "cedar",
+      "what": "the export of Cedar's model, as the arena pins it (format 3.1.0)",
+      "sources": ["lean-4.36.0", "cedar-spec"],
+      "needs": ["git", "curl", "zstd"],
+      "memory": "12G",
+      "disk": 12000,
+      "minutes": 480,
+      "network": [
+        "mkdir lean",
+        "tar -xf /sources/lean-4.36.0-linux.tar.zst -C lean --strip-components=1",
+        "export PATH=/work/lean/bin:$PATH",
+        "cd cedar-spec/cedar-lean",
+        "lake env true"
+      ],
+      "build": [
+        "export PATH=/work/lean/bin:$PATH",
+        "cd cedar-spec/cedar-lean",
+        "lake build Cedar",
+        "LEAN_ABORT_ON_PANIC=1 lake env leanexport Cedar > $OUT/cedar.ndjson"
+      ],
+      "outputs": [
+        {"path": "cedar.ndjson", "what": "the module Cedar, with those it imports"}
+      ]
+    },
+    {
+      "name": "navier-stokes-euler",
+      "what": "the export of the blowup proofs for the Navier-Stokes and Euler equations, as the arena pins it (format 3.1.0)",
+      "sources": ["lean-4.34.0-rc2", "lean4export-4.34.0-rc2", "NavierStokesAndEuler"],
+      "needs": ["git", "curl", "zstd"],
+      "memory": "16G",
+      "disk": 25000,
+      "minutes": 960,
+      "network": [
+        "mkdir lean bin",
+        "tar -xf /sources/lean-4.34.0-rc2-linux.tar.zst -C lean --strip-components=1",
+        "printf '#!/bin/sh\\ncommand -v \"$2\"\\n' > bin/elan",
+        "chmod +x bin/elan",
+        "export PATH=/work/bin:/work/lean/bin:$PATH",
+        "cd NavierStokesAndEuler",
+        "lake exe cache get"
+      ],
+      "build": [
+        "export PATH=/work/bin:/work/lean/bin:$PATH",
+        "(cd lean4export-4.34.0-rc2 && lake build && cp .lake/build/bin/lean4export /work/bin/)",
+        "cd NavierStokesAndEuler",
+        "printf 'import NavierStokes.ComparatorSolution\\nimport Euler.Solution\\n' > NavierStokes/Arena.lean",
+        "lake build NavierStokes.Arena",
+        "LEAN_ABORT_ON_PANIC=1 lake env lean4export NavierStokes.Arena -- NavierStokes.Comparator.navier_stokes_breakdown_R3 NavierStokes.Comparator.navier_stokes_breakdown_periodic Euler.euler_breakdown_R3 Euler.exists_compact_smooth_euler_singularity > $OUT/navier-stokes-euler.ndjson"
+      ],
+      "outputs": [
+        {"path": "navier-stokes-euler.ndjson", "what": "the four theorems, with what they rest on"}
+      ]
+    },
+    {
+      "name": "con-leche",
+      "what": "the export of con-leche's theorems about its own checker, as the arena pins it",
+      "sources": ["lean-4.37.0", "con-leche"],
+      "needs": ["git", "curl", "zstd"],
+      "memory": "12G",
+      "disk": 12000,
+      "minutes": 480,
+      "build": [
+        "mkdir lean",
+        "tar -xf /sources/lean-4.37.0-linux.tar.zst -C lean --strip-components=1",
+        "export PATH=/work/lean/bin:$PATH",
+        "cd con-leche",
+        "lake build ConLeche.MainTheorem",
+        "LEAN_ABORT_ON_PANIC=1 lake env leanexport ConLeche.MainTheorem -- ConLeche.main_json_model ConLeche.main_no_False ConLeche.main_compare_json_model ConLeche.main_oleans ConLeche.main_compare_model ConLeche.main_modular ConLeche.main_modular_one > $OUT/con-leche.ndjson"
+      ],
+      "outputs": [
+        {"path": "con-leche.ndjson", "what": "the seven theorems, with what they rest on"}
+      ]
+    },
+    {
+      "name": "reachability",
+      "what": "the export of reachability's computations in the kernel, as the arena pins it",
+      "sources": ["lean-4.34.1", "lean4export-4.34.0", "arena", "reachability"],
+      "needs": ["git", "curl", "zstd"],
+      "memory": "12G",
+      "disk": 25000,
+      "minutes": 480,
+      "network": [
+        "mkdir lean bin",
+        "tar -xf /sources/lean-4.34.1-linux.tar.zst -C lean --strip-components=1",
+        "printf '#!/bin/sh\\ncommand -v \"$2\"\\n' > bin/elan",
+        "chmod +x bin/elan",
+        "export PATH=/work/bin:/work/lean/bin:$PATH",
+        "cd reachability",
+        "lake exe cache get"
+      ],
+      "build": [
+        "export PATH=/work/bin:/work/lean/bin:$PATH",
+        "(cd lean4export-4.34.0 && lake build && cp .lake/build/bin/lean4export /work/bin/)",
+        "cd reachability",
+        "sed -n '/<<.EOF.$/,/^  EOF$/p' ../arena/tests/reachability.yaml | sed '1d;$d;s/^  //' > bench/Bench/Arena.lean",
+        "lake build Bench.Arena",
+        "LEAN_ABORT_ON_PANIC=1 lake env lean4export Bench.Arena -- Bench.Arena.path_reachable Bench.Arena.path_unreachable Bench.Arena.grid_reachable Bench.Arena.random_reachable Bench.Arena.dag_reachable Bench.Arena.grid_shortest > $OUT/reachability.ndjson"
+      ],
+      "outputs": [
+        {"path": "reachability.ndjson", "what": "the six theorems, with what they rest on"}
+      ]
+    },
+    {
+      "name": "lean-tools-rc2",
+      "what": "the Lean toolchain 4.38.0-rc2, which Tau Ceti and the proof of the Riemann hypothesis name, and lean4export",
+      "sources": ["lean-4.38.0-rc2", "lean4export"],
+      "needs": ["git", "curl", "zstd"],
+      "memory": "3G",
+      "disk": 5000,
+      "minutes": 60,
+      "build": [
+        "tar -xf /sources/lean-4.38.0-rc2-linux.tar.zst -C $OUT --strip-components=1",
+        "printf '#!/bin/sh\\n# for `elan which lean`, which Mathlib and the arena ask\\ncommand -v \"$2\"\\n' > $OUT/bin/elan",
+        "chmod +x $OUT/bin/elan",
+        "cd lean4export",
+        "lake build",
+        "cp .lake/build/bin/lean4export $OUT/bin/"
+      ],
+      "outputs": [
+        {"path": "bin/lean", "what": "the compiler"},
+        {"path": "bin/lean4export", "what": "the exporter"}
+      ]
+    },
+    {
+      "name": "tauceti",
+      "what": "the export of all of Tau Ceti, with the Mathlib it pins",
+      "sources": ["TauCeti"],
+      "sets": ["lean-tools-rc2"],
+      "needs": ["git", "curl", "python3"],
+      "memory": "24G",
+      "disk": 120000,
+      "minutes": 1440,
+      "network": [
+        "cd TauCeti",
+        "lake exe cache get",
+        "lake cache get --package=TauCeti",
+        "LAKE_ARTIFACT_CACHE=true lake build --no-build"
+      ],
+      "build": [
+        "cd TauCeti",
+        "find TauCeti -name '*.lean' | LC_ALL=C sort | sed 's|[.]lean$||; s|/|.|g; s|^|import |' > All.lean",
+        "lake env lean -o All.olean All.lean",
+        "LEAN_PATH=.:$(lake env printenv LEAN_PATH) LEAN_ABORT_ON_PANIC=1 lean4export All > $OUT/tauceti.ndjson"
+      ],
+      "outputs": [
+        {"path": "tauceti.ndjson", "what": "every module of Tau Ceti, with those they import"}
+      ]
+    },
+    {
+      "name": "riemann-hypothesis",
+      "what": "the exports of the proof of the Riemann hypothesis and of the challenge it answers",
+      "sources": ["riemann-hypothesis"],
+      "sets": ["lean-tools-rc2"],
+      "needs": ["git", "curl", "python3"],
+      "memory": "24G",
+      "disk": 60000,
+      "minutes": 1440,
+      "network": [
+        "cd riemann-hypothesis",
+        "lake exe cache get"
+      ],
+      "build": [
+        "cd riemann-hypothesis",
+        "export LEAN_ABORT_ON_PANIC=1",
+        "lake build Challenge",
+        "names='riemannHypothesis riemannZeta_eq_zero_re LFunction_ne_zero_of_half_lt_re LFunction_eq_zero_re LFunction_eq_zero_re_of_isPrimitive'",
+        "lake env lean4export Challenge -- $names > $OUT/challenge.ndjson",
+        "lake env lean4export Main -- $names > $OUT/main.ndjson"
+      ],
+      "outputs": [
+        {"path": "challenge.ndjson", "what": "the statements, with `sorry` for their proofs (the comparator's challenge_module)"},
+        {"path": "main.ndjson", "what": "the same five theorems with their proofs (its solution_module), and what they rest on"}
+      ]
+    },
+    {
+      "name": "mathcomp",
+      "what": "MathComp 2.6.0 up to its library of characters, for Rocq 9.3.1, with what it needs (elpi, Hierarchy Builder)",
+      "sources": ["opam", "opam-repository", "opam-rocq"],
+      "needs": ["git", "curl", "bzip2", "cc", "gmp"],
+      "memory": "8G",
+      "disk": 15000,
+      "minutes": 720,
+      "network": [
+        "mkdir bin",
+        "cp /sources/opam-2.6.1-x86_64-linux bin/opam",
+        "chmod +x bin/opam",
+        "export PATH=/work/bin:$PATH OPAMROOT=/work/opam OPAMYES=1 OPAMCOLOR=never OPAMSWITCH=mc",
+        "opam init --bare --disable-sandboxing --no-setup default /work/opam-repository",
+        "opam repository add rocq-released /work/opam-rocq/released --all-switches --set-default",
+        "opam switch create mc --empty",
+        "opam install --download-only ocaml-base-compiler.4.14.1 rocq-core.9.3.1 rocq-mathcomp-character.2.6.0"
+      ],
+      "build": [
+        "export PATH=/work/bin:$PATH OPAMROOT=/work/opam OPAMYES=1 OPAMCOLOR=never OPAMSWITCH=mc OPAMJOBS=$JOBS OPAMDOWNLOADJOBS=1",
+        "opam install ocaml-base-compiler.4.14.1",
+        "opam install rocq-core.9.3.1 rocq-mathcomp-character.2.6.0",
+        "mkdir $OUT/lib",
+        "cp -r opam/mc/lib/coq $OUT/lib/"
+      ],
+      "outputs": [
+        {"path": "lib/coq", "suffix": ".vo", "what": "the compiled files of MathComp and of all it needs, Corelib among them"}
+      ]
+    }
+  ]
+}

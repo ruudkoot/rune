@@ -69,6 +69,17 @@ struct
      "largest-natural-bits 33", "naturals-from-32-bits 1", "declarations-with-new-below-2^0 1",
      "declarations-with-new-below-2^2 2"]
 
+  (* `Definition kind := Prop.` and nothing else: `Prop` and its type. *)
+  val censusOfThat =
+    ["libraries 1", "assumptions 0", "definitions 1", "opaque-constants 0", "primitives 0", "inductive-blocks 0",
+     "mutual-blocks 0", "coinductive-blocks 0", "template-blocks 0", "types 0", "constructors 0",
+     "primitive-records 0", "polymorphic-declarations 0", "without-guard-check 0", "without-positivity-check 0",
+     "without-universe-check 0", "modules 0", "functors 0", "module-types 0", "levels 0", "level-constraints 0",
+     "qualities 0", "proofs 0", "missing-proofs 0", "terms 2", "rel-terms 0", "var-terms 0", "meta-terms 0",
+     "evar-terms 0", "sort-terms 2", "cast-terms 0", "prod-terms 0", "lambda-terms 0", "letin-terms 0",
+     "app-terms 0", "const-terms 0", "ind-terms 0", "construct-terms 0", "case-terms 0", "fix-terms 0",
+     "cofix-terms 0", "proj-terms 0", "int-terms 0", "float-terms 0", "string-terms 0", "array-terms 0"]
+
   fun driver () =
     let
       val dir = directory "driver"
@@ -81,8 +92,13 @@ struct
       val newer = dir ^ "/newer.ndjson"
       val () = S.write (newer, linesOf (exportOf "4.0.0"))
       val vo = dir ^ "/a.vo"
-      (* 90301 = 1 * 65536 + 96 * 256 + 189 *)
-      val () = S.write (vo, "Coq!\000\001\096\189 and the rest")
+      (* 90301 = 1 * 65536 + 96 * 256 + 189, and no list of segments at the end *)
+      val () = S.write (vo, "Coq!\000\001\096\189\000\000\000\000\000\000\000\016\000\000\000\000")
+      val small = "tests/rtt/rocq/small"
+      val that = small ^ "/That.vo"
+      val this = small ^ "/This.vo"
+      val roots = ["-Q", small, "Small"]
+      val alone = ", and this reads those of Rocq 9.3.1 (90301) alone\n"
       val oldVo = dir ^ "/old.vo"
       val () = S.write (oldVo, "Coq!\000\001\096\188 and the rest")
       val shortVo = dir ^ "/short.vo"
@@ -115,8 +131,8 @@ struct
           need (String.isPrefix ("rtt: " ^ why) err, shown args ^ ": errors: " ^ err)
         end
     in
-      says (["--help"], 0, "usage: rtt check [--read-only] FILE", "4 when there is none");
-      says (["check", "--help"], 0, "usage: rtt check [--read-only] FILE", "");
+      says (["--help"], 0, "usage: rtt check [--read-only] [-Q DIR NAME]... FILE", "4 when there is none");
+      says (["check", "--help"], 0, "usage: rtt check [--read-only] [-Q DIR NAME]... FILE", "");
       let val {status, out, ...} = rtt ["--version"]
       in
         need (status = 0 andalso String.isPrefix "rtt " out, "rtt --version: " ^ out);
@@ -132,13 +148,22 @@ struct
           [["check"], ["check", "--read-only"]];
       says (["check", "--read-only", export], 2, "declined",
             "  because     nothing is checked with --read-only\n  unchecked   every declaration\n" ^ linesOf census);
-      says (["check", vo, "--read-only"], 2, "declined", "Rocq");
-      says (["check", vo], 2, "declined", "  rules       Rocq 9.3.1\n");
-      says (["check", oldVo], 2, "declined",
-            "  because     the file was written by Rocq 9.3.0 (90300), and rtt reads those of Rocq 9.3.1 (90301) alone\n");
-      says (["check", shortVo], 2, "declined",
-            "  because     the file does not say which version of Rocq wrote it, "
-            ^ "and rtt reads those of Rocq 9.3.1 (90301) alone\n");
+      app (fn check =>
+             (says (check @ [vo], 1, "rejected", "  because     " ^ vo ^ ": it has no segment summary\n");
+              says (check @ [that], 2, "declined", "  files       " ^ that ^ "\n  rules       Rocq 9.3.1\n");
+              says (check @ roots @ [this], 2, "declined",
+                    "  files       " ^ that ^ "\n              " ^ this ^ "\n  rules       Rocq 9.3.1\n");
+              says (check @ ["-R", small, "Other", this], 2, "declined",
+                    "  because     the library Small.That, which Small.This requires, is in none of the directories");
+              says (check @ [small ^ "/Rules.vo"], 2, "declined", "a symbol of rewrite rules, in turn\n");
+              says (check @ [oldVo], 2, "declined",
+                    ": it was written by Rocq 9.3.0 (90300)" ^ alone);
+              says (check @ [shortVo], 2, "declined",
+                    ": it does not say which version of Rocq wrote it" ^ alone)))
+          [["check"], ["check", "--read-only"]];
+      says (["check", "--read-only", that], 2, "declined",
+            "  because     nothing is checked with --read-only\n  unchecked   every declaration\n"
+            ^ linesOf censusOfThat);
       says (["compile", export], 2, "declined", "Lean");
       says (["compile", vo, "-o", dir ^ "/a.rbc"], 2, "declined", "Rocq");
       says (["compile", ast], 2, "declined", "Peregrine");
@@ -147,6 +172,8 @@ struct
       refuses (["prove", export], "there is no command prove");
       refuses (["check"], "check: no file is given");
       refuses (["check", export, vo], "check: one file at a time");
+      refuses (["check", that, "-Q", small], "check: -Q needs a directory and the name of its libraries");
+      refuses ("check" :: roots @ [export], export ^ " is an export of Lean, which requires no library");
       refuses (["check", "--fast", export], "check: there is no option --fast");
       refuses (["compile", export, "-o"], "compile: -o needs a file");
       refuses (["check", dir ^ "/none"], dir ^ "/none: No such file or directory");
@@ -173,8 +200,10 @@ struct
      more here is a decision: what is it, and why does a kernel need it? *)
   val allowed =
     ["basis", "collections", "language/cic", "language/lean", "language/rocq",
-     (* JsonLines, which reads the lines of an export, and what it knows UTF-8 by *)
-     "json", "unicode"]
+      (* JsonLines, which reads the lines of an export, and what it knows UTF-8 by *)
+      "json", "unicode",
+      (* the values that a .vo is made of, and the digests of its segments *)
+      "ocamlmarshal", "digest"]
 
   (* The folders of those that compiling has in them, and checking has not. *)
   val compiling = ["erase", "runtime"]
