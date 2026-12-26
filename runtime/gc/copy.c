@@ -4,6 +4,7 @@
    to what runtime/value.h says (a word under this layout) and is at least
    that, so that a forwarding pointer always fits. */
 #include "gc/gc.h"
+#include "fiber.h"
 #include "sys/sys.h"
 #include <string.h>
 
@@ -227,7 +228,7 @@ static inline void copy_scan(VM *vm, Chunk **cp, size_t *atp, int mode) {
 
    Each fiber has a summary of its own, and a short stack none
    (SEEN_LEAST), its frames decoded again each time. */
-int gc_stack_room(VM *vm, size_t n) {
+static int stack_room(VM *vm, size_t n) {
     size_t words = (n + 63) / 64;
     if (words <= vm->seen->words) return 1;
     size_t cap = vm->seen->words ? vm->seen->words : 64;
@@ -261,17 +262,26 @@ size_t gc_stack_frames(VM *vm, FrameRef **out, size_t *from, size_t bound) {
    slots lie below its frame that runs, fewer being decoded sooner than a
    summary of them is kept. */
 #define SEEN_LEAST 512
-size_t gc_stack_record(VM *vm, const FrameRef *fr, size_t nf, size_t from) {
-    size_t rec = nf ? fr[nf - 1].head : 0;
+size_t gc_stack_seen(VM *vm, size_t rec) {
     if (rec > vm->sp) return 0;
     if (vm->seen == &vm->shared->sched.unseen) {
         StackSeen *seen = rec < SEEN_LEAST ? NULL : calloc(1, sizeof *seen);
         if (!seen) return 0;
         vm->fiber->seen = vm->seen = seen;
     }
-    if (rec && !gc_stack_room(vm, rec)) return 0;
+    return rec && stack_room(vm, rec) ? rec : 0;
+}
+size_t gc_stack_record(VM *vm, const FrameRef *fr, size_t nf, size_t from) {
+    size_t rec = gc_stack_seen(vm, nf ? fr[nf - 1].head : 0);
     if (rec) gc_bits_clear(vm->seen->roots, from, rec);
     return rec;
+}
+void gc_seen_free(StackSeen *s) {
+    free(s->roots);
+    free(s->aside);
+    free(s->kept);
+    free(s->pend);
+    memset(s, 0, sizeof *s);
 }
 
 /* the summary's slots below from visited where they hold a pointer (a
@@ -424,23 +434,17 @@ static void collect_into(VM *vm, size_t new_size) {
     if (caf_begin(vm)) {
         /* a program with suspensions: a global kept only where live code
            reaches it (caf.c), the frames' closures last */
-        caf_frames(vm, copy_value, 1);
+        caf_frames(vm, copy_value, 1, 0);
         gc_stack_roots(vm, copy_value);   /* the frames caf_frames walked, their closures set aside */
         caf_frames_forget(vm);
         caf_roots(vm, copy_value, copy_objp);   /* (the stack VM's frames' closures set aside too) */
         caf_back(vm);
-        copy_scan(vm, &c, &at, 1);
-        CafAside *a;
-        size_t na = caf_aside(vm, &a);
-        for (size_t i = 0; i < na; i++) {
-            Obj *o;
-            if (a[i].slot) { copy_value(vm, a[i].slot); o = val_is_ptr(*a[i].slot) ? val_ptr(*a[i].slot) : NULL; }
-            else { *a[i].root = copy_obj(vm, *a[i].root); o = *a[i].root; }
-            if (o && caf_runs(o)) caf_only_add(o);
-        }
-        caf_aside_bits(vm, copy_value);
-        copy_scan(vm, &c, &at, 2);
+        if (vm->shared->sched.used) gc_fibers_roots(vm, copy_value);
+        do copy_scan(vm, &c, &at, 1); while (gc_fibers_scan(vm, copy_value, 1, CAFS_LAST));
+        while (caf_late(vm, copy_value, copy_objp))
+            do copy_scan(vm, &c, &at, 2); while (gc_fibers_scan(vm, copy_late_global, 1, CAFS_LAST));
         caf_end(vm);
+        gc_fibers_sweep(vm, 1);
     } else {
         gc_stack_roots(vm, copy_value);
 #define COPY_ROOT_VALUE(v) (vm->gc_counts.other_roots++, COPY_VALUE(v))
@@ -449,7 +453,7 @@ static void collect_into(VM *vm, size_t new_size) {
 #undef COPY_ROOT_VALUE
 #undef COPY_ROOT_OBJ
         if (vm->shared->sched.used) gc_fibers_roots(vm, copy_value);
-        do copy_scan(vm, &c, &at, 0); while (gc_fibers_scan(vm, copy_value, 1));
+        do copy_scan(vm, &c, &at, 0); while (gc_fibers_scan(vm, copy_value, 1, CAFS_NONE));
         gc_fibers_sweep(vm, 1);
     }
 
@@ -481,19 +485,35 @@ static void collect_into(VM *vm, size_t new_size) {
    (D57, M26; E14's k_outlive). An indirection a frame from low up runs is
    pinned: no field is given what it holds, the frame's own closure slot
    among them, so the second update writes it and every holder sees it.
-   Frames below low have not run since the last minor collection, which
-   pinned what they ran; a full collection starts from 0. Nothing where no
+   Frames below a stack's watermark have not run since the last minor
+   collection, which pinned what they ran, and a fiber that has not run
+   since has none above it (Fibers.touched); a full collection starts from
+   0, of every fiber. Nothing where no
    function of the program says UPDATE and not BLACKHOLE (Program's reruns):
    no program of SML, and none of Haskell's, whose suspensions say BLACKHOLE
    at their entry and so are not run again while they run. */
-void gc_pin_running(VM *vm, size_t low) {
-    if (!vm->prog.reruns) return;
+static void pin_running(VM *vm, int full) {
+    size_t low = vm_frames_low(vm), id = vm_frame_id(vm);
     FrameRef *fr = NULL;
-    size_t nf = vm_frames_from(vm, low, &fr);
+    size_t nf = vm_frames_from(vm, full ? 0 : low < id ? low : id, &fr);
     for (size_t k = 0; k < nf; k++) {
         Obj *c = fr[k].closure;
         if (c && obj_kind(c) == K_IND) obj_set_contag(c, IND_RUNNING);
     }
+}
+void gc_pin_running(VM *vm, int full) {
+    if (!vm->prog.reruns) return;
+    pin_running(vm, full);
+    if (!vm->shared->sched.used) return;
+    FiberWalk w;
+    fiber_walk_begin(vm, &w);
+    for (Fiber *f = vm->shared->fibers; f; f = f->next) {
+        if (f == w.runs || f->state >= FIBER_ENDED || !(full || f->touched)) continue;
+        fiber_walk_in(vm, f);
+        pin_running(vm, full);
+        fiber_walk_out(vm, f);
+    }
+    fiber_walk_end(vm, &w);
 }
 
 /* A pass of the copier, as --gc-log sees it: timed on the monotonic clock,

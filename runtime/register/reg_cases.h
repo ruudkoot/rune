@@ -612,7 +612,7 @@ CASE(FORCE) {
     Value v = R(b);
     if (val_is_ptr(v)) {
       int k = obj_kind(val_ptr(v));
-      if (k == K_THUNK && obj_contag(val_ptr(v)) >= THUNK_SELECTOR) {
+      if (k == K_THUNK && thunk_is_selector(obj_contag(val_ptr(v)))) {
           /* a selector whose tuple is evaluated: its field, as the
              collector would give it (vm_selected, D17's count) */
           Value w = vm_selected(vm, v);
@@ -635,10 +635,19 @@ CASE(ENTER) {
     pc += 9;
     count++;
     POLL(9);
+    if (!val_is_ptr(R(a)) || !(obj_is_unentered(val_ptr(R(a))) || obj_is_free_selector(val_ptr(R(a))))) {
+        /* no code to run as it is (runtime/fiber.c): a loop (D12),
+           raised from here as RAISE raises; another fiber's, and
+           others run; or a value by now, on the stack for the RESULT */
+        SYNC();
+        int r = vm_enter_slow(vm, R(a));
+        RELOAD();
+        if (r == PRIM_SWITCHED) RESUME_NATIVE(vm->func, pc);
+        if (r == 1) RAISED();
+        if (r != ENTER_RUNS) NEXT;
+    }
     Value arg = R(b);
-    Obj *c = EXPECT(R(a), K_THUNK, "suspension");
-    /* a loop (D12): Loop raised, from here, as RAISE raises */
-    if (obj_contag(c) == THUNK_BLACKHOLE) { SYNC(); vm_raise_loop(vm); RELOAD(); RAISED(); }
+    Obj *c = val_ptr(R(a));
     int64_t fidx = val_imm(obj_field(c, 0));
     if (fidx < 0 || (uint64_t)fidx >= p->nfuncs) FATAL("bad function index");
     Function *fn = &p->funcs[fidx];
@@ -670,7 +679,7 @@ CASE(UPDATE) {
     count++;
     Value cv = CLOSURE();
     if (!val_is_ptr(cv) || (obj_kind(val_ptr(cv)) != K_THUNK && obj_kind(val_ptr(cv)) != K_IND)) FATAL("UPDATE outside a suspension");
-    obj_become_ind(vm, val_ptr(cv), R(a));
+    vm_update(vm, val_ptr(cv), R(a));
     NEXT;
 }
 CASE(CLOSUREN) {

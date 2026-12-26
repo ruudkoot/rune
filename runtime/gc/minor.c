@@ -429,7 +429,7 @@ static void minor_into(VM *vm) {
     g->nqueue = 0;
     size_t low = vm_frames_low(vm);
     if (low > vm_frame_id(vm)) low = vm_frame_id(vm);
-    gc_pin_running(vm, low);
+    gc_pin_running(vm, 0);
     minor_stack(vm, low);
 #define PROMOTE_ROOT_VALUE(v) (vm->gc_counts.other_roots++, promote_value(vm, (v)))
 #define PROMOTE_ROOT_OBJ(o) (vm->gc_counts.other_roots++, promote_obj(vm, (o)))

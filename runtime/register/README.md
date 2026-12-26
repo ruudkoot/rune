@@ -98,14 +98,29 @@ makes it a `K_IND` of its value in place (`obj_become_ind`), whose first
 field alone the collector follows and which it shortcuts. `FORCE` takes a
 value that is no unevaluated suspension, an indirection's through it, and
 jumps on; else `ENTER` enters the suspension as `CALL` enters a closure,
-`RESULT` after it, and a suspension under evaluation is a loop, a fatal
-error. A frame that runs a suspension's code reads its closure
+`RESULT` after it. What `ENTER` finds that is neither unevaluated nor a
+selector no fiber holds (`obj_is_unentered`, `obj_is_free_selector`) is for
+`vm_enter_slow` to tell (`runtime/fiber.c`; docs/runtime.md, *Fibers*): a
+loop, raised as `RAISE` raises; a suspension that another fiber evaluates,
+which is waited for, another fiber running meanwhile (`PRIM_SWITCHED`, as
+after a primitive that switches); a value by now, on the stack for the
+`RESULT`; or one to run after all. A frame that runs a suspension's code reads its closure
 (`Function.reads_closure`: `BLACKHOLE` and `UPDATE` as `ENV` and `SELF`),
 which it updates; `CALL` stops a `K_THUNK`, where the interpreter and tier
 1 test the kind, and tier 2 does not where the section says the register
-holds a pointer. While the low-pause collector's cycle marks, `BLACKHOLE`
-shades the fields it lets go (`vm_blackhole`) and `UPDATE` stores through
-the barrier, in C (`SLOW_THUNK`).
+holds a pointer. Both ask one word first, `VM.view.thunks`, which is 0 while
+neither says anything more than its store: once the program has spawned a
+fiber (`THUNKS_OWNED`), `BLACKHOLE` names the running fiber in the
+suspension and `UPDATE` looks whether anyone waits for it, and while the
+low-pause collector's cycle marks (`THUNKS_MARKING`) `BLACKHOLE` shades the
+fields it lets go and `UPDATE` stores through the barrier (`vm_blackhole`,
+`vm_update`). Compiled code does the first two out of line (`SLOW_OWNED`)
+and the rest in C (`SLOW_THUNK`). Its `ENTER` compares the first four bytes
+of the header with an unevaluated suspension's, once
+(`ms_unless_unentered`); a selector no fiber holds goes on out of line, and
+for everything else the code leaves for the interpreter at the start of the
+instruction (`SLOW_ENTER`), whose `ENTER` calls `vm_enter_slow`; the driver
+is told `RUN_STAY`, so that it does not enter the code there again.
 
 ## Frames, registers and the stack
 
@@ -432,7 +447,10 @@ a call loads the table of calls from the VM (`VM.view.jit_calls`, a copy of
 `fill_unit_dynamic` the fills' from the JitProgram, `closure_function`
 the number of functions from the VM -- and the primitives' helpers (`jit_h_prim`,
 `jit_h_primpush`) are given where their operands are in the code, which a
-load may move. Where it became another, `jit_make` invalidates every
+load may move. A unit that brings the program's first suspensions, or its
+first of lazy ML, takes the code there is with it, since a raise and a
+`FORCE` are compiled by the `Program`'s `suspends` and `reruns`
+(`fibers/linked`). Where it became another, `jit_make` invalidates every
 function that has code and makes the view again. `--jit-stress=N` invalidates the
 callee's code at every Nth call into compiled code, so that
 the oracle `jit` of `tests/runner/oracles.sml` holds every program to the interpreter's output
@@ -833,7 +851,9 @@ some, from the interpreter too (`RAISED` in the loop's words). Since
 docs/plans/performance.md's M5 the handler is written in line where the
 table has room, as `vm_push_handler` writes it, and a `RAISE` unwinds in
 line where nothing else is to be done -- no debugger watching raises
-(`Debugger.raise_mode`), a handler there that is not the REPL's
+(`Debugger.raise_mode`), no suspensions to let go in a program that has some
+and fibers (`VM.view.thunks`, compared only where the program has
+suspensions), a handler there that is not the REPL's
 (`VM.raise_mark`, whose raise records the frames it leaves) and whose code
 is compiled and whose frame is not below the stack's watermark (where
 the barrier must move, which the helper does): the handler popped, its
@@ -1841,7 +1861,7 @@ FFI):
 6. **The answer:** a helper that may have changed what runs next (a
    raise into another frame's handler, a call, a primitive that made the
    program another) answers with where to go: an address to jump to, or
-   a code the driver takes (`RUN_INTERP`, `RUN_NATIVE`, `RUN_HALT`)
+   a code the driver takes (`RUN_INTERP`, `RUN_STAY`, `RUN_NATIVE`, `RUN_HALT`)
    through the leave stub.
 
 ## What the compiler says beside the code

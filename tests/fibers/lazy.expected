@@ -1,0 +1,5 @@
+four: 1,2 1,2 1,2 1,2, the body ran 1, waited 3
+raises twice: Boom 1 Boom 2 3 3 3, the body ran 3, waited 12
+from inside: 100,7,8 7,8 7,8, later 100,7,8, kept 7,8, the body ran 2, waited 16
+two deep: 5 5 5, the bodies ran 11, waited 20
+left: Boom 5, then 55, live 1

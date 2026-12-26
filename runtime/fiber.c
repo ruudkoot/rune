@@ -9,8 +9,9 @@
    instruction of <fiber start>, which calls its closure and then
    fiber_end.
 
-   One run queue, first in first out; a fiber runs until it parks, yields
-   or ends. Nothing else switches: not a call or a jump back, no
+   One run queue, first in first out; a fiber runs until it parks, yields,
+   ends or forces a suspension that another evaluates (below, Suspensions).
+   Nothing else switches: not a call or a jump back, no
    allocation, no return, and nothing inside a foreign callback, whose C
    frames lie on the worker's own stack. */
 #include "fiber.h"
@@ -99,13 +100,19 @@ static int fiber_run(VM *vm, Fiber *f) {
 #if defined(__GNUC__)
     __atomic_thread_fence(__ATOMIC_SEQ_CST);   /* (an interrupt's handler makes it 0: vm_clean_stack) */
 #endif
+#ifdef RUNE_FIBER_TURNS
+    vm->shared->sched.polled = 0;
+    vm_interrupt_bits(vm, 0, INTERRUPT_TURN);
+#endif
     if (vm->interrupt | f->limit_pending) polls_again(vm);
     vm->shared->sched.switches++;
     return PRIM_SWITCHED;
 }
 /* the running fiber's context saved, and the fiber on the list of those
    that ran (D40); from here on it may be made runnable */
+static void hold_thunks(VM *vm);
 static inline void fiber_leaves(VM *vm, Fiber *f) {
+    if (vm->prog.reruns) hold_thunks(vm);
     fiber_save(vm, f);
     f->at = NULL;
     f->rounding = vm->rounding;
@@ -215,7 +222,7 @@ void fiber_dropped(VM *vm, Fiber *f) {
     }
     free(f->raw);
     f->raw = NULL;
-    if (f->seen) { free(f->seen->roots); free(f->seen->aside); free(f->seen); f->seen = NULL; }
+    if (f->seen) { gc_seen_free(f->seen); free(f->seen); f->seen = NULL; }
     f->sp = f->stack_clean = f->fp = f->fp_low = f->hp = f->barrier_at = 0;
     f->raise_mark = 0;
     f->frames_active = 0;
@@ -233,7 +240,7 @@ void fibers_release(VM *vm) {
     Fibers *s = &vm->shared->sched;
     for (Fiber *f = vm->shared->fibers, *n; f; f = n) {
         n = f->next;
-        if (f->seen && f != s->first) { free(f->seen->roots); free(f->seen->aside); free(f->seen); f->seen = NULL; }
+        if (f->seen && f != s->first) { gc_seen_free(f->seen); free(f->seen); f->seen = NULL; }
         if (f != vm->fiber) { free(f->stack); free(f->handlers); free(f->raw); f->stack = NULL; f->handlers = NULL; f->raw = NULL; }
         if (f != s->first) free(f);
     }
@@ -249,6 +256,172 @@ void fibers_release(VM *vm) {
     vm->seen = &vm->shared->first_seen;   /* (heap_chunks_release frees what it holds) */
 }
 
+/* ---- suspensions (docs/ir.md, Suspensions; the roadmap's M10, D41 A, D42 a) ----
+
+   A suspension under evaluation is its evaluator's: BLACKHOLE leaves the
+   fiber's name in field 0 (value.h, thunk_owned), from the program's first
+   spawn on (THUNKS_OWNED; before it there was one fiber, whose suspensions
+   own_thunks gives it). A force of it by its owner is a loop, as in a
+   program of one fiber. By another it is a wait: the forcing fiber leaves
+   the worker, and goes on at the RESULT after its ENTER with the value that
+   the owner's UPDATE puts there. Where a raise takes the owner out of the
+   suspension's code, nobody evaluates it any more and nothing will update
+   it: those that wait begin their ENTER again, which raises Loop in each,
+   as it does in every fiber that forces it later (rule (a)).
+
+   No comparison and swap, and no second look: on one worker a fiber gives
+   way only where it leaves the VM, and no code does between its entry and
+   its BLACKHOLE (RegVerify, lib/compiler/backend/regverify.sml), so that the
+   claim is one step to every other fiber.
+
+   Lazy ML's suspensions do not go under evaluation: their fiber runs one
+   again where it forces it from inside (D57). Each that a fiber's frames
+   run as it leaves the worker is held (THUNK_HELD), and another fiber that
+   forces it waits as above; but where the owner left by a raise, whoever
+   comes first runs it again, as a later force does in a program of one
+   fiber. Whose it is, only a fiber that finds one held asks, of every
+   stack.
+
+   Nothing here keeps a fiber alive but the suspension: where a collection
+   reaches it, it reaches its evaluator and those that wait
+   (gc/fibers.c), so that a name in field 0 is of a fiber that is there. */
+
+/* those that wait for o, the last that came first (NULL: none), and field 0
+   as it was before the first of them */
+static Fiber *waiters(Obj *o) {
+    Value w = obj_field(o, 0);
+    if (!(w >> 63) || !(w & THUNK_WAITS)) return NULL;
+    Fiber *last = thunk_owner(w);
+    obj_fill_field(o, 0, fiber_waits_word(last));
+    return last;
+}
+/* them made ready in the order they came: given what o became, v, or their
+   ENTER of it begun again (NULL) */
+static void woken(VM *vm, Fiber *last, const Value *v) {
+    Fiber *f = NULL;
+    while (last) { Fiber *n = last->queue; last->queue = f; f = last; last = n; }
+    while (f) {
+        Fiber *n = f->queue;
+        /* a cycle that marks takes a stack as it was when the cycle began */
+        if (vm->view.marking) gc_fiber_shade(vm, f);
+        f->sp--;
+        if (v) f->stack[f->sp - 1] = *v;
+        else { f->sp--; isa_fiber_again(vm, f, f->stack[f->sp]); }
+        fiber_touch(vm, f);
+        ready(&vm->shared->sched, f);
+        f = n;
+    }
+}
+/* the running fiber waits for o, and another runs */
+static int waits(VM *vm, Obj *o) {
+    Fibers *s = &vm->shared->sched;
+    Fiber *f = next_ready(s), *me = vm->fiber;
+    if (!f) deadlock(vm);
+    Value w = obj_field(o, 0);
+    int others = w >> 63 && w & THUNK_WAITS;
+    /* a cycle that marks takes who had the suspension as it was when the
+       cycle began, whose name this one's replaces */
+    if (vm->view.marking && thunk_owner(w)) gc_fiber_shade(vm, thunk_owner(w));
+    vm_push(vm, mk_ptr(o));
+    vm_push(vm, others ? fiber_waits_word(thunk_owner(w)) : w);
+    fiber_leaves(vm, me);
+    me->state = FIBER_WAITS;
+    me->queue = others ? thunk_owner(w) : NULL;
+    obj_fill_field(o, 0, thunk_owned(me) | THUNK_WAITS);
+    s->waits++;
+    return fiber_run(vm, f);
+}
+
+/* the first spawn: what the program's one fiber evaluates is its own */
+static void own_thunks(VM *vm) {
+    vm_view(vm);
+    if (!(vm->view.thunks & THUNKS_OWNED)) return;
+    FrameRef f;
+    for (int more = vm_frame_top(vm, &f); more; more = vm_frame_down(vm, &f))
+        if (f.closure && obj_kind(f.closure) == K_THUNK && obj_contag(f.closure) == THUNK_BLACKHOLE)
+            obj_fill_field(f.closure, 0, thunk_owned(vm->fiber));
+}
+/* the running fiber leaves the worker: lazy ML's suspensions that its
+   frames run, held */
+static void hold_thunks(VM *vm) {
+    FrameRef f;
+    for (int more = vm_frame_top(vm, &f); more; more = vm_frame_down(vm, &f))
+        if (f.closure && obj_kind(f.closure) == K_THUNK && thunk_unevaluated(obj_contag(f.closure)))
+            obj_set_contag(f.closure, obj_contag(f.closure) | THUNK_HELD);
+}
+/* whether a frame of the running fiber runs o */
+static int runs(VM *vm, const Obj *o) {
+    FrameRef f;
+    for (int more = vm_frame_top(vm, &f); more; more = vm_frame_down(vm, &f))
+        if (f.closure == o) return 1;
+    return 0;
+}
+/* ... of another */
+static int another_runs(VM *vm, const Obj *o) {
+    FiberWalk w;
+    int found = 0;
+    fiber_walk_begin(vm, &w);
+    for (Fiber *f = vm->shared->fibers; f && !found; f = f->next) {
+        if (f == w.runs || f->state >= FIBER_ENDED) continue;
+        fiber_walk_in(vm, f);
+        found = runs(vm, o);
+        fiber_walk_out(vm, f);
+    }
+    fiber_walk_end(vm, &w);
+    return found;
+}
+
+void vm_blackhole_slow(VM *vm, Obj *o) {
+    gc_blackhole(vm, o);
+    if (vm->view.thunks & THUNKS_OWNED) obj_fill_field(o, 0, thunk_owned(vm->fiber));
+}
+void vm_update_slow(VM *vm, Obj *o, Value v) {
+    /* (lazy ML's may be an indirection already, whose field 0 is a value) */
+    Fiber *last = vm->view.thunks & THUNKS_OWNED && obj_kind(o) == K_THUNK ? waiters(o) : NULL;
+    obj_become_ind(vm, o, v);
+    if (last) woken(vm, last, &v);
+}
+void vm_thunks_left(VM *vm, size_t id) {
+    FrameRef f;
+    for (int more = vm_frame_top(vm, &f); more && f.id > id; more = vm_frame_down(vm, &f)) {
+        Obj *o = f.closure;
+        if (!o || obj_kind(o) != K_THUNK) continue;
+        Fiber *last = waiters(o);
+        if (obj_contag(o) == THUNK_BLACKHOLE) obj_fill_field(o, 0, THUNK_NOBODY);
+        if (last) woken(vm, last, NULL);
+    }
+}
+int vm_enter_slow(VM *vm, Value v) {
+    Obj *o = val_is_ptr(v) ? val_ptr(v) : NULL;
+    if (!o || obj_kind(o) != K_THUNK) {
+        /* a suspension when a FORCE found it, or when this ENTER began to
+           wait: since then another fiber has evaluated it, and a collection
+           may have given the register its value */
+        if (!(vm->view.thunks & THUNKS_OWNED)) vm_fatal(vm, "expected suspension");
+        vm_push(vm, o && obj_kind(o) == K_IND ? obj_field(o, 0) : v);
+        return ENTER_VALUE;
+    }
+    if (obj_contag(o) == THUNK_BLACKHOLE) {
+        Value w = obj_field(o, 0);
+        Fiber *owner = thunk_owner(w >> 63 && w & THUNK_WAITS ? fiber_waits_word(thunk_owner(w)) : w);
+        /* a loop (D12), one that a raise left among them; and inside a
+           foreign callback, whose C frames are on the worker's stack, no
+           fiber can wait (D15) */
+        if (!owner || owner == vm->fiber || vm->callback_depth) return vm_raise_loop(vm);
+        return waits(vm, o);
+    }
+    if (obj_contag(o) & THUNK_HELD) {
+        if (runs(vm, o)) {
+            /* its own, from inside: run again. Those that wait look again
+               once this fiber leaves the worker. */
+            woken(vm, waiters(o), NULL);
+        } else if (another_runs(vm, o)) {
+            if (!vm->callback_depth) return waits(vm, o);
+        } else obj_set_contag(o, obj_contag(o) & 255);
+    }
+    return ENTER_RUNS;
+}
+
 /* ---- the primitives (src/isa/prims.sml, fibers) ---- */
 /* fiber_spawn (f, e): a fiber that runs f, ready; e raised where the VM
    runs one fiber alone */
@@ -256,7 +429,6 @@ int fiber_spawn(VM *vm) {
     Fibers *s = &vm->shared->sched;
     if (!vm_fibers(vm)) return refuse(vm, 2);
     vm_expect_obj(vm, vm->stack[vm->sp - 2], K_CLOSURE, "closure for a fiber");
-    if (vm->prog.suspends) vm_fatal(vm, "a program with suspensions runs no fibers");   /* (M10) */
     if (!s->used) fibers_begin(vm);
     size_t need;
     uint32_t start = isa_fiber_start(vm, &need);
@@ -267,6 +439,11 @@ int fiber_spawn(VM *vm) {
         size_t most = (size_t)UINT32_MAX / 9 * 8 * sizeof(Value);   /* (and the reserve, an eighth of it: runtime.c) */
         if (vm->stack_cap > UINT32_MAX) vm_limit(vm, "a stack of more than 32 GiB in a program that spawns fibers");
         if (vm->shared->stack_limit > most) vm->shared->stack_limit = most;
+        own_thunks(vm);
+#ifdef RUNE_FIBER_TURNS
+        vm_interrupt_bits(vm, 0, INTERRUPT_TURN);
+        polls_again(vm);
+#endif
     }
     Fiber *f = fiber_new(vm, need > FIBER_STACK ? need : FIBER_STACK);
     /* (should this collect, the struct is no fiber's yet: FIBER_MADE) */
@@ -313,6 +490,20 @@ int fiber_end(VM *vm) {
     if (!f) deadlock(vm);
     return fiber_run(vm, f);
 }
+
+#ifdef RUNE_FIBER_TURNS
+int fiber_turn(VM *vm, uint32_t len) {
+    Fibers *s = &vm->shared->sched;
+    if (!(vm->interrupt & INTERRUPT_TURN) || vm->callback_depth || !s->head) return 0;
+    if (!s->polled) { s->polled = 1; return 0; }
+    Fiber *f = next_ready(s), *me = vm->fiber;
+    vm->pc -= len;
+    vm->instructions--;
+    fiber_leaves(vm, me);
+    ready(s, me);
+    return fiber_run(vm, f);
+}
+#endif
 
 /* fiber_self () */
 int fiber_self(VM *vm) { return answer(vm, 1, mk_ptr(fiber_object(vm, vm->fiber))); }
@@ -424,6 +615,7 @@ int fiber_stat(VM *vm) {
         break;
     case 8: n = sizeof(Fiber); break;
     case 9: n = vm->stack_cap; break;      /* the values of the running fiber's stack */
+    case 10: n = s->waits; break;          /* the times a fiber waited for a suspension */
     default: n = 0; break;
     }
     return answer(vm, 1, mk_int((int64_t)n));

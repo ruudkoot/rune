@@ -265,17 +265,18 @@ void jit_h_setenv(VM *vm, int32_t c, int32_t e, int32_t v) {
     obj_set_field(vm, val_ptr(base[c]), (uint32_t)e + 1, base[v]);
 }
 
-/* BLACKHOLE and UPDATE v while the low-pause collector's cycle marks: the
-   suspension running, the frame's closure, under evaluation or an
-   indirection to register v, in C, which shades what it lets go (emit.c,
-   emit_BLACKHOLE) */
+/* BLACKHOLE and UPDATE v while the low-pause collector's cycle marks, or
+   where fibers wait for the suspension: the one that runs, the frame's
+   closure, under evaluation or an indirection to register v, in C, which
+   shades what it lets go (emit.c, emit_BLACKHOLE) and wakes those that
+   wait (runtime/fiber.c) */
 static Obj *running_suspension(VM *vm) {
     FrameRef f;
     if (!vm_frame_top(vm, &f)) vm_fatal(vm, "a suspension's code with no frame");
     return val_ptr(*f.closure_slot);
 }
 void jit_h_blackhole(VM *vm) { vm_blackhole(vm, running_suspension(vm)); }
-void jit_h_update(VM *vm, int32_t v) { obj_become_ind(vm, running_suspension(vm), vm->stack[vm->fp + (size_t)v]); }
+void jit_h_update(VM *vm, int32_t v) { vm_update(vm, running_suspension(vm), vm->stack[vm->fp + (size_t)v]); }
 
 /* FORCE of a selector (emit.c, emit_FORCE; D17's count): what register r,
    synced, is to be given -- the field the collector would give it where
@@ -407,20 +408,15 @@ const void *jit_h_raise(VM *vm, int32_t s) {
     vm_raise(vm, v);
     return native;
 }
-/* ENTER of a suspension under evaluation (SLOW_LOOP): the handler's native
-   code to go on at, or NULL for the interpreter, as jit_h_raise; Loop
-   raised (vm_raise_loop) */
-const void *jit_h_loop(VM *vm) {
-    const void *native = handler_native(vm);
-    vm_raise_loop(vm);
-    return native;
-}
 /* what a poll found in the interrupt's flag (SLOW_INTERRUPT): JIT_LEAVE
    where the debugger wants the debug loop (runtime/debug.c), JIT_BACK
    where the mask holds the user's interrupt, else the interrupt raised as
    jit_h_raise raises */
 const void *jit_h_interrupt(VM *vm) {
     if (vm_debug_leaves(vm)) return JIT_LEAVE;
+#ifdef RUNE_FIBER_TURNS
+    if (vm->interrupt & INTERRUPT_TURN) return JIT_LEAVE;   /* the interpreter's poll is another fiber's turn (runtime/fiber.h) */
+#endif
     if (!vm_interrupted(vm)) return JIT_BACK;
     const void *native = handler_native(vm);
     vm_interrupt(vm);
@@ -873,7 +869,7 @@ static void emit_poll(Masm *m, const Slow *s, uint32_t uncounted, MsHelper helpe
     as_st32i(&m->a, VMR, (int32_t)offsetof(VM, pc), (int32_t)s->cur);
     as_lea(&m->a, R_S1, COUNTR, -1, 1, -(int32_t)uncounted);
     as_st64(&m->a, VMR, (int32_t)offsetof(VM, instructions), R_S1);
-    ms_handback(m, RUN_INTERP);
+    ms_handback(m, RUN_STAY);
     as_label_free(&other); as_label_free(&leave); as_label_free(&hand);
 }
 static void emit_slow(Masm *m, Slow *sp) {
@@ -941,7 +937,8 @@ static void emit_slow(Masm *m, Slow *sp) {
         ms_reload(m);
         as_jmp(&m->a, &s.back);
     } else if (s.kind == SLOW_THUNK) {
-        /* BLACKHOLE (a = -1) or UPDATE a while a cycle marks, in C; then on */
+        /* BLACKHOLE (a = -1) or UPDATE a while a cycle marks, or an UPDATE
+           that others wait for, in C; then on */
         ms_sync(m, s.pc, 0);
         if (s.a >= 0) { as_mov_ri(&m->a, ms_arg(m, 1), s.a); ms_call(m, (MsHelper)jit_h_update); }
         else ms_call(m, (MsHelper)jit_h_blackhole);
@@ -966,22 +963,26 @@ static void emit_slow(Masm *m, Slow *sp) {
             ms_set_bits(m, s.a, R_S0);
             as_jmp(&m->a, &s.back);
         }
-    } else if (s.kind == SLOW_LOOP) {
-        /* ENTER of a suspension under evaluation: Loop raised from the
-           instruction, the VM exact, as RAISE raises (jit_h_loop), and on
-           in the handler's code where it has some, else in the interpreter */
-        ms_sync(m, s.pc, 0);
-        ms_call(m, (MsHelper)jit_h_loop);
-        ms_reload_frame(m);   /* raised: the frame is the handler's */
-        AsmLabel hand;
-        as_label_init(&hand);
-        as_test_rr(&m->a, R_S0, R_S0);
-        as_jcc(&m->a, CC_E, &hand);
-        as_ld64(&m->a, COUNTR, VMR, (int32_t)offsetof(VM, instructions));   /* the count the sync gave (D9 B) */
-        as_jmp_r(&m->a, R_S0);
-        as_bind(&m->a, &hand);
-        ms_handback(m, RUN_INTERP);
-        as_label_free(&hand);
+    } else if (s.kind == SLOW_OWNED) {
+        /* BLACKHOLE (a = -1) or UPDATE a where a fiber was spawned, the
+           suspension in rax: in C, by the slow path s.b, where a cycle
+           marks too, and for UPDATE where someone waits */
+        Slow *t = m->slow[s.b];
+        AsmLabel *c = &t->here;
+        as_cmp32_mi(&m->a, VMR, (int32_t)offsetof(VM, view.thunks), THUNKS_OWNED);
+        as_jcc(&m->a, CC_NE, c);
+        if (s.a < 0) { ms_own_thunk(m, R_S0, R_S1, R_S2); as_jmp(&m->a, &t->back); }
+        else { ms_if_waited(m, R_S0, R_S1, c); as_jmp(&m->a, &s.back); }
+    } else if (s.kind == SLOW_ENTER) {
+        /* ENTER of what is no unevaluated suspension, or of a selector
+           (emit.c, suspension_to_enter), which goes on; anything else is
+           the interpreter's, from the instruction's start */
+        AsmLabel leave; as_label_init(&leave);
+        ms_jump_if_immediate(m, s.a, &leave);
+        ms_if_free_selector(m, s.a, R_S3, &s.back);
+        as_bind(&m->a, &leave);
+        as_label_free(&leave);
+        ms_exit(m, s.cur, s.ahead + 1, RUN_STAY);
     } else if (s.kind == SLOW_APPLY) {
         /* D15 C: the call from its start in C (jit_h_apply), and on in the
            interpreter, at the callee or at the RESULT */
@@ -998,7 +999,7 @@ static void emit_slow(Masm *m, Slow *sp) {
            instructions of the run left */
         as_st64i(&m->a, VMR, (int32_t)offsetof(VM, jit_own.deopt_count), 0);
         as_add_mi(&m->a, VMR, (int32_t)offsetof(VM, jit_own.deopts), 1);
-        ms_exit(m, s.pc, s.n);
+        ms_exit(m, s.pc, s.n, RUN_INTERP);
     } else if (s.kind == SLOW_PRIM) {
         /* a primitive done in line, in a case that is the helper's (M7):
            back where the code went on, or, after a raise, the VM handed
@@ -1209,7 +1210,7 @@ static int emit_function(Jit *j, Scan *sc) {
    way (ms_call). */
 static const MsHelper helpers[] = {
     (MsHelper)jit_h_prim, (MsHelper)jit_h_alloc, (MsHelper)jit_h_return, (MsHelper)jit_h_grow, (MsHelper)jit_h_switched,
-    (MsHelper)jit_h_push_handler, (MsHelper)jit_h_raise, (MsHelper)jit_h_loop, (MsHelper)jit_h_string_order, (MsHelper)jit_h_values_equal,
+    (MsHelper)jit_h_push_handler, (MsHelper)jit_h_raise, (MsHelper)jit_h_string_order, (MsHelper)jit_h_values_equal,
     (MsHelper)jit_h_box_real, (MsHelper)jit_h_box_num, (MsHelper)jit_h_primpush, (MsHelper)jit_h_called, (MsHelper)jit_h_enter_interp,
     (MsHelper)jit_h_selected
 };

@@ -12,7 +12,9 @@
    marked, in a block marked dirty, or in a large object made since the
    last minor collection (D6); no slot or frame below the stack's
    watermark holds a young pointer (D9), nor does any slot of a fiber that
-   the next minor collection would not take; and the VM's copies of the shared
+   the next minor collection would not take; the fiber that a suspension
+   under evaluation names is there (value.h, thunk_owned), and those that
+   wait for one are a chain from it (fiber.h); and the VM's copies of the shared
    part are what they copy (vm.h, View). heap_check says what does not hold, or NULL
    (tests/runtime/heap_test.c breaks a heap to see it); a collection under
    --gc-verify stops on it. */
@@ -81,11 +83,25 @@ static void check_value(Check *c, const Value *v, const char *what) {
     if (val_is_ptr(*v)) check_ptr(c, val_ptr(*v), what);
 }
 
+/* the fiber that a suspension names (value.h, thunk_owned): one that has
+   neither ended nor been freed, and where it is the last that waits, one
+   that does */
+static void check_owner(Check *c, const Obj *o) {
+    if (obj_kind(o) != K_THUNK || !gc_names_fiber(o) || obj_contag(o) == THUNK_FIBER) return;
+    Value w = obj_field(o, 0);
+    const Fiber *named = thunk_owner(w), *f = c->vm->shared->fibers;
+    if (!named) return;
+    while (f && f != named) f = f->next;
+    if (!f || f->state >= FIBER_ENDED) check_fail(c, "a suspension that names no fiber", o);
+    else if (w & THUNK_WAITS && f->state != FIBER_WAITS) check_fail(c, "a suspension whose waiter does not wait", o);
+}
+
 /* an old object's fields: each a pointer to an object, and one into the
    nursery remembered (born: the object is a large one made since the last
    minor collection) */
 static void check_old(Check *c, Obj *o, int born) {
     if (!obj_has_fields(o)) return;
+    check_owner(c, o);
     Value *f = obj_fields(o);
     Chunk *k = chunk_of(o);
     for (uint64_t i = 0; i < obj_scanned_fields_huge(o) && !c->failed; i++) {
@@ -173,7 +189,8 @@ static void check_stack(Check *c, int quiet) {
 }
 
 /* every fiber's values and the stacks that wait, those off the list of the
-   touched (fiber_touch) holding nothing young; and the object of each its own */
+   touched (fiber_touch) holding nothing young; the object of each its own;
+   and those that wait for a suspension as fiber.h says */
 static void check_fibers(Check *c) {
     VM *vm = c->vm;
     FiberWalk w;
@@ -194,6 +211,13 @@ static void check_fibers(Check *c) {
             && (!obj_is_fiber(val_ptr(f->wait)) || fiber_named(vm, val_ptr(f->wait)) != (f->permit ? NULL : f)))
             check_fail(c, "a fiber's wait that is not its", &f->wait);
         if (f == w.runs || c->failed) continue;
+        if (f->state == FIBER_WAITS) {
+            /* the suspension it waits for, or what a collection made of a
+               selector since; its word; and the one that came before it */
+            const Fiber *q = f->queue;
+            if (f->sp < 2 || !val_is_imm(fiber_waits_word(f)) || (q && q->state != FIBER_WAITS))
+                check_fail(c, "a fiber that waits for a suspension and does not say so", f);
+        }
         fiber_walk_in(vm, f);
         check_stack(c, quiet && vm->gc.nursery);
         fiber_walk_out(vm, f);
@@ -253,6 +277,7 @@ const char *heap_check(VM *vm, const void **at) {
             Obj *o = (Obj *)(chunk_payload(k) + a);
             if (vm->gc.nursery) check_old(&c, o, 0);
             else if (obj_has_fields(o)) {
+                check_owner(&c, o);
                 const Value *f = obj_fields(o);
                 for (uint64_t i = 0; i < obj_scanned_fields_huge(o); i++) check_value(&c, &f[i], "a field that is no object's");
             }
@@ -263,6 +288,7 @@ const char *heap_check(VM *vm, const void **at) {
         FOR_WORKERS(vm, w) for (size_t a = 0; a < w->alloc.used && !c.failed; ) {
             Obj *o = (Obj *)(w->alloc.from + a);
             if (obj_has_fields(o)) {
+                check_owner(&c, o);
                 const Value *f = obj_fields(o);
                 for (uint64_t i = 0; i < obj_scanned_fields_huge(o); i++) check_value(&c, &f[i], "a field that is no object's");
             }

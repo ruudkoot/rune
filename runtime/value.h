@@ -97,15 +97,36 @@ _Static_assert(K_IND < 16, "a kind fits four bits, which is what the header keep
    once the tuple is evaluated (runtime/gc/gc.h). Below 256, since the
    JIT's BLACKHOLE writes the low byte alone.
 
+   In a program that spawned a fiber, whose suspension is under evaluation
+   (docs/ir.md, Suspensions; runtime/fiber.c): BLACKHOLE leaves the name of
+   the fiber in field 0, which nothing reads once the code runs (below,
+   thunk_owned). And lazy ML's, which does not go under evaluation, has
+   THUNK_HELD beside its state from where a fiber that runs its code gave
+   the worker away: above the low byte, which stays the state.
+
    THUNK_FIBER is no suspension: it is a fiber's object (runtime/fiber.h),
    whose one field is an immediate that says which. It is a K_THUNK so that
    the comparison by which every collector already takes a suspension or an
    indirection aside finds it too, and a program without fibers pays
    nothing for them; no instruction is given one as a suspension, for the
    value has no type but the program's own abstract one. */
-enum { THUNK_UNEVALUATED = 0, THUNK_BLACKHOLE = 1, THUNK_FIBER = 2, THUNK_SELECTOR = 3 };
-/* a suspension's state unevaluated: its code not yet run, a selector's too */
+enum { THUNK_UNEVALUATED = 0, THUNK_BLACKHOLE = 1, THUNK_FIBER = 2, THUNK_SELECTOR = 3, THUNK_HELD = 256 };
+/* a suspension's state unevaluated: its code not yet run, a selector's too
+   (and lazy ML's held, whose code may run again) */
 static inline int thunk_unevaluated(unsigned contag) { return contag == THUNK_UNEVALUATED || contag >= THUNK_SELECTOR; }
+static inline int thunk_is_selector(unsigned contag) { return (contag & 255) >= THUNK_SELECTOR; }
+/* What BLACKHOLE leaves in field 0 where suspensions have owners: an
+   immediate, which the collector does not follow, below 0, which no
+   function's index is: the address of the fiber's struct; or, once another
+   waits, of the fiber that waits last, which says who owns it (fiber.c,
+   fiber_wait), with THUNK_WAITS beside it; or neither, where the code was
+   left by a raise and nobody evaluates it. One that went under evaluation
+   before the program's first spawn, and was left so, has its function's
+   index still, and is nobody's too. (A 32-bit VM runs no fibers.) */
+#define THUNK_NOBODY ((Value)1 << 63 | 1)
+#define THUNK_WAITS ((Value)1 << 62)
+static inline Value thunk_owned(const void *fiber) { return (Value)(uintptr_t)fiber | THUNK_NOBODY; }
+static inline void *thunk_owner(Value w) { return w >> 63 ? (void *)(uintptr_t)(w & ~(THUNK_NOBODY | THUNK_WAITS)) : NULL; }
 /* A K_IND's contag: what the suspension's was (an update keeps it), or
    IND_RUNNING once a collection found a frame running it as its closure
    (gc_pin_running, runtime/gc/copy.c). Lazy ML's
@@ -471,6 +492,25 @@ static inline int obj_has_env(const Obj *o) {
     int k = obj_kind(o);
     return k == K_CLOSURE || (k == K_THUNK && thunk_unevaluated(o->contag));
 }
+/* whether ENTER may run o's code with no more ado: a suspension not yet
+   evaluated and no selector, one comparison of the header's first four
+   bytes; and the same of a selector, which is not lazy ML's held */
+static inline int obj_is_unentered(const Obj *o) {
+    const Obj want = {.kind = K_THUNK, .contag = THUNK_UNEVALUATED};
+    uint32_t w, h;
+    memcpy(&w, &want, sizeof w);
+    memcpy(&h, o, sizeof h);
+#ifdef RUNE_GC_BITS
+    const Obj bits = {.kind = OBJ_KIND_MASK, .pad = 0xff, .contag = 0xffff};
+    uint32_t m;
+    memcpy(&m, &bits, sizeof m);
+    h &= m;
+#endif
+    return h == w;
+}
+static inline int obj_is_free_selector(const Obj *o) {
+    return obj_kind(o) == K_THUNK && o->contag >= THUNK_SELECTOR && o->contag < THUNK_HELD;
+}
 /* A fresh closure becomes a suspension of the same fields, in place
    (thunk_make): the kind rewritten beside the collector's bits. */
 static inline void obj_become_thunk(Obj *o) { o->kind = (uint8_t)((o->kind & OBJ_GC_BITS) | K_THUNK); }
@@ -483,12 +523,18 @@ static inline void obj_freeze(Obj *o) { o->kind = (uint8_t)((o->kind & OBJ_GC_BI
    held is let go; while the low-pause collector's cycle marks, the caller
    shades it first, as a store over it would (vm_blackhole, runtime/vm.h). */
 static inline void obj_blackhole(Obj *o) { o->contag = THUNK_BLACKHOLE; }
-/* An object becomes an indirection to a value, in place: the header's kind
+/* An object becomes an indirection to a value, in place (obj_is_ind: the
+   writes alone): the header's kind
    is rewritten and the first field is the value, which is what a lazy front
    end's update of a suspension is (UPDATE; no program of SML does it). The
    store goes through the barrier, the object existing and the value being
    newer. The length stays, so the object keeps its size; the collector
-   follows the first field alone, the others being dead from here on. */
+   follows the first field alone, the others being dead from here on.
+   (vm_update, runtime/vm.h, is what an UPDATE does.) */
+static inline void obj_is_ind(Obj *o, Value v) {
+    o->kind = (uint8_t)((o->kind & OBJ_GC_BITS) | K_IND);
+    OBJ_FIELDS(o)[0] = v;
+}
 static inline void obj_become_ind(struct VM *vm, Obj *o, Value v) {
     /* the fields after the first that the collector followed are let go as
        if overwritten: what a snapshot reaches by them is kept (the
@@ -500,8 +546,7 @@ static inline void obj_become_ind(struct VM *vm, Obj *o, Value v) {
     uint32_t n = obj_scanned_fields(o);
     for (uint32_t i = 1; i < n; i++) gc_barrier(vm, o, &OBJ_FIELDS(o)[i], mk_unit());
     gc_barrier(vm, o, &OBJ_FIELDS(o)[0], v);
-    o->kind = (uint8_t)((o->kind & OBJ_GC_BITS) | K_IND);
-    OBJ_FIELDS(o)[0] = v;
+    obj_is_ind(o, v);
 }
 
 /* ---- sizes ---- */

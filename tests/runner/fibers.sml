@@ -1,4 +1,5 @@
-(* Fibers (docs/runtime.md, Fibers; docs/plans/concurrent-runtime, M7): the
+(* Fibers (docs/runtime.md, Fibers; docs/plans/concurrent-runtime, M7), and
+   the suspensions they evaluate and wait for (docs/ir.md, Suspensions; M10): the
    programs of tests/fibers over the primitives (--allow-prim), each a job
    `fibers/NAME`, which prints a line FAIL for what it finds.
 
@@ -14,9 +15,16 @@
 
    Beside that: `ends`, the ways a program with fibers is over; `engines`,
    what the primitives do on the VMs that run no fibers, the stack VM and
-   native code; `images`, that no image is saved of one; and `deep` with a
-   recursion of a million calls, on a stack given a limit too. `on/MACHINE`
-   is the programs, or `engines`, on the VMs of other machines.
+   native code; `images`, that no image is saved of one; `deep` with a
+   recursion of a million calls, on a stack given a limit too; `first`, a
+   suspension that the program evaluates before its first spawn, with what
+   becomes of those that wait for it, and a ring of fibers that wait for
+   each other; `linked`, a program that grows by the unit with its first
+   suspensions, linked.sml loaded before linked_lazy.sml; and `turns`, the
+   programs of `ordered` on bin/runevm-turns, whose fibers give way at every
+   second poll (runtime/fiber.h, fiber_turn): they print what holds in every
+   order. `on/MACHINE` is the programs, or `engines`, on the VMs of other
+   machines.
 
    The benchmark suite's programs with fibers (examples/benchmarks/README.md,
    Concurrent programs), which are over the structures Fiber and Atomic, are
@@ -28,7 +36,9 @@ structure Fibers =
 struct
   open Sh
 
-  val programs = ["basic", "channel", "stacks", "cycle", "results", "deep", "dead", "rounding", "parked", "waits", "cells"]
+  val ordered = ["thunkorder", "graph", "lazygraph"]
+  val programs = ["basic", "channel", "stacks", "cycle", "results", "deep", "dead", "rounding", "parked", "waits", "cells",
+                  "thunks", "selectors", "lazy", "thunkdead", "cafs", "both"] @ ordered
   fun source k = "tests/fibers/" ^ k ^ ".sml"
   fun fail (k, what) = say ("FAIL fibers." ^ k ^ ": " ^ what ^ "\n")
 
@@ -61,9 +71,10 @@ struct
       if status = 0 then SOME rbc else (fail (k, b ^ " does not compile: " ^ firstLine err); NONE)
     end
 
-  fun ordinary k =
+  (* k in every one of ways, its files in the directory where *)
+  fun inWays (ways, whence) k =
     let
-      val dir = run ^ "/fibers/" ^ k
+      val dir = run ^ "/fibers/" ^ whence
       val () = scratch dir
       val expected = fromRoot ("tests/fibers/" ^ k ^ ".expected")
       fun check b (w, (code, out, err)) =
@@ -85,6 +96,17 @@ struct
               | [] => ()
             end
     in List.app build builds end
+  fun ordinary k = inWays (ways, k) k
+
+  (* on the VM whose fibers give way at polls: every engine as it is and
+     with a cycle at every allocation, the interpreter with the other
+     collections too *)
+  fun turns () =
+    let
+      val vm = "bin/runevm-turns"
+      fun way (c, copts) (e, eopts) = (c ^ "-" ^ e, vm, "--gc-verify" :: copts @ eopts)
+      val each = List.concat (List.map (fn (c, copts) => List.map (way (c, copts)) (if c = "cycles" then engines else [("off", ["--jit=off"])])) collections)
+    in List.app (fn k => inWays (List.map (way ("plain", [])) engines @ each, "turns-" ^ k) k) ordered end
 
   (* one run that ends in a way of its own: its status, what it prints, and
      what its messages say, in their order *)
@@ -130,6 +152,55 @@ struct
                                            cases)
                                modes
                   | NONE => ()) builds
+    end
+
+  fun first () =
+    let
+      val k = "first"
+      val dir = run ^ "/fibers/" ^ k
+      val () = scratch dir
+      val cases =
+        [("evaluates", [], 0, "evaluates: 10, 9 10; later: 9 10\n", []),
+         ("raises", ["raises"], 0, "evaluates: Boom 3, raised Loop raised Loop; later: raised Loop raised Loop\n", []),
+         ("left", ["left"], 0, "left: Boom 1, raised Loop; later: raised Loop\n", []),
+         ("ring", ["ring"], 2, "a ring: 3 fibers\n", ["deadlock: no fiber can run"])]
+    in
+      List.app (fn b =>
+                  case compile ("thunkfirst", dir, b) of
+                    SOME rbc =>
+                      List.app (fn (w, opts) =>
+                                  List.app (fn (what, args, status, printed, messages) =>
+                                              ending (k, dir, #1 b ^ "-" ^ w ^ "-" ^ what, "bin/runevm", opts, rbc, args, status, printed, messages))
+                                           cases)
+                               modes
+                  | NONE => ()) builds
+    end
+
+  (* the units of two files, loaded one after another by
+     tests/units/load.sml: the code compiled before the second is there is
+     for a program without suspensions *)
+  fun linked () =
+    let
+      val k = "linked"
+      val dir = run ^ "/fibers/" ^ k
+      val () = scratch dir
+      fun make (what, args) =
+        let val err = dir ^ "/" ^ what ^ ".cerr"
+        in
+          exec {cmd = ["bin/rune", "--allow-prim", "--lint"] @ args @ ["-o", dir ^ "/" ^ what ^ ".rbc"], dir = NONE,
+                stdin = "", stdout = err, stderr = err, timeout = 600} = 0
+          orelse (fail (k, what ^ " does not compile: " ^ firstLine err); false)
+        end
+      val printed = read (fromRoot "tests/fibers/linked.expected")
+      fun units b = List.map fromRoot (lines (read (dir ^ "/" ^ b ^ ".units/units")))
+    in
+      if make ("load", ["tests/units/load.sml"]) then
+        List.app (fn (b, opts) =>
+                    if make (b, ["--units", "--no-cache", "--emit-units", dir ^ "/" ^ b ^ ".units"] @ opts @ [source k, "tests/fibers/linked_lazy.sml"]) then
+                      List.app (fn (w, vopts) => ending (k, dir, b ^ "-" ^ w, "bin/runevm", vopts, dir ^ "/load.rbc", units b, 0, printed, [])) modes
+                    else ())
+                 builds
+      else ()
     end
 
   (* the VMs that run no fibers: the stack VM, and native code *)
@@ -241,7 +312,7 @@ struct
         in if status = 0 then List.app profile rows else fail (name, b ^ " does not compile: " ^ firstLine err) end
     in List.app build [("O1", []), ("O2", ["-O2"])] end
 
-  fun one k = case k of "ends" => ends () | "engines" => engineless () | "images" => images () | "deep" => deep () | _ => ordinary k
+  fun one k = case k of "ends" => ends () | "first" => first () | "linked" => linked () | "turns" => turns () | "engines" => engineless () | "images" => images () | "deep" => deep () | _ => ordinary k
 
   (* on the VM of another machine, from a build at -O2: one that runs fibers
      runs every program, interpreted and in the JIT, and counts what runevm
@@ -328,7 +399,7 @@ struct
       (Test.describe "fibers"
         [tagged ["check", "test-register", "test-register-jit"]
            (Test.describe ""
-              (List.map (fn k => Oracles.job (k, ["fibers-one", k], [], 1, 1000, 3600)) (programs @ ["ends", "engines", "images"])
+              (List.map (fn k => Oracles.job (k, ["fibers-one", k], [], 1, 1000, 3600)) (programs @ ["ends", "engines", "images", "first", "linked", "turns"])
                @ [Test.tag "component:perf"
                     (Test.describe "suite" (List.map (fn name => Oracles.job (name, ["fibers-suite", name], [], 1, 1000, 3600)) suitePrograms))])),
          tagged ["vm", "nightly", "portability", "test-portability"]

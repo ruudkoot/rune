@@ -37,10 +37,13 @@ enum JitMode {
 enum RunResult {
     RUN_HALT = 0,       /* the program ended: what vm_loop returns */
     RUN_INTERP,         /* the frame on top is the interpreter's, from vm->pc */
-    RUN_NATIVE          /* the frame on top has native code: enter it (at its
+    RUN_NATIVE,         /* the frame on top has native code: enter it (at its
                            entry for a fresh frame, at the landing its
                            callee's return word names where the callee
                            returns into it, the value in VM.ret_value) */
+    RUN_STAY            /* as RUN_INTERP, though its code may be entered there:
+                           which left this instruction to the interpreter,
+                           and would again */
 };
 
 /* How compiled code returns (--jit-returns, native-frames.md, M7): by a
@@ -229,6 +232,10 @@ typedef struct JitProgram {
     int profile;                /* --jit-profile (M8): the sites counted, and the functions' names kept
                                    (the program is gone when the statistics print at exit) */
     char **names;
+    /* the Program's, by which the code there is was compiled (emit.c,
+       emit_RAISE, emit_FORCE): a unit that changes one takes it back
+       (jit_grow) */
+    int suspends, reruns;
     /* per function, the lowest register a call must fill with unit, the
        ones below it being written before anything can collect or read
        them (M7, jit_fill_from); UINT32_MAX while not yet worked out */

@@ -475,7 +475,7 @@ exponent allows it -- or a pointer to a heap object. Heap objects:
 | EXNCON | name string | exception constructors; identity is the address |
 | REAL | 8 raw bytes | a real that has no immediate: zero, a subnormal, an infinity, NaN, or a number outside 2^-511 to 2^513 |
 | BOX | 8 raw bytes | an `Int64.int` or a `Word64.word` that needs its 64th bit |
-| THUNK | function index, captured fields; its state in the tag | a suspension of a lazy front end ([ir.md](ir.md), *Suspensions*): unevaluated (0), or under evaluation (1) once its code has said `BLACKHOLE`, when the collector follows none of its fields; or a selector, unevaluated, `3 + i` (`thunk_selector`), its first capture a tuple, or a value of a data type of one constructor, whose field `i` the collector gives what points to it once the tuple is evaluated (Wadler's rule; the haskell98 roadmap's D17), and `FORCE` gives the register or the top of the stack that holds it before it would `ENTER` it, on every engine ([runtime.md](runtime.md)) |
+| THUNK | function index, captured fields; its state in the tag | a suspension of a lazy front end ([ir.md](ir.md), *Suspensions*): unevaluated (0), or under evaluation (1) once its code has said `BLACKHOLE`, when the collector follows none of its fields, the first of which names its evaluator, and those that wait for it, in a program that has spawned a fiber ([runtime.md](runtime.md), *Fibers*); or a selector, unevaluated, `3 + i` (`thunk_selector`), its first capture a tuple, or a value of a data type of one constructor, whose field `i` the collector gives what points to it once the tuple is evaluated (Wadler's rule; the haskell98 roadmap's D17), and `FORCE` gives the register or the top of the stack that holds it before it would `ENTER` it, on every engine ([runtime.md](runtime.md)) |
 | IND | its value, then dead fields | a suspension that has its value, made in place by `UPDATE`; a force reads it, and the collector gives what points to one its value, but where a frame runs it (lazy ML's, pinned: contag `IND_RUNNING`) or its value is a suspension or an indirection itself ([ir.md](ir.md), *Suspensions*) |
 
 A `THUNK` is the closure `thunk_make` was given, its kind changed in place
@@ -511,8 +511,8 @@ is more than half full after a full collection, or the share `runevm-stack
 * globals, constants, and eight builtin exception constructors:
   `0 Match, 1 Bind, 2 Overflow, 3 Div, 4 Subscript, 5 Size, 6 Chr, 7 Domain`;
   and `Loop`, a constructor of the VM's own that no program names, made at the first
-  loop, which `ENTER` raises of a suspension under evaluation ([ir.md](ir.md),
-  *Suspensions*).
+  loop, which `ENTER` raises of a suspension that its own fiber evaluates, or that a
+  raise left under evaluation ([ir.md](ir.md), *Suspensions*).
 
 Calling convention: push the closure, push the argument, `CALL`. The callee's
 frame has the argument in local 0 and the remaining locals initialised to
@@ -763,7 +763,7 @@ refuses the other's file and image.
 | `CATCH d` | register | `d :=` the exception a raise left for the handler this begins. |
 | `RAISE s` | register | Raise the exception in `s`. |
 | `FORCE d s o` | registers, offset | Where `s` holds no unevaluated suspension, `d :=` its value -- what an indirection holds, else what `s` holds -- and jump to `o`; else on to the `ENTER` after it ([ir.md](ir.md), *Suspensions*). |
-| `ENTER f x` | registers | Enter the suspension in `f`, as `CALL` enters a closure, with `x`; `RESULT` takes its value. One under evaluation is a loop, and the exception `Loop` is raised from here. |
+| `ENTER f x` | registers | Enter the suspension in `f`, as `CALL` enters a closure, with `x`; `RESULT` takes its value. One under evaluation by the fiber that forces it, or left so by a raise, is a loop, and the exception `Loop` is raised from here; one that another fiber evaluates is waited for, and `RESULT` takes the value its `UPDATE` gave. |
 | `BLACKHOLE` / `UPDATE s` | register | The suspension running goes under evaluation, its captures read and no longer followed by the collector / becomes an indirection to `s`, or holds `s` now where it is one already (lazy ML's). |
 
 ## Calls through a closure

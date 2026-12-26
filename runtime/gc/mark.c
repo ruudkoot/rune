@@ -226,31 +226,26 @@ __attribute__((always_inline))
 #endif
 static inline void mark_with_tables_as(VM *vm, int guard) {
     GcState *g = &vm->gc;
-    while (g->nqueue) {
-        Obj *o = g->queue[--g->nqueue];
-        if (caf_runs(o) && caf_code_due(vm, o)) caf_code(vm, o, mark_value);
-        Value *f = obj_fields(o);
-        uint32_t n = obj_scanned_fields(o);
-        for (uint32_t i = 0; i < n; i++) mark_field(vm, &f[i], guard);
-    }
-    if (vm->gc_nhuge) mark_huge(vm, 0, guard);   /* large objects of the length escape */
-    CafAside *a;
-    size_t na = caf_aside(vm, &a);
-    for (size_t i = 0; i < na; i++) {
-        Obj *o;
-        if (a[i].slot) { mark_value(vm, a[i].slot); o = val_is_ptr(*a[i].slot) ? val_ptr(*a[i].slot) : NULL; }
-        else { *a[i].root = mark_obj(vm, *a[i].root); o = *a[i].root; }
-        if (o && caf_runs(o)) caf_only_add(o);
-    }
-    caf_aside_bits(vm, mark_value);
-    while (g->nqueue) {
-        Obj *o = g->queue[--g->nqueue];
-        if (caf_runs(o) && !caf_only_has(o) && caf_code_due(vm, o)) caf_code(vm, o, caf_late_global);
-        Value *f = obj_fields(o);
-        uint32_t n = obj_scanned_fields(o);
-        for (uint32_t i = 0; i < n; i++) caf_late_value(vm, &f[i], guard);
-    }
-    if (vm->gc_nhuge) mark_huge(vm, 1, guard);   /* of the length escape */
+    do {
+        while (g->nqueue) {
+            Obj *o = g->queue[--g->nqueue];
+            if (caf_runs(o) && caf_code_due(vm, o)) caf_code(vm, o, mark_value);
+            Value *f = obj_fields(o);
+            uint32_t n = obj_scanned_fields(o);
+            for (uint32_t i = 0; i < n; i++) mark_field(vm, &f[i], guard);
+        }
+        if (vm->gc_nhuge) mark_huge(vm, 0, guard);   /* large objects of the length escape */
+    } while (gc_fibers_scan(vm, mark_value, 1, CAFS_LAST));
+    while (caf_late(vm, mark_value, mark_objp)) do {
+        while (g->nqueue) {
+            Obj *o = g->queue[--g->nqueue];
+            if (caf_runs(o) && !caf_only_has(o) && caf_code_due(vm, o)) caf_code(vm, o, caf_late_global);
+            Value *f = obj_fields(o);
+            uint32_t n = obj_scanned_fields(o);
+            for (uint32_t i = 0; i < n; i++) caf_late_value(vm, &f[i], guard);
+        }
+        if (vm->gc_nhuge) mark_huge(vm, 1, guard);   /* of the length escape */
+    } while (gc_fibers_scan(vm, caf_late_global, 1, CAFS_LAST));
     caf_end(vm);
 }
 
@@ -333,22 +328,24 @@ void mark_full(VM *vm) {
         bits_clear(c);
         c->used = 0;
     }
-    gc_pin_running(vm, 0);
+    gc_pin_running(vm, 1);
     gc_fibers_begin(vm);
     if (caf_begin(vm)) {
         /* a program with suspensions: a global kept only where live code
            reaches it (caf.c), the frames' closures last */
-        caf_frames(vm, mark_value, 1);
+        caf_frames(vm, mark_value, 1, 0);
         gc_stack_roots(vm, mark_value);   /* the frames caf_frames walked, their closures set aside */
         caf_frames_forget(vm);
         caf_roots(vm, mark_value, mark_objp);   /* (the stack VM's frames' closures set aside too) */
         caf_back(vm);
+        if (vm->shared->sched.used) gc_fibers_roots(vm, mark_value);
         mark_with_tables(vm);
+        gc_fibers_sweep(vm, 1);
     } else {
         gc_stack_roots(vm, mark_value);
         OTHER_ROOTS(vm, MARK_VALUE, MARK_OBJ);
         if (vm->shared->sched.used) gc_fibers_roots(vm, mark_value);
-        do mark_queue(vm); while (gc_fibers_scan(vm, mark_value, 1));
+        do mark_queue(vm); while (gc_fibers_scan(vm, mark_value, 1, CAFS_NONE));
         gc_fibers_sweep(vm, 1);
     }
 

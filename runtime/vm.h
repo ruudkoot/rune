@@ -389,12 +389,17 @@ typedef struct CafRoom { uint8_t *seen; uint32_t *work; uint32_t room; } CafRoom
 typedef struct GcRun {
     CafFast caf_fast;           /* what the collector's loop asks of the CAF tables (runtime/gc/gc.h, caf_code_due) */
     CafRoom caf_room;
-    /* the frames' closures set aside until the rest is marked (caf_frames,
-       caf_back, caf_aside), and the closures of the frames below the slot
-       aside_below set aside by the stack's summary's bits, not in the list
-       (StackSeen.aside): caf_frames to caf_end, 0 where none is */
+    /* The frames' closures set aside until the rest is marked (caf_frames,
+       caf_back, caf_late), of every stack the collection takes: those of
+       the stack that is walked from aside_from on, those not yet taken from
+       aside_late on. And the closures of the frames below a slot of a
+       stack (aside_below, of the one that is walked) set aside by its
+       summary's bits, not in the list (StackSeen.aside): below, a stack
+       each. caf_begin to caf_end */
     struct CafAside *aside;
-    size_t naside, capaside, aside_below;
+    size_t naside, capaside, aside_from, aside_late, aside_below;
+    struct CafBelow *below;
+    size_t nbelow, capbelow, below_late;
     /* the frames caf_frames walked, and where their slots begin, for
        gc_stack_roots's walk after it in the same collection (once) */
     struct FrameRef *reuse_f;
@@ -506,6 +511,16 @@ typedef struct StackSeen {
     size_t low;          /* the frame that ran when they were made, or the lowest watermark since of a
                             minor collection that did not make them again (minor.c) */
     size_t root_bytes;   /* the bytes of the slots the last walk of the whole stack found roots (HEAP_STACK_ROOTS) */
+    /* The CAF tables' part (caf.c): the tables of the places where the
+       frames below the slot kept_to wait, each with the lowest frame that
+       waits there; and the frames from it up, lowest first, each as a walk
+       gave it, their tables and the bits of their closures made at the
+       next full collection */
+    struct KeptTable *kept;
+    uint32_t nkept, capkept;
+    size_t kept_to;
+    struct PendFrame *pend;
+    size_t npend, cappend;
 } StackSeen;
 
 /* the most frames a raise records for a REPL's :bt (VM.raise_frames) */
@@ -560,10 +575,13 @@ typedef struct Fibers {
     Fiber **touched, **reached;
     size_t ntouched, touched_cap, nreached, reached_cap;
     uint32_t epoch;          /* the number of the full collection or cycle: Fiber.epoch says whom it reached */
+#ifdef RUNE_FIBER_TURNS
+    int polled;              /* the running fiber met a poll since it was given the worker (fiber_turn) */
+#endif
     int used;                /* a primitive of theirs made a fiber's object: the collector asks after them */
     int bounded;             /* a fiber was spawned: the stacks are bounded (FIBER_RUNNING) */
     uint64_t live;           /* spawned, and neither ended nor collected */
-    uint64_t created, ended, collected, switches;
+    uint64_t created, ended, collected, switches, waits;   /* (waits: for a suspension, runtime/fiber.c) */
     uint64_t created_then;   /* created at the last full collection (gc_fibers_sweep) */
     uint32_t start;          /* <fiber start>'s number, 0 while it is not known (isa_fiber_start) */
     size_t bytes, bytes_due; /* what the spawned ones hold of the C heap, and where that asks for a full collection */
@@ -591,7 +609,11 @@ typedef struct View {
     uint32_t nfuncs;
     int marking;             /* gc.marking: a cycle of the low-pause collector marks */
     int checked;
+    int thunks;              /* THUNKS_*: what BLACKHOLE and UPDATE do beside their store, 0 for nothing */
 } View;
+/* a cycle marks; and the program has suspensions and has spawned a fiber,
+   from when on each under evaluation says whose it is (runtime/fiber.c) */
+enum { THUNKS_MARKING = 1, THUNKS_OWNED = 2 };
 
 /* A file the program opened, by its handle (vm_file; runtime/files.c): a
    descriptor of the system, and what waits to be written to it or was read
@@ -1158,13 +1180,44 @@ static inline void gc_barrier_code(VM *vm, Obj *o) {
    go as if each field were overwritten, which the snapshot of the
    low-pause collector's cycle may reach by those fields alone; and the
    globals its code reads taken (gc_barrier_code). */
-static inline void vm_blackhole(VM *vm, Obj *o) {
+static inline void gc_blackhole(VM *vm, Obj *o) {
     if (vm->view.marking) {
         gc_barrier_code(vm, o);
         for (uint32_t i = 1; i < obj_scanned_fields(o); i++) gc_shade_old(vm, o, obj_field(o, i));
     }
     obj_blackhole(o);
 }
+/* BLACKHOLE, and UPDATE with v, of the suspension o, whose code the running
+   frame runs: a header write, and the write of an indirection past the
+   nursery's barrier; or, where a cycle marks or suspensions have owners
+   (View.thunks), what fiber.c does. */
+void vm_blackhole_slow(VM *vm, Obj *o);
+void vm_update_slow(VM *vm, Obj *o, Value v);
+static inline void vm_blackhole(VM *vm, Obj *o) {
+    if (vm->view.thunks) vm_blackhole_slow(vm, o);
+    else obj_blackhole(o);
+}
+static inline void vm_update(VM *vm, Obj *o, Value v) {
+    if (vm->view.thunks) { vm_update_slow(vm, o, v); return; }
+#ifdef RUNE_BARRIER_CARDS
+    obj_become_ind(vm, o, v);
+#else
+    if (val_is_ptr(v) && heap_is_young(vm, val_ptr(v)) && !heap_is_young(vm, o)) gc_write(o, obj_fields(o));
+    obj_is_ind(o, v);
+#endif
+}
+/* ENTER of v, which is no suspension ENTER may run as it is
+   (obj_is_unentered, obj_is_free_selector): under evaluation, by this
+   fiber, by nobody or by another, which is then waited for; or evaluated
+   by another since a FORCE found it a suspension. The VM exact, its pc past
+   the ENTER. ENTER_RUNS, its code is to run (lazy ML's); 1, Loop raised;
+   PRIM_SWITCHED, another fiber runs; ENTER_VALUE, the value is on the
+   stack for the RESULT. (runtime/fiber.c) */
+enum { ENTER_RUNS = 0, ENTER_VALUE = 4 };
+int vm_enter_slow(VM *vm, Value v);
+/* the frames above the one named id left by a raise: the suspensions whose
+   code they run nobody's (vm_raise, where THUNKS_OWNED) */
+void vm_thunks_left(VM *vm, size_t id);
 
 /* heap.c */
 void heap_init(VM *vm, size_t size);   /* a heap of that size (runtime/gc/) */
@@ -1498,6 +1551,7 @@ void vm_interrupt_bits(VM *vm, int clear, int set);
    the callee runs -- where compiled code's call polls -- never a jump
    back's. */
 #define INTERRUPT_LIMIT 4
+#define INTERRUPT_TURN 8   /* a fiber gives way at its polls: bin/runevm-turns alone (runtime/fiber.h, fiber_turn) */
 #define LIMIT_STACK 0
 #define LIMIT_HEAP 1
 static inline int vm_limit_due(const VM *vm) { return vm->fiber->limit_pending && !vm->fiber->interrupt_mask; }
@@ -1697,6 +1751,9 @@ extern const int isa_fibers;
 uint32_t isa_fiber_start(VM *vm, size_t *need);
 void isa_fiber_frame(VM *vm, Fiber *f, uint32_t start, Value closure);
 void isa_fiber_top(VM *vm);
+/* ... and f, which waits at the RESULT of its ENTER of v, put back to the
+   start of that ENTER */
+void isa_fiber_again(VM *vm, Fiber *f, Value v);
 /* what the instruction set tells at the end of a run (--jit-stats,
    RUNE_APPLY_STATS), its last message; and what of it outlives its VM --
    the JIT's state, whose code the VM's thread may still have frames of
