@@ -28,7 +28,7 @@ struct
   open Sh
 
   val ordered = ["thunkorder", "graph", "lazygraph"]
-  val programs = ["basic", "channel", "stacks", "cycle", "results", "deep", "dead", "rounding", "parked",
+  val programs = ["basic", "channel", "stacks", "cycle", "results", "deep", "dead", "rounding", "parked", "waits",
                   "thunks", "selectors", "lazy", "thunkdead", "cafs"] @ ordered
   fun source k = "tests/fibers/" ^ k ^ ".sml"
   fun fail (k, what) = say ("FAIL fibers." ^ k ^ ": " ^ what ^ "\n")

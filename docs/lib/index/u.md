@@ -388,6 +388,7 @@
 - `unpackString` (val): [BYTE](../basis/sig/BYTE.md#val-unpackstring) (`basis`)
 - `unpackStringVec` (val): [BYTE](../basis/sig/BYTE.md#val-unpackstringvec) (`basis`)
 - `unpackValues` (val): [SCM_CONTROL](../language/scheme/sig/SCM_CONTROL.md#val-unpackvalues) (`language/scheme`)
+- `unpark` (val): [FIBER](../basis/sig/FIBER.md#val-unpark) (`basis`)
 - `unparsed_entity_info` (type): [XML_DTD](../xml/sig/XML_DTD.md#type-unparsed_entity_info) (`xml`)
 - `unparsedEntities` (val): [XDM](../xdm/sig/XDM.md#val-unparsedentities) (`xdm`), [XML_DTD](../xml/sig/XML_DTD.md#val-unparsedentities) (`xml`)
 - `unparsedEntityPublicId` (val): [XDM](../xdm/sig/XDM.md#val-unparsedentitypublicid) (`xdm`)

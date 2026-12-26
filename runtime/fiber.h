@@ -9,6 +9,10 @@
      address of the struct, its low bit set, for one that was spawned; and
      FIBER_GONE once that one ended.
 
+   A wait of a fiber (fiber_wait) is an object of the same form, which
+   names the fiber too, until a value is given to the wait, the fiber
+   begins another or it ends: FIBER_GONE then (fiber_wait_close).
+
    No table keeps a fiber alive (D13): the collector's roots are the one
    that runs, those of the run queue and the first; of another, parked, the
    stack is taken where its object is reached, and one whose object is not
@@ -21,9 +25,16 @@
 
 #include "vm.h"
 
+/* A fiber is FIBER_PARKED in a park alone, where the value it waits for has
+   its place on the fiber's stack, and who gives one puts it there. One that
+   something else keeps from running is in a state of its own, whatever that
+   is -- FIBER_WAITS, where it is a suspension's value, whose place is made
+   as it comes: it may have begun a wait and handed it on before, and a value
+   given to that meanwhile is kept with the fiber (value, permit), as for one
+   that runs, until it parks. */
 enum { FIBER_RUNS = 0,      /* the worker's (vm->fiber) */
        FIBER_READY,         /* in the run queue */
-       FIBER_PARKED,        /* waits for a value, its place for it on its stack (fiber_unpark) */
+       FIBER_PARKED,        /* in its present wait (fiber_wait_park), or in fiber_park */
        FIBER_WAITS,         /* for a suspension another evaluates (vm_enter_slow) */
        FIBER_ENDED,         /* a struct with no fiber: kept for the next spawn */
        FIBER_MADE };        /* one taken for a spawn, which has no fiber yet */
@@ -78,7 +89,9 @@ static inline void fiber_touch(VM *vm, Fiber *f) { if (!f->touched) fiber_touche
 /* The primitives, called by PRIMPUSH, after which the frame that called
    may wait as one that made a call does (register/live.c): what is live in
    it there is what is live at their RESULT */
-static inline int prim_switches(int prim) { return prim == PRIM_fiber_yield || prim == PRIM_fiber_park; }
+static inline int prim_switches(int prim) {
+    return prim == PRIM_fiber_yield || prim == PRIM_fiber_park || prim == PRIM_fiber_wait_park;
+}
 
 #ifdef RUNE_FIBER_TURNS
 /* bin/runevm-turns, a VM for the tests alone: from the first spawn on a
@@ -103,6 +116,14 @@ int fiber_local(VM *vm);
 int fiber_local_set(VM *vm);
 int fiber_workers(VM *vm);
 int fiber_stat(VM *vm);
+int fiber_wait(VM *vm);
+int fiber_wait_park(VM *vm);
+int fiber_wait_unpark(VM *vm);
+
+/* The wait w over: the fiber that it was a wait of, or NULL where it was
+   over already. Whatever ends a wait ends it here and has won it where a
+   fiber comes back; nothing else writes the word */
+Fiber *fiber_wait_close(VM *vm, Obj *w);
 
 /* the stack of a fiber that ended or was found dead given back, and the
    struct kept for the next spawn or freed */

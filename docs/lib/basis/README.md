@@ -50,6 +50,7 @@ the system answer on Windows only.
 | Signature |  | Status |
 | --- | --- | --- |
 | [`ATOMIC`](sig/ATOMIC.md) | Cells whose every operation is one step, for a value that several fibers read and write. | extension |
+| [`FIBER`](sig/FIBER.md) | Fibers, the threads of control of one program, and what one of them waits with for another. | extension |
 
 ## Input and output
 
