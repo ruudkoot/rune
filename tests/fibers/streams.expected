@@ -1,0 +1,9 @@
+a full pipe: true, another runs: 1
+lines: 200, in order and whole: true
+a large one: true, waited: true, flushed
+a file's stream: 300 true
+bytes: true
+two readers: one\n two\n, three\n the end
+asked: name? / hello Ada\n
+read: x \nrest
+1 fiber is left, 0 waits

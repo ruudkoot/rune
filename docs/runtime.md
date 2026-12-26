@@ -1065,6 +1065,8 @@ worker's context (`VM.io`; [Operations that wait](#operations-that-wait)).
 | `net_recv`, `net_send`, `net_send_bytes` | the call, with `NET_MSG_DONTWAIT` where the system has it | the operation, a send of a stream until all has gone |
 | `net_wait` | with a time of 0 | the event or the time |
 | `foreign_blocking` (`RuneForeign.blocking`) | | the call, which a helper's thread makes |
+| `file_read_vec`, and for a line or a whole file `input_line`, `input_all`, `file_read_line`, `file_read_all` | what was read ahead, then the read, without waiting | the file's next read, and for a line or a file one after another until it is there ([The files](#the-files)) |
+| `file_wait`, which the library calls after a write, a flush or a close that says the bytes are under way | the write, without waiting | until what it gave the file has gone ([The files](#the-files)) |
 
 `posix_alarm` sets a timer that interrupts the fiber that set it. Every other
 primitive waits in place, the worker with it, as all of them do where fibers
@@ -1090,6 +1092,15 @@ wait the fiber began before is kept beside it until it parks there.
 record, since a collection may move the string. A read's come into a buffer
 that is made when they are there.
 
+*Standing in a line.* What a fiber waits for is not always an operation of
+its own: the reads and writes of a file are the file's, and several fibers
+wait for one of them. Such a fiber stands in a line (`FiberLine`, `fiber_waits_in`),
+each with a mark that says how much it waits for, and whoever hears that so
+much is done sends it on (`fiber_line_over`), its error in the fiber's
+`io_errno`. It is in the state `FIBER_ASKS` like the others and its
+primitive is called again, without a record. An interrupt takes it out of
+the line, and of what it waited for nothing is undone.
+
 *Hearing of it.* Where no fiber is ready the worker sleeps in the context
 until something is over, a time has come or somebody wakes it. While fibers
 are ready it looks there once in 61 turns (`FIBER_LOOK`), which compiled code
@@ -1102,7 +1113,9 @@ when the last of them begins to, is the first fiber's: its wait is over, its
 operation cancelled, and `Interrupt` raised where it waited, also where a
 deadlock would be told otherwise. What the operation did before that is not
 lost: a read that has its bytes gives them, a write of which some has gone
-says how much, and the interrupt is raised at the next poll. An alarm goes to
+says how much, and the interrupt is raised at the next poll. What a `print`
+or an output of a stream gave its file before it waited is the file's, and is
+written though the fiber is interrupted ([The files](#the-files)). An alarm goes to
 its fiber the same way, whether that runs, is ready or waits.
 
 *In a child of `fork`* there are the fibers, and none of their operations,
@@ -1621,8 +1634,53 @@ TextIO.stdOut`.
 
 A read takes what the descriptor has, at most what is asked, so that a line
 typed or what has come through a pipe is there at once. Only the primitives
-that read a line read ahead, and give back what they read too much, where the
-file seeks, before another process reads on or the file is written.
+that read a line or all of a file read ahead, and give back what they read
+too much, where the file seeks, before another process reads on or the file
+is written.
+
+**A write that would have to wait**, in a program that has spawned a fiber,
+stops the fiber that makes it and no other. A file whose descriptor has no
+room -- a full pipe, a terminal that is stopped, a socket -- takes the bytes
+all the same, and from then on they are the file's and not the fiber's
+(`struct FileOps`): an operation of the worker's context writes them, those
+of a later write wait behind it in a queue, and what the file's buffer holds
+goes behind them all. So
+
+* the bytes go in the order of the calls, whoever makes them, each piece
+  whole: a `print` of a second fiber, while the first waits in a full pipe,
+  comes after all that the first gave and not in the middle of it;
+* nothing is written twice or lost where a fiber is interrupted, since it
+  has given its bytes and only waited for room;
+* the bytes lie in the record or in the file's buffer, both outside the
+  heap, and never at an address that a collection may change.
+
+The write's primitive does not wait itself. `file_write`, `file_flush` and
+`file_close` say false with an error number of 0 where the bytes are under
+way, and the library then calls `file_wait`, which stands in the file's line
+until all that was given up to then has gone. So a write that has room, which
+is nearly every one, costs what it does without fibers. `print` answers
+nothing, so nobody could wait for it: the thread waits, while the file is
+more than a buffer behind. A write that fails leaves what did not go at the
+front of the queue, for the next to try again and to tell of, and whoever
+waits hears of it. Every file has a queue of its own, but that the standard
+error comes after what is under way to the standard output.
+
+Where a fiber may not wait -- in a foreign callback, in a program of one
+fiber, at an end of the run, before an image, a `fork` or an `exec` -- the
+thread waits until what is under way has gone and then writes in place, so
+that the order is the same there. A regular file is written in place always:
+it waits for the disk alone.
+
+**A read** that finds nothing is an operation of the file's too, and there is
+one of them at a time. A second fiber that reads the file meanwhile stands in
+line behind the first, so that no read is left waiting at the descriptor for
+what another has already brought. What it brings is read ahead, and whoever
+waits looks there again, the first of them first; what came of a line, or of
+a file that is read to its end, stays there until it is whole, so two fibers
+that read lines of one file each get whole lines. An interrupt takes a fiber
+out of the line, and the read back where nobody else waits for it, so that
+none is left at the terminal; bytes that it had brought by then are the next
+reader's.
 
 ## The machine
 

@@ -167,6 +167,7 @@ Io *vm_io(VM *vm) {
 }
 void fiber_io_release(VM *vm) {
     Io *io = vm->io;
+    files_ops_end(vm);
     vm->io = NULL;
     io_free(io);
     if (vm->shared->io_hub && !io_hub_busy(vm->shared->io_hub)) io_hub_free(vm->shared->io_hub);
@@ -259,6 +260,59 @@ static void until_over(VM *vm, Fiber *f, int v) {
     ready(&vm->shared->sched, f);
 }
 
+/* A fiber that stands in a line has its mark on its stack, and on top the
+   line's word. */
+static inline uint64_t line_mark(const Fiber *f) { return (uint64_t)val_imm(f->stack[f->sp - 2]); }
+/* f, which was taken out of its line, is ready */
+static void line_left(Fibers *s, Fiber *f) {
+    f->sp -= 2;
+    f->lined = 0;
+    s->nlined--;
+    if (f->again & AGAIN_PRIM) f->stack[f->sp++] = by_word(NULL);
+    ready(s, f);
+}
+/* the first of l waits no more */
+static void line_first(VM *vm, FiberLine *l, int e) {
+    Fiber *f = l->first;
+    if (!(l->first = f->queue)) l->last = NULL;
+    f->io_errno = e;
+    line_left(&vm->shared->sched, f);
+}
+void fiber_line_over(VM *vm, FiberLine *l, uint64_t mark, int e) {
+    while (l->first && line_mark(l->first) <= mark) line_first(vm, l, e);
+}
+static void wait_over(VM *vm, Fiber *f);
+void fiber_line_lost(VM *vm, FiberLine *l) {
+    for (Fiber *f; (f = l->first);) {
+        l->first = f->queue;
+        wait_over(vm, f);
+        f->state = FIBER_PARKED;
+        f->again = f->lined = 0;
+        vm->shared->sched.nlined--;
+    }
+    l->last = NULL;
+}
+/* The user's interrupt takes it out; but the last that waits for an
+   operation once that is over, which is taken back, so that nothing is left
+   under way for nobody */
+static void line_cut(VM *vm, Fiber *f) {
+    FiberLine *l = word_by(f->stack[f->sp - 1]);
+    Fiber *before = NULL;
+    if (l->op && l->first == f && l->last == f) {
+        f->again |= AGAIN_CUT;
+        io_cancel(vm->io, l->op);
+        return;
+    }
+    if (l->first == f) l->first = f->queue;
+    else {
+        for (before = l->first; before->queue != f; before = before->queue) { }
+        before->queue = f->queue;
+    }
+    if (l->last == f) l->last = before;
+    f->again = AGAIN_CUT;
+    line_left(&vm->shared->sched, f);
+}
+
 /* The user's interrupt raised in f, which waits, as it comes back; or where
    it waits for nothing, or masks the interrupt, at its next poll that may */
 static void fiber_cut(VM *vm, Fiber *f) {
@@ -269,6 +323,7 @@ static void fiber_cut(VM *vm, Fiber *f) {
         else f->again |= AGAIN_POLL;
         return;
     }
+    if (f->lined) { line_cut(vm, f); return; }
     if (f->state == FIBER_ASKS && !f->timed) {
         /* it is heard of when its operation is over, which may have ended before */
         f->again |= AGAIN_CUT;
@@ -314,8 +369,13 @@ static void hear(VM *vm) {
     }
     for (IoOp *op; (op = io_take(io));) {
         s->nwaiting--;
-        ready(s, (Fiber *)(uintptr_t)op->who);
+        if (op->who & 1) file_heard(vm, (OpenFile *)(uintptr_t)(op->who - 1), op);
+        else ready(s, (Fiber *)(uintptr_t)op->who);
     }
+}
+void fiber_hears(VM *vm) {
+    (void)io_wait(vm->io, TIME_NEVER);
+    hear(vm);
 }
 /* the interrupt's bits, read after what the worker wrote before: the handler
    sets its bit and then reads vm->io (vm_io) */
@@ -441,6 +501,29 @@ int fiber_waits(VM *vm, int prim, IoOp *op) {
     vm->sp--;
     return 0;
 }
+/* `who` of a fiber's operation is the fiber; of a file's the file, its low
+   bit set */
+int fiber_file_submits(VM *vm, OpenFile *f, IoOp *op) {
+    op->who = (uint64_t)(uintptr_t)f | 1;
+    one_waits(&vm->shared->sched);
+    if (!io_submit(vm->io, op)) return 0;
+    vm->shared->sched.nwaiting--;
+    return 1;
+}
+int fiber_waits_in(VM *vm, int prim, FiberLine *l, uint64_t mark) {
+    Fiber *me = vm->fiber;
+    vm_push(vm, mk_imm((int64_t)mark));
+    vm_push(vm, by_word(l));
+    fiber_leaves(vm, me);
+    me->again = (uint16_t)(prim + 1);
+    me->state = FIBER_ASKS;
+    me->lined = 1;
+    vm->shared->sched.nlined++;
+    me->queue = NULL;
+    if (l->last) l->last->queue = me; else l->first = me;
+    l->last = me;
+    return gives_way(vm);
+}
 int fiber_waits_for(VM *vm, int prim, int64_t ns) {
     waits_for_time(vm, FIBER_ASKS, sys_clock_ns() + ns);
     vm->fiber->again = (uint16_t)(prim + 1);
@@ -539,7 +622,7 @@ void fiber_dropped(VM *vm, Fiber *f) {
     f->raise_mark = 0;
     f->frames_active = 0;
     f->interrupt_mask = f->limit_pending = f->io_errno = 0;
-    f->stack_lent = f->permit = f->timed = 0;
+    f->stack_lent = f->permit = f->timed = f->lined = 0;
     f->again = 0;
     f->object = f->local = f->value = f->wait = mk_unit();
     f->state = FIBER_ENDED;
@@ -962,7 +1045,7 @@ void fiber_forked(VM *vm) {
     Fibers *s = &vm->shared->sched;
     if (!vm->io) return;
     for (Fiber *f = vm->shared->fibers; f; f = f->next) {
-        if (f->state != FIBER_ASKS || f->timed) continue;
+        if (f->state != FIBER_ASKS || f->timed || f->lined) continue;
         /* its operation is the parent's, so that nothing wakes it here: no
            park's either, whose value would be taken for the operation's */
         wait_over(vm, f);
@@ -970,6 +1053,7 @@ void fiber_forked(VM *vm) {
         f->again = 0;
         s->nwaiting--;
     }
+    s->nwaiting -= files_forked(vm);
     if (s->alarm.place) { io_timer_clear(vm->io, &s->alarm); s->alarm_of = NULL; s->nwaiting--; }
     int r = io_fork_child(vm->shared->io_hub, vm->io);
     if (r < 0) { sys_set_errno(-r); vm->io = NULL; vm_fatal(vm, "operations that wait: not to be had in the child of a fork"); }

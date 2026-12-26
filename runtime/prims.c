@@ -76,7 +76,7 @@ static Obj *check_obj(VM *vm, Value v, int kind, const char *prim) {
    before it reads only an n past a string's longest (the Basis's Size),
    and a file's bytes that cannot be held where it can tell how many there
    are (file_read_vec, read_all: vm_try_room). Else it reads into a buffer
-   outside the heap (read_buffer, or one grown as the bytes come) and
+   outside the heap (read_buffer, or the file's own: file_more) and
    raises Size only where the bytes that came cannot be held: past a
    string's longest, under --heap-limit after a collection, or a mapping
    the system refuses. That is after the read: a file or a descriptor that
@@ -98,14 +98,6 @@ static int raise_with(VM *vm, int arity, int k) {
 static inline int past_last(uint64_t i, const Obj *o) { return i >= obj_len(o) && (obj_len(o) != LEN_ESCAPE || i >= obj_length(o)); }
 static inline int past_end(uint64_t end, const Obj *o) { return end > obj_len(o) && (obj_len(o) != LEN_ESCAPE || end > obj_length(o)); }
 
-/* buf, grown to twice its cap, or NULL (and buf freed) where that would
-   pass a string's longest, or the system will not give it: a read's Size */
-static char *read_grown(char *buf, size_t *cap) {
-    char *grown = *cap > MAX_STRING ? NULL : realloc(buf, *cap * 2);
-    if (!grown) { free(buf); return NULL; }
-    *cap *= 2;
-    return grown;
-}
 /* the string of buf's n bytes, buf freed; NULL where it cannot be made */
 static Obj *read_string(VM *vm, char *buf, size_t n) {
     Obj *s = n > MAX_STRING ? NULL : vm_try_alloc(vm, K_STRING, 0, n);
@@ -1245,11 +1237,7 @@ static int64_t read_fd(VM *vm, OpenFile *f, int fd, char *buf, int64_t n, int ar
     return got;
 }
 
-/* Whether a read or a write of descriptor fd that would have to wait is one
-   that its fiber waits for: not of a file or a directory, which wait for the
-   disk alone and are read and written in place, nor where the program has
-   asked the descriptor not to wait */
-static int fd_waits(VM *vm, int fd) { return sys_desc_kind(fd) > 1 && io_waits(fiber_io(vm), fd) == 1; }
+int fiber_fd_waits(VM *vm, int fd) { return sys_desc_kind(fd) > 1 && io_waits(fiber_io(vm), fd) == 1; }
 /* the same of a socket whose call says -EAGAIN */
 static int socket_waits(VM *vm, int h) { return io_waits(fiber_io(vm), h) == 1; }
 
@@ -1264,7 +1252,7 @@ static int fiber_read(VM *vm, int fd, int64_t n) {
         int e = got < 0 ? sys_errno() : 0;
         if (e == EAGAIN || e == ENOSYS) {
             free(buf);
-            if (!fd_waits(vm, fd)) return -1;
+            if (!fiber_fd_waits(vm, fd)) return -1;
             op = fiber_op(vm, IO_READ, 0);
             op->h = fd;
             op->room = op->n = n;
@@ -1328,7 +1316,7 @@ static int fiber_write(VM *vm, int fd, Obj *s) {
         int e = gone < 0 ? sys_errno() : EAGAIN;
         if (gone == n || (gone < 0 && e != EAGAIN && e != ENOSYS)) return ret(vm, 2, mk_int(gone));
         if (gone < 0) gone = 0;
-        if (!fd_waits(vm, fd)) {
+        if (!fiber_fd_waits(vm, fd)) {
             int64_t k = sys_write_fd(fd, obj_bytes(s) + gone, n - gone);
             return ret(vm, 2, mk_int(k >= 0 ? gone + k : gone ? gone : -1));
         }
@@ -2325,16 +2313,14 @@ static int p_utf8_decode(VM *vm) {
 /* print and print_err write to the VM's files 1 and 2, as a stream of TextIO
    does: what owns the file owns all the program writes there
    (docs/plans/repl.md, D18 and M10; runtime/files.c) */
-static int p_print(VM *vm) {
-    Obj *s = check_obj(vm, ARG(0), K_STRING, "print");
-    (void)file_put(vm, file_standard(vm, 1), obj_bytes(s), obj_length(s));
+static inline int print_to(VM *vm, int i, const char *prim) {
+    Obj *s = check_obj(vm, ARG(0), K_STRING, prim);
+    OpenFile *f = file_standard(vm, i);
+    if (file_put(vm, f, obj_bytes(s), obj_length(s)) > 0) file_room(vm, f);
     return ret(vm, 1, mk_unit());
 }
-static int p_print_err(VM *vm) {
-    Obj *s = check_obj(vm, ARG(0), K_STRING, "print_err");
-    (void)file_put(vm, file_standard(vm, 2), obj_bytes(s), obj_length(s));
-    return ret(vm, 1, mk_unit());
-}
+static int p_print(VM *vm) { return print_to(vm, 1, "print"); }
+static int p_print_err(VM *vm) { return print_to(vm, 2, "print_err"); }
 static int p_flush_out(VM *vm) { (void)file_flush(vm, file_standard(vm, 1)); return ret(vm, 1, mk_unit()); }
 
 /* f put back by the n bytes a read took, where it seeks, before the read
@@ -2345,49 +2331,72 @@ static int read_undone(VM *vm, OpenFile *f, size_t n, int arity) {
     return raise_with(vm, arity, EXN_SIZE);
 }
 
+/* The file read ahead until there is a line, or, where `line` is 0, all of
+   it: *n bytes of what was read ahead. 0; or what the primitive prim returns
+   at once, whose fiber waits for more of the file and which is called again.
+   What came until then stays with the file, for whoever reads it next: two
+   fibers that read lines of one file have whole lines. */
+static int read_until(VM *vm, OpenFile *f, int prim, int line, size_t *n) {
+    int ends = file_ended(vm);
+    *n = 0;
+    if (!f) return 0;
+    for (size_t seen = 0;;) {
+        *n = f->nin - f->in_at;
+        const char *from = f->in + f->in_at, *end = line && *n > seen ? memchr(from + seen, '\n', *n - seen) : NULL;
+        if (end) *n = (size_t)(end - from) + 1;
+        if (end || ends) return 0;
+        seen = *n;
+        int64_t k = file_more(vm, f, fiber_may_wait(vm));
+        if (k == FILE_WAITS) {
+            int r = file_reads(vm, f, prim, 4096);
+            if (r > 0) return r;
+            ends = r < 0;
+        } else ends = k <= 0;
+    }
+}
+/* the n bytes of it, and `more` after them where that is not NULL, as a
+   string; NULL, and they are given back (read_undone), where a string may
+   not have so many or the heap does not hold them */
+static Obj *read_ahead(VM *vm, OpenFile *f, size_t n, const char *more) {
+    size_t all = n + (more ? 1 : 0);
+    Obj *s = all > (size_t)MAX_STRING ? NULL : vm_try_alloc(vm, K_STRING, 0, all);
+    if (s) {
+        if (n) memcpy(obj_bytes(s), f->in + f->in_at, n);
+        if (more) obj_bytes(s)[n] = *more;
+    }
+    file_took(f, n);
+    if (!s) file_unread(f, n);
+    return s;
+}
 /* Read one line (including its newline) from f; a final line without a
    newline gets one (Basis). Pops `arity` arguments, pushes string option.
-   A line longer than a string may be, or than the heap holds, is Size
-   (read_undone). */
-static int read_line(VM *vm, OpenFile *f, int arity) {
-    size_t cap = 128, n = 0;
-    char *buf = malloc(cap);
-    if (!buf) return raise_with(vm, arity, EXN_SIZE);
-    int c;
-    while ((c = file_read_byte(vm, f)) >= 0) {
-        if (n + 1 >= cap && !(buf = read_grown(buf, &cap))) return read_undone(vm, f, n + 1, arity);
-        buf[n++] = (char)c;
-        if (c == '\n') break;
-    }
-    if (n == 0) { free(buf); return ret(vm, arity, mk_con0(0)); }
-    size_t took = n;
-    if (buf[n - 1] != '\n') buf[n++] = '\n';
-    Obj *s = read_string(vm, buf, n);
-    if (!s) return read_undone(vm, f, took, arity);
-    Value r = mk_some(vm, mk_ptr(s));
-    return ret(vm, arity, r);
+   A line longer than a string may be, or than the heap holds, is Size. */
+static int read_line(VM *vm, OpenFile *f, int prim, int arity) {
+    size_t n;
+    int r = read_until(vm, f, prim, 1, &n);
+    if (r) return r;
+    if (n == 0) return ret(vm, arity, mk_con0(0));
+    Obj *s = read_ahead(vm, f, n, f->in[f->in_at + n - 1] == '\n' ? NULL : "\n");
+    if (!s) return raise_with(vm, arity, EXN_SIZE);
+    Value v = mk_some(vm, mk_ptr(s));
+    return ret(vm, arity, v);
 }
 /* Read the rest of f into a string. More than a string may hold, or than
    the heap can make, is Size: before anything is read where f is a file
    whose length can be told, else once the bytes are read (read_undone). */
-static int read_all(VM *vm, OpenFile *f, int arity) {
-    int64_t left = file_left(f);
+static int read_all(VM *vm, OpenFile *f, int prim, int arity) {
+    int64_t left = f && !fiber_came(vm) ? file_left(f) : -1;
     if (left > MAX_STRING || (left > 0 && !vm_try_room(vm, K_STRING, (uint64_t)left))) return raise_with(vm, arity, EXN_SIZE);
-    size_t cap = 4096, n = 0;
-    char *buf = malloc(cap);
-    if (!buf) return raise_with(vm, arity, EXN_SIZE);
-    int64_t k;
-    while ((k = file_read(vm, f, buf + n, (int64_t)(cap - n), NULL)) > 0) {
-        n += (size_t)k;
-        if (n == cap && !(buf = read_grown(buf, &cap))) return read_undone(vm, f, n, arity);
-    }
-    Obj *s = read_string(vm, buf, n);
-    if (!s) return read_undone(vm, f, n, arity);
+    size_t n;
+    int r = read_until(vm, f, prim, 0, &n);
+    if (r) return r;
+    Obj *s = f ? read_ahead(vm, f, n, NULL) : vm_string_from(vm, "", 0);
+    if (!s) return raise_with(vm, arity, EXN_SIZE);
     return ret(vm, arity, mk_ptr(s));
 }
 /* the VM's standard input, which is the process's but in one of several VMs (runtime/copies.c) */
-static int p_input_line(VM *vm) { return read_line(vm, file_standard(vm, 0), 1); }
-static int p_input_all(VM *vm) { return read_all(vm, file_standard(vm, 0), 1); }
+static int p_input_line(VM *vm) { return read_line(vm, file_standard(vm, 0), PRIM_input_line, 1); }
+static int p_input_all(VM *vm) { return read_all(vm, file_standard(vm, 0), PRIM_input_all, 1); }
 
 /* --- files: handles are vm_file's; an invalid or closed one yields NULL --- */
 static OpenFile *file_of(VM *vm, Value h, const char *prim) {
@@ -2419,16 +2428,28 @@ static int p_file_open(VM *vm) {
     Value r = mk_some(vm, mk_int((int64_t)h));   /* may collect; the path string is no longer needed */
     return ret(vm, 2, r);
 }
-/* what a call on a file did, 0 or -1 with errno, as a bool, io_errno saying why it is false */
+/* what a call on a file did, 0 or -1 with errno, as a bool, io_errno saying
+   why it is false: 0 where it is 1, what is written being under way, for
+   which the fiber is to wait by file_wait. So the primitives that write push
+   no RESULT, which most of the writes need not have */
 static int done(VM *vm, int arity, int r) {
-    if (r < 0) vm->fiber->io_errno = errno;
+    if (r) vm->fiber->io_errno = r < 0 ? errno : 0;
     return ret(vm, arity, mk_bool(r == 0));
 }
 /* false where the close fails, or the write of what waited before it (a
-   full device), io_errno saying why; the handle is closed either way */
+   full device), io_errno saying why; the handle is closed either way, but
+   where io_errno is 0: then it is to be closed again after file_wait */
 static int p_file_close(VM *vm) {
     OpenFile *f = file_of(vm, ARG(0), "file_close");
-    return done(vm, 1, f && val_imm(ARG(0)) >= 3 ? file_close(vm, f) : 0);
+    if (!f || val_imm(ARG(0)) < 3) return done(vm, 1, 0);
+    return done(vm, 1, file_send(vm, f) > 0 ? 1 : file_close(vm, f));
+}
+/* true once what was written to the file has gone, false where that failed */
+static int p_file_wait(VM *vm) {
+    OpenFile *f = file_of(vm, ARG(0), "file_wait");
+    if (fiber_came(vm)) return ret(vm, 1, mk_bool(vm->fiber->io_errno == 0));
+    int r = f ? file_waits(vm, f, PRIM_file_wait) : 0;
+    return r > 0 ? r : done(vm, 1, r);
 }
 static int p_file_write(VM *vm) {
     OpenFile *f = file_of(vm, ARG(1), "file_write");
@@ -2451,7 +2472,7 @@ static int p_file_write_char(VM *vm) {
    for a handle that is closed or none, which holds nothing */
 static int p_file_flush(VM *vm) {
     OpenFile *f = file_of(vm, ARG(0), "file_flush");
-    return done(vm, 1, f ? file_flush(vm, f) : 0);
+    return done(vm, 1, f ? file_send(vm, f) : 0);
 }
 /* file_buffer (h, buffer, waiting): the stream on file h buffers in an array
    of bytes of its own, of which the first !waiting wait to be written; the
@@ -2464,14 +2485,32 @@ static int p_file_buffer(VM *vm) {
     return ret(vm, 3, mk_unit());
 }
 static int p_file_read_line(VM *vm) {
-    OpenFile *f = file_of(vm, ARG(0), "file_read_line");
-    if (!f) return ret(vm, 1, mk_con0(0));
-    return read_line(vm, f, 1);
+    return read_line(vm, file_of(vm, ARG(0), "file_read_line"), PRIM_file_read_line, 1);
 }
 static int p_file_read_all(VM *vm) {
-    OpenFile *f = file_of(vm, ARG(0), "file_read_all");
-    if (!f) return ret(vm, 1, mk_ptr(vm_string_from(vm, "", 0)));
-    return read_all(vm, f, 1);
+    return read_all(vm, file_of(vm, ARG(0), "file_read_all"), PRIM_file_read_all, 1);
+}
+/* file_read_vec by a fiber (fiber_may_wait), with a buffer of `room` bytes:
+   -1 where it need not wait, and is to be done in place */
+static int fiber_file_read(VM *vm, OpenFile *f, char *block, size_t room, int64_t n) {
+    int64_t k = file_ended(vm) ? 0 : FILE_WAITS;
+    if (!f || n == 0) return -1;
+    char *buf = block;
+    if (k && (uint64_t)n > room) {
+        if (file_left(f) >= 0) return -1;
+        buf = read_buffer(&n);
+        if (!buf) return raise_with(vm, 2, EXN_SIZE);
+    }
+    while (k == FILE_WAITS && (k = file_read_now(vm, f, buf, n)) == FILE_WAITS) {
+        int r = file_reads(vm, f, PRIM_file_read_vec, n);
+        if (r > 0) { if (buf != block) free(buf); return r; }
+        if (r == FILE_ENDS) k = 0;
+    }
+    size_t got = k < 0 ? 0 : (size_t)k;
+    Obj *s = buf == block ? vm_try_alloc(vm, K_STRING, 0, got) : read_string(vm, buf, got);
+    if (!s) return read_undone(vm, f, got, 2);
+    if (buf == block && got) memcpy(obj_bytes(s), block, got);
+    return ret(vm, 2, mk_ptr(s));
 }
 /* Read at most n bytes, waiting for one (PrimIO's readVec), the empty
    string at the end of the file: one read of the descriptor, which gives a
@@ -2481,9 +2520,13 @@ static int p_file_read_vec(VM *vm) {
     check_tag(vm, ARG(0), T_INT, "file_read_vec");
     int64_t n = val_imm(ARG(0));
     if (n < 0 || n > MAX_STRING) return raise_with(vm, 2, EXN_SIZE);
+    char block[4096];   /* a stream's chunk, read with no buffer made */
+    if (fiber_may_wait(vm)) {
+        int r = fiber_file_read(vm, f, block, sizeof block, n);
+        if (r >= 0) return r;
+    }
     if (!f || n == 0) return ret(vm, 2, mk_ptr(vm_string_from(vm, "", 0)));
     int raised;
-    char block[4096];   /* a stream's chunk, read with no buffer made */
     if ((uint64_t)n <= sizeof block) {
         int64_t k = read_fd(vm, f, f->fd, block, n, 2, &raised);
         if (raised) return 1;
@@ -2589,7 +2632,7 @@ static void free_array(char **a) {
    while the argument is still on the stack. */
 static int p_posix_fork(VM *vm) {
     if (foreign_live(vm->shared->foreign) || vm->addresses_used) { vm->fiber->io_errno = EBUSY; sys_set_errno(EBUSY); return ret(vm, 1, mk_int(-1)); }
-    files_flush_standard(vm);
+    files_settle(vm);
     if (vm->shared->gc_log) fflush(vm->shared->gc_log);
     if (vm->shared->emulate_fork || !sys_has_fork()) return ret(vm, 1, mk_int(vm_fork(vm)));
     if (vm->io) io_fork_begin(vm->shared->io_hub);
@@ -2607,7 +2650,7 @@ static int exec_with(VM *vm, Value pathValue, Value argsValue, char **envp, int 
     fiber_alarm_given(vm);
     char *path = c_string(vm, pathValue, "posix_exec");
     char **argv = string_array(vm, argsValue, "posix_exec", NULL);
-    files_flush_standard(vm);
+    files_settle(vm);
     int r = sys_exec(path, argv, envp, search);
     free(path);
     free_array(argv);

@@ -553,6 +553,7 @@ enum Prim {
   PRIM_fiber_wait_until = 547,
   PRIM_rt_io_backend = 548,
   PRIM_foreign_blocking = 549,
+  PRIM_file_wait = 550,
   PRIM__COUNT
 };
 
@@ -1107,6 +1108,7 @@ static const char *const prim_names[] = {
   "fiber_wait_until",
   "rt_io_backend",
   "foreign_blocking",
+  "file_wait",
 };
 
 static const unsigned char prim_arity[] = {
@@ -1660,6 +1662,7 @@ static const unsigned char prim_arity[] = {
   3,
   1,
   2,
+  1,
 };
 
 /* what each primitive's result is (the representations of
@@ -2216,12 +2219,18 @@ static const unsigned char prim_result[] = {
   5,
   6,
   0,
+  5,
 };
 
 /* whether a primitive may give the worker to another fiber (the effect
    Switches of src/isa/isa.sml; runtime/fiber.h) */
 static inline int prim_switches(int prim) {
   switch (prim) {
+  case PRIM_input_line:
+  case PRIM_input_all:
+  case PRIM_file_read_line:
+  case PRIM_file_read_all:
+  case PRIM_file_read_vec:
   case PRIM_time_sleep:
   case PRIM_posix_waitpid:
   case PRIM_posix_read:
@@ -2238,6 +2247,7 @@ static inline int prim_switches(int prim) {
   case PRIM_fiber_wait_park:
   case PRIM_fiber_wait_until:
   case PRIM_foreign_blocking:
+  case PRIM_file_wait:
     return 1;
   default: return 0;
   }
@@ -2793,6 +2803,7 @@ static inline int prim_switches(int prim) {
   X(fiber_wait_unpark) \
   X(fiber_wait_until) \
   X(rt_io_backend) \
-  X(foreign_blocking)
+  X(foreign_blocking) \
+  X(file_wait)
 
 #endif

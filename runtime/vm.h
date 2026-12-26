@@ -539,6 +539,7 @@ typedef struct Fiber {
     uint8_t rounding;        /* the rounding of reals it left the worker with (VM.rounding) */
     uint8_t stack_lent;      /* (limit_pending, below) */
     uint8_t timed;           /* what it waits by, the word on top of its stack, is a time (runtime/fiber.c) */
+    uint8_t lined;           /* it is a line that it stands in (FiberLine) */
     /* while it is not 0, the polls leave the user's interrupt and a passed
        limit waiting (VM.interrupt); an image keeps it */
     int interrupt_mask;
@@ -565,8 +566,14 @@ typedef struct Fiber {
        is to find that (runtime/register/jit/emit.c, switch_to_next) */
     const void *at;
     struct Fiber *next;      /* (VMShared.fibers) */
-    struct Fiber *queue;     /* the next in the run queue, or of the structs that wait for a spawn */
+    struct Fiber *queue;     /* the next in the run queue or in a line, or of the structs that wait for a spawn */
 } Fiber;
+/* Fibers that wait for something of the runtime's, first come first
+   (fiber_waits_in, runtime/fiber.h) */
+typedef struct FiberLine {
+    Fiber *first, *last;
+    struct IoOp *op;         /* what they all wait for, taken back where the last of them is interrupted; or NULL */
+} FiberLine;
 
 /* The program's fibers and their scheduler (runtime/fiber.c, and the
    collector's part, runtime/gc/fibers.c): one queue, one worker */
@@ -597,6 +604,7 @@ typedef struct Fibers {
        fibers are ready; the operation that a primitive called again is to
        find, and that one is (comes_back); records of times that are free */
     size_t nwaiting;
+    size_t nlined;           /* the fibers that stand in lines */
     int64_t turns;
     int coming;
     struct IoOp *answer;
@@ -641,8 +649,9 @@ typedef struct OpenFile {
     uint8_t each;            /* when out is written (SYS_OUT_BLOCKS, SYS_OUT_LINES, SYS_OUT_WRITES: sys/sys.h) */
     char *out;               /* what waits to be written, nout bytes; NULL before the first */
     size_t nout, left;       /* left: how many more a write adds and looks no further, 0 where each one looks */
-    char *in;                /* what was read ahead: the bytes from in_at to nin (file_read_byte) */
-    size_t in_at, nin;
+    char *in;                /* what was read ahead: the bytes from in_at to nin; for a line or a whole file, more than a block */
+    size_t in_at, nin, in_room;
+    struct FileOps *ops;     /* the writes of a program with fibers that are under way (runtime/files.c); NULL before the first */
     size_t buffer, waiting;  /* the stream's own buffer in the heap, an array of bytes, and the ref of how many of
                                 it wait to be written (file_buffer): their handles plus one, 0 for none */
     char *path;              /* what it was opened by, for an image that a process does not inherit
@@ -1342,16 +1351,45 @@ int files_make(VM *vm);                      /* the standard streams, the first 
 static inline OpenFile *file_standard(const VM *vm, int i) { return &vm->shared->files[0][i]; }   /* one of them */
 int file_put_slowly(VM *vm, OpenFile *f, const char *p, size_t n);
 int file_flush(VM *vm, OpenFile *f);           /* what waits is written, the stream's own buffer too */
+/* the same, but that where the write would have to wait and the fiber may,
+   the file has the bytes and the answer is 1, as it is file_put's then: the
+   fiber is to wait until they have gone (file_waits) */
+int file_send(VM *vm, OpenFile *f);
+/* until what was given to the file has gone: 0; -1, with errno, where that
+   failed; or what the primitive prim returns at once, which is called again
+   (fiber_came), the fiber's io_errno saying how it went, 0 for well */
+int file_waits(VM *vm, OpenFile *f, int prim);
+/* until no more than a buffer of it is left to write: print's, which answers
+   nothing */
+void file_room(VM *vm, OpenFile *f);
+void file_heard(VM *vm, OpenFile *f, const struct IoOp *op);   /* its operation op is over (runtime/fiber.c) */
+void files_ops_end(VM *vm);                    /* before the context goes: what is not written by now is given up */
+size_t files_forked(VM *vm);                   /* in the child of a fork: what is under way is the parent's. How many files had some */
 int file_close(VM *vm, OpenFile *f);           /* flushed and closed, closed even where that fails */
 int64_t file_tell(const OpenFile *f);          /* where the program is in the file; -1: it has no positions */
 int file_seek(VM *vm, OpenFile *f, int64_t to);
 int64_t file_left(const OpenFile *f);          /* what is left to read of a file that seeks; -1 of another */
 int64_t file_read(VM *vm, OpenFile *f, char *buf, int64_t n, const volatile int *interrupt);   /* as sys_read_fd */
-int file_read_byte(VM *vm, OpenFile *f);       /* -1 at the end */
+/* the same by a fiber that may wait (fiber_may_wait): FILE_WAITS where it has
+   to. And more of the file read ahead, from f->in + f->in_at to
+   f->in + f->nin: how much; of which file_took takes n bytes */
+#define FILE_WAITS (-2)
+int64_t file_read_now(VM *vm, OpenFile *f, char *buf, int64_t n);
+int64_t file_more(VM *vm, OpenFile *f, int may);
+void file_took(OpenFile *f, size_t n);
+/* The fiber waits until more of the file was read ahead, by a read of n
+   bytes or by the one that another waits for: what the primitive prim
+   returns at once, which is called again, and then asks file_ended whether
+   the read brought nothing, as at the end. Where it need not wait: 0, there
+   is more, or FILE_ENDS */
+#define FILE_ENDS (-1)
+int file_reads(VM *vm, OpenFile *f, int prim, int64_t n);
+int file_ended(VM *vm);
 void file_read_back(OpenFile *f);              /* what was read ahead given back, where the file seeks */
 void file_unread(OpenFile *f, size_t n);       /* and the n bytes before it */
 void file_buffer(VM *vm, OpenFile *f, Value buffer, Value waiting);   /* the file has a stream that buffers in the heap */
 void files_flush_standard(VM *vm);
+void files_settle(VM *vm);
 void files_flush(VM *vm);                    /* every file */
 void files_give_back(VM *vm);                /* every file's file_read_back */
 void files_forget_heap(VM *vm);

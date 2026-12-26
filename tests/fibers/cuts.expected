@@ -1,0 +1,5 @@
+catches: true
+a write: interrupted, printed, true after\n
+a read: interrupted, 0 waits, for the next\n
+beside another: interrupted, for the other\n
+1 fiber is left, 0 waits

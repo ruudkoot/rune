@@ -114,6 +114,28 @@ int fiber_waits_for(VM *vm, int prim, int64_t ns);
 /* the operation the primitive waited for, or NULL where it is called for the
    first time. To be asked first of all */
 struct IoOp *fiber_answer(VM *vm);
+/* the same for what is not over when an operation is, but when enough of it
+   is: the fiber stands in the line l until fiber_line_over says that `mark`
+   was reached, or more, and prim is called again, without a record. The
+   marks of a line do not fall. Each fiber is told in its io_errno how it
+   went, by the e it is given, 0 for well */
+int fiber_waits_in(VM *vm, int prim, FiberLine *l, uint64_t mark);
+void fiber_line_over(VM *vm, FiberLine *l, uint64_t mark, int e);
+/* in the child of a fork: nobody brings here what those in l wait for */
+void fiber_line_lost(VM *vm, FiberLine *l);
+/* whether the primitive is called again, for those that have no record */
+static inline int fiber_came(const VM *vm) { return vm->shared->sched.coming; }
+/* An operation that is no fiber's but a file's: it is submitted, and once it
+   is over file_heard is told. 1: it is over already, and nothing is told */
+int fiber_file_submits(VM *vm, OpenFile *f, struct IoOp *op);
+/* the thread waits, for something that may not wait as its fiber alone:
+   until something has come from outside, which is seen to */
+void fiber_hears(VM *vm);
+/* Whether a read or a write of descriptor fd that would have to wait is one
+   that its fiber waits for: not of a file or a directory, which wait for the
+   disk alone and are read and written in place, nor where the program has
+   asked the descriptor not to wait */
+int fiber_fd_waits(VM *vm, int fd);
 /* Fiber.again: the primitive, from 1; and that the user's interrupt is to be
    raised as the fiber comes back, or is to wait for it at its next poll */
 enum { AGAIN_PRIM = 0x3FFF, AGAIN_POLL = 0x4000, AGAIN_CUT = 0x8000 };

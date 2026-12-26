@@ -10,6 +10,7 @@ struct
   val fileWrite = _prim "file_write" : int * string -> bool
   val fileWriteChar = _prim "file_write_char" : int * char -> bool
   val fileFlush = _prim "file_flush" : int -> bool
+  val fileWait = _prim "file_wait" : int -> bool
   (* the first of an array's bytes, as many as the ref says, wait to be
      written to the file: fileFlush and fileClose write them and set the ref
      to 0, and so does the VM when the run ends *)
@@ -26,6 +27,11 @@ struct
   val chunkSize = 4096
 
   fun sysError () = RuneError.SysErr (fileError (), SOME (RuneError.fromInt (fileErrno ())))
+  (* what a write or a flush that said false would raise, as SOME. With
+     errno 0 it has not failed: the VM has the bytes and writes them as the
+     file has room, and the fiber waits here until they have gone, the others
+     running meanwhile *)
+  fun failed (fd : int) = if fileErrno () = 0 andalso fileWait fd then NONE else SOME (sysError ())
 
   (* mode: 0 read, 1 write and truncate, 2 append *)
   fun open' (function, mode) name =
@@ -69,17 +75,21 @@ struct
      stream over a file the library opened holds what it buffers itself, and
      tells the VM of it (buffer), so nothing is lost either. *)
   fun writeString (fd, name) s =
-    if fileWrite (fd, s) then size s else raise sysError ()
+    if fileWrite (fd, s) then size s else case failed fd of NONE => size s | SOME e => raise e
   (* write (fd, s): s to the file, and NONE; or what writeString would
      raise, as SOME: a stream's write that needs no handler (streamio_fn.sml) *)
-  fun write (fd, s) = if fileWrite (fd, s) then NONE else SOME (sysError ())
+  fun write (fd, s) = if fileWrite (fd, s) then NONE else failed fd
   (* the same of one character (output1), with no string made *)
-  fun put (fd, c) = if fileWriteChar (fd, c) then NONE else SOME (sysError ())
+  fun put (fd, c) = if fileWriteChar (fd, c) then NONE else failed fd
   (* a close or a flush that fails (the last of a buffer not written: a
-     full device) raises, as a write does; the stream's layer makes it Io *)
-  fun close (fd : int) () = if fileClose fd then () else raise sysError ()
+     full device) raises, as a write does; the stream's layer makes it Io.
+     A close that would have to wait has closed nothing yet *)
+  fun close (fd : int) () =
+    if fileClose fd then ()
+    else if fileErrno () = 0 then (ignore (fileWait fd); close fd ())
+    else raise sysError ()
   fun closeNothing () = ()
-  fun flush (fd : int) () = if fileFlush fd then () else raise sysError ()
-  (* the same, what flush would raise as SOME *)
-  fun flushed (fd : int) () = if fileFlush fd then NONE else SOME (sysError ())
+  (* what a flush would raise, as SOME *)
+  fun flushed (fd : int) () = if fileFlush fd then NONE else failed fd
+  fun flush (fd : int) () = case flushed fd () of NONE => () | SOME e => raise e
 end

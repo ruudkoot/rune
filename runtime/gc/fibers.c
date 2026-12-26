@@ -105,7 +105,7 @@ void gc_fibers_roots(VM *vm, void (*visit)(VM *, Value *)) {
     reached(vm, s->first);
     for (Fiber *f = s->head; f; f = f->queue) reached(vm, f);
     if (s->alarm_of) reached(vm, s->alarm_of);
-    if (s->nwaiting)
+    if (s->nwaiting || s->nlined)
         for (Fiber *f = vm->shared->fibers; f; f = f->next) if (f->state == FIBER_ASKS || f->timed) reached(vm, f);
 }
 

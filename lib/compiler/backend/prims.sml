@@ -552,7 +552,8 @@ struct
     ("fiber_wait_unpark", 546, 2),
     ("fiber_wait_until", 547, 3),
     ("rt_io_backend", 548, 1),
-    ("foreign_blocking", 549, 2)
+    ("foreign_blocking", 549, 2),
+    ("file_wait", 550, 1)
   ]
   val byName =
     List.foldl (fn ((n, i, a), m) => StringMap.insert (m, n, (i, a))) StringMap.empty table
@@ -1301,7 +1302,8 @@ struct
             (* fiber_wait_unpark *) ([6, 0], 5),
             (* fiber_wait_until *) ([6, 1, 6], 5),
             (* rt_io_backend *) ([8], 6),
-            (* foreign_blocking *) ([10, 6], 6)]);
+            (* foreign_blocking *) ([10, 6], 6),
+            (* file_wait *) ([1], 5)]);
          repsAt i)
   fun repsOf name = case find name of SOME (i, _) => repsAt i | NONE => NONE
   (* what each primitive may do, by its number (effectsAt) or its
@@ -1867,7 +1869,8 @@ struct
             (* fiber_wait_unpark *) (64, 63, 63),
             (* fiber_wait_until *) (79, 63, 63),
             (* rt_io_backend *) (72, 63, 63),
-            (* foreign_blocking *) (79, 63, 63)]);
+            (* foreign_blocking *) (79, 63, 63),
+            (* file_wait *) (79, 63, 63)]);
          effectsAt i)
   fun effectsOf name = case find name of SOME (i, _) => effectsAt i | NONE => NONE
 end
@@ -2441,7 +2444,8 @@ struct
              (* fiber_wait_unpark *) ([Con ("ref", [Var 0]), Var 0], Con ("bool", [])),
              (* fiber_wait_until *) ([Con ("ref", [Var 0]), Con ("int", []), Tuple [Con ("exn", []), Con ("exn", [])]], Con ("bool", [])),
              (* rt_io_backend *) ([Con ("unit", [])], Con ("string", [])),
-             (* foreign_blocking *) ([Con ("Word64.word", []), Con ("string", [])], Tuple [Con ("bool", []), Con ("Word64.word", []), Con ("string", []), Con ("string", []), Con ("int", []), Con ("Word32.word", [])])]
+             (* foreign_blocking *) ([Con ("Word64.word", []), Con ("string", [])], Tuple [Con ("bool", []), Con ("Word64.word", []), Con ("string", []), Con ("string", []), Con ("int", []), Con ("Word32.word", [])]),
+             (* file_wait *) ([Con ("int", [])], Con ("bool", []))]
         in types := SOME v; v end
   (* find name = SOME (parameters, result) *)
   fun find name = case Prims.find name of SOME (i, _) => SOME (Vector.sub (all (), i)) | NONE => NONE

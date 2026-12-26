@@ -123,9 +123,9 @@ command_name     1  unit -> string           The bytecode file name.
 
 # --- files (handles: 0 stdin, 1 stdout, 2 stderr, others from file_open) ---
 file_open        2  string * int -> int option   Open a file (mode 0 read, 1 write/truncate, 2 append, 3 read and write: made where it is not there, kept where it is); NONE on failure.
-file_close       1  int -> bool              Close a handle (no-op for 0-2 and already closed handles); false where the system's close fails, file_errno saying why.
-file_write       2  int * string -> bool     Write bytes; false if the handle is invalid or the write fails.
-file_flush       1  int -> bool              Flush a handle; false where the system's flush fails (a full device), file_errno saying why.
+file_close       1  int -> bool              Close a handle (no-op for 0-2 and already closed handles); false where the system's close fails, file_errno saying why, or 0: what was written is under way, and the handle is to be closed again after file_wait.
+file_write       2  int * string -> bool     Write bytes; false if the handle is invalid or the write fails, file_errno saying why, or 0: the file has the bytes and writes them as there is room, for which file_wait waits. That is so only where the calling fiber may wait alone, as for file_flush, file_write_char and file_close.
+file_flush       1  int -> bool              Flush a handle; false where the system's write fails (a full device), file_errno saying why, or 0 as for file_write.
 file_read_line   1  int -> string option     Read a line including its newline (a last line without one gets it); NONE at end of file, and from then on.
 file_read_all    1  int -> string            Read the rest of a handle, including what the file has gained since an end of file.
 file_error       1  unit -> string           strerror text of the last failed file_open, file_write, file_flush or file_close.
@@ -170,7 +170,7 @@ date_offset      1  int -> int               Seconds by which local time is ahea
 date_format      3  string * int list * int -> string   strftime of the parts.
 os_system        1  string -> int            Run a command with the shell and wait; what it exited with, or 256 plus the signal that ended it, or ~1.
 os_getenv        1  string -> string option   The value of an environment variable; NONE with sys_errno cleared when absent, or with an error on failure.
-file_errno       1  unit -> int              The errno of the last file_open, file_write, file_flush or file_close that failed.
+file_errno       1  unit -> int              The errno of the calling fiber's last file_open, file_write, file_write_char, file_flush, file_close or file_wait that said false; 0 where what was written is under way.
 os_mkdir         1  string -> int            Make a directory; 0, or ~1 with the reason in sys_errno.
 os_rmdir         1  string -> int            Remove an empty directory.
 os_chdir         1  string -> int            Change the working directory.
@@ -638,3 +638,4 @@ fiber_wait_unpark 2  'a ref * 'a -> bool      Give the wait its value and true, 
 fiber_wait_until 3  'a ref * int * (exn * exn) -> bool   Wait as fiber_wait_park does, but no longer than until the clock of rt_clock_ns reads that many microseconds: true where the wait has its value, which fiber_wait_park then gives at once; false where the time came first, and the wait is over. The exceptions as fiber_wait_park's.
 rt_io_backend    1  unit -> string           What the program's operations that wait are answered by: uring, epoll, port or place (runevm --io=), made ready if it was not; "" where the system lets it have none.
 foreign_blocking 2  Word64.word * string -> bool * Word64.word * string * string * int * Word32.word   What the operation of foreign that calls does, for a prepared call that may wait: its fiber waits while a helper thread makes it, and it enters no callback. The prepared call, its encoded arguments; the answer is foreign's.
+file_wait        1  int -> bool              Wait until what was written to the handle has gone, the other fibers running meanwhile: true, or false where that failed, file_errno saying why. True at once where nothing is under way.

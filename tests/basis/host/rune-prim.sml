@@ -785,7 +785,7 @@ struct
   val rw = FS.S.flags [FS.S.irusr, FS.S.iwusr, FS.S.irgrp, FS.S.iwgrp, FS.S.iroth, FS.S.iwoth]
 
   fun noteError (SOME e) = lastErrno := SysWord.toInt (Posix.Error.toWord e)
-    | noteError NONE = ()
+    | noteError NONE = if !lastErrno = 0 then lastErrno := ~1 else ()   (* (0 says that nothing failed) *)
 
   fun lookup h =
     let fun go [] = NONE
@@ -854,7 +854,7 @@ struct
     | file_write (h, s) =
       (case lookup h of
          SOME (Writer fd) => (writeAll (fd, s); true)
-       | _ => (lastError := OS.errorMsg Posix.Error.badf; false))
+       | _ => (lastError := OS.errorMsg Posix.Error.badf; noteError (SOME Posix.Error.badf); false))
       handle OS.SysErr (msg, e) => (lastError := msg; noteError e; false)
   fun file_write_char (h, c) = file_write (h, String.str c)
 
@@ -1727,6 +1727,8 @@ struct
   fun fiber_wait_unpark (_ : 'a ref, _ : 'a) : bool = raise Fail "fiber_wait_unpark: Rune's alone"
   fun fiber_wait_until (_ : 'a ref, _ : int, _ : exn * exn) : bool = raise Fail "fiber_wait_until: Rune's alone"
   fun rt_io_backend () = ""
+  (* a host's writes are over when they return *)
+  fun file_wait (_ : int) = true
   fun rt_version () = unsupported ""
   fun rt_trace (_ : int) : (string * string * int * int) list = unsupported []
   fun rt_raise_mark (_ : int) : int = 0
