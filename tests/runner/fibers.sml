@@ -15,7 +15,14 @@
    Beside that: `ends`, the ways a program with fibers is over; `engines`,
    what the primitives do on the VMs that run no fibers, the stack VM and
    native code; `images`, that no image is saved of one; and `deep` with a
-   recursion of a million calls, on a stack given a limit too. *)
+   recursion of a million calls, on a stack given a limit too.
+
+   The benchmark suite's programs with fibers (examples/benchmarks/README.md,
+   Concurrent programs), which are over the structures Fiber and Atomic, are
+   each a job `fibers/suite/NAME`: compiled at -O1 and -O2, a build prints on
+   each of the three profiles what the form without fibers prints, and counts
+   the same in every mode of the JIT and in small heaps; and on the smallest
+   profile under the collectors' stresses. *)
 structure Fibers =
 struct
   open Sh
@@ -172,14 +179,78 @@ struct
       | NONE => ()
     end
 
+  (* the suite's programs: the rows of its catalogue that carry the tag *)
+  val catalogue = List.filter BenchCatalog.fibers (BenchCatalog.load (fromRoot "examples/benchmarks/manifest.tsv"))
+  val suitePrograms = List.map #name (List.filter (fn r => #profile r = "smoke") catalogue)
+  val suiteWays =
+    ("default", []) :: engines
+    @ [("small", ["--gc-verify", "--heap-size", "65536", "--nursery", "8192"]),
+       ("small2", ["--gc-verify", "--heap-size", "65536", "--nursery", "8192", "--jit=all", "--jit-tier=2"]),
+       ("low", ["--gc", "low-pause", "--heap-size", "65536", "--nursery", "8192"]),
+       ("low2", ["--gc", "low-pause", "--heap-size", "65536", "--nursery", "8192", "--jit=all", "--jit-tier=2"])]
+  (* a prime number of allocations between two collections, so that they do
+     not keep step with a program's rounds *)
+  val suiteStresses =
+    List.concat (List.map (fn (e, eopts) =>
+      [("minor-" ^ e, "--gc-stress" :: "7" :: eopts),
+       ("full-" ^ e, "--gc-stress" :: "997" :: "--gc-stress-full" :: eopts),
+       ("compact-" ^ e, "--gc-compact" :: "--gc-stress" :: "211" :: eopts),
+       ("cycles-" ^ e, "--gc" :: "low-pause" :: "--gc-stress" :: "7" :: "--gc-stress-cycles" :: eopts)])
+      [("off", ["--jit=off"]), ("two", ["--jit=all", "--jit-tier=2"])])
+  fun suite name =
+    let
+      val dir = run ^ "/fibers/suite-" ^ name
+      val () = scratch dir
+      val rows = List.filter (fn r => #name r = name) catalogue
+      fun path file = "examples/benchmarks/" ^ file
+      fun build (b, opts) =
+        let
+          val rbc = dir ^ "/" ^ b ^ ".rbc"
+          val err = dir ^ "/" ^ b ^ ".cerr"
+          val status = exec {cmd = ["bin/rune", "--lint"] @ opts @ List.map path (#sources (hd rows)) @ ["-o", rbc], dir = NONE,
+                             stdin = "", stdout = err, stderr = err, timeout = 600}
+          fun profile (r : BenchCatalog.entry) =
+            let
+              val input = dir ^ "/" ^ #profile r ^ ".in"
+              val expected = read (fromRoot (path (#expected r)))
+              val () = write (input, name ^ "\n" ^ String.concatWith " " (#args r) ^ "\n" ^ expected)
+              val wanted = "RESULT " ^ expected ^ "PASS " ^ name ^ "\nSUMMARY 1 checks, 0 failed\n"
+              fun once (w, opts) =
+                let
+                  val what = b ^ " " ^ #profile r ^ " " ^ w
+                  val d = dir ^ "/run-" ^ b ^ "-" ^ #profile r ^ "-" ^ w
+                  val () = scratch d
+                  val code = exec {cmd = [fromRoot "bin/runevm"] @ opts @ ["--count", rbc], dir = SOME d, stdin = input,
+                                   stdout = d ^ "/stdout", stderr = d ^ "/stderr", timeout = 900}
+                in
+                  if code <> 0 then fail (name, what ^ ": exit " ^ Int.toString code ^ ": " ^ firstNonEmpty (d ^ "/stderr"))
+                  else if read (d ^ "/stdout") <> wanted then fail (name, what ^ ": prints " ^ String.toString (read (d ^ "/stdout")))
+                  else ();
+                  (what, read (d ^ "/stderr"))
+                end
+            in
+              (* standard error is the counts, after what is of the schedule,
+                 which no engine and no collection moves *)
+              case List.map once (if #profile r = "smoke" then suiteWays @ suiteStresses else suiteWays) of
+                (w0, e0) :: rest =>
+                  List.app (fn (w, e) => if e = e0 then ()
+                                         else fail (name, w ^ ": says " ^ String.toString e ^ ", and " ^ w0 ^ " " ^ String.toString e0)) rest
+              | [] => ()
+            end
+        in if status = 0 then List.app profile rows else fail (name, b ^ " does not compile: " ^ firstLine err) end
+    in List.app build [("O1", []), ("O2", ["-O2"])] end
+
   fun one k = case k of "ends" => ends () | "engines" => engineless () | "images" => images () | "deep" => deep () | _ => ordinary k
 
   fun command ["fibers-one", k] = SOME (fn () => one k)
+    | command ["fibers-suite", name] = SOME (fn () => suite name)
     | command _ = NONE
 
   fun tagged tags t = List.foldl (fn (tag, t) => Test.tag tag t) t tags
   val tree =
     tagged ["check", "test-register", "test-register-jit", "component:runtime", "component:runtime/register", "component:runtime/jit", "component:runtime/gc"]
-      (Test.describe "fibers" (List.map (fn k => Oracles.job (k, ["fibers-one", k], [], 1, 1000, 3600))
-                                        (programs @ ["ends", "engines", "images"])))
+      (Test.describe "fibers"
+         (List.map (fn k => Oracles.job (k, ["fibers-one", k], [], 1, 1000, 3600)) (programs @ ["ends", "engines", "images"])
+          @ [Test.tag "component:perf"
+               (Test.describe "suite" (List.map (fn name => Oracles.job (name, ["fibers-suite", name], [], 1, 1000, 3600)) suitePrograms))]))
 end

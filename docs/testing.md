@@ -3792,6 +3792,19 @@ of foreign code is in `ffi/runtime` (`tests/ffi/callback-fibers.sml`). A new
 program of `tests/fibers` prints figures that no schedule and no collection
 moves, and gets its name in the list of `tests/runner/fibers.sml`.
 
+What a program sees is the structure `Fiber`, with its waits and its keys:
+`tests/basis/fiber.sml` has its members, `tests/lang/basis.fiber_*` what
+holds on every VM, one fiber or many, `tests/fibers/waits.sml` the
+primitives that a wait is made of, and `tests/errors/err.fiber_wait_type.sml`
+that a parked fiber is given no value of another type. `fibers/suite/NAME`
+are the thirteen programs of the benchmark suite in their form with fibers
+([README](../examples/benchmarks/README.md#concurrent-programs)), over
+`Fiber` and `Atomic` alone: at `-O1` and `-O2`, on each of their three
+profiles, in every mode of the JIT and in small heaps, and on the smallest
+profile with a collection every few allocations. Each prints what the form
+without fibers prints, and its normal profile has a budget
+(`tests/perf/NAME-fibers.budget`).
+
 ### Mutants of the runtime
 
 `tests/concurrency/mutants.tsv` has a row for each rule that the C of the
