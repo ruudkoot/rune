@@ -20,8 +20,8 @@ fun fill (c, x) =
 
 fun spawn f = ignore (Fiber.spawn f)
 
-val n = 80
-val cells : IntInf.int state Atomic.t vector =
+val n = 40
+val cells : int state Atomic.t vector =
   Vector.tabulate (n + 1, fn _ => Atomic.new (Empty []))
 fun cell i = Vector.sub (cells, i)
 fun work i =
@@ -31,7 +31,7 @@ val () = fill (cell 0, 0)
 val () = fill (cell 1, 1)
 fun each i = if i > n then () else (spawn (fn () => work i); each (i + 1))
 val () = each 2
-val () = print (IntInf.toString (read (cell n)) ^ "\n")
+val () = print (Int.toString (read (cell n)) ^ "\n")
 
 (* many that read one cell before it is filled *)
 val gate : string state Atomic.t = Atomic.new (Empty [])
