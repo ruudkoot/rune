@@ -1386,11 +1386,26 @@ a function that flushes them (`rt_uncaught`), which it runs at an uncaught
 exception on an empty stack; at an end in order the program's epilogue does
 that.
 
-C's own `stdout` is another buffer. What a foreign function prints with
-`printf` therefore keeps no order with what the program printed, but where one
-of the two is flushed in between: C's is before the VM starts a process,
-before a message of its own and at the end, and the VM's by `TextIO.flushOut
-TextIO.stdOut`.
+C's stdio has buffers of its own for the same descriptors. A program that
+never opens a library runs no C but the VM's, and the VM uses them for
+nothing. From just before the first library, or the program's own namespace, is
+opened (`files_share`; its initialisers may print) the two share them:
+
+* the standard output goes through C's `stdout`, first what waited in the
+  runtime's buffer. So what a foreign function prints with `printf` and what
+  the program prints come in the order they were printed in, a callback's
+  output in the middle of the function's, though neither flushes; a flush of
+  the standard output writes what C printed as well, so that a flush and then
+  `Posix.Process.exit` lose nothing; and what waits is written before the
+  standard error, before the VM starts a process and at the end. The price is
+  a call of `fwrite` a write, and none for a foreign call;
+* the standard input is still read from its descriptor, but where it is a file
+  C's `stdin` first gives back what it read ahead (`sys_stdin_back`), so that
+  the program reads on from where C stopped. What C read ahead of a pipe or a
+  terminal stays in C's buffer, and the program does not see it.
+
+A stream of the program's keeps the block it read (4,096 bytes), so C reads on
+after that block, not after the line the program took of it.
 
 A read takes what the descriptor has, at most what is asked, so that a line
 typed or what has come through a pipe is there at once. Only the primitives

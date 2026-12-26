@@ -1,5 +1,6 @@
 /* Independent callback ABI and lifecycle subject. No Rune runtime API. */
 #include "fixture.h"
+#include <stdio.h>
 #include <stdlib.h>
 #if defined(_WIN32)
 #include <windows.h>
@@ -9,6 +10,13 @@
 
 RF_EXPORT int rf_cb_apply(rf_callback callback, void *context, int value) {
     return callback(context, value);
+}
+/* Prints by stdio before and after the callback, and flushes nothing. */
+RF_EXPORT int rf_cb_say(rf_callback callback, void *context, int value) {
+    printf("C before %d\n", value);
+    int result = callback(context, value);
+    puts("C after");
+    return result;
 }
 RF_EXPORT double rf_cb_real(double (*callback)(double), double value) {
     return callback(value);

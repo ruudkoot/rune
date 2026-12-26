@@ -122,6 +122,10 @@ int64_t sys_write_file(int fd, const char *buf, int64_t n);
    blocks, at every newline, or at once, as the system's C library has it */
 enum { SYS_OUT_BLOCKS = 0, SYS_OUT_LINES = 1, SYS_OUT_WRITES = 2 };
 int sys_out_mode(int fd);
+/* What C's stdin read ahead of who read it is given back to its descriptor,
+   where that is a file that seeks, and C reads on from there the next time.
+   What it read of a pipe or a terminal stays C's. */
+void sys_stdin_back(void);
 
 /* I/O descriptors. The descriptor of an open file, which is what the two
    calls below take; -1 when there is none. */
