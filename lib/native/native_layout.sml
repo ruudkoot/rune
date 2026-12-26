@@ -236,7 +236,7 @@ end
 
 structure NativeLayout : NATIVE_LAYOUT =
 struct
-  val layoutKey = 101439154
+  val layoutKey = 839823401
   val VM_STACK = 32
   val VM_CHECKED = 224
   val VM_SP = 40
@@ -333,7 +333,7 @@ struct
   val BARRIER_CARDS = 0
   val REG_HEADER = 3
   val REG_PAP = ~1
-  val ROOM_SLACK = 256
+  val ROOM_SLACK = 64
   val CHUNK_SIZE = 2097152
   val GC_CARD_SHIFT = 9
   val GC_BLOCK_SHIFT = 15

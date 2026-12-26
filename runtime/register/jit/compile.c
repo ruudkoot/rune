@@ -364,8 +364,8 @@ int jit_h_enter_interp(VM *vm) {
    the address in the stack as it is that a room check compared with
    VM.stack_room (M6; native-frames.md, M4): the frame's need itself, as
    the interpreter's ROOM claims it (ms_room_compared), so that the stack
-   grows at the same calls compiled and interpreted, and passes its limit
-   at the same one (lifting-limits M7). Nothing claimed where a limit the
+   passes its limit at the same call compiled and interpreted
+   (lifting-limits M7). Nothing claimed where a limit the
    program catches waits to be raised: the call's poll after this raises
    it, where the interpreter's poll before its room does (vm_limit_due). */
 void jit_h_grow(VM *vm, const Value *at) {
@@ -373,6 +373,10 @@ void jit_h_grow(VM *vm, const Value *at) {
     /* (at may be below the stack's start, by less than the slack: as numbers) */
     intptr_t k = (intptr_t)((uintptr_t)at - (uintptr_t)vm->stack) / (intptr_t)sizeof(Value) + ROOM_SLACK;
     vm_claim_stack(vm, k > 0 ? (size_t)k : 0);
+    /* and where the stack ends within the slack of a frame like it, grown
+       once more, far from the limit alone: the calls of a stack that ends
+       there -- a fiber's short one -- would come here each time */
+    if (k > 0 && vm->stack_clean < (size_t)k + ROOM_SLACK) vm_stack_ahead(vm, (size_t)k + ROOM_SLACK);
 }
 
 /* the handler a raise would land in, before the raise pops it: its native
