@@ -15,7 +15,7 @@ for.
 ## The commands
 
 ```sh
-bin/rtt check FILE                  # check the proofs in FILE and print a report
+bin/rtt check [OPTION...] FILE      # check the proofs in FILE and print a report
 bin/rtt compile [-o OUTPUT] FILE    # compile the program in FILE
 bin/rtt --version                   # rtt's version and the versions it reads
 bin/rtt --help
@@ -24,6 +24,12 @@ bin/rtt --help
 `FILE` is an export of Lean, as `lean4export` writes it, or a `.vo` of Rocq;
 `compile` is also to read the `.ast` files of Peregrine. What a file is, its
 contents say, not its name.
+
+| Option of `check` | |
+|---|---|
+| `--json` | the report as one object of JSON on one line |
+| `--memory MIB` | how much of memory the check may hold; 4096 MiB unless it is given |
+| `--time SECONDS` | how long it may take; without end unless it is given |
 
 ### The answer
 
@@ -35,7 +41,7 @@ the same:
 | `accepted` | 0 | every declaration was checked |
 | `rejected` | 1 | the file is wrong: it is not well formed, or a declaration does not check |
 | `declined` | 2 | the file uses something, or needs a check, that rtt does not have; nothing is said of the proofs |
-| `out of resources` | 3 | a bound on memory or on depth was reached first; nothing is said of the proofs either |
+| `out of resources` | 3 | a bound on memory, on time, on depth or on the size of a table was reached first; nothing is said of the proofs either |
 | none | 4 | the command line is wrong, the file cannot be read, or rtt has a fault; the reason is on the standard error |
 
 Codes 0, 1 and 2 are those of the Lean kernel arena, where every other code
@@ -56,6 +62,21 @@ declined
               the kernel for Lean is not written yet
   unchecked   every declaration
 ```
+
+With `--json` the report is an object with the same parts (`CheckReport.json`),
+all of them always, and the exit code beside the verdict:
+
+```json
+{"verdict":"declined","exitCode":2,"files":["Init.ndjson"],"rules":"Lean 4.38.0-rc1","reasons":[{"declaration":null,"why":"reading an export of Lean is not written yet"},{"declaration":null,"why":"the kernel for Lean is not written yet"}],"counts":{},"axioms":[],"native":[],"unchecked":["every declaration"]}
+```
+
+**The limits** are rtt's own, since Rune's VM ends a program whose memory is
+full with status 2, which is *declined* here. `--memory` is for what is alive
+after a collection; the process takes up to about twice that, so a limit well
+below the machine's memory is what lets rtt write its report. The stack has the
+limit that the VM gives it, 1 GiB (`runevm --stack-size`), and passing it is *out
+of resources* too, and so are the bounds of the tables: 2^29 terms, names and
+numbers, and 2^31 values in one declaration.
 
 An acceptance does not say that a theorem means what its name says, nor that
 the file is what the prover holds.

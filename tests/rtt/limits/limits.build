@@ -1,0 +1,8 @@
+(* The program of the test rtt/limits: `rtt check` as src/rtt has it, with
+   another check_lean.sml. The test copies the files of src/rtt beside this one. *)
+libraries language/cic language/lean language/rocq end
+use check.build
+files
+  options.sml
+end
+main.sml

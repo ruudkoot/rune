@@ -3281,6 +3281,11 @@ rtt, which checks proofs of Lean and Rocq ([rtt.md](rtt.md);
   answer. A wrong command line, a file that is not there, a file of neither
   system and an output that cannot be written all end with code 4, never with
   one that is a verdict.
+* **The limits (`rtt/limits`):** `rtt check` on a kernel of the test's own
+  (`tests/rtt/limits/check_lean.sml`) that takes memory, time or stack without
+  end, or passes the bound of a table. Each is *out of resources* with code 3,
+  within a declaration and outside of one, while a fault of the kernel's and an
+  exception that claims an acceptance are no verdict.
 * **Checking stands alone (`rtt/check-alone`):** what `rtt check` loads, as
   `rune --basis-deps` lists it for `src/rtt/check.build` alone, is of the
   libraries that the test allows, and of none of their folders `erase` and
@@ -3293,8 +3298,11 @@ rtt, which checks proofs of Lean and Rocq ([rtt.md](rtt.md);
   signature: every kind of node with all its parts and its range, sharing, what
   is refused, and letting terms go; then random programs of makers, whose terms
   are compared between a store that shares and one that does not, and between the
-  store in use and `PlainStore`, node by node. Another implementation is one more
-  application of the functors `StoreSuite` and `Agree`.
+  store in use and `PlainStore`, node by node. The packed store is held to all of
+  that, and to a suite of its own past its chunks and its bounds, with its hash
+  and with two that are worth nothing: one that is the same for every node and
+  one with seven values. `cic/kernel_memory.sml` has the tables with a bound of
+  one, full, emptied and emptied at every declaration.
 
 ## The three oracles
 
