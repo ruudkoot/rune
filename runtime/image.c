@@ -1129,6 +1129,7 @@ int vm_become(VM *vm, const char *path) {
     shared->fibers = shared->sched.first = fiber;   /* (the world of an image has one) */
     fiber->seen = vm->seen = &shared->first_seen;
     vm_view(vm);
+    if (shared->barrier_stub) vm_frames_mark_low(vm, vm->fp_low);   /* the barrier where the frames were read without one */
     interrupt_again(vm);
     return 1;
 }
