@@ -643,8 +643,9 @@ writable and executable again for each, and those of a call that was patched:
   more is compiled. Where the system refuses any executable page, nothing is
   compiled and the program runs interpreted. `--jit-stats` says which it was
   and how often a protection changed; `--jit-region=once` and
-  `--jit-region=none` are the two for a test (`jit/@region`, and
-  `windows/jit-region`).
+  `--jit-region=none` are the two for a test (`jit/@region`,
+  `windows/jit-region`, and the compiler compiling itself in the modes `odd`
+  and `deopt` of `jit/@boot-*`).
 * What the kernel counts as a process's resident memory has the pages of code
   twice, once an address, though they are there once.
 

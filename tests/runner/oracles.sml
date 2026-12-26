@@ -1419,11 +1419,17 @@ struct
      checkout's .rune holds the records of the libraries' indexes, which one
      mode writes and another, running beside it, reads, so that a mode's
      count turned on when it ran (the nightly of 2026-11-07, the slow
-     interpreter under qemu 10 instructions off) *)
+     interpreter under qemu 10 instructions off). The two that go back to the
+     interpreter most have the code's memory mapped once (JitRegion), so that
+     a program of this size runs that way too; and memory mapped twice is
+     shared, for which qemu runs every program as one of several threads,
+     each operand that the interpreter reads by a call: a third more of the
+     two that take longest *)
   val bootModes =
-    [("1", "off", ["--jit=off"]), ("2", "all", ["--jit=all"]), ("3", "odd", ["--jit=all", "--jit-only=odd"]),
+    [("1", "off", ["--jit=off"]), ("2", "all", ["--jit=all"]),
+     ("3", "odd", ["--jit=all", "--jit-only=odd", "--jit-region=once"]),
      ("4", "baseline", ["--jit=baseline"]), ("5", "opt", ["--jit=all", "--jit-tier=2"]),
-     ("6", "deopt", ["--jit=all", "--jit-tier=2", "--deopt-stress=7"])]
+     ("6", "deopt", ["--jit=all", "--jit-tier=2", "--deopt-stress=7", "--jit-region=once"])]
 
   fun jitBootCompile () =
     let val out = jitDir () ^ "-boot"
