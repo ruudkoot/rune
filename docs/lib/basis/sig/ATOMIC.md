@@ -33,6 +33,12 @@ fiber agrees on. Of a `ref` and of an array that two fibers use at once a
 program knows less: a read gives a value that some fiber wrote there, and
 nothing is said of the order in which writes to two cells are seen.
 
+These cells give the others an order. Whatever a fiber wrote before it
+stored in one, to a `ref` or an array too, is seen by a fiber that has
+read from the cell what was stored: a lock made of one guards the `ref`s
+that it is held for, and a cell set to `true` when a result is ready lets
+whoever reads `true` read the result.
+
 An update of any other kind reads the cell for a [`ticket`](#val-ticket), works out the
 new value of the ticket's, and stores it where the cell still holds what
 the ticket is for, or begins again:

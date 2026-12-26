@@ -1709,7 +1709,11 @@ writes what they share in two ways (the concurrent-runtime roadmap's D46):
 
 * **Through the operations of `Atomic`**, the primitives `atomic_*`, whose
   effect is `Atomic`: each is one step, and all of them happen in one order
-  that every fiber agrees on.
+  that every fiber agrees on. A fiber that reads from such a cell what
+  another stored there sees all that the other wrote before it, in plain
+  cells too: a lock made of one guards what it is held for. (Rule 1 is the
+  compiler's half of that; the machine's is a store that releases and a
+  read that acquires, which every one on x86-64 does.)
 * **Through a plain `ref` or array.** A read gives a value that some fiber
   wrote to that cell, whole, and of the cell's type; and nothing more is
   promised, of the order in which another fiber sees the writes to two cells
