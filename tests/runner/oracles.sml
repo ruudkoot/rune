@@ -1427,8 +1427,8 @@ struct
      interpreter most have the code's memory mapped once (JitRegion), so that
      a program of this size runs that way too; and memory mapped twice is
      shared, for which qemu runs every program as one of several threads,
-     each operand that the interpreter reads by a call: a third more of the
-     two that take longest *)
+     each operand that the interpreter reads by a call: of the two that take
+     longest a third more, and a quarter *)
   val bootModes =
     [("1", "off", ["--jit=off"]), ("2", "all", ["--jit=all"]),
      ("3", "odd", ["--jit=all", "--jit-only=odd", "--jit-region=once"]),
