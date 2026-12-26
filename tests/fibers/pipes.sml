@@ -125,8 +125,10 @@ val () =
     val {infd, outfd} = IO.pipe ()
     val () = IO.setfl (infd, IO.O.nonblock) and () = IO.setfl (outfd, IO.O.nonblock)
     val a = result (fn () => read (infd, 1))
-    val b = result (fn () => Bool.toString (write (outfd, text 1000000) < 1000000))
-    val c = result (fn () => Int.toString (write (outfd, "x")))
+    (* what there is room for, or on Windows none of it *)
+    val b = case result (fn () => Bool.toString (write (outfd, text 1000000) < 1000000)) of "error again" => "true" | s => s
+    fun fill n = if n = 0 then "WRONG: it holds all" else (ignore (write (outfd, text 4096)); fill (n - 1))
+    val c = result (fn () => fill 1000)
   in IO.close infd; IO.close outfd; say ("not to wait: " ^ a ^ ", " ^ b ^ ", " ^ c) end
 
 (* a file is read and written where it is, from its position on *)

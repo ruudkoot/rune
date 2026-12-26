@@ -36,7 +36,8 @@ struct
   open Sh
 
   val programs = ["basic", "channel", "stacks", "cycle", "results", "deep", "dead", "rounding", "parked", "waits", "cells"]
-  val waiting = ["sleeps", "asks", "pipes", "children", "sockets"]
+  val everywhere = ["sleeps", "asks", "pipes", "child", "sockets"]   (* on Windows as well *)
+  val waiting = "children" :: everywhere
   fun source k = "tests/fibers/" ^ k ^ ".sml"
   fun fail (k, what) = say ("FAIL fibers." ^ k ^ ": " ^ what ^ "\n")
 
@@ -348,13 +349,14 @@ struct
 
   (* on the VM of another machine, from a build at -O2: one that runs fibers
      runs every program, interpreted and in the JIT, and counts what runevm
-     here counts; one that runs none says what `engines` says. A VM for
-     Windows runs on Windows' disk (WindowsDir). *)
-  datatype machine = Runs | Refuses of string list
+     here counts, and those named that wait, whose counts are not compared;
+     one that runs none says what `engines` says. A VM for Windows runs on
+     Windows' disk (WindowsDir). *)
+  datatype machine = Runs of string list | Refuses of string list
   val machines =
-    [("aarch64", ("bin/runevm-aarch64", Runs)), ("32", ("bin/runevm32", Refuses [])), ("ppc64", ("bin/runevm-ppc64", Refuses [])),
+    [("aarch64", ("bin/runevm-aarch64", Runs (waiting @ ["interrupts"]))), ("32", ("bin/runevm32", Refuses [])), ("ppc64", ("bin/runevm-ppc64", Refuses [])),
      ("stack-ppc64", ("bin/runevm-stack-ppc64", Refuses ["--target=stack"])),
-     ("windows", ("bin/runevm.exe", Runs)), ("windows-32", ("bin/runevm32.exe", Refuses [])),
+     ("windows", ("bin/runevm.exe", Runs everywhere)), ("windows-32", ("bin/runevm32.exe", Refuses [])),
      ("windows-stack", ("bin/runevm-stack.exe", Refuses ["--target=stack"]))]
   fun elsewhere m =
     let
@@ -380,25 +382,26 @@ struct
         in
           Option.map (fn rbc => let val there = stage ^ "/" ^ k ^ ".rbc" in MatrixLoad.copy (rbc, there); there end) (compile (k, d, ("O2", "-O2" :: opts)))
         end
-      fun whole k =
+      val stresses = [("minor", ["--gc-verify", "--gc-stress", "1", "--jit=all", "--jit-tier=2"]),
+                      ("full", ["--gc-verify", "--gc-stress", "2", "--gc-stress-full", "--jit=all"])]
+      fun whole (counts, ways) k =
         case build (k, []) of
           NONE => ()
         | SOME rbc =>
             let
               val printed = read (fromRoot ("tests/fibers/" ^ k ^ ".expected"))
-              val (_, _, err) = Thunks.runIn (dir ^ "/" ^ k, "here", "bin/runevm", ["--jit=off"], dir ^ "/" ^ k ^ "/O2.rbc", [])
-              val here = countOf err
+              val here = if counts then countOf (#3 (Thunks.runIn (dir ^ "/" ^ k, "here", "bin/runevm", ["--jit=off"], dir ^ "/" ^ k ^ "/O2.rbc", [])))
+                         else ""
             in
               List.app (fn (w, opts) =>
                           let val (status, out, err) = go (k ^ "-" ^ w, opts, rbc, [])
                           in
                             if status <> 0 then fail (k, m ^ " " ^ w ^ ": exit " ^ Int.toString status ^ ": " ^ firstNonEmpty err)
                             else if out <> printed then fail (k, m ^ " " ^ w ^ ": prints otherwise: " ^ String.toString out)
-                            else if plain (countOf err) <> here then fail (k, m ^ " " ^ w ^ ": counts " ^ countOf err ^ ", and here " ^ here)
+                            else if counts andalso plain (countOf err) <> here then fail (k, m ^ " " ^ w ^ ": counts " ^ countOf err ^ ", and here " ^ here)
                             else ()
                           end)
-                       (engines @ [("minor", ["--gc-verify", "--gc-stress", "1", "--jit=all", "--jit-tier=2"]),
-                                   ("full", ["--gc-verify", "--gc-stress", "2", "--gc-stress-full", "--jit=all"])])
+                       ways
             end
       fun none opts =
         case build ("engines", opts) of
@@ -414,7 +417,9 @@ struct
                 end
             in ends ("alone", [], 0, ""); ends ("waits", ["waits"], 2, "deadlock: no fiber can run") end
     in
-      case runs of Runs => List.app whole programs | Refuses opts => none opts
+      case runs of
+        Runs outside => (List.app (whole (true, engines @ stresses)) programs; List.app (whole (false, engines)) outside)
+      | Refuses opts => none opts
     end
 
   fun command ["fibers-one", k] = SOME (fn () => one k)

@@ -3093,6 +3093,10 @@ int sys_net_socketpair(int domain, int kind, int flags, int out[2]) {
 }
 
 int sys_net_nonblocking(int h, int on) {
+    if (on < 0 && !sock_of(h)) {
+        int f = sys_fcntl(h, 3, 0);
+        return f < 0 ? -errno : (f & 04000) != 0;
+    }
     NET_SOCK(s, h);
     int was = s->nonblocking;
     if (on >= 0 && (on != 0) != was) {

@@ -1255,10 +1255,7 @@ static int64_t read_fd(VM *vm, int fd, char *buf, int64_t n, int arity, int *rai
    that its fiber waits for: not of a file or a directory, which wait for the
    disk alone and are read and written in place, nor where the program has
    asked the descriptor not to wait */
-static int fd_waits(VM *vm, int fd) {
-    int kind = sys_desc_kind(fd);
-    return kind > 1 && io_waits(fiber_io(vm), fd) != 0;   /* (an error: Windows', of what is no socket, which waits) */
-}
+static int fd_waits(VM *vm, int fd) { return sys_desc_kind(fd) > 1 && io_waits(fiber_io(vm), fd) == 1; }
 /* the same of a socket whose call says -EAGAIN */
 static int socket_waits(VM *vm, int h) { return io_waits(fiber_io(vm), h) == 1; }
 
@@ -1344,7 +1341,7 @@ static int fiber_write(VM *vm, int fd, Obj *s) {
         op = fiber_op(vm, IO_WRITE, n - gone);
         memcpy(op->data, obj_bytes(s) + gone, (size_t)(n - gone));
         op->h = fd;
-        op->how = IO_ALL | (e == EAGAIN ? IO_TRIED : 0);
+        op->how = IO_ALL | (e == EAGAIN ? IO_TRIED : 0) | (gone ? IO_REST : 0);
         int r = fiber_waits(vm, PRIM_posix_write, op);
         if (r) return r;
     }
@@ -4301,7 +4298,7 @@ static int net_send_from(VM *vm, int kind, int self, const char *prim) {
         memcpy(op->data, buf + gone, (size_t)(n - gone));
         op->h = h;
         op->flags = f;
-        op->how = IO_ALL | (try ? IO_TRIED : 0);
+        op->how = IO_ALL | (try ? IO_TRIED : 0) | (gone ? IO_REST : 0);
         int w = fiber_waits(vm, self, op);
         if (w) return w;
     }

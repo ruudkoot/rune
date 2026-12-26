@@ -186,6 +186,13 @@ void fiber_interrupted(void *vm) {
     if (io) io_wake(io, NULL);
 }
 
+/* one more thing that comes from outside, for which the context is looked at
+   within FIBER_LOOK turns: with none of them no switch counts to an end */
+static inline void one_waits(Fibers *s) {
+    s->nwaiting++;
+    if (s->turns > FIBER_LOOK) s->turns = FIBER_LOOK;
+}
+
 /* What a fiber waits by is the word on top of its stack: the operation's
    record or the time's, as an immediate, which no collection looks into */
 static inline Value by_word(const void *p) { return (Value)(uintptr_t)p | 1; }
@@ -217,7 +224,7 @@ static void waits_for_time(VM *vm, int state, int64_t at) {
     fiber_leaves(vm, me);
     me->state = (uint8_t)state;
     me->timed = 1;
-    vm->shared->sched.nwaiting++;
+    one_waits(&vm->shared->sched);
     if (io_timer_set(fiber_io(vm), &t->timer, at) != 0) vm_no_memory(vm, "timers");
 }
 /* the time that f waits for has come, or is taken back */
@@ -320,8 +327,9 @@ static Fiber *idle(VM *vm) {
 __attribute__((noinline, cold))
 #endif
 static void look(VM *vm) {
-    vm->shared->sched.turns = FIBER_LOOK;
-    if (!vm->shared->sched.nwaiting) return;
+    Fibers *s = &vm->shared->sched;
+    s->turns = s->nwaiting ? FIBER_LOOK : INT64_MAX;
+    if (!s->nwaiting) return;
     (void)io_wait(vm->io, 0);
     hear(vm);
 }
@@ -354,7 +362,7 @@ static int comes_back(VM *vm) {
         if (prim) {
             op = word_by(vm->stack[--vm->sp]);
             /* the operation came first, or some of it did */
-            if (again & AGAIN_CUT && op && (op->ended != IO_CANCELLED || op->moved)) again = AGAIN_POLL;
+            if (again & AGAIN_CUT && op && (op->ended != IO_CANCELLED || op->moved || op->how & IO_REST)) again = AGAIN_POLL;
         }
         if (again & AGAIN_CUT) {
             if (op && op->drop) op->drop(op->result, op->data, op->room);   /* (a call that was never made) */
@@ -398,7 +406,7 @@ int fiber_waits(VM *vm, int prim, IoOp *op) {
     fiber_leaves(vm, me);
     me->again = (uint16_t)(prim + 1);
     me->state = FIBER_ASKS;
-    s->nwaiting++;
+    one_waits(s);
     if (!io_submit(vm->io, op)) return gives_way(vm);
     s->nwaiting--;
     me->state = FIBER_RUNS;
@@ -707,7 +715,7 @@ int64_t fiber_alarm(VM *vm, int64_t seconds) {
     if (seconds > 0) {
         if (io_timer_set(fiber_io(vm), &s->alarm, now + 1000000000 * seconds) != 0) vm_no_memory(vm, "timers");
         s->alarm_of = vm->fiber;
-        s->nwaiting++;
+        one_waits(s);
     }
     return left;
 }

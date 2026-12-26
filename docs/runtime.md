@@ -1065,15 +1065,16 @@ that is made when they are there.
 *Hearing of it.* Where no fiber is ready the worker sleeps in the context
 until something is over, a time has come or somebody wakes it. While fibers
 are ready it looks there once in 61 turns (`FIBER_LOOK`), which compiled code
-counts as it switches by itself. A program that runs
-on in one fiber looks at nothing: its operations go on, but nobody hears of
-their ends before it yields, parks, waits or ends.
+counts as it switches by itself, and never where nothing is waited for. A
+program that runs on in one fiber looks at nothing: its operations go on, but
+nobody hears of their ends before it yields, parks, waits or ends.
 
 *An interrupt* that comes while every fiber waits is the first fiber's: its
 wait is over, its operation cancelled, and `Interrupt` raised where it
 waited. What the operation did before that is not lost: a read that has its
-bytes gives them, and the interrupt is raised at the next poll. An alarm goes
-to its fiber the same way, whether that runs, is ready or waits.
+bytes gives them, a write of which some has gone says how much, and the
+interrupt is raised at the next poll. An alarm goes to its fiber the same
+way, whether that runs, is ready or waits.
 
 *In a child of `fork`* there are the fibers, and none of their operations,
 which the parent has: what waited for one is never made ready, and a wait

@@ -4,7 +4,7 @@ until a time: interrupted, false, 1
 a sleep: interrupted
 a read: interrupted
 the next: after
-a write: interrupted
+a write: interrupted, some of it gone
 slept through
 the mask gone: interrupted
 an alarm: interrupted

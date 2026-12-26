@@ -1319,7 +1319,12 @@ int64_t sys_try_fd(int fd, char *buf, int64_t n, int write) {
     q.fd = fd; q.events = write ? POLLOUT : POLLIN; q.revents = 0;
     do k = poll(&q, 1, 0); while (k < 0 && errno == EINTR);
     if (k < 0) return -1;
-    if (k == 0) { errno = EAGAIN; return -1; }
+    if (k == 0) {
+        /* the wrong end of a pipe is never ready, and would be waited for */
+        int how = fcntl(fd, F_GETFL) & O_ACCMODE;
+        errno = how == (write ? O_RDONLY : O_WRONLY) ? EBADF : EAGAIN;
+        return -1;
+    }
     return write ? sys_write_fd(fd, buf, n < PIPE_BUF ? n : PIPE_BUF) : sys_read_fd(fd, buf, n, NULL);
 }
 int64_t sys_pread_fd(int fd, char *buf, int64_t n, int64_t offset) {

@@ -542,8 +542,8 @@ enum {
 /* flags: 1 non-blocking; close-on-exec (not inherited) always */
 int sys_net_socket(int domain, int kind, int protocol, int flags);
 int sys_net_socketpair(int domain, int kind, int flags, int out[2]);
-/* 1 or 0: put a socket in non-blocking mode or take it out; -1: ask. The
-   mode before, or -e. */
+/* 1 or 0: put a socket in non-blocking mode or take it out; -1: ask, of any
+   descriptor. The mode before, or -e. */
 int sys_net_nonblocking(int h, int on);
 /* 1 where NET_MSG_DONTWAIT is a flag of the system's own call. 0 where a
    call with it takes a socket that waits out of that mode and puts it back

@@ -36,7 +36,9 @@ val () = say ("until a time: " ^ caught (fn () => Bool.toString (isSome (Fiber.p
 val () = reaped pid
 
 (* in a sleep; in a read, and what comes after it is the next read's; in a
-   write, which says nothing then of what went *)
+   write, which says how much had gone, and the exception comes after that.
+   (The primitives alone: it is raised at the next call, which at -O0 is one
+   of writeVec's own, and what that has written is then nobody's.) *)
 val pid = soon ()
 val () = say ("a sleep: " ^ caught (fn () => (OS.Process.sleep (Time.fromSeconds 100000); "slept")))
 val () = reaped pid
@@ -47,7 +49,11 @@ val () = reaped pid
 val _ = write (outfd, "after")
 val () = say ("the next: " ^ read (infd, 10))
 val pid = soon ()
-val () = say ("a write: " ^ caught (fn () => Int.toString (write (outfd, again ("x", 1000000)))))
+val gone = ref 0 and fd = SysWord.toInt (Posix.FileSys.fdToWord outfd)
+fun spin n = if n < 0 then "WRONG" else (Fiber.yield (); spin (n + 1))
+val text = again ("x", 1000000)
+val () = say ("a write: " ^ caught (fn () => ((_prim "ref_set" : int ref * int -> unit) (gone, (_prim "posix_write" : int * string -> int) (fd, text)); spin 0))
+              ^ ", " ^ (if !gone > 0 andalso !gone < size text then "some of it gone" else "WRONG: " ^ Int.toString (!gone)))
 val () = reaped pid
 val () = List.app IO.close [infd, outfd]
 
@@ -76,7 +82,7 @@ val () = say ("an alarm: " ^ a ())
 val a = apart (fn () => (ignore (P.alarm (Time.fromSeconds 100)); let val left = P.alarm Time.zeroTime in "taken back, of " ^ Time.fmt 0 left end))
 val () = say (a ())
 val () = say ("none: " ^ Time.fmt 0 (P.alarm Time.zeroTime))
-val a = apart (fn () => (ignore (P.alarm second); let fun spin n = if n < 0 then "WRONG" else (Fiber.yield (); spin (n + 1)) in spin 0 end))
+val a = apart (fn () => (ignore (P.alarm second); spin 0))
 val b = apart (fn () => (OS.Process.sleep (ms 1200); "the other goes on"))
 val () = say ("in what it does: " ^ a () ^ ", " ^ b ())
 (* and in a park, while another is always ready: a switch that compiled code
@@ -87,13 +93,11 @@ val a = apart (fn () => (ignore (P.alarm second); ignore (Fiber.park (Fiber.wait
 val _ = Fiber.spawn (fn () => let fun spin () = if !stop then () else (Fiber.yield (); spin ()) in spin () end)
 val () = (say ("in a park beside another: " ^ a ()); stop := true; drain ())
 (* one that comes as the operation is over takes nothing of what that brought:
-   the bytes were there before the time, and nobody looked until after it. (The
-   primitives alone: the interrupt is raised at the next call, which at -O0 is
-   one of readVec's own, and what that has read is then nobody's.) *)
+   the bytes were there before the time, and nobody looked until after it *)
 val {infd, outfd} = IO.pipe ()
 val came = ref "nothing" and fd = SysWord.toInt (Posix.FileSys.fdToWord infd)
 val until = after 1050
-val a = apart (fn () => (ignore (P.alarm second); (_prim "ref_set" : string ref * string -> unit) (came, (_prim "posix_read" : int * int -> string) (fd, 10)); let fun spin n = if n < 0 then "WRONG" else (Fiber.yield (); spin (n + 1)) in spin 0 end))
+val a = apart (fn () => (ignore (P.alarm second); (_prim "ref_set" : string ref * string -> unit) (came, (_prim "posix_read" : int * int -> string) (fd, 10)); spin 0))
 val () = drain ()
 val _ = write (outfd, "in time")
 fun hold () = if Time.< (Runtime.clock (), until) then hold () else ()

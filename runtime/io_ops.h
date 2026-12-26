@@ -95,8 +95,10 @@ enum {
                             for the READs and RECVs of this context alone: no other, no POLL, no NET_MSG_PEEK and
                             no call past the interface finds it */
     IO_SLOW = 16,        /* a file's or a path's: it may take long, so a helper's, where the thread itself would do it */
-    IO_MAY_LEAVE = 32    /* CALL: nobody needs to know how it ends. Cancelled, or past its deadline, it is over at
+    IO_MAY_LEAVE = 32,   /* CALL: nobody needs to know how it ends. Cancelled, or past its deadline, it is over at
                             once, though the helper is still in it; data stays with the helper and is NULL here */
+    IO_REST = 64         /* the caller's own note, which nothing here reads: this is what was left of something
+                            larger, some of which had gone before */
 };
 
 /* ---- how it ended: op->ended. The result says the same: -ETIMEDOUT,
