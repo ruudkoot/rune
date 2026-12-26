@@ -10,6 +10,7 @@ src/rtt/config.sml
 use src/rtt/check.build
 files
   src/rtt/lean_census.sml
+  src/rtt/rocq_census.sml
   src/rtt/read_only.sml
   src/rtt/compile.sml
   src/rtt/options.sml

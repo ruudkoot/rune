@@ -3259,7 +3259,7 @@ RUNNER_SRCS := tests/runner/sh.sml tests/runner/canary.sml tests/runner/langchec
                tests/runner/hsmeta.sml tests/runner/hsgen.sml tests/runner/hsreduce.sml tests/runner/hsinterp.sml tests/runner/hsdesugar.sml tests/runner/hssimplify.sml tests/runner/hsperf.sml tests/runner/hslint.sml tests/runner/hssource.sml tests/runner/hscorpus.sml \
                tests/runner/hsoracles.sml tests/runner/hsfilter.sml tests/runner/hsoracles2010.sml tests/runner/hsrhccorpus.sml tests/runner/hslazyports.sml tests/runner/hscorpusrun.sml tests/runner/hsrhccorpus2010.sml tests/runner/hssimplifyfigures.sml tests/runner/hssnapshot.sml tests/runner/hsiface.sml tests/runner/hschecks.sml tests/runner/hsunits.sml tests/runner/hsstanding.sml \
                tests/runner/hslanguage.sml tests/runner/hsguards.sml tests/runner/hsffi.sml \
-               tests/runner/plchecks.sml tests/runner/scmchecks.sml tests/runner/clchecks.sml tests/runner/rttchecks.sml \
+               tests/runner/plchecks.sml tests/runner/scmchecks.sml tests/runner/clchecks.sml tests/runner/rttchecks.sml tests/runner/rttrocq.sml \
                tests/runner/scale.sml tests/runner/gate.sml tests/runner/main.sml
 bin/rune-test.rbc: $(RUNE) $(RUNNER_SRCS) FORCE \
                    $(wildcard lib/collections/*.sml lib/checksum/*.sml lib/io/*.sml lib/unicode/*.sml lib/test/runner/*.sml lib/test/unit/*.sml lib/test/property/*.sml lib/random/*.sml lib/terminal/*.sml lib/json/*.sml lib/binary/*.sml lib/digest/*.sml)

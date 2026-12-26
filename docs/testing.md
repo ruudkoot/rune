@@ -557,7 +557,7 @@ tracked path matches. The components are:
 | `basis`, `runtime`, `runtime/gc`, `runtime/register`, `runtime/jit`, `runtime/stack` | the Basis and its tests; the VM and its parts |
 | `native`, `isa` | native code (`lib/native`, `lib/x64`, `lib/link`, `runtime/native`) and its tests; the description of the instruction sets and the reader of the stack bytecode |
 | `rhc`, `rprolog`, `rscheme`, `rlisp` | each language: `src/NAME`, `lib/language/...`, `share/NAME`, its build file and its tests |
-| `rtt` | the checker of Lean's and Rocq's proofs: `src/rtt`, `lib/language/{cic,lean,rocq,box}`, its build files and its tests |
+| `rtt` | the checker of Lean's and Rocq's proofs: `src/rtt`, `lib/language/{cic,lean,rocq,box}`, `lib/ocamlmarshal`, its build files and its tests |
 | `lsp`, `doc`, `repl`, `ffi`, `perf`, `dist`, `hosts`, `windows` | the language server, runedoc and the documents, the REPL and its protocols, the foreign functions, the measurements, the distribution, the other compilers, Windows |
 | `test`, `runner` | `lib/test/unit` and `lib/test/property`; `lib/test/runner` |
 | each library | `lib/NAME` with a `library.build`, its tests and examples, by its name (`json`, `xml`, `terminal`, ...) |
@@ -3274,7 +3274,8 @@ runs in `nightly`) and `make test-lib`:
 
 rtt, which checks proofs of Lean and Rocq ([rtt.md](rtt.md);
 [plans/language/rtt.md](plans/language/rtt.md)), has the tag `test-rtt`, run by
-`make test-rtt`. All of it is in the tag `check` and in the level milestone:
+`make test-rtt`. All of it is in the tag `check` and in the level milestone, but
+for what needs a corpus:
 
 * **The driver (`rtt/driver`, `tests/runner/rttchecks.sml`):** each command and
   option, the first line and the parts of the report, and the exit code of each
@@ -3282,7 +3283,8 @@ rtt, which checks proofs of Lean and Rocq ([rtt.md](rtt.md);
   system and an output that cannot be written all end with code 4, never with
   one that is a verdict. An export of Lean with a line that is wrong, one that
   was cut and one of a newer format get their verdicts, and `--read-only` prints
-  of a small one what was worked out by hand.
+  of a small one what was worked out by hand. So do the `.vo` files of
+  `tests/rtt/rocq/small`, with the libraries they require and without.
 * **Checking stands alone (`rtt/check-alone`):** what `rtt check` loads, as
   `rune --basis-deps` lists it for `src/rtt/check.build` alone, is of the
   libraries that the test allows, and of none of their folders `erase` and
@@ -3304,6 +3306,20 @@ rtt, which checks proofs of Lean and Rocq ([rtt.md](rtt.md);
   the reader's quick path and by its general one. `lean/arena.sml` reads the 400
   tests of `tests/rtt/arena`: all are read to their end but the three that are
   malformed on purpose, which are refused at the right line and column.
+  `rocq/files.sml` holds the declarations and the terms of two small `.vo` files
+  to their sources, `rocq/libraries.sml` finds libraries and refuses those that
+  do not fit one another, and `rocq/damaged.sml` changes each byte of a `.vo`:
+  with its digests as they were the file is refused, always, and with digests
+  made right again it is refused or read, and nothing else happens.
+* **Beside OCaml's reader (`rtt/rocq-*`, `tests/runner/rttrocq.sml`):**
+  `tests/rtt/rocq/vodump.ml` reads a `.vo` with OCaml's `Marshal` and the types of
+  Rocq's own kernel, and prints a line for each declaration, module and proof with
+  a hash of each part, and how many terms of each constructor there are;
+  `vodump.sml` prints the same of what `language/rocq` reads. `rtt/rocq-small`
+  compares them on the small files, for which the lines of the first are kept in
+  the repository. `rtt/rocq-corelib` (`nightly`, `campaign-only`) and
+  `rtt/rocq-stdlib` (`measure`) compile the first with the OCaml of the corpus
+  `rocq` and compare them on all of its files.
 
 ## The three oracles
 

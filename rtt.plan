@@ -463,6 +463,7 @@ program
     unit src/rtt/check.sml src/rtt/check.sml ascii
   end
   unit src/rtt/lean_census.sml src/rtt/lean_census.sml ascii
+  unit src/rtt/rocq_census.sml src/rtt/rocq_census.sml ascii
   unit src/rtt/read_only.sml src/rtt/read_only.sml ascii
   unit src/rtt/compile.sml src/rtt/compile.sml ascii
   unit src/rtt/options.sml src/rtt/options.sml ascii
@@ -470,7 +471,7 @@ program
   unit src/main/rtt-main.sml src/main/rtt-main.sml ascii
 end
 provenance
-  input rtt.build 6a6fb5c298df2f99f597a73deff78588b4edcc6cdbeec7dc359bfb443d68d69d
+  input rtt.build cab9c22c1805a6cc69168c78c23a5e6b4b68710da0db07c1f4a9cd648aee8cb0
   input src/rtt/check.build 5354e53dae6ec1ba1677c3b094d401413449a0a16fc3ef2452b6f158ba58d288
   input lib/collections/library.build 484d1bc129a8c4c24ceb05e9ad7eaeb7a53f3b34a5af23ea12d5a578f44eb959
   input lib/language/cic/library.build 67684fbd1ea166fc8087a9c12283618b965391800a3dc495b88932145b678dbe
