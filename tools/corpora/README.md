@@ -47,12 +47,14 @@ set made from other pins counts as missing until it is made again.
 |---|---|---|---|---|
 | `lean-tools` | Lean 4.38.0-rc1's toolchain, and `lean4export` at the commit that the arena pins | 3.8 GB | 3 to 5 min | `bin/lean`, `bin/lean4export` |
 | `lean` | exports in format 3.2.0 | 1.0 GB | 16 to 18 min | `init-prelude.ndjson` (4,008,938 bytes), `init.ndjson` (396,791,172), `std.ndjson` (655,560,418) |
-| `arena` | the arena's small tests, by their verdicts | 0.1 GB | not timed yet | `tests` (466 files, 80,110,672 bytes), `more` (14 files, 25,512,341 bytes) |
+| `arena` | the arena's small tests, by their verdicts | 0.1 GB | 84 min with `--jobs 2` | `tests` (466 files, 80,110,672 bytes), `more` (14 files, 25,512,341 bytes) |
 | `rocq` | Rocq 9.3.1 with Corelib and Ltac2, and Stdlib 9.2.0 | 1.1 GB | 58 min | `lib/coq`: 692 `.vo` files (67 of Corelib, 43 of Ltac2, 582 of Stdlib), 44,956,138 bytes |
 
 The disk is what stays, beside 0.7 GB of `sources`. The times are of 2026-12-26 with
 `--jobs 3` on a machine of 16 threads that had two to three times as much to do as it
-had threads.
+had threads, and with 8 GB of memory for this and all that ran beside it. Of
+the arena's tests three take 1.9, 1.0 and 0.9 GB to make, and no other more than
+0.35 GB, which is what its 5 GB are for with the four jobs of the default.
 
 ## What is promised
 
@@ -70,8 +72,8 @@ an output. What was checked, and how, is below.
   `lean-arena-tests.tar.gz`: its address always serves the newest one, so that
   the archive of a commit cannot be had again. They are made from the commit's
   sources by the recipe in `arena.sml`, which does what the arena's `lka.py`
-  does without elan, the network and Python packages. The table's checksum of
-  `tests` is that of the archive as it was on 2026-12-22.
+  does without elan, the network and Python packages. All 466 equal those of
+  the archive as it was on 2026-12-22.
 * **Rocq's `.vo` files** hold the version of the OCaml compiler that built Rocq
   (`md_ocaml`), and digests that follow from it, so OCaml is pinned as well and
   built from its source. Corelib and Ltac2, 110 files, made by one Rocq that
