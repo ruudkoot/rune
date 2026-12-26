@@ -10,13 +10,14 @@
 (* the primitives as they come (src/isa/prims.sml, fibers) *)
 structure Fiber =
 struct
-  exception Blocked
+  exception Blocked and Refused
   type fiber = unit ref
+  type 'a wait = 'a ref
   fun spawn (f : unit -> unit) : fiber = (_prim "fiber_spawn" : (unit -> unit) * exn -> unit ref) (f, Blocked)
-  val self : unit -> fiber = _prim "fiber_self" : unit -> unit ref
   fun yield () = (_prim "fiber_yield" : exn -> unit) Blocked
-  fun park () = (_prim "fiber_park" : exn -> unit) Blocked
-  val unpark : fiber * unit -> bool = _prim "fiber_unpark" : unit ref * unit -> bool
+  val wait : unit -> 'a wait = _prim "fiber_wait" : unit -> 'a ref
+  fun park (w : 'a wait) = (_prim "fiber_wait_park" : 'a ref * (exn * exn) -> 'a) (w, (Refused, Blocked))
+  val unpark : 'a wait * 'a -> bool = _prim "fiber_wait_unpark" : 'a ref * 'a -> bool
   val stat : int -> int = _prim "fiber_stat" : int -> int
   val live = 0 val ready = 1 val collected = 4 val waits = 10
   (* until every fiber but this one waits or is over *)
@@ -55,16 +56,17 @@ val () = (one := from (1, n); add (len (!one, 0)))
 val list = live 2 - before'
 val () = one := Nil
 fun walkX () = add (len (D.force xs, 0))
-fun walkY () = (add (len (D.force ys, 0)); Fiber.park (); add 1)
-fun walkZ () = (add (len (D.force zs, 0)); Fiber.park (); add 1)
-fun walkK () = (add (len (D.force ks, 0)); Fiber.park (); add (len (D.force ks, 0)))
-val inner : int D.susp = D.delay (fn () => (add (len (D.force ws, 0)); Fiber.park (); len (D.force ws, 0)))
-val y = ref (NONE : Fiber.fiber option)
-val k = ref (NONE : Fiber.fiber option)
-val w = ref (NONE : Fiber.fiber option)
+(* a wait told of, and parked on *)
+fun told r = let val g : unit Fiber.wait = Fiber.wait () in r := SOME g; Fiber.park g end
+val y = ref (NONE : unit Fiber.wait option)
+val k = ref (NONE : unit Fiber.wait option)
+val w = ref (NONE : unit Fiber.wait option)
+fun walkY () = (add (len (D.force ys, 0)); told y; add 1)
+fun walkZ () = (add (len (D.force zs, 0)); Fiber.park (Fiber.wait ()); add 1)
+fun walkK () = (add (len (D.force ks, 0)); told k; add (len (D.force ks, 0)))
+val inner : int D.susp = D.delay (fn () => (add (len (D.force ws, 0)); told w; len (D.force ws, 0)))
 fun go () =
-  (ignore (Fiber.spawn walkX); y := SOME (Fiber.spawn walkY); ignore (Fiber.spawn walkZ); k := SOME (Fiber.spawn walkK);
-   w := SOME (Fiber.spawn (fn () => add (D.force inner))); Fiber.drain ())
+  (List.app (fn f => ignore (Fiber.spawn f)) [walkX, walkY, walkZ, walkK, fn () => add (D.force inner)]; Fiber.drain ())
 val () = go ()
 val after = live 2
 val lists = (after - before' + list div 2) div list

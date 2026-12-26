@@ -1,16 +1,16 @@
 (* Fibers and foreign callbacks (docs/runtime.md, Fibers): the C frames of a
    callback are the worker's own stack, so that nothing in one may give the
-   worker away. In a callback fiber_yield, and a fiber_park that would wait,
+   worker away. In a callback fiber_yield, and a fiber_wait_park that would wait,
    raise the exception they are given; a park whose value is there, a spawn,
    an unpark and a collection do what they do anywhere. The call is made by
    the program's first fiber and by another, with fibers that wait. Compiled
    with --allow-prim. *)
-exception Blocked
+exception Blocked and Refused
 fun spawn f = (_prim "fiber_spawn" : (unit -> unit) * exn -> unit ref) (f, Blocked)
-val self = _prim "fiber_self" : unit -> unit ref
 fun yield () = (_prim "fiber_yield" : exn -> unit) Blocked
-fun park () : string = (_prim "fiber_park" : exn -> string) Blocked
-val unpark = _prim "fiber_unpark" : unit ref * string -> bool
+val wait = _prim "fiber_wait" : unit -> string ref
+fun park w = (_prim "fiber_wait_park" : string ref * (exn * exn) -> string) (w, (Refused, Blocked))
+val unpark = _prim "fiber_wait_unpark" : string ref * string -> bool
 val stat = _prim "fiber_stat" : int -> int
 fun drain () = if stat 1 > 0 then (yield (); drain ()) else ()
 fun check (name, condition) = if condition then () else raise Fail name
@@ -24,8 +24,8 @@ val apply = RuneForeign.prepare {symbol = symbol, abi = 0, result = RuneForeign.
                                  arguments = [RuneForeign.Pointer, RuneForeign.Pointer, RuneForeign.SInt32]}
 val log : string list ref = ref []
 fun say s = log := s :: !log
-val waiting : unit ref list ref = ref []
-fun waiter name () = (waiting := self () :: !waiting; say (name ^ " got " ^ park ()))
+val waiting : string ref list ref = ref []
+fun waiter name () = let val w = wait () in waiting := w :: !waiting; say (name ^ " got " ^ park w) end
 val body : (unit -> unit) ref = ref (fn () => ())
 val entries = ref 0
 val callback =
@@ -38,17 +38,17 @@ fun raised f = (ignore (f ()); false) handle Blocked => true
 
 fun inside () =
   let
-    val me = self ()
+    val own = wait ()
     val l = List.tabulate (50, Int.toString)
     val ready = stat 1
   in
     check ("a yield in a callback raises", raised yield);
-    check ("a park that would wait raises", raised park);
-    check ("a value given is there", unpark (me, "itself") andalso park () = "itself");
+    check ("a park that would wait raises", raised (fn () => park own));
+    check ("a value given is there", unpark (own, "itself") andalso park own = "itself");
     check ("the waiting fibers are there", stat 0 = 4);
     ignore (spawn (fn () => say "spawned in a callback"));
     check ("and none has run", stat 1 = ready + 1);
-    List.app (fn f => check ("given in a callback", unpark (f, String.concat l))) (!waiting);
+    List.app (fn w => check ("given in a callback", unpark (w, String.concat l))) (!waiting);
     waiting := [];
     Runtime.collect ();
     check ("the callback is where it was", String.size (String.concat l) = 90)
@@ -56,7 +56,7 @@ fun inside () =
 
 val () =
   if one then
-    (body := (fn () => (check ("a yield in a callback raises", raised yield); check ("a park raises", raised park)));
+    (body := (fn () => (check ("a yield in a callback raises", raised yield); check ("a park raises", raised (fn () => park (wait ())))));
      call ();
      check ("called", !entries = 1))
   else
@@ -67,14 +67,15 @@ val () =
         let val had = !entries
         in body := inside; call (); check ("called", !entries = had + 1); done := !done + 1 end
       (* the first fiber calls, with three others waiting *)
-      val hold = spawn (fn () => ignore (park ()))
+      val held = ref NONE
+      val _ = spawn (fn () => let val w = wait () in held := SOME w; ignore (park w) end)
       val () = drain ()
       val () = round ()
       val () = drain ()
       (* another calls *)
       val a = spawn (waiter "a") and b = spawn (waiter "b")
       val () = drain ()
-      val () = ignore (unpark (hold, ""))
+      val () = ignore (unpark (valOf (!held), ""))
       val () = drain ()
       val _ = spawn round
       val () = drain ()

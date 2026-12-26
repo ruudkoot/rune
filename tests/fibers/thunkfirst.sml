@@ -12,10 +12,7 @@ struct
   exception Blocked
   type fiber = unit ref
   fun spawn (f : unit -> unit) : fiber = (_prim "fiber_spawn" : (unit -> unit) * exn -> unit ref) (f, Blocked)
-  val self : unit -> fiber = _prim "fiber_self" : unit -> unit ref
   fun yield () = (_prim "fiber_yield" : exn -> unit) Blocked
-  fun park () = (_prim "fiber_park" : exn -> unit) Blocked
-  val unpark : fiber * unit -> bool = _prim "fiber_unpark" : unit ref * unit -> bool
   val stat : int -> int = _prim "fiber_stat" : int -> int
   val live = 0 val ready = 1 val collected = 4 val waits = 10
   (* until every fiber but this one waits or is over *)

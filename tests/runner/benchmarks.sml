@@ -36,9 +36,12 @@ struct
         val rows = BenchmarkRun.selected routine profile (if active then env ("BENCH_FILTER", "") else "")
         val configs = if active then MatrixModel.expand (env ("BENCH_CONFIGS", "rune,hosts")) else ["rune"]
         val () = if null rows then raise Fail "no benchmark catalogue row matches" else ()
+        fun runs r spec = not (BenchCatalog.fibers r)
+                          orelse List.exists (fn s => s = spec) ["rune:new", "rune:jit", "rune:windows-new", "rune:aarch64-new"]
         fun row (r : BenchCatalog.entry) = Test.describe (#name r)
           (List.map (fn spec => job (MatrixSuite.path spec) ["bench-catalogue-case", #name r, profile, spec] []
-                          (Int.max (100, #memory r div 1024)) (nativeRequirements spec) (if active then NONE else SOME 2)) configs)
+                          (Int.max (100, #memory r div 1024)) (nativeRequirements spec) (if active then NONE else SOME 2))
+                     (List.filter (runs r) configs))
         val tags = if active then ["benchmark-catalogue"] else ["check", "bench-smoke", "bench-routine"]
     in tagged ("component:perf" :: tags) (Test.describe "benchmark-catalogue" (List.map row rows)) end
   fun tree () =

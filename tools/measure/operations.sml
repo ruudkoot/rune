@@ -96,7 +96,8 @@ struct
                                                          ^ " an operation, and at most " ^ general most ^ " allowed") else NONE
                               | _ => NONE)
               (ListPair.map (fn (w, (c, m)) => (w, c, m)) (["instructions", "bytes", "objects"], ListPair.zip (counts, #most o')))
-      val pairs = List.concat (List.map (fn o' => List.map (fn e => (o', e)) engines) chosen)
+      val pairs = List.filter (fn (o', e) => MeasureGate.runsOn (program o' ("small", #small o'), e))
+                    (List.concat (List.map (fn o' => List.map (fn e => (o', e)) engines) chosen))
       val reasons = failures @ List.concat (List.map over pairs)
       val four = ["Instructions", "Bytes", "Objects", "Machine instructions"]
       val heads = case rows of [_] => four | _ => List.map (fn h => h ^ ", base") four @ List.map (fn h => h ^ ", change") four

@@ -378,7 +378,7 @@ void jit_h_grow(VM *vm, const Value *at) {
     /* and where the stack ends within the slack of a frame like it, grown
        once more, far from the limit alone: the calls of a stack that ends
        there -- a fiber's short one -- would come here each time */
-    if (k > 0 && vm->stack_clean < (size_t)k + ROOM_SLACK) vm_stack_ahead(vm, (size_t)k + ROOM_SLACK);
+    if (k > 0 && vm->stack_clean < (size_t)k + vm_slack(vm)) vm_stack_ahead(vm, (size_t)k + vm_slack(vm));
 }
 
 /* the handler a raise would land in, before the raise pops it: its native

@@ -195,17 +195,19 @@ written since the last collection -- never what a collection left behind
 -- so a frame compiled code makes there needs no `unit` in its
 registers, every one being a root as it is. Compiled code's room checks
 claim from it, comparing an address with its end's less `ROOM_SLACK`
-values (`VM.stack_room`, `vm_room`): a known call whose frame, header
-and room want no more compares its own frame's base, `r14`, and others
-that base plus the rest (native-frames.md, M4). Their slow path claims
-more (`vm_claim_stack`: the stack grown, the slots made `unit`,
-`CLEAN_AHEAD` past what is wanted, and the slack past the compared
-address at least). Where the stack ends before the slack does, which the
-check would find at every call made there, it is grown once more, unless
-that brings it near its limit (`vm_stack_ahead`): a fiber's stack of 64
-values is 128 long after its first call in compiled code. Every collection makes the slots above the stack
-pointer `unit` and keeps claimed no more than `CLEAN_AHEAD` of them
-(`vm_clean_stack`), and an image's stack is clean to its pointer. The
+values (`VM.stack_room`, `vm_room`; in a program of native code
+`NATIVE_SLACK`, since its functions want 72 values past their frame): a
+known call whose frame, header and room want no more compares its own
+frame's base, `r14`, and others that base plus the rest
+(native-frames.md, M4). Their slow path claims more (`vm_claim_stack`:
+the stack grown, the slots made `unit`, `CLEAN_AHEAD` past what is
+wanted, and the slack past the compared address at least). Where the
+stack ends before the slack does, which the check would find at every
+call made there, it is grown once more, unless that brings it near its
+limit (`vm_stack_ahead`): a fiber's stack of 64 values is 128 long after
+its first call in compiled code. Every collection makes the slots above
+the stack pointer `unit` and keeps claimed no more than `CLEAN_AHEAD` of
+them (`vm_clean_stack`), and an image's stack is clean to its pointer. The
 clean part is the calls' poll too: the user's interrupt and the
 debugger's make `VM.stack_room` 0 (`sys_interrupt_catch`,
 `vm_poll_soon`), so that the next room check goes to its slow path,
@@ -330,23 +332,23 @@ primitive that one waited in or at the first instruction of `<fiber
 start>`. The interpreter takes its state from the VM again and goes on
 there, in native code where the function has some and may be entered
 (`RESUME_NATIVE`). Native code makes the switch of `fiber_yield` and of
-`fiber_park` itself (`switch_to_next`, `emit.c`), one sequence whatever the
-primitive that waits: its homes written back, the fields of `FIBER_RUNNING`
-moved out of the `VM` and the next fiber's into it, the queue changed, and a
-jump to the landing of the `RESULT` at which that fiber left (`Fiber.at`),
-the count and the allocation pointer staying in their registers. That is
-some 95 instructions, a third of what the way through the driver takes. It
-leaves to the primitive in C (`jit_h_primpush`), having changed nothing,
-whatever has more to do: a value that was kept for the fiber, a park with no
-other fiber ready, two rounding modes, an interrupt or a limit that waits,
-and a fiber that a minor collection took off the list of those that ran (a
-yield with no other ready is done where it stands). And where the
-next fiber left in the interpreter (`Fiber.at` is NULL), or its code died
-while it waited (`jit_invalidate` makes it NULL), the VM goes to the driver
-(`ms_handback_rax`), which enters that fiber's code as it enters any frame's.
-Liveness has the instruction after a primitive that switches as a return
-point (`waits_after`, `live.c`), so that a collection takes of the topmost
-frame of a fiber that waits what it takes of the frames below it.
+`fiber_wait_park` itself (`switch_to_next`, `emit.c`), one sequence for both:
+its homes written back, the fields of `FIBER_RUNNING` moved out of the `VM`
+and the next fiber's into it, the queue changed, and a jump to the landing of
+the `RESULT` at which that fiber left (`Fiber.at`), the count and the
+allocation pointer staying in their registers. That is some 95 instructions,
+a third of what the way through the driver takes. It leaves to the primitive
+in C (`jit_h_primpush`), having changed nothing, whatever has more to do: a
+wait that was given its value before the park, or is not the fiber's present
+one, a park with no other fiber ready, two rounding modes, an interrupt or a
+limit that waits, and a fiber that a minor collection took off the list of
+those that ran (a yield with no other ready is done where it stands). And
+where the next fiber left in the interpreter (`Fiber.at` is NULL), or its
+code died while it waited (`jit_invalidate` makes it NULL), the VM goes to
+the driver (`ms_handback_rax`), which enters that fiber's code as it enters
+any frame's. Liveness has the instruction after a primitive that switches as
+a return point (`waits_after`, `live.c`), so that a collection takes of the
+topmost frame of a fiber that waits what it takes of the frames below it.
 
 The JIT's view of the program (`JitProgram`, made by `jit_program` when
 the driver first sees a program and again when it becomes another,

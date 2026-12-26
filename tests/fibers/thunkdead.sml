@@ -8,13 +8,14 @@
 (* the primitives as they come (src/isa/prims.sml, fibers) *)
 structure Fiber =
 struct
-  exception Blocked
+  exception Blocked and Refused
   type fiber = unit ref
+  type 'a wait = 'a ref
   fun spawn (f : unit -> unit) : fiber = (_prim "fiber_spawn" : (unit -> unit) * exn -> unit ref) (f, Blocked)
-  val self : unit -> fiber = _prim "fiber_self" : unit -> unit ref
   fun yield () = (_prim "fiber_yield" : exn -> unit) Blocked
-  fun park () = (_prim "fiber_park" : exn -> unit) Blocked
-  val unpark : fiber * unit -> bool = _prim "fiber_unpark" : unit ref * unit -> bool
+  val wait : unit -> 'a wait = _prim "fiber_wait" : unit -> 'a ref
+  fun park (w : 'a wait) = (_prim "fiber_wait_park" : 'a ref * (exn * exn) -> 'a) (w, (Refused, Blocked))
+  val unpark : 'a wait * 'a -> bool = _prim "fiber_wait_unpark" : 'a ref * 'a -> bool
   val stat : int -> int = _prim "fiber_stat" : int -> int
   val live = 0 val ready = 1 val collected = 4 val waits = 10
   (* until every fiber but this one waits or is over *)
@@ -35,17 +36,18 @@ fun collect () = (collectOnce (); collectOnce ())
 val liveBytes = _prim "rt_live" : unit -> int
 val n = case CommandLine.arguments () of [s] => valOf (Int.fromString s) | _ => 20
 val woken = ref 0
-fun group (k, told : Fiber.fiber option ref) =
+fun group (k, told : unit Fiber.wait option ref) =
   let
-    val a : int list D.susp = D.delay (fn () => (told := SOME (Fiber.self ()); Fiber.park (); List.tabulate (20, fn i => i + k)))
+    val a : int list D.susp = D.delay (fn () =>
+          let val w = Fiber.wait () in told := SOME w; Fiber.park w; List.tabulate (20, fn i => i + k) end)
     val b : int D.susp = D.delay (fn () => List.length (D.force a) + k)
     fun forces s = ignore (Fiber.spawn (fn () => (ignore (D.force s); woken := !woken + 1)))
   in
     forces a; Fiber.yield (); forces b; Fiber.yield (); forces b; forces b; Fiber.drain (); b
   end
-(* the parked fiber's name is held by its own frames alone, once told is gone *)
+(* the wait of the parked fiber is held by its own frames alone, once told is gone *)
 fun make 0 = () | make k = (ignore (group (k, ref NONE)); make (k - 1))
-val told : Fiber.fiber option ref = ref NONE
+val told : unit Fiber.wait option ref = ref NONE
 val held = group (0, told)
 val name = valOf (!told)
 val () = told := NONE

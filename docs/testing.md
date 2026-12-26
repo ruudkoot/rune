@@ -3716,21 +3716,33 @@ prototype, `vm-state/copies-windows/*` on the VMs for Windows, and
 `io/*` (`tests/runner/iotests.sml`) runs the C tests of
 [runtime.md](runtime.md), *Operations that wait*: `tests/runtime/timer_test.c`
 holds the heap of timers to a plain list, and `tests/runtime/io_test.c` asks
-everything of the interface alone, once for each backend: `io/epoll`,
-`io/place`, `io/first` (what the system gives when nobody says), `io/epoll-old`
-(a filter answers `ENOSYS` to the calls that came late to Linux) and `io/alone`
-(a build without threads), all of the tag `check`; under the address and the
-thread sanitizer (`io/asan/*`, `concurrency/tsan/io/*`), where the tests' own
-backend `late` (`tests/runtime/io_late.c`) completes as a ring or a port does;
-on Windows (`io/windows/port`, `io/windows/place` and `io/windows/32`) and on
-the machines of `make portability` (`io/portability/*`), in the profile `vm`
-and the nightly. A new backend adds
+everything of the interface alone, once for each backend: `io/uring`,
+`io/epoll`, `io/place`, `io/first` (what the system gives when nobody says),
+`io/uring-old` and `io/epoll-old` (a filter answers `ENOSYS` to the calls that
+came late to Linux), `io/uring-small` (a ring of 4 entries and 2 buffers that
+knows no operation that came after Linux 6.1, so that it is full, puts
+completions aside and is out of buffers all the time) and `io/alone` (a build
+without threads), all of the tag `check`. That a ring which is refused, at any
+of its three calls and by any error, leaves `epoll` in its place is the test
+`which` of each, and that a hundred processes that make one after another all
+run is `back-to-back`. On a machine that gives no ring `io/uring` says so and
+passes. They run too under
+the address and the thread sanitizer (`io/asan/*`, `concurrency/tsan/io/*`),
+where the tests' own backend `late` (`tests/runtime/io_late.c`) completes as a
+ring or a port does; on Windows (`io/windows/port`, `io/windows/place` and
+`io/windows/32`) and on the machines of `make portability`
+(`io/portability/*`), in the profile `vm` and the nightly. A new backend adds
 its name here and nothing to the test. By hand it is `build/io_test --backend
 NAME --only TEST` (`--list` names the tests), and `build/io_test --count WHAT
 N` does one thing N times (`timer`, `read`, `helped-read`, `echo`, `wake`), for
-a measure from outside: `strace -f -c`, `perf stat`; `build/io_test --late NS N`
-reports how late N sleeps of NS nanoseconds end. On Windows the test works in
-a directory of its own under `%TEMP%`, which goes with it.
+a measure from outside: `strace -f -c`, `perf stat`. `--count serve:C N` is a
+server that echoes N messages on C connections, with its client in a process
+of its own, so that `strace -c` and `perf stat --no-inherit` count the server
+alone; `serve-tried:C` and `serve-lazy:C` are the same with receives that say
+`IO_TRIED`, or `IO_LAZY` and `IO_REPEATS`.
+`build/io_test --late NS N` reports how late N sleeps of NS nanoseconds end.
+On Windows the test works in a directory of its own under `%TEMP%`, which goes
+with it.
 
 ### The protocol models
 
@@ -3779,8 +3791,10 @@ runtime sees each seed.
 ### Fibers
 
 `fibers/*` (`check`; `tests/fibers`, `tests/runner/fibers.sml`) are the
-fibers of the register VM ([runtime.md](runtime.md), *Fibers*), used by the
-primitives as they come. Each program is compiled at `-O0`, `-O1` and
+fibers of the register VM ([runtime.md](runtime.md), *Fibers*), most of them
+by the primitives as they come. A program that spawns is here and not in
+`tests/lang`: each program there runs on the stack VM too, which has no
+fibers, and has to count the same on both. Each program is compiled at `-O0`, `-O1` and
 `-O2` and run in the modes of the thunks' suite and, with the heap checked
 before and after every collection, under seven settings of the collector
 in four modes of the JIT; every run prints what `NAME.expected` says and
@@ -3800,6 +3814,20 @@ the stack bytecode. A park inside a callback
 of foreign code is in `ffi/runtime` (`tests/ffi/callback-fibers.sml`). A new
 program of `tests/fibers` prints figures that no schedule and no collection
 moves, and gets its name in the list of `tests/runner/fibers.sml`.
+
+What a program sees is the structure `Fiber`, with its waits and its keys:
+`tests/basis/fiber.sml` has its members, `tests/lang/basis.fiber_alone.sml`
+what holds on every VM of a program that has one fiber,
+`tests/fibers/cells.sml` a computation over cells that fibers wait at,
+`tests/fibers/waits.sml` the primitives that a wait is made of, and `tests/errors/err.fiber_wait_type.sml`
+that a parked fiber is given no value of another type. `fibers/suite/NAME`
+are the thirteen programs of the benchmark suite in their form with fibers
+([README](../examples/benchmarks/README.md#concurrent-programs)), over
+`Fiber` and `Atomic` alone: at `-O1` and `-O2`, on each of their three
+profiles, in every mode of the JIT and in small heaps, and on the smallest
+profile with a collection every few allocations. Each prints what the form
+without fibers prints, and its normal profile has a budget
+(`tests/perf/NAME-fibers.budget`).
 
 ### Mutants of the runtime
 

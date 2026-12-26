@@ -347,7 +347,7 @@ struct
            "if (r == PRIM_NEW_WORLD) DEBUG_BEGUN();",
            "/* another fiber in the running one's place (runtime/fiber.c), at",
            "   the RESULT of the primitive that it waited in */",
-           "if (r == PRIM_SWITCHED) RESUME_NATIVE(vm->func, pc);",
+           "if (RARELY(r == PRIM_SWITCHED)) RESUME_NATIVE(vm->func, pc);",
            "if (r == 1) RAISED();"]),
      rinst ("TUPLE", [("d", Writes (UnitOr ("n", RPtr))), ("n", K Count), ("fields", Registers (1, any))], Next,
             "Register d := a tuple of the n registers of fields.")

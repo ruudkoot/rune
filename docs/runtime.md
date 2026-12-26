@@ -927,24 +927,23 @@ by the structure `Fiber` of the Basis Library
   equal to itself alone. It begins with its parent's rounding mode of reals,
   which is each fiber's own from then on.
 * **A fiber runs until it gives the worker away**: `fiber_yield`, which goes
-  behind those that are ready; `fiber_park`, which waits for a value; the
-  force of a suspension that another fiber is evaluating, which waits for
-  its value (*Suspensions* of [ir.md](ir.md)); or its
-  end. Nothing else switches: no call, no jump back, no allocation. What is
-  ready runs first in, first out.
-* **`fiber_unpark (f, v)`** gives `f` the value its `fiber_park` returns.
-  Where `f` waits it is made ready; where it does not, the value is kept for
-  its next park, which then does not wait. One is kept: a second is refused
-  (`false`), as is one for a fiber that has ended. So a waiter that says
-  where it waits and then parks loses nothing by an unpark between the two.
-* **A wait** is what a program's types can keep, where a fiber's name says
-  nothing of the value its next park is to have. `fiber_wait ()` makes one,
-  an object of 16 bytes of the same kind and state as the fiber's own that
-  names the fiber too, and is the fiber's present wait (`Fiber.wait`) until it
-  is over. `fiber_wait_park (w, (e, e'))` is the value given to `w`, now or
-  later, and raises `e` where `w` is not the running fiber's present wait.
-  `fiber_wait_unpark (w, v)` ends `w` and gives it `v`, or is `false` where it
-  is over: it was given a value, its fiber began another, or its fiber ended.
+  behind those that are ready; `fiber_wait_park`, which waits for a value; the
+  force of a suspension that another fiber is evaluating, which waits for its
+  value (*Suspensions* of [ir.md](ir.md)); or its end. Nothing else switches:
+  no call, no jump back, no allocation. What is ready runs first in, first
+  out.
+* **A fiber waits at a wait**, which is for one value and has the type of it:
+  a fiber's name says nothing of the value its next park is to have, so
+  nothing is given to a name. `fiber_wait ()` makes one, an object of 16
+  bytes of the same kind and state as the fiber's own that names the fiber
+  too, and is the fiber's present wait (`Fiber.wait`) until it is over.
+  `fiber_wait_park (w, (e, e'))` is the value given to `w`, now or later, and
+  raises `e` where `w` is not the running fiber's present wait.
+  `fiber_wait_unpark (w, v)` ends `w` and gives it `v`: a fiber parked at it
+  is made ready, and for one that is yet to park the value is kept, and its
+  park does not wait. So a fiber that says where it waits and then parks loses
+  nothing by an unpark between the two. It is `false` where `w` is over: it
+  was given a value, its fiber began another, or its fiber ended.
   Whatever ends a wait does it by one function, `fiber_wait_close`, which
   writes `FIBER_GONE` where the fiber's word was and says whether it was the
   one that did. The value goes on the stack of a fiber that is parked, and is
@@ -965,32 +964,33 @@ by the structure `Fiber` of the Basis Library
   run`, the first fiber's trace and status 2.
 * **A callback's C frames are the worker's**, and a fiber that left it there
   could not come back to them. So inside a foreign callback `fiber_yield`,
-  and a `fiber_park` that would wait, raise the exception they are given
-  (as `fiber_spawn` raises its own where there are no fibers); `fiber_spawn`
-  and `fiber_unpark` do what they do anywhere.
+  and a `fiber_wait_park` that would wait, raise the exception they are given
+  for it (as `fiber_spawn` raises its own where there are no fibers);
+  `fiber_spawn` and `fiber_wait_unpark` do what they do anywhere.
 * **Where there are none** -- the stack VM, native code, a VM of 32 bits or
   of the other byte order -- the program has the first fiber alone:
   `fiber_spawn` raises the exception it is given, `fiber_yield` returns,
-  `fiber_park` returns the value that was given before it or is a deadlock,
+  `fiber_wait_park` returns the value that was given before it or is a deadlock,
   and `fiber_workers` is 1.
 * **An image** is refused, `EBUSY`, from the first use of a fiber's name on
   (M9), as is the emulated fork; a true `fork` takes all the fibers along.
 
 **The switch.** A primitive that switches is called by `PRIMPUSH`, so what it
 returns is taken from the stack by the `RESULT` after it. It leaves the value
-there (`fiber_unpark` puts a parked fiber's on that fiber's stack), copies
+there (`fiber_wait_unpark` puts a parked fiber's on that fiber's stack), copies
 the fields of `FIBER_RUNNING` from the `VM` into the fiber's struct and the
 next one's back, and answers `PRIM_SWITCHED`, at which the loop takes its
 state from the `VM` again and goes on at the other fiber's `RESULT`. The
 order is a rule: no fiber is made ready before its context is saved
 (`tests/concurrency/models/Suspend.pml`). Compiled code does the same of
-`fiber_yield` and `fiber_park` in line and jumps to where the other fiber
-left in compiled code; what is seldom so -- a value kept, a rounding mode or
-a poll to see to, a fiber that left in the interpreter -- goes through the
-primitive and the driver (`runtime/register/README.md`, *A switch of
-fibers*). The room for the stack's clean part, the polls' word where the
-interrupt or a limit waits, and the machine's rounding mode where the two
-differ are made again (`fiber_run`), and nothing else.
+`fiber_yield` and `fiber_wait_park` in line and jumps to where the other
+fiber left in compiled code; what is seldom so -- a value given before the
+park, a wait to refuse, a rounding mode or a poll to see to, a fiber that
+left in the interpreter -- goes through the primitive and the driver
+(`runtime/register/README.md`, *A switch of fibers*). The room for the
+stack's clean part, the polls' word where the interrupt or a limit waits, and
+the machine's rounding mode where the two differ are made again
+(`fiber_run`), and nothing else.
 
 **Suspensions** (M10, D41; `runtime/fiber.c`). A suspension under evaluation
 has its evaluator's name in its first field, a word no collector follows,
@@ -1028,7 +1028,7 @@ a value since the last one, a list the switch keeps (`Fibers.touched`),
 each from its watermark up, and does not look at the others: they hold
 nothing young. A cycle of the low-pause collector takes the ready fibers'
 stacks as it begins and a parked one's as it marks its object, or before
-`fiber_unpark` writes there; and the summary of a stack
+`fiber_wait_unpark` writes there; and the summary of a stack
 (*The roots*, above) is made for one of 512 values and more.
 
 **What a program may count on in C.** A C function that changes the
@@ -1819,23 +1819,23 @@ where no thread can be had, the calls are made in place.
 
 ### What each system does
 
-| The interface | Linux, `epoll` | Linux, the ring (M12) | Windows, `port` | in place, `place` |
+| The interface | Linux, `epoll` | Linux, the ring (`uring`) | Windows, `port` | in place, `place` |
 |---|---|---|---|---|
-| a context | an epoll set and an eventfd in it | a ring (one issuer, completions run when it waits), and an eventfd the ring reads | a completion port, a timer that posts to it, and handles of AFD's, the driver under Winsock | a bell (an eventfd, a pipe, an event) |
-| which it is | wherever there is Linux | `open` tries the ring and what it needs of it; where it is refused, the hub asks the next, `epoll` | wherever there is Windows of 64 bits | what every other system, a VM without threads and one for Windows of 32 bits have |
-| `io_submit` of a socket's kind | a call that does not wait; if it would have, the descriptor is armed for one event and the call is made again when it comes | an entry of the queue, handed over by the next `io_wait` or `io_flush`; its `user_data` is the record. It may try the call first, as `epoll` does | a receive into a buffer: overlapped, on a socket tied to this port. All else as `epoll` has it: a call that does not wait, and where it would, AFD's poll and the call again | the call, which waits as long as it does, to the deadline or the user's interrupt; always over at once |
-| `IO_READ`, `IO_WRITE` of a file | the call, in place: a file is always ready, and what the page cache has is quicker read than handed over (the roadmap's D30); `IO_SLOW` goes to a helper | `READ`, `WRITE` | two reads in place, then overlapped, by a second handle of the context's; a write in place, `IO_SLOW` by a helper | the call |
-| of a pipe, a terminal | as a socket, by a call that does not wait whatever the descriptor's mode (`sys_try_fd`) | `READ`, `WRITE` | an end that this process keeps (`sys_pipe_kept`): overlapped. Any other, and a console: a thread of the system's pool | the call |
-| files' and paths' other kinds (`IO_OPEN`, `IO_STAT`, ...) | as a file's read | the operation of the same name; those that a kernel lacks as with `epoll` | a helper | the call |
+| a context | an epoll set and an eventfd in it | a ring of 256 entries (one issuer, completions run when it waits), and an eventfd that the ring polls | a completion port, a timer that posts to it, and handles of AFD's, the driver under Winsock | a bell (an eventfd, a pipe, an event) |
+| which it is | wherever there is Linux and no ring | the first on the list: `open` makes the ring and asks for what it needs ([The ring](#the-ring)); where anything of that is refused, the hub asks the next, `epoll` | wherever there is Windows of 64 bits | what every other system, a VM without threads and one for Windows of 32 bits have |
+| `io_submit` of a socket's kind | a call that does not wait; if it would have, the descriptor is armed for one event and the call is made again when it comes | an entry of the queue, handed over by the next `io_wait` or `io_flush`; its `user_data` is the record. Nothing is tried first, so a record is over at once only for a mistake. Of two that take from one stream, or write to it, the second is handed over when the first is over: the kernel would begin both | a receive into a buffer: overlapped, on a socket tied to this port. All else as `epoll` has it: a call that does not wait, and where it would, AFD's poll and the call again | the call, which waits as long as it does, to the deadline or the user's interrupt; always over at once |
+| `IO_READ`, `IO_WRITE` of a file | the call, in place: a file is always ready, and what the page cache has is quicker read than handed over (the roadmap's D30); `IO_SLOW` goes to a helper | at an offset: `READ`, `WRITE`, `IO_SLOW` or not: what the page cache has the kernel reads as it is handed the entry, for the rest it has threads of its own. Where the descriptor stands: as with `epoll` | two reads in place, then overlapped, by a second handle of the context's; a write in place, `IO_SLOW` by a helper | the call |
+| of a pipe, a terminal | as a socket, by a call that does not wait whatever the descriptor's mode (`sys_try_fd`) | a pipe: `READ`, `WRITE`. A terminal or a device: `POLL_ADD`, and then the call as with `epoll`, since a thread of the kernel's would wait in it | an end that this process keeps (`sys_pipe_kept`): overlapped. Any other, and a console: a thread of the system's pool | the call |
+| files' and paths' other kinds (`IO_OPEN`, `IO_STAT`, ...) | as a file's read | `OPENAT`, `STATX`, `UNLINKAT`, `MKDIRAT`, `RENAMEAT`, `LINKAT`, `SYMLINKAT`, `FSYNC`, and `FTRUNCATE` where the kernel has it. A stat of a descriptor is made in place: it waits for nothing | a helper | the call |
 | `IO_POLL` | the event | `POLL_ADD` | a socket's: AFD's poll. A pipe or a console is looked at every 10 ms | `sys_net_wait`, `sys_poll` |
-| `IO_CHILD` | the process' descriptor in the set; before Linux 5.3 it is asked every 5 ms | `WAITID`, or as with `epoll` | a wait on its handle by a thread of the system's pool (`RegisterWaitForSingleObject`), which posts to the port | the wait |
+| `IO_CHILD` | the process' descriptor in the set; before Linux 5.3 it is asked every 5 ms | `WAITID`, which leaves the child to be waited for; before Linux 6.7 a `POLL_ADD` of the process' descriptor, or as with `epoll` | a wait on its handle by a thread of the system's pool (`RegisterWaitForSingleObject`), which posts to the port | the wait |
 | `IO_CALL` | a helper | a helper | a helper | a helper, or here where there is none |
-| `io_cancel` | the record is over at once: nothing of it is in the kernel | `ASYNC_CANCEL`; the record comes with its completion | `CancelIoEx`, for a thread `CancelSynchronousIo`; the same | nothing is in flight but what a helper has |
-| `io_wait` | `epoll_pwait2` (`epoll_wait` before Linux 5.11, in milliseconds) | one `io_uring_enter` that submits and waits, with the time as its argument | `GetQueuedCompletionStatusEx`; a time is a timer of high resolution | the bell |
-| `io_wake` | a write to the eventfd | `MSG_RING`, where the caller has a ring too (`from`); else a write to the eventfd | `PostQueuedCompletionStatus` | the bell |
-| `IO_LAZY` | a buffer is made for a try, and given back if there was nothing | a buffer of the ring's own, given back when the record is submitted again or freed (`release`) | as `epoll` | a buffer |
-| `IO_REPEATS` | nothing: the descriptor stays in the set in any case | multishot `ACCEPT` and `RECV`; what comes before the record does is kept, and closed if it never does | nothing | nothing |
-| `IO_CLOSE` | the system takes it out of the set | the core cancels each; a registered file is let go of (`forget`) | the same as `CancelIoEx` for each | the call; it waits for a call another thread is in |
+| `io_cancel` | the record is over at once: nothing of it is in the kernel | `ASYNC_CANCEL`, handed over as the others are; the record comes with its completion. One that was not handed over yet is over at once | `CancelIoEx`, for a thread `CancelSynchronousIo`; the same | nothing is in flight but what a helper has |
+| `io_wait` | `epoll_pwait2` (`epoll_wait` before Linux 5.11, in milliseconds) | one `io_uring_enter` that hands over what was gathered and waits, with the time as its argument; none where something is over already and nothing is to be handed over | `GetQueuedCompletionStatusEx`; a time is a timer of high resolution | the bell |
+| `io_wake` | a write to the eventfd | `MSG_RING`, a completion put into the other ring, where the caller has a ring too (`from`); else, or where that fails, a write to the eventfd | `PostQueuedCompletionStatus` | the bell |
+| `IO_LAZY` | a buffer is made for a try, and given back if there was nothing | a buffer of the ring's own, which the kernel chooses as the bytes come (`BUFFER_SELECT`; 256 of 16 KiB, made when a context first asks for one), given back when the record is submitted again or freed (`release`), by whichever thread. Where all are out, or more is wanted than one holds: `POLL_ADD`, then a buffer and the call | as `epoll` | a buffer |
+| `IO_REPEATS` | nothing: the descriptor stays in the set in any case | with `IO_LAZY`, a receive on a stream: one multishot `RECV` for the descriptor, which goes on for as long as somebody takes what it brings. An `ACCEPT` stays an operation each time, since a multishot one does not say who connected | nothing | nothing |
+| `IO_CLOSE` | the system takes it out of the set | the core cancels each. A multishot receive is given up, and the kernel called for it, before the descriptor is closed (`forget`): what the kernel receives from stays open | the same as `CancelIoEx` for each | the call; it waits for a call another thread is in |
 | the end of a context (`io_free`) | what is in flight ends at once | waits until the kernel has let go of every record | the same | nothing to do |
 
 A context may be refused what the first one of the hub was given. Then it
@@ -1843,6 +1843,75 @@ has the next backend on the list, and the contexts work together all the
 same: they share descriptors through the hub, not through their backends.
 Who wants them all alike (the roadmap's D25) looks at `io_backend` and makes
 the hub anew by the name of the one that all can have.
+
+### The ring
+
+`runtime/sys/io_uring.c` makes the three calls of the system itself, with no
+library, and what it uses of the kernel's interface is written down there, so
+that the runtime builds where `linux/io_uring.h` is old or missing. Whether
+there is a ring is found out by making one, for each context. This is what it
+must have, all of it in Linux 6.1:
+
+| | |
+|---|---|
+| to be made with (`io_uring_setup`) | `SINGLE_ISSUER` and `DEFER_TASKRUN`, `TASKRUN_FLAG`, `SUBMIT_ALL` |
+| features | `SINGLE_MMAP`, `NODROP`, `SUBMIT_STABLE`, `RW_CUR_POS`, `FAST_POLL`, `POLL_32BITS`, `EXT_ARG`, `NATIVE_WORKERS`, `CQE_SKIP` |
+| operations (`REGISTER_PROBE`) | `RECV`, `SEND`, `RECVMSG`, `SENDMSG`, `ACCEPT`, `CONNECT`, `READ`, `WRITE`, `POLL_ADD`, `ASYNC_CANCEL`, `OPENAT`, `STATX`, `FSYNC`, `UNLINKAT`, `MKDIRAT`, `RENAMEAT`, `LINKAT`, `SYMLINKAT`, `MSG_RING` |
+| to be entered | the first `io_uring_enter` hands over the poll of the context's eventfd |
+| used where it is there | `WAITID` (Linux 6.7), `FTRUNCATE` (6.9); a number of the thread's for the ring (`REGISTER_RING_FDS`), which saves each call a look-up and of which a thread has 16; buffers to choose from (`REGISTER_PBUF_RING`), when they are first wanted |
+
+Whatever is refused, and by whatever -- an older kernel, a filter that
+answers `ENOSYS`, `EPERM` or `EACCES` to any of the three calls,
+`kernel.io_uring_disabled`, no memory -- the context has `epoll`, nothing is
+said, and `io_backend` tells which it is. Some kernels count a ring's memory
+against its user's limit on locked memory (`RLIMIT_MEMLOCK`), and that of a
+ring that is gone for a while longer, and refuse with `ENOMEM`; Linux 6.18.58
+gives a ring under a limit of 0.
+
+What a caller can tell from `epoll`:
+
+* A record is in flight when it was submitted, also where the socket had
+  data. Who wants it at once tries first, by the calls that do not wait, and
+  says so (`IO_TRIED`).
+* An operation on a path, and one at an offset of a file whose bytes are not
+  in memory, is made by a thread of the kernel's: the owner does not wait for
+  a disk. Where a file's descriptor stands it is read and written by the calls
+  of those names, in place or by a helper (`IO_SLOW`): they move that place
+  under a lock, which a ring does not take, so that two contexts would read
+  the same bytes and write over each other's.
+* Two operations that do not take from one stream or write to one have no
+  order between them, be they on one file or on one path.
+* A descriptor that was closed past the interface (`sys_close_fd`) stays open
+  in the kernel while something is in flight on it, and what is asked of the
+  number afterwards, in the same direction, waits behind that. `epoll` finds
+  such a close out, the ring does not.
+* What a multishot receive brings while its record is not submitted waits in
+  the context, in a few buffers, after which the kernel is told to stop until
+  somebody asks again. Whoever receives from the descriptor by this context
+  has that first, in order. But it is out of the socket: nothing else sees it
+  -- not an `IO_POLL`, a peek or an `IO_RECVMSG`, not a call past the
+  interface, and not another context. So a record that says `IO_REPEATS` and
+  `IO_LAZY` keeps the receiving on its descriptor to one context.
+
+What the two cost, counted on Linux 6.18.58 on x86-64 by `build/io_test
+--count` ([testing.md](testing.md), *Operations that wait*), in calls of the
+system and in instructions of the process itself; the kernel's own are not
+in them:
+
+| | the ring | `epoll` |
+|---|---|---|
+| a server echoes a message of 64 bytes, 1 connection | 2.00 calls, 2630 instructions | 2.1 to 2.9 calls, 1100 instructions; 4.00, 1520 where its receives say `IO_TRIED` |
+| the same, 100 connections | 0.03 calls, 1500 instructions | 2.1 to 2.8 calls, 1180 instructions |
+| the same, 1000 connections | 0.00 to 0.03 calls, 1490 instructions | 2.2 to 3.0 calls, 1190 instructions |
+| its receives say `IO_LAZY` and `IO_REPEATS`, 1000 connections | 0.00 to 0.02 calls, 1550 instructions | 2.2 to 2.4 calls, 1550 instructions |
+| a block at an offset of a file that is in memory | 1.00 calls, 1340 instructions | 1.00 calls, 340 instructions |
+| two contexts wake each other, a wake and the wait for it | 1.2 calls, 330 instructions | 1.6 calls, 280 instructions |
+
+So the ring is for many at once. Where a context waits for one thing at a
+time it saves a call or none, and costs twice the instructions and more: the
+operation goes through the list, the queue and a completion where `epoll`'s
+is one call that succeeds. A caller that expects its bytes to be there tries
+first (`IO_TRIED`), and reads a file that is in memory by the call itself.
 
 What a backend of completions needs of the core is there: `start` may leave
 an operation in flight whose completion says how many bytes went (`io_finish`,
@@ -1934,7 +2003,7 @@ rest had wrong or open, and that a context has not:
   like the others. A descriptor closed past the interface (`sys_close_fd`)
   is still the caller's fault: `epoll` finds it out only when the number is
   used again, and then ends what waited with `-EBADF`; `port` does so then at
-  the latest.
+  the latest; the ring does not.
 * *Two threads on one socket disturb each other on Windows*, where a call
   that is not to wait (`NET_MSG_DONTWAIT`) switches the mode of the socket
   and back. A context never does that: the hub makes a socket non-blocking

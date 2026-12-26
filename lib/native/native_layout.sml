@@ -210,8 +210,8 @@ sig
   val REG_HEADER : int
   (* `REG_PAP` is `REG_PAP`. *)
   val REG_PAP : int
-  (* `ROOM_SLACK` is `ROOM_SLACK`. *)
-  val ROOM_SLACK : int
+  (* `NATIVE_SLACK` is `NATIVE_SLACK`. *)
+  val NATIVE_SLACK : int
   (* `CHUNK_SIZE` is `CHUNK_SIZE`. *)
   val CHUNK_SIZE : int
   (* `GC_CARD_SHIFT` is `GC_CARD_SHIFT`. *)
@@ -236,7 +236,7 @@ end
 
 structure NativeLayout : NATIVE_LAYOUT =
 struct
-  val layoutKey = 865291753
+  val layoutKey = 431730520
   val VM_STACK = 32
   val VM_CHECKED = 224
   val VM_SP = 40
@@ -333,7 +333,7 @@ struct
   val BARRIER_CARDS = 0
   val REG_HEADER = 3
   val REG_PAP = ~1
-  val ROOM_SLACK = 64
+  val NATIVE_SLACK = 256
   val CHUNK_SIZE = 2097152
   val GC_CARD_SHIFT = 9
   val GC_BLOCK_SHIFT = 15
@@ -343,5 +343,5 @@ struct
   val PAYLOAD_MIN = 8
   val CLOSURE_NARY0 = ~2
   val VM_RETS_N = 16
-  val PRIM_COUNT = 547
+  val PRIM_COUNT = 545
 end

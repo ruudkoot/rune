@@ -26,7 +26,7 @@
 
    While a cycle marks, a parked stack is as it was when the cycle began,
    for it has not run: it is taken where its object is reached or, before
-   anything is written there, where it is made ready (fiber_unpark). */
+   anything is written there, where it is made ready (fiber_wait_unpark). */
 #include "gc/gc.h"
 #include "fiber.h"
 
@@ -134,8 +134,8 @@ size_t gc_fibers_scan(VM *vm, void (*visit)(VM *, Value *), int nothing_young, i
     return slots;
 }
 
-/* a stack a cycle has not taken yet, before it is written (fiber_unpark,
-   and a suspension's waiters) */
+/* a stack a cycle has not taken yet, before it is written
+   (fiber_wait_unpark, and a suspension's waiters) */
 void gc_fiber_shade(VM *vm, Fiber *f) {
     reached(vm, f);
     (void)gc_fibers_scan(vm, gc_shade_root, 0, vm->gc.cycle_cafs ? CAFS_NOW : CAFS_NONE);

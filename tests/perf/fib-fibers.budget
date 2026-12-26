@@ -1,0 +1,5 @@
+benchmark fib-fibers normal
+nostack the stack VM makes no second fiber (docs/runtime.md, Fibers)
+instructions 1267121
+bytes 62603
+objects 3059

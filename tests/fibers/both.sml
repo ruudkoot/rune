@@ -19,9 +19,10 @@ fun drain () = if stat ready > 0 then (Fiber.yield (); drain ()) else ()
 fun say s = print (s ^ "\n")
 fun fresh k = List.tabulate (k, fn i => i)
 fun total l = List.foldl op + 0 l
+val collect = _prim "rt_collect" : unit -> unit   (* (the structure Runtime does more as it is loaded on Windows, and this counts) *)
 val sink = ref (fresh 1)
 val whole = ref false
-fun between () = (sink := fresh 9; if !whole then (Runtime.collect (); Runtime.collect ()) else (); sink := fresh 9)
+fun between () = (sink := fresh 9; if !whole then (collect (); collect ()) else (); sink := fresh 9)
 exception Lost
 fun flag b = if b then "t" else "f"
 

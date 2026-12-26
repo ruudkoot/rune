@@ -7,13 +7,14 @@
 (* the primitives as they come (src/isa/prims.sml, fibers) *)
 structure Fiber =
 struct
-  exception Blocked
+  exception Blocked and Refused
   type fiber = unit ref
+  type 'a wait = 'a ref
   fun spawn (f : unit -> unit) : fiber = (_prim "fiber_spawn" : (unit -> unit) * exn -> unit ref) (f, Blocked)
-  val self : unit -> fiber = _prim "fiber_self" : unit -> unit ref
   fun yield () = (_prim "fiber_yield" : exn -> unit) Blocked
-  fun park () = (_prim "fiber_park" : exn -> unit) Blocked
-  val unpark : fiber * unit -> bool = _prim "fiber_unpark" : unit ref * unit -> bool
+  val wait : unit -> 'a wait = _prim "fiber_wait" : unit -> 'a ref
+  fun park (w : 'a wait) = (_prim "fiber_wait_park" : 'a ref * (exn * exn) -> 'a) (w, (Refused, Blocked))
+  val unpark : 'a wait * 'a -> bool = _prim "fiber_wait_unpark" : 'a ref * 'a -> bool
   val stat : int -> int = _prim "fiber_stat" : int -> int
   val live = 0 val ready = 1 val collected = 4 val waits = 10
   (* until every fiber but this one waits or is over *)
@@ -51,9 +52,10 @@ val () = Fiber.drain ()
 val () = say ("many: " ^ Int.toString (Array.foldl op + 0 sums) ^ ", the body ran " ^ Int.toString (!runs2) ^ ", waited " ^ Int.toString (Fiber.stat Fiber.waits))
 (* the evaluator parks in the body, five wait, and the program allocates: collections, and a cycle that begins and
    ends while they wait *)
-val owner : Fiber.fiber option ref = ref NONE
+val owner : unit Fiber.wait option ref = ref NONE
 val t3 : string list D.susp =
-  D.delay (fn () => (owner := SOME (Fiber.self ()); Fiber.park (); List.tabulate (10, fn i => Int.toString (i * 7))))
+  D.delay (fn () =>
+    let val w = Fiber.wait () in owner := SOME w; Fiber.park w; List.tabulate (10, fn i => Int.toString (i * 7)) end)
 val got = ref 0
 val order : int list ref = ref []
 val _ = List.tabulate (6, fn i => Fiber.spawn (fn () =>
