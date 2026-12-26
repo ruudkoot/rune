@@ -112,7 +112,7 @@ hides a fault that fibers or workers would not (*Found while writing this roadma
 
 ## Status
 
-**In execution since 25 December 2026,** on branch `concurrent-runtime`; M1 to M5 and M13 have landed. Written 28
+**In execution since 25 December 2026,** on branch `concurrent-runtime`; M1 to M5, M12, M13 and the first parts of M8 and M11 have landed. Written 28
 November 2026 and decided on 25 December: the owner took every decision as recommended but D48 (C) and D67 (A), so
 gate G0 is passed, and nothing is open with the owner; D26 was changed the same day (M13). What landed, and where it
 differs from what is planned here, stands at the end of a milestone's section, under **Done**.
@@ -122,8 +122,8 @@ differs from what is planned here, stands at the end of a milestone's section, u
 | The owner's calls | | G0 | passed 2026-12-25 |
 | T, tests and measurement | M1 to M3 | | done 2026-12-25, but for the ceiling's figures on an idle machine; prototypes: the protocols' models, and fifteen seeded faults held against eleven techniques (E11) |
 | R, the runtime re-entrant | M4 to M6 | the standing gate, from here on after every milestone | M4 and M5 done; prototypes: N VMs in one process (E1), the JIT's code region (E12) |
-| F, fibers on one worker | M7, M8, M10, M9, M23 | | not started; prototype: fibers on both engines with the count poll, the touched list and lazy stack marking (E2). None in native code (M23) |
-| I, asynchronous I/O on one worker | M11 to M14 | G1 | M13 and the first part of M11 done; prototypes in C outside Rune (E4) |
+| F, fibers on one worker | M7, M8, M10, M9, M23 | | the first part of M8 done, the atomics; prototype: fibers on both engines with the count poll, the touched list and lazy stack marking (E2). None in native code (M23) |
+| I, asynchronous I/O on one worker | M11 to M14 | G1 | M12, M13 and the first part of M11 done; prototypes in C outside Rune (E4) |
 | P, workers | M16, M15, M17 | G2 | not started; prototypes: workers over one heap behind a stop, interpreter only (E9); a scheduler outside Rune (E3) |
 | G, the scalable collector | M18 | | not started; a model outside Rune (E5c). M20 waits for a machine (D67) |
 | N, topology | M2 | | done 2026-12-25; prototype: a topology reader over 103 recorded machines (E3). M19 waits for a machine (D67) |
@@ -12885,7 +12885,10 @@ thread runs SML. G0.
 
 **A sub-choice, settled by the model.** OCaml also orders plain accesses against atomic ones. On Arm that stronger form
 is not free once publication is paid for (D47). Recommended is the weaker one: atomic operations are sequentially
-consistent among themselves, and a plain cell gives some written value.
+consistent among themselves, and a plain cell gives some written value. It takes nothing from what D47 says of a lock: what a fiber
+wrote to plain cells before it stored in an atomic one is seen by a fiber that has read there what it stored. That order
+costs nothing beyond the atomics themselves, on x86-64 or with D47's encodings on Arm, and `ATOMIC` promises it (M8).
+What the weaker form leaves out is the other direction, a plain store after an atomic one.
 
 **Against.** A binds three parties for good. The compiler may never remove a write of the value just read, move a read
 past a later write, or move anything across an atomic operation: a later performance roadmap inherits that. The
@@ -15515,6 +15518,25 @@ be taken.
   new tests under `tests/basis/` and `tests/lang/`; `examples/benchmarks/manifest.tsv`; `docs/language.md`,
   `docs/ir.md`, `docs/bytecode.md`.
 
+**The first part is done** (2026-12-26, `24fdcdca89` to `0db8dc2091`): `Atomic`, the mask in line and the contract. `Fiber`
+and the suite's fiber programs wait for M7.
+- *The primitives:* twelve, seven for a cell and five for an array's element, in line in the JIT and in native code. The
+  interpreter's loop does the reads in line and the writes by a call, since in line they cost every other primitive one
+  to three machine instructions.
+- *The effect:* `Atomic`, which the passes read as they read `System`. `tests/ir/atomic-*.sml` hold each pass that could
+  drop, merge or move an operation to it.
+- *The ticket* is a type that the compiler builds in, `ticket`, of no known representation: that is what keeps a pass
+  from unboxing a real or making a tuple again. A swap against a ticket succeeds the first time at every level and in
+  every engine.
+- *What an operation costs* in machine instructions, the loop round it included `[counted]`: a read and a swap 71 at
+  tier 2 and 38 in native code, against 148 in the prototype; `fetchAdd` 41 and 24, against 137; `exchange` 35 and 18.
+- *The gate:* passes on the four engines, strict medians between 0.99997 and 1.00035; one program over 1%, `life-large`
+  on the interpreter alone, at 1.0106. The counts of every program but the compiler are the same. The compiler's moved
+  by its larger table of primitives, and what it writes differs in the instruction set's fingerprint alone.
+- *Message passing is promised,* as D47 has it (D46, the sub-choice): the first text of `ATOMIC` left it out.
+- *Found on the way:* a callback from C that opened the interrupt's mask left it at -1 when it returned, so that the
+  interrupt stayed masked for ever, on master too. A callback now gives back the mask it found.
+
 ### M9. Preemption and the deterministic schedule; interrupts, cancellation, `exit`, `fork`, images (F; L, about 1,500 lines [estimate], the count's poll in compiled code is 74 lines in the prototype; after M10 and M8)
 
 * **What:**
@@ -15785,6 +15807,33 @@ be taken.
 * **Touches:** a new `runtime/sys/sys_uring.c` or a part of `runtime/sys/sys_posix.c`, its place not decided;
   `runtime/sys/sys.h`, `runtime/sys/sys_win.c`, `runtime/sys/sys_none.c`, `runtime/io.c` (M11's), `runtime/main.c`,
   `Makefile`, new tests under `tests/runtime/`, `docs/runtime.md`.
+
+**Done** (2026-12-26, `5042bee51b` to `0c92539e8f`).
+- *Where it is:* `runtime/sys/io_uring.c`, first in the list of backends, with epoll after it. It uses no liburing and
+  writes down what it needs of the kernel's interface, all of it in Linux 6.1. No primitive opens a context yet, so what
+  is measured is the C test's.
+- *What the ring does itself and what it only waits for:* `docs/runtime.md` has the table. A read or a write at a file's
+  own position goes to `read` and `write`, against the plan: a ring moves that position without the lock those two take,
+  so two workers printing to one file could write over each other. A test of M13's found it.
+- *Buffers:* 256 of 16 KiB for a receive that has none yet, and one multishot receive a descriptor for a record that is
+  submitted again and again. Multishot accept is not used, since it does not give the peer's address.
+- *A refusal gives epoll:* each of the three calls refused with each of the four errors, by a filter. The locked-memory
+  limit refuses no ring on this kernel, 6.18.58: of 512 rings of E4's program none is refused, against 498 on 6.18.33.
+  Four hundred processes back to back under four limits all had a ring.
+- *What it costs* `[counted]`, system calls and user instructions of the server for a message of 64 bytes: with one
+  connection 2.00 and 2,627, against epoll's 2.05 to 2.9 and 1,091; with 1,000 connections 0.02 to 0.03 and 1,490, against
+  2.2 to 3.0 and 1,195. A cached block of 4 KiB at an offset is one call either way, and 1,335 instructions against 335.
+  So the ring saves the calls where much is in flight, and costs more where one thing is. The kernel's own instructions
+  are not in these figures.
+- *The wake by a message* from the waker's ring is built as D24 has it, and saves nothing over the event descriptor: 2.46
+  calls a round trip against 2.42. It would save one if it could ride on the waker's next call, which is a later wake;
+  M15 decides that, with the scheduler there to measure it.
+- *The gate:* every count the same, the bootstrap's bytes too, and the 1% kept. Tests: Windows 3,604 passed and 4 skipped
+  of 3,608, portability 5,814 of 5,814, the thread sanitizer 1,329 of 1,330 and the address sanitizer 2,828 of 2,840, the
+  rest skipped.
+- *For M15:* a context is made by the thread that uses it. A record with `IO_LAZY` and `IO_REPEATS` ties its descriptor's
+  receiving to one context, so its fiber stays with that worker or does without `IO_REPEATS`.
+- *For M14:* a sequential read of a file waits for the disk on the worker unless it says `IO_SLOW` or gives an offset.
 
 ### M13. Windows: a completion port per worker (I; L, about 1,500 lines [estimate], no prototype in Rune; after M11)
 

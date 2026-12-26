@@ -1,0 +1,10 @@
+before: false
+a callback that leaves the mask alone, in it: true
+a callback that leaves the mask alone, after it: false
+one that opens it, in it: true
+one that opens it, after it: false
+one that shuts it, in it: true
+one that shuts it, after it: false
+under the mask, one that opens it, in it: true
+under the mask, one that opens it, after it: true
+at the end: false
