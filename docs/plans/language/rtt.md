@@ -69,10 +69,10 @@ held then, and `docs/lib` is stale until then.
 |---|---|---|---|
 | 1 | M1. The program, the libraries, the small corpora | D1-D3 | done but for the corpora, 2026-12-26 |
 | | M2. Lean's export read | D4 | done 2026-12-26; its bound on instructions not met |
-| | M3. Rocq's `.vo` read | D4 | in progress |
+| | M3. Rocq's `.vo` read | D4 | done 2026-12-26 |
 | | M4. The shared store, tables and verdicts; two repairs in the VM | D5, D7, D8, D11, D17 | in progress |
-| 2 | M5. Lean's kernel on the arena's tests, Init and Std | D5, D6, D8, D9, D26 | not started |
-| | M6. Rocq's conversion and typing on Corelib and Stdlib | D5, D6, D8, D10, D26 | not started |
+| 2 | M5. Lean's kernel on the arena's tests, Init and Std | D5, D6, D8, D9, D26 | in progress |
+| | M6. Rocq's conversion and typing on Corelib and Stdlib | D5, D6, D8, D10, D26 | in progress |
 | | M7. Axioms and statements, for Lean | D11 | not started |
 | 3 | M8. Lean at scale | D7, D12, D13, D26 | not started |
 | | M9. Rocq's inductive types and modules | D9, D10 | not started |
@@ -1753,6 +1753,18 @@ since a library must export something. Not done: `make install` and `make dist` 
 * **Rests on:** D4.
 * **Done when:** the counts of nodes agree with OCaml's reader on all 693 files of Corelib and Stdlib; a file of another
   release is refused by its magic number; files damaged byte by byte are refused or read, and never end the program.
+
+**Done 2026-12-26 (9cb34a709d).**
+
+- **It agrees with OCaml's own reader** on all 692 `.vo` files of Corelib, Ltac2 and Stdlib 9.3.1: 137,678 lines of declarations,
+  with a hash of each part, over 25,358,875 nodes. Damaged files, every byte of a small one changed among them, are
+  refused or read; none hangs or ends in an exception.
+- **It costs 22.8 G instructions, where the prototype took 11.2 G** and a tenth more was hoped for. The prototype computed no
+  digest and held no value to its type. Digests take 21% and unmarshalling with its checks 26%. Without digests it would be 17 to 18 G [inferred], still more
+  than that. Both checks stay, since a verdict rests on them.
+- **What came of it for others:** `lib/ocamlmarshal`, a library that reads what OCaml's `Marshal` writes, and MD5 at 118
+  instructions a byte where it took 268.
+- The set has 692 files, not 693 as this roadmap says elsewhere.
 
 #### M4. The shared store, tables and verdicts; two repairs in the VM (after M1)
 
