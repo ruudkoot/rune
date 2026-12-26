@@ -46,7 +46,7 @@ void vm_fatal(VM *vm, const char *fmt, ...) {
        alone, without the frames */
     int first = !vm->telling++;
     va_list ap;
-    fflush(stdout);
+    files_flush_standard(vm);
     FrameRef top;
     int named = first && vm_frame_top(vm, &top) && top.func < vm->prog.nfuncs;
     fprintf(stderr, "runevm: fatal error at pc %u", vm->pc);
@@ -62,10 +62,12 @@ void vm_fatal(VM *vm, const char *fmt, ...) {
 
 void vm_stop(VM *vm, int status) {
     vm_isa_report(vm);
+    files_flush(vm);
     if (vm->shared->host) vm->shared->host->over(vm->shared->host, vm, status, 0);
     exit(status);
 }
 void vm_no_memory(VM *vm, const char *what) {
+    files_forget_heap(vm);
     fprintf(stderr, "runevm: out of memory%s%s%s\n", what ? " (" : "", what ? what : "", what ? ")" : "");
     vm_stop(vm, 2);
 }
@@ -102,7 +104,7 @@ static size_t stack_grown(const VM *vm, size_t cap, size_t first, size_t need, s
     return ncap < most ? ncap : most;
 }
 void vm_limit(VM *vm, const char *message) {
-    fflush(stdout);
+    files_flush_standard(vm);
     fprintf(stderr, "runevm: %s\n", message);
     vm_print_trace(vm, stderr);
     vm_stop(vm, 2);
@@ -777,7 +779,7 @@ int vm_raise(VM *vm, Value exn) {
        program ends as at an uncaught exception (docs/ffi/callbacks.md). */
     int escapes = vm->callback_scope && vm->hp <= vm->callback_scope->hp;
     if (vm->hp == 0 || escapes) {
-        fflush(stdout);
+        files_flush_standard(vm);
         fprintf(stderr, "runevm: uncaught exception ");
         if (val_is(exn, T_PTR) && obj_kind(val_ptr(exn)) == K_EXN) {
             Value con = obj_field(val_ptr(exn), 0);
@@ -792,6 +794,7 @@ int vm_raise(VM *vm, Value exn) {
         }
         fprintf(stderr, escapes ? " in a foreign callback\n" : "\n");
         vm_print_trace(vm, stderr);
+        vm_last_words(vm);
         vm_exit(vm, 1);
     }
     /* a raise that leaves the code the REPL runs: its frames kept */
@@ -936,44 +939,10 @@ Totals vm_totals(const VM *vm) {
     return t;
 }
 
-/* The block of a handle, and its place there: block k has 8 * 2^k files,
-   those from 8 * (2^k - 1) on. */
-static int file_block(uint64_t handle, size_t *at) {
-    int k = 0;
-    while (handle >= (uint64_t)8 << k) handle -= (uint64_t)8 << k++;
-    *at = (size_t)handle;
-    return k;
-}
-OpenFile *vm_file(const VM *vm, uint64_t handle) {
-    if (handle >= __atomic_load_n(&vm->shared->nfiles, __ATOMIC_ACQUIRE)) return NULL;
-    size_t at;
-    OpenFile *b = __atomic_load_n(&vm->shared->files[file_block(handle, &at)], __ATOMIC_ACQUIRE);
-    return b ? &b[at] : NULL;
-}
-OpenFile *vm_file_new(VM *vm, size_t *handle) {
-    size_t at, n = *handle = __atomic_fetch_add(&vm->shared->nfiles, 1, __ATOMIC_ACQ_REL);
-    int k = file_block(n, &at);
-    OpenFile **block = &vm->shared->files[k], *b = __atomic_load_n(block, __ATOMIC_ACQUIRE);
-    if (!b) {
-        /* two workers may both make it: the first's is taken */
-        OpenFile *made = calloc((size_t)8 << k, sizeof *made);
-        if (!made) return NULL;
-        if (__atomic_compare_exchange_n(block, &b, made, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) b = made;
-        else free(made);
-    }
-    return &b[at];
-}
-
 /* A VM about to load a program: the three standard files, and a heap whose
    semispace is `heap` bytes. */
 void vm_init(VM *vm, size_t heap) {
-    for (int i = 0; i < 3; i++) {
-        size_t handle;
-        OpenFile *o = vm_file_new(vm, &handle);
-        if (!o) vm_no_memory(vm, NULL);
-        o->f = i == 0 ? stdin : i == 1 ? stdout : stderr;
-        o->mode = i != 0;
-    }
+    if (!files_make(vm)) vm_no_memory(vm, NULL);
     if (!vm->shared->stack_limit) vm->shared->stack_limit = STACK_LIMIT_DEFAULT;
     vm->unit_return = UINT32_MAX;
     vm->apply_stubs = NULL;
@@ -1016,12 +985,7 @@ int vm_release(VM *vm) {
     free(vm->shared->handles);
     heap_chunks_release(vm);
     sys_shm_free(&vm->shared->shm);
-    for (size_t i = 0; i < vm->shared->nfiles; i++) {
-        OpenFile *o = vm_file(vm, i);
-        if (o && i >= 3 && o->f) fclose(o->f);
-        if (o) free(o->path);
-    }
-    for (int k = 0; k < FILE_BLOCKS; k++) free(vm->shared->files[k]);
+    files_release(vm);
     if (vm->owns_args) {
         for (int i = 0; vm->shared->argv && i < vm->shared->argc; i++) free(vm->shared->argv[i]);
         free(vm->shared->argv);
@@ -1038,7 +1002,7 @@ int vm_destroy(VM *vm) {
 }
 
 void vm_exit(VM *vm, int status) {
-    fflush(stdout);
+    files_flush(vm);
     CENSUS_EXIT(vm);
 #ifdef RUNE_PCCOV
     pccov_flush();

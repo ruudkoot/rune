@@ -106,21 +106,26 @@ int sys_close_dir(int dir);
    system whose paths are not those of the library translates them here.
    NULL on failure, with the reason in errno, as fopen leaves it. */
 FILE *sys_fopen(const char *path, const char *mode);
-/* A file opened to read and to write, made where it is not there and kept
-   as it is where it is: open's O_RDWR | O_CREAT, Windows' GENERIC_READ |
-   GENERIC_WRITE with OPEN_ALWAYS (Haskell's ReadWriteMode; file_open's
-   mode 3). A stream on it, as sys_fopen gives; NULL with the reason in
-   errno. */
-FILE *sys_fopen_rw(const char *path);
+/* The descriptor of a file for the VM's table (runtime/files.c), or -1 with
+   the reason in errno. The first four are file_open's modes: to read; to
+   write, made or emptied; to write at its end, where it is left; to read and
+   to write, made where it is not there and kept as it is where it is
+   (Haskell's ReadWriteMode). The last is the same of a file that must be
+   there. */
+enum { SYS_OPEN_READ = 0, SYS_OPEN_WRITE = 1, SYS_OPEN_APPEND = 2, SYS_OPEN_BOTH = 3, SYS_OPEN_UPDATE = 4 };
+int sys_open_file(const char *path, int mode);
+/* Write to a descriptor of that table; the number of bytes, or -1. A reader
+   that has gone ends the program by SIGPIPE, as it does one that writes
+   through C's streams, where sys_write_fd says EPIPE for a socket. */
+int64_t sys_write_file(int fd, const char *buf, int64_t n);
+/* When what a program writes to the standard output is to be written: in
+   blocks, at every newline, or at once, as the system's C library has it */
+enum { SYS_OUT_BLOCKS = 0, SYS_OUT_LINES = 1, SYS_OUT_WRITES = 2 };
+int sys_out_mode(int fd);
 
 /* I/O descriptors. The descriptor of an open file, which is what the two
    calls below take; -1 when there is none. */
 int sys_fileno(FILE *file);
-/* The position of an open file in bytes, and moving it, with offsets of 64
-   bits even where the C library's long has 32 (Windows). -1 on failure,
-   with the reason in errno, as ftell and fseek leave it. */
-int64_t sys_ftell(FILE *file);
-int sys_fseek(FILE *file, int64_t offset, int whence);
 /* The kind of a descriptor: 0 file, 1 directory, 2 symbolic link,
    3 terminal, 4 pipe, 5 socket, 6 device; -1 on failure. */
 int sys_desc_kind(int fd);
@@ -149,14 +154,12 @@ int sys_fork(void);
    child's process, or -1, and the SysFork is the caller's, from the one
    call to the other on the same thread. In the child, sys_resume takes the TOKEN,
    rebuilds this layer's state and returns the stream the core's image is
-   read from, or NULL. sys_fdopen is fdopen, for the files of the core that
-   the child opens again on the same descriptors. */
+   read from, or NULL. */
 int sys_has_fork(void);
 typedef struct { int64_t child; int pipe_held; } SysFork;
 FILE *sys_fork_start(SysFork *f);
 int64_t sys_fork_finish(const SysFork *f, FILE *image);
 FILE *sys_resume(const char *token);
-FILE *sys_fdopen(int fd, const char *mode);
 int sys_exec(const char *path, char *const argv[], char *const envp[], int search);
 /* Wait for a child: out[] gets the process, then 0 exited, 1 signalled or
    2 stopped, then the status or the signal. */

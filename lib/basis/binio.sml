@@ -13,6 +13,7 @@ struct
      = BinPrimIO.writer where type pos = Position.int *)
   structure StreamIO =
     RuneStreamIOFn (structure PIO = BinPrimIO structure V = Word8Vector structure VS = Word8VectorSlice
+                    structure A = Word8Array
                     val advance = SOME (fn (p, n) => Position.+ (p, Position.fromInt n))
                     val isNewline = fn (_ : Word8.word) => false)
 
@@ -59,7 +60,7 @@ struct
       end
     (* The reader and the writer of a file of the VM, as in TextIO: the
        positions of the file when it has them; the writer writes through, the
-       stream leaves the VM to buffer. *)
+       stream buffers in an array that the VM writes when the run ends. *)
     fun reader (fd, name) =
       let
         val closed = ref false
@@ -80,7 +81,6 @@ struct
         val ({getPos, setPos, endPos, verifyPos}, remember) = positions (fd, name, closed)
         (* what writeString would raise, as the answer (the stream's device) *)
         fun write v = if !closed then closedIo (name, "writeVec") else RuneFile.write (fd, Word8Vector.toString v)
-        fun put w = if !closed then closedIo (name, "writeVec") else RuneFile.put (fd, chr (Word8.toInt w))
         fun writeVec sl =
           let val v = Word8VectorSlice.vector sl
           in (case write v of NONE => () | SOME e => raise e); RuneFile.flush fd (); Word8Vector.length v end
@@ -91,11 +91,18 @@ struct
                        getPos = getPos, setPos = setPos, endPos = endPos, verifyPos = verifyPos,
                        close = fn () => if !closed then () else (remember (); closed := true; RuneFile.close fd ()),
                        ioDesc = SOME (RuneIODesc.FD (RuneFile.descriptor fd))},
-         {write = write, put = put, flush = RuneFile.flush fd})
+         write)
       end
     fun outstreamOf (fd, name) =
-      let val (w, device) = writer (fd, name)
-      in mkOutstream (StreamIO.mkOutstreamOver (w, IO.BLOCK_BUF, device)) end
+      let
+        val (w, write) = writer (fd, name)
+        val array = Word8Array.array (RuneFile.chunkSize, RuneFile.zeroByte)
+        val waiting = ref 0
+      in
+        RuneFile.buffer (fd, Word8Array.bytes array, waiting);
+        mkOutstream (StreamIO.mkOutstreamFile (w, IO.BLOCK_BUF, {array = array, waiting = waiting, write = write,
+                                                                 flush = RuneFile.flushed fd}))
+      end
   in
     fun openIn name =
       mkInstream (StreamIO.mkInstream (reader (RuneFile.open' ("openIn", 0) name, name), Word8Vector.fromList []))

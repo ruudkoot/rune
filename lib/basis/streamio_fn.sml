@@ -9,10 +9,12 @@
    a position is the offset of an element, as for the files of the VM.
 
    An outstream buffers what the mode asks for and hands the rest to its
-   writer. One that mkOutstreamOver makes for a file of the VM (not in
-   STREAM_IO) hands everything to the VM at once, which buffers the file
-   itself, and asks the VM to flush where the mode says so; its writer, which
-   getWriter returns, writes through.
+   writer. Two are not in STREAM_IO. One that mkOutstreamOver makes, for a
+   standard stream, hands everything to the VM at once, whose buffer print
+   shares, and asks the VM to flush where the mode says so. One that
+   mkOutstreamFile makes, for a file the library opened, buffers in an array,
+   which the VM knows of and writes (RuneFile.buffer). The writer of either,
+   which getWriter returns, writes through.
 
    isNewline tells the element at which LINE_BUF flushes; "For binary
    streams, LINE_BUF mode should be treated as a synonym for BLOCK_BUF". *)
@@ -20,6 +22,7 @@ functor RuneStreamIOFn (structure PIO : PRIM_IO
                         structure V : MONO_VECTOR where type elem = PIO.elem where type vector = PIO.vector
                         structure VS : MONO_VECTOR_SLICE where type elem = PIO.elem
                                        where type vector = PIO.vector where type slice = PIO.vector_slice
+                        structure A : MONO_ARRAY where type elem = PIO.elem where type vector = PIO.vector
                         (* where a position lands after so many elements.
                            The positions of a reader are of any type, so the
                            one who knows them says how to count in them; with
@@ -247,17 +250,28 @@ struct
 
   (* ---- output ---- *)
   datatype status = Active | Terminated | Closed
-  (* device: the file of the VM of a stream of mkOutstreamOver, or NONE.
-     Its write answers what the writer would raise, as the cause of the Io
-     that output raises, rather than raising it, so that an output pushes
-     no handler (docs/plans/performance.md, M5: output1 was 37 times MLton);
-     its put does the same for one element, which output1 hands it with no
-     vector made (ir-and-optimization M10: output1 was 23.7 times MLton) *)
+  (* device: what is behind the stream.
+     Vm, a file whose buffer is the VM's (mkOutstreamOver): its write
+     answers what the writer would raise, as the cause of the Io that output
+     raises, rather than raising it, so that an output pushes no handler
+     (docs/plans/performance.md, M5: output1 was 37 times MLton); its put
+     does the same for one element, which output1 hands it with no vector
+     made (ir-and-optimization M10: output1 was 23.7 times MLton).
+     File, a file whose buffer is the stream's (mkOutstreamFile): elements 0
+     to !waiting - 1 of the array wait to be written, and an output adds to
+     them and looks no further as long as !waiting stays within !room: the
+     array's length in BLOCK_BUF, and ~1 where every output has to look, in
+     another mode or once the stream is terminated or closed. Its write is
+     past the buffer, and its flush writes the buffer.
+     Writer, a program's own writer: the stream keeps vectors in buffer. *)
+  datatype device =
+    Vm of {write : vector -> exn option, put : elem -> exn option, flush : unit -> unit}
+  | File of {array : A.array, waiting : int ref, room : int ref, write : vector -> exn option, flush : unit -> exn option}
+  | Writer
   datatype outstream =
     Out of {writer : writer, augmented : writer, mode : IO.buffer_mode ref,
             buffer : vector list ref, buffered : int ref, status : status ref,
-            device : {write : vector -> exn option, put : elem -> exn option, flush : unit -> unit} option,
-            held : int option ref}
+            device : device, held : int option ref}
   type out_pos = {stream : outstream, position : pos}
 
   fun writerName (PIO.WR {name, ...}) = name
@@ -285,34 +299,64 @@ struct
 
   fun flushDevice (Out {device, writer, ...}, function) =
     case device of
-      SOME {flush, ...} => guarded (writerName writer, function) flush ()
-    | NONE => ()
+      Vm {flush, ...} => guarded (writerName writer, function) flush ()
+    | File {flush, ...} => (case flush () of NONE => () | SOME cause => ioError (writerName writer, function, cause))
+    | Writer => ()
 
   fun flushAll (strm, function) = (flushBuffer (strm, function); flushDevice (strm, function))
 
   fun mkOutstream (writer, mode) =
     Out {writer = writer, augmented = PIO.augmentWriter writer, mode = ref mode, buffer = ref [],
-         buffered = ref 0, status = ref Active, device = NONE, held = ref NONE}
+         buffered = ref 0, status = ref Active, device = Writer, held = ref NONE}
 
+  fun mkOutstreamWith (writer, mode, device) =
+    Out {writer = writer, augmented = PIO.augmentWriter writer, mode = ref mode, buffer = ref [],
+         buffered = ref 0, status = ref Active, device = device, held = ref NONE}
   (* A stream over a file of the VM: write hands a vector to the VM, put an
      element, flush makes the VM write what it holds. Not in STREAM_IO. *)
-  fun mkOutstreamOver (writer, mode, device) =
-    Out {writer = writer, augmented = PIO.augmentWriter writer, mode = ref mode, buffer = ref [],
-         buffered = ref 0, status = ref Active, device = SOME device, held = ref NONE}
+  fun mkOutstreamOver (writer, mode, device) = mkOutstreamWith (writer, mode, Vm device)
+  (* A stream over a file with a buffer of its own, the array; waiting is
+     what the VM was told of with it. Not in STREAM_IO. *)
+  fun roomOf (array, mode) = if mode = IO.BLOCK_BUF then A.length array else ~1
+  fun mkOutstreamFile (writer, mode, {array, waiting, write, flush}) =
+    mkOutstreamWith (writer, mode, File {array = array, waiting = waiting, room = ref (roomOf (array, mode)),
+                                         write = write, flush = flush})
+  (* every output to look first, or not, as the mode and the status say *)
+  fun setRoom (Out {device = File {array, room, ...}, mode, status, ...}) =
+        room := (if !status = Active then roomOf (array, !mode) else ~1)
+    | setRoom _ = ()
 
   fun hasNewline v = V.exists isNewline v
+
+  (* an output to a file whose buffer is the VM's *)
+  fun outputOver (Out {writer, mode, status, ...}, {write, put = _, flush}, v, function) =
+    if !status <> Active then ioError (writerName writer, function, IO.ClosedStream)
+    else
+      ((case write v of NONE => () | SOME cause => ioError (writerName writer, function, cause));
+       case !mode of
+         IO.NO_BUF => guarded (writerName writer, function) flush ()
+       | IO.LINE_BUF => if hasNewline v then guarded (writerName writer, function) flush () else ()
+       | IO.BLOCK_BUF => ())
 
   fun outputWith (strm as Out {writer, augmented, mode, buffer, buffered, status, device, held}, v, function) =
     if !status <> Active then ioError (writerName writer, function, IO.ClosedStream)
     else
       case device of
-        SOME {write, flush, ...} =>
-          ((case write v of NONE => () | SOME cause => ioError (writerName writer, function, cause));
-           case !mode of
-             IO.NO_BUF => guarded (writerName writer, function) flush ()
-           | IO.LINE_BUF => if hasNewline v then guarded (writerName writer, function) flush () else ()
-           | IO.BLOCK_BUF => ())
-      | NONE =>
+        Vm over => outputOver (strm, over, v, function)
+      | File {array, waiting, write, ...} =>
+          let
+            val n = V.length v
+            fun done NONE = () | done (SOME cause) = ioError (writerName writer, function, cause)
+          in
+            if !waiting + n > A.length array then flushDevice (strm, function) else ();
+            if n >= A.length array then done (write v)
+            else (A.copyVec {src = v, dst = array, di = !waiting}; waiting := !waiting + n);
+            case !mode of
+              IO.NO_BUF => flushDevice (strm, function)
+            | IO.LINE_BUF => if hasNewline v then flushDevice (strm, function) else ()
+            | IO.BLOCK_BUF => ()
+          end
+      | Writer =>
           let
             val PIO.WR {chunkSize, ...} = augmented
             fun keep () =
@@ -327,11 +371,26 @@ struct
             | IO.BLOCK_BUF => (keep (); if !buffered >= chunkSize then flushBuffer (strm, function) else ())
           end
 
-  fun output (strm, v) = outputWith (strm, v, "output")
+  fun output (strm as Out {device, ...}, v) =
+    case device of
+      File {array, waiting, room, ...} =>
+        let val at = !waiting val next = at + V.length v
+        in
+          if next <= !room then (A.copyVec {src = v, dst = array, di = at}; waiting := next)
+          else outputWith (strm, v, "output")
+        end
+    | Vm over => outputOver (strm, over, v, "output")
+    | Writer => outputWith (strm, v, "output")
   (* a stream over a file of the VM hands the element to the VM as it is *)
   fun output1 (strm as Out {writer, mode, status, device, ...}, e) =
     case device of
-      SOME {put, flush, ...} =>
+      File {array, waiting, room, ...} =>
+        let val at = !waiting
+        in
+          if at < !room then (A.update (array, at, e); waiting := at + 1)
+          else outputWith (strm, V.fromList [e], "output1")
+        end
+    | Vm {put, flush, ...} =>
         if !status <> Active then ioError (writerName writer, "output1", IO.ClosedStream)
         else
           ((case put e of NONE => () | SOME cause => ioError (writerName writer, "output1", cause));
@@ -339,7 +398,7 @@ struct
              IO.NO_BUF => guarded (writerName writer, "output1") flush ()
            | IO.LINE_BUF => if isNewline e then guarded (writerName writer, "output1") flush () else ()
            | IO.BLOCK_BUF => ())
-    | NONE => outputWith (strm, V.fromList [e], "output1")
+    | Writer => outputWith (strm, V.fromList [e], "output1")
 
   (* "flushes any output in f's buffer to the underlying writer; it is a
      no-op on terminated streams" *)
@@ -353,14 +412,14 @@ struct
     case !status of
       Closed => ()
     | Terminated => (status := Closed; guarded (name, "closeOut") close ())
-    | Active => (flushAll (strm, "closeOut"); status := Closed; guarded (name, "closeOut") close ())
+    | Active => (flushAll (strm, "closeOut"); status := Closed; setRoom strm; guarded (name, "closeOut") close ())
 
   (* "Setting the buffer mode to IO.NO_BUF causes any buffered output to be
      flushed. [...] Switching the mode between IO.LINE_BUF and IO.BLOCK_BUF
      should not cause flushing." *)
   fun setBufferMode (strm as Out {mode, status, ...}, m) =
     (if m = IO.NO_BUF andalso !status = Active then flushAll (strm, "setBufferMode") else ();
-     mode := m)
+     mode := m; setRoom strm)
   fun getBufferMode (Out {mode, ...}) = !mode
 
   (* "flushes the stream f, marks it as being terminated and returns the
@@ -370,7 +429,7 @@ struct
     case !status of
       Closed => ioError (writerName writer, "getWriter", IO.ClosedStream)
     | Terminated => (writer, !mode)
-    | Active => (flushAll (strm, "getWriter"); status := Terminated; (writer, !mode))
+    | Active => (flushAll (strm, "getWriter"); status := Terminated; setRoom strm; (writer, !mode))
 
   (* "This raises the exception Io if the stream does not support the
      operation, if any implicit flushing fails, or if f is terminated." *)

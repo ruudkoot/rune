@@ -31,7 +31,7 @@ typedef struct Copy {
     size_t *arrived;             /* the copies ready to run, or never to; an atomic */
     size_t index;
     SysThread *thread, *self;    /* the one thread, as its starter and as it knows it */
-    FILE *in, *out;
+    int in, out;                 /* descriptors; -1: none of its own */
     int status, waited, ended;   /* ended: in order, by vm_exit */
     uint64_t counts[COUNTS];
     struct JitProgram *jit;      /* what is left of the VM for the thread that joins (vm_isa_release) */
@@ -48,14 +48,14 @@ static void wait_for_all(Copy *c) {
 }
 
 /* a file of the copy's for one of its standard files */
-static FILE *copy_file(Copy *c, const char *path, const char *mode) {
-    FILE *f = sys_fopen(path, mode);
-    if (!f) {
+static int copy_file(Copy *c, const char *path, int mode) {
+    int fd = sys_open_file(path, mode);
+    if (fd < 0) {
         char said[SYS_ERROR_MSG];
         sys_error_msg(errno, said, sizeof said);
         fprintf(stderr, "runevm: --copies: copy %zu: %s: %s\n", c->index, path, said);
     }
-    return f;
+    return fd;
 }
 
 /* The VM is made and has its program: its standard files, where they are
@@ -63,13 +63,14 @@ static FILE *copy_file(Copy *c, const char *path, const char *mode) {
 static void copy_ready(VMHost *host, VM *vm) {
     Copy *c = (Copy *)host;
     char path[4096];
-    vm_file(vm, 0)->f = c->in = copy_file(c, c->o->in ? c->o->in : "/dev/null", "rb");
-    if (!c->in) vm_stop(vm, 2);
+    c->in = copy_file(c, c->o->in ? c->o->in : "/dev/null", SYS_OPEN_READ);
+    if (c->in < 0) vm_stop(vm, 2);
+    file_standard(vm, 0)->fd = c->in;
     if (c->o->out) {
         snprintf(path, sizeof path, "%s.%zu", c->o->out, c->index);
-        c->out = copy_file(c, path, "wb");
-        if (!c->out) vm_stop(vm, 2);
-        vm_file(vm, 1)->f = c->out;
+        c->out = copy_file(c, path, SYS_OPEN_WRITE);
+        if (c->out < 0) vm_stop(vm, 2);
+        file_standard(vm, 1)->fd = c->out;
     }
     wait_for_all(c);
 }
@@ -88,9 +89,10 @@ static void copy_over(VMHost *host, VM *vm, int status, int ended) {
     c->counts[FULLS] = vm->gc.fulls;
     c->counts[PROMOTED] = vm->gc.promoted;
     c->jit = vm->shared->jit_program;
-    /* its standard files, where the program has not closed them itself */
-    if (c->in && vm_file(vm, 0)->f == c->in) fclose(c->in);
-    if (c->out && vm_file(vm, 1)->f == c->out && fclose(c->out) != 0) c->status = 2;
+    /* its standard files, written by who ended the run */
+    if (c->in >= 0) (void)sys_close_fd(c->in);
+    const OpenFile *out = file_standard(vm, 1);
+    if (c->out >= 0 && ((out->fd == c->out && out->nout) || sys_close_fd(c->out) != 0)) c->status = 2;
     /* a VM that was stopped where it was is as the error found it: left */
     if (ended && vm_destroy(vm)) foreign_abandon(vm->shared->foreign);
     wait_for_all(c);
@@ -122,6 +124,7 @@ int copies_run(const Copies *o) {
         c->o = o;
         c->arrived = &arrived;
         c->index = started;
+        c->in = c->out = -1;
         c->thread = sys_thread_start(copy_thread, c, COPY_STACK);
         if (!c->thread) {
             char said[SYS_ERROR_MSG];

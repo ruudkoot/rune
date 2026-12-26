@@ -83,18 +83,38 @@ int sys_close_dir(int dir) { (void)dir; return fail(); }
 
 /* ISO C opens files */
 FILE *sys_fopen(const char *path, const char *mode) { return fopen(path, mode); }
-/* no system to open a file with: an existing one for update, else a new one */
-FILE *sys_fopen_rw(const char *path) {
-    FILE *f = fopen(path, "r+b");
-    return f ? f : fopen(path, "w+b");
+/* No system to open a file with: the descriptors of the VM's table are C's
+   streams, which buffer nothing here, by numbers of this file's own. */
+#define FILES 256
+static FILE *files[FILES];
+static FILE *file_of(int fd) {
+    FILE *f = fd == 0 ? stdin : fd == 1 ? stdout : fd == 2 ? stderr : fd > 2 && fd < FILES ? files[fd] : NULL;
+    if (!f) errno = EBADF;
+    return f;
 }
+int sys_open_file(const char *path, int mode) {
+    static const char *const modes[] = {"rb", "wb", "ab", "r+b", "r+b"};
+    int fd = 3;
+    while (fd < FILES && files[fd]) fd++;
+    if (fd == FILES) { errno = EMFILE; return -1; }
+    FILE *f = fopen(path, modes[mode]);
+    if (!f && mode == SYS_OPEN_BOTH) f = fopen(path, "w+b");
+    if (!f) return -1;
+    setvbuf(f, NULL, _IONBF, 0);
+    if (mode == SYS_OPEN_APPEND) (void)fseek(f, 0, SEEK_END);
+    files[fd] = f;
+    return fd;
+}
+/* C wants a seek between a read and a write of one stream (C17 7.21.5.3) */
+int64_t sys_write_file(int fd, const char *buf, int64_t n) {
+    FILE *f = file_of(fd);
+    if (!f) return -1;
+    if (fd > 2) (void)fseek(f, 0, SEEK_CUR);
+    size_t k = fwrite(buf, 1, (size_t)n, f);
+    return fflush(f) != 0 || k == 0 ? -1 : (int64_t)k;
+}
+int sys_out_mode(int fd) { (void)fd; return SYS_OUT_LINES; }
 int sys_fileno(FILE *file) { (void)file; return fail(); }
-/* ISO C has only the positions a long can hold. */
-int64_t sys_ftell(FILE *file) { long r = ftell(file); return r < 0 ? -1 : (int64_t)r; }
-int sys_fseek(FILE *file, int64_t offset, int whence) {
-    if (offset > LONG_MAX || offset < LONG_MIN) { errno = ERANGE; return -1; }
-    return fseek(file, (long)offset, whence) == 0 ? 0 : -1;
-}
 int sys_desc_kind(int fd) { (void)fd; return fail(); }
 int sys_poll(const int *fds, int *events, int n, int64_t microseconds, const volatile int *interrupt) {
     (void)fds; (void)events; (void)n; (void)microseconds; (void)interrupt; return fail();
@@ -106,7 +126,6 @@ int sys_has_fork(void) { return 0; }
 FILE *sys_fork_start(SysFork *f) { (void)f; fail(); return NULL; }
 int64_t sys_fork_finish(const SysFork *f, FILE *image) { (void)f; (void)image; return fail(); }
 FILE *sys_resume(const char *token) { (void)token; fail(); return NULL; }
-FILE *sys_fdopen(int fd, const char *mode) { (void)fd; (void)mode; fail(); return NULL; }
 int sys_exec(const char *path, char *const argv[], char *const envp[], int search) {
     (void)path; (void)argv; (void)envp; (void)search; return fail();
 }
@@ -150,13 +169,24 @@ int sys_isatty(int fd) { (void)fd; return fail(); }
 int64_t sys_sysconf(const char *name) { (void)name; return fail(); }
 
 int sys_openf(const char *path, int flags, int mode) { (void)path; (void)flags; (void)mode; return fail(); }
-int sys_close_fd(int fd) { (void)fd; return fail(); }
+int sys_close_fd(int fd) {
+    FILE *f = fd > 2 ? file_of(fd) : NULL;
+    if (!f) return fail();
+    files[fd] = NULL;
+    return fclose(f) == 0 ? 0 : -1;
+}
 int sys_dup(int fd) { (void)fd; return fail(); }
 int sys_dup2(int fd, int to) { (void)fd; (void)to; return fail(); }
 int sys_pipe(int out[2]) { (void)out; return fail(); }
 int sys_pipe_kept(int out[2], int kept) { (void)out; (void)kept; return fail(); }
 int64_t sys_read_fd(int fd, char *buf, int64_t n, const volatile int *interrupt) {
-    (void)fd; (void)buf; (void)n; (void)interrupt; return fail();
+    FILE *f = file_of(fd);
+    (void)interrupt;
+    if (!f) return -1;
+    if (fd > 2) (void)fseek(f, 0, SEEK_CUR);
+    errno = 0;
+    size_t k = fread(buf, 1, (size_t)n, f);
+    return k == 0 && ferror(f) ? -1 : (int64_t)k;
 }
 int64_t sys_write_fd(int fd, const char *buf, int64_t n) { (void)fd; (void)buf; (void)n; return fail(); }
 int64_t sys_pread_fd(int fd, char *buf, int64_t n, int64_t offset) {
@@ -166,7 +196,14 @@ int64_t sys_pwrite_fd(int fd, const char *buf, int64_t n, int64_t offset) {
     (void)fd; (void)buf; (void)n; (void)offset; return fail();
 }
 int64_t sys_try_fd(int fd, char *buf, int64_t n, int write) { (void)fd; (void)buf; (void)n; (void)write; return fail(); }
-int64_t sys_lseek_fd(int fd, int64_t offset, int whence) { (void)fd; (void)offset; (void)whence; return fail(); }
+/* ISO C has only the positions a long can hold. */
+int64_t sys_lseek_fd(int fd, int64_t offset, int whence) {
+    FILE *f = file_of(fd);
+    if (!f) return -1;
+    if (offset > LONG_MAX || offset < LONG_MIN) { errno = ERANGE; return -1; }
+    if ((offset != 0 || whence != SEEK_CUR) && fseek(f, (long)offset, whence) != 0) return -1;
+    return (int64_t)ftell(f);
+}
 int sys_fsync(int fd) { (void)fd; return fail(); }
 int sys_fcntl(int fd, int command, int argument) { (void)fd; (void)command; (void)argument; return fail(); }
 int sys_lock(int fd, int command, int type, int whence, int64_t start, int64_t length, int64_t out[5]) {

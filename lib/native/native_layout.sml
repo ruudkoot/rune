@@ -236,7 +236,7 @@ end
 
 structure NativeLayout : NATIVE_LAYOUT =
 struct
-  val layoutKey = 469742061
+  val layoutKey = 91028547
   val VM_STACK = 32
   val VM_CHECKED = 224
   val VM_SP = 40
@@ -343,5 +343,5 @@ struct
   val PAYLOAD_MIN = 8
   val CLOSURE_NARY0 = ~2
   val VM_RETS_N = 16
-  val PRIM_COUNT = 534
+  val PRIM_COUNT = 536
 end

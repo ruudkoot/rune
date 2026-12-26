@@ -800,7 +800,8 @@ int main(void) {
         OpenFile *out = vm_file(one, 1), *first = vm_file_new(one, &h);
         int kept = first && h == 3;
         for (size_t i = 4; i < 100; i++) kept = kept && vm_file_new(one, &h) == vm_file(one, i) && h == i;
-        CHECK("the files stay where they are", kept && vm_file(one, 1) == out && out->f == stdout && vm_file(one, 3) == first);
+        CHECK("the files stay where they are", kept && vm_file(one, 1) == out && out->fd == 1 && vm_file(one, 3) == first);
+        CHECK("and one that nothing was opened as is closed", first->fd == -1 && vm_file(one, 99)->fd == -1);
         CHECK("and no other handle is one", !vm_file(one, 100) && !vm_file(one, UINT64_MAX));
         one->next_worker = NULL;
         free(two);

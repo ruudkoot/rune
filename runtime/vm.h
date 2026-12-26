@@ -547,12 +547,21 @@ typedef struct View {
     int checked;
 } View;
 
-/* A file the program opened, by its handle (vm_file) */
+/* A file the program opened, by its handle (vm_file; runtime/files.c): a
+   descriptor of the system, and what waits to be written to it or was read
+   ahead from it. */
 typedef struct OpenFile {
-    FILE *f;                 /* NULL once closed */
+    int fd;                  /* -1 before it is opened and once it is closed */
+    uint8_t mode;            /* its mode of file_open, which an image of the VM carries */
+    uint8_t each;            /* when out is written (SYS_OUT_BLOCKS, SYS_OUT_LINES, SYS_OUT_WRITES: sys/sys.h) */
+    char *out;               /* what waits to be written, nout bytes; NULL before the first */
+    size_t nout, left;       /* left: how many more a write adds and looks no further, 0 where each one looks */
+    char *in;                /* what was read ahead: the bytes from in_at to nin (file_read_byte) */
+    size_t in_at, nin;
+    size_t buffer, waiting;  /* the stream's own buffer in the heap, an array of bytes, and the ref of how many of
+                                it wait to be written (file_buffer): their handles plus one, 0 for none */
     char *path;              /* what it was opened by, for an image that a process does not inherit
                                 descriptors from (Runtime.save); NULL for the standard streams */
-    uint8_t mode;            /* its mode of file_open, which an image of the VM carries */
 } OpenFile;
 #define FILE_BLOCKS 40       /* 8 files in the first block, twice as many in each after it */
 
@@ -929,6 +938,8 @@ typedef struct VMShared {
        file while another opens one. */
     OpenFile *files[FILE_BLOCKS];
     size_t nfiles;           /* the handles given */
+    size_t uncaught;         /* the closure an uncaught exception leaves to be run (rt_uncaught): its handle
+                                plus one, 0 for none */
     struct Foreign *foreign; /* process-local native resources; never part of an image */
     int (*callback_loop)(struct VM *); /* process-local engine entry, never serialized */
     struct SysShm *shm;      /* the files mapped by OS primitives' shm_map, by number (runtime/sys/sys.h); NULL before the first */
@@ -998,10 +1009,6 @@ VM *vm_new(void);
 void vm_view(VM *vm);
 void heap_view(const VM *vm, View *view);
 int vm_view_stale(const VM *vm);
-/* The file of a handle, NULL where it is none; and a new one, its handle in
-   *handle, NULL where there is no memory. */
-OpenFile *vm_file(const VM *vm, uint64_t handle);
-OpenFile *vm_file_new(VM *vm, size_t *handle);
 
 /* Every worker of the program's: what is each one's own and yet the
    collector's or the statistics' to see -- the roots a worker holds by
@@ -1173,6 +1180,37 @@ void heap_cards(VM *vm);
 #endif
 
 void vm_init(VM *vm, size_t heap);           /* the standard files and the heap */
+/* The files (runtime/files.c). The file of a handle, NULL where it is none;
+   and a new one, closed yet, its handle in *handle, NULL where there is no
+   memory. Of the others an int is 0, or -1 with the reason in errno. */
+OpenFile *vm_file(const VM *vm, uint64_t handle);
+OpenFile *vm_file_new(VM *vm, size_t *handle);
+int files_make(VM *vm);                      /* the standard streams, the first three handles; 0: no memory */
+static inline OpenFile *file_standard(const VM *vm, int i) { return &vm->shared->files[0][i]; }   /* one of them */
+int file_put_slowly(VM *vm, OpenFile *f, const char *p, size_t n);
+int file_flush(VM *vm, OpenFile *f);           /* what waits is written, the stream's own buffer too */
+int file_close(VM *vm, OpenFile *f);           /* flushed and closed, closed even where that fails */
+int64_t file_tell(const OpenFile *f);          /* where the program is in the file; -1: it has no positions */
+int file_seek(VM *vm, OpenFile *f, int64_t to);
+int64_t file_left(const OpenFile *f);          /* what is left to read of a file that seeks; -1 of another */
+int64_t file_read(VM *vm, OpenFile *f, char *buf, int64_t n, const volatile int *interrupt);   /* as sys_read_fd */
+int file_read_byte(VM *vm, OpenFile *f);       /* -1 at the end */
+void file_read_back(OpenFile *f);              /* what was read ahead given back, where the file seeks */
+void file_unread(OpenFile *f, size_t n);       /* and the n bytes before it */
+void file_buffer(VM *vm, OpenFile *f, Value buffer, Value waiting);   /* the file has a stream that buffers in the heap */
+void files_flush_standard(VM *vm);
+void files_flush(VM *vm);                    /* every file */
+void files_give_back(VM *vm);                /* every file's file_read_back */
+void files_forget_heap(VM *vm);
+void files_release(VM *vm);
+/* n bytes into the file's buffer, or where they go (file_put_slowly) */
+static inline int file_put(VM *vm, OpenFile *f, const char *p, size_t n) {
+    if (n - 1 >= f->left) return file_put_slowly(vm, f, p, n);
+    memcpy(f->out + f->nout, p, n);
+    f->nout += n;
+    f->left -= n;
+    return 0;
+}
 VM_NORETURN void vm_fatal(VM *vm, const char *fmt, ...);
 VM_NORETURN void vm_limit(VM *vm, const char *message);
 /* --stack-size where none is given (runtime/runtime.c, which defines it the
@@ -1469,6 +1507,7 @@ typedef struct NativeSafepoints { size_t top, verify; int has_top, has_verify; }
 void vm_safepoints_save(const VM *vm, NativeSafepoints *saved);
 void vm_safepoints_restore(VM *vm, const NativeSafepoints *saved);
 int vm_callback_loop(VM *vm); /* interpreter only; never enters a driver or JIT */
+void vm_last_words(VM *vm);                  /* the closure of rt_uncaught run, the program's frames given up */
 int vm_callback_apply(VM *vm, size_t closure, const char *input, size_t length, char *output, size_t capacity, size_t *written);
 /* the registers of the frame f that waits below the frame above -- how
    many (*n), at its base -- and which of the first 64 are live, bit r for
@@ -1573,7 +1612,7 @@ int stack_apply(VM *vm, uint32_t n, int tail, uint32_t ret_pc);
 
 /* What each VM's instruction set gives (runtime/stack/isa_stack.c, runtime/register/isa_regs.c):
    the fingerprint an .rbc must carry, and the first bytes of an image. */
-#define ISA_IMAGE_MAGIC_SIZE sizeof("runevm image 17 isa 00000000")
+#define ISA_IMAGE_MAGIC_SIZE sizeof("runevm image 18 isa 00000000")
 extern const uint32_t isa_fingerprint;
 extern const char isa_image_magic[ISA_IMAGE_MAGIC_SIZE];
 const LineEntry *line_at(const Program *p, uint32_t pc);

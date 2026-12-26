@@ -14,6 +14,7 @@ struct
   local
     structure SI =
       RuneStreamIOFn (structure PIO = TextPrimIO structure V = CharVector structure VS = CharVectorSlice
+                      structure A = CharArray
                       val advance = SOME RuneTextPos.advance
                       val isNewline = fn c => c = #"\n")
   in
@@ -121,8 +122,8 @@ struct
                        close = fn () => if !closed then () else (remember (); closed := true; RuneFile.close fd ()),
                        ioDesc = SOME (RuneIODesc.FD (RuneFile.descriptor fd))}
       end
-    (* A file of the VM as a writer, which writes through, and the device of
-       the stream over it, which leaves the VM to buffer. *)
+    (* A file of the VM as a writer, which writes through, and what the
+       stream over it writes with (streamio_fn.sml, device). *)
     fun writer (fd, name) =
       let
         val closed = ref false
@@ -147,26 +148,38 @@ struct
        by default, unless the underlying file is associated with an
        interactive or terminal device (i.e., the kind of the underlying
        iodesc is OS.IO.Kind.tty), in which case the stream will be line
-       buffered." The VM keeps the block; the stream keeps nothing, so that
-       what a program writes through print and through a stream reaches the
-       file in the order it was written. *)
+       buffered." The VM keeps the block of a standard stream, and the stream
+       nothing, so that what a program writes through print and through a
+       stream reaches the file in the order it was written; the stream keeps
+       the block of a file it opened, in an array that the VM writes when the
+       run ends (RuneFile.buffer). *)
     fun modeOf fd =
       (if RuneIODesc.kind (RuneIODesc.FD (RuneFile.descriptor fd)) = RuneIODesc.Kind.tty then IO.LINE_BUF
        else IO.BLOCK_BUF)
       handle _ => IO.BLOCK_BUF
-    fun outstreamOf (fd, name, mode) =
+    fun standardOut (fd, name, mode) =
       let val (w, device) = writer (fd, name)
       in mkOutstream (StreamIO.mkOutstreamOver (w, mode, device)) end
+    fun outstreamOf (fd, name) =
+      let
+        val (w, {write, ...}) = writer (fd, name)
+        val array = CharArray.array (RuneFile.chunkSize, #"\000")
+        val waiting = ref 0
+      in
+        RuneFile.buffer (fd, CharArray.bytes array, waiting);
+        mkOutstream (StreamIO.mkOutstreamFile (w, modeOf fd, {array = array, waiting = waiting, write = write,
+                                                              flush = RuneFile.flushed fd}))
+      end
   in
     fun openIn name = instreamOf (RuneFile.open' ("openIn", 0) name, name)
-    fun openOut name = let val fd = RuneFile.open' ("openOut", 1) name in outstreamOf (fd, name, modeOf fd) end
-    fun openAppend name = let val fd = RuneFile.open' ("openAppend", 2) name in outstreamOf (fd, name, modeOf fd) end
+    fun openOut name = outstreamOf (RuneFile.open' ("openOut", 1) name, name)
+    fun openAppend name = outstreamOf (RuneFile.open' ("openAppend", 2) name, name)
     fun openString s = mkInstream (StreamIO.mkInstream (TextPrimIO.openVector s, ""))
 
     val stdIn = instreamOf (0, "<stdIn>")
-    val stdOut = outstreamOf (1, "<stdOut>", modeOf 1)
+    val stdOut = standardOut (1, "<stdOut>", modeOf 1)
     (* "stdErr is initially unbuffered" *)
-    val stdErr = outstreamOf (2, "<stdErr>", IO.NO_BUF)
+    val stdErr = standardOut (2, "<stdErr>", IO.NO_BUF)
   end
 
   fun inputLine (InStream r) =

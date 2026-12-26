@@ -5673,7 +5673,7 @@
      "kind": "val",
      "name": "exit",
      "spec": "val exit : status -> 'a",
-     "doc": "`exit st` ends the program with the status `st`, after running the `atExit` actions and flushing the streams.\n\n> **Reading** `OS.Process.exit/what-is-flushed`. \"Flushes and closes all I/O\nstreams\" reaches the streams the library still holds output for, over\nwriters a program supplied; output to a file is held by the VM, which\nflushes every file itself.\n\n> **Implementation** `OS.Process.exit/status-of-a-command`. The status of a\ncommand that `system` ran keeps its exit code, and one of a command that\na signal ended, which no exit code can express, ends the program as\n`failure` does, as the specification's implementation note asks.\n\n",
+     "doc": "`exit st` ends the program with the status `st`, after running the `atExit` actions and flushing the streams.\n\n> **Reading** `OS.Process.exit/what-is-flushed`. \"Flushes and closes all I/O\nstreams\" reaches the streams the library still holds output for, over\nwriters a program supplied; what a stream on a file holds the VM writes\nitself, whatever ends the program.\n\n> **Implementation** `OS.Process.exit/status-of-a-command`. The status of a\ncommand that `system` ran keeps its exit code, and one of a command that\na signal ended, which no exit code can express, ends the program as\n`failure` does, as the specification's implementation note asks.\n\n",
      "page": "sig/OS_PROCESS.md#val-exit"
     },
     {
@@ -10218,7 +10218,7 @@
      "kind": "val",
      "name": "acceptNB",
      "spec": "val acceptNB : ('af, passive stream) sock -> (('af, active stream) sock * 'af sock_addr) option",
-     "doc": "`acceptNB sock` is `accept` that does not wait: `NONE` when no connection is there.\n\n**Raises** `OS.SysErr` if the socket is not listening.\n\n",
+     "doc": "`acceptNB sock` is `accept` that does not wait: `NONE` when no connection is there.\n\n> **Implementation** `Socket.acceptNB/mode`. The socket is in the system's\nnon-blocking mode from the first `acceptNB` on, as it is after\n`connectNB`, which `Posix.IO` on its descriptor meets. The functions of\n`Socket` that wait do so in either mode.\n\n**Raises** `OS.SysErr` if the socket is not listening.\n\n",
      "page": "sig/SOCKET.md#val-acceptnb"
     },
     {
@@ -11743,7 +11743,7 @@
      "kind": "val",
      "name": "openOut",
      "spec": "val openOut : string -> outstream",
-     "doc": "`openOut name` is a stream writing the file `name`, which it empties or creates.\n\n> **Implementation** `TextIO.openOut/buffer-mode`. The mode is `LINE_BUF`\nwhen the file is a terminal and `BLOCK_BUF` otherwise, as the\nspecification asks; but the stream itself holds nothing back. The VM\nkeeps the block and flushes every file at exit, so what a program writes\nwith `print` and what it writes through a stream reach the file in the\norder it wrote them.\n\n**Raises** `IO.Io` if the file cannot be opened.\n\n",
+     "doc": "`openOut name` is a stream writing the file `name`, which it empties or creates.\n\n> **Implementation** `TextIO.openOut/buffer-mode`. The mode is `LINE_BUF`\nwhen the file is a terminal and `BLOCK_BUF` otherwise, as the\nspecification asks. The stream keeps the block, 4,096 characters, and\nwhatever ends the program writes it: its last declaration,\n`OS.Process.exit` or an uncaught exception, but not\n`Posix.Process.exit`. The block of `stdOut` is one that `print` shares,\nso what a program writes with `print` and what it writes to `stdOut`\ncome out in the order it wrote them.\n\n**Raises** `IO.Io` if the file cannot be opened.\n\n",
      "page": "sig/TEXT_IO.md#val-openout"
     },
     {

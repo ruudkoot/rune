@@ -64,6 +64,7 @@ struct
     structure SI =
       RuneStreamIOFn (structure PIO = WideTextPrimIO structure V = WideCharVector
                       structure VS = WideCharVectorSlice
+                      structure A = WideCharArray
                       val advance = SOME RuneWideTextPos.advance
                       val isNewline = fn c => WideChar.ord c = 10)
   in

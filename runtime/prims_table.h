@@ -537,6 +537,8 @@ enum Prim {
   PRIM_atomic_array_exchange = 531,
   PRIM_atomic_array_ticket = 532,
   PRIM_atomic_array_swap = 533,
+  PRIM_file_buffer = 534,
+  PRIM_rt_uncaught = 535,
   PRIM__COUNT
 };
 
@@ -1075,6 +1077,8 @@ static const char *const prim_names[] = {
   "atomic_array_exchange",
   "atomic_array_ticket",
   "atomic_array_swap",
+  "file_buffer",
+  "rt_uncaught",
 };
 
 static const unsigned char prim_arity[] = {
@@ -1612,6 +1616,8 @@ static const unsigned char prim_arity[] = {
   3,
   2,
   4,
+  3,
+  1,
 };
 
 /* what each primitive's result is (the representations of
@@ -2152,6 +2158,8 @@ static const unsigned char prim_result[] = {
   0,
   0,
   5,
+  8,
+  0,
 };
 
 #define RUNE_PRIM_LIST(X) \
@@ -2688,6 +2696,8 @@ static const unsigned char prim_result[] = {
   X(atomic_array_set) \
   X(atomic_array_exchange) \
   X(atomic_array_ticket) \
-  X(atomic_array_swap)
+  X(atomic_array_swap) \
+  X(file_buffer) \
+  X(rt_uncaught)
 
 #endif

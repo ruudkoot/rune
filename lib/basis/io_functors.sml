@@ -60,6 +60,7 @@ functor StreamIO (structure PrimIO : PRIM_IO
   RuneStreamIOFn (structure PIO = PrimIO
                   structure V = Vector
                   structure VS = VectorSlice
+                  structure A = Array
                   val advance = NONE
                   (* "For binary streams, LINE_BUF mode should be treated as a
                      synonym for BLOCK_BUF": no element is a newline *)

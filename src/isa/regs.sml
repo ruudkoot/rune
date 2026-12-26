@@ -322,7 +322,8 @@ struct
                "Register d := primitive p applied to the registers of args.")
           ["/* the common case of the primitives done in the loop (runtime/register/fastprim.h) */",
            "if (prim_fast(vm, a, n, base, L, &R(b))) NEXT;",
-           "if (a >= PRIM_atomic_get && prim_fast_shared(vm, base, L)) NEXT;   /* a write of a cell that fibers share */",
+           "/* a write of a cell that fibers share, whose primitives are numbered in a row */",
+           "if (a >= PRIM_atomic_get && a <= PRIM_atomic_array_swap && prim_fast_shared(vm, base, L)) NEXT;",
            "for (uint32_t i = 0; i < n; i++) PUSH(R(LIST(i)));",
            "SYNC();",
            "int r = prim_table[a](vm);",

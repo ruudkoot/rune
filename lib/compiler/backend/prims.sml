@@ -536,7 +536,9 @@ struct
     ("atomic_array_set", 530, 3),
     ("atomic_array_exchange", 531, 3),
     ("atomic_array_ticket", 532, 2),
-    ("atomic_array_swap", 533, 4)
+    ("atomic_array_swap", 533, 4),
+    ("file_buffer", 534, 3),
+    ("rt_uncaught", 535, 1)
   ]
   val byName =
     List.foldl (fn ((n, i, a), m) => StringMap.insert (m, n, (i, a))) StringMap.empty table
@@ -1269,7 +1271,9 @@ struct
             (* atomic_array_set *) ([6, 1, 0], 8),
             (* atomic_array_exchange *) ([6, 1, 0], 0),
             (* atomic_array_ticket *) ([6, 1], 0),
-            (* atomic_array_swap *) ([6, 1, 0, 0], 5)]);
+            (* atomic_array_swap *) ([6, 1, 0, 0], 5),
+            (* file_buffer *) ([1, 6, 6], 8),
+            (* rt_uncaught *) ([6], 8)]);
          repsAt i)
   fun repsOf name = case find name of SOME (i, _) => repsAt i | NONE => NONE
   (* what each primitive may do, by its number (effectsAt) or its
@@ -1819,7 +1823,9 @@ struct
             (* atomic_array_set *) (65, 63, 63),
             (* atomic_array_exchange *) (65, 63, 63),
             (* atomic_array_ticket *) (65, 63, 63),
-            (* atomic_array_swap *) (65, 63, 63)]);
+            (* atomic_array_swap *) (65, 63, 63),
+            (* file_buffer *) (79, 63, 63),
+            (* rt_uncaught *) (79, 63, 63)]);
          effectsAt i)
   fun effectsOf name = case find name of SOME (i, _) => effectsAt i | NONE => NONE
 end
@@ -2377,7 +2383,9 @@ struct
              (* atomic_array_set *) ([Con ("array", [Var 0]), Con ("int", []), Var 0], Con ("unit", [])),
              (* atomic_array_exchange *) ([Con ("array", [Var 0]), Con ("int", []), Var 0], Var 0),
              (* atomic_array_ticket *) ([Con ("array", [Var 0]), Con ("int", [])], Con ("ticket", [Var 0])),
-             (* atomic_array_swap *) ([Con ("array", [Var 0]), Con ("int", []), Con ("ticket", [Var 0]), Var 0], Con ("bool", []))]
+             (* atomic_array_swap *) ([Con ("array", [Var 0]), Con ("int", []), Con ("ticket", [Var 0]), Var 0], Con ("bool", [])),
+             (* file_buffer *) ([Con ("int", []), Con ("bytearray", []), Con ("ref", [Con ("int", [])])], Con ("unit", [])),
+             (* rt_uncaught *) ([Arrow (Con ("unit", []), Con ("unit", []))], Con ("unit", []))]
         in types := SOME v; v end
   (* find name = SOME (parameters, result) *)
   fun find name = case Prims.find name of SOME (i, _) => SOME (Vector.sub (all (), i)) | NONE => NONE

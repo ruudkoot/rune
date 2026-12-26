@@ -12,6 +12,8 @@ struct
     val nonBlocking' = _prim "net_nonblocking" : int * int -> int
     val bind' = _prim "net_bind" : int * string -> int
     val connect' = _prim "net_connect" : int * string -> int
+    val connectResult' = _prim "net_connect_result" : int -> int
+    val wait' = _prim "net_wait" : int * int * int -> int
     val listen' = _prim "net_listen" : int * int -> int
     val accept' = _prim "net_accept" : int * int * bytes -> int
     val send' = _prim "net_send" : int * string * int * int * int -> int
@@ -107,15 +109,19 @@ struct
         | _ => raise N.invalid ()
     fun socketPair (af, ty) = socketPair' (af, ty, 0)
 
-    (* An accept or a connect of the ...NB functions is the call with the
-       handle in non-blocking mode, and NONE where it would have to wait; a
-       send or a receive asks the call alone not to wait. *)
-    fun nonBlocking (fd, f : unit -> 'a) : 'a =
-      let
-        val old = check (nonBlocking' (fd, 1))
-        val r = f () handle e => (ignore (nonBlocking' (fd, old)); raise e)
-      in ignore (nonBlocking' (fd, old)); r end
+    (* The ...NB functions make one attempt, which is NONE where it would have
+       to wait. A send or a receive asks the call alone not to wait. An accept
+       and a connect cannot: acceptNB and connectNB put the socket in
+       non-blocking mode and leave it there, since whoever uses the socket too
+       would meet a mode switched back in the midst of its own call. A
+       function that waits therefore waits for itself where the system says
+       that its call would have had to, and makes the call again (await); one
+       that need not wait allocates nothing for it (tests/perf/net_echo.sml). *)
+    fun nonBlocking fd = ignore (check (nonBlocking' (fd, 1)))
     fun maybe (r, ok) = if r >= 0 then SOME (ok r) else if N.again r then NONE else raise N.error r
+    val toRead = 1
+    val toWrite = 2
+    fun await (fd, events, r) = if N.again r then ignore (check (wait' (fd, events, ~1))) else raise N.error r
 
     fun addrOf (fd, name) =
       let val b = N.addrBuffer ()
@@ -124,17 +130,22 @@ struct
     (* The family of a socket and of an address are the same variable, which
        is why these say so with an explicit one. *)
     fun 'af bind (SOCK fd : ('af, 'sock_type) sock, ADDR a : 'af sock_addr) = ignore (check (bind' (fd, a)))
-    fun 'af connect (SOCK fd : ('af, 'sock_type) sock, ADDR a : 'af sock_addr) = ignore (check (connect' (fd, a)))
+    fun 'af connect (SOCK fd : ('af, 'sock_type) sock, ADDR a : 'af sock_addr) =
+      let val r = connect' (fd, a)
+      in
+        if r = ~N.einprogress then (ignore (check (wait' (fd, toWrite, ~1))); ignore (check (connectResult' fd)))
+        else ignore (check r)
+      end
     fun 'af connectNB (SOCK fd : ('af, 'sock_type) sock, ADDR a : 'af sock_addr) =
-      nonBlocking (fd, fn () => case maybe (connect' (fd, a), fn _ => ()) of SOME () => true | NONE => false)
+      (nonBlocking fd; isSome (maybe (connect' (fd, a), fn _ => ())))
     fun 'af listen (SOCK fd : ('af, passive stream) sock, backlog) = ignore (check (listen' (fd, backlog)))
-    fun 'af accept (SOCK fd : ('af, passive stream) sock) : ('af, active stream) sock * 'af sock_addr =
+    fun 'af accept (s as SOCK fd : ('af, passive stream) sock) : ('af, active stream) sock * 'af sock_addr =
       let val peer = N.addrBuffer ()
-          val got = check (accept' (fd, 0, peer))
-      in (SOCK got, ADDR (N.addrIn peer)) end
+          val got = accept' (fd, 0, peer)
+      in if got >= 0 then (SOCK got, ADDR (N.addrIn peer)) else (await (fd, toRead, got); accept s) end
     fun 'af acceptNB (SOCK fd : ('af, passive stream) sock) : (('af, active stream) sock * 'af sock_addr) option =
       let val peer = N.addrBuffer ()
-      in nonBlocking (fd, fn () => maybe (accept' (fd, 0, peer), fn got => (SOCK got, ADDR (N.addrIn peer)))) end
+      in nonBlocking fd; maybe (accept' (fd, 0, peer), fn got => (SOCK got, ADDR (N.addrIn peer))) end
     fun close (SOCK fd) = ignore (check (close' fd))
 
     datatype shutdown_mode = NO_RECVS | NO_SENDS | NO_RECVS_OR_SENDS
@@ -158,8 +169,12 @@ struct
     fun sendATo (fd, a, sl, flags) =
       let val (b, i, n) = Word8ArraySlice.base sl in sendToBytes' (fd, Word8Array.bytes b, i, n, flags, a) end
 
-    fun 'af sendVec' (SOCK fd : ('af, active stream) sock, sl, flags) = check (sendV (fd, sl, outFlags flags))
-    fun 'af sendArr' (SOCK fd : ('af, active stream) sock, sl, flags) = check (sendA (fd, sl, outFlags flags))
+    fun 'af sendVec' (s as SOCK fd : ('af, active stream) sock, sl, flags) =
+      let val r = sendV (fd, sl, outFlags flags)
+      in if r >= 0 then r else (await (fd, toWrite, r); sendVec' (s, sl, flags)) end
+    fun 'af sendArr' (s as SOCK fd : ('af, active stream) sock, sl, flags) =
+      let val r = sendA (fd, sl, outFlags flags)
+      in if r >= 0 then r else (await (fd, toWrite, r); sendArr' (s, sl, flags)) end
     fun sendVec (s, sl) = sendVec' (s, sl, noOut)
     fun sendArr (s, sl) = sendArr' (s, sl, noOut)
     fun 'af sendVecNB' (SOCK fd : ('af, active stream) sock, sl, flags) =
@@ -169,10 +184,12 @@ struct
     fun sendVecNB (s, sl) = sendVecNB' (s, sl, noOut)
     fun sendArrNB (s, sl) = sendArrNB' (s, sl, noOut)
 
-    fun 'af sendVecTo' (SOCK fd : ('af, dgram) sock, ADDR a : 'af sock_addr, sl, flags) =
-      ignore (check (sendVTo (fd, a, sl, outFlags flags)))
-    fun 'af sendArrTo' (SOCK fd : ('af, dgram) sock, ADDR a : 'af sock_addr, sl, flags) =
-      ignore (check (sendATo (fd, a, sl, outFlags flags)))
+    fun 'af sendVecTo' (s as SOCK fd : ('af, dgram) sock, to as ADDR a : 'af sock_addr, sl, flags) =
+      let val r = sendVTo (fd, a, sl, outFlags flags)
+      in if r >= 0 then () else (await (fd, toWrite, r); sendVecTo' (s, to, sl, flags)) end
+    fun 'af sendArrTo' (s as SOCK fd : ('af, dgram) sock, to as ADDR a : 'af sock_addr, sl, flags) =
+      let val r = sendATo (fd, a, sl, outFlags flags)
+      in if r >= 0 then () else (await (fd, toWrite, r); sendArrTo' (s, to, sl, flags)) end
     fun sendVecTo (s, a, sl) = sendVecTo' (s, a, sl, noOut)
     fun sendArrTo (s, a, sl) = sendArrTo' (s, a, sl, noOut)
     fun 'af sendVecToNB' (SOCK fd : ('af, dgram) sock, ADDR a : 'af sock_addr, sl, flags) =
@@ -202,17 +219,26 @@ struct
         let val waiting = getOpt' (fd, N.optNread)
         in RuneBytes.new (Int.min (n, Int.max (65536, waiting)), 0) end
 
+    (* What a receive that waits does with an answer below 0. One of urgent
+       data waits in no mode of the socket: that none has come is an error. *)
+    fun awaitData (fd, {oob, ...} : in_flags, r) = if oob then raise N.error r else await (fd, toRead, r)
+
     fun recvInto (fd, sl, flags) =
       let val (a, i, n) = Word8ArraySlice.base sl
       in if n = 0 then (isOpen fd; 0) else recv' (fd, Word8Array.bytes a, i, n, flags) end
-    fun 'af recvArr' (SOCK fd : ('af, active stream) sock, sl, flags) = check (recvInto (fd, sl, inFlags flags))
+    fun 'af recvArr' (s as SOCK fd : ('af, active stream) sock, sl, flags) =
+      let val r = recvInto (fd, sl, inFlags flags)
+      in if r >= 0 then r else (awaitData (fd, flags, r); recvArr' (s, sl, flags)) end
     fun recvArr (s, sl) = recvArr' (s, sl, noIn)
     fun 'af recvArrNB' (SOCK fd : ('af, active stream) sock, sl, flags) =
       maybe (recvInto (fd, sl, inFlags flags + N.dontWait), fn n => n)
     fun recvArrNB (s, sl) = recvArrNB' (s, sl, noIn)
-    fun 'af recvVec' (SOCK fd : ('af, active stream) sock, n, flags) =
+    fun 'af recvVec' (s as SOCK fd : ('af, active stream) sock, n, flags) =
       if size n = 0 then (isOpen fd; none)
-      else let val b = room (fd, n) in received (b, check (recv' (fd, b, 0, RuneBytes.length b, inFlags flags))) end
+      else
+        let val b = room (fd, n)
+            val r = recv' (fd, b, 0, RuneBytes.length b, inFlags flags)
+        in if r >= 0 then received (b, r) else (awaitData (fd, flags, r); recvVec' (s, n, flags)) end
     fun recvVec (s, n) = recvVec' (s, n, noIn)
     fun 'af recvVecNB' (SOCK fd : ('af, active stream) sock, n, flags) =
       if size n = 0 then (isOpen fd; SOME none)
@@ -223,16 +249,19 @@ struct
 
     fun recvFromInto (fd, sl, flags, from) =
       let val (a, i, n) = Word8ArraySlice.base sl in recvFrom' (fd, Word8Array.bytes a, i, n, flags, from) end
-    fun 'af recvVecFrom' (SOCK fd : ('af, dgram) sock, n, flags) : Word8Vector.vector * 'af sock_addr =
+    fun 'af recvVecFrom' (s as SOCK fd : ('af, dgram) sock, n, flags) : Word8Vector.vector * 'af sock_addr =
       let val b = room (fd, size n)
           val from = N.addrBuffer ()
-          val got = check (recvFrom' (fd, b, 0, RuneBytes.length b, inFlags flags, from))
-      in (received (b, got), ADDR (N.addrIn from)) end
+          val r = recvFrom' (fd, b, 0, RuneBytes.length b, inFlags flags, from)
+      in
+        if r >= 0 then (received (b, r), ADDR (N.addrIn from))
+        else (awaitData (fd, flags, r); recvVecFrom' (s, n, flags))
+      end
     fun recvVecFrom (s, n) = recvVecFrom' (s, n, noIn)
-    fun 'af recvArrFrom' (SOCK fd : ('af, dgram) sock, sl, flags) : int * 'af sock_addr =
+    fun 'af recvArrFrom' (s as SOCK fd : ('af, dgram) sock, sl, flags) : int * 'af sock_addr =
       let val from = N.addrBuffer ()
-          val got = check (recvFromInto (fd, sl, inFlags flags, from))
-      in (got, ADDR (N.addrIn from)) end
+          val r = recvFromInto (fd, sl, inFlags flags, from)
+      in if r >= 0 then (r, ADDR (N.addrIn from)) else (awaitData (fd, flags, r); recvArrFrom' (s, sl, flags)) end
     fun recvArrFrom (s, sl) = recvArrFrom' (s, sl, noIn)
     fun 'af recvVecFromNB' (SOCK fd : ('af, dgram) sock, n, flags) : (Word8Vector.vector * 'af sock_addr) option =
       let val b = room (fd, size n)
