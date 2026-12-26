@@ -1584,9 +1584,24 @@ objects than it may; the test `measurement/operations` holds this tree to them.
 | `Atomic.exchange` | 8 | 315 | 50 | 35 | 18 |
 | `r := !r + 1` in a lock, an exchange and a store | 20 | 868 | 119 | 79 | 45 |
 | `Runtime.maskInterrupt`, set and put back | 16 | 439 | 91 | 71 | 48 |
+| `Fiber.yield`, another fiber ready | 10 | 430 | 422 | 406 | - |
+| a round trip over two waits (`Fiber`) | 28 | 1,880 | 1,476 | 1,464 | - |
+| a round trip over two channels, each with a lock | 160 | 8,537 | 2,541 | 2,106 | - |
+| the same over two mailboxes | 154 | 8,116 | 2,481 | 2,048 | - |
+| a hop of a token round 100 fibers, over channels | 75 | 4,033 | 1,206 | 1,000 | - |
+| an item through a buffer of 16 places | 192 | 9,038 | 1,484 | 879 | - |
+| `r := !r + 1` in a mutex | 54 | 2,550 | 367 | 218 | - |
+| a value of whichever of 2 channels has one | 141 | 7,100 | 1,977 | 1,606 | - |
+| of whichever of 8 | 360 | 17,774 | 4,018 | 2,970 | - |
+| a task forked and joined | 58 | 3,814 | 2,275 | 2,208 | - |
+| one of 100 fibers made and waited for together | 41.4 | 2,580 | 1,532 | 1,454 | - |
 
 The atomic operations are locked instructions, whose price in cycles their number
 does not show; each figure is of its loop, as the assignment's is.
+
+The rows of fibers are of the forms that the programs of the benchmark suite have
+between them (`examples/benchmarks/shared/fibers.sml`, `task-fibers.sml`), and
+native code, which makes no second fiber, has no figure there.
 
 A price in cycles or seconds is not among them: it takes a quiet machine and a
 loop long enough to time.
