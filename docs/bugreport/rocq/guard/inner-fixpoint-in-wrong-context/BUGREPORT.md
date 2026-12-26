@@ -4,8 +4,7 @@
 
 [#22645](https://github.com/rocq-prover/rocq/pull/22645) (merged 2026-10-30) mends it. By Rocq's list of critical bugs it came with
 #22384 in 9.3.0, was found by Sami Jawhar, and is mended in 9.2.1, 9.3.1 and 9.4. The list in the tag V9.3.0 does not have it.
-Nothing was sent to Rocq. That 9.3.1 refuses this file was read from its source and its list of changes, not run: 9.3.1 was not
-installed here.
+9.3.1 refuses this file (run 2026-12-26). Nothing was sent to Rocq.
 
 ## Summary
 
@@ -29,7 +28,19 @@ $ echo $?
 0
 ```
 
-(The summary is cut to two of its lines, and a warning about a missing `Proof` is left out.)
+(The summary is cut to two of its lines, and a warning about a missing `Proof` is left out.) 9.3.1, on the same machine, refuses it:
+
+```
+$ rocq compile -q -R . T bug.v
+File "./bug.v", line 7, characters 79-87:
+Error:
+Recursive definition of F is ill-formed.
+...
+Recursive call to F has principal argument equal to 
+...
+$ echo $?
+1
+```
 
 ## The cause
 

@@ -11,8 +11,8 @@ Two faults meet in this program. Others found and reported both before we met th
 | Mended in, by Rocq's list | 9.2.1, 9.3.1, 9.4 | 9.2.1, 9.3.1, 9.4 |
 | Found by, by Rocq's list | Axel Mierczuk, Spencer Michaels | Pierre-Marie Pédrot |
 
-Nothing was sent to Rocq. Rocq's list of critical bugs in the tag V9.3.0 has neither fault; the one in V9.3.1 has both. That
-9.3.1 refuses this file was read from its source and its list of changes, not run: 9.3.1 was not installed here.
+Nothing was sent to Rocq. Rocq's list of critical bugs in the tag V9.3.0 has neither fault; the one in V9.3.1 has both. 9.3.1
+refuses this file (run 2026-12-26).
 
 ## Summary
 
@@ -39,6 +39,21 @@ $ echo $?
 (The summary is cut to two of its lines.) Without `-bytecode-compiler no` the compile stops with an anomaly,
 `File "kernel/genlambda.ml", line 644: Assertion failed`. That is no second bug. The bytecode compiler looks the same type up in the
 right context, where it is stuck on `b`, and asserts that this cannot happen.
+
+9.3.1, on the same machine, refuses the file, with the option and without it:
+
+```
+$ rocq compile -q -R . T bug.v
+File "./bug.v", line 4, characters 31-300:
+Error:
+Recursive definition of F is ill-formed.
+...
+Recursive definition on "if b then Loop else T"
+which should be a recursive inductive type.
+...
+$ echo $?
+1
+```
 
 ## The cause
 
