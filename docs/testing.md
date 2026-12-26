@@ -3800,13 +3800,13 @@ before and after every collection, under seven settings of the collector
 in four modes of the JIT; every run prints what `NAME.expected` says and
 counts what the others count, since on one worker nothing of a schedule is
 left to chance. Of a program whose fibers wait for something outside it --
-`sleeps`, `asks`, `pipes`, `child`, `children`, `sockets`, `interrupts` --
-the counts are not compared, since the turns between two looks at the world
-are; all but the last run on each backend of the system too, which `--io`
-names.
-`fibers/io` holds that option and `RUNEVM_IO` to what they refuse, the ring
-taken away by a filter (`tests/runtime/io_test --ringless`), and to a native
-executable's. `fibers/ends` are the ways a program with fibers ends,
+`sleeps`, `asks`, `pipes`, `child`, `children`, `sockets`, `early`,
+`interrupts` -- the counts are not compared, since the turns between two
+looks at the world are; all but the last run on each backend of the system
+too, which `--io` names. `fibers/io` holds that option and `RUNEVM_IO` to
+what they refuse, the ring taken away by a filter
+(`tests/runtime/io_test --ringless`), and to a native executable's.
+`fibers/ends` are the ways a program with fibers ends,
 `fibers/engines` what the stack VM and native code answer, which run no
 fibers, and `fibers/images` what an image refuses. `fibers/on/MACHINE`
 (`test-portability`, `test-windows`) runs the programs on the VMs for aarch64

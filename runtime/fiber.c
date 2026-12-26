@@ -302,6 +302,15 @@ static void hear(VM *vm) {
         ready(s, (Fiber *)(uintptr_t)op->who);
     }
 }
+/* the interrupt's bits, read after what the worker wrote before: the handler
+   sets its bit and then reads vm->io (vm_io) */
+static inline int interrupts(const VM *vm) {
+#if defined(__GNUC__)
+    return __atomic_load_n(&vm->interrupt, __ATOMIC_SEQ_CST);
+#else
+    return vm->interrupt;
+#endif
+}
 /* the next fiber to run: the first that is ready or, where none is, that
    what the program waits for from outside makes so */
 #if defined(__GNUC__)
@@ -310,16 +319,19 @@ __attribute__((noinline))
 static Fiber *idle(VM *vm) {
     Fibers *s = &vm->shared->sched;
     for (Fiber *f;;) {
-        if (!s->nwaiting) deadlock(vm);
-        (void)io_wait(vm->io, TIME_NEVER);
-        hear(vm);
         /* nobody runs to take the user's interrupt at a poll: the first
-           fiber's, which is the program's top level (M9: D53) */
-        if ((vm->interrupt & 1) && vm->interrupt_exn && !s->first->interrupt_mask) {
+           fiber's, which is the program's top level (M9: D53). Asked before
+           the sleep: one that came after the last poll has found no context
+           to wake, or `look` has taken that it was woken. One that comes
+           after the question finds the context, and ends the sleep */
+        if ((interrupts(vm) & 1) && vm->interrupt_exn && !s->first->interrupt_mask) {
             vm_interrupt_bits(vm, 1, 0);
             fiber_cut(vm, s->first);
         }
         if ((f = next_ready(s))) return f;
+        if (!s->nwaiting) deadlock(vm);
+        (void)io_wait(vm->io, TIME_NEVER);
+        hear(vm);
     }
 }
 /* while fibers are always ready: what is over outside is heard of too */

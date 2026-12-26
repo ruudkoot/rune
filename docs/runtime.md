@@ -1069,12 +1069,13 @@ counts as it switches by itself, and never where nothing is waited for. A
 program that runs on in one fiber looks at nothing: its operations go on, but
 nobody hears of their ends before it yields, parks, waits or ends.
 
-*An interrupt* that comes while every fiber waits is the first fiber's: its
-wait is over, its operation cancelled, and `Interrupt` raised where it
-waited. What the operation did before that is not lost: a read that has its
-bytes gives them, a write of which some has gone says how much, and the
-interrupt is raised at the next poll. An alarm goes to its fiber the same
-way, whether that runs, is ready or waits.
+*An interrupt* that comes while every fiber waits, or that no poll has taken
+when the last of them begins to, is the first fiber's: its wait is over, its
+operation cancelled, and `Interrupt` raised where it waited, also where a
+deadlock would be told otherwise. What the operation did before that is not
+lost: a read that has its bytes gives them, a write of which some has gone
+says how much, and the interrupt is raised at the next poll. An alarm goes to
+its fiber the same way, whether that runs, is ready or waits.
 
 *In a child of `fork`* there are the fibers, and none of their operations,
 which the parent has: what waited for one is never made ready, and a wait
