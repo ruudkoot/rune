@@ -16,6 +16,12 @@ struct
   fun fromInt (s : int) : status = s
 end
 
+(* The cells here are of the whole program. `run`, `atExit`, `hold` and
+   `flushAll` read one and write it with no poll between, a call or a jump
+   back, and a fiber's turn ends at a poll alone: on one worker no other
+   fiber comes between. Workers that run at once need one atomic step there
+   (docs/plans/concurrent-runtime/concurrent-runtime.md, D51 and M16), and
+   `release`, which goes through the list by calls, needs it with one. *)
 structure RuneExit =
 struct
   (* How far the end of the program has come: whether a fiber has begun it
