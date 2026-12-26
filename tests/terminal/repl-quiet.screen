@@ -3,7 +3,8 @@ Rune @VERSION@. Type :help for instructions.
 val it = 0 : int
 - 7;
 val it = 7 : int
-- val l = TextIO.inputLine TextIO.stdIn;
+- val l = (print "reads\n"; TextIO.inputLine TextIO.stdIn);
+reads
 hello
 val l = SOME "hello\n" : string option
 -
