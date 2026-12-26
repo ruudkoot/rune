@@ -198,6 +198,7 @@ int64_t sys_pwrite_fd(int fd, const char *buf, int64_t n, int64_t offset) {
     (void)fd; (void)buf; (void)n; (void)offset; return fail();
 }
 int64_t sys_try_fd(int fd, char *buf, int64_t n, int write) { (void)fd; (void)buf; (void)n; (void)write; return fail(); }
+int sys_fd_tells(int fd) { (void)fd; return 0; }
 /* ISO C has only the positions a long can hold. */
 int64_t sys_lseek_fd(int fd, int64_t offset, int whence) {
     FILE *f = file_of(fd);

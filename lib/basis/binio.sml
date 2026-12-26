@@ -66,10 +66,12 @@ struct
         val closed = ref false
         val ({getPos, setPos, endPos, verifyPos}, remember) = positions (fd, name, closed)
         fun readVec n = if !closed then closedIo (name, "readVec") else Word8Vector.fromString (RuneFile.readVec fd n)
+        val {readVecNB, block, canInput} = RuneFile.readsNB (fd, name, closed)
       in
         BinPrimIO.RD {name = name, chunkSize = RuneFile.chunkSize,
                       readVec = SOME readVec, readArr = NONE,
-                      readVecNB = NONE, readArrNB = NONE, block = NONE, canInput = NONE,
+                      readVecNB = Option.map (fn f => Option.map Word8Vector.fromString o f) readVecNB, readArrNB = NONE,
+                      block = block, canInput = canInput,
                       avail = fn () => if !closed then closedIo (name, "avail") else RuneFile.avail fd (),
                       getPos = getPos, setPos = setPos, endPos = endPos, verifyPos = verifyPos,
                       close = fn () => if !closed then () else (remember (); closed := true; RuneFile.close fd ()),
@@ -84,10 +86,12 @@ struct
         fun writeVec sl =
           let val v = Word8VectorSlice.vector sl
           in (case write v of NONE => () | SOME e => raise e); RuneFile.flush fd (); Word8Vector.length v end
+        val {writeVecNB, block, canOutput} = RuneFile.writesNB (fd, name, closed)
       in
         (BinPrimIO.WR {name = name, chunkSize = RuneFile.chunkSize,
-                       writeVec = SOME writeVec, writeArr = NONE, writeVecNB = NONE, writeArrNB = NONE,
-                       block = NONE, canOutput = NONE,
+                       writeVec = SOME writeVec, writeArr = NONE,
+                       writeVecNB = Option.map (fn f => f o Word8Vector.toString o Word8VectorSlice.vector) writeVecNB,
+                       writeArrNB = NONE, block = block, canOutput = canOutput,
                        getPos = getPos, setPos = setPos, endPos = endPos, verifyPos = verifyPos,
                        close = fn () => if !closed then () else (remember (); closed := true; RuneFile.close fd ()),
                        ioDesc = SOME (RuneIODesc.FD (RuneFile.descriptor fd))},

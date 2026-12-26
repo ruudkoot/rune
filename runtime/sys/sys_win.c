@@ -1984,6 +1984,8 @@ static int64_t at_offset(int fd, char *buf, int64_t n, int64_t offset, int write
 int64_t sys_try_fd(int fd, char *buf, int64_t n, int write) {
     (void)fd; (void)buf; (void)n; (void)write; errno = ENOSYS; return -1;
 }
+/* whether a pipe has room nothing says (ready_now) */
+int sys_fd_tells(int fd) { return !sock_of(fd) && sys_desc_kind(fd) == 4 ? 1 : 3; }
 int64_t sys_pread_fd(int fd, char *buf, int64_t n, int64_t offset) { return at_offset(fd, buf, n, offset, 0); }
 int64_t sys_pwrite_fd(int fd, const char *buf, int64_t n, int64_t offset) {
     int64_t r = at_offset(fd, (char *)buf, n, offset, 1);

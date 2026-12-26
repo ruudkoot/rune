@@ -3,8 +3,8 @@ structure RegCodes =
 struct
   (* the fingerprint of the register instruction set, which its .rbc
      carries; the layout's version is the stack bytecode's *)
-  val fingerprint = 11221324
-  val fingerprintHex = "00ab394c"
+  val fingerprint = 6649397
+  val fingerprintHex = "00657635"
   val HALT = 0
   val MOVE = 1
   val INT = 2
@@ -321,5 +321,5 @@ struct
   (* the image primitives (Isa.imagePrimitive): those that save or restore
      an image, or may make the world another or the fiber that runs, which
      PRIMPUSH calls *)
-  val imagePrims = ["input_line", "input_all", "file_read_line", "file_read_all", "file_read_vec", "time_sleep", "os_system", "os_poll", "posix_fork", "posix_spawn", "posix_waitpid", "posix_read", "posix_write", "netdb_host_byname", "netdb_host_byaddr", "rt_save", "rt_restore", "rt_link", "rt_debug_hook", "rt_debug_mode", "rt_debug_step", "proc_spawn", "proc_wait", "net_connect", "net_accept", "net_recv", "net_send", "net_send_bytes", "net_sendv", "net_recvfrom", "net_sendto", "net_sendto_bytes", "net_recvmsg", "net_sendmsg", "net_recvmmsg", "net_sendmmsg", "net_wait", "net_poller_wait", "net_resolve", "net_nameinfo", "net_icmp_echo", "fiber_spawn", "fiber_yield", "fiber_end", "fiber_wait_park", "fiber_wait_until", "foreign_blocking", "file_wait", "lock_take"]
+  val imagePrims = ["input_line", "input_all", "file_read_line", "file_read_all", "file_read_vec", "time_sleep", "os_system", "os_poll", "posix_fork", "posix_spawn", "posix_waitpid", "posix_read", "posix_write", "netdb_host_byname", "netdb_host_byaddr", "rt_save", "rt_restore", "rt_link", "rt_debug_hook", "rt_debug_mode", "rt_debug_step", "proc_spawn", "proc_wait", "net_connect", "net_accept", "net_recv", "net_send", "net_send_bytes", "net_sendv", "net_recvfrom", "net_sendto", "net_sendto_bytes", "net_recvmsg", "net_sendmsg", "net_recvmmsg", "net_sendmmsg", "net_wait", "net_poller_wait", "net_resolve", "net_nameinfo", "net_icmp_echo", "fiber_spawn", "fiber_yield", "fiber_end", "fiber_wait_park", "fiber_wait_until", "foreign_blocking", "file_wait", "lock_take", "file_try_read", "posix_try_read"]
 end

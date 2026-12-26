@@ -642,3 +642,8 @@ file_wait        1  int -> bool              Wait until what was written to the 
 lock_try         1  int ref -> bool          Take the lock for the calling fiber if nobody has it: whether it did. A lock is a ref made with 0, which nothing else reads or writes.
 lock_take        2  int ref * (exn * exn) -> unit   Take the lock, once the fiber that has it, and those that wait for it already, have given it up, the other fibers running meanwhile. Raises the first exception where it is another's inside a foreign callback, the second where the calling fiber has it.
 lock_give        1  int ref -> unit          Give up the lock, to the fiber that has waited for it longest.
+file_ready       2  int * int -> int         Whether the file is ready: for 1, to be read, bytes or its end without a wait, and for 2 to be written to: 1 or 0, or ~1 where it cannot be asked. For 0, what the system can tell of it: 0 nothing, 1 whether it can be read, 3 both.
+file_try_read    2  int * int -> string      file_read_vec where that need not wait; else "", and file_errno says ~1.
+file_try_write   2  int * string -> int      Write as many of the bytes as go without a wait, after what the handle has kept: how many; or ~1, where file_errno is ~1 if none would go yet, and else why it failed.
+posix_try_read   2  int * int -> string      posix_read where that need not wait, whatever the descriptor's mode; else "", and sys_errno says EAGAIN.
+posix_try_write  2  int * string -> int      Write as many of the bytes as go without a wait, whatever the descriptor's mode: how many, or ~1, where sys_errno says EAGAIN if none would go yet. Of no bytes 0, or ~1 where the system cannot tell of this descriptor.

@@ -24,6 +24,8 @@
 
 /* as much as a block of a file system, and what C's stdio took */
 #define FILE_BUFFER 4096
+/* what a pipe that is ready to be written to takes: POSIX's least PIPE_BUF */
+#define PIPE_ROOM 512
 
 /* The block of a handle, and its place there: block k has 8 * 2^k files,
    those from 8 * (2^k - 1) on. */
@@ -135,6 +137,16 @@ static size_t write_now(const OpenFile *f, const char *p, size_t n) {
     return at < n && errno == EPIPE ? at + write_out(f, p + at, n - at) : at;
 }
 static int would_wait(int e) { return e == EAGAIN || e == ENOSYS; }
+/* what waits in f->out is written so: the errno, where f->nout says that not
+   all of it went */
+static int own_now(OpenFile *f) {
+    size_t k = write_now(f, f->out, f->nout);
+    int e = errno;
+    if (k < f->nout) memmove(f->out, f->out + k, f->nout - k);
+    f->nout -= k;
+    if (f->each == SYS_OUT_BLOCKS) f->left = FILE_BUFFER - f->nout;
+    return e;
+}
 
 /* n bytes behind what waits already. A large object that they are of stays
    where it is until they have gone, and is not copied (D28 and D43 of the
@@ -240,11 +252,7 @@ static int write_on(VM *vm, OpenFile *f, const char *p, size_t n, int may, size_
     }
     if (!may) return write_there(f, p, n, took);
     if (f->nout) {
-        k = write_now(f, f->out, f->nout);
-        int e = errno;
-        if (k < f->nout) memmove(f->out, f->out + k, f->nout - k);
-        f->nout -= k;
-        if (f->each == SYS_OUT_BLOCKS) f->left = FILE_BUFFER - f->nout;
+        int e = own_now(f);
         if (f->nout) {
             errno = e;
             if (!would_wait(e)) { *took = 0; return -1; }
@@ -610,6 +618,45 @@ int64_t file_more(VM *vm, OpenFile *f, int may) {
     f->nin = nin;
     if (k > 0) f->nin += (size_t)k;
     return k;
+}
+
+/* ---- PrimIO's entries that do not wait ---- */
+int file_ready(VM *vm, OpenFile *f, int what) {
+    if (!what) return sys_fd_tells(f->fd);
+    if (what == 1) {
+        if (f->nin > f->in_at) return 1;
+        if (f->ops && f->ops->readers.op) return 0;   /* what comes is another's */
+    } else if ((f->ops && f->ops->first) || behind_output(vm, f)) return 0;
+    int events = what, r = sys_poll(&f->fd, &events, 1, 0, NULL);
+    return r > 0 ? 1 : r;   /* (a descriptor in error is ready: the call says which) */
+}
+void file_asks(VM *vm, int fd) {
+    const OpenFile *f = file_standard(vm, 0);
+    if (f->fd == fd && asked(vm, f)) (void)file_send(vm, file_standard(vm, 1));
+}
+int64_t file_try_write(VM *vm, OpenFile *f, const char *p, size_t n) {
+    OpenFile *before = f == file_standard(vm, 2) ? file_standard(vm, 1) : f;
+    int ready = file_ready(vm, f, 2);
+    if (ready < 0) return -1;
+    if (!ready || (before->ops && before->ops->first)) { errno = EAGAIN; return -1; }
+    if (before->c == stdout) {
+        /* C's buffer is written by the thread, whatever is in it */
+        if (flush_own(vm, before, 0) < 0) return -1;
+        if (before == f) {
+            size_t k = write_out(f, p, n < PIPE_ROOM ? n : PIPE_ROOM);
+            return k && fflush(stdout) == 0 ? (int64_t)k : -1;
+        }
+    } else if (before->nout) {
+        int e = own_now(before);
+        if (before->nout && e == ENOSYS) (void)write_waiting(before);
+        if (before->nout) { errno = e == ENOSYS ? EIO : e; return -1; }
+    }
+    size_t k = write_now(f, p, n);
+    int e = errno;
+    /* a file on a disk makes nobody wait, though the system says it would */
+    if (k < n && (e == ENOSYS || (e == EAGAIN && sys_desc_kind(f->fd) <= 1))) { k += write_out(f, p + k, n - k); e = errno; }
+    errno = e;
+    return k || !n ? (int64_t)k : -1;
 }
 
 /* In the child of a fork, before which all was written that could be: a

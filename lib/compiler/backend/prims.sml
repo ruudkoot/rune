@@ -556,7 +556,12 @@ struct
     ("file_wait", 550, 1),
     ("lock_try", 551, 1),
     ("lock_take", 552, 2),
-    ("lock_give", 553, 1)
+    ("lock_give", 553, 1),
+    ("file_ready", 554, 2),
+    ("file_try_read", 555, 2),
+    ("file_try_write", 556, 2),
+    ("posix_try_read", 557, 2),
+    ("posix_try_write", 558, 2)
   ]
   val byName =
     List.foldl (fn ((n, i, a), m) => StringMap.insert (m, n, (i, a))) StringMap.empty table
@@ -1309,7 +1314,12 @@ struct
             (* file_wait *) ([1], 5),
             (* lock_try *) ([6], 5),
             (* lock_take *) ([6, 6], 8),
-            (* lock_give *) ([6], 8)]);
+            (* lock_give *) ([6], 8),
+            (* file_ready *) ([1, 1], 1),
+            (* file_try_read *) ([1, 1], 6),
+            (* file_try_write *) ([1, 6], 1),
+            (* posix_try_read *) ([1, 1], 6),
+            (* posix_try_write *) ([1, 6], 1)]);
          repsAt i)
   fun repsOf name = case find name of SOME (i, _) => repsAt i | NONE => NONE
   (* what each primitive may do, by its number (effectsAt) or its
@@ -1879,7 +1889,12 @@ struct
             (* file_wait *) (79, 63, 63),
             (* lock_try *) (64, 63, 63),
             (* lock_take *) (79, 63, 63),
-            (* lock_give *) (64, 63, 63)]);
+            (* lock_give *) (64, 63, 63),
+            (* file_ready *) (79, 63, 63),
+            (* file_try_read *) (79, 63, 63),
+            (* file_try_write *) (79, 63, 63),
+            (* posix_try_read *) (79, 63, 63),
+            (* posix_try_write *) (79, 63, 63)]);
          effectsAt i)
   fun effectsOf name = case find name of SOME (i, _) => effectsAt i | NONE => NONE
 end
@@ -2457,7 +2472,12 @@ struct
              (* file_wait *) ([Con ("int", [])], Con ("bool", [])),
              (* lock_try *) ([Con ("ref", [Con ("int", [])])], Con ("bool", [])),
              (* lock_take *) ([Con ("ref", [Con ("int", [])]), Tuple [Con ("exn", []), Con ("exn", [])]], Con ("unit", [])),
-             (* lock_give *) ([Con ("ref", [Con ("int", [])])], Con ("unit", []))]
+             (* lock_give *) ([Con ("ref", [Con ("int", [])])], Con ("unit", [])),
+             (* file_ready *) ([Con ("int", []), Con ("int", [])], Con ("int", [])),
+             (* file_try_read *) ([Con ("int", []), Con ("int", [])], Con ("string", [])),
+             (* file_try_write *) ([Con ("int", []), Con ("string", [])], Con ("int", [])),
+             (* posix_try_read *) ([Con ("int", []), Con ("int", [])], Con ("string", [])),
+             (* posix_try_write *) ([Con ("int", []), Con ("string", [])], Con ("int", []))]
         in types := SOME v; v end
   (* find name = SOME (parameters, result) *)
   fun find name = case Prims.find name of SOME (i, _) => SOME (Vector.sub (all (), i)) | NONE => NONE

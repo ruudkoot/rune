@@ -47,7 +47,7 @@ struct
   val programs = ["basic", "channel", "stacks", "cycle", "results", "deep", "dead", "rounding", "parked", "waits", "cells",
                   "thunks", "selectors", "lazy", "thunkdead", "cafs", "both"] @ ordered
   val everywhere = ["sleeps", "asks", "pipes", "child", "sockets"]   (* on Windows as well *)
-  val waiting = "children" :: "early" :: "streams" :: "cuts" :: "leavings" :: "shared" :: "polls" :: "pins" :: "locks" :: everywhere
+  val waiting = "children" :: "early" :: "streams" :: "cuts" :: "leavings" :: "shared" :: "polls" :: "pins" :: "locks" :: "ready" :: everywhere
   fun source k = "tests/fibers/" ^ k ^ ".sml"
   fun fail (k, what) = say ("FAIL fibers." ^ k ^ ": " ^ what ^ "\n")
 

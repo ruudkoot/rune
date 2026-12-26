@@ -260,6 +260,13 @@ sig
      `name` is what an `IO.Io` from it will carry; `initBlkMode` says whether
      the descriptor starts in blocking mode.
 
+     Implementation: `Posix.IO.mkBinReader/mode`. The descriptor's mode, which
+     other processes may share, is left as it is. The entries that do not wait
+     ask the system so whatever the mode is, and with `initBlkMode` false
+     `readVec` and `readArr` wait until the descriptor is ready. The other
+     three do the same; a writer has no such entries where the system cannot
+     tell that there is room (a pipe on Windows).
+
      Implementation: `Posix.IO.mkBinReader/positions`. Only a regular file
      has positions, so `getPos`, `setPos`, `endPos` and `verifyPos` are
      `NONE` for a pipe, a socket or a terminal.

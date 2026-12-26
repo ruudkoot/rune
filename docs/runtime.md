@@ -1735,6 +1735,17 @@ out of the line, and the read back where nobody else waits for it, so that
 none is left at the terminal; bytes that it had brought by then are the next
 reader's.
 
+**What does not wait** is asked apart: whether a file is ready (`file_ready`:
+what was read ahead is, and what another fiber waits for is not), and a read
+or a write of as much as goes at once (`file_try_read`, `file_try_write`; of a
+descriptor `posix_try_read` and `posix_try_write`). They are the entries of
+`PRIM_IO` whose names end in `NB`, with `canInput`, `canOutput` and `block`, of
+the readers and writers that the library makes. None of them changes the mode
+of a descriptor, which other processes may share: the system has a call that
+does not wait (`sys_try_fd`), or is asked first (`sys_poll`). It cannot say of
+the writing end of a pipe on Windows, and nothing on a system that is C's
+alone (`sys_fd_tells`), and there the entries are `NONE`.
+
 ### The library's locks
 
 What the Basis Library keeps in cells of its own is kept whole where several

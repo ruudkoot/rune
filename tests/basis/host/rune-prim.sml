@@ -1729,6 +1729,13 @@ struct
   fun rt_io_backend () = ""
   (* a host's writes are over when they return *)
   fun file_wait (_ : int) = true
+  (* what is ready a host's own library may tell, and these readers and
+     writers do not say *)
+  fun file_ready (_ : int, what) = if what = 0 then 0 else ~1
+  fun file_try_read (h, n) = file_read_vec (h, n)
+  fun file_try_write (h, s) = if file_write (h, s) then size s else ~1
+  fun posix_try_read (n, k) = posix_read (n, k)
+  fun posix_try_write (n, s) = if s = "" then ~1 else posix_write (n, s)
   fun rt_version () = unsupported ""
   fun rt_trace (_ : int) : (string * string * int * int) list = unsupported []
   fun rt_raise_mark (_ : int) : int = 0

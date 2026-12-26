@@ -1,0 +1,26 @@
+an empty pipe is ready: false
+  its text: would wait
+  its bytes: would wait
+  no bytes of it: ""
+a pipe with six is ready: true
+  four of them: "abcd"
+  the rest: "ef"
+  no more: would wait
+a pipe nobody writes to is ready: true
+  its end: ""
+canInput of an empty pipe: NONE
+canInput of ten bytes: SOME 5
+  the first line: "two\n"
+  what the stream has: SOME 6
+  the second line: "lines\n"
+  nothing behind it: NONE
+  its end: SOME 0
+  no line there: true
+a file can be written to: true
+  as much as there is: SOME 14
+a file is ready: true
+  its bytes: "a file's line\n"
+  its end: "", ready true
+  closed: readVecNB raises ClosedStream
+a pipe takes something and no more: true
+  and once it is read again: true

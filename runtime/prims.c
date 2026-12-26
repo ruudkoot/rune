@@ -1349,6 +1349,32 @@ static int p_posix_write(VM *vm) {
     return ret(vm, 2, mk_int(k));
 }
 
+/* the same where they need not wait, whatever the descriptor's mode, which
+   other processes may share */
+static int p_posix_try_read(VM *vm) {
+    check_tag(vm, ARG(1), T_INT, "posix_try_read");
+    check_tag(vm, ARG(0), T_INT, "posix_try_read");
+    int fd = (int)val_imm(ARG(1)), events = 1;
+    if (val_imm(ARG(0)) <= 0 || sys_poll(&fd, &events, 1, 0, NULL) != 0) return p_posix_read(vm);
+    sys_set_errno(EAGAIN);
+    return ret(vm, 2, mk_ptr(vm_string_from(vm, "", 0)));
+}
+static int p_posix_try_write(VM *vm) {
+    check_tag(vm, ARG(1), T_INT, "posix_try_write");
+    Obj *s = check_obj(vm, ARG(0), K_STRING, "posix_try_write");
+    int fd = (int)val_imm(ARG(1));
+    int64_t n = obj_length(s), k = -1;
+    if (sys_fd_tells(fd) < 2) sys_set_errno(ENOSYS);
+    else if (n == 0) k = 0;
+    else {
+        k = sys_try_fd(fd, obj_bytes(s), n, 1);
+        int e = k < 0 ? sys_errno() : 0;
+        if (e == ENOSYS || (e == EAGAIN && sys_desc_kind(fd) <= 1)) k = sys_write_fd(fd, obj_bytes(s), n);
+        else if (e) sys_set_errno(e);
+    }
+    return ret(vm, 2, mk_int(k));
+}
+
 static int p_posix_lseek(VM *vm) {
     check_tag(vm, ARG(2), T_INT, "posix_lseek");
     check_tag(vm, ARG(1), T_INT, "posix_lseek");
@@ -2643,6 +2669,29 @@ static int p_file_read_vec(VM *vm) {
     return ret(vm, 2, mk_ptr(s));
 }
 
+static int p_file_ready(VM *vm) {
+    OpenFile *f = file_of(vm, ARG(1), "file_ready");
+    check_tag(vm, ARG(0), T_INT, "file_ready");
+    int r = f ? file_ready(vm, f, (int)val_imm(ARG(0))) : -1;
+    if (r < 0) vm->fiber->io_errno = f ? errno : EBADF;
+    return ret(vm, 2, mk_int(r));
+}
+static int p_file_try_read(VM *vm) {
+    OpenFile *f = file_of(vm, ARG(1), "file_try_read");
+    check_tag(vm, ARG(0), T_INT, "file_try_read");
+    int ready = f && val_imm(ARG(0)) > 0 ? file_ready(vm, f, 1) : 1;
+    vm->fiber->io_errno = ready ? 0 : -1;
+    /* (one that cannot be asked is read, which says what there is to say) */
+    return ready ? p_file_read_vec(vm) : ret(vm, 2, mk_ptr(vm_string_from(vm, "", 0)));
+}
+static int p_file_try_write(VM *vm) {
+    OpenFile *f = file_of(vm, ARG(1), "file_try_write");
+    Obj *s = check_obj(vm, ARG(0), K_STRING, "file_try_write");
+    int64_t k = f ? file_try_write(vm, f, obj_bytes(s), obj_length(s)) : -1;
+    if (k < 0) vm->fiber->io_errno = !f ? EBADF : errno == EAGAIN ? -1 : errno;
+    return ret(vm, 2, mk_int(k));
+}
+
 /* What a seekable file has left; ~1 for anything else, which the library
    reads as "cannot be told without waiting". */
 static int p_file_avail(VM *vm) {
@@ -2924,6 +2973,7 @@ static int p_os_poll(VM *vm) {
     int64_t us = val_imm(ARG(0)), start = sys_clock_ns();
     IoOp *op = fiber_answer(vm);
     int may = us != 0 && fiber_may_wait(vm), late = fiber_came(vm) && !op;
+    if (us != 0) for (int i = 0; i < (int)n; i++) if (events[i] & 1) file_asks(vm, wide_fds[i]);
     int64_t until = op ? op->deadline : us < 0 || us >= (TIME_NEVER - start) / 1000 ? TIME_NEVER : start + 1000 * us;
     int ready, closed = op && op->result == -EBADF ? op->mode : -1;
     io_op_free(op);

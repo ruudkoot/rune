@@ -1,0 +1,16 @@
+nothing yet: would wait with 2 waiting
+it is ready: "one"
+then "two"
+it is full: true with 2 waiting
+there is room: true
+and it is written: 4
+"last"
+asked: "a poll? " with 1 waiting
+polled, "yes\n"
+another reads: nothing to be had with 1 waiting
+a line: "that one's\n"
+what is left: 9
+"and ours\n"
+asked: "block? ", ready false with 1 waiting
+blocked until true
+1 fiber is left, 0 waits

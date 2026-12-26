@@ -1391,6 +1391,13 @@ int64_t file_read(VM *vm, OpenFile *f, char *buf, int64_t n, const volatile int 
    f->in + f->nin: how much; of which file_took takes n bytes */
 #define FILE_WAITS (-2)
 int64_t file_read_now(VM *vm, OpenFile *f, char *buf, int64_t n);
+/* PrimIO's entries that do not wait: whether the file is ready to be read (1)
+   or written to (2), or, asked for 0, what can be told of it (sys_fd_tells);
+   and as many of n bytes as go without a wait: -1 where none does, errno
+   EAGAIN where it is because it would */
+int file_ready(VM *vm, OpenFile *f, int what);
+void file_asks(VM *vm, int fd);              /* before a wait until fd can be read: a question is written, as before a read */
+int64_t file_try_write(VM *vm, OpenFile *f, const char *p, size_t n);
 int64_t file_more(VM *vm, OpenFile *f, int may);
 void file_took(OpenFile *f, size_t n);
 /* The fiber waits until more of the file was read ahead, by a read of n

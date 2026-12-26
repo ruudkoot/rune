@@ -268,6 +268,10 @@ int64_t sys_pwrite_fd(int fd, const char *buf, int64_t n, int64_t offset);
    whatever the descriptor's mode, which others may share: EAGAIN where it
    would. ENOSYS where the system has no such call (Windows). */
 int64_t sys_try_fd(int fd, char *buf, int64_t n, int write);
+/* What can be told of a descriptor without a wait: 0 nothing, 1 whether it
+   can be read, by sys_poll, 3 that and whether it can be written to. No call
+   of the system where it can tell of all. */
+int sys_fd_tells(int fd);
 int64_t sys_lseek_fd(int fd, int64_t offset, int whence);
 int sys_fsync(int fd);
 int sys_fcntl(int fd, int command, int argument);

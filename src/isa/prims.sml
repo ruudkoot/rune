@@ -1201,7 +1201,17 @@ struct
          {name = "lock_take", arity = 2, ty = "int ref * (exn * exn) -> unit", effects = Switches :: anything,
           doc = "Take the lock, once the fiber that has it, and those that wait for it already, have given it up, the other fibers running meanwhile. Raises the first exception where it is another's inside a foreign callback, the second where the calling fiber has it."},
          {name = "lock_give", arity = 1, ty = "int ref -> unit", effects = [System],
-          doc = "Give up the lock, to the fiber that has waited for it longest."}]]
+          doc = "Give up the lock, to the fiber that has waited for it longest."},
+         {name = "file_ready", arity = 2, ty = "int * int -> int", effects = anything,
+          doc = "Whether the file is ready: for 1, to be read, bytes or its end without a wait, and for 2 to be written to: 1 or 0, or ~1 where it cannot be asked. For 0, what the system can tell of it: 0 nothing, 1 whether it can be read, 3 both."},
+         {name = "file_try_read", arity = 2, ty = "int * int -> string", effects = Switches :: anything,
+          doc = "file_read_vec where that need not wait; else \"\", and file_errno says ~1."},
+         {name = "file_try_write", arity = 2, ty = "int * string -> int", effects = anything,
+          doc = "Write as many of the bytes as go without a wait, after what the handle has kept: how many; or ~1, where file_errno is ~1 if none would go yet, and else why it failed."},
+         {name = "posix_try_read", arity = 2, ty = "int * int -> string", effects = Switches :: anything,
+          doc = "posix_read where that need not wait, whatever the descriptor's mode; else \"\", and sys_errno says EAGAIN."},
+         {name = "posix_try_write", arity = 2, ty = "int * string -> int", effects = anything,
+          doc = "Write as many of the bytes as go without a wait, whatever the descriptor's mode: how many, or ~1, where sys_errno says EAGAIN if none would go yet. Of no bytes 0, or ~1 where the system cannot tell of this descriptor."}]]
 
   (* The compiler's own primitives, which Translate makes for the code of
      functors, of dynamic modules' slots and of open constructors, and

@@ -113,10 +113,11 @@ struct
         val closed = ref false
         val ({getPos, setPos, endPos, verifyPos}, remember) = positions (fd, name, closed)
         fun readVec n = if !closed then closedIo (name, "readVec") else RuneFile.readVec fd n
+        val {readVecNB, block, canInput} = RuneFile.readsNB (fd, name, closed)
       in
         TextPrimIO.RD {name = name, chunkSize = RuneFile.chunkSize,
                        readVec = SOME readVec, readArr = NONE,
-                       readVecNB = NONE, readArrNB = NONE, block = NONE, canInput = NONE,
+                       readVecNB = readVecNB, readArrNB = NONE, block = block, canInput = canInput,
                        avail = fn () => if !closed then closedIo (name, "avail") else RuneFile.avail fd (),
                        getPos = getPos, setPos = setPos, endPos = endPos, verifyPos = verifyPos,
                        close = fn () => if !closed then () else (remember (); closed := true; RuneFile.close fd ()),
@@ -134,10 +135,12 @@ struct
         fun writeVec sl =
           let val s = CharVectorSlice.vector sl
           in (case write s of NONE => () | SOME e => raise e); RuneFile.flush fd (); size s end
+        val {writeVecNB, block, canOutput} = RuneFile.writesNB (fd, name, closed)
       in
         (TextPrimIO.WR {name = name, chunkSize = RuneFile.chunkSize,
-                        writeVec = SOME writeVec, writeArr = NONE, writeVecNB = NONE, writeArrNB = NONE,
-                        block = NONE, canOutput = NONE,
+                        writeVec = SOME writeVec, writeArr = NONE,
+                        writeVecNB = Option.map (fn f => f o CharVectorSlice.vector) writeVecNB, writeArrNB = NONE,
+                        block = block, canOutput = canOutput,
                         getPos = getPos, setPos = setPos, endPos = endPos, verifyPos = verifyPos,
                         close = fn () => if !closed then () else (remember (); closed := true; RuneFile.close fd ()),
                         ioDesc = SOME (RuneIODesc.FD (RuneFile.descriptor fd))},

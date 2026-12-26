@@ -1323,6 +1323,7 @@ int64_t sys_try_fd(int fd, char *buf, int64_t n, int write) {
     }
     return write ? sys_write_fd(fd, buf, n < PIPE_BUF ? n : PIPE_BUF) : sys_read_fd(fd, buf, n, NULL);
 }
+int sys_fd_tells(int fd) { (void)fd; return 3; }
 int64_t sys_pread_fd(int fd, char *buf, int64_t n, int64_t offset) {
     ssize_t k;
     do k = pread(fd, buf, (size_t)n, (off_t)offset); while (k < 0 && errno == EINTR);

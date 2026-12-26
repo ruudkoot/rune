@@ -19,6 +19,10 @@ struct
   val buffer = _prim "file_buffer" : int * RuneBytes.bytes * int ref * int ref -> unit
   val fileReadVec = _prim "file_read_vec" : int * int -> string
   val fileAvail = _prim "file_avail" : int -> int
+  val fileReady = _prim "file_ready" : int * int -> int
+  val fileTryRead = _prim "file_try_read" : int * int -> string
+  val fileTryWrite = _prim "file_try_write" : int * string -> int
+  val poll = _prim "os_poll" : int list * int list * int -> int list
   val fileError = _prim "file_error" : unit -> string
   val fileErrno = _prim "file_errno" : unit -> int
   (* the descriptor of the system under a handle, which is what an iodesc is *)
@@ -43,6 +47,36 @@ struct
 
   fun readVec fd n = fileReadVec (fd, n)
   fun avail fd () = case fileAvail fd of ~1 => NONE | k => SOME k
+
+  (* The entries of PrimIO that do not wait, of a reader and of a writer, and
+     block, which does: where the system can tell what is ready, and NONE
+     where it cannot (sys_fd_tells in runtime/sys/sys.h: Windows cannot say
+     that a pipe has room). A fiber that blocks lets the others run. *)
+  local
+    fun entry (name, function, closed : bool ref) f x =
+      if !closed then raise IO.Io {name = name, function = function, cause = IO.ClosedStream} else f x
+    fun ready (fd, what) () = case fileReady (fd, what) of ~1 => raise sysError () | k => k > 0
+    fun wait (fd, what) () = if ready (fd, what) () then () else ignore (poll ([descriptor fd], [what], ~1))
+  in
+    fun readsNB (fd, name, closed) =
+      if fileReady (fd, 0) < 1 then {readVecNB = NONE, block = NONE, canInput = NONE}
+      else
+        {readVecNB = SOME (entry (name, "readVecNB", closed) (fn n =>
+           case fileTryRead (fd, n) of
+             "" => if fileErrno () < 0 then NONE else SOME ""
+           | s => SOME s)),
+         block = SOME (entry (name, "block", closed) (wait (fd, 1))),
+         canInput = SOME (entry (name, "canInput", closed) (ready (fd, 1)))}
+    fun writesNB (fd, name, closed) =
+      if fileReady (fd, 0) < 2 then {writeVecNB = NONE, block = NONE, canOutput = NONE}
+      else
+        {writeVecNB = SOME (entry (name, "writeVecNB", closed) (fn s =>
+           case fileTryWrite (fd, s) of
+             ~1 => if fileErrno () < 0 then NONE else raise sysError ()
+           | k => SOME k)),
+         block = SOME (entry (name, "block", closed) (wait (fd, 2))),
+         canOutput = SOME (entry (name, "canOutput", closed) (ready (fd, 2)))}
+  end
 
   (* The positions of a file, for its reader or its writer, when it has them
      (a regular file; a pipe or a terminal has none): bytes from the start.
