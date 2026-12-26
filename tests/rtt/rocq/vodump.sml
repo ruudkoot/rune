@@ -272,11 +272,11 @@ struct
         case h of
           D.Inline (i, c) => node 70 [int i, option (pair (uncounted, universeContext)) c]
         | D.Equivalent k => node 71 [kernelName k]
-      fun resolver ({path, paths, hints} : D.resolver) =
+      fun resolver ({path, paths, hints, ...} : D.resolver) =
         node 72 [modulePath path, list (pair (modulePath, modulePath)) paths, list (pair (kernelName, hint)) hints]
-      val substitution = list (pair (modulePath, resolver))
+      fun substitution ({replaced, ...} : D.substitution) = list (pair (modulePath, resolver)) replaced
       fun reuse ({arguments, instance = u} : D.reuse) = node 6 [list id arguments, instance u]
-      fun discharge ({constants, blocks, context, universes, instance = u} : D.discharge) =
+      fun discharge ({constants, blocks, context, universes, instance = u, ...} : D.discharge) =
         node 73 [list (pair (constant, reuse)) constants, list (pair (block, reuse)) blocks,
                  sectionContext uncounted context, universeContext universes, instance u]
 

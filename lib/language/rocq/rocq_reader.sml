@@ -53,6 +53,10 @@ struct
   val aFlags = 27
   val aStrategies = 28
 
+  (* The number of the last resolver, substitution or discharge that was made. *)
+  val numbered = ref 0
+  fun next () = (numbered := !numbered + 1; !numbered)
+
   (* What makes values of one memory, whose text has `length` bytes. *)
   type reader =
     {library : M.value -> D.library,
@@ -495,11 +499,12 @@ struct
 
       val resolver =
         kept (aResolver, fn v =>
-          {path = modulePath (part (v, 0)), paths = map' (modulePath, modulePath) (part (v, 1)),
+          {number = next (), path = modulePath (part (v, 0)), paths = map' (modulePath, modulePath) (part (v, 1)),
            hints = hashedMap (kernelName, hint) (part (v, 2))} : D.resolver)
 
-      val someSubstitution = kept (aSubstitution, map' (modulePath, resolver))
-      fun substitution v : D.substitution = if M.isInt v then [] else someSubstitution v
+      val someSubstitution =
+        kept (aSubstitution, fn v => {number = next (), replaced = map' (modulePath, resolver) v} : D.substitution)
+      fun substitution v = if M.isInt v then {number = 0, replaced = []} else someSubstitution v
 
       fun reuse v : D.reuse = {arguments = list identifier (part (v, 0)), instance = instance (part (v, 1))}
 
@@ -509,7 +514,7 @@ struct
             val uses = part (v, 0)
             val over = part (v, 1)
           in
-            {constants = hashedMap (constant, reuse) (part (uses, 0)),
+            {number = next (), constants = hashedMap (constant, reuse) (part (uses, 0)),
              blocks = hashedMap (block, reuse) (part (uses, 1)),
              context = sectionContext (part (over, 0)), universes = universeContext (part (over, 1)),
              instance = instance (part (over, 2))} : D.discharge

@@ -65,14 +65,19 @@ sig
     | Equivalent of RocqNames.kernelName
 
   (* What the names in a module stand for: `hints` for those that differ from
-     what `paths` says of the path they are in. *)
+     what `paths` says of the path they are in.
+
+     Its `number`, and that of a substitution and of a discharge, is to know it
+     by: two that were read with one number are the same, and what a kernel has
+     worked out for one, as a table of the hints, serves wherever the file has it
+     again. Of all that were read since the program began no other has it. *)
   type resolver =
-    {path : RocqNames.modulePath, paths : (RocqNames.modulePath * RocqNames.modulePath) list,
+    {number : int, path : RocqNames.modulePath, paths : (RocqNames.modulePath * RocqNames.modulePath) list,
      hints : (RocqNames.kernelName * hint) list}
 
-  (* Each path that is replaced, and the resolver of what comes in its place,
-     whose `path` it is. *)
-  type substitution = (RocqNames.modulePath * resolver) list
+  (* `replaced` is each path that is replaced, with the resolver of what comes in
+     its place, whose `path` it is. *)
+  type substitution = {number : int, replaced : (RocqNames.modulePath * resolver) list}
 
   (* ---- Proofs ---- *)
 
@@ -85,7 +90,7 @@ sig
      `blocks` is given its arguments, and then the proof is put under `context`
      and `universes`. `instance` is what the bound universes were in it. *)
   type discharge =
-    {constants : (RocqNames.constant * reuse) list, blocks : (RocqNames.block * reuse) list,
+    {number : int, constants : (RocqNames.constant * reuse) list, blocks : (RocqNames.block * reuse) list,
      context : sectionContext, universes : universeContext, instance : RocqNames.instance}
 
   (* Where the proof of a constant is: number `index` of the library's. It is to

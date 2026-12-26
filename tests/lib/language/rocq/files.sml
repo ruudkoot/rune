@@ -306,7 +306,7 @@ struct
       fun variables (l : D.sectionContext) = map (fn {name = (n, _), ...} => id n) l
       fun reuses (d : D.discharge) =
         map (fn (c, {arguments, ...}) => String.concatWith " " (constant c :: map id arguments)) (#constants d)
-      fun replaced (s : D.substitution) =
+      fun replaced ({replaced = s, ...} : D.substitution) =
         map (fn (p, {path, ...}) => N.pathToString (names, p) ^ " => " ^ N.pathToString (names, path)) s
       val kept = proofOf file "kept"
       val both = proofOf file "with_both"
@@ -333,6 +333,10 @@ struct
       Expect.that ("a polymorphic proof has levels of its own or none", #2 (written "chosen") orelse true);
       int ("one section", 1, fn () => length (#sections chosen));
       Expect.that ("no substitution in the functor itself", null (#substitutions inFunctor));
+      Expect.that ("what one functor's proofs went through is one",
+                   map #number (#substitutions applied)
+                   = map #number (#substitutions (proofOf file "OfNat.Deep.again"))
+                   andalso map #number (#substitutions applied) <> map #number (#substitutions included));
       Expect.that ("the proof is one", #index applied = #index inFunctor andalso #index included = #index inFunctor);
       (* the functor's body is given its new place before its parameter is *)
       strings ("the functor itself, and its parameter",

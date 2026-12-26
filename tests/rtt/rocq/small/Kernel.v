@@ -114,7 +114,11 @@ Module Theory (M : Monoid).
   Inductive holds : M.t -> Prop := any (a : M.t) : holds (M.plus a M.zero).
   Lemma all : forall a, holds a.
   Proof. exact (fun a => match M.unit a in equal _ _ b return holds b with same _ => any a end). Qed.
-  Module Deep. Definition four := M.double (M.double M.zero). End Deep.
+  Module Deep.
+    Definition four := M.double (M.double M.zero).
+    Lemma again : forall a, holds a.
+    Proof. exact all. Qed.
+  End Deep.
 End Theory.
 Module OfNat := Theory Nat.
 Module Renamed := Nat.

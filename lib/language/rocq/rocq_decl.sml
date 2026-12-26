@@ -36,15 +36,15 @@ struct
     | Equivalent of RocqNames.kernelName
 
   type resolver =
-    {path : RocqNames.modulePath, paths : (RocqNames.modulePath * RocqNames.modulePath) list,
+    {number : int, path : RocqNames.modulePath, paths : (RocqNames.modulePath * RocqNames.modulePath) list,
      hints : (RocqNames.kernelName * hint) list}
 
-  type substitution = (RocqNames.modulePath * resolver) list
+  type substitution = {number : int, replaced : (RocqNames.modulePath * resolver) list}
 
   type reuse = {arguments : RocqNames.identifier list, instance : RocqNames.instance}
 
   type discharge =
-    {constants : (RocqNames.constant * reuse) list, blocks : (RocqNames.block * reuse) list,
+    {number : int, constants : (RocqNames.constant * reuse) list, blocks : (RocqNames.block * reuse) list,
      context : sectionContext, universes : universeContext, instance : RocqNames.instance}
 
   type proof =

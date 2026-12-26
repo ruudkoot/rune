@@ -138,6 +138,7 @@ constant	Small.Kernel.Theory.holds_sind	1d3147a52cabb2e9	382e2c450	3d9e1dc04981a
 constant	Small.Kernel.Theory.all	3acf02fbd313944a	382e2c450	3d9e1dc04981a224	aecc718957c875f	40b	3ec	3331ea1371dd2bf6	165e1357bd197a5f
 module	Small.Kernel.Theory.Deep	44d	3ec	238977f97e4299cc
 constant	Small.Kernel.Theory.Deep.four	2f113d142f21ffcd	382e2c450	3d9e1dc04981a224	3193d63722b6b020	40b	3ec	3331ea1371dd2bf6	165e1357bd197a5f
+constant	Small.Kernel.Theory.Deep.again	3c7f77c6ddf5ec2c	382e2c450	3d9e1dc04981a224	aecc718957c875f	40b	3ec	3331ea1371dd2bf6	165e1357bd197a5f
 module	Small.Kernel.OfNat	1e9ce31b4363a25	3ec	9519eb62e511196
 block	Small.Kernel.OfNat.holds	248edb0b7cbf83d8	3331ea1371dd2bf6	382e2c450	3d9e1dc04981a224	3331ea1371dd2bf6	3331ea1371dd2bf6	382e2c450	3ec	3ec	3ec	3ec	3ec	165e1357bd197a5f
 type	Small.Kernel.OfNat.holds.holds	36c007bb952afbb2	407	345b871f04f21f9c	440	2d86ee1024cc09a2	17427a9d5a3cd59a	248edb0b7cbf83d8	248edb0b7cbf83d8	66802e441b1	68508f901a9f311	1fb370b82196ad63	1fb370b82196ad63	38d61bcd8c4b8814	40b	3331ea1371dd2bf6
@@ -146,6 +147,7 @@ constant	Small.Kernel.OfNat.holds_sind	274bba12e002bd72	382e2c450	3d9e1dc04981a2
 constant	Small.Kernel.OfNat.all	1400b214048b4fcf	382e2c450	3d9e1dc04981a224	3fec782b05546682	40b	3ec	3331ea1371dd2bf6	165e1357bd197a5f
 module	Small.Kernel.OfNat.Deep	44d	3ec	284bee84db939fc4
 constant	Small.Kernel.OfNat.Deep.four	35cdc66d7ef82d36	382e2c450	3d9e1dc04981a224	3a3328910d3cbd70	40b	3ec	3331ea1371dd2bf6	165e1357bd197a5f
+constant	Small.Kernel.OfNat.Deep.again	15b126df0f6da7b1	382e2c450	3d9e1dc04981a224	3fec782b05546682	40b	3ec	3331ea1371dd2bf6	165e1357bd197a5f
 module	Small.Kernel.Renamed	16bae9330e355f5d	3ec	64107af15835868
 constant	Small.Kernel.Renamed.t	29e4ba80b6f156f0	382e2c450	3d9e1dc04981a224	60f830858d5	40b	3ec	3331ea1371dd2bf6	165e1357bd197a5f
 constant	Small.Kernel.Renamed.zero	e591358c0f9a42f	382e2c450	3d9e1dc04981a224	1c250bdeb3d51f0e	40b	3ec	3331ea1371dd2bf6	165e1357bd197a5f
@@ -204,6 +206,7 @@ constant	Small.Kernel.Grown.holds_sind	1635d243bb7780a5	382e2c450	3d9e1dc04981a2
 constant	Small.Kernel.Grown.all	229d0e3108b415c2	382e2c450	3d9e1dc04981a224	d9bd218232fc6dd	40b	3ec	3331ea1371dd2bf6	165e1357bd197a5f
 module	Small.Kernel.Grown.Deep	44d	3ec	383ba939e9303739
 constant	Small.Kernel.Grown.Deep.four	35cdc66d7ef82d36	382e2c450	3d9e1dc04981a224	3a3328910d3cbd70	40b	3ec	3331ea1371dd2bf6	165e1357bd197a5f
+constant	Small.Kernel.Grown.Deep.again	244d82fc13966da4	382e2c450	3d9e1dc04981a224	d9bd218232fc6dd	40b	3ec	3331ea1371dd2bf6	165e1357bd197a5f
 constant	Small.Kernel.Grown.more	2f557c1beebf8124	382e2c450	3d9e1dc04981a224	6622f016dadfeeb	40b	3ec	3331ea1371dd2bf6	165e1357bd197a5f
 proof	0	143b945c9cd3c0d9	3ec
 proof	1	1c0e7f651c9f7cca	1cdb1c8f6d0ce738
@@ -211,18 +214,19 @@ proof	2	2b62ce29815b2cd4	3ec
 proof	3	14c8586dd69586b2	3ec
 proof	4	1c25038c9dae6f3b	1cdb1c8f6d0ce738
 proof	5	18ef57c4c581c95d	3ec
-Rel	1635
+proof	6	3739cf8b91fe0b3e	3ec
+Rel	1638
 Var	9
 Meta	0
 Evar	0
 Sort	354
 Cast	1
-Prod	738
+Prod	741
 Lambda	287
 LetIn	17
-App	868
-Const	241
-Ind	577
+App	871
+Const	245
+Ind	580
 Construct	199
 Case	68
 Fix	28
@@ -232,7 +236,7 @@ Int	0
 Float	0
 String	0
 Array	0
-library	Small.Machine	3757e979e0e902d8	36a2881678326585	36a2881678326585	244f953350392a4f	382e2c450	382e2c450	3331ea1371dd2bf6	32ff2039f23f58ee
+library	Small.Machine	3757e979e0e902d8	27258418aceea844	27258418aceea844	244f953350392a4f	382e2c450	382e2c450	3331ea1371dd2bf6	32ff2039f23f58ee
 module	Small.Machine	44d	3ec	221102861ed7d130
 block	Small.Machine.comparison	248edb0b7cbf83d8	15ebcc0307a1dbbb	382e2c450	3d9e1dc04981a224	3331ea1371dd2bf6	3331ea1371dd2bf6	382e2c450	3ec	3ec	3ec	3ec	3ec	165e1357bd197a5f
 type	Small.Machine.comparison.comparison	382e2c450	408	60f830858d5	440	3e64944a067ffa46	faa8598bf7fc4f1	3331ea1371dd2bf6	3331ea1371dd2bf6	3ec	27f4344ddd17bae0	1fc105776ebef267	1fc105776ebef267	31577ac38b5b32c0	40b	3331ea1371dd2bf6
@@ -272,6 +276,7 @@ constant	Small.Machine.Again.holds_sind	2c984315a0f849f9	382e2c450	3d9e1dc04981a
 constant	Small.Machine.Again.all	3cf527693d1df77a	382e2c450	3d9e1dc04981a224	e5ef3a47affb152	40b	3ec	3331ea1371dd2bf6	165e1357bd197a5f
 module	Small.Machine.Again.Deep	44d	3ec	29140cad9409012b
 constant	Small.Machine.Again.Deep.four	35cdc66d7ef82d36	382e2c450	3d9e1dc04981a224	3a3328910d3cbd70	40b	3ec	3331ea1371dd2bf6	165e1357bd197a5f
+constant	Small.Machine.Again.Deep.again	3ea59c3448004f5c	382e2c450	3d9e1dc04981a224	e5ef3a47affb152	40b	3ec	3331ea1371dd2bf6	165e1357bd197a5f
 module	Small.Machine.Word	44d	3ec	d5fa455b8ecc8dc
 constant	Small.Machine.Word.t	5277d88ed8f7423	382e2c450	3d9e1dc04981a224	60f830858d5	40b	3ec	3331ea1371dd2bf6	165e1357bd197a5f
 constant	Small.Machine.Word.zero	1d18b895bc7c311b	382e2c450	3d9e1dc04981a224	257aa3076a733c41	40b	3ec	3331ea1371dd2bf6	165e1357bd197a5f
@@ -286,6 +291,7 @@ constant	Small.Machine.OfWord.holds_sind	3237d917154718d6	382e2c450	3d9e1dc04981
 constant	Small.Machine.OfWord.all	542b270608e30ec	382e2c450	3d9e1dc04981a224	bfd0e8f7b98a5c1	40b	3ec	3331ea1371dd2bf6	165e1357bd197a5f
 module	Small.Machine.OfWord.Deep	44d	3ec	12e75c711d1dd92f
 constant	Small.Machine.OfWord.Deep.four	1f154f4289717241	382e2c450	3d9e1dc04981a224	3d1b9110454ee7b9	40b	3ec	3331ea1371dd2bf6	165e1357bd197a5f
+constant	Small.Machine.OfWord.Deep.again	6f3273b6b7088ce	382e2c450	3d9e1dc04981a224	bfd0e8f7b98a5c1	40b	3ec	3331ea1371dd2bf6	165e1357bd197a5f
 module	Small.Machine.Pairs	44d	3ec	1aa8b1e4ffd078e1
 functor	Small.Machine.Pairs	2f64be3a7585abac
 module type	Small.Machine.Pairs(M)	5c162fc06b7c10e	371cb569f619a963
@@ -321,21 +327,22 @@ constant	Small.Machine.Applied.holds_sind	52f8b8338f07cb3	382e2c450	3d9e1dc04981
 constant	Small.Machine.Applied.all	21294952adc116b6	382e2c450	3d9e1dc04981a224	1d8f91786684c659	40b	3ec	3331ea1371dd2bf6	165e1357bd197a5f
 module	Small.Machine.Applied.Deep	44d	3ec	28e0d0d25bf4300b
 constant	Small.Machine.Applied.Deep.four	f121d36e2af2ca8	382e2c450	3d9e1dc04981a224	fcf7db78457e10a	40b	3ec	3331ea1371dd2bf6	165e1357bd197a5f
+constant	Small.Machine.Applied.Deep.again	22d9be1db8a36e98	382e2c450	3d9e1dc04981a224	1d8f91786684c659	40b	3ec	3331ea1371dd2bf6	165e1357bd197a5f
 constant	Small.Machine.uses	57033bb032d9814	382e2c450	3d9e1dc04981a224	fe6ed71ef42438d	40b	3ec	3331ea1371dd2bf6	165e1357bd197a5f
 constant	Small.Machine.crossed	1d36ff93456cc4e6	382e2c450	3d9e1dc04981a224	1c250bdeb3d51f0e	40b	3ec	3331ea1371dd2bf6	165e1357bd197a5f
 proof	0	3e396f5d3c5b25ad	3ec
-Rel	131
+Rel	134
 Var	0
 Meta	0
 Evar	0
 Sort	38
 Cast	1
-Prod	98
+Prod	101
 Lambda	49
 LetIn	0
-App	125
-Const	222
-Ind	81
+App	128
+Const	225
+Ind	84
 Construct	23
 Case	10
 Fix	0
