@@ -284,6 +284,9 @@ answered, the same day: "--native must support fibers. do not wait on a mahchine
 "sorry m19 can wait like m20 until we have machine to test". Asked that day whether Windows may send, accept and connect
 by readiness, which departs from D26: "yes, keep it that way for windows".
 
+On 2026-12-26, while M11 and M12 were being built, the owner asked: "have a command line option in the vm to select
+io_uring or epoll (default to io_uring if available)". D25 and M11 have it.
+
 ## What the brief gets wrong, leaves open, or makes dangerous
 
 The brief asks to be reviewed critically and to be told where the review disagrees. These are the points, each with the
@@ -11153,6 +11156,12 @@ the ring's lead over epoll is large, or is nothing: the second makes C the cheap
 
 **Decided (owner, 2026-12-25).** A, as recommended.
 
+**The choice is an option of the VM (owner, 2026-12-26).** `runevm --io=uring` and `runevm --io=epoll` name the backend;
+without it the ring is taken where the probe passes, else epoll. A backend that is named and cannot be had ends the
+program at its start with a message that says why: only the default falls back. The environment variable of A is
+`RUNEVM_IO`, read where no `--io` is given, as `RUNEVM_JIT` is for `--jit`; a native executable takes the option in
+`RUNEVM_OPTIONS`. It lands with M11's second part, before which no primitive of Rune uses a backend.
+
 #### D26. Windows
 
 Which Windows interface carries a fiber's I/O, and how many ports are there?
@@ -12306,7 +12315,10 @@ the field that points to it (*What moved on the branch after the pin*): one more
 see half done, which a stop covers.
 
 **What would reopen it.** A survivor space, which the owner's notes name as the next lever on one thread: its age bits
-must then live in `pad` or a side table, not in byte 0. The raw-field descriptor wanted back. Lands in M16 (`pad` the
+must then live in `pad` or a side table, not in byte 0. The raw-field descriptor wanted back. It is, since
+2026-12-26: the native-codegen roadmap, which starts after this one, takes the high four bits of byte 0 for a count of
+an object's raw fields (*Relation to the other plans*). They stay unused here, as A has them, and B is no way back
+without a word to that roadmap first. Lands in M16 (`pad` the
 collector's, the collector's writes out of `contag`), M17 (forwarding by compare-and-swap) and M18 (marks set
 atomically).
 
@@ -15569,6 +15581,9 @@ and the suite's fiber programs wait for M7.
   `results/E7/longprims/summary.tsv`); `Posix.Process.alarm` as a timer of the runtime, which waits for M11's timers
   `[inferred]`; a Basis that is safe under preemption: until M14 two fibers on one stream interleave inside an
   operation, and the registries of the Basis are updated by read, compute, write (D51).
+* **Known, and not this milestone's to mend:** with debug mode on, a callback that polls ends without its result
+  (*Appendix: defects*, `debug-callback`). The milestone changes the polls and does not build on that; its record says
+  whether the change mends it.
 * **Starts from:** `patches/E2c-touched.incremental.patch` for the count's poll in compiled code
   (`runtime/register/jit/compile.c` +44 -1, `jit/masm.c` +22, `jit/emit.c` +8, compiled in by a switch) over the
   interpreter's poll of the measuring build; the runs that showed one schedule on every engine
@@ -15716,6 +15731,8 @@ and the suite's fiber programs wait for M7.
   - **The epoll backend,** which answers the interface as try, wait for readiness, try again: a poller per worker,
     each descriptor registered once. It is the backend every Linux system has, chosen by a probe at start when the
     ring is refused or missing (D25; M12).
+  - **The option that chooses,** `runevm --io=uring|epoll` with `RUNEVM_IO` beside it, as D25 has it (the owner,
+    2026-12-26). A name that this system does not have is refused at the start with the names it has.
   - **The blocking pool:** a bounded set of helper threads for calls that are self-contained; on epoll 45 of the 101
     primitives that can block need one, and regular-file reads and short metadata calls run in line `[counted by
     script over a classification that is a judgement]` (E4, `results/E4/basis/classes.txt`). A foreign call runs by
@@ -15762,6 +15779,8 @@ and the suite's fiber programs wait for M7.
     `results/E4/buffers/buffers.table.txt`);
   - a foreign call declared blocking leaves the other fibers running, and one not declared runs in line, in a test
     beside the foreign bridge's;
+  - each name of `--io` runs the tests on the backend it names; an unknown name, and `--io=uring` where a filter refuses
+    the ring, end the program at its start with the reason, and without the option the same program runs on epoll;
   - `RegVerify` refuses a `PRIM` of a primitive that may park, from the generated list
     (`lib/compiler/backend/regverify.sml:111-113`);
   - the tree's rules: `make windows`, `make test-windows`, `make portability`; `docs/runtime.md:981-987`,
@@ -15910,6 +15929,8 @@ and the suite's fiber programs wait for M7.
   - **A thread-safe Basis** (D51): three kinds of state. Scratch becomes the worker's; each of the eight lists and
     counters among the Basis's 29 top-level cells gets a lock or a compare-and-swap loop; each stream gets a lock
     that parks. `print` gets none by default.
+  - **A read of the standard input that has to wait** first writes what the standard output's buffer holds, so that a
+    prompt is seen (*Appendix: defects*, `print-before-read`). A read that finds its bytes at once costs nothing more.
   - **The ends, again:** an uncaught exception flushes what the streams hold, where today the VM flushes only C's
     `stdout` (`runtime/runtime.c:270-288`); every file stream is now among what `exit` flushes; the files part of an
     image changes with the table of files.
@@ -15934,6 +15955,8 @@ and the suite's fiber programs wait for M7.
     primitive having its line in `tests/basis/host/rune-prim.sml`;
   - `print` and a stream on one file keep their order; an uncaught exception loses no buffered output: two tests
     named to be written;
+  - `print "name? "` followed by a read of the standard input shows the prompt before the read waits, on a terminal and
+    into a pipe (*Appendix: defects*, `print-before-read`), in a program with one fiber and in one with several;
   - `OS.IO.poll` of six seconds under an interrupt at one second returns at about one: the reproducer under
     `results/defects/os-poll-not-interruptible/` raised the interrupt after 7,027 ms `[timed, load 1.2; one run]`;
   - one hundred fibers each in `Socket.recvVec` on a connection of its own are all served, on each backend; two fibers that write lines to one stream write whole lines;
@@ -16065,7 +16088,11 @@ and the suite's fiber programs wait for M7.
     to a bound; huge pages are a setting.
   - **The barrier** (D38): it tests the register it stored; the young test is against the one range.
   - **The header** (D39): `pad` becomes the collector's by decision, with its comment and its static assertion
-    (`runtime/value.h:99`, `:402`), and the collector's mark of an indirection under way leaves `contag`.
+    (`runtime/value.h:99`, `:402`), and the collector's mark of an indirection under way leaves `contag`. The high
+    four bits of byte 0 are reserved for the native-codegen roadmap, and the build that sets them for a test
+    (`RUNE_GC_BITS`) sets bits of `pad` in their place or goes.
+  - **A walk over an object's fields** asks how many of them are scanned (`obj_scanned_fields`), never the length: a
+    fiber's object and a wait have one field and none scanned, and raw fields will come. So in M17 and M18.
   - **Shared accesses in C** (D5, D46): every read and write in C of a mutable field of an SML object is a relaxed
     atomic access; the card table, the poll word and the counters of shared tables are made what ThreadSanitizer can
     read.
@@ -16165,6 +16192,8 @@ and the suite's fiber programs wait for M7.
   - **Native code under workers** (M23): its register for the VM names the worker's context, its polls answer the stop,
     and its sequences for the barrier and the log come from the JIT's macro-assembler by `make templates` `[inferred]`.
   - M16's refusals of compiled code and of lazy programs on more than one worker go.
+  - **The copy's header** is the word that was read before the compare-and-swap, all of it, the four reserved bits of
+    byte 0 included (D39).
 * **What does not land:** marking outside the stop (M18); nurseries collected alone (M20); a compiling thread; full
   collections by more than one thread, which no result asks for yet; workers on aarch64.
 * **Starts from:** no prototype in the VM for any of the four: E9's collector is one thread inside the stop, its JIT
@@ -16493,6 +16522,15 @@ workers are M15's, all alike. What follows is kept for that day.
   - **Frames of several engines in one fiber.** A function the back end leaves is the JIT's or the interpreter's. Those
     that make, force or update a suspension are among them, so M10's protocol needs nothing here. A callback runs in the
     interpreter above its parked native caller, and D15 holds in it as elsewhere.
+  - **A poll keeps what is in registers.** The poll of a jump back or of a branch loses it on master where its call
+    returns (*Appendix: defects*, `native-masked-poll`). The mend is the native-codegen roadmap's; this milestone
+    replaces that code, its poll keeps the values, and the reproducer is one of its tests.
+  - **Small changes, and the rules written down.** The register allocator and much of the selector are replaced after
+    this roadmap. So `select`, `items`, `emit`, `alloc` and `verify` change as little as the milestone allows, and
+    `docs/native.md` says what a frame, a landing and a poll keep.
+  - **What may switch fibers is said in one place:** the effect `Switches` of a primitive (`src/isa/isa.sml`, M7), which
+    M11 gives to each that may wait. Beside the primitives there are the force of a suspension (M10), the polls (M9)
+    and, if it may, the poll of an allocation in native code, which this milestone decides and writes down.
 * **What does not land:** several workers, which M16, M15 and M17 bring to native code as to the JIT; an image of a run
   with native code and the debugger, both refused today without fibers; native code for suspensions, or for a program
   compiled in units.
@@ -18131,6 +18169,7 @@ cited was opened in the tree at `f97c003e3`, or at master for those three rows, 
 
 | Plan, and its state | What it says that bears on this roadmap | What this roadmap does about it |
 |---|---|---|
+| The native-codegen roadmap: being written (2026-12-26); it starts after this one | An object with raw fields, their number in the high four bits of the header's first byte; a register allocator and a selector of its own for native code; passes that forget what they know of mutable memory where another fiber may have run; the end of the stack bytecode and `runevm-stack`, which it will propose to the owner | **Leaves** it those four bits (D39; M16). **Takes** its rules for the walks over fields and for the copied header (M16, M17), and its findings of two defects on master (*Appendix: defects*), whose mends stay with it. **Asks** nothing. M23 keeps its changes to the back end small. D62 stands: the stack VM stays the oracle of programs without fibers until the owner decides otherwise, and nothing new is built on it |
 | `docs/plans/jit.md`: done, M1 to M12 (`:26-42`) | Beside what *Where we are* quotes (the driver, the polls, D13's compiling thread): a known call is patched to a direct call once its callee is compiled (`:976-978`); an entry is "published last, with one store" (`:978-979`); thresholds are counts of instructions, "so a run tiers the same way twice" (`:1027-1028`); invalidation clears native addresses "by a walk over the frames and handlers" (`:1828-1832`); D13 as decided: "none now, designed for" (`:1078`) | **Takes** the driver and the polls (D7, D10; M7, M9). **Supersedes** the patch under workers and takes the dual mapping (D56; M6). **Takes** its D13 as decided: no compiling thread (D57; M6, M17). **Leaves** delimited continuations (D61). See the paragraphs on jit.md's promises, below |
 | `docs/plans/native-frames.md`: done 2026-10-20 (`:32-48`) | Frames live in the value stack and the machine stack is untouched (D1 A, `:968-971`). The watermark is held by a return barrier, and "the real word is kept in the VM" (`:861-869`). Whatever wants compiled code to stop sets the stack's limit to 0, so that one compare is the room check and the poll (`:875-885`) | **Takes** its D1: a fiber is a value stack, and a switch moves no machine stack (D6, D7; M7). **Asks** of M5 and M6 that the watermark, the barrier's word and the native return words become a stack's own (D40, D57). **Corrects** the limit as the one way to stop compiled code: a request from another thread is a word of its own (D10; M9) |
 | `docs/plans/heap-layout.md`: done 2026-10-04 (`:39-58`) | Beside D8 (*Where we are*): slots describe themselves and no tier has a map (D5 A, `:4266-4274`), so "a captured stack segment is copied as data with no map" (`:4938-4940`); the allocation state is named the thread's, so that "a nursery per thread is a change of one struct later" (D6, `:4295-4297`); D8 leaves the kind of heap to "the multithreading roadmap" (`:4345-4348`) | **Takes** its D5 for a stack that grows by copying (D6; M7) and its D6 for nurseries per worker (D32; M16). Decides what its D8 left: one shared heap (D33, D34; M16, M17, M20), heaps per process being the follow-up's (D61). **Corrects** "nothing atomic in the fast paths" (`:4357-4358`): the thunk's claim and the forwarding word are atomic under workers (D41, D39; M17). A `ref` still gets no lock word: an atomic cell is a type of its own (D47; M8) |
@@ -19237,6 +19276,31 @@ Cause `[read]`: when the nursery fills, the allocator finds the heap past its si
 minor collection (`runtime/gc/cycle.c:7-10`), then never runs, and every collection stops the world. Whether this is a
 defect or the intended reading of the heap's size is the owner's to say; `docs/runtime.md:176-189` describes the two
 options without it. Found by E1, which lost a sweep to it.
+
+Two more were found on master by the native-codegen roadmap's experiments, which plans their mends; both were seen on
+this branch at `0c92539e8f` on 2026-12-26 with its reproducers `[counted]`.
+
+**`native-masked-poll`: a poll in native code loses the values in registers.** A loop runs with `rune --native` while
+an interrupt waits behind `Runtime.maskInterrupt`. It ends in a segmentation fault; the JIT prints what is expected.
+Cause `[read]`: `pollCode` (`lib/native/backend/select.sml`) tells the call that nothing beside the frame is live, so
+that what a jump back or a branch has in registers is gone where the call returns.
+
+**`debug-callback`: with debug mode on, a callback that polls ends without its result.** A `qsort` whose comparison is a
+function of the program leaves its array unsorted, and no comparison ends; the same at `--jit=off`, `baseline` and
+`opt`. Cause `[read]`: debug mode sets a bit at which the interpreter's poll returns to its driver, and in a callback
+the driver takes that for a failure and gives C the default value (`runtime/debug.c`, `runtime/register/interp.c`,
+`runtime/callback.c`).
+
+One was found on 2026-12-26 by a test of the terminal, and is on master too.
+
+**`print-before-read`: what `print` wrote is not seen before a read waits.** `print "name? "` and then
+`TextIO.inputLine TextIO.stdIn` shows nothing on a terminal until the line has been typed, and into a pipe the same
+holds of whole lines `[counted: the base of this branch and M14's tree]`. Cause `[read]`: the top-level `print` is a
+primitive that leaves its bytes in the buffer of the standard output (`lib/basis/pervasive.sml:32`), and the standard
+input is read past stdio, which would have written them. The Basis has `print` as an `output` followed by a `flushOut`,
+as `TextIO.print` is written here (`lib/basis/textio.sml:180`); a call of the system for each `print` is what the
+primitive saves. The mend is M14's: the read writes the buffer out before it waits. What is left of the deviation, that
+a reader at the other end of a pipe sees the output of a long computation late, becomes a note at `TextIO.print`.
 
 ## Appendix: prototypes
 
