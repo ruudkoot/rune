@@ -2587,6 +2587,7 @@ struct
     | "language/lisp" => ["collections", "binary", "unicode", "digest", "rational", "math/float", "random", "bdd", "io", "sexpr"]
     | "language/c" => ["collections", "io", "unicode"]
     | "language/cic" => ["collections"]
+    | "language/box" => ["collections", "source", "sexpr"]
     | "language/lean" => ["language/cic", "collections"]
     | "language/rocq" => ["language/cic", "collections"]
     | "language/cpp" => ["language/c", "collections", "io", "unicode"]

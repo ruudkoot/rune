@@ -126,12 +126,152 @@ library language/rocq lib/language/rocq
   unit language/rocq:rocq_vo_sig.sml lib/language/rocq/rocq_vo_sig.sml ascii demand
   unit language/rocq:rocq_vo.sml lib/language/rocq/rocq_vo.sml ascii demand
 end
+library unicode lib/unicode
+  form header
+  export signature ASCII
+  export signature BCP47
+  export signature BIDI
+  export signature CODE_POINT
+  export signature DISPLAY_WIDTH
+  export signature GRAPHEME
+  export signature IDENTIFIER
+  export signature LINE_BREAK
+  export signature NORMALIZE
+  export signature SCRIPT
+  export signature SENTENCE_BREAK
+  export signature UNICODE_CASE_FOLD
+  export signature UNICODE_SECURITY
+  export signature UTF8
+  export signature WORD_BREAK
+  export structure Ascii
+  export structure Bcp47
+  export structure Bidi
+  export structure CaseFold
+  export structure CodePoint
+  export structure DisplayWidth
+  export structure Grapheme
+  export structure Identifier
+  export structure LineBreak
+  export structure Normalize
+  export structure Script
+  export structure SentenceBreak
+  export structure UnicodeSecurity
+  export structure Utf8
+  export structure WordBreak
+  unit unicode:unicode_util.sml lib/unicode/unicode_util.sml ascii demand
+  unit unicode:utf8_sig.sml lib/unicode/utf8_sig.sml ascii demand
+  unit unicode:utf8.sml lib/unicode/utf8.sml ascii demand
+  unit unicode:width_data.sml lib/unicode/width_data.sml ascii demand
+  unit unicode:display_width_sig.sml lib/unicode/display_width_sig.sml ascii demand
+  unit unicode:display_width.sml lib/unicode/display_width.sml ascii demand
+  unit unicode:grapheme_data.sml lib/unicode/grapheme_data.sml ascii demand
+  unit unicode:grapheme_sig.sml lib/unicode/grapheme_sig.sml ascii demand
+  unit unicode:grapheme.sml lib/unicode/grapheme.sml ascii demand
+  unit unicode:normalize_data.sml lib/unicode/normalize_data.sml ascii demand
+  unit unicode:normalize_sig.sml lib/unicode/normalize_sig.sml ascii demand
+  unit unicode:normalize.sml lib/unicode/normalize.sml ascii demand
+  unit unicode:identifier_data.sml lib/unicode/identifier_data.sml ascii demand
+  unit unicode:identifier_sig.sml lib/unicode/identifier_sig.sml ascii demand
+  unit unicode:identifier.sml lib/unicode/identifier.sml ascii demand
+  unit unicode:security_data.sml lib/unicode/security_data.sml ascii demand
+  unit unicode:security_sig.sml lib/unicode/security_sig.sml ascii demand
+  unit unicode:security.sml lib/unicode/security.sml ascii demand
+  unit unicode:code_point_data_sig.sml lib/unicode/code_point_data_sig.sml ascii demand
+  unit unicode:code_point_data.sml lib/unicode/code_point_data.sml ascii demand
+  unit unicode:code_point_sig.sml lib/unicode/code_point_sig.sml ascii demand
+  unit unicode:code_point.sml lib/unicode/code_point.sml ascii demand
+  unit unicode:case_fold_data.sml lib/unicode/case_fold_data.sml ascii demand
+  unit unicode:case_fold_sig.sml lib/unicode/case_fold_sig.sml ascii demand
+  unit unicode:case_fold.sml lib/unicode/case_fold.sml ascii demand
+  unit unicode:ascii_sig.sml lib/unicode/ascii_sig.sml ascii demand
+  unit unicode:ascii.sml lib/unicode/ascii.sml ascii demand
+  unit unicode:bidi_data.sml lib/unicode/bidi_data.sml ascii demand
+  unit unicode:bidi_sig.sml lib/unicode/bidi_sig.sml ascii demand
+  unit unicode:bidi.sml lib/unicode/bidi.sml ascii demand
+  unit unicode:line_break_data.sml lib/unicode/line_break_data.sml ascii demand
+  unit unicode:line_break_sig.sml lib/unicode/line_break_sig.sml ascii demand
+  unit unicode:line_break.sml lib/unicode/line_break.sml ascii demand
+  unit unicode:script_data.sml lib/unicode/script_data.sml ascii demand
+  unit unicode:script_sig.sml lib/unicode/script_sig.sml ascii demand
+  unit unicode:script.sml lib/unicode/script.sml ascii demand
+  unit unicode:bcp47_sig.sml lib/unicode/bcp47_sig.sml ascii demand
+  unit unicode:bcp47.sml lib/unicode/bcp47.sml ascii demand
+  unit unicode:word_break_data.sml lib/unicode/word_break_data.sml ascii demand
+  unit unicode:word_break_sig.sml lib/unicode/word_break_sig.sml ascii demand
+  unit unicode:word_break.sml lib/unicode/word_break.sml ascii demand
+  unit unicode:sentence_break_data.sml lib/unicode/sentence_break_data.sml ascii demand
+  unit unicode:sentence_break_sig.sml lib/unicode/sentence_break_sig.sml ascii demand
+  unit unicode:sentence_break.sml lib/unicode/sentence_break.sml ascii demand
+end
+library source lib/source
+  form header
+  requires unicode
+  export signature LINE_TABLE
+  export signature SOURCE_POS
+  export structure LineTable
+  export structure SourcePos
+  unit source:source_pos_sig.sml lib/source/source_pos_sig.sml ascii demand
+  unit source:source_pos.sml lib/source/source_pos.sml ascii demand
+  unit source:line_table_sig.sml lib/source/line_table_sig.sml ascii demand
+  unit source:line_table.sml lib/source/line_table.sml ascii demand
+end
+library pretty lib/pretty
+  form header
+  requires unicode
+  export signature PRETTY
+  export structure Pretty
+  unit pretty:pretty_sig.sml lib/pretty/pretty_sig.sml ascii demand
+  unit pretty:pretty.sml lib/pretty/pretty.sml ascii demand
+end
+library sexpr lib/sexpr
+  form header
+  requires collections
+  requires unicode
+  requires source
+  requires pretty
+  export signature SEXPR
+  export structure Sexpr
+  unit sexpr:sexpr_sig.sml lib/sexpr/sexpr_sig.sml ascii demand
+  unit sexpr:sexpr.sml lib/sexpr/sexpr.sml ascii demand
+end
 library language/box lib/language/box
   form header
+  requires collections
+  requires source
+  requires sexpr
+  export signature BOX
+  export signature BOX_EVAL
+  export signature BOX_LINT
+  export signature BOX_PRIMS
+  export signature BOX_TEXT
+  export signature BOX_TYPES
   export signature PEREGRINE_AST
+  export signature PEREGRINE_BOX
+  export structure Box
+  export structure BoxEval
+  export structure BoxLint
+  export structure BoxPrims
+  export structure BoxText
+  export structure BoxTypes
   export structure PeregrineAst
+  export structure PeregrineBox
+  unit language/box:box_sig.sml lib/language/box/box_sig.sml ascii demand
+  unit language/box:box.sml lib/language/box/box.sml ascii demand
+  unit language/box:box_types_sig.sml lib/language/box/box_types_sig.sml ascii demand
+  unit language/box:box_types.sml lib/language/box/box_types.sml ascii demand
+  unit language/box:box_text_sig.sml lib/language/box/box_text_sig.sml ascii demand
+  unit language/box:box_text.sml lib/language/box/box_text.sml ascii demand
+  unit language/box:box_lint_sig.sml lib/language/box/box_lint_sig.sml ascii demand
+  unit language/box:box_lint.sml lib/language/box/box_lint.sml ascii demand
+  unit language/box:box_eval_sig.sml lib/language/box/box_eval_sig.sml ascii demand
+  unit language/box:box_eval.sml lib/language/box/box_eval.sml ascii demand
+  unit language/box:box_prims_sig.sml lib/language/box/box_prims_sig.sml ascii demand
+  unit language/box:box_prims.sml lib/language/box/box_prims.sml ascii demand
   unit language/box:peregrine_ast_sig.sml lib/language/box/peregrine_ast_sig.sml ascii demand
   unit language/box:peregrine_ast.sml lib/language/box/peregrine_ast.sml ascii demand
+  unit language/box:peregrine_flow.sml lib/language/box/peregrine_flow.sml ascii demand
+  unit language/box:peregrine_box_sig.sml lib/language/box/peregrine_box_sig.sml ascii demand
+  unit language/box:peregrine_box.sml lib/language/box/peregrine_box.sml ascii demand
 end
 program
   requires language/cic
@@ -156,5 +296,9 @@ provenance
   input lib/language/cic/library.build 67684fbd1ea166fc8087a9c12283618b965391800a3dc495b88932145b678dbe
   input lib/language/lean/library.build 273b98d0beb62970e4a0a669eea5ffd0267dca1033289672b3b93b4525344678
   input lib/language/rocq/library.build 83adb373d3b1992d455a85159f4fb5f4a03ce29ef3b6eb89d3c60cb861aa9efd
-  input lib/language/box/library.build 0c2611a3cd193a1a137ce494bcd41cf95e8b6ff751f1bd821cfd85922df2bdfc
+  input lib/unicode/library.build 53ac47e38234bf437d92758cf48e6664ce95b131cf46777ffe109d1244689609
+  input lib/source/library.build e94a0f1d0a7c3309920ece9121d869e79d09cf46f99d61f7256cfab4e240b6a1
+  input lib/pretty/library.build 6d72921bdcce36b0b9809383df9f8931d48509635503621899581d94519f2b8f
+  input lib/sexpr/library.build a310c7ef1de23a4cf54759bdb497245aff419f51a94aa064c0f877394fdeea09
+  input lib/language/box/library.build e3c0527eb541ee725d329b50531abb88aab3a5ac46d6b5c42f8162c7747d667a
 end

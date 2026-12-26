@@ -3295,6 +3295,19 @@ rtt, which checks proofs of Lean and Rocq ([rtt.md](rtt.md);
   are compared between a store that shares and one that does not, and between the
   store in use and `PlainStore`, node by node. Another implementation is one more
   application of the functors `StoreSuite` and `Agree`.
+* **Box (`tests/lib/language/box`):** `rules.box` has for each rule of the lint
+  what it accepts and what it refuses, with the message; `runs.box` has programs
+  with their values, or what they print, or where and why they stop, and each is
+  written as text and read back. `random.sml` makes programs that are right by
+  the way they are made: the lint accepts them, they give a value, and so do
+  their text, a copy with other variables and Peregrine's files of both kinds;
+  one that is damaged in a place is refused or does not get stuck.
+  `peregrine.sml` reads Agda's programs from Peregrine's own tests
+  (`peregrine/PROVENANCE`), writes them back to the byte, and wants the values
+  that Peregrine records of them; `written.box` has programs of Box that go
+  through such files and those that cannot. The comparison with Peregrine's
+  evaluator itself is a run by hand: it needs a build of Peregrine by Rocq and
+  OCaml, of some hours.
 
 ## The three oracles
 
