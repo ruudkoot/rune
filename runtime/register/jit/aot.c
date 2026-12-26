@@ -115,12 +115,12 @@ static uint64_t nat_h_apply(VM *vm, int64_t cbo, int64_t nt) {
         target = stub;
         break;
     }
-    Value *at = vm->stack + cb + calls[target].need - ROOM_SLACK;
+    Value *at = vm->stack + cb + calls[target].need - NATIVE_SLACK;
     if ((uintptr_t)at > vm->stack_room) {
         /* a limit passed just now, by this call's own arguments: raised at
            the callee's poll, and the frame has room for its unit below */
         if (vm_limit_due(vm)) vm_grow_stack(vm, cb + calls[target].need);
-        else jit_h_grow(vm, at);
+        else jit_h_grow(vm, at + (NATIVE_SLACK - ROOM_SLACK));
     }
     size_t to = cb;
     if (tail) {
@@ -154,9 +154,10 @@ static const void *nat_h_poll(VM *vm, int64_t entry) {
    poll, as tier 2's room check takes it (compile.c, SLOW_GROW): the
    answer nat_h_poll's. The code goes on past its check, never back to it:
    the room's limit stays 0 while an interrupt waits that the poll leaves
-   (vm_poll_soon). */
+   (vm_poll_soon). The address is native code's, NATIVE_SLACK values
+   before what it wants. */
 static const void *nat_h_growp(VM *vm, const Value *at) {
-    jit_h_grow(vm, at);
+    jit_h_grow(vm, at + (NATIVE_SLACK - ROOM_SLACK));
     return vm->interrupt ? nat_h_poll(vm, 1) : JIT_BACK;
 }
 
@@ -291,6 +292,7 @@ void nat_load(VM *vm, JitProgram *jit) {
     const LinkedProgram *lp = vm->shared->linked;
     const char *path = lp ? (vm->progname ? vm->progname : "the executable") : vm->shared->jit.native;
     if (!path) return;
+    if (vm->stack_room) vm_room_again(vm);   /* of an image's world, made before anything said that native code runs it (vm_slack) */
     char derived[4096];
     if (!lp && !*path) {
         /* beside the program: P.nat for P.rbc, else the program's name and .nat */
