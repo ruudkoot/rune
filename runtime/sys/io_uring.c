@@ -756,12 +756,15 @@ static int start(Io *io, IoOp *op) {
         r = io_what(op->desc);
         if (r < 0) { op->result = -errno; return IO_ENDED; }
         if (op->offset >= 0) break;
-        /* where a file's descriptor stands is both's */
-        op->wants = r == 0 || r == 1 ? NET_EV_READ | NET_EV_WRITE : op->kind == IO_READ ? NET_EV_READ : NET_EV_WRITE;
+        /* read and write take the place where a file's descriptor stands
+           under a lock of its own, and a ring takes it without: two would
+           read the same bytes, or write over each other's */
+        if (r == 0 || r == 1) return IO_HERE;
+        op->wants = op->kind == IO_READ ? NET_EV_READ : NET_EV_WRITE;
         /* a terminal or a device that waits would have a thread of the
            kernel's wait for it */
-        if (r != 0 && r != 1 && r != 4 && r != 5) o->by = TRIES;
-        else if ((op->how & IO_LAZY) && op->kind == IO_READ && r >= 4) borrow(p, op);
+        if (r != 4 && r != 5) o->by = TRIES;
+        else if ((op->how & IO_LAZY) && op->kind == IO_READ) borrow(p, op);
         break;
     case IO_RECV: op->wants = NET_EV_READ; if (op->how & IO_LAZY) borrow(p, op); break;
     case IO_SEND: op->wants = NET_EV_WRITE; break;

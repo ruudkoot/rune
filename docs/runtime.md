@@ -1630,7 +1630,7 @@ where no thread can be had, the calls are made in place.
 | a context | an epoll set and an eventfd in it | a ring of 256 entries (one issuer, completions run when it waits), and an eventfd that the ring polls | a completion port | a bell (an eventfd, a pipe, an event) |
 | which it is | wherever there is Linux and no ring | the first on the list: `open` makes the ring and asks for what it needs ([The ring](#the-ring)); where anything of that is refused, the hub asks the next, `epoll` | wherever there is Windows of 64 bits | what every other system, a VM without threads and one for Windows of 32 bits have, and Windows until M13 |
 | `io_submit` of a socket's kind | a call that does not wait; if it would have, the descriptor is armed for one event and the call is made again when it comes | an entry of the queue, handed over by the next `io_wait` or `io_flush`; its `user_data` is the record. Nothing is tried first, so a record is over at once only for a mistake. Of two that take from one stream, or write to it, the second is handed over when the first is over: the kernel would begin both | the overlapped call, whose `OVERLAPPED`, addresses and the socket `AcceptEx` wants beforehand are in the backend's part of the record (`op->own`) | the call, which waits as long as it does, to the deadline or the user's interrupt; always over at once |
-| `IO_READ`, `IO_WRITE` of a file | the call, in place: a file is always ready, and what the page cache has is quicker read than handed over (the roadmap's D30); `IO_SLOW` goes to a helper | `READ`, `WRITE`, `IO_SLOW` or not: what the page cache has the kernel reads as it is handed the entry, for the rest it has threads of its own. At the descriptor's own position one after the other | overlapped, at an offset; a descriptor's own position is the runtime's to keep | the call |
+| `IO_READ`, `IO_WRITE` of a file | the call, in place: a file is always ready, and what the page cache has is quicker read than handed over (the roadmap's D30); `IO_SLOW` goes to a helper | at an offset: `READ`, `WRITE`, `IO_SLOW` or not: what the page cache has the kernel reads as it is handed the entry, for the rest it has threads of its own. Where the descriptor stands: as with `epoll` | overlapped, at an offset; a descriptor's own position is the runtime's to keep | the call |
 | of a pipe, a terminal | as a socket, by a call that does not wait whatever the descriptor's mode (`sys_try_fd`) | a pipe: `READ`, `WRITE`. A terminal or a device: `POLL_ADD`, and then the call as with `epoll`, since a thread of the kernel's would wait in it | a pipe this process made: overlapped; one it was given, and a console: a helper | the call |
 | files' and paths' other kinds (`IO_OPEN`, `IO_STAT`, ...) | as a file's read | `OPENAT`, `STATX`, `UNLINKAT`, `MKDIRAT`, `RENAMEAT`, `LINKAT`, `SYMLINKAT`, `FSYNC`, and `FTRUNCATE` where the kernel has it. A stat of a descriptor is made in place: it waits for nothing | a helper | the call |
 | `IO_POLL` | the event | `POLL_ADD` | what a port does not have: a receive of no bytes, or a helper in `WSAPoll`; M13's to choose | `sys_net_wait`, `sys_poll` |
@@ -1679,8 +1679,12 @@ What a caller can tell from `epoll`:
 * A record is in flight when it was submitted, also where the socket had
   data. Who wants it at once tries first, by the calls that do not wait, and
   says so (`IO_TRIED`).
-* An operation on a path, and one on a file whose bytes are not in memory, is
-  made by a thread of the kernel's: the owner does not wait for a disk.
+* An operation on a path, and one at an offset of a file whose bytes are not
+  in memory, is made by a thread of the kernel's: the owner does not wait for
+  a disk. Where a file's descriptor stands it is read and written by the calls
+  of those names, in place or by a helper (`IO_SLOW`): they move that place
+  under a lock, which a ring does not take, so that two contexts would read
+  the same bytes and write over each other's.
 * Two operations that do not take from one stream or write to one have no
   order between them, be they on one file or on one path.
 * A descriptor that was closed past the interface (`sys_close_fd`) stays open
@@ -1706,7 +1710,7 @@ in them:
 | the same, 100 connections | 0.03 calls, 1500 instructions | 2.1 to 2.8 calls, 1180 instructions |
 | the same, 1000 connections | 0.00 to 0.03 calls, 1490 instructions | 2.2 to 3.0 calls, 1190 instructions |
 | its receives say `IO_LAZY` and `IO_REPEATS`, 1000 connections | 0.00 to 0.02 calls, 1550 instructions | 2.2 to 2.4 calls, 1550 instructions |
-| a block of a file that is in memory | 1.00 calls, 1340 instructions | 1.00 calls, 340 instructions |
+| a block at an offset of a file that is in memory | 1.00 calls, 1340 instructions | 1.00 calls, 340 instructions |
 | two contexts wake each other, a wake and the wait for it | 1.2 calls, 330 instructions | 1.6 calls, 280 instructions |
 
 So the ring is for many at once. Where a context waits for one thing at a
