@@ -85,11 +85,13 @@ end
 library language/cic lib/language/cic
   form header
   requires collections
+  export functor PackedStoreFn
   export functor TermTextFn
   export signature CHECK_LIMITS
   export signature CHECK_REPORT
   export signature KERNEL_MEMORY
   export signature NAMES
+  export signature PACKED_STORE
   export signature PINS
   export signature TERM_KIND
   export signature TERM_STORE
@@ -99,6 +101,7 @@ library language/cic lib/language/cic
   export structure CheckReport
   export structure KernelMemory
   export structure Names
+  export structure PackedStore
   export structure Pins
   export structure PlainStore
   export structure TermKind
@@ -108,6 +111,13 @@ library language/cic lib/language/cic
   unit language/cic:term_kind.sml lib/language/cic/term_kind.sml ascii demand
   unit language/cic:term_store_sig.sml lib/language/cic/term_store_sig.sml ascii demand
   unit language/cic:plain_store.sml lib/language/cic/plain_store.sml ascii demand
+  unit language/cic:word_chunks_sig.sml lib/language/cic/word_chunks_sig.sml ascii demand
+  unit language/cic:word_chunks.sml lib/language/cic/word_chunks.sml ascii demand
+  unit language/cic:place_index_sig.sml lib/language/cic/place_index_sig.sml ascii demand
+  unit language/cic:place_index.sml lib/language/cic/place_index.sml ascii demand
+  unit language/cic:packed_store_sig.sml lib/language/cic/packed_store_sig.sml ascii demand
+  unit language/cic:packed_store_fn.sml lib/language/cic/packed_store_fn.sml ascii demand
+  unit language/cic:packed_store.sml lib/language/cic/packed_store.sml ascii demand
   unit language/cic:term_store.sml lib/language/cic/term_store.sml ascii demand
   unit language/cic:term_text_sig.sml lib/language/cic/term_text_sig.sml ascii demand
   unit language/cic:term_text.sml lib/language/cic/term_text.sml ascii demand
@@ -165,7 +175,7 @@ provenance
   input rtt.build 6e07bf99610de1f7100cd28468b60c4f1379f76c2e1623bddab14295a2ba8106
   input src/rtt/check.build 5354e53dae6ec1ba1677c3b094d401413449a0a16fc3ef2452b6f158ba58d288
   input lib/collections/library.build 5a62587baa4a8c0af2bd481e8ef31c0afd1be0d803d1f1e35c7dfde1479bac6d
-  input lib/language/cic/library.build 6031e08b1d690027ca4b9899ff0ceefa797024dd5b3f7ff25867d957ea364b39
+  input lib/language/cic/library.build 2dd8adefd7c6d228fca545b10c6dcdb3b4726d091716dfea232abb9d09d2225e
   input lib/language/lean/library.build 273b98d0beb62970e4a0a669eea5ffd0267dca1033289672b3b93b4525344678
   input lib/language/rocq/library.build 83adb373d3b1992d455a85159f4fb5f4a03ce29ef3b6eb89d3c60cb861aa9efd
   input lib/language/box/library.build 0c2611a3cd193a1a137ce494bcd41cf95e8b6ff751f1bd821cfd85922df2bdfc

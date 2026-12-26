@@ -16,7 +16,9 @@ terms.
 | Structure | Holds |
 |---|---|
 | `TermStore` | the store of terms that everything uses: a term is a number, and its node is asked for its kind and its parts |
+| `PackedStore` | what `TermStore` is: a word a node, with how much it holds and what that takes |
 | `PlainStore` | the same written over a datatype, to be read and to be compared with |
+| `PackedStoreFn` | the packed store with a hash of one's own, for its tests |
 | `TermKind` | the kinds of node |
 | `TermTextFn` | terms as text, for tests and for finding faults |
 | `Names` | hierarchical names, each with a number |

@@ -124,9 +124,19 @@ its parts without allocation. One signature serves both theories, since it
 holds syntax alone: a name, a sort, a level, an instance or a binder's
 annotation is a number to it, and the theory keeps the table that says what the
 number stands for. `PlainStore` is the store written to be read; readers and
-kernels name `TermStore`, which is where a faster one takes its place. Both are
-held to the same suite (`tests/lib/language/cic/term_store.sml`), and random
-terms are made in both and compared.
+kernels name `TermStore`, which is `PackedStore`: a word of 63 bits a node, with
+what does not fit it in side tables, 2^29 terms at most. Only `PackedStoreFn`
+knows how a word is laid out. Both are held to the same suite
+(`tests/lib/language/cic/term_store.sml`), random terms are made in both and
+compared, and the packed one is tested with hashes that are worth nothing too,
+so that two nodes are told apart by what they say.
+
+**The memory of a kernel** (`KernelMemory`) is its tables: what it has worked
+out, by the identities of values. They have one bound together and are emptied
+together, within a declaration when they reach it and after one when they hold
+more than is worth keeping. That costs work and changes no answer, so a bound
+of one entry, and emptying after every declaration, are modes to test a kernel
+in.
 
 **Tests** are run by `make test-rtt` ([testing.md](testing.md), *rtt's tests*).
 

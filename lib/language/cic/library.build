@@ -6,6 +6,7 @@
 requires collections end
 exports (structure TermKind, signature TERM_KIND,
          signature TERM_STORE, structure PlainStore, structure TermStore,
+         signature PACKED_STORE, functor PackedStoreFn, structure PackedStore,
          signature TERM_TEXT, functor TermTextFn,
          structure Names, signature NAMES,
          structure Verdict, signature VERDICT,
@@ -18,6 +19,13 @@ annotate "demand" in
   term_kind.sml
   term_store_sig.sml
   plain_store.sml
+  word_chunks_sig.sml
+  word_chunks.sml
+  place_index_sig.sml
+  place_index.sml
+  packed_store_sig.sml
+  packed_store_fn.sml
+  packed_store.sml
   term_store.sml
   term_text_sig.sml
   term_text.sml
