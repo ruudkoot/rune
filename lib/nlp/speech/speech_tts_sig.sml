@@ -79,10 +79,18 @@ sig
      Example: `Audio.frameCount (SpeechTts.synthesizeSsml SpeechTts.defaultVoice (SpeechSsml.parse "<speak>hello</speak>")) > 0` *)
   val synthesizeSsml : voice_params -> SpeechSsml.document -> Audio.t
 
-  (* `registerBackend backend` registers a pluggable `tts_backend` onto the active stack. *)
+  (* Built-in pure-SML Klatt/PSOLA backend whose `synthesize` hook declines (`NONE`). *)
+  val pureBackend : tts_backend
+
+  (* `currentBackend ()` returns the currently active TTS backend.
+
+     Example: `#name (SpeechTts.currentBackend ()) = "pure-sml"` *)
+  val currentBackend : unit -> tts_backend
+
+  (* `registerBackend backend` sets the global active TTS backend to `backend`. *)
   val registerBackend : tts_backend -> unit
 
-  (* `withBackend backend f` runs `f ()` with `backend` active, restoring the prior registry on return or raise.
+  (* `withBackend backend f` runs `f ()` with `backend` active, restoring the prior backend on return or raise.
 
      Example: `SpeechTts.withBackend {name = "test", synthesize = fn _ => fn _ => NONE} (fn () => Audio.frameCount (SpeechTts.synthesizeText SpeechTts.defaultVoice "hi") > 0)` *)
   val withBackend : tts_backend -> (unit -> 'a) -> 'a

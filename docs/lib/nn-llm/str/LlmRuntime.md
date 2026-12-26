@@ -18,7 +18,8 @@ structure LlmRuntime :> LLM_RUNTIME
 
 Multi-family pure Standard ML autoregressive LLM inference runtime loading
 GGUF and HuggingFace Safetensors models across Llama, Mistral, Qwen2,
-Gemma/Gemma2, Phi-3, GPT-2, GPT-NeoX, and Mixtral/Qwen MoE.
+Gemma/Gemma2, Phi-3, GPT-2, GPT-NeoX, and Mixtral/Qwen MoE, built over
+[`NnOps`](../../nn/str/NnOps.md), [`NnAttention`](../../nn/str/NnAttention.md), [`NnBackend`](../../nn/str/NnBackend.md), and [`GgufQuant`](../str/GgufQuant.md).
 
 ## Members
 

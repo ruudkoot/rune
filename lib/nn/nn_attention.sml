@@ -191,7 +191,14 @@ struct
         not (A.isCreateGraph ())
         andalso not useDrop
         andalso not (Option.isSome winOpt)
+      val tracked =
+        A.isGradEnabled ()
+        andalso (A.isTracked q orelse A.isTracked k orelse A.isTracked v)
     in
+      if not tracked andalso not useDrop andalso not (Option.isSome winOpt) then
+        A.const (NnOps.scaledDotProductAttention {scale = #scale opts, mask = mask, causal = causal}
+                   (A.primal q, A.primal k, A.primal v))
+      else
       A.customVjp {
         forward = (fn [pq, pk, pv] =>
           if bEff = 0 orelse nQ = 0 then
@@ -1199,6 +1206,11 @@ struct
         else if maxLen <= 0 orelse dModel <= 0 then
           NnError.argError (opName, "maxLen and dModel must be positive")
         else ()
+    in
+      if dModel mod 2 = 0 then
+        NnOps.sinusoidalPosEmb {maxLen = maxLen, dim = dModel, dtype = dt}
+      else
+      let
       val arr = RealArray.array (maxLen * dModel, 0.0)
       val dReal = Real.fromInt dModel
       val ln10000 = Math.ln 10000.0
@@ -1218,6 +1230,7 @@ struct
       val () = fill (0, 0)
     in
       fromF64Vec (dt, [maxLen, dModel], RealArray.vector arr)
+    end
     end
 
   fun learnedPosEmb {maxLen : int, dModel : int} =

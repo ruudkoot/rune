@@ -1054,8 +1054,8 @@ struct
       val samples = List.tabulate (Audio.frameCount audio, fn i => Audio.getSampleF64 (audio, i, 0))
       val fftIn = List.tabulate (13, fn i =>
         {re = Math.cos (0.3 * Real.fromInt i), im = Math.sin (0.2 * Real.fromInt i)})
-      val fftOut = Vector.foldr op:: [] (Tensor.toVector (SF.fft (Tensor.fromList TensorDtype.c128 ([13], fftIn))))
-      val rfftOut = Vector.foldr op:: [] (Tensor.toVector (SF.rfft (Tensor.fromList TensorDtype.f64 ([16], List.take (samples, 16)))))
+      val fftOut = Vector.foldr op:: [] (Tensor.toVector (Fft.fft (Tensor.fromList TensorDtype.c128 ([13], fftIn))))
+      val rfftOut = Vector.foldr op:: [] (Tensor.toVector (Fft.rfft (Tensor.fromList TensorDtype.f64 ([16], List.take (samples, 16)))))
       val stftOut = Vector.foldr op:: [] (Tensor.toVector (SF.stft {
         nFft = 256, hopLength = 64, winLength = 256, window = SF.Hann, center = true
       } audio))

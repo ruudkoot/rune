@@ -170,13 +170,17 @@ struct
         end);
       check ("multi-checkpoint offset map matches linear scan at every scalar",
         checkLongOffsets (0, 0, 0, 1, 1));
-      check ("byteToSourcePos constructs 1-based line/col",
+      check ("byteToSourcePos constructs 1-based line/col and byteToSourceSpan preserves source",
         let
-          val p = S.byteToSourcePos (omLong, SOME "doc.txt", 14)
+          val p = S.byteToSourcePos (omLong, 14)
           val lc = S.byteToLineCol (omLong, 14)
+          val sp = S.byteToSourceSpan (omLong, SOME "foo.txt", S.byteSpan (14, 18))
         in
           #line p = #line lc andalso #column p = #col lc
           andalso IntInf.toInt (#byteOffset p) = 14
+          andalso #source sp = SOME "foo.txt"
+          andalso #line (#startPos sp) = #line lc
+          andalso IntInf.toInt (#byteOffset (#endPos sp)) = 18
         end);
       raises ("invalid byteSpan negative", isErr E.Format, fn () => S.byteSpan (~1, 2));
       raises ("invalid byteSpan reversed", isErr E.Format, fn () => S.byteSpan (3, 2));

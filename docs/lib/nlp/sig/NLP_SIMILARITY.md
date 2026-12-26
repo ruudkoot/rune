@@ -248,7 +248,7 @@ val doubleMetaphone : string -> string * string
 
 ## See also
 
-[`NLP_ERROR`](../sig/NLP_ERROR.md), [`HUNSPELL`](../sig/HUNSPELL.md), [`SPELLCHECK`](../sig/SPELLCHECK.md)
+[`NLP_ERROR`](../sig/NLP_ERROR.md), `HUNSPELL`, `SPELLCHECK`
 
 ---
 

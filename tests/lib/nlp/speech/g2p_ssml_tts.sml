@@ -309,6 +309,12 @@ struct
         synthesize = fn _ => fn txt =>
           if txt = "intercept me" then SOME mockMarker else NONE
       }
+      val initialBackendName = #name (ST.currentBackend ())
+      val () = ST.registerBackend mockBackend
+      val regHit = ST.synthesizeText ST.defaultVoice "intercept me"
+      val () = ST.registerBackend ST.pureBackend
+      val afterReset = ST.synthesizeText ST.defaultVoice "intercept me"
+
       val (hooked, fellBack) =
         ST.withBackend mockBackend (fn () =>
           (ST.synthesizeText ST.defaultVoice "intercept me",
@@ -362,6 +368,11 @@ struct
         Audio.peakAmplitude textAudio > 0.05 andalso Audio.clippedCount textAudio = 0);
       check ("synthesizeSsml non-silent and unclipped",
         Audio.peakAmplitude ssmlAudio > 0.05 andalso Audio.clippedCount ssmlAudio = 0);
+      check ("currentBackend starts as pure-sml",
+        initialBackendName = "pure-sml" andalso #name ST.pureBackend = "pure-sml");
+      check ("registerBackend activates and pureBackend resets",
+        Audio.frameCount regHit = 321 andalso Audio.sampleRate regHit = 22050
+        andalso Audio.sampleRate afterReset = 16000 andalso Audio.peakAmplitude afterReset > 0.05);
       check ("withBackend intercepts matching text",
         Audio.frameCount hooked = 321 andalso Audio.sampleRate hooked = 22050);
       check ("withBackend falls back when NONE",

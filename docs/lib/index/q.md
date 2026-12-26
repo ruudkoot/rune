@@ -312,7 +312,7 @@
 - `quotTrunc` (val): [FD_DOMAIN](../fd/sig/FD_DOMAIN.md#val-quottrunc) (`fd`)
 - `QVARID` (con): [HS_TOKEN](../language/haskell/sig/HS_TOKEN.md#con-qvarid) (`language/haskell`)
 - `QVARSYM` (con): [HS_TOKEN](../language/haskell/sig/HS_TOKEN.md#con-qvarsym) (`language/haskell`)
-- `Qwen2` (con): [LLM_CONFIG](../nn-llm/sig/LLM_CONFIG.md#con-qwen2) (`nn/llm`), [TIKTOKEN](../nlp/sig/TIKTOKEN.md#con-qwen2) (`nlp`)
+- `Qwen2` (con): [LLM_CONFIG](../nn-llm/sig/LLM_CONFIG.md#con-qwen2) (`nn/llm`), [TIKTOKEN](../nlp-tokenizers/sig/TIKTOKEN.md#con-qwen2) (`nlp/tokenizers`)
 - `QwenMoe` (con): [LLM_CONFIG](../nn-llm/sig/LLM_CONFIG.md#con-qwenmoe) (`nn/llm`)
 - `qzComplex` (val): [LAPACK](../tensor/sig/LAPACK.md#val-qzcomplex) (`tensor`)
 - `qzReal` (val): [LAPACK](../tensor/sig/LAPACK.md#val-qzreal) (`tensor`)

@@ -301,7 +301,7 @@
      "kind": "val",
      "name": "tensorBytes",
      "spec": "val tensorBytes : ggml_type -> int list -> IntInf.int",
-     "doc": "`tensorBytes qt shape` computes the exact packed byte size for `shape` under `qt`.\n\n**Raises** `NnError` with `ShapeMismatch` on negative dimensions or non-block-aligned inner dimension.\n\n",
+     "doc": "`tensorBytes qt shape` computes the exact packed byte size for `shape` under `qt`.\n\n**Raises** `NnError` with `ShapeMismatch` on negative dimensions or total element count not aligned to `blockSize qt`.\n\n",
      "page": "sig/GGUF_QUANT.md#val-tensorbytes"
     },
     {
@@ -660,21 +660,21 @@
    ]
   },
   "NN_CHECKPOINT": {
-   "doc": "Atomic HuggingFace `.safetensors` \\+ JSON training checkpoint persistence\nfor `ParamTree.t` parameters and structured training state.\n\nExternal equivalents: safetensors.torch.save\\_file + JSON training state,\nHuggingFace Trainer checkpoints.\n\n",
+   "doc": "Atomic `TensorBundle` (`\"RNN1\"` JSON + `.safetensors`) training checkpoint\npersistence for `ParamTree.t` parameters and structured training state.\n\n**Equivalents** `safetensors` \\+ JSON training state, HuggingFace Trainer\ncheckpoints.\n\n",
    "page": "sig/NN_CHECKPOINT.md",
    "members": [
     {
      "kind": "val",
      "name": "save",
      "spec": "val save : {\n  path : string,\n  params : 'a ParamTree.t,\n  metadata : (string * Json.value) list,\n  epoch : int,\n  step : int\n} -> unit",
-     "doc": "`save opts` atomically writes `<path>.safetensors` weights and `<path>.json` metadata.\n\n**Raises** `NnError` with `InvalidArgument`, `UnsupportedOp`, or `IoError`.\n\n",
+     "doc": "`save opts` atomically writes a `TensorBundle` (`\"RNN1\"`) checkpoint containing `params`, `metadata`, `epoch`, and `step` to `path`.\n\n**Raises** `NnError` with `InvalidArgument`, `UnsupportedOp`, or `IoError`.\n\n",
      "page": "sig/NN_CHECKPOINT.md#val-save"
     },
     {
      "kind": "val",
      "name": "load",
      "spec": "val load :\n  NnLimits.limits -> 'a TensorDtype.dtype -> string\n  -> {params : 'a ParamTree.t,\n      metadata : (string * Json.value) list,\n      epoch : int,\n      step : int}",
-     "doc": "`load lim dt path` loads and validates `<path>.safetensors` and `<path>.json` under `lim`.\n\n**Raises** `NnError` with `FormatError`, `LimitExceeded`, `DtypeMismatch`, or `IoError`.\n\n",
+     "doc": "`load lim dt path` loads and validates a `TensorBundle` (`\"RNN1\"`) checkpoint at `path` under `lim`.\n\nFalls back to legacy `<path>.json` \\+ `<path>.safetensors` pairs when `path` is absent.\n\n**Raises** `NnError` with `FormatError`, `LimitExceeded`, `DtypeMismatch`, `UnsupportedOp`, or `IoError`.\n\n",
      "page": "sig/NN_CHECKPOINT.md#val-load"
     }
    ]

@@ -6,6 +6,7 @@ requires collections random pretty io math/float tensor tensor/io autograd end
 exports (signature NN_ERROR, structure NnError,
          signature NN_LIMITS, structure NnLimits,
          signature NN_BACKEND, structure NnBackend,
+         signature NN_OPS, structure NnOps,
          signature PARAM_TREE, structure ParamTree,
          signature NN_INIT, structure NnInit,
          signature NN_CONTEXT, structure NnContext,
@@ -31,6 +32,8 @@ annotate "demand" in
   nn_limits.sml
   nn_backend_sig.sml
   nn_backend.sml
+  nn_ops_sig.sml
+  nn_ops.sml
   param_tree_sig.sml
   param_tree.sml
   nn_init_sig.sml

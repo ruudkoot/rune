@@ -16,8 +16,8 @@
 structure NnCheckpoint :> NN_CHECKPOINT
 ```
 
-Atomic HuggingFace `.safetensors` \+ JSON training checkpoint persistence
-for [`ParamTree.t`](../../nn/sig/PARAM_TREE.md#type-t) parameters and structured training state.
+Atomic [`TensorBundle`](../../tensor-io/str/TensorBundle.md) (`"RNN1"` JSON + `.safetensors`) training checkpoint
+persistence for [`ParamTree.t`](../../nn/sig/PARAM_TREE.md#type-t) parameters and structured training state.
 
 ## Members
 

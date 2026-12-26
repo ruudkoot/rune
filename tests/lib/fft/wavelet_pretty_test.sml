@@ -299,6 +299,7 @@ struct
         Fp.algorithmToString P.SplitRadix = "SplitRadix"
         andalso Fp.normToString P.Ortho = "Ortho"
         andalso Fp.windowKindToString (SpectralWindow.GeneralGaussian {p = 2.0, sigma = 3.0}) <> ""
+        andalso Fp.windowKindToString SpectralWindow.Povey = "Povey"
         andalso Fp.symmetryToString SpectralWindow.Periodic = "Periodic"
         andalso Fp.waveletFamilyToString (Wv.Db 4) = "db4"
         andalso Fp.borderModeToString Wv.Symmetric = "Symmetric"

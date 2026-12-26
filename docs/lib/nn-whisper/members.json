@@ -1,0 +1,202 @@
+{
+ "signatures": {
+  "SPEECH_WHISPER": {
+   "doc": "Pure-SML Whisper Encoder-Decoder Transformer, GGUF v2/v3 (with K-quants) &amp;\nlegacy GGML binary reader, HuggingFace `.safetensors` loader, `LlmKvCache`\ngreedy/beam decoding, `NnOps` forward kernels, `TokenizerStream` decoding,\nlanguage detection, and canonical `asr_backend` hooks.\n\n**Equivalents** OpenAI `whisper`; `whisper.cpp`; HuggingFace\n`WhisperForConditionalGeneration`.\n\n**See also** `SPEECH_ERROR`, `SPEECH_FEATURE`, `SPEECH_TRANSCRIPT`, `GGUF`,\n`GGUF_QUANT`, `LLM_KV_CACHE`, `NN_OPS`, `TOKENIZER`, `TOKENIZER_STREAM`\n\n",
+   "page": "sig/SPEECH_WHISPER.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "task",
+     "spec": "datatype task =\n    Transcribe\n  | Translate",
+     "doc": "Whisper inference task mode controlling prompt conditioning tokens.\n\n",
+     "page": "sig/SPEECH_WHISPER.md#type-task"
+    },
+    {
+     "kind": "type",
+     "name": "config",
+     "spec": "type config = {\n  nMels : int,\n  nAudioCtx : int,\n  nAudioState : int,\n  nAudioHead : int,\n  nAudioLayer : int,\n  nTextCtx : int,\n  nTextState : int,\n  nTextHead : int,\n  nTextLayer : int,\n  nVocab : int\n}",
+     "doc": "Whisper encoder-decoder architectural hyperparameters.\n\n",
+     "page": "sig/SPEECH_WHISPER.md#type-config"
+    },
+    {
+     "kind": "type",
+     "name": "decode_options",
+     "spec": "type decode_options = {\n  language : string option,\n  task : task,\n  beamWidth : int,\n  temperature : real,\n  maxDecodeTokens : int,\n  timestamps : bool\n}",
+     "doc": "Options controlling Whisper decoding, language, beam search, and timestamps.\n\n",
+     "page": "sig/SPEECH_WHISPER.md#type-decode_options"
+    },
+    {
+     "kind": "type",
+     "name": "model",
+     "spec": "type model",
+     "doc": "Loaded Whisper model weights, architecture config, and vocabulary/tokenizer.\n\n",
+     "page": "sig/SPEECH_WHISPER.md#type-model"
+    },
+    {
+     "kind": "type",
+     "name": "asr_backend",
+     "spec": "type asr_backend = {\n  name : string,\n  transcribe : model -> decode_options -> Audio.t -> SpeechTranscript.t option\n}",
+     "doc": "Pluggable external or native ASR backend overriding `transcribe`.\n\n",
+     "page": "sig/SPEECH_WHISPER.md#type-asr_backend"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : decode_options",
+     "doc": "Default decoding options (`language = NONE`, `Transcribe`, greedy `beamWidth = 1`, `timestamps = true`).\n\n**Example** `#beamWidth SpeechWhisper.defaultOptions = 1 andalso #timestamps SpeechWhisper.defaultOptions`\n\n",
+     "page": "sig/SPEECH_WHISPER.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "modelConfig",
+     "spec": "val modelConfig : model -> config",
+     "doc": "`modelConfig m` returns the architectural hyperparameter record of `m`.\n\n**Example** `let val cfg = {nMels = 80, nAudioCtx = 4, nAudioState = 8, nAudioHead = 2, nAudioLayer = 1, nTextCtx = 8, nTextState = 8, nTextHead = 2, nTextLayer = 1, nVocab = 4} in #nMels (SpeechWhisper.modelConfig (SpeechWhisper.buildSyntheticModel {config = cfg, vocab = Vector.fromList [\"<|endoftext|>\", \"<|startoftranscript|>\", \"<|transcribe|>\", \"hi\"], weights = []})) = 80 end`\n\n",
+     "page": "sig/SPEECH_WHISPER.md#val-modelconfig"
+    },
+    {
+     "kind": "val",
+     "name": "modelVocabSize",
+     "spec": "val modelVocabSize : model -> int",
+     "doc": "`modelVocabSize m` returns the vocabulary size of `m`.\n\n**Example** `let val cfg = {nMels = 80, nAudioCtx = 4, nAudioState = 8, nAudioHead = 2, nAudioLayer = 1, nTextCtx = 8, nTextState = 8, nTextHead = 2, nTextLayer = 1, nVocab = 4} in SpeechWhisper.modelVocabSize (SpeechWhisper.buildSyntheticModel {config = cfg, vocab = Vector.fromList [\"<|endoftext|>\", \"<|startoftranscript|>\", \"<|transcribe|>\", \"hi\"], weights = []}) = 4 end`\n\n",
+     "page": "sig/SPEECH_WHISPER.md#val-modelvocabsize"
+    },
+    {
+     "kind": "val",
+     "name": "tensorNames",
+     "spec": "val tensorNames : model -> string list",
+     "doc": "`tensorNames m` returns the sorted list of tensor names stored in `m`.\n\n**Example** `let val cfg = {nMels = 80, nAudioCtx = 4, nAudioState = 8, nAudioHead = 2, nAudioLayer = 1, nTextCtx = 8, nTextState = 8, nTextHead = 2, nTextLayer = 1, nVocab = 4} in not (null (SpeechWhisper.tensorNames (SpeechWhisper.buildSyntheticModel {config = cfg, vocab = Vector.fromList [\"<|endoftext|>\", \"<|startoftranscript|>\", \"<|transcribe|>\", \"hi\"], weights = []}))) end`\n\n",
+     "page": "sig/SPEECH_WHISPER.md#val-tensornames"
+    },
+    {
+     "kind": "val",
+     "name": "getTensor",
+     "spec": "val getTensor : model * string -> Real32.real Tensor.t option",
+     "doc": "`getTensor (m, name)` returns `SOME tensor` if tensor `name` is present in `m`, or `NONE`.\n\n**Example** `let val cfg = {nMels = 80, nAudioCtx = 4, nAudioState = 8, nAudioHead = 2, nAudioLayer = 1, nTextCtx = 8, nTextState = 8, nTextHead = 2, nTextLayer = 1, nVocab = 4} in Option.isSome (SpeechWhisper.getTensor (SpeechWhisper.buildSyntheticModel {config = cfg, vocab = Vector.fromList [\"<|endoftext|>\", \"<|startoftranscript|>\", \"<|transcribe|>\", \"hi\"], weights = []}, \"decoder.embed_tokens.weight\")) end`\n\n",
+     "page": "sig/SPEECH_WHISPER.md#val-gettensor"
+    },
+    {
+     "kind": "val",
+     "name": "buildSyntheticModel",
+     "spec": "val buildSyntheticModel : {\n  config : config,\n  vocab : string vector,\n  weights : (string * Real32.real Tensor.t) list\n} -> model",
+     "doc": "`buildSyntheticModel {config, vocab, weights}` constructs a deterministic Whisper model for testing.\n\nMissing weight tensors are initialized cleanly to zero/identity defaults.\n\n**Raises** `SpeechError.Error` with `ModelFormat` if `config` or `vocab` dimensions are invalid.\n\n",
+     "page": "sig/SPEECH_WHISPER.md#val-buildsyntheticmodel"
+    },
+    {
+     "kind": "val",
+     "name": "loadGgufBytes",
+     "spec": "val loadGgufBytes : Word8Vector.vector -> model",
+     "doc": "`loadGgufBytes bytes` parses a GGUF v2/v3 or legacy GGML payload under `SpeechError.defaults`.\n\nDequantizes `F32`, `F16`, `BF16`, legacy quants (`Q4_0`, `Q4_1`, `Q5_0`, `Q5_1`, `Q8_0`, `Q8_1`),\nand K-quants (`Q2_K`..`Q8_K`, including `Q4_K`, `Q5_K`, `Q6_K`) via `Gguf` and `GgufQuant`.\n\n**Raises** `SpeechError.Error` with `ModelFormat`, `Quantization`, or `LimitExceeded` on invalid data.\n\n",
+     "page": "sig/SPEECH_WHISPER.md#val-loadggufbytes"
+    },
+    {
+     "kind": "val",
+     "name": "loadGgufWithLimits",
+     "spec": "val loadGgufWithLimits : SpeechError.limits -> Word8Vector.vector -> model",
+     "doc": "`loadGgufWithLimits lim bytes` parses GGUF v2/v3 or legacy GGML bytes enforcing `lim` pre-allocation.\n\n**Raises** `SpeechError.Error` with `ModelFormat`, `Quantization`, or `LimitExceeded` on bomb/bad inputs.\n\n",
+     "page": "sig/SPEECH_WHISPER.md#val-loadggufwithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "loadGgufFile",
+     "spec": "val loadGgufFile : string -> model",
+     "doc": "`loadGgufFile path` reads and parses a GGUF v2/v3 or legacy GGML model file from `path`.\n\n**Raises** `SpeechError.Error` with `ModelFormat`, `Quantization`, or `LimitExceeded` on failure.\n\n",
+     "page": "sig/SPEECH_WHISPER.md#val-loadgguffile"
+    },
+    {
+     "kind": "val",
+     "name": "loadGgufFileWithLimits",
+     "spec": "val loadGgufFileWithLimits : SpeechError.limits -> string -> model",
+     "doc": "`loadGgufFileWithLimits lim path` reads and parses a GGUF/GGML file from `path` enforcing `lim`.\n\n**Raises** `SpeechError.Error` with `ModelFormat`, `Quantization`, or `LimitExceeded` on failure.\n\n",
+     "page": "sig/SPEECH_WHISPER.md#val-loadgguffilewithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "loadSafetensors",
+     "spec": "val loadSafetensors : {\n  weightsPath : string,\n  configJsonPath : string,\n  tokenizerJsonPath : string\n} -> model",
+     "doc": "`loadSafetensors {weightsPath, configJsonPath, tokenizerJsonPath}` loads a HuggingFace Whisper model.\n\n**Raises** `SpeechError.Error` with `ModelFormat`, `Quantization`, or `LimitExceeded` on failure.\n\n",
+     "page": "sig/SPEECH_WHISPER.md#val-loadsafetensors"
+    },
+    {
+     "kind": "val",
+     "name": "loadSafetensorsBytes",
+     "spec": "val loadSafetensorsBytes : {\n  weightsBytes : Word8Vector.vector,\n  configJson : string,\n  tokenizerJson : string\n} -> model",
+     "doc": "`loadSafetensorsBytes {weightsBytes, configJson, tokenizerJson}` loads a HuggingFace model from memory.\n\n**Raises** `SpeechError.Error` with `ModelFormat`, `Quantization`, or `LimitExceeded` on failure.\n\n",
+     "page": "sig/SPEECH_WHISPER.md#val-loadsafetensorsbytes"
+    },
+    {
+     "kind": "val",
+     "name": "loadSafetensorsWithLimits",
+     "spec": "val loadSafetensorsWithLimits : SpeechError.limits -> {\n  weightsBytes : Word8Vector.vector,\n  configJson : string,\n  tokenizerJson : string\n} -> model",
+     "doc": "`loadSafetensorsWithLimits lim {weightsBytes, configJson, tokenizerJson}` loads with resource caps `lim`.\n\n**Raises** `SpeechError.Error` with `ModelFormat`, `Quantization`, or `LimitExceeded` on failure.\n\n",
+     "page": "sig/SPEECH_WHISPER.md#val-loadsafetensorswithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "encodeAudio",
+     "spec": "val encodeAudio : model -> Audio.t -> Real32.real Tensor.t",
+     "doc": "`encodeAudio m audio` computes log-Mel features and runs the Whisper encoder to `[nAudioCtx, nAudioState]`.\n\n**Raises** `SpeechError.Error` on invalid audio or exceeded limits.\n\n",
+     "page": "sig/SPEECH_WHISPER.md#val-encodeaudio"
+    },
+    {
+     "kind": "val",
+     "name": "detectLanguage",
+     "spec": "val detectLanguage : model -> Audio.t -> {\n  language : string,\n  probability : real,\n  topK : (string * real) list\n}",
+     "doc": "`detectLanguage m audio` predicts the spoken language distribution from the SOT decoder step.\n\n**Raises** `SpeechError.Error` on audio, limit, or missing language-token errors.\n\n",
+     "page": "sig/SPEECH_WHISPER.md#val-detectlanguage"
+    },
+    {
+     "kind": "val",
+     "name": "detectLanguageWithLimits",
+     "spec": "val detectLanguageWithLimits : SpeechError.limits -> model -> Audio.t -> {\n  language : string,\n  probability : real,\n  topK : (string * real) list\n}",
+     "doc": "`detectLanguageWithLimits lim m audio` predicts spoken language enforcing `lim`.\n\n**Raises** `SpeechError.Error` on audio, limit, or missing language-token errors.\n\n",
+     "page": "sig/SPEECH_WHISPER.md#val-detectlanguagewithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "transcribe",
+     "spec": "val transcribe : model -> decode_options -> Audio.t -> SpeechTranscript.t",
+     "doc": "`transcribe m opts audio` runs the active `asr_backend` hook or pure-SML Whisper decoding.\n\n**Raises** `SpeechError.Error` on invalid options, audio, limits, or backend errors.\n\n",
+     "page": "sig/SPEECH_WHISPER.md#val-transcribe"
+    },
+    {
+     "kind": "val",
+     "name": "transcribeWithLimits",
+     "spec": "val transcribeWithLimits : SpeechError.limits -> model -> decode_options -> Audio.t -> SpeechTranscript.t",
+     "doc": "`transcribeWithLimits lim m opts audio` runs `transcribe` enforcing resource caps `lim`.\n\n**Raises** `SpeechError.Error` on invalid options, audio, limits, or backend errors.\n\n",
+     "page": "sig/SPEECH_WHISPER.md#val-transcribewithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "pureBackend",
+     "spec": "val pureBackend : asr_backend",
+     "doc": "Built-in pure-SML Whisper ASR backend whose `transcribe` hook declines (`NONE`).\n\n",
+     "page": "sig/SPEECH_WHISPER.md#val-purebackend"
+    },
+    {
+     "kind": "val",
+     "name": "currentBackend",
+     "spec": "val currentBackend : unit -> asr_backend",
+     "doc": "`currentBackend ()` returns the currently active Whisper ASR backend.\n\n**Example** `#name (SpeechWhisper.currentBackend ()) = \"pure-sml\"`\n\n",
+     "page": "sig/SPEECH_WHISPER.md#val-currentbackend"
+    },
+    {
+     "kind": "val",
+     "name": "registerBackend",
+     "spec": "val registerBackend : asr_backend -> unit",
+     "doc": "`registerBackend backend` sets the global active Whisper ASR backend to `backend`.\n\n",
+     "page": "sig/SPEECH_WHISPER.md#val-registerbackend"
+    },
+    {
+     "kind": "val",
+     "name": "withBackend",
+     "spec": "val withBackend : asr_backend -> (unit -> 'a) -> 'a",
+     "doc": "`withBackend backend f` runs `f ()` with `backend` active, restoring the prior backend on return or raise.\n\n**Example** `SpeechWhisper.withBackend {name = \"noop\", transcribe = fn _ => fn _ => fn _ => NONE} (fn () => true)`\n\n",
+     "page": "sig/SPEECH_WHISPER.md#val-withbackend"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "SpeechWhisper": "SPEECH_WHISPER"
+ }
+}

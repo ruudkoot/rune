@@ -41,6 +41,7 @@ sig
     | <a href="#con-triangular">Triangular</a>
     | <a href="#con-bartlett">Bartlett</a>
     | <a href="#con-hann">Hann</a>
+    | <a href="#con-povey">Povey</a>
     | <a href="#con-hamming">Hamming</a>
     | <a href="#con-blackman">Blackman</a>
     | <a href="#con-blackmanharris">BlackmanHarris</a>
@@ -101,6 +102,7 @@ datatype window_kind =
   | Triangular
   | Bartlett
   | Hann
+  | Povey
   | Hamming
   | Blackman
   | BlackmanHarris
@@ -127,7 +129,7 @@ datatype window_kind =
   | Custom of Tensor.f64
 ```
 
-Catalog of 28 spectral analysis, filter-design, and MDCT window functions.
+Catalog of 29 spectral analysis, filter-design, and MDCT window functions.
 
 | Constructor | Argument | Description |
 | --- | --- | --- |
@@ -135,6 +137,7 @@ Catalog of 28 spectral analysis, filter-design, and MDCT window functions.
 | <a name="con-triangular"></a>`Triangular` |  | Triangular window with non-zero endpoints. |
 | <a name="con-bartlett"></a>`Bartlett` |  | Triangular window with zero endpoints. |
 | <a name="con-hann"></a>`Hann` |  | Raised cosine Hann window (`0.5 - 0.5 cos(...)`). |
+| <a name="con-povey"></a>`Povey` |  | Kaldi Povey window (`(0.5 - 0.5 cos(...))^0.85`). |
 | <a name="con-hamming"></a>`Hamming` |  | Raised cosine Hamming window (`0.54 - 0.46 cos(...)`). |
 | <a name="con-blackman"></a>`Blackman` |  | 3-term Blackman cosine-sum window. |
 | <a name="con-blackmanharris"></a>`BlackmanHarris` |  | Minimum 4-term Blackman-Harris window. |

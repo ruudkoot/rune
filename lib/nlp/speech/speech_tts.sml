@@ -66,35 +66,30 @@ struct
 
   (* ---- Backend Registry ---- *)
 
-  val backendsRef : tts_backend list ref = ref []
+  val pureBackend : tts_backend = {
+    name = "pure-sml",
+    synthesize = fn _ => fn _ => NONE
+  }
+
+  val activeBackend : tts_backend ref = ref pureBackend
+
+  fun currentBackend () : tts_backend = !activeBackend
 
   fun registerBackend (b : tts_backend) : unit =
-    let
-      val filtered = List.filter (fn x => #name x <> #name b) (!backendsRef)
-    in
-      backendsRef := b :: filtered
-    end
+    activeBackend := b
 
   fun withBackend (b : tts_backend) (f : unit -> 'a) : 'a =
     let
-      val saved = !backendsRef
-      val () = backendsRef := b :: saved
-      val res = f () handle ex => (backendsRef := saved; raise ex)
+      val prev = !activeBackend
+      val () = activeBackend := b
+      val res = f () handle ex => (activeBackend := prev; raise ex)
     in
-      backendsRef := saved;
+      activeBackend := prev;
       res
     end
 
   fun tryBackends (v : voice_params, text : string) : Audio.t option =
-    let
-      fun loop [] = NONE
-        | loop (b :: bs) =
-            case #synthesize b v text of
-              SOME a => SOME a
-            | NONE => loop bs
-    in
-      loop (!backendsRef)
-    end
+    #synthesize (!activeBackend) v text
 
   (* ---- Klatt Target Lookup ---- *)
 

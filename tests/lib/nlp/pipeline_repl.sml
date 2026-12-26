@@ -1,4 +1,4 @@
-(* libraries: test/unit collections unicode pretty nlp *)
+(* libraries: test/unit collections unicode pretty nlp nlp/morph *)
 (* Unit tests for NlpPipeline and NlpRepl (M12b). *)
 structure NlpPipelineReplTests =
 struct
@@ -48,13 +48,20 @@ struct
       val hmmPos = NlpTag.trainHmm {smoothing = 1.0} corpus
       val crfPos = NlpTag.trainCrf {l2 = 0.1, maxIter = 20} corpus
 
+      val englishLemma =
+        fn uOpt => fn w =>
+          Lemmatizer.lemmatizeEnglish
+            (Option.getOpt (Option.map Lemmatizer.uposToPos uOpt, Lemmatizer.Other))
+            w
+
       val pPerc =
-        P.withLemmatizer Lemmatizer.lemmatizeEnglish
+        P.withLemmatizer englishLemma
           (P.withPosTagger (P.PosPerceptron percPos)
             (P.withSegmenter NONE P.empty))
 
       val pHmm =
-        P.withMorphyLemmatizer {lookup = fn (pos, w) => pos = Lemmatizer.Noun andalso w = "dog"}
+        P.withStage ("lemmatizer:morphy",
+          Lemmatizer.lemmatizeDoc (Lemmatizer.morphy {lookup = fn (pos, w) => pos = Lemmatizer.Noun andalso w = "dog"}))
           (P.withPosTagger (P.PosHmm hmmPos)
             (P.withSegmenter NONE P.empty))
 
@@ -69,7 +76,8 @@ struct
           dic = "2\ndog/S\ncat/S\n"
         }
       val pHun =
-        P.withHunspellLemmatizer hunDict
+        P.withStage ("lemmatizer:hunspell",
+          Lemmatizer.lemmatizeDoc (Lemmatizer.fromStemFn (Hunspell.stem hunDict)))
           (P.withSegmenter NONE P.empty)
 
       val pBadCustom =
@@ -185,7 +193,7 @@ struct
       val pipe =
         P.withDepParser depModel
           (P.withNerTagger (P.NerGazetteer gaz)
-            (P.withLemmatizer Lemmatizer.lemmatizeEnglish
+            (P.withStage ("lemmatizer", Lemmatizer.lemmatizeDoc Lemmatizer.lemmatizeEnglish)
               (P.withPosTagger (P.PosPerceptron posModel)
                 (P.withLangDetect LangDetect.defaultDetector
                   (P.withSegmenter (SOME NlpSegment.defaultPunktEnglish) P.empty)))))
@@ -219,27 +227,11 @@ struct
       val docPipe =
         P.withStage ("meta", fn d => D.withProp ("source", "test") d)
           (P.withNerTagger (P.NerRegex [("\\d{4}", "YEAR")])
-            (P.withLemmatizer Lemmatizer.lemmatizeEnglish
+            (P.withStage ("lemmatizer", Lemmatizer.lemmatizeDoc Lemmatizer.lemmatizeEnglish)
               (P.withPosTagger (P.PosCustom (fn ts => Vector.tabulate (Vector.length ts, fn _ => "NOUN")))
                 (P.withLangDetect LangDetect.defaultDetector
                   (P.withSegmenter NONE P.empty)))))
       val doc = P.run docPipe "Hello world 2026!"
-
-      val tok =
-        Tokenizer.fromParts L.strict {
-          normalizer = NONE,
-          preTokenizer = SOME Tokenizer.PreWhitespace,
-          model = Tokenizer.ModelWordLevel {
-            vocab = [("hello", 0), ("world", 1), ("2026", 2), ("<unk>", 3)],
-            unkToken = "<unk>"
-          },
-          postProcessor = NONE,
-          decoder = NONE,
-          addedTokens = [],
-          truncation = NONE,
-          padding = NONE
-        }
-      val enc = Tokenizer.encode (tok, Tokenizer.defaultEncodeOptions) "hello world 2026"
 
       val tree =
         NlpParse.Node ("S", [
@@ -255,13 +247,11 @@ struct
 
       val () = (R.maxTokens := 2; R.ascii := true; R.showSpans := true)
       val docAscii = Pretty.render 100 (R.prettyDoc doc)
-      val encAscii = Pretty.render 100 (R.prettyEncoding enc)
       val treeAscii = Pretty.render 100 (R.prettyParseTree tree)
       val evalAscii = Pretty.render 100 (R.prettyEval evalRep)
 
       val () = (R.maxTokens := 24; R.ascii := false; R.showSpans := false)
       val docUtf8 = Pretty.render 100 (R.prettyDoc doc)
-      val encUtf8 = Pretty.render 100 (R.prettyEncoding enc)
       val treeUtf8 = Pretty.render 100 (R.prettyParseTree tree)
       val evalUtf8 = Pretty.render 100 (R.prettyEval evalRep)
       val () = R.installPrinters ()
@@ -277,13 +267,6 @@ struct
         String.isSubstring "\194\183" docUtf8
         andalso not (String.isSubstring "more tokens" docUtf8)
         andalso not (String.isSubstring "[0..5)" docUtf8));
-      check ("prettyEncoding ascii truncates at maxTokens=2",
-        String.isSubstring "Encoding: 3 tokens" encAscii
-        andalso String.isSubstring "1 more tokens" encAscii);
-      check ("prettyEncoding utf8 shows all tokens",
-        String.isSubstring "id=0" encUtf8
-        andalso String.isSubstring "\"2026\"" encUtf8
-        andalso not (String.isSubstring "more tokens" encUtf8));
       check ("prettyParseTree renders ASCII and UTF-8 trees",
         String.isSubstring "`- VP" treeAscii
         andalso String.isSubstring "\226\148\148\226\148\128 VP" treeUtf8
@@ -302,17 +285,8 @@ struct
       val p4 = D.language (P.run (P.withLangDetect LangDetect.defaultDetector P.empty) "The quick brown fox jumps over the lazy dog.") = SOME "en"
       val p5 =
         let
-          val p = P.withLemmatizer Lemmatizer.lemmatizeEnglish (P.withPosTagger (P.PosCustom (fn ts => Vector.tabulate (Vector.length ts, fn _ => "VERB"))) (P.withSegmenter NONE P.empty))
+          val p = P.withLemmatizer (fn uOpt => fn w => if uOpt = SOME "VERB" andalso w = "running" then "run" else w) (P.withPosTagger (P.PosCustom (fn ts => Vector.tabulate (Vector.length ts, fn _ => "VERB"))) (P.withSegmenter NONE P.empty))
         in #lemma (Vector.sub (D.tokens (P.run p "running"), 0)) = SOME "run" end
-      val p6 =
-        let
-          val p = P.withMorphyLemmatizer {lookup = fn (_, w) => w = "goose"} (P.withPosTagger (P.PosCustom (fn ts => Vector.tabulate (Vector.length ts, fn _ => "NOUN"))) (P.withSegmenter NONE P.empty))
-        in #lemma (Vector.sub (D.tokens (P.run p "geese"), 0)) = SOME "goose" end
-      val p7 =
-        let
-          val d = Hunspell.loadStrings {limits = L.strict, aff = "SFX S Y 1\nSFX S 0 s .\n", dic = "1\ncat/S\n"}
-          val p = P.withHunspellLemmatizer d (P.withSegmenter NONE P.empty)
-        in #lemma (Vector.sub (D.tokens (P.run p "cats"), 0)) = SOME "cat" end
       val p8 =
         let
           val m = NlpTag.trainPerceptron {epochs = 3, seed = 0w1} [(Vector.fromList ["dog"], Vector.fromList ["NOUN"])]
@@ -336,19 +310,14 @@ struct
       val p14 = List.length (P.runBatch (P.withSegmenter NONE P.empty) ["One.", "Two."]) = 2
 
       val r1 = String.isSubstring "Doc:" (Pretty.render 80 (R.prettyDoc (NlpSegment.segmentDoc NONE "Hello.")))
-      val r2 =
-        let
-          val tok = Tokenizer.fromParts L.strict {normalizer = NONE, preTokenizer = SOME Tokenizer.PreWhitespace, model = Tokenizer.ModelWordLevel {vocab = [("a", 0), ("<unk>", 1)], unkToken = "<unk>"}, postProcessor = NONE, decoder = NONE, addedTokens = [], truncation = NONE, padding = NONE}
-          val enc = Tokenizer.encode (tok, Tokenizer.defaultEncodeOptions) "a"
-        in String.isSubstring "Encoding:" (Pretty.render 80 (R.prettyEncoding enc)) end
       val r3 = String.isSubstring "NP" (Pretty.render 80 (R.prettyParseTree (NlpParse.Node ("NP", [NlpParse.Leaf ("NN", "dog")]))))
       val r4 = String.isSubstring "Eval:" (Pretty.render 80 (R.prettyEval (NlpEval.classificationMetrics {gold = ["A", "B"], pred = ["A", "B"]})))
       val r5 = (R.installPrinters (); true)
     in
       check ("all signature Example claims pass",
-        p1 andalso p2 andalso p3 andalso p4 andalso p5 andalso p6 andalso p7
+        p1 andalso p2 andalso p3 andalso p4 andalso p5
         andalso p8 andalso p9 andalso p10 andalso p11 andalso p12 andalso p13 andalso p14
-        andalso r1 andalso r2 andalso r3 andalso r4 andalso r5)
+        andalso r1 andalso r3 andalso r4 andalso r5)
     end
 
   val tests =

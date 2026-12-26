@@ -7,7 +7,7 @@ and a rounded node is a direct dependency in another area. A solid arrow points 
 in the same area, and a dashed arrow points to a dependency in another area.
 
 Every library other than `basis` implicitly depends on `basis`. An arrow that a path of other arrows already implies is left out, so that what
-is left is the shape of the libraries rather than a wall of lines: the 1514 requirements between the 218 libraries become 515 arrows, leaving libraries with no other dependencies pointing directly to `basis`.
+is left is the shape of the libraries rather than a wall of lines: the 1546 requirements between the 221 libraries become 526 arrows, leaving libraries with no other dependencies pointing directly to `basis`.
 
 ## The areas
 
@@ -31,7 +31,7 @@ flowchart LR
   a12["Databases<br>(4)"]
   a13["Mathematics, time, and finance<br>(39)"]
   a14["Logic and solvers<br>(4)"]
-  a15["Machine learning, NLP, and vision<br>(11)"]
+  a15["Machine learning, NLP, and vision<br>(14)"]
   a16["Compiler and languages<br>(13)"]
   a17["Foreign interfaces<br>(9)"]
   a18["Science and engineering<br>(13)"]
@@ -104,12 +104,13 @@ flowchart LR
   a14 -- 1 --> a13
   a15 -- 1 --> a9
   a15 -- 1 --> a8
-  a15 -- 1 --> a4
+  a15 -- 3 --> a4
+  a15 -- 1 --> a1
   a15 -- 2 --> a12
   a15 -- 2 --> a10
   a15 -- 6 --> a13
   a15 -- 1 --> a2
-  a15 -- 1 --> a3
+  a15 -- 2 --> a3
   a15 -- 3 --> a5
   a13 -- 1 --> a9
   a13 -- 2 --> a8
@@ -648,7 +649,7 @@ flowchart TD
   n153(["sparse"])
   n160(["calendar"])
   n163(["stats/core"])
-  n208(["chem"])
+  n209(["chem"])
   n91 --> n90
   n92 --> n90
   n93 --> n97
@@ -714,7 +715,7 @@ flowchart TD
   n108 -.-> n132
   n109 -.-> n37
   n110 -.-> n38
-  n111 -.-> n208
+  n111 -.-> n209
   n112 -.-> n1
   n112 -.-> n7
   n113 -.-> n135
@@ -984,17 +985,22 @@ flowchart TD
   n172["nn"]
   n173["nn/onnx"]
   n174["nn/llm"]
-  n175["ml"]
-  n176["ml/io"]
-  n177["ml/relation"]
-  n178["ml/plot"]
-  n209["nlp"]
-  n210["nlp/speech"]
-  n211["nlp/draw"]
-  n212["nlp/rel"]
+  n175["nn/whisper"]
+  n176["ml"]
+  n177["ml/io"]
+  n178["ml/relation"]
+  n179["ml/plot"]
+  n210["nlp"]
+  n211["nlp/tokenizers"]
+  n212["nlp/morph"]
+  n213["nlp/speech"]
+  n214["nlp/draw"]
+  n215["nlp/relation"]
+  n6(["suffix"])
   n7(["random"])
   n13(["encoding"])
   n20(["json"])
+  n27(["protobuf"])
   n41(["regex"])
   n43(["xml"])
   n76(["compress"])
@@ -1005,52 +1011,64 @@ flowchart TD
   n148(["tensor/io"])
   n153(["sparse"])
   n156(["autograd"])
+  n157(["fft"])
   n163(["stats/core"])
   n173 --> n172
   n174 --> n172
-  n176 --> n175
-  n177 --> n175
-  n178 --> n175
-  n210 --> n209
+  n174 --> n211
+  n175 --> n213
+  n175 --> n174
+  n177 --> n176
+  n178 --> n176
+  n179 --> n176
   n211 --> n210
   n212 --> n210
+  n213 --> n210
+  n214 --> n211
+  n214 --> n213
+  n215 --> n212
+  n215 --> n213
   n172 -.-> n148
   n172 -.-> n156
-  n175 -.-> n153
-  n175 -.-> n163
-  n176 -.-> n43
-  n176 -.-> n148
-  n177 -.-> n126
-  n178 -.-> n107
-  n209 -.-> n13
-  n209 -.-> n7
-  n209 -.-> n41
-  n209 -.-> n20
-  n209 -.-> n76
-  n210 -.-> n43
-  n210 -.-> n85
-  n210 -.-> n148
-  n211 -.-> n106
-  n212 -.-> n126
+  n173 -.-> n27
+  n176 -.-> n153
+  n176 -.-> n163
+  n177 -.-> n43
+  n177 -.-> n148
+  n178 -.-> n126
+  n179 -.-> n107
+  n210 -.-> n6
+  n210 -.-> n7
+  n210 -.-> n41
+  n210 -.-> n20
+  n211 -.-> n13
+  n211 -.-> n27
+  n212 -.-> n13
+  n212 -.-> n76
+  n213 -.-> n43
+  n213 -.-> n85
+  n213 -.-> n157
+  n214 -.-> n106
+  n215 -.-> n126
 ```
 
 ## Compiler and languages
 
 ```mermaid
 flowchart TD
-  n179["compiler"]
-  n180["binfmt"]
-  n181["binfmt/obj"]
-  n182["x64"]
-  n183["aarch64"]
-  n184["native"]
-  n185["link"]
-  n186["language/c"]
-  n187["language/cpp"]
-  n188["language/haskell"]
-  n189["language/prolog"]
-  n190["language/scheme"]
-  n191["language/lisp"]
+  n180["compiler"]
+  n181["binfmt"]
+  n182["binfmt/obj"]
+  n183["x64"]
+  n184["aarch64"]
+  n185["native"]
+  n186["link"]
+  n187["language/c"]
+  n188["language/cpp"]
+  n189["language/haskell"]
+  n190["language/prolog"]
+  n191["language/scheme"]
+  n192["language/lisp"]
   n0(["basis"])
   n1(["collections"])
   n2(["binary"])
@@ -1067,95 +1085,95 @@ flowchart TD
   n169(["bdd"])
   n170(["fd"])
   n171(["simplex"])
-  n181 --> n180
-  n184 --> n182
-  n184 --> n183
-  n184 --> n180
+  n182 --> n181
   n185 --> n183
-  n185 --> n180
-  n187 --> n186
+  n185 --> n184
+  n185 --> n181
+  n186 --> n184
+  n186 --> n181
   n188 --> n187
-  n179 -.-> n12
-  n179 -.-> n1
-  n180 -.-> n2
+  n189 --> n188
   n180 -.-> n12
-  n180 -.-> n73
-  n181 -.-> n76
-  n181 -.-> n20
-  n182 -.-> n2
-  n183 -.-> n0
-  n185 -.-> n1
+  n180 -.-> n1
+  n181 -.-> n2
+  n181 -.-> n12
+  n181 -.-> n73
+  n182 -.-> n76
+  n182 -.-> n20
+  n183 -.-> n2
+  n184 -.-> n0
   n186 -.-> n1
-  n186 -.-> n5
-  n186 -.-> n12
-  n188 -.-> n4
-  n188 -.-> n135
-  n189 -.-> n2
-  n189 -.-> n169
-  n189 -.-> n171
-  n189 -.-> n170
+  n187 -.-> n1
+  n187 -.-> n5
+  n187 -.-> n12
   n189 -.-> n4
+  n189 -.-> n135
   n190 -.-> n2
-  n190 -.-> n131
-  n190 -.-> n25
+  n190 -.-> n169
+  n190 -.-> n171
+  n190 -.-> n170
+  n190 -.-> n4
+  n191 -.-> n2
   n191 -.-> n131
-  n191 -.-> n169
-  n191 -.-> n7
-  n191 -.-> n5
   n191 -.-> n25
+  n192 -.-> n131
+  n192 -.-> n169
+  n192 -.-> n7
+  n192 -.-> n5
+  n192 -.-> n25
 ```
 
 ## Foreign interfaces
 
 ```mermaid
 flowchart TD
-  n192["ffi/model"]
-  n193["ffi/marshal"]
-  n194["ffi/runtime"]
-  n195["ffi/win32/common"]
-  n196["ffi/win32/model"]
-  n197["ffi/win32/mock"]
-  n198["sdl"]
-  n199["ffi/win32/sdldriver"]
-  n200["ffi/win32/native"]
+  n193["ffi/model"]
+  n194["ffi/marshal"]
+  n195["ffi/runtime"]
+  n196["ffi/win32/common"]
+  n197["ffi/win32/model"]
+  n198["ffi/win32/mock"]
+  n199["sdl"]
+  n200["ffi/win32/sdldriver"]
+  n201["ffi/win32/native"]
   n0(["basis"])
   n2(["binary"])
   n12(["unicode"])
   n20(["json"])
-  n186(["language/c"])
-  n194 --> n193
-  n196 --> n195
+  n187(["language/c"])
+  n195 --> n194
   n197 --> n196
-  n198 --> n194
+  n198 --> n197
   n199 --> n195
-  n199 --> n198
-  n200 --> n194
-  n200 --> n195
-  n192 -.-> n20
-  n192 -.-> n186
-  n193 -.-> n12
-  n193 -.-> n2
-  n195 -.-> n0
-  n196 -.-> n12
+  n200 --> n196
+  n200 --> n199
+  n201 --> n195
+  n201 --> n196
+  n193 -.-> n20
+  n193 -.-> n187
+  n194 -.-> n12
+  n194 -.-> n2
+  n196 -.-> n0
+  n197 -.-> n12
 ```
 
 ## Science and engineering
 
 ```mermaid
 flowchart TD
-  n201["astro"]
-  n202["astro/plot"]
-  n203["astro/relation"]
-  n204["bio"]
-  n205["bio/plot"]
-  n206["bio/graph"]
-  n207["bio/rel"]
-  n208["chem"]
-  n213["units"]
-  n214["units/tensor"]
-  n215["units/realinf"]
-  n216["units/relation"]
-  n217["units/plot"]
+  n202["astro"]
+  n203["astro/plot"]
+  n204["astro/relation"]
+  n205["bio"]
+  n206["bio/plot"]
+  n207["bio/graph"]
+  n208["bio/rel"]
+  n209["chem"]
+  n216["units"]
+  n217["units/tensor"]
+  n218["units/realinf"]
+  n219["units/relation"]
+  n220["units/plot"]
   n4(["source"])
   n15(["pretty"])
   n20(["json"])
@@ -1171,43 +1189,43 @@ flowchart TD
   n157(["fft"])
   n160(["calendar"])
   n163(["stats/core"])
-  n202 --> n201
-  n203 --> n201
-  n205 --> n204
-  n206 --> n204
-  n207 --> n204
-  n214 --> n213
-  n215 --> n213
-  n216 --> n213
-  n217 --> n213
-  n201 -.-> n76
-  n201 -.-> n20
-  n201 -.-> n43
-  n201 -.-> n160
-  n201 -.-> n157
-  n202 -.-> n107
-  n203 -.-> n126
-  n204 -.-> n76
-  n204 -.-> n163
-  n204 -.-> n147
-  n204 -.-> n20
-  n204 -.-> n43
-  n205 -.-> n107
-  n206 -.-> n132
-  n207 -.-> n126
-  n208 -.-> n147
-  n208 -.-> n132
-  n208 -.-> n91
-  n208 -.-> n76
-  n208 -.-> n20
-  n208 -.-> n43
-  n213 -.-> n15
-  n213 -.-> n4
-  n213 -.-> n160
-  n214 -.-> n156
-  n215 -.-> n136
-  n216 -.-> n126
-  n217 -.-> n107
+  n203 --> n202
+  n204 --> n202
+  n206 --> n205
+  n207 --> n205
+  n208 --> n205
+  n217 --> n216
+  n218 --> n216
+  n219 --> n216
+  n220 --> n216
+  n202 -.-> n76
+  n202 -.-> n20
+  n202 -.-> n43
+  n202 -.-> n160
+  n202 -.-> n157
+  n203 -.-> n107
+  n204 -.-> n126
+  n205 -.-> n76
+  n205 -.-> n163
+  n205 -.-> n147
+  n205 -.-> n20
+  n205 -.-> n43
+  n206 -.-> n107
+  n207 -.-> n132
+  n208 -.-> n126
+  n209 -.-> n147
+  n209 -.-> n132
+  n209 -.-> n91
+  n209 -.-> n76
+  n209 -.-> n20
+  n209 -.-> n43
+  n216 -.-> n15
+  n216 -.-> n4
+  n216 -.-> n160
+  n217 -.-> n156
+  n218 -.-> n136
+  n219 -.-> n126
+  n220 -.-> n107
 ```
 
 ---

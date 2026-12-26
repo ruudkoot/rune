@@ -1976,148 +1976,7 @@ struct
       }
     end
 
-  (* ---- SplineTransformer (Cox-de Boor B-splines) ---- *)
-
-  fun bsplineEvalBasisAndDerivs (padded : real array, kKnots : int, d : int, x : real, maxDeriv : int)
-      : int * real array =
-    (* Returns (startBasisIdx, flat [(maxDeriv+1) x (d+1)] table of B_{start+j}^{(k)}(x)) *)
-    let
-      val nBasis = kKnots + d - 1
-      val tMin = Array.sub (padded, d)
-      val tMax = Array.sub (padded, d + kKnots - 1)
-      val out = Array.array ((maxDeriv + 1) * (d + 1), 0.0)
-    in
-      if tMax <= tMin then
-        (Array.update (out, 0, 1.0); (0, out))
-      else
-        let
-          (* Find span mu in [d, d + kKnots - 2] such that padded[mu] < padded[mu+1]
-             and padded[mu] <= x < padded[mu+1] (or right-most non-degenerate span at x = tMax) *)
-          val mu =
-            if x >= tMax then
-              let
-                fun lp i = if i <= d then d else if Array.sub (padded, i) < tMax then i else lp (i - 1)
-              in lp (d + kKnots - 2) end
-            else if x <= tMin then
-              let
-                fun lp i = if i >= d + kKnots - 2 then d + kKnots - 2 else if Array.sub (padded, i + 1) > tMin then i else lp (i + 1)
-              in lp d end
-            else
-              let
-                fun lp i =
-                  if i >= d + kKnots - 2 then d + kKnots - 2
-                  else if x >= Array.sub (padded, i) andalso x < Array.sub (padded, i + 1) then i
-                  else lp (i + 1)
-              in lp d end
-          (* Algorithm A2.3 from Piegl & Tiller "The NURBS Book" *)
-          val ndu = Array.array ((d + 1) * (d + 1), 0.0)
-          val left = Array.array (d + 1, 0.0)
-          val right = Array.array (d + 1, 0.0)
-          val () = Array.update (ndu, 0, 1.0)
-          fun buildNdu j =
-            if j > d then ()
-            else
-              let
-                val () = Array.update (left, j, x - Array.sub (padded, mu + 1 - j))
-                val () = Array.update (right, j, Array.sub (padded, mu + j) - x)
-                fun inner (r, saved) =
-                  if r >= j then Array.update (ndu, j * (d + 1) + j, saved)
-                  else
-                    let
-                      val den = Array.sub (right, r + 1) + Array.sub (left, j - r)
-                      val () = Array.update (ndu, j * (d + 1) + r, den)
-                      val temp = Array.sub (ndu, r * (d + 1) + (j - 1)) / den
-                      val () = Array.update (ndu, r * (d + 1) + j, saved + Array.sub (right, r + 1) * temp)
-                    in
-                      inner (r + 1, Array.sub (left, j - r) * temp)
-                    end
-              in
-                inner (0, 0.0);
-                buildNdu (j + 1)
-              end
-          val () = buildNdu 1
-          (* Load basis function values (k = 0) *)
-          fun loadVals j =
-            if j > d then ()
-            else (Array.update (out, j, Array.sub (ndu, j * (d + 1) + d)); loadVals (j + 1))
-          val () = loadVals 0
-          (* Compute derivatives k = 1..min(d, maxDeriv) *)
-          val kMax = Int.min (d, maxDeriv)
-          val a = Array.array (2 * (d + 1), 0.0)
-          fun derivLoop r =
-            if r > d then ()
-            else
-              let
-                val () = Array.update (a, 0, 1.0)
-                fun kLoop (k, s1, s2) =
-                  if k > kMax then ()
-                  else
-                    let
-                      val rk = r - k
-                      val pk = d - k
-                      val dAcc = ref 0.0
-                      val () =
-                        if r >= k then
-                          let
-                            val v = Array.sub (a, s1 * (d + 1)) / Array.sub (ndu, (pk + 1) * (d + 1) + rk)
-                          in
-                            Array.update (a, s2 * (d + 1), v);
-                            dAcc := v * Array.sub (ndu, rk * (d + 1) + pk)
-                          end
-                        else ()
-                      val j1 = if rk >= ~1 then 1 else ~rk
-                      val j2 = if r - 1 <= pk then k - 1 else d - r
-                      fun jLp j =
-                        if j > j2 then ()
-                        else
-                          let
-                            val v = (Array.sub (a, s1 * (d + 1) + j) - Array.sub (a, s1 * (d + 1) + (j - 1))) /
-                                    Array.sub (ndu, (pk + 1) * (d + 1) + (rk + j))
-                          in
-                            Array.update (a, s2 * (d + 1) + j, v);
-                            dAcc := !dAcc + v * Array.sub (ndu, (rk + j) * (d + 1) + pk);
-                            jLp (j + 1)
-                          end
-                      val () = jLp j1
-                      val () =
-                        if r <= pk then
-                          let
-                            val v = ~(Array.sub (a, s1 * (d + 1) + (k - 1))) / Array.sub (ndu, (pk + 1) * (d + 1) + r)
-                          in
-                            Array.update (a, s2 * (d + 1) + k, v);
-                            dAcc := !dAcc + v * Array.sub (ndu, r * (d + 1) + pk)
-                          end
-                        else ()
-                    in
-                      Array.update (out, k * (d + 1) + r, !dAcc);
-                      kLoop (k + 1, s2, s1)
-                    end
-              in
-                kLoop (1, 0, 1);
-                derivLoop (r + 1)
-              end
-          val () = if kMax >= 1 then derivLoop 0 else ()
-          (* Multiply k-th derivative row by d! / (d - k)! *)
-          fun scaleDerivs (k, fac) =
-            if k > kMax then ()
-            else
-              let
-                val nextFac = fac * Real.fromInt (d - k + 1)
-                fun jLp j =
-                  if j > d then ()
-                  else
-                    (Array.update (out, k * (d + 1) + j, Array.sub (out, k * (d + 1) + j) * nextFac);
-                     jLp (j + 1))
-              in
-                jLp 0;
-                scaleDerivs (k + 1, nextFac)
-              end
-          val () = scaleDerivs (1, 1.0)
-          val startIdx = Int.max (0, Int.min (nBasis - (d + 1), mu - d))
-        in
-          (startIdx, out)
-        end
-    end
+  (* ---- SplineTransformer (Cox-de Boor B-splines via Spline) ---- *)
 
   fun fitSplineTransformer ({nKnots, degree, knots, extrapolation}
                             : {nKnots : int, degree : int, knots : string, extrapolation : string})
@@ -2192,123 +2051,143 @@ struct
       val extrap = #extrapolation m
       val kv = Tensor.toRealVector (#knots m)
       val out = RealArray.array (n * nOut, 0.0)
-      val padded = Array.array (kKnots + 2 * d, 0.0)
-      fun fillPadded j =
+      fun writeRow (oBase : int, basis : real vector) : unit =
         let
-          val base = j * kKnots
-          val tMin = RealVector.sub (kv, base)
-          val tMax = RealVector.sub (kv, base + kKnots - 1)
-          fun padL i = if i >= d then () else (Array.update (padded, i, tMin); padL (i + 1))
-          fun mid i = if i >= kKnots then () else (Array.update (padded, d + i, RealVector.sub (kv, base + i)); mid (i + 1))
-          fun padR i = if i >= d then () else (Array.update (padded, d + kKnots + i, tMax); padR (i + 1))
+          fun wLp q =
+            if q >= nBasis then ()
+            else (RealArray.update (out, oBase + q, Vector.sub (basis, q)); wLp (q + 1))
         in
-          padL 0; mid 0; padR 0;
-          (tMin, tMax)
+          wLp 0
         end
       fun evalCol j =
         if j >= p then ()
         else
           let
-            val (tMin, tMax) = fillPadded j
+            val base = j * kKnots
+            val tMin = RealVector.sub (kv, base)
+            val tMax = RealVector.sub (kv, base + kKnots - 1)
             val outColOff = j * nBasis
-            val maxDer =
-              if extrap = "linear" then Int.min (1, d)
-              else if extrap = "continue" then d
-              else 0
-            val leftRes = if extrap = "linear" orelse extrap = "continue" then
-                            SOME (bsplineEvalBasisAndDerivs (padded, kKnots, d, tMin, maxDer))
-                          else NONE
-            val rightRes = if extrap = "linear" orelse extrap = "continue" then
-                             SOME (bsplineEvalBasisAndDerivs (padded, kKnots, d, tMax, maxDer))
-                           else NONE
-            fun evalTaylor (startIdx, tbl, dx) =
+          in
+            if tMax <= tMin then
               let
-                fun bLp r =
-                  if r > d then ()
+                fun rowLp r =
+                  if r >= n then ()
                   else
                     let
-                      fun tLp (k, fact, dxPow, acc) =
-                        if k > maxDer then acc
-                        else
-                          let
-                            val deriv = Array.sub (tbl, k * (d + 1) + r)
-                            val term = deriv * dxPow / fact
-                            val nextFact = fact * Real.fromInt (k + 1)
-                          in
-                            tLp (k + 1, nextFact, dxPow * dx, acc + term)
-                          end
-                      val valR = tLp (0, 1.0, 1.0, 0.0)
-                      val colIdx = outColOff + startIdx + r
+                      val v = RealVector.sub (xv, r * p + j)
+                      val oBase = r * nOut + outColOff
                     in
-                      (* caller passes row base via ref or param *)
-                      ignore colIdx;
-                      ignore valR;
-                      bLp (r + 1)
+                      if (v < tMin orelse v > tMax) andalso extrap = "error" then
+                        MlError.fail (MlError.InvalidInput,
+                          "SplineTransformer input outside knot domain with extrapolation=\"error\"")
+                      else
+                        RealArray.update (out, oBase, 1.0);
+                      rowLp (r + 1)
                     end
               in
-                bLp 0
+                rowLp 0
               end
-            fun rowLp r =
-              if r >= n then ()
-              else
-                let
-                  val v = RealVector.sub (xv, r * p + j)
-                  val oBase = r * nOut + outColOff
-                in
-                  if v < tMin orelse v > tMax then
-                    if extrap = "error" then
-                      MlError.fail (MlError.InvalidInput,
-                        "SplineTransformer input outside knot domain with extrapolation=\"error\"")
-                    else if extrap = "constant" then
-                      let
-                        val vc = if v < tMin then tMin else tMax
-                        val (sIdx, tbl) = bsplineEvalBasisAndDerivs (padded, kKnots, d, vc, 0)
-                        fun wLp q =
-                          if q > d then ()
-                          else (RealArray.update (out, oBase + sIdx + q, Array.sub (tbl, q)); wLp (q + 1))
-                      in
-                        wLp 0
-                      end
-                    else
-                      let
-                        val (sIdx, tbl, dx) =
-                          if v < tMin then
-                            let val (si, tb) = valOf leftRes in (si, tb, v - tMin) end
-                          else
-                            let val (si, tb) = valOf rightRes in (si, tb, v - tMax) end
-                        fun wLp q =
-                          if q > d then ()
-                          else
-                            let
-                              fun tLp (k, fact, dxPow, acc) =
-                                if k > maxDer then acc
-                                else
-                                  let
-                                    val deriv = Array.sub (tbl, k * (d + 1) + q)
-                                  in
-                                    tLp (k + 1, fact * Real.fromInt (k + 1), dxPow * dx, acc + deriv * dxPow / fact)
-                                  end
-                            in
-                              RealArray.update (out, oBase + sIdx + q, tLp (0, 1.0, 1.0, 0.0));
-                              wLp (q + 1)
-                            end
-                      in
-                        wLp 0
-                      end
-                  else
+            else
+              let
+                val interior = Vector.tabulate (kKnots - 2, fn i => RealVector.sub (kv, base + 1 + i))
+                val fullKnots = Spline.clampedKnotVector {
+                  interiorKnots = interior, degree = d, lo = tMin, hi = tMax
+                }
+              in
+                case extrap of
+                  "constant" =>
                     let
-                      val (sIdx, tbl) = bsplineEvalBasisAndDerivs (padded, kKnots, d, v, 0)
-                      fun wLp q =
-                        if q > d then ()
-                        else (RealArray.update (out, oBase + sIdx + q, Array.sub (tbl, q)); wLp (q + 1))
+                      val evalFn = Spline.bsplineBasis {
+                        knots = fullKnots, degree = d, extrap = Spline.ExtrapClamp
+                      }
+                      fun rowLp r =
+                        if r >= n then ()
+                        else
+                          (writeRow (r * nOut + outColOff, evalFn (RealVector.sub (xv, r * p + j)));
+                           rowLp (r + 1))
                     in
-                      wLp 0
-                    end;
-                  rowLp (r + 1)
-                end
-          in
-            ignore evalTaylor;
-            rowLp 0;
+                      rowLp 0
+                    end
+                | "linear" =>
+                    let
+                      val evalFn = Spline.bsplineBasis {
+                        knots = fullKnots, degree = d, extrap = Spline.ExtrapLinear
+                      }
+                      fun rowLp r =
+                        if r >= n then ()
+                        else
+                          (writeRow (r * nOut + outColOff, evalFn (RealVector.sub (xv, r * p + j)));
+                           rowLp (r + 1))
+                    in
+                      rowLp 0
+                    end
+                | "error" =>
+                    let
+                      val evalFn = Spline.bsplineBasis {
+                        knots = fullKnots, degree = d, extrap = Spline.ExtrapClamp
+                      }
+                      fun rowLp r =
+                        if r >= n then ()
+                        else
+                          let val v = RealVector.sub (xv, r * p + j)
+                          in
+                            if v < tMin orelse v > tMax then
+                              MlError.fail (MlError.InvalidInput,
+                                "SplineTransformer input outside knot domain with extrapolation=\"error\"")
+                            else
+                              (writeRow (r * nOut + outColOff, evalFn v);
+                               rowLp (r + 1))
+                          end
+                    in
+                      rowLp 0
+                    end
+                | _ =>
+                    let
+                      val evalVal = Spline.bsplineBasis {
+                        knots = fullKnots, degree = d, extrap = Spline.ExtrapClamp
+                      }
+                      val evalDerivs = Spline.bsplineBasisAndDerivs {
+                        knots = fullKnots, degree = d, maxDeriv = d, extrap = Spline.ExtrapClamp
+                      }
+                      val leftTbl = evalDerivs tMin
+                      val rightTbl = evalDerivs tMax
+                      fun evalTaylor (oBase : int, tbl : real vector vector, dx : real) : unit =
+                        let
+                          fun bLp q =
+                            if q >= nBasis then ()
+                            else
+                              let
+                                fun tLp (k, fact, dxPow, acc) =
+                                  if k > d then acc
+                                  else
+                                    let val deriv = Vector.sub (Vector.sub (tbl, k), q)
+                                    in
+                                      tLp (k + 1, fact * Real.fromInt (k + 1), dxPow * dx,
+                                           acc + deriv * dxPow / fact)
+                                    end
+                              in
+                                RealArray.update (out, oBase + q, tLp (0, 1.0, 1.0, 0.0));
+                                bLp (q + 1)
+                              end
+                        in
+                          bLp 0
+                        end
+                      fun rowLp r =
+                        if r >= n then ()
+                        else
+                          let
+                            val v = RealVector.sub (xv, r * p + j)
+                            val oBase = r * nOut + outColOff
+                          in
+                            if v < tMin then evalTaylor (oBase, leftTbl, v - tMin)
+                            else if v > tMax then evalTaylor (oBase, rightTbl, v - tMax)
+                            else writeRow (oBase, evalVal v);
+                            rowLp (r + 1)
+                          end
+                    in
+                      rowLp 0
+                    end
+              end;
             evalCol (j + 1)
           end
       val () = evalCol 0

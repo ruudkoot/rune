@@ -2,7 +2,7 @@
    1. Pre-trains a tiny causal RoPE + GQA + SwiGLU Transformer with
       NnOptim.multiTransform (Muon on 2-D hidden weights + AdamW on
       embeddings/norms) + NnSched.cosineWarmup.
-   2. Saves a .safetensors + JSON checkpoint via NnCheckpoint.save and reloads it.
+   2. Saves a TensorBundle ("RNN1") checkpoint via NnCheckpoint.save and reloads it.
    3. Attaches NnLora adapters, fine-tunes only LoRA leaves (NnLora.freezeBase),
       merges weights (NnLora.mergeWeights), and verifies bit-identical merged
       inference. *)
@@ -171,7 +171,7 @@ struct
       val _ = print ("  Pre-train loss: " ^ fmt 4 preL0 ^ " -> " ^ fmt 5 preLEnd ^ "\n")
       val () = need (preLEnd < preL0 * 0.25 andalso preLEnd < 0.3, "pre-training loss did not converge")
 
-      val _ = print "=== 2. Save & Reload Checkpoint via NnCheckpoint (.safetensors + JSON) ===\n"
+      val _ = print "=== 2. Save & Reload Checkpoint via NnCheckpoint (TensorBundle) ===\n"
       val lim = NnLimits.defaultLimits
       val reloadedPre =
         withTempDir (fn tmpDir =>

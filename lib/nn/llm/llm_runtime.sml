@@ -1,6 +1,7 @@
 (* Multi-family pure Standard ML autoregressive LLM inference runtime loading
    GGUF and HuggingFace Safetensors models across Llama, Mistral, Qwen2,
-   Gemma/Gemma2, Phi-3, GPT-2, GPT-NeoX, and Mixtral/Qwen MoE.
+   Gemma/Gemma2, Phi-3, GPT-2, GPT-NeoX, and Mixtral/Qwen MoE, built over
+   `NnOps`, `NnAttention`, `NnBackend`, and `GgufQuant`.
 
    Implements: LLM_RUNTIME *)
 structure LlmRuntime :> LLM_RUNTIME =
@@ -9,10 +10,18 @@ struct
   structure C = LlmConfig
   structure Q = GgufQuant
 
+  type rope_tables = {
+    invFreq : RealVector.vector,
+    rotaryDim : int,
+    layout : NnAttention.rope_layout,
+    mscale : real
+  }
+
   type model = {
     cfg : C.t,
     tok : NnTokenizer.t option,
-    weights : Q.qtensor StringTable.table
+    weights : Q.qtensor StringTable.table,
+    ropeTables : rope_tables option
   }
 
   type gen_stats = {
@@ -20,6 +29,8 @@ struct
     generatedTokens : int,
     totalTokens : int
   }
+
+  fun r32 (x : real) : Real32.real = Real32.fromLarge IEEEReal.TO_NEAREST x
 
   (* ---- Path Validation & Safetensors Conversion Helpers ---- *)
 
@@ -81,22 +92,113 @@ struct
         end
     | _ => qt
 
-  fun isSuffix (suf : string, s : string) : bool =
-    String.isSuffix suf s
-
   fun maybeTransposeGpt2Weight (cfg : C.t, name : string, qt : Q.qtensor) : Q.qtensor =
     if #arch cfg <> C.Gpt2 then qt
     else
       case #shape qt of
         [r, c] =>
-          if isSuffix ("c_attn.weight", name) andalso r = #hiddenSize cfg andalso c <> #hiddenSize cfg then
+          if String.isSuffix "c_attn.weight" name andalso r = #hiddenSize cfg andalso c <> #hiddenSize cfg then
             transpose2dQTensor qt
-          else if isSuffix ("c_fc.weight", name) andalso r = #hiddenSize cfg andalso c = #intermediateSize cfg then
+          else if String.isSuffix "c_fc.weight" name andalso r = #hiddenSize cfg andalso c = #intermediateSize cfg then
             transpose2dQTensor qt
-          else if isSuffix ("c_proj.weight", name) andalso r = #intermediateSize cfg andalso c = #hiddenSize cfg then
+          else if String.isSuffix "c_proj.weight" name andalso r = #intermediateSize cfg andalso c = #hiddenSize cfg then
             transpose2dQTensor qt
           else qt
       | _ => qt
+
+  fun isStandardFullRope (cfg : C.t) : bool =
+    (case #ropeScaling cfg of NnAttention.Standard => true | _ => false)
+    andalso Real.== (#partialRotaryFactor cfg, 1.0)
+
+  fun buildRopeTablesOpt (cfg : C.t) : rope_tables option =
+    if #arch cfg = C.Gpt2 orelse isStandardFullRope cfg then NONE
+    else
+      let
+        val hd = #headDim cfg
+        val rotDim0 = Real.round (Real.fromInt hd * #partialRotaryFactor cfg)
+        val rotDim = Int.max (2, (rotDim0 div 2) * 2)
+        val halfR = rotDim div 2
+        val base = #ropeTheta cfg
+        fun baseInvFreq (k, theta) =
+          1.0 / Math.pow (theta, Real.fromInt (2 * k) / Real.fromInt rotDim)
+        val (invFreq, mscale) =
+          case #ropeScaling cfg of
+            NnAttention.Standard =>
+              (RealVector.tabulate (halfR, fn k => baseInvFreq (k, base)), 1.0)
+          | NnAttention.LinearPI factor =>
+              (RealVector.tabulate (halfR, fn k => baseInvFreq (k, base) / factor), 1.0)
+          | NnAttention.NtkAware alpha =>
+              let
+                val scaledBase =
+                  if rotDim > 2 then
+                    base * Math.pow (alpha, Real.fromInt rotDim / Real.fromInt (rotDim - 2))
+                  else base * alpha
+              in
+                (RealVector.tabulate (halfR, fn k => baseInvFreq (k, scaledBase)), 1.0)
+              end
+          | NnAttention.YaRN {factor, origMaxPos, betaFast, betaSlow, mscale} =>
+              let
+                val pi2 = 2.0 * Math.pi
+                fun corrDim numRots =
+                  Real.fromInt rotDim * Math.ln (Real.fromInt origMaxPos / (numRots * pi2))
+                  / (2.0 * Math.ln base)
+                val low = Real.fromInt (Real.floor (corrDim betaFast))
+                val high = Real.fromInt (Real.ceil (corrDim betaSlow))
+                fun ramp k =
+                  let val x = (Real.fromInt k - low) / Real.max (0.001, high - low)
+                  in Real.min (1.0, Real.max (0.0, x)) end
+                val vec =
+                  RealVector.tabulate (halfR, fn k =>
+                    let
+                      val freq = baseInvFreq (k, base)
+                      val r = 1.0 - ramp k
+                    in
+                      (freq / factor) * (1.0 - r) + freq * r
+                    end)
+              in
+                (vec, mscale)
+              end
+          | NnAttention.Llama3 {factor, lowFreqFactor, highFreqFactor, origMaxPos} =>
+              let
+                val pi2 = 2.0 * Math.pi
+                val lowWavelen = Real.fromInt origMaxPos / lowFreqFactor
+                val highWavelen = Real.fromInt origMaxPos / highFreqFactor
+                val vec =
+                  RealVector.tabulate (halfR, fn k =>
+                    let
+                      val freq = baseInvFreq (k, base)
+                      val wavelen = pi2 / freq
+                    in
+                      if wavelen < highWavelen then freq
+                      else if wavelen > lowWavelen then freq / factor
+                      else
+                        let
+                          val smooth =
+                            (Real.fromInt origMaxPos / wavelen - lowFreqFactor)
+                            / (highFreqFactor - lowFreqFactor)
+                        in
+                          (1.0 - smooth) * (freq / factor) + smooth * freq
+                        end
+                    end)
+              in
+                (vec, 1.0)
+              end
+      in
+        SOME {
+          invFreq = invFreq,
+          rotaryDim = rotDim,
+          layout = #ropeLayout cfg,
+          mscale = mscale
+        }
+      end
+
+  fun mkModel (cfg : C.t, tokOpt : NnTokenizer.t option, tbl : Q.qtensor StringTable.table) : model =
+    {
+      cfg = cfg,
+      tok = tokOpt,
+      weights = tbl,
+      ropeTables = buildRopeTablesOpt cfg
+    }
 
   (* ---- Model Loaders ---- *)
 
@@ -128,7 +230,7 @@ struct
         handle ex => (ByteSource.close src; raise ex)
       val () = ByteSource.close src
     in
-      {cfg = cfg, tok = tokOpt, weights = tbl}
+      mkModel (cfg, tokOpt, tbl)
     end
 
   fun joinPath (dir : string, file : string) : string =
@@ -225,7 +327,7 @@ struct
                  in StringTable.insert (tbl, name, qt) end)) tensors
           end) shardFiles
     in
-      {cfg = cfg, tok = tokOpt, weights = tbl}
+      mkModel (cfg, tokOpt, tbl)
     end
 
   fun fromWeightMap (cfg : C.t) (tokOpt : NnTokenizer.t option) (ws : (string * Q.qtensor) list) : model =
@@ -239,7 +341,7 @@ struct
           else
             StringTable.insert (tbl, name, qt)) ws
     in
-      {cfg = cfg, tok = tokOpt, weights = tbl}
+      mkModel (cfg, tokOpt, tbl)
     end
 
   fun config (m : model) : C.t = #cfg m
@@ -258,7 +360,7 @@ struct
       }
     end
 
-  (* ---- Weight Lookup Helpers ---- *)
+  (* ---- Weight Lookup & Kernel Dispatch over NnOps / GgufQuant ---- *)
 
   fun findWeight (m : model, names : string list) : Q.qtensor option =
     case names of
@@ -281,337 +383,115 @@ struct
   fun reqF32Tensor (opName : string, m : model, names : string list) : Tensor.f32 =
     Q.dequantizeF32 (reqWeight (opName, m, names))
 
-  fun f32TensorToRealArr (t : Tensor.f32) : RealArray.array =
-    let
-      val bytes = Tensor.toCompactBytes t
-      val n = Tensor.size t
-    in
-      RealArray.tabulate (n, fn i => BinaryFloat.getF32LE (bytes, i * 4))
-    end
-
-  fun f32TensorToRealVec (t : Tensor.f32) : RealVector.vector =
-    RealArray.vector (f32TensorToRealArr t)
-
-  fun realArrToF32Tensor (shp : int list, arr : RealArray.array) : Tensor.f32 =
-    let
-      val n = RealArray.length arr
-      val bytes = Word8Array.array (n * 4, 0w0)
-      fun loop i =
-        if i >= n then ()
-        else (BinaryFloat.setF32LE (bytes, i * 4, RealArray.sub (arr, i)); loop (i + 1))
-      val () = loop 0
-    in
-      Tensor.fromBytes D.f32 {shape = shp, order = Tensor.COrder, bytes = Word8Array.vector bytes}
-    end
-
-  (* ---- Low-Level Ops (Norms, Linear, RoPE, Attention, Activations, MoE) ---- *)
-
-  fun addBiasInPlace (arr : RealArray.array, seqLen : int, dim : int, bOpt : RealVector.vector option) : unit =
-    case bOpt of
-      NONE => ()
-    | SOME b =>
+  fun linearF32 (w : Q.qtensor, bOpt : Tensor.f32 option, x : Tensor.f32) : Tensor.f32 =
+    case #qtype w of
+      Q.F32 => NnOps.linear {weight = Q.dequantizeF32 w, bias = bOpt} x
+    | _ =>
         let
-          fun loopT t =
-            if t >= seqLen then ()
-            else
-              let
-                val base = t * dim
-                fun loopI i =
-                  if i >= dim then ()
-                  else
-                    (RealArray.update (arr, base + i, RealArray.sub (arr, base + i) + RealVector.sub (b, i));
-                     loopI (i + 1))
-              in
-                loopI 0;
-                loopT (t + 1)
-              end
+          val y = Q.matMul (w, x)
         in
-          loopT 0
+          case bOpt of
+            NONE => y
+          | SOME b => Tensor.add (y, b)
         end
-
-  fun linearF32 (w : Q.qtensor, bOpt : RealVector.vector option, x : Tensor.f32) : Tensor.f32 =
-    let
-      val y = Q.matMul (w, x)
-    in
-      case bOpt of
-        NONE => y
-      | SOME b =>
-          let
-            val shp = Tensor.shape y
-            val (seqLen, outDim) =
-              case shp of
-                [r] => (1, r)
-              | [s, r] => (s, r)
-              | _ => (Tensor.size y div List.last shp, List.last shp)
-            val arr = f32TensorToRealArr y
-          in
-            addBiasInPlace (arr, seqLen, outDim, SOME b);
-            realArrToF32Tensor (shp, arr)
-          end
-    end
-
-  fun applyRmsNorm (x : Tensor.f32, w : RealVector.vector, eps : real, offset : real) : Tensor.f32 =
-    let
-      val (seqLen, d) =
-        case Tensor.shape x of
-          [s, h] => (s, h)
-        | [h] => (1, h)
-        | shp => NnError.shapeError ("LlmRuntime.rmsNorm",
-                   "expected 2-D [seqLen, hidden], got rank " ^ Int.toString (List.length shp))
-      val xBytes = Tensor.toCompactBytes x
-      val out = RealArray.array (seqLen * d, 0.0)
-      val invD = 1.0 / Real.fromInt d
-      fun loopT t =
-        if t >= seqLen then ()
-        else
-          let
-            val base = t * d
-            fun sumSq (i, acc) =
-              if i >= d then acc
-              else
-                let val v = BinaryFloat.getF32LE (xBytes, (base + i) * 4)
-                in sumSq (i + 1, acc + v * v) end
-            val rms = 1.0 / Math.sqrt (sumSq (0, 0.0) * invD + eps)
-            fun writeI i =
-              if i >= d then ()
-              else
-                let
-                  val v = BinaryFloat.getF32LE (xBytes, (base + i) * 4)
-                  val g = offset + RealVector.sub (w, i)
-                in
-                  RealArray.update (out, base + i, v * rms * g);
-                  writeI (i + 1)
-                end
-          in
-            writeI 0;
-            loopT (t + 1)
-          end
-      val () = loopT 0
-    in
-      realArrToF32Tensor (Tensor.shape x, out)
-    end
-
-  fun applyLayerNorm (x : Tensor.f32, w : RealVector.vector, bOpt : RealVector.vector option, eps : real) : Tensor.f32 =
-    let
-      val (seqLen, d) =
-        case Tensor.shape x of
-          [s, h] => (s, h)
-        | [h] => (1, h)
-        | shp => NnError.shapeError ("LlmRuntime.layerNorm",
-                   "expected 2-D [seqLen, hidden], got rank " ^ Int.toString (List.length shp))
-      val xBytes = Tensor.toCompactBytes x
-      val out = RealArray.array (seqLen * d, 0.0)
-      val invD = 1.0 / Real.fromInt d
-      fun loopT t =
-        if t >= seqLen then ()
-        else
-          let
-            val base = t * d
-            fun sumX (i, acc) =
-              if i >= d then acc
-              else sumX (i + 1, acc + BinaryFloat.getF32LE (xBytes, (base + i) * 4))
-            val mean = sumX (0, 0.0) * invD
-            fun sumVar (i, acc) =
-              if i >= d then acc
-              else
-                let val df = BinaryFloat.getF32LE (xBytes, (base + i) * 4) - mean
-                in sumVar (i + 1, acc + df * df) end
-            val invStd = 1.0 / Math.sqrt (sumVar (0, 0.0) * invD + eps)
-            fun writeI i =
-              if i >= d then ()
-              else
-                let
-                  val v = (BinaryFloat.getF32LE (xBytes, (base + i) * 4) - mean) * invStd
-                  val bVal = case bOpt of SOME b => RealVector.sub (b, i) | NONE => 0.0
-                in
-                  RealArray.update (out, base + i, v * RealVector.sub (w, i) + bVal);
-                  writeI (i + 1)
-                end
-          in
-            writeI 0;
-            loopT (t + 1)
-          end
-      val () = loopT 0
-    in
-      realArrToF32Tensor (Tensor.shape x, out)
-    end
 
   fun applyNorm (cfg : C.t, m : model, names : string list, biasNames : string list, x : Tensor.f32) : Tensor.f32 =
     let
       val opName = "LlmRuntime.applyNorm"
-      val w = f32TensorToRealVec (reqF32Tensor (opName, m, names))
+      val w = reqF32Tensor (opName, m, names)
     in
       case #arch cfg of
         C.Gpt2 =>
-          let val bOpt = Option.map f32TensorToRealVec (findF32Tensor (m, biasNames))
-          in applyLayerNorm (x, w, bOpt, #rmsNormEps cfg) end
+          let val bOpt = findF32Tensor (m, biasNames)
+          in NnOps.layerNorm {eps = #rmsNormEps cfg, weight = SOME w, bias = bOpt} x end
       | C.GptNeoX =>
-          let val bOpt = Option.map f32TensorToRealVec (findF32Tensor (m, biasNames))
-          in applyLayerNorm (x, w, bOpt, #rmsNormEps cfg) end
-      | _ => applyRmsNorm (x, w, #rmsNormEps cfg, #normOffset cfg)
-    end
-
-  fun addResidual (a : Tensor.f32, b : Tensor.f32) : Tensor.f32 =
-    let
-      val n = Tensor.size a
-      val aBytes = Tensor.toCompactBytes a
-      val bBytes = Tensor.toCompactBytes b
-      val out = Word8Array.array (n * 4, 0w0)
-      fun loop i =
-        if i >= n then ()
-        else
+          let val bOpt = findF32Tensor (m, biasNames)
+          in NnOps.layerNorm {eps = #rmsNormEps cfg, weight = SOME w, bias = bOpt} x end
+      | _ =>
           let
-            val va = BinaryFloat.getF32LE (aBytes, i * 4)
-            val vb = BinaryFloat.getF32LE (bBytes, i * 4)
+            val effW =
+              if Real.== (#normOffset cfg, 0.0) then w
+              else Tensor.add (w, Tensor.fullLike (w, r32 (#normOffset cfg)))
           in
-            BinaryFloat.setF32LE (out, i * 4, va + vb);
-            loop (i + 1)
-          end
-      val () = loop 0
-    in
-      Tensor.fromBytes D.f32 {shape = Tensor.shape a, order = Tensor.COrder, bytes = Word8Array.vector out}
-    end
-
-  (* ---- RoPE Frequency & Rotation ---- *)
-
-  fun computeRopeInvFreq (headDim : int, rotaryDim : int, base : real, scaling : NnAttention.rope_scaling)
-    : RealVector.vector * real =
-    let
-      val halfR = rotaryDim div 2
-      fun baseInvFreq k =
-        1.0 / Math.pow (base, Real.fromInt (2 * k) / Real.fromInt rotaryDim)
-    in
-      case scaling of
-        NnAttention.Standard =>
-          (RealVector.tabulate (halfR, baseInvFreq), 1.0)
-      | NnAttention.LinearPI factor =>
-          (RealVector.tabulate (halfR, fn k => baseInvFreq k / factor), 1.0)
-      | NnAttention.NtkAware alpha =>
-          let
-            val scaledBase = base * Math.pow (alpha, Real.fromInt rotaryDim / Real.fromInt (rotaryDim - 2))
-          in
-            (RealVector.tabulate (halfR, fn k =>
-               1.0 / Math.pow (scaledBase, Real.fromInt (2 * k) / Real.fromInt rotaryDim)), 1.0)
-          end
-      | NnAttention.YaRN {factor, origMaxPos, betaFast, betaSlow, mscale} =>
-          let
-            val pi2 = 2.0 * Math.pi
-            fun findCorrectionDim numRots =
-              Real.fromInt rotaryDim * Math.ln (Real.fromInt origMaxPos / (numRots * pi2))
-              / (2.0 * Math.ln base)
-            val low = Real.fromInt (Real.floor (findCorrectionDim betaFast))
-            val high = Real.fromInt (Real.ceil (findCorrectionDim betaSlow))
-            fun ramp k =
-              let val x = (Real.fromInt k - low) / Real.max (0.001, high - low)
-              in Real.min (1.0, Real.max (0.0, x)) end
-            val vec =
-              RealVector.tabulate (halfR, fn k =>
-                let
-                  val freq = baseInvFreq k
-                  val r = 1.0 - ramp k
-                in
-                  (freq / factor) * (1.0 - r) + freq * r
-                end)
-          in
-            (vec, mscale)
-          end
-      | NnAttention.Llama3 {factor, lowFreqFactor, highFreqFactor, origMaxPos} =>
-          let
-            val pi2 = 2.0 * Math.pi
-            val lowWavelen = Real.fromInt origMaxPos / lowFreqFactor
-            val highWavelen = Real.fromInt origMaxPos / highFreqFactor
-            val vec =
-              RealVector.tabulate (halfR, fn k =>
-                let
-                  val freq = baseInvFreq k
-                  val wavelen = pi2 / freq
-                in
-                  if wavelen < highWavelen then freq
-                  else if wavelen > lowWavelen then freq / factor
-                  else
-                    let
-                      val smooth =
-                        (Real.fromInt origMaxPos / wavelen - lowFreqFactor)
-                        / (highFreqFactor - lowFreqFactor)
-                    in
-                      (1.0 - smooth) * (freq / factor) + smooth * freq
-                    end
-                end)
-          in
-            (vec, 1.0)
+            NnOps.rmsNorm {eps = #rmsNormEps cfg, weight = SOME effW} x
           end
     end
 
-  fun applyRopeFlat (xBytes : Word8Vector.vector, seqLen : int, numHeads : int, headDim : int,
-                     rotaryDim : int, posOffset : int, layout : NnAttention.rope_layout,
-                     invFreq : RealVector.vector, mscale : real) : RealArray.array =
+  fun applyScaledRopeHeadFirst (rt : rope_tables, posOffset : int, seqLen : int, x : Tensor.f32) : Tensor.f32 =
     let
-      val halfR = rotaryDim div 2
-      val out = RealArray.tabulate (seqLen * numHeads * headDim, fn i => BinaryFloat.getF32LE (xBytes, i * 4))
-      fun loopT t =
-        if t >= seqLen then ()
+      val shp = Tensor.shape x
+      val (nh, _, hd) =
+        case shp of
+          [h, s, d] => (h, s, d)
+        | _ => NnError.shapeError ("LlmRuntime.applyRope", "expected [numHeads, seqLen, headDim]")
+      val rotDim = #rotaryDim rt
+      val halfR = rotDim div 2
+      val invFreq = #invFreq rt
+      val mscale = #mscale rt
+      val xv = Tensor.toRealVector (Tensor.cast D.f64 x)
+      val outArr = RealArray.tabulate (nh * seqLen * hd, fn i => RealVector.sub (xv, i))
+      fun loop (h, t) =
+        if h >= nh then ()
+        else if t >= seqLen then loop (h + 1, 0)
         else
           let
             val pos = Real.fromInt (posOffset + t)
-            fun loopH h =
-              if h >= numHeads then ()
+            val base = (h * seqLen + t) * hd
+            fun rotPair k =
+              if k >= halfR then ()
               else
                 let
-                  val base = (t * numHeads + h) * headDim
-                  fun loopK k =
-                    if k >= halfR then ()
-                    else
-                      let
-                        val theta = pos * RealVector.sub (invFreq, k)
-                        val c = Math.cos theta * mscale
-                        val s = Math.sin theta * mscale
-                        val (i0, i1) =
-                          case layout of
-                            NnAttention.Interleaved => (base + 2 * k, base + 2 * k + 1)
-                          | NnAttention.SplitHalf => (base + k, base + k + halfR)
-                        val x0 = RealArray.sub (out, i0)
-                        val x1 = RealArray.sub (out, i1)
-                      in
-                        RealArray.update (out, i0, x0 * c - x1 * s);
-                        RealArray.update (out, i1, x0 * s + x1 * c);
-                        loopK (k + 1)
-                      end
+                  val theta = pos * RealVector.sub (invFreq, k)
+                  val c = Math.cos theta * mscale
+                  val s = Math.sin theta * mscale
+                  val (i0, i1) =
+                    case #layout rt of
+                      NnAttention.Interleaved => (base + 2 * k, base + 2 * k + 1)
+                    | NnAttention.SplitHalf => (base + k, base + k + halfR)
+                  val x0 = RealArray.sub (outArr, i0)
+                  val x1 = RealArray.sub (outArr, i1)
                 in
-                  loopK 0;
-                  loopH (h + 1)
+                  RealArray.update (outArr, i0, x0 * c - x1 * s);
+                  RealArray.update (outArr, i1, x0 * s + x1 * c);
+                  rotPair (k + 1)
                 end
           in
-            loopH 0;
-            loopT (t + 1)
+            rotPair 0;
+            loop (h, t + 1)
           end
-      val () = loopT 0
+      val () = loop (0, 0)
     in
-      out
+      Tensor.cast D.f32 (Tensor.fromRealVector (shp, RealArray.vector outArr))
     end
 
-  (* ---- Activations ---- *)
+  fun applyRopeHeadFirst (cfg : C.t, m : model, posOffset : int, seqLen : int, x : Tensor.f32) : Tensor.f32 =
+    if #arch cfg = C.Gpt2 then x
+    else
+      case #ropeTables m of
+        NONE =>
+          NnOps.rotaryEmbedding {
+            theta = #ropeTheta cfg,
+            positionOffset = posOffset,
+            interleaved = (#ropeLayout cfg = NnAttention.Interleaved)
+          } x
+      | SOME rt => applyScaledRopeHeadFirst (rt, posOffset, seqLen, x)
 
-  fun siluReal (x : real) : real =
-    if x >= 0.0 then x / (1.0 + Math.exp (~x))
-    else let val e = Math.exp x in (x * e) / (1.0 + e) end
+  (* ---- Attention (QKV Split, RoPE, KV-Cache, NnOps.scaledDotProductAttention) ---- *)
 
-  fun geluTanhReal (x : real) : real =
-    let
-      val k = 0.7978845608028654 (* sqrt(2 / pi) *)
-      val inner = k * (x + 0.044715 * x * x * x)
-    in
-      0.5 * x * (1.0 + Math.tanh inner)
-    end
+  fun toHeadFirst (t : Tensor.f32, seqLen : int, numHeads : int, headDim : int) : Tensor.f32 =
+    Tensor.contiguous
+      (Tensor.permute (Tensor.reshape (t, [seqLen, numHeads, headDim]), [1, 0, 2]))
 
-  (* ---- Layer Attention & MLP / MoE ---- *)
-
-  fun splitQkv (cfg : C.t, m : model, layerIdx : int, normX : Tensor.f32, seqLen : int)
-    : Word8Vector.vector * Word8Vector.vector * Word8Vector.vector =
+  fun splitQkvHeadFirst (cfg : C.t, m : model, layerIdx : int, normX : Tensor.f32, seqLen : int)
+    : Tensor.f32 * Tensor.f32 * Tensor.f32 =
     let
       val opName = "LlmRuntime.splitQkv"
       val iStr = Int.toString layerIdx
-      val qDim = #numHeads cfg * #headDim cfg
-      val kvDim = #numKvHeads cfg * #headDim cfg
+      val nh = #numHeads cfg
+      val nkv = #numKvHeads cfg
+      val hd = #headDim cfg
+      val qDim = nh * hd
+      val kvDim = nkv * hd
       val qOpt = findWeight (m, [
         "blk." ^ iStr ^ ".attn_q.weight",
         "model.layers." ^ iStr ^ ".self_attn.q_proj.weight"
@@ -628,22 +508,22 @@ struct
               "blk." ^ iStr ^ ".attn_v.weight",
               "model.layers." ^ iStr ^ ".self_attn.v_proj.weight"
             ])
-            val qb = Option.map f32TensorToRealVec (findF32Tensor (m, [
+            val qb = findF32Tensor (m, [
               "blk." ^ iStr ^ ".attn_q.bias",
               "model.layers." ^ iStr ^ ".self_attn.q_proj.bias"
-            ]))
-            val kb = Option.map f32TensorToRealVec (findF32Tensor (m, [
+            ])
+            val kb = findF32Tensor (m, [
               "blk." ^ iStr ^ ".attn_k.bias",
               "model.layers." ^ iStr ^ ".self_attn.k_proj.bias"
-            ]))
-            val vb = Option.map f32TensorToRealVec (findF32Tensor (m, [
+            ])
+            val vb = findF32Tensor (m, [
               "blk." ^ iStr ^ ".attn_v.bias",
               "model.layers." ^ iStr ^ ".self_attn.v_proj.bias"
-            ]))
+            ])
           in
-            (Tensor.toCompactBytes (linearF32 (qW, qb, normX)),
-             Tensor.toCompactBytes (linearF32 (kW, kb, normX)),
-             Tensor.toCompactBytes (linearF32 (vW, vb, normX)))
+            (toHeadFirst (linearF32 (qW, qb, normX), seqLen, nh, hd),
+             toHeadFirst (linearF32 (kW, kb, normX), seqLen, nkv, hd),
+             toHeadFirst (linearF32 (vW, vb, normX), seqLen, nkv, hd))
           end
       | NONE =>
           let
@@ -655,154 +535,64 @@ struct
               "transformer.h." ^ iStr ^ ".attn.c_attn.weight",
               neoxKey
             ])
-            val qkvB = Option.map f32TensorToRealVec (findF32Tensor (m, [
+            val qkvB = findF32Tensor (m, [
               "blk." ^ iStr ^ ".attn_qkv.bias",
               "model.layers." ^ iStr ^ ".self_attn.qkv_proj.bias",
               "transformer.h." ^ iStr ^ ".attn.c_attn.bias",
               "gpt_neox.layers." ^ iStr ^ ".attention.query_key_value.bias"
-            ]))
+            ])
             val qkv = linearF32 (qkvW, qkvB, normX)
-            val totBytes = Tensor.toCompactBytes qkv
-            val totalDim = qDim + 2 * kvDim
           in
             if isHfNeox andalso qDim = kvDim then
               let
-                val nh = #numHeads cfg
-                val hd = #headDim cfg
-                val qArr = Word8Array.array (seqLen * qDim * 4, 0w0)
-                val kArr = Word8Array.array (seqLen * kvDim * 4, 0w0)
-                val vArr = Word8Array.array (seqLen * kvDim * 4, 0w0)
-                fun copySeg (srcElem, dstArr, dstElem, count) =
-                  let
-                    val sB = srcElem * 4
-                    val dB = dstElem * 4
-                    val lenB = count * 4
-                    fun loop i =
-                      if i >= lenB then ()
-                      else (Word8Array.update (dstArr, dB + i, Word8Vector.sub (totBytes, sB + i));
-                            loop (i + 1))
-                  in
-                    loop 0
-                  end
-                fun loopT t =
-                  if t >= seqLen then ()
-                  else
-                    let
-                      fun loopH h =
-                        if h >= nh then ()
-                        else
-                          let
-                            val srcBase = t * totalDim + h * 3 * hd
-                            val dstBase = (t * nh + h) * hd
-                          in
-                            copySeg (srcBase, qArr, dstBase, hd);
-                            copySeg (srcBase + hd, kArr, dstBase, hd);
-                            copySeg (srcBase + 2 * hd, vArr, dstBase, hd);
-                            loopH (h + 1)
-                          end
-                    in
-                      loopH 0; loopT (t + 1)
-                    end
-                val () = loopT 0
+                val qkv4 = Tensor.reshape (qkv, [seqLen, nh, 3, hd])
               in
-                (Word8Array.vector qArr, Word8Array.vector kArr, Word8Array.vector vArr)
+                case Tensor.split {axis = 2, sizes = [1, 1, 1]} qkv4 of
+                  [q4, k4, v4] =>
+                    (toHeadFirst (q4, seqLen, nh, hd),
+                     toHeadFirst (k4, seqLen, nkv, hd),
+                     toHeadFirst (v4, seqLen, nkv, hd))
+                | _ => NnError.shapeError (opName, "unexpected NeoX QKV split arity")
               end
             else
-              let
-                val qArr = Word8Array.array (seqLen * qDim * 4, 0w0)
-                val kArr = Word8Array.array (seqLen * kvDim * 4, 0w0)
-                val vArr = Word8Array.array (seqLen * kvDim * 4, 0w0)
-                fun copySlice (srcElem, dstArr, dstElem, count) =
-                  let
-                    val sB = srcElem * 4
-                    val dB = dstElem * 4
-                    val lenB = count * 4
-                    fun loop i =
-                      if i >= lenB then ()
-                      else (Word8Array.update (dstArr, dB + i, Word8Vector.sub (totBytes, sB + i));
-                            loop (i + 1))
-                  in
-                    loop 0
-                  end
-                fun loopT t =
-                  if t >= seqLen then ()
-                  else
-                    let
-                      val sBase = t * totalDim
-                    in
-                      copySlice (sBase, qArr, t * qDim, qDim);
-                      copySlice (sBase + qDim, kArr, t * kvDim, kvDim);
-                      copySlice (sBase + qDim + kvDim, vArr, t * kvDim, kvDim);
-                      loopT (t + 1)
-                    end
-                val () = loopT 0
-              in
-                (Word8Array.vector qArr, Word8Array.vector kArr, Word8Array.vector vArr)
-              end
+              case Tensor.split {axis = 1, sizes = [qDim, kvDim, kvDim]} qkv of
+                [q2, k2, v2] =>
+                  (toHeadFirst (q2, seqLen, nh, hd),
+                   toHeadFirst (k2, seqLen, nkv, hd),
+                   toHeadFirst (v2, seqLen, nkv, hd))
+              | _ => NnError.shapeError (opName, "unexpected QKV split arity")
           end
     end
 
-  fun realArrSeqToHeadFirstTensor (arr : RealArray.array, seqLen : int, numHeads : int, headDim : int) : Tensor.f32 =
+  fun buildAttnMask (seqLen : int, totalLen : int, posOffset : int,
+                     causal : bool, winOpt : int option) : Tensor.f32 =
     let
-      val bytes = Word8Array.array (seqLen * numHeads * headDim * 4, 0w0)
-      fun loopH h =
-        if h >= numHeads then ()
-        else
-          let
-            fun loopT t =
-              if t >= seqLen then ()
-              else
-                let
-                  val srcBase = (t * numHeads + h) * headDim
-                  val dstBase = (h * seqLen + t) * headDim
-                  fun loopD d =
-                    if d >= headDim then ()
-                    else
-                      (BinaryFloat.setF32LE (bytes, (dstBase + d) * 4, RealArray.sub (arr, srcBase + d));
-                       loopD (d + 1))
-                in
-                  loopD 0;
-                  loopT (t + 1)
-                end
-          in
-            loopT 0;
-            loopH (h + 1)
-          end
-      val () = loopH 0
+      val negInf32 = Real32.negInf
+      val zero32 = r32 0.0
     in
-      Tensor.fromBytes D.f32 {shape = [numHeads, seqLen, headDim], order = Tensor.COrder, bytes = Word8Array.vector bytes}
+      Tensor.tabulate D.f32 ([1, seqLen, totalLen], fn [_, qi, kj] =>
+        let
+          val qPos = posOffset + qi
+          val okC = (not causal) orelse (kj <= qPos)
+          val okW =
+            case winOpt of
+              NONE => true
+            | SOME w => kj >= qPos - w + 1
+        in
+          if okC andalso okW then zero32 else negInf32
+        end
+        | _ => zero32)
     end
 
-  fun bytesSeqToHeadFirstTensor (src : Word8Vector.vector, seqLen : int, numHeads : int, headDim : int) : Tensor.f32 =
-    let
-      val bytes = Word8Array.array (seqLen * numHeads * headDim * 4, 0w0)
-      val elemBytes = headDim * 4
-      fun loopH h =
-        if h >= numHeads then ()
-        else
-          let
-            fun loopT t =
-              if t >= seqLen then ()
-              else
-                let
-                  val sB = (t * numHeads + h) * elemBytes
-                  val dB = (h * seqLen + t) * elemBytes
-                  fun loopI i =
-                    if i >= elemBytes then ()
-                    else (Word8Array.update (bytes, dB + i, Word8Vector.sub (src, sB + i));
-                          loopI (i + 1))
-                in
-                  loopI 0;
-                  loopT (t + 1)
-                end
-          in
-            loopT 0;
-            loopH (h + 1)
-          end
-      val () = loopH 0
-    in
-      Tensor.fromBytes D.f32 {shape = [numHeads, seqLen, headDim], order = Tensor.COrder, bytes = Word8Array.vector bytes}
-    end
+  fun repeatKvHeads (t : Tensor.f32, nkv : int, groupSize : int, totalLen : int, hd : int) : Tensor.f32 =
+    if groupSize = 1 then t
+    else
+      let
+        val tExp = Tensor.unsqueeze (t, 1)
+        val tBroad = Tensor.broadcastTo (tExp, [nkv, groupSize, totalLen, hd])
+      in
+        Tensor.reshape (tBroad, [nkv * groupSize, totalLen, hd])
+      end
 
   fun runAttention (cfg : C.t, m : model, layerIdx : int, normX : Tensor.f32,
                     seqLen : int, posOffset : int, kv : LlmKvCache.t) : Tensor.f32 * LlmKvCache.t =
@@ -812,158 +602,82 @@ struct
       val nh = #numHeads cfg
       val nkv = #numKvHeads cfg
       val hd = #headDim cfg
-      val (qBytes, kBytes, vBytes) = splitQkv (cfg, m, layerIdx, normX, seqLen)
+      val (qHF, kHF, vHF) = splitQkvHeadFirst (cfg, m, layerIdx, normX, seqLen)
 
-      val (qRotArr, kTensor) =
-        if #arch cfg = C.Gpt2 then
-          (RealArray.tabulate (seqLen * nh * hd, fn i => BinaryFloat.getF32LE (qBytes, i * 4)),
-           bytesSeqToHeadFirstTensor (kBytes, seqLen, nkv, hd))
-        else
-          let
-            val rotDim0 = Real.round (Real.fromInt hd * #partialRotaryFactor cfg)
-            val rotDim = Int.max (2, (rotDim0 div 2) * 2)
-            val (invFreq, mscale) = computeRopeInvFreq (hd, rotDim, #ropeTheta cfg, #ropeScaling cfg)
-            val qArr = applyRopeFlat (qBytes, seqLen, nh, hd, rotDim, posOffset, #ropeLayout cfg, invFreq, mscale)
-            val kArr = applyRopeFlat (kBytes, seqLen, nkv, hd, rotDim, posOffset, #ropeLayout cfg, invFreq, mscale)
-          in
-            (qArr, realArrSeqToHeadFirstTensor (kArr, seqLen, nkv, hd))
-          end
+      val qRot = applyRopeHeadFirst (cfg, m, posOffset, seqLen, qHF)
+      val kRot = applyRopeHeadFirst (cfg, m, posOffset, seqLen, kHF)
 
-      val vTensor = bytesSeqToHeadFirstTensor (vBytes, seqLen, nkv, hd)
-      val kv' = LlmKvCache.append layerIdx (kTensor, vTensor) kv
+      val kv' = LlmKvCache.append layerIdx (kRot, vHF) kv
       val (kAllT, vAllT) = LlmKvCache.getLayer layerIdx kv'
       val totalLen = posOffset + seqLen
-      val kAllBytes = Tensor.toCompactBytes kAllT
-      val vAllBytes = Tensor.toCompactBytes vAllT
 
       val winOpt =
         case #slidingWindowEvery cfg of
           NONE => #slidingWindow cfg
         | SOME period => if layerIdx mod period = 0 then #slidingWindow cfg else NONE
 
-      val scale = 1.0 / Math.sqrt (Real.fromInt hd)
-      val groupSize = nh div nkv
-      val outArr = RealArray.array (seqLen * nh * hd, 0.0)
-      val scoreArr = RealArray.array (totalLen, 0.0)
+      val attnOutHF =
+        case #attnLogitSoftcap cfg of
+          NONE =>
+            let
+              val maskOpt =
+                case winOpt of
+                  NONE => NONE
+                | SOME w =>
+                    if posOffset + seqLen <= w then NONE
+                    else SOME (buildAttnMask (seqLen, totalLen, posOffset, false, SOME w))
+            in
+              NnOps.scaledDotProductAttention {scale = NONE, mask = maskOpt, causal = true}
+                (qRot, kAllT, vAllT)
+            end
+        | SOME cap =>
+            let
+              val groupSize = nh div nkv
+              val kRep = repeatKvHeads (kAllT, nkv, groupSize, totalLen, hd)
+              val vRep = repeatKvHeads (vAllT, nkv, groupSize, totalLen, hd)
+              val scaleS = Tensor.scalar D.f32 (r32 (1.0 / Math.sqrt (Real.fromInt hd)))
+              val rawScores = Tensor.mul (Blas.bmm (qRot, Tensor.permute (kRep, [0, 2, 1])), scaleS)
+              val capS = Tensor.scalar D.f32 (r32 cap)
+              val cappedScores = Tensor.mul (capS, Tensor.tanh (Tensor.div (rawScores, capS)))
+              val mask = buildAttnMask (seqLen, totalLen, posOffset, true, winOpt)
+              val probs = NnOps.softmax {axis = ~1} (Tensor.add (cappedScores, mask))
+            in
+              Blas.bmm (probs, vRep)
+            end
 
-      fun loopT t =
-        if t >= seqLen then ()
-        else
-          let
-            val qPos = posOffset + t
-            val kMin =
-              case winOpt of
-                NONE => 0
-              | SOME w => Int.max (0, qPos - w + 1)
-            val kMax = qPos
-            fun loopH hq =
-              if hq >= nh then ()
-              else
-                let
-                  val hkv = hq div groupSize
-                  val qBase = (t * nh + hq) * hd
-                  val kvHeadBase = hkv * totalLen * hd
-                  fun computeScores (s, mx) =
-                    if s > kMax then mx
-                    else
-                      let
-                        val kBase = kvHeadBase + s * hd
-                        fun dotD (d, acc) =
-                          if d >= hd then acc
-                          else dotD (d + 1,
-                                 acc + RealArray.sub (qRotArr, qBase + d)
-                                       * BinaryFloat.getF32LE (kAllBytes, (kBase + d) * 4))
-                        val rawSc = dotD (0, 0.0) * scale
-                        val sc =
-                          case #attnLogitSoftcap cfg of
-                            NONE => rawSc
-                          | SOME cap => cap * Math.tanh (rawSc / cap)
-                      in
-                        RealArray.update (scoreArr, s, sc);
-                        computeScores (s + 1, if s = kMin then sc else Real.max (mx, sc))
-                      end
-                  val maxSc = computeScores (kMin, Real.negInf)
-                  fun expAndSum (s, acc) =
-                    if s > kMax then acc
-                    else
-                      let val e = Math.exp (RealArray.sub (scoreArr, s) - maxSc)
-                      in RealArray.update (scoreArr, s, e); expAndSum (s + 1, acc + e) end
-                  val sumE = expAndSum (kMin, 0.0)
-                  val invSum = if sumE > 0.0 then 1.0 / sumE else 0.0
-                  val outBase = (t * nh + hq) * hd
-                  fun accumV s =
-                    if s > kMax then ()
-                    else
-                      let
-                        val p = RealArray.sub (scoreArr, s) * invSum
-                        val vBase = kvHeadBase + s * hd
-                        fun addD d =
-                          if d >= hd then ()
-                          else
-                            (RealArray.update (outArr, outBase + d,
-                               RealArray.sub (outArr, outBase + d)
-                               + p * BinaryFloat.getF32LE (vAllBytes, (vBase + d) * 4));
-                             addD (d + 1))
-                      in
-                        addD 0;
-                        accumV (s + 1)
-                      end
-                in
-                  accumV kMin;
-                  loopH (hq + 1)
-                end
-          in
-            loopH 0;
-            loopT (t + 1)
-          end
-      val () = loopT 0
-
-      val attnCtx = realArrToF32Tensor ([seqLen, nh * hd], outArr)
+      val attnCtx = Tensor.reshape (Tensor.permute (attnOutHF, [1, 0, 2]), [seqLen, nh * hd])
       val oW = reqWeight (opName, m, [
         "blk." ^ iStr ^ ".attn_output.weight",
         "model.layers." ^ iStr ^ ".self_attn.o_proj.weight",
         "transformer.h." ^ iStr ^ ".attn.c_proj.weight",
         "gpt_neox.layers." ^ iStr ^ ".attention.dense.weight"
       ])
-      val oB = Option.map f32TensorToRealVec (findF32Tensor (m, [
+      val oB = findF32Tensor (m, [
         "blk." ^ iStr ^ ".attn_output.bias",
         "model.layers." ^ iStr ^ ".self_attn.o_proj.bias",
         "transformer.h." ^ iStr ^ ".attn.c_proj.bias",
         "gpt_neox.layers." ^ iStr ^ ".attention.dense.bias"
-      ]))
+      ])
     in
       (linearF32 (oW, oB, attnCtx), kv')
     end
 
-  fun runGatedMlpWithWeights (gateW : Q.qtensor, gateB : RealVector.vector option,
-                              upW : Q.qtensor, upB : RealVector.vector option,
-                              downW : Q.qtensor, downB : RealVector.vector option,
+  (* ---- MLP & Mixture-of-Experts over NnOps ---- *)
+
+  fun runGatedMlpWithWeights (gateW : Q.qtensor, gateB : Tensor.f32 option,
+                              upW : Q.qtensor, upB : Tensor.f32 option,
+                              downW : Q.qtensor, downB : Tensor.f32 option,
                               useGelu : bool, x : Tensor.f32) : Tensor.f32 =
     let
       val g = linearF32 (gateW, gateB, x)
       val u = linearF32 (upW, upB, x)
-      val n = Tensor.size g
-      val gBytes = Tensor.toCompactBytes g
-      val uBytes = Tensor.toCompactBytes u
-      val hBytes = Word8Array.array (n * 4, 0w0)
-      fun loop i =
-        if i >= n then ()
-        else
-          let
-            val gv = BinaryFloat.getF32LE (gBytes, i * 4)
-            val uv = BinaryFloat.getF32LE (uBytes, i * 4)
-            val act = if useGelu then geluTanhReal gv else siluReal gv
-          in
-            BinaryFloat.setF32LE (hBytes, i * 4, act * uv);
-            loop (i + 1)
-          end
-      val () = loop 0
-      val h = Tensor.fromBytes D.f32 {shape = Tensor.shape g, order = Tensor.COrder, bytes = Word8Array.vector hBytes}
+      val act = if useGelu then NnOps.gelu {approximate = true} g else NnOps.silu g
+      val h = Tensor.mul (act, u)
     in
       linearF32 (downW, downB, h)
     end
 
-  fun runDenseMlp (cfg : C.t, m : model, layerIdx : int, x : Tensor.f32, seqLen : int) : Tensor.f32 =
+  fun runDenseMlp (cfg : C.t, m : model, layerIdx : int, x : Tensor.f32) : Tensor.f32 =
     let
       val opName = "LlmRuntime.runDenseMlp"
       val iStr = Int.toString layerIdx
@@ -975,29 +689,19 @@ struct
               "blk." ^ iStr ^ ".ffn_up.weight",
               "transformer.h." ^ iStr ^ ".mlp.c_fc.weight"
             ])
-            val fcB = Option.map f32TensorToRealVec (findF32Tensor (m, [
+            val fcB = findF32Tensor (m, [
               "blk." ^ iStr ^ ".ffn_up.bias",
               "transformer.h." ^ iStr ^ ".mlp.c_fc.bias"
-            ]))
+            ])
             val projW = reqWeight (opName, m, [
               "blk." ^ iStr ^ ".ffn_down.weight",
               "transformer.h." ^ iStr ^ ".mlp.c_proj.weight"
             ])
-            val projB = Option.map f32TensorToRealVec (findF32Tensor (m, [
+            val projB = findF32Tensor (m, [
               "blk." ^ iStr ^ ".ffn_down.bias",
               "transformer.h." ^ iStr ^ ".mlp.c_proj.bias"
-            ]))
-            val h0 = linearF32 (fcW, fcB, x)
-            val n = Tensor.size h0
-            val hBytes = Tensor.toCompactBytes h0
-            val actBytes = Word8Array.array (n * 4, 0w0)
-            fun loop i =
-              if i >= n then ()
-              else (BinaryFloat.setF32LE (actBytes, i * 4, geluTanhReal (BinaryFloat.getF32LE (hBytes, i * 4)));
-                    loop (i + 1))
-            val () = loop 0
-            val h1 = Tensor.fromBytes D.f32 {shape = Tensor.shape h0, order = Tensor.COrder,
-                                            bytes = Word8Array.vector actBytes}
+            ])
+            val h1 = NnOps.gelu {approximate = true} (linearF32 (fcW, fcB, x))
           in
             linearF32 (projW, projB, h1)
           end
@@ -1007,29 +711,19 @@ struct
               "blk." ^ iStr ^ ".ffn_up.weight",
               "gpt_neox.layers." ^ iStr ^ ".mlp.dense_h_to_4h.weight"
             ])
-            val fcB = Option.map f32TensorToRealVec (findF32Tensor (m, [
+            val fcB = findF32Tensor (m, [
               "blk." ^ iStr ^ ".ffn_up.bias",
               "gpt_neox.layers." ^ iStr ^ ".mlp.dense_h_to_4h.bias"
-            ]))
+            ])
             val projW = reqWeight (opName, m, [
               "blk." ^ iStr ^ ".ffn_down.weight",
               "gpt_neox.layers." ^ iStr ^ ".mlp.dense_4h_to_h.weight"
             ])
-            val projB = Option.map f32TensorToRealVec (findF32Tensor (m, [
+            val projB = findF32Tensor (m, [
               "blk." ^ iStr ^ ".ffn_down.bias",
               "gpt_neox.layers." ^ iStr ^ ".mlp.dense_4h_to_h.bias"
-            ]))
-            val h0 = linearF32 (fcW, fcB, x)
-            val n = Tensor.size h0
-            val hBytes = Tensor.toCompactBytes h0
-            val actBytes = Word8Array.array (n * 4, 0w0)
-            fun loop i =
-              if i >= n then ()
-              else (BinaryFloat.setF32LE (actBytes, i * 4, geluTanhReal (BinaryFloat.getF32LE (hBytes, i * 4)));
-                    loop (i + 1))
-            val () = loop 0
-            val h1 = Tensor.fromBytes D.f32 {shape = Tensor.shape h0, order = Tensor.COrder,
-                                            bytes = Word8Array.vector actBytes}
+            ])
+            val h1 = NnOps.gelu {approximate = true} (linearF32 (fcW, fcB, x))
           in
             linearF32 (projW, projB, h1)
           end
@@ -1040,10 +734,10 @@ struct
               "blk." ^ iStr ^ ".ffn_down.weight",
               "model.layers." ^ iStr ^ ".mlp.down_proj.weight"
             ])
-            val downB = Option.map f32TensorToRealVec (findF32Tensor (m, [
+            val downB = findF32Tensor (m, [
               "blk." ^ iStr ^ ".ffn_down.bias",
               "model.layers." ^ iStr ^ ".mlp.down_proj.bias"
-            ]))
+            ])
             val gateWOpt = findWeight (m, [
               "blk." ^ iStr ^ ".ffn_gate.weight",
               "model.layers." ^ iStr ^ ".mlp.gate_proj.weight"
@@ -1056,56 +750,34 @@ struct
                     "blk." ^ iStr ^ ".ffn_up.weight",
                     "model.layers." ^ iStr ^ ".mlp.up_proj.weight"
                   ])
-                  val gateB = Option.map f32TensorToRealVec (findF32Tensor (m, [
+                  val gateB = findF32Tensor (m, [
                     "blk." ^ iStr ^ ".ffn_gate.bias",
                     "model.layers." ^ iStr ^ ".mlp.gate_proj.bias"
-                  ]))
-                  val upB = Option.map f32TensorToRealVec (findF32Tensor (m, [
+                  ])
+                  val upB = findF32Tensor (m, [
                     "blk." ^ iStr ^ ".ffn_up.bias",
                     "model.layers." ^ iStr ^ ".mlp.up_proj.bias"
-                  ]))
+                  ])
                 in
                   runGatedMlpWithWeights (gateW, gateB, upW, upB, downW, downB, useGelu, x)
                 end
             | NONE =>
-                (* Fused gate_up_proj (Phi-3) *)
                 let
                   val gateUpW = reqWeight (opName, m, [
                     "blk." ^ iStr ^ ".ffn_up.weight",
                     "model.layers." ^ iStr ^ ".mlp.gate_up_proj.weight"
                   ])
-                  val gateUpB = Option.map f32TensorToRealVec (findF32Tensor (m, [
+                  val gateUpB = findF32Tensor (m, [
                     "blk." ^ iStr ^ ".ffn_up.bias",
                     "model.layers." ^ iStr ^ ".mlp.gate_up_proj.bias"
-                  ]))
+                  ])
                   val gu = linearF32 (gateUpW, gateUpB, x)
                   val inter = #intermediateSize cfg
-                  val guBytes = Tensor.toCompactBytes gu
-                  val hBytes = Word8Array.array (seqLen * inter * 4, 0w0)
-                  fun loopT t =
-                    if t >= seqLen then ()
-                    else
-                      let
-                        val srcBase = t * 2 * inter
-                        val dstBase = t * inter
-                        fun loopI i =
-                          if i >= inter then ()
-                          else
-                            let
-                              val gv = BinaryFloat.getF32LE (guBytes, (srcBase + i) * 4)
-                              val uv = BinaryFloat.getF32LE (guBytes, (srcBase + inter + i) * 4)
-                            in
-                              BinaryFloat.setF32LE (hBytes, (dstBase + i) * 4, siluReal gv * uv);
-                              loopI (i + 1)
-                            end
-                      in
-                        loopI 0; loopT (t + 1)
-                      end
-                  val () = loopT 0
-                  val h = Tensor.fromBytes D.f32 {shape = [seqLen, inter], order = Tensor.COrder,
-                                                  bytes = Word8Array.vector hBytes}
                 in
-                  linearF32 (downW, downB, h)
+                  case Tensor.split {axis = 1, sizes = [inter, inter]} gu of
+                    [g, u] =>
+                      linearF32 (downW, downB, Tensor.mul (NnOps.silu g, u))
+                  | _ => NnError.shapeError (opName, "unexpected gate_up_proj split arity")
                 end
           end
     end
@@ -1136,9 +808,8 @@ struct
         "model.layers." ^ iStr ^ ".block_sparse_moe.gate.weight",
         "model.layers." ^ iStr ^ ".mlp.gate.weight"
       ])
-      val routerLogits = linearF32 (routerW, NONE, x)
-      val rBytes = Tensor.toCompactBytes routerLogits
-      val xBytes = Tensor.toCompactBytes x
+      val routerProbs = NnOps.softmax {axis = ~1} (linearF32 (routerW, NONE, x))
+      val probsVec = Tensor.toRealVector (Tensor.cast D.f64 routerProbs)
 
       fun getExpertWeights e =
         let
@@ -1177,49 +848,32 @@ struct
           (gW, uW, dW)
         end
 
-      val outArr = RealArray.array (seqLen * hidden, 0.0)
-      fun loopT t =
-        if t >= seqLen then ()
-        else
+      val tokRows =
+        List.tabulate (seqLen, fn t =>
           let
             val rBase = t * nExperts
-            val logitsT = List.tabulate (nExperts, fn e => (e, BinaryFloat.getF32LE (rBytes, (rBase + e) * 4)))
-            val maxL = List.foldl (fn ((_, l), mx) => Real.max (l, mx)) Real.negInf logitsT
-            val exps = List.map (fn (e, l) => (e, Math.exp (l - maxL))) logitsT
-            val sumE = List.foldl (fn ((_, v), a) => a + v) 0.0 exps
-            val probsAll = List.map (fn (e, v) => (e, v / sumE)) exps
-            val sorted = ListSort.sort (fn ((_, a), (_, b)) => Real.compare (b, a)) probsAll
+            val probsT = List.tabulate (nExperts, fn e => (e, RealVector.sub (probsVec, rBase + e)))
+            val sorted = ListSort.sort (fn ((_, a), (_, b)) => Real.compare (b, a)) probsT
             val chosen0 = List.take (sorted, Int.min (topK, nExperts))
             val chosen =
               if not (#normTopkProb cfg) then chosen0
               else
                 let val s = List.foldl (fn ((_, w), a) => a + w) 0.0 chosen0
                 in List.map (fn (e, w) => (e, if s > 0.0 then w / s else w)) chosen0 end
-
-            val xTokBytes = Word8VectorSlice.vector (Word8VectorSlice.slice (xBytes, t * hidden * 4, SOME (hidden * 4)))
-            val xTok = Tensor.fromBytes D.f32 {shape = [1, hidden], order = Tensor.COrder, bytes = xTokBytes}
-            val outBase = t * hidden
-          in
-            List.app (fn (e, weight) =>
+            val xTok = Tensor.unsqueeze (Tensor.slice (x, [Tensor.Idx t, Tensor.All]), 0)
+            fun addExp ((e, weight), accT) =
               let
                 val (gW, uW, dW) = getExpertWeights e
                 val eOut = runGatedMlpWithWeights (gW, NONE, uW, NONE, dW, NONE, false, xTok)
-                val eBytes = Tensor.toCompactBytes eOut
-                fun addI i =
-                  if i >= hidden then ()
-                  else
-                    (RealArray.update (outArr, outBase + i,
-                       RealArray.sub (outArr, outBase + i) + weight * BinaryFloat.getF32LE (eBytes, i * 4));
-                     addI (i + 1))
+                val scaled = Tensor.mul (eOut, Tensor.scalar D.f32 (r32 weight))
               in
-                addI 0
-              end) chosen;
-            loopT (t + 1)
-          end
-      val () = loopT 0
-      val moeOut = realArrToF32Tensor ([seqLen, hidden], outArr)
+                Tensor.add (accT, scaled)
+              end
+          in
+            List.foldl addExp (Tensor.zeros D.f32 [1, hidden]) chosen
+          end)
+      val moeOut = Tensor.concat {axis = 0} tokRows
     in
-      (* Optional shared expert (Qwen-MoE) *)
       case findWeight (m, [
         "blk." ^ iStr ^ ".ffn_gate_shexp.weight",
         "model.layers." ^ iStr ^ ".mlp.shared_expert.gate_proj.weight"
@@ -1243,43 +897,52 @@ struct
               ]) of
                 NONE => shOut
               | SOME shGateInpW =>
-                  let
-                    val sg = linearF32 (shGateInpW, NONE, x)
-                    val sgBytes = Tensor.toCompactBytes sg
-                    val shBytes = Tensor.toCompactBytes shOut
-                    val scArr = Word8Array.array (seqLen * hidden * 4, 0w0)
-                    fun loopT t =
-                      if t >= seqLen then ()
-                      else
-                        let
-                          val gv = BinaryFloat.getF32LE (sgBytes, t * 4)
-                          val gate = 1.0 / (1.0 + Math.exp (~gv))
-                          val base = t * hidden
-                          fun loopI i =
-                            if i >= hidden then ()
-                            else
-                              (BinaryFloat.setF32LE (scArr, (base + i) * 4,
-                                 gate * BinaryFloat.getF32LE (shBytes, (base + i) * 4));
-                               loopI (i + 1))
-                        in
-                          loopI 0; loopT (t + 1)
-                        end
-                    val () = loopT 0
-                  in
-                    Tensor.fromBytes D.f32 {shape = [seqLen, hidden], order = Tensor.COrder,
-                                            bytes = Word8Array.vector scArr}
-                  end
+                  let val gate = NnOps.sigmoid (linearF32 (shGateInpW, NONE, x))
+                  in Tensor.mul (gate, shOut) end
           in
-            addResidual (moeOut, shScaled)
+            Tensor.add (moeOut, shScaled)
           end
     end
 
   fun runMlp (cfg : C.t, m : model, layerIdx : int, x : Tensor.f32, seqLen : int) : Tensor.f32 =
     case #numExperts cfg of
-      SOME n => if n > 1 then runMoeMlp (cfg, m, layerIdx, x, seqLen) else runDenseMlp (cfg, m, layerIdx, x, seqLen)
-    | NONE => runDenseMlp (cfg, m, layerIdx, x, seqLen)
+      SOME n => if n > 1 then runMoeMlp (cfg, m, layerIdx, x, seqLen) else runDenseMlp (cfg, m, layerIdx, x)
+    | NONE => runDenseMlp (cfg, m, layerIdx, x)
 
-  (* ---- Full Forward Pass ---- *)
+  (* ---- Token & Position Embedding ---- *)
+
+  fun lookupRows (opName : string, qt : Q.qtensor, indices : int list,
+                  vocabBound : int, hidden : int, errKind : string) : Tensor.f32 =
+    let
+      val () =
+        List.app (fn idx =>
+          if idx < 0 orelse idx >= vocabBound then
+            if errKind = "limit" then
+              NnError.limitError (opName, "position " ^ Int.toString idx ^ " exceeds maxPositionEmbeddings")
+            else
+              NnError.argError (opName,
+                "token ID " ^ Int.toString idx ^ " out of bounds [0, " ^ Int.toString vocabBound ^ ")")
+          else ()) indices
+      val seqLen = List.length indices
+    in
+      case #qtype qt of
+        Q.F32 =>
+          let
+            val idxT = Tensor.fromList D.i64 ([seqLen], List.map Int64.fromInt indices)
+          in
+            NnOps.embedding {paddingIdx = NONE} (Q.dequantizeF32 qt, idxT)
+          end
+      | _ =>
+          let
+            val rb = Q.rowBytes (#qtype qt) hidden
+            val rows =
+              List.map (fn idx =>
+                Tensor.unsqueeze (Q.dequantizeRowF32 (#qtype qt) (#bytes qt, idx * rb, hidden), 0))
+                indices
+          in
+            Tensor.concat {axis = 0} rows
+          end
+    end
 
   fun embedTokens (cfg : C.t, m : model, tokenIds : int list, posOffset : int) : Tensor.f32 =
     let
@@ -1292,61 +955,27 @@ struct
       ])
       val seqLen = List.length tokenIds
       val hidden = #hiddenSize cfg
-      val vocab = #vocabSize cfg
-      val rb = Q.rowBytes (#qtype embW) hidden
-      val out = RealArray.array (seqLen * hidden, 0.0)
-      val scale = #embedScale cfg
+      val emb0 = lookupRows (opName, embW, tokenIds, #vocabSize cfg, hidden, "arg")
+      val emb =
+        if Real.== (#embedScale cfg, 1.0) then emb0
+        else Tensor.mul (emb0, Tensor.scalar D.f32 (r32 (#embedScale cfg)))
       val posOpt =
         if #arch cfg = C.Gpt2 then
           findWeight (m, ["position_embd.weight", "transformer.wpe.weight"])
         else NONE
-
-      fun fillTok ([], _) = ()
-        | fillTok (tid :: rest, t) =
-            let
-              val () =
-                if tid < 0 orelse tid >= vocab then
-                  NnError.argError (opName,
-                    "token ID " ^ Int.toString tid ^ " out of bounds [0, " ^ Int.toString vocab ^ ")")
-                else ()
-              val rowT = Q.dequantizeRowF32 (#qtype embW) (#bytes embW, tid * rb, hidden)
-              val rowBytes = Tensor.toCompactBytes rowT
-              val base = t * hidden
-              val posRowOpt =
-                case posOpt of
-                  NONE => NONE
-                | SOME pw =>
-                    let
-                      val pos = posOffset + t
-                      val pMax = #maxPositionEmbeddings cfg
-                    in
-                      if pos < 0 orelse pos >= pMax then
-                        NnError.limitError (opName, "position " ^ Int.toString pos ^ " exceeds maxPositionEmbeddings")
-                      else
-                        let val prb = Q.rowBytes (#qtype pw) hidden
-                        in SOME (Tensor.toCompactBytes (Q.dequantizeRowF32 (#qtype pw) (#bytes pw, pos * prb, hidden))) end
-                    end
-              fun loopD d =
-                if d >= hidden then ()
-                else
-                  let
-                    val ev = BinaryFloat.getF32LE (rowBytes, d * 4) * scale
-                    val pv =
-                      case posRowOpt of
-                        NONE => 0.0
-                      | SOME pb => BinaryFloat.getF32LE (pb, d * 4)
-                  in
-                    RealArray.update (out, base + d, ev + pv);
-                    loopD (d + 1)
-                  end
-            in
-              loopD 0;
-              fillTok (rest, t + 1)
-            end
-      val () = fillTok (tokenIds, 0)
     in
-      realArrToF32Tensor ([seqLen, hidden], out)
+      case posOpt of
+        NONE => emb
+      | SOME pw =>
+          let
+            val posIds = List.tabulate (seqLen, fn t => posOffset + t)
+            val posEmb = lookupRows (opName, pw, posIds, #maxPositionEmbeddings cfg, hidden, "limit")
+          in
+            Tensor.add (emb, posEmb)
+          end
     end
+
+  (* ---- Full Forward Pass ---- *)
 
   fun forward (m : model, kv : LlmKvCache.t, tokenIds : int list) : Tensor.f32 * LlmKvCache.t =
     let
@@ -1395,7 +1024,7 @@ struct
                      "gpt_neox.layers." ^ lStr ^ ".post_attention_layernorm.bias"],
                     h)
                 val mlpOut = runMlp (cfg, m, l, ffnNorm, seqLen)
-                val hNext = addResidual (h, addResidual (attnOut0, mlpOut))
+                val hNext = Tensor.add (h, Tensor.add (attnOut0, mlpOut))
               in
                 runLayers (l + 1, hNext, kvNext)
               end
@@ -1407,7 +1036,7 @@ struct
                      "model.layers." ^ lStr ^ ".post_attention_layernorm.weight"],
                     [],
                     attnOut0)
-                val h1 = addResidual (h, attnOut)
+                val h1 = Tensor.add (h, attnOut)
                 val ffnNorm =
                   applyNorm (cfg, m,
                     ["blk." ^ lStr ^ ".ffn_norm.weight",
@@ -1421,13 +1050,13 @@ struct
                      "model.layers." ^ lStr ^ ".post_feedforward_layernorm.weight"],
                     [],
                     mlpOut0)
-                val h2 = addResidual (h1, mlpOut)
+                val h2 = Tensor.add (h1, mlpOut)
               in
                 runLayers (l + 1, h2, kvNext)
               end
             else
               let
-                val h1 = addResidual (h, attnOut0)
+                val h1 = Tensor.add (h, attnOut0)
                 val ffnNorm =
                   applyNorm (cfg, m,
                     ["blk." ^ lStr ^ ".ffn_norm.weight",
@@ -1438,7 +1067,7 @@ struct
                      "transformer.h." ^ lStr ^ ".ln_2.bias"],
                     h1)
                 val mlpOut = runMlp (cfg, m, l, ffnNorm, seqLen)
-                val h2 = addResidual (h1, mlpOut)
+                val h2 = Tensor.add (h1, mlpOut)
               in
                 runLayers (l + 1, h2, kvNext)
               end
@@ -1457,14 +1086,7 @@ struct
            "gpt_neox.final_layer_norm.bias"],
           hFinal)
 
-      (* Extract last token state [hiddenSize] *)
-      val hidden = #hiddenSize cfg
-      val hBytes = Tensor.toCompactBytes hNorm
-      val lastSlice =
-        Word8VectorSlice.vector
-          (Word8VectorSlice.slice (hBytes, (seqLen - 1) * hidden * 4, SOME (hidden * 4)))
-      val lastVec = Tensor.fromBytes D.f32 {shape = [hidden], order = Tensor.COrder, bytes = lastSlice}
-
+      val lastVec = Tensor.slice (hNorm, [Tensor.Idx (seqLen - 1), Tensor.All])
       val lmHeadW =
         case findWeight (m, ["output.weight", "lm_head.weight"]) of
           SOME w => w
@@ -1475,24 +1097,16 @@ struct
               "transformer.wte.weight",
               "gpt_neox.embed_in.weight"
             ])
-      val logits0 = Q.matVec (lmHeadW, lastVec)
+      val logits0 =
+        case #qtype lmHeadW of
+          Q.F32 => NnOps.linear {weight = Q.dequantizeF32 lmHeadW, bias = NONE} lastVec
+        | _ => Q.matVec (lmHeadW, lastVec)
       val logits =
         case #finalLogitSoftcap cfg of
           NONE => logits0
         | SOME cap =>
-            let
-              val n = Tensor.size logits0
-              val lb = Tensor.toCompactBytes logits0
-              val out = Word8Array.array (n * 4, 0w0)
-              fun loop i =
-                if i >= n then ()
-                else
-                  let val v = BinaryFloat.getF32LE (lb, i * 4)
-                  in BinaryFloat.setF32LE (out, i * 4, cap * Math.tanh (v / cap)); loop (i + 1) end
-              val () = loop 0
-            in
-              Tensor.fromBytes D.f32 {shape = [n], order = Tensor.COrder, bytes = Word8Array.vector out}
-            end
+            let val c = Tensor.scalar D.f32 (r32 cap)
+            in Tensor.mul (c, Tensor.tanh (Tensor.div (logits0, c))) end
     in
       (logits, kvFinal)
     end

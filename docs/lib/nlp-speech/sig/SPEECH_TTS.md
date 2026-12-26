@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 13 of 13 entries documented |
+| Documentation | 15 of 15 entries documented |
 | Tests | not listed |
 | Source | [lib/nlp/speech/speech\_tts\_sig.sml](../../../../lib/nlp/speech/speech_tts_sig.sml) |
 
@@ -56,6 +56,8 @@ sig
   val <a href="#val-synthesizepsoladiphones">synthesizePsolaDiphones</a> : diphone_bank -&gt; voice_params -&gt; SpeechPhoneme.phoneme list -&gt; Audio.t
   val <a href="#val-synthesizetext">synthesizeText</a> : voice_params -&gt; string -&gt; Audio.t
   val <a href="#val-synthesizessml">synthesizeSsml</a> : voice_params -&gt; SpeechSsml.document -&gt; Audio.t
+  val <a href="#val-purebackend">pureBackend</a> : tts_backend
+  val <a href="#val-currentbackend">currentBackend</a> : unit -&gt; tts_backend
   val <a href="#val-registerbackend">registerBackend</a> : tts_backend -&gt; unit
   val <a href="#val-withbackend">withBackend</a> : tts_backend -&gt; (unit -&gt; 'a) -&gt; 'a
 end
@@ -211,13 +213,31 @@ val synthesizeSsml : voice_params -> SpeechSsml.document -> Audio.t
 
 **Example** `Audio.frameCount (SpeechTts.synthesizeSsml SpeechTts.defaultVoice (SpeechSsml.parse "<speak>hello</speak>")) > 0`
 
+### <a name="val-purebackend"></a>`pureBackend`
+
+```sml
+val pureBackend : tts_backend
+```
+
+Built-in pure-SML Klatt/PSOLA backend whose `synthesize` hook declines (`NONE`).
+
+### <a name="val-currentbackend"></a>`currentBackend`
+
+```sml
+val currentBackend : unit -> tts_backend
+```
+
+`currentBackend ()` returns the currently active TTS backend.
+
+**Example** `#name (SpeechTts.currentBackend ()) = "pure-sml"`
+
 ### <a name="val-registerbackend"></a>`registerBackend`
 
 ```sml
 val registerBackend : tts_backend -> unit
 ```
 
-`registerBackend backend` registers a pluggable [`tts_backend`](#type-tts_backend) onto the active stack.
+`registerBackend backend` sets the global active TTS backend to `backend`.
 
 ### <a name="val-withbackend"></a>`withBackend`
 
@@ -225,7 +245,7 @@ val registerBackend : tts_backend -> unit
 val withBackend : tts_backend -> (unit -> 'a) -> 'a
 ```
 
-`withBackend backend f` runs `f ()` with `backend` active, restoring the prior registry on return or raise.
+`withBackend backend f` runs `f ()` with `backend` active, restoring the prior backend on return or raise.
 
 **Example** `SpeechTts.withBackend {name = "test", synthesize = fn _ => fn _ => NONE} (fn () => Audio.frameCount (SpeechTts.synthesizeText SpeechTts.defaultVoice "hi") > 0)`
 

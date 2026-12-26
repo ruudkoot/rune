@@ -353,7 +353,7 @@ end
 val bpeSpansToDraw : subword_config -> BpeTokenizer.token_span list -> Draw.scene
 ```
 
-`bpeSpansToDraw cfg spans` renders a subword boundary and ID strip from [`BpeTokenizer.token_span`](../../nlp/sig/BPE_TOKENIZER.md#type-token_span) entries.
+`bpeSpansToDraw cfg spans` renders a subword boundary and ID strip from [`BpeTokenizer.token_span`](../../nlp-tokenizers/sig/BPE_TOKENIZER.md#type-token_span) entries.
 
 **Example** `let val book = FontBook.default () val sc = NlpVizText.bpeSpansToDraw (NlpVizText.defaultSubwordConfig book) [{id = 1, token = "play", startByte = 0, endByte = 4}, {id = 2, token = "##ing", startByte = 4, endByte = 7}] in #widthPt sc > 0.0 end`
 

@@ -630,6 +630,27 @@ struct
 
       val customOverBeOut = Be.withBackend mockBe (fn () =>
         #2 (List.hd (RT.run sessCustom xIn)))
+
+      (* Verify OnnxRuntime Conv & Attention dispatch through NnOps -> NnBackend hooks *)
+      val convCalls = ref 0
+      val sdpaCalls = ref 0
+      val opsHookBe : Be.backend = {
+        name = "onnx-nnops-hook",
+        conv2dForward = fn _ => (convCalls := !convCalls + 1; NONE),
+        sdpaForward = fn _ => (sdpaCalls := !sdpaCalls + 1; NONE),
+        qgemv = fn _ => NONE,
+        qgemm = fn _ => NONE,
+        onnxEvalNode = fn _ => NONE
+      }
+      val () = Be.withBackend opsHookBe (fn () =>
+        (ignore (runOp1 ("Conv", [attrIs ("kernel_shape", [2, 2]), attrIs ("strides", [1, 1])],
+          [("x", f64 ([1, 1, 3, 3], List.tabulate (9, Real.fromInt))),
+           ("w", f64 ([1, 1, 2, 2], [1.0, 0.0, 0.0, 1.0]))],
+          O.DT_DOUBLE, [1, 1, 2, 2]));
+         ignore (runOp1 ("Attention", [attrI ("num_heads", 1)],
+          [("x", f64 ([1, 2, 2], [1.0, 0.0, 0.0, 1.0])),
+           ("w", f64 ([2, 6], List.tabulate (12, fn i => if i mod 3 = 0 then 1.0 else 0.0)))],
+          O.DT_DOUBLE, [1, 2, 2]))))
     in
       Expect.raises ("unregistered custom op raises UnsupportedOp",
         fn E.NnError {code = E.UnsupportedOp, ...} => true | _ => false,
@@ -637,7 +658,9 @@ struct
       check ("NnBackend #onnxEvalNode invoked when no customOp registered",
         !beCalls = 1 andalso dynApprox (1e~12, beOut, f64 ([2], [201.0, 202.0])));
       check ("registerCustomOp takes priority over NnBackend #onnxEvalNode",
-        !beCalls = 1 andalso dynApprox (1e~12, customOverBeOut, f64 ([2], [101.0, 102.0])))
+        !beCalls = 1 andalso dynApprox (1e~12, customOverBeOut, f64 ([2], [101.0, 102.0])));
+      check ("OnnxRuntime Conv & Attention dispatch through NnOps -> NnBackend",
+        !convCalls = 1 andalso !sdpaCalls = 1)
     end
 
   fun roundTripO2 (m : O.model) : RT.session =

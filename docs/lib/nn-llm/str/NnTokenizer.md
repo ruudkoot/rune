@@ -16,9 +16,11 @@
 structure NnTokenizer :> NN_TOKENIZER
 ```
 
-Pure Standard ML self-contained LLM tokenizer supporting Byte-Level BPE,
-SentencePiece BPE, SentencePiece Unigram Viterbi, and WordPiece, loaded from
-GGUF metadata or HuggingFace tokenizer.json.
+Pure Standard ML LLM tokenizer adapter over `lib/nlp/tokenizers`
+([`Tokenizer`](../../nlp-tokenizers/str/Tokenizer.md), [`BpeTokenizer`](../../nlp-tokenizers/str/BpeTokenizer.md), [`Tiktoken`](../../nlp-tokenizers/str/Tiktoken.md), [`TokenizerStream`](../../nlp-tokenizers/str/TokenizerStream.md)), adding GGUF
+tokenizer metadata loading and chat-template formatting while fixing full
+Unicode NFKC ([`Normalize.nfkc`](../../unicode/sig/NORMALIZE.md#val-nfkc)) and HuggingFace `pre_tokenizer` / `Split`
+regex support.
 
 ## Members
 

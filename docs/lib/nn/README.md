@@ -6,7 +6,10 @@ bounds, accelerator hooks, hierarchical parameter trees, initializers, and conte
 Provides [`NnError`](str/NnError.md) for structured neural-network error codes; [`NnLimits`](str/NnLimits.md) for
 pre-allocation resource bounds across ONNX, GGUF, and tokenizers; [`NnBackend`](str/NnBackend.md)
 for pluggable accelerator hooks (`conv2dForward`, `sdpaForward`, `qgemv`,
-`qgemm`, `onnxEvalNode`); [`ParamTree`](str/ParamTree.md) for Equinox/PyTorch-style dot-separated
+`qgemm`, `onnxEvalNode`); [`NnOps`](str/NnOps.md) for pure tensor forward kernels (`relu`,
+`gelu`, `silu`, `sigmoid`, `softmax`, `linear`, `embedding`, `conv1d`, `conv2d`,
+`layerNorm`, `rmsNorm`, `groupNorm`, `rotaryEmbedding`, `sinusoidalPosEmb`,
+`scaledDotProductAttention`); [`ParamTree`](str/ParamTree.md) for Equinox/PyTorch-style dot-separated
 parameter maps, `Autograd` differentiation, and `.npy` directory checkpoints;
 [`NnInit`](str/NnInit.md) for deterministic Xavier, Kaiming, orthogonal QR, Dirac, and sparse
 initializers; and [`NnContext`](str/NnContext.md) for `Train`/`Eval` modes, splittable PRNG state,
@@ -34,6 +37,7 @@ This library is Rune-only: compiled, documented, and executed exclusively with
 | [`NN_LORA`](sig/NN_LORA.md) | Parameter-efficient fine-tuning via Low-Rank Adaptation (`LoRA`): `loraLinear`, adapter freezing/extraction, and lossless weight merge/unmerge. |
 | [`NN_LOSS`](sig/NN_LOSS.md) | Numerically stable neural-network loss functions (`MSE`, `L1`, `SmoothL1`, `Huber`, `BCE`, `BCEWithLogits`, `NLL`, `CrossEntropy`, `KLDiv`, `CosineEmbedding`, `TripletMargin`, `Focal`, and log-space `CTC`). |
 | [`NN_NORM`](sig/NN_NORM.md) | Differentiable normalization layers (`BatchNorm1d`/`2d`, `LayerNorm`, `RMSNorm`, `GroupNorm`, `InstanceNorm`) with fused analytic VJPs. |
+| [`NN_OPS`](sig/NN_OPS.md) | Pure tensor-level neural network forward kernels dispatched through [`NnBackend`](str/NnBackend.md), shared by [`NnLayer`](str/NnLayer.md), `OnnxRuntime`, `LlmRuntime`, and `SpeechWhisper`. |
 | [`NN_OPTIM`](sig/NN_OPTIM.md) | Pure-functional Optax-composable gradient transforms, optimizers (`SGD`, `Adam`, `AdamW`, `RMSprop`, `Adagrad`, `Adadelta`, `Lion`, `Muon`, `L-BFGS`), gradient accumulation, and `ModelEma`. |
 | [`NN_QUANT`](sig/NN_QUANT.md) | Post-training quantization (`PTQ` with MinMax, Percentile, and Entropy/KL calibration) and Quantization-Aware Training (`QAT` Straight-Through Estimator). |
 | [`NN_REPL`](sig/NN_REPL.md) | REPL display formatters and automatic `Compiler.addPrettyPrinter` hooks for [`NnError.info`](sig/NN_ERROR.md#type-info), `'a ParamTree.t`, [`NnContext.t`](sig/NN_CONTEXT.md#type-t), and [`NnQuant.qparams`](sig/NN_QUANT.md#type-qparams). |

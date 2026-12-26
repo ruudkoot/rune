@@ -1,6 +1,6 @@
 (* Display-only REPL configuration and automatic `Compiler.addPrettyPrinter`
-   hooks for `NlpDoc.t`, `Tokenizer.encoding`, and `NlpParse.tree`, plus
-   Wadler-Lindig formatters for `NlpEval.classification_report`.
+   hooks for `NlpDoc.t` and `NlpParse.tree`, plus Wadler-Lindig formatters
+   for `NlpEval.classification_report`.
 
    Implements: NLP_REPL *)
 structure NlpRepl :> NLP_REPL =
@@ -152,58 +152,6 @@ struct
                (List.map (fn (k, v) => sanitizeText k ^ "=" ^ truncateText 32 v) propPairs))]
     in
       Pretty.group (joinLines (header :: textLine @ tokLines @ entLines @ propLines))
-    end
-
-  fun prettyEncoding (enc : Tokenizer.encoding) : unit Pretty.doc =
-    let
-      val useAscii = !ascii
-      val sep = if useAscii then " | " else " \194\183 "
-      val bullet = if useAscii then "* " else "\226\148\156\226\148\128 "
-      val tailBullet = if useAscii then "` " else "\226\148\148\226\148\128 "
-      val n = Tokenizer.encodingLength enc
-      val idVec = Tokenizer.ids enc
-      val tokVec = Tokenizer.tokens enc
-      val offVec = Tokenizer.offsets enc
-      val tidVec = Tokenizer.typeIds enc
-      val maskVec = Tokenizer.attentionMask enc
-      val specVec = Tokenizer.specialTokensMask enc
-      val nOver = List.length (Tokenizer.overflowing enc)
-      val overPart =
-        if nOver = 0 then ""
-        else sep ^ Int.toString nOver ^ " overflowing"
-      val header =
-        Pretty.text ("Encoding: " ^ Int.toString n ^ " tokens" ^ overPart)
-      val limit = Int.max (0, !maxTokens)
-      val showN = Int.min (n, limit)
-      val spansOn = !showSpans
-      fun fmtTok i =
-        let
-          val id = Vector.sub (idVec, i)
-          val tok = Vector.sub (tokVec, i)
-          val sp = Vector.sub (offVec, i)
-          val tid = Vector.sub (tidVec, i)
-          val m = Vector.sub (maskVec, i)
-          val s = Vector.sub (specVec, i)
-          val spanPart =
-            if spansOn then
-              " [" ^ Int.toString (#startByte sp) ^ ".." ^ Int.toString (#endByte sp) ^ ")"
-            else ""
-          val specPart = if s <> 0 then " [special]" else ""
-          val prefix = if i = showN - 1 andalso showN = n then tailBullet else bullet
-        in
-          Pretty.text (
-            prefix ^ padDisplayRight (3, Int.toString i)
-            ^ " id=" ^ padDisplayRight (6, Int.toString id)
-            ^ " \"" ^ truncateText 24 tok ^ "\""
-            ^ spanPart ^ " type=" ^ Int.toString tid ^ " mask=" ^ Int.toString m ^ specPart)
-        end
-      val rows = List.tabulate (showN, fmtTok)
-      val tokLines =
-        if n > showN then
-          rows @ [Pretty.text (tailBullet ^ "... (" ^ Int.toString (n - showN) ^ " more tokens)")]
-        else rows
-    in
-      Pretty.group (joinLines (header :: tokLines))
     end
 
   fun prettyParseTree (tr : NlpParse.tree) : unit Pretty.doc =
@@ -365,15 +313,11 @@ struct
   fun ppDoc (d : int) () (doc : NlpDoc.t) : Compiler.pretty =
     if d <= 0 then dots else docToPretty (prettyDoc doc)
 
-  fun ppEncoding (d : int) () (enc : Tokenizer.encoding) : Compiler.pretty =
-    if d <= 0 then dots else docToPretty (prettyEncoding enc)
-
   fun ppParseTree (d : int) () (tr : NlpParse.tree) : Compiler.pretty =
     if d <= 0 then dots else docToPretty (prettyParseTree tr)
 
   fun installPrinters () : unit =
     (Compiler.addPrettyPrinter ppDoc;
-     Compiler.addPrettyPrinter ppEncoding;
      Compiler.addPrettyPrinter ppParseTree)
 
   val () = installPrinters ()

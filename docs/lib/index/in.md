@@ -74,7 +74,7 @@
 - `IndexTree` (con): [SQLITE_BTREE](../sqlite/sig/SQLITE_BTREE.md#con-indextree) (`sqlite`)
 - `IndianCivil` (con): [CALENDAR_SYSTEM](../calendar/sig/CALENDAR_SYSTEM.md#con-indiancivil) (`calendar`)
 - `indices` (val): [MESH](../mesh/sig/MESH.md#val-indices) (`mesh`)
-- `Indonesian` (con): [STEMMER](../nlp/sig/STEMMER.md#con-indonesian) (`nlp`)
+- `Indonesian` (con): [STEMMER](../nlp-morph/sig/STEMMER.md#con-indonesian) (`nlp/morph`)
 - `Induced` (con): [GRAPH_ISO](../graph/sig/GRAPH_ISO.md#con-induced) (`graph`)
 - `inducedCut` (val): [GRAPH_HIERARCHY](../graph/sig/GRAPH_HIERARCHY.md#val-inducedcut) (`graph`)
 - `inducePcfg` (val): [NLP_PARSE](../nlp/sig/NLP_PARSE.md#val-inducepcfg) (`nlp`)

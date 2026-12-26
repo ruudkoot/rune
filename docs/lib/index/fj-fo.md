@@ -140,7 +140,7 @@
 - `flushOutput` (val): [PL_IO](../language/prolog/sig/PL_IO.md#val-flushoutput) (`language/prolog`)
 - `flushOutputPort` (val): [SCM_PORTS](../language/scheme/sig/SCM_PORTS.md#val-flushoutputport) (`language/scheme`)
 - `flushSolidFolder` (val): [SEVEN_ZIP_STREAM](../7z/sig/SEVEN_ZIP_STREAM.md#val-flushsolidfolder) (`7z`)
-- `flushStream` (val): [NN_TOKENIZER](../nn-llm/sig/NN_TOKENIZER.md#val-flushstream) (`nn/llm`)
+- `flushStream` (val): [NN_TOKENIZER](../nn-llm/sig/NN_TOKENIZER.md#val-flushstream) (`nn/llm`), [TOKENIZER_STREAM](../nlp-tokenizers/sig/TOKENIZER_STREAM.md#val-flushstream) (`nlp/tokenizers`)
 - `StftStream.flushSynthesize` (val): [STFT](../fft/sig/STFT.md#val-stftstream.flushsynthesize) (`fft`)
 - `fm_index` (type): [BIO_FM_INDEX](../bio/sig/BIO_FM_INDEX.md#type-fm_index) (`bio`)
 - `fm_kind` (type): [MD_AST](../markdown/sig/MD_AST.md#type-fm_kind) (`markdown`), [MD_STREAM](../markdown/sig/MD_STREAM.md#type-fm_kind) (`markdown`)

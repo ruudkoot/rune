@@ -70,7 +70,7 @@ sig
 
   (* `tensorBytes qt shape` computes the exact packed byte size for `shape` under `qt`.
 
-     Raises: `NnError` with `ShapeMismatch` on negative dimensions or non-block-aligned inner dimension. *)
+     Raises: `NnError` with `ShapeMismatch` on negative dimensions or total element count not aligned to `blockSize qt`. *)
   val tensorBytes : ggml_type -> int list -> IntInf.int
 
   (* `isQuantized qt` returns `true` iff `qt` is a block-quantized format (`blockSize qt > 1`). *)

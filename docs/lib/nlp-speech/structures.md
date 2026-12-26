@@ -23,7 +23,6 @@ the signature names and no others.
 | [`SpeechTranscript`](str/SpeechTranscript.md) | :> | [`SPEECH_TRANSCRIPT`](sig/SPEECH_TRANSCRIPT.md) |  |  | [lib/nlp/speech/speech\_transcript.sml](../../../lib/nlp/speech/speech_transcript.sml) |
 | [`SpeechTts`](str/SpeechTts.md) | :> | [`SPEECH_TTS`](sig/SPEECH_TTS.md) |  |  | [lib/nlp/speech/speech\_tts.sml](../../../lib/nlp/speech/speech_tts.sml) |
 | [`SpeechVad`](str/SpeechVad.md) | :> | [`SPEECH_VAD`](sig/SPEECH_VAD.md) |  |  | [lib/nlp/speech/speech\_vad.sml](../../../lib/nlp/speech/speech_vad.sml) |
-| [`SpeechWhisper`](str/SpeechWhisper.md) | :> | [`SPEECH_WHISPER`](sig/SPEECH_WHISPER.md) |  |  | [lib/nlp/speech/speech\_whisper.sml](../../../lib/nlp/speech/speech_whisper.sml) |
 
 ---
 

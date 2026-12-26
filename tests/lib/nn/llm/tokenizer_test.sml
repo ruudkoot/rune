@@ -47,7 +47,7 @@ struct
       val sp = List.nth (gpt2ByteSyms, 32) (* Ġ *)
       val extraVocab = [
         sp ^ "w", "o", "r", "l", "d", sp ^ "wo", "rld", sp ^ "world",
-        "<|bos|>", "<|eos|>", "<|pad|>"
+        "<|bos|>", "<|eos|>", "<|pad|>", "rl"
       ]
       val allTokens = gpt2ByteSyms @ extraVocab
       val merges = [
@@ -303,11 +303,172 @@ struct
         fn () => ignore (Tok.fromHfJson L.defaultLimits emptyVocabJson))
     end
 
+  fun testB20B21AndStreamRegressions () =
+    let
+      (* B20: Full Unicode NFKC via Normalize.nfkc (characters outside old 40-entry stub) *)
+      val spmMeta = "\226\150\129"
+      val nfkcHf = Json.Object [
+        ("normalizer", Json.Object [("type", Json.String "NFKC")]),
+        ("pre_tokenizer", Json.Object [
+          ("type", Json.String "Metaspace"),
+          ("replacement", Json.String spmMeta),
+          ("add_prefix_space", Json.Bool false)
+        ]),
+        ("decoder", Json.Object [
+          ("type", Json.String "Metaspace"),
+          ("replacement", Json.String spmMeta),
+          ("add_prefix_space", Json.Bool false)
+        ]),
+        ("model", Json.Object [
+          ("type", Json.String "Unigram"),
+          ("unk_id", jInt 0),
+          ("vocab", Json.Array [
+            Json.Array [Json.String "<unk>", jReal ~100.0],
+            Json.Array [Json.String "I", jReal ~1.0],
+            Json.Array [Json.String "C", jReal ~1.0],
+            Json.Array [Json.String "2", jReal ~1.0],
+            Json.Array [Json.String "1", jReal ~1.0],
+            Json.Array [Json.String "d", jReal ~1.0],
+            Json.Array [Json.String "\197\190", jReal ~1.0] (* U+017E *)
+          ])
+        ])
+      ]
+      val tokNfkc = Tok.fromHfJson L.defaultLimits (Json.encode nfkcHf)
+      (* U+2160 (Roman I -> I), U+2102 (double-struck C -> C), U+3251 (circled 21 -> 21), U+01C6 (dz with caron -> d + U+017E) *)
+      val nfkcInput = "\226\133\160\226\132\130\227\137\145\199\134"
+      val nfkcIds = Tok.encode {addBos = false, addEos = false} tokNfkc nfkcInput
+
+      (* GGUF SpmBpe also applies full Normalize.nfkc *)
+      val nfkcGgufBytes = G.encode {
+        metadata = [
+          ("tokenizer.ggml.model", G.KvString "llama"),
+          ("tokenizer.ggml.tokens", G.KvArray {
+            elemType = G.KvTypeString,
+            items = List.map G.KvString ["<unk>", "<s>", "</s>", "I", "C", "2", "1"]
+          }),
+          ("tokenizer.ggml.scores", G.KvArray {
+            elemType = G.KvTypeFloat32,
+            items = List.map (G.KvFloat32 o Real32.fromLarge IEEEReal.TO_NEAREST)
+                      [~10.0, ~10.0, ~10.0, ~1.0, ~1.0, ~1.0, ~1.0]
+          }),
+          ("tokenizer.ggml.token_type", G.KvArray {
+            elemType = G.KvTypeInt32,
+            items = List.map (G.KvInt32 o Int32.fromInt) [2, 3, 3, 1, 1, 1, 1]
+          }),
+          ("tokenizer.ggml.bos_token_id", G.KvUInt32 0w1),
+          ("tokenizer.ggml.eos_token_id", G.KvUInt32 0w2),
+          ("tokenizer.ggml.unknown_token_id", G.KvUInt32 0w0),
+          ("tokenizer.ggml.add_space_prefix", G.KvBool false)
+        ],
+        tensors = []
+      }
+      val tokNfkcGguf = Tok.fromGguf L.defaultLimits (G.inspectSource L.defaultLimits (ByteSource.fromBytes nfkcGgufBytes))
+      val nfkcGgufIds = Tok.encode {addBos = false, addEos = false} tokNfkcGguf "\226\133\160\226\132\130\227\137\145"
+
+      (* B21: HF Sequence [Split(Regex), ByteLevel(use_regex=false)] honors Split regex
+         instead of hardcoding PreLlama3 (\p{N}{1,3}). With single-digit \p{N}, "123"
+         must split into ["1", "2", "3"] rather than merging into "123". *)
+      val qwenSplitHf = Json.Object [
+        ("pre_tokenizer", Json.Object [
+          ("type", Json.String "Sequence"),
+          ("pretokenizers", Json.Array [
+            Json.Object [
+              ("type", Json.String "Split"),
+              ("pattern", Json.Object [("Regex", Json.String "\\p{L}+|\\p{N}| ?[^\\s\\p{L}\\p{N}]+|\\s+")]),
+              ("behavior", Json.String "Isolated"),
+              ("invert", Json.Bool false)
+            ],
+            Json.Object [
+              ("type", Json.String "ByteLevel"),
+              ("add_prefix_space", Json.Bool false),
+              ("trim_offsets", Json.Bool true),
+              ("use_regex", Json.Bool false)
+            ]
+          ])
+        ]),
+        ("decoder", Json.Object [("type", Json.String "ByteLevel")]),
+        ("model", Json.Object [
+          ("type", Json.String "BPE"),
+          ("vocab", Json.Object [
+            ("1", jInt 0), ("2", jInt 1), ("3", jInt 2), ("12", jInt 3), ("123", jInt 4)
+          ]),
+          ("merges", Json.Array [Json.String "1 2", Json.String "12 3"])
+        ])
+      ]
+      val tokQwenSplit = Tok.fromHfJson L.defaultLimits (Json.encode qwenSplitHf)
+      val qwenDigitIds = Tok.encode {addBos = false, addEos = false} tokQwenSplit "123"
+
+      (* B21: ByteLevel {add_prefix_space = true, use_regex = true} adds leading space *)
+      val sp = List.nth (gpt2ByteSyms, 32)
+      val bytePrefixHf = Json.Object [
+        ("pre_tokenizer", Json.Object [
+          ("type", Json.String "ByteLevel"),
+          ("add_prefix_space", Json.Bool true),
+          ("use_regex", Json.Bool true)
+        ]),
+        ("decoder", Json.Object [("type", Json.String "ByteLevel")]),
+        ("model", Json.Object [
+          ("type", Json.String "BPE"),
+          ("vocab", Json.Object [
+            (sp, jInt 0), ("h", jInt 1), ("i", jInt 2), (sp ^ "h", jInt 3), (sp ^ "hi", jInt 4)
+          ]),
+          ("merges", Json.Array [Json.String (sp ^ " h"), Json.String (sp ^ "h i")])
+        ])
+      ]
+      val tokBytePrefix = Tok.fromHfJson L.defaultLimits (Json.encode bytePrefixHf)
+      val prefixIds = Tok.encode {addBos = false, addEos = false} tokBytePrefix "hi"
+
+      (* TokenizerStream: <0xXX> byte-fallback multi-byte UTF-8 + special tokens + OOB IDs *)
+      val hexSyms = List.tabulate (256, fn b =>
+        let fun hd n = String.sub ("0123456789ABCDEF", n)
+        in "<0x" ^ String.str (hd (b div 16)) ^ String.str (hd (b mod 16)) ^ ">" end)
+      val spmStreamTokens = ["<unk>", "<s>", "</s>", spmMeta ^ "hi"] @ hexSyms
+      val spmStreamTypes = [2, 3, 3, 1] @ List.tabulate (256, fn _ => 6)
+      val spmStreamBytes = G.encode {
+        metadata = [
+          ("tokenizer.ggml.model", G.KvString "llama"),
+          ("tokenizer.ggml.tokens", G.KvArray {elemType = G.KvTypeString, items = List.map G.KvString spmStreamTokens}),
+          ("tokenizer.ggml.token_type", G.KvArray {elemType = G.KvTypeInt32, items = List.map (G.KvInt32 o Int32.fromInt) spmStreamTypes}),
+          ("tokenizer.ggml.bos_token_id", G.KvUInt32 0w1),
+          ("tokenizer.ggml.eos_token_id", G.KvUInt32 0w2),
+          ("tokenizer.ggml.unknown_token_id", G.KvUInt32 0w0),
+          ("tokenizer.ggml.add_space_prefix", G.KvBool true)
+        ],
+        tensors = []
+      }
+      val tokStream = Tok.fromGguf L.defaultLimits (G.inspectSource L.defaultLimits (ByteSource.fromBytes spmStreamBytes))
+      val st0 = Tok.newStream {skipSpecial = true} tokStream
+      val (cBos, st1) = Tok.feedToken (st0, 1) (* <s> skipped *)
+      val (cHi, st2) = Tok.feedToken (st1, 3)  (* "<U+2581>hi" -> "hi" *)
+      val (cOob, st3) = Tok.feedToken (st2, 9999) (* OOB ignored cleanly *)
+      val (cB1, st4) = Tok.feedToken (st3, 4 + 0xF0)
+      val (cB2, st5) = Tok.feedToken (st4, 4 + 0x9F)
+      val (cB3, st6) = Tok.feedToken (st5, 4 + 0x9A)
+      val (cB4, st7) = Tok.feedToken (st6, 4 + 0x80)
+      val (cTrunc, st8) = Tok.feedToken (st7, 4 + 0xF0)
+      val cFlush = Tok.flushStream st8
+    in
+      check ("B20 full Normalize.nfkc on HF Unigram and GGUF SpmBpe",
+        nfkcIds = [1, 2, 3, 4, 5, 6]
+        andalso nfkcGgufIds = [3, 4, 5, 6]);
+      check ("B21 HF Sequence[Split(regex), ByteLevel(use_regex=false)] splits single digits",
+        qwenDigitIds = [0, 1, 2]);
+      check ("B21 HF ByteLevel add_prefix_space=true prepends space",
+        prefixIds = [4]
+        andalso Tok.decode {skipSpecial = true} tokBytePrefix prefixIds = " hi");
+      check ("TokenizerStream <0xXX> byte-fallback multi-byte UTF-8 + special skip + OOB + flush",
+        cBos = "" andalso cHi = "hi" andalso cOob = ""
+        andalso cB1 = "" andalso cB2 = "" andalso cB3 = ""
+        andalso cB4 = "\240\159\154\128"
+        andalso cTrunc = "" andalso cFlush = "\239\191\189")
+    end
+
   val tests =
     Test.describe "llm/tokenizer"
       [Test.it "byte-bpe-gguf-hf-and-stream" testByteBpeGgufAndHfJson,
        Test.it "spm-bpe-unigram-and-wordpiece" testSpmBpeUnigramAndWordPiece,
-       Test.it "chat-templates-and-bombs" testChatTemplatesAndBombs]
+       Test.it "chat-templates-and-bombs" testChatTemplatesAndBombs,
+       Test.it "b20-b21-and-stream-regressions" testB20B21AndStreamRegressions]
 end
 
 structure LlmTokenizerTestsMain =

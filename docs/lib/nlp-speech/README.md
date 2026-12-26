@@ -1,14 +1,22 @@
 # Speech Processing, Synthesis, and Recognition
 
-Pure Standard ML '97 acoustic DSP, Whisper log-Mel spectrograms, MFCCs, YIN
-pitch tracking, Levinson-Durbin LPC, and multi-feature voice activity
-detection.
+Pure Standard ML '97 acoustic DSP (backed by `lib/fft`), Whisper log-Mel
+spectrograms, MFCCs, YIN pitch tracking, Levinson-Durbin LPC, multi-feature
+voice activity detection, phonetics/G2P/SSML, Klatt &amp; TD-PSOLA TTS, classical
+ASR (DTW, HMM-GMM, CTC + ARPA LM), and subtitles. (Whisper Transformer
+inference lives in `lib/nn/whisper`.)
 
 \#\# Modules
 
 - [`SpeechError`](str/SpeechError.md) ([`SPEECH_ERROR`](sig/SPEECH_ERROR.md)) -- structured speech error categories and adversarial resource bounds.
-- [`SpeechFeature`](str/SpeechFeature.md) ([`SPEECH_FEATURE`](sig/SPEECH_FEATURE.md)) -- radix-2 and Bluestein FFT/RFFT, STFT/ISTFT, Griffin-Lim, Whisper log-Mel, MFCC, YIN F0, and LPC.
-- [`SpeechVad`](str/SpeechVad.md) ([`SPEECH_VAD`](sig/SPEECH_VAD.md)) -- energy, zero-crossing rate, spectral flatness, and adaptive noise-floor VAD.
+- [`SpeechFeature`](str/SpeechFeature.md) ([`SPEECH_FEATURE`](sig/SPEECH_FEATURE.md)) -- DSP windows (`SpectralWindow`), STFT/ISTFT/Griffin-Lim (`Stft`), Whisper log-Mel, MFCC (`Dct`), YIN F0, and LPC.
+- [`SpeechVad`](str/SpeechVad.md) ([`SPEECH_VAD`](sig/SPEECH_VAD.md)) -- energy, zero-crossing rate, `Spectral.spectralFlatness`, and adaptive noise-floor VAD.
+- [`SpeechPhoneme`](str/SpeechPhoneme.md) ([`SPEECH_PHONEME`](sig/SPEECH_PHONEME.md)) -- IPA/ARPAbet/X-SAMPA phoneme inventory, distinctive features, and syllabification.
+- [`SpeechG2p`](str/SpeechG2p.md) ([`SPEECH_G2P`](sig/SPEECH_G2P.md)) -- CMUdict lexicon, spoken text normalization, and NRL LTS grapheme-to-phoneme.
+- [`SpeechSsml`](str/SpeechSsml.md) ([`SPEECH_SSML`](sig/SPEECH_SSML.md)) -- W3C SSML 1.1 parser, normalizer, and prosody flattener.
+- [`SpeechTts`](str/SpeechTts.md) ([`SPEECH_TTS`](sig/SPEECH_TTS.md)) -- Klatt (1980) formant synthesis, TD-PSOLA diphone synthesis, and `tts_backend` hooks.
+- [`SpeechTranscript`](str/SpeechTranscript.md) ([`SPEECH_TRANSCRIPT`](sig/SPEECH_TRANSCRIPT.md)) -- SRT/WebVTT/JSON transcript codecs, word alignment, and WER/CER evaluation.
+- [`SpeechAsr`](str/SpeechAsr.md) ([`SPEECH_ASR`](sig/SPEECH_ASR.md)) -- Sakoe-Chiba DTW, ARPA backoff LM, HMM-GMM Viterbi/beam decoder, and CTC prefix beam search.
 
 [How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
@@ -18,14 +26,13 @@ detection.
 | --- | --- |
 | [`SPEECH_ASR`](sig/SPEECH_ASR.md) | Classical ASR decoders and language models: Sakoe-Chiba banded DTW, ARPA n-gram backoff LM, HMM-GMM Viterbi and token-passing beam search, and CTC greedy and prefix beam search with LM shallow fusion. |
 | [`SPEECH_ERROR`](sig/SPEECH_ERROR.md) | Structured error categories and resource limits for `lib/nlp/speech`. |
-| [`SPEECH_FEATURE`](sig/SPEECH_FEATURE.md) | Acoustic DSP transforms, Whisper-exact log-Mel spectrograms, MFCCs, YIN F0 pitch tracking, and Levinson-Durbin LPC/formant estimation over `Audio.t` and `Tensor.t`. |
+| [`SPEECH_FEATURE`](sig/SPEECH_FEATURE.md) | Acoustic DSP transforms, Whisper-exact log-Mel spectrograms, MFCCs, YIN F0 pitch tracking, and Levinson-Durbin LPC/formant estimation over `Audio.t` and `Tensor.t` backed by `lib/fft`. |
 | [`SPEECH_G2P`](sig/SPEECH_G2P.md) | Grapheme-to-phoneme conversion (CMUdict + NRL/Elovitz English LTS rules) and spoken-form text normalization. |
 | [`SPEECH_PHONEME`](sig/SPEECH_PHONEME.md) | Phoneme inventories, distinctive articulatory features, IPA/ARPAbet/X-SAMPA conversions, and Maximal-Onset syllabification. |
 | [`SPEECH_SSML`](sig/SPEECH_SSML.md) | W3C SSML 1.1 parser, AST, and prosody-flattening engine over `lib/xml`. |
 | [`SPEECH_TRANSCRIPT`](sig/SPEECH_TRANSCRIPT.md) | Timed speech transcripts, SubRip (.srt) and WebVTT (.vtt) subtitle codecs, JSON serialization, forced word-timing alignment, and WER/CER evaluation. |
 | [`SPEECH_TTS`](sig/SPEECH_TTS.md) | Pure-SML Klatt (1980) cascade/parallel formant TTS, TD-PSOLA diphone concatenative synthesis, SSML rendering, and pluggable TTS backend registry. |
 | [`SPEECH_VAD`](sig/SPEECH_VAD.md) | Multi-feature adaptive voice activity detection (VAD) over `Audio.t`. |
-| [`SPEECH_WHISPER`](sig/SPEECH_WHISPER.md) | Pure-SML Whisper Encoder-Decoder Transformer, GGUF v2/v3 &amp; legacy GGML binary reader (F32/F16/Q8\_0/Q4\_0/Q4\_1), HuggingFace `.safetensors` loader, KV-cached greedy/beam decoding, language detection, and `ASR_BACKEND` hooks. |
 
 ---
 

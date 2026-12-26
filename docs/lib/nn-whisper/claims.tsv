@@ -1,0 +1,3 @@
+name	kind	signature	realisations	status	origin	source
+SPEECH_WHISPER	signature			required	declared	lib/nn/whisper/speech_whisper_sig.sml
+SpeechWhisper	structure	SPEECH_WHISPER		required	claimed	lib/nn/whisper/speech_whisper.sml

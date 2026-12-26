@@ -29,6 +29,7 @@ the signature names and no others.
 | [`NnLora`](str/NnLora.md) | :> | [`NN_LORA`](sig/NN_LORA.md) |  |  | [lib/nn/nn\_lora.sml](../../../lib/nn/nn_lora.sml) |
 | [`NnLoss`](str/NnLoss.md) | :> | [`NN_LOSS`](sig/NN_LOSS.md) |  |  | [lib/nn/nn\_loss.sml](../../../lib/nn/nn_loss.sml) |
 | [`NnNorm`](str/NnNorm.md) | :> | [`NN_NORM`](sig/NN_NORM.md) |  |  | [lib/nn/nn\_norm.sml](../../../lib/nn/nn_norm.sml) |
+| [`NnOps`](str/NnOps.md) | :> | [`NN_OPS`](sig/NN_OPS.md) |  |  | [lib/nn/nn\_ops.sml](../../../lib/nn/nn_ops.sml) |
 | [`NnOptim`](str/NnOptim.md) | :> | [`NN_OPTIM`](sig/NN_OPTIM.md) |  |  | [lib/nn/nn\_optim.sml](../../../lib/nn/nn_optim.sml) |
 | [`NnQuant`](str/NnQuant.md) | :> | [`NN_QUANT`](sig/NN_QUANT.md) |  |  | [lib/nn/nn\_quant.sml](../../../lib/nn/nn_quant.sml) |
 | [`NnRepl`](str/NnRepl.md) | :> | [`NN_REPL`](sig/NN_REPL.md) |  |  | [lib/nn/nn\_repl.sml](../../../lib/nn/nn_repl.sml) |

@@ -52,6 +52,7 @@ struct
         apply = (fn (vt, (), ctx, x) =>
           let
             val w = ParamTree.lookupVar (vt, "weight")
+            val bOpt = if bias then SOME (ParamTree.lookupVar (vt, "bias")) else NONE
             val xShp = A.shape x
             val xRk = List.length xShp
             val () =
@@ -62,10 +63,16 @@ struct
                   "expected last dimension " ^ Int.toString inFeatures ^ ", got "
                   ^ Int.toString (List.nth (xShp, xRk - 1)))
               else ()
-            val y = A.matmul (x, A.transpose2d w)
+            val tracked =
+              A.isGradEnabled ()
+              andalso (A.isTracked x orelse A.isTracked w
+                       orelse (case bOpt of SOME b => A.isTracked b | NONE => false))
             val yOut =
-              if bias then A.add (y, ParamTree.lookupVar (vt, "bias"))
-              else y
+              if not tracked then
+                A.const (NnOps.linear {weight = A.primal w, bias = Option.map A.primal bOpt} (A.primal x))
+              else
+                let val y = A.matmul (x, A.transpose2d w)
+                in case bOpt of SOME b => A.add (y, b) | NONE => y end
           in
             (yOut, (), ctx)
           end)
@@ -165,6 +172,9 @@ struct
 
   fun embeddingLookup {paddingIdx : int option}
       (weight : 'a A.var, indices : Tensor.i64) : 'a A.var =
+    if not (A.isGradEnabled () andalso A.isTracked weight) then
+      A.const (NnOps.embedding {paddingIdx = paddingIdx} (A.primal weight, indices))
+    else
     let
       val opName = "NnLayer.embeddingLookup"
       val (numEmb, embDim) =

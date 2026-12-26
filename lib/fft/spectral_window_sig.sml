@@ -13,12 +13,13 @@ sig
       Periodic  (* DFT-even periodic window (computes length `n + 1` and drops final sample). *)
     | Symmetric (* Symmetric window including both endpoints (standard for FIR filter design). *)
 
-  (* Catalog of 28 spectral analysis, filter-design, and MDCT window functions. *)
+  (* Catalog of 29 spectral analysis, filter-design, and MDCT window functions. *)
   datatype window_kind =
       Boxcar                                            (* Rectangular (uniform) window `w[n] = 1`. *)
     | Triangular                                        (* Triangular window with non-zero endpoints. *)
     | Bartlett                                          (* Triangular window with zero endpoints. *)
     | Hann                                              (* Raised cosine Hann window (`0.5 - 0.5 cos(...)`). *)
+    | Povey                                             (* Kaldi Povey window (`(0.5 - 0.5 cos(...))^0.85`). *)
     | Hamming                                           (* Raised cosine Hamming window (`0.54 - 0.46 cos(...)`). *)
     | Blackman                                          (* 3-term Blackman cosine-sum window. *)
     | BlackmanHarris                                    (* Minimum 4-term Blackman-Harris window. *)

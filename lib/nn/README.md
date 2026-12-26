@@ -8,7 +8,10 @@ bounds, accelerator hooks, hierarchical parameter trees, initializers, and conte
 Provides `NnError` for structured neural-network error codes; `NnLimits` for
 pre-allocation resource bounds across ONNX, GGUF, and tokenizers; `NnBackend`
 for pluggable accelerator hooks (`conv2dForward`, `sdpaForward`, `qgemv`,
-`qgemm`, `onnxEvalNode`); `ParamTree` for Equinox/PyTorch-style dot-separated
+`qgemm`, `onnxEvalNode`); `NnOps` for pure tensor forward kernels (`relu`,
+`gelu`, `silu`, `sigmoid`, `softmax`, `linear`, `embedding`, `conv1d`, `conv2d`,
+`layerNorm`, `rmsNorm`, `groupNorm`, `rotaryEmbedding`, `sinusoidalPosEmb`,
+`scaledDotProductAttention`); `ParamTree` for Equinox/PyTorch-style dot-separated
 parameter maps, `Autograd` differentiation, and `.npy` directory checkpoints;
 `NnInit` for deterministic Xavier, Kaiming, orthogonal QR, Dirac, and sparse
 initializers; and `NnContext` for `Train`/`Eval` modes, splittable PRNG state,

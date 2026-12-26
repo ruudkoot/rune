@@ -145,6 +145,7 @@ struct
     | SpectralWindow.Triangular => "Triangular"
     | SpectralWindow.Bartlett => "Bartlett"
     | SpectralWindow.Hann => "Hann"
+    | SpectralWindow.Povey => "Povey"
     | SpectralWindow.Hamming => "Hamming"
     | SpectralWindow.Blackman => "Blackman"
     | SpectralWindow.BlackmanHarris => "BlackmanHarris"

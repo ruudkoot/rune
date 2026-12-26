@@ -1,5 +1,5 @@
 (* Acoustic DSP transforms, Whisper-exact log-Mel spectrograms, MFCCs, YIN F0
-   pitch tracking, and Levinson-Durbin LPC/formant estimation.
+   pitch tracking, and Levinson-Durbin LPC/formant estimation backed by `lib/fft`.
 
    Implements: SPEECH_FEATURE *)
 structure SpeechFeature :> SPEECH_FEATURE =
@@ -19,664 +19,53 @@ struct
 
   fun failAudio msg = SpeechError.fail (SpeechError.AudioFormat, msg)
 
-  (* ---- Window Generation ---- *)
+  fun mapFftExn (f : unit -> 'a) : 'a =
+    f ()
+    handle FftError.FftError {code = FftError.LimitExceeded, message, ...} =>
+             SpeechError.fail (SpeechError.LimitExceeded, message)
+         | FftError.FftError {message, ...} =>
+             failAudio message
+
+  fun toSpectralWindow (kind : window_kind) : SpectralWindow.window_kind =
+    case kind of
+      Hann => SpectralWindow.Hann
+    | Hamming => SpectralWindow.Hamming
+    | Blackman => SpectralWindow.Blackman
+    | Povey => SpectralWindow.Povey
+    | Rect => SpectralWindow.Boxcar
+
+  fun toMelScale (scale : mel_scale) : Stft.mel_scale * Stft.mel_norm =
+    case scale of
+      Slaney => (Stft.Slaney, Stft.MelNormSlaney)
+    | Htk => (Stft.Htk, Stft.MelNormNone)
+
+  fun toFftLimits (lim : SpeechError.limits) : FftError.limits = {
+    maxElements = IntInf.fromInt (#maxAudioFrames lim),
+    maxPlanBytes = #maxPlanBytes FftError.defaultLimits,
+    maxRank = #maxRank FftError.defaultLimits,
+    maxNufftGrid = #maxNufftGrid FftError.defaultLimits,
+    maxSegments = Int.max (#maxSegments FftError.defaultLimits, #maxAudioFrames lim),
+    maxWaveletLevel = #maxWaveletLevel FftError.defaultLimits
+  }
+
+  (* ---- Window Generation (delegated to SpectralWindow) ---- *)
 
   fun window (kind : window_kind, n : int) : real vector =
     let
       val () =
         if n <= 0 then failAudio ("window length must be positive, got " ^ Int.toString n)
         else SpeechError.checkCap ("fftSize", #maxFftSize SpeechError.defaults, n)
-      val nr = Real.fromInt n
+      val wT = mapFftExn (fn () =>
+        SpectralWindow.window (toSpectralWindow kind, n, SpectralWindow.Periodic))
+      val rv = Tensor.toRealVector wT
     in
-      if n = 1 then
-        Vector.fromList [1.0]
-      else
-        case kind of
-          Rect => Vector.tabulate (n, fn _ => 1.0)
-        | Hann =>
-            Vector.tabulate (n, fn k =>
-              0.5 * (1.0 - Math.cos (twoPi * Real.fromInt k / nr)))
-        | Hamming =>
-            Vector.tabulate (n, fn k =>
-              0.54 - 0.46 * Math.cos (twoPi * Real.fromInt k / nr))
-        | Blackman =>
-            Vector.tabulate (n, fn k =>
-              let
-                val a = twoPi * Real.fromInt k / nr
-              in
-                0.42 - 0.5 * Math.cos a + 0.08 * Math.cos (2.0 * a)
-              end)
-        | Povey =>
-            Vector.tabulate (n, fn k =>
-              let
-                val h = 0.5 * (1.0 - Math.cos (twoPi * Real.fromInt k / nr))
-              in
-                if h <= 0.0 then 0.0 else Math.pow (h, 0.85)
-              end)
+      Vector.tabulate (n, fn i => RealVector.sub (rv, i))
     end
 
-  fun padWindow (kind : window_kind, winLen : int, nFft : int) : RealVector.vector =
-    let
-      val () =
-        if winLen <= 0 orelse winLen > nFft then
-          failAudio ("winLength (" ^ Int.toString winLen ^ ") must satisfy 1 <= winLength <= nFft (" ^ Int.toString nFft ^ ")")
-        else ()
-      val w = window (kind, winLen)
-      val leftPad = (nFft - winLen) div 2
-    in
-      RealVector.tabulate (nFft, fn i =>
-        let
-          val j = i - leftPad
-        in
-          if j >= 0 andalso j < winLen then Vector.sub (w, j) else 0.0
-        end)
-    end
+  (* ---- Mel Filterbank (delegated to Stft.melFilterbank) ---- *)
 
-  (* ---- Radix-2 & Bluestein FFT Engine ---- *)
-
-  fun isPow2 (n : int) : bool =
-    n > 0 andalso Word.andb (Word.fromInt n, Word.fromInt (n - 1)) = 0w0
-
-  fun nextPow2 (n : int) : int =
-    let
-      fun loop p = if p >= n then p else loop (p * 2)
-    in
-      loop 1
-    end
-
-  fun log2Pow2 (n : int) : int =
-    let
-      fun loop (k, acc) = if k <= 1 then acc else loop (k div 2, acc + 1)
-    in
-      loop (n, 0)
-    end
-
-  type radix2_plan = {
-    size : int,
-    bitrev : int vector,
-    cosTab : RealVector.vector,
-    sinTab : RealVector.vector
-  }
-
-  fun makeRadix2Plan (m : int) : radix2_plan =
-    let
-      val bits = log2Pow2 m
-      val bitrev =
-        Vector.tabulate (m, fn i =>
-          let
-            fun rev (k, x, acc) =
-              if k >= bits then acc
-              else rev (k + 1, x div 2, acc * 2 + (x mod 2))
-          in
-            rev (0, i, 0)
-          end)
-      val half = m div 2
-      val mr = Real.fromInt m
-      val cosTab = RealVector.tabulate (half, fn k => Math.cos (twoPi * Real.fromInt k / mr))
-      val sinTab = RealVector.tabulate (half, fn k => ~(Math.sin (twoPi * Real.fromInt k / mr)))
-    in
-      {size = m, bitrev = bitrev, cosTab = cosTab, sinTab = sinTab}
-    end
-
-  fun execRadix2InPlace (plan : radix2_plan, forward : bool, re : RealArray.array, im : RealArray.array) : unit =
-    let
-      val m = #size plan
-      val bitrev = #bitrev plan
-      val cosTab = #cosTab plan
-      val sinTab = #sinTab plan
-      val sign = if forward then 1.0 else ~1.0
-
-      fun permute i =
-        if i >= m then ()
-        else
-          let
-            val j = Vector.sub (bitrev, i)
-          in
-            if i < j then
-              let
-                val tr = RealArray.sub (re, i)
-                val ti = RealArray.sub (im, i)
-              in
-                RealArray.update (re, i, RealArray.sub (re, j));
-                RealArray.update (im, i, RealArray.sub (im, j));
-                RealArray.update (re, j, tr);
-                RealArray.update (im, j, ti)
-              end
-            else ();
-            permute (i + 1)
-          end
-
-      fun stage len =
-        if len > m then ()
-        else
-          let
-            val halfLen = len div 2
-            val step = m div len
-            fun block start =
-              if start >= m then ()
-              else
-                let
-                  fun butterfly j =
-                    if j >= halfLen then ()
-                    else
-                      let
-                        val idx = j * step
-                        val wr = RealVector.sub (cosTab, idx)
-                        val wi = sign * RealVector.sub (sinTab, idx)
-                        val i0 = start + j
-                        val i1 = i0 + halfLen
-                        val xr = RealArray.sub (re, i1)
-                        val xi = RealArray.sub (im, i1)
-                        val tr = wr * xr - wi * xi
-                        val ti = wr * xi + wi * xr
-                        val ur = RealArray.sub (re, i0)
-                        val ui = RealArray.sub (im, i0)
-                      in
-                        RealArray.update (re, i0, ur + tr);
-                        RealArray.update (im, i0, ui + ti);
-                        RealArray.update (re, i1, ur - tr);
-                        RealArray.update (im, i1, ui - ti);
-                        butterfly (j + 1)
-                      end
-                in
-                  butterfly 0;
-                  block (start + len)
-                end
-          in
-            block 0;
-            stage (len * 2)
-          end
-    in
-      permute 0;
-      stage 2;
-      if not forward then
-        let
-          val invM = 1.0 / Real.fromInt m
-          fun scale i =
-            if i >= m then ()
-            else
-              (RealArray.update (re, i, RealArray.sub (re, i) * invM);
-               RealArray.update (im, i, RealArray.sub (im, i) * invM);
-               scale (i + 1))
-        in
-          scale 0
-        end
-      else ()
-    end
-
-  datatype fft_plan =
-      Trivial1
-    | Radix2 of radix2_plan
-    | Bluestein of {
-        n : int,
-        m : int,
-        r2 : radix2_plan,
-        wRe : RealVector.vector,
-        wIm : RealVector.vector,
-        bFftRe : RealVector.vector,
-        bFftIm : RealVector.vector
-      }
-
-  fun makeFftPlan (n : int) : fft_plan =
-    if n = 1 then Trivial1
-    else if isPow2 n then Radix2 (makeRadix2Plan n)
-    else
-      let
-        val m = nextPow2 (2 * n - 1)
-        val r2 = makeRadix2Plan m
-        val twoN = IntInf.fromInt (2 * n)
-        val nr = Real.fromInt n
-        val wRe =
-          RealVector.tabulate (n, fn k =>
-            let
-              val kInf = IntInf.fromInt k
-              val sqMod = IntInf.toInt (IntInf.mod (IntInf.* (kInf, kInf), twoN))
-              val theta = ~(Math.pi * Real.fromInt sqMod / nr)
-            in
-              Math.cos theta
-            end)
-        val wIm =
-          RealVector.tabulate (n, fn k =>
-            let
-              val kInf = IntInf.fromInt k
-              val sqMod = IntInf.toInt (IntInf.mod (IntInf.* (kInf, kInf), twoN))
-              val theta = ~(Math.pi * Real.fromInt sqMod / nr)
-            in
-              Math.sin theta
-            end)
-        val bRe = RealArray.array (m, 0.0)
-        val bIm = RealArray.array (m, 0.0)
-        val () = RealArray.update (bRe, 0, 1.0)
-        fun fillB k =
-          if k >= n then ()
-          else
-            let
-              val wr = RealVector.sub (wRe, k)
-              val wi = ~(RealVector.sub (wIm, k))
-            in
-              RealArray.update (bRe, k, wr);
-              RealArray.update (bIm, k, wi);
-              RealArray.update (bRe, m - k, wr);
-              RealArray.update (bIm, m - k, wi);
-              fillB (k + 1)
-            end
-        val () = fillB 1
-        val () = execRadix2InPlace (r2, true, bRe, bIm)
-      in
-        Bluestein {
-          n = n,
-          m = m,
-          r2 = r2,
-          wRe = wRe,
-          wIm = wIm,
-          bFftRe = RealArray.vector bRe,
-          bFftIm = RealArray.vector bIm
-        }
-      end
-
-  type fft_scratch = {
-    aRe : RealArray.array,
-    aIm : RealArray.array
-  }
-
-  fun makeFftScratch (plan : fft_plan) : fft_scratch =
-    case plan of
-      Trivial1 => {aRe = RealArray.array (1, 0.0), aIm = RealArray.array (1, 0.0)}
-    | Radix2 r2 => {aRe = RealArray.array (#size r2, 0.0), aIm = RealArray.array (#size r2, 0.0)}
-    | Bluestein b => {aRe = RealArray.array (#m b, 0.0), aIm = RealArray.array (#m b, 0.0)}
-
-  (* Executes 1-D FFT in-place on `re[0..n-1]`, `im[0..n-1]` using preallocated `scratch`. *)
-  fun execFftInPlace (plan : fft_plan, scratch : fft_scratch, forward : bool,
-                      re : RealArray.array, im : RealArray.array) : unit =
-    case plan of
-      Trivial1 => ()
-    | Radix2 r2 => execRadix2InPlace (r2, forward, re, im)
-    | Bluestein {n, m, r2, wRe, wIm, bFftRe, bFftIm} =>
-        let
-          val aRe = #aRe scratch
-          val aIm = #aIm scratch
-          fun conjInput i =
-            if i >= n then ()
-            else (RealArray.update (im, i, ~(RealArray.sub (im, i))); conjInput (i + 1))
-          val () = if not forward then conjInput 0 else ()
-          fun fillA k =
-            if k >= n then ()
-            else
-              let
-                val xr = RealArray.sub (re, k)
-                val xi = RealArray.sub (im, k)
-                val wr = RealVector.sub (wRe, k)
-                val wi = RealVector.sub (wIm, k)
-              in
-                RealArray.update (aRe, k, xr * wr - xi * wi);
-                RealArray.update (aIm, k, xr * wi + xi * wr);
-                fillA (k + 1)
-              end
-          fun zeroTail k =
-            if k >= m then ()
-            else
-              (RealArray.update (aRe, k, 0.0);
-               RealArray.update (aIm, k, 0.0);
-               zeroTail (k + 1))
-          val () = fillA 0
-          val () = zeroTail n
-          val () = execRadix2InPlace (r2, true, aRe, aIm)
-          fun mulB k =
-            if k >= m then ()
-            else
-              let
-                val ar = RealArray.sub (aRe, k)
-                val ai = RealArray.sub (aIm, k)
-                val br = RealVector.sub (bFftRe, k)
-                val bi = RealVector.sub (bFftIm, k)
-              in
-                RealArray.update (aRe, k, ar * br - ai * bi);
-                RealArray.update (aIm, k, ar * bi + ai * br);
-                mulB (k + 1)
-              end
-          val () = mulB 0
-          val () = execRadix2InPlace (r2, false, aRe, aIm)
-          val invN = 1.0 / Real.fromInt n
-          fun finish k =
-            if k >= n then ()
-            else
-              let
-                val cr = RealArray.sub (aRe, k)
-                val ci = RealArray.sub (aIm, k)
-                val wr = RealVector.sub (wRe, k)
-                val wi = RealVector.sub (wIm, k)
-                val yr = cr * wr - ci * wi
-                val yi = cr * wi + ci * wr
-              in
-                if forward then
-                  (RealArray.update (re, k, yr);
-                   RealArray.update (im, k, yi))
-                else
-                  (RealArray.update (re, k, yr * invN);
-                   RealArray.update (im, k, ~(yi * invN)));
-                finish (k + 1)
-              end
-        in
-          finish 0
-        end
-
-  (* ---- Half-Length Real FFT Plan ---- *)
-
-  datatype rfft_plan =
-      RfftEven of {
-        n : int,
-        halfN : int,
-        cPlan : fft_plan,
-        cScratch : fft_scratch,
-        zRe : RealArray.array,
-        zIm : RealArray.array,
-        uCos : RealVector.vector,
-        uSin : RealVector.vector
-      }
-    | RfftOdd of {
-        n : int,
-        cPlan : fft_plan,
-        cScratch : fft_scratch,
-        zRe : RealArray.array,
-        zIm : RealArray.array
-      }
-
-  fun makeRfftPlan (n : int) : rfft_plan =
-    if n mod 2 = 0 then
-      let
-        val halfN = n div 2
-        val cPlan = makeFftPlan halfN
-        val cScratch = makeFftScratch cPlan
-        val nr = Real.fromInt n
-      in
-        RfftEven {
-          n = n,
-          halfN = halfN,
-          cPlan = cPlan,
-          cScratch = cScratch,
-          zRe = RealArray.array (halfN, 0.0),
-          zIm = RealArray.array (halfN, 0.0),
-          uCos = RealVector.tabulate (halfN, fn k => Math.cos (twoPi * Real.fromInt k / nr)),
-          uSin = RealVector.tabulate (halfN, fn k => ~(Math.sin (twoPi * Real.fromInt k / nr)))
-        }
-      end
-    else
-      let
-        val cPlan = makeFftPlan n
-      in
-        RfftOdd {
-          n = n,
-          cPlan = cPlan,
-          cScratch = makeFftScratch cPlan,
-          zRe = RealArray.array (n, 0.0),
-          zIm = RealArray.array (n, 0.0)
-        }
-      end
-
-  (* Computes real-to-complex FFT of `input[0..n-1]`, writing bins `0 .. n div 2` into `outRe`, `outIm`. *)
-  fun execRfft (plan : rfft_plan, getX : int -> real, outRe : RealArray.array, outIm : RealArray.array) : unit =
-    case plan of
-      RfftEven {halfN, cPlan, cScratch, zRe, zIm, uCos, uSin, ...} =>
-        let
-          fun pack k =
-            if k >= halfN then ()
-            else
-              (RealArray.update (zRe, k, getX (2 * k));
-               RealArray.update (zIm, k, getX (2 * k + 1));
-               pack (k + 1))
-          val () = pack 0
-          val () = execFftInPlace (cPlan, cScratch, true, zRe, zIm)
-          val z0r = RealArray.sub (zRe, 0)
-          val z0i = RealArray.sub (zIm, 0)
-          val () = RealArray.update (outRe, 0, z0r + z0i)
-          val () = RealArray.update (outIm, 0, 0.0)
-          val () = RealArray.update (outRe, halfN, z0r - z0i)
-          val () = RealArray.update (outIm, halfN, 0.0)
-          fun unpack k =
-            if k >= halfN then ()
-            else
-              let
-                val km = halfN - k
-                val zr = RealArray.sub (zRe, k)
-                val zi = RealArray.sub (zIm, k)
-                val cr = RealArray.sub (zRe, km)
-                val ci = RealArray.sub (zIm, km)
-                val evenRe = 0.5 * (zr + cr)
-                val evenIm = 0.5 * (zi - ci)
-                val oddRe = 0.5 * (zi + ci)
-                val oddIm = 0.5 * (cr - zr)
-                val uc = RealVector.sub (uCos, k)
-                val us = RealVector.sub (uSin, k)
-                val twRe = oddRe * uc - oddIm * us
-                val twIm = oddRe * us + oddIm * uc
-              in
-                RealArray.update (outRe, k, evenRe + twRe);
-                RealArray.update (outIm, k, evenIm + twIm);
-                unpack (k + 1)
-              end
-        in
-          unpack 1
-        end
-    | RfftOdd {n, cPlan, cScratch, zRe, zIm} =>
-        let
-          val nBins = n div 2 + 1
-          fun copyIn k =
-            if k >= n then ()
-            else
-              (RealArray.update (zRe, k, getX k);
-               RealArray.update (zIm, k, 0.0);
-               copyIn (k + 1))
-          val () = copyIn 0
-          val () = execFftInPlace (cPlan, cScratch, true, zRe, zIm)
-          fun copyOut k =
-            if k >= nBins then ()
-            else
-              (RealArray.update (outRe, k, RealArray.sub (zRe, k));
-               RealArray.update (outIm, k, RealArray.sub (zIm, k));
-               copyOut (k + 1))
-        in
-          copyOut 0
-        end
-
-  (* ---- Public Tensor FFT / IFFT / RFFT / IRFFT ---- *)
-
-  fun validateFftTensor (name : string, shp : int list) : int * int =
-    case List.rev shp of
-      [] => failAudio (name ^ ": expected tensor of rank >= 1, got scalar")
-    | n :: rest =>
-        if n <= 0 then failAudio (name ^ ": last dimension must be positive, got " ^ Int.toString n)
-        else
-          let
-            val () = SpeechError.checkCap ("fftSize", #maxFftSize SpeechError.defaults, n)
-            val batches = List.foldl op * 1 rest
-            val () = SpeechError.checkCap ("audioFrames", #maxAudioFrames SpeechError.defaults, batches * n)
-          in
-            (batches, n)
-          end
-
-  fun fftCore (forward : bool) (x : TensorDtype.complex128 Tensor.t) : TensorDtype.complex128 Tensor.t =
-    let
-      val shp = Tensor.shape x
-      val (batches, n) = validateFftTensor (if forward then "fft" else "ifft", shp)
-      val inVec = Tensor.toVector x
-      val plan = makeFftPlan n
-      val scratch = makeFftScratch plan
-      val re = RealArray.array (n, 0.0)
-      val im = RealArray.array (n, 0.0)
-      val outArr = Array.array (batches * n, {re = 0.0, im = 0.0})
-
-      fun runBatch b =
-        if b >= batches then ()
-        else
-          let
-            val base = b * n
-            fun load k =
-              if k >= n then ()
-              else
-                let
-                  val {re = r, im = i} = Vector.sub (inVec, base + k)
-                in
-                  RealArray.update (re, k, r);
-                  RealArray.update (im, k, i);
-                  load (k + 1)
-                end
-            val () = load 0
-            val () = execFftInPlace (plan, scratch, forward, re, im)
-            fun store k =
-              if k >= n then ()
-              else
-                (Array.update (outArr, base + k, {re = RealArray.sub (re, k), im = RealArray.sub (im, k)});
-                 store (k + 1))
-          in
-            store 0;
-            runBatch (b + 1)
-          end
-      val () = runBatch 0
-    in
-      Tensor.fromVector TensorDtype.c128 (shp, Array.vector outArr)
-    end
-
-  val fft = fftCore true
-  val ifft = fftCore false
-
-  fun rfft (x : real Tensor.t) : TensorDtype.complex128 Tensor.t =
-    let
-      val shp = Tensor.shape x
-      val (batches, n) = validateFftTensor ("rfft", shp)
-      val nBins = n div 2 + 1
-      val outShp =
-        case List.rev shp of
-          _ :: revPrefix => List.rev (nBins :: revPrefix)
-        | [] => [nBins]
-      val inVec = Tensor.toRealVector x
-      val plan = makeRfftPlan n
-      val outRe = RealArray.array (nBins, 0.0)
-      val outIm = RealArray.array (nBins, 0.0)
-      val outArr = Array.array (batches * nBins, {re = 0.0, im = 0.0})
-
-      fun runBatch b =
-        if b >= batches then ()
-        else
-          let
-            val inBase = b * n
-            val outBase = b * nBins
-            val () = execRfft (plan, fn k => RealVector.sub (inVec, inBase + k), outRe, outIm)
-            fun store k =
-              if k >= nBins then ()
-              else
-                (Array.update (outArr, outBase + k, {re = RealArray.sub (outRe, k), im = RealArray.sub (outIm, k)});
-                 store (k + 1))
-          in
-            store 0;
-            runBatch (b + 1)
-          end
-      val () = runBatch 0
-    in
-      Tensor.fromVector TensorDtype.c128 (outShp, Array.vector outArr)
-    end
-
-  fun irfft (n : int) (x : TensorDtype.complex128 Tensor.t) : real Tensor.t =
-    let
-      val () =
-        if n <= 0 then failAudio ("irfft: output length must be positive, got " ^ Int.toString n)
-        else SpeechError.checkCap ("fftSize", #maxFftSize SpeechError.defaults, n)
-      val shp = Tensor.shape x
-      val (batches, nBinsIn) = validateFftTensor ("irfft", shp)
-      val expectedBins = n div 2 + 1
-      val () =
-        if nBinsIn <> expectedBins then
-          failAudio ("irfft: expected last dimension " ^ Int.toString expectedBins ^ ", got " ^ Int.toString nBinsIn)
-        else ()
-      val outShp =
-        case List.rev shp of
-          _ :: revPrefix => List.rev (n :: revPrefix)
-        | [] => [n]
-      val inVec = Tensor.toVector x
-      val plan = makeFftPlan n
-      val scratch = makeFftScratch plan
-      val re = RealArray.array (n, 0.0)
-      val im = RealArray.array (n, 0.0)
-      val outArr = RealArray.array (batches * n, 0.0)
-      val halfLimit = (n - 1) div 2
-
-      fun runBatch b =
-        if b >= batches then ()
-        else
-          let
-            val inBase = b * expectedBins
-            val outBase = b * n
-            val c0 = Vector.sub (inVec, inBase)
-            val () = RealArray.update (re, 0, #re c0)
-            val () = RealArray.update (im, 0, 0.0)
-            val () =
-              if n mod 2 = 0 then
-                let
-                  val nyq = Vector.sub (inVec, inBase + expectedBins - 1)
-                in
-                  RealArray.update (re, n div 2, #re nyq);
-                  RealArray.update (im, n div 2, 0.0)
-                end
-              else ()
-            fun fillSym k =
-              if k > halfLimit then ()
-              else
-                let
-                  val c = Vector.sub (inVec, inBase + k)
-                in
-                  RealArray.update (re, k, #re c);
-                  RealArray.update (im, k, #im c);
-                  RealArray.update (re, n - k, #re c);
-                  RealArray.update (im, n - k, ~(#im c));
-                  fillSym (k + 1)
-                end
-            val () = fillSym 1
-            val () = execFftInPlace (plan, scratch, false, re, im)
-            fun store k =
-              if k >= n then ()
-              else
-                (RealArray.update (outArr, outBase + k, RealArray.sub (re, k));
-                 store (k + 1))
-          in
-            store 0;
-            runBatch (b + 1)
-          end
-      val () = runBatch 0
-    in
-      Tensor.fromRealVector (outShp, RealArray.vector outArr)
-    end
-
-  (* ---- Mel Filterbank ---- *)
-
-  fun hzToMel (scale : mel_scale) (f : real) : real =
-    case scale of
-      Htk => 2595.0 * Math.log10 (1.0 + f / 700.0)
-    | Slaney =>
-        let
-          val fSp = 200.0 / 3.0
-          val minLogHz = 1000.0
-          val minLogMel = minLogHz / fSp
-          val logStep = Math.ln 6.4 / 27.0
-        in
-          if f >= minLogHz then minLogMel + Math.ln (f / minLogHz) / logStep
-          else f / fSp
-        end
-
-  fun melToHz (scale : mel_scale) (m : real) : real =
-    case scale of
-      Htk => 700.0 * (Math.pow (10.0, m / 2595.0) - 1.0)
-    | Slaney =>
-        let
-          val fSp = 200.0 / 3.0
-          val minLogHz = 1000.0
-          val minLogMel = minLogHz / fSp
-          val logStep = Math.ln 6.4 / 27.0
-        in
-          if m >= minLogMel then minLogHz * Math.exp (logStep * (m - minLogMel))
-          else fSp * m
-        end
-
-  fun buildMelFilterbankRaw {nFft : int, nMels : int, sampleRate : int,
-                             fmin : real, fmax : real, scale : mel_scale} : RealVector.vector =
+  fun melFilterbank {nFft : int, nMels : int, sampleRate : int,
+                     fmin : real, fmax : real, scale : mel_scale} : real Tensor.t =
     let
       val () =
         if nFft <= 0 then failAudio "melFilterbank: nFft must be positive"
@@ -693,61 +82,19 @@ struct
         if fmin < 0.0 orelse fmin >= fmax orelse fmax > nyquist + 1.0e~6 then
           failAudio "melFilterbank: invalid [fmin, fmax] bounds"
         else ()
-      val nBins = nFft div 2 + 1
-      val df = Real.fromInt sampleRate / Real.fromInt nFft
-      val fftFreqs = RealVector.tabulate (nBins, fn k => Real.fromInt k * df)
-      val minMel = hzToMel scale fmin
-      val maxMel = hzToMel scale fmax
-      val nPoints = nMels + 2
-      val melFreqs =
-        RealVector.tabulate (nPoints, fn i =>
-          let
-            val m = minMel + (maxMel - minMel) * Real.fromInt i / Real.fromInt (nPoints - 1)
-          in
-            melToHz scale m
-          end)
-      val out = RealArray.array (nMels * nBins, 0.0)
-      fun fillFilter i =
-        if i >= nMels then ()
-        else
-          let
-            val fLo = RealVector.sub (melFreqs, i)
-            val fMid = RealVector.sub (melFreqs, i + 1)
-            val fHi = RealVector.sub (melFreqs, i + 2)
-            val dLo = fMid - fLo
-            val dHi = fHi - fMid
-            val enorm =
-              case scale of
-                Slaney => if fHi > fLo then 2.0 / (fHi - fLo) else 0.0
-              | Htk => 1.0
-            val rowOff = i * nBins
-            fun fillBin k =
-              if k >= nBins then ()
-              else
-                let
-                  val fk = RealVector.sub (fftFreqs, k)
-                  val lower = if dLo > 0.0 then (fk - fLo) / dLo else 0.0
-                  val upper = if dHi > 0.0 then (fHi - fk) / dHi else 0.0
-                  val w = Real.max (0.0, Real.min (lower, upper)) * enorm
-                in
-                  RealArray.update (out, rowOff + k, w);
-                  fillBin (k + 1)
-                end
-          in
-            fillBin 0;
-            fillFilter (i + 1)
-          end
-      val () = fillFilter 0
+      val fmaxClamped = Real.min (fmax, nyquist)
+      val (sc, nm) = toMelScale scale
     in
-      RealArray.vector out
-    end
-
-  fun melFilterbank cfg =
-    let
-      val v = buildMelFilterbankRaw cfg
-      val nBins = #nFft cfg div 2 + 1
-    in
-      Tensor.fromRealVector ([#nMels cfg, nBins], v)
+      mapFftExn (fn () =>
+        Stft.melFilterbank {
+          fs = Real.fromInt sampleRate,
+          nFft = nFft,
+          nMels = nMels,
+          fmin = fmin,
+          fmax = SOME fmaxClamped,
+          scale = sc,
+          norm = nm
+        })
     end
 
   (* ---- Audio Extraction & Reflect Padding ---- *)
@@ -806,165 +153,55 @@ struct
           end)
     end
 
-  (* ---- STFT / ISTFT / Griffin-Lim ---- *)
+  (* ---- STFT / ISTFT / Griffin-Lim (delegated to lib/fft Stft) ---- *)
 
-  fun stftRaw (lim : SpeechError.limits,
-               {nFft, hopLength, winLength, window = wKind, center},
-               samples : RealVector.vector)
-      : int * int * RealArray.array * RealArray.array =
-    let
-      val () =
-        if nFft <= 0 then failAudio "stft: nFft must be positive"
-        else SpeechError.checkCap ("fftSize", #maxFftSize lim, nFft)
-      val () =
-        if hopLength <= 0 then failAudio "stft: hopLength must be positive"
-        else ()
-      val win = padWindow (wKind, winLength, nFft)
-      val padded = if center then reflectPad (samples, nFft div 2) else samples
-      val paddedLen = RealVector.length padded
-      val nFreqs = nFft div 2 + 1
-      val nFrames = if paddedLen < nFft then 0 else 1 + (paddedLen - nFft) div hopLength
-      val () = SpeechError.checkCap ("audioFrames", #maxAudioFrames lim, nFreqs * nFrames)
-      val outRe = RealArray.array (nFreqs * nFrames, 0.0)
-      val outIm = RealArray.array (nFreqs * nFrames, 0.0)
-      val fRe = RealArray.array (nFreqs, 0.0)
-      val fIm = RealArray.array (nFreqs, 0.0)
-      val plan = makeRfftPlan nFft
+  fun makeStftOpts (lim : SpeechError.limits, nFft : int, hopLength : int,
+                    winLength : int, wKind : window_kind) : Stft.stft_opts =
+    {
+      nFft = nFft,
+      hopLength = hopLength,
+      winLength = SOME winLength,
+      window = toSpectralWindow wKind,
+      windowSym = SpectralWindow.Periodic,
+      center = false,
+      padMode = Stft.Reflect,
+      onesided = true,
+      limits = toFftLimits lim
+    }
 
-      fun frameLoop t =
-        if t >= nFrames then ()
-        else
-          let
-            val start = t * hopLength
-            val () = execRfft (
-              plan,
-              fn k => RealVector.sub (padded, start + k) * RealVector.sub (win, k),
-              fRe, fIm
-            )
-            fun store f =
-              if f >= nFreqs then ()
-              else
-                let
-                  val idx = f * nFrames + t
-                in
-                  RealArray.update (outRe, idx, RealArray.sub (fRe, f));
-                  RealArray.update (outIm, idx, RealArray.sub (fIm, f));
-                  store (f + 1)
-                end
-          in
-            store 0;
-            frameLoop (t + 1)
-          end
-      val () = frameLoop 0
-    in
-      (nFreqs, nFrames, outRe, outIm)
-    end
+  fun validateStftParams (lim : SpeechError.limits, nFft : int, hopLength : int, winLength : int) : unit =
+    (if nFft <= 0 then failAudio "stft: nFft must be positive"
+     else SpeechError.checkCap ("fftSize", #maxFftSize lim, nFft);
+     if hopLength <= 0 then failAudio "stft: hopLength must be positive"
+     else if winLength <= 0 orelse winLength > nFft then
+       failAudio ("winLength (" ^ Int.toString winLength ^ ") must satisfy 1 <= winLength <= nFft (" ^ Int.toString nFft ^ ")")
+     else ())
 
   fun stftWithLimits (lim : SpeechError.limits)
-      (cfg as {nFft : int, hopLength : int, winLength : int, window : window_kind, center : bool})
+      ({nFft : int, hopLength : int, winLength : int, window : window_kind, center : bool})
       (a : Audio.t) : TensorDtype.complex128 Tensor.t =
     let
       val () = SpeechError.validateLimits lim
       val () = checkAudioLimits (lim, a)
+      val () = validateStftParams (lim, nFft, hopLength, winLength)
       val samples = extractMono a
-      val (nFreqs, nFrames, outRe, outIm) = stftRaw (lim, cfg, samples)
-      val vec =
-        Vector.tabulate (nFreqs * nFrames, fn idx =>
-          {re = RealArray.sub (outRe, idx), im = RealArray.sub (outIm, idx)})
+      val padded = if center then reflectPad (samples, nFft div 2) else samples
+      val paddedLen = RealVector.length padded
+      val nFreqs = nFft div 2 + 1
     in
-      Tensor.fromVector TensorDtype.c128 ([nFreqs, nFrames], vec)
+      if paddedLen < nFft then
+        Tensor.zeros TensorDtype.c128 [nFreqs, 0]
+      else
+        let
+          val nFrames = 1 + (paddedLen - nFft) div hopLength
+          val () = SpeechError.checkCap ("audioFrames", #maxAudioFrames lim, nFreqs * nFrames)
+          val opts = makeStftOpts (lim, nFft, hopLength, winLength, window)
+        in
+          mapFftExn (fn () => Stft.stft opts (Tensor.fromRealVector ([paddedLen], padded)))
+        end
     end
 
   fun stft cfg a = stftWithLimits SpeechError.defaults cfg a
-
-  fun istftRaw ({hopLength, winLength, window = wKind, center},
-                nFreqs : int, nFrames : int,
-                inRe : RealArray.array, inIm : RealArray.array) : RealVector.vector =
-    let
-      val () =
-        if nFreqs < 2 then failAudio "istft: frequency bin count must be >= 2"
-        else ()
-      val nFft = 2 * (nFreqs - 1)
-      val () = SpeechError.checkCap ("fftSize", #maxFftSize SpeechError.defaults, nFft)
-      val () =
-        if hopLength <= 0 then failAudio "istft: hopLength must be positive"
-        else ()
-      val win = padWindow (wKind, winLength, nFft)
-    in
-      if nFrames = 0 then RealVector.fromList []
-      else
-        let
-          val fullLen = nFft + (nFrames - 1) * hopLength
-          val () = SpeechError.checkCap ("audioFrames", #maxAudioFrames SpeechError.defaults, fullLen)
-          val out = RealArray.array (fullLen, 0.0)
-          val winSq = RealArray.array (fullLen, 0.0)
-          val plan = makeFftPlan nFft
-          val scratch = makeFftScratch plan
-          val re = RealArray.array (nFft, 0.0)
-          val im = RealArray.array (nFft, 0.0)
-          val halfLimit = (nFft - 1) div 2
-
-          fun frameLoop t =
-            if t >= nFrames then ()
-            else
-              let
-                val () = RealArray.update (re, 0, RealArray.sub (inRe, t))
-                val () = RealArray.update (im, 0, 0.0)
-                val nyqIdx = (nFreqs - 1) * nFrames + t
-                val () = RealArray.update (re, nFft div 2, RealArray.sub (inRe, nyqIdx))
-                val () = RealArray.update (im, nFft div 2, 0.0)
-                fun fillSym f =
-                  if f > halfLimit then ()
-                  else
-                    let
-                      val idx = f * nFrames + t
-                      val rr = RealArray.sub (inRe, idx)
-                      val ii = RealArray.sub (inIm, idx)
-                    in
-                      RealArray.update (re, f, rr);
-                      RealArray.update (im, f, ii);
-                      RealArray.update (re, nFft - f, rr);
-                      RealArray.update (im, nFft - f, ~ii);
-                      fillSym (f + 1)
-                    end
-                val () = fillSym 1
-                val () = execFftInPlace (plan, scratch, false, re, im)
-                val base = t * hopLength
-                fun overlapAdd k =
-                  if k >= nFft then ()
-                  else
-                    let
-                      val wk = RealVector.sub (win, k)
-                      val pos = base + k
-                    in
-                      RealArray.update (out, pos, RealArray.sub (out, pos) + RealArray.sub (re, k) * wk);
-                      RealArray.update (winSq, pos, RealArray.sub (winSq, pos) + wk * wk);
-                      overlapAdd (k + 1)
-                    end
-              in
-                overlapAdd 0;
-                frameLoop (t + 1)
-              end
-          val () = frameLoop 0
-
-          fun normalize i =
-            if i >= fullLen then ()
-            else
-              let
-                val ws = RealArray.sub (winSq, i)
-              in
-                if ws > 1.0e~11 then RealArray.update (out, i, RealArray.sub (out, i) / ws)
-                else ();
-                normalize (i + 1)
-              end
-          val () = normalize 0
-
-          val trimPad = if center then nFft div 2 else 0
-          val trimLen = Int.max (0, fullLen - 2 * trimPad)
-        in
-          RealVector.tabulate (trimLen, fn i => RealArray.sub (out, trimPad + i))
-        end
-    end
 
   fun samplesToAudio (sampleRate : int, samples : RealVector.vector) : Audio.t =
     let
@@ -1000,37 +237,36 @@ struct
         case Tensor.shape spec of
           [nf, nt] => (nf, nt)
         | _ => failAudio "istft: expected 2-D spectrogram [nFreqs, nFrames]"
-      val v = Tensor.toVector spec
-      val len = nFreqs * nFrames
-      val inRe = RealArray.array (len, 0.0)
-      val inIm = RealArray.array (len, 0.0)
-      fun load i =
-        if i >= len then ()
-        else
-          let
-            val {re, im} = Vector.sub (v, i)
-          in
-            RealArray.update (inRe, i, re);
-            RealArray.update (inIm, i, im);
-            load (i + 1)
-          end
-      val () = load 0
-      val samples = istftRaw ({hopLength = hopLength, winLength = winLength, window = window, center = center},
-                              nFreqs, nFrames, inRe, inIm)
+      val () = if nFreqs < 2 then failAudio "istft: frequency bin count must be >= 2" else ()
+      val nFft = 2 * (nFreqs - 1)
+      val () = SpeechError.checkCap ("fftSize", #maxFftSize SpeechError.defaults, nFft)
+      val () =
+        if hopLength <= 0 then failAudio "istft: hopLength must be positive"
+        else if winLength <= 0 orelse winLength > nFft then
+          failAudio ("winLength (" ^ Int.toString winLength ^ ") must satisfy 1 <= winLength <= nFft (" ^ Int.toString nFft ^ ")")
+        else ()
     in
-      samplesToAudio (sampleRate, samples)
-    end
-
-  fun splitMixNext (state : Word64.word) : Word64.word * real =
-    let
-      val s = state + 0wx9E3779B97F4A7C15
-      val z0 = Word64.xorb (s, Word64.>> (s, 0w30)) * 0wxBF58476D1CE4E5B9
-      val z1 = Word64.xorb (z0, Word64.>> (z0, 0w27)) * 0wx94D049BB133111EB
-      val z = Word64.xorb (z1, Word64.>> (z1, 0w31))
-      val mant = Word64.toLargeInt (Word64.>> (z, 0w11))
-      val unit = Real.fromLargeInt mant / 9007199254740992.0
-    in
-      (s, unit)
+      if nFrames = 0 then samplesToAudio (sampleRate, RealVector.fromList [])
+      else
+        let
+          val fullLen = nFft + (nFrames - 1) * hopLength
+          val () = SpeechError.checkCap ("audioFrames", #maxAudioFrames SpeechError.defaults, fullLen)
+          val opts : Stft.istft_opts = {
+            nFft = nFft,
+            hopLength = hopLength,
+            winLength = SOME winLength,
+            window = toSpectralWindow window,
+            windowSym = SpectralWindow.Periodic,
+            center = center,
+            onesided = true,
+            length = NONE,
+            nolaTol = 1.0e~11,
+            limits = toFftLimits SpeechError.defaults
+          }
+          val wavT = mapFftExn (fn () => Stft.istft opts spec)
+        in
+          samplesToAudio (sampleRate, Tensor.toRealVector wavT)
+        end
     end
 
   fun griffinLim {nIter : int, hopLength : int, winLength : int, window : window_kind,
@@ -1052,81 +288,42 @@ struct
       val () = SpeechError.checkCap ("fftSize", #maxFftSize SpeechError.defaults, nFft)
       val () =
         if hopLength <= 0 then failAudio "griffinLim: hopLength must be positive"
+        else if winLength <= 0 orelse winLength > nFft then
+          failAudio ("winLength (" ^ Int.toString winLength ^ ") must satisfy 1 <= winLength <= nFft (" ^ Int.toString nFft ^ ")")
         else ()
       val () = SpeechError.checkCap ("audioFrames", #maxAudioFrames SpeechError.defaults, nFreqs * nFrames)
-      val magVec = Tensor.toRealVector mag
-      val len = nFreqs * nFrames
     in
       if nFrames = 0 then samplesToAudio (sampleRate, RealVector.fromList [])
       else
         let
-          val xRe = RealArray.array (len, 0.0)
-          val xIm = RealArray.array (len, 0.0)
-          val prevRe = RealArray.array (len, 0.0)
-          val prevIm = RealArray.array (len, 0.0)
-          val momentum = 0.99
-
-          fun initPhase (i, st) =
-            if i >= len then ()
-            else
-              let
-                val (st', u) = splitMixNext st
-                val angle = twoPi * u
-                val m = Real.max (0.0, RealVector.sub (magVec, i))
-              in
-                RealArray.update (xRe, i, m * Math.cos angle);
-                RealArray.update (xIm, i, m * Math.sin angle);
-                initPhase (i + 1, st')
-              end
-          val () = initPhase (0, seed)
-
-          val istftCfg = {hopLength = hopLength, winLength = winLength, window = window, center = true}
-          val stftCfg = {nFft = nFft, hopLength = hopLength, winLength = winLength, window = window, center = true}
-
-          fun iterLoop it =
-            if it >= nIter then ()
-            else
-              let
-                val y = istftRaw (istftCfg, nFreqs, nFrames, xRe, xIm)
-                val (rf, rt, rRe, rIm) = stftRaw (SpeechError.defaults, stftCfg, y)
-                val useLen = Int.min (len, rf * rt)
-                fun updateIdx i =
-                  if i >= useLen then ()
-                  else
-                    let
-                      val rr = RealArray.sub (rRe, i)
-                      val ri = RealArray.sub (rIm, i)
-                      val tr =
-                        if it = 0 then rr
-                        else rr + momentum * (rr - RealArray.sub (prevRe, i))
-                      val ti =
-                        if it = 0 then ri
-                        else ri + momentum * (ri - RealArray.sub (prevIm, i))
-                      val norm = Math.sqrt (tr * tr + ti * ti)
-                      val m = Real.max (0.0, RealVector.sub (magVec, i))
-                    in
-                      RealArray.update (prevRe, i, rr);
-                      RealArray.update (prevIm, i, ri);
-                      if norm > 1.0e~12 then
-                        (RealArray.update (xRe, i, m * (tr / norm));
-                         RealArray.update (xIm, i, m * (ti / norm)))
-                      else
-                        (RealArray.update (xRe, i, m);
-                         RealArray.update (xIm, i, 0.0));
-                      updateIdx (i + 1)
-                    end
-              in
-                updateIdx 0;
-                iterLoop (it + 1)
-              end
-          val () = iterLoop 0
-          val finalSamples = istftRaw (istftCfg, nFreqs, nFrames, xRe, xIm)
+          val fullLen = nFft + (nFrames - 1) * hopLength
+          val () = SpeechError.checkCap ("audioFrames", #maxAudioFrames SpeechError.defaults, fullLen)
+          val nonNegMag = Tensor.maximum (mag, Tensor.zerosLike mag)
+          val glOpts : Stft.griffin_lim_opts = {
+            stft = {
+              nFft = nFft,
+              hopLength = hopLength,
+              winLength = SOME winLength,
+              window = toSpectralWindow window,
+              windowSym = SpectralWindow.Periodic,
+              center = true,
+              padMode = Stft.Reflect,
+              onesided = true,
+              limits = toFftLimits SpeechError.defaults
+            },
+            nIter = nIter,
+            momentum = 0.99,
+            seed = SOME seed,
+            length = NONE,
+            nolaTol = 1.0e~11
+          }
+          val wavT = mapFftExn (fn () => Stft.griffinLim glOpts nonNegMag)
         in
-          samplesToAudio (sampleRate, finalSamples)
+          samplesToAudio (sampleRate, Tensor.toRealVector wavT)
         end
     end
 
-  (* ---- Whisper-Exact Log-Mel Spectrogram ---- *)
+  (* ---- Whisper-Exact Log-Mel Spectrogram (delegated to Stft.melSpectrogram) ---- *)
 
   fun whisperLogMelWithLimits (lim : SpeechError.limits) {nMels : int} (a : Audio.t) : Real32.real Tensor.t =
     let
@@ -1154,104 +351,52 @@ struct
       val nCopy = Int.min (targetSamples, RealVector.length rawSamples)
 
       (* Zero-pad/trim to 480,000 samples first, then reflect-pad by 200 on each side. *)
-      val padded = RealArray.array (targetSamples + 2 * pad, 0.0)
-      fun copyIn i =
-        if i >= nCopy then ()
-        else (RealArray.update (padded, pad + i, RealVector.sub (rawSamples, i)); copyIn (i + 1))
-      val () = copyIn 0
-      fun padLeft k =
-        if k >= pad then ()
-        else
-          (RealArray.update (padded, pad - 1 - k, RealArray.sub (padded, pad + 1 + k));
-           padLeft (k + 1))
-      fun padRight k =
-        if k >= pad then ()
-        else
-          (RealArray.update (padded, pad + targetSamples + k, RealArray.sub (padded, pad + targetSamples - 2 - k));
-           padRight (k + 1))
-      val () = padLeft 0
-      val () = padRight 0
+      val clipped = RealVector.tabulate (targetSamples, fn i =>
+        if i < nCopy then RealVector.sub (rawSamples, i) else 0.0)
+      val padded = reflectPad (clipped, pad)
+      val paddedLen = RealVector.length padded
 
-      val win = padWindow (Hann, nFft, nFft)
-      val nBins = nFft div 2 + 1
-      val fb = buildMelFilterbankRaw {
-        nFft = nFft, nMels = nMels, sampleRate = 16000,
-        fmin = 0.0, fmax = 8000.0, scale = Slaney
+      val melOpts : Stft.mel_spectrogram_opts = {
+        stft = makeStftOpts (lim, nFft, hopLength, nFft, Hann),
+        fs = 16000.0,
+        nMels = nMels,
+        fmin = 0.0,
+        fmax = SOME 8000.0,
+        scale = Stft.Slaney,
+        norm = Stft.MelNormSlaney,
+        power = 2.0
       }
+      val melSpec = mapFftExn (fn () =>
+        Stft.melSpectrogram melOpts (Tensor.fromRealVector ([paddedLen], padded)))
+      val rawCols = Tensor.dim (melSpec, 1)
+      val melVec = Tensor.toRealVector melSpec
 
-      (* Precompute sparse active bin ranges [lo, hi] per Mel row for fast dot product. *)
-      val loBins = Array.array (nMels, nBins)
-      val hiBins = Array.array (nMels, ~1)
-      fun scanRange m =
-        if m >= nMels then ()
-        else
-          let
-            val rowOff = m * nBins
-            fun findRange (k, lo, hi) =
-              if k >= nBins then (lo, hi)
-              else if RealVector.sub (fb, rowOff + k) > 0.0 then
-                findRange (k + 1, Int.min (lo, k), Int.max (hi, k))
-              else findRange (k + 1, lo, hi)
-            val (lo, hi) = findRange (0, nBins, ~1)
-          in
-            Array.update (loBins, m, lo);
-            Array.update (hiBins, m, hi);
-            scanRange (m + 1)
-          end
-      val () = scanRange 0
-
-      val plan = makeRfftPlan nFft
-      val fRe = RealArray.array (nBins, 0.0)
-      val fIm = RealArray.array (nBins, 0.0)
-      val powSpec = RealArray.array (nBins, 0.0)
       val logMel = RealArray.array (nMels * nFrames, 0.0)
       val maxVal = ref ~1.0e30
 
-      fun frameLoop t =
-        if t >= nFrames then ()
+      fun fillRow m =
+        if m >= nMels then ()
         else
           let
-            val start = t * hopLength
-            val () = execRfft (
-              plan,
-              fn k => RealArray.sub (padded, start + k) * RealVector.sub (win, k),
-              fRe, fIm
-            )
-            fun fillPow k =
-              if k >= nBins then ()
+            val srcOff = m * rawCols
+            val dstOff = m * nFrames
+            fun fillCol t =
+              if t >= nFrames then ()
               else
                 let
-                  val rr = RealArray.sub (fRe, k)
-                  val ii = RealArray.sub (fIm, k)
-                in
-                  RealArray.update (powSpec, k, rr * rr + ii * ii);
-                  fillPow (k + 1)
-                end
-            val () = fillPow 0
-
-            fun melLoop m =
-              if m >= nMels then ()
-              else
-                let
-                  val lo = Array.sub (loBins, m)
-                  val hi = Array.sub (hiBins, m)
-                  val rowOff = m * nBins
-                  fun dot (k, acc) =
-                    if k > hi then acc
-                    else dot (k + 1, acc + RealVector.sub (fb, rowOff + k) * RealArray.sub (powSpec, k))
-                  val energy = if lo <= hi then dot (lo, 0.0) else 0.0
+                  val energy = RealVector.sub (melVec, srcOff + t)
                   val clamped = if energy < 1.0e~10 then 1.0e~10 else energy
                   val lv = Math.log10 clamped
                 in
                   if lv > !maxVal then maxVal := lv else ();
-                  RealArray.update (logMel, m * nFrames + t, lv);
-                  melLoop (m + 1)
+                  RealArray.update (logMel, dstOff + t, lv);
+                  fillCol (t + 1)
                 end
           in
-            melLoop 0;
-            frameLoop (t + 1)
+            fillCol 0;
+            fillRow (m + 1)
           end
-      val () = frameLoop 0
+      val () = fillRow 0
 
       val floorVal = !maxVal - 8.0
       val total = nMels * nFrames
@@ -1278,11 +423,10 @@ struct
 
   fun whisperLogMel cfg a = whisperLogMelWithLimits SpeechError.defaults cfg a
 
-  (* ---- MFCC + Lifter + CMVN + Deltas ---- *)
+  (* ---- MFCC + Lifter + CMVN + Deltas (delegated to Stft.melSpectrogram & Dct) ---- *)
 
   fun computeDelta (rows : int, cols : int, src : RealArray.array, dst : RealArray.array) : unit =
     let
-      val halfW = 2
       val denom = 10.0 (* 2 * (1^2 + 2^2) *)
       fun clampCol c = if c < 0 then 0 else if c >= cols then cols - 1 else c
       fun rowLoop r =
@@ -1312,90 +456,63 @@ struct
             lifter : real, deltas : bool, cmvn : bool} (a : Audio.t) : real Tensor.t =
     let
       val () = checkAudioLimits (SpeechError.defaults, a)
+      val () = validateStftParams (SpeechError.defaults, nFft, hopLength, nFft)
       val () =
-        if nMfcc <= 0 orelse nMfcc > nMels then
+        if nMels <= 0 orelse nMels > 1024 then
+          failAudio ("mfcc: nMels must be in 1..1024, got " ^ Int.toString nMels)
+        else if nMfcc <= 0 orelse nMfcc > nMels then
           failAudio ("mfcc: nMfcc must satisfy 1 <= nMfcc <= nMels")
         else ()
       val samples = extractMono a
       val sr = Audio.sampleRate a
-      val (nFreqs, nFrames, sRe, sIm) =
-        stftRaw (SpeechError.defaults,
-                 {nFft = nFft, hopLength = hopLength, winLength = nFft, window = Hann, center = true},
-                 samples)
+      val padded = reflectPad (samples, nFft div 2)
+      val paddedLen = RealVector.length padded
       val nRowsOut = if deltas then 3 * nMfcc else nMfcc
     in
-      if nFrames = 0 then Tensor.zeros TensorDtype.f64 [nRowsOut, 0]
+      if paddedLen < nFft then Tensor.zeros TensorDtype.f64 [nRowsOut, 0]
       else
         let
-          val fb = buildMelFilterbankRaw {
-            nFft = nFft, nMels = nMels, sampleRate = sr,
-            fmin = 0.0, fmax = Real.fromInt sr * 0.5, scale = scale
+          val nFrames = 1 + (paddedLen - nFft) div hopLength
+          val nFreqs = nFft div 2 + 1
+          val () = SpeechError.checkCap ("audioFrames", #maxAudioFrames SpeechError.defaults, nFreqs * nFrames)
+          val (sc, nm) = toMelScale scale
+          val melOpts : Stft.mel_spectrogram_opts = {
+            stft = makeStftOpts (SpeechError.defaults, nFft, hopLength, nFft, Hann),
+            fs = Real.fromInt sr,
+            nMels = nMels,
+            fmin = 0.0,
+            fmax = SOME (Real.fromInt sr * 0.5),
+            scale = sc,
+            norm = nm,
+            power = 2.0
           }
-          (* Precompute orthonormal DCT-II matrix [nMfcc x nMels] *)
-          val mReal = Real.fromInt nMels
-          val s0 = Math.sqrt (1.0 / mReal)
-          val sk = Math.sqrt (2.0 / mReal)
-          val dct =
-            RealVector.tabulate (nMfcc * nMels, fn idx =>
-              let
-                val k = idx div nMels
-                val m = idx mod nMels
-                val scaleK = if k = 0 then s0 else sk
-              in
-                scaleK * Math.cos (Math.pi * Real.fromInt k * (Real.fromInt m + 0.5) / mReal)
-              end)
+          val melEnergy = mapFftExn (fn () =>
+            Stft.melSpectrogram melOpts (Tensor.fromRealVector ([paddedLen], padded)))
+          val melVec = Tensor.toRealVector melEnergy
+          val logMelVec = RealVector.tabulate (nMels * nFrames, fn idx =>
+            let val e = RealVector.sub (melVec, idx)
+            in Math.ln (if e < 1.0e~10 then 1.0e~10 else e) end)
+          val logMelT = Tensor.fromRealVector ([nMels, nFrames], logMelVec)
+          val dctT = mapFftExn (fn () =>
+            Dct.dctOpts {
+              kind = Dct.Type2,
+              n = NONE,
+              axis = ~2,
+              norm = Dct.Ortho,
+              limits = toFftLimits SpeechError.defaults
+            } logMelT)
+          val dctVec = Tensor.toRealVector dctT
           val liftVec =
             RealVector.tabulate (nMfcc, fn k =>
               if lifter > 0.0 then 1.0 + 0.5 * lifter * Math.sin (Math.pi * Real.fromInt k / lifter)
               else 1.0)
-          val logMelBuf = RealArray.array (nMels, 0.0)
-          val cep = RealArray.array (nMfcc * nFrames, 0.0)
-
-          fun frameLoop t =
-            if t >= nFrames then ()
-            else
-              let
-                fun melStep m =
-                  if m >= nMels then ()
-                  else
-                    let
-                      val rowOff = m * nFreqs
-                      fun dot (f, acc) =
-                        if f >= nFreqs then acc
-                        else
-                          let
-                            val idx = f * nFrames + t
-                            val rr = RealArray.sub (sRe, idx)
-                            val ii = RealArray.sub (sIm, idx)
-                          in
-                            dot (f + 1, acc + RealVector.sub (fb, rowOff + f) * (rr * rr + ii * ii))
-                          end
-                      val e = dot (0, 0.0)
-                      val le = Math.ln (if e < 1.0e~10 then 1.0e~10 else e)
-                    in
-                      RealArray.update (logMelBuf, m, le);
-                      melStep (m + 1)
-                    end
-                val () = melStep 0
-
-                fun dctStep k =
-                  if k >= nMfcc then ()
-                  else
-                    let
-                      val dOff = k * nMels
-                      fun dot (m, acc) =
-                        if m >= nMels then acc
-                        else dot (m + 1, acc + RealVector.sub (dct, dOff + m) * RealArray.sub (logMelBuf, m))
-                      val c = dot (0, 0.0) * RealVector.sub (liftVec, k)
-                    in
-                      RealArray.update (cep, k * nFrames + t, c);
-                      dctStep (k + 1)
-                    end
-              in
-                dctStep 0;
-                frameLoop (t + 1)
-              end
-          val () = frameLoop 0
+          val cep = RealArray.tabulate (nMfcc * nFrames, fn idx =>
+            let
+              val k = idx div nFrames
+              val t = idx mod nFrames
+            in
+              RealVector.sub (dctVec, k * nFrames + t) * RealVector.sub (liftVec, k)
+            end)
 
           val () =
             if cmvn then

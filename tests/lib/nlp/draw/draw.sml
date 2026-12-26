@@ -1,4 +1,4 @@
-(* libraries: test/unit collections color font image draw svg svg/draw viz plot audio nlp nlp/speech nlp/draw *)
+(* libraries: test/unit collections color font image draw svg svg/draw viz plot audio nlp nlp/tokenizers nlp/speech nlp/draw *)
 (* Unit tests for lib/nlp/draw: NlpVizTheme, NlpVizParse, NlpVizText, and NlpVizSpeech. *)
 structure NlpDrawTests =
 struct

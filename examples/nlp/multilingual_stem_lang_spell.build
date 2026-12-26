@@ -1,2 +1,2 @@
-libraries nlp end
+libraries nlp nlp/morph end
 files multilingual_stem_lang_spell.sml end

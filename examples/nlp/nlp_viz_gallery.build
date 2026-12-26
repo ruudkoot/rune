@@ -1,2 +1,2 @@
-libraries font image png svg svg/draw viz audio nlp nlp/speech nlp/draw end
+libraries font image png svg svg/draw viz audio nlp nlp/tokenizers nlp/speech nlp/draw end
 files nlp_viz_gallery.sml end

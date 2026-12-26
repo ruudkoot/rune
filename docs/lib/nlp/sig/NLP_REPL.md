@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 8 of 8 entries documented |
+| Documentation | 7 of 7 entries documented |
 | Tests | not listed |
 | Source | [lib/nlp/nlp\_repl\_sig.sml](../../../../lib/nlp/nlp_repl_sig.sml) |
 
@@ -19,12 +19,11 @@ structure NlpRepl :> NLP_REPL
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`NlpRepl`](../str/NlpRepl.md) | Display-only REPL configuration and automatic `Compiler.addPrettyPrinter` hooks for [`NlpDoc.t`](../sig/NLP_DOC.md#type-t), [`Tokenizer.encoding`](../sig/TOKENIZER.md#type-encoding), and [`NlpParse.tree`](../sig/NLP_PARSE.md#type-tree), plus Wadler-Lindig formatters for [`NlpEval.classification_report`](../sig/NLP_EVAL.md#type-classification_report). | [lib/nlp/nlp\_repl.sml](../../../../lib/nlp/nlp_repl.sml) |
+| [`NlpRepl`](../str/NlpRepl.md) | Display-only REPL configuration and automatic `Compiler.addPrettyPrinter` hooks for [`NlpDoc.t`](../sig/NLP_DOC.md#type-t) and [`NlpParse.tree`](../sig/NLP_PARSE.md#type-tree), plus Wadler-Lindig formatters for [`NlpEval.classification_report`](../sig/NLP_EVAL.md#type-classification_report). | [lib/nlp/nlp\_repl.sml](../../../../lib/nlp/nlp_repl.sml) |
 
-Display-only REPL configuration and automatic [`Compiler.addPrettyPrinter`](../../basis/sig/COMPILER.md#val-addprettyprinter)
-hooks for [`NlpDoc.t`](../sig/NLP_DOC.md#type-t), [`Tokenizer.encoding`](../sig/TOKENIZER.md#type-encoding), and [`NlpParse.tree`](../sig/NLP_PARSE.md#type-tree), plus
-Wadler-Lindig formatters for [`NlpEval.classification_report`](../sig/NLP_EVAL.md#type-classification_report), activated upon
-`rune-repl --library nlp` or `:load nlp`.
+Display-only REPL configuration and [`Compiler.addPrettyPrinter`](../../basis/sig/COMPILER.md#val-addprettyprinter) hooks for
+[`NlpDoc.t`](../sig/NLP_DOC.md#type-t) and [`NlpParse.tree`](../sig/NLP_PARSE.md#type-tree), plus Wadler-Lindig formatters for
+[`NlpEval.classification_report`](../sig/NLP_EVAL.md#type-classification_report), activated upon `rune-repl --library nlp`.
 
 ## Interface
 
@@ -35,7 +34,6 @@ sig
   val <a href="#val-ascii">ascii</a> : bool ref
   val <a href="#val-showspans">showSpans</a> : bool ref
   val <a href="#val-prettydoc">prettyDoc</a> : NlpDoc.t -&gt; unit Pretty.doc
-  val <a href="#val-prettyencoding">prettyEncoding</a> : Tokenizer.encoding -&gt; unit Pretty.doc
   val <a href="#val-prettyparsetree">prettyParseTree</a> : NlpParse.tree -&gt; unit Pretty.doc
   val <a href="#val-prettyeval">prettyEval</a> : NlpEval.classification_report -&gt; unit Pretty.doc
   val <a href="#val-installprinters">installPrinters</a> : unit -&gt; unit
@@ -76,16 +74,6 @@ val prettyDoc : NlpDoc.t -> unit Pretty.doc
 
 **Example** `String.isSubstring "Doc:" (Pretty.render 80 (NlpRepl.prettyDoc (NlpSegment.segmentDoc NONE "Hello.")))`
 
-### <a name="val-prettyencoding"></a>`prettyEncoding`
-
-```sml
-val prettyEncoding : Tokenizer.encoding -> unit Pretty.doc
-```
-
-`prettyEncoding enc` formats `enc` as a `unit Pretty.doc` using `!ascii` and `!maxTokens`.
-
-**Example** `let val tok = Tokenizer.fromParts NlpLimits.strict {normalizer = NONE, preTokenizer = SOME Tokenizer.PreWhitespace, model = Tokenizer.ModelWordLevel {vocab = [("a", 0), ("<unk>", 1)], unkToken = "<unk>"}, postProcessor = NONE, decoder = NONE, addedTokens = [], truncation = NONE, padding = NONE} val enc = Tokenizer.encode (tok, Tokenizer.defaultEncodeOptions) "a" in String.isSubstring "Encoding:" (Pretty.render 80 (NlpRepl.prettyEncoding enc)) end`
-
 ### <a name="val-prettyparsetree"></a>`prettyParseTree`
 
 ```sml
@@ -112,8 +100,7 @@ val prettyEval : NlpEval.classification_report -> unit Pretty.doc
 val installPrinters : unit -> unit
 ```
 
-`installPrinters ()` registers [`Compiler.addPrettyPrinter`](../../basis/sig/COMPILER.md#val-addprettyprinter) hooks for [`NlpDoc.t`](../sig/NLP_DOC.md#type-t),
-[`Tokenizer.encoding`](../sig/TOKENIZER.md#type-encoding), and [`NlpParse.tree`](../sig/NLP_PARSE.md#type-tree).
+`installPrinters ()` registers [`Compiler.addPrettyPrinter`](../../basis/sig/COMPILER.md#val-addprettyprinter) hooks for [`NlpDoc.t`](../sig/NLP_DOC.md#type-t) and [`NlpParse.tree`](../sig/NLP_PARSE.md#type-tree).
 
 In batch programs compiled by `rune` without a REPL, this is a zero-cost no-op.
 
@@ -121,7 +108,7 @@ In batch programs compiled by `rune` without a REPL, this is a zero-cost no-op.
 
 ## See also
 
-[`NLP_DOC`](../sig/NLP_DOC.md), [`TOKENIZER`](../sig/TOKENIZER.md), [`NLP_PARSE`](../sig/NLP_PARSE.md), [`NLP_EVAL`](../sig/NLP_EVAL.md), `Pretty`, `Compiler`
+[`NLP_DOC`](../sig/NLP_DOC.md), [`NLP_PARSE`](../sig/NLP_PARSE.md), [`NLP_EVAL`](../sig/NLP_EVAL.md), `Pretty`, `Compiler`
 
 ---
 

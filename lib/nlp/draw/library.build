@@ -3,7 +3,7 @@
    Rune-only (AGENTS.md). *)
 requires
   unicode color geom2d font image draw viz
-  audio nlp nlp/speech
+  audio nlp nlp/tokenizers nlp/speech
 end
 exports (
   signature NLP_VIZ_THEME,  structure NlpVizTheme,

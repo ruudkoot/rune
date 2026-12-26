@@ -2439,8 +2439,8 @@
     {
      "kind": "datatype",
      "name": "window_kind",
-     "spec": "datatype window_kind =\n    Boxcar\n  | Triangular\n  | Bartlett\n  | Hann\n  | Hamming\n  | Blackman\n  | BlackmanHarris\n  | Nuttall\n  | FlatTop\n  | BartlettHann\n  | Bohman\n  | Parzen\n  | Cosine\n  | Tukey of real\n  | Kaiser of real\n  | Gaussian of real\n  | GeneralGaussian of {p : real, sigma : real}\n  | GeneralHamming of real\n  | GeneralCosine of real list\n  | DolphChebyshev of real\n  | Lanczos\n  | Exponential of {center : real option, tau : real}\n  | Taylor of {nbar : int, sll : real, norm : bool}\n  | PlancksTaper of real\n  | Sine\n  | Kbd of real\n  | Vorbis\n  | Custom of Tensor.f64",
-     "doc": "Catalog of 28 spectral analysis, filter-design, and MDCT window functions.\n\n",
+     "spec": "datatype window_kind =\n    Boxcar\n  | Triangular\n  | Bartlett\n  | Hann\n  | Povey\n  | Hamming\n  | Blackman\n  | BlackmanHarris\n  | Nuttall\n  | FlatTop\n  | BartlettHann\n  | Bohman\n  | Parzen\n  | Cosine\n  | Tukey of real\n  | Kaiser of real\n  | Gaussian of real\n  | GeneralGaussian of {p : real, sigma : real}\n  | GeneralHamming of real\n  | GeneralCosine of real list\n  | DolphChebyshev of real\n  | Lanczos\n  | Exponential of {center : real option, tau : real}\n  | Taylor of {nbar : int, sll : real, norm : bool}\n  | PlancksTaper of real\n  | Sine\n  | Kbd of real\n  | Vorbis\n  | Custom of Tensor.f64",
+     "doc": "Catalog of 29 spectral analysis, filter-design, and MDCT window functions.\n\n",
      "page": "sig/SPECTRAL_WINDOW.md#type-window_kind"
     },
     {

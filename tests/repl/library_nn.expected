@@ -70,7 +70,7 @@ val loss = tensor(1.1319, shape=[], dtype=float64) : real Tensor.t
             [PrettyString "nn_error([ShapeMismatch] linear: bad shape)"])
   : Compiler.pretty
 - val it = () : unit
-- loaded lib/nn/onnx
+- loaded lib/protobuf, lib/nn/onnx
 - already loaded nn/onnx
 - val it = "FLOAT" : string
 - = = = = = = = = = val m = {docString = "",
@@ -93,7 +93,7 @@ val loss = tensor(1.1319, shape=[], dtype=float64) : real Tensor.t
   : {docString : string, domain : string, graph : {docString : string, initializer : {dataLocation : Onnx.data_location, dataType : Onnx.data_type, dims : IntInf.int list, docString : string, doubleData : real list, externalData : (string * string) list, floatData : real list, int32Data : int list, int64Data : IntInf.int list, name : string, rawData : Word8Vector.vector option, stringData : Word8Vector.vector list, uint64Data : IntInf.int list} list, input : {docString : string, name : string, typeProto : {denotation : string, kind : Onnx.type_kind} option} list, name : string, node : {attribute : {docString : string, name : string, value : Onnx.attr_value} list, docString : string, domain : string, input : string list, name : string, opType : string, output : string list} list, output : {docString : string, name : string, typeProto : {denotation : string, kind : Onnx.type_kind} option} list, valueInfo : {docString : string, name : string, typeProto : {denotation : string, kind : Onnx.type_kind} option} list} option, irVersion : IntInf.int, metadataProps : (string * string) list, modelVersion : IntInf.int, opsetImport : {domain : string, version : IntInf.int} list, producerName : string, producerVersion : string}
 - val it = () : unit
 - stdIn:1:1: error: unbound variable or constructor: NnProtoWire.decode
-- loaded lib/nn/llm
+- loaded lib/suffix, lib/regex, lib/nlp, lib/nlp/tokenizers, lib/nn/llm
 - already loaded nn/llm
 - val it = "llama" : string
 - val it = SOME ? : LlmConfig.arch option

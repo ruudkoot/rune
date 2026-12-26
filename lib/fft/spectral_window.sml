@@ -12,6 +12,7 @@ struct
     | Triangular
     | Bartlett
     | Hann
+    | Povey
     | Hamming
     | Blackman
     | BlackmanHarris
@@ -553,6 +554,13 @@ struct
                     else 2.0 - 2.0 * Real.fromInt i / mMinus1)
                 end
             | Hann => generalCosineWindow (n, mExt, [0.5, 0.5])
+            | Povey =>
+                let val mMinus1 = Real.fromInt (mExt - 1)
+                in
+                  makeVec (n, fn i =>
+                    let val h = 0.5 - 0.5 * Math.cos (twoPi * Real.fromInt i / mMinus1)
+                    in if h <= 0.0 then 0.0 else Math.pow (h, 0.85) end)
+                end
             | Hamming => generalCosineWindow (n, mExt, [0.54, 0.46])
             | Blackman => generalCosineWindow (n, mExt, [0.42, 0.5, 0.08])
             | BlackmanHarris => generalCosineWindow (n, mExt, [0.35875, 0.48829, 0.14128, 0.01168])

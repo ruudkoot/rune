@@ -1875,40 +1875,30 @@ struct
       JsonConfig.withLimits jlim JsonConfig.default
     end
 
+  val bundleSpec : TensorBundle.format_spec = {
+    magic = magicTag,
+    version = formatVersion,
+    formatName = ".rstat"
+  }
+
+  fun mapTensorErr (ex : exn) : 'a =
+    case ex of
+      TensorError.TensorError {code = TensorError.LimitExceeded, message} =>
+        StatsError.fail (StatsError.LimitExceeded, message)
+    | TensorError.TensorError {message, ...} =>
+        StatsError.fail (StatsError.InvalidFormat, message)
+    | _ => raise ex
+
   fun parseRstatHeaderAndMeta (lim : StatsLimits.t, src : ByteSource.source)
       : {version : int, modelType : string, params : Json.value, metaLen : int, weightsLen : IntInf.int,
          stHdrOpt : TensorSafetensors.file_header option} =
     let
-      val totalSize = ByteSource.size src
-      val () =
-        if IntInf.> (totalSize, #maxBytes lim) then
-          StatsError.fail (StatsError.LimitExceeded,
-            ".rstat payload size " ^ IntInf.toString totalSize ^ " exceeds maxBytes")
-        else if IntInf.< (totalSize, IntInf.fromInt headerFixedBytes) then
-          StatsError.fail (StatsError.InvalidFormat, ".rstat payload shorter than 24-byte header")
-        else ()
-      val hdrBytes =
-        ByteSource.readExact (src, IntInf.fromInt 0, headerFixedBytes)
-        handle IO.Io _ => StatsError.fail (StatsError.InvalidFormat, "truncated .rstat header")
-      val magic = Byte.bytesToString (Word8VectorSlice.vector (Word8VectorSlice.slice (hdrBytes, 0, SOME 4)))
-      val ver = Word32.toInt (Binary.getU32LE (hdrBytes, 4))
-                handle Overflow => StatsError.fail (StatsError.InvalidFormat, "invalid .rstat version")
-      val metaLenInf = Binary.getU64LE (hdrBytes, 8)
-      val weightsLenInf = Binary.getU64LE (hdrBytes, 16)
-      val () =
-        if magic <> magicTag then
-          StatsError.fail (StatsError.InvalidFormat, "invalid .rstat magic bytes")
-        else if ver <> formatVersion then
-          StatsError.fail (StatsError.InvalidFormat, "unsupported .rstat format version " ^ Int.toString ver)
-        else if IntInf.<= (metaLenInf, IntInf.fromInt 0) then
-          StatsError.fail (StatsError.InvalidFormat, ".rstat JSON metadata length must be positive")
-        else if IntInf.< (weightsLenInf, IntInf.fromInt 0) then
-          StatsError.fail (StatsError.InvalidFormat, ".rstat weights length cannot be negative")
-        else if IntInf.> (metaLenInf, #maxBytes lim) orelse IntInf.> (weightsLenInf, #maxBytes lim) then
-          StatsError.fail (StatsError.LimitExceeded, ".rstat section length exceeds maxBytes")
-        else if IntInf.+ (IntInf.fromInt headerFixedBytes, IntInf.+ (metaLenInf, weightsLenInf)) <> totalSize then
-          StatsError.fail (StatsError.InvalidFormat, ".rstat header lengths do not match total size")
-        else ()
+      val tLim = makeTensorLimits lim
+      val hdr =
+        TensorBundle.inspectSource bundleSpec tLim src
+        handle ex as TensorError.TensorError _ => mapTensorErr ex
+      val metaLenInf = #jsonBytes hdr
+      val weightsLenInf = #safetensorsBytes hdr
       val maxIntInf = case Int.maxInt of SOME m => IntInf.fromInt m | NONE => IntInf.fromInt 1073741823
       val () =
         if IntInf.> (metaLenInf, maxIntInf) then
@@ -1954,27 +1944,35 @@ struct
                   end,
               close = fn () => ()
             }
-            val tLim = makeTensorLimits lim
             val stHdr =
               TensorSafetensors.inspectSource tLim subSrc
-              handle TensorError.TensorError {code, message} =>
-                if code = TensorError.LimitExceeded then
-                  StatsError.fail (StatsError.LimitExceeded, message)
-                else
-                  StatsError.fail (StatsError.InvalidFormat, message)
+              handle ex as TensorError.TensorError _ => mapTensorErr ex
             val () = checkEntryLimits (lim, modelType, #entries stHdr)
           in
             SOME stHdr
           end
     in
       {
-        version = ver,
+        version = #version hdr,
         modelType = modelType,
         params = params,
         metaLen = metaLen,
         weightsLen = weightsLenInf,
         stHdrOpt = stHdrOpt
       }
+    end
+
+  fun toBundlePayload (m : model) : TensorBundle.payload =
+    let
+      val (modelType, paramFields, tensors) = serializeModel m
+      val metaJson = Json.Object [
+        ("format", Json.String "rstat"),
+        ("version", Json.int formatVersion),
+        ("model_type", Json.String modelType),
+        ("params", Json.Object paramFields)
+      ]
+    in
+      {meta = metaJson, tensors = tensors}
     end
 
   (* ---- Public API ---- *)
@@ -2014,40 +2012,8 @@ struct
     end
 
   fun encode (m : model) : Word8Vector.vector =
-    let
-      val (modelType, paramFields, tensors) = serializeModel m
-      val metaJson = Json.Object [
-        ("format", Json.String "rstat"),
-        ("version", Json.int formatVersion),
-        ("model_type", Json.String modelType),
-        ("params", Json.Object paramFields)
-      ]
-      val metaStr =
-        Json.encodeCanonical metaJson
-        handle JsonPos.JsonError err =>
-          StatsError.fail (StatsError.InvalidFormat, "canonical JSON encoding failed: " ^ #message err)
-      val metaBytes = Byte.stringToBytes metaStr
-      val weightsBytes =
-        if List.null tensors then Word8Vector.fromList []
-        else
-          TensorSafetensors.encode {
-            metadata = [("format", "rstat"), ("rstat_version", Int.toString formatVersion), ("model_type", modelType)],
-            tensors = tensors
-          }
-          handle TensorError.TensorError {message, ...} =>
-            StatsError.fail (StatsError.InvalidFormat, "safetensors encoding failed: " ^ message)
-      val hdr = Word8Array.array (headerFixedBytes, 0w0)
-      val () =
-        let
-          val mBytes = Byte.stringToBytes magicTag
-          fun cp i = if i >= 4 then () else (Word8Array.update (hdr, i, Word8Vector.sub (mBytes, i)); cp (i + 1))
-        in cp 0 end
-      val () = Binary.setU32LE (hdr, 4, Word32.fromInt formatVersion)
-      val () = Binary.setU64LE (hdr, 8, IntInf.fromInt (Word8Vector.length metaBytes))
-      val () = Binary.setU64LE (hdr, 16, IntInf.fromInt (Word8Vector.length weightsBytes))
-    in
-      Word8Vector.concat [Word8Array.vector hdr, metaBytes, weightsBytes]
-    end
+    TensorBundle.encode bundleSpec (toBundlePayload m)
+    handle ex as TensorError.TensorError _ => mapTensorErr ex
 
   fun readSource (lim : StatsLimits.t) (src : ByteSource.source) : model =
     let
@@ -2070,9 +2036,7 @@ struct
             val tLim = makeTensorLimits lim
             val decoded =
               TensorSafetensors.decode tLim wBytes
-              handle TensorError.TensorError {code, message} =>
-                if code = TensorError.LimitExceeded then StatsError.fail (StatsError.LimitExceeded, message)
-                else StatsError.fail (StatsError.InvalidFormat, message)
+              handle ex as TensorError.TensorError _ => mapTensorErr ex
           in
             #tensors decoded
           end
@@ -2099,7 +2063,8 @@ struct
     end
 
   fun writeFile (path : string, m : model) : unit =
-    FileIo.writeBytesAtomic (path, encode m)
+    TensorBundle.writeAtomic bundleSpec (path, toBundlePayload m)
+    handle ex as TensorError.TensorError _ => mapTensorErr ex
 
   (* ---- Per-Model Convenience Functions ---- *)
 

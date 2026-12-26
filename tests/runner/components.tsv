@@ -536,12 +536,16 @@ lib/net/addr/*	net/addr
 tests/lib/net/addr/*	net/addr
 lib/net/sim/*	net/sim
 tests/lib/net/sim/*	net/sim
+lib/nlp/tokenizers/*	nlp/tokenizers
+tests/lib/nlp/tokenizers/*	nlp/tokenizers
+lib/nlp/morph/*	nlp/morph
+tests/lib/nlp/morph/*	nlp/morph
 lib/nlp/speech/*	nlp/speech
 tests/lib/nlp/speech/*	nlp/speech
 lib/nlp/draw/*	nlp/draw
 tests/lib/nlp/draw/*	nlp/draw
-lib/nlp/rel/*	nlp/rel
-tests/lib/nlp/rel/*	nlp/rel
+lib/nlp/relation/*	nlp/relation
+tests/lib/nlp/relation/*	nlp/relation
 lib/nlp/*	nlp
 tests/lib/nlp/*	nlp
 examples/nlp/*	nlp
@@ -677,6 +681,8 @@ lib/nn/onnx/*	nn/onnx
 tests/lib/nn/onnx/*	nn/onnx
 lib/nn/llm/*	nn/llm
 tests/lib/nn/llm/*	nn/llm
+lib/nn/whisper/*	nn/whisper
+tests/lib/nn/whisper/*	nn/whisper
 lib/nn/*	nn
 tests/lib/nn/*	nn
 examples/nn/*	nn

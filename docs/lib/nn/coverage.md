@@ -19,6 +19,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`NN_LORA`](sig/NN_LORA.md) | 8 | 8 | 100% | 8 | 8 |
 | [`NN_LOSS`](sig/NN_LOSS.md) | 14 | 14 | 100% | 13 | 13 |
 | [`NN_NORM`](sig/NN_NORM.md) | 11 | 11 | 100% | 11 | 11 |
+| [`NN_OPS`](sig/NN_OPS.md) | 15 | 15 | 100% | 15 | 15 |
 | [`NN_OPTIM`](sig/NN_OPTIM.md) | 32 | 32 | 100% | 26 | 26 |
 | [`NN_QUANT`](sig/NN_QUANT.md) | 12 | 12 | 100% | 8 | 8 |
 | [`NN_REPL`](sig/NN_REPL.md) | 5 | 5 | 100% | 5 | 5 |
@@ -27,7 +28,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`NN_TRAIN`](sig/NN_TRAIN.md) | 6 | 6 | 100% | 4 | 4 |
 | [`NN_TRANSFORMER`](sig/NN_TRANSFORMER.md) | 8 | 8 | 100% | 5 | 5 |
 | [`PARAM_TREE`](sig/PARAM_TREE.md) | 43 | 43 | 100% | 40 | 40 |
-| **all** | 339 | 339 | 100% | 290 | 290 |
+| **all** | 354 | 354 | 100% | 305 | 305 |
 
 ## Members a signature describes
 
@@ -36,7 +37,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-23 structures have a page, with 339 members, of which 339 (100%) are described by a signature.
+24 structures have a page, with 354 members, of which 354 (100%) are described by a signature.
 
 ---
 

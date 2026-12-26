@@ -7,7 +7,7 @@ five of `Int8`), with a structure and the sole signature it implements merged in
 `Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
 An arrow from one node to another means that the first needs the second to compile, as the
 library's index records it. An arrow that a path of other arrows already implies is left out, so
-that what is left is the shape of the library and not a wall of lines: the 113 requirements across 42 files become 21 nodes and 28 arrows.
+that what is left is the shape of the library and not a wall of lines: the 121 requirements across 44 files become 22 nodes and 30 arrows.
 The graph is acyclic.
 
 A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
@@ -23,7 +23,7 @@ node of the other.
 
 ```mermaid
 flowchart LR
-  a0["Machine learning, NLP, and vision<br>(21)"]
+  a0["Machine learning, NLP, and vision<br>(22)"]
 ```
 
 ## Machine learning, NLP, and vision
@@ -33,52 +33,55 @@ flowchart TD
   n0["NnError : NN_ERROR"]
   n1["NnLimits : NN_LIMITS"]
   n2["NnBackend : NN_BACKEND"]
-  n3["ParamTree : PARAM_TREE"]
-  n4["NnInit : NN_INIT"]
-  n5["NnContext : NN_CONTEXT"]
-  n6["NnActivation : NN_ACTIVATION"]
-  n7["NnLayer : NN_LAYER"]
-  n8["NnConv : NN_CONV"]
-  n9["NnNorm : NN_NORM"]
-  n10["NnRnn : NN_RNN"]
-  n11["NnAttention : NN_ATTENTION"]
-  n12["NnTransformer : NN_TRANSFORMER"]
-  n13["NnLora : NN_LORA"]
-  n14["NnLoss : NN_LOSS"]
-  n15["NnOptim : NN_OPTIM"]
-  n16["NnSched : NN_SCHED"]
-  n17["NnQuant : NN_QUANT"]
-  n18["NnData : NN_DATA"]
-  n19["NnTrain : NN_TRAIN"]
-  n20["NnRepl : NN_REPL"]
+  n3["NnOps : NN_OPS"]
+  n4["ParamTree : PARAM_TREE"]
+  n5["NnInit : NN_INIT"]
+  n6["NnContext : NN_CONTEXT"]
+  n7["NnActivation : NN_ACTIVATION"]
+  n8["NnLayer : NN_LAYER"]
+  n9["NnConv : NN_CONV"]
+  n10["NnNorm : NN_NORM"]
+  n11["NnRnn : NN_RNN"]
+  n12["NnAttention : NN_ATTENTION"]
+  n13["NnTransformer : NN_TRANSFORMER"]
+  n14["NnLora : NN_LORA"]
+  n15["NnLoss : NN_LOSS"]
+  n16["NnOptim : NN_OPTIM"]
+  n17["NnSched : NN_SCHED"]
+  n18["NnQuant : NN_QUANT"]
+  n19["NnData : NN_DATA"]
+  n20["NnTrain : NN_TRAIN"]
+  n21["NnRepl : NN_REPL"]
   n1 --> n0
-  n3 --> n1
-  n4 --> n0
-  n5 --> n3
+  n3 --> n2
+  n3 --> n0
+  n4 --> n1
+  n5 --> n0
   n6 --> n4
-  n6 --> n5
   n7 --> n5
-  n7 --> n4
-  n8 --> n2
-  n8 --> n7
-  n9 --> n7
-  n10 --> n7
-  n11 --> n2
-  n11 --> n7
-  n12 --> n6
-  n12 --> n11
-  n12 --> n9
+  n7 --> n3
+  n7 --> n6
+  n8 --> n6
+  n8 --> n5
+  n8 --> n3
+  n9 --> n8
+  n10 --> n8
+  n11 --> n8
+  n12 --> n8
   n13 --> n7
-  n14 --> n0
-  n15 --> n3
-  n16 --> n0
-  n17 --> n3
-  n18 --> n0
-  n19 --> n5
-  n19 --> n18
-  n19 --> n15
-  n20 --> n7
-  n20 --> n17
+  n13 --> n12
+  n13 --> n10
+  n14 --> n8
+  n15 --> n0
+  n16 --> n4
+  n17 --> n0
+  n18 --> n4
+  n19 --> n0
+  n20 --> n6
+  n20 --> n19
+  n20 --> n16
+  n21 --> n8
+  n21 --> n18
 ```
 
 ---

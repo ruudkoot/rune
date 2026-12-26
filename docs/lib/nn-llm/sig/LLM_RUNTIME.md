@@ -19,7 +19,7 @@ structure LlmRuntime :> LLM_RUNTIME
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`LlmRuntime`](../str/LlmRuntime.md) | Multi-family pure Standard ML autoregressive LLM inference runtime loading GGUF and HuggingFace Safetensors models across Llama, Mistral, Qwen2, Gemma/Gemma2, Phi-3, GPT-2, GPT-NeoX, and Mixtral/Qwen MoE. | [lib/nn/llm/llm\_runtime.sml](../../../../lib/nn/llm/llm_runtime.sml) |
+| [`LlmRuntime`](../str/LlmRuntime.md) | Multi-family pure Standard ML autoregressive LLM inference runtime loading GGUF and HuggingFace Safetensors models across Llama, Mistral, Qwen2, Gemma/Gemma2, Phi-3, GPT-2, GPT-NeoX, and Mixtral/Qwen MoE, built over `NnOps`, `NnAttention`, `NnBackend`, and [`GgufQuant`](../str/GgufQuant.md). | [lib/nn/llm/llm\_runtime.sml](../../../../lib/nn/llm/llm_runtime.sml) |
 
 Multi-family pure Standard ML autoregressive LLM inference runtime loading
 GGUF and HuggingFace Safetensors models across Llama, Mistral, Qwen2,

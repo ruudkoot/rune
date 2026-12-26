@@ -8,15 +8,14 @@ documented when a comment describes it, alone or together with the entry before 
 | --- | --- | --- | --- | --- | --- |
 | [`SPEECH_ASR`](sig/SPEECH_ASR.md) | 44 | 44 | 100% | 28 | 28 |
 | [`SPEECH_ERROR`](sig/SPEECH_ERROR.md) | 11 | 11 | 100% | 6 | 6 |
-| [`SPEECH_FEATURE`](sig/SPEECH_FEATURE.md) | 18 | 18 | 100% | 16 | 16 |
+| [`SPEECH_FEATURE`](sig/SPEECH_FEATURE.md) | 14 | 14 | 100% | 12 | 12 |
 | [`SPEECH_G2P`](sig/SPEECH_G2P.md) | 14 | 14 | 100% | 12 | 12 |
 | [`SPEECH_PHONEME`](sig/SPEECH_PHONEME.md) | 30 | 30 | 100% | 23 | 23 |
 | [`SPEECH_SSML`](sig/SPEECH_SSML.md) | 16 | 16 | 100% | 5 | 5 |
 | [`SPEECH_TRANSCRIPT`](sig/SPEECH_TRANSCRIPT.md) | 32 | 32 | 100% | 28 | 28 |
-| [`SPEECH_TTS`](sig/SPEECH_TTS.md) | 13 | 13 | 100% | 8 | 8 |
+| [`SPEECH_TTS`](sig/SPEECH_TTS.md) | 15 | 15 | 100% | 9 | 9 |
 | [`SPEECH_VAD`](sig/SPEECH_VAD.md) | 5 | 5 | 100% | 2 | 2 |
-| [`SPEECH_WHISPER`](sig/SPEECH_WHISPER.md) | 25 | 25 | 100% | 19 | 19 |
-| **all** | 208 | 208 | 100% | 147 | 147 |
+| **all** | 181 | 181 | 100% | 125 | 125 |
 
 ## Members a signature describes
 
@@ -25,12 +24,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-10 structures have a page, with 208 members, of which 208 (100%) are described by a signature.
+9 structures have a page, with 181 members, of which 181 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 118 of them, in [`SPEECH_ASR`](sig/SPEECH_ASR.md) (23), [`SPEECH_ERROR`](sig/SPEECH_ERROR.md) (7), [`SPEECH_FEATURE`](sig/SPEECH_FEATURE.md) (6), [`SPEECH_G2P`](sig/SPEECH_G2P.md) (11), [`SPEECH_PHONEME`](sig/SPEECH_PHONEME.md) (23), [`SPEECH_SSML`](sig/SPEECH_SSML.md) (5), [`SPEECH_TRANSCRIPT`](sig/SPEECH_TRANSCRIPT.md) (27), [`SPEECH_TTS`](sig/SPEECH_TTS.md) (8), [`SPEECH_VAD`](sig/SPEECH_VAD.md) (2), [`SPEECH_WHISPER`](sig/SPEECH_WHISPER.md) (6).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 110 of them, in [`SPEECH_ASR`](sig/SPEECH_ASR.md) (23), [`SPEECH_ERROR`](sig/SPEECH_ERROR.md) (7), [`SPEECH_FEATURE`](sig/SPEECH_FEATURE.md) (3), [`SPEECH_G2P`](sig/SPEECH_G2P.md) (11), [`SPEECH_PHONEME`](sig/SPEECH_PHONEME.md) (23), [`SPEECH_SSML`](sig/SPEECH_SSML.md) (5), [`SPEECH_TRANSCRIPT`](sig/SPEECH_TRANSCRIPT.md) (27), [`SPEECH_TTS`](sig/SPEECH_TTS.md) (9), [`SPEECH_VAD`](sig/SPEECH_VAD.md) (2).
 
 ---
 

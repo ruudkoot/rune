@@ -4,9 +4,398 @@
    Implements: ONNX *)
 structure Onnx :> ONNX =
 struct
-  structure W = NnProtoWire
   structure E = NnError
   structure L = NnLimits
+
+  (* Protobuf wire adapter backed by `ProtoWire` (`lib/protobuf`) with
+     O(1)-memory rolling-window `ByteSource` sub-message streaming and
+     `NnError` / `NnLimits` mapping. *)
+  structure W =
+  struct
+    structure P = ProtoWire
+
+    val wireVarint = 0
+    val wireFixed64 = 1
+    val wireBytes = 2
+    val wireFixed32 = 5
+
+    val twoPow63 : IntInf.int = IntInf.<< (IntInf.fromInt 1, 0w63)
+    val twoPow64 : IntInf.int = IntInf.<< (IntInf.fromInt 1, 0w64)
+
+    val maxPlatformInt : IntInf.int =
+      case Int.maxInt of
+        SOME m => IntInf.fromInt m
+      | NONE => IntInf.fromInt 1073741823
+
+    fun wtToInt (wt : P.wire_type) : int =
+      case wt of
+        P.Varint => wireVarint
+      | P.Fixed64 => wireFixed64
+      | P.Bytes => wireBytes
+      | P.Fixed32 => wireFixed32
+      | P.StartGroup => 3
+      | P.EndGroup => 4
+
+    fun mapPwErr (opName : string) (P.Error {code, message}) : 'a =
+        let
+          val nnCode =
+            case code of
+              P.LimitExceeded => E.LimitExceeded
+            | _ => E.FormatError
+        in
+          E.fail (nnCode, opName, message)
+        end
+      | mapPwErr _ ex = raise ex
+
+    fun withPw (opName : string) (f : unit -> 'a) : 'a =
+      f () handle e as P.Error _ => mapPwErr opName e
+
+    fun pwLimits (lim : L.limits) : P.limits =
+      let
+        val maxF = IntInf.max (IntInf.fromInt 4096,
+                     IntInf.max (IntInf.fromInt (#maxStringBytes lim), #maxTensorBytes lim))
+        val maxB = IntInf.max (IntInf.fromInt 4096, maxF)
+        val maxD = Int.max (1, #maxProtoDepth lim)
+        val maxR =
+          IntInf.toInt (IntInf.max (IntInf.fromInt 1,
+            IntInf.min (#maxElements lim, IntInf.fromInt 10000000)))
+          handle Overflow => 10000000
+      in
+        {maxBytes = maxB,
+         maxDepth = maxD,
+         maxFieldBytes = maxF,
+         maxRepeated = maxR,
+         allowGroups = false}
+      end
+
+    val defaultPwLimits : P.limits = pwLimits L.defaultLimits
+
+    fun checkDepth (lim : L.limits, depth : int) : unit =
+      if depth < 0 then
+        E.formatError ("Onnx", "negative protobuf nesting depth")
+      else if depth > #maxProtoDepth lim then
+        E.limitError ("Onnx",
+          "protobuf nesting depth " ^ Int.toString depth
+          ^ " exceeds maxProtoDepth " ^ Int.toString (#maxProtoDepth lim))
+      else ()
+
+    fun checkWireType (wireType : int) : unit =
+      if wireType = 3 orelse wireType = 4 then
+        E.formatError ("Onnx", "Protobuf group wire types (3/4) are not supported")
+      else if wireType <> wireVarint
+           andalso wireType <> wireFixed64
+           andalso wireType <> wireBytes
+           andalso wireType <> wireFixed32 then
+        E.formatError ("Onnx", "unsupported Protobuf wire type: " ^ Int.toString wireType)
+      else ()
+
+    fun checkIntRange (opName : string, n : IntInf.int, maxCap : IntInf.int) : int =
+      if IntInf.< (n, IntInf.fromInt 0) then
+        E.formatError (opName, "negative Protobuf length")
+      else if IntInf.> (n, maxCap) then
+        E.limitError (opName,
+          "Protobuf length " ^ IntInf.toString n ^ " exceeds limit " ^ IntInf.toString maxCap)
+      else if IntInf.> (n, maxPlatformInt) then
+        E.limitError (opName, "Protobuf length exceeds platform int range")
+      else
+        IntInf.toInt n
+
+    val streamChunkSize = 4096
+
+    type stream_cursor = {
+      src : ByteSource.source,
+      pos : IntInf.int,
+      endPos : IntInf.int,
+      bufBase : IntInf.int,
+      buf : Word8Vector.vector
+    }
+
+    fun streamFromSource (src : ByteSource.source) : stream_cursor =
+      {
+        src = src,
+        pos = IntInf.fromInt 0,
+        endPos = ByteSource.size src,
+        bufBase = IntInf.fromInt 0,
+        buf = Word8Vector.fromList []
+      }
+
+    fun streamRemaining ({pos, endPos, ...} : stream_cursor) : IntInf.int =
+      IntInf.- (endPos, pos)
+
+    fun streamIsEmpty (sc : stream_cursor) : bool =
+      IntInf.<= (streamRemaining sc, IntInf.fromInt 0)
+
+    fun streamSeek (sc : stream_cursor, newPos : IntInf.int) : stream_cursor =
+      let
+        val endPos = #endPos sc
+        val () =
+          if IntInf.< (newPos, #pos sc) orelse IntInf.> (newPos, endPos) then
+            E.formatError ("Onnx.streamSeek", "invalid stream seek position")
+          else ()
+      in
+        {src = #src sc, pos = newPos, endPos = endPos,
+         bufBase = #bufBase sc, buf = #buf sc}
+      end
+
+    fun ensureWindow (opName : string, sc as {src, pos, endPos, bufBase, buf} : stream_cursor)
+      : P.cursor * int * stream_cursor =
+      let
+        val bufEnd = IntInf.+ (bufBase, IntInf.fromInt (Word8Vector.length buf))
+        val rem = IntInf.- (endPos, pos)
+        val needBytes = IntInf.min (rem, IntInf.fromInt 16)
+        val (bb, b) =
+          if IntInf.>= (pos, bufBase) andalso IntInf.<= (IntInf.+ (pos, needBytes), bufEnd) then
+            (bufBase, buf)
+          else
+            let
+              val srcAvail = IntInf.- (ByteSource.size src, pos)
+              val want =
+                if IntInf.< (srcAvail, IntInf.fromInt streamChunkSize) then IntInf.toInt srcAvail
+                else streamChunkSize
+              val chunk =
+                if want <= 0 then Word8Vector.fromList []
+                else
+                  ByteSource.readExact (src, pos, want)
+                  handle IO.Io {cause, ...} =>
+                    E.ioError (opName, "failed reading stream: " ^ exnMessage cause)
+              val () =
+                if Word8Vector.length chunk <= 0 then
+                  E.formatError (opName, "truncated Protobuf stream")
+                else ()
+            in
+              (pos, chunk)
+            end
+        val off = IntInf.toInt (IntInf.- (pos, bb))
+        val availInBuf = Word8Vector.length b - off
+        val remI =
+          if IntInf.< (rem, IntInf.fromInt availInBuf) then IntInf.toInt rem
+          else availInBuf
+        val sl = Word8VectorSlice.slice (b, off, SOME remI)
+        val c = withPw opName (fn () => P.fromSlice defaultPwLimits sl)
+      in
+        (c, remI, {src = src, pos = pos, endPos = endPos, bufBase = bb, buf = b})
+      end
+
+    fun advanceBy (sc : stream_cursor, len0 : int, c' : P.cursor) : stream_cursor =
+      let
+        val consumed = IntInf.fromInt (len0 - P.remaining c')
+      in
+        {src = #src sc,
+         pos = IntInf.+ (#pos sc, consumed),
+         endPos = #endPos sc,
+         bufBase = #bufBase sc,
+         buf = #buf sc}
+      end
+
+    fun streamReadTag (sc : stream_cursor) : (int * int * stream_cursor) option =
+      if streamIsEmpty sc then NONE
+      else
+        let
+          val (c, len0, sc1) = ensureWindow ("Onnx.streamReadTag", sc)
+        in
+          case withPw "Onnx.streamReadTag" (fn () => P.readTag defaultPwLimits c) of
+            NONE => NONE
+          | SOME (fnInf, wt, c') =>
+              let
+                val fnInt =
+                  IntInf.toInt fnInf
+                  handle Overflow => E.formatError ("Onnx.streamReadTag", "Protobuf field number overflow")
+              in
+                SOME (fnInt, wtToInt wt, advanceBy (sc1, len0, c'))
+              end
+        end
+
+    fun streamReadVarint (sc : stream_cursor) : IntInf.int * stream_cursor =
+      if streamIsEmpty sc then
+        E.formatError ("Onnx.streamReadVarint", "truncated Protobuf varint")
+      else
+        let
+          val (c, len0, sc1) = ensureWindow ("Onnx.streamReadVarint", sc)
+          val (v, c') = withPw "Onnx.streamReadVarint" (fn () => P.readVarint c)
+        in
+          (v, advanceBy (sc1, len0, c'))
+        end
+
+    fun streamReadSigned64 (sc : stream_cursor) : IntInf.int * stream_cursor =
+      if streamIsEmpty sc then
+        E.formatError ("Onnx.streamReadSigned64", "truncated Protobuf varint")
+      else
+        let
+          val (c, len0, sc1) = ensureWindow ("Onnx.streamReadSigned64", sc)
+          val (v, c') = withPw "Onnx.streamReadSigned64" (fn () => P.readSigned64 c)
+        in
+          (v, advanceBy (sc1, len0, c'))
+        end
+
+    fun streamReadSigned32Int (sc : stream_cursor) : int * stream_cursor =
+      if streamIsEmpty sc then
+        E.formatError ("Onnx.streamReadSigned32Int", "truncated Protobuf varint")
+      else
+        let
+          val (c, len0, sc1) = ensureWindow ("Onnx.streamReadSigned32Int", sc)
+          val (v32, c') = withPw "Onnx.streamReadSigned32Int" (fn () => P.readSigned32 c)
+          val n =
+            Int32.toInt v32
+            handle Overflow => E.formatError ("Onnx.streamReadSigned32Int", "Protobuf int32 exceeds platform int range")
+        in
+          (n, advanceBy (sc1, len0, c'))
+        end
+
+    fun streamReadFloat32 (sc : stream_cursor) : real * stream_cursor =
+      let
+        val (c, len0, sc1) = ensureWindow ("Onnx.streamReadFloat32", sc)
+        val (r, c') = withPw "Onnx.streamReadFloat32" (fn () => P.readFloat32 c)
+      in
+        (r, advanceBy (sc1, len0, c'))
+      end
+
+    fun streamReadFloat64 (sc : stream_cursor) : real * stream_cursor =
+      let
+        val (c, len0, sc1) = ensureWindow ("Onnx.streamReadFloat64", sc)
+        val (r, c') = withPw "Onnx.streamReadFloat64" (fn () => P.readFloat64 c)
+      in
+        (r, advanceBy (sc1, len0, c'))
+      end
+
+    fun streamReadExact (sc as {src, pos, endPos, bufBase, buf} : stream_cursor, n : int)
+      : Word8Vector.vector * stream_cursor =
+      if n < 0 then E.formatError ("Onnx.streamReadExact", "negative read length")
+      else if n = 0 then (Word8Vector.fromList [], sc)
+      else
+        let
+          val nInf = IntInf.fromInt n
+          val () =
+            if IntInf.> (nInf, IntInf.- (endPos, pos)) then
+              E.formatError ("Onnx.streamReadExact", "truncated Protobuf stream field")
+            else ()
+          val bufLen = IntInf.fromInt (Word8Vector.length buf)
+          val bufEnd = IntInf.+ (bufBase, bufLen)
+          val nextPos = IntInf.+ (pos, nInf)
+        in
+          if IntInf.>= (pos, bufBase) andalso IntInf.<= (nextPos, bufEnd) then
+            let
+              val idx = IntInf.toInt (IntInf.- (pos, bufBase))
+              val slice = Word8VectorSlice.vector (Word8VectorSlice.slice (buf, idx, SOME n))
+            in
+              (slice, {src = src, pos = nextPos, endPos = endPos, bufBase = bufBase, buf = buf})
+            end
+          else
+            let
+              val vec =
+                ByteSource.readExact (src, pos, n)
+                handle IO.Io _ =>
+                  E.formatError ("Onnx.streamReadExact", "truncated Protobuf stream field")
+            in
+              (vec, {src = src, pos = nextPos, endPos = endPos, bufBase = bufBase, buf = buf})
+            end
+        end
+
+    fun streamSkipBytes (sc : stream_cursor, n : IntInf.int) : stream_cursor =
+      if IntInf.< (n, IntInf.fromInt 0) then
+        E.formatError ("Onnx.streamSkipBytes", "negative skip length")
+      else if IntInf.> (n, streamRemaining sc) then
+        E.formatError ("Onnx.streamSkipBytes", "truncated Protobuf stream field")
+      else
+        streamSeek (sc, IntInf.+ (#pos sc, n))
+
+    fun streamSubCursor (lim : L.limits, depth : int, sc : stream_cursor)
+      : stream_cursor * stream_cursor =
+      let
+        val () = checkDepth (lim, depth)
+        val (lenInf, sc') = streamReadVarint sc
+        val () =
+          if IntInf.< (lenInf, IntInf.fromInt 0) then
+            E.formatError ("Onnx.streamSubCursor", "negative Protobuf submessage length")
+          else if IntInf.> (lenInf, streamRemaining sc') then
+            E.formatError ("Onnx.streamSubCursor", "truncated Protobuf submessage")
+          else ()
+        val subEnd = IntInf.+ (#pos sc', lenInf)
+        val sub = {
+          src = #src sc',
+          pos = #pos sc',
+          endPos = subEnd,
+          bufBase = #bufBase sc',
+          buf = #buf sc'
+        }
+        val rest = streamSeek (sc', subEnd)
+      in
+        (sub, rest)
+      end
+
+    fun streamReadBytesBounded (maxBytes : IntInf.int) (sc : stream_cursor)
+      : Word8Vector.vector * stream_cursor =
+      let
+        val (lenInf, sc') = streamReadVarint sc
+        val len = checkIntRange ("Onnx.streamReadBytes", lenInf, maxBytes)
+      in
+        streamReadExact (sc', len)
+      end
+
+    fun streamReadString (lim : L.limits) (sc : stream_cursor) : string * stream_cursor =
+      let
+        val (bytes, sc') = streamReadBytesBounded (IntInf.fromInt (#maxStringBytes lim)) sc
+      in
+        (Byte.bytesToString bytes, sc')
+      end
+
+    fun streamSkipField (lim : L.limits, depth : int, wireType : int, sc : stream_cursor)
+      : stream_cursor =
+      let
+        val () = checkDepth (lim, depth)
+        val () = checkWireType wireType
+      in
+        if wireType = wireVarint then #2 (streamReadVarint sc)
+        else if wireType = wireFixed64 then streamSkipBytes (sc, IntInf.fromInt 8)
+        else if wireType = wireBytes then
+          let val (lenInf, sc') = streamReadVarint sc
+          in streamSkipBytes (sc', lenInf) end
+        else streamSkipBytes (sc, IntInf.fromInt 4)
+      end
+
+    fun toCursor (opName : string, bytes : Word8Vector.vector) : P.cursor =
+      let
+        val maxB = IntInf.max (IntInf.fromInt 4096, IntInf.fromInt (Word8Vector.length bytes))
+        val lim : P.limits = {
+          maxBytes = maxB, maxDepth = 64, maxFieldBytes = maxB,
+          maxRepeated = 10000000, allowGroups = false
+        }
+      in
+        withPw opName (fn () => P.fromVector lim bytes)
+      end
+
+    fun writeVarint (buf : ByteBuf.t, u : IntInf.int) : unit =
+      withPw "Onnx.writeVarint" (fn () => P.pushVarint (buf, u))
+
+    fun writeSigned64 (buf : ByteBuf.t, n : IntInf.int) : unit =
+      if IntInf.>= (n, IntInf.fromInt 0) then writeVarint (buf, n)
+      else writeVarint (buf, IntInf.+ (n, twoPow64))
+
+    fun writeFieldSigned64 (buf : ByteBuf.t, fieldNum : int, n : IntInf.int) : unit =
+      let
+        val u = if IntInf.>= (n, IntInf.fromInt 0) then n else IntInf.+ (n, twoPow64)
+      in
+        withPw "Onnx.writeFieldSigned64" (fn () => P.pushFieldVarint (buf, IntInf.fromInt fieldNum, u))
+      end
+
+    fun writeFieldInt (buf : ByteBuf.t, fieldNum : int, n : int) : unit =
+      writeFieldSigned64 (buf, fieldNum, IntInf.fromInt n)
+
+    fun writeFieldFloat32 (buf : ByteBuf.t, fieldNum : int, r : real) : unit =
+      withPw "Onnx.writeFieldFloat32" (fn () => P.pushFieldFloat32 (buf, IntInf.fromInt fieldNum, r))
+
+    fun writeFieldFloat64 (buf : ByteBuf.t, fieldNum : int, r : real) : unit =
+      withPw "Onnx.writeFieldFloat64" (fn () => P.pushFieldFloat64 (buf, IntInf.fromInt fieldNum, r))
+
+    fun writeFieldBytes (buf : ByteBuf.t, fieldNum : int, v : Word8Vector.vector) : unit =
+      withPw "Onnx.writeFieldBytes" (fn () => P.pushFieldBytes (buf, IntInf.fromInt fieldNum, v))
+
+    fun writeFieldString (buf : ByteBuf.t, fieldNum : int, s : string) : unit =
+      withPw "Onnx.writeFieldString" (fn () => P.pushFieldString (buf, IntInf.fromInt fieldNum, s))
+
+    fun writeFieldBuf (buf : ByteBuf.t, fieldNum : int, sub : ByteBuf.t) : unit =
+      withPw "Onnx.writeFieldBuf" (fn () =>
+        P.pushFieldBytes (buf, IntInf.fromInt fieldNum, ByteBuf.toVector sub))
+  end
 
   datatype data_type =
       DT_UNDEFINED
@@ -671,51 +1060,73 @@ struct
   fun streamReadPackedSigned64 (lim : L.limits, sc : W.stream_cursor, maxCount : IntInf.int)
     : IntInf.int list * W.stream_cursor =
     let
+      val maxBytes = IntInf.min (#maxTensorBytes lim, IntInf.* (maxCount, IntInf.fromInt 10))
       val (sub, rest) = W.streamSubCursor (lim, 0, sc)
+      val rem = W.streamRemaining sub
+      val len = W.checkIntRange ("Onnx.streamReadPackedSigned64", rem, maxBytes)
+      val (bytes, _) = W.streamReadExact (sub, len)
+      val c0 = W.toCursor ("Onnx.streamReadPackedSigned64", bytes)
       fun loop (cur, cnt, acc) =
-        if W.streamIsEmpty cur then (List.rev acc, rest)
+        if W.P.isEmpty cur then (List.rev acc, rest)
         else if IntInf.>= (cnt, maxCount) then
           E.limitError ("Onnx", "packed int64 count exceeds limit")
         else
-          let val (v, cur') = W.streamReadSigned64 cur
+          let
+            val (v, cur') = W.withPw "Onnx.streamReadPackedSigned64" (fn () => W.P.readSigned64 cur)
           in loop (cur', IntInf.+ (cnt, IntInf.fromInt 1), v :: acc) end
     in
-      loop (sub, IntInf.fromInt 0, [])
+      loop (c0, IntInf.fromInt 0, [])
     end
 
   fun streamReadPackedUnsigned64 (lim : L.limits, sc : W.stream_cursor, maxCount : IntInf.int)
     : IntInf.int list * W.stream_cursor =
     let
+      val maxBytes = IntInf.min (#maxTensorBytes lim, IntInf.* (maxCount, IntInf.fromInt 10))
       val (sub, rest) = W.streamSubCursor (lim, 0, sc)
+      val rem = W.streamRemaining sub
+      val len = W.checkIntRange ("Onnx.streamReadPackedUnsigned64", rem, maxBytes)
+      val (bytes, _) = W.streamReadExact (sub, len)
+      val c0 = W.toCursor ("Onnx.streamReadPackedUnsigned64", bytes)
       fun loop (cur, cnt, acc) =
-        if W.streamIsEmpty cur then (List.rev acc, rest)
+        if W.P.isEmpty cur then (List.rev acc, rest)
         else if IntInf.>= (cnt, maxCount) then
           E.limitError ("Onnx", "packed uint64 count exceeds limit")
         else
-          let val (v, cur') = W.streamReadVarint cur
+          let
+            val (v, cur') = W.withPw "Onnx.streamReadPackedUnsigned64" (fn () => W.P.readVarint cur)
           in loop (cur', IntInf.+ (cnt, IntInf.fromInt 1), v :: acc) end
     in
-      loop (sub, IntInf.fromInt 0, [])
+      loop (c0, IntInf.fromInt 0, [])
     end
 
   fun streamReadPackedSigned32 (lim : L.limits, sc : W.stream_cursor, maxCount : IntInf.int)
     : int list * W.stream_cursor =
     let
+      val maxBytes = IntInf.min (#maxTensorBytes lim, IntInf.* (maxCount, IntInf.fromInt 10))
       val (sub, rest) = W.streamSubCursor (lim, 0, sc)
+      val rem = W.streamRemaining sub
+      val len = W.checkIntRange ("Onnx.streamReadPackedSigned32", rem, maxBytes)
+      val (bytes, _) = W.streamReadExact (sub, len)
+      val c0 = W.toCursor ("Onnx.streamReadPackedSigned32", bytes)
       fun loop (cur, cnt, acc) =
-        if W.streamIsEmpty cur then (List.rev acc, rest)
+        if W.P.isEmpty cur then (List.rev acc, rest)
         else if IntInf.>= (cnt, maxCount) then
           E.limitError ("Onnx", "packed int32 count exceeds limit")
         else
-          let val (v, cur') = W.streamReadSigned32Int cur
+          let
+            val (v32, cur') = W.withPw "Onnx.streamReadPackedSigned32" (fn () => W.P.readSigned32 cur)
+            val v =
+              Int32.toInt v32
+              handle Overflow => E.formatError ("Onnx", "packed int32 exceeds platform int range")
           in loop (cur', IntInf.+ (cnt, IntInf.fromInt 1), v :: acc) end
     in
-      loop (sub, IntInf.fromInt 0, [])
+      loop (c0, IntInf.fromInt 0, [])
     end
 
   fun streamReadPackedFloat32 (lim : L.limits, sc : W.stream_cursor, maxCount : IntInf.int)
     : real list * W.stream_cursor =
     let
+      val maxBytes = IntInf.min (#maxTensorBytes lim, IntInf.* (maxCount, IntInf.fromInt 4))
       val (sub, rest) = W.streamSubCursor (lim, 0, sc)
       val rem = W.streamRemaining sub
       val () =
@@ -724,18 +1135,22 @@ struct
         else if IntInf.> (IntInf.div (rem, IntInf.fromInt 4), maxCount) then
           E.limitError ("Onnx", "packed float_data count exceeds maxElements")
         else ()
+      val len = W.checkIntRange ("Onnx.streamReadPackedFloat32", rem, maxBytes)
+      val (bytes, _) = W.streamReadExact (sub, len)
+      val c0 = W.toCursor ("Onnx.streamReadPackedFloat32", bytes)
       fun loop (cur, acc) =
-        if W.streamIsEmpty cur then (List.rev acc, rest)
+        if W.P.isEmpty cur then (List.rev acc, rest)
         else
-          let val (v, cur') = W.streamReadFloat32 cur
+          let val (v, cur') = W.withPw "Onnx.streamReadPackedFloat32" (fn () => W.P.readFloat32 cur)
           in loop (cur', v :: acc) end
     in
-      loop (sub, [])
+      loop (c0, [])
     end
 
   fun streamReadPackedFloat64 (lim : L.limits, sc : W.stream_cursor, maxCount : IntInf.int)
     : real list * W.stream_cursor =
     let
+      val maxBytes = IntInf.min (#maxTensorBytes lim, IntInf.* (maxCount, IntInf.fromInt 8))
       val (sub, rest) = W.streamSubCursor (lim, 0, sc)
       val rem = W.streamRemaining sub
       val () =
@@ -744,13 +1159,16 @@ struct
         else if IntInf.> (IntInf.div (rem, IntInf.fromInt 8), maxCount) then
           E.limitError ("Onnx", "packed double_data count exceeds maxElements")
         else ()
+      val len = W.checkIntRange ("Onnx.streamReadPackedFloat64", rem, maxBytes)
+      val (bytes, _) = W.streamReadExact (sub, len)
+      val c0 = W.toCursor ("Onnx.streamReadPackedFloat64", bytes)
       fun loop (cur, acc) =
-        if W.streamIsEmpty cur then (List.rev acc, rest)
+        if W.P.isEmpty cur then (List.rev acc, rest)
         else
-          let val (v, cur') = W.streamReadFloat64 cur
+          let val (v, cur') = W.withPw "Onnx.streamReadPackedFloat64" (fn () => W.P.readFloat64 cur)
           in loop (cur', v :: acc) end
     in
-      loop (sub, [])
+      loop (c0, [])
     end
 
   fun decodeTensorProto (ctx : decode_ctx, depth : int, sc : W.stream_cursor)

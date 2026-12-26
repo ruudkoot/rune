@@ -94,10 +94,19 @@ sig
      Example: `NlpSpan.byteToLineCol (NlpSpan.buildOffsetMap "ab\nc", 3) = {line = 2, col = 1}` *)
   val byteToLineCol : offset_map * int -> {line : int, col : int}
 
-  (* `byteToSourcePos (om, source, byteOff)` builds a `SourcePos.pos` for byte offset `byteOff`.
+  (* `byteToSourcePos (om, byteOff)` builds a `SourcePos.pos` for byte offset `byteOff`.
 
-     Raises: `Subscript` if `byteOff < 0` or `byteOff > byteLength om`. *)
-  val byteToSourcePos : offset_map * string option * int -> SourcePos.pos
+     Raises: `Subscript` if `byteOff < 0` or `byteOff > byteLength om`.
+
+     Example: `#line (NlpSpan.byteToSourcePos (NlpSpan.buildOffsetMap "ab\nc", 3)) = 2` *)
+  val byteToSourcePos : offset_map * int -> SourcePos.pos
+
+  (* `byteToSourceSpan (om, source, sp)` converts `sp` and optional `source` name into a `SourcePos.span`.
+
+     Raises: `Subscript` if `sp` endpoints are out of bounds for `om`.
+
+     Example: `#source (NlpSpan.byteToSourceSpan (NlpSpan.buildOffsetMap "ab\nc", SOME "foo.txt", {startByte = 0, endByte = 2})) = SOME "foo.txt"` *)
+  val byteToSourceSpan : offset_map * string option * byte_span -> SourcePos.span
 
   (* `byteSpanToCharSpan (om, sp)` converts a `byte_span` to the corresponding `char_span`.
 

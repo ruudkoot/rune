@@ -849,8 +849,8 @@ struct
         norm = NlpStats.L2
       }
       val (tfidfModel, xMat) = NlpStats.fitTransformTfidf tfidfOpts docs
-      val numSamples = #numRows xMat
-      val numFeat = #numCols xMat
+      val numSamples = #rows xMat
+      val numFeat = #cols xMat
       val stride = numFeat + 1
       val dim = numClasses * stride
       val w = Array.array (dim, 0.0)
@@ -864,9 +864,9 @@ struct
         }
       else
         let
-          val indptr = #indptr xMat
-          val indices = #indices xMat
-          val data = #data xMat
+          val rowPtr = #rowPtr xMat
+          val colIdx = #colIdx xMat
+          val values = #values xMat
           val logits = Array.array (numClasses, 0.0)
           val probs = Array.array (numClasses, 0.0)
 
@@ -877,8 +877,8 @@ struct
                 if i >= numSamples then lossAcc
                 else
                   let
-                    val rowStart = Vector.sub (indptr, i)
-                    val rowEnd = Vector.sub (indptr, i + 1)
+                    val rowStart = Vector.sub (rowPtr, i)
+                    val rowEnd = Vector.sub (rowPtr, i + 1)
                     val yi = Vector.sub (yVec, i)
                     fun calcLogit c =
                       if c >= numClasses then ()
@@ -889,8 +889,8 @@ struct
                             if p >= rowEnd then acc
                             else
                               let
-                                val col = Vector.sub (indices, p)
-                                val xv = Vector.sub (data, p)
+                                val col = Vector.sub (colIdx, p)
+                                val xv = RealVector.sub (values, p)
                               in
                                 dotRow (p + 1, acc + xv * Array.sub (params, base + col))
                               end
@@ -923,8 +923,8 @@ struct
                             if pIdx >= rowEnd then ()
                             else
                               let
-                                val col = Vector.sub (indices, pIdx)
-                                val xv = Vector.sub (data, pIdx)
+                                val col = Vector.sub (colIdx, pIdx)
+                                val xv = RealVector.sub (values, pIdx)
                               in
                                 Array.update (gradOut, base + col,
                                   Array.sub (gradOut, base + col) + err * xv);

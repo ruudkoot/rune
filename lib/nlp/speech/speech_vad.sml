@@ -108,7 +108,8 @@ struct
         let
           val samples = extractMonoSamples a
           val nFrames = 1 + (totalSamples - frameLen) div hopLen
-          val win = SpeechFeature.window (SpeechFeature.Hann, frameLen)
+          val win = Tensor.toRealVector
+            (SpectralWindow.window (SpectralWindow.Hann, frameLen, SpectralWindow.Periodic))
           val framed = RealArray.array (nFrames * frameLen, 0.0)
           val eDbArr = RealArray.array (nFrames, ~120.0)
           val zcrArr = RealArray.array (nFrames, 0.0)
@@ -129,7 +130,7 @@ struct
                       val curPos = s >= 0.0
                       val zc = if i > 0 andalso curPos <> prevPos then zcCount + 1 else zcCount
                     in
-                      RealArray.update (framed, rowOff + i, s * Vector.sub (win, i));
+                      RealArray.update (framed, rowOff + i, s * RealVector.sub (win, i));
                       loop (i + 1, eSum + s * s, zc, curPos)
                     end
                 val (eSum, zcCount) = loop (0, 0.0, 0, true)
@@ -142,51 +143,23 @@ struct
               end
           val () = prepFrame 0
 
-          val spec = SpeechFeature.rfft (Tensor.fromRealVector ([nFrames, frameLen], RealArray.vector framed))
-          val specVec = Tensor.toVector spec
+          val spec = Fft.rfft (Tensor.fromRealVector ([nFrames, frameLen], RealArray.vector framed))
           val nBins = frameLen div 2 + 1
-          val binStart = if nBins > 2 then 1 else 0
-          val binEnd = if nBins > 2 then nBins - 1 else nBins
-          val binCount = Int.max (1, binEnd - binStart)
-          val binCountR = Real.fromInt binCount
-
-          val sfmArr = RealArray.array (nFrames, 1.0)
-          val sfmSum = ref 0.0
-          fun calcSfm t =
-            if t >= nFrames then ()
-            else
-              let
-                val rowOff = t * nBins
-                fun accLoop (k, sumP, sumLogP) =
-                  if k >= binEnd then (sumP, sumLogP)
-                  else
-                    let
-                      val {re, im} = Vector.sub (specVec, rowOff + k)
-                      val p = re * re + im * im
-                      val pSafe = if p < 1.0e~18 then 1.0e~18 else p
-                    in
-                      accLoop (k + 1, sumP + p, sumLogP + Math.ln pSafe)
-                    end
-                val (sumP, sumLogP) = accLoop (binStart, 0.0, 0.0)
-                val arith = sumP / binCountR
-                val sfm =
-                  if arith <= 1.0e~14 then 1.0
-                  else
-                    let val geo = Math.exp (sumLogP / binCountR)
-                    in Real.min (1.0, geo / arith) end
-              in
-                sfmSum := !sfmSum + sfm;
-                RealArray.update (sfmArr, t, sfm);
-                calcSfm (t + 1)
-              end
-          val () = calcSfm 0
+          val mag = Tensor.absC128 spec
+          val powAll = Tensor.mul (mag, mag)
+          val powBand =
+            if nBins > 2 then
+              Tensor.slice (powAll, [Tensor.All, Tensor.Range {start = SOME 1, stop = SOME (nBins - 1), step = NONE}])
+            else powAll
+          val sfmVec = Tensor.toRealVector
+            (Spectral.spectralFlatness {amin = 1.0e~18, power = 1.0, axis = 1} powBand)
+          val meanSfm = RealVector.foldl op + 0.0 sfmVec / Real.fromInt nFrames
 
           val sortedEDb = sortReals (Array.tabulate (nFrames, fn i => RealArray.sub (eDbArr, i)))
           val p10Idx = Int.min (nFrames - 1, nFrames div 10)
           val p90Idx = Int.min (nFrames - 1, (nFrames * 9) div 10)
           val p10 = Vector.sub (sortedEDb, p10Idx)
           val p90 = Vector.sub (sortedEDb, p90Idx)
-          val meanSfm = !sfmSum / Real.fromInt nFrames
           val initFloor =
             if p90 - p10 < 5.0 andalso meanSfm <= #flatnessMax opts andalso p10 > ~50.0 then
               Real.min (p10 - (#energyThresholdDb opts + 5.0), ~50.0)
@@ -203,7 +176,7 @@ struct
               let
                 val eDb = RealArray.sub (eDbArr, t)
                 val zcr = RealArray.sub (zcrArr, t)
-                val sfm = RealArray.sub (sfmArr, t)
+                val sfm = Real.min (1.0, RealVector.sub (sfmVec, t))
                 val nf = !noiseFloor
                 val rawActive =
                   eDb >= nf + #energyThresholdDb opts

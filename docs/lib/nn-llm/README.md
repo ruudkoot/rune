@@ -27,7 +27,7 @@ This library is Rune-only: compiled, documented, and executed exclusively with
 | [`LLM_KV_CACHE`](sig/LLM_KV_CACHE.md) | Per-layer key/value attention cache supporting FP32, FP16, and Q8\_0 storage with copy-on-write prefix rollback and sliding-window eviction. |
 | [`LLM_RUNTIME`](sig/LLM_RUNTIME.md) | Multi-family pure Standard ML autoregressive LLM inference runtime loading GGUF and HuggingFace Safetensors models across Llama, Mistral, Qwen2, Gemma/Gemma2, Phi-3, GPT-2, GPT-NeoX, and Mixtral/Qwen MoE. |
 | [`LLM_SAMPLER`](sig/LLM_SAMPLER.md) | Composable pure-functional token sampling pipeline over deterministic `Random.gen`, including greedy, temperature, top-k, top-p, min-p, typical-p, Mirostat v2, penalties, logit bias, and grammar masking. |
-| [`NN_CHECKPOINT`](sig/NN_CHECKPOINT.md) | Atomic HuggingFace `.safetensors` \+ JSON training checkpoint persistence for `ParamTree.t` parameters and structured training state. |
+| [`NN_CHECKPOINT`](sig/NN_CHECKPOINT.md) | Atomic `TensorBundle` (`"RNN1"` JSON + `.safetensors`) training checkpoint persistence for `ParamTree.t` parameters and structured training state. |
 | [`NN_TOKENIZER`](sig/NN_TOKENIZER.md) | Pure Standard ML self-contained LLM tokenizer supporting Byte-Level BPE, SentencePiece BPE, SentencePiece Unigram Viterbi, and WordPiece, loaded from GGUF metadata or HuggingFace tokenizer.json. |
 
 ---

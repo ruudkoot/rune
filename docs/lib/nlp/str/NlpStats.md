@@ -29,7 +29,7 @@ What each means is on [`NLP_STATS`](../sig/NLP_STATS.md); the types are this str
 | type | [`bm25_options`](../sig/NLP_STATS.md#type-bm25_options) | `{b : real, delta : real, k1 : real, variant : bm25_variant}` |
 | datatype | [`bm25_variant`](../sig/NLP_STATS.md#type-bm25_variant) | `Okapi` &#124; `Bm25Plus` |
 | datatype | [`collocation_metric`](../sig/NLP_STATS.md#type-collocation_metric) | `Pmi` &#124; `Npmi` &#124; `TScore` &#124; `LogLikelihood` &#124; `ChiSquare` |
-| type | [`csr_matrix`](../sig/NLP_STATS.md#type-csr_matrix) | `{data : real vector, indices : int vector, indptr : int vector, numCols : int, numRows : int}` |
+| type | [`csr_matrix`](../sig/NLP_STATS.md#type-csr_matrix) | `{colIdx : int vector, cols : int, rowPtr : int vector, rows : int, values : RealVector.vector}` |
 | datatype | [`norm`](../sig/NLP_STATS.md#type-norm) | `L1` &#124; `L2` &#124; `None` |
 | type | [`tfidf_model`](../sig/NLP_STATS.md#type-tfidf_model) | *a type of its own* |
 | type | [`tfidf_options`](../sig/NLP_STATS.md#type-tfidf_options) | `{norm : norm, smoothIdf : bool, sublinearTf : bool, vocab : vocab_options}` |

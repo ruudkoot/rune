@@ -22,13 +22,13 @@ sig
     | L2
     | None
 
-  (* Compressed Sparse Row (CSR) real matrix with sorted column indices per row. *)
+  (* Compressed Sparse Row (CSR) real matrix matching SparseMat.fromCsrReal with sorted column indices per row. *)
   type csr_matrix = {
-    numRows : int,
-    numCols : int,
-    indptr : int vector,
-    indices : int vector,
-    data : real vector
+    rows : int,
+    cols : int,
+    rowPtr : int vector,
+    colIdx : int vector,
+    values : RealVector.vector
   }
 
   (* TF-IDF vectorizer configuration. *)
@@ -130,7 +130,7 @@ sig
 
   (* `transformTfidf model docs` encodes `docs` as a sparse CSR TF-IDF matrix using `model`.
 
-     Example: `#numCols (NlpStats.transformTfidf (NlpStats.fitTfidf NlpStats.defaultTfidfOptions [["a", "b"]]) [["a"]]) = 2` *)
+     Example: `#cols (NlpStats.transformTfidf (NlpStats.fitTfidf NlpStats.defaultTfidfOptions [["a", "b"]]) [["a"]]) = 2` *)
   val transformTfidf : tfidf_model -> string list list -> csr_matrix
 
   (* `fitTransformTfidf opts docs` fits a TF-IDF model on `docs` and transforms `docs` in one call. *)
@@ -144,7 +144,7 @@ sig
 
   (* `csrRow (m, rowIdx)` returns the sorted `(colIdx, value)` entries of row `rowIdx` in `m`.
 
-     Raises: `Subscript` if `rowIdx < 0` or `rowIdx >= #numRows m`. *)
+     Raises: `Subscript` if `rowIdx < 0` or `rowIdx >= #rows m`. *)
   val csrRow : csr_matrix * int -> (int * real) list
 
   (* `csrToDense m` materializes sparse CSR matrix `m` as a dense row-major vector of vectors. *)
