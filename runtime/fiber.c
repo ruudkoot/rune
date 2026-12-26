@@ -592,7 +592,10 @@ void fibers_release(VM *vm) {
    forces it waits as above; but where the owner left by a raise, whoever
    comes first runs it again, as a later force does in a program of one
    fiber. Whose it is, only a fiber that finds one held asks, of every
-   stack.
+   stack. It names no evaluator, so where that one is parked for good and
+   nothing holds it, a force before the next full collection waits, to the
+   deadlock's message where no other fiber runs, and one after it, which has
+   freed the evaluator, runs the code again.
 
    Nothing here keeps a fiber alive but the suspension: where a collection
    reaches it, it reaches its evaluator and those that wait
