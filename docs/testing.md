@@ -69,8 +69,6 @@ A child that leaves a process group behind is killed and fails, even if
 it printed `PASS` before it exited.
 Poly/ML uses a 2 GiB heap limit and 4 GiB of address space, since its
 virtual-memory reservation prevents startup under the smaller bound.
-A test that is ended, for its time or by an interrupt, takes with it the
-programs that it started in groups of their own (on Linux, by `/proc`).
 
 ## Running the tests
 
@@ -93,7 +91,8 @@ compiled by `bin/rune` from its inventory, `tests/runner/*.sml`, and run on
 `bin/runevm`. Its tests are trees of commands: each runs as a process in a
 group of its own, in a directory of its own under the run's directory
 `tests/out/r/STAMP` or in the one it names, with its output and errors in
-files, its signals at their defaults, a timeout (TERM, then KILL), a cap
+files, its signals at their defaults, a timeout (TERM, then KILL, for the
+groups that its programs made too, which `/proc` tells on Linux), a cap
 on its output and 16 GiB of address space, so that a test that grows
 without end stops there and not at the machine's memory (a soft limit,
 which a child may lower; none for a sanitizer's job, which reserves
