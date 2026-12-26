@@ -12,7 +12,9 @@ refuses one that is malformed, and `rtt check --read-only` says what it holds.
 No kernel and no eraser is written yet, nor the reader of Rocq's files, so that
 every other file is *declined*. `rtt check` tells an export of Lean from a `.vo`
 of Rocq by its first bytes, and says of a `.vo` whether it is of the version it
-is made for.
+is made for. Box, the language that compiled programs go through, is whole as a
+library: its lint, its text, its evaluator and the files of Peregrine; no command
+uses it yet.
 
 ## The commands
 
@@ -209,6 +211,17 @@ number stands for. `PlainStore` is the store written to be read; readers and
 kernels name `TermStore`, which is where a faster one takes its place. Both are
 held to the same suite (`tests/lib/language/cic/term_store.sml`), and random
 terms are made in both and compared.
+
+**Box** ([its overview](../lib/language/box/README.md)) is where the erasers
+arrive and the way to Mid starts. Its terms are those of MetaRocq's erased
+language and its types are those of Mid, so what an eraser could not type is a
+cast, and nothing else is believed: `BoxLint` types every node and refuses what
+is not marked. `BoxEval` says what a program means, by an evaluator that keeps
+the constructor of every value and stops with the place where a cast is wrong;
+what the erasers and the compiled programs do is held to it. `PeregrineBox`
+reads the programs that Peregrine compiles, with their types recovered as far as
+one type says all that comes to a place, and writes ours for its evaluator to
+judge.
 
 **Tests** are run by `make test-rtt` ([testing.md](testing.md), *rtt's tests*).
 

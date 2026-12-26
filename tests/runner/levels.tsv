@@ -39,6 +39,8 @@
 # what that of 94 and 32 tests of lib with a line was of the file's; lib/math/realinf/{@bomb-bound,security} too. All are
 # run as the level campaign does, their integers GMP's, but lib/fft's as make check does (RUNEVM_INTINF=sml), to which
 # realinf's two alone matter: 17 times the CPU.
+# lib/language/box's five slow ones (the rtt roadmap's M12): 2026-12-26, -j 3 at load 53, their CPU scaled by 1/1.61, as
+# hs2010's of load 40; no quiet run of them was to be had.
 budget	12000.0
 threshold	4.0
 # suite NAME, its tests in the base and their CPU, its tests of the level nightly with no line of their own and
@@ -1421,6 +1423,11 @@ slow	lib/jsonrpc/jsonrpc	4.2
 slow	lib/jupyter/@interop	4.9
 slow	lib/jupyter/jupyter	4.6
 slow	lib/jupyter/simnet	6.1
+slow	lib/language/box/@examples	4.8
+slow	lib/language/box/eval	6.9
+slow	lib/language/box/language	4.9
+slow	lib/language/box/peregrine	5.8
+slow	lib/language/box/random	9.0
 slow	lib/language/haskell/coreruntime	74.1
 slow	lib/language/haskell/coreunits	4.9
 slow	lib/language/haskell/hsiface	6.5
