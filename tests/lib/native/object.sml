@@ -374,7 +374,7 @@ struct
   fun walkOn (sections, {bias, vm, base, machine as {returnAddress, stack}, scale, spread, entered, back = backAt},
               {back : IntInf.int -> (int * IntInf.int) list, to : IntInf.int -> (int * IntInf.int) list}) =
     let
-      val at = 0x20000 val vmAt = 0x10000 val text = 0x1000 val region = 0x100000 val rodata = 0x8000 val bss = 0x8000000 val sp = 0x7000 val funcs = 0x30000
+      val at = 0x20000 val vmAt = 0x10000 val text = 0x1000 val region = 0x100000 val rodata = 0x8000 val bss = 0x8000000 val sp = 0x7000 val funcs = 0x30000 val shared = 0x40000
       val bytecode = bss + 16
       val retStub = 0x100101 val barrier = 0x100201 val fromC = 0x5550
       fun info (kind, func, pc) = IntInf.+ (IntInf.* (IntInf.+ (IntInf.* (IntInf.fromInt pc, IntInf.pow (2, 32)), IntInf.fromInt (4 * func + kind)), 2), 1)
@@ -391,7 +391,7 @@ struct
         List.concat (List.map (fn (b, ret, info) => [(at + 8 * (b - 1), IntInf.fromInt ret), (at + 8 * (b - 3), info)]) frames)
         @ [(at + 8 * (34 - 4), 2 * 25 + 1), (vmAt + L.VM_STACK, IntInf.fromInt at), (vmAt + L.VM_FUNCS, IntInf.fromInt funcs),
            (vmAt + L.VM_RET_WORD, IntInf.fromInt retStub), (vmAt + L.VM_BARRIER_STUB, IntInf.fromInt barrier), (vmAt + L.VM_BARRIER_WORD, landing 7),
-           (vmAt + L.VM_LINKED, IntInf.fromInt rodata), (vmAt + L.VM_FP, 13)]
+           (vmAt + L.VM_SHARED, IntInf.fromInt shared), (shared + L.SHARED_LINKED, IntInf.fromInt rodata), (vmAt + L.VM_FP, 13)]
         (* the description's distances to the text and to .bss, whose upper halves COFF leaves *)
         @ List.map (fn (at, from) => (at, IntInf.mod (IntInf.fromInt (from - at), IntInf.pow (2, 32)))) [(rodata + 16, text), (rodata + 24, bss)]
         @ List.tabulate (40, fn k => (sp + 8 * k, IntInf.fromInt (fromC + k)))
