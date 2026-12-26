@@ -1792,6 +1792,17 @@ int sys_open_file(const char *path, int mode) {
 int64_t sys_write_file(int fd, const char *buf, int64_t n) { return sys_write_fd(fd, buf, n); }
 /* msvcrt buffers nothing for a console */
 int sys_out_mode(int fd) { return sys_isatty(fd) ? SYS_OUT_WRITES : SYS_OUT_BLOCKS; }
+/* fflush leaves an input stream as it is, or empties it (msvcrt), and seeks
+   in neither. A seek to where the stream is empties nothing where its
+   buffer holds that place (the UCRT), so it goes by the end. */
+void sys_stdin_back(void) {
+    int e = errno;
+    if (sys_lseek_fd(0, 0, SEEK_CUR) >= 0) {
+        __int64 at = _ftelli64(stdin);
+        if (at >= 0 && _fseeki64(stdin, 0, SEEK_END) == 0) (void)_fseeki64(stdin, at, SEEK_SET);
+    }
+    errno = e;
+}
 static void drop_locks(int fd);
 int sys_close_fd(int fd) {
     Sock *s = sock_of(fd);

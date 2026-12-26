@@ -163,7 +163,10 @@ static int p_foreign(VM *vm) {
     else {
         ok = foreign_context(vm, &error);
         if (ok) switch (operation) {
-        case 1: result_id = foreign_library(vm->shared->foreign, (const char *)metadata, nmeta); ok = result_id != 0; break;
+        /* 1 and 20 are the only doors to C of the program's own: a symbol
+           is a library's, and what is called is a symbol, a callback of
+           the program's or an address that C gave */
+        case 1: files_share(vm); result_id = foreign_library(vm->shared->foreign, (const char *)metadata, nmeta); ok = result_id != 0; break;
         case 2: result_id = foreign_symbol(vm->shared->foreign, id, (const char *)metadata, nmeta); ok = result_id != 0; break;
         case 3:
             if (auxiliary > SIZE_MAX) { ok = 0; error.error_number = ERANGE; break; }
@@ -229,6 +232,7 @@ static int p_foreign(VM *vm) {
         case 15: result_id = foreign_alias_handle(vm->shared->foreign, id); ok = result_id != 0; break;
         case 20:
             if (id || auxiliary || nmeta || ninput) { ok = 0; error.error_number = EINVAL; break; }
+            files_share(vm);
             result_id = foreign_program(vm->shared->foreign); ok = result_id != 0; break;
         case 14: result_id = (uint64_t)foreign_alive(vm->shared->foreign, id); break;
         default: ok = 0; error.error_number = EINVAL; strcpy(error.message, "unknown foreign operation"); break;

@@ -1339,7 +1339,7 @@ build/tsan/planted_race.o: tests/concurrency/planted_race.c $(RT_HDRS) Makefile 
 build/tsan/heap_test.o build/tsan/cells_test.o: build/tsan/%.o: tests/runtime/%.c $(RT_HDRS) Makefile | build/.doctor-tsan
 	@mkdir -p $(dir $@)
 	$(TSAN_CC) $(TSAN_CFLAGS) $(RT_INC) -c -o $@ $<
-build/heap_test-tsan build/cells_test-tsan: build/%-tsan: build/tsan/%.o $(patsubst runtime/%.c,build/tsan/%.o,$(RT_SRCS) runtime/sys/sys_$(SYS).c runtime/sys/threads_$(SYS).c)
+build/heap_test-tsan build/cells_test-tsan: build/%-tsan: build/tsan/%.o $(patsubst runtime/%.c,build/tsan/%.o,$(RT_SRCS) $(IO_SRCS) runtime/sys/threads_$(SYS).c runtime/sys/sys_$(SYS).c)
 	$(TSAN_CC) $(TSAN_CFLAGS) -o $@ $^ $(GMP_LDLIBS) $(VM_LIBS)
 # and that of operations that wait (tests/runtime/io_test.c)
 build/tsan/io_test.o: tests/runtime/io_test.c $(RT_HDRS) Makefile | build/.doctor-tsan
@@ -1958,19 +1958,21 @@ RUNE_TEST = GC_STRESS=$(GC_STRESS) $(if $(filter command line environment,$(orig
             bin/rune-test run $(if $(filter command line environment,$(origin JOBS)),-j $(JOBS))
 LOW_LEVEL_BINS := build/heap_test build/cells_test build/heap_test-gcbits build/heap_test-cards \
                   build/register/x64_test build/register/x64_fail_test build/register/a64_test build/register/a64_fail_test build/register/masm_test build/register/divconst_test
-build/heap_test: tests/runtime/heap_test.c $(RT_SRCS) runtime/sys/sys_$(SYS).c $(VM_HDRS) runtime/census/census.h Makefile
+# (the runtime without a VM's loop and its main, for the C tests of it)
+RT_TEST_SRCS := $(RT_SRCS) $(IO_SRCS) runtime/sys/threads_$(SYS).c runtime/sys/sys_$(SYS).c
+build/heap_test: tests/runtime/heap_test.c $(RT_TEST_SRCS) $(VM_HDRS) runtime/census/census.h Makefile
 	@mkdir -p build
-	$(CC) $(CFLAGS) $(RT_INC) -o $@ tests/runtime/heap_test.c $(RT_SRCS) runtime/sys/sys_$(SYS).c $(VM_LIBS)
+	$(CC) $(CFLAGS) $(RT_INC) -o $@ tests/runtime/heap_test.c $(RT_TEST_SRCS) $(VM_LIBS)
 # a field that threads share (runtime/value.h), on the runtime as built
-build/cells_test: tests/runtime/cells_test.c $(RT_SRCS) runtime/sys/sys_$(SYS).c runtime/sys/threads_$(SYS).c $(VM_HDRS) runtime/census/census.h Makefile
+build/cells_test: tests/runtime/cells_test.c $(RT_TEST_SRCS) $(VM_HDRS) runtime/census/census.h Makefile
 	@mkdir -p build
-	$(CC) $(CFLAGS) $(RT_INC) -o $@ tests/runtime/cells_test.c $(RT_SRCS) runtime/sys/sys_$(SYS).c runtime/sys/threads_$(SYS).c $(VM_LIBS)
-build/heap_test-gcbits: tests/runtime/heap_test.c $(RT_SRCS) runtime/sys/sys_$(SYS).c $(VM_HDRS) runtime/census/census.h Makefile
+	$(CC) $(CFLAGS) $(RT_INC) -o $@ tests/runtime/cells_test.c $(RT_TEST_SRCS) $(VM_LIBS)
+build/heap_test-gcbits: tests/runtime/heap_test.c $(RT_TEST_SRCS) $(VM_HDRS) runtime/census/census.h Makefile
 	@mkdir -p build
-	$(CC) $(CFLAGS) -DRUNE_GC_BITS $(RT_INC) -o $@ tests/runtime/heap_test.c $(RT_SRCS) runtime/sys/sys_$(SYS).c $(VM_LIBS)
-build/heap_test-cards: tests/runtime/heap_test.c $(RT_SRCS) runtime/sys/sys_$(SYS).c $(VM_HDRS) runtime/census/census.h Makefile
+	$(CC) $(CFLAGS) -DRUNE_GC_BITS $(RT_INC) -o $@ tests/runtime/heap_test.c $(RT_TEST_SRCS) $(VM_LIBS)
+build/heap_test-cards: tests/runtime/heap_test.c $(RT_TEST_SRCS) $(VM_HDRS) runtime/census/census.h Makefile
 	@mkdir -p build
-	$(CC) $(CFLAGS) -DRUNE_BARRIER_CARDS $(RT_INC) -o $@ tests/runtime/heap_test.c $(RT_SRCS) runtime/sys/sys_$(SYS).c $(VM_LIBS)
+	$(CC) $(CFLAGS) -DRUNE_BARRIER_CARDS $(RT_INC) -o $@ tests/runtime/heap_test.c $(RT_TEST_SRCS) $(VM_LIBS)
 # The C tests of operations that wait and of the heap of timers
 # (docs/runtime.md, Operations that wait): on the runtime's files they stand
 # on, IO_TEST_RT, with no VM; with a ring of 4 entries and 2 buffers that

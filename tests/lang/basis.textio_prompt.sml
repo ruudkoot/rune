@@ -24,7 +24,8 @@ fun child (toChild, fromChild) =
    ignore (TextIO.inputLine TextIO.stdIn);
    print "and the rest? ";
    print ("of " ^ Int.toString (size (TextIO.inputAll TextIO.stdIn)) ^ " characters\n");
-   OS.Process.exit OS.Process.success)
+   TextIO.flushOut TextIO.stdOut;
+   Posix.Process.exit 0w0   (* (which writes no line of --count) *))
 
 fun parent (toChild, fromChild, pid) =
   let

@@ -3,6 +3,7 @@
 #define _POSIX_C_SOURCE 200809L   /* nanosleep */
 #endif
 #include "fixture.h"
+#include <stdio.h>
 #include <stdlib.h>
 #include <errno.h>
 #if defined(_WIN32)
@@ -34,6 +35,13 @@ RF_EXPORT double rf_quotient(double a, double b) { return a / b; }
 
 RF_EXPORT int rf_cb_apply(rf_callback callback, void *context, int value) {
     return callback(context, value);
+}
+/* Prints by stdio before and after the callback, and flushes nothing. */
+RF_EXPORT int rf_cb_say(rf_callback callback, void *context, int value) {
+    printf("C before %d\n", value);
+    int result = callback(context, value);
+    puts("C after");
+    return result;
 }
 RF_EXPORT double rf_cb_real(double (*callback)(double), double value) {
     return callback(value);

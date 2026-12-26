@@ -26,7 +26,8 @@ val () =
       in
         Posix.IO.dup2 {old = fd, new = Posix.FileSys.stdout};
         write ();
-        OS.Process.exit OS.Process.success
+        TextIO.flushOut TextIO.stdOut;
+        Posix.Process.exit 0w0   (* (which writes no line of --count) *)
       end
   | SOME child => ignore (Posix.Process.waitpid (Posix.Process.W_CHILD child, []))
 val ins = TextIO.openIn file

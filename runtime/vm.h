@@ -647,6 +647,8 @@ typedef struct OpenFile {
     int fd;                  /* -1 before it is opened and once it is closed */
     uint8_t mode;            /* its mode of file_open, which an image of the VM carries */
     uint8_t each;            /* when out is written (SYS_OUT_BLOCKS, SYS_OUT_LINES, SYS_OUT_WRITES: sys/sys.h) */
+    FILE *c;                 /* C's stdin or stdout, for the standard input and output of a program that may run C of
+                                its own (files_share); else NULL */
     char *out;               /* what waits to be written, nout bytes; NULL before the first */
     size_t nout, left;       /* left: how many more a write adds and looks no further, 0 where each one looks */
     char *in;                /* what was read ahead: the bytes from in_at to nin; for a line or a whole file, more than a block */
@@ -1390,6 +1392,7 @@ void file_unread(OpenFile *f, size_t n);       /* and the n bytes before it */
 void file_buffer(VM *vm, OpenFile *f, Value buffer, Value waiting);   /* the file has a stream that buffers in the heap */
 void files_flush_standard(VM *vm);
 void files_settle(VM *vm);
+void files_share(VM *vm);                    /* before C of the program's own may run: with C's stdin and stdout */
 void files_flush(VM *vm);                    /* every file */
 void files_give_back(VM *vm);                /* every file's file_read_back */
 void files_forget_heap(VM *vm);

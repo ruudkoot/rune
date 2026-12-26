@@ -1,0 +1,14 @@
+1 the program, before a library is open
+2 C
+3 the program, by print
+4 C
+5 C
+6 the program, by a stream
+7 C
+C reads 0
+the program reads 000000
+the program reads 0000001
+the program reads 0000002
+in all 24000 bytes, the last 0002999
+both at the end: true
+the program, the library closed

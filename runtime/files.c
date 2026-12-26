@@ -10,7 +10,12 @@
    an array of its own, in the heap, and tells the VM of it (file_buffer):
    the VM writes it wherever a run ends or its files must be whole, by an
    exit, an uncaught exception, a limit, a fork by image or Runtime.save,
-   and no code of the program has to run for it. */
+   and no code of the program has to run for it.
+
+   C of the program's own (RuneForeign, Haskell's foreign imports) reads and
+   prints through C's stdin and stdout, which are buffers of their own. A
+   program that never asks for a library pays nothing for them; the others
+   share them from the first one on (files_share). */
 #include "vm.h"
 #include "fiber.h"
 #include "io_ops.h"
@@ -59,9 +64,10 @@ int files_make(VM *vm) {
     return 1;
 }
 
-/* n bytes to the file's descriptor: how many went, all of them or errno
-   says why not */
+/* n bytes to the file's descriptor, or to C's stdout where the file shares
+   it: how many went, all of them or errno says why not */
 static size_t write_out(const OpenFile *f, const char *p, size_t n) {
+    if (f->c == stdout) return fwrite(p, 1, n, stdout);
     size_t at = 0;
     while (at < n) {
         int64_t k = sys_write_file(f->fd, p + at, (int64_t)(n - at));
@@ -213,6 +219,7 @@ static int write_on(VM *vm, OpenFile *f, const char *p, size_t n, int may, size_
     struct FileOps *o = f->ops;
     size_t k;
     *took = n;
+    if (f->c == stdout) may = 0;   /* (C's buffer is written by a call of C's) */
     if (!may) while (under_way(vm, f)) fiber_hears(vm);
     else if (under_way(vm, f)) {
         out_behind(vm, f, 0);
@@ -254,13 +261,14 @@ static inline int write_all(VM *vm, OpenFile *f, const char *p, size_t n, int ma
 }
 static int flush_own(VM *vm, OpenFile *f, int may) {
     size_t took;
-    return write_all(vm, f, NULL, 0, may, &took);
+    int r = write_all(vm, f, NULL, 0, may, &took);
+    return r == 0 && f->c == stdout && fflush(stdout) != 0 ? -1 : r;
 }
 
 int file_waits(VM *vm, OpenFile *f, int prim) {
     struct FileOps *o = f->ops;
     if (!o || !o->first) return 0;
-    int may = fiber_may_wait(vm), r = under_way(vm, f);
+    int may = f->c != stdout && fiber_may_wait(vm), r = under_way(vm, f);
     if (!may) { size_t took; return write_on(vm, f, NULL, 0, 0, &took); }
     if (!r && (r = begin(vm, f)) <= 0) return r;
     return fiber_waits_in(vm, prim, &o->line, o->given);
@@ -305,6 +313,7 @@ int file_put_slowly(VM *vm, OpenFile *f, const char *p, size_t n) {
         (void)flush_own(vm, file_standard(vm, 1), may);
         return write_all(vm, f, p, n, may, &took);
     }
+    if (f->c == stdout) return write_all(vm, f, p, n, 0, &took);
     if (!f->out) {
         f->out = malloc(FILE_BUFFER);
         if (!f->out) return write_all(vm, f, p, n, may, &took);
@@ -320,6 +329,41 @@ int file_put_slowly(VM *vm, OpenFile *f, const char *p, size_t n) {
     return r;
 }
 
+/* The program is about to have C of its own (the two operations of
+   foreign_prim.h that open a library, whose initialisers run at once): what
+   C prints by stdio and what the program prints keep their order from here
+   on, and so does what each reads of a file, at no cost to a call. The
+   standard output goes through C's stdout, what waits for it first, and is
+   written when that is; the standard input stays the descriptor's, C's
+   stdin giving back what it read ahead before the program reads on
+   (settle). Neither is done where the file is another descriptor than C's,
+   as one of several VMs may have it (runtime/copies.c), and nothing undoes
+   it. It writes the file as file_put does, and wants what that wants: no
+   other thread at the same file. What fibers wait to have written goes first,
+   by the descriptor, and this thread waits for it. */
+void files_share(VM *vm) {
+    OpenFile *in = file_standard(vm, 0), *out = file_standard(vm, 1);
+    if (!in->c && in->fd == 0) {
+        file_read_back(in);
+        in->c = stdin;
+    }
+    if (!out->c && out->fd == 1) {
+        if (out->ops) (void)flush_own(vm, out, 0);
+        out->c = stdout;
+        out->each = SYS_OUT_WRITES;   /* each write goes on, to C's buffer: */
+        out->left = 0;                /* file_put_slowly has them all */
+        (void)write_waiting(out);     /* what C will not take waits on, and the next write or flush tells */
+    }
+}
+/* The descriptor of a file shared with C is where C and the program are:
+   what C holds of the output is written, and what it read ahead of the
+   input given back. -1 where the write fails. */
+static int settle(const OpenFile *f) {
+    if (f->c == stdout) return fflush(stdout) == 0 ? 0 : -1;
+    if (f->c == stdin) sys_stdin_back();
+    return 0;
+}
+
 /* The bytes read ahead of the program are given back to a file that seeks,
    before a write to it, a seek, or another process that reads on from it. */
 void file_read_back(OpenFile *f) {
@@ -327,19 +371,21 @@ void file_read_back(OpenFile *f) {
     f->in_at = f->nin = 0;
 }
 int64_t file_tell(const OpenFile *f) {
+    if (settle(f) < 0) return -1;
     int64_t here = f->fd < 0 ? -1 : sys_lseek_fd(f->fd, 0, SEEK_CUR);
     return here < 0 ? -1 : here - (int64_t)(f->nin - f->in_at) + (int64_t)f->nout;
 }
 int file_seek(VM *vm, OpenFile *f, int64_t to) {
     if (f->fd < 0) { errno = EBADF; return -1; }
     if (to < 0) { errno = EINVAL; return -1; }
-    if (file_flush(vm, f) < 0) return -1;
+    if (file_flush(vm, f) < 0 || settle(f) < 0) return -1;
     if (sys_lseek_fd(f->fd, to, SEEK_SET) < 0) return -1;
     f->in_at = f->nin = 0;
     return 0;
 }
 int64_t file_left(const OpenFile *f) {
     if (f->fd < 0) return 0;
+    if (settle(f) < 0) return -1;
     int64_t here = sys_lseek_fd(f->fd, 0, SEEK_CUR);
     if (here < 0) return -1;
     int64_t end = sys_lseek_fd(f->fd, 0, SEEK_END);
@@ -411,7 +457,11 @@ void files_forget_heap(VM *vm) {
 }
 void files_give_back(VM *vm) {
     OpenFile *f;
-    for (size_t i = 0; i < vm->shared->nfiles; i++) if ((f = vm_file(vm, i)) && f->fd >= 0 && f->nin) file_read_back(f);
+    for (size_t i = 0; i < vm->shared->nfiles; i++) {
+        if (!(f = vm_file(vm, i)) || f->fd < 0) continue;
+        (void)settle(f);
+        if (f->nin) file_read_back(f);
+    }
 }
 /* The table of a VM that ends: its files closed, the standard ones left to
    the process. What waits in the heap was written by who ended the run. */
@@ -447,7 +497,10 @@ void file_took(OpenFile *f, size_t n) {
    be seen before its answer is waited for. A read that finds bytes waits for
    nobody, so it is tried first; a file is read for as long as the disk
    takes, and nobody types it. */
-static int asked(const VM *vm, const OpenFile *f) { return f == file_standard(vm, 0) && file_standard(vm, 1)->nout; }
+static int asked(const VM *vm, const OpenFile *f) {
+    const OpenFile *out = file_standard(vm, 1);
+    return f == file_standard(vm, 0) && (out->nout || out->c == stdout);   /* (C's buffer is not looked into) */
+}
 /* the thread waits until a read that other fibers wait for is over: 0, or -1
    where the user's interrupt came first */
 static int others_read(VM *vm, const OpenFile *f, const volatile int *interrupt) {
@@ -463,6 +516,7 @@ int64_t file_read(VM *vm, OpenFile *f, char *buf, int64_t n, const volatile int 
     if (f->nin == f->in_at && others_read(vm, f, interrupt) < 0) return -1;
     if (f->nin > f->in_at) return from_ahead(f, buf, n);
     if (f->nout) (void)file_flush(vm, f);   /* a file read and written */
+    (void)settle(f);
     if (asked(vm, f)) {
         int64_t k = sys_try_fd(f->fd, buf, n, 0);
         if (k >= 0) { errno = 0; return k; }
@@ -477,6 +531,7 @@ int64_t file_read_now(VM *vm, OpenFile *f, char *buf, int64_t n) {
     if (f->nin > f->in_at) return from_ahead(f, buf, n);
     if (!f->ops || !f->ops->readers.op) {
         if (f->nout) (void)file_send(vm, f);
+        (void)settle(f);
         int64_t k = sys_try_fd(f->fd, buf, n, 0);
         if (k >= 0) { errno = 0; return k; }
         if (!would_wait(errno) || !fiber_fd_waits(vm, f->fd)) return file_read(vm, f, buf, n, NULL);
