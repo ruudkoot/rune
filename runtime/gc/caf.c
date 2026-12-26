@@ -408,20 +408,14 @@ int caf_frames_reuse(VM *vm, FrameRef **out, size_t *n, size_t *from, size_t *be
 }
 void caf_frames_forget(VM *vm) { vm->gc_run.reuse_on = 0; }
 /* each slot of a stack whose closure its summary's bits set aside */
-static size_t below_next(const CafBelow *b, size_t at) {
-    for (size_t w = at >> 6; w << 6 < b->below; w++) {
-        uint64_t x = b->seen->aside[w];
-        if (w == at >> 6) x &= ~(uint64_t)0 << (at & 63);
-        if (x) {
-            at = (w << 6) + (size_t)__builtin_ctzll(x);
-            return at < b->below ? at : SIZE_MAX;
-        }
-    }
-    return SIZE_MAX;
+static inline uint64_t below_word(const CafBelow *b, size_t w) {
+    uint64_t x = b->seen->aside[w];
+    return (w + 1) << 6 > b->below ? x & (((uint64_t)1 << (b->below & 63)) - 1) : x;
 }
 #define BELOW_EACH(b, slot) \
-    for (size_t at_ = below_next(&(b), 0); at_ != SIZE_MAX; at_ = below_next(&(b), at_ + 1)) \
-        for (Value *slot = &(b).stack[at_]; slot; slot = NULL)
+    for (size_t w_ = 0; w_ << 6 < (b)->below; w_++) \
+        for (uint64_t x_ = below_word((b), w_); x_; x_ &= x_ - 1) \
+            for (Value *slot = &(b)->stack[(w_ << 6) + (size_t)__builtin_ctzll(x_)]; slot; slot = NULL)
 
 /* The stack's summary (copy.c, gc_stack_roots), the CAF tables' part: the
    closures of the frames that wait, a bit a slot (StackSeen.aside),
@@ -653,7 +647,7 @@ int caf_late(VM *vm, void (*visit)(VM *, Value *), void (*visit_obj)(VM *, Obj *
     }
     for (; run->below_late < run->nbelow; run->below_late++) {
         const CafBelow b = run->below[run->below_late];
-        BELOW_EACH(b, slot) {
+        BELOW_EACH(&b, slot) {
             visit(vm, slot);
             if (val_is_ptr(*slot) && caf_runs(val_ptr(*slot))) caf_only_add(val_ptr(*slot));
         }
@@ -689,7 +683,7 @@ void caf_end(VM *vm) {
         if (o) caf_only_take(o);
     }
     for (size_t i = 0; i < run->nbelow; i++)
-        BELOW_EACH(run->below[i], slot) {
+        BELOW_EACH(&run->below[i], slot) {
             t->slots_deferred++;
             if (val_is_ptr(*slot)) caf_only_take(val_ptr(*slot));
         }

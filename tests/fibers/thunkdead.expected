@@ -1,5 +1,5 @@
-fibers left 6, 6
+fibers left 8, 8
 collected all the others true
 live no more true
-woken 3, its value 20
-fibers left 3
+woken 4, its value 20
+fibers left 4

@@ -1,8 +1,8 @@
 (* Suspensions that nothing will evaluate and the fibers they hold: each
    round makes n groups -- a fiber that parks in a suspension's body, one
-   that waits for that suspension in another's body, and one that waits for
+   that waits for that suspension in another's body, and two that wait for
    the second -- which nothing names, and a collection frees them, the
-   three fibers with their stacks; of a group whose last suspension the
+   four fibers with their stacks; of a group whose last suspension the
    program holds, every fiber is kept, reached from it alone, and goes on
    once the one that parks is woken. *)
 (* the primitives as they come (src/isa/prims.sml, fibers) *)
@@ -41,7 +41,7 @@ fun group (k, told : Fiber.fiber option ref) =
     val b : int D.susp = D.delay (fn () => List.length (D.force a) + k)
     fun forces s = ignore (Fiber.spawn (fn () => (ignore (D.force s); woken := !woken + 1)))
   in
-    forces a; Fiber.yield (); forces b; Fiber.yield (); forces b; Fiber.drain (); b
+    forces a; Fiber.yield (); forces b; Fiber.yield (); forces b; forces b; Fiber.drain (); b
   end
 (* the parked fiber's name is held by its own frames alone, once told is gone *)
 fun make 0 = () | make k = (ignore (group (k, ref NONE)); make (k - 1))
@@ -56,9 +56,10 @@ val () = rounds 1
 val live1 = Fiber.stat Fiber.live
 val heap1 = liveBytes ()
 val () = rounds 4
+val heap2 = liveBytes ()
 val () = print ("fibers left " ^ Int.toString (live1 - 1) ^ ", " ^ Int.toString (Fiber.stat Fiber.live - 1) ^ "\n")
-val () = print ("collected all the others " ^ Bool.toString (Fiber.stat Fiber.collected = 5 * 3 * n) ^ "\n")
-val () = print ("live no more " ^ Bool.toString (liveBytes () <= heap1 + 256) ^ "\n")
+val () = print ("collected all the others " ^ Bool.toString (Fiber.stat Fiber.collected = 5 * 4 * n) ^ "\n")
+val () = print ("live no more " ^ Bool.toString (heap2 <= heap1 + 256) ^ "\n")
 val () = ignore (Fiber.unpark (name, ()))
 val () = Fiber.drain ()
 val () = print ("woken " ^ Int.toString (!woken) ^ ", its value " ^ Int.toString (D.force held) ^ "\n")

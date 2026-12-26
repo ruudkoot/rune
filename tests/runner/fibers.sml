@@ -19,16 +19,14 @@
    recursion of a million calls, on a stack given a limit too; `first`, a
    suspension that the program evaluates before its first spawn, with what
    becomes of those that wait for it, and a ring of fibers that wait for
-   each other; and `turns`, the programs of `ordered` on bin/runevm-turns,
+   each other; `linked`, a program that grows by the unit with its first
+   suspensions, linked.sml loaded before linked_lazy.sml; and `turns`, the programs of `ordered` on bin/runevm-turns,
    whose fibers give way at every second poll (runtime/fiber.h,
    fiber_turn): they print what holds in every order. *)
 structure Fibers =
 struct
   open Sh
 
-  (* the programs with suspensions, interpreted alone until the JIT's code
-     knows whose a suspension is *)
-  fun interpreted (_, _, opts) = List.exists (fn x => x = "--jit=off") opts
   val ordered = ["thunkorder", "graph", "lazygraph"]
   val programs = ["basic", "channel", "stacks", "cycle", "results", "deep", "dead", "rounding", "parked",
                   "thunks", "selectors", "lazy", "thunkdead", "cafs"] @ ordered
@@ -89,17 +87,17 @@ struct
               | [] => ()
             end
     in List.app build builds end
-  val suspended = ["thunks", "selectors", "lazy", "thunkdead", "cafs"] @ ordered
-  fun ordinary k = inWays (if List.exists (fn s => s = k) suspended then List.filter interpreted ways else ways, k) k
+  fun ordinary k = inWays (ways, k) k
 
-  (* on the VM whose fibers give way at polls *)
+  (* on the VM whose fibers give way at polls: every engine as it is and
+     with a cycle at every allocation, the interpreter with the other
+     collections too *)
   fun turns () =
-    List.app (fn k => inWays (List.concat (List.map (fn (c, copts) =>
-                                                       List.map (fn (e, eopts) => (c ^ "-" ^ e, "bin/runevm-turns", "--gc-verify" :: copts @ eopts))
-                                                                [("off", ["--jit=off"])])
-                                                    (("plain", []) :: collections)),
-                              "turns-" ^ k) k)
-             ordered
+    let
+      val vm = "bin/runevm-turns"
+      fun way (c, copts) (e, eopts) = (c ^ "-" ^ e, vm, "--gc-verify" :: copts @ eopts)
+      val each = List.concat (List.map (fn (c, copts) => List.map (way (c, copts)) (if c = "cycles" then engines else [("off", ["--jit=off"])])) collections)
+    in List.app (fn k => inWays (List.map (way ("plain", [])) engines @ each, "turns-" ^ k) k) ordered end
 
   (* one run that ends in a way of its own: its status, what it prints, and
      what its messages say, in their order *)
@@ -163,11 +161,37 @@ struct
                     SOME rbc =>
                       List.app (fn (w, opts) =>
                                   List.app (fn (what, args, status, printed, messages) =>
-                                              ending (k, dir, #1 b ^ "-" ^ w ^ "-" ^ what, "bin/runevm", opts @ ["--jit=off"], rbc, args, status, printed, messages))
+                                              ending (k, dir, #1 b ^ "-" ^ w ^ "-" ^ what, "bin/runevm", opts, rbc, args, status, printed, messages))
                                            cases)
-                               [("plain", []), ("verify", ["--gc-verify", "--gc-stress", "1"]),
-                                ("low", ["--gc", "low-pause", "--gc-stress", "1", "--gc-stress-cycles"])]
+                               modes
                   | NONE => ()) builds
+    end
+
+  (* the units of two files, loaded one after another by
+     tests/units/load.sml: the code compiled before the second is there is
+     for a program without suspensions *)
+  fun linked () =
+    let
+      val k = "linked"
+      val dir = run ^ "/fibers/" ^ k
+      val () = scratch dir
+      fun make (what, args) =
+        let val err = dir ^ "/" ^ what ^ ".cerr"
+        in
+          exec {cmd = ["bin/rune", "--allow-prim", "--lint"] @ args @ ["-o", dir ^ "/" ^ what ^ ".rbc"], dir = NONE,
+                stdin = "", stdout = err, stderr = err, timeout = 600} = 0
+          orelse (fail (k, what ^ " does not compile: " ^ firstLine err); false)
+        end
+      val printed = read (fromRoot "tests/fibers/linked.expected")
+      fun units b = List.map fromRoot (lines (read (dir ^ "/" ^ b ^ ".units/units")))
+    in
+      if make ("load", ["tests/units/load.sml"]) then
+        List.app (fn (b, opts) =>
+                    if make (b, ["--units", "--no-cache", "--emit-units", dir ^ "/" ^ b ^ ".units"] @ opts @ [source k, "tests/fibers/linked_lazy.sml"]) then
+                      List.app (fn (w, vopts) => ending (k, dir, b ^ "-" ^ w, "bin/runevm", vopts, dir ^ "/load.rbc", units b, 0, printed, [])) modes
+                    else ())
+                 builds
+      else ()
     end
 
   (* the VMs that run no fibers: the stack VM, and native code *)
@@ -218,7 +242,7 @@ struct
       | NONE => ()
     end
 
-  fun one k = case k of "ends" => ends () | "first" => first () | "turns" => turns () | "engines" => engineless () | "images" => images () | "deep" => deep () | _ => ordinary k
+  fun one k = case k of "ends" => ends () | "first" => first () | "linked" => linked () | "turns" => turns () | "engines" => engineless () | "images" => images () | "deep" => deep () | _ => ordinary k
 
   fun command ["fibers-one", k] = SOME (fn () => one k)
     | command _ = NONE
@@ -227,5 +251,5 @@ struct
   val tree =
     tagged ["check", "test-register", "test-register-jit", "component:runtime", "component:runtime/register", "component:runtime/jit", "component:runtime/gc"]
       (Test.describe "fibers" (List.map (fn k => Oracles.job (k, ["fibers-one", k], [], 1, 1000, 3600))
-                                        (programs @ ["ends", "engines", "images", "first", "turns"])))
+                                        (programs @ ["ends", "engines", "images", "first", "linked", "turns"])))
 end

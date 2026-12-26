@@ -11,9 +11,9 @@
 #                wrong outcome is allowed without it (litmus/verdicts.tsv)
 #   file, text, replacement   the one edit of the C: the text is in the file exactly once (\n a line break, \t a tab, \\ a
 #                backslash)
-#   tier         what sees it, or is to: workers, heap, tsan, queues, directed or knob, the tiers of tests for workers,
-#                suite, a test on one worker, io, tests/runtime/io_test.c under the address sanitizer, or windows, the same
-#                test on Windows
+#   tier         what sees it, or is to: workers, heap, tsan, queues, directed or knob, the tiers of tests for workers, suite,
+#                a test on one worker, turns, the same on bin/runevm-turns, whose fibers give way at polls, io,
+#                tests/runtime/io_test.c under the address sanitizer, or windows, the same test on Windows
 #   runs, run    how many runs may be needed; the program, whose .args and .expected are beside it, and the options of runevm
 mutant	rule	state	model	file	text	replacement	tier	runs	run	note
 card-mark	a pointer into the nursery stored in an old object marks the card of its field	killed	-	runtime/vm.h	if (val_is_ptr(v) && heap_is_young(vm, val_ptr(v)) && !heap_is_young(vm, o)) gc_write(o, f);	(void)v;	heap	1	tests/thunks/barrier.sml --jit=off --gc-verify --heap-size 65536 --nursery 8192 --nursery-max 0	V4 is the same rule in a compare-and-swap
@@ -31,9 +31,9 @@ jit-dead-frames	an invalidation gives the frames that return into code that dies
 jit-dead-handlers	an invalidation takes the handlers' addresses in code that dies away	equivalent	-	runtime/register/jit.c	        if (vm->handlers[i].native && jit->codes[vm->handlers[i].func].dying) vm->handlers[i].native = NULL;	        ;	suite	1	tests/register/invalidated.sml --jit=baseline --jit-calls=1 --jit-work=1 --jit-stress=5	the code stays in the region, whose memory is never used again, so that a raise into it goes on right
 jit-every-stack	the JIT's addresses are taken out of the stacks of the fibers that wait too	killed	-	runtime/register/isa_regs.c	        fn(vm, ctx);\n        fiber_walk_out(vm, f);	        fiber_walk_out(vm, f);	suite	1	tests/fibers/stacks.sml --jit=baseline --jit-calls=1 --jit-work=1 --jit-stress=5 --gc-stress 5 --gc-stress-full	-
 fiber-minor-stacks	a minor collection scans the stacks of the fibers that ran	killed	-	runtime/gc/minor.c	        minor_stack(vm, low < vm_frame_id(vm) ? low : vm_frame_id(vm));	        (void)low;	heap	1	tests/fibers/stacks.sml --jit=off --gc-stress 1 --gc-verify	-
-fiber-full-stacks	a full collection takes the stacks of the fibers it reaches	killed	-	runtime/gc/fibers.c	        gc_stack_roots(vm, visit);\n        if (nothing_young)	        if (nothing_young)	heap	1	tests/fibers/stacks.sml --jit=off --gc-stress 2 --gc-stress-full --gc-verify	-
+fiber-full-stacks	a full collection takes the stacks of the fibers it reaches	killed	-	runtime/gc/fibers.c	        gc_stack_roots(vm, visit);\n        if (cafs) {	        if (cafs) {	heap	1	tests/fibers/stacks.sml --jit=off --gc-stress 2 --gc-stress-full --gc-verify	-
 fiber-minor-local	a fiber's local value is a root of a minor collection	killed	-	runtime/gc/minor.c	        gc_fiber_values(vm, f, promote_root);	        promote_root(vm, &f->object);	heap	1	tests/fibers/stacks.sml --jit=off --gc-stress 1 --gc-verify	-
-fiber-full-local	a fiber's local value is a root of a full collection	killed	-	runtime/gc/fibers.c	        gc_fiber_values(vm, f, visit);\n        fiber_walk_in(vm, f);\n        gc_stack_roots(vm, visit);\n        if (nothing_young)	        visit(vm, &f->object);\n        fiber_walk_in(vm, f);\n        gc_stack_roots(vm, visit);\n        if (nothing_young)	heap	1	tests/fibers/stacks.sml --jit=off --nursery 0 --old-space copy --gc-stress 2 --gc-verify	-
+fiber-full-local	a fiber's local value is a root of a full collection	killed	-	runtime/gc/fibers.c	        gc_fiber_values(vm, f, visit);\n        Value waits	        visit(vm, &f->object);\n        Value waits	heap	1	tests/fibers/stacks.sml --jit=off --nursery 0 --old-space copy --gc-stress 2 --gc-verify	-
 touched-given	a fiber that is given a value is on the list of those that ran	killed	-	runtime/fiber.c	        f->stack[f->sp++] = v;\n        fiber_touch(vm, f);	        f->stack[f->sp++] = v;	heap	1	tests/fibers/stacks.sml --jit=off --gc-stress 1 --gc-verify	-
 touched-new	a new fiber is on that list	killed	-	runtime/fiber.c	    fiber_touch(vm, f);\n    s->live++;	    s->live++;	heap	1	tests/fibers/stacks.sml --jit=off --gc-stress 1 --gc-verify	-
 touched-running	a fiber that leaves the worker is put on that list	killed	-	runtime/fiber.c	    f->rounding = vm->rounding;\n    fiber_touch(vm, f);	    f->rounding = vm->rounding;	heap	1	tests/fibers/stacks.sml --jit=off --gc-stress 1 --gc-verify	-
@@ -42,9 +42,18 @@ park-after-switch	a fiber is marked parked once its context is saved	M7	Suspend 
 park-in-loop	a wait parks again until what it waits for is there	M8	Suspend if_not_while	-	-	-	suite	-	-	the rule is the library's, in Standard ML
 results-ret	no switch between a RET and the caller's read of the results' slots	M9	-	-	-	-	suite	-	-	-
 results-handback	no switch where compiled code hands the VM back between the two	M9	-	-	-	-	suite	-	-	seen under one way of running the JIT of seven
-claim-then-poll	no poll between the claim of a suspension and the read of its captures, or a state the collector follows	M10	Thunk bh-poll	-	-	-	heap	-	-	-
-owner-self	an owner that forces its own suspension raises Loop	M10	Owner mw-self-no-check, Owner ow-self-no-check	-	-	-	suite	-	-	-
-owner-gone	an owner that leaves its body without a value wakes its waiters	M10	Thunk death-P-nothing, Owner mw-death-nothing, Owner ow-death-nothing	-	-	-	suite	-	-	-
+claim-then-poll	no poll between the entry of a suspension's code, which reads its captures, and its claim	killed	Thunk bh-poll	runtime/register/reg_cases.h	    Value cv = CLOSURE();\n    if (!val_is_ptr(cv) || obj_kind(val_ptr(cv)) != K_THUNK) FATAL("BLACKHOLE outside	    POLL(1);\n    Value cv = CLOSURE();\n    if (!val_is_ptr(cv) || obj_kind(val_ptr(cv)) != K_THUNK) FATAL("BLACKHOLE outside	turns	1	tests/fibers/graph.sml --jit=off	-
+owner-self	an owner that forces its own suspension raises Loop	killed	Owner mw-self-no-check, Owner ow-self-no-check	runtime/fiber.c	if (!owner || owner == vm->fiber || vm->callback_depth)	if (!owner || vm->callback_depth)	suite	1	tests/fibers/thunks.sml --jit=off	-
+owner-gone	an owner that leaves its body without a value wakes its waiters	killed	Thunk death-P-nothing, Owner mw-death-nothing, Owner ow-death-nothing	runtime/fiber.c	        if (last) woken(vm, last, NULL);\n    }\n}	        (void)last;\n    }\n}	suite	1	tests/fibers/thunks.sml --jit=off	-
+thunk-update-code	compiled code's UPDATE looks whether fibers wait	killed	-	runtime/register/jit/compile.c	ms_if_waited(m, R_S0, R_S1, c); 		suite	1	tests/fibers/thunks.sml --jit=all --jit-tier=2	-
+thunk-raise-code	compiled code's raise in a program of fibers looks at the suspensions it leaves	killed	-	runtime/register/jit/emit.c	            as_cmp32_mi(A, VMR, OFF(view.thunks), THUNKS_OWNED);\n            as_jcc(A, CC_AE, &slow);\n		suite	1	tests/fibers/thunks.sml --jit=all --jit-tier=2	-
+lazy-held	lazy ML's suspensions that a fiber runs as it gives way are held	killed	-	runtime/fiber.c	    if (vm->prog.reruns) hold_thunks(vm);\n		suite	1	tests/fibers/lazy.sml --jit=off	-
+caf-every-stack	a global that the code of a fiber that waits still reads is kept	killed	-	runtime/gc/fibers.c	            caf_frames(vm, visit, cafs == CAFS_LAST, 1);\n		heap	1	tests/fibers/cafs.sml --jit=off	-
+thunk-first	a suspension that the program evaluates at its first spawn is the first fiber's	killed	-	runtime/fiber.c	        own_thunks(vm);\n		suite	1	tests/fibers/thunkfirst.sml --jit=off	-
+thunk-wait-shade	a cycle that marks takes the fiber whose name a waiter's replaces in a suspension	killed	-	runtime/fiber.c	    if (vm->view.marking && thunk_owner(w)) gc_fiber_shade(vm, thunk_owner(w));\n		heap	1	tests/fibers/graph.sml --jit=off --gc low-pause --gc-stress 1 --gc-stress-cycles --gc-verify	-
+thunk-reaches	a suspension under evaluation reaches the fiber it names	killed	-	runtime/gc/fibers.c	 : thunk_owner(obj_field(o, 0));	 : NULL;	heap	1	tests/fibers/thunkdead.sml --jit=off --gc-verify	-
+thunk-dead-owner	a fiber that waits for a suspension reaches the one that evaluates it	killed	-	runtime/gc/fibers.c	        if (thunk_owner(waits)) reached(vm, thunk_owner(waits));\n		heap	1	tests/fibers/thunkdead.sml --jit=off --gc-verify	-
+thunk-dead-waiters	a fiber that waits for a suspension reaches the one that began to wait before it	killed	-	runtime/gc/fibers.c	        if (f->state == FIBER_WAITS && f->queue) reached(vm, f->queue);\n		heap	1	tests/fibers/thunkdead.sml --jit=off --gc-verify	-
 V1-roots-handles	the handle tables of every worker are roots	M16	-	-	-	-	workers	-	-	survived in the prototype: no program held a handle on a parked worker, and one has to
 V2-stop-early	the stop waits for the last worker	M16	-	-	-	-	workers	-	-	-
 V3-young-own-part	the test for young is against the whole nursery and not the worker's own part	M16	-	-	-	-	workers	-	-	-

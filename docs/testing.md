@@ -114,7 +114,7 @@ compiler library then check what every pass makes as `--lint` does, and
 stop at the first breach, which is a bug of the compiler. That includes
 the check of the register code (`RegVerify`, at level 1; [ir.md](ir.md),
 *The register target*), whose own negative tests are
-`register/@regverify-*`: the twelve corruptions its switch
+`register/@regverify-*`: the thirteen corruptions its switch
 `RUNE_REGVERIFY_INJECT` makes, each refused with its own message;
 `register/@call-index` holds tier 2 to testing `CALL`'s function index in a
 register it trusts; the link's check of the units' interfaces is held to its refusals by S80 of
@@ -3815,7 +3815,8 @@ text, move the row with it. `concurrency/mutants-compile` (`check`) applies
 every edit and has the C compiler read the result, about four seconds of CPU
 a mutant. `concurrency/mutants/ID` (the nightly) builds the VM with the edit
 (`make MUTANT=DIR DIR/runevm`, in the test's own directory; under
-ThreadSanitizer where the row's tier is `tsan`; where the program is
+ThreadSanitizer where the row's tier is `tsan`, and as `bin/runevm-turns`,
+whose fibers give way at polls, where it is `turns`; where the program is
 `tests/runtime/io_test`, that C test on the edited runtime, under
 AddressSanitizer or the other, or for Windows where the tier is `windows`,
 whose sources `mutants-compile` leaves to this run) and runs the row's program

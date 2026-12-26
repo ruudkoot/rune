@@ -213,6 +213,8 @@ static void jit_make(VM *vm, JitProgram *jit) {
     if (!jit->codes) vm_no_memory(vm, "code objects");
     jit->code = p->code;
     jit->nfuncs = p->nfuncs;
+    jit->suspends = p->suspends;
+    jit->reruns = p->reruns;
     jit->compiled = 0;
     /* where calls go (M6): every function interpreted, its room */
     free(jit->calls);
@@ -454,10 +456,20 @@ void jit_invalidate(VM *vm, JitProgram *jit, uint32_t f) {
    whose functions come after the ones the tables have. The tables grow,
    and what is compiled stays: compiled code reads the tables' places from
    the JitProgram and the VM when it runs (emit.c, entry_of,
-   closure_function), so the tables may move. */
+   closure_function), so the tables may move. Where the unit is the first
+   with suspensions, or the first with lazy ML's, the code goes all the
+   same: a raise compiled for a program without them would not see whose it
+   leaves (emit.c, emit_RAISE). */
 static void jit_grow(VM *vm, JitProgram *jit) {
     Program *p = &vm->prog;
     uint32_t old = jit->nfuncs, n = p->nfuncs;
+    if (jit->suspends != p->suspends || jit->reruns != p->reruns) {
+        /* (native code, tier 3, raises in C) */
+        for (uint32_t f = 0; f < old; f++) if (jit->codes[f].tier != 3) dies(vm, jit, f);
+        invalidate_dying(vm, jit);
+        jit->suspends = p->suspends;
+        jit->reruns = p->reruns;
+    }
     CodeObject *codes = realloc(jit->codes, n * sizeof(CodeObject));
     if (!codes) vm_no_memory(vm, "code objects");
     jit->codes = codes;
@@ -528,7 +540,7 @@ int jit_run(VM *vm, JitProgram *jit, const void *at) {
     memcpy(&enter, &jit->enter_at, sizeof enter);
     int r = enter(vm, at);
     vm->top_frame = NULL;   /* what compiled code said is live is of no frame the interpreter runs (VM.top_live, M6) */
-    if (r == RUN_INTERP) vm->jit_own.handed_interp++;
+    if (r == RUN_INTERP || r == RUN_STAY) vm->jit_own.handed_interp++;
     return r;
 }
 

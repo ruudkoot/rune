@@ -202,7 +202,7 @@ int vm_loop(VM *vm) {
     for (;;) {
         /* debug mode: the debug loop, which gives the program back when it
            ends (runtime/debug.c) */
-        if (r == RUN_INTERP && vm->shared->dbg && vm->shared->dbg->on) {
+        if (r != RUN_NATIVE && vm->shared->dbg && vm->shared->dbg->on) {
             vm->shared->dbg->running = 1;
             r = loop_debug(vm, NULL);
             vm->shared->dbg->running = 0;

@@ -973,9 +973,10 @@ differ are made again (`fiber_run`), and nothing else.
 **Suspensions** (M10, D41; `runtime/fiber.c`). A suspension under evaluation
 has its evaluator's name in its first field, a word no collector follows,
 from the first spawn on (`thunk_owned`, `runtime/value.h`): `BLACKHOLE`
-writes it, which costs a program that has spawned a fiber one call into C
-for each suspension it evaluates and one that has not a test of a word
-(`View.thunks`), as it does `UPDATE`. A fiber that waits for one has the
+writes it, and so costs a program that has spawned a fiber one call into C
+for each suspension it evaluates, or a few instructions more in compiled
+code, and one that has not a test of a word (`View.thunks`), as it does
+`UPDATE`. A fiber that waits for one has the
 suspension and that first field's word on its own stack, and puts its own
 name in the field with a bit that says it waits; the next to come does the
 same, so that those that wait are a chain, the last that came first, with

@@ -1,0 +1,3 @@
+without suspensions: 15000
+left: Lost 3, raised Loop; later raised Loop; waited 1
+evaluated: 3, 3; later 3; waited 2

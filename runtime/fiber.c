@@ -468,16 +468,10 @@ int fiber_end(VM *vm) {
 }
 
 #ifdef RUNE_FIBER_TURNS
-int fiber_turn_due(VM *vm) {
+int fiber_turn(VM *vm, uint32_t len) {
     Fibers *s = &vm->shared->sched;
     if (!(vm->interrupt & INTERRUPT_TURN) || vm->callback_depth || !s->head) return 0;
-    if (s->polled) return 1;
-    s->polled = 1;
-    return 0;
-}
-int fiber_turn(VM *vm, uint32_t len) {
-    if (!fiber_turn_due(vm)) return 0;
-    Fibers *s = &vm->shared->sched;
+    if (!s->polled) { s->polled = 1; return 0; }
     Fiber *f = next_ready(s), *me = vm->fiber;
     vm->pc -= len;
     vm->instructions--;

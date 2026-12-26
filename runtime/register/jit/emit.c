@@ -1747,6 +1747,21 @@ static void called(Jit *j, uint32_t pc) {
     ms_reload_clobbered(M, pc);   /* written back at the instruction's start (M9) */
     as_pop(A, R_S6); as_pop(A, R_S2); as_pop(A, R_S1);
 }
+/* obj := the suspension in register a, one whose code ENTER may run as it
+   is: unevaluated, in one comparison of its header, or a selector, out of
+   line (compile.c, SLOW_ENTER). Of anything else -- one under evaluation,
+   lazy ML's that a fiber holds, a value -- the interpreter's ENTER says
+   what it is to do (runtime/fiber.c, vm_enter_slow), and the code leaves
+   for it. */
+static void suspension_to_enter(Jit *j, int32_t a, int obj) {
+    Slow *s = ms_slow(M, SLOW_ENTER, j->next);
+    if (!s) return;
+    s->a = obj;
+    ms_load_bits(M, obj, a);
+    ms_jump_if_immediate(M, obj, &s->here);
+    ms_unless_unentered(M, obj, &s->here);
+    as_bind(A, &s->back);
+}
 /* obj := the closure in register a; r11 := the index of its function,
    checked; rcx := that Function */
 /* obj := the closure in register a; r11 := the word of its function
@@ -1756,7 +1771,8 @@ static void called(Jit *j, uint32_t pc) {
    roadmap's D8); rcx := the table of calls (CallInfo, M6), read from the
    VM, which a unit loaded grows and may move */
 static void closure_function(Jit *j, int32_t a, int obj, int kind, AsmLabel *general, uint32_t n) {
-    ms_load_obj(M, obj, a, kind, jit_fatal(j, kind == K_THUNK ? FATAL_ENTER : FATAL_CALL, 0, 0, 0));
+    if (kind == K_THUNK) suspension_to_enter(j, a, obj);
+    else ms_load_obj(M, obj, a, kind, jit_fatal(j, FATAL_CALL, 0, 0, 0));
     /* D15 C: a closure of another arity than the call gives, or a partial
        application, is the interpreter's general path's (SLOW_APPLY,
        reg_apply). A call of one argument tests no parameters (item 24):
@@ -2342,8 +2358,7 @@ static void apply_hand(Jit *j, uint32_t n, const int32_t *args, AsmLabel *odd, A
    argument, and until then keeps what it found in rax, rcx, rdx, r8 and
    r11 alone: every other general register may be a home (asm.h), and a
    slow path writes the homes back. After it they are free. ENTER is the
-   same call of a suspension, of kind K_THUNK, which is a loop where its
-   code has said BLACKHOLE. */
+   same call of a suspension, of kind K_THUNK. */
 static void call_object(Jit *j, uint32_t pc, int32_t a, uint32_t n, const int32_t *args, int kind) {
     AsmLabel *general = NULL, *gen_c = NULL;
     AsmLabel odd; as_label_init(&odd);
@@ -2369,14 +2384,6 @@ static void call_object(Jit *j, uint32_t pc, int32_t a, uint32_t n, const int32_
     if (grow < 0) { as_label_free(&after); as_label_free(&odd); return; }
     ms_role(M, MR_CLOS);
     closure_function(j, a, R_S2, kind, general, n);
-    if (kind == K_THUNK) {
-        /* a loop: Loop raised, out of line (compile.c, SLOW_LOOP) */
-        Slow *s = ms_slow(M, SLOW_LOOP, j->next);
-        if (!s) { as_label_free(&after); return; }
-        ms_load_contag(M, R_S3, R_S2);
-        as_cmp_ri(A, R_S3, THUNK_BLACKHOLE);
-        as_jcc(A, CC_E, &s->here);
-    }
     called(j, pc);
     ms_role(M, MR_ROOM);
     room_dynamic(j, grow, j->m.nlocals + MS_HEADER);
@@ -2487,30 +2494,42 @@ static void suspension_or_ind(Jit *j, int what) {
     as_label_free(&ok);
 }
 /* BLACKHOLE and UPDATE: a write of the suspension's header, and UPDATE's
-   of its first field through the barrier; while the low-pause collector's
-   cycle marks, the whole in C (compile.c, SLOW_THUNK), which shades what
-   the suspension let go */
+   of its first field through the barrier. Where the program has spawned a
+   fiber (vm.h, THUNKS_OWNED) BLACKHOLE writes whose the suspension is too,
+   and UPDATE looks whether anyone waits, both out of line here (compile.c,
+   SLOW_OWNED); while the low-pause collector's cycle marks, and where
+   someone waits, the whole in C (SLOW_THUNK), which shades what the
+   suspension let go. */
+static AsmLabel *owned_thunk(Jit *j, int32_t a) {
+    int c = M->nslow;
+    Slow *s = ms_slow(M, SLOW_THUNK, j->next);
+    if (!s) return NULL;
+    s->a = a;
+    Slow *o = ms_slow(M, SLOW_OWNED, j->next);
+    if (!o) return NULL;
+    o->a = a;
+    o->b = c;
+    ms_need_plain_thunks(M, &o->here);
+    if (a >= 0) as_bind(A, &o->back);   /* UPDATE goes on with its stores */
+    return &s->back;
+}
 void emit_BLACKHOLE(Jit *j, uint32_t pc) {
     (void)pc;
     suspension(j, FATAL_BLACKHOLE);
-    Slow *s = ms_slow(M, SLOW_THUNK, j->next);
-    if (!s) return;
-    s->a = -1;
-    ms_need_unmarked(M, &s->here);
+    AsmLabel *done = owned_thunk(j, -1);
+    if (!done) return;
     ms_blackhole(M, R_S0);
-    as_bind(A, &s->back);
+    as_bind(A, done);
 }
 void emit_UPDATE(Jit *j, uint32_t pc, int32_t a) {
     (void)pc;
     ms_need_word(M, a);
     suspension_or_ind(j, FATAL_UPDATE);
-    Slow *s = ms_slow(M, SLOW_THUNK, j->next);
-    if (!s) return;
-    s->a = a;
-    ms_need_unmarked(M, &s->here);
+    AsmLabel *done = owned_thunk(j, a);
+    if (!done) return;
     ms_set_kind(M, R_S0, K_IND, R_S1);
     ms_set_field(M, R_S0, 0, a);
-    as_bind(A, &s->back);
+    as_bind(A, done);
 }
 static void tail_object(Jit *j, uint32_t pc, int32_t a, uint32_t n, const int32_t *args) {
     Slow *g = ms_slow(M, SLOW_APPLY, j->next);
@@ -2661,8 +2680,9 @@ void emit_CATCH(Jit *j, uint32_t pc, int32_t a) {
     ms_copy(M, a, (int32_t)j->m.nlocals);
 }
 /* RAISE: in line where nothing but the unwinding is to be done (M5) --
-   no debugger watching raises, a handler there, not the REPL's (whose
-   raise records the frames it leaves: vm_raise), and its code compiled --
+   no debugger watching raises, no fibers in a program with suspensions
+   (whose they are the helper looks up), a handler there, not the REPL's
+   (whose raise records the frames it leaves: vm_raise), and its code compiled --
    as vm_raise unwinds: the handler popped, its frame the VM's (the
    watermark lowered to it), the exception pushed at its stack pointer,
    and on into its code, which loads the homes it needs from their slots
@@ -2685,6 +2705,12 @@ void emit_RAISE(Jit *j, uint32_t pc, int32_t a) {
         as_cmp32_mi(A, R_S1, (int32_t)offsetof(Debugger, raise_mode), 0);
         as_jcc(A, CC_NE, &slow);
         as_bind(A, &nodbg);
+        if (j->vm->prog.suspends) {
+            /* a program of several fibers: the suspensions whose code the
+               raise leaves are to be let go (runtime/fiber.c, vm_thunks_left) */
+            as_cmp32_mi(A, VMR, OFF(view.thunks), THUNKS_OWNED);
+            as_jcc(A, CC_AE, &slow);
+        }
         as_ld64(A, R_S1, VMR, OFF(hp));
         as_test_rr(A, R_S1, R_S1);
         as_jcc(A, CC_E, &slow);                       /* uncaught */

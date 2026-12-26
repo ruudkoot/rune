@@ -86,9 +86,9 @@ static inline int prim_switches(int prim) { return prim == PRIM_fiber_yield || p
    a call, an ENTER, a jump back -- and goes on later from that instruction,
    len bytes long, begun again. So a program meets another's turn wherever
    there is a poll, where runevm's fibers give way where they ask to alone.
-   0: it goes on. Compiled code leaves for the interpreter's poll where the
-   turn is due. */
-int fiber_turn_due(VM *vm);
+   0: it goes on. Compiled code leaves for the interpreter at each of its
+   polls (INTERRUPT_TURN), whose own poll counts it and whose loop then does
+   that instruction: a call's poll in the code begins the call again. */
 int fiber_turn(VM *vm, uint32_t len);
 #endif
 
