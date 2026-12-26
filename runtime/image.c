@@ -662,7 +662,8 @@ static int failed(Stream *s, char *err, size_t errlen, const char *msg) {
     return 0;
 }
 
-/* put_fiber's; 0 where it is not sound */
+/* put_fiber's; 0 where it is not sound, and what it names is looked at once
+   the heap is whole (fiber_sound) */
 static int get_fiber(Stream *s, VM *vm) {
     Fibers *all = &vm->shared->sched;
     Fiber *f = vm->fiber;
@@ -679,6 +680,22 @@ static int get_fiber(Stream *s, VM *vm) {
     f->pending = (uint16_t)((is & ONE_CUT ? PENDING_WAITS : 0) | (is & ONE_CUT_POLLS ? PENDING_POLLS : 0));
     fiber_ends(vm, ends);
     return 1;
+}
+
+/* What the image says the fiber is by, waits in and does at its end is that,
+   or unit, where there is none. A wait is an object like a fiber's own, and
+   names no fiber once it is over */
+static int fiber_sound(VM *vm) {
+    const Fiber *f = vm->fiber;
+    const Value named[2] = { f->object, f->wait };
+    for (int i = 0; i < 2; i++) {
+        if (named[i] == mk_unit()) continue;
+        if (!val_is_ptr(named[i]) || !val_ptr(named[i]) || !obj_is_fiber(val_ptr(named[i]))) return 0;
+        if (i == 0 && obj_field(val_ptr(named[i]), 0) != FIBER_FIRST) return 0;
+    }
+    if (!vm->shared->sched.ends) return 1;
+    const Obj *ends = val_ptr(vm_handle_get(vm, vm->shared->sched.ends - 1));
+    return ends && obj_kind(ends) == K_CLOSURE;
 }
 
 static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char *err, size_t errlen) {
@@ -1021,6 +1038,10 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
        they are in it */
     if (!heap_relocate(vm, 2)) {
         snprintf(err, errlen, "the heap of the image is not sound");
+        return 0;
+    }
+    if (!fiber_sound(vm)) {
+        snprintf(err, errlen, "a bad fiber in the image");
         return 0;
     }
     /* An image carries code, and since Runtime.restore it comes from a file

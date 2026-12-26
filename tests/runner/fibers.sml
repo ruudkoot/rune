@@ -29,8 +29,9 @@
    Beside that: `ends`, the ways a program with fibers is over; `engines`,
    what the primitives do on the VMs that run no fibers, the stack VM and
    native code; `images`, that an image holds one fiber with what is its
-   own, restored by the program itself and by `runevm --restore`, and that a
-   program of more saves none; `deep` with a
+   own, restored by the program itself and by `runevm --restore`, that a
+   program of more saves none, and that one whose fiber somebody wrote over
+   is refused (`damaged`); `deep` with a
    recursion of a million calls, on a stack given a limit too; `first`, a
    suspension that the program evaluates before its first spawn, with what
    becomes of those that wait for it, and a ring of fibers that wait for
@@ -386,6 +387,52 @@ struct
                     (("N1", ["--native"]), "bin/runevm", ["--native"]), (("N2", ["--native", "-O2"]), "bin/runevm", ["--native"])]
     end
 
+  (* an image whose fiber somebody wrote over: what it is known by, the wait
+     it has begun, the value that was given to that and what is to be done at
+     its end, which lie on either side of the number that the program keeps
+     as the fiber's own, each a tag and eight bytes *)
+  fun damaged () =
+    let
+      val k = "damaged"
+      val dir = run ^ "/fibers/" ^ k
+      val () = scratch dir
+      fun at opts = exec {cmd = [vm] @ opts, dir = SOME dir, stdin = "", stdout = dir ^ "/stdout", stderr = dir ^ "/stderr", timeout = 60}
+      fun bytes (0, _) = "" | bytes (i, n) = str (Char.chr (n mod 256)) ^ bytes (i - 1, n div 256)
+    in
+      case compile (k, dir, ("O1", [])) of
+        NONE => ()
+      | SOME rbc =>
+          if at [rbc] <> 0 orelse read (dir ^ "/stdout") <> "saved\n" then fail (k, "no image: " ^ firstNonEmpty (dir ^ "/stderr"))
+          else
+            let
+              val image = CachePlant.binary (dir ^ "/damaged.img")
+              val (before', rest) = Substring.position (bytes (8, 2 * 987654321 + 1)) (Substring.full image)
+              val own = Substring.size before' - 1
+              fun part (p, n) = String.substring (image, own + 9 * p, n)
+              val object = ~1 and local' = 0 and wait = 1 and value = 2 and ends = 3
+              fun written (name, p, new) =
+                let val file = "written-" ^ name ^ ".img"
+                in CachePlant.writeBinary (dir ^ "/" ^ file) (String.substring (image, 0, own + 9 * p) ^ new ^ String.extract (image, own + 9 * (p + 1), NONE)); file end
+              fun refused why (name, p, new) =
+                let val code = at ["--restore", written (name, p, new)]
+                in
+                  if code = 2 andalso read (dir ^ "/stdout") = "" andalso String.isSubstring why (read (dir ^ "/stderr")) then ()
+                  else fail (k, name ^ ": exit " ^ Int.toString code ^ ", prints " ^ String.toString (read (dir ^ "/stdout")) ^ ": " ^ firstNonEmpty (dir ^ "/stderr"))
+                end
+              val nowhere = String.implode (List.tabulate (8, fn _ => #"\255"))
+            in
+              if Substring.isEmpty rest then fail (k, "the fiber's own value is not in the image")
+              else
+                (if at ["--restore", "damaged.img"] = 0 andalso read (dir ^ "/stdout") = "restored, true, given\n" then ()
+                 else fail (k, "the image as it was written: " ^ firstNonEmpty (dir ^ "/stderr"));
+                 List.app (refused "a bad fiber in the image")
+                   [("object-string", object, part (value, 9)), ("object-number", object, part (local', 9)), ("object-nothing", object, part (value, 1) ^ nowhere),
+                    ("object-of-none", object, part (wait, 9)), ("wait-string", wait, part (value, 9)), ("wait-number", wait, part (local', 9)),
+                    ("wait-nothing", wait, part (value, 1) ^ nowhere), ("ends-string", ends, part (value, 9))];
+                 refused "the heap of the image is not sound" ("object-outside", object, part (value, 1) ^ bytes (8, 1000000008)))
+            end
+    end
+
   fun images () =
     let
       val k = "images"
@@ -420,7 +467,8 @@ struct
                                 (5, 0, "  restored: caught\n")]
                            end)
                         (modes @ [("slices", ["--slice=7"]), ("clock", [])]))
-        builds
+        builds;
+      damaged ()
     end
 
   (* a recursion of a million calls, whose stack of tens of megabytes grows
