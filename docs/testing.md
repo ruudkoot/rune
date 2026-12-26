@@ -3787,7 +3787,12 @@ in four modes of the JIT; every run prints what `NAME.expected` says and
 counts what the others count, since on one worker nothing of a schedule is
 left to chance. `fibers/ends` are the ways a program with fibers ends,
 `fibers/engines` what the stack VM and native code answer, which run no
-fibers, and `fibers/images` what an image refuses. `fibers/on/MACHINE`
+fibers, and `fibers/images` what an image refuses. `fibers/first` is a
+suspension that the program evaluates before its first spawn, `fibers/linked`
+a program that grows by the unit with its first suspensions, and
+`fibers/turns` the programs whose figures no schedule moves, on
+`bin/runevm-turns`, whose fibers give way at every second poll as well
+(`RUNE_FIBER_TURNS`, `runtime/fiber.h`). `fibers/on/MACHINE`
 (`test-portability`, `test-windows`) runs the programs on the VMs for aarch64
 and for Windows, interpreted and compiled, and holds their counts to those
 here, and runs `engines` on those of 32 bits, of the other byte order and of
