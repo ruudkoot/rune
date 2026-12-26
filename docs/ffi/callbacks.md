@@ -45,7 +45,9 @@ too, on the bytecode the image or the executable carries beside its code; it
 never enters native code. Unit loading and changes to debugger mode are rejected before
 state changes while a callback scope is active. Save, restore and fork
 already reject live foreign resources before changing state. User interrupts
-are deferred until native control returns.
+are deferred until native control returns: `Runtime.maskInterrupt` is on when
+a callback starts, and says again what it said before the callback once the
+callback has returned, whatever the callback set it to.
 
 The parked frames remain on the VM value stack. Each callback scope saves
 the suspended native frame's precise live mask by stable frame identity.

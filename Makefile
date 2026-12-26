@@ -211,12 +211,12 @@ RT_SRCS := runtime/callback.c runtime/foreign.c runtime/intinf.c runtime/runtime
 # (runevm --copies and the threads it runs on, and operations that wait,
 # which have threads too: of the command-line VMs alone, since a native
 # executable's runtime starts no thread)
-IO_SRCS         := runtime/io.c runtime/timer.c runtime/sys/io_$(SYS).c
+IO_SRCS         := runtime/io.c runtime/timer.c runtime/sys/io_$(SYS).c $(if $(filter posix,$(SYS)),runtime/sys/io_uring.c)
 WIN_IO_SRCS     := runtime/io.c runtime/timer.c runtime/sys/io_win.c
 COPIES_SRCS     := runtime/copies.c runtime/sys/threads_$(SYS).c $(IO_SRCS)
 WIN_COPIES_SRCS := runtime/copies.c runtime/sys/threads_win.c $(WIN_IO_SRCS)
 VM_SRCS := runtime/main.c runtime/stack/interp.c $(COPIES_SRCS) $(RT_SRCS) runtime/sys/sys_$(SYS).c
-VM_HDRS := runtime/address_prim.h runtime/callback.h runtime/copies.h runtime/io_ops.h runtime/io_backend.h runtime/timer.h runtime/foreign.h runtime/foreign_prim.h runtime/intinf.h runtime/vm.h runtime/frames_array.inc runtime/value.h runtime/gc/gc.h runtime/native/native_offsets.h runtime/stack/loop.h runtime/topology.h runtime/sys/sys.h runtime/sys/sys_win.h runtime/sys/table.h runtime/sys/glibc_floor.h runtime/version.h $(GEN_C)
+VM_HDRS := runtime/address_prim.h runtime/callback.h runtime/copies.h runtime/io_ops.h runtime/io_backend.h runtime/timer.h runtime/foreign.h runtime/foreign_prim.h runtime/intinf.h runtime/vm.h runtime/frames_array.inc runtime/value.h runtime/gc/gc.h runtime/native/native_offsets.h runtime/stack/loop.h runtime/topology.h runtime/sys/sys.h runtime/sys/posix.h runtime/sys/io_posix.h runtime/sys/sys_win.h runtime/sys/table.h runtime/sys/glibc_floor.h runtime/version.h $(GEN_C)
 # The headers of what compiles no more than a part of the runtime: VM_HDRS
 # but the version, which scripts/gen-version.sh writes at every commit and
 # only runtime/main.c and runtime/prims.c include, so that a new commit
@@ -1965,17 +1965,22 @@ build/heap_test-cards: tests/runtime/heap_test.c $(RT_SRCS) runtime/sys/sys_$(SY
 	$(CC) $(CFLAGS) -DRUNE_BARRIER_CARDS $(RT_INC) -o $@ tests/runtime/heap_test.c $(RT_SRCS) runtime/sys/sys_$(SYS).c $(VM_LIBS)
 # The C tests of operations that wait and of the heap of timers
 # (docs/runtime.md, Operations that wait): on the runtime's files they stand
-# on, IO_TEST_RT, with no VM; under the address sanitizer and, in vm-tsan,
-# the thread sanitizer, both with the test's own backend beside the system's
-# (IO_LATE_RT); as in a build without threads, on io_none.c and
-# threads_none.c; for Windows; and for the machines of make portability.
-LOW_LEVEL_BINS += build/timer_test build/io_test build/io_test-alone
+# on, IO_TEST_RT, with no VM; with a ring of 4 entries and 2 buffers that
+# knows no more than the oldest kernel it is used on; under the address
+# sanitizer and, in vm-tsan, the thread sanitizer, both with the test's own
+# backend beside the system's (IO_LATE_RT); as in a build without threads, on
+# io_none.c and threads_none.c; for Windows; and for the machines of make
+# portability.
+LOW_LEVEL_BINS += build/timer_test build/io_test build/io_test-small build/io_test-alone
 build/timer_test: tests/runtime/timer_test.c runtime/timer.c runtime/timer.h Makefile
 	@mkdir -p build
 	$(CC) $(CFLAGS) $(RT_INC) -o $@ tests/runtime/timer_test.c runtime/timer.c
 build/io_test: tests/runtime/io_test.c $(IO_TEST_RT) $(RT_HDRS) Makefile
 	@mkdir -p build
 	$(CC) $(CFLAGS) $(RT_INC) -o $@ tests/runtime/io_test.c $(IO_TEST_RT) $(VM_LIBS)
+build/io_test-small: tests/runtime/io_test.c $(IO_TEST_RT) $(RT_HDRS) Makefile
+	@mkdir -p build
+	$(CC) $(CFLAGS) -DURING_ENTRIES=4 -DURING_BUFFERS=2 -DURING_FLOOR $(RT_INC) -o $@ tests/runtime/io_test.c $(IO_TEST_RT) $(VM_LIBS)
 build/io_test-asan: tests/runtime/io_test.c tests/runtime/io_late.c $(IO_TEST_RT) $(RT_HDRS) Makefile | build/.doctor-asan
 	@mkdir -p build
 	$(CC) $(ASAN_CFLAGS) $(RT_INC) -o $@ tests/runtime/io_test.c $(IO_LATE_RT) $(VM_LIBS)
