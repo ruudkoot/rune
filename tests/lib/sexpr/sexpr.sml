@@ -116,6 +116,13 @@ struct
       val src = "  (alpha\n   \"beta\")"
       val sp = Sexpr.parseSpannedWith Sexpr.defaultConfig (SOME "unit.sexpr") src
       val stripped = Sexpr.stripSpans sp
+      val () =
+        check ("the spans of several forms",
+          (case Sexpr.parseAllSpannedWith Sexpr.defaultConfig NONE "a\n (b)" of
+             [Sexpr.SAtom (one, "a"), Sexpr.SList (two, [Sexpr.SAtom (_, "b")])] =>
+               #line (#startPos one) = 1 andalso #line (#startPos two) = 2 andalso #column (#startPos two) = 2
+           | _ => false)
+          andalso List.null (Sexpr.parseAllSpannedWith Sexpr.defaultConfig NONE " ; nothing"))
       val errSpanOk =
         (ignore (Sexpr.parseSpannedWith Sexpr.defaultConfig (SOME "bad.sexpr") "(a\n  \"oops");
          false)

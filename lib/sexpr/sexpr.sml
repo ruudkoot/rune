@@ -615,6 +615,9 @@ struct
                               "unexpected end of input")
     | _ :: second :: _ => raise ParseError (nodeSpan second, "trailing tokens after top-level form")
 
+  fun parseAllSpannedWith (cfg : config) (source : string option) (src : string) : spanned list =
+    parseCore cfg source src true
+
   fun parseWith (cfg : config) (src : string) : t =
     case parseCore cfg NONE src false of
       [sx] => stripSpans sx
