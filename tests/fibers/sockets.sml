@@ -105,8 +105,10 @@ fun twice (0, got) = String.concatWith " " (List.rev got)
       let
         val get = later (fn () => Int.toString (netRecv (a, room, 0, 8, 0)))
         val () = drain ()
+        val held = stat outside
         val _ = netSend (b, "late", 0, 4, 0)
-      in twice (k - 1, get () :: got) end
+      in twice (k - 1, get () ^ "/" ^ Int.toString held :: got) end
+val () = say ("left: " ^ Int.toString (netRecv (a, room, 0, 8, 0)))   (* the byte that net_wait told of *)
 val () = say ("again: " ^ twice (3, []))
 val _ = (netClose a, netClose b)
 
