@@ -2692,8 +2692,7 @@ static void switch_to_next(Jit *j, int park, AsmLabel *none, AsmLabel *slow) {
     as_label_init(&away); as_label_init(&seen);
     as_cmp32_mi(A, me, FIBER(pending), 0);   /* (an interrupt that ends the wait before it begins) */
     as_jcc(A, CC_NE, slow);
-    as_add_mi(A, shared, SCHED(turns), -1);   /* (asked before the next is, so that one that yields alone looks too) */
-    as_cmp_mi(A, shared, SCHED(turns), 0);
+    as_cmp_mi(A, shared, SCHED(turns), 1);   /* (asked before the next is, so that one that yields alone looks too) */
     as_jcc(A, CC_LE, slow);
     as_ld64(A, next, shared, SCHED(head));
     as_test_rr(A, next, next);
@@ -2708,6 +2707,7 @@ static void switch_to_next(Jit *j, int park, AsmLabel *none, AsmLabel *slow) {
     as_jcc(A, CC_NE, slow);
     as_cmp32_mi(A, next, FIBER(pending), 0);   /* (and Fiber.again) */
     as_jcc(A, CC_NE, slow);
+    as_add_mi(A, shared, SCHED(turns), -1);   /* (here and not above, since C counts it too: the looks fall where they do on every engine) */
     /* the context of the one that leaves, whole before anything makes it
        runnable */
     as_st8(A, me, FIBER(rounding), R_S3);
@@ -2791,6 +2791,7 @@ static void yield_in_line(Jit *j, AsmLabel *done, AsmLabel *slow) {
     switch_begin(j);
     switch_to_next(j, 0, &alone, slow);
     as_bind(A, &alone);
+    as_add_mi(A, FIBER_ALL, SCHED(turns), -1);
     ms_unit_to(M, BASER, (int32_t)sizeof(Value) * (int32_t)M->nlocals);
     as_jmp(A, done);
     as_label_free(&alone);

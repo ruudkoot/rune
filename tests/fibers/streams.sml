@@ -91,6 +91,36 @@ val () =
       val got = take (size whole, [])
     in say ("a large one: " ^ Bool.toString (got = whole) ^ ", waited: " ^ Bool.toString (not before') ^ ", " ^ done ()) end)
 
+(* print, by the only fiber there is: it waits though no other is there to
+   run meanwhile, and the file is never more than a buffer behind it *)
+val () =
+  let
+    val out = IO.pipe () and told = IO.pipe ()
+    val n = 3000
+    fun line i = pad (99, i) ^ "\n"
+  in
+    case Posix.Process.fork () of
+      NONE =>
+        (IO.dup2 {old = #outfd out, new = FS.stdout};
+         List.app IO.close [#infd out, #outfd out, #infd told];
+         List.app (fn i => print (line i)) (List.tabulate (n, fn i => i));
+         ignore (write (#outfd told, "x"));
+         TextIO.flushOut TextIO.stdOut;
+         Posix.Process.exit 0w0)
+    | SOME pid =>
+        let
+          val () = List.app IO.close [#outfd out, #outfd told]
+          val desc = OS.IO.pollIn (valOf (OS.IO.pollDesc (FS.fdToIOD (#infd told))))
+          val early = not (List.null (OS.IO.poll ([desc], SOME (Time.fromMilliseconds 300))))
+          fun all got = case read (#infd out, 50000) of "" => String.concat (List.rev got) | s => all (s :: got)
+          val whole = all [] = String.concat (List.tabulate (n, line))
+        in
+          ignore (Posix.Process.waitpid (Posix.Process.W_CHILD pid, []));
+          List.app IO.close [#infd out, #infd told];
+          say ("print, alone: " ^ (if early then "DID NOT WAIT" else "waits") ^ ", " ^ Bool.toString whole)
+        end
+  end
+
 (* a stream on a file of its own: a pipe opened by its name *)
 fun name fd = "/dev/fd/" ^ SysWord.fmt StringCvt.DEC (FS.fdToWord fd)
 val () =

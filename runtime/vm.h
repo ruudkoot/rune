@@ -529,8 +529,8 @@ typedef struct StackSeen {
 
 /* The bits of VM.interrupt that are the VM's own, beside the user's (1) and
    the debugger's (2). INTERRUPT_PENDING: something waits in the fiber that
-   runs that a poll of its is to raise, and its mask lets it (vm_pending_bit,
-   Fiber.pending). INTERRUPT_TURN: the monitor asks for a turn
+   runs that a poll of its is to raise, and its mask lets it, or that it is to
+   wait for there, its mask or not (vm_pending_bit, Fiber.pending). INTERRUPT_TURN: the monitor asks for a turn
    (runtime/monitor.c), of whichever fiber runs, its mask or not; the worker
    clears it as it takes the request (register/interp.c, reg_poll_slow), and
    nothing else does. */
@@ -539,8 +539,10 @@ typedef struct StackSeen {
 /* Fiber.pending: the limits passed, a bit each (1 << LIMIT_STACK, 1 <<
    LIMIT_HEAP); the user's interrupt, which another fiber's poll found; one
    for its next poll, an alarm's or, in the fiber that catches the user's, a
-   Fiber.interrupt; and a Fiber.interrupt in any other, for its next wait */
-enum { PENDING_LIMITS = 3, PENDING_USER = 4, PENDING_POLLS = 8, PENDING_WAITS = 16,
+   Fiber.interrupt; a Fiber.interrupt in any other, for its next wait; and
+   that it wrote to the standard output or the standard error more than those
+   are to be behind, for which it waits at its next poll (fiber_asked) */
+enum { PENDING_LIMITS = 3, PENDING_USER = 4, PENDING_POLLS = 8, PENDING_WAITS = 16, PENDING_BEHIND = 32,
        PENDING_INTERRUPT = PENDING_USER | PENDING_POLLS | PENDING_WAITS };
 
 /* A program has as many of these as it has fibers, so what is here is
@@ -1407,9 +1409,12 @@ int file_send(VM *vm, OpenFile *f);
    failed; or what the primitive prim returns at once, which is called again
    (fiber_came), the fiber's io_errno saying how it went, 0 for well */
 int file_waits(VM *vm, OpenFile *f, int prim);
-/* until no more than a buffer of it is left to write: print's, which answers
-   nothing */
+/* until no more than a buffer of it is left to write: print's, where no fiber
+   may wait for it */
 void file_room(VM *vm, OpenFile *f);
+/* more than that behind: the line that a fiber waits in until it is not, and
+   in *mark what it waits for there; or NULL */
+struct FiberLine *file_behind(const VM *vm, OpenFile *f, uint64_t *mark);
 void file_heard(VM *vm, OpenFile *f, const struct IoOp *op);   /* its operation op is over (runtime/fiber.c) */
 void files_ops_end(VM *vm);                    /* before the context goes: what is not written by now is given up */
 size_t files_forked(VM *vm);                   /* in the child of a fork: what is under way is the parent's. How many files had some */
@@ -1549,7 +1554,8 @@ void vm_clean_stack(VM *vm);
 void vm_poll_soon(VM *vm);
 /* INTERRUPT_PENDING where it is to be set, else 0 */
 static inline int vm_pending_bit(const VM *vm) {
-    return (vm->fiber->pending & ~PENDING_WAITS) && !vm->fiber->interrupt_mask ? INTERRUPT_PENDING : 0;
+    int pending = vm->fiber->pending & ~PENDING_WAITS;
+    return pending && (!vm->fiber->interrupt_mask || (pending & PENDING_BEHIND)) ? INTERRUPT_PENDING : 0;
 }
 /* the stack's room made again where its clean part ends (VM.stack_room),
    the stack another fiber's or its room put aside; an interrupt that waits
@@ -1789,10 +1795,10 @@ static inline int vm_debug_leaves(VM *vm) {
     return (vm_asked(vm) & 2) || ((vm_asked(vm) & 1) && vm->shared->dbg && vm->shared->dbg->pauses && !vm->fiber->interrupt_mask && dbg_pause(vm));
 }
 /* whether compiled code leaves its poll to the interpreter's: for that, or
-   for a turn that the monitor asks for, or to give another fiber the user's
-   interrupt */
+   for a turn that the monitor asks for or a wait that a print left to it,
+   or to give another fiber the user's interrupt */
 static inline int vm_poll_leaves(VM *vm) {
-    return vm_debug_leaves(vm) || (vm_asked(vm) & INTERRUPT_TURN) || ((vm_asked(vm) & 1) && vm->shared->sched.catches != vm->fiber);
+    return vm_debug_leaves(vm) || (vm_asked(vm) & INTERRUPT_TURN) || (vm->fiber->pending & PENDING_BEHIND) || ((vm_asked(vm) & 1) && vm->shared->sched.catches != vm->fiber);
 }
 /* The code of <debug>, in the VM's instruction set, at out (64 bytes);
    its length, 0 where the VM has no debugger (runtime/stack) */

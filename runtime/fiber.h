@@ -148,9 +148,14 @@ void fiber_hears(VM *vm);
    disk alone and are read and written in place, nor where the program has
    asked the descriptor not to wait */
 int fiber_fd_waits(VM *vm, int fd);
-/* Fiber.again: the primitive, from 1; that C's errno is to be what it was
+/* print's wait, which adds no instruction to it and no test: what it was
+   given is the file's, and where the file is then more than a buffer behind,
+   the fiber waits for room at its next poll (fiber_asked) */
+void fiber_waits_soon(VM *vm);
+/* Fiber.again: the primitive, from 1; that the wait was a poll's, which had
+   the VM take its instruction back; that C's errno is to be what it was
    (Fiber.kept_errno); and that an interrupt is raised as the fiber comes back */
-enum { AGAIN_PRIM = 0x3FFF, AGAIN_ERRNO = 0x4000, AGAIN_CUT = 0x8000 };
+enum { AGAIN_PRIM = 0x1FFF, AGAIN_POLL = 0x2000, AGAIN_ERRNO = 0x4000, AGAIN_CUT = 0x8000 };
 /* so many turns pass between two looks at the context while fibers are ready */
 #define FIBER_LOOK 61
 
@@ -215,7 +220,11 @@ void fiber_alarm_given(VM *vm);
    (runtime/register/jit/compile.c, SLOW_SLICE). So a program makes the same
    switches on every engine and in every run. */
 int fiber_turn(VM *vm, uint32_t len);
-int fiber_asked(VM *vm, uint32_t len);   /* the same, for the monitor */
+/* A poll of which something was asked: the same, for the monitor; and before
+   it the wait that a print left to the fiber's next poll, whether another
+   fiber is ready or not: 1 too, and 2 where an interrupt was raised in place
+   of the wait. */
+int fiber_asked(VM *vm, uint32_t len);
 /* a slice begins with the instruction after `instructions` */
 static inline void fiber_slice(VM *vm) {
     if (vm->shared->slice) vm->slice_end = vm->instructions + vm->shared->slice;

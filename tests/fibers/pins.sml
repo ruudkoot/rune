@@ -66,7 +66,7 @@ val itself = IO.dup FS.stdout
 val () = TextIO.flushOut TextIO.stdOut
 val {infd, outfd} = IO.pipe ()
 val () = (IO.dup2 {old = outfd, new = FS.stdout}; IO.close outfd)
-val _ = Fiber.spawn (fn () => TextIO.output (TextIO.stdOut, text (4, n)))
+val _ = Fiber.spawn (fn () => print (text (4, n)))
 val _ = Fiber.spawn (fn () => TextIO.output (TextIO.stdOut, text (5, n)))
 val catches = Runtime.catchInterrupt ()
 val a = later (fn () => (ignore (Posix.Process.alarm (Time.fromSeconds 1)); TextIO.output (TextIO.stdOut, text (6, n)); OS.Process.sleep (Time.fromSeconds 100); "WRONG"))

@@ -311,7 +311,7 @@ static void line_cut(VM *vm, Fiber *f) {
     }
     if (l->last == f) l->last = before;
     if (l->lock && !l->first) lock_unlined(vm, l);
-    f->again = AGAIN_CUT;
+    f->again = (uint16_t)((f->again & ~AGAIN_PRIM) | AGAIN_CUT);
     line_left(&vm->shared->sched, f);
 }
 
@@ -543,6 +543,10 @@ static int comes_back(VM *vm) {
             if (again & AGAIN_CUT && op && (op->ended != IO_CANCELLED || op->moved || op->how & IO_REST)) again &= ~(unsigned)AGAIN_CUT;
         }
         if (again & AGAIN_ERRNO) sys_set_errno(f->kept_errno);
+        if (again & AGAIN_POLL) {
+            uint32_t len = (uint32_t)val_imm(vm->stack[--vm->sp]);
+            if (again & AGAIN_CUT) vm->pc += len;   /* (raised as a poll raises it, though the instruction is not begun again) */
+        }
         if (again & AGAIN_CUT) {
             if (op && op->drop) op->drop(op->result, op->data, op->room);   /* (a call that was never made) */
             fiber_op_free(vm, op);
@@ -646,19 +650,23 @@ int fiber_file_submits(VM *vm, OpenFile *f, IoOp *op) {
     vm->shared->sched.nwaiting--;
     return 1;
 }
-int fiber_waits_in(VM *vm, int prim, FiberLine *l, uint64_t mark) {
+/* the running fiber the last in l, to do `again` as it comes back */
+static void lines_up(VM *vm, FiberLine *l, uint64_t mark, int again) {
     Fiber *me = vm->fiber;
-    if (cut_first(vm)) return vm_interrupt(vm);
     vm_push(vm, mk_imm((int64_t)mark));
     vm_push(vm, by_word(l));
     fiber_leaves(vm, me);
-    me->again = (uint16_t)(prim + 1);
+    me->again = (uint16_t)again;
     me->state = FIBER_ASKS;
     me->lined = 1;
     vm->shared->sched.nlined++;
     me->queue = NULL;
     if (l->last) l->last->queue = me; else l->first = me;
     l->last = me;
+}
+int fiber_waits_in(VM *vm, int prim, FiberLine *l, uint64_t mark) {
+    if (cut_first(vm)) return vm_interrupt(vm);
+    lines_up(vm, l, mark, prim + 1);
     return gives_way(vm);
 }
 int fiber_waits_for(VM *vm, int prim, int64_t ns) {
@@ -1062,12 +1070,49 @@ int fiber_turn(VM *vm, uint32_t len) {
     return fiber_run(vm, f);
 }
 
-/* The request for the next poll (INTERRUPT_TURN), taken: what the fiber
-   leaves its worker for there is decided here and nowhere else, whoever
-   asked. As yet that is a turn; a wait that a primitive leaves to the next
-   poll goes before it. The monitor's requests come seldom, so what is over
-   outside the program is asked after at each */
+void fiber_waits_soon(VM *vm) {
+    vm->fiber->pending |= PENDING_BEHIND;
+    polls_again(vm);
+}
+/* The wait that a print left to this poll: the instruction taken back, as a
+   turn takes it. While a callback of C's runs, nothing may leave the worker
+   (D15), and the thread waits. 0: there is room by now */
+static int waits_behind(VM *vm, uint32_t len, int e) {
+    Fiber *me = vm->fiber;
+    me->pending &= (uint16_t)~PENDING_BEHIND;
+    polls_again(vm);
+    for (int i = 1; i <= 2; i++) {
+        uint64_t mark;
+        FiberLine *l = file_behind(vm, file_standard(vm, i), &mark);
+        if (!l) continue;
+        if (vm->callback_depth) { file_room(vm, file_standard(vm, i)); continue; }
+        if (cut_first(vm)) { (void)vm_interrupt(vm); return 2; }
+        vm->pc -= len;
+        vm->instructions--;
+        me->kept_errno = e;
+        vm_push(vm, mk_imm((int64_t)len));
+        lines_up(vm, l, mark, AGAIN_POLL | AGAIN_ERRNO);
+        (void)fiber_run(vm, next_fiber(vm));
+        return 1;
+    }
+    return 0;
+}
+
+/* Something is asked of this poll: what the fiber leaves its worker for
+   there is decided here and nowhere else, whoever asked. A wait that a
+   print left to it goes first; then the monitor's request (INTERRUPT_TURN),
+   which is taken by it, and which another poll takes where the fiber waits.
+   The monitor's come seldom, so what is over outside the program is asked
+   after at each; a wait is counted as any other */
 int fiber_asked(VM *vm, uint32_t len) {
+    int e = sys_errno();   /* before anything here asks the system, for whoever goes on */
+    if (vm->fiber->pending & PENDING_BEHIND) {
+        int r = waits_behind(vm, len, e);
+        if (r) return r;
+        sys_set_errno(e);
+    }
+    if (!(vm_asked(vm) & INTERRUPT_TURN)) return 0;
+    vm_interrupt_bits(vm, INTERRUPT_TURN, 0);   /* taken, before the turn */
     vm->shared->sched.turns = 0;
     return fiber_turn(vm, len);
 }

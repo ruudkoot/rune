@@ -1,0 +1,9 @@
+at a call: waits after 48 steps, 17 lines; ended after 18, whole
+at a jump back: waits after 40 steps, 17 lines; ended after 18, whole
+after a yield: waits after 40 steps, 17 lines; ended after 18, whole
+masked: waits after 48 steps, 17 lines; ended after 18, whole
+interrupted: waits after 48 steps, 17 lines; cut after 17, whole
+interrupted before: waits after 48 steps, 17 lines; cut after 17, whole
+why one failed: waits after 48 steps, 17 lines; 0 wrong after 18, whole
+and goes on: waits after 48 steps, 17 lines; ended after 18, whole
+masked and interrupted: waits after 48 steps, 17 lines; cut after 18, whole

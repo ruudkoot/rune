@@ -936,8 +936,9 @@ by the structure `Fiber` of the Basis Library
   behind those that are ready; `fiber_wait_park`, which waits for a value; the
   force of a suspension that another fiber is evaluating, which waits for its
   value (*Suspensions* of [ir.md](ir.md)); a primitive that has to wait for
-  something outside the program ([below](#what-fibers-wait-for-outside)); or
-  its end. What is ready runs first in, first out. And the runtime takes the
+  something outside the program ([below](#what-fibers-wait-for-outside)); the
+  poll after a `print` that left its file far behind ([The files](#the-files));
+  or its end. What is ready runs first in, first out. And the runtime takes the
   worker from a fiber that computes for long, at a call or a jump back
   ([Turns](#turns)); nothing else switches, no allocation and no return.
 * **A fiber waits at a wait**, which is for one value and has the type of it:
@@ -1098,6 +1099,20 @@ with one fiber has none. A turn that finds nobody ready looks at once at what
 comes from outside, so a fiber that computes keeps one that waits for a time
 or a pipe from running for a quantum at most.
 
+**A wait at a poll.** One primitive leaves its wait to the fiber's next poll:
+`print`, which answers nothing and to which nothing is to be added
+([The files](#the-files)). It sets a bit of `Fiber.pending`
+(`fiber_waits_soon`), and the poll that finds it, whichever is the next, takes
+its instruction back as a turn does and has the fiber wait (`waits_behind`),
+whether another is ready or not; the instruction begins again once the wait
+is over. No mask holds the bit, it goes with the fiber where that leaves the
+worker before it polls, and it is seen at the same instruction by every
+engine and at every slice (`tests/fibers/behind.sml`). An interrupt ends the
+wait and is raised there, and one that waited in the fiber already is raised
+in its place. What a poll leaves the worker for is decided in `fiber_asked`:
+the wait first, then the monitor's request, which waits for the next poll
+where the fiber did.
+
 **The deterministic schedule.** `runevm --slice=N` does without the monitor
 and ends a turn at the first
 poll at which the fiber has run N instructions since it got the worker, or
@@ -1212,7 +1227,8 @@ the line, and of what it waited for nothing is undone.
 *Hearing of it.* Where no fiber is ready the worker sleeps in the context
 until something is over, a time has come or somebody wakes it. While fibers
 are ready it looks there once in 61 turns (`FIBER_LOOK`), which compiled code
-counts as it switches by itself, and never where nothing is waited for. A
+counts as it switches by itself, each turn once, so that every engine looks at
+the same ones; and never where nothing is waited for. A
 program that runs on in one fiber looks at nothing: its operations go on, but
 nobody hears of their ends before it yields, parks, waits or ends.
 
@@ -1324,9 +1340,9 @@ The flag has four bits: 1 the user's interrupt, which the system layer's
 handler writes and the reads of a terminal look at; 2 the debugger's
 (*The debugger*), which only makes compiled code leave for the interpreter
 at its next poll; 4, that something waits in the running fiber for a poll of
-its -- a limit the program catches (*Limits a program catches*), or an
-interrupt that was given to it --, which makes the polls go to their slow
-paths; and 8, the monitor's, that the fiber's turn is over ([Turns](#turns)), which no mask holds.
+its -- a limit the program catches (*Limits a program catches*), an
+interrupt that was given to it, or a wait that a `print` left to it --, which
+makes the polls go to their slow paths; and 8, the monitor's, that the fiber's turn is over ([Turns](#turns)), which no mask holds.
 Handlers and other threads write the flag too, so it is changed a bit at a time
 (`vm_interrupt_bits`), and whoever takes a request clears its bit before doing
 what it asks. A 0 in `VM.stack_room` or `VM.alloc_limit` may be overwritten by
@@ -1360,6 +1376,7 @@ any point of its has none but where it gives the worker away.
 | in a park, with a time or without | its wait is over: an `unpark` that comes later is `false` |
 | behind the others from its own yield | |
 | in an operation of the system's, a sleep, or a child's wait | the operation is called off; it is heard of when that is over, and what it had brought by then is the program's: the primitive returns that, and the interrupt waits |
+| in line for a file, a lock of the library's, or at a poll for a `print` | it leaves the line; the read that a file has under way is called off where nobody else waits for it |
 | waiting for a suspension that another fiber evaluates | it leaves the chain of those that wait, which stays as it is |
 | ready, for its wait is over or its turn was ended | nothing: the interrupt waits |
 | in `Posix.Process.pause` | the pause returns, and the interrupt is raised after it |
@@ -1843,8 +1860,10 @@ The write's primitive does not wait itself. `file_write`, `file_flush` and
 way, and the library then calls `file_wait`, which stands in the file's line
 until all that was given up to then has gone. So a write that has room, which
 is nearly every one, costs what it does without fibers. `print` answers
-nothing, so nobody could wait for it: the thread waits, while the file is
-more than a buffer behind. A write that fails leaves what did not go at the
+nothing, so nobody could wait for it there: where the file is more than a
+buffer behind after it, its fiber waits at its next poll until that is so no
+more ([Turns](#turns)). A program that prints faster than its reader reads has
+no more than that waiting in memory, beside what it printed last. A write that fails leaves what did not go at the
 front of the queue, for the next to try again and to tell of, and whoever
 waits hears of it. Every file has a queue of its own, but that the standard
 error comes after what is under way to the standard output.

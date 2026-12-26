@@ -96,6 +96,34 @@ val () = child ("a pipe, and then a file",
   fn (hears, say) => (print (hears "C meanwhile\n"); say "a line\n"; print (hears "0599\n")))
 val () = OS.FileSys.remove name
 
+(* a callback of C's, in which no fiber may wait: what it writes to the
+   standard error is more than the pipe holds, and the thread waits *)
+val () = child ("a callback",
+  fn () =>
+    let
+      val () = IO.dup2 {old = FS.stdout, new = FS.stderr}
+      val _ = Fiber.spawn (fn () => ())
+      fun says () = (TextIO.output (TextIO.stdErr, big); TextIO.output (TextIO.stdErr, "its end\n"))
+    in
+      (if not (RuneForeign.available ()) then says () else
+      let
+        val library = RuneForeign.openLibrary "libc.so.6"
+        val word = if #pointerBytes (RuneForeign.target ()) = 4 then RuneForeign.UInt32 else RuneForeign.UInt64
+        val qsort = RuneForeign.prepare {symbol = RuneForeign.symbol (library, "qsort"), abi = 0, result = RuneForeign.Void,
+                                         arguments = [RuneForeign.Pointer, word, word, RuneForeign.Pointer]}
+        val order = RuneForeign.callback {abi = 0, result = RuneForeign.SInt32, arguments = [RuneForeign.Pointer, RuneForeign.Pointer],
+                                          failure = RuneForeign.Default (RuneForeign.Signed 0),
+                                          function = fn _ => (says (); RuneForeign.Signed 0)}
+        val two = RuneForeign.allocate 0w2
+        val () = RuneForeign.write (two, 0w0, "ba")
+      in
+        ignore (RuneForeign.invoke (qsort, [RuneForeign.Address (SOME two), RuneForeign.Unsigned 0w2, RuneForeign.Unsigned 0w1,
+                                            RuneForeign.Address (SOME order)]))
+      end);
+      P.exit 0w0   (* (and no line of --count comes behind it) *)
+    end,
+  fn (hears, _) => print (if hears "its end\n" = big ^ "its end\n" then "whole\n" else "WRONG\n"))
+
 (* one fiber's write waits for room when the library is opened *)
 val () = child ("what was under way",
   fn () =>

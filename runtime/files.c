@@ -286,9 +286,15 @@ int file_waits(VM *vm, OpenFile *f, int prim) {
     return fiber_waits_in(vm, prim, &o->line, o->given);
 }
 
+FiberLine *file_behind(const VM *vm, OpenFile *f, uint64_t *mark) {
+    if (!under_way(vm, f) || f->ops->given - f->ops->gone <= FILE_BUFFER) return NULL;
+    *mark = f->ops->given - FILE_BUFFER;
+    return &f->ops->line;
+}
 /* until the file is no more than a buffer behind: by the thread */
 void file_room(VM *vm, OpenFile *f) {
-    while (under_way(vm, f) && f->ops->given - f->ops->gone > FILE_BUFFER) fiber_hears(vm);
+    uint64_t mark;
+    while (file_behind(vm, f, &mark)) fiber_hears(vm);
 }
 
 static int flush_stream(VM *vm, OpenFile *f, int may) {
@@ -317,7 +323,7 @@ int file_send(VM *vm, OpenFile *f) { return flush(vm, f, fiber_may_wait(vm)); }
    buffer. The first one finds out which: a standard output that is a
    terminal is written at every newline, or at once (sys_out_mode); the
    standard error at once, what waits for the standard output before it. */
-int file_put_slowly(VM *vm, OpenFile *f, const char *p, size_t n, Obj *of) {
+static int put_slowly(VM *vm, OpenFile *f, const char *p, size_t n, Obj *of) {
     if (n == 0) return 0;
     int may = fiber_may_wait(vm), r = 0;
     size_t took;
@@ -338,6 +344,13 @@ int file_put_slowly(VM *vm, OpenFile *f, const char *p, size_t n, Obj *of) {
     f->nout += n;
     if (f->each == SYS_OUT_BLOCKS) f->left -= n;
     if (f->each == SYS_OUT_WRITES || (f->each == SYS_OUT_LINES && memchr(p, '\n', n))) return flush_own(vm, f, may);
+    return r;
+}
+/* C's errno is of a write that failed alone: one that is only to go on later
+   leaves what a primitive before it left there */
+int file_put_slowly(VM *vm, OpenFile *f, const char *p, size_t n, Obj *of) {
+    int e = errno, r = put_slowly(vm, f, p, n, of);
+    if (r >= 0) errno = e;
     return r;
 }
 
