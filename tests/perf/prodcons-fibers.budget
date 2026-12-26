@@ -1,0 +1,5 @@
+benchmark prodcons-fibers normal
+nostack the stack VM makes no second fiber (docs/runtime.md, Fibers)
+instructions 5490313
+bytes 3569878
+objects 159009

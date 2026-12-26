@@ -74,6 +74,8 @@ struct
               val artifact=if String.isPrefix (output ^ "/") directory then String.extract (directory,size output+1,NONE) else directory
           in append (rows,String.concatWith "\t" ([name,!profile,id,"O" ^ !level,phase,Int.toString process,Int.toString round,category,seconds] @ List.drop (metrics,1) @ counters @ [artifact]) ^ "\n") end
         fun stage (entry:BenchCatalog.entry) destination=List.app (fn file => copy (fromRoot ("examples/benchmarks/" ^ #name entry ^ "/" ^ file)) (destination ^ "/" ^ file)) (#inputFiles entry)
+        (* `rune` is the register VM here (MatrixModel.resolve, timing) *)
+        fun runs entry spec=not (BenchCatalog.fibers entry) orelse List.exists (fn s => s=spec) ["rune","rune:new","rune:jit"]
         fun config (entry:BenchCatalog.entry) spec =
           let val name= #name entry
               val id=ref spec
@@ -170,7 +172,7 @@ struct
                                   else List.app (fn line => case String.tokens Char.isSpace line of [_,round,seconds] => record name (!id) directory "repeated" i (integer round) "pass" (SOME seconds) counters | _ => raise Failed "malformed in-process timing sample") (prefixed "SAMPLE " (#output result))
                         in if category="pass" then process (i+1) else () end
                   in process 0 end end end end
-        val ()=List.app (fn entry:BenchCatalog.entry => (say ("BENCH MEASURE " ^ #name entry ^ " " ^ !profile ^ " " ^ action ^ "\n");List.app (config entry) (fields #"," (!configs)))) entries
+        val ()=List.app (fn entry:BenchCatalog.entry => (say ("BENCH MEASURE " ^ #name entry ^ " " ^ !profile ^ " " ^ action ^ "\n");List.app (config entry) (List.filter (runs entry) (fields #"," (!configs))))) entries
         val ()=if action<>"count" orelse !failed then () else
              let val directory=output ^ "/count-check" val ()=mkdirs directory
                  val result=execute root (directory ^ "/process") [fromRoot "bin/runevm-stack",fromRoot "build/bench-counts.rbc",rows,fromRoot "examples/benchmarks/count-budgets.tsv",if !update then "update" else "check"]

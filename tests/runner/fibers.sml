@@ -22,12 +22,20 @@
    Beside that: `ends`, the ways a program with fibers is over; `engines`,
    what the primitives do on the VMs that run no fibers, the stack VM and
    native code; `images`, that no image is saved of one; and `deep` with a
-   recursion of a million calls, on a stack given a limit too. *)
+   recursion of a million calls, on a stack given a limit too. `on/MACHINE`
+   is the programs, or `engines`, on the VMs of other machines.
+
+   The benchmark suite's programs with fibers (examples/benchmarks/README.md,
+   Concurrent programs), which are over the structures Fiber and Atomic, are
+   each a job `fibers/suite/NAME`: compiled at -O1 and -O2, a build prints on
+   each of the three profiles what the form without fibers prints, and counts
+   the same in every mode of the JIT and in small heaps; and on the smallest
+   profile under the collectors' stresses. *)
 structure Fibers =
 struct
   open Sh
 
-  val programs = ["basic", "channel", "stacks", "cycle", "results", "deep", "dead", "rounding", "parked", "waits"]
+  val programs = ["basic", "channel", "stacks", "cycle", "results", "deep", "dead", "rounding", "parked", "waits", "cells"]
   val waiting = ["sleeps", "asks", "pipes", "children", "sockets"]
   fun source k = "tests/fibers/" ^ k ^ ".sml"
   fun fail (k, what) = say ("FAIL fibers." ^ k ^ ": " ^ what ^ "\n")
@@ -267,6 +275,67 @@ struct
       | NONE => ()
     end
 
+  (* the suite's programs: the rows of its catalogue that carry the tag *)
+  val catalogue = List.filter BenchCatalog.fibers (BenchCatalog.load (fromRoot "examples/benchmarks/manifest.tsv"))
+  val suitePrograms = List.map #name (List.filter (fn r => #profile r = "smoke") catalogue)
+  val suiteWays =
+    ("default", []) :: engines
+    @ [("small", ["--gc-verify", "--heap-size", "65536", "--nursery", "8192"]),
+       ("small2", ["--gc-verify", "--heap-size", "65536", "--nursery", "8192", "--jit=all", "--jit-tier=2"]),
+       ("low", ["--gc", "low-pause", "--heap-size", "65536", "--nursery", "8192"]),
+       ("low2", ["--gc", "low-pause", "--heap-size", "65536", "--nursery", "8192", "--jit=all", "--jit-tier=2"])]
+  (* a prime number of allocations between two collections, so that they do
+     not keep step with a program's rounds *)
+  val suiteStresses =
+    List.concat (List.map (fn (e, eopts) =>
+      [("minor-" ^ e, "--gc-stress" :: "7" :: eopts),
+       ("full-" ^ e, "--gc-stress" :: "997" :: "--gc-stress-full" :: eopts),
+       ("compact-" ^ e, "--gc-compact" :: "--gc-stress" :: "211" :: eopts),
+       ("cycles-" ^ e, "--gc" :: "low-pause" :: "--gc-stress" :: "7" :: "--gc-stress-cycles" :: eopts)])
+      [("off", ["--jit=off"]), ("two", ["--jit=all", "--jit-tier=2"])])
+  fun suite name =
+    let
+      val dir = run ^ "/fibers/suite-" ^ name
+      val () = scratch dir
+      val rows = List.filter (fn r => #name r = name) catalogue
+      fun path file = "examples/benchmarks/" ^ file
+      fun build (b, opts) =
+        let
+          val rbc = dir ^ "/" ^ b ^ ".rbc"
+          val err = dir ^ "/" ^ b ^ ".cerr"
+          val status = exec {cmd = ["bin/rune", "--lint"] @ opts @ List.map path (#sources (hd rows)) @ ["-o", rbc], dir = NONE,
+                             stdin = "", stdout = err, stderr = err, timeout = 600}
+          fun profile (r : BenchCatalog.entry) =
+            let
+              val input = dir ^ "/" ^ #profile r ^ ".in"
+              val expected = read (fromRoot (path (#expected r)))
+              val () = write (input, name ^ "\n" ^ String.concatWith " " (#args r) ^ "\n" ^ expected)
+              val wanted = "RESULT " ^ expected ^ "PASS " ^ name ^ "\nSUMMARY 1 checks, 0 failed\n"
+              fun once (w, opts) =
+                let
+                  val what = b ^ " " ^ #profile r ^ " " ^ w
+                  val d = dir ^ "/run-" ^ b ^ "-" ^ #profile r ^ "-" ^ w
+                  val () = scratch d
+                  val code = exec {cmd = [fromRoot "bin/runevm"] @ opts @ ["--count", rbc], dir = SOME d, stdin = input,
+                                   stdout = d ^ "/stdout", stderr = d ^ "/stderr", timeout = 900}
+                in
+                  if code <> 0 then fail (name, what ^ ": exit " ^ Int.toString code ^ ": " ^ firstNonEmpty (d ^ "/stderr"))
+                  else if read (d ^ "/stdout") <> wanted then fail (name, what ^ ": prints " ^ String.toString (read (d ^ "/stdout")))
+                  else ();
+                  (what, read (d ^ "/stderr"))
+                end
+            in
+              (* standard error is the counts, after what is of the schedule,
+                 which no engine and no collection moves *)
+              case List.map once (if #profile r = "smoke" then suiteWays @ suiteStresses else suiteWays) of
+                (w0, e0) :: rest =>
+                  List.app (fn (w, e) => if e = e0 then ()
+                                         else fail (name, w ^ ": says " ^ String.toString e ^ ", and " ^ w0 ^ " " ^ String.toString e0)) rest
+              | [] => ()
+            end
+        in if status = 0 then List.app profile rows else fail (name, b ^ " does not compile: " ^ firstLine err) end
+    in List.app build [("O1", []), ("O2", ["-O2"])] end
+
   fun one k =
     if List.exists (fn w => w = k) waiting then
       let
@@ -277,13 +346,97 @@ struct
       end
     else case k of "interrupts" => waits (k, List.map (fn (w, opts) => (w, "bin/runevm", opts)) modes) | "io" => io () | "ends" => ends () | "engines" => engineless () | "images" => images () | "deep" => deep () | _ => ordinary k
 
+  (* on the VM of another machine, from a build at -O2: one that runs fibers
+     runs every program, interpreted and in the JIT, and counts what runevm
+     here counts; one that runs none says what `engines` says. A VM for
+     Windows runs on Windows' disk (WindowsDir). *)
+  datatype machine = Runs | Refuses of string list
+  val machines =
+    [("aarch64", ("bin/runevm-aarch64", Runs)), ("32", ("bin/runevm32", Refuses [])), ("ppc64", ("bin/runevm-ppc64", Refuses [])),
+     ("stack-ppc64", ("bin/runevm-stack-ppc64", Refuses ["--target=stack"])),
+     ("windows", ("bin/runevm.exe", Runs)), ("windows-32", ("bin/runevm32.exe", Refuses [])),
+     ("windows-stack", ("bin/runevm-stack.exe", Refuses ["--target=stack"]))]
+  fun elsewhere m =
+    let
+      val (vm, runs) = case List.find (fn (n, _) => n = m) machines of SOME (_, r) => r | NONE => raise Fail ("no machine " ^ m)
+      val dir = run ^ "/fibers/on-" ^ m
+      val () = scratch dir
+      val windows = String.isSuffix ".exe" vm
+      val stage = if windows then WindowsDir.directory () ^ "/fibers/" ^ m else dir
+      val () = if windows then (rmTree stage; mkdirs stage) else ()
+      val program = if windows then WindowsDir.program (WindowsDir.directory ()) (fromRoot vm) else fromRoot vm
+      val plain = String.translate (fn #"\r" => "" | c => str c)
+      (* a run's status, output and messages, the count its last *)
+      fun go (name, opts, rbc, args) =
+        let
+          val stdout = dir ^ "/" ^ name ^ ".out" and stderr = dir ^ "/" ^ name ^ ".err"
+          fun start () = exec {cmd = [program] @ opts @ ["--count", OS.Path.file rbc] @ args, dir = SOME stage, stdin = "",
+                               stdout = stdout, stderr = stderr, timeout = 1500}
+          val status = if windows then WindowsDir.reached (m ^ "/" ^ name) (stdout, stderr) start else start ()
+        in (status, plain (read stdout), stderr) end
+      fun build (k, opts) =
+        let val d = dir ^ "/" ^ k
+            val () = mkdirs d
+        in
+          Option.map (fn rbc => let val there = stage ^ "/" ^ k ^ ".rbc" in MatrixLoad.copy (rbc, there); there end) (compile (k, d, ("O2", "-O2" :: opts)))
+        end
+      fun whole k =
+        case build (k, []) of
+          NONE => ()
+        | SOME rbc =>
+            let
+              val printed = read (fromRoot ("tests/fibers/" ^ k ^ ".expected"))
+              val (_, _, err) = Thunks.runIn (dir ^ "/" ^ k, "here", "bin/runevm", ["--jit=off"], dir ^ "/" ^ k ^ "/O2.rbc", [])
+              val here = countOf err
+            in
+              List.app (fn (w, opts) =>
+                          let val (status, out, err) = go (k ^ "-" ^ w, opts, rbc, [])
+                          in
+                            if status <> 0 then fail (k, m ^ " " ^ w ^ ": exit " ^ Int.toString status ^ ": " ^ firstNonEmpty err)
+                            else if out <> printed then fail (k, m ^ " " ^ w ^ ": prints otherwise: " ^ String.toString out)
+                            else if plain (countOf err) <> here then fail (k, m ^ " " ^ w ^ ": counts " ^ countOf err ^ ", and here " ^ here)
+                            else ()
+                          end)
+                       (engines @ [("minor", ["--gc-verify", "--gc-stress", "1", "--jit=all", "--jit-tier=2"]),
+                                   ("full", ["--gc-verify", "--gc-stress", "2", "--gc-stress-full", "--jit=all"])])
+            end
+      fun none opts =
+        case build ("engines", opts) of
+          NONE => ()
+        | SOME rbc =>
+            let
+              val printed = read (fromRoot "tests/fibers/engines.expected")
+              fun ends (w, args, wanted, says) =
+                let val (status, out, err) = go ("engines-" ^ w, [], rbc, args)
+                in
+                  if status = wanted andalso out = printed andalso String.isSubstring says (read err) then ()
+                  else fail ("engines", m ^ " " ^ w ^ ": exit " ^ Int.toString status ^ ", prints " ^ String.toString out ^ ": " ^ firstNonEmpty err)
+                end
+            in ends ("alone", [], 0, ""); ends ("waits", ["waits"], 2, "deadlock: no fiber can run") end
+    in
+      case runs of Runs => List.app whole programs | Refuses opts => none opts
+    end
+
   fun command ["fibers-one", k] = SOME (fn () => one k)
+    | command ["fibers-suite", name] = SOME (fn () => suite name)
+    | command ["fibers-on", m] = SOME (fn () => elsewhere m)
     | command _ = NONE
 
   fun tagged tags t = List.foldl (fn (tag, t) => Test.tag tag t) t tags
+  fun on (m, tools) =
+    let val vm = #1 (#2 (valOf (List.find (fn (n, _) => n = m) machines)))
+    in Test.requires tools (Test.needs [vm] (Oracles.job (m, ["fibers-on", m], [], 1, 1000, 3600))) end
   val tree =
-    tagged ["check", "test-register", "test-register-jit", "component:runtime", "component:runtime/register", "component:runtime/jit", "component:runtime/gc"]
-      (Test.describe "fibers" (List.map (fn k => Oracles.job (k, ["fibers-one", k], [], 1, 1000, 3600))
-                                        (programs @ waiting @ ["ends", "engines", "images", "interrupts"])
-                               @ [Test.needs ["build/io_test"] (Oracles.job ("io", ["fibers-one", "io"], [], 1, 1000, 3600))]))
+    tagged ["component:runtime", "component:runtime/register", "component:runtime/jit", "component:runtime/gc"]
+      (Test.describe "fibers"
+        [tagged ["check", "test-register", "test-register-jit"]
+           (Test.describe ""
+              (List.map (fn k => Oracles.job (k, ["fibers-one", k], [], 1, 1000, 3600)) (programs @ waiting @ ["ends", "engines", "images", "interrupts"])
+               @ [Test.needs ["build/io_test"] (Oracles.job ("io", ["fibers-one", "io"], [], 1, 1000, 3600)),
+                  Test.tag "component:perf"
+                    (Test.describe "suite" (List.map (fn name => Oracles.job (name, ["fibers-suite", name], [], 1, 1000, 3600)) suitePrograms))])),
+         tagged ["vm", "nightly", "portability", "test-portability"]
+           (Test.describe "on" (List.map on [("aarch64", ["qemu"]), ("32", []), ("ppc64", ["qemu"]), ("stack-ppc64", ["qemu"])])),
+         tagged ["vm", "nightly", "windows", "test-windows", "component:windows"]
+           (Test.describe "on" (List.map on [("windows", ["windows"]), ("windows-32", ["windows"]), ("windows-stack", ["windows"])]))])
 end

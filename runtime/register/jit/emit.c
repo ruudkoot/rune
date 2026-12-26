@@ -8,6 +8,7 @@
    before any call into C; a run is counted where it begins (compile.c). */
 #include "compile.h"
 #include "register/jit_emit.h"
+#include "fiber.h"
 
 #include <math.h>
 
@@ -2604,19 +2605,197 @@ void emit_RESULTX(Jit *j, uint32_t pc, int32_t a, int32_t b) {
     if (b < 1 || b >= VM_RETS) { jit_unsupported(j); return; }
     ms_load_value(M, a, VMR, OFF(rets) + (int32_t)(sizeof(Value) * (uint32_t)b));
 }
+/* A switch of fibers in line (docs/plans/concurrent-runtime, D7): what
+   fiber_yield and fiber_wait_park of runtime/fiber.c do, for the case that
+   needs nothing of C. It is in two parts, so that a primitive that
+   waits has only its own question to write:
+
+     switch_begin    the homes written back, and the running fiber in FIBER_ME
+                     and the shared part of the VM in FIBER_ALL. Nothing else
+                     is done, so that the emitter may ask between the two what
+                     its primitive asks first (a value kept for the fiber, whether
+                     a wait is its present one), with R_S0, R_S2 and R_S3 for
+                     scratch and the frame's registers where they were, and
+                     leave for the helper or for the primitive's own end.
+     switch_to_next  the switch itself, which does not come back: to `none`
+                     where no other fiber is ready, and to `slow`, with nothing
+                     done, where the turns until the scheduler looks at what
+                     is over outside the program are over (Fibers.turns), one
+                     of the two has to be told of a mode, a limit or an
+                     interrupt, or the next of what it waited for
+                     (Fiber.again), or the one that leaves is not on
+                     the list of those that ran.
+
+   One that parks (park 1) is then FIBER_PARKED, its stack ending where the
+   value goes that makes it ready again, which who gives it puts there
+   (fiber_wait_unpark); one that yields is behind those that are ready, its
+   unit in place. Nothing of the frame is in a register then, and the frame that
+   runs is another's: compiled code goes on at the landing that fiber left
+   with (Fiber.at), the count and the allocation pointer staying in their
+   registers, or, where it left without one, the driver does.
+
+   None of it asks whether the worker is in a foreign callback, where both
+   refuse: a callback's bytecode is interpreted to its end
+   (vm_callback_loop), so that no compiled code runs in one. */
+enum { FIBER_ME = R_S1, FIBER_ALL = R_S6 };
+_Static_assert(offsetof(Fiber, limit_pending) % 4 == 0 && offsetof(Fiber, again) == offsetof(Fiber, limit_pending) + 2, "one comparison of 32 bits asks after both");
+#define FIBER(field) ((int32_t)offsetof(Fiber, field))
+#define SCHED(field) ((int32_t)offsetof(VMShared, sched.field))
+/* a field of the VM's put into a fiber's struct, and one of a fiber's into
+   the VM (FIBER_RUNNING), each in its size, as fiber_save and fiber_load
+   move them */
+static void field_saved(Jit *j, int fiber, int32_t to, size_t kept, int32_t from, size_t had) {
+    if (had == 8) as_ld64(A, R_S0, VMR, from); else as_ld32(A, R_S0, VMR, from);
+    if (kept == 8) as_st64(A, fiber, to, R_S0); else if (kept == 4) as_st32(A, fiber, to, R_S0); else as_st8(A, fiber, to, R_S0);
+}
+static void field_loaded(Jit *j, int fiber, int32_t from, size_t kept, int32_t to, size_t has) {
+    if (kept == 8) as_ld64(A, R_S0, fiber, from); else if (kept == 4) as_ld32(A, R_S0, fiber, from); else as_ld8(A, R_S0, fiber, from);
+    if (has == 8) as_st64(A, VMR, to, R_S0); else as_st32(A, VMR, to, R_S0);
+}
+/* those that say where the frame is, which compiled code knows and a landing
+   does not read; those of native code alone; and what is the same of every
+   fiber that ran or is ready */
+static int not_moved(int32_t vm_field) {
+    return vm_field == OFF(fp) || vm_field == OFF(sp) || vm_field == OFF(func) || vm_field == OFF(pc)
+        || vm_field == OFF(raw) || vm_field == OFF(frames_active);
+}
+static void switch_begin(Jit *j) {
+    ms_writeback(M, M->cur_pc);
+    as_ld64(A, FIBER_ME, VMR, OFF(fiber));
+    as_ld64(A, FIBER_ALL, VMR, OFF(shared));
+}
+static void switch_to_next(Jit *j, int park, AsmLabel *none, AsmLabel *slow) {
+    const int me = FIBER_ME, next = R_S2, shared = FIBER_ALL;
+    AsmLabel away, seen;
+    as_label_init(&away); as_label_init(&seen);
+    as_add_mi(A, shared, SCHED(turns), -1);   /* (asked before the next is, so that one that yields alone looks too) */
+    as_cmp_mi(A, shared, SCHED(turns), 0);
+    as_jcc(A, CC_LE, slow);
+    as_ld64(A, next, shared, SCHED(head));
+    as_test_rr(A, next, next);
+    as_jcc(A, CC_E, none);
+    as_cmp8_mi(A, me, FIBER(touched), 0);
+    as_jcc(A, CC_E, slow);
+    as_ld8(A, R_S3, next, FIBER(rounding));
+    as_ld32(A, R_S0, VMR, OFF(rounding));
+    as_cmp_rr(A, R_S0, R_S3);
+    as_jcc(A, CC_NE, slow);
+    as_cmp32_mi(A, VMR, OFF(interrupt), 0);
+    as_jcc(A, CC_NE, slow);
+    as_cmp32_mi(A, next, FIBER(limit_pending), 0);   /* (and Fiber.again) */
+    as_jcc(A, CC_NE, slow);
+    /* the context of the one that leaves, whole before anything makes it
+       runnable */
+    as_st8(A, me, FIBER(rounding), R_S3);
+#define X(type, kept, name) if (!not_moved(OFF(name))) field_saved(j, me, FIBER(name), sizeof(kept), OFF(name), sizeof(type));
+    FIBER_RUNNING(X)
+#undef X
+    ms_base_index(M, R_S0, 0);
+    as_st32(A, me, FIBER(fp), R_S0);
+    if (!park) ms_unit_to(M, BASER, (int32_t)sizeof(Value) * (int32_t)M->nlocals);
+    as_add_ri(A, R_S0, (int32_t)M->nlocals + !park);   /* (a park's value is put there by who gives it) */
+    as_st32(A, me, FIBER(sp), R_S0);
+    as_st32i(A, me, FIBER(func), (int32_t)j->f);
+    as_st32i(A, me, FIBER(pc), (int32_t)j->next);
+    as_lea_label(A, R_S0, jit_landing(j, j->next));
+    as_st64(A, me, FIBER(at), R_S0);
+    /* the queue: the first of it taken, and one that yields put behind it */
+    if (!park) {
+        as_ld64(A, R_S0, shared, SCHED(tail));
+        as_st64i(A, me, FIBER(queue), 0);
+        as_st64(A, R_S0, FIBER(queue), me);
+        as_st64(A, shared, SCHED(tail), me);
+        as_st8i(A, me, FIBER(state), FIBER_READY);
+    } else as_st8i(A, me, FIBER(state), FIBER_PARKED);
+    as_ld64(A, R_S3, next, FIBER(queue));
+    as_st64(A, shared, SCHED(head), R_S3);
+    if (park) {
+        AsmLabel more; as_label_init(&more);
+        as_add_mi(A, shared, SCHED(nready), -1);
+        as_test_rr(A, R_S3, R_S3);
+        as_jcc(A, CC_NE, &more);
+        as_st64(A, shared, SCHED(tail), R_S3);
+        as_bind(A, &more);
+        as_label_free(&more);
+    }
+    as_add_mi(A, shared, SCHED(switches), 1);
+    /* the other's context, the VM's */
+    as_st8i(A, next, FIBER(state), FIBER_RUNS);
+    as_st64(A, VMR, OFF(fiber), next);
+#define X(type, kept, name) if (!not_moved(OFF(name))) field_loaded(j, next, FIBER(name), sizeof(kept), OFF(name), sizeof(type));
+    FIBER_RUNNING(X)
+#undef X
+    as_ld64(A, R_S0, next, FIBER(seen));
+    as_test_rr(A, R_S0, R_S0);
+    as_jcc(A, CC_NE, &seen);
+    as_lea(A, R_S0, shared, -1, 1, SCHED(unseen));
+    as_bind(A, &seen);
+    as_st64(A, VMR, OFF(seen), R_S0);
+    as_st64i(A, VMR, OFF(top_frame), 0);
+    as_st64i(A, VMR, OFF(verify_frame), 0);
+    as_ld64(A, R_S3, VMR, OFF(stack));
+    as_ld32(A, R_S0, next, FIBER(fp));
+    as_lea(A, BASER, R_S3, R_S0, sizeof(Value), 0);
+    as_ld64(A, R_S0, VMR, OFF(stack_clean));
+    as_lea(A, R_S0, R_S3, R_S0, sizeof(Value), -(int32_t)(ROOM_SLACK * sizeof(Value)));
+    as_xchg_mr(A, VMR, OFF(stack_room), R_S0);   /* (a fence: an interrupt's handler makes it 0, vm_clean_stack) */
+    as_cmp32_mi(A, VMR, OFF(interrupt), 0);
+    as_jcc(A, CC_NE, &away);
+    as_ld64(A, R_S0, next, FIBER(at));
+    as_test_rr(A, R_S0, R_S0);
+    as_jcc(A, CC_E, &away);
+    as_jmp_r(A, R_S0);
+    /* the driver's to go on with */
+    as_bind(A, &away);
+    field_loaded(j, next, FIBER(fp), 4, OFF(fp), 8);
+    field_loaded(j, next, FIBER(sp), 4, OFF(sp), 8);
+    field_loaded(j, next, FIBER(func), 4, OFF(func), 4);
+    field_loaded(j, next, FIBER(pc), 4, OFF(pc), 4);
+    ms_store_counts(M);
+    ms_call(M, (MsHelper)jit_h_switched);
+    ms_handback_rax(M);
+    as_label_free(&away); as_label_free(&seen);
+}
+/* fiber_yield: done, at done, where no other fiber is ready */
+static void yield_in_line(Jit *j, AsmLabel *done, AsmLabel *slow) {
+    AsmLabel alone; as_label_init(&alone);
+    switch_begin(j);
+    switch_to_next(j, 0, &alone, slow);
+    as_bind(A, &alone);
+    ms_unit_to(M, BASER, (int32_t)sizeof(Value) * (int32_t)M->nlocals);
+    as_jmp(A, done);
+    as_label_free(&alone);
+}
+/* fiber_wait_park (w, e): the helper's where the wait in register w is not
+   the running fiber's present one, which it refuses, where its value was
+   given already, or where no fiber is ready and the program is at its end.
+   (A wait is a pointer, and a fiber that has none has unit there.) */
+static void wait_park_in_line(Jit *j, int32_t w, AsmLabel *slow) {
+    switch_begin(j);
+    as_ld64(A, R_S0, BASER, (int32_t)sizeof(Value) * w);
+    as_cmp_rm(A, R_S0, FIBER_ME, FIBER(wait));
+    as_jcc(A, CC_NE, slow);
+    as_cmp8_mi(A, FIBER_ME, FIBER(permit), 0);
+    as_jcc(A, CC_NE, slow);
+    switch_to_next(j, 1, slow, slow);
+}
 void emit_PRIMPUSH(Jit *j, uint32_t pc, int32_t a, const uint8_t *L, uint32_t n) {
     (void)pc; (void)n;
-    AsmLabel done; as_label_init(&done);
+    AsmLabel done, slow, back; as_label_init(&done); as_label_init(&slow); as_label_init(&back);
+    if (a == PRIM_fiber_yield) yield_in_line(j, &done, &slow);
+    else if (a == PRIM_fiber_wait_park) wait_park_in_line(j, read_i32(L), &slow);
+    as_bind(A, &slow);
     ms_sync(M, j->next, 0);
     as_mov_ri(A, ms_arg(M, 1), a);
     as_mov_ri(A, ms_arg(M, 2), (int64_t)(L - j->vm->prog.code));
     ms_call(M, (MsHelper)jit_h_primpush);
     as_test_rr(A, R_S0, R_S0);
-    as_jcc(A, CC_E, &done);
-    ms_handback_rax(M);   /* the frame a handler's, or another world's (Runtime.restore) */
-    as_bind(A, &done);
+    as_jcc(A, CC_E, &back);
+    ms_handback_rax(M);   /* the frame a handler's, another world's (Runtime.restore), or another fiber's: no home of this one's is to be loaded */
+    as_bind(A, &back);
     ms_reload(M);
-    as_label_free(&done);
+    as_bind(A, &done);
+    as_label_free(&done); as_label_free(&slow); as_label_free(&back);
 }
 /* PUSHHANDLER in line where the table has room (M5): the handler written
    as vm_push_handler writes it -- its pc, the VM's stack pointer (the

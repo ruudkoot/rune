@@ -540,19 +540,17 @@ enum Prim {
   PRIM_fiber_spawn = 534,
   PRIM_fiber_self = 535,
   PRIM_fiber_yield = 536,
-  PRIM_fiber_park = 537,
-  PRIM_fiber_unpark = 538,
-  PRIM_fiber_local = 539,
-  PRIM_fiber_local_set = 540,
-  PRIM_fiber_workers = 541,
-  PRIM_fiber_end = 542,
-  PRIM_fiber_stat = 543,
-  PRIM_fiber_wait = 544,
-  PRIM_fiber_wait_park = 545,
-  PRIM_fiber_wait_unpark = 546,
-  PRIM_fiber_wait_until = 547,
-  PRIM_rt_io_backend = 548,
-  PRIM_foreign_blocking = 549,
+  PRIM_fiber_local = 537,
+  PRIM_fiber_local_set = 538,
+  PRIM_fiber_workers = 539,
+  PRIM_fiber_end = 540,
+  PRIM_fiber_stat = 541,
+  PRIM_fiber_wait = 542,
+  PRIM_fiber_wait_park = 543,
+  PRIM_fiber_wait_unpark = 544,
+  PRIM_fiber_wait_until = 545,
+  PRIM_rt_io_backend = 546,
+  PRIM_foreign_blocking = 547,
   PRIM__COUNT
 };
 
@@ -1094,8 +1092,6 @@ static const char *const prim_names[] = {
   "fiber_spawn",
   "fiber_self",
   "fiber_yield",
-  "fiber_park",
-  "fiber_unpark",
   "fiber_local",
   "fiber_local_set",
   "fiber_workers",
@@ -1647,8 +1643,6 @@ static const unsigned char prim_arity[] = {
   2,
   1,
   1,
-  1,
-  2,
   1,
   1,
   1,
@@ -2204,8 +2198,6 @@ static const unsigned char prim_result[] = {
   6,
   8,
   0,
-  5,
-  0,
   8,
   1,
   8,
@@ -2234,7 +2226,6 @@ static inline int prim_switches(int prim) {
   case PRIM_net_wait:
   case PRIM_fiber_spawn:
   case PRIM_fiber_yield:
-  case PRIM_fiber_park:
   case PRIM_fiber_end:
   case PRIM_fiber_wait_park:
   case PRIM_fiber_wait_until:
@@ -2782,8 +2773,6 @@ static inline int prim_switches(int prim) {
   X(fiber_spawn) \
   X(fiber_self) \
   X(fiber_yield) \
-  X(fiber_park) \
-  X(fiber_unpark) \
   X(fiber_local) \
   X(fiber_local_set) \
   X(fiber_workers) \

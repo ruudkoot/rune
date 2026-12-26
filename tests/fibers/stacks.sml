@@ -5,13 +5,15 @@
 (* the primitives as they come (src/isa/prims.sml, fibers) *)
 structure Fiber =
 struct
-  exception Blocked
+  exception Blocked and Refused
   type fiber = unit ref
+  type 'a wait = 'a ref
   fun spawn (f : unit -> unit) : fiber = (_prim "fiber_spawn" : (unit -> unit) * exn -> unit ref) (f, Blocked)
   val self : unit -> fiber = _prim "fiber_self" : unit -> unit ref
   fun yield () = (_prim "fiber_yield" : exn -> unit) Blocked
-  fun park () = (_prim "fiber_park" : exn -> 'a) Blocked
-  val unpark : fiber * 'a -> bool = _prim "fiber_unpark" : unit ref * 'a -> bool
+  val wait : unit -> 'a wait = _prim "fiber_wait" : unit -> 'a ref
+  fun park (w : 'a wait) = (_prim "fiber_wait_park" : 'a ref * (exn * exn) -> 'a) (w, (Refused, Blocked))
+  val unpark : 'a wait * 'a -> bool = _prim "fiber_wait_unpark" : 'a ref * 'a -> bool
   val local_ : unit -> 'a = _prim "fiber_local" : unit -> 'a
   val setLocal : 'a -> unit = _prim "fiber_local_set" : 'a -> unit
   val stat : int -> int = _prim "fiber_stat" : int -> int
@@ -55,19 +57,24 @@ val bad = List.filter (fn i => Array.sub (results, i) <> expect i) (List.tabulat
 val () = print ("stacks " ^ (if null bad then "right" else "WRONG " ^ String.concatWith "," (List.map Int.toString bad)) ^ "\n")
 (* values given to fibers that have waited through many collections, taken many later *)
 val got = ref 0
-val waiting = List.tabulate (6, fn _ => Fiber.spawn (fn () => let val l : string list = Fiber.park () in got := !got + List.foldl (fn (s, a) => a + String.size s) 0 l end))
+val waits : string list Fiber.wait list ref = ref []
+fun waiter () =
+  let val w = Fiber.wait ()
+  in waits := w :: !waits; let val l = Fiber.park w in got := !got + List.foldl (fn (s, a) => a + String.size s) 0 l end end
+val _ = List.tabulate (6, fn _ => Fiber.spawn waiter)
 val () = Fiber.drain ()
 fun churn (0, l) = length l | churn (k, l) = churn (k - 1, if k mod 10 = 0 then [Int.toString k] else Int.toString k :: l)
 val j = churn (60, [])
-val () = List.app (fn f => ignore (Fiber.unpark (f, List.tabulate (5, fn k => Int.toString (k * 111))))) waiting
+val () = List.app (fn w => ignore (Fiber.unpark (w, List.tabulate (5, fn k => Int.toString (k * 111))))) (!waits)
 val j = j + churn (60, [])
 val () = Fiber.drain ()
 val () = print ("given " ^ Int.toString (!got) ^ ", after " ^ Int.toString j ^ "\n")
-(* a value that waits for a fiber's next park, the fiber running and then parked elsewhere meanwhile *)
+(* a value given to a wait before its fiber parks at it, kept there through the collections between *)
 val kept = ref ""
-val f = Fiber.spawn (fn () => (Fiber.yield (); kept := String.concatWith "," (Fiber.park ())))
+val its : string list Fiber.wait option ref = ref NONE
+val _ = Fiber.spawn (fn () => let val w = Fiber.wait () in its := SOME w; Fiber.yield (); kept := String.concatWith "," (Fiber.park w) end)
 val () = Fiber.yield ()
-val true = Fiber.unpark (f, List.tabulate (3, Int.toString))
+val true = Fiber.unpark (valOf (!its), List.tabulate (3, Int.toString))
 val j = churn (60, [])
 val () = Fiber.drain ()
 val () = print ("kept " ^ !kept ^ "\n")

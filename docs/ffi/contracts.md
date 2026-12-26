@@ -69,8 +69,8 @@ entry requires an active foreign delimiter on the owning VM thread;
 foreign-thread attachment is outside this delivery. Suspended engine
 frames remain rooted and JIT code replacement is frozen until return.
 A callback runs on the fiber that made the call, and its C frames are the
-worker's: `fiber_yield` in it, and a `fiber_park` that would wait, raise
-the exception they are given, while a spawn, an unpark and a park whose
+worker's: `fiber_yield` in it, and a `fiber_wait_park` that would wait, raise
+the exception they are given for it, while a spawn, an unpark and a park whose
 value is there do what they do anywhere ([runtime.md](../runtime.md),
 *Fibers*; `tests/ffi/callback-fibers.sml`). A sleep in it, a read or any
 other primitive that waits, waits in place, the other fibers with it.

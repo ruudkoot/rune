@@ -210,8 +210,8 @@ sig
   val REG_HEADER : int
   (* `REG_PAP` is `REG_PAP`. *)
   val REG_PAP : int
-  (* `ROOM_SLACK` is `ROOM_SLACK`. *)
-  val ROOM_SLACK : int
+  (* `NATIVE_SLACK` is `NATIVE_SLACK`. *)
+  val NATIVE_SLACK : int
   (* `CHUNK_SIZE` is `CHUNK_SIZE`. *)
   val CHUNK_SIZE : int
   (* `GC_CARD_SHIFT` is `GC_CARD_SHIFT`. *)
@@ -236,7 +236,7 @@ end
 
 structure NativeLayout : NATIVE_LAYOUT =
 struct
-  val layoutKey = 37397256
+  val layoutKey = 981595841
   val VM_STACK = 32
   val VM_CHECKED = 224
   val VM_SP = 40
@@ -279,9 +279,9 @@ struct
   val VM_SHARED = 112
   val VM_DBG = 208
   val VM_RAISE_MARK = 288
-  val SHARED_BUILTIN_EXNS = 896
-  val SHARED_REAL_BOXES = 1032
-  val SHARED_LINKED = 888
+  val SHARED_BUILTIN_EXNS = 904
+  val SHARED_REAL_BOXES = 1040
+  val SHARED_LINKED = 896
   val FIBER_INTERRUPT_MASK = 88
   val FIBER_LIMIT_PENDING = 92
   val HANDLER_SIZE = 32
@@ -333,7 +333,7 @@ struct
   val BARRIER_CARDS = 0
   val REG_HEADER = 3
   val REG_PAP = ~1
-  val ROOM_SLACK = 64
+  val NATIVE_SLACK = 256
   val CHUNK_SIZE = 2097152
   val GC_CARD_SHIFT = 9
   val GC_BLOCK_SHIFT = 15
@@ -343,5 +343,5 @@ struct
   val PAYLOAD_MIN = 8
   val CLOSURE_NARY0 = ~2
   val VM_RETS_N = 16
-  val PRIM_COUNT = 550
+  val PRIM_COUNT = 548
 end

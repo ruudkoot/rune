@@ -341,7 +341,8 @@ struct
     in
       case #kind p of
         "source" =>
-          {build = SOME (rune [] ["sources/" ^ #what p]), buildDir = "", input = "/dev/null", files = [], run = program words,
+          {build = SOME (rune [] (List.map (fn s => "sources/" ^ s) (fields #"," (#what p)))), buildDir = "", input = "/dev/null", files = [],
+           run = program words,
            check = fn _ => NONE, result = output}
       | "perf" =>
           let
@@ -404,6 +405,10 @@ struct
           end
       | kind => raise Failed (listFile ^ ": no kind " ^ kind)
     end
+
+  (* tests/perf/operations/fibers.sml makes fibers, which native code does not
+     (docs/runtime.md, Fibers) *)
+  fun runsOn (p : program, engine) = engine <> Native orelse not (String.isSuffix "/fibers.sml" (#what p))
 
   (* the instructions, bytes and objects that --count wrote *)
   fun countOf text =
@@ -480,6 +485,7 @@ struct
         in Array.update (lanes, best, Array.sub (lanes, best) + cost); best end
       fun one (p : program) =
         let
+          val wanted = List.filter (fn e => runsOn (p, e)) wanted
           val how = describe out sources p
           val at = out ^ "/run/" ^ #label p
           fun builds engine =

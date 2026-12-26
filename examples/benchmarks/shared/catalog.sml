@@ -98,6 +98,11 @@ struct
           then () else raise Fail "missing benchmark profile") ["smoke", "normal"]
     in List.app complete names end
 
+  (* A row with the tag `fibers` is over the structure Fiber of Rune's Basis
+     Library and makes fibers (README.md, Concurrent programs), which of all
+     configurations the register VM of a 64-bit machine alone does. *)
+  fun fibers (entry : entry) = List.exists (fn tag => tag = "fibers") (#tags entry)
+
   fun matches filter name =
     if String.size filter > 0 andalso String.sub(filter,0) = #"=" then
       name = String.extract(filter,1,NONE)

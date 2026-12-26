@@ -1,8 +1,8 @@
 # What an operation costs (bin/rune-measure operations; docs/performance.md, An operation's cost).
-# One a line: its name; the program, compiled at the compiler's own level, and its arguments for a small run and
-# a large one; how many operations the large run does more; what one is; and the most bytecode instructions,
-# bytes and objects one may cost on the register VM, to two decimals, - where no limit is set. What costs less
-# now lowers its limit; one that is to cost more says why in the commit that raises it.
+# One a line: its name; the program, its files with commas between them, compiled at the compiler's own level, and
+# its arguments for a small run and a large one; how many operations the large run does more; what one is; and the
+# most bytecode instructions, bytes and objects one may cost on the register VM, to two decimals, - where no limit
+# is set. What costs less now lowers its limit; one that is to cost more says why in the commit that raises it.
 # operation	source	small	large	operations	unit	instructions	bytes	objects
 call	tests/perf/operations/calls.sml	20	24	128158	a call of fib	7.5	0	0
 assign	tests/perf/operations/basics.sml	assign 1000000	assign 2000000	1000000	r := !r + 1	11	0	0
@@ -15,3 +15,14 @@ atomic-exchange	tests/perf/operations/atomics.sml	exchange 1000000	exchange 2000
 atomic-lock	tests/perf/operations/atomics.sml	lock 1000000	lock 2000000	1000000	r := !r + 1 in a lock's exchange and store	20	0	0
 atomic-element	tests/perf/operations/atomics.sml	elements 1000000	elements 2000000	1000000	atomic-swap on an element of an array	18	0	0
 interrupt-mask	tests/perf/operations/atomics.sml	mask 1000000	mask 2000000	1000000	Runtime.maskInterrupt, set and put back	16	0	0
+fiber-yield	examples/benchmarks/shared/fibers.sml,examples/benchmarks/shared/task-fibers.sml,tests/perf/operations/fibers.sml	yield 100000	yield 200000	100000	Fiber.yield, to the one other fiber that is ready	10	0	0
+fiber-wait	examples/benchmarks/shared/fibers.sml,examples/benchmarks/shared/task-fibers.sml,tests/perf/operations/fibers.sml	wait 50000	wait 100000	50000	a round trip of an int over two waits: two begun, served and parked on	28	32	2
+fiber-channel	examples/benchmarks/shared/fibers.sml,examples/benchmarks/shared/task-fibers.sml,tests/perf/operations/fibers.sml	channel 50000	channel 100000	50000	a round trip of an int over two channels without room, each with its lock	160	176	8
+fiber-mailbox	examples/benchmarks/shared/fibers.sml,examples/benchmarks/shared/task-fibers.sml,tests/perf/operations/fibers.sml	mailbox 50000	mailbox 100000	50000	a round trip of an int over two mailboxes	154	128	6
+fiber-ring	examples/benchmarks/shared/fibers.sml,examples/benchmarks/shared/task-fibers.sml,tests/perf/operations/fibers.sml	ring 100000 100	ring 200000 100	100000	a hop of a token round 100 members, a channel between neighbours	75.01	87.76	3.99
+fiber-buffer	examples/benchmarks/shared/fibers.sml,examples/benchmarks/shared/task-fibers.sml,tests/perf/operations/fibers.sml	buffer 50000 16	buffer 100000 16	50000	an item through a buffer of 16 places, a mutex and two conditions	192.13	21	1.25
+fiber-mutex	examples/benchmarks/shared/fibers.sml,examples/benchmarks/shared/task-fibers.sml,tests/perf/operations/fibers.sml	mutex 200000	mutex 400000	200000	r := !r + 1 in a mutex that no other fiber wants	54	0	0
+fiber-choice2	examples/benchmarks/shared/fibers.sml,examples/benchmarks/shared/task-fibers.sml,tests/perf/operations/fibers.sml	choice 50000 2	choice 100000 2	50000	a value of whichever of 2 channels has one	141	114.67	5.33
+fiber-choice8	examples/benchmarks/shared/fibers.sml,examples/benchmarks/shared/task-fibers.sml,tests/perf/operations/fibers.sml	choice 50000 8	choice 100000 8	50000	a value of whichever of 8 channels has one	360.02	283.57	12.45
+fiber-fork	examples/benchmarks/shared/fibers.sml,examples/benchmarks/shared/task-fibers.sml,tests/perf/operations/fibers.sml	fork 50000	fork 100000	50000	a task forked and joined, a fiber each	58	128	7
+fiber-each	examples/benchmarks/shared/fibers.sml,examples/benchmarks/shared/task-fibers.sml,tests/perf/operations/fibers.sml	each 50000 100	each 100000 100	50000	one of 100 fibers that are made and waited for together	41.42	112.4	4.03

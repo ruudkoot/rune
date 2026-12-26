@@ -33,7 +33,7 @@
    runs, until it parks. */
 enum { FIBER_RUNS = 0,      /* the worker's (vm->fiber) */
        FIBER_READY,         /* in the run queue */
-       FIBER_PARKED,        /* in its present wait (fiber_wait_park, fiber_wait_until), or in fiber_park */
+       FIBER_PARKED,        /* in its present wait (fiber_wait_park, fiber_wait_until) */
        FIBER_ASKS,          /* in an operation, or asleep: what it waits for comes from outside the program */
        FIBER_ENDED,         /* a struct with no fiber: kept for the next spawn */
        FIBER_MADE };        /* one taken for a spawn, which has no fiber yet */
@@ -133,8 +133,6 @@ int fiber_spawn(VM *vm);
 int fiber_end(VM *vm);
 int fiber_self(VM *vm);
 int fiber_yield(VM *vm);
-int fiber_park(VM *vm);
-int fiber_unpark(VM *vm);
 int fiber_local(VM *vm);
 int fiber_local_set(VM *vm);
 int fiber_workers(VM *vm);
@@ -152,6 +150,8 @@ Fiber *fiber_wait_close(VM *vm, Obj *w);
 /* the stack of a fiber that ended or was found dead given back, and the
    struct kept for the next spawn or freed */
 void fiber_dropped(VM *vm, Fiber *f);
+/* after compiled code's own switch: what the polls read (fiber_run) */
+void fiber_polls(VM *vm);
 /* every fiber's memory, as the VM is released */
 void fibers_release(VM *vm);
 

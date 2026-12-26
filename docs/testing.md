@@ -3791,8 +3791,10 @@ runtime sees each seed.
 ### Fibers
 
 `fibers/*` (`check`; `tests/fibers`, `tests/runner/fibers.sml`) are the
-fibers of the register VM ([runtime.md](runtime.md), *Fibers*), used by the
-primitives as they come. Each program is compiled at `-O0`, `-O1` and
+fibers of the register VM ([runtime.md](runtime.md), *Fibers*), most of them
+by the primitives as they come. A program that spawns is here and not in
+`tests/lang`: each program there runs on the stack VM too, which has no
+fibers, and has to count the same on both. Each program is compiled at `-O0`, `-O1` and
 `-O2` and run in the modes of the thunks' suite and, with the heap checked
 before and after every collection, under seven settings of the collector
 in four modes of the JIT; every run prints what `NAME.expected` says and
@@ -3805,12 +3807,30 @@ the last run on each backend of the system too, which `--io` names.
 taken away by a filter (`tests/runtime/io_test --ringless`), and to a native
 executable's. `fibers/ends` are the ways a program with fibers ends,
 `fibers/engines` what the stack VM and native code answer, which run no
-fibers, and `fibers/images` what an image refuses. A park inside a callback
+fibers, and `fibers/images` what an image refuses. `fibers/on/MACHINE`
+(`test-portability`, `test-windows`) runs the programs on the VMs for aarch64
+and for Windows, interpreted and compiled, and holds their counts to those
+here, and runs `engines` on those of 32 bits, of the other byte order and of
+the stack bytecode. A park inside a callback
 of foreign code is in `ffi/runtime` (`tests/ffi/callback-fibers.sml`), and
 so are the foreign calls that are declared to wait
 (`tests/ffi/blocking.sml`). A new
 program of `tests/fibers` prints figures that no schedule and no collection
 moves, and gets its name in the list of `tests/runner/fibers.sml`.
+
+What a program sees is the structure `Fiber`, with its waits and its keys:
+`tests/basis/fiber.sml` has its members, `tests/lang/basis.fiber_alone.sml`
+what holds on every VM of a program that has one fiber,
+`tests/fibers/cells.sml` a computation over cells that fibers wait at,
+`tests/fibers/waits.sml` the primitives that a wait is made of, and `tests/errors/err.fiber_wait_type.sml`
+that a parked fiber is given no value of another type. `fibers/suite/NAME`
+are the thirteen programs of the benchmark suite in their form with fibers
+([README](../examples/benchmarks/README.md#concurrent-programs)), over
+`Fiber` and `Atomic` alone: at `-O1` and `-O2`, on each of their three
+profiles, in every mode of the JIT and in small heaps, and on the smallest
+profile with a collection every few allocations. Each prints what the form
+without fibers prints, and its normal profile has a budget
+(`tests/perf/NAME-fibers.budget`).
 
 ### Mutants of the runtime
 

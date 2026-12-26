@@ -4,13 +4,15 @@
 (* the primitives as they come (src/isa/prims.sml, fibers) *)
 structure Fiber =
 struct
-  exception Blocked
+  exception Blocked and Refused
   type fiber = unit ref
+  type 'a wait = 'a ref
   fun spawn (f : unit -> unit) : fiber = (_prim "fiber_spawn" : (unit -> unit) * exn -> unit ref) (f, Blocked)
   val self : unit -> fiber = _prim "fiber_self" : unit -> unit ref
   fun yield () = (_prim "fiber_yield" : exn -> unit) Blocked
-  fun park () = (_prim "fiber_park" : exn -> 'a) Blocked
-  val unpark : fiber * 'a -> bool = _prim "fiber_unpark" : unit ref * 'a -> bool
+  val wait : unit -> 'a wait = _prim "fiber_wait" : unit -> 'a ref
+  fun park (w : 'a wait) = (_prim "fiber_wait_park" : 'a ref * (exn * exn) -> 'a) (w, (Refused, Blocked))
+  val unpark : 'a wait * 'a -> bool = _prim "fiber_wait_unpark" : 'a ref * 'a -> bool
   val local_ : unit -> 'a = _prim "fiber_local" : unit -> 'a
   val setLocal : 'a -> unit = _prim "fiber_local_set" : 'a -> unit
   val stat : int -> int = _prim "fiber_stat" : int -> int
@@ -20,16 +22,16 @@ struct
 end
 val out : string list ref = ref []
 fun say s = out := s :: !out
-datatype 'a chan = Chan of {items : 'a list ref, waiting : Fiber.fiber list ref}
+datatype 'a chan = Chan of {items : 'a list ref, waiting : 'a Fiber.wait list ref}
 fun chan () = Chan {items = ref [], waiting = ref []}
 fun send (Chan {items, waiting}, v) =
   case !waiting of
-    r :: rest => (waiting := rest; ignore (Fiber.unpark (r, v)))
+    w :: rest => (waiting := rest; ignore (Fiber.unpark (w, v)))
   | [] => items := !items @ [v]
 fun recv (Chan {items, waiting}) =
   case !items of
     v :: rest => (items := rest; v)
-  | [] => (waiting := !waiting @ [Fiber.self ()]; Fiber.park ())
+  | [] => let val w = Fiber.wait () in waiting := !waiting @ [w]; Fiber.park w end
 val c : string chan = chan ()
 val done : int chan = chan ()
 fun consumer name () =
@@ -45,9 +47,9 @@ val n2 = recv done
 val () = say ("received " ^ Int.toString (n1 + n2))
 (* a mutex: what it guards is read, left and written again with the others let run between *)
 val held = ref false
-val waiters : Fiber.fiber list ref = ref []
-fun lock () = if !held then (waiters := !waiters @ [Fiber.self ()]; Fiber.park ()) else held := true
-fun unlock () = case !waiters of f :: rest => (waiters := rest; ignore (Fiber.unpark (f, ()))) | [] => held := false
+val waiters : unit Fiber.wait list ref = ref []
+fun lock () = if !held then let val w = Fiber.wait () in waiters := !waiters @ [w]; Fiber.park w end else held := true
+fun unlock () = case !waiters of w :: rest => (waiters := rest; ignore (Fiber.unpark (w, ()))) | [] => held := false
 val counter = ref 0
 val finished : unit chan = chan ()
 val _ = List.tabulate (10, fn _ => Fiber.spawn (fn () =>

@@ -1689,8 +1689,6 @@ struct
   local val me = ref () in fun fiber_self () = me end
   fun fiber_spawn (_ : unit -> 'a, e : exn) : unit ref = raise e
   fun fiber_yield (_ : exn) = ()
-  fun fiber_park (_ : exn) : 'a = raise Fail "fiber_park: Rune's alone"
-  fun fiber_unpark (_ : unit ref, _ : 'a) : bool = raise Fail "fiber_unpark: Rune's alone"
   fun fiber_local () : 'a = raise Fail "fiber_local: Rune's alone"
   fun fiber_local_set (_ : 'a) : unit = raise Fail "fiber_local_set: Rune's alone"
   fun fiber_workers () = 1

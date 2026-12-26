@@ -88,4 +88,25 @@ val a = later (fn () => Bool.toString (OS.Process.isSuccess (OS.Process.system "
 val b = later (fn () => Bool.toString (OS.Process.isSuccess (Unix.reap (Unix.execute ("/bin/sh", ["-c", "exit 1"])) : OS.Process.status)))
 val () = say ("by the shell: " ^ a () ^ " " ^ b ())
 val () = drain ()
+
+(* a copy of the process, whose operations are the first one's: a fiber that
+   waits in one does so for ever in the copy, whatever its own wait is given
+   there, and one that begins to wait there has a context of its own *)
+val () =
+  let
+    val {infd, outfd} = IO.pipe ()
+    val its : int Fiber.wait option ref = ref NONE
+    val get = later (fn () => let val w = Fiber.wait () val () = its := SOME w val s = Byte.bytesToString (IO.readVec (infd, 10))
+                              in s ^ " " ^ Int.toString (Fiber.park w) end)
+    val () = drain ()
+  in
+    case P.fork () of
+      NONE => (say ("in the copy: " ^ Bool.toString (Fiber.unpark (valOf (!its), 1)) ^ " " ^ Int.toString (stat outside) ^ " waits");
+               OS.Process.sleep (Time.fromMilliseconds 10); drain (); say "it slept"; OS.Process.exit OS.Process.success)
+    | SOME pid =>
+        (say ("the copy " ^ waited pid);
+         ignore (IO.writeVec (outfd, Word8VectorSlice.full (Byte.stringToBytes "some")));
+         say ("in the first: " ^ Bool.toString (Fiber.unpark (valOf (!its), 2)) ^ " " ^ get ());
+         IO.close infd; IO.close outfd)
+  end
 val () = say (Int.toString (stat live) ^ " fiber is left, " ^ Int.toString (stat outside) ^ " waits")

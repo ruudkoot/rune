@@ -3,13 +3,15 @@
 (* the primitives as they come (src/isa/prims.sml, fibers) *)
 structure Fiber =
 struct
-  exception Blocked
+  exception Blocked and Refused
   type fiber = unit ref
+  type 'a wait = 'a ref
   fun spawn (f : unit -> unit) : fiber = (_prim "fiber_spawn" : (unit -> unit) * exn -> unit ref) (f, Blocked)
   val self : unit -> fiber = _prim "fiber_self" : unit -> unit ref
   fun yield () = (_prim "fiber_yield" : exn -> unit) Blocked
-  fun park () = (_prim "fiber_park" : exn -> 'a) Blocked
-  val unpark : fiber * 'a -> bool = _prim "fiber_unpark" : unit ref * 'a -> bool
+  val wait : unit -> 'a wait = _prim "fiber_wait" : unit -> 'a ref
+  fun park (w : 'a wait) = (_prim "fiber_wait_park" : 'a ref * (exn * exn) -> 'a) (w, (Refused, Blocked))
+  val unpark : 'a wait * 'a -> bool = _prim "fiber_wait_unpark" : 'a ref * 'a -> bool
   val local_ : unit -> 'a = _prim "fiber_local" : unit -> 'a
   val setLocal : 'a -> unit = _prim "fiber_local_set" : 'a -> unit
   val stat : int -> int = _prim "fiber_stat" : int -> int
@@ -26,14 +28,16 @@ val up = (IEEEReal.setRoundingMode IEEEReal.TO_POSINF; third ())
 val () = IEEEReal.setRoundingMode IEEEReal.TO_NEAREST
 fun which () = let val t = third () in if Real.== (t, down) then "down" else if Real.== (t, up) then "up" else "WRONG" end
 fun say who = print (who ^ " " ^ name () ^ " " ^ which () ^ "\n")
-val a = Fiber.spawn (fn () => (say "a"; IEEEReal.setRoundingMode IEEEReal.TO_POSINF; Fiber.yield (); say "a"; (Fiber.park () : unit); say "a"))
+val its : unit Fiber.wait option ref = ref NONE
+val _ = Fiber.spawn (fn () => (say "a"; IEEEReal.setRoundingMode IEEEReal.TO_POSINF; Fiber.yield (); say "a";
+                               let val w = Fiber.wait () in its := SOME w; Fiber.park w end; say "a"))
 val () = Fiber.yield ()
 val () = say "main"
 val () = IEEEReal.setRoundingMode IEEEReal.TO_NEGINF
-val b = Fiber.spawn (fn () => (say "b"; Fiber.yield (); say "b"))
+val _ = Fiber.spawn (fn () => (say "b"; Fiber.yield (); say "b"))
 val () = Fiber.yield ()
 val () = say "main"
 val () = IEEEReal.setRoundingMode IEEEReal.TO_ZERO
-val () = ignore (Fiber.unpark (a, ()))
+val () = ignore (Fiber.unpark (valOf (!its), ()))
 val () = Fiber.drain ()
 val () = say "main"

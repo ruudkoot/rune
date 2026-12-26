@@ -257,7 +257,7 @@ static void stack_give_back(VM *vm) {
             if (base + vm->prog.funcs[f].native_slots > end) end = base + vm->prog.funcs[f].native_slots;
         }
     }
-    size_t values = end + largest_frame(vm) + ROOM_SLACK;
+    size_t values = end + largest_frame(vm) + vm_slack(vm);
     size_t frames = vm->frames_cap ? (vm->frames_active ? vm->fp + 1 : 0) : 0;
     size_t handlers = vm->hp + 1;
     size_t limit = stack_limit(vm);

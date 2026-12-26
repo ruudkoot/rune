@@ -79,6 +79,13 @@ val () = say ("none: " ^ Time.fmt 0 (P.alarm Time.zeroTime))
 val a = apart (fn () => (ignore (P.alarm second); let fun spin n = if n < 0 then "WRONG" else (Fiber.yield (); spin (n + 1)) in spin 0 end))
 val b = apart (fn () => (OS.Process.sleep (ms 1200); "the other goes on"))
 val () = say ("in what it does: " ^ a () ^ ", " ^ b ())
+(* and in a park, while another is always ready: a switch that compiled code
+   makes by itself, and the place where it would go on is then not where the
+   exception goes *)
+val stop = ref false
+val a = apart (fn () => (ignore (P.alarm second); ignore (Fiber.park (Fiber.wait () : int Fiber.wait)); "WRONG"))
+val _ = Fiber.spawn (fn () => let fun spin () = if !stop then () else (Fiber.yield (); spin ()) in spin () end)
+val () = (say ("in a park beside another: " ^ a ()); stop := true; drain ())
 (* one that comes as the operation is over takes nothing of what that brought:
    the bytes were there before the time, and nobody looked until after it. (The
    primitives alone: the interrupt is raised at the next call, which at -O0 is

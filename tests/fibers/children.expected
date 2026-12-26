@@ -9,4 +9,8 @@ any news: stopped by 13
 and its end: exited 7
 none: error child
 by the shell: true false
+in the copy: false 0 waits
+it slept
+the copy exited
+in the first: true some 2
 1 fiber is left, 0 waits
