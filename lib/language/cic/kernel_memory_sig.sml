@@ -17,6 +17,11 @@
    that mean another value by then. Everything a kernel keeps by an identity
    is therefore in a table of the memory, or is emptied by `onEmpty`.
 
+   A term's number, too, means another term once a release has let the store
+   give it again. A table that has "these two are equal" under such numbers
+   would then say it of two terms that nobody compared. So where keys are made
+   of terms' numbers, `empty` goes with every release.
+
    **Keys.** A key holds one identity, or two. It has to hold all that the
    answer depends on. An identity is below 2^31, so that two fit into an
    `int` of 63 bits: `fresh` and `id` see to it, and `pair` need not. A check
@@ -121,6 +126,11 @@ sig
      be used again. It empties the tables if they hold more than `kept`, and
      polls the limits. *)
   val declared : memory -> unit
+
+  (* `empty m` empties the tables whatever they hold, between declarations as
+     `declared` does. It is due with every `TermStore.release` where a key has a
+     term's number. *)
+  val empty : memory -> unit
 
   (* What the memory did: the entries it holds, how often it was emptied within
      a declaration and after one, and the identities given in all. *)

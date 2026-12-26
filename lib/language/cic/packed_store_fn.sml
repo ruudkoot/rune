@@ -342,12 +342,11 @@ struct
 
   (* The node of the tag t whose low part is l and whose record x is in the
      table `side`, where `f` hashes a record. *)
-  fun record (s as Store {chunks, index, used, most, ...}, t, l, side, f, x, r) =
+  fun record (s as Store {chunks, index, ...}, t, l, side, f, x, r) =
     let
       fun add (h, found) =
         let val i = Word.fromInt (DynArray.length side)
         in
-          if !used >= most then raise Full else ();
           DynArray.push (side, x) handle Size => raise Full;
           put (s, pack (t, i, l), h, found, r ())
         end

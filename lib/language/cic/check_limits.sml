@@ -40,7 +40,8 @@ struct
 
   fun reason e =
     case e of
-      Verdict.Stop s => SOME s
+      Verdict.Stop (Verdict.Accepted, _) => NONE
+    | Verdict.Stop s => SOME s
     | Size => SOME (Verdict.OutOfResources, "something was too large to make")
     | TermStore.Full => SOME (Verdict.OutOfResources, "the store of terms is full")
     | _ => NONE

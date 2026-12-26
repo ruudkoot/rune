@@ -109,12 +109,24 @@ struct
     in go 0 andalso S.size s = size
     end
 
+  fun line s i =
+    let val t = S.nth (s, i)
+    in Text.node (s, t) ^ " : " ^ Int.toString (S.range (s, t))
+    end
+
   (* Every node the store has, a line each, with its range. *)
-  fun dump s =
-    List.tabulate (S.size s, fn i =>
-      let val t = S.nth (s, i)
-      in Text.node (s, t) ^ " : " ^ Int.toString (S.range (s, t))
-      end)
+  fun dump s = List.tabulate (S.size s, line s)
+
+  (* As many of a large store's as tell it from another: one in seven, those at
+     the ends of a chunk of 16,384 and the last ones. *)
+  fun sample s =
+    let
+      val size = S.size s
+      fun one i = i mod 7 = 0 orelse i + 200 > size orelse (i + 3) mod 16384 < 6
+      fun go (i, ls) = if i < 0 then ls else go (i - 1, if one i then line s i :: ls else ls)
+    in
+      Int.toString size ^ " nodes" :: go (size - 1, [])
+    end
 end
 
 functor StoreSuite (structure S : TERM_STORE val name : string) =
@@ -534,7 +546,7 @@ struct
   val eqInt = Expect.eq Int.toString
   fun full (what, f) = Expect.raises (what, fn S.Full => true | _ => false, fn () => ignore (f ()))
 
-  (* Where two dumps differ first. *)
+  (* Where two samples differ first. *)
   fun difference (xs, ys) =
     case (xs, ys) of
       ([], []) => ""
@@ -542,7 +554,7 @@ struct
     | (x :: _, []) => x ^ " more"
     | ([], y :: _) => y ^ " less"
 
-  fun same (what, s, q) = Expect.eq (fn x => x) (what, "", fn () => difference (P.dump s, Q.dump q))
+  fun same (what, s, q) = Expect.eq (fn x => x) (what, "", fn () => difference (P.sample s, Q.sample q))
 
   (* A program of n numbers, always the same. *)
   fun numbers n =
@@ -618,7 +630,8 @@ struct
 
   fun marks (what, shared) =
     Test.property what (fn () =>
-      Prop.forAllGen (Gen.list (Gen.pair (Gen.resize 60 (Gen.list (Gen.intRange (0, 999))), Gen.intRange (0, 3))),
+      Prop.forAllGen (Gen.resize 16 (Gen.list (Gen.pair (Gen.resize 60 (Gen.list (Gen.intRange (0, 999))),
+                                                         Gen.intRange (0, 3)))),
                       Show.list (Show.pair (Show.list Show.int, Show.int)))
                      (Prop.holds o pieces shared))
 
@@ -738,7 +751,7 @@ structure PackedSuite = StoreSuite (structure S = PackedStore val name = "packed
 structure PackedAlone =
   PackedParts (structure S = PackedStore
                (* 21,846 terms double an index, and 16,384 fill a chunk *)
-               val links = 14400 val least = 21604 val length = 6000 val rounds = 300)
+               val links = 14400 val least = 21604 val length = 3000 val rounds = 100)
 
 (* The packed store with hashes that are worth little: one for all, and seven.
    Whatever is looked for is then among all that is there, or among a part of

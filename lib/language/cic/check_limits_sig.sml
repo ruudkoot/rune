@@ -47,7 +47,8 @@ sig
   val poll : unit -> unit
 
   (* `reason e` is the verdict that the exception `e` stands for, and why, and
-     `NONE` if it is no verdict. `Verdict.Stop` says its own. `Size`, which the
+     `NONE` if it is no verdict. `Verdict.Stop` says its own, but no exception
+     accepts a file: of one that says so this is `NONE`. `Size`, which the
      system raises for something too large to make, and the store's
      `TermStore.Full` are *out of resources*.
 

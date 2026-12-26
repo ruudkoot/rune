@@ -93,7 +93,11 @@ struct
         M.add (a, M.one (M.id 4), 4);
         eqInts ("five are not", [1, 1, 1, 5], fn () => counts m);
         eqInt ("nor then what is kept elsewhere", 2, fn () => !told);
-        eqInt ("the identities go on within a declaration", 1, fn () => number m)
+        eqInt ("the identities go on within a declaration", 1, fn () => number m);
+        M.empty m;
+        eqInts ("nothing is left where two may be kept", [0, 1, 2, 6], fn () => counts m);
+        eqInt ("nor what is kept elsewhere", 3, fn () => !told);
+        eqInt ("and the identities begin again", 0, fn () => number m)
       end)
 
   val nothingKept =
@@ -184,6 +188,7 @@ struct
         fun of' e = Option.map (Verdict.toString o #1) (CheckLimits.reason e)
       in
         Expect.that ("a verdict", CheckLimits.reason (Verdict.Stop (Verdict.Rejected, "x")) = SOME (Verdict.Rejected, "x"));
+        Expect.that ("no exception accepts", CheckLimits.reason (Verdict.Stop (Verdict.Accepted, "x")) = NONE);
         Expect.that ("a size", of' Size = SOME "out of resources");
         Expect.that ("a full store", of' TermStore.Full = SOME "out of resources");
         Expect.that ("a fault", map of' [Div, Subscript, Fail "x", Overflow] = [NONE, NONE, NONE, NONE])

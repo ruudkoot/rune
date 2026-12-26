@@ -55,14 +55,13 @@ struct
   val add = MemoTable.add
   fun onEmpty (Memory {group, ...}, f) = MemoTable.onEmpty (group, f)
 
+  fun empty (Memory {next, stop, given, after, group, ...}) =
+    (MemoTable.empty group; given := !given + !next; next := 0; stop := 0; after := !after + 1)
+
   (* The identities begin again too when half of them are gone, whatever the
      tables hold. *)
-  fun declared (Memory {next, stop, given, after, kept, identities, group}) =
-    (if MemoTable.held group > kept orelse !next > identities div 2
-     then (MemoTable.empty group;
-           given := !given + !next; next := 0; stop := 0; after := !after + 1)
-     else ();
-     CheckLimits.poll ())
+  fun declared (m as Memory {next, kept, identities, group, ...}) =
+    (if MemoTable.held group > kept orelse !next > identities div 2 then empty m else (); CheckLimits.poll ())
 
   type counts = {entries : int, within : int, after : int, identities : int}
 

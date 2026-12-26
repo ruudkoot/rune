@@ -27,7 +27,9 @@
    what making the term did in one that does. What the terms took stays with
    the store, for those that come after. Beside the terms and what is kept
    under their numbers, a `node` that was fetched may not outlive the release
-   either, since it says where in the side tables the rest of it is.
+   either, since it says where in the side tables the rest of it is. The numbers
+   are given again, so what was remembered under them has to go too
+   (`KernelMemory.empty`).
 
    Area: Compiler and languages *)
 signature PACKED_STORE =
