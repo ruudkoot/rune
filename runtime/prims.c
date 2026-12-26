@@ -15,6 +15,7 @@
 #include "sys/sys.h"
 #include "topology.h"
 #include "fiber.h"
+#include "io_ops.h"
 
 /* an int of the language: 64 bits under RUNE_INT64, else the immediate's 63 */
 static inline int int_fits_lang(int64_t i) {
@@ -928,7 +929,7 @@ static int p_time_user(VM *vm) { return ret(vm, 1, mk_int(sys_time_user())); }
 static int p_time_sys(VM *vm) { return ret(vm, 1, mk_int(sys_time_sys())); }
 static int p_time_gc_user(VM *vm) { return ret(vm, 1, mk_int(vm->gc_user_us)); }
 static int p_time_gc_sys(VM *vm) { return ret(vm, 1, mk_int(vm->gc_sys_us)); }
-static int p_time_sleep(VM *vm) { INT1("time_sleep"); sys_time_sleep(x); return ret(vm, 1, mk_unit()); }
+static int p_time_sleep(VM *vm) { INT1("time_sleep"); return fiber_sleep(vm, x); }
 
 /* A list of the ints in xs, built on the VM stack so that the collector sees
    every cell while the next one is allocated. */
@@ -1205,13 +1206,19 @@ static int p_posix_openf(VM *vm) {
     return ret(vm, 3, mk_int(fd));
 }
 
-static int p_posix_close(VM *vm) { INT1("posix_close"); return ret(vm, 1, mk_int(sys_close_fd((int)x))); }
+static int p_posix_close(VM *vm) {
+    INT1("posix_close");
+    return ret(vm, 1, mk_int(fiber_close_fd(vm, (int)x)));
+}
 static int p_posix_dup(VM *vm) { INT1("posix_dup"); return ret(vm, 1, mk_int(sys_dup((int)x))); }
 
 static int p_posix_dup2(VM *vm) {
     check_tag(vm, ARG(1), T_INT, "posix_dup2");
     check_tag(vm, ARG(0), T_INT, "posix_dup2");
-    return ret(vm, 2, mk_int(sys_dup2((int)val_imm(ARG(1)), (int)val_imm(ARG(0)))));
+    int old = (int)val_imm(ARG(1)), new = (int)val_imm(ARG(0));
+    int64_t r;
+    if (vm->io && old != new && sys_desc_kind(old) >= 0) (void)fiber_close_known(vm, new, &r);
+    return ret(vm, 2, mk_int(sys_dup2(old, new)));
 }
 
 static int p_posix_pipe(VM *vm) {
@@ -1238,11 +1245,61 @@ static int64_t read_fd(VM *vm, OpenFile *f, int fd, char *buf, int64_t n, int ar
     return got;
 }
 
+/* Whether a read or a write of descriptor fd that would have to wait is one
+   that its fiber waits for: not of a file or a directory, which wait for the
+   disk alone and are read and written in place, nor where the program has
+   asked the descriptor not to wait */
+static int fd_waits(VM *vm, int fd) { return sys_desc_kind(fd) > 1 && io_waits(fiber_io(vm), fd) == 1; }
+/* the same of a socket whose call says -EAGAIN */
+static int socket_waits(VM *vm, int h) { return io_waits(fiber_io(vm), h) == 1; }
+
+/* posix_read by a fiber (fiber_may_wait): -1 where nothing was read that
+   would wait, which is then to be read in place */
+static int fiber_read(VM *vm, int fd, int64_t n) {
+    IoOp *op = fiber_answer(vm);
+    if (!op) {
+        char *buf = read_buffer(&n);
+        if (!buf) return raise_with(vm, 2, EXN_SIZE);
+        int64_t got = sys_try_fd(fd, buf, n, 0);
+        int e = got < 0 ? sys_errno() : 0;
+        if (e == EAGAIN || e == ENOSYS) {
+            free(buf);
+            if (!fd_waits(vm, fd)) return -1;
+            op = fiber_op(vm, IO_READ, 0);
+            op->h = fd;
+            op->room = op->n = n;
+            op->how = IO_LAZY | (e == EAGAIN ? IO_TRIED : 0);
+            int r = fiber_waits(vm, PRIM_posix_read, op);
+            if (r) return r;
+        } else {
+            Obj *s = read_string(vm, buf, got < 0 ? 0 : (size_t)got);
+            if (!s) {
+                if (got > 0) sys_lseek_fd(fd, -got, SEEK_CUR);
+                return raise_with(vm, 2, EXN_SIZE);
+            }
+            sys_set_errno(e);
+            return ret(vm, 2, mk_ptr(s));
+        }
+    }
+    int64_t got = op->moved;
+    int e = got == 0 && op->result < 0 ? (int)-op->result : 0;
+    Obj *s = vm_try_alloc(vm, K_STRING, 0, (size_t)got);
+    if (s && got) memcpy(obj_bytes(s), op->data, (size_t)got);
+    io_op_free(op);
+    if (!s) return raise_with(vm, 2, EXN_SIZE);
+    sys_set_errno(e);
+    return ret(vm, 2, mk_ptr(s));
+}
+
 static int p_posix_read(VM *vm) {
     check_tag(vm, ARG(1), T_INT, "posix_read");
     check_tag(vm, ARG(0), T_INT, "posix_read");
     int64_t n = val_imm(ARG(0));
     if (n < 0 || n > MAX_STRING) return raise_with(vm, 2, EXN_SIZE);
+    if (fiber_may_wait(vm)) {
+        int r = fiber_read(vm, (int)val_imm(ARG(1)), n);
+        if (r >= 0) return r;
+    }
     char *buf = read_buffer(&n);
     if (!buf) return raise_with(vm, 2, EXN_SIZE);
     int fd = (int)val_imm(ARG(1)), raised;
@@ -1259,9 +1316,40 @@ static int p_posix_read(VM *vm) {
     return ret(vm, 2, mk_ptr(s));
 }
 
+/* posix_write by a fiber. As a write in place it is over when all of the
+   bytes have gone, but on a descriptor that does not wait. What is left when
+   it has to wait is copied: a collection may move the string meanwhile (D28
+   of the concurrent-runtime roadmap) */
+static int fiber_write(VM *vm, int fd, Obj *s) {
+    int64_t n = obj_length(s), gone;
+    IoOp *op = fiber_answer(vm);
+    if (!op) {
+        gone = sys_try_fd(fd, obj_bytes(s), n, 1);
+        int e = gone < 0 ? sys_errno() : EAGAIN;
+        if (gone == n || (gone < 0 && e != EAGAIN && e != ENOSYS)) return ret(vm, 2, mk_int(gone));
+        if (gone < 0) gone = 0;
+        if (!fd_waits(vm, fd)) {
+            int64_t k = sys_write_fd(fd, obj_bytes(s) + gone, n - gone);
+            return ret(vm, 2, mk_int(k >= 0 ? gone + k : gone ? gone : -1));
+        }
+        op = fiber_op(vm, IO_WRITE, n - gone);
+        memcpy(op->data, obj_bytes(s) + gone, (size_t)(n - gone));
+        op->h = fd;
+        op->how = IO_ALL | (e == EAGAIN ? IO_TRIED : 0) | (gone ? IO_REST : 0);
+        int r = fiber_waits(vm, PRIM_posix_write, op);
+        if (r) return r;
+    }
+    gone = n - op->n + op->moved;
+    int e = (int)-op->result;
+    io_op_free(op);
+    if (gone == 0 && n > 0) { sys_set_errno(e); gone = -1; }
+    return ret(vm, 2, mk_int(gone));
+}
+
 static int p_posix_write(VM *vm) {
     check_tag(vm, ARG(1), T_INT, "posix_write");
     Obj *s = check_obj(vm, ARG(0), K_STRING, "posix_write");
+    if (fiber_may_wait(vm)) return fiber_write(vm, (int)val_imm(ARG(1)), s);
     int64_t k = sys_write_fd((int)val_imm(ARG(1)), obj_bytes(s), obj_length(s));
     return ret(vm, 2, mk_int(k));
 }
@@ -2504,7 +2592,11 @@ static int p_posix_fork(VM *vm) {
     files_flush_standard(vm);
     if (vm->shared->gc_log) fflush(vm->shared->gc_log);
     if (vm->shared->emulate_fork || !sys_has_fork()) return ret(vm, 1, mk_int(vm_fork(vm)));
+    if (vm->io) io_fork_begin(vm->shared->io_hub);
     int64_t pid = sys_fork();
+    int why = sys_errno();
+    if (pid == 0) fiber_forked(vm); else if (vm->io) io_fork_parent(vm->shared->io_hub);
+    sys_set_errno(why);
     if (pid == 0) CENSUS_FORK_CHILD();   /* the child traces nothing: the parent's files are its */
     if (pid == 0) vm->shared->gc_log = NULL;     /* nor does it log: the parent's log is the parent's */
     if (pid == 0) vm_isa_forked(vm);
@@ -2512,6 +2604,7 @@ static int p_posix_fork(VM *vm) {
 }
 
 static int exec_with(VM *vm, Value pathValue, Value argsValue, char **envp, int search, int arity) {
+    fiber_alarm_given(vm);
     char *path = c_string(vm, pathValue, "posix_exec");
     char **argv = string_array(vm, argsValue, "posix_exec", NULL);
     files_flush_standard(vm);
@@ -2550,11 +2643,30 @@ static int p_posix_exece(VM *vm) {
     return exec_with(vm, ARG(2), ARG(1), envp, 0, 3);
 }
 
+/* how long a fiber waits between two looks at children that it is not told of */
+#define CHILD_LOOK_NS 10000000
 static int p_posix_waitpid(VM *vm) {
     check_tag(vm, ARG(1), T_INT, "posix_waitpid");
     check_tag(vm, ARG(0), T_INT, "posix_waitpid");
-    int64_t out[3];
-    int ok = sys_waitpid(val_imm(ARG(1)), (int)val_imm(ARG(0)), out);
+    int64_t pid = val_imm(ARG(1)), out[3];
+    int flags = (int)val_imm(ARG(0)), now = (int)sys_const("WNOHANG"), ok;
+    IoOp *op = fiber_answer(vm);
+    int untold = op && op->result < 0;   /* the system says of this child nothing when it ends */
+    io_op_free(op);
+    if (!fiber_may_wait(vm) || (flags & now)) ok = sys_waitpid(pid, flags, out);
+    else for (;;) {
+        out[0] = 0;
+        ok = sys_waitpid(pid, flags | now, out);
+        if (ok != 0 || out[0] != 0) break;
+        /* of any child of several, and of one that stops, nothing tells either */
+        if (pid <= 0 || flags || untold) return fiber_waits_for(vm, PRIM_posix_waitpid, CHILD_LOOK_NS);
+        op = fiber_op(vm, IO_CHILD, 0);
+        op->h = (int)pid;
+        int r = fiber_waits(vm, PRIM_posix_waitpid, op);
+        if (r) return r;
+        untold = op->result < 0;
+        io_op_free(op);
+    }
     return push_int_list(vm, out, ok == 0 ? 3 : 0, 2);
 }
 
@@ -2564,7 +2676,7 @@ static int p_posix_kill(VM *vm) {
     return ret(vm, 2, mk_int(sys_kill(val_imm(ARG(1)), (int)val_imm(ARG(0)))));
 }
 
-static int p_posix_alarm(VM *vm) { INT1("posix_alarm"); return ret(vm, 1, mk_int(sys_alarm((int)x))); }
+static int p_posix_alarm(VM *vm) { INT1("posix_alarm"); return ret(vm, 1, mk_int(fiber_alarm(vm, x))); }
 static int p_posix_pause(VM *vm) { return ret(vm, 1, mk_int(sys_pause())); }
 static int p_posix_getpid(VM *vm) { return ret(vm, 1, mk_int(sys_getpid())); }
 static int p_posix_getppid(VM *vm) { return ret(vm, 1, mk_int(sys_getppid())); }
@@ -3274,7 +3386,7 @@ static int p_rt_interrupt_catch(VM *vm) {
     Obj *e = check_obj(vm, ARG(0), K_EXN, "rt_interrupt_catch");
     vm->interrupt_exn = e;
     /* the calls' poll too (vm.h, M6), and native code's allocations' (D30 B) */
-    return ret(vm, 1, mk_bool(sys_interrupt_catch(&vm->interrupt, &vm->stack_room, &vm->alloc_limit) == 0));
+    return ret(vm, 1, mk_bool(sys_interrupt_catch(&vm->interrupt, &vm->stack_room, &vm->alloc_limit, fiber_interrupted, vm) == 0));
 }
 
 /* rt_uncaught f: what an uncaught exception leaves to be run (vm_last_words) */
@@ -4013,7 +4125,14 @@ static int p_net_socketpair(VM *vm) {
 }
 static int p_net_nonblocking(VM *vm) {
     int h = net_int(vm, ARG(1), "net_nonblocking"), on = net_int(vm, ARG(0), "net_nonblocking");
-    return ret(vm, 2, mk_int(sys_net_nonblocking(h, on)));
+    return ret(vm, 2, mk_int(vm->io ? io_mode(vm->io, h, on) : sys_net_nonblocking(h, on)));
+}
+/* A call in place, where fibers may not wait, that gave -EAGAIN of a socket
+   that waits for all that the program knows, but that the interface took the
+   mode of for an accept or a connect (io_waits): 1 once the socket is ready,
+   for the call to be made again */
+static int net_again(VM *vm, int h, int events, int64_t r) {
+    return r == -EAGAIN && vm->io && io_waits(vm->io, h) == 1 && sys_net_wait(h, events, -1, NULL) >= 0;
 }
 #define NET_ADDR_PRIM(name, call)                                                       \
     static int p_##name(VM *vm) {                                                       \
@@ -4023,7 +4142,25 @@ static int p_net_nonblocking(VM *vm) {
         return ret(vm, 2, mk_int(n > NET_ADDR_MAX ? -EINVAL : call(h, obj_bytes(a), (int)n))); \
     }
 NET_ADDR_PRIM(net_bind, sys_net_bind)
-NET_ADDR_PRIM(net_connect, sys_net_connect)
+static int p_net_connect(VM *vm) {
+    int h = net_int(vm, ARG(1), "net_connect");
+    Obj *a = check_obj(vm, ARG(0), K_STRING, "net_connect");
+    uint64_t n = obj_length(a);
+    IoOp *op = fiber_answer(vm);
+    if (!op) {
+        if (n > NET_ADDR_MAX) return ret(vm, 2, mk_int(-EINVAL));
+        if (!fiber_may_wait(vm) || !socket_waits(vm, h)) return ret(vm, 2, mk_int(sys_net_connect(h, obj_bytes(a), (int)n)));
+        op = fiber_op(vm, IO_CONNECT, 0);
+        op->h = h;
+        memcpy(op->addr, obj_bytes(a), (size_t)n);
+        op->alen = (int)n;
+        int r = fiber_waits(vm, PRIM_net_connect, op);
+        if (r) return r;
+    }
+    int64_t r = op->result;
+    io_op_free(op);
+    return ret(vm, 2, mk_int(r));
+}
 static int p_net_listen(VM *vm) {
     int h = net_int(vm, ARG(1), "net_listen"), b = net_int(vm, ARG(0), "net_listen");
     return ret(vm, 2, mk_int(sys_net_listen(h, b)));
@@ -4032,25 +4169,91 @@ static int p_net_connect_result(VM *vm) { return ret(vm, 1, mk_int(sys_net_conne
 static int p_net_accept(VM *vm) {
     int h = net_int(vm, ARG(2), "net_accept"), f = net_int(vm, ARG(1), "net_accept"), cap;
     char *addr = net_out(vm, ARG(0), &cap, "net_accept");
+    IoOp *op = fiber_answer(vm);
+    int64_t r;
     if (cap < NET_ADDR_MAX) return raise_with(vm, 3, EXN_SUBSCRIPT);
-    return ret(vm, 3, mk_int(sys_net_accept(h, f, addr, cap)));
+    if (!op) {
+        if (!fiber_may_wait(vm) || !socket_waits(vm, h)) {
+            do r = sys_net_accept(h, f, addr, cap); while (net_again(vm, h, NET_EV_READ, r));
+            return ret(vm, 3, mk_int(r));
+        }
+        op = fiber_op(vm, IO_ACCEPT, 0);
+        op->h = h;
+        op->flags = f & 1;
+        int w = fiber_waits(vm, PRIM_net_accept, op);
+        if (w) return w;
+    }
+    r = op->result;
+    if (r >= 0) memcpy(addr, op->addr, NET_ADDR_MAX);
+    io_op_free(op);
+    return ret(vm, 3, mk_int(r));
 }
 static int p_net_recv(VM *vm) {
     int h = net_int(vm, ARG(4), "net_recv"), f = net_int(vm, ARG(0), "net_recv");
     int64_t n;
     char *buf = net_run(vm, ARG(3), K_BYTES, ARG(2), ARG(1), &n, "net_recv");
+    IoOp *op = fiber_answer(vm);
+    int64_t r;
     if (!buf) return raise_with(vm, 5, EXN_SUBSCRIPT);
-    return ret(vm, 5, mk_int(sys_net_recv(h, buf, n, f)));
+    if (!op) {
+        if (!fiber_may_wait(vm) || (f & NET_MSG_DONTWAIT)) {
+            do r = sys_net_recv(h, buf, n, f); while (!(f & NET_MSG_DONTWAIT) && net_again(vm, h, NET_EV_READ, r));
+            return ret(vm, 5, mk_int(r));
+        }
+        /* one try, where the system has a call that does not wait and some
+           bytes are enough */
+        int try = sys_net_dontwait() && !(f & NET_MSG_WAITALL);
+        r = try ? sys_net_recv(h, buf, n, f | NET_MSG_DONTWAIT) : -EAGAIN;
+        if (r != -EAGAIN) return ret(vm, 5, mk_int(r));
+        if (!socket_waits(vm, h)) return ret(vm, 5, mk_int(try ? r : sys_net_recv(h, buf, n, f)));
+        op = fiber_op(vm, IO_RECV, 0);
+        op->h = h;
+        op->flags = f & ~NET_MSG_WAITALL;
+        op->room = op->n = n;
+        op->how = IO_LAZY | (try ? IO_TRIED : 0) | (f & NET_MSG_WAITALL ? IO_ALL : 0);
+        int w = fiber_waits(vm, PRIM_net_recv, op);
+        if (w) return w;
+    }
+    r = op->moved > 0 ? op->moved : op->result;
+    if (op->moved > 0) memcpy(buf, op->data, (size_t)op->moved);
+    io_op_free(op);
+    return ret(vm, 5, mk_int(r));
 }
-static int net_send_from(VM *vm, int kind, const char *prim) {
+/* As a send in place it is over when all of a stream's bytes have gone, but
+   on a socket that does not wait. What is left when it has to wait is
+   copied, as a write's is (fiber_write) */
+static int net_send_from(VM *vm, int kind, int self, const char *prim) {
     int h = net_int(vm, ARG(4), prim), f = net_int(vm, ARG(0), prim);
     int64_t n;
     char *buf = net_run(vm, ARG(3), kind, ARG(2), ARG(1), &n, prim);
+    IoOp *op = fiber_answer(vm);
+    int64_t r;
     if (!buf) return raise_with(vm, 5, EXN_SUBSCRIPT);
-    return ret(vm, 5, mk_int(sys_net_send(h, buf, n, f)));
+    if (!op) {
+        if (!fiber_may_wait(vm) || (f & NET_MSG_DONTWAIT)) {
+            do r = sys_net_send(h, buf, n, f); while (!(f & NET_MSG_DONTWAIT) && net_again(vm, h, NET_EV_WRITE, r));
+            return ret(vm, 5, mk_int(r));
+        }
+        int try = sys_net_dontwait();
+        r = try ? sys_net_send(h, buf, n, f | NET_MSG_DONTWAIT) : -EAGAIN;
+        if (r == n || (r < 0 && r != -EAGAIN)) return ret(vm, 5, mk_int(r));
+        if (!socket_waits(vm, h)) return ret(vm, 5, mk_int(try ? r : sys_net_send(h, buf, n, f)));
+        int64_t gone = r < 0 ? 0 : r;
+        op = fiber_op(vm, IO_SEND, n - gone);
+        memcpy(op->data, buf + gone, (size_t)(n - gone));
+        op->h = h;
+        op->flags = f;
+        op->how = IO_ALL | (try ? IO_TRIED : 0) | (gone ? IO_REST : 0);
+        int w = fiber_waits(vm, self, op);
+        if (w) return w;
+    }
+    int64_t gone = n - op->n + op->moved;
+    r = gone > 0 ? gone : op->result;
+    io_op_free(op);
+    return ret(vm, 5, mk_int(r));
 }
-static int p_net_send(VM *vm) { return net_send_from(vm, K_STRING, "net_send"); }
-static int p_net_send_bytes(VM *vm) { return net_send_from(vm, K_BYTES, "net_send_bytes"); }
+static int p_net_send(VM *vm) { return net_send_from(vm, K_STRING, PRIM_net_send, "net_send"); }
+static int p_net_send_bytes(VM *vm) { return net_send_from(vm, K_BYTES, PRIM_net_send_bytes, "net_send_bytes"); }
 
 /* The pieces of a gather: a list of strings and the list of their runs,
    (offset, length) after one another. At most NET_PIECES; the arrays are
@@ -4175,7 +4378,11 @@ static int p_net_shutdown(VM *vm) {
     int h = net_int(vm, ARG(1), "net_shutdown"), how = net_int(vm, ARG(0), "net_shutdown");
     return ret(vm, 2, mk_int(sys_net_shutdown(h, how)));
 }
-static int p_net_close(VM *vm) { return ret(vm, 1, mk_int(sys_net_close(net_int(vm, ARG(0), "net_close")))); }
+static int p_net_close(VM *vm) {
+    int h = net_int(vm, ARG(0), "net_close");
+    int64_t r;
+    return ret(vm, 1, mk_int(fiber_close_known(vm, h, &r) ? r : sys_net_close(h)));
+}
 static int p_net_local(VM *vm) {
     int h = net_int(vm, ARG(1), "net_local"), cap;
     char *addr = net_out(vm, ARG(0), &cap, "net_local");
@@ -4215,6 +4422,23 @@ static int p_net_wait(VM *vm) {
     int h = net_int(vm, ARG(2), "net_wait"), ev = net_int(vm, ARG(1), "net_wait");
     check_tag(vm, ARG(0), T_INT, "net_wait");
     int64_t us = val_imm(ARG(0)), start = sys_clock_ns();
+    IoOp *op = fiber_answer(vm);
+    if (!op && us != 0 && fiber_may_wait(vm)) {
+        int r = sys_net_wait(h, ev, 0, NULL);
+        if (r != 0) return ret(vm, 3, mk_int(r));
+        op = fiber_op(vm, IO_POLL, 0);
+        op->h = h;
+        op->events = ev;
+        op->how = IO_TRIED;
+        if (us > 0 && us < (TIME_NEVER - start) / 1000) op->deadline = start + 1000 * us;
+        r = fiber_waits(vm, PRIM_net_wait, op);
+        if (r) return r;
+    }
+    if (op) {
+        int64_t r = op->ended == IO_TIMED_OUT ? 0 : op->result;
+        io_op_free(op);
+        return ret(vm, 3, mk_int(r));
+    }
     for (;;) {
         int r = sys_net_wait(h, ev, wait_left(us, start), wait_flag(vm));
         if (r != -EINTR) return ret(vm, 3, mk_int(r));
@@ -4347,6 +4571,13 @@ static int p_fiber_stat(VM *vm) { check_tag(vm, ARG(0), T_INT, "fiber_stat"); re
 static int p_fiber_wait(VM *vm) { return fiber_wait(vm); }
 static int p_fiber_wait_park(VM *vm) { return fiber_wait_park(vm); }
 static int p_fiber_wait_unpark(VM *vm) { return fiber_wait_unpark(vm); }
+static int p_fiber_wait_until(VM *vm) { check_tag(vm, ARG(1), T_INT, "fiber_wait_until"); return fiber_wait_until(vm); }
+/* which backend serves the operations that wait, "" where none is to be had */
+static int p_rt_io_backend(VM *vm) {
+    Io *io = vm_io(vm);
+    const char *name = io ? io_backend(io) : "";
+    return ret(vm, 1, mk_ptr(vm_string_from(vm, name, (uint32_t)strlen(name))));
+}
 
 #include "foreign_prim.h"
 #include "address_prim.h"

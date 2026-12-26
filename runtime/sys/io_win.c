@@ -412,6 +412,7 @@ static int read_start(Io *io, IoOp *op, PortDesc *k) {
 static int64_t transferred(const IoOp *op, int ok, DWORD went, DWORD error) {
     if (ok) return went;
     if (error == ERROR_BROKEN_PIPE && op->kind == IO_READ) return 0;
+    if (error == ERROR_ACCESS_DENIED) return -EBADF;   /* the wrong end of a pipe, as msvcrt says it */
     return error == ERROR_OPERATION_ABORTED ? -ECANCELED : -sys_win_errno(error);
 }
 /* What a write that is given up had written is not known, so one asks for no

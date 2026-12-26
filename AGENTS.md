@@ -174,8 +174,13 @@ keep these invariants:
   as well (`switch_to_next`, `runtime/register/jit/emit.c`), which changes
   with `fiber_leaves`, `fiber_run` and the queue; it takes the lines of
   `FIBER_RUNNING` from the table. A primitive that may switch has the
-  effect `Switches` in `src/isa/prims.sml`, so that `PRIMPUSH` calls it, and
-  is named in `prim_switches` (`runtime/fiber.h`) where its caller waits. Code
+  effect `Switches` in `src/isa/prims.sml`, so that `PRIMPUSH` calls it. One
+  that may have to wait for something outside the program does not wait in
+  the call where `fiber_may_wait` says that others could run: it asks
+  `fiber_answer` first, tries without waiting, and gives what is not to be
+  had yet to `fiber_waits` (`runtime/fiber.h`), after which it is called
+  again. A descriptor that the program may have named is closed by
+  `fiber_close_fd`. Code
   that writes a value to the stack or the fields of a fiber that does not run
   puts it on the list of the minor collection (`fiber_touch`), and code that
   walks frames beside the running stack does it through `fiber_walk_in` and

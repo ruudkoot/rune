@@ -1997,7 +1997,8 @@ struct
     let
       (* a run with native code writes no image *)
       val saves = not (List.exists (fn (_, args, _) => List.exists (fn a => a = "--native") args) modes)
-      val dir = run ^ "/tags/" ^ String.translate (fn #"/" => "_" | c => str c) vm
+      (* (tags/register and tags/native have one VM, and may run at once) *)
+      val dir = run ^ "/tags/" ^ String.translate (fn #"/" => "_" | c => str c) vm ^ (if saves then "" else "_native")
       val () = (rmTree dir; mkdirs dir)
       fun f x = dir ^ "/" ^ x
       fun padded i = StringCvt.padLeft #"0" 5 (Int.toString i)

@@ -17,6 +17,7 @@
    program that never asks for a library pays nothing for them; the others
    share them from the first one on (files_share). */
 #include "vm.h"
+#include "fiber.h"
 #include "sys/sys.h"
 #include <errno.h>
 
@@ -197,7 +198,7 @@ int64_t file_left(const OpenFile *f) {
 int file_close(VM *vm, OpenFile *f) {
     if (f->fd < 0) return 0;
     int r = file_flush(vm, f), e = errno;
-    if (sys_close_fd(f->fd) != 0 && r == 0) { r = -1; e = errno; }
+    if (fiber_close_fd(vm, f->fd) != 0 && r == 0) { r = -1; e = errno; }
     if (f->buffer) { vm_handle_free(vm, f->buffer - 1); vm_handle_free(vm, f->waiting - 1); }
     free(f->path);
     free(f->out);

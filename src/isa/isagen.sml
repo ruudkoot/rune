@@ -292,6 +292,16 @@ struct
             @ List.map (fn (_, p : primitive) => "  " ^ Int.toString (loaderResult p) ^ ",") ps
             @ ["};",
                "",
+               "/* whether a primitive may give the worker to another fiber (the effect",
+               "   Switches of src/isa/isa.sml; runtime/fiber.h) */",
+               "static inline int prim_switches(int prim) {",
+               "  switch (prim) {"]
+            @ List.map (fn p : primitive => "  case PRIM_" ^ #name p ^ ":") (List.filter (fn p => hasEffect (p, Switches)) prims)
+            @ ["    return 1;",
+               "  default: return 0;",
+               "  }",
+               "}",
+               "",
                "#define RUNE_PRIM_LIST(X) \\"]
             @ List.map (fn (k, p : primitive) => "  X(" ^ #name p ^ ")" ^ (if k < n - 1 then " \\" else "")) ps
             @ ["",

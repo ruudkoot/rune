@@ -346,7 +346,7 @@ struct
           ["Value v = vm_pop(vm);",
            "Obj *c = vm->frames[vm->fp].closure;",
            "if (!c || (obj_kind(c) != K_THUNK && obj_kind(c) != K_IND)) vm_fatal(vm, \"UPDATE outside a suspension\");",
-           "obj_become_ind(vm, c, v);"]),
+           "vm_update(vm, c, v);"]),
      (* Eval/apply proper (the haskell98 roadmap's D15 C, as the register
         set's CLOSUREN, CALLN and TAILCALLN): a closure's parameters in its
         contag (0 for one), a call of m - 1 arguments that tests them, and

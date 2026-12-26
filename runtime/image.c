@@ -43,6 +43,7 @@
 #include "intinf.h"
 #include "foreign.h"
 #include "sys/sys.h"
+#include "fiber.h"
 #include <fenv.h>
 #include <errno.h>
 
@@ -1013,7 +1014,7 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
 static void interrupt_again(VM *vm) {
     vm_interrupt_bits(vm, ~0, vm->fiber->limit_pending && !vm->fiber->interrupt_mask ? INTERRUPT_LIMIT : 0);   /* a limit pending at the save (vm_limit_passed) */
     /* the calls' poll (vm.h, M6), and native code's allocations' (D30 B) */
-    if (vm->interrupt_exn) sys_interrupt_catch(&vm->interrupt, &vm->stack_room, &vm->alloc_limit);
+    if (vm->interrupt_exn) sys_interrupt_catch(&vm->interrupt, &vm->stack_room, &vm->alloc_limit, fiber_interrupted, vm);
     else sys_interrupt_leave(&vm->interrupt);
 }
 
@@ -1061,6 +1062,7 @@ int vm_become(VM *vm, const char *path) {
     next->shared->intinf_mode = vm->shared->intinf_mode;
     next->shared->processors = vm->shared->processors;      /* the same process, on the same machine */
     next->shared->intinf_stats = vm->shared->intinf_stats;
+    next->shared->io_name = vm->shared->io_name;
     files_flush(vm);
     if (!read_image(next, sys_fopen(path, "rb"), IMAGE_SAVE, &floor, err, sizeof err)) {
         vm_release(next);
@@ -1089,10 +1091,18 @@ int vm_become(VM *vm, const char *path) {
     next->shared->gc_verify = vm->shared->gc_verify;
     JitOwn own = vm->jit_own;   /* and the worker's part of it, which is not to go with this world */
     memset(&vm->jit_own, 0, sizeof own);
+    /* the context of operations that wait too: the process's (it is there
+       where --io= named its backend: a program with fibers was refused) */
+    struct Io *io = vm->io;
+    struct IoHub *io_hub = vm->shared->io_hub;
+    vm->io = NULL;
+    vm->shared->io_hub = NULL;
     /* Nothing of this world is read again, so it goes before the other takes
        its place; the path was copied out of the heap by the caller. */
     if (vm_release(vm)) {
         vm->jit_own = own;
+        vm->io = io;
+        vm->shared->io_hub = io_hub;
         vm->fiber->io_errno = foreign_error(vm->shared->foreign)->error_number;
         sys_set_errno(vm->fiber->io_errno);
         vm_destroy(next);
@@ -1108,6 +1118,8 @@ int vm_become(VM *vm, const char *path) {
     free(next);
     vm->jit_own = own;
     vm->shared = shared;
+    shared->io_hub = io_hub;
+    vm->io = io;
     vm->fiber = fiber;
     shared->workers = vm;
     shared->fibers = shared->sched.first = fiber;   /* (the world of an image has one) */

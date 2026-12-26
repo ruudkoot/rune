@@ -1099,6 +1099,7 @@ char *sys_topology_file(const char *root, const char *path) {
 #endif
 int sys_topology(struct Topology *t, int what) { (void)t; (void)what; errno = ENOSYS; return -1; }
 int sys_alarm(int seconds) { return (int)alarm((unsigned)seconds); }
+void sys_alarm_rings(void) { raise(SIGALRM); }
 int sys_pause(void) { pause(); return 0; }
 static void term_restore(void);
 #ifdef RUNE_COV
@@ -1314,7 +1315,12 @@ int64_t sys_try_fd(int fd, char *buf, int64_t n, int write) {
     q.fd = fd; q.events = write ? POLLOUT : POLLIN; q.revents = 0;
     do k = poll(&q, 1, 0); while (k < 0 && errno == EINTR);
     if (k < 0) return -1;
-    if (k == 0) { errno = EAGAIN; return -1; }
+    if (k == 0) {
+        /* the wrong end of a pipe is never ready, and would be waited for */
+        int how = fcntl(fd, F_GETFL) & O_ACCMODE;
+        errno = how == (write ? O_RDONLY : O_WRONLY) ? EBADF : EAGAIN;
+        return -1;
+    }
     return write ? sys_write_fd(fd, buf, n < PIPE_BUF ? n : PIPE_BUF) : sys_read_fd(fd, buf, n, NULL);
 }
 int64_t sys_pread_fd(int fd, char *buf, int64_t n, int64_t offset) {
@@ -3442,30 +3448,39 @@ int sys_code_marker(const char *path) {
    ignored, since the program asked; what there was before is put back when
    nobody catches it any more. One handler tells everybody who catches it.
    All of it is signal_lock's. */
-typedef struct Catcher { struct Catcher *next; volatile int *flag; volatile uintptr_t *limit, *alloc; } Catcher;
+typedef struct Catcher {
+    struct Catcher *next;
+    volatile int *flag;
+    volatile uintptr_t *limit, *alloc;
+    void (*tell)(void *);
+    void *who;
+} Catcher;
 static Catcher *catchers;
 static struct sigaction interrupt_before;
 static void on_interrupt(int sig) {
     (void)sig;
     sigset_t before;
+    int kept = errno;   /* the code that is interrupted may be about to read it */
     signals_hold(&before);
     for (Catcher *c = catchers; c; c = c->next) {
         /* the other bits of the flag are the VM's own (VM.interrupt) */
         __atomic_fetch_or(c->flag, 1, __ATOMIC_SEQ_CST);
         if (c->limit) __atomic_store_n(c->limit, 0, __ATOMIC_SEQ_CST);
         if (c->alloc) __atomic_store_n(c->alloc, 0, __ATOMIC_SEQ_CST);
+        if (c->tell) c->tell(c->who);
     }
     signals_let_go(&before);
+    errno = kept;
 }
-int sys_interrupt_catch(volatile int *flag, volatile uintptr_t *limit, volatile uintptr_t *alloc) {
+int sys_interrupt_catch(volatile int *flag, volatile uintptr_t *limit, volatile uintptr_t *alloc, void (*tell)(void *), void *who) {
     Catcher *c = malloc(sizeof *c), *known;
     if (!c) { errno = ENOMEM; return -1; }
-    c->flag = flag; c->limit = limit; c->alloc = alloc;
+    c->flag = flag; c->limit = limit; c->alloc = alloc; c->tell = tell; c->who = who;
     int r = 0;
     sigset_t before;
     signals_hold(&before);
     for (known = catchers; known && known->flag != flag; known = known->next) { }
-    if (known) { known->limit = limit; known->alloc = alloc; }
+    if (known) { known->limit = limit; known->alloc = alloc; known->tell = tell; known->who = who; }
     else if (!catchers) {
         struct sigaction sa;
         memset(&sa, 0, sizeof sa);

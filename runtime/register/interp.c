@@ -19,6 +19,9 @@
    the loop prints every instruction (--trace), so that the first need not
    ask. */
 #include "reg_words.h"
+#ifdef RUNE_FIBER_TURNS
+#include "fiber.h"
+#endif
 
 /* the frame on top handed to the driver, where function f has native code
    (runtime/register/jit.h): the VM made exact first */
@@ -67,9 +70,15 @@
         switch (poll_slow(vm, (len), (call))) { \
         case 1: RELOAD(); RAISED(); NEXT; \
         case 2: return RUN_INTERP; \
+        TURNED() \
         default: break; \
         } \
     } else (void)0
+#ifdef RUNE_FIBER_TURNS   /* another fiber's turn (runtime/fiber.h, fiber_turn) */
+#define TURNED() case PRIM_SWITCHED: RELOAD(); RESUME_NATIVE(vm->func, pc); NEXT;
+#else
+#define TURNED()
+#endif
 /* a call's poll, which raises a limit the program catches too (vm_limit_due),
    and a jump back's, which does not */
 #define POLL(len) POLL_AT((len), 1)
@@ -82,6 +91,9 @@
 __attribute__((noinline, cold))
 #endif
 static int poll_slow(VM *vm, uint32_t len, int call) {
+#ifdef RUNE_FIBER_TURNS
+    if (fiber_turn(vm, len)) return PRIM_SWITCHED;
+#endif
     if (!(vm->interrupt & 2) && vm->fiber->interrupt_mask) return 0;
     if ((vm->interrupt & 2) || ((vm->interrupt & 1) && vm->shared->dbg && vm->shared->dbg->pauses && dbg_pause(vm))) {
         vm->pc -= len;
@@ -190,7 +202,7 @@ int vm_loop(VM *vm) {
     for (;;) {
         /* debug mode: the debug loop, which gives the program back when it
            ends (runtime/debug.c) */
-        if (r == RUN_INTERP && vm->shared->dbg && vm->shared->dbg->on) {
+        if (r != RUN_NATIVE && vm->shared->dbg && vm->shared->dbg->on) {
             vm->shared->dbg->running = 1;
             r = loop_debug(vm, NULL);
             vm->shared->dbg->running = 0;

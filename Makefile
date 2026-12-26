@@ -208,9 +208,9 @@ FFI_LIBS := $(if $(filter 1,$(FFI_ENABLED)),$(if $(FFI_PREFIX),$(FFI_PREFIX)/lib
 FFI_INPUTS := $(if $(and $(filter 1,$(FFI_ENABLED)),$(FFI_PREFIX)),$(wildcard $(FFI_PREFIX)/include/ffi.h $(FFI_PREFIX)/include/ffitarget.h $(FFI_PREFIX)/lib/libffi.a $(FFI_PREFIX)/rune-ffi-dependency.json))
 build/librune/foreign.o bin/runevm bin/runevm-stack bin/runevm-asan bin/runevm-stack-asan: $(FFI_INPUTS)
 RT_SRCS := runtime/callback.c runtime/foreign.c runtime/intinf.c runtime/files.c runtime/runtime.c runtime/heap.c runtime/gc/chunk.c runtime/gc/copy.c runtime/gc/minor.c runtime/gc/los.c runtime/gc/mark.c runtime/gc/immix.c runtime/gc/segfit.c runtime/gc/compact.c runtime/gc/cycle.c runtime/gc/check.c runtime/gc/log.c runtime/gc/share.c runtime/gc/caf.c runtime/loader.c runtime/debug.c runtime/stack/isa_stack.c runtime/prims.c runtime/image.c runtime/topology.c runtime/sys/sysfs.c runtime/gc/fibers.c runtime/fiber.c
-# (runevm --copies and the threads it runs on, and operations that wait,
-# which have threads too: of the command-line VMs alone, since a native
-# executable's runtime starts no thread)
+# (runevm --copies is of the command-line VMs alone; operations that wait,
+# and the threads that help with them, are of a native executable's runtime
+# too, which starts none while its programs have one fiber alone)
 IO_SRCS         := runtime/io.c runtime/timer.c runtime/sys/io_$(SYS).c $(if $(filter posix,$(SYS)),runtime/sys/io_uring.c)
 WIN_IO_SRCS     := runtime/io.c runtime/timer.c runtime/sys/io_win.c
 COPIES_SRCS     := runtime/copies.c runtime/sys/threads_$(SYS).c $(IO_SRCS)
@@ -1260,7 +1260,7 @@ bin/runevm-sml: $(NEW_LOOP) build/librune.a $(VM_HDRS) $(NEW_HDRS) $(JIT_HDRS) |
 EXE_FLAGS := -fPIC -fno-plt -fvisibility=hidden -ftls-model=local-exec -fcf-protection=return
 EXE_SRCS := runtime/main.c runtime/native/start.c runtime/register/interp.c runtime/register/debug_loop.c \
             runtime/register/isa_regs.c runtime/register/live.c $(JIT_SRCS) \
-            $(filter-out runtime/stack/isa_stack.c,$(RT_SRCS)) runtime/sys/sys_$(SYS).c
+            $(filter-out runtime/stack/isa_stack.c,$(RT_SRCS)) $(filter-out runtime/copies.c,$(COPIES_SRCS)) runtime/sys/sys_$(SYS).c
 EXE_OBJS := $(patsubst runtime/%.c,build/librunevm/%.o,$(EXE_SRCS))
 build/librunevm/main.o: EXE_FLAGS += -DRUNE_EMBEDDED=1
 build/librunevm/%.o: runtime/%.c $(RT_HDRS) $(NEW_HDRS) $(JIT_HDRS) build/foreign-selected build/gmp/selected $(GMP_DIR)/config.mk | build/.doctor-vm
@@ -1339,7 +1339,7 @@ build/tsan/planted_race.o: tests/concurrency/planted_race.c $(RT_HDRS) Makefile 
 build/tsan/heap_test.o build/tsan/cells_test.o: build/tsan/%.o: tests/runtime/%.c $(RT_HDRS) Makefile | build/.doctor-tsan
 	@mkdir -p $(dir $@)
 	$(TSAN_CC) $(TSAN_CFLAGS) $(RT_INC) -c -o $@ $<
-build/heap_test-tsan build/cells_test-tsan: build/%-tsan: build/tsan/%.o $(patsubst runtime/%.c,build/tsan/%.o,$(RT_SRCS) runtime/sys/sys_$(SYS).c runtime/sys/threads_$(SYS).c)
+build/heap_test-tsan build/cells_test-tsan: build/%-tsan: build/tsan/%.o $(patsubst runtime/%.c,build/tsan/%.o,$(RT_SRCS) $(IO_SRCS) runtime/sys/threads_$(SYS).c runtime/sys/sys_$(SYS).c)
 	$(TSAN_CC) $(TSAN_CFLAGS) -o $@ $^ $(GMP_LDLIBS) $(VM_LIBS)
 # and that of operations that wait (tests/runtime/io_test.c)
 build/tsan/io_test.o: tests/runtime/io_test.c $(RT_HDRS) Makefile | build/.doctor-tsan
@@ -1368,6 +1368,8 @@ mutant-compiles:
 	$(CC) $(CFLAGS) -DRUNE_JIT=$(RUNE_JIT) $(MUTANT_FLAGS) -fsyntax-only $(addprefix $(MUTANT)/,$(MUTANT_SRCS))
 $(MUTANT)/runevm:
 	$(CC) $(CFLAGS) -DRUNE_JIT=$(RUNE_JIT) $(MUTANT_FLAGS) -o $@ $(addprefix $(MUTANT)/,$(NEW_SRCS)) $(GMP_LDLIBS) $(VM_LIBS)
+$(MUTANT)/runevm-turns:
+	$(CC) $(CFLAGS) -DRUNE_JIT=$(RUNE_JIT) -DRUNE_FIBER_TURNS $(MUTANT_FLAGS) -o $@ $(addprefix $(MUTANT)/,$(NEW_SRCS)) $(GMP_LDLIBS) $(VM_LIBS)
 $(MUTANT)/io_test-asan:
 	$(CC) $(ASAN_CFLAGS) -I$(MUTANT)/runtime -o $@ tests/runtime/io_test.c $(patsubst runtime/%,$(MUTANT)/runtime/%,$(IO_LATE_RT)) $(VM_LIBS)
 $(MUTANT)/io_test-tsan:
@@ -1410,6 +1412,12 @@ bin/runevm-rawhomes: build/foreign-selected $(NEW_SRCS) $(VM_HDRS) $(NEW_HDRS) $
 bin/runevm-gcbits: build/foreign-selected $(NEW_SRCS) $(VM_HDRS) $(NEW_HDRS) $(JIT_HDRS) $(GMP_DIR)/config.mk build/gmp/selected | build/.doctor-vm
 	@mkdir -p bin
 	$(CC) $(CFLAGS) -DRUNE_JIT=$(RUNE_JIT) -DRUNE_GC_BITS $(RT_INC) $(GMP_FLAGS) $(FFI_FLAGS) -o $@ $(NEW_SRCS) $(GMP_LDLIBS) $(VM_LIBS)
+# A VM whose fibers give the worker away at their polls too, for the tests of
+# what holds between a fiber's instructions when others run there
+# (runtime/fiber.h, fiber_turn; docs/runtime.md, Fibers).
+bin/runevm-turns: build/foreign-selected $(NEW_SRCS) $(VM_HDRS) $(NEW_HDRS) $(JIT_HDRS) $(GMP_DIR)/config.mk build/gmp/selected | build/.doctor-vm
+	@mkdir -p bin
+	$(CC) $(CFLAGS) -DRUNE_JIT=$(RUNE_JIT) -DRUNE_FIBER_TURNS $(RT_INC) $(GMP_FLAGS) $(FFI_FLAGS) -o $@ $(NEW_SRCS) $(GMP_LDLIBS) $(VM_LIBS)
 bin/runevm-cards: build/foreign-selected $(NEW_SRCS) $(VM_HDRS) $(NEW_HDRS) $(JIT_HDRS) $(GMP_DIR)/config.mk build/gmp/selected | build/.doctor-vm
 	@mkdir -p bin
 	$(CC) $(CFLAGS) -DRUNE_JIT=$(RUNE_JIT) -DRUNE_BARRIER_CARDS $(RT_INC) $(GMP_FLAGS) $(FFI_FLAGS) -o $@ $(NEW_SRCS) $(GMP_LDLIBS) $(VM_LIBS)
@@ -1635,7 +1643,7 @@ bin/runevm32.exe: $(WIN_NEW_SRCS) $(VM_HDRS) $(NEW_HDRS) $(GMP_CROSS_TOOL) build
 # the compiler links an executable with lib/link from the two alone, on Linux
 # as on Windows. GMP and libffi as bin/runevm.exe has them.
 WIN_EXE := build/x86_64-windows
-WIN_EXE_OBJS := $(patsubst runtime/%.c,$(WIN_EXE)/librunevm/%.o,$(filter-out $(WIN_COPIES_SRCS),$(WIN_NEW_SRCS)))
+WIN_EXE_OBJS := $(patsubst runtime/%.c,$(WIN_EXE)/librunevm/%.o,$(filter-out runtime/copies.c,$(WIN_NEW_SRCS)))
 # (read when a recipe runs, once configure-gmp has written it)
 win_exe_gmp = $(shell sed -n 's/^$(1) := //p' $(WIN_EXE)/gmp/config.mk)
 $(WIN_EXE)/gmp/config.mk: $(GMP_CROSS_TOOL) $(wildcard $(GMP_WIN64_PREFIX)/include/gmp.h $(GMP_WIN64_PREFIX)/lib/libgmp.a $(GMP_WIN64_PREFIX)/rune-gmp.json) | build/.doctor-windows
@@ -1791,7 +1799,7 @@ bin/runevm-aarch64: bin/runevm-aarch64.bin Makefile
 # (-mno-outline-atomics; runtime/native/start.c has __clear_cache).
 A64EXE := build/aarch64-linux
 A64EXE_FLAGS := -fPIC -fvisibility=hidden -ftls-model=local-exec -mno-outline-atomics
-A64EXE_SRCS := runtime/native/start.c $(filter-out $(COPIES_SRCS),$(NEW_SRCS_A64))
+A64EXE_SRCS := runtime/native/start.c $(filter-out runtime/copies.c,$(NEW_SRCS_A64))
 A64EXE_OBJS := $(patsubst runtime/%.c,$(A64EXE)/librunevm/%.o,$(A64EXE_SRCS))
 ifeq ($(HOST_AARCH64),yes)
 A64EXE_CC = $(CC)
@@ -1950,19 +1958,21 @@ RUNE_TEST = GC_STRESS=$(GC_STRESS) $(if $(filter command line environment,$(orig
             bin/rune-test run $(if $(filter command line environment,$(origin JOBS)),-j $(JOBS))
 LOW_LEVEL_BINS := build/heap_test build/cells_test build/heap_test-gcbits build/heap_test-cards \
                   build/register/x64_test build/register/x64_fail_test build/register/a64_test build/register/a64_fail_test build/register/masm_test build/register/divconst_test
-build/heap_test: tests/runtime/heap_test.c $(RT_SRCS) runtime/sys/sys_$(SYS).c $(VM_HDRS) runtime/census/census.h Makefile
+# (the runtime without a VM's loop and its main, for the C tests of it)
+RT_TEST_SRCS := $(RT_SRCS) $(IO_SRCS) runtime/sys/threads_$(SYS).c runtime/sys/sys_$(SYS).c
+build/heap_test: tests/runtime/heap_test.c $(RT_TEST_SRCS) $(VM_HDRS) runtime/census/census.h Makefile
 	@mkdir -p build
-	$(CC) $(CFLAGS) $(RT_INC) -o $@ tests/runtime/heap_test.c $(RT_SRCS) runtime/sys/sys_$(SYS).c $(VM_LIBS)
+	$(CC) $(CFLAGS) $(RT_INC) -o $@ tests/runtime/heap_test.c $(RT_TEST_SRCS) $(VM_LIBS)
 # a field that threads share (runtime/value.h), on the runtime as built
-build/cells_test: tests/runtime/cells_test.c $(RT_SRCS) runtime/sys/sys_$(SYS).c runtime/sys/threads_$(SYS).c $(VM_HDRS) runtime/census/census.h Makefile
+build/cells_test: tests/runtime/cells_test.c $(RT_TEST_SRCS) $(VM_HDRS) runtime/census/census.h Makefile
 	@mkdir -p build
-	$(CC) $(CFLAGS) $(RT_INC) -o $@ tests/runtime/cells_test.c $(RT_SRCS) runtime/sys/sys_$(SYS).c runtime/sys/threads_$(SYS).c $(VM_LIBS)
-build/heap_test-gcbits: tests/runtime/heap_test.c $(RT_SRCS) runtime/sys/sys_$(SYS).c $(VM_HDRS) runtime/census/census.h Makefile
+	$(CC) $(CFLAGS) $(RT_INC) -o $@ tests/runtime/cells_test.c $(RT_TEST_SRCS) $(VM_LIBS)
+build/heap_test-gcbits: tests/runtime/heap_test.c $(RT_TEST_SRCS) $(VM_HDRS) runtime/census/census.h Makefile
 	@mkdir -p build
-	$(CC) $(CFLAGS) -DRUNE_GC_BITS $(RT_INC) -o $@ tests/runtime/heap_test.c $(RT_SRCS) runtime/sys/sys_$(SYS).c $(VM_LIBS)
-build/heap_test-cards: tests/runtime/heap_test.c $(RT_SRCS) runtime/sys/sys_$(SYS).c $(VM_HDRS) runtime/census/census.h Makefile
+	$(CC) $(CFLAGS) -DRUNE_GC_BITS $(RT_INC) -o $@ tests/runtime/heap_test.c $(RT_TEST_SRCS) $(VM_LIBS)
+build/heap_test-cards: tests/runtime/heap_test.c $(RT_TEST_SRCS) $(VM_HDRS) runtime/census/census.h Makefile
 	@mkdir -p build
-	$(CC) $(CFLAGS) -DRUNE_BARRIER_CARDS $(RT_INC) -o $@ tests/runtime/heap_test.c $(RT_SRCS) runtime/sys/sys_$(SYS).c $(VM_LIBS)
+	$(CC) $(CFLAGS) -DRUNE_BARRIER_CARDS $(RT_INC) -o $@ tests/runtime/heap_test.c $(RT_TEST_SRCS) $(VM_LIBS)
 # The C tests of operations that wait and of the heap of timers
 # (docs/runtime.md, Operations that wait): on the runtime's files they stand
 # on, IO_TEST_RT, with no VM; with a ring of 4 entries and 2 buffers that

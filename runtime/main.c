@@ -7,12 +7,14 @@
 #include "vm.h"
 #include "intinf.h"
 #include "sys/sys.h"
+#include "fiber.h"
+#include "io_ops.h"
 #if defined(RUNE_CENSUS) || defined(RUNE_PCCOV)
 #include "register/jit.h"
 #endif
-/* runevm --copies (copies.h) is a test's: not in a native executable, whose
-   runtime starts no thread (sys.h, sys_thread_start), nor in the census's
-   VMs, which write files that are the process's */
+/* runevm --copies (copies.h) is a test's: not in a native executable, which
+   is one program's, nor in the census's VMs, which write files that are the
+   process's */
 #if !defined(RUNE_EMBEDDED) && !defined(RUNE_CENSUS) && !defined(RUNE_PCCOV)
 #define RUNE_COPIES 1
 #include "copies.h"
@@ -118,6 +120,9 @@ static void usage(void) {
         "  --intinf-stats  report backend and native arithmetic allocations\n"
         "  --processors=N  what Runtime.processors says: a number, threads (the default: the hardware\n"
         "                  threads the program may use, its quota of time among them) or cores (docs/runtime.md)\n"
+        "  --io=BACKEND    what serves the operations that fibers wait for: uring or epoll on Linux, port\n"
+        "                  on Windows, and no other in its place; without it the first the system gives,\n"
+        "                  in that order (docs/runtime.md, Operations that wait)\n"
         "  --version       print the version and exit\n"
 #ifdef RUNE_CENSUS
         "  --census-dir DIR     census VM: write the allocation traces of docs/census.md into DIR\n"
@@ -199,6 +204,30 @@ static int processors_arg(const char *text, int *out) {
     return n > 0;
 }
 
+/* --io=NAME, or RUNEVM_IO's name where that is not given (from: which of the
+   two): the worker's context made at once with that backend, so that one the
+   system has not, or refuses, ends the program before it began. 0 then, and
+   it is said why; without a name nothing is done, and the first operation
+   that waits makes the context of what is to be had (fiber_io) */
+static int io_named(const char *name, const char *from) {
+    int i = 0;
+    while (name && io_name(i) && strcmp(io_name(i), name) != 0) i++;
+    if (!name || io_name(i)) return 1;
+    fprintf(stderr, "runevm: %s=%s: this system has", from, name);
+    for (i = 0; io_name(i); i++) fprintf(stderr, "%s %s", i == 0 ? "" : io_name(i + 1) ? "," : " and", io_name(i));
+    fputs("\n", stderr);
+    return 0;
+}
+static int io_begun(VM *vm, const char *name, const char *from) {
+    vm->shared->io_name = name;
+    if (!name || vm_io(vm)) return 1;
+    char said[SYS_ERROR_MSG];
+    sys_error_msg(sys_errno(), said, sizeof said);
+    fprintf(stderr, "runevm: %s=%s: not to be had here: %s\n", from, name, said);
+    vm_destroy(vm);
+    return 0;
+}
+
 /* The VM's command line, argv[0] its name: its options, then the program's
    file and the program's arguments; or, for a native executable, the
    options alone, the program linked and its arguments pargc and pargv. The
@@ -216,7 +245,7 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
     int jit_check = 0, jit_given = 0;
     JitOptions jit;
     memset(&jit, 0, sizeof jit);
-    const char *resume = NULL, *restore = NULL, *gc_log = NULL, *name = NULL;
+    const char *resume = NULL, *restore = NULL, *gc_log = NULL, *name = NULL, *io = NULL, *io_from = "--io";
 #ifdef RUNE_CENSUS
     const char *census_dir = NULL;
     size_t census_every_arg = 32768, census_fields = 1, census_ids = 0;
@@ -242,6 +271,8 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
         } else if (strncmp(argv[i], "--processors=", 13) == 0) {
             if (!processors_arg(argv[i] + 13, &processors)) { usage(); return 2; }
             processors_given = 1;
+        } else if (strncmp(argv[i], "--io=", 5) == 0) {
+            io = argv[i] + 5;
         } else if (strcmp(argv[i], "--intinf-stats") == 0) intinf_stats = 1;
         else if (strcmp(argv[i], "--stack-size") == 0 && i + 1 < argc) {
             if (!size_arg(argv[++i], &stack) || stack < 65536) { usage(); return 2; }
@@ -364,6 +395,9 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
         return 2;
     }
     free(named);
+    /* RUNEVM_IO as RUNEVM_JIT is (kept for the run: VMShared.io_name) */
+    if (!io && !linked && (io = sys_getenv("RUNEVM_IO")) != NULL) io_from = "RUNEVM_IO";
+    if (!io_named(io, io_from)) return 2;
     VM arithmetic = {0};
     VMShared options = {0};
     arithmetic.shared = &options;
@@ -438,6 +472,7 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
             free((char *)vm->progname);   /* the image's: vm->owns_args */
             vm->progname = n;
         }
+        if (!io_begun(vm, io, io_from)) return 2;
         vm_exit(vm, vm_loop(vm));   /* does not return */
     }
     if (resume) {
@@ -462,6 +497,7 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
 #ifdef RUNE_EMBEDDED
         vm->shared->linked = linked && linked_same(vm, linked) ? linked : NULL;
 #endif
+        if (!io_begun(vm, io, io_from)) return 2;
         vm_exit(vm, vm_loop(vm));   /* does not return */
     }
     if (!linked && i >= argc) { usage(); return 2; }
@@ -531,6 +567,7 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
 #ifdef RUNE_PCCOV
     if (getenv("RUNE_PCCOV")) pccov_begin(&vm->prog);
 #endif
+    if (!io_begun(vm, io, io_from)) return 2;
     if (host) host->ready(host, vm);
     vm_exit(vm, vm_run(vm));   /* does not return */
     return 0;

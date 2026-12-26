@@ -1,4 +1,4 @@
-(* requires: Fiber Atomic Int List Real String *)
+(* requires: Fiber Atomic Int List Real Runtime String Time *)
 (* Fibers, by the text of FIBER. The checks whose case begins with another-
    have a second fiber, which FIBER/one-fiber-alone says where there is none;
    the rest are what a fiber sees that is alone. Nothing here depends on
@@ -88,6 +88,29 @@ struct
           val c = F.unpark (old, 5)
         in if a orelse not b orelse c then 0 else F.park new end)
 
+  (* a wait with a time at which it ends *)
+  fun after ms = Time.+ (Runtime.clock (), Time.fromMilliseconds ms)
+  val () = eqO ("Fiber.parkUntil/given-before", SOME 1, fn () =>
+        let val w = F.wait () in ignore (F.unpark (w, 1)); F.parkUntil (w, after 60000) end)
+  val () = eqO ("Fiber.parkUntil/given-before-a-time-that-is-past", SOME 1, fn () =>
+        let val w = F.wait () in ignore (F.unpark (w, 1)); F.parkUntil (w, Time.zeroTime) end)
+  val () = eqO ("Fiber.parkUntil/a-time-that-is-past", NONE, fn () => F.parkUntil (F.wait (), Time.zeroTime))
+  val () = T.check ("Fiber.parkUntil/not-before-the-time", fn () =>
+        let val t = after 20 val w : int F.wait = F.wait ()
+        in not (isSome (F.parkUntil (w, t))) andalso Time.>= (Runtime.clock (), t) end)
+  val () = eqB ("Fiber.parkUntil/the-time-ends-the-wait", false, fn () =>
+        let val w = F.wait () in ignore (F.parkUntil (w, after 1)); F.unpark (w, 1) end)
+  val () = T.raises ("Fiber.parkUntil/twice", isFail, fn () =>
+        let val w : int F.wait = F.wait () in ignore (F.parkUntil (w, Time.zeroTime)); F.parkUntil (w, Time.zeroTime) end)
+  val () = T.raises ("Fiber.parkUntil/of-the-one-before", isFail, fn () =>
+        let val old : int F.wait = F.wait () val new : int F.wait = F.wait () in F.parkUntil (old, Time.zeroTime) end)
+  val () = eqI ("Fiber.parkUntil/the-next-is-parked-on", 2, fn () =>
+        let
+          val old : int F.wait = F.wait ()
+          val none = F.parkUntil (old, after 1)
+          val new = F.wait ()
+        in if isSome none orelse F.unpark (old, 1) orelse not (F.unpark (new, 2)) then 0 else F.park new end)
+
   (* a fiber's values under keys *)
   val () = eqO ("Fiber.key/none-yet", NONE, fn () => F.getLocal (F.key ()))
   val () = eqO ("Fiber.key/each-its-own", NONE, fn () =>
@@ -171,6 +194,29 @@ struct
           val _ = F.spawn (fn () => echo 1000)
           fun ask i = i = 1000 orelse ((put (there, i); take back) = i + 1 andalso ask (i + 1))
         in ask 0 end)
+  val () = eqO ("Fiber.parkUntil/another-gives-first", SOME 7, fn () =>
+        let val w = F.wait () val _ = F.spawn (fn () => ignore (F.unpark (w, 7))) in F.parkUntil (w, after 60000) end)
+  val () = T.eq (T.pair (T.option T.int, T.bool)) ("Fiber.parkUntil/another-gives-too-late", (NONE, false), fn () =>
+        let
+          val told = A.new NONE
+          val w = F.wait ()
+          val over = A.new false
+          fun late () = if A.get over then A.set (told, SOME (F.unpark (w, 7))) else (F.yield (); late ())
+          val _ = F.spawn late
+          val got = F.parkUntil (w, after 1)
+          val () = A.set (over, true)
+          fun look () = case A.get told of SOME b => b | NONE => (F.yield (); look ())
+        in (got, look ()) end)
+  val () = eqL ("Fiber.parkUntil/another-each-at-its-time", [1, 2, 3], fn () =>
+        let
+          val seen = A.new []
+          val done = F.wait ()
+          val now = Runtime.clock ()
+          fun wakes i () =
+            (ignore (F.parkUntil (F.wait () : int F.wait, Time.+ (now, Time.fromMilliseconds (Int.toLarge (30 * i)))));
+             A.set (seen, i :: A.get seen); if i = 3 then ignore (F.unpark (done, ())) else ())
+          val _ = List.app (fn i => ignore (F.spawn (wakes i))) [3, 1, 2]
+        in F.park done; List.rev (A.get seen) end)
   val () = eqB ("Fiber.park/another-fibers-wait", true, fn () =>
         let val mine : int F.wait = F.wait ()
             val answer = A.new NONE

@@ -145,7 +145,7 @@ void gc_shade_code(VM *vm, Obj *o) {
 #if defined(__GNUC__)
 __attribute__((always_inline))
 #endif
-static inline size_t mark_some_as(VM *vm, size_t want, size_t most, int cafs) {
+static inline size_t mark_some_as(VM *vm, size_t want, size_t most, int cafs, int held) {
     GcState *g = &vm->gc;
     GcCounts *count = &vm->gc_counts;
     size_t done = 0, marked0 = g->cycle_marked;
@@ -161,13 +161,14 @@ static inline size_t mark_some_as(VM *vm, size_t want, size_t most, int cafs) {
         if (cafs && i == 0 && caf_runs(o) && caf_code_due(vm, o)) caf_code(vm, o, shade_value);
         Value *f = obj_fields(o);
         uint64_t n = obj_scanned_fields_huge(o);   /* of one made an indirection since, the first (of any length: value.h) */
-        if (i >= n) {
-            /* a fiber's object: its stack, whole, taken as the object's fields are (fibers.c) */
-            if (obj_kind(o) == K_THUNK && o->contag == THUNK_FIBER) {
+        if (i >= n || held) {
+            /* a fiber's object, or a suspension that names one: its stack,
+               whole, taken as the object's fields are (fibers.c) */
+            if (obj_kind(o) == K_THUNK && gc_names_fiber(o)) {
                 gc_fiber_reached(vm, o);
-                done += gc_fibers_scan(vm, shade_value, 0) * CYCLE_FIELD_WORK;
+                done += gc_fibers_scan(vm, shade_value, 0, cafs ? CAFS_NOW : CAFS_NONE) * CYCLE_FIELD_WORK;
             }
-            continue;
+            if (i >= n) continue;
         }
         uint64_t end = n - i > CYCLE_PART ? i + CYCLE_PART : n;
         for (uint64_t k = i; k < end; k++) shade_value(vm, &f[k]);
@@ -179,9 +180,11 @@ static inline size_t mark_some_as(VM *vm, size_t want, size_t most, int cafs) {
     return done;
 }
 /* a loop of its own where the cycle keeps its globals by the CAF tables,
-   so that one that does not tests nothing more */
+   so that one that does not tests nothing more; and one where lazy ML's
+   suspensions, which are followed as they are held, may name a fiber */
 static size_t mark_some(VM *vm, size_t want, size_t most) {
-    return vm->gc.cycle_cafs ? mark_some_as(vm, want, most, 1) : mark_some_as(vm, want, most, 0);
+    if (vm->prog.reruns && vm->shared->sched.used) return mark_some_as(vm, want, most, vm->gc.cycle_cafs, 1);
+    return vm->gc.cycle_cafs ? mark_some_as(vm, want, most, 1, 0) : mark_some_as(vm, want, most, 0, 0);
 }
 static int gray_left(const VM *vm) { return vm->gc.ngray || vm->gc.gray_part; }
 
@@ -212,13 +215,13 @@ static void cycle_begin(VM *vm) {
         OTHER_ROOTS(vm, SHADE_VALUE, SHADE_OBJ);
 #undef SHADE_VALUE
 #undef SHADE_OBJ
-        /* the stacks of the fibers that are ready with the running one's;
-           a parked one's where its object is reached or before it is
-           written (fibers.c) */
-        if (vm->shared->sched.used) {
-            gc_fibers_roots(vm, shade_value);
-            (void)gc_fibers_scan(vm, shade_value, 0);
-        }
+    }
+    /* the stacks of the fibers that are ready with the running one's; one
+       that waits where its object is reached or before it is written
+       (fibers.c) */
+    if (vm->shared->sched.used) {
+        gc_fibers_roots(vm, shade_value);
+        (void)gc_fibers_scan(vm, shade_value, 0, vm->gc.cycle_cafs ? CAFS_NOW : CAFS_NONE);
     }
 }
 

@@ -95,8 +95,10 @@ enum {
                             for the READs and RECVs of this context alone: no other, no POLL, no NET_MSG_PEEK and
                             no call past the interface finds it */
     IO_SLOW = 16,        /* a file's or a path's: it may take long, so a helper's, where the thread itself would do it */
-    IO_MAY_LEAVE = 32    /* CALL: nobody needs to know how it ends. Cancelled, or past its deadline, it is over at
+    IO_MAY_LEAVE = 32,   /* CALL: nobody needs to know how it ends. Cancelled, or past its deadline, it is over at
                             once, though the helper is still in it; data stays with the helper and is NULL here */
+    IO_REST = 64         /* the caller's own note, which nothing here reads: this is what was left of something
+                            larger, some of which had gone before */
 };
 
 /* ---- how it ended: op->ended. The result says the same: -ETIMEDOUT,
@@ -162,11 +164,18 @@ typedef struct {
 } IoHubOptions;
 enum { IO_HELPERS = 16 };
 
+/* the name of the ith backend that this system has, NULL past the last: the
+   order in which a context without a name tries them */
+const char *io_name(int i);
+
 /* NULL where there is no memory, or no backend of that name */
 IoHub *io_hub_new(const IoHubOptions *options);
 /* the hub, whose contexts are freed: waits for the calls its helpers are in,
    which a process that ends does not */
 void io_hub_free(IoHub *hub);
+/* whether a helper is in a call, or has one to make, whose end io_hub_free
+   would wait for */
+int io_hub_busy(IoHub *hub);
 
 /* ---- a context, whose owner is the thread that calls */
 /* interrupt: where the caller catches the user's interrupt (sys_poll), for
@@ -204,6 +213,17 @@ void io_cancel(Io *io, IoOp *op);
    freed then, what it brought with them. For a record that is in flight, or
    over and not taken */
 void io_abandon(Io *io, IoOp *op);
+/* closes h as an IO_CLOSE does and waits, which is a bounded time, until that
+   is done: 1, and *result the system's answer or -errno. 0, with nothing
+   done, where no context has used h, so that the caller closes it itself */
+int io_close_now(Io *io, int h, int64_t *result);
+/* whether an operation of h waits, as the program has set its mode: 1, 0
+   where the program asked it not to, or -errno. The interface may have made
+   a socket non-blocking for its own use, which says nothing of the program;
+   io_mode is told where the program sets the mode itself, and answers what
+   it was for the program (sys_net_nonblocking) */
+int io_waits(Io *io, int h);
+int io_mode(Io *io, int h, int on);
 /* the records in flight, those over and not taken left out */
 int64_t io_in_flight(const Io *io);
 

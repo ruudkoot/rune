@@ -114,7 +114,7 @@ compiler library then check what every pass makes as `--lint` does, and
 stop at the first breach, which is a bug of the compiler. That includes
 the check of the register code (`RegVerify`, at level 1; [ir.md](ir.md),
 *The register target*), whose own negative tests are
-`register/@regverify-*`: the twelve corruptions its switch
+`register/@regverify-*`: the fourteen corruptions its switch
 `RUNE_REGVERIFY_INJECT` makes, each refused with its own message;
 `register/@call-index` holds tier 2 to testing `CALL`'s function index in a
 register it trusts; the link's check of the units' interfaces is held to its refusals by S80 of
@@ -3799,16 +3799,31 @@ fibers, and has to count the same on both. Each program is compiled at `-O0`, `-
 before and after every collection, under seven settings of the collector
 in four modes of the JIT; every run prints what `NAME.expected` says and
 counts what the others count, since on one worker nothing of a schedule is
-left to chance. `fibers/ends` are the ways a program with fibers ends,
+left to chance. Of a program whose fibers wait for something outside it --
+`sleeps`, `asks`, `pipes`, `child`, `children`, `sockets`, `early`,
+`interrupts` -- the counts are not compared, since the turns between two
+looks at the world are; all but the last run on each backend of the system
+too, which `--io` names. `fibers/io` holds that option and `RUNEVM_IO` to
+what they refuse, the ring taken away by a filter
+(`tests/runtime/io_test --ringless`), and to a native executable's.
+`fibers/ends` are the ways a program with fibers ends,
 `fibers/engines` what the stack VM and native code answer, which run no
-fibers, and `fibers/images` what an image refuses. `fibers/on/MACHINE`
+fibers, and `fibers/images` what an image refuses. `fibers/first` is a
+suspension that the program evaluates before its first spawn, `fibers/linked`
+a program that grows by the unit with its first suspensions, and
+`fibers/turns` the programs whose figures no schedule moves, on
+`bin/runevm-turns`, whose fibers give way at every second poll as well
+(`RUNE_FIBER_TURNS`, `runtime/fiber.h`). `fibers/on/MACHINE`
 (`test-portability`, `test-windows`) runs the programs on the VMs for aarch64
 and for Windows, interpreted and compiled, and holds their counts to those
-here, and runs `engines` on those of 32 bits, of the other byte order and of
-the stack bytecode. A park inside a callback
-of foreign code is in `ffi/runtime` (`tests/ffi/callback-fibers.sml`). A new
-program of `tests/fibers` prints figures that no schedule and no collection
-moves, and gets its name in the list of `tests/runner/fibers.sml`.
+here; of those that wait it holds what they print, on Windows' backend and,
+under qemu, on a Linux that cannot read without waiting (`preadv2`). It runs
+`engines` on those of 32 bits, of the other byte order and of the stack
+bytecode. A park inside a callback of foreign code is in `ffi/runtime`
+(`tests/ffi/callback-fibers.sml`), and so are the foreign calls that are
+declared to wait (`tests/ffi/blocking.sml`). A new program of `tests/fibers`
+prints figures that no schedule and no collection moves, and gets its name in
+the list of `tests/runner/fibers.sml`.
 
 What a program sees is the structure `Fiber`, with its waits and its keys:
 `tests/basis/fiber.sml` has its members, `tests/lang/basis.fiber_alone.sml`
@@ -3847,7 +3862,8 @@ text, move the row with it. `concurrency/mutants-compile` (`check`) applies
 every edit and has the C compiler read the result, about four seconds of CPU
 a mutant. `concurrency/mutants/ID` (the nightly) builds the VM with the edit
 (`make MUTANT=DIR DIR/runevm`, in the test's own directory; under
-ThreadSanitizer where the row's tier is `tsan`; where the program is
+ThreadSanitizer where the row's tier is `tsan`, and as `bin/runevm-turns`,
+whose fibers give way at polls, where it is `turns`; where the program is
 `tests/runtime/io_test`, that C test on the edited runtime, under
 AddressSanitizer or the other, or for Windows where the tier is `windows`,
 whose sources `mutants-compile` leaves to this run) and runs the row's program

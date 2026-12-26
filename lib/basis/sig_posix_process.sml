@@ -172,6 +172,11 @@ sig
 
   (* `alarm t` asks for `Posix.Signal.alrm` in `t`, and is the time left of the alarm that was set before.
 
+     In a program that catches the user's interrupt
+     (`Runtime.catchInterrupt`) and has spawned a fiber (`Fiber`) the alarm
+     is no signal: it raises `SML90.Interrupt` in the fiber that asked for
+     it, whether that runs then or waits.
+
      Reading: `Posix.Process.alarm/zero-cancels`. A time of zero asks for no
      alarm, as POSIX has it, so it cancels the outstanding one and still
      reports the time that was left of it.
@@ -185,6 +190,9 @@ sig
   val pause : unit -> unit
 
   (* `sleep t` waits for the time `t` and is the time left of it.
+
+     It is the fiber that waits (`Fiber`), and the others of the program run
+     meanwhile.
 
      Reading: `Posix.Process.sleep/time-left`. The page does not say what the
      result is; it is POSIX's "time left", which is zero when the wait ran

@@ -146,6 +146,7 @@ int sys_kill_group(int64_t pid, int signal) { (void)pid; (void)signal; return fa
 int sys_topology(struct Topology *t, int what) { (void)t; (void)what; return fail(); }
 char *sys_topology_file(const char *root, const char *path) { (void)root; (void)path; fail(); return NULL; }
 int sys_alarm(int seconds) { (void)seconds; return fail(); }
+void sys_alarm_rings(void) { }
 int sys_pause(void) { return fail(); }
 void sys_exit_now(int status) { _Exit(status); }
 int64_t sys_getpid(void) { return fail(); }
@@ -316,8 +317,8 @@ int sys_code_protect(void *code, size_t size, int executable) { (void)code; (voi
 void sys_code_flush(void *code, size_t size) { (void)code; (void)size; }
 void sys_code_free(void *code, size_t size) { (void)code; (void)size; }
 int sys_code_marker(const char *path) { (void)path; errno = ENOSYS; return -1; }
-int sys_interrupt_catch(volatile int *flag, volatile uintptr_t *limit, volatile uintptr_t *alloc) {
-    (void)flag; (void)limit; (void)alloc; return fail();
+int sys_interrupt_catch(volatile int *flag, volatile uintptr_t *limit, volatile uintptr_t *alloc, void (*tell)(void *), void *who) {
+    (void)flag; (void)limit; (void)alloc; (void)tell; (void)who; return fail();
 }
 void sys_interrupt_leave(volatile int *flag) { (void)flag; }
 int64_t sys_event_new(void) { errno = ENOSYS; return -1; }

@@ -1337,6 +1337,49 @@ void ms_set_kind(Masm *m, int obj, int kind, int r) {
 _Static_assert(THUNK_UNEVALUATED == 0 && THUNK_BLACKHOLE > 0 && THUNK_BLACKHOLE < 256,
                "a suspension goes under evaluation by the low byte of its contag");
 void ms_blackhole(Masm *m, int obj) { as_st8i(&m->a, obj, (int32_t)offsetof(Obj, contag), THUNK_BLACKHOLE); }
+/* the header's first four bytes, which are the kind in the first, a byte
+   that is 0 and the contag */
+_Static_assert(offsetof(Obj, kind) == 0 && offsetof(Obj, contag) == 2 && THUNK_UNEVALUATED == 0, "a suspension's kind and state in one word");
+void ms_unless_unentered(Masm *m, int obj, AsmLabel *to) {
+#ifdef RUNE_GC_BITS
+    as_ld32(&m->a, R_S0, obj, 0);
+    as_and_ri(&m->a, R_S0, (int32_t)(0xffffff00u | OBJ_KIND_MASK));
+    as_cmp_ri(&m->a, R_S0, K_THUNK);
+#else
+    as_cmp32_mi(&m->a, obj, 0, K_THUNK);
+#endif
+    as_jcc(&m->a, CC_NE, to);
+}
+void ms_if_free_selector(Masm *m, int obj, int r, AsmLabel *to) {
+    AsmLabel no; as_label_init(&no);
+    ms_load_kind(m, r, obj);
+    as_cmp_ri(&m->a, r, K_THUNK);
+    as_jcc(&m->a, CC_NE, &no);
+    ms_load_contag(m, r, obj);
+    as_sub_ri(&m->a, r, THUNK_SELECTOR);
+    as_cmp_ri(&m->a, r, THUNK_HELD - THUNK_SELECTOR);
+    as_jcc(&m->a, CC_B, to);
+    as_bind(&m->a, &no);
+    as_label_free(&no);
+}
+void ms_need_plain_thunks(Masm *m, AsmLabel *slow) {
+    as_cmp32_mi(&m->a, VMR, OFF(view.thunks), 0);
+    as_jcc(&m->a, CC_NE, slow);
+}
+void ms_own_thunk(Masm *m, int obj, int r, int r2) {
+    ms_blackhole(m, obj);
+    as_mov_ri(&m->a, r, (int64_t)THUNK_NOBODY);
+    as_ld64(&m->a, r2, VMR, OFF(fiber));
+    as_or_rr(&m->a, r, r2);
+    as_st64(&m->a, obj, (int32_t)FIELD_OFF(0), r);
+}
+_Static_assert(THUNK_WAITS == (Value)1 << 62, "what ms_if_waited tests");
+void ms_if_waited(Masm *m, int obj, int r, AsmLabel *to) {
+    as_ld64(&m->a, r, obj, (int32_t)FIELD_OFF(0));
+    as_shr_ri(&m->a, r, 62);
+    as_test_ri(&m->a, r, 1);
+    as_jcc(&m->a, CC_NE, to);
+}
 /* a selector's state the same way (thunk_selector, D17's C): below 256 */
 _Static_assert(THUNK_SELECTOR > THUNK_BLACKHOLE && THUNK_SELECTOR < 256, "a selector's state is the low byte of its contag");
 void ms_set_selector(Masm *m, int obj, int r) { as_st8(&m->a, obj, (int32_t)offsetof(Obj, contag), r); }
@@ -1696,14 +1739,14 @@ void ms_count(Masm *m, uint32_t k) {
     as_lea(&m->a, COUNTR, COUNTR, -1, 1, (int32_t)k);
     ms_role(m, role);
 }
-void ms_exit(Masm *m, uint32_t pc, uint32_t remaining) {
+void ms_exit(Masm *m, uint32_t pc, uint32_t remaining, int code) {
     ms_writeback(m, pc);
     as_st32i(&m->a, VMR, OFF(pc), (int32_t)pc);
     ms_store_fp(m, m->nlocals);
     store_alloc(m);
     as_lea(&m->a, R_S0, COUNTR, -1, 1, -(int32_t)remaining);
     as_st64(&m->a, VMR, OFF(instructions), R_S0);
-    ms_handback(m, RUN_INTERP);
+    ms_handback(m, code);
 }
 void ms_handback(Masm *m, int code) {
     as_mov_ri(&m->a, R_S0, code);

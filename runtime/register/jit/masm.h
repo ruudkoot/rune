@@ -48,7 +48,7 @@ enum { VMR = R_VM, BASEI = R_BASEI, BASER = R_BASER, COUNTR = R_COUNT };
 
 /* A slow path, emitted after the function's code: where it begins, where
    it goes back to, and what it is. */
-enum SlowKind { SLOW_FATAL, SLOW_ALLOC, SLOW_GROW, SLOW_PRIM, SLOW_GROW_RAX, SLOW_TAKEN, SLOW_DEOPT, SLOW_BOXREAL, SLOW_BOXNUM, SLOW_SETENV, SLOW_INTERRUPT, SLOW_THUNK, SLOW_LOOP, SLOW_APPLY, SLOW_SELECT };
+enum SlowKind { SLOW_FATAL, SLOW_ALLOC, SLOW_GROW, SLOW_PRIM, SLOW_GROW_RAX, SLOW_TAKEN, SLOW_DEOPT, SLOW_BOXREAL, SLOW_BOXNUM, SLOW_SETENV, SLOW_INTERRUPT, SLOW_THUNK, SLOW_OWNED, SLOW_ENTER, SLOW_APPLY, SLOW_SELECT };
 /* the words of a frame's header below its registers (vm.h, isa_frame_header) */
 #define MS_HEADER 3
 typedef struct Slow {
@@ -383,8 +383,9 @@ void ms_handback(Masm *m, int code);                               /* the VM han
 /* the code left at the boundary after an instruction, for the interpreter
    to go on at pc (M11, OSR exit): the homes live there written back, the
    VM made exact, and the count less the `remaining` instructions of the
-   run counted at its start that the interpreter will count itself */
-void ms_exit(Masm *m, uint32_t pc, uint32_t remaining);
+   run counted at its start that the interpreter will count itself; code,
+   what the driver is told: RUN_INTERP or RUN_STAY */
+void ms_exit(Masm *m, uint32_t pc, uint32_t remaining, int code);
 void ms_handback_rax(Masm *m);                                     /* with the answer in rax */
 
 /* the heap: rax := an object of n fields, or to slow where it would not
@@ -491,6 +492,11 @@ void ms_load_kind(Masm *m, int r, int obj);
 void ms_jump_if_immediate(Masm *m, int r, AsmLabel *to);            /* to `to` where the word in r is an immediate, no object */
 void ms_set_kind(Masm *m, int obj, int kind, int r);                 /* the object in obj of that kind, the collector's bits kept (obj_become_thunk, obj_become_ind); r clobbered */
 void ms_blackhole(Masm *m, int obj);                                 /* the suspension in obj under evaluation (obj_blackhole) */
+void ms_unless_unentered(Masm *m, int obj, AsmLabel *to);            /* to `to` where the object in obj is anything but an unevaluated suspension that is no selector (obj_is_unentered) */
+void ms_if_free_selector(Masm *m, int obj, int r, AsmLabel *to);     /* to `to` where it is an unevaluated selector that no fiber holds (obj_is_free_selector); r clobbered */
+void ms_need_plain_thunks(Masm *m, AsmLabel *slow);                  /* to slow where BLACKHOLE or UPDATE is more than its store (vm.h, View.thunks) */
+void ms_own_thunk(Masm *m, int obj, int r, int r2);                  /* the suspension in obj under evaluation by the running fiber (thunk_owned); r and r2 clobbered */
+void ms_if_waited(Masm *m, int obj, int r, AsmLabel *to);            /* to `to` where fibers wait for the suspension in obj (THUNK_WAITS), or its first field is a value's that looks so; r clobbered */
 void ms_set_selector(Masm *m, int obj, int r);                       /* the unevaluated suspension in obj a selector: its contag := the byte in r, THUNK_SELECTOR + i (thunk_selector) */
 
 /* arrays of values outside the heap's objects: the constants, the globals,

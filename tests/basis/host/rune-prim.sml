@@ -1725,6 +1725,8 @@ struct
   fun fiber_wait () : 'a ref = raise Fail "fiber_wait: Rune's alone"
   fun fiber_wait_park (_ : 'a ref, _ : exn * exn) : 'a = raise Fail "fiber_wait_park: Rune's alone"
   fun fiber_wait_unpark (_ : 'a ref, _ : 'a) : bool = raise Fail "fiber_wait_unpark: Rune's alone"
+  fun fiber_wait_until (_ : 'a ref, _ : int, _ : exn * exn) : bool = raise Fail "fiber_wait_until: Rune's alone"
+  fun rt_io_backend () = ""
   fun rt_version () = unsupported ""
   fun rt_trace (_ : int) : (string * string * int * int) list = unsupported []
   fun rt_raise_mark (_ : int) : int = 0
@@ -1798,6 +1800,7 @@ struct
      queries, have no implementation on a host's portable primitive shim. *)
   fun foreign_callback _ = unsupported (false, (0w0 : Word64.word), "host has no Rune VM foreign callback bridge", 38, (0w0 : Word32.word))
   fun foreign _ = unsupported (false, (0w0 : Word64.word), "", "host has no Rune VM foreign bridge", 38, (0w0 : Word32.word))
+  fun foreign_blocking _ = unsupported (false, (0w0 : Word64.word), "", "host has no Rune VM foreign bridge", 38, (0w0 : Word32.word))
   (* The raw-address family (docs/ffi/addresses.md) is rhc's Core's alone,
      which the elaborator refuses to SML: no host runs it. *)
   fun address_peek_int (_ : int, _ : Word64.word) : int = raise Fail "address_peek_int: rhc's Core's alone"

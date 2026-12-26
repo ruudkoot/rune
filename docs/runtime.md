@@ -543,7 +543,9 @@ programs). A collection takes the table of each frame from where it waits
 (the running frame's whole), of each closure and suspension not yet
 evaluated it marks, and of what the units loaded export; the frames' own
 closures come last, so that one only the frames hold does not keep all its
-function reaches; and it makes unit every global none of those reached. The
+function reaches; and it makes unit every global none of those reached. Of a
+fiber that waits (*Fibers*, below) the stack is taken the same way where the
+collection takes the stack, its top frame from where it waits too. The
 full collection, the copier and the low-pause collector's cycle take them,
 on both VMs and in native code. The cycle keeps the globals as they were
 when it began, beside what they are, for its snapshot; and a suspension
@@ -927,7 +929,10 @@ by the structure `Fiber` of the Basis Library
   equal to itself alone. It begins with its parent's rounding mode of reals,
   which is each fiber's own from then on.
 * **A fiber runs until it gives the worker away**: `fiber_yield`, which goes
-  behind those that are ready; `fiber_wait_park`, which waits for a value; or
+  behind those that are ready; `fiber_wait_park`, which waits for a value; the
+  force of a suspension that another fiber is evaluating, which waits for its
+  value (*Suspensions* of [ir.md](ir.md)); a primitive that has to wait for
+  something outside the program ([below](#what-fibers-wait-for-outside)); or
   its end. Nothing else switches: no call, no jump back, no allocation. What
   is ready runs first in, first out.
 * **A fiber waits at a wait**, which is for one value and has the type of it:
@@ -957,7 +962,8 @@ by the structure `Fiber` of the Basis Library
   a fiber does not handle ends the program as one of the first does, its
   trace ending `in <fiber start>`, the function every fiber begins in, which
   the loader adds to a program that spawns. And where the running fiber
-  parks or ends and none is ready, nothing could ever make one so: the run
+  parks or ends, none is ready and nothing outside the program is waited
+  for, nothing could ever make one so: the run
   ends with `runevm: fatal error at pc N in FUNC: deadlock: no fiber can
   run`, the first fiber's trace and status 2.
 * **A callback's C frames are the worker's**, and a fiber that left it there
@@ -969,8 +975,7 @@ by the structure `Fiber` of the Basis Library
   of the other byte order -- the program has the first fiber alone:
   `fiber_spawn` raises the exception it is given, `fiber_yield` returns,
   `fiber_wait_park` returns the value that was given before it or is a deadlock,
-  and `fiber_workers` is 1. A program with suspensions (rhc's, lazy ML's)
-  is refused at its first spawn until its suspensions know of fibers (M10).
+  and `fiber_workers` is 1.
 * **An image** is refused, `EBUSY`, from the first use of a fiber's name on
   (M9), as is the emulated fork; a true `fork` takes all the fibers along.
 
@@ -991,13 +996,34 @@ stack's clean part, the polls' word where the interrupt or a limit waits, and
 the machine's rounding mode where the two differ are made again
 (`fiber_run`), and nothing else.
 
+**Suspensions** (M10, D41; `runtime/fiber.c`). A suspension under evaluation
+has its evaluator's name in its first field, a word no collector follows,
+from the first spawn on (`thunk_owned`, `runtime/value.h`): `BLACKHOLE`
+writes it, and so costs a program that has spawned a fiber one call into C
+for each suspension it evaluates, or a few instructions more in compiled
+code, and one that has not a test of a word (`View.thunks`), as it does
+`UPDATE`. A fiber that waits for one has the
+suspension and that first field's word on its own stack, and puts its own
+name in the field with a bit that says it waits; the next to come does the
+same, so that those that wait are a chain, the last that came first, with
+no list beside it (`fiber_waits_word`, `Fiber.queue`). `UPDATE` finds the
+bit, gives each of them the value and makes them ready in the order they
+came; a raise looks at the frames it leaves (`vm_thunks_left`) and sends
+those that wait back to the start of their `ENTER`, which raises `Loop`.
+Lazy ML's suspensions are not claimed; a fiber of such a program that
+gives way walks its frames and marks the ones they run (`THUNK_HELD`), and
+only a force that meets the mark asks whose it is, of every stack.
+
 **The collector** (D13, D40). No table keeps a fiber alive. The roots of a
-full collection and of a cycle are the running fiber, those that are ready
-and the first; the stack of one that is parked is taken where its object is
-reached, and a parked fiber that nothing reaches is one that nothing can
+full collection and of a cycle are the running fiber, those that are ready,
+those that wait for something outside the program and the first; the stack
+of one that is parked is taken where its object is reached, and a parked fiber that nothing reaches is one that nothing can
 wake: it is freed, its stack with it, no handler run. So a program that
 drops a thousand fibers waiting on a channel that is gone has their memory
-back. Since stacks are not the heap's, a spawn asks for a full collection
+back. A suspension that is reached reaches the fiber that evaluates it and
+those that wait for it, and one of those the one before it, so that what
+names a fiber never outlives it; and where nothing reaches the suspension,
+all of them go with it. Since stacks are not the heap's, a spawn asks for a full collection
 where the fibers hold twice what the last one left them, and at least
 16 MiB. Structs and short stacks of fibers that ended are kept for the next
 spawns, as many as were made since the last full collection. A minor
@@ -1016,7 +1042,85 @@ machine's rounding mode is not seen by the switch, which compares what
 `fiber_stat k` tells the tests and the measurements how many fibers there
 are, ready, made, ended and collected, the switches, and the bytes of the C
 heap they hold. `tests/fibers` (`bin/rune-test run 'fibers/*'`) holds the
-above in every engine and mode of the JIT under every collector's stress.
+above in every engine and mode of the JIT under every collector's stress;
+and `bin/runevm-turns` is a VM of the tests' own, whose fibers give way at
+every second poll too (`fiber_turn`), so that what holds of a suspension
+between two instructions is tried with another fiber's turn between them.
+
+### What fibers wait for outside
+
+Once a program has spawned a fiber, a primitive that would have to wait for
+the system makes its fiber wait and the others run. Each tries first,
+without waiting, and where that gives an answer it is as quick as it is
+anywhere. Only where there is nothing yet does it hand an operation to the
+worker's context (`VM.io`; [Operations that wait](#operations-that-wait)).
+
+| The primitive | what is tried first | what its fiber then waits for |
+|---|---|---|
+| `time_sleep` | | a time |
+| `fiber_wait_until` (`Fiber.parkUntil`) | whether the value is there | a value or a time |
+| `posix_read`, `posix_write` | the call, without waiting, whatever the descriptor's mode | the operation, a write until all has gone. A file or a directory is read and written in place |
+| `posix_waitpid` | with `WNOHANG` | the end of the one child it names. Of any child of several, and of one that stops, the system tells nobody: it is asked every 10 ms |
+| `net_connect`, `net_accept` | | the operation |
+| `net_recv`, `net_send`, `net_send_bytes` | the call, with `NET_MSG_DONTWAIT` where the system has it | the operation, a send of a stream until all has gone |
+| `net_wait` | with a time of 0 | the event or the time |
+| `foreign_blocking` (`RuneForeign.blocking`) | | the call, which a helper's thread makes |
+
+`posix_alarm` sets a timer that interrupts the fiber that set it. Every other
+primitive waits in place, the worker with it, as all of them do where fibers
+may not wait: in a program that has spawned none, in a foreign callback, and
+where there is one fiber alone. A descriptor that the program itself has set
+not to wait answers `EAGAIN` as it does without fibers, though the interface
+may have changed the mode of a socket for its own use (`io_waits`, `io_mode`).
+A descriptor that an operation has used is closed by the interface
+(`io_close_now`), by `posix_close`, `net_close` and `posix_dup2`: a fiber
+that waits there comes back with `EBADF`.
+
+*Coming back.* The fiber leaves the primitive's arguments and the operation's
+record on its stack, in the state `FIBER_ASKS`. When the operation is over it
+is made ready, and as its turn comes the same primitive is called again, on
+the same arguments, with the record at hand (`fiber_answer`): what it makes
+of the answer, its errors and its raises are then the ones of a call that did
+not wait, in the fiber's own context. One that has to wait again does
+(`PRIM_WAITS`), and the next fiber has its turn, in one loop however many do
+(`comes_back`). `FIBER_ASKS` is no `FIBER_PARKED`: a value that is given to a
+wait the fiber began before is kept beside it until it parks there.
+
+*What a write keeps.* The bytes that did not go at once are copied to the
+record, since a collection may move the string. A read's come into a buffer
+that is made when they are there.
+
+*Hearing of it.* Where no fiber is ready the worker sleeps in the context
+until something is over, a time has come or somebody wakes it. While fibers
+are ready it looks there once in 61 turns (`FIBER_LOOK`), which compiled code
+counts as it switches by itself, and never where nothing is waited for. A
+program that runs on in one fiber looks at nothing: its operations go on, but
+nobody hears of their ends before it yields, parks, waits or ends.
+
+*An interrupt* that comes while every fiber waits, or that no poll has taken
+when the last of them begins to, is the first fiber's: its wait is over, its
+operation cancelled, and `Interrupt` raised where it waited, also where a
+deadlock would be told otherwise. What the operation did before that is not
+lost: a read that has its bytes gives them, a write of which some has gone
+says how much, and the interrupt is raised at the next poll. An alarm goes to
+its fiber the same way, whether that runs, is ready or waits.
+
+*In a child of `fork`* there are the fibers, and none of their operations,
+which the parent has: what waited for one is never made ready, and a wait
+that it had begun is over there, so that nothing is given to it. Sleeps and
+deadlines go on. An alarm is not inherited, as POSIX has it.
+
+*Which backend.* The first that the system gives of `runtime/io_ops.h`'s
+list, or the one that `runevm --io=NAME` or, where that is not said, the
+variable `RUNEVM_IO` names: `uring` and `epoll` on Linux, `port` on Windows,
+`place` where a system has no other. A native executable takes the option in
+`RUNEVM_OPTIONS`. A backend that is named is made as the program starts, and
+where it is not to be had the program does not run: `runevm: --io=uring: not
+to be had here:` with the system's reason, or, of a name the system does not
+have, those it has; exit status 2. Without a name the context is made when
+the first fiber waits, and what one backend is refused the next serves.
+`runevm --stats` says which it was, on a line `runevm: operations that wait:`,
+as `_prim "rt_io_backend"` does a test.
 
 ## Interrupts
 
@@ -1027,7 +1131,9 @@ on it raises `SML90.Interrupt` in the program (the incremental roadmap's
 D11):
 
 * the system layer's handler (`sys_interrupt_catch`, behind
-  `runtime/sys/sys.h`) sets a flag of the VM, `VM.interrupt`, and does
+  `runtime/sys/sys.h`) sets a flag of the VM, `VM.interrupt`, and wakes a
+  worker that sleeps in its context (`fiber_interrupted`, `io_wake`; [What
+  fibers wait for outside](#what-fibers-wait-for-outside)), and does
   nothing else; on Windows it runs on a thread of its own;
 * the VM looks at the flag -- *polls* -- at a jump back, the end of a
   loop's body, and at a call, before either does anything: in the register
@@ -1745,7 +1851,8 @@ takes the thread that makes it. `runtime/io_ops.h` has them asked for and
 answered later, so that the thread runs something else meanwhile. It is what
 the workers of the concurrent runtime stand on
 ([plans/concurrent-runtime/concurrent-runtime.md](plans/concurrent-runtime/concurrent-runtime.md),
-M11 to M14); no primitive calls it yet, and a program sees nothing of it.
+M11 to M14), and what the primitives that make a fiber wait ask
+([What fibers wait for outside](#what-fibers-wait-for-outside)).
 The interface is one, shaped as *completions* -- say what is to be done, and
 hear when it is done -- since that is what Linux' ring and Windows'
 completion port give and what readiness (`epoll`) can be made into, and not
@@ -2032,9 +2139,8 @@ rest had wrong or open, and that a context has not:
 * *A signal does not wake a wait on another thread.* The system runs the
   handler on whichever thread it likes. So the handler calls `io_wake` for
   the context that is to hear of it; that is why it may. Where the signal
-  does meet the waiting thread, `io_wait` says `IO_SIGNAL`. Until the
-  interrupt's handler does so (M11's second part) a wait of the old calls is
-  as it was ([Interrupts](#interrupts)).
+  does meet the waiting thread, `io_wait` says `IO_SIGNAL`. A wait of the old
+  calls is as it was ([Interrupts](#interrupts)).
 * *A descriptor closed while another thread uses it* was its caller's fault,
   and what waited could end up on a stranger's. By `IO_CLOSE` it is an end
   like the others. A descriptor closed past the interface (`sys_close_fd`)
@@ -2080,7 +2186,10 @@ Linux (`--old`, whose filter takes the newer calls away), without threads,
 under the sanitizers, and on Windows, where a console is a pseudo-console
 with the test itself at its other end; `tests/runtime/timer_test.c` holds the
 heap of timers to a plain list. `--late NS N` is no test: it reports how late
-N sleeps end.
+N sleeps end; nor is `--ringless COMMAND`, which runs a command under a
+filter that refuses it the ring. What fibers make of it is `tests/fibers`'
+(`sleeps`, `asks`, `pipes`, `children`, `sockets`, `interrupts`, and
+`fibers/io` for the names of the backends).
 
 What epoll never does and those two do, the core is held to under the
 sanitizers too, by a backend of the tests (`late`, `tests/runtime/io_late.c`): nothing

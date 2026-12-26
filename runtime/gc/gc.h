@@ -238,10 +238,12 @@ void gc_queue_huge(VM *vm, Obj *o);         /* ... one of the length escape (val
    runs, nor one whose value is a suspension or an indirection
    (ind_may_shortcut, runtime/value.h; D57, M26). */
 #define IND_HOPS 16
-/* the indirections the frames from low up run as their closures pinned
-   (IND_RUNNING), before a collection that shortcuts: where the program
-   reruns, a lazy ML suspension's code may outlive its own update (copy.c) */
-void gc_pin_running(VM *vm, size_t low);
+/* the indirections that frames run as their closures pinned (IND_RUNNING),
+   before a collection that shortcuts: where the program reruns, a lazy ML
+   suspension's code may outlive its own update (copy.c). Every frame's of
+   every stack (full), or those of the stacks that a minor collection takes,
+   from their watermarks up. */
+void gc_pin_running(VM *vm, int full);
 void gc_born(VM *vm, Obj *o);               /* a large object with fields, made: scanned whole by the next minor */
 /* Wadler's rule (the haskell98 roadmap's D17, C): a selector o (K_THUNK,
    contag THUNK_SELECTOR + i, runtime/value.h) whose first capture, the
@@ -259,14 +261,19 @@ static inline int gc_select(Obj *o, Value *to) {
         if (!val_is_ptr(p)) return 0;
         t = val_ptr(p);
     }
-    uint32_t i = (uint32_t)(o->contag - THUNK_SELECTOR);
+    uint32_t i = (uint32_t)((o->contag & 255) - THUNK_SELECTOR);
     if (obj_kind(t) != K_CON || t->contag != 0 || i >= obj_len(t)) return 0;
     *to = obj_fields(t)[i];
     return 1;
 }
-/* a full collection, or a cycle, has reached a fiber's object: the fiber's
-   stack is to be taken (fibers.c; with the rest of its functions, below) */
+/* a full collection, or a cycle, has reached a fiber's object, or a
+   suspension that names one (value.h, thunk_owned), its evaluator or the
+   last that waits: the fiber's stack is to be taken (fibers.c; with the
+   rest of its functions, below) */
 void gc_fiber_reached(VM *vm, const Obj *o);
+static inline int gc_names_fiber(const Obj *o) {
+    return o->contag == THUNK_BLACKHOLE || o->contag == THUNK_FIBER || o->contag >= THUNK_HELD;
+}
 /* The shortcut of the field *v, which points to a suspension or an
    indirection (the last two kinds: each collector tests that first, one
    comparison, which is all a field of SML's, never one of them, pays):
@@ -296,16 +303,15 @@ static void gc_shortcut_walk(VM *vm, Value *v, int inds, int young, int guard) {
             if (!inds || hops >= IND_HOPS || (guard && !ind_may_shortcut(*v))) return;
             to = obj_fields(o)[0];
             hops++;
-        } else if (k == K_THUNK && o->contag >= THUNK_SELECTOR) {
-            if (!gc_select(o, &to)) return;
+        } else {
+            if (k != K_THUNK) return;
+            if (!young && gc_names_fiber(o)) gc_fiber_reached(vm, o);
+            if (!thunk_is_selector(o->contag) || !gc_select(o, &to)) return;
             if (guard && val_is_ptr(to)) {
                 const Obj *t = val_ptr(to);
                 if (obj_forwarded(t)) t = obj_forwarding(t);
                 if (obj_kind(t) == K_THUNK || obj_kind(t) == K_IND) return;
             }
-        } else {
-            if (k == K_THUNK && o->contag == THUNK_FIBER && !young) gc_fiber_reached(vm, o);
-            return;
         }
         *v = to;
         if (*v == tortoise) return;
@@ -364,14 +370,16 @@ void gc_stack_roots(VM *vm, void (*visit)(VM *, Value *));
    whatever reaches them (gc_fibers_roots); an object of one reached (gc_fiber_reached);
    and the stacks and values of those reached and not yet taken, each
    pointer visited (gc_fibers_scan: how many slots, 0 where none was left;
-   nothing_young: their watermarks set at their tops), as often as what
-   they reach reaches more. gc_fiber_shade is a cycle's of one stack about
+   nothing_young: their watermarks set at their tops; cafs: what the CAF
+   tables take of a stack, where the collection keeps the globals by them),
+   as often as what they reach reaches more. gc_fiber_shade is a cycle's of one stack about
    to be written, gc_fibers_each every fiber's where the objects moved,
    gc_fibers_sweep the end: those not reached freed. gc_fiber_values is one
    fiber's values that are not on its stack. */
 void gc_fibers_begin(VM *vm);
 void gc_fibers_roots(VM *vm, void (*visit)(VM *, Value *));
-size_t gc_fibers_scan(VM *vm, void (*visit)(VM *, Value *), int nothing_young);
+enum { CAFS_NONE = 0, CAFS_LAST, CAFS_NOW };   /* no tables; the frames' closures last (caf_late), or with the stack */
+size_t gc_fibers_scan(VM *vm, void (*visit)(VM *, Value *), int nothing_young, int cafs);
 void gc_fiber_shade(VM *vm, Fiber *f);
 void gc_fibers_each(VM *vm, void (*visit)(VM *, Value *));
 void gc_fibers_sweep(VM *vm, int full);
@@ -386,8 +394,12 @@ static inline size_t gc_root_bytes(const VM *vm) { return vm->seen->root_bytes +
    begin, the slots below being the summary's); else every frame (*from
    0). */
 size_t gc_stack_frames(VM *vm, FrameRef **out, size_t *from, size_t bound);
-/* room in the summary's bits for slots [0, n): 0 where there is no memory */
-int gc_stack_room(VM *vm, size_t n);
+/* whether the stack's summary is to describe its slots [0, rec), below the
+   frame that runs, the struct and the room made: rec, or 0 where there is
+   no memory or a fiber's stack is too short for one to pay; and what a
+   summary holds given back, the struct as a new one */
+size_t gc_stack_seen(VM *vm, size_t rec);
+void gc_seen_free(StackSeen *s);
 /* The summary made again by a walk that decodes the frames fr[0, nf),
    whose slots begin at from, the summary's being below (gc_stack_roots,
    minor.c's minor_stack): the slots it is to describe, [0, rec), below the
@@ -540,20 +552,24 @@ void log_pass_end(VM *vm, const PassMark *m, const char *kind, int64_t pause);
    collector: caf_begin (0: every global a root, as OTHER_ROOTS has them);
    caf_frames, with the stack's roots after it; caf_back, and caf_roots for
    OTHER_ROOTS; caf_code for each object marked whose code may run
-   (caf_runs, caf_code_due); then the frames' closures (caf_aside, and
-   caf_aside_bits those of the frames the stack's summary has), each
+   (caf_runs, caf_code_due); then the frames' closures (caf_late), each
    marked the frames' alone (caf_only_add), taking its function's table
-   where a later reference reaches it (caf_only_take); caf_end. */
+   where a later reference reaches it (caf_only_take); caf_end. In a
+   program of more fibers, the frames and closures of each stack that the
+   collection reaches so (gc_fibers_scan), those reached by a closure taken
+   last too: until neither a stack nor a closure is left. caf_func is a
+   function's table by its index. */
 typedef struct CafTables CafTables;
 typedef struct CafAside { Value *slot; Obj **root; Value was; } CafAside;
+typedef struct CafBelow { Value *stack; StackSeen *seen; size_t below; } CafBelow;   /* a stack whose closures below a slot are set aside by its summary's bits */
 int caf_begin(VM *vm);
-void caf_frames(VM *vm, void (*visit)(VM *, Value *), int defer);
+void caf_frames(VM *vm, void (*visit)(VM *, Value *), int defer, int waits);
 void caf_frames_forget(VM *vm);
 int caf_frames_reuse(VM *vm, FrameRef **out, size_t *n, size_t *from, size_t *below);
-void caf_aside_bits(VM *vm, void (*visit)(VM *, Value *));
 const char *caf_stack_check(VM *vm, const FrameRef *f, size_t n, size_t from);
 void caf_back(VM *vm);
-size_t caf_aside(VM *vm, CafAside **out);
+int caf_late(VM *vm, void (*visit)(VM *, Value *), void (*visit_obj)(VM *, Obj **));
+void caf_func(VM *vm, int64_t f, void (*visit)(VM *, Value *));
 void caf_roots(VM *vm, void (*visit)(VM *, Value *), void (*visit_obj)(VM *, Obj **));
 void caf_code(VM *vm, Obj *o, void (*visit)(VM *, Value *));
 void caf_end(VM *vm);

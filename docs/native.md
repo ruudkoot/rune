@@ -154,13 +154,13 @@ harden theirs, and needs no file beside it.
   ([building.md](building.md), *Distribution*).
 * **The VM's options** come from the environment variable `RUNEVM_OPTIONS`,
   as `runevm` takes them on its command line (`--heap-size`, `--heap-limit`,
-  `--stack-size`, `--gc`, `--stats`, `--gc-stress`, `--gc-log` and the rest),
+  `--stack-size`, `--gc`, `--stats`, `--gc-stress`, `--gc-log`, `--io` and the rest),
   since every argument is the program's.
 * **`RUNEVM_NAME`** is the name `CommandLine.name ()` gives, the executable's
   own where it is not set.
 * **Both variables** are taken out of the environment, so that the program and
   its children see the environment they would see under `runevm`.
-  `RUNEVM_JIT` and `RUNEVM_JIT_TIER` are not read.
+  `RUNEVM_JIT`, `RUNEVM_JIT_TIER` and `RUNEVM_IO` are not read.
 * **Messages** begin `runevm:`, as the runtime's always have.
 * **The bytecode it carries is trusted:** its code is read once as the program
   starts, for what the runtime keeps of it beside it (each function's deepest

@@ -115,7 +115,9 @@ struct
     | NewWorld              (* may become the world of an image *)
     | Switches              (* may give the worker to another fiber, which
                                reads and writes what fibers share before
-                               this one goes on (runtime/fiber.h) *)
+                               this one goes on: a park, or a call that
+                               waits for what is outside the program
+                               (runtime/fiber.h) *)
 
   (* The effects a primitive is given when nothing more precise is known:
      every one but the images, Switches and Atomic, whose rule System's
