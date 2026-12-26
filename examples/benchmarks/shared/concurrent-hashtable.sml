@@ -11,8 +11,8 @@ struct
 
   val buckets = 1024
   fun table () : table = Vector.tabulate (buckets, fn _ => ref [])
-  fun bucket (table : table, key) =
-    Vector.sub (table, Word32.toInt (Word32.andb (Word32.>> (Word32.fromInt key * 0w2654435761, 0w12), 0w1023)))
+  fun index key = Word32.toInt (Word32.andb (Word32.>> (Word32.fromInt key * 0w2654435761, 0w12), 0w1023))
+  fun bucket (table : table, key) = Vector.sub (table, index key)
   fun find ([], _) = NONE
     | find ((k', v) :: r, k : int) = if k = k' then SOME (v : int) else find (r, k)
 

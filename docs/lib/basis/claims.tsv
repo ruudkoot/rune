@@ -13,6 +13,7 @@ COMPILER	signature			extension	declared	lib/basis/compiler_sig.sml
 DATE	signature			required	declared	lib/basis/sig_date.sml
 DISPLAY	signature			extension	declared	lib/basis/display_sig.sml
 DYNAMIC	signature			extension	declared	lib/basis/dynamic_sig.sml
+FIBER	signature			extension	declared	lib/basis/fiber_sig.sml
 GENERAL	signature			required	declared	lib/basis/sig_general.sml
 GENERIC_SOCK	signature			optional	declared	lib/basis/sig_generic_sock.sml
 IEEE_REAL	signature			required	declared	lib/basis/sig_ieee_real.sml
@@ -102,6 +103,7 @@ Compiler	structure	COMPILER		extension	claimed	lib/basis/compiler.sml
 Date	structure	DATE		required	claimed	lib/basis/date.sml
 Display	structure	DISPLAY		extension	claimed	lib/basis/display.sml
 Dynamic	structure	DYNAMIC		extension	ascribed	lib/basis/dynamic.sml
+Fiber	structure	FIBER		extension	claimed	lib/basis/fiber.sml
 FixedInt	structure	INTEGER	where type int = Int64.int	optional	claimed	lib/basis/int64.sml
 General	structure	GENERAL		required	claimed	lib/basis/general.sml
 GenericSock	structure	GENERIC_SOCK		optional	claimed	lib/basis/inetsock.sml

@@ -20,7 +20,7 @@
 
    While a cycle marks, a parked stack is as it was when the cycle began,
    for it has not run: it is taken where its object is reached or, before
-   anything is written there, where it is made ready (fiber_unpark). */
+   anything is written there, where it is made ready (fiber_wait_unpark). */
 #include "gc/gc.h"
 #include "fiber.h"
 
@@ -63,6 +63,7 @@ void gc_fiber_values(VM *vm, Fiber *f, void (*visit)(VM *, Value *)) {
     if (val_is_ptr(f->object)) visit(vm, &f->object);
     if (val_is_ptr(f->local)) visit(vm, &f->local);
     if (val_is_ptr(f->value)) visit(vm, &f->value);
+    if (val_is_ptr(f->wait)) visit(vm, &f->wait);
 }
 
 static void reached(VM *vm, Fiber *f) {
@@ -119,7 +120,7 @@ size_t gc_fibers_scan(VM *vm, void (*visit)(VM *, Value *), int nothing_young) {
     return slots;
 }
 
-/* a stack a cycle has not taken yet, before it is written (fiber_unpark) */
+/* a stack a cycle has not taken yet, before it is written (fiber_wait_unpark) */
 void gc_fiber_shade(VM *vm, Fiber *f) {
     reached(vm, f);
     (void)gc_fibers_scan(vm, gc_shade_root, 0);

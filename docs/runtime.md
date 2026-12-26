@@ -910,30 +910,48 @@ limit: those print what they are, without `fatal error`.
 A program may have several threads, its *fibers*, which the runtime runs in
 turn on its one worker (`runtime/fiber.h`, `runtime/fiber.c`,
 `runtime/gc/fibers.c`; docs/plans/concurrent-runtime, M7). They are the
-register VM's, in its loop and in both tiers of its JIT. There is no library
-over them yet: what there is are the primitives `fiber_*`
-([bytecode.md](bytecode.md)), which a program reaches with `--allow-prim`.
+register VM's, in its loop and in both tiers of its JIT. A program has them
+by the structure `Fiber` of the Basis Library
+([FIBER](lib/basis/sig/FIBER.md)), which is little more than the primitives
+`fiber_*` ([bytecode.md](bytecode.md)) with types.
 
-* **A fiber is a struct of the C heap** (`Fiber`, `runtime/vm.h`; 160 bytes)
+* **A fiber is a struct of the C heap** (`Fiber`, `runtime/vm.h`; 168 bytes)
   that owns a value stack and handlers of its own, **and an object of the
   program's heap that names it**: a suspension's kind in a state of its own
   (`THUNK_FIBER`, `runtime/value.h`), whose one field is no pointer to the
   collector. The program's own top level is a fiber too, the first, whose
   struct is the VM's. A stack begins with 64 values and doubles as any does,
-  so a fiber that waits in a shallow call holds 672 bytes and no handler.
+  so a fiber that waits in a shallow call holds 680 bytes and no handler.
 * **`fiber_spawn (f, e)`** makes one that will run `f ()`, puts it at the end
   of the run queue and gives its name, a `unit ref` to a program's types,
   equal to itself alone. It begins with its parent's rounding mode of reals,
   which is each fiber's own from then on.
 * **A fiber runs until it gives the worker away**: `fiber_yield`, which goes
-  behind those that are ready; `fiber_park`, which waits for a value; or its
-  end. Nothing else switches: no call, no jump back, no allocation. What is
-  ready runs first in, first out.
-* **`fiber_unpark (f, v)`** gives `f` the value its `fiber_park` returns.
-  Where `f` waits it is made ready; where it does not, the value is kept for
-  its next park, which then does not wait. One is kept: a second is refused
-  (`false`), as is one for a fiber that has ended. So a waiter that says
-  where it waits and then parks loses nothing by an unpark between the two.
+  behind those that are ready; `fiber_wait_park`, which waits for a value; or
+  its end. Nothing else switches: no call, no jump back, no allocation. What
+  is ready runs first in, first out.
+* **A fiber waits at a wait**, which is for one value and has the type of it:
+  a fiber's name says nothing of the value its next park is to have, so
+  nothing is given to a name. `fiber_wait ()` makes one, an object of 16
+  bytes of the same kind and state as the fiber's own that names the fiber
+  too, and is the fiber's present wait (`Fiber.wait`) until it is over.
+  `fiber_wait_park (w, (e, e'))` is the value given to `w`, now or later, and
+  raises `e` where `w` is not the running fiber's present wait.
+  `fiber_wait_unpark (w, v)` ends `w` and gives it `v`: a fiber parked at it
+  is made ready, and for one that is yet to park the value is kept, and its
+  park does not wait. So a fiber that says where it waits and then parks loses
+  nothing by an unpark between the two. It is `false` where `w` is over: it
+  was given a value, its fiber began another, or its fiber ended.
+  Whatever ends a wait does it by one function, `fiber_wait_close`, which
+  writes `FIBER_GONE` where the fiber's word was and says whether it was the
+  one that did. The value goes on the stack of a fiber that is parked, and is
+  kept beside one that is not until it parks. `FIBER_PARKED` says that a value
+  has its place at the end of the stack, so it is the state of a fiber in a
+  park and of no other: a fiber may begin a wait, hand it on and then be kept
+  from running by something else, which has a state of its own for that. That
+  a wait is an object and no number is the collector's doing: what a parked
+  fiber lives by is that something names it (below), and what waits for a
+  value is to be found by its wait alone.
 * **The end.** What a fiber's function returns is dropped. The first fiber's
   return is the program's, whatever the others are doing; an exception that
   a fiber does not handle ends the program as one of the first does, its
@@ -944,13 +962,13 @@ over them yet: what there is are the primitives `fiber_*`
   run`, the first fiber's trace and status 2.
 * **A callback's C frames are the worker's**, and a fiber that left it there
   could not come back to them. So inside a foreign callback `fiber_yield`,
-  and a `fiber_park` that would wait, raise the exception they are given
-  (as `fiber_spawn` raises its own where there are no fibers); `fiber_spawn`
-  and `fiber_unpark` do what they do anywhere.
+  and a `fiber_wait_park` that would wait, raise the exception they are given
+  for it (as `fiber_spawn` raises its own where there are no fibers);
+  `fiber_spawn` and `fiber_wait_unpark` do what they do anywhere.
 * **Where there are none** -- the stack VM, native code, a VM of 32 bits or
   of the other byte order -- the program has the first fiber alone:
   `fiber_spawn` raises the exception it is given, `fiber_yield` returns,
-  `fiber_park` returns the value that was given before it or is a deadlock,
+  `fiber_wait_park` returns the value that was given before it or is a deadlock,
   and `fiber_workers` is 1. A program with suspensions (rhc's, lazy ML's)
   is refused at its first spawn until its suspensions know of fibers (M10).
 * **An image** is refused, `EBUSY`, from the first use of a fiber's name on
@@ -958,19 +976,20 @@ over them yet: what there is are the primitives `fiber_*`
 
 **The switch.** A primitive that switches is called by `PRIMPUSH`, so what it
 returns is taken from the stack by the `RESULT` after it. It leaves the value
-there (`fiber_unpark` puts a parked fiber's on that fiber's stack), copies
+there (`fiber_wait_unpark` puts a parked fiber's on that fiber's stack), copies
 the fields of `FIBER_RUNNING` from the `VM` into the fiber's struct and the
 next one's back, and answers `PRIM_SWITCHED`, at which the loop takes its
 state from the `VM` again and goes on at the other fiber's `RESULT`. The
 order is a rule: no fiber is made ready before its context is saved
 (`tests/concurrency/models/Suspend.pml`). Compiled code does the same of
-`fiber_yield` and `fiber_park` in line and jumps to where the other fiber
-left in compiled code; what is seldom so -- a value kept, a rounding mode or
-a poll to see to, a fiber that left in the interpreter -- goes through the
-primitive and the driver (`runtime/register/README.md`, *A switch of
-fibers*). The room for the stack's clean part, the polls' word where the
-interrupt or a limit waits, and the machine's rounding mode where the two
-differ are made again (`fiber_run`), and nothing else.
+`fiber_yield` and `fiber_wait_park` in line and jumps to where the other
+fiber left in compiled code; what is seldom so -- a value given before the
+park, a wait to refuse, a rounding mode or a poll to see to, a fiber that
+left in the interpreter -- goes through the primitive and the driver
+(`runtime/register/README.md`, *A switch of fibers*). The room for the
+stack's clean part, the polls' word where the interrupt or a limit waits, and
+the machine's rounding mode where the two differ are made again
+(`fiber_run`), and nothing else.
 
 **The collector** (D13, D40). No table keeps a fiber alive. The roots of a
 full collection and of a cycle are the running fiber, those that are ready
@@ -987,7 +1006,7 @@ a value since the last one, a list the switch keeps (`Fibers.touched`),
 each from its watermark up, and does not look at the others: they hold
 nothing young. A cycle of the low-pause collector takes the ready fibers'
 stacks as it begins and a parked one's as it marks its object, or before
-`fiber_unpark` writes there; and the summary of a stack
+`fiber_wait_unpark` writes there; and the summary of a stack
 (*The roots*, above) is made for one of 512 values and more.
 
 **What a program may count on in C.** A C function that changes the

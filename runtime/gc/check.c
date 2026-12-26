@@ -181,14 +181,18 @@ static void check_fibers(Check *c) {
     for (Fiber *f = vm->shared->fibers; f && !c->failed; f = f->next) {
         if (f->state >= FIBER_ENDED) continue;
         int quiet = f != w.runs && !f->touched;
-        const Value *vs[3] = { &f->object, &f->local, &f->value };
-        for (int k = 0; k < 3; k++) {
+        const Value *vs[4] = { &f->object, &f->local, &f->value, &f->wait };
+        for (int k = 0; k < 4; k++) {
             check_value(c, vs[k], "a fiber's value that is no object's");
             if (quiet && val_is_ptr(*vs[k]) && heap_is_young(vm, val_ptr(*vs[k])))
                 check_fail(c, "a fiber that no minor collection would take, whose value is young", vs[k]);
         }
         if (!c->failed && val_is_ptr(f->object) && (!obj_is_fiber(val_ptr(f->object)) || fiber_named(vm, val_ptr(f->object)) != f))
             check_fail(c, "a fiber's object that is not its", &f->object);
+        /* (a wait that was given its value is over, and its fiber has yet to take that) */
+        if (!c->failed && val_is_ptr(f->wait)
+            && (!obj_is_fiber(val_ptr(f->wait)) || fiber_named(vm, val_ptr(f->wait)) != (f->permit ? NULL : f)))
+            check_fail(c, "a fiber's wait that is not its", &f->wait);
         if (f == w.runs || c->failed) continue;
         fiber_walk_in(vm, f);
         check_stack(c, quiet && vm->gc.nursery);

@@ -1470,6 +1470,103 @@
     }
    ]
   },
+  "FIBER": {
+   "doc": "Fibers, the threads of control of one program, and what one of them waits\nwith for another.\n\nA program begins as one fiber, its top level, and `spawn` makes others.\nThe runtime chooses which of those that are ready runs, and for how long:\na program that needs an order between two of them makes it, by a wait. A\nfiber that has to wait for something parks, which leaves the machine to\nthe others, until another gives it what it waits for. The program ends\nwhen its top level does, whatever the others are at.\n\nFibers share the values of the program. What two of them use at once is\nkept in the cells of `ATOMIC`, or in `ref` cells that a lock made of one\nof those guards.\n\nThe structure is small by intent. Mutexes, conditions, channels, promises\nand scopes are Standard ML written over it and `ATOMIC`, and what all of\nthem do where a fiber has to wait is this: begin a wait, put it where\nwhoever serves it will look, and park. A cell that is filled once and\nread by whoever wants it, before that or after, is\n\n```sml\ndatatype 'a state = Empty of 'a wait list | Full of 'a\nfun read c =\n  let val k = Atomic.ticket c\n  in case Atomic.value k of\n       Full x => x\n     | Empty ws =>\n         let val w = wait ()\n         in if Atomic.compareAndSet (c, k, Empty (w :: ws)) then park w\n            else read c\n         end\n  end\nfun fill (c, x) =\n  case Atomic.exchange (c, Full x) of\n    Empty ws => List.app (fn w => ignore (unpark (w, x))) ws\n  | Full _ => ()\n```\n\n> **Deviation** `FIBER/not-in-the-specification`. The specification has one\nthread of control. This signature is Rune's alone, and a program that uses\nit is not a portable one.\n\n> **Deviation** `FIBER/one-fiber-alone`. The program that `rune` makes by\ndefault runs fibers, interpreted or compiled as it runs. One made with\n`--native` or `--target=stack` has its first fiber alone, as has any on a\nmachine of 32 bits or of the other byte order: `spawn` raises `Fail`\nthere, and the rest does what it does for a fiber that is alone.\n\n**See also** `ATOMIC`, `RUNTIME`\n\n",
+   "page": "sig/FIBER.md",
+   "members": [
+    {
+     "kind": "eqtype",
+     "name": "fiber",
+     "spec": "eqtype fiber",
+     "doc": "A fiber. Two are equal when they are one fiber; the name of one that\nhas ended is never given to another.\n\n",
+     "page": "sig/FIBER.md#type-fiber"
+    },
+    {
+     "kind": "val",
+     "name": "spawn",
+     "spec": "val spawn : (unit -> unit) -> fiber",
+     "doc": "`spawn f` makes a fiber that does `f ()`, and is that fiber.\n\nIt is ready to run at once, and whether it does so before `spawn`\nreturns or later is the runtime's choice.\n\nAn exception that `f` does not handle ends the program, as one that the\ntop level does not handle does. A library that wants it otherwise\nhandles it in the function it gives.\n\n**Raises** `Fail` where the program runs one fiber alone.\n\n**Example** `let val w = wait () in ignore (spawn (fn () => ignore (unpark (w, 6 * 7)))); park w end = 42`\n\n",
+     "page": "sig/FIBER.md#val-spawn"
+    },
+    {
+     "kind": "val",
+     "name": "self",
+     "spec": "val self : unit -> fiber",
+     "doc": "`self ()` is the fiber that calls it.\n\n**Example** `self () = self ()`\n\n",
+     "page": "sig/FIBER.md#val-self"
+    },
+    {
+     "kind": "val",
+     "name": "yield",
+     "spec": "val yield : unit -> unit",
+     "doc": "`yield ()` lets the other fibers that are ready run before the caller\ngoes on; where there are none it does nothing.\n\n**Raises** `Fail` in a function that foreign code has called back, which\ncannot leave its worker to another fiber.\n\n",
+     "page": "sig/FIBER.md#val-yield"
+    },
+    {
+     "kind": "val",
+     "name": "workers",
+     "spec": "val workers : unit -> int",
+     "doc": "`workers ()` is how many of the program's fibers may run at the same\nmoment, at least 1.\n\nEach worker of the runtime runs one. It is not `Runtime.processors`,\nwhich is what the machine has.\n\n**Example** `workers () >= 1`\n\n",
+     "page": "sig/FIBER.md#val-workers"
+    },
+    {
+     "kind": "type",
+     "name": "wait",
+     "spec": "type 'a wait",
+     "doc": "One wait of one fiber for one value of type `'a`.\n\nIt is over once a value was given to it, once its fiber began another,\nand once its fiber ended. A wait that is over stays so, and does no harm\nwhere it is still held: what is given to it is refused.\n\n",
+     "page": "sig/FIBER.md#type-wait"
+    },
+    {
+     "kind": "val",
+     "name": "wait",
+     "spec": "val wait : unit -> 'a wait",
+     "doc": "`wait ()` begins a wait of the calling fiber.\n\nA fiber has one wait at a time: beginning another ends the one before\nit, and a value that was given to that and not yet taken is lost.\n\n",
+     "page": "sig/FIBER.md#val-wait"
+    },
+    {
+     "kind": "val",
+     "name": "park",
+     "spec": "val park : 'a wait -> 'a",
+     "doc": "`park w` is the value that `unpark (w, x)` gives.\n\nWhere that was done already it returns at once; where it was not, the\nother fibers run until it is. Either way it takes the value, and a\nsecond `park w` raises `Fail`.\n\nWhere no fiber is ready to run either, nothing in the program can give\nthe value any more, and the program ends with the error \"deadlock: no\nfiber can run\". A fiber that is parked on a wait that nothing else holds\nis in the same place, though the others go on: it never runs again,\nnone of its handlers either, and its memory is taken back.\n\n**Raises** `Fail` where `w` is not the present wait of the calling fiber,\nand where it would have to wait in a function that foreign code has\ncalled back.\n\n**Example** `let val w = wait () in ignore (unpark (w, \"early\")); park w end = \"early\"`\n\n",
+     "page": "sig/FIBER.md#val-park"
+    },
+    {
+     "kind": "val",
+     "name": "unpark",
+     "spec": "val unpark : 'a wait * 'a -> bool",
+     "doc": "`unpark (w, x)` gives `x` to the wait `w`, whose fiber is ready to run\nthen, and is `true`; it is `false`, and does nothing, where `w` is over.\n\nSo of several fibers that hold `w` and each give it a value, the one\nthat is told `true` gave the value that the wait took: a fiber that\nwaits for whichever of several things comes first puts one wait in all\ntheir places.\n\n**Example** `let val w = wait () in (unpark (w, 1), unpark (w, 2), park w) end = (true, false, 1)`\n\n**Example** `let val old = wait () val new = wait () in (unpark (old, 1), unpark (new, #\"n\"), park new) end = (false, true, #\"n\")`\n\n",
+     "page": "sig/FIBER.md#val-unpark"
+    },
+    {
+     "kind": "type",
+     "name": "key",
+     "spec": "type 'a key",
+     "doc": "A key, under which every fiber has a value of type `'a` of its own, or\nnone.\n\n",
+     "page": "sig/FIBER.md#type-key"
+    },
+    {
+     "kind": "val",
+     "name": "key",
+     "spec": "val key : unit -> 'a key",
+     "doc": "`key ()` is a new key, under which no fiber has a value yet.\n\nA library makes the keys it needs once, as it is loaded: what a fiber\nhas under a key stays with the fiber for as long as that lives.\n\n",
+     "page": "sig/FIBER.md#val-key"
+    },
+    {
+     "kind": "val",
+     "name": "getLocal",
+     "spec": "val getLocal : 'a key -> 'a option",
+     "doc": "`getLocal k` is `SOME` of the calling fiber's value under `k`, and\n`NONE` where it has set none. A new fiber has none, whatever the one\nthat made it has.\n\n**Example** `getLocal (key () : int key) = NONE`\n\n",
+     "page": "sig/FIBER.md#val-getlocal"
+    },
+    {
+     "kind": "val",
+     "name": "setLocal",
+     "spec": "val setLocal : 'a key * 'a -> unit",
+     "doc": "`setLocal (k, x)` makes `x` the calling fiber's value under `k`. No\nother fiber reads it or changes it.\n\n**Example** `let val k = key () and l = key () in setLocal (k, 1); setLocal (l, \"one\"); setLocal (k, 2); (getLocal k, getLocal l) end = (SOME 2, SOME \"one\")`\n\n",
+     "page": "sig/FIBER.md#val-setlocal"
+    }
+   ]
+  },
   "GENERAL": {
    "doc": "The types, exceptions and values of the top-level environment that belong\nto no other structure.\n\nEverything `General` specifies is also available without a structure in\nfront, and `General` is the one structure whose members the language itself\nuses: `raise Bind` is what a `val` binding does when its pattern does not\nmatch, `Div` is what division by zero raises. The exceptions here are those\nthe specification calls the standard ones; an implementation may raise them\nfrom anywhere its description says it may.\n\n**See also** `OPTION`, `LIST`, `STRING`\n\n",
    "page": "sig/GENERAL.md",
@@ -13551,6 +13648,7 @@
   "Date": "DATE",
   "Display": "DISPLAY",
   "Dynamic": "DYNAMIC",
+  "Fiber": "FIBER",
   "FixedInt": "INTEGER",
   "General": "GENERAL",
   "GenericSock": "GENERIC_SOCK",

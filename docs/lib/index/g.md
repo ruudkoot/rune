@@ -551,6 +551,7 @@
 - `getList` (val): [INI](../ini/sig/INI.md#val-getlist) (`ini`)
 - `getListener` (val): [NET_CONN](../net/sig/NET_CONN.md#val-getlistener) (`net`)
 - `getlk` (val): [POSIX_IO](../basis/sig/POSIX_IO.md#val-getlk) (`basis`)
+- `getLocal` (val): [FIBER](../basis/sig/FIBER.md#val-getlocal) (`basis`)
 - `getLocalized` (val): [INI](../ini/sig/INI.md#val-getlocalized) (`ini`)
 - `getLogicalTranslations` (val): [CL_PATHNAME](../language/lisp/sig/CL_PATHNAME.md#val-getlogicaltranslations) (`language/lisp`)
 - `getlogin` (val): [POSIX_PROC_ENV](../basis/sig/POSIX_PROC_ENV.md#val-getlogin) (`basis`)

@@ -4338,13 +4338,14 @@ static int p_net_stable_bytes(VM *vm) {
 static int p_fiber_spawn(VM *vm) { return fiber_spawn(vm); }
 static int p_fiber_self(VM *vm) { return fiber_self(vm); }
 static int p_fiber_yield(VM *vm) { return fiber_yield(vm); }
-static int p_fiber_park(VM *vm) { return fiber_park(vm); }
-static int p_fiber_unpark(VM *vm) { return fiber_unpark(vm); }
 static int p_fiber_local(VM *vm) { return fiber_local(vm); }
 static int p_fiber_local_set(VM *vm) { return fiber_local_set(vm); }
 static int p_fiber_workers(VM *vm) { return fiber_workers(vm); }
 static int p_fiber_end(VM *vm) { return fiber_end(vm); }
 static int p_fiber_stat(VM *vm) { check_tag(vm, ARG(0), T_INT, "fiber_stat"); return fiber_stat(vm); }
+static int p_fiber_wait(VM *vm) { return fiber_wait(vm); }
+static int p_fiber_wait_park(VM *vm) { return fiber_wait_park(vm); }
+static int p_fiber_wait_unpark(VM *vm) { return fiber_wait_unpark(vm); }
 
 #include "foreign_prim.h"
 #include "address_prim.h"

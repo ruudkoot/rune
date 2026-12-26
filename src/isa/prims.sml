@@ -1170,10 +1170,6 @@ struct
           doc = "The fiber that runs."},
          {name = "fiber_yield", arity = 1, ty = "exn -> unit", effects = Switches :: anything,
           doc = "Let every fiber that is ready run before going on. Raises the exception given inside a foreign callback."},
-         {name = "fiber_park", arity = 1, ty = "exn -> 'a", effects = Switches :: anything,
-          doc = "The value fiber_unpark gave the fiber, or, where none waits, the one it gives next, the other fibers running until then. Raises the exception given where it would wait inside a foreign callback; where no fiber can run the program ends, with a deadlock told."},
-         {name = "fiber_unpark", arity = 2, ty = "unit ref * 'a -> bool", effects = [System],
-          doc = "Give a fiber the value its fiber_park returns, and true: the fiber made ready where it waits in one, else the value kept for its next. False, and nothing given, where a value is kept already or the fiber has ended."},
          {name = "fiber_local", arity = 1, ty = "unit -> 'a", effects = [System],
           doc = "The running fiber's own value, () until it is set."},
          {name = "fiber_local_set", arity = 1, ty = "'a -> unit", effects = [System],
@@ -1183,7 +1179,13 @@ struct
          {name = "fiber_end", arity = 1, ty = "'a -> unit", effects = Switches :: anything,
           doc = "The end of a fiber whose function returned the value: the code of <fiber start> alone calls it, and it does not return."},
          {name = "fiber_stat", arity = 1, ty = "int -> int", effects = [System],
-          doc = "What the runtime counts of the fibers, by a number (runtime/fiber.c), for its tests and measurements."}]]
+          doc = "What the runtime counts of the fibers, by a number (runtime/fiber.c), for its tests and measurements."},
+         {name = "fiber_wait", arity = 1, ty = "unit -> 'a ref", effects = [Allocates, System],
+          doc = "A new wait of the fiber that runs, for one value: its present wait, the one before being over. An object of its own, no ref to read or write."},
+         {name = "fiber_wait_park", arity = 2, ty = "'a ref * (exn * exn) -> 'a", effects = Switches :: anything,
+          doc = "The value given to the wait, at once or, where none was, when fiber_wait_unpark gives it, the other fibers running until then; the wait is over then. Raises the first exception where it is not the present wait of the fiber that runs, the second where it would wait inside a foreign callback; where no fiber can run the program ends, with a deadlock told."},
+         {name = "fiber_wait_unpark", arity = 2, ty = "'a ref * 'a -> bool", effects = [System],
+          doc = "Give the wait its value and true, its fiber made ready where it is parked. False, and nothing given, where the wait is over: a value was given, its fiber began another or ended."}]]
 
   (* The compiler's own primitives, which Translate makes for the code of
      functors, of dynamic modules' slots and of open constructors, and

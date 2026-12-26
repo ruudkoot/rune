@@ -3,8 +3,8 @@
 
    A switch is a primitive's, called by PRIMPUSH: what it would leave for
    the RESULT after it is on the fiber's stack when its context is saved --
-   a yield's unit at once, a park's value where fiber_unpark gives it -- so
-   that to run a fiber again is to load its context and go on at that
+   a yield's unit at once, a park's value where fiber_wait_unpark gives it
+   -- so that to run a fiber again is to load its context and go on at that
    RESULT (PRIM_SWITCHED). A fiber that was never run waits at the first
    instruction of <fiber start>, which calls its closure and then
    fiber_end.
@@ -141,6 +141,13 @@ static int refuse(VM *vm, size_t n) {
     vm->sp -= n;
     return vm_raise(vm, e);
 }
+/* the same of a primitive that was given a tuple of them last: the ith */
+static int refuse_as(VM *vm, size_t n, uint32_t i) {
+    Value es = vm->stack[vm->sp - 1];
+    if (!val_is_ptr(es) || obj_kind(val_ptr(es)) != K_TUPLE || obj_length(val_ptr(es)) <= i) vm_fatal(vm, "expected exceptions");
+    vm->stack[vm->sp - 1] = obj_field(val_ptr(es), i);
+    return refuse(vm, n);
+}
 
 /* ---- a fiber's life ---- */
 /* the first use of a fiber primitive that names a fiber: from here on the
@@ -214,7 +221,7 @@ void fiber_dropped(VM *vm, Fiber *f) {
     f->frames_active = 0;
     f->interrupt_mask = f->limit_pending = f->io_errno = 0;
     f->stack_lent = f->permit = 0;
-    f->object = f->local = f->value = mk_unit();
+    f->object = f->local = f->value = f->wait = mk_unit();
     f->state = FIBER_ENDED;
     f->queue = s->idle;
     s->idle = f;
@@ -276,6 +283,20 @@ int fiber_spawn(VM *vm) {
     return answer(vm, 2, mk_ptr(o));
 }
 
+Fiber *fiber_wait_close(VM *vm, Obj *w) {
+    Fiber *f = fiber_named(vm, w);
+    if (f) obj_set_field(vm, w, 0, FIBER_GONE);
+    return f;
+}
+/* the present wait of f over, if it has one, and what was given to it and
+   not taken let go */
+static void wait_over(VM *vm, Fiber *f) {
+    if (!val_is_ptr(f->wait)) return;
+    fiber_wait_close(vm, val_ptr(f->wait));
+    f->wait = f->value = mk_unit();
+    f->permit = 0;
+}
+
 /* fiber_end v, <fiber start>'s: the closure has returned v, which nothing
    reads, and the fiber is over */
 int fiber_end(VM *vm) {
@@ -284,6 +305,7 @@ int fiber_end(VM *vm) {
     size_t need;
     if (me == s->first || vm->func != isa_fiber_start(vm, &need)) vm_fatal(vm, "fiber_end outside <fiber start>");
     obj_set_field(vm, val_ptr(me->object), 0, FIBER_GONE);
+    wait_over(vm, me);
     fiber_save(vm, me);   /* its stack and handlers may have moved */
     fiber_dropped(vm, me);
     s->ended++;
@@ -308,45 +330,61 @@ int fiber_yield(VM *vm) {
     return fiber_run(vm, f);
 }
 
-/* fiber_park e: the value a fiber_unpark gave the fiber or, where none has,
-   gives it later, the others running until then; e raised where it would
-   wait inside a foreign callback (D15) */
-int fiber_park(VM *vm) {
+/* fiber_wait (): a new wait of the running fiber, whose present one it is
+   from here on; the one before is over */
+int fiber_wait(VM *vm) {
+    Fiber *me = vm->fiber;
+    if (!vm->shared->sched.used) fibers_begin(vm);
+    Obj *o = vm_alloc_fields(vm, K_THUNK, THUNK_FIBER, 1);
+    obj_fill_field(o, 0, fiber_word(vm, me));
+    wait_over(vm, me);
+    me->wait = mk_ptr(o);
+    return answer(vm, 1, me->wait);
+}
+
+/* fiber_wait_park (w, (e, e')): the value given to w, at once or, where
+   none was yet, once a fiber_wait_unpark gives it, the others running until
+   then. e raised where w is not the running fiber's present wait, e' where
+   it would wait inside a foreign callback (D15) */
+int fiber_wait_park(VM *vm) {
     Fibers *s = &vm->shared->sched;
     Fiber *me = vm->fiber;
+    Value w = vm->stack[vm->sp - 2];
+    if (!val_is_ptr(w) || w != me->wait) return refuse_as(vm, 2, 0);
     if (me->permit) {
         Value v = me->value;
-        me->value = mk_unit();
+        me->value = me->wait = mk_unit();
         me->permit = 0;
-        return answer(vm, 1, v);
+        return answer(vm, 2, v);
     }
-    if (vm->callback_depth) return refuse(vm, 1);
+    if (vm->callback_depth) return refuse_as(vm, 2, 1);
     Fiber *f = next_ready(s);
     if (!f) deadlock(vm);
-    vm->sp--;   /* the value's place is where e was */
+    vm->sp -= 2;   /* the value's place is where w was */
     fiber_leaves(vm, me);
     me->state = FIBER_PARKED;
     return fiber_run(vm, f);
 }
 
-/* fiber_unpark (f, v): v given to f -- to the park it waits in, and the
-   fiber made ready, or to its next -- and true; false, and nothing done,
-   where a value waits for it already or it has ended */
-int fiber_unpark(VM *vm) {
+/* fiber_wait_unpark (w, v): v given to the wait w -- to the park its fiber
+   waits in, and the fiber made ready, or to the one it is to come to -- and
+   true; false, and nothing done, where the wait is over */
+int fiber_wait_unpark(VM *vm) {
     Fibers *s = &vm->shared->sched;
-    Value v = vm->stack[vm->sp - 1], name = vm->stack[vm->sp - 2];
-    if (!val_is_ptr(name) || !obj_is_fiber(val_ptr(name))) vm_fatal(vm, "expected fiber");
-    Fiber *f = fiber_named(vm, val_ptr(name));
-    if (!f || f->permit) return answer(vm, 2, mk_bool(0));
+    Value v = vm->stack[vm->sp - 1], w = vm->stack[vm->sp - 2];
+    if (!val_is_ptr(w) || !obj_is_fiber(val_ptr(w))) vm_fatal(vm, "expected a fiber's wait");
+    Fiber *f = fiber_wait_close(vm, val_ptr(w));
+    if (!f) return answer(vm, 2, mk_bool(0));
     if (f->state == FIBER_PARKED) {
         /* a cycle that marks takes a stack as it was when the cycle began */
         if (vm->view.marking) gc_fiber_shade(vm, f);
         f->stack[f->sp++] = v;
+        f->wait = mk_unit();
         fiber_touch(vm, f);
         ready(s, f);
     } else {
-        f->value = v;
         f->permit = 1;
+        f->value = v;
         if (f != vm->fiber) fiber_touch(vm, f);
     }
     return answer(vm, 2, mk_bool(1));

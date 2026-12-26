@@ -542,13 +542,14 @@ struct
     ("fiber_spawn", 536, 2),
     ("fiber_self", 537, 1),
     ("fiber_yield", 538, 1),
-    ("fiber_park", 539, 1),
-    ("fiber_unpark", 540, 2),
-    ("fiber_local", 541, 1),
-    ("fiber_local_set", 542, 1),
-    ("fiber_workers", 543, 1),
-    ("fiber_end", 544, 1),
-    ("fiber_stat", 545, 1)
+    ("fiber_local", 539, 1),
+    ("fiber_local_set", 540, 1),
+    ("fiber_workers", 541, 1),
+    ("fiber_end", 542, 1),
+    ("fiber_stat", 543, 1),
+    ("fiber_wait", 544, 1),
+    ("fiber_wait_park", 545, 2),
+    ("fiber_wait_unpark", 546, 2)
   ]
   val byName =
     List.foldl (fn ((n, i, a), m) => StringMap.insert (m, n, (i, a))) StringMap.empty table
@@ -1287,13 +1288,14 @@ struct
             (* fiber_spawn *) ([6, 6], 6),
             (* fiber_self *) ([8], 6),
             (* fiber_yield *) ([6], 8),
-            (* fiber_park *) ([6], 0),
-            (* fiber_unpark *) ([6, 0], 5),
             (* fiber_local *) ([8], 0),
             (* fiber_local_set *) ([0], 8),
             (* fiber_workers *) ([8], 1),
             (* fiber_end *) ([0], 8),
-            (* fiber_stat *) ([1], 1)]);
+            (* fiber_stat *) ([1], 1),
+            (* fiber_wait *) ([8], 6),
+            (* fiber_wait_park *) ([6, 6], 0),
+            (* fiber_wait_unpark *) ([6, 0], 5)]);
          repsAt i)
   fun repsOf name = case find name of SOME (i, _) => repsAt i | NONE => NONE
   (* what each primitive may do, by its number (effectsAt) or its
@@ -1849,13 +1851,14 @@ struct
             (* fiber_spawn *) (79, 63, 63),
             (* fiber_self *) (72, 63, 63),
             (* fiber_yield *) (79, 63, 63),
-            (* fiber_park *) (79, 63, 63),
-            (* fiber_unpark *) (64, 63, 63),
             (* fiber_local *) (64, 63, 63),
             (* fiber_local_set *) (64, 63, 63),
             (* fiber_workers *) (64, 63, 63),
             (* fiber_end *) (79, 63, 63),
-            (* fiber_stat *) (64, 63, 63)]);
+            (* fiber_stat *) (64, 63, 63),
+            (* fiber_wait *) (72, 63, 63),
+            (* fiber_wait_park *) (79, 63, 63),
+            (* fiber_wait_unpark *) (64, 63, 63)]);
          effectsAt i)
   fun effectsOf name = case find name of SOME (i, _) => effectsAt i | NONE => NONE
 end
@@ -2419,13 +2422,14 @@ struct
              (* fiber_spawn *) ([Arrow (Con ("unit", []), Var 0), Con ("exn", [])], Con ("ref", [Con ("unit", [])])),
              (* fiber_self *) ([Con ("unit", [])], Con ("ref", [Con ("unit", [])])),
              (* fiber_yield *) ([Con ("exn", [])], Con ("unit", [])),
-             (* fiber_park *) ([Con ("exn", [])], Var 0),
-             (* fiber_unpark *) ([Con ("ref", [Con ("unit", [])]), Var 0], Con ("bool", [])),
              (* fiber_local *) ([Con ("unit", [])], Var 0),
              (* fiber_local_set *) ([Var 0], Con ("unit", [])),
              (* fiber_workers *) ([Con ("unit", [])], Con ("int", [])),
              (* fiber_end *) ([Var 0], Con ("unit", [])),
-             (* fiber_stat *) ([Con ("int", [])], Con ("int", []))]
+             (* fiber_stat *) ([Con ("int", [])], Con ("int", [])),
+             (* fiber_wait *) ([Con ("unit", [])], Con ("ref", [Var 0])),
+             (* fiber_wait_park *) ([Con ("ref", [Var 0]), Tuple [Con ("exn", []), Con ("exn", [])]], Var 0),
+             (* fiber_wait_unpark *) ([Con ("ref", [Var 0]), Var 0], Con ("bool", []))]
         in types := SOME v; v end
   (* find name = SOME (parameters, result) *)
   fun find name = case Prims.find name of SOME (i, _) => SOME (Vector.sub (all (), i)) | NONE => NONE

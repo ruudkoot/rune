@@ -7,7 +7,7 @@ five of `Int8`), with a structure and the sole signature it implements merged in
 `Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
 An arrow from one node to another means that the first needs the second to compile, as the
 library's index records it. An arrow that a path of other arrows already implies is left out, so
-that what is left is the shape of the library and not a wall of lines: the 650 requirements across 168 files become 133 nodes and 224 arrows.
+that what is left is the shape of the library and not a wall of lines: the 648 requirements across 170 files become 134 nodes and 224 arrows.
 The graph is acyclic.
 
 A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
@@ -31,7 +31,7 @@ flowchart LR
   a5["The operating system<br>(32)"]
   a6["Input and output<br>(13)"]
   a7["The runtime<br>(9)"]
-  a8["Concurrency<br>(1)"]
+  a8["Concurrency<br>(2)"]
   a6 -- 3 --> a2
   a6 -- 5 --> a3
   a6 -- 3 --> a4
@@ -81,28 +81,28 @@ flowchart TD
   n30["Substring"]
   n58["Text"]
   n73["Byte : BYTE"]
-  n96(["CHAR"])
-  n113(["STRING"])
-  n114(["STRING_CVT"])
-  n115(["SUBSTRING"])
-  n121(["TEXT"])
-  n129["Wide* (8)"]
-  n130["WideStringCvt"]
-  n131["WideText"]
+  n97(["CHAR"])
+  n114(["STRING"])
+  n115(["STRING_CVT"])
+  n116(["SUBSTRING"])
+  n122(["TEXT"])
+  n130["Wide* (8)"]
+  n131["WideStringCvt"]
+  n132["WideText"]
   n2 --> n1
   n21 --> n20
   n30 --> n21
-  n96 --> n21
-  n113 --> n21
-  n121 --> n96
-  n121 --> n113
-  n121 --> n115
-  n129 --> n96
-  n129 --> n113
-  n129 --> n115
+  n97 --> n21
+  n114 --> n21
+  n122 --> n97
+  n122 --> n114
+  n122 --> n116
+  n130 --> n97
   n130 --> n114
-  n130 --> n129
-  n131 --> n129
+  n130 --> n116
+  n131 --> n115
+  n131 --> n130
+  n132 --> n130
 ```
 
 It also needs Numbers (1), Lists and options (1), Sequences (5).
@@ -139,13 +139,13 @@ flowchart TD
   n35["PackWord* (6)"]
   n36["PackReal* (4)"]
   n59["Position"]
-  n99(["INT_INF"])
-  n100(["MATH"])
-  n108(["PACK_REAL"])
-  n109(["PACK_WORD"])
-  n120(["REAL"])
-  n126["Real32"]
-  n127["PackReal32Big<br>PackReal32Little"]
+  n100(["INT_INF"])
+  n101(["MATH"])
+  n109(["PACK_REAL"])
+  n110(["PACK_WORD"])
+  n121(["REAL"])
+  n127["Real32"]
+  n128["PackReal32Big<br>PackReal32Little"]
   n7 --> n6
   n8 --> n7
   n9 --> n8
@@ -164,15 +164,15 @@ flowchart TD
   n36 --> n23
   n36 --> n35
   n59 --> n16
-  n99 --> n12
-  n99 --> n9
-  n120 --> n23
-  n120 --> n100
-  n126 --> n120
-  n126 --> n9
-  n127 --> n126
-  n127 --> n35
-  n127 --> n19
+  n100 --> n12
+  n100 --> n9
+  n121 --> n23
+  n121 --> n101
+  n127 --> n121
+  n127 --> n9
+  n128 --> n127
+  n128 --> n35
+  n128 --> n19
 ```
 
 It also needs Text and characters (3), Lists and options (2), Sequences (3).
@@ -212,7 +212,7 @@ flowchart TD
   n55["LargeWord* (5)"]
   n56["LargeReal* (5)"]
   n57["Real64* (5)"]
-  n128["Real32* (5)"]
+  n129["Real32* (5)"]
   n25 --> n24
   n26 --> n24
   n27 --> n25
@@ -258,8 +258,8 @@ flowchart TD
   n55 --> n54
   n56 --> n52
   n57 --> n52
-  n128 --> n28
-  n128 --> n40
+  n129 --> n28
+  n129 --> n40
 ```
 
 It also needs Lists and options (2), Text and characters (3), Numbers (10).
@@ -280,61 +280,61 @@ flowchart TD
   n79["Unix : UNIX"]
   n80["Windows : WINDOWS"]
   n81["CommandLine : COMMAND_LINE"]
-  n91["NetSys : NET_SYS"]
-  n95(["BIT_FLAGS"])
-  n97(["GENERIC_SOCK"])
-  n98(["INET_SOCK"])
-  n101(["NET_HOST_DB"])
-  n102(["NET_PROT_DB"])
-  n103(["NET_SERV_DB"])
-  n104(["OS_FILE_SYS"])
-  n105(["OS_IO"])
-  n106(["OS_PATH"])
-  n107(["OS_PROCESS"])
-  n110(["POSIX_PROC_ENV"])
-  n111(["POSIX_SIGNAL"])
-  n112(["POSIX_SYS_DB"])
-  n117(["UNIX_SOCK"])
-  n118(["POSIX_TTY"])
-  n119(["POSIX_IO"])
-  n123(["POSIX_PROCESS"])
-  n124(["POSIX_FILE_SYS"])
-  n125(["POSIX_ERROR"])
+  n92["NetSys : NET_SYS"]
+  n96(["BIT_FLAGS"])
+  n98(["GENERIC_SOCK"])
+  n99(["INET_SOCK"])
+  n102(["NET_HOST_DB"])
+  n103(["NET_PROT_DB"])
+  n104(["NET_SERV_DB"])
+  n105(["OS_FILE_SYS"])
+  n106(["OS_IO"])
+  n107(["OS_PATH"])
+  n108(["OS_PROCESS"])
+  n111(["POSIX_PROC_ENV"])
+  n112(["POSIX_SIGNAL"])
+  n113(["POSIX_SYS_DB"])
+  n118(["UNIX_SOCK"])
+  n119(["POSIX_TTY"])
+  n120(["POSIX_IO"])
+  n124(["POSIX_PROCESS"])
+  n125(["POSIX_FILE_SYS"])
+  n126(["POSIX_ERROR"])
   n61 --> n60
   n62 --> n60
-  n63 --> n104
   n63 --> n105
   n63 --> n106
   n63 --> n107
+  n63 --> n108
+  n69 --> n126
   n69 --> n125
+  n69 --> n120
   n69 --> n124
-  n69 --> n119
-  n69 --> n123
-  n69 --> n110
   n69 --> n111
   n69 --> n112
-  n69 --> n118
+  n69 --> n113
+  n69 --> n119
   n75 --> n76
   n75 --> n63
   n77 --> n75
   n78 --> n75
   n79 --> n69
   n80 --> n69
-  n91 --> n75
-  n97 --> n75
+  n92 --> n75
   n98 --> n75
-  n104 --> n60
+  n99 --> n75
   n105 --> n60
-  n107 --> n60
-  n110 --> n60
-  n117 --> n75
-  n118 --> n95
-  n119 --> n95
-  n123 --> n95
-  n123 --> n63
-  n124 --> n95
+  n106 --> n60
+  n108 --> n60
+  n111 --> n60
+  n118 --> n75
+  n119 --> n96
+  n120 --> n96
+  n124 --> n96
   n124 --> n63
+  n125 --> n96
   n125 --> n63
+  n126 --> n63
 ```
 
 It also needs Numbers (8), Text and characters (4), Lists and options (2), Sequences (1), Input and output (6).
@@ -352,10 +352,10 @@ flowchart TD
   n71["PrimIO<br>StreamIO<br>ImperativeIO"]
   n72["TextIO"]
   n74["BinIO"]
-  n94(["BIN_IO"])
-  n116(["TEXT_STREAM_IO"])
-  n122(["TEXT_IO"])
-  n132["WideTextPrimIO<br>WideTextIO"]
+  n95(["BIN_IO"])
+  n117(["TEXT_STREAM_IO"])
+  n123(["TEXT_IO"])
+  n133["WideTextPrimIO<br>WideTextIO"]
   n66 --> n64
   n67 --> n64
   n68 --> n64
@@ -368,11 +368,11 @@ flowchart TD
   n74 --> n68
   n74 --> n66
   n74 --> n65
-  n94 --> n68
-  n94 --> n70
-  n116 --> n66
-  n122 --> n116
-  n132 --> n72
+  n95 --> n68
+  n95 --> n70
+  n117 --> n66
+  n123 --> n117
+  n133 --> n72
 ```
 
 It also needs The operating system (3), Numbers (5), Sequences (3), Lists and options (3), Text and characters (2).
@@ -382,16 +382,16 @@ It also needs The operating system (3), Numbers (5), Sequences (3), Lists and op
 ```mermaid
 flowchart TD
   n83["Runtime : RUNTIME"]
-  n85["Dynamic : DYNAMIC"]
-  n86["Compiler : COMPILER"]
-  n87["Terminal : TERMINAL"]
-  n88["Subprocess : SUBPROCESS"]
-  n89["Pty : PTY"]
-  n90["Shm : SHM"]
-  n92["Repl : REPL"]
-  n93["Display : DISPLAY"]
-  n85 --> n83
-  n89 --> n88
+  n86["Dynamic : DYNAMIC"]
+  n87["Compiler : COMPILER"]
+  n88["Terminal : TERMINAL"]
+  n89["Subprocess : SUBPROCESS"]
+  n90["Pty : PTY"]
+  n91["Shm : SHM"]
+  n93["Repl : REPL"]
+  n94["Display : DISPLAY"]
+  n86 --> n83
+  n90 --> n89
 ```
 
 It also needs Input and output (1), Text and characters (2), The language (2), Sequences (3), Numbers (4), The operating system (2).
@@ -401,6 +401,7 @@ It also needs Input and output (1), Text and characters (2), The language (2), S
 ```mermaid
 flowchart TD
   n84["Atomic : ATOMIC"]
+  n85["Fiber : FIBER"]
 ```
 
 ---

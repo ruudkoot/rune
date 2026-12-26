@@ -262,6 +262,7 @@
 - `PariPlot` (str): [`compat/pari/plot`](../compat/pari-plot/str/PariPlot.md)
 - `paris` (val): [CRS](../gis/sig/CRS.md#val-paris) (`gis`)
 - `Parity` (con): [NATIVE_ASM](../native/sig/NATIVE_ASM.md#con-parity) (`native`), [X64](../x64/sig/X64.md#con-parity) (`x64`)
+- `park` (val): [FIBER](../basis/sig/FIBER.md#val-park) (`basis`)
 - `I.parmrk` (val): [POSIX_TTY](../basis/sig/POSIX_TTY.md#val-i.parmrk) (`basis`)
 - `C.parodd` (val): [POSIX_TTY](../basis/sig/POSIX_TTY.md#val-c.parodd) (`basis`)
 - `Parse` (exn): [EXPECTATIONS](../test/runner/sig/EXPECTATIONS.md#exn-parse) (`test/runner`), [TEST_FILTER](../test/unit/sig/TEST_FILTER.md#exn-parse) (`test/unit`)

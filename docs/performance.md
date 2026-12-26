@@ -1591,6 +1591,17 @@ objects than it may; the test `measurement/operations` holds this tree to them.
 | `Atomic.exchange` | 8 | 315 | 50 | 35 | 18 |
 | `r := !r + 1` in a lock, an exchange and a store | 20 | 868 | 119 | 79 | 45 |
 | `Runtime.maskInterrupt`, set and put back | 16 | 439 | 91 | 71 | 48 |
+| `Fiber.yield`, another fiber ready | 10 | 438 | 140 | 124 | - |
+| a round trip over two waits (`Fiber`) | 28 | 1,895 | 912 | 900 | - |
+| a round trip over two channels, each with a lock | 160 | 8,494 | 1,967 | 1,532 | - |
+| the same over two mailboxes | 154 | 8,078 | 1,907 | 1,474 | - |
+| a hop of a token round 100 fibers, over channels | 75 | 4,022 | 920 | 714 | - |
+| an item through a buffer of 16 places | 192 | 8,997 | 1,449 | 845 | - |
+| `r := !r + 1` in a mutex | 54 | 2,539 | 367 | 218 | - |
+| a value of whichever of 2 channels has one | 141 | 7,069 | 1,697 | 1,328 | - |
+| of whichever of 8 | 360 | 17,673 | 3,740 | 2,695 | - |
+| a task forked and joined | 58 | 3,827 | 1,998 | 1,931 | - |
+| one of 100 fibers made and waited for together | 41.4 | 2,583 | 1,530 | 1,452 | - |
 
 The atomic operations are locked instructions, whose price in cycles their number
 does not show; each figure is of its loop, as the assignment's is.
@@ -1603,6 +1614,10 @@ line printed kept its 9 and went from 246 to 136. No operation of the table beca
 dearer. Opening a file for output did: to open one, write a line and close it went
 from 402 bytecode instructions to 424 and from 1,720 bytes to 5,912, since the
 buffer of 4,096 bytes was allocated by C before, where `--count` does not see it.
+
+The rows of fibers are of the forms that the programs of the benchmark suite have
+between them (`examples/benchmarks/shared/fibers.sml`, `task-fibers.sml`), and
+native code, which makes no second fiber, has no figure there.
 
 A price in cycles or seconds is not among them: it takes a quiet machine and a
 loop long enough to time.

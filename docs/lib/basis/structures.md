@@ -41,6 +41,7 @@ the signature names and no others.
 | [`Date`](str/Date.md) | : | [`DATE`](sig/DATE.md) |  | required |  | [lib/basis/date.sml](../../../lib/basis/date.sml) |
 | [`Display`](str/Display.md) | : | [`DISPLAY`](sig/DISPLAY.md) |  | extension | is `RuneDisplay` | [lib/basis/display.sml](../../../lib/basis/display.sml) |
 | [`Dynamic`](str/Dynamic.md) | : | [`DYNAMIC`](sig/DYNAMIC.md) |  | extension |  | [lib/basis/dynamic.sml](../../../lib/basis/dynamic.sml) |
+| [`Fiber`](str/Fiber.md) | : | [`FIBER`](sig/FIBER.md) |  | extension |  | [lib/basis/fiber.sml](../../../lib/basis/fiber.sml) |
 | [`FixedInt`](str/Int64.md) | : | [`INTEGER`](sig/INTEGER.md) | `where type int = Int64.int` | optional | is [`Int64`](str/Int64.md) | [lib/basis/int64.sml](../../../lib/basis/int64.sml) |
 | [`General`](str/General.md) | : | [`GENERAL`](sig/GENERAL.md) |  | required |  | [lib/basis/general.sml](../../../lib/basis/general.sml) |
 | [`GenericSock`](str/GenericSock.md) | : | [`GENERIC_SOCK`](sig/GENERIC_SOCK.md) |  | optional | is `RuneGenericSock` | [lib/basis/inetsock.sml](../../../lib/basis/inetsock.sml) |

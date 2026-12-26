@@ -542,13 +542,14 @@ enum Prim {
   PRIM_fiber_spawn = 536,
   PRIM_fiber_self = 537,
   PRIM_fiber_yield = 538,
-  PRIM_fiber_park = 539,
-  PRIM_fiber_unpark = 540,
-  PRIM_fiber_local = 541,
-  PRIM_fiber_local_set = 542,
-  PRIM_fiber_workers = 543,
-  PRIM_fiber_end = 544,
-  PRIM_fiber_stat = 545,
+  PRIM_fiber_local = 539,
+  PRIM_fiber_local_set = 540,
+  PRIM_fiber_workers = 541,
+  PRIM_fiber_end = 542,
+  PRIM_fiber_stat = 543,
+  PRIM_fiber_wait = 544,
+  PRIM_fiber_wait_park = 545,
+  PRIM_fiber_wait_unpark = 546,
   PRIM__COUNT
 };
 
@@ -1092,13 +1093,14 @@ static const char *const prim_names[] = {
   "fiber_spawn",
   "fiber_self",
   "fiber_yield",
-  "fiber_park",
-  "fiber_unpark",
   "fiber_local",
   "fiber_local_set",
   "fiber_workers",
   "fiber_end",
   "fiber_stat",
+  "fiber_wait",
+  "fiber_wait_park",
+  "fiber_wait_unpark",
 };
 
 static const unsigned char prim_arity[] = {
@@ -1642,12 +1644,13 @@ static const unsigned char prim_arity[] = {
   1,
   1,
   1,
+  1,
+  1,
+  1,
+  1,
+  1,
   2,
-  1,
-  1,
-  1,
-  1,
-  1,
+  2,
 };
 
 /* what each primitive's result is (the representations of
@@ -2194,12 +2197,13 @@ static const unsigned char prim_result[] = {
   6,
   8,
   0,
-  5,
+  8,
+  1,
+  8,
+  1,
+  6,
   0,
-  8,
-  1,
-  8,
-  1,
+  5,
 };
 
 #define RUNE_PRIM_LIST(X) \
@@ -2742,12 +2746,13 @@ static const unsigned char prim_result[] = {
   X(fiber_spawn) \
   X(fiber_self) \
   X(fiber_yield) \
-  X(fiber_park) \
-  X(fiber_unpark) \
   X(fiber_local) \
   X(fiber_local_set) \
   X(fiber_workers) \
   X(fiber_end) \
-  X(fiber_stat)
+  X(fiber_stat) \
+  X(fiber_wait) \
+  X(fiber_wait_park) \
+  X(fiber_wait_unpark)
 
 #endif

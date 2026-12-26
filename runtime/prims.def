@@ -627,10 +627,11 @@ rt_uncaught      1  (unit -> unit) -> unit   What the VM runs where an uncaught 
 fiber_spawn      2  (unit -> 'a) * exn -> unit ref   A fiber that applies the function to (), ready to run behind those that are; what the function returns is let go, and an exception it raises ends the program. Raises the exception given where the engine runs one fiber alone.
 fiber_self       1  unit -> unit ref         The fiber that runs.
 fiber_yield      1  exn -> unit              Let every fiber that is ready run before going on. Raises the exception given inside a foreign callback.
-fiber_park       1  exn -> 'a                The value fiber_unpark gave the fiber, or, where none waits, the one it gives next, the other fibers running until then. Raises the exception given where it would wait inside a foreign callback; where no fiber can run the program ends, with a deadlock told.
-fiber_unpark     2  unit ref * 'a -> bool    Give a fiber the value its fiber_park returns, and true: the fiber made ready where it waits in one, else the value kept for its next. False, and nothing given, where a value is kept already or the fiber has ended.
 fiber_local      1  unit -> 'a               The running fiber's own value, () until it is set.
 fiber_local_set  1  'a -> unit               Set it.
 fiber_workers    1  unit -> int              How many workers run the program's fibers.
 fiber_end        1  'a -> unit               The end of a fiber whose function returned the value: the code of <fiber start> alone calls it, and it does not return.
 fiber_stat       1  int -> int               What the runtime counts of the fibers, by a number (runtime/fiber.c), for its tests and measurements.
+fiber_wait       1  unit -> 'a ref           A new wait of the fiber that runs, for one value: its present wait, the one before being over. An object of its own, no ref to read or write.
+fiber_wait_park  2  'a ref * (exn * exn) -> 'a   The value given to the wait, at once or, where none was, when fiber_wait_unpark gives it, the other fibers running until then; the wait is over then. Raises the first exception where it is not the present wait of the fiber that runs, the second where it would wait inside a foreign callback; where no fiber can run the program ends, with a deadlock told.
+fiber_wait_unpark 2  'a ref * 'a -> bool      Give the wait its value and true, its fiber made ready where it is parked. False, and nothing given, where the wait is over: a value was given, its fiber began another or ended.
