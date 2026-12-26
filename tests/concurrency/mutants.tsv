@@ -96,6 +96,7 @@ ready-another	what another fiber's read is under way for is not there to be had	
 print-alone	a print that leaves the standard output more than a buffer behind waits though no other fiber is ready	killed	-	runtime/fiber.c	        if (cut_first(vm)) { (void)vm_interrupt(vm); return 2; }\n        vm->pc -= len;	        if (!vm->shared->sched.nready) return 0;\n        vm->pc -= len;	suite	1	tests/fibers/streams.sml --jit=off --slice=0	-
 print-cut	an interrupt takes the fiber out of that wait	killed	-	runtime/fiber.c	    if (f->lined) { line_cut(vm, f); return; }	    if (f->lined) return;	suite	1	tests/fibers/behind.sml --jit=off --slice=0	-
 print-masked	and it waits there though it masks interrupts	killed	-	runtime/vm.h	(!vm->fiber->interrupt_mask || (pending & PENDING_BEHIND))	!vm->fiber->interrupt_mask	suite	1	tests/fibers/behind.sml --jit=off --slice=0	-
+print-errno	and what a primitive before it left in C's errno comes back with the fiber	killed	-	runtime/fiber.c	        me->kept_errno = e;	        me->kept_errno = 0;	suite	1	tests/fibers/behind.sml --jit=off --slice=0	-
 V1-roots-handles	the handle tables of every worker are roots	M16	-	-	-	-	workers	-	-	survived in the prototype: no program held a handle on a parked worker, and one has to
 V2-stop-early	the stop waits for the last worker	M16	-	-	-	-	workers	-	-	-
 V3-young-own-part	the test for young is against the whole nursery and not the worker's own part	M16	-	-	-	-	workers	-	-	-

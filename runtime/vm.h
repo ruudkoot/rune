@@ -1409,8 +1409,9 @@ int file_send(VM *vm, OpenFile *f);
    failed; or what the primitive prim returns at once, which is called again
    (fiber_came), the fiber's io_errno saying how it went, 0 for well */
 int file_waits(VM *vm, OpenFile *f, int prim);
-/* until no more than a buffer of it is left to write: print's, where no fiber
-   may wait for it */
+/* until no more than a buffer of it is left to write: print's wait. By the
+   fiber at its next poll; or here, by the thread, where no fiber may wait */
+void file_room_soon(VM *vm, OpenFile *f);
 void file_room(VM *vm, OpenFile *f);
 /* more than that behind: the line that a fiber waits in until it is not, and
    in *mark what it waits for there; or NULL */

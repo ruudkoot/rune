@@ -296,6 +296,10 @@ void file_room(VM *vm, OpenFile *f) {
     uint64_t mark;
     while (file_behind(vm, f, &mark)) fiber_hears(vm);
 }
+void file_room_soon(VM *vm, OpenFile *f) {
+    uint64_t mark;
+    if (file_behind(vm, f, &mark)) fiber_waits_soon(vm);
+}
 
 static int flush_stream(VM *vm, OpenFile *f, int may) {
     if (!f->buffer) return 0;

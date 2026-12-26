@@ -2433,8 +2433,7 @@ static int p_utf8_decode(VM *vm) {
 static inline int print_to(VM *vm, int i, const char *prim) {
     Obj *s = check_obj(vm, ARG(0), K_STRING, prim);
     OpenFile *f = file_standard(vm, i);
-    uint64_t mark;
-    if (file_put(vm, f, obj_bytes(s), obj_length(s), s) > 0 && file_behind(vm, f, &mark)) fiber_waits_soon(vm);
+    if (file_put(vm, f, obj_bytes(s), obj_length(s), s) > 0) file_room_soon(vm, f);
     return ret(vm, 1, mk_unit());
 }
 static int p_print(VM *vm) { return print_to(vm, 1, "print"); }
