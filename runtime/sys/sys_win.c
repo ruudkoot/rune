@@ -3059,17 +3059,27 @@ static int net_recv_flags(int f) {
 }
 static int net_send_flags(int f) { return ((f & NET_MSG_OOB) ? MSG_OOB : 0) | ((f & NET_MSG_DONTROUTE) ? MSG_DONTROUTE : 0); }
 /* NET_MSG_DONTWAIT: Winsock has no MSG_DONTWAIT, so a blocking socket is
-   made non-blocking for the call */
+   made non-blocking for the call. The calls that are made so come one after
+   the other, which costs little since none of them waits: else the end of one
+   would make another wait. A call that may wait and comes in between says
+   WSAEWOULDBLOCK, and is made again once the socket is ready (net_again in
+   prims.c); an operation of the interface's is overlapped, for which the mode
+   is nothing. */
+static SRWLOCK dontwait_lock = SRWLOCK_INIT;
 static int net_dontwait(Sock *s, int flags) {
     u_long on = 1;
     if (!(flags & NET_MSG_DONTWAIT) || s->nonblocking) return 0;
-    return ioctlsocket(s->s, FIONBIO, &on) == 0;
+    AcquireSRWLockExclusive(&dontwait_lock);
+    if (ioctlsocket(s->s, FIONBIO, &on) == 0) return 1;
+    ReleaseSRWLockExclusive(&dontwait_lock);
+    return 0;
 }
 static void net_dontwait_end(Sock *s, int toggled) {
     if (toggled) {
         int e = WSAGetLastError();
         u_long off = 0;
         ioctlsocket(s->s, FIONBIO, &off);
+        ReleaseSRWLockExclusive(&dontwait_lock);
         WSASetLastError(e);
     }
 }
