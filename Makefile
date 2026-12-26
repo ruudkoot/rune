@@ -208,9 +208,9 @@ FFI_LIBS := $(if $(filter 1,$(FFI_ENABLED)),$(if $(FFI_PREFIX),$(FFI_PREFIX)/lib
 FFI_INPUTS := $(if $(and $(filter 1,$(FFI_ENABLED)),$(FFI_PREFIX)),$(wildcard $(FFI_PREFIX)/include/ffi.h $(FFI_PREFIX)/include/ffitarget.h $(FFI_PREFIX)/lib/libffi.a $(FFI_PREFIX)/rune-ffi-dependency.json))
 build/librune/foreign.o bin/runevm bin/runevm-stack bin/runevm-asan bin/runevm-stack-asan: $(FFI_INPUTS)
 RT_SRCS := runtime/callback.c runtime/foreign.c runtime/intinf.c runtime/files.c runtime/runtime.c runtime/heap.c runtime/gc/chunk.c runtime/gc/copy.c runtime/gc/minor.c runtime/gc/los.c runtime/gc/mark.c runtime/gc/immix.c runtime/gc/segfit.c runtime/gc/compact.c runtime/gc/cycle.c runtime/gc/check.c runtime/gc/log.c runtime/gc/share.c runtime/gc/caf.c runtime/loader.c runtime/debug.c runtime/stack/isa_stack.c runtime/prims.c runtime/image.c runtime/topology.c runtime/sys/sysfs.c runtime/gc/fibers.c runtime/fiber.c
-# (runevm --copies and the threads it runs on, and operations that wait,
-# which have threads too: of the command-line VMs alone, since a native
-# executable's runtime starts no thread)
+# (runevm --copies is of the command-line VMs alone; operations that wait,
+# and the threads that help with them, are of a native executable's runtime
+# too, which starts none while its programs have one fiber alone)
 IO_SRCS         := runtime/io.c runtime/timer.c runtime/sys/io_$(SYS).c $(if $(filter posix,$(SYS)),runtime/sys/io_uring.c)
 WIN_IO_SRCS     := runtime/io.c runtime/timer.c runtime/sys/io_win.c
 COPIES_SRCS     := runtime/copies.c runtime/sys/threads_$(SYS).c $(IO_SRCS)
@@ -1260,7 +1260,7 @@ bin/runevm-sml: $(NEW_LOOP) build/librune.a $(VM_HDRS) $(NEW_HDRS) $(JIT_HDRS) |
 EXE_FLAGS := -fPIC -fno-plt -fvisibility=hidden -ftls-model=local-exec -fcf-protection=return
 EXE_SRCS := runtime/main.c runtime/native/start.c runtime/register/interp.c runtime/register/debug_loop.c \
             runtime/register/isa_regs.c runtime/register/live.c $(JIT_SRCS) \
-            $(filter-out runtime/stack/isa_stack.c,$(RT_SRCS)) runtime/sys/sys_$(SYS).c
+            $(filter-out runtime/stack/isa_stack.c,$(RT_SRCS)) $(filter-out runtime/copies.c,$(COPIES_SRCS)) runtime/sys/sys_$(SYS).c
 EXE_OBJS := $(patsubst runtime/%.c,build/librunevm/%.o,$(EXE_SRCS))
 build/librunevm/main.o: EXE_FLAGS += -DRUNE_EMBEDDED=1
 build/librunevm/%.o: runtime/%.c $(RT_HDRS) $(NEW_HDRS) $(JIT_HDRS) build/foreign-selected build/gmp/selected $(GMP_DIR)/config.mk | build/.doctor-vm
@@ -1643,7 +1643,7 @@ bin/runevm32.exe: $(WIN_NEW_SRCS) $(VM_HDRS) $(NEW_HDRS) $(GMP_CROSS_TOOL) build
 # the compiler links an executable with lib/link from the two alone, on Linux
 # as on Windows. GMP and libffi as bin/runevm.exe has them.
 WIN_EXE := build/x86_64-windows
-WIN_EXE_OBJS := $(patsubst runtime/%.c,$(WIN_EXE)/librunevm/%.o,$(filter-out $(WIN_COPIES_SRCS),$(WIN_NEW_SRCS)))
+WIN_EXE_OBJS := $(patsubst runtime/%.c,$(WIN_EXE)/librunevm/%.o,$(filter-out runtime/copies.c,$(WIN_NEW_SRCS)))
 # (read when a recipe runs, once configure-gmp has written it)
 win_exe_gmp = $(shell sed -n 's/^$(1) := //p' $(WIN_EXE)/gmp/config.mk)
 $(WIN_EXE)/gmp/config.mk: $(GMP_CROSS_TOOL) $(wildcard $(GMP_WIN64_PREFIX)/include/gmp.h $(GMP_WIN64_PREFIX)/lib/libgmp.a $(GMP_WIN64_PREFIX)/rune-gmp.json) | build/.doctor-windows
@@ -1799,7 +1799,7 @@ bin/runevm-aarch64: bin/runevm-aarch64.bin Makefile
 # (-mno-outline-atomics; runtime/native/start.c has __clear_cache).
 A64EXE := build/aarch64-linux
 A64EXE_FLAGS := -fPIC -fvisibility=hidden -ftls-model=local-exec -mno-outline-atomics
-A64EXE_SRCS := runtime/native/start.c $(filter-out $(COPIES_SRCS),$(NEW_SRCS_A64))
+A64EXE_SRCS := runtime/native/start.c $(filter-out runtime/copies.c,$(NEW_SRCS_A64))
 A64EXE_OBJS := $(patsubst runtime/%.c,$(A64EXE)/librunevm/%.o,$(A64EXE_SRCS))
 ifeq ($(HOST_AARCH64),yes)
 A64EXE_CC = $(CC)

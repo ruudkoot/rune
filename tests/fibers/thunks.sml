@@ -16,7 +16,7 @@ struct
   fun park (w : 'a wait) = (_prim "fiber_wait_park" : 'a ref * (exn * exn) -> 'a) (w, (Refused, Blocked))
   val unpark : 'a wait * 'a -> bool = _prim "fiber_wait_unpark" : 'a ref * 'a -> bool
   val stat : int -> int = _prim "fiber_stat" : int -> int
-  val live = 0 val ready = 1 val collected = 4 val waits = 10
+  val live = 0 val ready = 1 val collected = 4 val waits = 11
   (* until every fiber but this one waits or is over *)
   fun drain () = if stat ready > 0 then (yield (); drain ()) else ()
 end

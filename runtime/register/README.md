@@ -346,7 +346,12 @@ those that ran (a yield with no other ready is done where it stands). And
 where the next fiber left in the interpreter (`Fiber.at` is NULL), or its
 code died while it waited (`jit_invalidate` makes it NULL), the VM goes to
 the driver (`ms_handback_rax`), which enters that fiber's code as it enters
-any frame's. Liveness has the instruction after a primitive that switches as
+any frame's. A primitive that has to wait for something outside the program
+answers the same way, and its second call, once that is over, is the
+scheduler's (`comes_back`, `runtime/fiber.c`) and no loop's: what goes on is
+its `RESULT`, as after any switch. The switch in line leaves to C such a
+fiber's turn (`Fiber.again`, read with the limit that waits), and every 61st
+switch, at which the scheduler looks at what is over outside. Liveness has the instruction after a primitive that switches as
 a return point (`waits_after`, `live.c`), so that a collection takes of the
 topmost frame of a fiber that waits what it takes of the frames below it.
 

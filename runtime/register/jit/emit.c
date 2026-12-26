@@ -2638,8 +2638,11 @@ void emit_RESULTX(Jit *j, uint32_t pc, int32_t a, int32_t b) {
                      leave for the helper or for the primitive's own end.
      switch_to_next  the switch itself, which does not come back: to `none`
                      where no other fiber is ready, and to `slow`, with nothing
-                     done, where one of the two has to be told of a mode, a
-                     limit or an interrupt, or the one that leaves is not on
+                     done, where the turns until the scheduler looks at what
+                     is over outside the program are over (Fibers.turns), one
+                     of the two has to be told of a mode, a limit or an
+                     interrupt, or the next of what it waited for
+                     (Fiber.again), or the one that leaves is not on
                      the list of those that ran.
 
    One that parks (park 1) is then FIBER_PARKED, its stack ending where the
@@ -2657,6 +2660,7 @@ void emit_RESULTX(Jit *j, uint32_t pc, int32_t a, int32_t b) {
    refuse: a callback's bytecode is interpreted to its end
    (vm_callback_loop), so that no compiled code runs in one. */
 enum { FIBER_ME = R_S1, FIBER_ALL = R_S6 };
+_Static_assert(offsetof(Fiber, limit_pending) % 4 == 0 && offsetof(Fiber, again) == offsetof(Fiber, limit_pending) + 2, "one comparison of 32 bits asks after both");
 #define FIBER(field) ((int32_t)offsetof(Fiber, field))
 #define SCHED(field) ((int32_t)offsetof(VMShared, sched.field))
 /* a field of the VM's put into a fiber's struct, and one of a fiber's into
@@ -2686,6 +2690,9 @@ static void switch_to_next(Jit *j, int park, AsmLabel *none, AsmLabel *slow) {
     const int me = FIBER_ME, next = R_S2, shared = FIBER_ALL;
     AsmLabel away, seen;
     as_label_init(&away); as_label_init(&seen);
+    as_add_mi(A, shared, SCHED(turns), -1);   /* (asked before the next is, so that one that yields alone looks too) */
+    as_cmp_mi(A, shared, SCHED(turns), 0);
+    as_jcc(A, CC_LE, slow);
     as_ld64(A, next, shared, SCHED(head));
     as_test_rr(A, next, next);
     as_jcc(A, CC_E, none);
@@ -2697,7 +2704,7 @@ static void switch_to_next(Jit *j, int park, AsmLabel *none, AsmLabel *slow) {
     as_jcc(A, CC_NE, slow);
     as_cmp32_mi(A, VMR, OFF(interrupt), 0);
     as_jcc(A, CC_NE, slow);
-    as_cmp32_mi(A, next, FIBER(limit_pending), 0);
+    as_cmp32_mi(A, next, FIBER(limit_pending), 0);   /* (and Fiber.again) */
     as_jcc(A, CC_NE, slow);
     /* the context of the one that leaves, whole before anything makes it
        runnable */

@@ -13,6 +13,13 @@
    `.expected`, and every run of a build counts the same instructions,
    bytes and objects.
 
+   The programs of `waiting` (M11) wait for what comes from outside -- times,
+   pipes, children, sockets -- so what a run counts depends on when that
+   comes and is not compared. They run in every way at -O1 and in every
+   engine at the other levels and, on each engine, with each backend of
+   operations that wait that the system gives (--io=NAME). `interrupts`, which takes seconds for each run, runs in
+   `modes` alone, and `io` holds --io and RUNEVM_IO to what they say.
+
    Beside that: `ends`, the ways a program with fibers is over; `engines`,
    what the primitives do on the VMs that run no fibers, the stack VM and
    native code; `images`, that no image is saved of one; `deep` with a
@@ -39,6 +46,8 @@ struct
   val ordered = ["thunkorder", "graph", "lazygraph"]
   val programs = ["basic", "channel", "stacks", "cycle", "results", "deep", "dead", "rounding", "parked", "waits", "cells",
                   "thunks", "selectors", "lazy", "thunkdead", "cafs", "both"] @ ordered
+  val everywhere = ["sleeps", "asks", "pipes", "child", "sockets"]   (* on Windows as well *)
+  val waiting = "children" :: "early" :: everywhere
   fun source k = "tests/fibers/" ^ k ^ ".sml"
   fun fail (k, what) = say ("FAIL fibers." ^ k ^ ": " ^ what ^ "\n")
 
@@ -71,23 +80,26 @@ struct
       if status = 0 then SOME rbc else (fail (k, b ^ " does not compile: " ^ firstLine err); NONE)
     end
 
+  fun check k b (w, (code, out, err)) =
+    let val expected = fromRoot ("tests/fibers/" ^ k ^ ".expected")
+    in
+      if code <> 0 then fail (k, b ^ " " ^ w ^ ": exit " ^ Int.toString code ^ ": " ^ firstNonEmpty err)
+      else if not (same (out, expected)) then fail (k, b ^ " " ^ w ^ ": prints otherwise: " ^ difference (expected, out))
+      else ()
+    end
+
   (* k in every one of ways, its files in the directory where *)
   fun inWays (ways, whence) k =
     let
       val dir = run ^ "/fibers/" ^ whence
       val () = scratch dir
-      val expected = fromRoot ("tests/fibers/" ^ k ^ ".expected")
-      fun check b (w, (code, out, err)) =
-        if code <> 0 then fail (k, b ^ " " ^ w ^ ": exit " ^ Int.toString code ^ ": " ^ firstNonEmpty err)
-        else if not (same (out, expected)) then fail (k, b ^ " " ^ w ^ ": prints otherwise: " ^ difference (expected, out))
-        else ()
       fun build (b, opts) =
         case compile (k, dir, (b, opts)) of
           NONE => ()
         | SOME rbc =>
             let
               val runs = List.map (fn (w, vm, opts) => (w, Thunks.runIn (dir, b ^ "-" ^ w, vm, opts, rbc, []))) ways
-              val () = List.app (check b) runs
+              val () = List.app (check k b) runs
               val counts = List.map (fn (w, (_, _, err)) => (w, countOf err)) runs
             in
               case counts of
@@ -127,6 +139,90 @@ struct
 
   val modes = engines @ [("deopt", ["--jit=all", "--jit-tier=2", "--deopt-stress=1"]), ("verify", ["--gc-verify", "--gc-stress", "1"]),
                          ("low", ["--gc", "low-pause", "--gc-stress", "1", "--gc-stress-cycles"])]
+
+  (* a program whose counts are not compared: at -O1 in the ways given, at
+     the other levels in every engine. What waits is the runtime's, and is
+     the same whatever the compiler made *)
+  fun waits (k, ways) =
+    let
+      val dir = run ^ "/fibers/" ^ k
+      val () = scratch dir
+    in
+      List.app (fn b =>
+                  case compile (k, dir, b) of
+                    SOME rbc => List.app (fn (w, vm, opts) => check k (#1 b) (w, Thunks.runIn (dir, #1 b ^ "-" ^ w, vm, opts, rbc, [])))
+                                         (if #1 b = "O1" then ways else List.map (fn (w, opts) => (w, "bin/runevm", opts)) engines)
+                  | NONE => ()) builds
+    end
+
+  (* a run of cmd: its status, and what it writes *)
+  fun run' (dir, name, cmd) =
+    let
+      val out = dir ^ "/" ^ name ^ ".out" and err = dir ^ "/" ^ name ^ ".err"
+      val code = exec {cmd = cmd, dir = NONE, stdin = "", stdout = out, stderr = err, timeout = 120}
+    in (code, read out, read err) end
+  val vm = fromRoot "bin/runevm"
+  (* the backends this system gives, by their names; a VM that refuses one says so and starts nothing *)
+  fun backends dir =
+    List.filter (fn b => #1 (run' (dir, "has-" ^ b, [vm, "--io=" ^ b, fromRoot "bin/rune.rbc", "--version"])) = 0) ["uring", "epoll"]
+
+  (* --io, RUNEVM_IO and the default: what the program says it has, and what a
+     name does that this system has not, or refuses *)
+  fun io () =
+    let
+      val k = "backend"
+      val dir = run ^ "/fibers/io"
+      val () = scratch dir
+      val filter = fromRoot "build/io_test"
+      fun env vars = "/usr/bin/env" :: vars
+      fun one rbc (name, cmd, status, printed, messages) =
+        let val (code, out, err) = run' (dir, name, cmd @ [rbc])
+        in
+          if code <> status then fail ("io", name ^ ": exit " ^ Int.toString code ^ " where " ^ Int.toString status ^ " is wanted: " ^ err)
+          else if not (List.exists (fn p => p = out) printed) then fail ("io", name ^ ": prints " ^ String.toString out)
+          else List.app (fn m => if String.isSubstring m err then () else fail ("io", name ^ ": does not say " ^ m ^ ": " ^ err)) messages
+        end
+    in
+      case compile (k, dir, ("O1", [])) of
+        NONE => ()
+      | SOME rbc =>
+          let
+            val rings = List.exists (fn b => b = "uring") (backends dir)
+            fun says b = [b ^ ", and it slept\n"]
+            val names = "this system has uring and epoll"
+          in
+            List.app (one rbc)
+              ([("default", env ["-u", "RUNEVM_IO", vm], 0, if rings then says "uring" else says "epoll", []),
+                ("epoll", [vm, "--io=epoll"], 0, says "epoll", []),
+                ("epoll-stats", [vm, "--io=epoll", "--stats"], 0, says "epoll", ["operations that wait: epoll"]),
+                ("variable", env ["RUNEVM_IO=epoll", vm], 0, says "epoll", []),
+                ("option-first", env ["RUNEVM_IO=nosuch", vm, "--io=epoll"], 0, says "epoll", []),
+                ("unknown", [vm, "--io=nosuch"], 2, [""], ["--io=nosuch: " ^ names]),
+                ("empty", [vm, "--io="], 2, [""], ["--io=: " ^ names]),
+                ("another-system's", [vm, "--io=port"], 2, [""], ["--io=port: " ^ names]),
+                ("unknown-variable", env ["RUNEVM_IO=nosuch", vm], 2, [""], ["RUNEVM_IO=nosuch: " ^ names]),
+                (* a system that refuses the ring: only the default takes another *)
+                ("refused-default", [filter, "--ringless", vm], 0, says "epoll", []),
+                ("refused", [filter, "--ringless", vm, "--io=uring"], 2, [""], ["--io=uring: not to be had here: "]),
+                ("refused-variable", env ["RUNEVM_IO=uring", filter, "--ringless", vm], 2, [""], ["RUNEVM_IO=uring: not to be had here: "]),
+                ("refused-epoll", [filter, "--ringless", vm, "--io=epoll"], 0, says "epoll", [])]
+               @ (if rings then [("uring", [vm, "--io=uring"], 0, says "uring", []), ("uring-variable", env ["RUNEVM_IO=uring", vm], 0, says "uring", [])]
+                  else []))
+          end;
+      (* a native executable: RUNEVM_OPTIONS alone *)
+      let
+        val exe = dir ^ "/native" and err = dir ^ "/native.cerr"
+        val status = exec {cmd = ["bin/rune", "--allow-prim", "--native", source k, "-o", exe], dir = NONE, stdin = "", stdout = err, stderr = err,
+                           timeout = 600}
+        fun native (name, vars, status, printed, messages) =
+          one exe (name, env vars, status, printed, messages)
+      in
+        if status <> 0 then fail ("io", "the native executable: " ^ firstLine err)
+        else List.app native
+               [("native", ["RUNEVM_OPTIONS=--io=epoll", "RUNEVM_IO=nosuch"], 0, ["epoll, and it slept\n"], []),
+                ("native-unknown", ["RUNEVM_OPTIONS=--io=nosuch"], 2, [""], ["--io=nosuch: this system has uring and epoll"])]
+      end
+    end
 
   fun ends () =
     let
@@ -312,17 +408,26 @@ struct
         in if status = 0 then List.app profile rows else fail (name, b ^ " does not compile: " ^ firstLine err) end
     in List.app build [("O1", []), ("O2", ["-O2"])] end
 
-  fun one k = case k of "ends" => ends () | "first" => first () | "linked" => linked () | "turns" => turns () | "engines" => engineless () | "images" => images () | "deep" => deep () | _ => ordinary k
+  fun one k =
+    if List.exists (fn w => w = k) waiting then
+      let
+        val dir = run ^ "/fibers/" ^ k ^ "-has"
+        val () = scratch dir
+      in
+        waits (k, ways @ List.concat (List.map (fn b => List.map (fn (e, opts) => (b ^ "-" ^ e, "bin/runevm", ("--io=" ^ b) :: opts)) engines) (backends dir)))
+      end
+    else case k of "interrupts" => waits (k, List.map (fn (w, opts) => (w, "bin/runevm", opts)) modes) | "io" => io () | "ends" => ends () | "first" => first () | "linked" => linked () | "turns" => turns () | "engines" => engineless () | "images" => images () | "deep" => deep () | _ => ordinary k
 
   (* on the VM of another machine, from a build at -O2: one that runs fibers
      runs every program, interpreted and in the JIT, and counts what runevm
-     here counts; one that runs none says what `engines` says. A VM for
-     Windows runs on Windows' disk (WindowsDir). *)
-  datatype machine = Runs | Refuses of string list
+     here counts, and those named that wait, whose counts are not compared;
+     one that runs none says what `engines` says. A VM for Windows runs on
+     Windows' disk (WindowsDir). *)
+  datatype machine = Runs of string list | Refuses of string list
   val machines =
-    [("aarch64", ("bin/runevm-aarch64", Runs)), ("32", ("bin/runevm32", Refuses [])), ("ppc64", ("bin/runevm-ppc64", Refuses [])),
+    [("aarch64", ("bin/runevm-aarch64", Runs (waiting @ ["interrupts"]))), ("32", ("bin/runevm32", Refuses [])), ("ppc64", ("bin/runevm-ppc64", Refuses [])),
      ("stack-ppc64", ("bin/runevm-stack-ppc64", Refuses ["--target=stack"])),
-     ("windows", ("bin/runevm.exe", Runs)), ("windows-32", ("bin/runevm32.exe", Refuses [])),
+     ("windows", ("bin/runevm.exe", Runs everywhere)), ("windows-32", ("bin/runevm32.exe", Refuses [])),
      ("windows-stack", ("bin/runevm-stack.exe", Refuses ["--target=stack"]))]
   fun elsewhere m =
     let
@@ -348,25 +453,26 @@ struct
         in
           Option.map (fn rbc => let val there = stage ^ "/" ^ k ^ ".rbc" in MatrixLoad.copy (rbc, there); there end) (compile (k, d, ("O2", "-O2" :: opts)))
         end
-      fun whole k =
+      val stresses = [("minor", ["--gc-verify", "--gc-stress", "1", "--jit=all", "--jit-tier=2"]),
+                      ("full", ["--gc-verify", "--gc-stress", "2", "--gc-stress-full", "--jit=all"])]
+      fun whole (counts, ways) k =
         case build (k, []) of
           NONE => ()
         | SOME rbc =>
             let
               val printed = read (fromRoot ("tests/fibers/" ^ k ^ ".expected"))
-              val (_, _, err) = Thunks.runIn (dir ^ "/" ^ k, "here", "bin/runevm", ["--jit=off"], dir ^ "/" ^ k ^ "/O2.rbc", [])
-              val here = countOf err
+              val here = if counts then countOf (#3 (Thunks.runIn (dir ^ "/" ^ k, "here", "bin/runevm", ["--jit=off"], dir ^ "/" ^ k ^ "/O2.rbc", [])))
+                         else ""
             in
               List.app (fn (w, opts) =>
                           let val (status, out, err) = go (k ^ "-" ^ w, opts, rbc, [])
                           in
                             if status <> 0 then fail (k, m ^ " " ^ w ^ ": exit " ^ Int.toString status ^ ": " ^ firstNonEmpty err)
                             else if out <> printed then fail (k, m ^ " " ^ w ^ ": prints otherwise: " ^ String.toString out)
-                            else if plain (countOf err) <> here then fail (k, m ^ " " ^ w ^ ": counts " ^ countOf err ^ ", and here " ^ here)
+                            else if counts andalso plain (countOf err) <> here then fail (k, m ^ " " ^ w ^ ": counts " ^ countOf err ^ ", and here " ^ here)
                             else ()
                           end)
-                       (engines @ [("minor", ["--gc-verify", "--gc-stress", "1", "--jit=all", "--jit-tier=2"]),
-                                   ("full", ["--gc-verify", "--gc-stress", "2", "--gc-stress-full", "--jit=all"])])
+                       ways
             end
       fun none opts =
         case build ("engines", opts) of
@@ -382,7 +488,9 @@ struct
                 end
             in ends ("alone", [], 0, ""); ends ("waits", ["waits"], 2, "deadlock: no fiber can run") end
     in
-      case runs of Runs => List.app whole programs | Refuses opts => none opts
+      case runs of
+        Runs outside => (List.app (whole (true, engines @ stresses)) programs; List.app (whole (false, engines)) outside)
+      | Refuses opts => none opts
     end
 
   fun command ["fibers-one", k] = SOME (fn () => one k)
@@ -399,8 +507,9 @@ struct
       (Test.describe "fibers"
         [tagged ["check", "test-register", "test-register-jit"]
            (Test.describe ""
-              (List.map (fn k => Oracles.job (k, ["fibers-one", k], [], 1, 1000, 3600)) (programs @ ["ends", "engines", "images", "first", "linked", "turns"])
-               @ [Test.tag "component:perf"
+              (List.map (fn k => Oracles.job (k, ["fibers-one", k], [], 1, 1000, 3600)) (programs @ waiting @ ["ends", "engines", "images", "first", "linked", "turns", "interrupts"])
+               @ [Test.needs ["build/io_test"] (Oracles.job ("io", ["fibers-one", "io"], [], 1, 1000, 3600)),
+                  Test.tag "component:perf"
                     (Test.describe "suite" (List.map (fn name => Oracles.job (name, ["fibers-suite", name], [], 1, 1000, 3600)) suitePrograms))])),
          tagged ["vm", "nightly", "portability", "test-portability"]
            (Test.describe "on" (List.map on [("aarch64", ["qemu"]), ("32", []), ("ppc64", ["qemu"]), ("stack-ppc64", ["qemu"])])),

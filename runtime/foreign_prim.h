@@ -237,3 +237,51 @@ static int p_foreign(VM *vm) {
     }
     return foreign_reply(vm, 5, ok, result_id, output, noutput, own_output, &error);
 }
+/* A call declared to be one that may wait (RuneForeign.blocking): a helper
+   thread makes it while its fiber waits and the others run. Where no fiber
+   may wait it is made here, and enters no callback either. */
+static int64_t foreign_made(void *call, int64_t room) {
+    (void)room;
+    foreign_call_make(call);
+    return 0;
+}
+/* the fiber was interrupted before a helper came to it (comes_back) */
+static void foreign_unmade(int64_t result, void *call, int64_t room) {
+    (void)result; (void)room;
+    foreign_call_end(call, NULL, NULL);
+}
+static int p_foreign_blocking(VM *vm) {
+    IoOp *op = fiber_answer(vm);
+    ForeignCall *call = op ? (void *)op->data : NULL;
+    ForeignValue result;
+    ForeignError error;
+    unsigned char scalar[8] = {0};
+    size_t noutput = 0;
+    uint64_t result_id = 0;
+    memset(&error, 0, sizeof error);
+    if (!op) {
+        check_tag(vm, ARG(1), T_WORD64, "foreign_blocking");
+        Obj *input = check_obj(vm, ARG(0), K_STRING, "foreign_blocking");
+        size_t count = 0;
+        ForeignValue *arguments = foreign_context(vm, &error)
+            ? foreign_wire_arguments((const unsigned char *)obj_bytes(input), obj_length(input), &count, &error) : NULL;
+        call = arguments ? foreign_call_begin(vm->shared->foreign, val_word64(ARG(1)), arguments, count) : NULL;
+        if (!call) {
+            free(arguments);
+            if (!error.error_number) error = *foreign_error(vm->shared->foreign);
+            return foreign_reply(vm, 2, 0, 0, scalar, 0, 0, &error);
+        }
+        if (fiber_may_wait(vm)) {
+            op = fiber_op(vm, IO_CALL, 0);
+            op->data = (char *)call;   /* the call's own record: it stays until the operation is over */
+            op->call = foreign_made;
+            op->drop = foreign_unmade;
+            int r = fiber_waits(vm, PRIM_foreign_blocking, op);
+            if (r) return r;
+        } else foreign_call_make(call);
+    }
+    io_op_free(op);
+    foreign_call_end(call, &result, &error);
+    foreign_result(&result, &result_id, scalar, &noutput);
+    return foreign_reply(vm, 2, 1, result_id, scalar, noutput, 0, &error);
+}

@@ -4,6 +4,7 @@
    of it, heap.c, loader.c, prims.c, image.c and a system layer. */
 #include "gc/gc.h"
 #include "fiber.h"
+#include "io_ops.h"
 #include "sys/sys.h"
 #include "intinf.h"
 #include "foreign.h"
@@ -988,6 +989,7 @@ void vm_init(VM *vm, size_t heap) {
 int vm_release(VM *vm) {
     if (foreign_destroy(vm->shared->foreign)) return -1;
     vm->shared->foreign = NULL;
+    fiber_io_release(vm);
     dbg_free(vm);
     program_free_meta(&vm->prog);
     for (uint32_t i = 0; vm->prog.funcs && i < vm->prog.nfuncs; i++) free(vm->prog.funcs[i].name);
@@ -1062,6 +1064,8 @@ void vm_exit(VM *vm, int status) {
     if (vm->shared->stats && vm->gc.cycles + vm->gc.slices)   /* the low-pause collector's (runtime/gc/cycle.c) */
         fprintf(stderr, "runevm: %llu cycles of incremental marking, in %llu slices\n",
                 (unsigned long long)vm->gc.cycles, (unsigned long long)vm->gc.slices);
+    if (vm->shared->stats && vm->io)
+        fprintf(stderr, "runevm: operations that wait: %s\n", io_backend(vm->io));
     if (vm->shared->stats && made.boxes)   /* the representation's own, which --count leaves out (vm.h) */
         fprintf(stderr, "runevm: %llu boxes, %llu bytes\n",
                 (unsigned long long)made.boxes, (unsigned long long)made.box_bytes);

@@ -14,7 +14,7 @@ struct
   fun spawn (f : unit -> unit) : fiber = (_prim "fiber_spawn" : (unit -> unit) * exn -> unit ref) (f, Blocked)
   fun yield () = (_prim "fiber_yield" : exn -> unit) Blocked
   val stat : int -> int = _prim "fiber_stat" : int -> int
-  val live = 0 val ready = 1 val collected = 4 val waits = 10
+  val live = 0 val ready = 1 val collected = 4 val waits = 11
   (* until every fiber but this one waits or is over *)
   fun drain () = if stat ready > 0 then (yield (); drain ()) else ()
 end

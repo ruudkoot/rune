@@ -14,7 +14,7 @@ struct
   fun delay f = make (fn () => let val () = blackhole () val v = f () val () = update v in v end)
 end
 val stat = _prim "fiber_stat" : int -> int
-val live = 0 val ready = 1 val collected = 4 val waits = 10
+val live = 0 val ready = 1 val collected = 4 val waits = 11
 fun drain () = if stat ready > 0 then (Fiber.yield (); drain ()) else ()
 fun say s = print (s ^ "\n")
 fun fresh k = List.tabulate (k, fn i => i)

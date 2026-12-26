@@ -10,6 +10,7 @@
 
 #include "isa.h"
 #include "prims_table.h"
+#include "timer.h"
 
 /* ---------------------------------------------------------------- values */
 
@@ -537,6 +538,7 @@ typedef struct Fiber {
     uint8_t touched;         /* on the list of the stacks a minor collection takes (Fibers.touched) */
     uint8_t rounding;        /* the rounding of reals it left the worker with (VM.rounding) */
     uint8_t stack_lent;      /* (limit_pending, below) */
+    uint8_t timed;           /* what it waits by, the word on top of its stack, is a time (runtime/fiber.c) */
     /* while it is not 0, the polls leave the user's interrupt and a passed
        limit waiting (VM.interrupt); an image keeps it */
     int interrupt_mask;
@@ -546,7 +548,11 @@ typedef struct Fiber {
        image keeps the bits. While the stack's is pending or being handled,
        stack_lent: the stack may take a reserve past --stack-size, given back
        once it is below the limit again. */
-    int limit_pending;
+    uint16_t limit_pending;
+    /* what is to be done as the fiber comes back from a wait, beside going
+       on (runtime/fiber.h, AGAIN_PRIM and the others); 0 while it runs. Next
+       to limit_pending, so that one comparison asks after both. */
+    uint16_t again;
     int io_errno;            /* errno of the last failed file_open / file_write */
     uint32_t epoch;          /* the last full collection or cycle that reached it (Fibers.epoch) */
     Value object;            /* what names it in the program's heap (runtime/fiber.h); 0 while the first fiber has none */
@@ -586,6 +592,17 @@ typedef struct Fibers {
     uint32_t start;          /* <fiber start>'s number, 0 while it is not known (isa_fiber_start) */
     size_t bytes, bytes_due; /* what the spawned ones hold of the C heap, and where that asks for a full collection */
     size_t root_slots, all_slots;   /* the slots of the stacks that wait, the last full collection's roots among them and all (--heap-stack) */
+    /* what the program waits for from outside: how many operations and times,
+       an alarm among them; the turns until the context is looked at while
+       fibers are ready; the operation that a primitive called again is to
+       find, and that one is (comes_back); records of times that are free */
+    size_t nwaiting;
+    int64_t turns;
+    int coming;
+    struct IoOp *answer;
+    struct FiberTime *times;
+    Timer alarm;             /* the program's alarm (posix_alarm), and who set it, NULL once that one has ended */
+    Fiber *alarm_of;
     StackSeen unseen;        /* the summary of a stack that has none */
 } Fibers;
 
@@ -814,6 +831,10 @@ typedef struct VM {
     Value callback_result;
     unsigned callback_depth;
     int telling;             /* the fatal errors being told (vm_fatal) */
+    /* the context of the operations that this worker's fibers wait for
+       (runtime/io_ops.h), NULL until it is asked for (fiber_io); a signal's
+       handler reads it */
+    struct Io *io;
 
     /* ---- the worker's: its counts */
     size_t gc_stress;        /* --gc-stress N: collect before every Nth allocation; 0 = off (set aside where the runtime begins) */
@@ -1025,6 +1046,7 @@ typedef struct VMShared {
     int stats;
     int count;               /* --count: report the deterministic counters at exit */
     int emulate_fork;        /* --emulate-fork: fork as Windows must, by a second VM (runtime/image.c) */
+    const char *io_name;     /* --io: the backend that operations that wait are to have; NULL: the first there is */
     /* --check-bytecode: a linked program's bytecode checked as a file's is
        (load_program_mem), and what the check finds of any program held to
        what is read of a trusted one */
@@ -1044,6 +1066,7 @@ typedef struct VMShared {
     size_t uncaught;         /* the closure an uncaught exception leaves to be run (rt_uncaught): its handle
                                 plus one, 0 for none */
     struct Foreign *foreign; /* process-local native resources; never part of an image */
+    struct IoHub *io_hub;    /* what the workers' contexts share (VM.io), with the first of them */
     int (*callback_loop)(struct VM *); /* process-local engine entry, never serialized */
     struct SysShm *shm;      /* the files mapped by OS primitives' shm_map, by number (runtime/sys/sys.h); NULL before the first */
     /* The debugger (the REPL roadmap's D22, M12; runtime/debug.c): NULL
@@ -1804,9 +1827,11 @@ int vm_rounding_now(void);
    VM's state: PRIM_NEW_WORLD, the program it is running replaced
    (runtime/image.c, Runtime.restore), and PRIM_SWITCHED, another fiber in
    the running one's place (runtime/fiber.c). Only a primitive that PRIMPUSH
-   calls gives one of the last two. */
+   calls gives one of the last two. PRIM_WAITS no loop sees: what a primitive
+   that the scheduler called again answers it where it has to wait once more. */
 #define PRIM_NEW_WORLD 2
 #define PRIM_SWITCHED 3
+#define PRIM_WAITS 4
 typedef int (*PrimFn)(VM *vm);
 extern const PrimFn prim_table[PRIM__COUNT];
 

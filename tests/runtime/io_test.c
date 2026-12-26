@@ -2520,6 +2520,99 @@ static void which(void) { }
 static void back_to_back(void) { }
 #endif
 
+/* ---- for a caller that has nobody to wait in its place */
+static int entered, leaves;   /* atomic: a call has begun, and may end */
+static int64_t held_call(void *data, int64_t room) {
+    (void)data; (void)room;
+    __atomic_store_n(&entered, 1, __ATOMIC_SEQ_CST);
+    while (!__atomic_load_n(&leaves, __ATOMIC_SEQ_CST)) sys_time_sleep(1000);
+    return 1;
+}
+static void in_its_place(void) {
+    int s[2], t[2];
+    int64_t r = 77;
+    /* the names: those there are, and the first is what a context without one has, or where that is refused another */
+    int found = 0, n = 0;
+    while (io_name(n)) found += strcmp(io_name(n++), io_backend(io)) == 0;
+    CHECK("the names", n > 0 && (found == 1 || !flies()) && io_name(n) == NULL);
+
+    /* a close: of what no context has used, nothing is done */
+    pair(NET_STREAM, s);
+    SAME("not known", io_close_now(io, s[0], &r), 0);
+    CHECK("nothing done", r == 77 && sys_net_nonblocking(s[0], -1) == 0);
+    /* of what has an operation in flight, which ends by it; and what was over and not taken stays, in its order */
+    pair(NET_STREAM, t);
+    if (flies()) {
+        IoOp *a = op_on(IO_RECV, t[1], 8), *b = op_on(IO_RECV, s[1], 8), *c = op_on(IO_RECV, t[0], 8);
+        io_submit(io, a);
+        io_submit(io, b);
+        io_submit(io, c);
+        put_past(t[0], "first");
+        while (io_in_flight(io) > 2) io_wait(io, TIME_NEVER);
+        SAME("known", io_close_now(io, s[1], &r), 1);
+        SAME("closed", r, 0);
+        CHECK("the descriptor is gone", sys_net_nonblocking(s[1], -1) < 0);
+        put_past(t[1], "last");
+        IoOp *got[3] = { next(), next(), next() };
+        CHECK("in their order", got[0] == a && got[1] == b && got[2] == c);
+        CHECK("each as it ended", a->result == 5 && b->ended == IO_CLOSED && c->result == 4);
+        io_op_free(a); io_op_free(b); io_op_free(c);
+        r = 77;
+        SAME("not known any more", io_close_now(io, s[1], &r), 0);
+        CHECK("and nothing done", r == 77);
+    } else sys_net_close(s[1]);
+    sys_net_close(s[0]);
+
+    /* whether an operation waits: as the program has set it, whatever the interface did */
+    SAME("it waits", io_waits(io, t[0]), 1);
+    SAME("asked not to", io_mode(io, t[0], 1), 0);
+    SAME("it does not", io_waits(io, t[0]), 0);
+    SAME("asked to again", io_mode(io, t[0], 0), 1);
+    SAME("it does", io_waits(io, t[0]), 1);
+    CHECK("no socket", io_waits(io, -1) < 0);
+    char addr[NET_ADDR_MAX];
+    int an, l = listener(addr, &an, 4);
+    if (flies()) {
+        IoOp *a = op_on(IO_ACCEPT, l, 0);
+        io_submit(io, a);
+        SAME("a listener waits", io_waits(io, l), 1);
+        SAME("for the program too", io_mode(io, l, -1), 0);
+        int c = sys_net_socket(NET_INET, NET_STREAM, 0, 0);
+        SAME("connected", sys_net_connect(c, addr, an), 0);
+        CHECK("accepted", next() == a && a->result >= 0);
+        SAME("it waits still", io_waits(io, l), 1);
+        SAME("asked not to, it was not", io_mode(io, l, 1), 0);
+        SAME("it does not", io_waits(io, l), 0);
+        SAME("the system's mode", sys_net_nonblocking(l, -1), 1);
+        SAME("asked to again", io_mode(io, l, 0), 1);
+        SAME("the system's mode again", sys_net_nonblocking(l, -1), 0);
+        shut((int)a->result);
+        sys_net_close(c);
+        io_op_free(a);
+    }
+    shut(l);
+
+    /* whether a helper is in a call */
+    if (flies()) {
+        for (int i = 0; io_hub_busy(hub) && i < 10000; i++) sys_time_sleep(1000);
+        SAME("no helper is", io_hub_busy(hub), 0);
+        IoOp *op = op_on(IO_CALL, -1, 8);
+        op->call = held_call;
+        leaves = entered = 0;
+        SAME("a call", io_submit(io, op), 0);
+        SAME("one is, or is about to be", io_hub_busy(hub), 1);
+        while (!__atomic_load_n(&entered, __ATOMIC_SEQ_CST)) sys_time_sleep(1000);
+        SAME("one is", io_hub_busy(hub), 1);
+        __atomic_store_n(&leaves, 1, __ATOMIC_SEQ_CST);
+        CHECK("it ends", next() == op && op->result == 1);
+        for (int i = 0; io_hub_busy(hub) && i < 10000; i++) sys_time_sleep(1000);
+        SAME("none is", io_hub_busy(hub), 0);
+        io_op_free(op);
+    }
+    shut(t[0]); shut(t[1]);
+    settled();
+}
+
 /* what is asked wrongly, or cannot be had */
 static void refusals(void) {
     IoHubOptions options = { "no such", 0 };
@@ -2561,7 +2654,8 @@ static const Test tests[] = {
     { "wakes-each-other", wakes_each_other }, { "signals", signals_wake }, { "hundred", hundred },
     { "closed-elsewhere", closed_elsewhere }, { "closing", closing }, { "listeners", listeners }, { "two-senders", two_senders },
     { "numbers", numbers }, { "moves", moves }, { "shared", shared }, { "ends", ends }, { "short-lived", short_lived },
-    { "forks", forks }, { "which", which }, { "back-to-back", back_to_back }, { "refusals", refusals }
+    { "forks", forks }, { "which", which }, { "back-to-back", back_to_back }, { "in-its-place", in_its_place },
+    { "refusals", refusals }
 };
 
 /* ---- measures: N times one thing, and what the process does for it is
@@ -2716,6 +2810,18 @@ static void old_system(void) {
 #endif
 }
 
+/* a program, on a system that refuses it a ring: for the tests of runevm's
+   --io (tests/runner/fibers.sml) */
+static int ringless(char **argv) {
+#if defined(__linux__) && defined(SYS_io_uring_setup)
+    static const int calls[] = { SYS_io_uring_setup };
+    without(calls, 1, EPERM);
+    execv(argv[0], argv);
+#endif
+    printf("FAIL io_test: %s: %s\n", argv[0], strerror(errno));
+    return 1;
+}
+
 /* On Windows the tests run in a directory of their own on Windows' disk: what
    the program was started in may be another system's, whose files are no
    files of Windows' to an operation. It goes at the end, also where a test
@@ -2761,6 +2867,7 @@ int main(int argc, char **argv) {
             for (size_t k = 0; k < sizeof tests / sizeof *tests; k++) printf("%s\n", tests[k].name);
             return 0;
         }
+        if (strcmp(argv[i], "--ringless") == 0 && i + 1 < argc) return ringless(argv + i + 1);
         if (strcmp(argv[i], "--backend") == 0 && i + 1 < argc) backend = argv[++i];
         else if (strcmp(argv[i], "--only") == 0 && i + 1 < argc) only = argv[++i];
         else if (strcmp(argv[i], "--old") == 0) old = 1;

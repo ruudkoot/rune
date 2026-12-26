@@ -830,6 +830,49 @@ Timer *io_due(Io *io) {
     return t;
 }
 
+/* ---------------------------------------------------------------- for a caller that waits in place */
+/* what the hub knows of h, under its lock */
+static HubDesc *known_to_hub(IoHub *hub, int h) {
+    sys_lock_take(hub->lock);
+    return hub_desc(hub, h);
+}
+int io_close_now(Io *io, int h, int64_t *result) {
+    HubDesc *e = known_to_hub(io->hub, h);
+    sys_lock_give(io->hub->lock);
+    if (!e) return 0;
+    IoOp *op = io_op(io, IO_CLOSE, 0);
+    *result = -ENOMEM;
+    if (!op) return 1;
+    op->h = h;
+    if (!io_submit(io, op)) {
+        while (op->state != ENDED) look(io, -1);
+        IoOp **at = &io->over;
+        while (*at != op) at = &(*at)->after;
+        *at = op->after;
+        if (io->over_last == &op->after) io->over_last = at;
+    }
+    *result = op->result;
+    op->state = HELD;
+    io_op_free(op);
+    return 1;
+}
+int io_waits(Io *io, int h) {
+    HubDesc *e = known_to_hub(io->hub, h);
+    int ours = e && e->nonblocking;
+    sys_lock_give(io->hub->lock);
+    if (ours) return 1;
+    int r = sys_net_nonblocking(h, -1);
+    return r < 0 ? r : !r;
+}
+int io_mode(Io *io, int h, int on) {
+    HubDesc *e = known_to_hub(io->hub, h);
+    int ours = e && e->nonblocking, r = 0;
+    if (ours && on > 0) e->nonblocking = 0;   /* the program's from here on */
+    if (!ours) r = sys_net_nonblocking(h, on);
+    sys_lock_give(io->hub->lock);
+    return r;
+}
+
 /* ---------------------------------------------------------------- in place
    The backend every system has: io_submit makes the call and waits as the
    call does, until the deadline or the user's interrupt, and io_wait has
@@ -927,6 +970,11 @@ static const IoBackend place = {
 };
 
 /* ---------------------------------------------------------------- hubs and contexts */
+const char *io_name(int i) {
+    int n = 0;
+    while (io_backends[n]) n++;
+    return i < n ? io_backends[i]->name : i == 0 ? place.name : NULL;
+}
 IoHub *io_hub_new(const IoHubOptions *options) {
     const char *name = options ? options->backend : NULL;
     int most = options && options->helpers ? options->helpers : IO_HELPERS;
@@ -970,6 +1018,13 @@ void io_hub_free(IoHub *hub) {
     sys_cond_free(hub->closed);
     sys_lock_free(hub->lock);
     free(hub);
+}
+
+int io_hub_busy(IoHub *hub) {
+    sys_lock_take(hub->lock);
+    int busy = hub->queue != NULL || hub->idle < hub->nhelpers;
+    sys_lock_give(hub->lock);
+    return busy;
 }
 
 /* the first backend, of the hub's name if it has one, that the system lets

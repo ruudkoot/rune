@@ -72,7 +72,24 @@ A callback runs on the fiber that made the call, and its C frames are the
 worker's: `fiber_yield` in it, and a `fiber_wait_park` that would wait, raise
 the exception they are given for it, while a spawn, an unpark and a park whose
 value is there do what they do anywhere ([runtime.md](../runtime.md),
-*Fibers*; `tests/ffi/callback-fibers.sml`).
+*Fibers*; `tests/ffi/callback-fibers.sml`). A sleep in it, a read or any
+other primitive that waits, waits in place, the other fibers with it.
+
+An ordinary call runs in line: no other fiber runs until it returns, however
+long that is, since the runtime cannot know whether it enters a callback,
+which is the caller's thread's to run. A call that is known to wait and to
+enter none is declared so, `RuneForeign.blocking call`: in a program with
+several fibers a helper's thread makes it while its fiber waits and the
+others run, and in any other it runs in line. Its argument leases and its
+result are an ordinary call's, taken and made on the owning thread before and
+after; so are its captured errors, read on the thread that made it before
+that does anything else, and its fiber's rounding mode, which the helper has
+for the call's time. It is no activation: a callback entered from it gives
+the callback's failure value and is counted as rejected, by `WrongThread`
+from a helper and by `NoActivation` in line, so that a wrong declaration
+does the same everywhere. A call that has begun cannot be stopped: an
+interrupt waits for its end, and a program that ends does not
+(`tests/ffi/blocking.sml`).
 
 These are required behaviors, not claims that the runtime implements them
 at M0. The inventory's unresolved entries, milestone states and dated

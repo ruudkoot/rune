@@ -1,0 +1,9 @@
+sessions: true
+a long one: 3000000 true
+nobody there: error connrefused
+over: true, closed: error badf
+ready: 0 true, 1 1
+at once: 1 2
+again: 4 4 4
+by itself: false, waited for: late
+1 fiber is left, 0 waits

@@ -377,7 +377,7 @@ struct
 
   (* the check of the register code (RegVerify; docs/plans/correctness/linting.md,
      M8) on tests/register/regverify.sml: clean as it is, and each of the
-     thirteen corruptions its switch makes (RUNE_REGVERIFY_INJECT) refused
+     fourteen corruptions its switch makes (RUNE_REGVERIFY_INJECT) refused
      with a message of its own, which the VM's loader lets through all but
      the first of (docs/plans/correctness/vm-verifier.md). The last is of a
      suspension's code, and made in a program that has one *)
@@ -393,6 +393,7 @@ struct
      ("env", "of a function whose closures capture"),
      ("pop", "is reached with"),
      ("image", "the image primitive posix_fork in PRIM"),
+     ("image@1", "the image primitive time_sleep in PRIM"),
      ("closure", ", of arity 2"),
      ("claim", "BLACKHOLE after ")]
   fun regverifyOne kind =
@@ -403,7 +404,7 @@ struct
       val inject = if kind = "clean" then (fn e => e) else setEnv ("RUNE_REGVERIFY_INJECT", kind)
       val status = execEnv (inject o setEnv ("RUNE_REGVERIFY", "1"))
                            {cmd = (if kind = "claim" then ["bin/rune", "--allow-prim", "tests/fibers/thunkorder.sml"]
-                                   else ["bin/rune", "tests/register/regverify.sml"]) @ ["-o", out ^ "/" ^ kind ^ ".rbc"], dir = NONE,
+                                   else ["bin/rune", "--allow-prim", "tests/register/regverify.sml"]) @ ["-o", out ^ "/" ^ kind ^ ".rbc"], dir = NONE,
                             stdin = "", stdout = err, stderr = err, timeout = 0}
       val text = read err
     in

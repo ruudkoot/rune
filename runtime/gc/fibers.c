@@ -1,7 +1,8 @@
 /* The collector's part of the fibers (runtime/fiber.h; docs/runtime.md,
    Fibers; docs/plans/concurrent-runtime/concurrent-runtime.md, D13, D40).
 
-   The roots are the fiber that runs, those that are ready and the first.
+   The roots are the fiber that runs, those that are ready, those that wait
+   for what comes from outside the program and the first.
    Of another, parked, the stack and the values are part of its object
    (K_THUNK, THUNK_FIBER): a collection that reaches one takes them then --
    the copier and the marking as they take the field that points to it
@@ -103,6 +104,9 @@ void gc_fibers_roots(VM *vm, void (*visit)(VM *, Value *)) {
     gc_fiber_values(vm, vm->fiber, visit);
     reached(vm, s->first);
     for (Fiber *f = s->head; f; f = f->queue) reached(vm, f);
+    if (s->alarm_of) reached(vm, s->alarm_of);
+    if (s->nwaiting)
+        for (Fiber *f = vm->shared->fibers; f; f = f->next) if (f->state == FIBER_ASKS || f->timed) reached(vm, f);
 }
 
 size_t gc_fibers_scan(VM *vm, void (*visit)(VM *, Value *), int nothing_young, int cafs) {
@@ -175,7 +179,7 @@ void gc_fibers_sweep(VM *vm, int full) {
     s->idle = NULL;
     s->nidle = 0;
     for (Fiber **at = &vm->shared->fibers, *f; (f = *at);) {
-        if ((f->state == FIBER_PARKED || f->state == FIBER_WAITS) && f->epoch != s->epoch && f != s->first) {
+        if ((f->state == FIBER_PARKED || f->state == FIBER_WAITS) && !f->timed && f->epoch != s->epoch && f != s->first && f != s->alarm_of) {
             fiber_dropped(vm, f);
             s->idle = f->queue;   /* (on the list below, if it is kept) */
             s->nidle--;

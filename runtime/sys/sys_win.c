@@ -3089,6 +3089,10 @@ int sys_net_socketpair(int domain, int kind, int flags, int out[2]) {
 }
 
 int sys_net_nonblocking(int h, int on) {
+    if (on < 0 && !sock_of(h)) {
+        int f = sys_fcntl(h, 3, 0);
+        return f < 0 ? -errno : (f & 04000) != 0;
+    }
     NET_SOCK(s, h);
     int was = s->nonblocking;
     if (on >= 0 && (on != 0) != was) {
@@ -4910,6 +4914,7 @@ static VOID CALLBACK ring(PVOID data, BOOLEAN fired) {
     (void)data; (void)fired;
     TerminateProcess(GetCurrentProcess(), SIGNALLED_BY | 14);
 }
+void sys_alarm_rings(void) { TerminateProcess(GetCurrentProcess(), SIGNALLED_BY | 14); }
 int sys_alarm(int seconds) {
     int left = 0;
     TABLE_HOLD();
@@ -5538,7 +5543,13 @@ int sys_code_marker(const char *path) { (void)path; errno = ENOSYS; return -1; }
    thread of its own; the words of who catches it are all it touches. The
    handler stays once it is there, and where nobody catches the interrupt it
    leaves it to the console, which ends the process. */
-typedef struct Catcher { struct Catcher *next; volatile int *flag; volatile uintptr_t *limit, *alloc; } Catcher;
+typedef struct Catcher {
+    struct Catcher *next;
+    volatile int *flag;
+    volatile uintptr_t *limit, *alloc;
+    void (*tell)(void *);
+    void *who;
+} Catcher;
 static Catcher *catchers;   /* interrupt_lock's */
 /* the user's interrupt: for each who catches it the flag, then the limits,
    each seen by the program's threads in that order (the handlers' threads
@@ -5551,6 +5562,7 @@ static int interrupt_now(void) {
         __atomic_fetch_or(c->flag, 1, __ATOMIC_SEQ_CST);
         if (c->limit) __atomic_store_n(c->limit, 0, __ATOMIC_SEQ_CST);
         if (c->alloc) __atomic_store_n(c->alloc, 0, __ATOMIC_SEQ_CST);
+        if (c->tell) c->tell(c->who);
     }
     ReleaseSRWLockExclusive(&interrupt_lock);
     return caught;
@@ -5612,15 +5624,15 @@ static BOOL CALLBACK interrupt_begin(PINIT_ONCE once, PVOID unused, PVOID *resul
     }
     return TRUE;
 }
-int sys_interrupt_catch(volatile int *flag, volatile uintptr_t *limit, volatile uintptr_t *alloc) {
+int sys_interrupt_catch(volatile int *flag, volatile uintptr_t *limit, volatile uintptr_t *alloc, void (*tell)(void *), void *who) {
     static INIT_ONCE begun = INIT_ONCE_STATIC_INIT;
     Catcher *c = text_alloc(sizeof *c), *known;
     if (!c) return -1;
     if (!InitOnceExecuteOnce(&begun, interrupt_begin, NULL, NULL)) { free(c); errno = EINVAL; return -1; }
     AcquireSRWLockExclusive(&interrupt_lock);
     for (known = catchers; known && known->flag != flag; known = known->next) { }
-    if (known) { known->limit = limit; known->alloc = alloc; }
-    else { *c = (Catcher){ catchers, flag, limit, alloc }; catchers = c; }
+    if (known) { known->limit = limit; known->alloc = alloc; known->tell = tell; known->who = who; }
+    else { *c = (Catcher){ catchers, flag, limit, alloc, tell, who }; catchers = c; }
     ReleaseSRWLockExclusive(&interrupt_lock);
     if (known) free(c);
     return 0;
