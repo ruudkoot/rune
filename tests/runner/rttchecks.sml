@@ -2,6 +2,7 @@
    suites of its libraries (tests/lib/language/{cic,lean,rocq,box}, which
    tests/runner/tools.sml lists with the tag test-rtt):
      - rtt/driver: the commands and their options, the report, the exit codes.
+     - rtt/limits: a check that passes a limit is *out of resources*.
      - rtt/check-alone: `rtt check` names nothing of Box, of an eraser or of
        the compiler (the roadmap's D1), and what it does name is listed.
      - rtt/check-alone-faults: planted ones, each refused. *)
@@ -89,6 +90,8 @@ struct
       val () = S.write (wrong, linesOf (exportOf "3.2.0" @ ["{\"ie\":4,\"sort\":0}"]))
       val cut = dir ^ "/cut.ndjson"
       val () = S.write (cut, let val t = linesOf (exportOf "3.2.0") in String.substring (t, 0, size t - 9) end)
+      val large = dir ^ "/large.ndjson"
+      val forty = CharVector.tabulate (40000, fn _ => #"x")
       val newer = dir ^ "/newer.ndjson"
       val () = S.write (newer, linesOf (exportOf "4.0.0"))
       val vo = dir ^ "/a.vo"
@@ -131,8 +134,8 @@ struct
           need (String.isPrefix ("rtt: " ^ why) err, shown args ^ ": errors: " ^ err)
         end
     in
-      says (["--help"], 0, "usage: rtt check [--read-only] [-Q DIR NAME]... FILE", "4 when there is none");
-      says (["check", "--help"], 0, "usage: rtt check [--read-only] [-Q DIR NAME]... FILE", "");
+      says (["--help"], 0, "usage: rtt check [OPTION...] FILE", "4 when there is none");
+      says (["check", "--help"], 0, "usage: rtt check [OPTION...] FILE", "");
       let val {status, out, ...} = rtt ["--version"]
       in
         need (status = 0 andalso String.isPrefix "rtt " out, "rtt --version: " ^ out);
@@ -164,6 +167,21 @@ struct
       says (["check", "--read-only", that], 2, "declined",
             "  because     nothing is checked with --read-only\n  unchecked   every declaration\n"
             ^ linesOf censusOfThat);
+      (* 12 MB of strings, each in a line of its own and alive to the end *)
+      S.write (large, linesOf (List.take (exportOf "3.2.0", 1)
+                               @ List.tabulate (300, fn i => "{\"ie\":" ^ Int.toString i ^ ",\"strVal\":\"" ^ forty ^ "\"}")));
+      app (fn check =>
+             says (check @ ["--memory", "2", large], 3, "out of resources",
+                   "  because     the limit on memory, 2 MiB, was reached\n  unchecked   every declaration\n"))
+          [["check"], ["check", "--read-only"]];
+      refuses (["check", "--json", "--read-only", export], "check: --read-only prints for people alone");
+      says (["check", "--memory", "64", that, "--time", "10"], 2, "declined", "  rules       Rocq 9.3.1\n");
+      let val {status, out, err} = rtt ["check", "--json", that]
+      in
+        need (status = 2 andalso err = "" andalso length (S.lines out) = 1
+              andalso String.isPrefix "{\"verdict\":\"declined\",\"exitCode\":2," out,
+              "rtt check --json: " ^ out)
+      end;
       says (["compile", export], 2, "declined", "Lean");
       says (["compile", vo, "-o", dir ^ "/a.rbc"], 2, "declined", "Rocq");
       says (["compile", ast], 2, "declined", "Peregrine");
@@ -175,6 +193,11 @@ struct
       refuses (["check", that, "-Q", small], "check: -Q needs a directory and the name of its libraries");
       refuses ("check" :: roots @ [export], export ^ " is an export of Lean, which requires no library");
       refuses (["check", "--fast", export], "check: there is no option --fast");
+      app (fn args => refuses ("check" :: args, "check: --memory needs a number of MiB, 1 to 1073741824"))
+          [["--memory"], [export, "--memory"], ["--memory", export], ["--memory", "0", export],
+           ["--memory", "~1", export], ["--memory", "1073741825", export], ["--memory", "", export],
+           ["--memory", "99999999999999999999", export]];
+      refuses (["check", export, "--time", "1.5"], "check: --time needs a number of seconds, 1 to 1073741824");
       refuses (["compile", export, "-o"], "compile: -o needs a file");
       refuses (["check", dir ^ "/none"], dir ^ "/none: No such file or directory");
       refuses (["check", other], other ^ " is neither");
@@ -186,6 +209,66 @@ struct
   fun outputLost () =
     let val {status, ...} = run (directory "output-lost") ["/bin/sh", "-c", "bin/rtt --version > /dev/full"]
     in need (not (S.exists "/dev/full") orelse status = 4, "status " ^ Int.toString status ^ " and not 4")
+    end
+
+  (* ---- The limits (D11) ----
+
+     A program of its own: `rtt check` as it is, on a kernel of
+     tests/rtt/limits that takes without end what the file asks it to. *)
+
+  fun limits () =
+    let
+      val dir = directory "limits"
+      fun copy from f = S.write (dir ^ "/" ^ f, S.read (from ^ "/" ^ f))
+      val () = app (copy "src/rtt") ["check.build", "check_rocq.sml", "check.sml", "options.sml"]
+      val () = app (copy "tests/rtt/limits") ["limits.build", "check_lean.sml", "main.sml"]
+      val program = dir ^ "/limits.rbc"
+      val {status, err, ...} = run dir ["bin/rune", "--build", dir ^ "/limits.build", "-o", program]
+      val () = need (status = 0, "the program does not compile: " ^ err)
+      val file = dir ^ "/a.ndjson"
+      (* its own limits are well above those that the check is given *)
+      fun check (takes, options) =
+        (S.write (file, "{\"meta\":{\"format\":{\"version\":\"3.2.0\"}}}\n" ^ takes ^ "\n");
+         run dir (["bin/runevm", "--heap-limit", heapLimit, "--stack-size", "16777216", program, "check", file] @ options))
+      fun ends (takes, options, why) =
+        let
+          fun one (takes, because, rest) =
+            let val {status, out, err} = check (takes, options)
+            in
+              need (status = 3 andalso err = "" andalso
+                    out = "out of resources\n" ^ rest ("  because     " ^ because ^ why ^ "\n"),
+                    takes ^ ": status " ^ Int.toString status ^ ", " ^ out ^ err)
+            end
+        in
+          (* within a declaration, which the kernel reports, and outside of one, which it does not *)
+          one (takes, "Nat.add: ", fn because =>
+                 "  files       none\n  rules       Lean 4.38.0-rc1\n" ^ because
+                 ^ "  checked     3 declarations\n  unchecked   the rest\n");
+          one ("outside: " ^ takes, "", fn because =>
+                 "  files       " ^ file ^ "\n  rules       Lean 4.38.0-rc1\n" ^ because
+                 ^ "  unchecked   whatever was left when the check ended\n")
+        end
+      fun noAnswer takes =
+        let val {status, out, err} = check (takes, [])
+        in need (status = 4 andalso out = "" andalso err <> "", takes ^ ": status " ^ Int.toString status ^ ", " ^ out ^ err)
+        end
+    in
+      let val {status, out, ...} = check ("a little", ["--memory", "64", "--time", "60"])
+      in need (status = 2 andalso String.isPrefix "declined\n" out, "within its limits: " ^ out)
+      end;
+      ends ("memory", ["--memory", "16"], "the limit on memory, 16 MiB, was reached");
+      ends ("time", ["--time", "1"], "the limit on time, 1 s, was reached");
+      ends ("stack", [], "the limit on the stack was reached");
+      ends ("identities", [], "there are more than 50000 values or terms");
+      ends ("terms", [], "the store of terms is full");
+      ends ("size", [], "something was too large to make");
+      let val {status, out, ...} = check ("stack", ["--json"])
+      in
+        need (status = 3 andalso String.isPrefix "{\"verdict\":\"out of resources\",\"exitCode\":3," out
+              andalso String.isSubstring "\"reasons\":[{\"declaration\":\"Nat.add\",\"why\":\"the limit on the stack was reached\"}]" out,
+              "--json: " ^ out)
+      end;
+      app noAnswer ["fault", "outside: fault", "accept", "outside: accept"]
     end
 
   (* ---- Checking stands alone (D1) ----
@@ -326,6 +409,7 @@ struct
   fun command args =
     case args of
       ["rtt-driver"] => SOME (fn () => (test "rtt/driver" driver; test "rtt/driver: output lost" outputLost))
+    | ["rtt-limits"] => SOME (fn () => test "rtt/limits" limits)
     | ["rtt-check-alone"] => SOME (fn () => test "rtt/check-alone" checkAlone)
     | ["rtt-check-alone-faults"] => SOME (fn () => test "rtt/check-alone-faults" checkAloneFaults)
     | _ => NONE
@@ -341,6 +425,7 @@ struct
     Test.tag "check" (Test.tag "test-rtt" (Test.tag "component:rtt"
       (Test.describe "rtt"
          [job ("driver", ["bin/rtt", "bin/runevm"]),
+          job ("limits", ["bin/rune", "bin/runevm"]),
           job ("check-alone", ["bin/rune", "bin/runevm"]),
           job ("check-alone-faults", ["bin/rune", "bin/runevm"])])))
 end

@@ -3331,6 +3331,11 @@ that in the level milestone but for the suites of Box that take longer
   was cut and one of a newer format get their verdicts, and `--read-only` prints
   of a small one what was worked out by hand. So do the `.vo` files of
   `tests/rtt/rocq/small`, with the libraries they require and without.
+* **The limits (`rtt/limits`):** `rtt check` on a kernel of the test's own
+  (`tests/rtt/limits/check_lean.sml`) that takes memory, time or stack without
+  end, or passes the bound of a table. Each is *out of resources* with code 3,
+  within a declaration and outside of one, while a fault of the kernel's and an
+  exception that claims an acceptance are no verdict.
 * **Checking stands alone (`rtt/check-alone`):** what `rtt check` loads, as
   `rune --basis-deps` lists it for `src/rtt/check.build` alone, is of the
   libraries that the test allows, and of none of their folders `erase` and
@@ -3344,7 +3349,11 @@ that in the level milestone but for the suites of Box that take longer
   is refused, and letting terms go; then random programs of makers, whose terms
   are compared between a store that shares and one that does not, and between the
   store in use and `PlainStore`, node by node. Another implementation is one more
-  application of the functors `StoreSuite` and `Agree`. `lean/export.sml` is the
+  application of the functors `StoreSuite` and `Agree`. The packed store is held
+  to a suite of its own as well, past its chunks and its bounds, with its hash
+  and with two that are worth nothing: one that is the same for every node and
+  one with seven values. `cic/kernel_memory.sml` has the tables with a bound of
+  one, full, emptied and emptied at every declaration. `lean/export.sml` is the
   reader's: each kind of line with what it is read as, a line for every way in
   which it can be wrong, with the reason and the verdict that `docs/rtt.md`
   gives it, and files damaged at random -- a byte changed, a piece cut, doubled

@@ -19,6 +19,7 @@ library collections lib/collections
   export signature INTERN_TABLE
   export signature LIST_SORT
   export signature LRU_CACHE
+  export signature MEMO_TABLE
   export signature ORD_KEY
   export signature ORD_MAP
   export signature ORD_SET
@@ -36,6 +37,7 @@ library collections lib/collections
   export structure IntSet
   export structure IntTable
   export structure ListSort
+  export structure MemoTable
   export structure PriorityQueue
   export structure Queue
   export structure StringIntern
@@ -55,6 +57,8 @@ library collections lib/collections
   unit collections:hash_table.sml lib/collections/hash_table.sml ascii demand
   unit collections:intern_table_sig.sml lib/collections/intern_table_sig.sml ascii demand
   unit collections:intern_table.sml lib/collections/intern_table.sml ascii demand
+  unit collections:memo_table_sig.sml lib/collections/memo_table_sig.sml ascii demand
+  unit collections:memo_table.sml lib/collections/memo_table.sml ascii demand
   unit collections:dyn_array_sig.sml lib/collections/dyn_array_sig.sml ascii demand
   unit collections:dyn_array.sml lib/collections/dyn_array.sml ascii demand
   unit collections:char_buf_sig.sml lib/collections/char_buf_sig.sml ascii demand
@@ -409,7 +413,7 @@ provenance
   input lib/compiler/frontend.build 14001be378193caea3b031df859199381269894f1909e9eb266913a0d4b2ead8
   input lib/compiler/mid.build c410d4af934c4d16ca64eca9b43b24585dd97b77875dcfe7cc5ee11fc8ddebb0
   input lib/compiler/util.build 4546fc619e9b1802b83252ed3d829829a0787b225268ddffadcc2106ae3e129a
-  input lib/collections/library.build 484d1bc129a8c4c24ceb05e9ad7eaeb7a53f3b34a5af23ea12d5a578f44eb959
+  input lib/collections/library.build 5a62587baa4a8c0af2bd481e8ef31c0afd1be0d803d1f1e35c7dfde1479bac6d
   input lib/unicode/library.build 53ac47e38234bf437d92758cf48e6664ce95b131cf46777ffe109d1244689609
   input lib/pretty/library.build 6d72921bdcce36b0b9809383df9f8931d48509635503621899581d94519f2b8f
   input lib/source/library.build e94a0f1d0a7c3309920ece9121d869e79d09cf46f99d61f7256cfab4e240b6a1

@@ -17,9 +17,7 @@ and the files of Peregrine; no command uses it yet.
 ## The commands
 
 ```sh
-bin/rtt check FILE                  # check the proofs in FILE and print a report
-bin/rtt check --read-only FILE      # read FILE, check nothing, and say what it holds
-bin/rtt check -Q DIR NAME FILE.vo   # the same with the libraries that FILE.vo requires
+bin/rtt check [OPTION...] FILE      # check the proofs in FILE and print a report
 bin/rtt compile [-o OUTPUT] FILE    # compile the program in FILE
 bin/rtt --version                   # rtt's version and the versions it reads
 bin/rtt --help
@@ -28,6 +26,14 @@ bin/rtt --help
 `FILE` is an export of Lean, as `lean4export` writes it, or a `.vo` of Rocq;
 `compile` is also to read the `.ast` files of Peregrine. What a file is, its
 contents say, not its name.
+
+| Option of `check` | |
+|---|---|
+| `--json` | the report as one object of JSON on one line |
+| `--read-only` | nothing is checked: what the file holds comes after the report (below); not with `--json` |
+| `--memory MIB` | how much of memory the check may hold; 4096 MiB unless it is given |
+| `--time SECONDS` | how long it may take; without end unless it is given |
+| `-Q DIR NAME`, `-R DIR NAME` | where the libraries are that a `.vo` requires (below) |
 
 A `.vo` requires other libraries and names them, `Stdlib.Lists.List`. `-Q DIR
 NAME`, given as often as there are directories, says that the files in `DIR` are
@@ -46,7 +52,7 @@ the same:
 | `accepted` | 0 | every declaration was checked |
 | `rejected` | 1 | the file is wrong: it is not well formed, or a declaration does not check |
 | `declined` | 2 | the file uses something, or needs a check, that rtt does not have; nothing is said of the proofs |
-| `out of resources` | 3 | a bound on memory or on depth was reached first; nothing is said of the proofs either |
+| `out of resources` | 3 | a bound on memory, on time, on depth or on the size of a table was reached first; nothing is said of the proofs either |
 | none | 4 | the command line is wrong, the file cannot be read, or rtt has a fault; the reason is on the standard error |
 
 Codes 0, 1 and 2 are those of the Lean kernel arena, where every other code
@@ -63,10 +69,24 @@ $ bin/rtt check Init.ndjson
 declined
   files       Init.ndjson
   rules       Lean 4.38.0-rc1
-  because     the kernel for Lean is not written yet
-  counts      declarations read 68493
+  because     the kernel for Lean is not written yet: the file was read, with its 68493 declarations
   unchecked   every declaration
 ```
+
+With `--json` the report is an object with the same parts (`CheckReport.json`),
+all of them always, and the exit code beside the verdict:
+
+```json
+{"verdict":"declined","exitCode":2,"files":["Init.ndjson"],"rules":"Lean 4.38.0-rc1","reasons":[{"declaration":null,"why":"the kernel for Lean is not written yet: the file was read, with its 68493 declarations"}],"counts":{},"axioms":[],"native":[],"unchecked":["every declaration"]}
+```
+
+**The limits** are rtt's own, since Rune's VM ends a program whose memory is
+full with status 2, which is *declined* here. `--memory` is for what is alive
+after a collection; the process takes up to about twice that, so a limit well
+below the machine's memory is what lets rtt write its report. The stack has the
+limit that the VM gives it, 1 GiB (`runevm --stack-size`), and passing it is *out
+of resources* too, and so are the bounds of the tables: 2^29 terms, names and
+numbers, and 2^31 values in one declaration.
 
 An acceptance does not say that a theorem means what its name says, nor that
 the file is what the prover holds.
@@ -74,9 +94,10 @@ the file is what the prover holds.
 ### What a file holds
 
 `rtt check --read-only FILE` reads a file as `rtt check` does and checks nothing.
-Its verdict is *declined*, or *rejected* where the file is malformed, and after
-the report of a file that could be read come lines of a word and what it says.
-They are always the same and in this order. For an export of Lean:
+Its verdict is *declined*, or *rejected* where the file is malformed, or *out of
+resources* at a limit, which are those of `rtt check`, and after the report of a
+file that could be read come lines of a word and what it says. They are always
+the same and in this order. For an export of Lean:
 
 | Line | Says |
 |---|---|
@@ -257,9 +278,19 @@ its parts without allocation. One signature serves both theories, since it
 holds syntax alone: a name, a sort, a level, an instance or a binder's
 annotation is a number to it, and the theory keeps the table that says what the
 number stands for. `PlainStore` is the store written to be read; readers and
-kernels name `TermStore`, which is where a faster one takes its place. Both are
-held to the same suite (`tests/lib/language/cic/term_store.sml`), and random
-terms are made in both and compared.
+kernels name `TermStore`, which is `PackedStore`: a word of 63 bits a node, with
+what does not fit it in side tables, 2^29 terms at most. Only `PackedStoreFn`
+knows how a word is laid out. Both are held to the same suite
+(`tests/lib/language/cic/term_store.sml`), random terms are made in both and
+compared, and the packed one is tested with hashes that are worth nothing too,
+so that two nodes are told apart by what they say.
+
+**The memory of a kernel** (`KernelMemory`) is its tables: what it has worked
+out, by the identities of values. They have one bound together and are emptied
+together, within a declaration when they reach it and after one when they hold
+more than is worth keeping. That costs work and changes no answer, so a bound
+of one entry, and emptying after every declaration, are modes to test a kernel
+in.
 
 **Box** ([its overview](../lib/language/box/README.md)) is where the erasers
 arrive and the way to Mid starts. Its terms are those of MetaRocq's erased

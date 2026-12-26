@@ -11,20 +11,22 @@ struct
     let val census = CheckLean.withExport file LeanCensus.lines
     in (CheckLean.report (file, Verdict.Declined, why, []), census)
     end
-    handle Verdict.Stop (v, why) => (CheckLean.report (file, v, why, []), [])
+    handle e => (CheckLean.ended file e, [])
 
-  fun rocq (options : Check.options) =
+  fun rocq (options : CheckRocq.options) =
     let val (files, census) = RocqCensus.lines options
     in (CheckRocq.report (files, Verdict.Declined, why, []), census)
     end
-    handle Verdict.Stop (v, why) => (CheckRocq.report ([#file options], v, why, []), [])
+    handle e => (CheckRocq.ended (#file options) e, [])
 
-  fun run options =
+  fun run {file, roots, limits} =
     let
+      val () = CheckLimits.start limits
+      val options = {file = file, roots = roots}
       val (report, census) =
         case Check.theory options of
           Check.Rocq => rocq options
-        | Check.Lean => lean (#file options)
+        | Check.Lean => lean file
     in
       app (fn l => print (l ^ "\n")) (CheckReport.lines report @ census);
       Verdict.exitCode (#verdict report)

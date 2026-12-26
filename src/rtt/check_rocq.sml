@@ -27,7 +27,7 @@ struct
     let
       val tables = RocqVo.tables {shared = true}
       val files = ref []
-      fun given {file, library} = (files := file :: !files; each (tables, library))
+      fun given {file, library} = (CheckLimits.poll (); files := file :: !files; each (tables, library))
     in
       if null roots then given {file = file, library = RocqVo.read (tables, {name = file, text = textOf file})}
       else RocqLibraries.visit {tables = tables, roots = roots, read = textIfThere, each = given} file;
@@ -42,6 +42,7 @@ struct
         else
           let val m = TermStore.mark terms
           in
+            CheckLimits.poll ();
             use (RocqVo.proof (library, i));
             TermStore.release (terms, m);
             RocqVo.forget library;
@@ -56,6 +57,13 @@ struct
      reasons = [{declaration = NONE, why = why}], counts = counts, axioms = [], native = [],
      unchecked = ["every declaration"]}
 
+  (* The report on a file whose reading an exception ended, if that says a
+     verdict. *)
+  fun ended file e =
+    case CheckLimits.reason e of
+      SOME (verdict, why) => report ([file], verdict, why, [])
+    | NONE => raise e
+
   fun check (options : options) =
     let
       val libraries = ref 0
@@ -67,5 +75,5 @@ struct
       report (files, Verdict.Declined, "the kernel for Rocq is not written yet",
               [("libraries read", !libraries), ("proofs read", !read)])
     end
-    handle Verdict.Stop (v, why) => report ([#file options], v, why, [])
+    handle e => ended (#file options) e
 end

@@ -5,8 +5,9 @@ structure CheckLean =
 struct
   val rules = "Lean " ^ Pins.lean
 
-  (* The bytes of a file as text, a piece at a time. *)
-  fun chunks f () = Byte.bytesToString (BinIO.inputN (f, 65536))
+  (* The bytes of a file as text, a piece at a time. All that is read passes
+     here, so the limits are looked at before each piece. *)
+  fun chunks f () = (CheckLimits.poll (); Byte.bytesToString (BinIO.inputN (f, 65536)))
 
   (* `use (tables, export)` for the export in `file`, which is closed after it. *)
   fun withExport file use =
@@ -26,12 +27,20 @@ struct
      reasons = [{declaration = NONE, why = why}], counts = counts, axioms = [], native = [],
      unchecked = ["every declaration"]}
 
+  (* The report on a file whose reading an exception ended, if that says a
+     verdict. *)
+  fun ended file e =
+    case CheckLimits.reason e of
+      SOME (verdict, why) => report (file, verdict, why, [])
+    | NONE => raise e
+
   fun check file =
     let
       fun read (n, export) = case LeanExport.next export of SOME _ => read (n + 1, export) | NONE => n
       val n = withExport file (fn (_, export) => read (0, export))
     in
-      report (file, Verdict.Declined, "the kernel for Lean is not written yet", [("declarations read", n)])
+      report (file, Verdict.Declined,
+              "the kernel for Lean is not written yet: the file was read, with its " ^ Int.toString n ^ " declarations", [])
     end
-    handle Verdict.Stop (v, why) => report (file, v, why, [])
+    handle e => ended file e
 end

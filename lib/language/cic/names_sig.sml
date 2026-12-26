@@ -5,6 +5,9 @@
    and Rocq's paths of modules and libraries are written with them. A term
    holds a name's number, as `TERM_STORE` says.
 
+   A name takes 20 to 32 bytes, and each part that names end in takes its text
+   and 20 to 40 bytes once, however many end in it.
+
    Example: `let val t = Names.new () val s = Names.str (t, Names.str (t, Names.anonymous, "Nat"), "add") in Names.toString (t, s) end = "Nat.add"`
 
    Area: Compiler and languages *)
@@ -28,13 +31,16 @@ sig
   (* The name without parts, in every table: number 0. *)
   val anonymous : name
 
-  (* `str (t, n, s)` is `n` with the part `s` after it. *)
+  (* `str (t, n, s)` is `n` with the part `s` after it.
+
+     Raises: `Size` if the table has 2^29 - 1 names. *)
   val str : names * name * string -> name
 
   (* `num (t, n, i)` is `n` with the number `i` after it. It differs from the
      name whose part is the string of its digits.
 
-     Raises: `Domain` if `i` is negative. *)
+     Raises: `Domain` if `i` is negative, and `Size` if the table has 2^29 - 1
+     names. *)
   val num : names * name * IntInf.int -> name
 
   (* `view (t, n)` is the last part of `n` and the name before it. *)

@@ -199,6 +199,7 @@ tests/lib/language/rocq/*	rtt
 tests/lib/ocamlmarshal/*	rtt
 tests/rtt/rocq/*	rtt
 tests/lib/language/box/*	rtt
+tests/rtt/limits/*	rtt
 tests/runner/rtt*	rtt
 tools/corpora/*	rtt
 tests/rtt/arena/*	rtt
