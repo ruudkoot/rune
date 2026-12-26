@@ -3,7 +3,7 @@
    modular and finite-field factorization (`factormod`, `factorff`, `polrootsmod`,
    `polrootsff`).
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `factormod`, `factormodSQF`, `factormodDDF`,
    `factorcantor`, `factorff`, `factormodcyclo`, `polrootsmod`, `polrootsff`,
@@ -12,7 +12,7 @@
 
 (* Static functor signature for univariate polynomials over a compile-time `RING`.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics *)
 signature POLY =
 sig
   (* Coefficient type. *)
@@ -76,7 +76,7 @@ end
 (* Runtime-context univariate polynomials over any `RingCtx` / `FieldCtx` /
    `FiniteFieldCtx`, plus finite-field factorization.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics *)
 signature POLY_CTX =
 sig
   (* Ascending dense polynomial over coefficient type `'a` (no trailing zeros). *)

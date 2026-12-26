@@ -1,6 +1,6 @@
 # structure Gf2Groebner
 
-[Polynomials](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **Gf2Groebner**
+[Polynomials](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **Gf2Groebner**
 
 |  |  |
 | --- | --- |

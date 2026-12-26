@@ -1,6 +1,6 @@
 # signature GRAPH_COMMUNITY
 
-[Graph](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **GRAPH_COMMUNITY**
+[Graph](../README.md) &rsaquo; Mathematics &rsaquo; **GRAPH_COMMUNITY**
 
 |  |  |
 | --- | --- |

@@ -1,6 +1,6 @@
 # signature TENSOR_IMAGE
 
-[Tensor Image Bridges](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **TENSOR_IMAGE**
+[Tensor Image Bridges](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **TENSOR_IMAGE**
 
 |  |  |
 | --- | --- |

@@ -1,7 +1,7 @@
 (* Degree, PageRank, HITS, eigenvector, Katz, exact Brandes, adaptive Kadabra
    betweenness, closeness, harmonic, eccentricity, and coreness centralities.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics *)
 signature GRAPH_CENTRALITY =
 sig
   (* Dense 0-based vertex identifier shared with `GraphCsr`. *)

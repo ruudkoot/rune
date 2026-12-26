@@ -1,6 +1,6 @@
 # signature SENTENCE_PIECE
 
-[NLP Tokenizers](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **SENTENCE_PIECE**
+[NLP Tokenizers](../README.md) &rsaquo; Machine learning and NLP &rsaquo; **SENTENCE_PIECE**
 
 |  |  |
 | --- | --- |

@@ -2,7 +2,7 @@
    model comparison, bridge sampling marginal likelihoods, and Simulation-Based
    Calibration (`sbc`).
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature MCMC_DIAG =
 sig
   (* Per-parameter posterior summary with HDI, quantiles, MCSE, Bulk/Tail-ESS, and split-R-hat. *)

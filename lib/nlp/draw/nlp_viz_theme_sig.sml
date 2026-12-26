@@ -1,7 +1,7 @@
 (* Curated NLP and speech visualization themes for UPOS tags, NER labels,
    subword bands, dependency arcs, and acoustic spectrogram colormaps.
 
-   Area: Machine learning, NLP, and vision
+   Area: Machine learning and NLP
 
    See also: `VIZ_THEME`, `COLOR_PALETTE` *)
 signature NLP_VIZ_THEME =

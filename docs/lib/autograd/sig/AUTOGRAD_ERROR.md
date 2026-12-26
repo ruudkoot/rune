@@ -1,6 +1,6 @@
 # signature AUTOGRAD_ERROR
 
-[Automatic Differentiation](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **AUTOGRAD_ERROR**
+[Automatic Differentiation](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **AUTOGRAD_ERROR**
 
 |  |  |
 | --- | --- |

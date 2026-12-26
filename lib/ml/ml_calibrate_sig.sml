@@ -6,7 +6,7 @@
    `sklearn.isotonic`, `sklearn.model_selection.TunedThresholdClassifierCV`,
    Python `MAPIE`, R `isoreg`/`conformalInference`.
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 signature ML_CALIBRATE =
 sig
   (* ---- Types & Conformal Score Selectors ---- *)

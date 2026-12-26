@@ -8,7 +8,7 @@
 
    Equivalents: NumPy/SciPy/PyWavelets/FINUFFT REPL `__repr__` formatters.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature FFT_REPL =
 sig
   (* Global mutable reference holding the active REPL display options for `lib/fft` values. *)

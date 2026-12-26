@@ -1,6 +1,6 @@
 # signature RAT_POLY
 
-[Polynomials](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **RAT_POLY**
+[Polynomials](../README.md) &rsaquo; Mathematics &rsaquo; **RAT_POLY**
 
 |  |  |
 | --- | --- |

@@ -1,6 +1,6 @@
 (* Immutable document container for text, tokens, sentences, entities, and metadata.
 
-   Area: Machine learning, NLP, and vision
+   Area: Machine learning and NLP
 
    See also: `NLP_SPAN`, `NLP_ERROR` *)
 signature NLP_DOC =

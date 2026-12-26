@@ -1019,12 +1019,14 @@ struct
       "Graphics",
       "Geospatial and GIS",
       "Databases",
-      "Mathematics, time, and finance",
+      "Mathematics",
+      "Numerical computing and statistics",
+      "Time and finance",
       "Logic and solvers",
-      "Compiler and languages",
-      "Foreign interfaces",
+      "Machine learning and NLP",
       "Science and engineering",
-      "Machine learning, NLP, and vision"
+      "Compiler and languages",
+      "Foreign interfaces"
     ]
 
     fun extractAreaComment (text : string) : string option =

@@ -1,7 +1,7 @@
 (* Adaptive QUADPACK-style numerical integration (QAGS/QAGI) and Golub-Welsch
    Gaussian quadrature rules (Legendre, Hermite, generalized Laguerre).
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics *)
 signature INTEGRATE =
 sig
   (* Endpoint specification for definite integrals over finite, semi-infinite, or infinite domains. *)

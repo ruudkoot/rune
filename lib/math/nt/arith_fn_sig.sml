@@ -2,7 +2,7 @@
    Dedekind sums, Ramanujan tau, finite Dirichlet series arithmetic, rational
    continued fractions, and shared exact integer LLL lattice reduction.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `eulerphi`, `moebius`, `sigma`, `numdiv`, `omega`,
    `bigomega`, `core`, `coredisc`, `isfundamental`, `issquarefree`,

@@ -6,7 +6,7 @@
    Equivalents: PyData `sparse.COO`, SPLATT / TACO Compressed
    Sparse Fiber (`CSF`), TensorLy sparse tensors.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature SPARSE_TENSOR =
 sig
   (* Immutable N-D sparse tensor storage format tag. *)

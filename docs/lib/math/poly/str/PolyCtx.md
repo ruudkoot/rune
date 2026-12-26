@@ -1,6 +1,6 @@
 # structure PolyCtx
 
-[Polynomials](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **PolyCtx**
+[Polynomials](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **PolyCtx**
 
 |  |  |
 | --- | --- |

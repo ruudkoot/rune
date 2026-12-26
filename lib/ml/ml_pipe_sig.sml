@@ -2,7 +2,7 @@
    feature unions, column transformers, target transforms, multiclass/multioutput
    wrappers, voting, stacking, and bagging.
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 signature ML_PIPE =
 sig
   (* Fitted data transformer producing feature matrices and optional inverses. *)

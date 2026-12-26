@@ -8,9 +8,9 @@ inference lives in `lib/nn/whisper`.)
 
 \#\# Modules
 
-- [`SpeechError`](str/SpeechError.md) ([`SPEECH_ERROR`](sig/SPEECH_ERROR.md)) -- structured speech error categories and adversarial resource bounds.
+- [`SpeechError`](str/SpeechError.md) ([`SPEECH_ERROR`](sig/SPEECH_ERROR.md)), [`SpeechLimits`](str/SpeechLimits.md) ([`SPEECH_LIMITS`](sig/SPEECH_LIMITS.md)) -- structured speech error categories and adversarial resource bounds shared across `lib/nlp/speech` and `lib/nn/whisper`.
 - [`SpeechFeature`](str/SpeechFeature.md) ([`SPEECH_FEATURE`](sig/SPEECH_FEATURE.md)) -- DSP windows (`SpectralWindow`), STFT/ISTFT/Griffin-Lim (`Stft`), Whisper log-Mel, MFCC (`Dct`), YIN F0, and LPC.
-- [`SpeechVad`](str/SpeechVad.md) ([`SPEECH_VAD`](sig/SPEECH_VAD.md)) -- energy, zero-crossing rate, `Spectral.spectralFlatness`, and adaptive noise-floor VAD.
+- [`SpeechVad`](str/SpeechVad.md) ([`SPEECH_VAD`](sig/SPEECH_VAD.md)) -- energy, zero-crossing rate, Wiener spectral flatness, and adaptive noise-floor VAD.
 - [`SpeechPhoneme`](str/SpeechPhoneme.md) ([`SPEECH_PHONEME`](sig/SPEECH_PHONEME.md)) -- IPA/ARPAbet/X-SAMPA phoneme inventory, distinctive features, and syllabification.
 - [`SpeechG2p`](str/SpeechG2p.md) ([`SPEECH_G2P`](sig/SPEECH_G2P.md)) -- CMUdict lexicon, spoken text normalization, and NRL LTS grapheme-to-phoneme.
 - [`SpeechSsml`](str/SpeechSsml.md) ([`SPEECH_SSML`](sig/SPEECH_SSML.md)) -- W3C SSML 1.1 parser, normalizer, and prosody flattener.
@@ -18,9 +18,12 @@ inference lives in `lib/nn/whisper`.)
 - [`SpeechTranscript`](str/SpeechTranscript.md) ([`SPEECH_TRANSCRIPT`](sig/SPEECH_TRANSCRIPT.md)) -- SRT/WebVTT/JSON transcript codecs, word alignment, and WER/CER evaluation.
 - [`SpeechAsr`](str/SpeechAsr.md) ([`SPEECH_ASR`](sig/SPEECH_ASR.md)) -- Sakoe-Chiba DTW, ARPA backoff LM, HMM-GMM Viterbi/beam decoder, and CTC prefix beam search.
 
+This library is Rune-only: compiled, documented, and executed exclusively with
+`rune` and `runevm` without non-Rune host compiler shims.
+
 [How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
-## Machine learning, NLP, and vision
+## Machine learning and NLP
 
 | Signature |  |
 | --- | --- |

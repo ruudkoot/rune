@@ -1,6 +1,6 @@
 # signature RAT_FUNC_CTX
 
-[Polynomials](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **RAT_FUNC_CTX**
+[Polynomials](../README.md) &rsaquo; Mathematics &rsaquo; **RAT_FUNC_CTX**
 
 |  |  |
 | --- | --- |

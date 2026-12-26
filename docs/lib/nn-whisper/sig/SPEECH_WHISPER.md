@@ -1,6 +1,6 @@
 # signature SPEECH_WHISPER
 
-[Whisper Speech Recognition Model](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **SPEECH_WHISPER**
+[Whisper Speech Recognition Model](../README.md) &rsaquo; Machine learning and NLP &rsaquo; **SPEECH_WHISPER**
 
 |  |  |
 | --- | --- |

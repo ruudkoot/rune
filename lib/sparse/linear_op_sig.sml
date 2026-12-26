@@ -5,7 +5,7 @@
    Equivalents: SciPy `scipy.sparse.linalg.LinearOperator` / `onenormest`,
    Julia `LinearMaps.LinearMap`, Eigen matrix-free wrappers.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature LINEAR_OP =
 sig
   (* Matrix-free linear operator acting on `'a Tensor.t` vectors and dense blocks. *)

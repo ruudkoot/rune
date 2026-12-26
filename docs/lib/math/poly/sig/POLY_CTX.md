@@ -1,6 +1,6 @@
 # signature POLY_CTX
 
-[Polynomials](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **POLY_CTX**
+[Polynomials](../README.md) &rsaquo; Mathematics &rsaquo; **POLY_CTX**
 
 |  |  |
 | --- | --- |

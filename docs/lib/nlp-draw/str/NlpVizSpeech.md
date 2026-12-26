@@ -1,6 +1,6 @@
 # structure NlpVizSpeech
 
-[NLP and Speech Drawing](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; [Structures](../structures.md) &rsaquo; **NlpVizSpeech**
+[NLP and Speech Drawing](../README.md) &rsaquo; Machine learning and NLP &rsaquo; [Structures](../structures.md) &rsaquo; **NlpVizSpeech**
 
 |  |  |
 | --- | --- |

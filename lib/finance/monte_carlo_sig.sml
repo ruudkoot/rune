@@ -4,7 +4,7 @@
    defaults, counter-based CRN (`Random.hash`), antithetic variates, and
    Longstaff-Schwartz (`LSM`) backward QR regression.
 
-   Area: Mathematics, time, and finance
+   Area: Time and finance
 
    Equivalents: QuantLib `MonteCarloModel` / `PathGenerator`; OpenGamma Strata `MonteCarloMarketData`. *)
 signature MONTE_CARLO =

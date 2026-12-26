@@ -1,6 +1,6 @@
 # signature BPE_TOKENIZER
 
-[NLP Tokenizers](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **BPE_TOKENIZER**
+[NLP Tokenizers](../README.md) &rsaquo; Machine learning and NLP &rsaquo; **BPE_TOKENIZER**
 
 |  |  |
 | --- | --- |

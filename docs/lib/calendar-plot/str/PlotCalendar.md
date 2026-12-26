@@ -1,6 +1,6 @@
 # structure PlotCalendar
 
-[Calendar and financial time-series plotting](../README.md) &rsaquo; Graphics &rsaquo; [Structures](../structures.md) &rsaquo; **PlotCalendar**
+[Calendar and financial time-series plotting](../README.md) &rsaquo; Time and finance &rsaquo; [Structures](../structures.md) &rsaquo; **PlotCalendar**
 
 |  |  |
 | --- | --- |

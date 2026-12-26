@@ -4,7 +4,7 @@
    boundaries, dendrograms, PCA scree plots and biplots, embeddings, feature
    importances, 1-D/2-D PDP and ICE plots, and SHAP waterfall and summary plots.
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 signature ML_PLOT =
 sig
   (* ---- Types & Configuration ---- *)

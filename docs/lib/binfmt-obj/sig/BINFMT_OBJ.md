@@ -1,6 +1,6 @@
 # signature BINFMT_OBJ
 
-[\`lib/binfmt/obj\`](../README.md) &rsaquo; Compiler and languages &rsaquo; **BINFMT_OBJ**
+[Object Formats, Static Linker, and Binary Inspection](../README.md) &rsaquo; Compiler and languages &rsaquo; **BINFMT_OBJ**
 
 |  |  |
 | --- | --- |

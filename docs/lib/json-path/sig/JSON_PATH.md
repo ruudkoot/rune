@@ -1,6 +1,6 @@
 # signature JSON_PATH
 
-[\`lib/json/path\`](../README.md) &rsaquo; Data formats &rsaquo; **JSON_PATH**
+[JSONPath](../README.md) &rsaquo; Data formats &rsaquo; **JSON_PATH**
 
 |  |  |
 | --- | --- |

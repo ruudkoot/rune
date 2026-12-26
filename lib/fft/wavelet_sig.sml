@@ -9,7 +9,7 @@
    Equivalents: `PyWavelets` (`pywt`), Julia `Wavelets.jl` /
    `ContinuousWavelets.jl`, MATLAB Wavelet Toolbox, and R `wavelets`.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature WAVELET =
 sig
   (* Discrete wavelet family and order selector. *)

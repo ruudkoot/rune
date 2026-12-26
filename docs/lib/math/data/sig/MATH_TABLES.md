@@ -1,6 +1,6 @@
 # signature MATH_TABLES
 
-[Math Data](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **MATH_TABLES**
+[Math Data](../README.md) &rsaquo; Mathematics &rsaquo; **MATH_TABLES**
 
 |  |  |
 | --- | --- |

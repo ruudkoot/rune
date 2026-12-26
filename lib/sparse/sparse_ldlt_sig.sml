@@ -6,7 +6,7 @@
    Equivalents: SuiteSparse `LDL`, HSL `MA57`, `QDLDL`, `SPRAL`,
    SciPy `linalg.ldl`, R Matrix `BunchKaufman`, Julia `LDLFactorizations`.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature SPARSE_LDLT =
 sig
   (* Pivoting mode for sparse symmetric/Hermitian LDL^T / LDL^H factorization. *)

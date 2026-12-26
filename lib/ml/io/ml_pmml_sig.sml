@@ -3,7 +3,7 @@
 
    Equivalents: `sklearn2pmml`, R `pmml`, `jpmml`.
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 signature ML_PMML =
 sig
   (* DMG PMML 4.4 XML namespace URI (`"http://www.dmg.org/PMML-4_4"`). *)

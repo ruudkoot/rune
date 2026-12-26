@@ -1,6 +1,6 @@
 # signature ML_GP
 
-[Classical machine learning](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **ML_GP**
+[Classical machine learning](../README.md) &rsaquo; Machine learning and NLP &rsaquo; **ML_GP**
 
 |  |  |
 | --- | --- |

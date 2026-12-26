@@ -1,6 +1,6 @@
 # signature ML_HPO
 
-[Classical machine learning](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **ML_HPO**
+[Classical machine learning](../README.md) &rsaquo; Machine learning and NLP &rsaquo; **ML_HPO**
 
 |  |  |
 | --- | --- |

@@ -128,7 +128,7 @@ struct
     String.concatWith " " (List.map (fn i => tildeToMinus (Int64.toString i)) xs)
 
   fun parseReal (s : string) : real =
-    case Real.fromString (minusToTilde (trim s)) of
+    case ConfHarness.parseReal s of
       SOME x => x
     | NONE => raise Fail ("bad real token: " ^ s)
 
@@ -139,7 +139,7 @@ struct
     List.map parseReal (tokenizeWords s)
 
   fun approx (eps : real, a : real, b : real) : bool =
-    Real.isFinite a andalso Real.isFinite b andalso Real.abs (a - b) <= eps
+    ConfHarness.approxAbs eps (a, b)
 
   fun relApprox (tol : real, a : real, b : real) : bool =
     Real.isFinite a andalso Real.isFinite b
@@ -1982,17 +1982,13 @@ struct
 
   fun run (args : string list) : unit =
     let
-      val opts = ConfHarness.parseCli args
+      val opts = ConfHarness.parseCliWith {defaultMaxPrint = 30} args
       val oracleRef = ref true
       val requireTier2Ref = ref false
       val requireTier3Ref = ref false
       val onlyRef = ref (NONE : string option)
       val helpRef = ref false
-      val hasMaxFlag =
-        List.exists (fn a =>
-          a = "--max-print" orelse a = "--max-errors"
-          orelse String.isPrefix "--max-print=" a orelse String.isPrefix "--max-errors=" a) args
-      val maxPrintRef = ref (if hasMaxFlag then #maxPrint opts else 30)
+      val maxPrintRef = ref (#maxPrint opts)
 
       fun parse [] = ()
         | parse ("--help" :: _) = helpRef := true

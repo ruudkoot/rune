@@ -22,17 +22,13 @@ struct
   val readText = FileIo.readText
 
   fun shellCapture (cmd : string) : int * string =
-    ConfHarness.withTempDir "odfconf_sh" (fn dir =>
-      let
-        val outFile = dir ^ "/out.txt"
-        val status = OS.Process.system ("(" ^ cmd ^ ") >" ^ shQuote outFile ^ " 2>&1")
-        val text = if exists outFile then readText outFile else ""
-        val code = if OS.Process.isSuccess status then 0 else 1
-      in (code, text) end)
+    let
+      val {status, stdout} = ConfHarness.runShellCapture ("(" ^ cmd ^ ") 2>&1")
+    in
+      (if OS.Process.isSuccess status then 0 else 1, stdout)
+    end
 
-  fun whichBin (name : string) : string option =
-    let val (code, out) = shellCapture ("command -v " ^ shQuote name)
-    in if code = 0 andalso trim out <> "" then SOME (trim out) else NONE end
+  val whichBin = ConfHarness.whichTool
 
   fun wslToWinPath (linuxPath : string) : string =
     let val (st, out) = shellCapture ("wslpath -w " ^ shQuote linuxPath)

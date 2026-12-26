@@ -1,7 +1,7 @@
 (* Structured diagnostic error codes and exception shared across `lib/stats/core`,
    `lib/stats`, `lib/stats/relation`, `lib/stats/io`, and `lib/stats/plot`.
 
-   Area: Mathematics, time, and finance
+   Area: Numerical computing and statistics
 
    Equivalents: SciPy `scipy.stats` exceptions; R `stop()` condition classes. *)
 signature STATS_ERROR =

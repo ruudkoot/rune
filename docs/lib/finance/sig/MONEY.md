@@ -1,6 +1,6 @@
 # signature MONEY
 
-[Financial instruments, derivatives pricing, risk, and XVA](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **MONEY**
+[Financial instruments, derivatives pricing, risk, and XVA](../README.md) &rsaquo; Time and finance &rsaquo; **MONEY**
 
 |  |  |
 | --- | --- |

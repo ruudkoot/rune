@@ -1,6 +1,6 @@
 # Associative & Central Simple Algebras
 
-<!-- Area: Mathematics, time, and finance -->
+<!-- Area: Mathematics -->
 
 Finite-dimensional associative algebras over `Q` and `F_p` and central simple
 and quaternion algebras over number fields in pure Standard ML '97 over

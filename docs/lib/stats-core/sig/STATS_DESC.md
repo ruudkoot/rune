@@ -1,6 +1,6 @@
 # signature STATS_DESC
 
-[Core Probability Distributions &amp; Descriptive Statistics](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **STATS_DESC**
+[Core Probability Distributions &amp; Descriptive Statistics](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **STATS_DESC**
 
 |  |  |
 | --- | --- |

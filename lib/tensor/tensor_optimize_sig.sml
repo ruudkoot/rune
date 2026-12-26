@@ -2,7 +2,7 @@
    L-BFGS, box-constrained L-BFGS-B, orthant-wise L1-regularized OWL-QN, and
    Polak-Ribiere+ conjugate gradients, built over `lib/math/float` `Optimize`.
 
-   Area: Mathematics, time, and finance
+   Area: Numerical computing and statistics
 
    Equivalents: SciPy `scipy.optimize.minimize` (`L-BFGS-B`, `CG`);
    PyTorch `torch.optim.LBFGS`; Julia `Optim.jl`. *)

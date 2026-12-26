@@ -1,7 +1,7 @@
 (* Native 3D molecular, macromolecular, periodic crystal, and Marching Cubes
    orbital rendering over `Draw3d` (`projectTo2d` BSP vector and `rasterizeZBuffer`).
 
-   Area: Graphics
+   Area: Science and engineering
 
    See also: `CHEM_DRAW_THEME`, `CHEM_DEPICT`, `Draw3d`, `ChemBio`, `ChemCrystal`, `ChemQuantum` *)
 signature CHEM_DRAW3D =

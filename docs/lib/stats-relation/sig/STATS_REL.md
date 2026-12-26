@@ -1,6 +1,6 @@
 # signature STATS_REL
 
-[Stats Relation](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **STATS_REL**
+[Stats Relation](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **STATS_REL**
 
 |  |  |
 | --- | --- |

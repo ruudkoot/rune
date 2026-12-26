@@ -5,7 +5,7 @@
    unbounded `exp : IntInf.int`. Arithmetic operations never rely on hidden
    global precision state.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: MPFR `mpfr_t`; FLINT `arf_t`. *)
 signature BIG_FLOAT =

@@ -5,7 +5,7 @@
    Equivalents: FFTW `fftw_plan_dft_1d` / `fftw_plan_dft_r2c_1d`,
    Rust `rustfft::FftPlanner`, and `scipy.fft.next_fast_len`.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature FFT_PLAN =
 sig
   (* Normalization convention shared by complex and real transforms. *)

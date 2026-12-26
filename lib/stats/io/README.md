@@ -1,6 +1,6 @@
 # Statistical model persistence and Bayesian interchange
 
-<!-- Area: Mathematics, time, and finance -->
+<!-- Area: Numerical computing and statistics -->
 
 Pure Standard ML '97 model persistence and external Bayesian interchange codecs
 for `lib/stats` built over `lib/json`, `lib/tensor/io`, `lib/io`, and

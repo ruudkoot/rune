@@ -4,7 +4,7 @@
    Also provides Teichmuller polynomials and local field enumeration
    (`padicfields`).
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `newtonpoly`, `padicappr`, `polrootspadic`,
    `factorpadic`, `polteichmuller`, `padicfields`. *)

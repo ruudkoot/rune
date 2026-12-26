@@ -4,7 +4,7 @@
 
    Equivalents: Python `skops`, `safetensors`, `arviz` persistence.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature STATS_PERSIST =
 sig
   (* Snapshot of a fitted OLS, WLS, or GLS linear regression model (`Regression.ols_fit`). *)

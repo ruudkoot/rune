@@ -1,6 +1,6 @@
 # structure Dist
 
-[Core Probability Distributions &amp; Descriptive Statistics](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **Dist**
+[Core Probability Distributions &amp; Descriptive Statistics](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; [Structures](../structures.md) &rsaquo; **Dist**
 
 |  |  |
 | --- | --- |

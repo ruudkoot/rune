@@ -1,7 +1,7 @@
 (* Multi-language Snowball 2.2/3.0 stemmers plus Porter1, Lancaster, and Lovins
    English stemmers.
 
-   Area: Machine learning, NLP, and vision
+   Area: Machine learning and NLP
 
    See also: `LEMMATIZER`, `NLP_DOC` *)
 signature STEMMER =

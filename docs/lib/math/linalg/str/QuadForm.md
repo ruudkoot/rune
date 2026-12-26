@@ -1,6 +1,6 @@
 # structure QuadForm
 
-[Linear Algebra](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **QuadForm**
+[Linear Algebra](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **QuadForm**
 
 |  |  |
 | --- | --- |

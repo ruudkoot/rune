@@ -5,7 +5,7 @@
    Equivalents: FROSTT `.tns` tensor format, SPLATT / TACO `.tns`
    readers.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature SPARSE_TNS =
 sig
   (* Metadata header inferred from streaming a FROSTT `.tns` file. *)

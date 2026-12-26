@@ -119,7 +119,7 @@ struct
   fun fmtIntInf (z : IntInf.int) : string = tildeToMinus (IntInf.toString z)
 
   fun parseReal (s : string) : real =
-    case Real.fromString (minusToTilde (trim s)) of
+    case ConfHarness.parseReal s of
       SOME x => x
     | NONE => raise Fail ("bad real token: " ^ s)
 
@@ -1900,15 +1900,11 @@ struct
 
   fun run (args : string list) : unit =
     let
-      val opts = ConfHarness.parseCli args
+      val opts = ConfHarness.parseCliWith {defaultMaxPrint = 40} args
       val oracleRef : bool ref = ref true
       val strictOracleRef : bool ref = ref false
       val onlyRef : string option ref = ref NONE
-      val hasMaxFlag =
-        List.exists (fn a =>
-          a = "--max-print" orelse a = "--max-errors"
-          orelse String.isPrefix "--max-print=" a orelse String.isPrefix "--max-errors=" a) args
-      val maxPrintRef : int ref = ref (if hasMaxFlag then #maxPrint opts else 40)
+      val maxPrintRef : int ref = ref (#maxPrint opts)
       val helpRef : bool ref = ref false
       fun parse [] = ()
         | parse ("--help" :: _) = helpRef := true

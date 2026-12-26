@@ -1,6 +1,6 @@
 # structure FactorInt
 
-[Number Theory](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **FactorInt**
+[Number Theory](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **FactorInt**
 
 |  |  |
 | --- | --- |

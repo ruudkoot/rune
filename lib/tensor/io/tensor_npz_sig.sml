@@ -3,7 +3,7 @@
 
    Equivalents: NumPy `numpy.savez` / `numpy.savez_compressed` / `numpy.load`.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature TENSOR_NPZ =
 sig
   (* `listNames lim bytes` returns the logical array names stored in `.npz` archive `bytes`.

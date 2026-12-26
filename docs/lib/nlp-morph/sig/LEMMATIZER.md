@@ -1,6 +1,6 @@
 # signature LEMMATIZER
 
-[NLP Morphology and Spellchecking](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **LEMMATIZER**
+[NLP Morphology and Spellchecking](../README.md) &rsaquo; Machine learning and NLP &rsaquo; **LEMMATIZER**
 
 |  |  |
 | --- | --- |

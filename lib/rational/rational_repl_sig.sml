@@ -6,7 +6,7 @@
    pretty-printer for exact rationals. In batch programs compiled by `rune`,
    printer registration is a zero-cost no-op.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: Python `fractions.Fraction.__repr__`; SageMath `Rational`
    display; PARI/GP `t_FRAC` output. *)

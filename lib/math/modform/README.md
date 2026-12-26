@@ -1,6 +1,6 @@
 # Modular Forms and Modular Symbols
 
-<!-- Area: Mathematics, time, and finance -->
+<!-- Area: Mathematics -->
 
 Classical modular forms of integer and half-integral weight on `Gamma_0(N)`
 and `Gamma_1(N)` with Nebentypus, Manin and Farey modular symbols on

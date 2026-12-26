@@ -1,7 +1,7 @@
 (* Single-name credit survival and piecewise-constant hazard-rate curves
    bootstrapped from ISDA standard par CDS spread quotes.
 
-   Area: Mathematics, time, and finance
+   Area: Time and finance
 
    Equivalents: QuantLib `DefaultProbabilityTermStructure` / `IsdaCdsEngine`; OpenGamma Strata `IsdaCreditCurve`. *)
 signature CREDIT_CURVE =

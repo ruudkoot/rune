@@ -1,6 +1,6 @@
 # signature CAL_ASTRO
 
-[Dates, times, and calendars](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **CAL_ASTRO**
+[Dates, times, and calendars](../README.md) &rsaquo; Time and finance &rsaquo; **CAL_ASTRO**
 
 |  |  |
 | --- | --- |

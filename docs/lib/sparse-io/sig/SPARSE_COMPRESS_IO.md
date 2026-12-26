@@ -1,6 +1,6 @@
 # signature SPARSE_COMPRESS_IO
 
-[Sparse I/O &amp; Compressed Archives](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **SPARSE_COMPRESS_IO**
+[Sparse I/O &amp; Compressed Archives](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **SPARSE_COMPRESS_IO**
 
 |  |  |
 | --- | --- |

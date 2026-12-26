@@ -6,7 +6,7 @@
    classical / Weber / Atkin modular polynomials (`seadata` + on-the-fly
    `q`-expansion / CRT).
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `polcyclo`, `polcyclofactors`, `poliscyclo`,
    `poliscycloprod`, `polsubcyclo`, `polsubcyclofast`, `polchebyshev`,

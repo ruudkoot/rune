@@ -5,7 +5,7 @@
 
    Equivalents: SymPy `SparseMatrix`, `LinBox`, `IML`, `FLINT`, `PARI/GP`.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature SPARSE_EXACT =
 sig
   (* ---- Exact Field Witnesses ---- *)

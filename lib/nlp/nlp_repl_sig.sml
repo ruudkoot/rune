@@ -2,7 +2,7 @@
    `NlpDoc.t` and `NlpParse.tree`, plus Wadler-Lindig formatters for
    `NlpEval.classification_report`, activated upon `rune-repl --library nlp`.
 
-   Area: Machine learning, NLP, and vision
+   Area: Machine learning and NLP
 
    Equivalents: spaCy `Doc` / NLTK `Tree` pretty-printing; Poly/ML
    `PolyML.addPrettyPrinter`; `PrettyRepl`.

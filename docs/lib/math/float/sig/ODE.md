@@ -1,6 +1,6 @@
 # signature ODE
 
-[Floating-point numerical mathematics](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **ODE**
+[Floating-point numerical mathematics](../README.md) &rsaquo; Mathematics &rsaquo; **ODE**
 
 |  |  |
 | --- | --- |

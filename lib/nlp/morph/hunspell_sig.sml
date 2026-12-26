@@ -1,7 +1,7 @@
 (* Pure Standard ML '97 Hunspell `.aff`/`.dic` morphological spellchecker,
    compound validator, stemmer, analyzer, and ranked suggester.
 
-   Area: Machine learning, NLP, and vision
+   Area: Machine learning and NLP
 
    See also: `NLP_LIMITS`, `NLP_ERROR`, `NLP_SIMILARITY`, `SPELLCHECK` *)
 signature HUNSPELL =

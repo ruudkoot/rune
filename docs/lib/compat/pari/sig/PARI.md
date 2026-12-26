@@ -1,6 +1,6 @@
 # signature PARI
 
-[PARI/GP Compatibility Facade](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **PARI**
+[PARI/GP Compatibility Facade](../README.md) &rsaquo; Mathematics &rsaquo; **PARI**
 
 |  |  |
 | --- | --- |

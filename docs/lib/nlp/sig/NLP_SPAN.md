@@ -1,6 +1,6 @@
 # signature NLP_SPAN
 
-[Natural Language Processing](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **NLP_SPAN**
+[Natural Language Processing](../README.md) &rsaquo; Machine learning and NLP &rsaquo; **NLP_SPAN**
 
 |  |  |
 | --- | --- |

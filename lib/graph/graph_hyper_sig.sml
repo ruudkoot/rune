@@ -1,6 +1,6 @@
 (* Hypergraph representation with clique, star, and Levi bipartite expansions.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics *)
 signature GRAPH_HYPER =
 sig
   (* Vertex identifier within a hypergraph. *)

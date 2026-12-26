@@ -7,7 +7,7 @@
    signed `IntInf` convolution via Garner CRT with automatic 24-bit limb
    chunking for huge coefficients.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: `sympy.ntt`, `sympy.intt`; FLINT `nmod_poly_mul_fft`;
    PARI/GP `Flx_mul`. *)

@@ -2,7 +2,7 @@
    n-gram backoff LM, HMM-GMM Viterbi and token-passing beam search, and CTC
    greedy and prefix beam search with LM shallow fusion.
 
-   Area: Machine learning, NLP, and vision
+   Area: Machine learning and NLP
 
    Equivalents: Kaldi HMM-GMM decoders; KenLM / SRILM ARPA backoff LMs;
    `torchaudio` / `flashlight` CTC beam search.

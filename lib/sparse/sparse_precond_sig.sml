@@ -6,7 +6,7 @@
    `ruge_stuben_solver` and `smoothed_aggregation_solver`, Hypre `BoomerAMG`,
    Trilinos `Ifpack2` and `MueLu`, PETSc `PC`.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature SPARSE_PRECOND =
 sig
   (* Algebraic multigrid coarsening and prolongation strategy. *)

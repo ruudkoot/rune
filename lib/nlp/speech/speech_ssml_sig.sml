@@ -1,6 +1,6 @@
 (* W3C SSML 1.1 parser, AST, and prosody-flattening engine over `lib/xml`.
 
-   Area: Machine learning, NLP, and vision
+   Area: Machine learning and NLP
 
    Equivalents: W3C SSML 1.1; `lib/xml` typed markup parsers.
 

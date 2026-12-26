@@ -1,7 +1,7 @@
 (* Zero-tensor 1D root-finding, bounded 1D scalar minimization, and multivariate
    nonlinear optimization over `real` and `real vector`, unified on `MathError.Error`.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: SciPy `scipy.optimize` (`brentq`, `minimize_scalar`, `least_squares`,
    `minimize`); GSL `gsl_root` / `gsl_min` / `gsl_multimin`; R `uniroot`, `optimize`, `optim`. *)

@@ -1,12 +1,14 @@
 # Core Algebra and Algebraic Domains
 
 Structured mathematical error taxonomy ([`MathError`](str/MathError.md)), resource budgets
-([`MathBudget`](str/MathBudget.md)), SML algebraic hierarchy ([`MathAlg`](str/MathAlg.md), [`MathPrimeFieldFn`](fun/MathPrimeFieldFn.md)), first-class
-runtime ring and field dictionaries ([`RingCtx`](str/RingCtx.md)), and arbitrary-precision bit and root
-helpers ([`MathBits`](str/MathBits.md)).
+([`MathBudget`](str/MathBudget.md)), SML algebraic hierarchy ([`MathAlg`](str/MathAlg.md), [`MathPrimeFieldFn`](fun/MathPrimeFieldFn.md)),
+first-class runtime ring and field dictionaries ([`RingCtx`](str/RingCtx.md)), modular rings
+([`Zn`](str/Zn.md)), finite fields ([`FiniteField`](str/FiniteField.md)), finite abelian groups ([`AbelianGroup`](str/AbelianGroup.md)),
+permutations ([`Perm`](str/Perm.md)), arbitrary-precision bit and root helpers ([`MathBits`](str/MathBits.md)),
+and REPL pretty-printing ([`MathAlgebraRepl`](str/MathAlgebraRepl.md)).
 
-Built purely in Standard ML '97 over Rune's GMP-backed `IntInf`, `lib/rational`,
-and `lib/collections`, with zero C FFI and zero I/O.
+Built purely in Standard ML '97 over Rune's GMP-backed `IntInf` and
+`lib/rational`, with zero C FFI and zero I/O.
 
 \#\# Modules
 
@@ -14,18 +16,23 @@ and `lib/collections`, with zero C FFI and zero I/O.
 - [`MathBudget`](str/MathBudget.md) ([`MATH_BUDGET`](sig/MATH_BUDGET.md)): Pre-allocation resource ceilings including `strict16MiB`.
 - [`MathAlg`](str/MathAlg.md) ([`MATH_ALG`](sig/MATH_ALG.md)), [`MathPrimeFieldFn`](fun/MathPrimeFieldFn.md): Static `IntRing`, `RatField`, `Gf2Field`, and prime fields `F_p`.
 - [`RingCtx`](str/RingCtx.md) ([`RING_CTX`](sig/RING_CTX.md)): First-class runtime domain dictionaries (`ring_ctx`, `euclidean_ctx`, `field_ctx`, `finite_field_ctx`, `valued_field_ctx`).
+- [`Zn`](str/Zn.md) ([`ZN`](sig/ZN.md)): Modular integer rings `Z/nZ`, Chinese Remainder Theorem, centered lifting, and [`RingCtx`](str/RingCtx.md)/`FieldCtx` adapters.
+- [`FiniteField`](str/FiniteField.md) ([`FINITE_FIELD_MOD`](sig/FINITE_FIELD_MOD.md)): Arbitrary finite fields `F_{p^n}` with Conway/sparse polynomials, Frobenius maps, and discrete logarithms.
+- [`AbelianGroup`](str/AbelianGroup.md) ([`ABELIAN_GROUP`](sig/ABELIAN_GROUP.md)): Finite abelian groups, elementary divisors, subgroup lattices, and character duality.
+- [`Perm`](str/Perm.md) ([`PERM`](sig/PERM.md)): Finite permutations with Lehmer coding, disjoint cycles, order, and parity.
 - [`MathBits`](str/MathBits.md) ([`MATH_BITS`](sig/MATH_BITS.md)): Exact integer digits, bitwise ops, valuations, `logInt`, `sqrtInt`, `sqrtnInt`, `isSquare`, `isPower`, `isPolygonal`.
+- [`MathAlgebraRepl`](str/MathAlgebraRepl.md) ([`MATH_ALGEBRA_REPL`](sig/MATH_ALGEBRA_REPL.md)): Automatic `Compiler.addPrettyPrinter` hooks and display options for [`Zn`](str/Zn.md) and [`FiniteField`](str/FiniteField.md).
 
 \#\# Quick start
 
 ```sml
-(* Load via `rune --library rational --library collections --library math/algebra` *)
+(* Load via `rune --library rational --library math/algebra` *)
 val (s, r) = MathBits.sqrtInt (IntInf.fromInt 1000)
 ```
 
 [How to read these pages](../../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
-## Mathematics, time, and finance
+## Mathematics
 
 | Signature |  |
 | --- | --- |

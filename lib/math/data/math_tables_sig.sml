@@ -3,7 +3,7 @@
    `nftables`), bridging `MathData` (`lib/math/data`) to pure
    `lib/math/{poly,nf,curve}`.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `datadir`, `seadata`, `elldata`, `galdata`, `galpol`,
    `nflistdata`, `nftables`. *)

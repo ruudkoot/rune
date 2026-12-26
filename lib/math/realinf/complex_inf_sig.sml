@@ -1,7 +1,7 @@
 (* Demand-driven arbitrary-precision exact complex numbers combining a
    Gaussian-rational fast-path, precision-cached ball evaluation, and branch cuts.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: FLINT `ca_t`; iRRAM `COMPLEX`. *)
 signature COMPLEX_INF =

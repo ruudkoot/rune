@@ -3,7 +3,7 @@
    risk-reversal/butterfly smile inversion, Dupire local volatility, and
    calendar/butterfly no-arbitrage checks.
 
-   Area: Mathematics, time, and finance
+   Area: Time and finance
 
    Equivalents: QuantLib `BlackVolTermStructure` / `SABR` / `SVI`; OpenGamma Strata `BlackVolatilitySurface`. *)
 signature VOL_SURFACE =

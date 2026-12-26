@@ -3,7 +3,7 @@
    MTAs, independent amounts, one-way/two-way posting, Margin Period of Risk),
    and deterministic as-of netting-set and collateral-pool resolution.
 
-   Area: Mathematics, time, and finance
+   Area: Time and finance
 
    Equivalents: OpenGamma Strata `LegalEntity` / `IsdaCreditCurve`; ORE `NettingSetManager`. *)
 signature LEGAL =

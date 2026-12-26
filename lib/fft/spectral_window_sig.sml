@@ -5,7 +5,7 @@
    Equivalents: `scipy.signal.windows`, `scipy.signal.check_COLA`,
    `scipy.signal.check_NOLA`, `DSP.jl` `Windows`, `multitaper::dpss`.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature SPECTRAL_WINDOW =
 sig
   (* Window symmetry convention controlling DFT-even vs filter-design endpoints. *)

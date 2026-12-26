@@ -1,6 +1,6 @@
 # signature FINANCE_ERROR
 
-[Financial instruments, derivatives pricing, risk, and XVA](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **FINANCE_ERROR**
+[Financial instruments, derivatives pricing, risk, and XVA](../README.md) &rsaquo; Time and finance &rsaquo; **FINANCE_ERROR**
 
 |  |  |
 | --- | --- |

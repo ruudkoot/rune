@@ -1,6 +1,6 @@
 # signature STATS_STAN_CSV
 
-[Statistical model persistence and Bayesian interchange](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **STATS_STAN_CSV**
+[Statistical model persistence and Bayesian interchange](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **STATS_STAN_CSV**
 
 |  |  |
 | --- | --- |

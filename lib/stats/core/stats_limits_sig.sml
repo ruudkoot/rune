@@ -1,7 +1,7 @@
 (* Pre-allocation resource bounds for statistical modeling, MCMC, formulas, and
    codecs in `lib/stats*`, following Rune's canonical `<Lib>Limits` convention.
 
-   Area: Mathematics, time, and finance
+   Area: Numerical computing and statistics
 
    Equivalents: `TensorLimits`, `SparseLimits`, and `FftLimits` resource guards. *)
 signature STATS_LIMITS =

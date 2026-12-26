@@ -1,6 +1,6 @@
 # signature SPLINE
 
-[Floating-point numerical mathematics](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **SPLINE**
+[Floating-point numerical mathematics](../README.md) &rsaquo; Mathematics &rsaquo; **SPLINE**
 
 |  |  |
 | --- | --- |

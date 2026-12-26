@@ -120,24 +120,15 @@ struct
     swipl = offlineProbe, sympy = offlineProbe, coqc = offlineProbe
   }
 
-  fun locateCoqc (dir : string) : string option =
-    let
-      val (rc, outTxt, _) = runShellCapture (dir, "which_coqc", "command -v coqc")
-      val fromPath = if rc = 0 then trim outTxt else ""
-    in
-      if fromPath <> "" andalso isExec fromPath then SOME fromPath
-      else
-        let
-          val homeFallback =
-            case OS.Process.getEnv "HOME" of
-              SOME h => joinPath (h, ".local/bin/coqc")
-            | NONE => "/home/ruud/.local/bin/coqc"
-        in
-          if isExec homeFallback then SOME homeFallback
-          else if isExec "/home/ruud/.local/bin/coqc" then SOME "/home/ruud/.local/bin/coqc"
-          else NONE
-        end
-    end
+  fun locateCoqc (_ : string) : string option =
+    case ConfHarness.whichTool "coqc" of
+      SOME p => SOME p
+    | NONE =>
+        (case OS.Process.getEnv "HOME" of
+           SOME h =>
+             let val homeFallback = joinPath (h, ".local/bin/coqc")
+             in if isExec homeFallback then SOME homeFallback else NONE end
+         | NONE => NONE)
 
   fun probeAllOracles () : oracles =
     withTempDir "logicconf-probe" (fn dir =>
@@ -2599,11 +2590,11 @@ struct
 
   fun run (args : string list) : unit =
     let
-      val opts = ConfHarness.parseCli args
+      val opts = ConfHarness.parseCliWith {defaultMaxPrint = 40} args
       val oracleRef : bool ref = ref true
       val strictOracleRef : bool ref = ref false
       val onlyRef : string option ref = ref NONE
-      val maxPrintRef : int ref = ref (if List.exists (fn a => a = "--max-print" orelse a = "--max-errors" orelse String.isPrefix "--max-print=" a orelse String.isPrefix "--max-errors=" a) args then #maxPrint opts else 40)
+      val maxPrintRef : int ref = ref (#maxPrint opts)
       val helpRef : bool ref = ref false
       fun parse [] = ()
         | parse ("--help" :: _) = helpRef := true

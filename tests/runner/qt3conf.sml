@@ -377,9 +377,9 @@ struct
 
   fun run (args : string list) : unit =
     let
-      val opts = ConfHarness.parseCli args
+      val opts = ConfHarness.parseCliWith {defaultMaxPrint = 40} args
       val dirRef = ref (case OS.Process.getEnv "RUNE_QT3_DIR" of SOME d => d | NONE => "/tmp/qt3tests")
-      val maxPrintRef = ref (if List.exists (fn a => a = "--max-print" orelse a = "--max-errors" orelse String.isPrefix "--max-print=" a orelse String.isPrefix "--max-errors=" a) args then #maxPrint opts else 40)
+      val maxPrintRef = ref (#maxPrint opts)
       val xqxRef = ref false
       fun parse [] = ()
         | parse ("--dir" :: d :: rest) = (dirRef := d; parse rest)

@@ -94,12 +94,8 @@ struct
       (rc, outTxt, errTxt)
     end
 
-  fun whichTool (dir : string, name : string) : string option =
-    let
-      val (rc, out, _) = runShellCapture (dir, "which_" ^ name, "command -v " ^ shQuote name)
-    in
-      if rc = 0 andalso trim out <> "" then SOME (trim out) else NONE
-    end
+  fun whichTool (_ : string, name : string) : string option =
+    ConfHarness.whichTool name
 
   fun tildeToMinus (s : string) : string =
     String.translate (fn #"~" => "-" | c => String.str c) s
@@ -127,7 +123,7 @@ struct
     String.tokens (fn c => c = #" " orelse c = #"\t" orelse c = #"\n" orelse c = #"\r") s
 
   fun parseReal (s : string) : real =
-    case Real.fromString (minusToTilde (trim s)) of
+    case ConfHarness.parseReal s of
       SOME x => x
     | NONE => raise Fail ("bad real token: " ^ s)
 
@@ -143,11 +139,10 @@ struct
     end
 
   fun approxAbs (a : real, b : real, tol : real) : bool =
-    Real.isFinite a andalso Real.isFinite b andalso Real.abs (a - b) <= tol
+    ConfHarness.approxAbs tol (a, b)
 
   fun approxRel (a : real, b : real, relTol : real) : bool =
-    Real.isFinite a andalso Real.isFinite b
-    andalso Real.abs (a - b) <= relTol * Real.max (1.0, Real.max (Real.abs a, Real.abs b))
+    ConfHarness.approxRel {rtol = relTol, atol = relTol} (a, b)
 
   fun allApprox (tol : real) (xs : real list, ys : real list) : bool =
     List.length xs = List.length ys

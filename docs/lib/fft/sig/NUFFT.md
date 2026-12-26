@@ -1,6 +1,6 @@
 # signature NUFFT
 
-[Fast Fourier Transforms, Harmonic Analysis, NUFFT, and Wavelets](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **NUFFT**
+[Fast Fourier Transforms, Harmonic Analysis, NUFFT, and Wavelets](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **NUFFT**
 
 |  |  |
 | --- | --- |

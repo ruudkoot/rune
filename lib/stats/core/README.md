@@ -1,6 +1,6 @@
 # Core Probability Distributions & Descriptive Statistics
 
-<!-- Area: Mathematics, time, and finance -->
+<!-- Area: Numerical computing and statistics -->
 
 Pure Standard ML '97 continuous and discrete probability distributions,
 descriptive statistics, structured error codes, and pre-allocation resource

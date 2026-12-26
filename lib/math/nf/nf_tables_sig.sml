@@ -2,7 +2,7 @@
    cyclotomic Iwasawa invariants (`subcyclohminus`, `subcycloiwasawa`,
    `subcyclopclgp`).
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `nflist`, `subcyclohminus`, `subcycloiwasawa`,
    `subcyclopclgp`. *)

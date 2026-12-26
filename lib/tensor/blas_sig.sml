@@ -5,7 +5,7 @@
    Equivalents: Netlib/OpenBLAS/BLIS CBLAS (`dgemm`, `sgemm`, `zgemm`,
    `cgemm`, `dtrsm`, `dsyrk`, ...), NumPy `matmul`/`dot`, Julia LinearAlgebra.BLAS.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature BLAS =
 sig
   (* Matrix transpose or conjugate-transpose selector for BLAS Level 2 and 3. *)

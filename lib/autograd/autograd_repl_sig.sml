@@ -8,7 +8,7 @@
    Equivalents: PyTorch `Tensor` repr with `grad_fn` metadata,
    JAX `Array`/`Tracer` pretty-printing; `TensorRepl`.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature AUTOGRAD_REPL =
 sig
   (* Formatting options controlling REPL display of duals, tensor duals, and AD variables. *)

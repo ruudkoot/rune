@@ -4,7 +4,7 @@
    Equivalents: llama.cpp `llama_kv_cache`, HuggingFace `DynamicCache` /
    `QuantizedCache`.
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 signature LLM_KV_CACHE =
 sig
   (* Storage precision for cached key and value tensors. *)

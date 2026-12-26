@@ -8,7 +8,7 @@
    R `Matrix::Cholesky` and `updown`, Julia `SuiteSparse.CHOLMOD.cholesky` and
    `lowrankupdate`, Eigen `SimplicialLLT`.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature SPARSE_CHOL =
 sig
   (* Reusable symbolic Cholesky analysis holding ordering, elimination tree, and factor structure. *)

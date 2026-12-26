@@ -1,6 +1,6 @@
 # signature GROEBNER
 
-[Polynomials](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **GROEBNER**
+[Polynomials](../README.md) &rsaquo; Mathematics &rsaquo; **GROEBNER**
 
 |  |  |
 | --- | --- |

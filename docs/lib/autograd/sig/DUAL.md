@@ -1,6 +1,6 @@
 # signature DUAL
 
-[Automatic Differentiation](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **DUAL**
+[Automatic Differentiation](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **DUAL**
 
 |  |  |
 | --- | --- |

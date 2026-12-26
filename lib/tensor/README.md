@@ -1,6 +1,6 @@
 # N-dimensional tensors, BLAS/LAPACK, einsum, and continuous optimization
 
-<!-- Area: Mathematics, time, and finance -->
+<!-- Area: Numerical computing and statistics -->
 
 Pure Standard ML N-dimensional strided unboxed and exact/boxed tensors,
 NumPy-compatible broadcasting and views, Einstein summation contraction with

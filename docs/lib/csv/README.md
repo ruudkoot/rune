@@ -1,4 +1,4 @@
-# Csv
+# CSV
 
 Strict RFC 4180 CSV and TSV parser, writer, streaming reader/writer ([`CsvStream`](str/CsvStream.md)), zero-copy `Substring` scanner, and schema inference over bounded DoS limits ([`CsvConfig`](str/CsvConfig.md), [`CsvPos`](str/CsvPos.md)).
 

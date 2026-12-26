@@ -1,6 +1,6 @@
 # signature TENSOR_DUAL
 
-[Automatic Differentiation](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **TENSOR_DUAL**
+[Automatic Differentiation](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **TENSOR_DUAL**
 
 |  |  |
 | --- | --- |

@@ -1,6 +1,6 @@
 # signature HGM
 
-[Motivic L-Functions and Hypergeometric Motives](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **HGM**
+[Motivic L-Functions and Hypergeometric Motives](../README.md) &rsaquo; Mathematics &rsaquo; **HGM**
 
 |  |  |
 | --- | --- |

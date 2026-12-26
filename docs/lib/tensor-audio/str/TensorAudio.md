@@ -1,6 +1,6 @@
 # structure TensorAudio
 
-[Tensor Audio Bridges](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **TensorAudio**
+[Tensor Audio Bridges](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; [Structures](../structures.md) &rsaquo; **TensorAudio**
 
 |  |  |
 | --- | --- |

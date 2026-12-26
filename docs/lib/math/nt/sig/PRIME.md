@@ -1,6 +1,6 @@
 # signature PRIME
 
-[Number Theory](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **PRIME**
+[Number Theory](../README.md) &rsaquo; Mathematics &rsaquo; **PRIME**
 
 |  |  |
 | --- | --- |

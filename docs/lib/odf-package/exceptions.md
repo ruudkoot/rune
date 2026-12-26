@@ -1,6 +1,6 @@
 # Exceptions and who raises them
 
-[lib/odf/package](README.md)
+[OpenDocument Format Packaging](README.md)
 
 From the **Raises** paragraphs of the documented entries.
 

@@ -1,6 +1,6 @@
 # signature BAYESIAN
 
-[Statistical Modeling, Econometrics, Survival, Time Series &amp; Bayesian Inference](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **BAYESIAN**
+[Statistical Modeling, Econometrics, Survival, Time Series &amp; Bayesian Inference](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **BAYESIAN**
 
 |  |  |
 | --- | --- |

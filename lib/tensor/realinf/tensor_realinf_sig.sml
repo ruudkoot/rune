@@ -2,7 +2,7 @@
    `lib/tensor` and `lib/math/realinf` (`RealBall.t`, `ComplexBall.t`,
    and `BallLinAlg`).
 
-   Area: Mathematics, time, and finance
+   Area: Numerical computing and statistics
 
    Equivalents: Arb `arb_mat_t` / `acb_mat_t` matrix wrappers; `mpmath` arbitrary-precision matrices. *)
 signature TENSOR_REALINF =

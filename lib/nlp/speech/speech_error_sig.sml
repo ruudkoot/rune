@@ -1,7 +1,7 @@
 (* Structured diagnostic error codes and exception shared across `lib/nlp/speech`
    and `lib/nn/whisper`.
 
-   Area: Machine learning, NLP, and vision
+   Area: Machine learning and NLP
 
    Equivalents: `NlpError`, `StatsError`, and `NnError`; Kaldi / Whisper /
    ONNX Runtime error status codes.

@@ -7,7 +7,7 @@
    `UMFPACK` and `KLU`, R `Matrix::lu`, Julia `SuiteSparse.UMFPACK.lu` and `KLU.jl`,
    Eigen `SparseLU`.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature SPARSE_LU =
 sig
   (* Symbolic LU analysis preserving sparsity pattern, BTF blocks, and column orderings. *)

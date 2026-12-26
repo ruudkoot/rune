@@ -1,6 +1,6 @@
 # structure StatsArvizJson
 
-[Statistical model persistence and Bayesian interchange](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **StatsArvizJson**
+[Statistical model persistence and Bayesian interchange](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; [Structures](../structures.md) &rsaquo; **StatsArvizJson**
 
 |  |  |
 | --- | --- |

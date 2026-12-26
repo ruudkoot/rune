@@ -1,7 +1,7 @@
 (* Truncated power series (automatic differentiation jets) and dense polynomials
    over `RealBall.t` and `ComplexBall.t`.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: FLINT `arb_poly_t`, `acb_poly_t`. *)
 signature BALL_SERIES =

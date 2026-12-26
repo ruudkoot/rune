@@ -4,7 +4,7 @@
    Equivalents: HuggingFace transformers.PretrainedConfig,
    llama.cpp `llama_hparams`.
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 signature LLM_CONFIG =
 sig
   (* Supported autoregressive transformer and MoE model families. *)

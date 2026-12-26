@@ -1,7 +1,7 @@
 (* Dynamically-typed existential 2-D sparse matrix wrapper with NEP-50 dtype
    promotion for heterogeneous scientific I/O and pipelines.
 
-   Area: Mathematics, time, and finance
+   Area: Numerical computing and statistics
 
    Equivalents: SciPy `scipy.sparse.sparray`; `DynTensor`. *)
 signature DYN_SPARSE =

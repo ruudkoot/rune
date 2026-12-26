@@ -1,6 +1,6 @@
 # signature NLP_VIZ_SPEECH
 
-[NLP and Speech Drawing](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **NLP_VIZ_SPEECH**
+[NLP and Speech Drawing](../README.md) &rsaquo; Machine learning and NLP &rsaquo; **NLP_VIZ_SPEECH**
 
 |  |  |
 | --- | --- |

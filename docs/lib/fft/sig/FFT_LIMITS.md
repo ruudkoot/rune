@@ -1,6 +1,6 @@
 # signature FFT_LIMITS
 
-[Fast Fourier Transforms, Harmonic Analysis, NUFFT, and Wavelets](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **FFT_LIMITS**
+[Fast Fourier Transforms, Harmonic Analysis, NUFFT, and Wavelets](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **FFT_LIMITS**
 
 |  |  |
 | --- | --- |

@@ -1,6 +1,6 @@
 # signature NF_TABLES
 
-[Number Fields](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **NF_TABLES**
+[Number Fields](../README.md) &rsaquo; Mathematics &rsaquo; **NF_TABLES**
 
 |  |  |
 | --- | --- |

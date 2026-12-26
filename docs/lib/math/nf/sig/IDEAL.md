@@ -1,6 +1,6 @@
 # signature IDEAL
 
-[Number Fields](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **IDEAL**
+[Number Fields](../README.md) &rsaquo; Mathematics &rsaquo; **IDEAL**
 
 |  |  |
 | --- | --- |

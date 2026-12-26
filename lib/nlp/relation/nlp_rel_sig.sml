@@ -4,7 +4,7 @@
    entities, TF-IDF matrices, n-grams, language predictions, Hunspell
    diagnostics, and speech transcripts.
 
-   Area: Machine learning, NLP, and vision
+   Area: Machine learning and NLP
 
    See also: `NLP_DOC`, `NLP_CORPUS`, `NLP_STATS`, `LANG_DETECT`, `HUNSPELL`,
    `SPEECH_TRANSCRIPT`, `REL`, `REL_COL` *)

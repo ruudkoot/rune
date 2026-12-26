@@ -1,6 +1,6 @@
 # structure Lemmatizer
 
-[NLP Morphology and Spellchecking](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; [Structures](../structures.md) &rsaquo; **Lemmatizer**
+[NLP Morphology and Spellchecking](../README.md) &rsaquo; Machine learning and NLP &rsaquo; [Structures](../structures.md) &rsaquo; **Lemmatizer**
 
 |  |  |
 | --- | --- |

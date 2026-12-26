@@ -3,7 +3,7 @@
    basis evaluators shared by `lib/stats` (`StatsFormula`, `Gam`) and `lib/ml`
    (`MlPreproc`), unified on `MathError.Error`.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: SciPy `scipy.interpolate` (`CubicSpline`, `PchipInterpolator`,
    `Akima1DInterpolator`, `BSpline.design_matrix`); R `splines::bs`, `splines::ns`. *)

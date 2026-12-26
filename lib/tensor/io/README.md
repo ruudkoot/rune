@@ -1,6 +1,6 @@
 # Tensor I/O & Containers
 
-<!-- Area: Mathematics, time, and finance -->
+<!-- Area: Numerical computing and statistics -->
 
 NumPy `.npy` single-array codecs (`TensorNpy`), multi-array `.npz` archives
 (`TensorNpz`), HuggingFace `.safetensors` serialization (`TensorSafetensors`),

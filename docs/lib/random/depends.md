@@ -23,10 +23,10 @@ node of the other.
 
 ```mermaid
 flowchart LR
-  a0["Testing<br>(1)"]
+  a0["Mathematics<br>(1)"]
 ```
 
-## Testing
+## Mathematics
 
 ```mermaid
 flowchart TD

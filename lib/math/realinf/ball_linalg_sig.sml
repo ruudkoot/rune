@@ -1,7 +1,7 @@
 (* Certified arbitrary-precision real and complex dense linear algebra,
    eigenvalues, Cholesky/Jacobi/QR decompositions, and vector norms.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: FLINT `arb_mat_t`, `acb_mat_t`; PARI/GP `qfcholesky`, `qfjacobi`,
    `matqr`, `mathouseholder`, `mateigen`, `norml2`, `normlp`. *)

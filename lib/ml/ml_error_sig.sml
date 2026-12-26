@@ -2,7 +2,7 @@
    limits shared across `lib/ml`, `lib/ml/io`, `lib/ml/relation`, and
    `lib/ml/plot`.
 
-   Area: Machine learning, NLP, and vision
+   Area: Machine learning and NLP
 
    Equivalents: scikit-learn `exceptions`; `StatsError` and `TensorError`. *)
 signature ML_ERROR =

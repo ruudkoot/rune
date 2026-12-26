@@ -7,7 +7,7 @@
    installs custom pretty-printers. In batch programs compiled by `rune`,
    printer registration is a zero-cost no-op.
 
-   Area: Mathematics, time, and finance
+   Area: Time and finance
 
    Equivalents: `QuantLib` IPython/Jupyter display hooks; `OpenGamma Strata` REPL printers. *)
 signature FINANCE_REPL =

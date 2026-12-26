@@ -7,7 +7,7 @@
    `coo_array`, `bsr_array`, `dia_array`), Eigen `SparseMatrix`, Julia
    `SparseArrays.SparseMatrixCSC`.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature SPARSE_MAT =
 sig
   (* Immutable 2-D sparse storage format tag. *)

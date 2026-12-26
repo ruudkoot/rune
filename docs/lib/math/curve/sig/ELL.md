@@ -1,6 +1,6 @@
 # signature ELL
 
-[Elliptic &amp; Hyperelliptic Curves](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **ELL**
+[Elliptic &amp; Hyperelliptic Curves](../README.md) &rsaquo; Mathematics &rsaquo; **ELL**
 
 |  |  |
 | --- | --- |

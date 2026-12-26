@@ -1,6 +1,6 @@
 # signature LATTICE
 
-[Linear Algebra](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **LATTICE**
+[Linear Algebra](../README.md) &rsaquo; Mathematics &rsaquo; **LATTICE**
 
 |  |  |
 | --- | --- |

@@ -2,7 +2,7 @@
    (`bnf`), unconditional GRH-free certification (`bnfcertify`), principal ideal
    testing, S-units, norm equations, and Dedekind zeta Dirichlet coefficients.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `bnfinit`, `bnfcertify`, `bnfisprincipal`, `bnfunits`,
    `bnfisunit`, `bnfsunit`, `bnfissunit`, `bnfsignunit`, `bnfnarrow`,

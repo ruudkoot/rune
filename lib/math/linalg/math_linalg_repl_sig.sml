@@ -6,7 +6,7 @@
    pretty-printers for exact integer and rational matrices. In batch programs
    compiled by `rune`, printer registration is a zero-cost no-op.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `t_MAT` output; FLINT `fmpz_mat_print_pretty` /
    `fmpq_mat_print`; SageMath `Matrix` display. *)

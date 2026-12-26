@@ -7,7 +7,7 @@
    for all five numeric types. In batch programs compiled by `rune`, printer
    registration is a zero-cost no-op.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: Arb `arb_printn` / `acb_printn`; SymPy `mpmath.mp.dps` REPL
    display; Python `decimal.getcontext().prec`. *)

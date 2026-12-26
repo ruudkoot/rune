@@ -1,7 +1,7 @@
 (* Dynamically-typed existential tensor wrapper with NEP-50 dtype promotion,
    for `.npy`/`.npz`/`.safetensors` codecs and heterogeneous pipelines.
 
-   Area: Mathematics, time, and finance
+   Area: Numerical computing and statistics
 
    Equivalents: NumPy heterogeneous `ndarray` (`dtype`); PyTorch
    type-erased `at::Tensor`; ONNX Runtime `OrtValue`. *)

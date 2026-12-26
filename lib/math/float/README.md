@@ -1,6 +1,6 @@
 # Floating-point numerical mathematics
 
-<!-- Area: Mathematics, time, and finance -->
+<!-- Area: Mathematics -->
 
 Pure Standard ML floating-point numerical analysis, special mathematical
 functions, adaptive numerical integration, nonlinear optimization, piecewise

@@ -1,6 +1,6 @@
 # NLP Tokenizers
 
-<!-- Area: Machine learning, NLP, and vision -->
+<!-- Area: Machine learning and NLP -->
 
 Pure Standard ML '97 subword tokenizers: BPE, WordPiece, HuggingFace
 `tokenizer.json`, SentencePiece `.model`, `.tiktoken`, and streaming UTF-8

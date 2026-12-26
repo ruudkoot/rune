@@ -1,6 +1,6 @@
 # signature GRAD_CHECK
 
-[Automatic Differentiation](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **GRAD_CHECK**
+[Automatic Differentiation](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **GRAD_CHECK**
 
 |  |  |
 | --- | --- |

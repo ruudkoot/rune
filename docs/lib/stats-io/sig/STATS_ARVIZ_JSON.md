@@ -1,6 +1,6 @@
 # signature STATS_ARVIZ_JSON
 
-[Statistical model persistence and Bayesian interchange](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **STATS_ARVIZ_JSON**
+[Statistical model persistence and Bayesian interchange](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **STATS_ARVIZ_JSON**
 
 |  |  |
 | --- | --- |

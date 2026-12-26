@@ -1,6 +1,6 @@
 (* Pre-allocation and search resource bounds for `lib/nlp`.
 
-   Area: Machine learning, NLP, and vision
+   Area: Machine learning and NLP
 
    See also: `NLP_ERROR` *)
 signature NLP_LIMITS =

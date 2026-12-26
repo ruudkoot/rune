@@ -5,7 +5,7 @@
    Shared by `MlPersist` (`"RML1"`), `StatsPersist` (`"RST1"`), and `NnCheckpoint`
    (`"RNN1"`).
 
-   Area: Mathematics, time, and finance
+   Area: Numerical computing and statistics
 
    Equivalents: HuggingFace `safetensors` + JSON config bundles; ONNX external
    model containers; PyTorch checkpoint archives. *)

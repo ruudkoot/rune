@@ -1,6 +1,6 @@
 # NLP Morphology and Spellchecking
 
-<!-- Area: Machine learning, NLP, and vision -->
+<!-- Area: Machine learning and NLP -->
 
 Pure Standard ML '97 morphological stemming, lemmatization, Hunspell `.aff`/`.dic`
 morphological spellchecking, and edit-distance spellchecking over `lib/nlp`.

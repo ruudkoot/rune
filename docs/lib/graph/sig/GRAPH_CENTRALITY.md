@@ -1,6 +1,6 @@
 # signature GRAPH_CENTRALITY
 
-[Graph](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **GRAPH_CENTRALITY**
+[Graph](../README.md) &rsaquo; Mathematics &rsaquo; **GRAPH_CENTRALITY**
 
 |  |  |
 | --- | --- |

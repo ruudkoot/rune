@@ -1,4 +1,4 @@
-# lib/pdf/draw
+# PDF Vector Graphics Export
 
 One-way vector `Draw.scene` \-\> PDF 2.0 / PDF 1.7 exporter ([`PdfDraw`](str/PdfDraw.md)) with
 subsetted OpenType Unicode font embedding and vector shading, split out of

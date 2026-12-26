@@ -1,6 +1,6 @@
 # Whisper Speech Recognition Model
 
-<!-- Area: Machine learning, NLP, and vision -->
+<!-- Area: Machine learning and NLP -->
 
 Pure Standard ML '97 Whisper Encoder-Decoder Transformer inference over
 `lib/nn` (`NnOps`, `NnBackend`), `lib/nn/llm` (`Gguf`, `GgufQuant`,

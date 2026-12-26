@@ -6,7 +6,7 @@
    pretty-printers for univariate integer and rational polynomials. In batch
    programs compiled by `rune`, printer registration is a zero-cost no-op.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `t_POL` output; SymPy `Poly.__repr__`; SageMath
    univariate polynomial display. *)

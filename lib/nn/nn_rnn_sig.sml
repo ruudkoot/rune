@@ -4,7 +4,7 @@
    Equivalents: PyTorch `torch.nn.RNN` / `LSTM` / `GRU`,
    JAX `flax.linen.RNN` / `LSTMCell` / `GRUCell`.
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 signature NN_RNN =
 sig
   (* Nonlinearity applied in vanilla Elman RNN cells. *)

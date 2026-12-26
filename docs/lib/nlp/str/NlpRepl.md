@@ -1,6 +1,6 @@
 # structure NlpRepl
 
-[Natural Language Processing](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; [Structures](../structures.md) &rsaquo; **NlpRepl**
+[Natural Language Processing](../README.md) &rsaquo; Machine learning and NLP &rsaquo; [Structures](../structures.md) &rsaquo; **NlpRepl**
 
 |  |  |
 | --- | --- |

@@ -2,7 +2,7 @@
    evaluation metrics plus composable scorer objects for cross-validation and
    hyperparameter optimization.
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 signature ML_METRICS =
 sig
   (* Averaging strategy for multiclass classification metrics. *)

@@ -1,7 +1,7 @@
 (* Composable functional NLP pipelines over `NlpDoc.t` integrating
    segmentation, language detection, lemmatization, POS/NER tagging, and dependency parsing.
 
-   Area: Machine learning, NLP, and vision
+   Area: Machine learning and NLP
 
    See also: `NLP_DOC`, `NLP_SEGMENT`, `LANG_DETECT`, `NLP_TAG`, `NLP_PARSE` *)
 signature NLP_PIPELINE =

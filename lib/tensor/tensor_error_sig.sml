@@ -1,7 +1,7 @@
 (* Structured diagnostic error codes, exception, and pre-allocation resource
    limits shared across `lib/tensor` and `lib/tensor/io`.
 
-   Area: Mathematics, time, and finance
+   Area: Numerical computing and statistics
 
    Equivalents: NumPy / PyTorch tensor exception diagnostics (`ValueError`,
    `RuntimeError`, `LinAlgError`); `SparseError` and `StatsError`. *)

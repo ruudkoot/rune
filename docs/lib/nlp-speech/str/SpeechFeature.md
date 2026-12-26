@@ -1,6 +1,6 @@
 # structure SpeechFeature
 
-[Speech Processing, Synthesis, and Recognition](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; [Structures](../structures.md) &rsaquo; **SpeechFeature**
+[Speech Processing, Synthesis, and Recognition](../README.md) &rsaquo; Machine learning and NLP &rsaquo; [Structures](../structures.md) &rsaquo; **SpeechFeature**
 
 |  |  |
 | --- | --- |

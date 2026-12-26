@@ -1,4 +1,4 @@
-# `lib/json/path`
+# JSONPath
 
 <!-- Area: Data formats -->
 

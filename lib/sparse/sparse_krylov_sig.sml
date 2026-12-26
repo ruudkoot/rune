@@ -6,7 +6,7 @@
    `lgmres`, `bicgstab`, `qmr`, `tfqmr`, `cgs`, `lsqr`, `lsmr`), PETSc `KSP`,
    Julia `Krylov.jl`, Trilinos `Belos`.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature SPARSE_KRYLOV =
 sig
   (* Termination status reported in `'a solve_result`. *)

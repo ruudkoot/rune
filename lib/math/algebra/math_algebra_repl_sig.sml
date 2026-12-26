@@ -6,7 +6,7 @@
    pretty-printers for modular integer rings and finite fields. In batch programs
    compiled by `rune`, printer registration is a zero-cost no-op.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `t_INTMOD` / `t_FFELT` output; SageMath `IntegerMod`
    and `FiniteField` display. *)

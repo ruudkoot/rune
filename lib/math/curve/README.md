@@ -1,6 +1,6 @@
 # Elliptic & Hyperelliptic Curves
 
-<!-- Area: Mathematics, time, and finance -->
+<!-- Area: Mathematics -->
 
 Elliptic curves over `Q`, number fields `K`, finite fields `F_q`, `C`, `Q_p`,
 and generic `RingCtx.field_ctx` domains in pure Standard ML '97 over Rune's

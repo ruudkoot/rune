@@ -1,7 +1,7 @@
 (* Constituency (PCFG CKY & Earley) and transition-based dependency parsing
    (Arc-Standard, Arc-Eager, Arc-Hybrid, and non-projective Swap) with PTB S-expr I/O.
 
-   Area: Machine learning, NLP, and vision
+   Area: Machine learning and NLP
 
    See also: `NLP_DOC`, `NLP_TAG`, `NLP_LIMITS`, `NLP_ERROR` *)
 signature NLP_PARSE =

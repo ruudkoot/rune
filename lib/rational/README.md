@@ -1,6 +1,6 @@
 # Rational numbers
 
-<!-- Area: Mathematics, time, and finance -->
+<!-- Area: Mathematics -->
 
 Arbitrary-precision exact rational numbers over `IntInf.int`, stored in
 canonical reduced form with positive denominators.

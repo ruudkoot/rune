@@ -1,6 +1,6 @@
 # structure Lattice
 
-[Linear Algebra](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **Lattice**
+[Linear Algebra](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **Lattice**
 
 |  |  |
 | --- | --- |

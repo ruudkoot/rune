@@ -1,6 +1,6 @@
 # signature NN_TOKENIZER
 
-[Quantized GGUF &amp; LLM Inference](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **NN_TOKENIZER**
+[Quantized GGUF &amp; LLM Inference](../README.md) &rsaquo; Machine learning and NLP &rsaquo; **NN_TOKENIZER**
 
 |  |  |
 | --- | --- |

@@ -1,7 +1,7 @@
 (* Dependency parse arc diagrams (displaCy-style), hierarchical constituency
    tree layouts, and Image/VizFigure export bridges.
 
-   Area: Machine learning, NLP, and vision
+   Area: Machine learning and NLP
 
    See also: `NLP_VIZ_THEME`, `NLP_DOC`, `NLP_PARSE`, `NLP_CORPUS` *)
 signature NLP_VIZ_PARSE =

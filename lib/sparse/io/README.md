@@ -1,6 +1,6 @@
 # Sparse I/O & Compressed Archives
 
-<!-- Area: Mathematics, time, and finance -->
+<!-- Area: Numerical computing and statistics -->
 
 SciPy-compatible `.npz` sparse matrix and N-D sparse tensor archives (`SparseNpz`)
 and streaming Gzip and Zstandard compressed Matrix Market, Harwell-Boeing, and

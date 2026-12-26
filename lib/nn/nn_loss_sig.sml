@@ -5,7 +5,7 @@
    Equivalents: PyTorch `torch.nn.functional` losses / `CTCLoss`,
    Optax losses, JAX `jax.nn`.
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 signature NN_LOSS =
 sig
   (* Reduction mode applied to per-element or per-sample losses. *)

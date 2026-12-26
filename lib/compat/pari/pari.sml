@@ -10,7 +10,7 @@
    Pure SML '97; zero prim extensions, zero C FFI, zero non-ASCII bytes, zero
    top-level `open`.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Implements: PARI *)
 

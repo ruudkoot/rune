@@ -1,7 +1,7 @@
 (* Pre-allocation and factorization resource limits shared across
    `lib/sparse`, `lib/sparse/io`, and `lib/sparse/plot`.
 
-   Area: Mathematics, time, and finance
+   Area: Numerical computing and statistics
 
    Equivalents: SuiteSparse memory/fill caps; `TensorLimits`, `FftLimits`, and
    `StatsLimits`. *)

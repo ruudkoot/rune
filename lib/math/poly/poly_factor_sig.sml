@@ -5,7 +5,7 @@
    Vincent-Collins-Akritas (VCA) for real root isolation, and Schonhage /
    Aberth-Ehrlich / Krawczyk certification for complex roots.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `factor`, `polisirreducible`, `polrootsbound`,
    `polsturm`, `polrootsreal`, `polroots`; FLINT `fmpz_poly_factor`,

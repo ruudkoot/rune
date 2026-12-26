@@ -6,7 +6,7 @@
    Frobenius and zeta characteristic polynomials, Molin-Neurohr complex period
    matrices, Stoll's rational-point sieve, automorphisms, and isomorphisms.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `genus2red`, `genus2igusa`, `genus2charpoly`,
    `hyperellred`, `hyperellminimalmodel`, `hyperellminimaldisc`,

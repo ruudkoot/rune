@@ -6,7 +6,7 @@ Lossless bridge ([`TensorAudio`](str/TensorAudio.md)) between `lib/tensor` (`Ten
 
 [How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
-## Mathematics, time, and finance
+## Numerical computing and statistics
 
 | Signature |  |
 | --- | --- |

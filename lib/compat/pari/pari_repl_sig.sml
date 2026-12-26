@@ -6,7 +6,7 @@
    pretty-printer formatting `PariGen.t` values via `PariGen.formatGen`. In
    batch programs compiled by `rune`, printer registration is a zero-cost no-op.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `gp` interactive output (`GEN` formatter); SageMath
    `cypari2` `Gen.__repr__`. *)

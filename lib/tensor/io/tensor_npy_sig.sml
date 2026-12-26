@@ -4,7 +4,7 @@
 
    Equivalents: NumPy `numpy.save` / `numpy.load` / `numpy.lib.format`.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature TENSOR_NPY =
 sig
   (* Parsed `.npy` header metadata without allocating payload data. *)

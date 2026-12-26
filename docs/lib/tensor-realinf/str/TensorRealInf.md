@@ -1,6 +1,6 @@
 # structure TensorRealInf
 
-[Tensor RealInf Bridges](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **TensorRealInf**
+[Tensor RealInf Bridges](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; [Structures](../structures.md) &rsaquo; **TensorRealInf**
 
 |  |  |
 | --- | --- |

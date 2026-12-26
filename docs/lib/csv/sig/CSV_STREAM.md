@@ -1,6 +1,6 @@
 # signature CSV_STREAM
 
-[Csv](../README.md) &rsaquo; Data formats &rsaquo; **CSV_STREAM**
+[CSV](../README.md) &rsaquo; Data formats &rsaquo; **CSV_STREAM**
 
 |  |  |
 | --- | --- |

@@ -1,7 +1,7 @@
 (* Arbitrary-precision p-adic numbers `Q_p`, Teichmuller lifts, and p-adic
    elementary and Morita Gamma functions.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `O(p^e)`, `padicprec`, `valuation`, `lift`, `liftint`,
    `teichmuller`, `exp`, `log`, `sqrt`, `sqrtn`, `gamma`, `lngamma`; FLINT

@@ -6,7 +6,7 @@
    `HalvingGridSearchCV` / `HalvingRandomSearchCV`, scikit-optimize
    `BayesSearchCV`, Optuna, Julia MLJTuning.jl.
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 signature ML_HPO =
 sig
   (* ---- Hyperparameter & Search Space Types ---- *)

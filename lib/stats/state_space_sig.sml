@@ -3,7 +3,7 @@
    disturbance smoothers, Durbin-Koopman simulation smoother, structural time
    series, and Hamilton-Kim Markov-switching autoregressive models.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature STATE_SPACE =
 sig
   (* Time-invariant or time-varying parameter wrapper for state-space matrices and vectors. *)

@@ -1,7 +1,7 @@
 (* Univariate rational function fields `K(x)` in canonical reduced form over
    any `FieldCtx`, plus rational Pade approximation.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `t_RFRAC`, `numerator`, `denominator`, `deriv`, `eval`,
    `subst`, `bestapprPade`; FLINT `fmpz_poly_q.h`; SageMath `FractionField(K[x])`. *)

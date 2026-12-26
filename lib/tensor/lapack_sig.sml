@@ -5,7 +5,7 @@
    `dgtsv`/`dptsv`/`dgbtrf` + `s`/`z`/`c`), NumPy numpy.linalg,
    SciPy scipy.linalg, Julia `LinearAlgebra`, Eigen.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature LAPACK =
 sig
   (* Triangle selector for Cholesky, Bunch-Kaufman, and triangular solvers. *)

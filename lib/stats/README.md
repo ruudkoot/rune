@@ -1,6 +1,6 @@
 # Statistical Modeling, Econometrics, Survival, Time Series & Bayesian Inference
 
-<!-- Area: Mathematics, time, and finance -->
+<!-- Area: Numerical computing and statistics -->
 
 Pure Standard ML '97 statistical modeling, econometrics, survival analysis,
 time series, and Bayesian MCMC inference foundations, datasets, and extended

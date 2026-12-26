@@ -1,6 +1,6 @@
 # signature TENSOR_AUDIO
 
-[Tensor Audio Bridges](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **TENSOR_AUDIO**
+[Tensor Audio Bridges](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **TENSOR_AUDIO**
 
 |  |  |
 | --- | --- |

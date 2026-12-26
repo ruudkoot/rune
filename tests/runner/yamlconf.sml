@@ -21,26 +21,13 @@ struct
   fun writeText (p, s) = FileIo.writeText (p, s)
 
   fun runShell (cmd : string) : int * string =
-    ConfHarness.withTempDir "yamlconf_sh" (fn dir =>
-      let
-        val outFile = dir ^ "/out.txt"
-        val status = Sh.exec {
-          cmd = ["/bin/sh", "-c", cmd],
-          dir = NONE,
-          stdin = "",
-          stdout = outFile,
-          stderr = outFile,
-          timeout = 60
-        }
-        val output = if exists outFile then readText outFile else ""
-      in
-        (status, output)
-      end)
-
-  fun hasTool cmd =
-    let val (st, _) = runShell ("command -v " ^ shQuote cmd ^ " >/dev/null 2>&1") in
-      st = 0
+    let
+      val {status, stdout} = ConfHarness.runShellCapture (cmd ^ " 2>&1")
+    in
+      (if OS.Process.isSuccess status then 0 else 1, stdout)
     end
+
+  fun hasTool cmd = Option.isSome (ConfHarness.whichTool cmd)
 
   fun jsonSemEqual (a : Json.value, b : Json.value) : bool =
     case (a, b) of
@@ -373,8 +360,8 @@ struct
       val opts = ConfHarness.parseCli args
       val suiteDirRef = ref (
         case OS.Process.getEnv "YAML_TEST_SUITE" of
-          SOME d => SOME d
-        | NONE => if isDir "/tmp/opencode/yaml-test-suite" then SOME "/tmp/opencode/yaml-test-suite" else NONE)
+          SOME d => if d <> "" then SOME d else NONE
+        | NONE => NONE)
       val noOracleRef = ref false
       fun parseArgs [] = ()
         | parseArgs ("--suite" :: d :: rest) = (suiteDirRef := SOME d; parseArgs rest)

@@ -1,6 +1,6 @@
 # signature MAT_CTX
 
-[Linear Algebra](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **MAT_CTX**
+[Linear Algebra](../README.md) &rsaquo; Mathematics &rsaquo; **MAT_CTX**
 
 |  |  |
 | --- | --- |

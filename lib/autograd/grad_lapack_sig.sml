@@ -4,7 +4,7 @@
    Equivalents: PyTorch `torch.linalg`, JAX `jax.numpy.linalg`,
    Giles (2008), Murray (2016), Townsend (2016).
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature GRAD_LAPACK =
 sig
   (* `solve (a, b)` solves linear system `A @ X = B` with exact LU adjoints.

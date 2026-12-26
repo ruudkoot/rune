@@ -1,7 +1,7 @@
 (* Explicit resource ceilings for Monte Carlo simulation, PDE grids, and XVA
    exposure engines in `lib/finance`, replacing hardcoded module-internal caps.
 
-   Area: Mathematics, time, and finance
+   Area: Time and finance
 
    Equivalents: QuantLib `MonteCarlo` / `FdmMesher` step limits; OpenGamma Strata
    simulation grid bounds. *)

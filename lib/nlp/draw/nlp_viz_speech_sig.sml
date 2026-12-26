@@ -1,7 +1,7 @@
 (* Synchronized multi-tier speech figure combining waveform, VAD spans,
    log-Mel spectrogram, YIN F0 contour, and word/phoneme alignment tiers.
 
-   Area: Machine learning, NLP, and vision
+   Area: Machine learning and NLP
 
    See also: `NLP_VIZ_THEME`, `NLP_VIZ_PARSE`, `SPEECH_FEATURE`, `SPEECH_VAD`, `SPEECH_TRANSCRIPT` *)
 signature NLP_VIZ_SPEECH =

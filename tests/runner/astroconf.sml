@@ -21,28 +21,19 @@ struct
   fun readText p = FileIo.readText p handle _ => ""
 
   fun runShellStdout (cmd : string) : bool * string * string =
-    ConfHarness.withTempDir "astroconf_sh" (fn dir =>
-      let
-        val outF = OS.Path.concat (dir, "out.txt")
-        val errF = OS.Path.concat (dir, "err.txt")
-        val status = OS.Process.system (cmd ^ " > " ^ shQuote outF ^ " 2> " ^ shQuote errF)
-      in
-        (OS.Process.isSuccess status, readText outF, readText errF)
-      end)
-
-  fun whichTool (name : string) : string option =
     let
-      val (ok, out, _) = runShellStdout ("command -v " ^ shQuote name)
+      val {status, stdout} = ConfHarness.runShellCapture (cmd ^ " 2>&1")
     in
-      if ok andalso trim out <> "" then SOME (trim out) else NONE
+      (OS.Process.isSuccess status, stdout, stdout)
     end
 
+  val whichTool = ConfHarness.whichTool
+
   fun approx (a : real, b : real, tol : real) : bool =
-    Real.isFinite a andalso Real.isFinite b andalso Real.abs (a - b) <= tol
+    ConfHarness.approxAbs tol (a, b)
 
   fun relApprox (a : real, b : real, relTol : real) : bool =
-    Real.isFinite a andalso Real.isFinite b andalso
-    Real.abs (a - b) <= relTol * Real.max (1.0, Real.max (Real.abs a, Real.abs b))
+    ConfHarness.approxRel {rtol = relTol, atol = relTol} (a, b)
 
   fun vecDiffKm (a : AstroConst.vec3, b : AstroConst.vec3) : real =
     AstroConst.vecNorm (AstroConst.vecSub (a, b))

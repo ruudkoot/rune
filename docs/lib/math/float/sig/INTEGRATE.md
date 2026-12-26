@@ -1,6 +1,6 @@
 # signature INTEGRATE
 
-[Floating-point numerical mathematics](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **INTEGRATE**
+[Floating-point numerical mathematics](../README.md) &rsaquo; Mathematics &rsaquo; **INTEGRATE**
 
 |  |  |
 | --- | --- |

@@ -1,6 +1,6 @@
 # signature GRAPH_DYNAMIC
 
-[Graph](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **GRAPH_DYNAMIC**
+[Graph](../README.md) &rsaquo; Mathematics &rsaquo; **GRAPH_DYNAMIC**
 
 |  |  |
 | --- | --- |

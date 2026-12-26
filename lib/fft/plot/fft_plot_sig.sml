@@ -11,7 +11,7 @@
    Equivalents: `scipy.signal` / `matplotlib` spectral figures, `librosa.display`,
    and `PyWavelets` scalogram/subband plots.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature FFT_PLOT =
 sig
   (* ---- Types & Configuration ---- *)

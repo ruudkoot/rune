@@ -1,6 +1,6 @@
 # signature MOD_SYM
 
-[Modular Forms and Modular Symbols](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **MOD_SYM**
+[Modular Forms and Modular Symbols](../README.md) &rsaquo; Mathematics &rsaquo; **MOD_SYM**
 
 |  |  |
 | --- | --- |

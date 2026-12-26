@@ -39,8 +39,7 @@ struct
   fun fixturePath (rel : string) : string =
     joinPath (repoRoot (), rel)
 
-  fun parseReal (s : string) : real option =
-    Real.fromString (String.translate (fn #"-" => "~" | c => String.str c) (trim s))
+  val parseReal = ConfHarness.parseReal
 
   fun fmtSci (x : real) : string =
     String.translate (fn #"~" => "-" | c => String.str c) (Real.fmt (StringCvt.SCI (SOME 6)) x)
@@ -55,51 +54,24 @@ struct
     if n < 0 then "-" ^ Int.toString (~n) else Int.toString n
 
   fun approxRel (rel : real, absTol : real, got : real, refVal : real) : bool =
-    Real.isFinite got andalso Real.isFinite refVal
-    andalso Real.abs (got - refVal) <= Real.max (absTol, rel * Real.max (Real.abs got, Real.abs refVal))
+    ConfHarness.approxRel {rtol = rel, atol = absTol} (got, refVal)
 
   fun approxAbs (eps : real, a : real, b : real) : bool =
-    Real.isFinite a andalso Real.isFinite b andalso Real.abs (a - b) <= eps
-
-  val keepSeq = ref 0
+    ConfHarness.approxAbs eps (a, b)
 
   fun withWorkDir (keep : bool) (prefix : string) (f : string -> 'a) : 'a =
-    if not keep then ConfHarness.withTempDir prefix f
-    else
-      let
-        val id = !keepSeq
-        val () = keepSeq := id + 1
-        val pid = SysWord.toInt (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))
-        val clean = if prefix = "" then "graphconf" else prefix
-        val dir = "/tmp/" ^ clean ^ "_keep_" ^ Int.toString pid ^ "_" ^ Int.toString id
-        val () = FileIo.mkdirs dir
-        val () = print ("  [keep] preserved temp dir: " ^ dir ^ "\n")
-      in
-        f dir
-      end
+    ConfHarness.withWorkDir {prefix = prefix, keep = keep} (fn dir =>
+      (if keep then print ("  [keep] preserved temp dir: " ^ dir ^ "\n") else ();
+       f dir))
 
-  fun runShellCapture (dir : string, tag : string, cmd : string) : bool * string =
+  fun runShellCapture (_ : string, _ : string, cmd : string) : bool * string =
     let
-      val outFile = joinPath (dir, tag ^ ".out")
-      val ok = OS.Process.isSuccess (OS.Process.system (cmd ^ " > " ^ shQuote outFile ^ " 2>&1"))
-      val out = if isReadable outFile then readTextFile outFile else ""
+      val {status, stdout} = ConfHarness.runShellCapture (cmd ^ " 2>&1")
     in
-      (ok, out)
+      (OS.Process.isSuccess status, stdout)
     end
 
-  fun findOnPath (binName : string) : string option =
-    let
-      val pEnv = Option.getOpt (OS.Process.getEnv "PATH", "/usr/bin:/bin:/usr/local/bin")
-      val dirs = String.fields (fn c => c = #":") pEnv
-      fun search [] = NONE
-        | search (d :: ds) =
-            if d = "" then search ds
-            else
-              let val cand = joinPath (d, binName)
-              in if isExec cand then SOME cand else search ds end
-    in
-      search dirs
-    end
+  val findOnPath = ConfHarness.whichTool
 
   fun hasPyModule (modName : string) : bool =
     isExec "/usr/bin/python3" andalso
@@ -1027,7 +999,7 @@ struct
 
   fun run (args : string list) : unit =
     let
-      val opts = ConfHarness.parseCli args
+      val opts = ConfHarness.parseCliWith {defaultMaxPrint = 40} args
       val oracleRef = ref true
       val keepRef = ref false
       val allRef = ref false
@@ -1036,10 +1008,7 @@ struct
       val reqNkRef = ref false
       val reqNautyRef = ref (NONE : string option)
       val helpRef = ref false
-      val hasMax = List.exists (fn a =>
-        a = "--max-print" orelse a = "--max-errors"
-        orelse String.isPrefix "--max-print=" a orelse String.isPrefix "--max-errors=" a) args
-      val maxPrintRef = ref (if hasMax then #maxPrint opts else 40)
+      val maxPrintRef = ref (#maxPrint opts)
 
       fun parse [] = ()
         | parse ("--help" :: _) = helpRef := true

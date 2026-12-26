@@ -1,6 +1,6 @@
 # signature STATS_PLOT
 
-[Statistical diagnostic plots](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **STATS_PLOT**
+[Statistical diagnostic plots](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **STATS_PLOT**
 
 |  |  |
 | --- | --- |

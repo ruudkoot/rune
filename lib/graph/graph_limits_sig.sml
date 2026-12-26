@@ -1,6 +1,6 @@
 (* Resource caps and solver budgets for `lib/graph`.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: `NetworkX` / `igraph` graph size guards; `Boost.Graph` resource bounds. *)
 signature GRAPH_LIMITS =

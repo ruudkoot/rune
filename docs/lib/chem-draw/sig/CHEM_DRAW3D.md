@@ -1,6 +1,6 @@
 # signature CHEM_DRAW3D
 
-[Molecular Visualization](../README.md) &rsaquo; Graphics &rsaquo; **CHEM_DRAW3D**
+[Molecular Visualization](../README.md) &rsaquo; Science and engineering &rsaquo; **CHEM_DRAW3D**
 
 |  |  |
 | --- | --- |

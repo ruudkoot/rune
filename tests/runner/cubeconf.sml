@@ -2224,14 +2224,14 @@ struct
 
   fun run (args : string list) : OS.Process.status =
     let
-      val opts = ConfHarness.parseCli args
+      val opts = ConfHarness.parseCliWith {defaultMaxPrint = 40} args
       val oracleRef : bool ref = ref true
       val strictOracleRef : bool ref = ref false
       val mondrianDirRef : string option ref = ref NONE
       val mondrianCheckRef : bool ref = ref false
       val onlyRef : string option ref = ref NONE
       val extraFilterRef : string option ref = ref NONE
-      val maxPrintRef : int ref = ref (if List.exists (fn a => a = "--max-print" orelse a = "--max-errors" orelse String.isPrefix "--max-print=" a orelse String.isPrefix "--max-errors=" a) args then #maxPrint opts else 40)
+      val maxPrintRef : int ref = ref (#maxPrint opts)
       val helpRef : bool ref = ref false
       val badArgRef : string option ref = ref NONE
 

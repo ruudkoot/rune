@@ -1,6 +1,6 @@
 # Exceptions and who raises them
 
-[\`lib/binfmt/obj\`](README.md)
+[Object Formats, Static Linker, and Binary Inspection](README.md)
 
 From the **Raises** paragraphs of the documented entries.
 

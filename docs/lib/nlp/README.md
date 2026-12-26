@@ -14,16 +14,19 @@ spellchecking (`Stemmer`, `Lemmatizer`, `Hunspell`, `Spellcheck`) live in
 - [`NlpError`](str/NlpError.md), [`NlpLimits`](str/NlpLimits.md) \-- structured diagnostics and adversarial resource bounds.
 - [`NlpSpan`](str/NlpSpan.md) \-- lossless 0-based UTF-8 byte spans and O(log n) byte/char/UTF-16/line-column offset mapping.
 - [`NlpDoc`](str/NlpDoc.md) \-- immutable document container for text, tokens, sentences, named entities, and metadata.
-- [`NlpTrie`](str/NlpTrie.md) \-- compressed Double-Array Trie, Aho-Corasick multi-pattern automaton, and `SuffixArray` wrapper.
-- [`NlpSegment`](str/NlpSegment.md), [`NlpStats`](str/NlpStats.md) \-- UAX \#29/Punkt segmentation, TF-IDF, BM25, n-grams, and collocations.
-- [`LangDetect`](str/LangDetect.md), [`NlpSimilarity`](str/NlpSimilarity.md) \-- 70+ language identification and string similarity metrics.
-- [`NlpTag`](str/NlpTag.md), [`NlpParse`](str/NlpParse.md) \-- Perceptron/HMM/CRF tagging, PTB S-expressions, CKY/Earley, and dependency parsing.
-- [`NlpCorpus`](str/NlpCorpus.md), [`NlpEval`](str/NlpEval.md), [`NlpText`](str/NlpText.md) \-- CoNLL-U/WordNet codecs, BLEU/ROUGE/WER/F1, summarization, and Naive Bayes.
-- [`NlpPipeline`](str/NlpPipeline.md), [`NlpRepl`](str/NlpRepl.md) \-- composable document pipelines and REPL pretty-printers.
+- [`NlpTrie`](str/NlpTrie.md) \-- compressed Double-Array Trie, Aho-Corasick multi-pattern automaton, and linear-time SA-IS `SuffixArray` with Kasai LCP.
+- [`NlpSegment`](str/NlpSegment.md), [`NlpStats`](str/NlpStats.md) \-- UAX \#29/Punkt segmentation, stopword lookup, TF-IDF, Okapi BM25/BM25+, n-grams, and collocations.
+- [`LangDetect`](str/LangDetect.md), [`NlpSimilarity`](str/NlpSimilarity.md) \-- 77-language script/n-gram identification and string similarity/phonetic metrics.
+- [`NlpTag`](str/NlpTag.md), [`NlpParse`](str/NlpParse.md) \-- BIO/BILOU/IOBES codecs, Perceptron/HMM/Linear-Chain CRF tagging, PTB S-expressions, CKY/Earley, and dependency parsing.
+- [`NlpCorpus`](str/NlpCorpus.md), [`NlpEval`](str/NlpEval.md), [`NlpText`](str/NlpText.md) \-- CoNLL-U v2/CoNLL-2003 BIO/PTB/JSONL/TSV/WordNet codecs, BLEU/ROUGE/WER/F1, summarization, Naive Bayes, TF-IDF Logistic Regression, and VADER sentiment.
+- [`NlpPipeline`](str/NlpPipeline.md), [`NlpRepl`](str/NlpRepl.md) \-- composable document pipelines and `Compiler.addPrettyPrinter` REPL hooks.
+
+This library is Rune-only: compiled, documented, and executed exclusively with
+`rune` and `runevm` without non-Rune host compiler shims.
 
 [How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
-## Machine learning, NLP, and vision
+## Machine learning and NLP
 
 | Signature |  |
 | --- | --- |

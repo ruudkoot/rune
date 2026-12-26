@@ -1,6 +1,6 @@
 # structure FinanceLimits
 
-[Financial instruments, derivatives pricing, risk, and XVA](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **FinanceLimits**
+[Financial instruments, derivatives pricing, risk, and XVA](../README.md) &rsaquo; Time and finance &rsaquo; [Structures](../structures.md) &rsaquo; **FinanceLimits**
 
 |  |  |
 | --- | --- |

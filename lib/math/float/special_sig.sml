@@ -1,7 +1,7 @@
 (* Special mathematical functions: error functions, gamma/beta/polygamma families,
    regularized incomplete gamma and beta, Owen's T, Bessel J/I/K, and log-exp helpers.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics *)
 signature SPECIAL =
 sig
   (* `erf x` evaluates the Gauss error function `(2 / sqrt pi) * integral_0^x exp(-t^2) dt` via Cody's rational Chebyshev approximations.

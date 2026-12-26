@@ -1,6 +1,6 @@
 # signature RATIONAL_REPL
 
-[Rational numbers](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **RATIONAL_REPL**
+[Rational numbers](../README.md) &rsaquo; Mathematics &rsaquo; **RATIONAL_REPL**
 
 |  |  |
 | --- | --- |

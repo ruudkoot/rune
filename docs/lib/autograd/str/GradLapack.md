@@ -1,6 +1,6 @@
 # structure GradLapack
 
-[Automatic Differentiation](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **GradLapack**
+[Automatic Differentiation](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; [Structures](../structures.md) &rsaquo; **GradLapack**
 
 |  |  |
 | --- | --- |

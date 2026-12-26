@@ -4,7 +4,7 @@
    Equivalents: ONNX Optimizer (`onnxoptimizer`), ONNX Runtime
    Graph Optimizations (`GraphTransformer`).
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 signature ONNX_OPT =
 sig
   (* Optimization level controlling graph transformation passes. *)

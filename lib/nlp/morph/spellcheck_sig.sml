@@ -1,7 +1,7 @@
 (* Unified spellchecking over SymSpell, BK-tree, Hunspell dictionaries, and
    `NlpDoc.t` documents.
 
-   Area: Machine learning, NLP, and vision
+   Area: Machine learning and NLP
 
    See also: `NLP_SIMILARITY`, `HUNSPELL`, `NLP_DOC`, `NLP_SPAN` *)
 signature SPELLCHECK =

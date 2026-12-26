@@ -1,7 +1,7 @@
 (* Publication color, typography, and bond-geometry themes for 2D skeletal
    depiction and 3D molecular visualization.
 
-   Area: Graphics
+   Area: Science and engineering
 
    See also: `CHEM_DEPICT`, `CHEM_DRAW3D`, `ChemElement`, `Color`, `VizTheme` *)
 signature CHEM_DRAW_THEME =

@@ -1,4 +1,4 @@
-# \`lib/binfmt/obj\`
+# Object Formats, Static Linker, and Binary Inspection
 
 The Rune-only part of `lib/binfmt`: WebAssembly modules and objects, the
 decompression of `SHF_COMPRESSED` ELF sections, the unified auto-detecting

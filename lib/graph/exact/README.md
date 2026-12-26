@@ -1,6 +1,6 @@
 # Graph Exact
 
-<!-- Area: Mathematics, time, and finance -->
+<!-- Area: Mathematics -->
 
 Budget-guarded exact branch-and-bound and ILP/FD combinatorial solvers for
 `lib/graph` (`GraphExact`): exact maximum clique (Tomita MCQ/MCS), exact

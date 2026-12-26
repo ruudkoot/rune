@@ -1,6 +1,6 @@
 # signature TENSOR_DTYPE
 
-[N-dimensional tensors, BLAS/LAPACK, einsum, and continuous optimization](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **TENSOR_DTYPE**
+[N-dimensional tensors, BLAS/LAPACK, einsum, and continuous optimization](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **TENSOR_DTYPE**
 
 |  |  |
 | --- | --- |

@@ -1,7 +1,7 @@
 (* Multi-script and character n-gram language identification over Unicode scripts
    and demand-loaded profiles for 77 languages.
 
-   Area: Machine learning, NLP, and vision
+   Area: Machine learning and NLP
 
    See also: `NLP_SEGMENT`, `NLP_SPAN`, `NLP_ERROR` *)
 signature LANG_DETECT =

@@ -1,7 +1,7 @@
 (* Differentiable unconstrained-to-constrained bijectors with exact log-abs-det
    Jacobians over `Tensor.f64` and `Autograd.f64`.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature BIJECTOR =
 sig
   (* Composable differentiable bijection between `R^d` and a constrained domain. *)

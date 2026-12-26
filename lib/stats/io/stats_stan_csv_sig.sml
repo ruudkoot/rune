@@ -6,7 +6,7 @@
    Equivalents: CmdStan, R posterior `read_cmdstan_csv`, and ArviZ
    `from_cmdstan`.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature STATS_STAN_CSV =
 sig
   (* Parsed CmdStan CSV draws and metadata across one or more chains. *)

@@ -1,6 +1,6 @@
 # signature MATH_PADIC_REPL
 
-[p-adic Numbers and Local Fields](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **MATH_PADIC_REPL**
+[p-adic Numbers and Local Fields](../README.md) &rsaquo; Mathematics &rsaquo; **MATH_PADIC_REPL**
 
 |  |  |
 | --- | --- |

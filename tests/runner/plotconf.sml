@@ -32,18 +32,16 @@ struct
   fun writeBytesFile (path : string, bytes : Word8Vector.vector) : unit = FileIo.writeBytes (path, bytes)
   val withTempDir = ConfHarness.withTempDir
 
-  fun parseReal (s : string) : real option =
-    Real.fromString (String.translate (fn #"-" => "~" | c => String.str c) (trim s))
+  val parseReal = ConfHarness.parseReal
 
   fun fmtSci (x : real) : string =
     String.translate (fn #"~" => "-" | c => String.str c) (Real.fmt (StringCvt.SCI (SOME 4)) x)
 
   fun approxRel (rel : real, absTol : real, got : real, refVal : real) : bool =
-    Real.isFinite got andalso Real.isFinite refVal
-    andalso Real.abs (got - refVal) <= Real.max (absTol, rel * Real.max (Real.abs got, Real.abs refVal))
+    ConfHarness.approxRel {rtol = rel, atol = absTol} (got, refVal)
 
   fun approxAbs (eps : real, a : real, b : real) : bool =
-    Real.isFinite a andalso Real.isFinite b andalso Real.abs (a - b) <= eps
+    ConfHarness.approxAbs eps (a, b)
 
   fun runCmdCapture (cmd : string, outFile : string) : bool * string =
     let
@@ -941,9 +939,9 @@ struct
 
   fun run (args : string list) : unit =
     let
-      val opts = ConfHarness.parseCli args
+      val opts = ConfHarness.parseCliWith {defaultMaxPrint = 40} args
       val oracleRef = ref true
-      val maxPrintRef = ref (if List.exists (fn a => a = "--max-print" orelse a = "--max-errors" orelse String.isPrefix "--max-print=" a orelse String.isPrefix "--max-errors=" a) args then #maxPrint opts else 40)
+      val maxPrintRef = ref (#maxPrint opts)
       val helpRef = ref false
       fun parse [] = ()
         | parse ("--help" :: _) = helpRef := true

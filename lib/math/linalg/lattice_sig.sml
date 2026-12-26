@@ -6,7 +6,7 @@
    Plesken-Souvignier backtracking (`qfAuto`, `qfIsomInit`, `qfIsom`,
    `qfOrbits`), and Voronoi perfection rank (`qfPerfection`).
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `qflll`, `qflllgram`, `lindep`, `algdep`, `qfminim`,
    `qfcvp`, `qfrep`, `forqfvec`, `qfauto`, `qfautoexport`, `qfisominit`,

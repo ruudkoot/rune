@@ -4,7 +4,7 @@
    Equivalents: PyTorch `torch.autograd`, JAX `jax.grad` / `jax.vjp`,
    TensorFlow `tf.GradientTape`.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature AUTOGRAD =
 sig
   (* Abstract traced or constant tensor variable of floating-point type `'a`. *)

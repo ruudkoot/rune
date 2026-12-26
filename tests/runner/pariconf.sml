@@ -208,11 +208,25 @@ struct
 
   fun resolveHostPariDir () : string option =
     let
-      val hdr = "/home/ruud/math/pari/pari-2.19.1/src/headers/pari.h"
-      val lib = "/home/ruud/math/pari/pari-2.19.1/Olinux-x86_64/libpari.so"
+      fun checkRoot root =
+        let
+          val hdr1 = joinPath (root, "src/headers/pari.h")
+          val lib1 = joinPath (root, "Olinux-x86_64/libpari.so")
+          val hdr2 = joinPath (root, "include/pari/pari.h")
+          val lib2 = joinPath (root, "lib/libpari.so")
+        in
+          if (isReadable hdr1 andalso isReadable lib1)
+             orelse (isReadable hdr2 andalso isReadable lib2) then SOME root
+          else NONE
+        end
+      fun envOpt name =
+        case OS.Process.getEnv name of
+          SOME s => if String.size s > 0 then checkRoot s else NONE
+        | NONE => NONE
     in
-      if isReadable hdr andalso isReadable lib then SOME "/home/ruud/math/pari/pari-2.19.1"
-      else NONE
+      case envOpt "PARI_SRC_DIR" of
+        SOME d => SOME d
+      | NONE => envOpt "PARI_PREFIX"
     end
 
   (* ---- Tier 1: PARI/GP 2.19.1 libpari C Evaluator ---- *)
@@ -2640,16 +2654,11 @@ struct
 
   fun run (args : string list) : unit =
     let
-      val opts = ConfHarness.parseCli args
+      val opts = ConfHarness.parseCliWith {defaultMaxPrint = 40} args
       val oracleRef : bool ref = ref true
       val strictOracleRef : bool ref = ref false
       val onlyRef : string option ref = ref NONE
-      val hasMaxFlag =
-        List.exists (fn a =>
-          a = "--max-print" orelse a = "--max-errors"
-          orelse String.isPrefix "--max-print=" a
-          orelse String.isPrefix "--max-errors=" a) args
-      val maxPrintRef : int ref = ref (if hasMaxFlag then #maxPrint opts else 40)
+      val maxPrintRef : int ref = ref (#maxPrint opts)
       val helpRef : bool ref = ref false
       fun parse ([] : string list) : unit = ()
         | parse ("--help" :: _) = helpRef := true

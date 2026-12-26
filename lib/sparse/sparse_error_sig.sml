@@ -1,7 +1,7 @@
 (* Structured diagnostic error codes and exception shared across
    `lib/sparse`, `lib/sparse/io`, and `lib/sparse/plot`.
 
-   Area: Mathematics, time, and finance
+   Area: Numerical computing and statistics
 
    Equivalents: SciPy `scipy.sparse` exceptions (`SparseEfficiencyWarning`,
    `LinAlgError`, `ValueError`); SuiteSparse status codes; `TensorError`. *)

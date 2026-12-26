@@ -1,6 +1,6 @@
 # structure SparseNpz
 
-[Sparse I/O &amp; Compressed Archives](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **SparseNpz**
+[Sparse I/O &amp; Compressed Archives](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; [Structures](../structures.md) &rsaquo; **SparseNpz**
 
 |  |  |
 | --- | --- |

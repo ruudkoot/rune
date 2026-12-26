@@ -1,7 +1,7 @@
 (* Spectral community detection algorithms (`spectralBipartition`, `spectralKWay`)
    for `lib/graph` over `GraphSparse.laplacian` and `SparseEigen.eigsh`.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: scikit-learn `SpectralClustering`; NetworkX `fiedler_vector`;
    igraph `community_leading_eigenvector`. *)

@@ -1,6 +1,6 @@
 # Calendar and financial time-series plotting
 
-<!-- Area: Graphics -->
+<!-- Area: Time and finance -->
 
 Demand-loaded economic and financial time-series plotting bridge over
 `lib/calendar`, `lib/viz`, and `lib/plot`.

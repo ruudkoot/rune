@@ -23,19 +23,13 @@ struct
   val writeBytes = FileIo.writeBytes
 
   fun runShell cmd =
-    ConfHarness.withTempDir "arjconf_sh" (fn dir =>
-      let
-        val outFile = dir ^ "/out.txt"
-        val status = OS.Process.system ("{ " ^ cmd ^ " ; } > " ^ shQuote outFile ^ " 2>&1")
-        val output = if exists outFile then Byte.bytesToString (readBytes outFile) else ""
-      in
-        (OS.Process.isSuccess status, output)
-      end)
+    let
+      val {status, stdout} = ConfHarness.runShellCapture ("{ " ^ cmd ^ " ; } 2>&1")
+    in
+      (OS.Process.isSuccess status, stdout)
+    end
 
-  fun whichCmd name =
-    let val (ok, out) = runShell ("command -v " ^ shQuote name)
-        val p = trim out
-    in if ok andalso p <> "" then SOME p else NONE end
+  val whichCmd = ConfHarness.whichTool
 
   fun decodeB64 s = Option.valOf (Base64.decodeWith Base64.standardLenient s)
 

@@ -2,7 +2,7 @@
    image, inverse image, intersection, basis supplement, Hilbert matrices,
    Frobenius and Hessenberg normal forms, and exact linear solves.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `matsolve`, `matinverseimage`, `matker`, `matimage`,
    `matimagecompl`, `matintersect`, `matsupplement`, `mathilbert`,

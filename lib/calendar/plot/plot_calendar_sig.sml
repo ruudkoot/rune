@@ -3,7 +3,7 @@
    business-day gap-compressed axes, step-hold policy-rate curves, OHLC
    candlesticks, and NBER-style recession/event shading bands.
 
-   Area: Graphics *)
+   Area: Time and finance *)
 signature PLOT_CALENDAR =
 sig
   (* Calendar x-axis coordinate mapping between `CivilDate.t` and plot X `real`. *)

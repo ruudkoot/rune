@@ -1,7 +1,7 @@
 (* Parametric, non-parametric, contingency, goodness-of-fit, post-hoc, and
    multiple-testing hypothesis tests with exact p-values and confidence intervals.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature HYPOTHESIS_TEST =
 sig
   (* Alternative hypothesis direction for one- and two-sided tests. *)

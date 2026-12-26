@@ -1,6 +1,6 @@
 # signature STATE_SPACE
 
-[Statistical Modeling, Econometrics, Survival, Time Series &amp; Bayesian Inference](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **STATE_SPACE**
+[Statistical Modeling, Econometrics, Survival, Time Series &amp; Bayesian Inference](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **STATE_SPACE**
 
 |  |  |
 | --- | --- |

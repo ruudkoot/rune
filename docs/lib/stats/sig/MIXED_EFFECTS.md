@@ -1,6 +1,6 @@
 # signature MIXED_EFFECTS
 
-[Statistical Modeling, Econometrics, Survival, Time Series &amp; Bayesian Inference](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **MIXED_EFFECTS**
+[Statistical Modeling, Econometrics, Survival, Time Series &amp; Bayesian Inference](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **MIXED_EFFECTS**
 
 |  |  |
 | --- | --- |

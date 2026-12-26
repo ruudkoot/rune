@@ -1,6 +1,6 @@
 # Graph
 
-<!-- Area: Mathematics, time, and finance -->
+<!-- Area: Mathematics -->
 
 Pure Standard ML graph representations, network data structures, and combinatorial
 graph algorithms for compilers, solvers, analytics, and visualization.

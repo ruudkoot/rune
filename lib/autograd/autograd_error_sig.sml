@@ -4,7 +4,7 @@
    Equivalents: PyTorch `RuntimeError` autograd diagnostics,
    JAX differentiation error checks.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature AUTOGRAD_ERROR =
 sig
   (* Diagnostic error classification for forward- and reverse-mode AD. *)

@@ -1,6 +1,6 @@
 # signature MCMC_DIAG
 
-[Statistical Modeling, Econometrics, Survival, Time Series &amp; Bayesian Inference](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **MCMC_DIAG**
+[Statistical Modeling, Econometrics, Survival, Time Series &amp; Bayesian Inference](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **MCMC_DIAG**
 
 |  |  |
 | --- | --- |

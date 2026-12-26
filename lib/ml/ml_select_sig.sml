@@ -4,7 +4,7 @@
    Equivalents: scikit-learn sklearn.model_selection, R `rsample` /
    `caret::trainControl`, Julia MLJ.jl resampling, Rust `linfa` CV.
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 signature ML_SELECT =
 sig
   (* ---- Split Types & Cross-Validation Splitters ---- *)

@@ -1,6 +1,6 @@
 # Fast Fourier Transforms, Harmonic Analysis, NUFFT, and Wavelets
 
-<!-- Area: Mathematics, time, and finance -->
+<!-- Area: Numerical computing and statistics -->
 
 Pure Standard ML '97 arbitrary-length Fast Fourier Transforms, discrete
 trigonometric transforms, generalized harmonic transforms, non-uniform FFTs,

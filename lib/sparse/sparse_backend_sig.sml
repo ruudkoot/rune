@@ -1,6 +1,6 @@
 (* Pluggable sparse accelerator backend hook registry with pure-SML fallback.
 
-   Area: Mathematics, time, and finance
+   Area: Numerical computing and statistics
 
    Equivalents: SciPy `scipy.sparse.linalg` accelerator backends; SuiteSparse /
    MKL Sparse BLAS; `FftBackend` and `Blas.backend`. *)

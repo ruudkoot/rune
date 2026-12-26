@@ -4,7 +4,7 @@
    static market-dependency extraction, algebraic simplification, and
    path-step residual reduction.
 
-   Area: Mathematics, time, and finance
+   Area: Time and finance
 
    Equivalents: `Peyton Jones et al. Composing Contracts`; `QuantLib` payoff combinators. *)
 signature CONTRACT =

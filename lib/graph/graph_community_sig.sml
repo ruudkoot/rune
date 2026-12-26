@@ -2,7 +2,7 @@
    link prediction, and multilevel coarsening (for Lanczos spectral clustering,
    see `GraphCommunitySpectral` in `lib/graph/sparse`).
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics *)
 signature GRAPH_COMMUNITY =
 sig
   (* Dense 0-based vertex identifier shared with `GraphCsr`. *)

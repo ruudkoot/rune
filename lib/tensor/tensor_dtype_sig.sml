@@ -5,7 +5,7 @@
    Equivalents: NumPy numpy.dtype, PyTorch torch.dtype,
    Julia element types (`Float64`, `Float32`, `Float16`, `ComplexF64`, `BigInt`, `Rational`).
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature TENSOR_DTYPE =
 sig
   (* Exact IEEE 754-2008 binary16 (1 sign, 5 exp, 10 frac) with RNE rounding. *)

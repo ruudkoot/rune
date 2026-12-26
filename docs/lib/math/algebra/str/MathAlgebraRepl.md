@@ -1,6 +1,6 @@
 # structure MathAlgebraRepl
 
-[Core Algebra and Algebraic Domains](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **MathAlgebraRepl**
+[Core Algebra and Algebraic Domains](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **MathAlgebraRepl**
 
 |  |  |
 | --- | --- |

@@ -1,7 +1,7 @@
 (* Byte-Pair Encoding (BPE) and WordPiece subword tokenization, GPT-2 and BERT
    legacy loaders, and pure-SML corpus trainers.
 
-   Area: Machine learning, NLP, and vision
+   Area: Machine learning and NLP
 
    See also: `TOKENIZER`, `NLP_LIMITS`, `NLP_ERROR` *)
 signature BPE_TOKENIZER =

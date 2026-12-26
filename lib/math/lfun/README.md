@@ -1,6 +1,6 @@
 # Motivic L-Functions and Hypergeometric Motives
 
-<!-- Area: Mathematics, time, and finance -->
+<!-- Area: Mathematics -->
 
 High-level motivic L-functions (`LFun`) over `LSeries` and
 Roberts-Rodriguez-Villegas-Watkins hypergeometric motives (`Hgm`) in pure

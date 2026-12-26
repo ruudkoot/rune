@@ -2,7 +2,7 @@
    (`Image.t`) supporting `[H, W, C]` (`Hwc`) and `[C, H, W]` (`Chw`) axis
    orders and 8-bit / normalized floating-point pixel formats.
 
-   Area: Mathematics, time, and finance
+   Area: Numerical computing and statistics
 
    Equivalents: PIL/Pillow `numpy.asarray(img)`; PyTorch
    `torchvision.transforms.functional.to_tensor`. *)

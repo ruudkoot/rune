@@ -138,7 +138,7 @@ struct
              (#kind job<>"mlton-compile" orelse !mltonCompile) andalso
              (null (!only) orelse List.exists (fn filter => filter= #name job orelse filter= #group job) (!only))
            val plan=List.filter selected all
-           val plan=List.filter (fn job:job => if #kind job<>"mlton" orelse isDir (env ("MLTON_BENCH","/home/ruud/reference/mlton/benchmark/tests")) then true
+           val plan=List.filter (fn job:job => if #kind job<>"mlton" orelse isDir (env ("MLTON_BENCH","")) then true
                        else (say ("gc-eval: no MLTON_BENCH: " ^ #name job ^ " is not run\n");false)) plan
            val ()=need (not (null plan),"gc-eval: no run selected")
            val planText=String.concat (List.map (fn (job:job) => String.concatWith "\t" (#fields job) ^ "\n") plan)

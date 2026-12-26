@@ -2,7 +2,7 @@
    tenor projection curves, FX-swap-implied cross-currency basis curves,
    arbitrage-aware interpolation, and Brent sequential bootstrapping.
 
-   Area: Mathematics, time, and finance
+   Area: Time and finance
 
    Equivalents: QuantLib `YieldTermStructure` / `PiecewiseYieldCurve`; OpenGamma Strata `DiscountCurve`. *)
 signature YIELD_CURVE =

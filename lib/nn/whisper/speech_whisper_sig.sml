@@ -3,7 +3,7 @@
    greedy/beam decoding, `NnOps` forward kernels, `TokenizerStream` decoding,
    language detection, and canonical `asr_backend` hooks.
 
-   Area: Machine learning, NLP, and vision
+   Area: Machine learning and NLP
 
    Equivalents: OpenAI `whisper`; `whisper.cpp`; HuggingFace
    `WhisperForConditionalGeneration`.

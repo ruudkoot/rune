@@ -2,7 +2,7 @@
    Pollard rho/Brent, Shanks SQUFOF, Lenstra ECM, and MPQS), fast Lehmer/
    half-GCD arithmetic, and divisor enumeration with explicit proof provenance.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `factorint`, `factorback`, `divisors`,
    `divisorslenstra`, `gcd`, `gcdext`, `bezout`, `halfgcd`, `lcm`, `divrem`,

@@ -2,7 +2,7 @@
    and `HTML`) for hypothesis tests, regression, GLMs, GAMs, mixed models,
    econometrics, survival, time series, and Bayesian MCMC diagnostics.
 
-   Area: Mathematics, time, and finance
+   Area: Numerical computing and statistics
 
    Equivalents: R `summary()` / `stargazer`; Python `statsmodels` summary tables. *)
 signature STATS_PRETTY =

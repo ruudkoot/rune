@@ -10,8 +10,9 @@ extrapolation ([`BallAnalysis`](str/BallAnalysis.md)), analytic functional-equat
 ([`LSeries`](str/LSeries.md)), demand-driven exact real and complex numbers ([`RealInf`](str/RealInf.md),
 [`ComplexInf`](str/ComplexInf.md)), and REPL pretty-printing ([`RealInfRepl`](str/RealInfRepl.md)).
 
-Built purely in Standard ML '97 over Rune's GMP-backed `IntInf` and
-`lib/rational`, with zero C FFI (`_prim`) and zero graphics dependencies.
+Built purely in Standard ML '97 over Rune's GMP-backed `IntInf`,
+`lib/rational`, `lib/collections`, `lib/math/algebra`, `lib/pretty`, and
+`lib/pretty/repl`, with zero C FFI (`_prim`) and zero graphics dependencies.
 Compiled, documented, and executed exclusively with `rune` and `runevm` per
 `docs/plans/lib/realinf.md` `D13`.
 
@@ -65,14 +66,14 @@ Compiled, documented, and executed exclusively with `rune` and `runevm` per
 \#\# Quick start
 
 ```sml
-(* Load via `rune --library rational --library math/realinf` or `:load math/realinf` in `rune-repl`. *)
+(* Load via `rune --library rational --library collections --library math/algebra --library pretty --library pretty/repl --library math/realinf` or `:load math/realinf` in `rune-repl`. *)
 val b = BigFloat.sqrt (128, BigFloat.ToNearestEven, BigFloat.fromInt 2)
 val s = BigFloat.toDecimalString (20, BigFloat.ToNearestEven, b)
 ```
 
 [How to read these pages](../../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
-## Mathematics, time, and finance
+## Mathematics
 
 | Signature |  |
 | --- | --- |

@@ -6,7 +6,7 @@
    Equivalents: SciPy `scipy.sparse.linalg` (`eigsh`, `eigs`, `lobpcg`,
    `svds`), `ARPACK-NG`, `PROPACK`, `SLEPc`, Julia `Arpack.jl` and `KrylovKit.jl`.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature SPARSE_EIGEN =
 sig
   (* Target spectrum region for symmetric/Hermitian eigensolvers (`eigsh`). *)

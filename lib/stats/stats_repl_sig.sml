@@ -6,7 +6,7 @@
    `Econometrics`, `Survival`, `TimeSeries`, and `BayesModel` opaque model types.
    In batch programs compiled by `rune`, printer registration is a zero-cost no-op.
 
-   Area: Mathematics, time, and finance
+   Area: Numerical computing and statistics
 
    Equivalents: R `summary()`; Python `statsmodels` summary tables;
    Poly/ML `PolyML.addPrettyPrinter`; `PrettyRepl`. *)

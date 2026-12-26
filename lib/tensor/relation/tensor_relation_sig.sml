@@ -1,7 +1,7 @@
 (* Zero-copy cross-library tensor bridge between `lib/tensor` and `lib/relation`
    (`RelCol.col_data`).
 
-   Area: Mathematics, time, and finance
+   Area: Numerical computing and statistics
 
    Equivalents: Pandas / Polars `to_numpy`; PyArrow NumPy zero-copy bridge. *)
 signature TENSOR_RELATION =

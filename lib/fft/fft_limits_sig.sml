@@ -2,7 +2,7 @@
    and `lib/fft/plot` to guard against oversized plans, NUFFT grids, and
    wavelet/STFT segment bombs.
 
-   Area: Mathematics, time, and finance
+   Area: Numerical computing and statistics
 
    Equivalents: `FFTW` planner memory policies; `scipy.fft` size guards;
    `TensorLimits` and `SparseLimits`.

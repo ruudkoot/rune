@@ -1,6 +1,6 @@
 # signature THUE
 
-[Number Fields](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **THUE**
+[Number Fields](../README.md) &rsaquo; Mathematics &rsaquo; **THUE**
 
 |  |  |
 | --- | --- |

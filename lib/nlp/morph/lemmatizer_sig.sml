@@ -1,6 +1,6 @@
 (* Dictionary-aware and rule-based lemmatization over UPOS tags and documents.
 
-   Area: Machine learning, NLP, and vision
+   Area: Machine learning and NLP
 
    See also: `STEMMER`, `NLP_DOC` *)
 signature LEMMATIZER =

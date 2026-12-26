@@ -1,6 +1,6 @@
 # signature FFT_PLOT
 
-[Spectral, time-frequency, and wavelet plots](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **FFT_PLOT**
+[Spectral, time-frequency, and wavelet plots](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **FFT_PLOT**
 
 |  |  |
 | --- | --- |

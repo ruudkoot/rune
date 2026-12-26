@@ -4,7 +4,7 @@
    determinant minimization, Simon's `qfsolve` isotropic vector solver, and
    `qfparam` conic parametrization.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `qfbil`, `qfeval`, `qfnorm`, `qfgaussred`, `qfsign`,
    `qfminimize`, `qfsolve`, `qfparam`; SageMath `QuadraticForm`. *)

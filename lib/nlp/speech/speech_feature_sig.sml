@@ -2,7 +2,7 @@
    pitch tracking, and Levinson-Durbin LPC/formant estimation over `Audio.t`
    and `Tensor.t` backed by `lib/fft`.
 
-   Area: Machine learning, NLP, and vision
+   Area: Machine learning and NLP
 
    Equivalents: `librosa.feature`, `torchaudio.transforms`, Kaldi `featbin`,
    `whisper.audio.log_mel_spectrogram`.

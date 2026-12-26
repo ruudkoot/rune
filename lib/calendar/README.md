@@ -1,6 +1,6 @@
 # Dates, times, and calendars
 
-<!-- Area: Mathematics, time, and finance -->
+<!-- Area: Time and finance -->
 
 Pure Standard ML civil dates, wall-clock times, UTC instants, IANA time zones,
 discrete and continuous date ranges, twelve calendar systems, business-day

@@ -1,7 +1,7 @@
 (* Compressed Double-Array Trie, Aho-Corasick multi-pattern automaton, and
    linear-time SA-IS suffix array with Kasai LCP.
 
-   Area: Machine learning, NLP, and vision
+   Area: Machine learning and NLP
 
    See also: `NLP_LIMITS`, `NLP_ERROR` *)
 signature NLP_TRIE =

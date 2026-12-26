@@ -1,6 +1,6 @@
 # signature PLOT_CALENDAR
 
-[Calendar and financial time-series plotting](../README.md) &rsaquo; Graphics &rsaquo; **PLOT_CALENDAR**
+[Calendar and financial time-series plotting](../README.md) &rsaquo; Time and finance &rsaquo; **PLOT_CALENDAR**
 
 |  |  |
 | --- | --- |

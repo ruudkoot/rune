@@ -1,6 +1,6 @@
 # Differentiable Spectral and Wavelet Transforms
 
-<!-- Area: Mathematics, time, and finance -->
+<!-- Area: Numerical computing and statistics -->
 
 Differentiable Fourier, trigonometric, time-frequency, convolution, and discrete
 wavelet primitives over native complex and real `lib/autograd` variables.

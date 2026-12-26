@@ -1,6 +1,6 @@
 # structure Ntt
 
-[Polynomials](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **Ntt**
+[Polynomials](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **Ntt**
 
 |  |  |
 | --- | --- |

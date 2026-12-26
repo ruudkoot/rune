@@ -1,7 +1,7 @@
 (* Certified arbitrary-precision numerical calculus: adaptive Gauss-Legendre
    and tanh-sinh quadrature, Euler-Maclaurin summation, and certified roots.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: FLINT `arb_calc`, `acb_calc`; PARI/GP `intnumgauss`, `polrootsreal`. *)
 signature BALL_CALC =

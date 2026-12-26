@@ -2,7 +2,7 @@
    colormaps, and divergence/confidence styling for statistical diagnostic
    figures (`lib/stats/plot`).
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature STATS_PLOT_THEME =
 sig
   (* Visual theme record extending `PlotTheme.t` with statistical palettes and colormaps. *)

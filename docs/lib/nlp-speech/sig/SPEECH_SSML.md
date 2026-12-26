@@ -1,6 +1,6 @@
 # signature SPEECH_SSML
 
-[Speech Processing, Synthesis, and Recognition](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **SPEECH_SSML**
+[Speech Processing, Synthesis, and Recognition](../README.md) &rsaquo; Machine learning and NLP &rsaquo; **SPEECH_SSML**
 
 |  |  |
 | --- | --- |

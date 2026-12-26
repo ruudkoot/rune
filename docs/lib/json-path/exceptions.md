@@ -1,6 +1,6 @@
 # Exceptions and who raises them
 
-[\`lib/json/path\`](README.md)
+[JSONPath](README.md)
 
 From the **Raises** paragraphs of the documented entries.
 

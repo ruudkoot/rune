@@ -1,6 +1,6 @@
 # structure TensorNpy
 
-[Tensor I/O &amp; Containers](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **TensorNpy**
+[Tensor I/O &amp; Containers](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; [Structures](../structures.md) &rsaquo; **TensorNpy**
 
 |  |  |
 | --- | --- |

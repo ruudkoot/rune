@@ -1,6 +1,6 @@
 # structure SpeechWhisper
 
-[Whisper Speech Recognition Model](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; [Structures](../structures.md) &rsaquo; **SpeechWhisper**
+[Whisper Speech Recognition Model](../README.md) &rsaquo; Machine learning and NLP &rsaquo; [Structures](../structures.md) &rsaquo; **SpeechWhisper**
 
 |  |  |
 | --- | --- |

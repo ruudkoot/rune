@@ -1,7 +1,7 @@
 (* Pure-SML SentencePiece `.model` protobuf codec, Unigram Viterbi & subword
    regularization sampler, and SA-IS seeded Unigram EM trainer.
 
-   Area: Machine learning, NLP, and vision
+   Area: Machine learning and NLP
 
    See also: `TOKENIZER`, `NLP_TRIE`, `NLP_LIMITS`, `NLP_ERROR` *)
 signature SENTENCE_PIECE =

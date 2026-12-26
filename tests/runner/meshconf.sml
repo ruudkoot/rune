@@ -77,7 +77,7 @@ struct
   ]
 
   fun approx (eps : real, a : real, b : real) : bool =
-    Real.isFinite a andalso Real.isFinite b andalso Real.abs (a - b) <= eps
+    ConfHarness.approxAbs eps (a, b)
 
   fun relApprox (relEps : real, absEps : real, a : real, b : real) : bool =
     Real.isFinite a andalso Real.isFinite b
@@ -102,8 +102,7 @@ struct
       String.translate (fn #"~" => "-" | c => String.str c) s
     end
 
-  fun parseReal (s : string) : real option =
-    Real.fromString (String.translate (fn #"-" => "~" | c => String.str c) (trim s))
+  val parseReal = ConfHarness.parseReal
 
   fun jsonIntVal (Json.Number s) = Int.fromString s
     | jsonIntVal _ = NONE
@@ -151,13 +150,8 @@ struct
       (rc = 0, out, err)
     end
 
-  fun whichTool (dir : string, name : string) : string option =
-    let
-      val (ok, out, _) = runShellCapture (dir, "which_" ^ name, "command -v " ^ shQuote name)
-      val t = trim out
-    in
-      if ok andalso t <> "" then SOME t else NONE
-    end
+  fun whichTool (_ : string, name : string) : string option =
+    ConfHarness.whichTool name
 
   fun checkPythonPkg (dir : string, pyBin : string, pkg : string) : bool =
     let
@@ -1688,7 +1682,7 @@ struct
 
   fun run (args : string list) : unit =
     let
-      val opts = ConfHarness.parseCli args
+      val opts = ConfHarness.parseCliWith {defaultMaxPrint = 30} args
       val noOracle = ref false
       val reqOracles = ref false
       val onlyRef = ref (NONE : string option)
@@ -1747,13 +1741,7 @@ struct
               val shouldFail =
                 ConfHarness.withTempDir "meshconf" (fn dir =>
                   let
-                    val maxPrint =
-                      if List.exists (fn a => a = "--max-print" orelse a = "--max-errors"
-                                           orelse String.isPrefix "--max-print=" a
-                                           orelse String.isPrefix "--max-errors=" a) args
-                      then #maxPrint opts
-                      else 30
-                    val tally = ConfHarness.newTally {suite = "meshconf", maxPrint = maxPrint}
+                    val tally = ConfHarness.newTally {suite = "meshconf", maxPrint = #maxPrint opts}
                     val reqSkips = ref 0
                     val verbose = #verbose opts
 

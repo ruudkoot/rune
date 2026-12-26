@@ -3,7 +3,7 @@
    character tables, Artin resolvents, fixed fields, and subgroup/subfield
    lattices.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `galoisinit`, `polgalois`, `galoisidentify`,
    `galoisgetgroup`, `galoisgetname`, `galoisgetpol`, `galoisisabelian`,

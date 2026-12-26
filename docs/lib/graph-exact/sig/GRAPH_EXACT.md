@@ -1,6 +1,6 @@
 # signature GRAPH_EXACT
 
-[Graph Exact](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **GRAPH_EXACT**
+[Graph Exact](../README.md) &rsaquo; Mathematics &rsaquo; **GRAPH_EXACT**
 
 |  |  |
 | --- | --- |

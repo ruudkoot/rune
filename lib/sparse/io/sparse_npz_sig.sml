@@ -4,7 +4,7 @@
 
    Equivalents: SciPy `save_npz` and `load_npz`, NumPy `.npz` format.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature SPARSE_NPZ =
 sig
   (* Metadata header extracted from a sparse `.npz` archive without decompressing array payloads. *)

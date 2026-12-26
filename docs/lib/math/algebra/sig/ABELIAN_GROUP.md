@@ -1,6 +1,6 @@
 # signature ABELIAN_GROUP
 
-[Core Algebra and Algebraic Domains](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **ABELIAN_GROUP**
+[Core Algebra and Algebraic Domains](../README.md) &rsaquo; Mathematics &rsaquo; **ABELIAN_GROUP**
 
 |  |  |
 | --- | --- |

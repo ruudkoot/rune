@@ -5,7 +5,7 @@
    formatting are explicitly budgeted so unseparated zeros such as `sin pi`
    never hang.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: FLINT `ca_t`; iRRAM `REAL`. *)
 signature REAL_INF =

@@ -1,6 +1,6 @@
 # signature GALOIS
 
-[Number Fields](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **GALOIS**
+[Number Fields](../README.md) &rsaquo; Mathematics &rsaquo; **GALOIS**
 
 |  |  |
 | --- | --- |

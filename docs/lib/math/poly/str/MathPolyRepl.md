@@ -1,6 +1,6 @@
 # structure MathPolyRepl
 
-[Polynomials](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **MathPolyRepl**
+[Polynomials](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **MathPolyRepl**
 
 |  |  |
 | --- | --- |

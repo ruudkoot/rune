@@ -2,7 +2,7 @@
    and `lib/nn/whisper` to guard against oversized audio, STFT, SSML, and
    model bombs.
 
-   Area: Machine learning, NLP, and vision
+   Area: Machine learning and NLP
 
    Equivalents: `NlpLimits`, `NnLimits`, and `FftLimits` resource guards;
    `whisper.cpp` / ONNX Runtime deserialization bounds.

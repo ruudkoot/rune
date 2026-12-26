@@ -8,7 +8,7 @@
    Equivalents: PyTorch Module/state_dict repr, Flax NNX pretty printing;
    `PrettyRepl`.
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 signature NN_REPL =
 sig
   (* Display options controlling scalar precision and layout width for REPL printers. *)

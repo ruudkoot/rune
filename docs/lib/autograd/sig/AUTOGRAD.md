@@ -1,6 +1,6 @@
 # signature AUTOGRAD
 
-[Automatic Differentiation](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **AUTOGRAD**
+[Automatic Differentiation](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **AUTOGRAD**
 
 |  |  |
 | --- | --- |

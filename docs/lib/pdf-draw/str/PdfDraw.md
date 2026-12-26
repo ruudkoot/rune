@@ -1,6 +1,6 @@
 # structure PdfDraw
 
-[lib/pdf/draw](../README.md) &rsaquo; Graphics &rsaquo; [Structures](../structures.md) &rsaquo; **PdfDraw**
+[PDF Vector Graphics Export](../README.md) &rsaquo; Graphics &rsaquo; [Structures](../structures.md) &rsaquo; **PdfDraw**
 
 |  |  |
 | --- | --- |

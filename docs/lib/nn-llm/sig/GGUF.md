@@ -1,6 +1,6 @@
 # signature GGUF
 
-[Quantized GGUF &amp; LLM Inference](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **GGUF**
+[Quantized GGUF &amp; LLM Inference](../README.md) &rsaquo; Machine learning and NLP &rsaquo; **GGUF**
 
 |  |  |
 | --- | --- |

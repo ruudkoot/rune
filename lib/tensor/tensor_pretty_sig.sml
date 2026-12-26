@@ -4,7 +4,7 @@
    Equivalents: NumPy `numpy.array2string` / `numpy.set_printoptions`,
    PyTorch `torch.set_printoptions`.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature TENSOR_PRETTY =
 sig
   (* Formatting options controlling numeric precision, summarization, and metadata display. *)

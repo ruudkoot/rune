@@ -5,7 +5,7 @@
    Equivalents: PyTorch `F.scaled_dot_product_attention` / `MultiheadAttention`,
    FlashAttention (Dao et al. 2022), HuggingFace RoPE / ALiBi.
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 signature NN_ATTENTION =
 sig
   (* ---- Scaled Dot-Product Attention (SDPA) ---- *)

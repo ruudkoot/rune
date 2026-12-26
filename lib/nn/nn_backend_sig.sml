@@ -4,7 +4,7 @@
    Equivalents: Blas.backend / Lapack.backend in `lib/tensor`,
    PyTorch custom C++/CUDA dispatch backends.
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 signature NN_BACKEND =
 sig
   (* Pluggable accelerator hook record; hooks returning `NONE` fall back to pure SML. *)

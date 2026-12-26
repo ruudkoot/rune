@@ -1,6 +1,6 @@
 # signature FACTOR_INT
 
-[Number Theory](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **FACTOR_INT**
+[Number Theory](../README.md) &rsaquo; Mathematics &rsaquo; **FACTOR_INT**
 
 |  |  |
 | --- | --- |

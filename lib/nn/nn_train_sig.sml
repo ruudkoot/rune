@@ -4,7 +4,7 @@
    Equivalents: PyTorch Lightning `Trainer`, Flax `TrainState`,
    HuggingFace `Trainer`.
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 signature NN_TRAIN =
 sig
   (* Per-epoch summary metrics emitted by `fit`. *)

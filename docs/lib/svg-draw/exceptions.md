@@ -1,6 +1,6 @@
 # Exceptions and who raises them
 
-[lib/svg/draw](README.md)
+[SVG Drawing and Rasterization](README.md)
 
 From the **Raises** paragraphs of the documented entries.
 

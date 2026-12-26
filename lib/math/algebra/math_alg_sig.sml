@@ -1,14 +1,14 @@
 (* Core SML '97 algebraic signature hierarchy and canonical static ring/field
    instantiations (`IntRing`, `RatField`, `Gf2Field`, `MathPrimeFieldFn`).
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: SageMath `Rings`, `Fields`, `EuclideanDomains`; FLINT `gr.h`;
    Axiom/FriCAS `Ring`, `EuclideanDomain`, `Field`. *)
 
 (* Types equipped with mathematical equality, total ordering, and ASCII formatting.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics *)
 signature EQ_TYPE =
 sig
   (* Underlying value type. *)
@@ -26,7 +26,7 @@ end
 
 (* Associative unital monoid.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics *)
 signature MONOID =
 sig
   include EQ_TYPE
@@ -45,7 +45,7 @@ end
 
 (* Group with exact inverses.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics *)
 signature GROUP =
 sig
   include MONOID
@@ -59,7 +59,7 @@ end
 
 (* Unital semiring.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics *)
 signature SEMI_RING =
 sig
   include EQ_TYPE
@@ -90,7 +90,7 @@ end
 
 (* Unital associative ring (not necessarily commutative).
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics *)
 signature RING =
 sig
   include SEMI_RING
@@ -113,7 +113,7 @@ end
 
 (* Commutative unital ring.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics *)
 signature COMM_RING =
 sig
   include RING
@@ -121,7 +121,7 @@ end
 
 (* Commutative integral domain (no nonzero zero-divisors) with exact divisibility.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics *)
 signature INTEGRAL_DOMAIN =
 sig
   include COMM_RING
@@ -135,7 +135,7 @@ end
 
 (* Euclidean domain with division with remainder and extended GCD.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics *)
 signature EUCLIDEAN_DOMAIN =
 sig
   include INTEGRAL_DOMAIN
@@ -157,7 +157,7 @@ end
 
 (* Exact field with total multiplicative inversion on nonzero elements.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: `lib/logic` `COEFF_FIELD`; SageMath `Field`; FLINT `gr_ctx`. *)
 signature FIELD =
@@ -182,7 +182,7 @@ end
 
 (* Totally ordered field (`Q`, real algebraic subfields).
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics *)
 signature ORDERED_FIELD =
 sig
   include FIELD
@@ -196,7 +196,7 @@ end
 
 (* Static finite field `F_q`.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics *)
 signature FINITE_FIELD =
 sig
   include FIELD
@@ -219,7 +219,7 @@ end
 
 (* Discrete valuation field (such as `Q_p` or Laurent series `K((x))`).
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics *)
 signature VALUED_FIELD =
 sig
   include FIELD
@@ -233,7 +233,7 @@ end
 
 (* Canonical static ring and field structures shared by `lib/math/*` and `lib/logic`.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics *)
 signature MATH_ALG =
 sig
   (* Arbitrary-precision integer Euclidean domain `Z` over `IntInf.int`. *)

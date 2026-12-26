@@ -1,7 +1,7 @@
 (* Ergonomic immutable polymorphic graphs (`Directed`, `Undirected`, `Mixed`)
    with parallel edges, self-loops, algebraic combinators, and CSR conversion.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics *)
 signature GRAPH =
 sig
   (* Edge directionality mode shared with `GraphCsr`. *)

@@ -2,7 +2,7 @@
    volatility surfaces, market environments, contracts, instruments, and Monte Carlo
    scenario cubes in `lib/finance`.
 
-   Area: Mathematics, time, and finance
+   Area: Time and finance
 
    Equivalents: `QuantLib` stream formatters; `OpenGamma Strata` value printers. *)
 signature FINANCE_PRETTY =

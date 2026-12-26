@@ -3,7 +3,7 @@
    Combines short-time energy, zero-crossing rate, Wiener spectral flatness,
    and an adaptive noise floor with onset/hangover hysteresis.
 
-   Area: Machine learning, NLP, and vision
+   Area: Machine learning and NLP
 
    See also: `SPEECH_ERROR`, `SPEECH_FEATURE`, `AUDIO` *)
 signature SPEECH_VAD =

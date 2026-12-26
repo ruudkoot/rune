@@ -1,6 +1,6 @@
 # structure SentencePiece
 
-[NLP Tokenizers](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; [Structures](../structures.md) &rsaquo; **SentencePiece**
+[NLP Tokenizers](../README.md) &rsaquo; Machine learning and NLP &rsaquo; [Structures](../structures.md) &rsaquo; **SentencePiece**
 
 |  |  |
 | --- | --- |

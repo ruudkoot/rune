@@ -2,7 +2,7 @@
    (`Audio.t`) supporting interleaved `[frames, ch]` and planar `[ch, frames]`
    layouts.
 
-   Area: Mathematics, time, and finance
+   Area: Numerical computing and statistics
 
    Equivalents: PyTorch `torchaudio.load` / `torchaudio.save`;
    SciPy `scipy.io.wavfile`. *)

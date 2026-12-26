@@ -4,7 +4,7 @@
    Equivalents: PyTorch `torch.autograd.gradcheck` / `gradgradcheck`,
    JAX `jax.test_util.check_grads`.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature GRAD_CHECK =
 sig
   (* Finite-difference perturbation step and comparison tolerances. *)

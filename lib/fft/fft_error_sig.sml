@@ -4,7 +4,7 @@
    Equivalents: `scipy.fft` / `numpy.fft` `ValueError` checks, FFTW plan
    validation, and `TensorError` resource bounds.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature FFT_ERROR =
 sig
   (* Diagnostic error classification for spectral, harmonic, and wavelet operations. *)

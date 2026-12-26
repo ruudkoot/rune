@@ -3,7 +3,7 @@
    and contract-lowered Monte Carlo, plus fixed-income, swap, CDS, and option
    analytics.
 
-   Area: Mathematics, time, and finance
+   Area: Time and finance
 
    Equivalents: QuantLib `PricingEngine` / `FdBlackScholesVanillaEngine` / `AnalyticHestonEngine`; OpenGamma Strata `Pricer`. *)
 signature PRICING =

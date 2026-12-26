@@ -1,7 +1,7 @@
 (* Full HuggingFace tokenizer.json pipeline codec, normalizers, pre-tokenizers,
    models, post-processors, decoders, offset alignment, truncation, and padding.
 
-   Area: Machine learning, NLP, and vision
+   Area: Machine learning and NLP
 
    See also: `BPE_TOKENIZER`, `NLP_SPAN`, `NLP_LIMITS`, `NLP_ERROR` *)
 signature TOKENIZER =

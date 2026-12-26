@@ -1,7 +1,7 @@
 (* Prime generation, sieves, primality testing (BPSW, APR-CL, ECPP),
    independently verifiable primality certificates, and prime counting.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `isprime`, `ispseudoprime`, `isprimepower`,
    `ispseudoprimepower`, `primecert`, `primecertisvalid`, `primecertexport`,

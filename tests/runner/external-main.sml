@@ -92,7 +92,7 @@ struct
                else if suite = "benchmark" then (filters := !filters @ [arg]; parse rest) else (if suite = "probe" then filters := !filters @ [fromRoot arg] else (); set "DIR" (fromRoot arg); parse rest)
         val () = parse args
         val () = if suite = "probe" andalso not (null (!filters)) then (set "DIRS" (String.concatWith "\n" (!filters)); filters := []) else ()
-        val defaults = [("EXTERNAL_DIR",if suite = "benchmark" then env ("MLTON_BENCH","/home/ruud/reference/mlton/benchmark/tests") else ""),
+        val defaults = [("EXTERNAL_DIR",if suite = "benchmark" then env ("MLTON_BENCH","") else ""),
                         ("EXTERNAL_JOBS",Int.toString (Runtime.processors ()))]
         val environment = List.foldr (fn ((key,value),e) => setEnv (key,value) e)
                      (List.foldl (fn ((key,value),e) => setEnv (key,value) e) (Posix.ProcEnv.environ ()) defaults)

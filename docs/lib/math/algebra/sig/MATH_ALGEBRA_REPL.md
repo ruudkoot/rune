@@ -1,6 +1,6 @@
 # signature MATH_ALGEBRA_REPL
 
-[Core Algebra and Algebraic Domains](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **MATH_ALGEBRA_REPL**
+[Core Algebra and Algebraic Domains](../README.md) &rsaquo; Mathematics &rsaquo; **MATH_ALGEBRA_REPL**
 
 |  |  |
 | --- | --- |

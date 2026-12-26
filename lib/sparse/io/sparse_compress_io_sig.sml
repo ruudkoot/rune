@@ -2,7 +2,7 @@
    Harwell-Boeing (`.hb.gz`), and FROSTT (`.tns.gz`/`.tns.zst`) sparse matrix
    and tensor readers and writers with decompressed-byte bomb limits.
 
-   Area: Mathematics, time, and finance
+   Area: Numerical computing and statistics
 
    Equivalents: Python `gzip` / `zstandard` + `scipy.io.mmread` / `hb_read`. *)
 signature SPARSE_COMPRESS_IO =

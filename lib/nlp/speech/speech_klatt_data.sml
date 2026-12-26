@@ -1,7 +1,7 @@
 (* Klatt (1980) formant frequencies, bandwidths, amplitudes, and intrinsic
    durations for ~55 IPA phonemes. Internal demand-loaded data module.
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 structure SpeechKlattData =
 struct
   type target = {

@@ -1,6 +1,6 @@
 # signature NN_TRANSFORMER
 
-[Neural Networks](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **NN_TRANSFORMER**
+[Neural Networks](../README.md) &rsaquo; Machine learning and NLP &rsaquo; **NN_TRANSFORMER**
 
 |  |  |
 | --- | --- |

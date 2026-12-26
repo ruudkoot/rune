@@ -3,7 +3,7 @@
    PSD correlation matrices (Higham 2002 repair), Sha256 component fingerprints,
    and selective incremental recalibration on factor bumps.
 
-   Area: Mathematics, time, and finance
+   Area: Time and finance
 
    Equivalents: QuantLib `Quote` / `RelinkableHandle`; OpenGamma Strata `MarketData` / `ImmutableMarketData`. *)
 signature MARKET =

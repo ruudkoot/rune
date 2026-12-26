@@ -1,6 +1,6 @@
 # signature GRAPH_SPARSE
 
-[Graph Sparse](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **GRAPH_SPARSE**
+[Graph Sparse](../README.md) &rsaquo; Mathematics &rsaquo; **GRAPH_SPARSE**
 
 |  |  |
 | --- | --- |

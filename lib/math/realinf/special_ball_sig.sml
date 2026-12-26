@@ -1,7 +1,7 @@
 (* Rigorous real and complex special mathematical functions on `RealBall.t` and
    `ComplexBall.t` with mathematically proven truncation and asymptotic bounds.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: FLINT `arb_hypgeom`, `acb_hypgeom`, `acb_modular`, `acb_elliptic`; mpmath. *)
 signature SPECIAL_BALL =

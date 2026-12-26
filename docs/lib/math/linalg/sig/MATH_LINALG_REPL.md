@@ -1,6 +1,6 @@
 # signature MATH_LINALG_REPL
 
-[Linear Algebra](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **MATH_LINALG_REPL**
+[Linear Algebra](../README.md) &rsaquo; Mathematics &rsaquo; **MATH_LINALG_REPL**
 
 |  |  |
 | --- | --- |

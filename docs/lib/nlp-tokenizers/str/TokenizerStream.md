@@ -1,6 +1,6 @@
 # structure TokenizerStream
 
-[NLP Tokenizers](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; [Structures](../structures.md) &rsaquo; **TokenizerStream**
+[NLP Tokenizers](../README.md) &rsaquo; Machine learning and NLP &rsaquo; [Structures](../structures.md) &rsaquo; **TokenizerStream**
 
 |  |  |
 | --- | --- |

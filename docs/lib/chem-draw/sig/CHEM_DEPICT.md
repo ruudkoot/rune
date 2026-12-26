@@ -1,6 +1,6 @@
 # signature CHEM_DEPICT
 
-[Molecular Visualization](../README.md) &rsaquo; Graphics &rsaquo; **CHEM_DEPICT**
+[Molecular Visualization](../README.md) &rsaquo; Science and engineering &rsaquo; **CHEM_DEPICT**
 
 |  |  |
 | --- | --- |

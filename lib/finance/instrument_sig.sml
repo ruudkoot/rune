@@ -3,7 +3,7 @@
    `CustomContract` payoffs, with lossless lowering to `Contract.t`, directed
    `trade` perspective, and `portfolio` containers.
 
-   Area: Mathematics, time, and finance
+   Area: Time and finance
 
    Equivalents: QuantLib `Instrument` / `Swap` / `VanillaOption`; OpenGamma Strata `Trade` / `Product`. *)
 signature INSTRUMENT =

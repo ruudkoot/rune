@@ -2,7 +2,7 @@
    `lib/ml/relation`, and `lib/ml/plot` to guard against oversized datasets,
    deep trees, and serialization bombs.
 
-   Area: Machine learning, NLP, and vision
+   Area: Machine learning and NLP
 
    Equivalents: `TensorLimits`, `StatsLimits`, and `SparseLimits` resource
    guards; scikit-learn / XGBoost allocation caps.

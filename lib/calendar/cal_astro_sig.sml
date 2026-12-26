@@ -4,7 +4,7 @@
    exact solar-longitude crossing solver, and Ch. 49 true lunar conjunction
    (new moon) solver.
 
-   Area: Mathematics, time, and finance *)
+   Area: Time and finance *)
 signature CAL_ASTRO =
 sig
   (* ---- Fundamental Astronomical Constants ---- *)

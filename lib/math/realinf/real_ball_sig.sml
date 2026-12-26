@@ -5,7 +5,7 @@
    `rad : Mag.t` so the true mathematical value is guaranteed to lie inside the
    returned ball.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: FLINT `arb_t`. *)
 signature REAL_BALL =

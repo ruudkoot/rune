@@ -1,6 +1,6 @@
 # Polynomials
 
-<!-- Area: Mathematics, time, and finance -->
+<!-- Area: Mathematics -->
 
 Univariate and multivariate polynomials over `Z`, `Q`, static `RING` functors,
 and runtime `RingCtx` / `FieldCtx` / `FiniteFieldCtx` domains in pure Standard

@@ -1,6 +1,6 @@
 # signature LINEAR_OP
 
-[Sparse Linear Algebra &amp; N-D Sparse Tensors](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **LINEAR_OP**
+[Sparse Linear Algebra &amp; N-D Sparse Tensors](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **LINEAR_OP**
 
 |  |  |
 | --- | --- |

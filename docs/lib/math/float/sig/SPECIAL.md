@@ -1,6 +1,6 @@
 # signature SPECIAL
 
-[Floating-point numerical mathematics](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **SPECIAL**
+[Floating-point numerical mathematics](../README.md) &rsaquo; Mathematics &rsaquo; **SPECIAL**
 
 |  |  |
 | --- | --- |

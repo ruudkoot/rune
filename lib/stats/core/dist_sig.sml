@@ -1,7 +1,7 @@
 (* Continuous and discrete probability distributions: density/PMF, log-density,
    CDF, survival, log-CDF, log-survival, quantiles, moments, and sampling.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature DIST =
 sig
   (* Continuous univariate probability distribution family and parameters. *)

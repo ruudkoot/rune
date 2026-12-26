@@ -1,6 +1,6 @@
 # signature MATH_DATA
 
-[Math Data](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **MATH_DATA**
+[Math Data](../README.md) &rsaquo; Mathematics &rsaquo; **MATH_DATA**
 
 |  |  |
 | --- | --- |

@@ -6,7 +6,7 @@
    `normalized_laplacian_matrix`, `incidence_matrix`, `from_scipy_sparse_array`,
    igraph `get_adjacency_sparse`.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics *)
 signature GRAPH_SPARSE =
 sig
   (* `adjacencyMatrix {weighted, transpose} vw` builds the `[n, n]` CSR adjacency matrix of `vw`.

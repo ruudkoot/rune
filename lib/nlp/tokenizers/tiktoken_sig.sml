@@ -1,7 +1,7 @@
 (* OpenAI `.tiktoken` Base64 rank-file codec, preset regex splitters, and
    O(n log n) priority-queue byte-level BPE tokenizer.
 
-   Area: Machine learning, NLP, and vision
+   Area: Machine learning and NLP
 
    See also: `BPE_TOKENIZER`, `TOKENIZER`, `NLP_LIMITS`, `NLP_ERROR` *)
 signature TIKTOKEN =

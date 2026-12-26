@@ -4,7 +4,7 @@
    Equivalents: PyTorch `torch.utils.data.Dataset` / `DataLoader`,
    TensorFlow `tf.data.Dataset`.
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 signature NN_DATA =
 sig
   (* Indexed immutable sequence of training or evaluation examples. *)

@@ -1,6 +1,6 @@
 # structure GraphCommunitySpectral
 
-[Graph Sparse](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **GraphCommunitySpectral**
+[Graph Sparse](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **GraphCommunitySpectral**
 
 |  |  |
 | --- | --- |

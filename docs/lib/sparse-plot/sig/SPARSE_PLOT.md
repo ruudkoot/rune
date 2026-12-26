@@ -1,6 +1,6 @@
 # signature SPARSE_PLOT
 
-[Sparse Matrix &amp; Solver Visualizations](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **SPARSE_PLOT**
+[Sparse Matrix &amp; Solver Visualizations](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **SPARSE_PLOT**
 
 |  |  |
 | --- | --- |

@@ -1,6 +1,6 @@
 # Exceptions and who raises them
 
-[lib/pdf/xmp](README.md)
+[PDF XMP Metadata](README.md)
 
 From the **Raises** paragraphs of the documented entries.
 

@@ -4,7 +4,7 @@
 
    Equivalents: HuggingFace `safetensors` (`safe_open`/`save_file`/`load`).
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature TENSOR_SAFETENSORS =
 sig
   (* Metadata for a single tensor entry inside a `.safetensors` header. *)

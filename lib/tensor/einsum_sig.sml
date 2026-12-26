@@ -5,7 +5,7 @@
    Equivalents: NumPy `einsum`/`einsum_path`/`tensordot`/`kron`/`outer`/`inner`,
    `opt_einsum`, PyTorch torch.einsum, Julia OMEinsum.jl / Tullio.jl.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature EINSUM =
 sig
   (* Contraction path optimization strategy for multi-operand einsum. *)

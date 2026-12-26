@@ -7,7 +7,7 @@
    Equivalents: SuiteSparse `SPQR`, CSparse `cs_qr`, SciPy
    `scipy.sparse.linalg`, R `Matrix::qr`, Julia `SuiteSparse.SPQR.qr`.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature SPARSE_QR =
 sig
   (* Reusable symbolic QR analysis holding column ordering, elimination tree, and pattern. *)

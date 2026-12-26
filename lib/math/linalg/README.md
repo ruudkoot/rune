@@ -1,6 +1,6 @@
 # Linear Algebra
 
-<!-- Area: Mathematics, time, and finance -->
+<!-- Area: Mathematics -->
 
 Exact dense integer, rational, modular, generic, lattice, and quadratic-form
 linear algebra in pure Standard ML '97 over Rune's GMP-backed `IntInf`,

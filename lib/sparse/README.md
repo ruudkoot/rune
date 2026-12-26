@@ -1,6 +1,6 @@
 # Sparse Linear Algebra & N-D Sparse Tensors
 
-<!-- Area: Mathematics, time, and finance -->
+<!-- Area: Numerical computing and statistics -->
 
 Pure Standard ML '97 multi-format sparse matrices, N-D sparse tensors,
 SuiteSparse-class direct solvers, Krylov and AMG iterative solvers, spectral

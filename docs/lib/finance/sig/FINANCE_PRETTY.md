@@ -1,6 +1,6 @@
 # signature FINANCE_PRETTY
 
-[Financial instruments, derivatives pricing, risk, and XVA](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **FINANCE_PRETTY**
+[Financial instruments, derivatives pricing, risk, and XVA](../README.md) &rsaquo; Time and finance &rsaquo; **FINANCE_PRETTY**
 
 |  |  |
 | --- | --- |

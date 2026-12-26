@@ -1,6 +1,6 @@
 # signature OPTIMIZE
 
-[Floating-point numerical mathematics](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **OPTIMIZE**
+[Floating-point numerical mathematics](../README.md) &rsaquo; Mathematics &rsaquo; **OPTIMIZE**
 
 |  |  |
 | --- | --- |

@@ -4,7 +4,7 @@
    Equivalents: `safetensors` + JSON training state, HuggingFace Trainer
    checkpoints.
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 signature NN_CHECKPOINT =
 sig
   (* `save opts` atomically writes a `TensorBundle` (`"RNN1"`) checkpoint containing `params`, `metadata`, `epoch`, and `step` to `path`.

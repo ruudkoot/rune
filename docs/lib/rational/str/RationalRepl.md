@@ -1,6 +1,6 @@
 # structure RationalRepl
 
-[Rational numbers](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **RationalRepl**
+[Rational numbers](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **RationalRepl**
 
 |  |  |
 | --- | --- |

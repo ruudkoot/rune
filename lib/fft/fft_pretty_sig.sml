@@ -6,7 +6,7 @@
    Equivalents: NumPy/SciPy plan and window repr summaries, FFTW
    `fftw_sprint_plan`, and PyWavelets `Wavelet` / `WaveletPacket` summaries.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature FFT_PRETTY =
 sig
   (* ---- Types & Options ---- *)

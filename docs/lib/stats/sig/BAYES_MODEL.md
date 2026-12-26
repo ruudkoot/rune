@@ -1,6 +1,6 @@
 # signature BAYES_MODEL
 
-[Statistical Modeling, Econometrics, Survival, Time Series &amp; Bayesian Inference](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **BAYES_MODEL**
+[Statistical Modeling, Econometrics, Survival, Time Series &amp; Bayesian Inference](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **BAYES_MODEL**
 
 |  |  |
 | --- | --- |

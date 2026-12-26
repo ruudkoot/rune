@@ -6,7 +6,7 @@
    Equivalents: NumPy `ndarray`, PyTorch torch.Tensor,
    Julia `AbstractArray`/`Array`, Rust `ndarray::ArrayBase`.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature TENSOR =
 sig
   (* Immutable strided N-dimensional tensor of element type `'a`. *)

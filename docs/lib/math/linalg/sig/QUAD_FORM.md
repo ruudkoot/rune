@@ -1,6 +1,6 @@
 # signature QUAD_FORM
 
-[Linear Algebra](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **QUAD_FORM**
+[Linear Algebra](../README.md) &rsaquo; Mathematics &rsaquo; **QUAD_FORM**
 
 |  |  |
 | --- | --- |

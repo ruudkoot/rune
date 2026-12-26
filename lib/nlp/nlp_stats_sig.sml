@@ -1,7 +1,7 @@
 (* N-grams, skip-grams, vocabulary builder, sparse CSR TF-IDF, Okapi BM25 / BM25+,
    and statistical collocation metrics.
 
-   Area: Machine learning, NLP, and vision
+   Area: Machine learning and NLP
 
    See also: `NLP_SEGMENT`, `NLP_LIMITS`, `NLP_ERROR` *)
 signature NLP_STATS =

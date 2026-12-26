@@ -1,7 +1,7 @@
 (* Timed speech transcripts, SubRip (.srt) and WebVTT (.vtt) subtitle codecs,
    JSON serialization, forced word-timing alignment, and WER/CER evaluation.
 
-   Area: Machine learning, NLP, and vision
+   Area: Machine learning and NLP
 
    Equivalents: OpenAI `whisper` segments/JSON; `pysrt`; `webvtt-py`;
    `jiwer` WER/CER.

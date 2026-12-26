@@ -4,7 +4,7 @@
    Equivalents: `TensorLimits`, ONNX Runtime / `llama.cpp`
    deserialization bounds.
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 signature NN_LIMITS =
 sig
   (* Resource bounds enforced before decoding graphs, weights, or vocabularies. *)

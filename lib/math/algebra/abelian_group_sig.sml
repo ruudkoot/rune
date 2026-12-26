@@ -1,7 +1,7 @@
 (* Finite abelian groups (elementary divisors, subgroup lattice enumeration,
    and character duality).
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `subgrouplist`, `charconj`, `chardiv`, `chareval`,
    `chargalois`, `charker`, `charmul`, `charorder`, `charpow`; SageMath

@@ -1,7 +1,7 @@
 (* Wave-B shallow PARI/GP 2.19.1 compatibility implementation covering all
    517 lower-domain mathematical GP functions over `PariGen.ctx` and `PariGen.gen`.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `2.19.1` lower-domain mathematical API. *)
 signature PARI_PART1 =

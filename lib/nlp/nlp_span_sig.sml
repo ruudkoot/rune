@@ -1,6 +1,6 @@
 (* Lossless 0-based UTF-8 byte spans and O(log n) checkpointed offset mapping.
 
-   Area: Machine learning, NLP, and vision
+   Area: Machine learning and NLP
 
    See also: `NLP_DOC`, `NLP_ERROR` *)
 signature NLP_SPAN =

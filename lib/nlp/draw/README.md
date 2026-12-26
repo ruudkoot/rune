@@ -1,6 +1,6 @@
 # NLP and Speech Drawing
 
-<!-- Area: Machine learning, NLP, and vision -->
+<!-- Area: Machine learning and NLP -->
 
 Pure Standard ML '97 linguistic and speech visualization over `lib/draw`,
 `lib/viz`, `lib/nlp`, and `lib/nlp/speech`, emitting vector scenes and panels.

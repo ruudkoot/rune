@@ -1,6 +1,6 @@
 # structure CalAstro
 
-[Dates, times, and calendars](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **CalAstro**
+[Dates, times, and calendars](../README.md) &rsaquo; Time and finance &rsaquo; [Structures](../structures.md) &rsaquo; **CalAstro**
 
 |  |  |
 | --- | --- |

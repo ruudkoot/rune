@@ -6,7 +6,7 @@
    Equivalents: SciPy `scipy.sparse.linalg.spsolve`, MATLAB `mldivide`,
    Julia `LinearAlgebra` backslash on `SparseMatrixCSC`.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature SPARSE_DIRECT =
 sig
   (* Direct factorization method selection strategy. *)

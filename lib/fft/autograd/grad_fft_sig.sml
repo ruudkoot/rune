@@ -7,7 +7,7 @@
 
    Equivalents: `torch.fft`, `jax.numpy.fft`, `ChainRules.jl`
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature GRAD_FFT =
 sig
   (* Configuration for `logMelSpectrogram` specifying Mel spectrogram options, reference power, floor, and dynamic-range clamp. *)

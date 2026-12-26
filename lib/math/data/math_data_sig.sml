@@ -5,7 +5,7 @@
    Moved out of `lib/math/algebra` into `lib/math/data` so all core `lib/math/*`
    libraries remain free of `lib/io` and `lib/compress` dependencies.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `datadir`, `read`, `readvec`, `elldata`, `seadata`,
    `galdata`, `galpol`, `nflistdata`, `nftables`. *)

@@ -1,6 +1,6 @@
 # signature EQ_TYPE
 
-[Core Algebra and Algebraic Domains](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **EQ_TYPE**
+[Core Algebra and Algebraic Domains](../README.md) &rsaquo; Mathematics &rsaquo; **EQ_TYPE**
 
 |  |  |
 | --- | --- |

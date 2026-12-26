@@ -1,6 +1,6 @@
 # signature STEMMER
 
-[NLP Morphology and Spellchecking](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **STEMMER**
+[NLP Morphology and Spellchecking](../README.md) &rsaquo; Machine learning and NLP &rsaquo; **STEMMER**
 
 |  |  |
 | --- | --- |

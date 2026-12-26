@@ -1,6 +1,6 @@
 # signature MATH_BUDGET
 
-[Core Algebra and Algebraic Domains](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **MATH_BUDGET**
+[Core Algebra and Algebraic Domains](../README.md) &rsaquo; Mathematics &rsaquo; **MATH_BUDGET**
 
 |  |  |
 | --- | --- |

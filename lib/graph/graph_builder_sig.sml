@@ -1,6 +1,6 @@
 (* High-throughput mutable graph builder with dense free-lists and O(V + E) freeze.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics *)
 signature GRAPH_BUILDER =
 sig
   (* Vertex identifier within a `GraphBuilder.t`. *)

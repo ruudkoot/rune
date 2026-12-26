@@ -1,7 +1,7 @@
 (* Wilkinson/R/lme4/survival statistical formula AST, depth- and term-bounded
    parser, contrast matrices, and polynomial/spline basis builders.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature STATS_FORMULA =
 sig
   (* Categorical factor contrast encoding strategy. *)

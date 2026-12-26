@@ -1,6 +1,6 @@
 # Math Data
 
-<!-- Area: Mathematics, time, and finance -->
+<!-- Area: Mathematics -->
 
 Bounded pure-SML loader (`MathData`) and consolidated lookup hooks
 (`MathTables`) for optional external PARI/GP mathematical data packages

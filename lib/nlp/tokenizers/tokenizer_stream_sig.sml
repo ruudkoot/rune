@@ -5,7 +5,7 @@
    so multi-byte UTF-8 byte-level BPE and `<0xXX>` byte-fallback sequences
    never emit torn replacement characters mid-stream.
 
-   Area: Machine learning, NLP, and vision
+   Area: Machine learning and NLP
 
    Equivalents: HuggingFace `tokenizers::DecodeStream`; `llama.cpp` piece
    streaming decoder; Python `transformers.TextIteratorStreamer`. *)

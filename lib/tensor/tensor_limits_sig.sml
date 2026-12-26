@@ -1,7 +1,7 @@
 (* Pre-allocation and solver resource bounds shared across `lib/tensor` and
    `lib/tensor/io` to guard against shape-overflow and header bombs.
 
-   Area: Mathematics, time, and finance
+   Area: Numerical computing and statistics
 
    Equivalents: NumPy array size guards; PyTorch / `safetensors` allocation
    bounds; `SparseLimits` and `FftLimits`.

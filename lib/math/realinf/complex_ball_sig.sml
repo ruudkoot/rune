@@ -4,7 +4,7 @@
    Every complex ball denotes the closed Cartesian rectangle
    `{x + i*y : x in re, y in im}` and preserves strict mathematical containment.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics *)
 signature COMPLEX_BALL =
 sig
   (* ---- Types ---- *)

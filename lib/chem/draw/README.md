@@ -1,6 +1,6 @@
 # Molecular Visualization
 
-<!-- Area: Graphics -->
+<!-- Area: Science and engineering -->
 
 Pure Standard ML '97 2D skeletal chemical depiction (`ChemDepict`), 3D
 molecular, macromolecular, crystal, and orbital rendering (`ChemDraw3d`), and

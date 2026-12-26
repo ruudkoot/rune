@@ -2,7 +2,7 @@
    metrics, cross-validation results, hyperparameter search leaderboards,
    fitted models, feature importances, and Shapley explanations.
 
-   Area: Machine learning, NLP, and vision
+   Area: Machine learning and NLP
 
    Equivalents: scikit-learn `classification_report` / `export_text`;
    Python `shap` text plots. *)

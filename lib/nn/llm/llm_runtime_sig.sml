@@ -4,7 +4,7 @@
 
    Equivalents: llama.cpp, HuggingFace `transformers`, `candle-transformers`.
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 signature LLM_RUNTIME =
 sig
   (* Loaded quantized or float LLM weights, configuration, and optional tokenizer. *)

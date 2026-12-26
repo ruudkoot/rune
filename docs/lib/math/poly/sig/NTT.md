@@ -1,6 +1,6 @@
 # signature NTT
 
-[Polynomials](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **NTT**
+[Polynomials](../README.md) &rsaquo; Mathematics &rsaquo; **NTT**
 
 |  |  |
 | --- | --- |

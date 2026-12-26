@@ -5,7 +5,7 @@
    return `{value, rigor}` tagged `MathError.Heuristic` alongside certified
    routines tagged `MathError.Certified`.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `intnum*`, `intcirc`, `sumalt`, `sumpos`, `sumnum*`,
    `sumeulerrat`, `suminf`, `prodeuler`, `prodeulerrat`, `prodinf`,

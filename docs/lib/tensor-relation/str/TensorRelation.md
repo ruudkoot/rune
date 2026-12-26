@@ -1,6 +1,6 @@
 # structure TensorRelation
 
-[Tensor Relation Bridges](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **TensorRelation**
+[Tensor Relation Bridges](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; [Structures](../structures.md) &rsaquo; **TensorRelation**
 
 |  |  |
 | --- | --- |

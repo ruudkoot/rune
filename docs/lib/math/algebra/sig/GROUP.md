@@ -1,6 +1,6 @@
 # signature GROUP
 
-[Core Algebra and Algebraic Domains](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **GROUP**
+[Core Algebra and Algebraic Domains](../README.md) &rsaquo; Mathematics &rsaquo; **GROUP**
 
 |  |  |
 | --- | --- |

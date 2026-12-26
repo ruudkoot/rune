@@ -1,6 +1,6 @@
 # signature SPEECH_LIMITS
 
-[Speech Processing, Synthesis, and Recognition](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **SPEECH_LIMITS**
+[Speech Processing, Synthesis, and Recognition](../README.md) &rsaquo; Machine learning and NLP &rsaquo; **SPEECH_LIMITS**
 
 |  |  |
 | --- | --- |

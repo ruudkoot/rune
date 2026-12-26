@@ -2,7 +2,7 @@
    forecasting, VAR/SVAR/IRF/FEVD/Johansen/VECM multivariate analysis, and
    ARCH-LM, GARCH/EGARCH/GJR-GARCH/APARCH, and DCC-GARCH volatility models.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature TIME_SERIES =
 sig
   (* Deterministic trend specification for unit-root tests and VAR/VECM models. *)

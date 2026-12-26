@@ -1,7 +1,7 @@
 (* Pure tensor-level neural network forward kernels dispatched through
    `NnBackend`, shared by `NnLayer`, `OnnxRuntime`, `LlmRuntime`, and `SpeechWhisper`.
 
-   Area: Machine learning, NLP, and vision
+   Area: Machine learning and NLP
 
    Equivalents: PyTorch `torch.nn.functional`; Flax/JAX `jax.nn`;
    ONNX Runtime operator kernels; ggml forward ops. *)

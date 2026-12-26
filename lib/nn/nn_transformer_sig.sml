@@ -4,7 +4,7 @@
    Equivalents: PyTorch `torch.nn.TransformerEncoderLayer` /
    `TransformerDecoderLayer`, HuggingFace Llama/Qwen/GPT decoder stacks.
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 signature NN_TRANSFORMER =
 sig
   (* Normalization kind used at attention and FFN residual boundaries. *)

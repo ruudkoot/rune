@@ -2,7 +2,7 @@
    market dependency identifiers, structured risk-factor pillar keys, and
    ISDA SIMM / Basel III FRTB risk-class taxonomy.
 
-   Area: Mathematics, time, and finance
+   Area: Time and finance
 
    Equivalents: QuantLib `Money` / `Currency`; OpenGamma Strata `CurrencyAmount` / `MultiCurrencyAmount`. *)
 signature MONEY =

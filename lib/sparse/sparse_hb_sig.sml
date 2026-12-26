@@ -6,7 +6,7 @@
    Equivalents: SciPy `hb_read` and `hb_write`, Harwell-Boeing /
    Rutherford-Boeing format, Julia `HarwellRutherfordBoeing`.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature SPARSE_HB =
 sig
   (* Harwell-Boeing scalar value classification from `MXTYPE[0]`. *)

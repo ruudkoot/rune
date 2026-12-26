@@ -1,6 +1,6 @@
 # signature POLY_FACTOR
 
-[Polynomials](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **POLY_FACTOR**
+[Polynomials](../README.md) &rsaquo; Mathematics &rsaquo; **POLY_FACTOR**
 
 |  |  |
 | --- | --- |

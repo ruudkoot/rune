@@ -367,8 +367,8 @@ all: vm boot runedoc runeffi basis-cache
 # file: every compile derives it from the library's build file and its
 # sources, and keeps it in its store (LibraryIndex; docs/build.md).
 # the libraries of docs/plans/repl.md (The libraries)
-REPL_LIBS := collections binary source checksum io suffix unicode encoding idna uri entities random json json/path yaml toml ini sexpr asn1 asn1/xer asn1/jer sgml terminal digest crypto pki tls quic http jsonrpc dap pretty pretty/repl markdown markdown/frontmatter xml regex xlink xinclude xdm xpath xsd relaxng xquery xslt xproc compress archive zip arj lha 7z tar xmldsig formula opc ooxml odf/package odf mathml mathml/draw mathml/eval rdf rdf/http rdf/sqlite riff ogg midi midi/net audio wav flac binfmt binfmt/obj x64 aarch64 native link color geom2d geom3d math/float css icc exif image png jpeg tiff opentype font draw svg svg/draw pdf pdf/draw pdf/xmp calendar viz plot calendar/plot graphviz finance logic rational math/algebra math/data math/nt math/realinf math/poly math/padic math/linalg math/nf math/csa math/curve math/modform math/lfun compat/pari compat/pari/plot tensor tensor/io tensor/image tensor/audio tensor/relation tensor/realinf sparse sparse/io sparse/plot autograd fft fft/autograd fft/plot nn nn/onnx nn/llm nn/whisper ml ml/io ml/relation ml/plot stats/core stats stats/relation stats/io stats/plot bdd simplex fd graph graph/exact graph/sparse dot dot/graph dot/viz graphio graphio/viz sqlite csv protobuf relation cube zmtp jupyter lsp net/addr net net/sim html astro astro/io astro/ephem astro/healpix astro/plot astro/relation bio bio/io bio/plot bio/graph bio/relation chem chem/io chem/draw gis gis/io gis/sqlite gis/raster gis/viz gis/geoip gis/network gis/network/io nlp nlp/tokenizers nlp/morph nlp/speech nlp/draw nlp/relation mesh mesh/csg mesh/geom mesh/io mesh/draw units units/tensor units/realinf units/relation units/plot
-DOCS_DEDICATED_LIBS := random rational bdd simplex fd graph/exact graph/sparse net/addr net net/sim rdf/http rdf/sqlite midi/net json/path asn1/xer asn1/jer pretty/repl markdown/frontmatter odf/package svg/draw pdf/draw pdf/xmp mathml/draw mathml/eval math/algebra math/data math/nt math/float math/realinf math/poly math/padic math/linalg math/nf math/csa math/curve math/modform math/lfun compat/pari compat/pari/plot calendar/plot dot/graph dot/viz graphio/viz binfmt/obj tensor/io tensor/image tensor/audio tensor/relation tensor/realinf sparse/io sparse/plot fft/autograd fft/plot nn/onnx nn/llm nn/whisper ml/io ml/relation ml/plot stats/core stats/relation stats/io stats/plot astro/io astro/ephem astro/healpix astro/plot astro/relation bio/io bio/plot bio/graph bio/relation chem/io chem/draw gis/io gis/sqlite gis/raster gis/viz gis/geoip gis/network gis/network/io nlp/tokenizers nlp/morph nlp/speech nlp/draw nlp/relation mesh/csg mesh/geom mesh/io mesh/draw units/tensor units/realinf units/relation units/plot
+REPL_LIBS := collections binary source checksum io suffix unicode encoding idna uri entities random json json/path yaml toml ini sexpr asn1 asn1/xer asn1/jer sgml terminal digest crypto pki tls quic http jsonrpc dap pretty pretty/repl markdown markdown/frontmatter xml regex xlink xinclude xdm xpath xsd relaxng xquery xslt xproc compress archive zip arj lha 7z tar xmldsig formula opc ooxml odf/package odf mathml mathml/draw mathml/eval rdf rdf/http rdf/sqlite riff ogg midi midi/net audio wav flac binfmt binfmt/obj x64 aarch64 native link color geom2d geom3d math/float css icc exif image png jpeg tiff opentype font draw svg svg/draw pdf pdf/draw pdf/xmp calendar viz plot calendar/plot graphviz finance logic rational math/algebra math/data math/nt math/realinf math/poly math/padic math/linalg math/nf math/csa math/curve math/modform math/lfun compat/pari compat/pari/plot tensor tensor/io tensor/image tensor/audio tensor/relation tensor/realinf sparse sparse/io sparse/plot autograd fft fft/autograd fft/plot nn nn/onnx nn/llm nn/whisper ml ml/io ml/relation ml/plot stats/core stats stats/relation stats/io stats/plot bdd simplex fd graph graph/exact graph/sparse dot dot/graph dot/viz graphio graphio/viz sqlite csv protobuf relation cube zmtp jupyter lsp language/c language/cpp language/haskell language/prolog language/scheme language/lisp ffi/model ffi/marshal ffi/runtime ffi/win32/common net/addr net net/sim html astro astro/io astro/ephem astro/healpix astro/plot astro/relation bio bio/io bio/plot bio/graph bio/relation chem chem/io chem/draw gis gis/io gis/sqlite gis/raster gis/viz gis/geoip gis/network gis/network/io nlp nlp/tokenizers nlp/morph nlp/speech nlp/draw nlp/relation mesh mesh/csg mesh/geom mesh/io mesh/draw units units/tensor units/realinf units/relation units/plot
+DOCS_DEDICATED_LIBS := random rational bdd simplex fd graph/exact graph/sparse language/c language/cpp language/haskell language/prolog language/scheme language/lisp ffi/model ffi/marshal ffi/runtime ffi/win32/common net/addr net net/sim rdf/http rdf/sqlite midi/net json/path asn1/xer asn1/jer pretty/repl markdown/frontmatter odf/package svg/draw pdf/draw pdf/xmp mathml/draw mathml/eval math/algebra math/data math/nt math/float math/realinf math/poly math/padic math/linalg math/nf math/csa math/curve math/modform math/lfun compat/pari compat/pari/plot calendar/plot dot/graph dot/viz graphio/viz binfmt/obj tensor/io tensor/image tensor/audio tensor/relation tensor/realinf sparse/io sparse/plot fft/autograd fft/plot nn/onnx nn/llm nn/whisper ml/io ml/relation ml/plot stats/core stats/relation stats/io stats/plot astro/io astro/ephem astro/healpix astro/plot astro/relation bio/io bio/plot bio/graph bio/relation chem/io chem/draw gis/io gis/sqlite gis/raster gis/viz gis/geoip gis/network gis/network/io nlp/tokenizers nlp/morph nlp/speech nlp/draw nlp/relation mesh/csg mesh/geom mesh/io mesh/draw units/tensor units/realinf units/relation units/plot
 DOC_LIBS := $(filter-out $(DOCS_DEDICATED_LIBS),$(REPL_LIBS)) compiler
 ARTIFACT_LIBS := viz plot calendar/plot graphviz gis/viz nlp/draw mesh/draw
 
@@ -2059,7 +2059,7 @@ check-docs: check-docs-generated bin/rune-test bin/rune-doc-check
 
 check-docs-generated: $(RUNE) $(RUNEDOC) FORCE
 	$(RUNE_STACK) --basis-check
-	$(RUNEDOC) --lint lib/basis/*.sml lib/random/*.sml lib/rational/*.sml lib/bdd/*.sml lib/simplex/*.sml lib/fd/*.sml lib/test/property/*.sml lib/test/property/basis/*.sml lib/test/property/basis/*/*.sml lib/test/unit/*.sml lib/test/runner/*.sml lib/language/c/*.sml lib/language/cpp/*.sml lib/language/haskell/*.sml lib/language/prolog/*/*.sml lib/language/scheme/*/*.sml lib/language/lisp/*/*.sml lib/ffi/model/*.sml lib/ffi/marshal/*.sml lib/ffi/runtime/*.sml lib/sdl/*.sml lib/ffi/win32/common/*.sml lib/ffi/win32/native/*.sml lib/ffi/win32/sdldriver/*.sml lib/ffi/win32/model/*.sml lib/ffi/win32/mock/*.sml lib/net/*.sml lib/net/addr/*.sml lib/net/sim/*.sml lib/rdf/http/*.sml lib/rdf/sqlite/*.sml lib/midi/net/*.sml lib/json/path/*.sml lib/asn1/xer/*.sml lib/asn1/jer/*.sml lib/markdown/frontmatter/*.sml lib/odf/package/*.sml lib/svg/draw/*.sml lib/pdf/draw/*.sml lib/pdf/xmp/*.sml lib/mathml/draw/*.sml lib/mathml/eval/*.sml $(foreach l,$(REPL_LIBS),lib/$(l)/*.sml) lib/compiler/*.sml lib/compiler/*/*.sml lib/native/backend/*.sml src/*/*.sml && echo "lint-docs: OK (the comments of the libraries and of src are in the language of doc comments)"
+	$(RUNEDOC) --lint lib/basis/*.sml lib/random/*.sml lib/rational/*.sml lib/bdd/*.sml lib/simplex/*.sml lib/fd/*.sml lib/test/property/*.sml lib/test/property/basis/*.sml lib/test/property/basis/*/*.sml lib/test/unit/*.sml lib/test/runner/*.sml lib/language/c/*.sml lib/language/cpp/*.sml lib/language/haskell/*.sml lib/language/prolog/*/*.sml lib/language/scheme/*/*.sml lib/language/lisp/*/*.sml lib/ffi/model/*.sml lib/ffi/marshal/*.sml lib/ffi/runtime/*.sml lib/sdl/*.sml lib/ffi/win32/common/*.sml lib/ffi/win32/native/*.sml lib/ffi/win32/sdldriver/*.sml lib/ffi/win32/model/*.sml lib/ffi/win32/mock/*.sml lib/net/*.sml lib/net/addr/*.sml lib/net/sim/*.sml lib/rdf/http/*.sml lib/rdf/sqlite/*.sml lib/midi/net/*.sml lib/json/path/*.sml lib/asn1/xer/*.sml lib/asn1/jer/*.sml lib/markdown/frontmatter/*.sml lib/odf/package/*.sml lib/svg/draw/*.sml lib/pdf/draw/*.sml lib/pdf/xmp/*.sml lib/mathml/draw/*.sml lib/mathml/eval/*.sml $(wildcard $(foreach l,$(REPL_LIBS),lib/$(l)/*.sml)) lib/compiler/*.sml lib/compiler/*/*.sml lib/native/backend/*.sml src/*/*.sml && echo "lint-docs: OK (the comments of the libraries and of src are in the language of doc comments)"
 	$(RUNEDOC) $(DOCS_BASIS) --check
 	$(RUNEDOC) $(DOCS_RANDOM) --check
 	$(RUNEDOC) $(DOCS_RATIONAL) --check
@@ -3790,15 +3790,11 @@ bin/rune-incremental.rbc: $(RUNE) $(INCREMENTAL_SRCS) tests/runner/incremental-e
 bin/rune-incremental: bin/rune-incremental.rbc bin/runevm Makefile
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\nexec "$$d/runevm" "$$d/rune-incremental.rbc" "$$@"\n' > $@
 	chmod +x $@
-.PHONY: test-bio bioconf test-nlp nlpconf
+.PHONY: test-bio test-nlp
 test-bio: $(RUNE) $(RUNEDOC) vm FORCE bin/rune-test
 	$(RUNE_TEST) 'lib/bio/*' 'lib/bio/io/*' 'lib/bio/plot/*' 'lib/bio/graph/*' 'lib/bio/relation/*' 'lib/examples/bio/*'
-bioconf: bin/rune-external
-	bin/rune-external bioconf
 test-nlp: $(RUNE) $(RUNEDOC) vm FORCE bin/rune-test
 	$(RUNE_TEST) 'lib/nlp/*' 'lib/nlp/tokenizers/*' 'lib/nlp/morph/*' 'lib/nlp/speech/*' 'lib/nlp/draw/*' 'lib/nlp/relation/*' 'lib/examples/nlp/*'
-nlpconf: bin/rune-external
-	bin/rune-external nlpconf
 
 EXTERNAL_SRCS := $(INCREMENTAL_BASE_SRCS) tests/runner/externalchecks.sml tests/runner/mltonmade.sml tests/runner/confharness_sig.sml tests/runner/confharness.sml tests/runner/xmlconf.sml tests/runner/xincludeconf.sml tests/runner/xsdconf.sml tests/runner/qt3conf.sml tests/runner/xqutsconf.sml tests/runner/xqfttsconf.sml tests/runner/xslt30conf.sml tests/runner/xproc30conf.sml tests/runner/svgconf.sml tests/runner/pngconf.sml tests/runner/jpegconf.sml tests/runner/iccconf.sml tests/runner/tiffconf.sml tests/runner/otfconf.sml tests/runner/pdfconf.sml tests/runner/fontconf.sml tests/runner/drawconf.sml tests/runner/plotconf.sml tests/runner/calendarconf.sml tests/runner/financeconf.sml tests/runner/logicconf.sml tests/runner/realinfconf.sml tests/runner/pariconf.sml tests/runner/tensorconf.sml tests/runner/sparseconf.sml tests/runner/fftconf.sml tests/runner/nnconf.sml tests/runner/mlconf.sml tests/runner/plconf.sml tests/runner/sqliteconf.sml tests/runner/relconf.sml tests/runner/cubeconf.sml tests/runner/scmconf.sml tests/runner/clconf.sml tests/runner/yamlconf.sml tests/runner/tomlconf.sml tests/runner/mdconf.sml tests/runner/jsonconf.sml tests/runner/asn1conf.sml tests/runner/iniconf.sml tests/runner/sgmlconf.sml tests/runner/idnaconf.sml tests/runner/zipconf.sml tests/runner/arjconf.sml tests/runner/lhaconf.sml tests/runner/sevenzipconf.sml tests/runner/tarconf.sml tests/runner/ooxmlconf.sml tests/runner/rngconf.sml tests/runner/odfconf.sml tests/runner/pkiconf.sml tests/runner/tlsconf.sml tests/runner/quicconf.sml tests/runner/httpconf.sml tests/runner/mathmlconf.sml tests/runner/rdfconf.sml tests/runner/midiconf.sml tests/runner/wavconf.sml tests/runner/flacconf.sml tests/runner/binfmtconf.sml tests/runner/html5libconf.sml tests/runner/graphconf.sml tests/runner/graphvizconf.sml tests/runner/astroconf.sml tests/runner/bioconf.sml tests/runner/chemconf.sml tests/runner/gisconf.sml tests/runner/statsconf.sml tests/runner/nlpconf.sml tests/runner/meshconf.sml tests/runner/unitsconf.sml tests/runner/external-main.sml
 bin/rune-external.rbc: $(RUNE) $(EXTERNAL_SRCS) FORCE
@@ -3807,19 +3803,24 @@ bin/rune-external: bin/rune-external.rbc bin/runevm Makefile bin/rune-generate b
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\nexec "$$d/runevm" "$$d/rune-external.rbc" "$$@"\n' > $@
 	chmod +x $@
 
-.PHONY: test-stats statsconf
+CONF_TARGETS := xmlconf xinclude xsdtests qt3 xquts xqftts xslt30 xproc30 \
+                svgconf pngconf jpegconf iccconf tiffconf otfconf pdfconf \
+                fontconf drawconf plotconf graphconf graphvizconf calendarconf \
+                financeconf logicconf realinfconf pariconf tensorconf sparseconf \
+                fftconf nnconf mlconf plconf sqliteconf relconf cubeconf \
+                scmconf clconf yamlconf tomlconf mdconf jsonconf asn1conf \
+                iniconf sgmlconf idnaconf zipconf arjconf lhaconf sevenzipconf \
+                tarconf ooxmlconf rngconf odfconf pkiconf tlsconf quicconf \
+                httpconf mathmlconf rdfconf midiconf wavconf flacconf html5lib \
+                binfmtconf astroconf bioconf chemconf gisconf statsconf nlpconf \
+                meshconf unitsconf
+.PHONY: $(CONF_TARGETS) test-stats test-chemconf test-unitsconf
+$(CONF_TARGETS): bin/rune-external
+	bin/rune-external $@
 test-stats: $(RUNE) $(RUNEDOC) vm FORCE bin/rune-test
 	$(RUNE_TEST) 'lib/stats/core/*' 'lib/stats/*' 'lib/stats/relation/*' 'lib/stats/io/*' 'lib/stats/plot/*' 'lib/examples/stats/*'
-statsconf: bin/rune-external
-	bin/rune-external statsconf
-
-.PHONY: test-chemconf sparseconf test-unitsconf
-test-chemconf: bin/rune-external
-	bin/rune-external chemconf
-sparseconf: bin/rune-external
-	bin/rune-external sparseconf
-test-unitsconf: bin/rune-external
-	bin/rune-external unitsconf
+test-chemconf: chemconf
+test-unitsconf: unitsconf
 
 # Generated programs of functors, each compiled with functors as functions
 # and as copies, whole and in units (docs/testing.md, Generated functor

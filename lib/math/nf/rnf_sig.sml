@@ -3,7 +3,7 @@
    conductors, Kummer extensions, relative norm equations, and relative ideal
    arithmetic.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `nfhnf`, `nfhnfmod`, `nfsnf`, `nfdetint`, `rnfinit`,
    `rnfequation`, `rnfbasis`, `rnfhnfbasis`, `rnfpseudobasis`, `rnfsteinitz`,

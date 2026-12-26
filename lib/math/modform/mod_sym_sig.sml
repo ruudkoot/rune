@@ -3,7 +3,7 @@
    curves) and Pollack-Stevens overconvergent p-adic modular symbols & p-adic
    L-functions (`mspadic*`, `ellpadicL`, `ellpadicbsd`, `ellpadiclambdamu`).
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `msinit`, `msdim`, `mscuspidal`, `mseisenstein`,
    `msnew`, `mshecke`, `msatkinlehner`, `msstar`, `mssplit`, `mslattice`,

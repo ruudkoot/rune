@@ -1,23 +1,43 @@
 # Quantized GGUF &amp; LLM Inference
 
-Pure Standard ML GGUF v2/v3 codec and bit-exact GGML, K-Quant, IQ, and TQ
-quantization and fused matrix multiplication kernels.
+Pure Standard ML GGUF v2/v3 codec, bit-exact GGML/K-Quant/IQ/TQ quantization
+kernels, self-contained LLM tokenizers, KV-caches, samplers, autoregressive LLM
+inference, and atomic training checkpoints.
 
-Provides [`GgufQuant`](str/GgufQuant.md) for bit-exact `quantize`, `dequantizeF32`, `dequantizeF64`,
-and fused integer `Q8_0`/`Q8_1`/`Q8_K` `vecDot`, `matVec` (`qgemv`), and
-`matMul` (`qgemm`) kernels across `F64`, `F32`, `F16`, `BF16`, legacy quants
-(`Q4_0`–`Q8_1`), K-quants (`Q2_K`–`Q8_K`), non-linear lookup quants (`IQ4_NL`,
-`IQ4_XS`), and ternary BitNet quants (`TQ1_0`, `TQ2_0`) with `NnBackend` hooks;
-and [`Gguf`](str/Gguf.md) for bomb-bounded \$O(\\text{header})\$ streaming `ByteSource` inspection,
-endianness-aware GGUF v2/v3 decoding and encoding across all 13 metadata value
-types, alignment validation, and tensor decoding.
+\#\# Modules
+
+- [`GgufQuant`](str/GgufQuant.md) ([`GGUF_QUANT`](sig/GGUF_QUANT.md)) -- bit-exact `quantize`, `dequantizeF32`,
+  `dequantizeF64`, and fused integer `Q8_0`/`Q8_1`/`Q8_K` `vecDot`, `matVec`
+  (`qgemv`), and `matMul` (`qgemm`) kernels across `F64`, `F32`, `F16`, `BF16`,
+  legacy quants (`Q4_0`\-`Q8_1`), K-quants (`Q2_K`\-`Q8_K`), non-linear lookup
+  quants (`IQ4_NL`, `IQ4_XS`), and ternary BitNet quants (`TQ1_0`, `TQ2_0`) with
+  `NnBackend` hooks.
+- [`Gguf`](str/Gguf.md) ([`GGUF`](sig/GGUF.md)) -- bomb-bounded \$O(\\text{header})\$ streaming `ByteSource`
+  inspection, endianness-aware GGUF v2/v3 decoding and encoding across all 13
+  metadata value types, alignment validation, and tensor decoding.
+- [`NnTokenizer`](str/NnTokenizer.md) ([`NN_TOKENIZER`](sig/NN_TOKENIZER.md)) -- Byte-Level BPE, SentencePiece BPE,
+  SentencePiece Unigram Viterbi, and WordPiece tokenization loaded from GGUF
+  metadata or HuggingFace `tokenizer.json`.
+- [`LlmConfig`](str/LlmConfig.md) ([`LLM_CONFIG`](sig/LLM_CONFIG.md)) -- declarative transformer architecture descriptor
+  parsed from GGUF metadata or HuggingFace `config.json`.
+- [`LlmKvCache`](str/LlmKvCache.md) ([`LLM_KV_CACHE`](sig/LLM_KV_CACHE.md)) -- per-layer FP32, FP16, and Q8\_0 key/value
+  cache with copy-on-write prefix rollback and sliding-window eviction.
+- [`LlmSampler`](str/LlmSampler.md) ([`LLM_SAMPLER`](sig/LLM_SAMPLER.md)) -- composable token sampling pipeline over
+  `Random.gen` (greedy, temperature, top-k, top-p, min-p, typical-p, Mirostat
+  v2, repetition/frequency penalties, logit bias, and grammar masking).
+- [`LlmRuntime`](str/LlmRuntime.md) ([`LLM_RUNTIME`](sig/LLM_RUNTIME.md)) -- multi-family autoregressive LLM inference
+  runtime loading GGUF and Safetensors models (Llama, Mistral, Qwen2,
+  Gemma/Gemma2, Phi-3, GPT-2, GPT-NeoX, and Mixtral/Qwen MoE).
+- [`NnCheckpoint`](str/NnCheckpoint.md) ([`NN_CHECKPOINT`](sig/NN_CHECKPOINT.md)) -- atomic `TensorBundle` (`"RNN1"` JSON +
+  `.safetensors`) training checkpoint persistence for `ParamTree.t` and
+  training state.
 
 This library is Rune-only: compiled, documented, and executed exclusively with
 `rune` and `runevm` without non-Rune host compiler shims.
 
 [How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
-## Machine learning, NLP, and vision
+## Machine learning and NLP
 
 | Signature |  |
 | --- | --- |

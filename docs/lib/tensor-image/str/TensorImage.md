@@ -1,6 +1,6 @@
 # structure TensorImage
 
-[Tensor Image Bridges](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **TensorImage**
+[Tensor Image Bridges](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; [Structures](../structures.md) &rsaquo; **TensorImage**
 
 |  |  |
 | --- | --- |

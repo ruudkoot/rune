@@ -5,7 +5,7 @@
    Equivalents: SciPy `scipy.sparse.linalg.expm_multiply`, `Expokit`,
    SLEPc `MFN`, Julia `ExponentialUtilities.jl` and `KrylovKit.expintegrator`.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature SPARSE_FUNC =
 sig
   (* Matrix function selector for Krylov action `f(t A) v`. *)

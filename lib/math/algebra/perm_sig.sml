@@ -1,7 +1,7 @@
 (* Finite permutations on `{1, ..., n}` with Lehmer coding, disjoint cycle
    decomposition, order, and parity.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `numtoperm`, `permtonum`, `permcycles`, `permorder`,
    `permsign`; SymPy `Permutation`; SageMath `Permutation`. *)

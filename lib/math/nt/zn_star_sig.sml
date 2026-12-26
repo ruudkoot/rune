@@ -2,7 +2,7 @@
    Coppersmith small-root attack, and Conrey Dirichlet characters with Gauss
    sums and conductor decomposition.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `znstar`, `znprimroot`, `znorder`, `znlog`,
    `zncoppersmith`, `znsubgroupgenerators`, `znchar`, `znconreychar`,

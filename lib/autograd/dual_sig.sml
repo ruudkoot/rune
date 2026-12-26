@@ -4,7 +4,7 @@
    Equivalents: JAX `jax.jvp` scalar duals, Julia `ForwardDiff.Dual`,
    Fike & Alonso (2011) hyper-dual numbers.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature DUAL =
 sig
   (* First-order scalar dual number `(primal, tangent)`. *)

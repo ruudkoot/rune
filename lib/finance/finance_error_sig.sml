@@ -2,7 +2,7 @@
    unstructured `Money.FinanceError of string` under Rune's canonical
    `<Lib>Error` convention.
 
-   Area: Mathematics, time, and finance
+   Area: Time and finance
 
    Equivalents: QuantLib `Error`; OpenGamma Strata `IllegalArgumentException` /
    `MarketDataNotFoundException`. *)

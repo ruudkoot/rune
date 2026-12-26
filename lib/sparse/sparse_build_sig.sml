@@ -4,7 +4,7 @@
    Equivalents: SciPy `dok_array` / `lil_array`, Eigen `Triplet`
    assembly, Julia `spzeros` incremental builders.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature SPARSE_BUILD =
 sig
   (* Policy governing duplicate `(row, col)` entries when freezing a builder. *)

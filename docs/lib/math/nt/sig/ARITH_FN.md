@@ -1,6 +1,6 @@
 # signature ARITH_FN
 
-[Number Theory](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **ARITH_FN**
+[Number Theory](../README.md) &rsaquo; Mathematics &rsaquo; **ARITH_FN**
 
 |  |  |
 | --- | --- |

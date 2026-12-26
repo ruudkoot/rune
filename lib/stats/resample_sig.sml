@@ -2,7 +2,7 @@
    normal/studentized/BCa confidence intervals, jackknife estimation, and exact
    or Monte Carlo permutation tests.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature RESAMPLE =
 sig
   (* Confidence interval construction method for bootstrap replicates. *)

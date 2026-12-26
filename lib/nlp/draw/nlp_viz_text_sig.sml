@@ -1,7 +1,7 @@
 (* Text-level linguistic visualizations: NER/POS highlight strips, subword
    token strips, BPE merge dendrograms, and confusion matrix heatmaps.
 
-   Area: Machine learning, NLP, and vision
+   Area: Machine learning and NLP
 
    See also: `NLP_VIZ_THEME`, `NLP_VIZ_PARSE`, `NLP_DOC`, `TOKENIZER`, `BPE_TOKENIZER`, `NLP_EVAL` *)
 signature NLP_VIZ_TEXT =

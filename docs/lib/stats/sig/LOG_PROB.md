@@ -1,6 +1,6 @@
 # signature LOG_PROB
 
-[Statistical Modeling, Econometrics, Survival, Time Series &amp; Bayesian Inference](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **LOG_PROB**
+[Statistical Modeling, Econometrics, Survival, Time Series &amp; Bayesian Inference](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **LOG_PROB**
 
 |  |  |
 | --- | --- |

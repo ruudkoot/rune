@@ -1,7 +1,7 @@
 (* Budget-guarded exact branch-and-bound and ILP/FD combinatorial solvers for
    maximum clique, chromatic coloring, traveling salesman, and minimum FAS.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics *)
 signature GRAPH_EXACT =
 sig
   (* Dense 0-based vertex identifier shared with `GraphCsr`. *)

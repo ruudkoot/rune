@@ -4,7 +4,7 @@
    Equivalents: PyTorch torch.optim.lr_scheduler,
    Optax schedules (`linear_schedule`, `cosine_decay_schedule`, ...).
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 signature NN_SCHED =
 sig
   (* Metric optimization direction for `ReduceLROnPlateau`. *)

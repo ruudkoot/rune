@@ -4,7 +4,7 @@
    Equivalents: llama.cpp / `ggml` (`ggml-quants.c`, `vec_dot`),
    `candle-core::quantized`.
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 signature GGUF_QUANT =
 sig
   (* GGML tensor storage and quantization format tag matching GGUF enum IDs. *)

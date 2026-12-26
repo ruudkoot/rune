@@ -1,6 +1,6 @@
 # signature NLP_REL
 
-[NLP Relation](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **NLP_REL**
+[NLP Relation](../README.md) &rsaquo; Machine learning and NLP &rsaquo; **NLP_REL**
 
 |  |  |
 | --- | --- |

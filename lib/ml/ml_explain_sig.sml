@@ -7,7 +7,7 @@
    (`TreeExplainer`, `LinearExplainer`, `KernelExplainer`), R `treeshap`/`iml`,
    XGBoost `pred_contribs`/`pred_interactions`.
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 signature ML_EXPLAIN =
 sig
   (* Feature perturbation model for TreeSHAP attribution. *)

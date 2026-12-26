@@ -1,7 +1,7 @@
 (* Pure-SML Klatt (1980) cascade/parallel formant TTS, TD-PSOLA diphone
    concatenative synthesis, SSML rendering, and pluggable TTS backend registry.
 
-   Area: Machine learning, NLP, and vision
+   Area: Machine learning and NLP
 
    See also: `SPEECH_PHONEME`, `SPEECH_G2P`, `SPEECH_SSML`, `AUDIO` *)
 signature SPEECH_TTS =

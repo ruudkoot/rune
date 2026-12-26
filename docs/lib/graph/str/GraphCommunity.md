@@ -1,6 +1,6 @@
 # structure GraphCommunity
 
-[Graph](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **GraphCommunity**
+[Graph](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **GraphCommunity**
 
 |  |  |
 | --- | --- |

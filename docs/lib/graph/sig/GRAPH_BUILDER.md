@@ -1,6 +1,6 @@
 # signature GRAPH_BUILDER
 
-[Graph](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **GRAPH_BUILDER**
+[Graph](../README.md) &rsaquo; Mathematics &rsaquo; **GRAPH_BUILDER**
 
 |  |  |
 | --- | --- |

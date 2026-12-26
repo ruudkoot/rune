@@ -1,6 +1,6 @@
 # Graph Sparse
 
-<!-- Area: Mathematics, time, and finance -->
+<!-- Area: Mathematics -->
 
 Sparse linear-algebra bridges (`GraphSparse`) and spectral community clustering
 (`GraphCommunitySpectral`) for `lib/graph` over `lib/sparse` and `lib/tensor`.

@@ -1,6 +1,6 @@
 # structure MathData
 
-[Math Data](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **MathData**
+[Math Data](../README.md) &rsaquo; Mathematics &rsaquo; [Structures](../structures.md) &rsaquo; **MathData**
 
 |  |  |
 | --- | --- |

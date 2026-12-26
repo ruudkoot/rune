@@ -1,6 +1,6 @@
 # structure Tokenizer
 
-[NLP Tokenizers](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; [Structures](../structures.md) &rsaquo; **Tokenizer**
+[NLP Tokenizers](../README.md) &rsaquo; Machine learning and NLP &rsaquo; [Structures](../structures.md) &rsaquo; **Tokenizer**
 
 |  |  |
 | --- | --- |

@@ -4,7 +4,7 @@
    Equivalents: HuggingFace PEFT `LoraLinear` / `merge_and_unload`,
    Hu et al. (2021) LoRA.
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 signature NN_LORA =
 sig
   (* `loraApply opts (vt, ctx, x)` evaluates `x W^T + b + (alpha/r) * drop(x) A^T B^T`.

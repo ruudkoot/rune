@@ -3,7 +3,7 @@
    ECDF with DKW bands, Q-Q plots, correlation/covariance matrices over
    `RealVector.vector vector`, simple OLS/polynomial fits, and Cleveland LOESS.
 
-   Area: Mathematics, time, and finance
+   Area: Numerical computing and statistics
 
    Equivalents: R `stats` (`quantile`, `density`, `ecdf`, `cov`, `cor`, `loess`);
    NumPy `percentile`/`histogram`/`cov`; SciPy `scipy.stats`. *)

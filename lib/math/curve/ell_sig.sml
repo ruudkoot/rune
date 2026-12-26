@@ -2,7 +2,7 @@
    `FieldCtx` domains: Weierstrass models, group law, torsion, pairings, Velu
    isogenies, Tate local/global reduction, and SEA point counting.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `ellinit`, `ellfromj`, `ellfromeqn`, `ellchangecurve`,
    `ellchangepoint`, `ellchangepointinv`, `ellchangecompose`,

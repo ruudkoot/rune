@@ -39,8 +39,7 @@ struct
   fun isExec (path : string) : bool =
     OS.FileSys.access (path, [OS.FileSys.A_EXEC]) handle OS.SysErr _ => false
 
-  fun parseReal (s : string) : real option =
-    Real.fromString (String.translate (fn #"-" => "~" | c => String.str c) (trim s))
+  val parseReal = ConfHarness.parseReal
 
   fun fmtSci (x : real) : string =
     if Real.isNan x then "nan"
@@ -48,11 +47,10 @@ struct
     else String.translate (fn #"~" => "-" | c => String.str c) (Real.fmt (StringCvt.SCI (SOME 12)) x)
 
   fun approxAbs (eps : real, a : real, b : real) : bool =
-    Real.isFinite a andalso Real.isFinite b andalso Real.abs (a - b) <= eps
+    ConfHarness.approxAbs eps (a, b)
 
   fun approxRel (rel : real, absTol : real, a : real, b : real) : bool =
-    Real.isFinite a andalso Real.isFinite b
-    andalso Real.abs (a - b) <= Real.max (absTol, rel * Real.max (Real.abs a, Real.abs b))
+    ConfHarness.approxRel {rtol = rel, atol = absTol} (a, b)
 
   fun splitLines (txt : string) : string list =
     List.filter (fn s => s <> "")
@@ -66,36 +64,12 @@ struct
   fun splitTab (ln : string) : string list =
     String.fields (fn c => c = #"\t") ln
 
-  val keepSeq = ref 0
-
   fun withWorkDir (keep : bool) (prefix : string) (f : string -> 'a) : 'a =
-    if not keep then ConfHarness.withTempDir prefix f
-    else
-      let
-        val id = !keepSeq
-        val () = keepSeq := id + 1
-        val pid = SysWord.toInt (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))
-        val clean = if prefix = "" then "unitsconf" else prefix
-        val dir = "/tmp/" ^ clean ^ "_keep_" ^ Int.toString pid ^ "_" ^ Int.toString id
-        val () = FileIo.mkdirs dir
-        val () = print ("  [keep] preserved temp dir: " ^ dir ^ "\n")
-      in
-        f dir
-      end
+    ConfHarness.withWorkDir {prefix = prefix, keep = keep} (fn dir =>
+      (if keep then print ("  [keep] preserved temp dir: " ^ dir ^ "\n") else ();
+       f dir))
 
-  fun findOnPath (binName : string) : string option =
-    let
-      val pEnv = Option.getOpt (OS.Process.getEnv "PATH", "/usr/bin:/bin:/usr/local/bin")
-      val dirs = String.fields (fn c => c = #":") pEnv
-      fun search [] = NONE
-        | search (d :: ds) =
-            if d = "" then search ds
-            else
-              let val cand = joinPath (d, binName)
-              in if isExec cand then SOME cand else search ds end
-    in
-      search dirs
-    end
+  val findOnPath = ConfHarness.whichTool
 
   fun pythonBin () : string option =
     if isExec "/usr/bin/python3" then SOME "/usr/bin/python3"
@@ -1641,7 +1615,7 @@ struct
 
   fun run (args : string list) : unit =
     let
-      val opts = ConfHarness.parseCli args
+      val opts = ConfHarness.parseCliWith {defaultMaxPrint = 30} args
       val modeRef = ref OracleAuto
       val keepRef = ref false
       val helpRef = ref false
@@ -1649,10 +1623,7 @@ struct
       val ucumXmlRef = ref (NONE : string option)
       val codataRef = ref (NONE : string option)
       val udunitsRef = ref (NONE : string option)
-      val hasMax = List.exists (fn a =>
-        a = "--max-print" orelse a = "--max-errors"
-        orelse String.isPrefix "--max-print=" a orelse String.isPrefix "--max-errors=" a) args
-      val maxPrintRef = ref (if hasMax then #maxPrint opts else 30)
+      val maxPrintRef = ref (#maxPrint opts)
 
       fun parse [] = ()
         | parse ("--help" :: _) = helpRef := true

@@ -1,6 +1,6 @@
 # structure ChemDepict
 
-[Molecular Visualization](../README.md) &rsaquo; Graphics &rsaquo; [Structures](../structures.md) &rsaquo; **ChemDepict**
+[Molecular Visualization](../README.md) &rsaquo; Science and engineering &rsaquo; [Structures](../structures.md) &rsaquo; **ChemDepict**
 
 |  |  |
 | --- | --- |

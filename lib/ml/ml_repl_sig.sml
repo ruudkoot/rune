@@ -8,7 +8,7 @@
    `MlCluster.kmeans_model`, and `MlDimReduce.pca_model`. In batch programs
    compiled by `rune`, printer registration is a zero-cost no-op.
 
-   Area: Machine learning, NLP, and vision
+   Area: Machine learning and NLP
 
    Equivalents: scikit-learn `__repr__` / HTML estimator diagrams;
    Poly/ML `PolyML.addPrettyPrinter`; `PrettyRepl`. *)

@@ -5,7 +5,7 @@
    Equivalents: Optax (`chain`, `multi_transform`, `adamw`, `lion`, `muon`),
    PyTorch torch.optim.{SGD, AdamW, RMSprop, Adagrad, Adadelta, LBFGS}.
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 signature NN_OPTIM =
 sig
   (* Opaque state threaded across optimizer update steps. *)

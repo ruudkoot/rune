@@ -2,7 +2,7 @@
    dynamically-typed sparse matrices, N-D sparse tensors, direct solver
    factorizations, and Krylov convergence traces via `lib/pretty`.
 
-   Area: Mathematics, time, and finance
+   Area: Numerical computing and statistics
 
    Equivalents: SciPy `scipy.sparse` `spmatrix.__str__` / MATLAB `spy`;
    `TensorPretty`. *)

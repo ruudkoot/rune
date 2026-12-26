@@ -1,6 +1,6 @@
 # Number Fields
 
-<!-- Area: Mathematics, time, and finance -->
+<!-- Area: Mathematics -->
 
 Algebraic number fields `K = Q[x]/(T(x))` in pure Standard ML '97 over
 Rune's GMP-backed `IntInf`, `lib/rational`, `lib/random`, `lib/math/algebra`,

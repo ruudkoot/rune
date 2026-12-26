@@ -3,7 +3,7 @@
    operations) over `FIELD`, `RingCtx.field_ctx`, `MPoly.mono`,
    `MathError.Error`, and `MathBudget.t`.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: Singular `std`/`groebner`; SageMath `Ideal.groebner_basis`;
    SymPy `sympy.polys.polytools.groebner`; Magma `GroebnerBasis`. *)

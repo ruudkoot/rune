@@ -1,7 +1,7 @@
 (* Cremona elliptic curve database: name conversion, lookup by label or
    conductor, curve identification, and streaming iteration.
 
-   Area: Mathematics, time, and finance
+   Area: Mathematics
 
    Equivalents: PARI/GP `ellconvertname`, `ellidentify`, `ellsearch`, `forell`. *)
 signature ELL_DB =

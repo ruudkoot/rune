@@ -4,7 +4,7 @@
    Equivalents: PyTorch `torch.nn.init`, JAX `jax.nn.initializers`,
    Flax `linen.initializers`.
 
-   Area: Machine learning, NLP, and vision *)
+   Area: Machine learning and NLP *)
 signature NN_INIT =
 sig
   (* Fan computation mode for Kaiming (He) variance-scaling initializers. *)

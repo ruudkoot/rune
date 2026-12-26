@@ -18,15 +18,13 @@ struct
   val readBytes = FileIo.readBytes
 
   fun runShellCapture cmd =
-    ConfHarness.withTempDir "mathmlconf_sh" (fn dir =>
-      let
-        val outF = OS.Path.concat (dir, "out")
-        val status = OS.Process.system (cmd ^ " > " ^ shQuote outF ^ " 2>&1")
-      in (OS.Process.isSuccess status, readText outF) end)
+    let
+      val {status, stdout} = ConfHarness.runShellCapture (cmd ^ " 2>&1")
+    in
+      (OS.Process.isSuccess status, stdout)
+    end
 
-  fun whichTool name =
-    let val (ok, out) = runShellCapture ("command -v " ^ shQuote name)
-    in if ok andalso trim out <> "" then SOME (trim out) else NONE end
+  val whichTool = ConfHarness.whichTool
 
   (* Group 1: Offline W3C MathML 3.0 / Core / 4.0 golden conformance *)
   fun checkOfflineGolden () : bool * string =

@@ -1,6 +1,6 @@
 # signature BINFMT_ELF_COMPRESSED
 
-[\`lib/binfmt/obj\`](../README.md) &rsaquo; Compiler and languages &rsaquo; **BINFMT_ELF_COMPRESSED**
+[Object Formats, Static Linker, and Binary Inspection](../README.md) &rsaquo; Compiler and languages &rsaquo; **BINFMT_ELF_COMPRESSED**
 
 |  |  |
 | --- | --- |

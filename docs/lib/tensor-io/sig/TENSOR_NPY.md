@@ -1,6 +1,6 @@
 # signature TENSOR_NPY
 
-[Tensor I/O &amp; Containers](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **TENSOR_NPY**
+[Tensor I/O &amp; Containers](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **TENSOR_NPY**
 
 |  |  |
 | --- | --- |

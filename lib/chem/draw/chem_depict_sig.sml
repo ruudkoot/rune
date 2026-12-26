@@ -2,7 +2,7 @@
    and `Image.t` rasterization) with stereo wedges, inner-ring double bonds,
    aromatic rendering, highlights, reaction schemes, and `VizFigure` grids.
 
-   Area: Graphics
+   Area: Science and engineering
 
    See also: `CHEM_DRAW_THEME`, `CHEM_DRAW3D`, `ChemCoord2d`, `ChemReaction`, `VizFigure` *)
 signature CHEM_DEPICT =

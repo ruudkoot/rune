@@ -1,6 +1,6 @@
 # signature TENSOR_REALINF
 
-[Tensor RealInf Bridges](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **TENSOR_REALINF**
+[Tensor RealInf Bridges](../README.md) &rsaquo; Numerical computing and statistics &rsaquo; **TENSOR_REALINF**
 
 |  |  |
 | --- | --- |

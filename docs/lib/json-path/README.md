@@ -1,4 +1,4 @@
-# \`lib/json/path\`
+# JSONPath
 
 RFC 9535 JSONPath compiler and evaluator over `lib/json`, powered by `lib/regex`
 RFC 9485 I-Regexp. Split out of `lib/json` so `lib/json` stays Tier-A

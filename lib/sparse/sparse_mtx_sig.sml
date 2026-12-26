@@ -6,7 +6,7 @@
    Equivalents: SciPy `mmread` and `mmwrite`, NIST Matrix Market format,
    R Matrix `readMM` and `writeMM`, Julia `MatrixMarket`.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature SPARSE_MTX =
 sig
   (* Matrix Market data organization format. *)

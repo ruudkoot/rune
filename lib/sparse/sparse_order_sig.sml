@@ -8,7 +8,7 @@
    HSL `MC64`, SciPy `scipy.sparse.csgraph` (`reverse_cuthill_mckee`,
    `maximum_bipartite_matching`), R `Matrix::amd`, `Matrix::colamd`, `Matrix::dmperm`.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature SPARSE_ORDER =
 sig
   (* Fill-reducing permutation ordering strategy. *)

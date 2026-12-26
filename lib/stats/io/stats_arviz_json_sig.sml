@@ -5,7 +5,7 @@
    Equivalents: Python ArviZ `InferenceData` JSON and NetCDF/NPZ
    archive interchange.
 
-   Area: Mathematics, time, and finance *)
+   Area: Numerical computing and statistics *)
 signature STATS_ARVIZ_JSON =
 sig
   (* `encode idata` serializes `idata` as compact ArviZ-compatible `InferenceData` JSON.

@@ -1,6 +1,6 @@
 # Tensor Image Bridges
 
-<!-- Area: Mathematics, time, and finance -->
+<!-- Area: Numerical computing and statistics -->
 
 Lossless bridge (`TensorImage`) between `lib/tensor` (`Tensor.u8`,
 `Tensor.f32`, `Tensor.f64`) and `lib/image` (`Image.t`), supporting

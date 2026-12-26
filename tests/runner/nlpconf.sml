@@ -86,7 +86,7 @@ struct
     OS.Path.concat (repoRoot (), OS.Path.concat ("tests/lib/unicode", rel))
 
   fun approx (a : real, b : real, eps : real) : bool =
-    Real.isFinite a andalso Real.isFinite b andalso Real.abs (a - b) <= eps
+    ConfHarness.approxAbs eps (a, b)
 
   fun relApprox (a : real, b : real, relEps : real, absEps : real) : bool =
     Real.isFinite a andalso Real.isFinite b
@@ -98,8 +98,7 @@ struct
   fun minusToTilde (s : string) : string =
     String.translate (fn #"-" => "~" | c => String.str c) s
 
-  fun parseReal (s : string) : real option =
-    Real.fromString (minusToTilde (trim s))
+  val parseReal = ConfHarness.parseReal
 
   fun fmtReal (d : int) (x : real) : string =
     if Real.isFinite x then
@@ -160,13 +159,8 @@ struct
       (OS.Process.isSuccess st, out, err)
     end
 
-  fun whichTool (dir : string, name : string) : string option =
-    let
-      val (ok, out, _) = runShellCapture (dir, "which_" ^ name, "command -v " ^ shQuote name)
-      val t = trim out
-    in
-      if ok andalso t <> "" then SOME t else NONE
-    end
+  fun whichTool (_ : string, name : string) : string option =
+    ConfHarness.whichTool name
 
   fun checkPythonPkg (dir : string, pyBin : string, pkg : string) : bool =
     let
@@ -1447,7 +1441,7 @@ struct
 
   fun run (args : string list) : unit =
     let
-      val opts = ConfHarness.parseCli args
+      val opts = ConfHarness.parseCliWith {defaultMaxPrint = 30} args
       val noOracle = ref false
       val reqOracles = ref false
       val onlyRef = ref (NONE : string option)
@@ -1509,11 +1503,7 @@ struct
       else
         ConfHarness.withTempDir "nlpconf" (fn dir =>
           let
-            val maxPrint =
-              if List.exists (fn a => a = "--max-print" orelse String.isPrefix "--max-print=" a) args
-              then #maxPrint opts
-              else 30
-            val tally = ConfHarness.newTally {suite = "nlpconf", maxPrint = maxPrint}
+            val tally = ConfHarness.newTally {suite = "nlpconf", maxPrint = #maxPrint opts}
             val reqSkips = ref 0
             val verbose = #verbose opts
 
