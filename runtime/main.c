@@ -108,6 +108,7 @@ static void usage(void) {
         "                  of it is for, and perf's jitdump of it (runtime/register/jit/dump.c)\n"
         "  --jit-profile   register VM: count what compiled code calls, branches and loops on (--jit-stats shows them)\n"
         "  --jit-check     register VM: run a few bytes of code from executable memory and exit\n"
+        "  --jit-region=R  register VM: once or none, less memory for code than the system gives, as where a sandbox refuses it\n"
         "  --jit-returns=R register VM: jmp or call, how compiled code returns (docs/plans/native-frames.md, M7)\n"
         "  --native[=FILE] register VM: run the native code `rune --native` made of the program (FILE, else\n"
         "                  the program's name with .nat for .rbc), the JIT the functions it lacks\n"

@@ -2550,6 +2550,9 @@ becomes critical:
   start small; code patching that needs no synchronisation while there
   is one OS thread. What a scheduler across OS threads adds later:
   `membarrier` or dual-mapped code, and the compiling thread of D13.
+  (Done otherwise since, by the concurrent runtime's M6: the code is mapped
+  twice, and nothing published is patched, so that nothing needs a
+  synchronisation: runtime/register/README.md, *The region*.)
 * **Delimited continuations.** The owner's notes want one-shot fibers
   first and the exception as the abort-only case. What this roadmap
   gives: frames on the VM's stack at every tier (D4), captured only at

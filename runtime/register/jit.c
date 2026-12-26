@@ -18,6 +18,55 @@
 #define DEFAULT_CALLS 100
 #define DEFAULT_WORK 100
 
+int jit_region_map(VM *vm, JitProgram *jit, size_t cap, uint8_t *own) {
+    int most = vm->shared->jit.region;
+    void *mem = NULL, *write = NULL;
+    jit->region = JIT_REGION_TWICE;
+    if (most == JIT_REGION_TWICE) mem = sys_code_twice(cap, own, &write);
+    if (!mem) {
+        jit->region = JIT_REGION_ONCE;
+        if (most != JIT_REGION_NONE) write = mem = own ? own : sys_code_alloc(cap);
+    }
+    if (!mem) { jit->region = JIT_REGION_NONE; return 0; }
+    jit->code_mem = mem;
+    jit->code_write = write;
+    jit->code_ours = !own;
+    jit->code_cap = jit->code_top = cap;
+    jit->code_used = 0;
+    return 1;
+}
+void jit_region_free(JitProgram *jit) {
+    if (jit->code_mem && jit->region == JIT_REGION_TWICE) sys_code_twice_free(jit->code_mem, jit->code_write, jit->code_cap);
+    else if (jit->code_mem && jit->code_ours) sys_code_free(jit->code_mem, jit->code_cap);
+    jit->code_mem = jit->code_write = NULL;
+}
+int jit_code_write(VM *vm, JitProgram *jit, size_t off, const uint8_t *code, size_t n) {
+    if (off < jit->code_used || off > jit->code_top || n > jit->code_top - off) vm_fatal(vm, "the JIT was to write code where its region has some");
+    if (jit->full) return 0;
+    if (jit->code_forked) {
+        if (!sys_code_twice_again(jit->code_mem, jit->code_write, jit->code_cap, jit->code_used, jit->code_top)) { jit->full = 1; return 0; }
+        jit->code_forked = 0;
+    }
+    if (jit->region == JIT_REGION_TWICE) memcpy(jit->code_write + off, code, n);
+    else {
+        /* the pages it lands on alone are made writable and executable
+           again: protecting the whole region, 64 MB, for each function was
+           most of a compile on Windows */
+        size_t page = sys_code_page();
+        size_t lo = off & ~(page - 1), hi = (off + n + page - 1) & ~(page - 1);
+        if (vm->shared->workers->next_worker || !sys_code_protect(jit->code_mem + lo, hi - lo, 0)) { jit->full = 1; return 0; }
+        memcpy(jit->code_mem + off, code, n);
+        if (!sys_code_protect(jit->code_mem + lo, hi - lo, 1)) {
+            if (jit->code_used) vm_fatal(vm, "the JIT's code cannot be made executable again");
+            jit->full = 1;
+            return 0;
+        }
+        if (jit->code_used) jit->protections += 2;
+    }
+    sys_code_flush(jit->code_mem + off, n);
+    return 1;
+}
+
 static void free_tables(JitProgram *jit) {
     for (uint32_t i = 0; jit->codes && i < jit->nfuncs; i++) {
         free(jit->codes[i].osr_pcs); free(jit->codes[i].osr_offs); free(jit->codes[i].callers);
@@ -36,7 +85,7 @@ void jit_release(JitProgram *jit) {
     free(jit->fatals); free(jit->ranges); free(jit->dying);
     free(jit->tramp_from); free(jit->tramp_to);
     if (jit->perf_map) fclose(jit->perf_map);
-    if (jit->code_ours) sys_code_free(jit->code_mem, jit->code_cap);
+    jit_region_free(jit);
     free(jit);
 }
 
@@ -529,6 +578,10 @@ void jit_print_stats(VM *vm) {
         fprintf(stderr, "runevm: jit: code invalidated %llu times, for which %llu stacks, %llu frames and %llu handlers were walked\n",
                 (unsigned long long)jit->invalidations, (unsigned long long)jit->walked_stacks,
                 (unsigned long long)jit->walked_frames, (unsigned long long)jit->walked_handlers);
+    if (jit->code_mem)
+        fprintf(stderr, "runevm: jit: the code's memory is mapped %s; %llu changes of a page's protection since it was made\n",
+                jit->region == JIT_REGION_TWICE ? "twice, to write and to run" : "once", (unsigned long long)jit->protections);
+    else if (jit->full) fprintf(stderr, "runevm: jit: no memory for code: the system refuses it, and nothing is compiled\n");
     fprintf(stderr, "runevm: jit: the walks of the frames looked up %llu return words in the code's tables\n", (unsigned long long)t.walked_landings);
 #ifdef RUNE_ALLOC_RUNS
     {
@@ -599,12 +652,20 @@ int jit_check(void) {
     printf("jit-check: no code for this machine\n");
     return 0;
 #endif
-    size_t size = 4096;
+    /* as the JIT asks for it: mapped twice, else once (JitRegion) */
+    size_t size = 65536;
     char said[SYS_ERROR_MSG];
-    unsigned char *mem = sys_code_alloc(size);
+    void *write = NULL;
+    unsigned char *mem = sys_code_twice(size, NULL, &write);
+    int twice = mem != NULL;
+    if (!twice) {
+        sys_error_msg(sys_errno(), said, sizeof said);
+        printf("jit-check: memory for code cannot be mapped twice (%s): it is mapped once, and its protection changes\n", said);
+        write = mem = sys_code_alloc(size);
+    }
     if (!mem) { sys_error_msg(sys_errno(), said, sizeof said); printf("jit-check: cannot allocate executable memory: %s\n", said); return 1; }
-    for (size_t i = 0; i < sizeof code; i++) mem[i] = code[i];
-    if (!sys_code_protect(mem, size, 1)) { sys_error_msg(sys_errno(), said, sizeof said); printf("jit-check: cannot make the memory executable: %s\n", said); return 1; }
+    memcpy(write, code, sizeof code);
+    if (!twice && !sys_code_protect(mem, size, 1)) { sys_error_msg(sys_errno(), said, sizeof said); printf("jit-check: cannot make the memory executable: %s\n", said); return 1; }
     sys_code_flush(mem, size);
     /* an object pointer is not a function pointer in ISO C: the bytes of
        one become the other through memcpy */
@@ -612,7 +673,8 @@ int jit_check(void) {
     void *at = mem;
     memcpy(&f, &at, sizeof f);
     int got = f();
-    sys_code_free(mem, size);
+    if (twice) sys_code_twice_free(mem, write, size);
+    else sys_code_free(mem, size);
     if (got != 42) { printf("jit-check: the code answered %d, not 42\n", got); return 1; }
     printf("jit-check: ok\n");
     return 0;

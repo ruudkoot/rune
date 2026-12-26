@@ -206,6 +206,7 @@ typedef struct JitOptions {
     uint32_t stress;
     uint32_t tier;           /* --jit-tier=N: the tier functions are compiled at (0: the mode's; M9) */
     uint32_t deopt_stress;   /* --deopt-stress=N: code leaves for the interpreter at every Nth instruction boundary (M11) */
+    int region;              /* --jit-region=once|none: less than the system gives the memory of the code, as where a sandbox refuses it (runtime/register/jit.h, JitRegion); 0: what it gives */
     int returns;             /* --jit-returns=jmp|call: how compiled code returns (native-frames.md, M7); 0: the default */
     const char *native;      /* --native[=FILE]: the image of native code to load (jit/aot.c; "" beside the program); NULL: none */
     const char *native_rbc;  /* the program's file, which the image is checked against */
@@ -1588,7 +1589,9 @@ int vm_isa_after_load(VM *vm, char *err, size_t errlen);
    the JIT's state, whose code the VM's thread may still have frames of
    while it ends -- given back once that thread is gone (VMShared.jit_program);
    and what of it is a worker's and holds no code, given back with the
-   worker (JitOwn) */
+   worker (JitOwn). And what a fork makes of it, told in the child: the
+   memory of its code is the parent's too (sys_code_twice). */
+void vm_isa_forked(VM *vm);
 void vm_isa_report(VM *vm);
 void vm_isa_release(struct JitProgram *jit);
 void vm_isa_worker_release(VM *vm);

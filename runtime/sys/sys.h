@@ -351,7 +351,24 @@ void sys_unsetenv(const char *name);
    it (its instruction cache), and nothing on x86; sys_code_free gives the
    memory back; sys_code_page is the page, the unit sys_code_protect works
    in, so that a caller can protect the pages it wrote alone. sys_none
-   fails the first with ENOSYS. */
+   fails the first with ENOSYS.
+
+   sys_code_twice gives the memory two addresses in place of a protection
+   that changes: what it returns is readable and executable, and *write is
+   the same memory readable and writable, each so from the first to the
+   last, so that code is added while other code there runs. at, where it is
+   not NULL, is where the first is to be: size bytes of this process's at a
+   page, whose place it takes. NULL where the system refuses it -- a
+   sandbox, an at that can be nothing else (Windows) -- or has no such thing
+   (sys_none, a POSIX system other than Linux), at as it was.
+   The memory is a child's of sys_fork too, which would write the parent's
+   code: sys_code_twice_again, called in the child before it writes, gives
+   it a copy of its own at both addresses, of the bytes below low and from
+   high on, and 0 where it cannot, after which the child is to write
+   nothing there. sys_code_twice_free gives both mappings back. */
+void *sys_code_twice(size_t size, void *at, void **write);
+int sys_code_twice_again(void *code, void *write, size_t size, size_t low, size_t high);
+void sys_code_twice_free(void *code, void *write, size_t size);
 void *sys_code_alloc(size_t size);
 size_t sys_code_page(void);
 int sys_code_protect(void *code, size_t size, int executable);

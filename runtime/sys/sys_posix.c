@@ -24,6 +24,9 @@
 #include <time.h>
 #include <unistd.h>
 #include <sys/mman.h>
+#if defined(__linux__)
+#include <sys/syscall.h>
+#endif
 #include "glibc_floor.h"   /* (strtol, sscanf, fscanf: _GNU_SOURCE) */
 
 /* POSIX declares it, but only under _GNU_SOURCE in some libraries. */
@@ -3278,6 +3281,76 @@ void sys_code_flush(void *code, size_t size) {
 #endif
 }
 void sys_code_free(void *code, size_t size) { munmap(code, size); }
+#if defined(__linux__)
+/* The memory twice, wherever the system puts it. Shared memory of no file,
+   executable from the first, and mapped again by an mremap of no bytes,
+   the second mapping then made writable: it wants no file and makes no
+   page executable that was not, which a sandbox may refuse (systemd's
+   MemoryDenyWriteExecute), and a profiler takes its code for a JIT's by
+   its name, /dev/zero, as it does not a file's (perf's /tmp/perf-PID.map).
+   Where the mremap is refused -- qemu's of a program for another machine
+   -- a file in memory, mapped twice. */
+static void *twice(size_t size, void **write) {
+    void *x = mmap(NULL, size, PROT_READ | PROT_EXEC, MAP_SHARED | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+    if (x == MAP_FAILED) return NULL;
+    void *w = mremap(x, 0, size, MREMAP_MAYMOVE);
+    if (w != MAP_FAILED && mprotect(w, size, PROT_READ | PROT_WRITE) != 0) { munmap(w, size); w = MAP_FAILED; }
+#ifdef SYS_memfd_create
+    if (w == MAP_FAILED) {
+        munmap(x, size);
+        int fd = (int)syscall(SYS_memfd_create, "rune-jit", 1u);   /* 1: MFD_CLOEXEC */
+        if (fd < 0) return NULL;
+        x = MAP_FAILED;
+        if (ftruncate(fd, (off_t)size) == 0) {
+            x = mmap(NULL, size, PROT_READ | PROT_EXEC, MAP_SHARED, fd, 0);
+            if (x != MAP_FAILED) w = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+        }
+        int e = errno;
+        close(fd);
+        errno = e;
+        if (x == MAP_FAILED) return NULL;
+    }
+#endif
+    if (w == MAP_FAILED) { int e = errno; munmap(x, size); errno = e; return NULL; }
+    *write = w;
+    return x;
+}
+void *sys_code_twice(size_t size, void *at, void **write) {
+    void *w, *x = twice(size, &w);
+    if (!x) return NULL;
+    if (at && mremap(x, size, size, MREMAP_MAYMOVE | MREMAP_FIXED, at) == MAP_FAILED) {
+        int e = errno;
+        munmap(x, size);
+        munmap(w, size);
+        errno = e;
+        return NULL;
+    }
+    *write = w;
+    return at ? at : x;
+}
+int sys_code_twice_again(void *code, void *write, size_t size, size_t low, size_t high) {
+    void *w, *x = twice(size, &w);
+    if (!x) return 0;
+    memcpy(w, code, low);
+    memcpy((char *)w + high, (char *)code + high, size - high);
+    /* where one of the two does not move, the caller writes nothing more,
+       and the code is the parent's or the copy, which are the same */
+    if (mremap(x, size, size, MREMAP_MAYMOVE | MREMAP_FIXED, code) == MAP_FAILED) { munmap(x, size); munmap(w, size); return 0; }
+    sys_code_flush(code, low);
+    sys_code_flush((char *)code + high, size - high);
+    if (mremap(w, size, size, MREMAP_MAYMOVE | MREMAP_FIXED, write) == MAP_FAILED) { munmap(w, size); return 0; }
+    return 1;
+}
+void sys_code_twice_free(void *code, void *write, size_t size) { munmap(code, size); munmap(write, size); }
+#else
+void *sys_code_twice(size_t size, void *at, void **write) { (void)size; (void)at; (void)write; errno = ENOSYS; return NULL; }
+int sys_code_twice_again(void *code, void *write, size_t size, size_t low, size_t high) {
+    (void)code; (void)write; (void)size; (void)low; (void)high;
+    errno = ENOSYS;
+    return 0;
+}
+void sys_code_twice_free(void *code, void *write, size_t size) { (void)code; (void)write; (void)size; }
+#endif
 int sys_code_marker(const char *path) {
     int fd = open(path, O_RDONLY);
     if (fd < 0) return -1;

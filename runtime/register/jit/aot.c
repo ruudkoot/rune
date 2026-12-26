@@ -349,15 +349,13 @@ void nat_load(VM *vm, JitProgram *jit) {
     if (!lp && NAT_ALIGN > 16) jit->code_used = (jit->code_used + NAT_ALIGN - 1) & ~(size_t)(NAT_ALIGN - 1);
     if (!lp && jit->code_used + size + ((size_t)1 << 20) > jit->code_top) nat_refuse(vm, path, "no room in the code region");
     uint8_t *at = lp ? (uint8_t *)(uintptr_t)LINKED_AT(lp, code) : jit->code_mem + jit->code_used;
-    /* a slot of the code: in the image's code, or the executable's bss */
-    uint8_t *slots = lp ? (uint8_t *)(uintptr_t)LINKED_AT(lp, slots) : NULL;
+    /* a slot of the code: in the image's code, filled before that is
+       written into the region, or the executable's bss, whose text nothing
+       writes */
+    uint8_t *slots = lp ? (uint8_t *)(uintptr_t)LINKED_AT(lp, slots) : (uint8_t *)(uintptr_t)code;
     size_t slot_base = lp ? (size_t)lp->slot_base : 0;
     if (slot_base > ncode) nat_refuse(vm, path, "its sizes do not add up");
-#define SLOT(off) (lp ? slots + ((off) - slot_base) : at + (off))
-    size_t page = sys_code_page();
-    size_t lo = jit->code_used & ~(page - 1), hi = (jit->code_used + size + page - 1) & ~(page - 1);
-    if (!lp && !sys_code_protect(jit->code_mem + lo, hi - lo, 0)) nat_refuse(vm, path, "cannot write the code region");
-    if (!lp) memcpy(at, code, ncode);
+#define SLOT(off) (slots + ((off) - slot_base))
     p = helpers;
     for (uint32_t i = 0; i < nhelp; i++) {
         uint32_t off = rd32(p), n = rd32(p + 4);
@@ -378,8 +376,7 @@ void nat_load(VM *vm, JitProgram *jit) {
     }
 #undef SLOT
     if (!lp) {
-        sys_code_protect(jit->code_mem + lo, hi - lo, 1);
-        sys_code_flush(at, ncode);
+        if (!jit_code_write(vm, jit, jit->code_used, code, ncode)) nat_refuse(vm, path, "cannot write the code region");
         jit->code_used += size;
     }
     p = funcs;

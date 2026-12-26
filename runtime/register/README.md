@@ -414,10 +414,10 @@ interpreter's were counted, and a program whose functions are all compiled
 at their first call, as the oracle's are, makes none: nothing was
 invalidated in most runs. The job `jit/@stress` wants invalidations, and frames
 and handlers walked for them.
-`--jit-check` allocates executable memory through the system layer
-(`sys_code_alloc`, `sys_code_protect`, `sys_code_flush`,
-`sys_code_free`; `runtime/sys/sys.h`), writes a few bytes of this machine's code
-into it and runs them. A VM built with `RUNE_JIT=0` has the interpreter
+`--jit-check` asks the system layer for memory for code as the JIT does
+(`sys_code_twice`, or where that is refused, which it says and why,
+`sys_code_alloc` and `sys_code_protect`; `runtime/sys/sys.h`), writes a few
+bytes of this machine's code into it and runs them. A VM built with `RUNE_JIT=0` has the interpreter
 alone and refuses `--jit`.
 
 `jit_run` enters native code through the enter stub (*Tier 1*). Under
@@ -571,8 +571,8 @@ in the same frame, with every value in its slot.
   per extended block), so a sync in its middle gives the VM the count
   less the rest of the run (`Masm.ahead`), and a raise into a handler's
   code takes the count back from the VM --
-  the slow paths, and the code copied into the region, which is one
-  64 MB mapping, executable, made writable to add a function's code. At
+  the slow paths, and the code copied into the region, 64 MB of memory
+  for code (*The region*, below). At
   its start (`jit_region_init`) are the enter and leave stubs, the stub
   of fatal errors, the return trampoline, the stub of a call into the
   interpreter, the return barrier's stub (`ms_emit_barrier`: where the
@@ -602,6 +602,45 @@ in the same frame, with every value in its slot.
   the loop reads them and calls its emitter; the flow, raises and handlers
   of each instruction are the tables of `regops.h`.
 
+**The region** (the concurrent runtime's M6, D56) is mapped twice, at one
+address to run, readable and executable, and at another to write
+(`JitProgram.code_mem`, `code_write`; `sys_code_twice`). So no page of it is
+both, no page's protection changes once it is made, and the code that one
+thread runs stays runnable while another adds some. One function writes it,
+`jit_code_write`: the stubs, a function's code from the start up, the
+code that calls share from the end down, and an image of native code
+(`jit/aot.c`, whose slots are filled before it is copied). It writes where
+there is no code yet and refuses anything else, so that what is published is
+never written: no known call is patched (below), and invalidating a function
+leaves its bytes. Until then the pages a function's code landed on were made
+writable and executable again for each, and those of a call that was patched:
+7,383 changes of a protection while the compiler compiled `nucleic`.
+
+* On Linux the memory is shared and has no file: a mapping of `mmap`'s,
+  executable from the first, and `mremap`'s second mapping of it, made
+  writable. Where that is refused, as under qemu, it is a file in memory
+  (`memfd_create`) mapped twice. The first is preferred because it wants no
+  file, asks for no page to become executable that was not (which systemd's
+  `MemoryDenyWriteExecute` refuses, and the VM of before with it), and
+  because `perf` names code in it by `/tmp/perf-PID.map`, as it does not code
+  in a file. On Windows it is a section of the paging file and two views.
+* Such memory is a forked child's as well as its parent's, whose code the
+  child would write over. So the child takes a copy, at the same two
+  addresses, before it first writes (`vm_isa_forked`,
+  `sys_code_twice_again`); a child that starts another program, as most do,
+  takes none. `tests/register/code-memory.sml` is that.
+* Where the system refuses the two mappings -- a sandbox, a system that is
+  neither Linux nor Windows, an executable of `rune --native` for Windows,
+  whose region is a section of its own file -- the region is mapped once and
+  the pages code lands on change their protection as before, which is right
+  only while no other thread runs code there: with a second worker nothing
+  more is compiled. Where the system refuses any executable page, nothing is
+  compiled and the program runs interpreted. `--jit-stats` says which it was
+  and how often a protection changed; `--jit-region=once` and
+  `--jit-region=none` are the two for a test (`jit/@region`).
+* What the kernel counts as a process's resident memory has the pages of code
+  twice, once an address, though they are there once.
+
 Calls, returns, handlers and `PRIMPUSH` in tier 1 (M5, made lean by M6
 of docs/plans/performance.md and by native-frames.md's M4): a known call
 (`CALLK`, `TAILCALLK`) is in line -- the room checked in the stack's
@@ -629,8 +668,8 @@ callee's word, the jump through the entry), and the call stays so when the
 callee is compiled: **code in the region is never written again**, so that
 a worker may run a function's code while another compiles (the concurrent
 runtime's M6, D57). Before that the jump was made one into the callee's
-code when the callee was compiled (performance M6): 1,406 writes over
-published code while `nucleic` was compiled, for 0.04% of the compiler's
+code when the callee was compiled (performance M6): 1,604 writes over
+published code while the compiler compiled `nucleic`, for 0.04% of its
 instructions; what loses most is a program of small functions that call
 functions compiled after them, `logic` 1.4%. A tail call writes the arguments
 straight into the slots that are the callee's registers where no
@@ -1343,7 +1382,8 @@ it, or for Windows or AArch64 (*For Windows* and *For AArch64* below), and runs 
 assembler, linker or C compiler to do so. `NativeObject` (`lib/native`)
 writes the image's code, its table and the program's `.rbc` as an ELF
 relocatable object -- `.text` the code; `.bss` the slots of its helpers
-and real constants; `.bss.rune.jit` the JIT's region, 64 MB of it;
+and real constants; `.bss.rune.jit` the place of the JIT's region, 64 MB,
+in reach of the code, which the VM maps as *The region* says;
 `.rodata` the bytecode, the table (the image's file without its code) and
 `rune_program`, the `LinkedProgram` of `runtime/vm.h` that says where the
 rest is, each place as its distance from its own word, so that nothing of
@@ -1553,8 +1593,11 @@ native-runtime-windows`, by mingw-w64).
   DLLs alone. It may be loaded anywhere (`DYNAMIC_BASE`,
   `HIGH_ENTROPY_VA`), no section is writable and executable, its import
   slots are read-only once it is loaded, and it has no time or checksum, so
-  that the same program makes the same bytes. The JIT makes its region
-  executable as it does under `bin/runevm.exe`.
+  that the same program makes the same bytes. The JIT's region is the
+  section `.jit`, in reach of the code and known to the unwinder, and Windows
+  maps nothing else in the place of a section: so it is mapped once, not twice as
+  under `bin/runevm.exe` (*The region*), and its pages change their
+  protection as code is added.
 * **Unwinding.** `.pdata` has one `RUNTIME_FUNCTION` for the code of all
   the functions, and one for the JIT's region, both with the enter stub's
   frame as their `UNWIND_INFO` (`.xdata`): eight registers pushed, 232
@@ -1696,7 +1739,8 @@ What the implementation gives:
   aarch64. On aarch64 every general home is a callee-saved register,
   so a call into C keeps it: the code writes it back where a sync
   wants the slot exact, and does not load it again (`as_keeps_g`).
-* **The system**: executable memory and the instruction-cache flush
+* **The system**: memory for code (*The region*) and the
+  instruction-cache flush, asked for the address the code runs at
   (`sys_code_flush`, `__builtin___clear_cache`, which x86-64 needs not).
 
 `bin/runevm-aarch64` is the register VM built for aarch64 with its

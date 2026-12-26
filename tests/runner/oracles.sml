@@ -1290,6 +1290,49 @@ struct
                          ("opt", ["--jit-calls=1", "--jit-work=1", "--jit-stress=5", "--gc-verify", "--nursery", "65536"])]
     end
 
+  (* the memory of the code (README.md, The region): code-memory.sml, which
+     forks and goes on compiling on both sides of the fork, prints the same
+     however that memory is made, and --jit-stats says how it was: mapped
+     twice, with no page's protection changed since; once, with a change
+     before each write and after it; or not at all, with nothing compiled.
+     --jit-region makes what a system leaves that refuses the first, or
+     every executable page. *)
+  fun jitRegion () =
+    let
+      val program = "tests/register/code-memory"
+      val dir = jitDir () ^ "/@region"
+      val () = mkdirs dir
+      fun f x = dir ^ "/" ^ x
+      fun fail why = say ("FAIL jit.@region: " ^ why ^ "\n")
+      fun way (name, options, said, compiles) =
+        let
+          val status = exec {cmd = [jitVm (), "--jit-stats"] @ options @ ["prog.rbc"], dir = SOME dir, stdin = "",
+                             stdout = f ("stdout." ^ name), stderr = f ("stderr." ^ name), timeout = 600}
+          val stats = read (f ("stderr." ^ name))
+        in
+          if status <> 0 then fail (name ^ ": exits with " ^ Int.toString status ^ ": " ^ firstLine (f ("stderr." ^ name)))
+          else if not (same (f ("stdout." ^ name), program ^ ".expected")) then
+            fail (name ^ ": does not print " ^ program ^ ".expected: " ^ difference (program ^ ".expected", f ("stdout." ^ name)))
+          else if not (List.all (fn s => String.isSubstring s stats) said) then
+            fail (name ^ ": --jit-stats does not say " ^ String.concatWith " ... " said)
+          else if compiles = String.isSubstring "jit: 0 of " stats then
+            fail (name ^ (if compiles then ": nothing was compiled" else ": something was compiled"))
+          else ()
+        end
+      val twice = ["the code's memory is mapped twice", "; 0 changes of a page's protection"]
+    in
+      if exec {cmd = ["bin/rune", program ^ ".sml", "-o", f "prog.rbc"], dir = NONE, stdin = "", stdout = "", stderr = f "cerr",
+               timeout = 0} <> 0
+      then fail (program ^ ".sml does not compile: " ^ firstNonEmpty (f "cerr"))
+      else
+        List.app way
+          [("default", [], twice, true),
+           ("baseline", ["--jit=baseline", "--jit-calls=1", "--jit-work=1"], twice, true),
+           ("opt", ["--jit=all", "--jit-tier=2"], twice, true),
+           ("once", ["--jit-region=once"], ["the code's memory is mapped once"], true),
+           ("none", ["--jit-region=none"], ["no memory for code"], false)]
+    end
+
   (* A register program in the independent fixture assembler's text. *)
   fun assemble (rasm, rbc) =
     ((write (rbc, BytecodeFixture.assemble {opdefs = "runtime/register/regs.def", primdefs = "runtime/prims.def", listing = rasm}); true)
@@ -2160,6 +2203,7 @@ struct
     | ["jit-one-with", compiler, b, src] => SOME (fn () => jitOneWith (compiler, b, src))
     | ["jit-one-output", compiler, b, src] => SOME (fn () => jitOneOf false (compiler, b, src))
     | ["jit-probe"] => SOME jitProbe
+    | ["jit-region"] => SOME jitRegion
     | ["jit-stress"] => SOME jitStress
     | ["aot-one", src] => SOME (fn () => aotOne (forHere, src, [("O1", [])]))
     | ["aot-one", "--levels", src] => SOME (fn () => aotOne (forHere, src, aotLevels))
@@ -2265,7 +2309,7 @@ struct
       Test.describe nm
         (List.map (tier "check")
            (List.map (fn src => j (jitName src, ["jit-one", src], [], 600, 3600)) (langPerf @ ["tests/opt/prims.sml"])
-            @ [j ("@probe", ["jit-probe"], [], 200, 600), j ("@stress", ["jit-stress"], [], 200, 600),
+            @ [j ("@probe", ["jit-probe"], [], 200, 600), j ("@stress", ["jit-stress"], [], 200, 600), j ("@region", ["jit-region"], [], 200, 600),
                j ("@every-opcode", ["jit-every-opcode"], [], 500, 600)]
             @ List.map (fn w => j ("@fatal-" ^ w, ["jit-fatal", w], [], 200, 600)) ["call", "decon", "global"]
             @ [j ("@every-instruction", ["jit-every-instruction"],

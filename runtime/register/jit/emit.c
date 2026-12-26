@@ -2237,7 +2237,7 @@ static const void *apply_shared(Jit *j, uint32_t n, int tail) {
     m.win = j->m.win; m.nfields = UINT32_MAX;   /* (Windows's convention as the function's) */
     m.alloc_reg = 1;   /* as every function's code keeps it (compile.c) */
     emit_apply_shared(j->vm, &m, n, tail);
-    const void *at = m.a.failed ? NULL : jit_place_shared(jit, m.a.buf, m.a.n);
+    const void *at = m.a.failed ? NULL : jit_place_shared(j->vm, jit, m.a.buf, m.a.n);
     as_free(&m.a);
     jit->apply_shared[tail][n] = at;
     return at;

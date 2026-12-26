@@ -235,8 +235,9 @@ keep these invariants:
   (`JitProgram.calls`) and nowhere else -- a known
   call's jump into its callee's code, which a caller compiled after its
   callee has (one compiled before goes through the table for good: code
-  once published is never written again), makes the caller depend on it
-  (`jit_depend`) -- so that
+  once published is never written again, and `jit_code_write` alone writes
+  the region, which is mapped twice so that no page's protection changes),
+  makes the caller depend on it (`jit_depend`) -- so that
   invalidating a function's code is a walk over the frames and handlers
   and a store into the table (`jit_invalidate`). Compiled code keeps the
   frame in `r14` alone: `VM.fp` and `VM.func` are right only where the

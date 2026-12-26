@@ -161,19 +161,13 @@ void jit_landing_here(Jit *j, uint32_t pc) {
 
 /* code shared by the functions' code (item 24: jit/emit.c, apply_shared),
    n bytes that refer to nothing outside themselves by address: placed
-   from the region's top down, below what was placed before, its pages
-   alone made writable; NULL where the region has no room past its
-   functions and a megabyte for more */
-const void *jit_place_shared(JitProgram *jit, const uint8_t *code, size_t n) {
+   from the region's top down, below what was placed before; NULL where the
+   region has no room past its functions and a megabyte for more */
+const void *jit_place_shared(VM *vm, JitProgram *jit, const uint8_t *code, size_t n) {
     size_t size = (n + 15) & ~(size_t)15;
     if (!jit->code_mem || jit->code_top < jit->code_used + size + ((size_t)1 << 20)) return NULL;
     size_t at = jit->code_top - size;
-    size_t page = sys_code_page();
-    size_t lo = at & ~(page - 1), hi = (jit->code_top + page - 1) & ~(page - 1);
-    if (!sys_code_protect(jit->code_mem + lo, hi - lo, 0)) return NULL;
-    memcpy(jit->code_mem + at, code, n);
-    sys_code_protect(jit->code_mem + lo, hi - lo, 1);
-    sys_code_flush(jit->code_mem + at, n);
+    if (!jit_code_write(vm, jit, at, code, n)) return NULL;
     jit->code_top = at;
     return jit->code_mem + at;
 }
@@ -1214,13 +1208,15 @@ static const MsHelper helpers[] = {
 int jit_region_init(VM *vm, JitProgram *jit) {
 #if JIT_TARGET
     if (jit->code_mem) return 1;
+    if (jit->full) return 0;   /* refused before */
     size_t cap = (size_t)64 << 20;
     /* a native executable's own, in its bss, where its native code and
        the JIT's reach each other (LinkedProgram); else the system's */
     const LinkedProgram *lp = vm->shared->linked;
-    uint8_t *mem = lp && lp->region_size >= cap && (uintptr_t)LINKED_AT(lp, region) % sys_code_page() == 0
-                 ? (uint8_t *)(uintptr_t)LINKED_AT(lp, region) : sys_code_alloc(cap);
-    if (!mem) return 0;
+    uint8_t *own = lp && lp->region_size >= cap && (uintptr_t)LINKED_AT(lp, region) % sys_code_page() == 0
+                 ? (uint8_t *)(uintptr_t)LINKED_AT(lp, region) : NULL;
+    if (!jit_region_map(vm, jit, cap, own)) { jit->full = 1; return 0; }
+    uint8_t *mem = jit->code_mem;
     Asm a; as_init(&a);
     size_t enter_at = 0;
     ms_emit_enter(&a, JIT_WIN);
@@ -1261,12 +1257,14 @@ int jit_region_init(VM *vm, JitProgram *jit) {
         from[i] = at;
         to[i] = mem + as_trampoline(&a, JIT_WIN, at);
     }
-    if (a.failed || a.n > cap) { as_free(&a); free(from); free(to); return 0; }
-    memcpy(mem, a.buf, a.n);
-    jit->code_mem = mem;
-    jit->code_ours = !lp || mem != LINKED_AT(lp, region);
-    jit->code_cap = cap;
-    jit->code_top = cap;
+    /* nothing names the region until the stubs are there to run */
+    if (a.failed || a.n > cap || !jit_code_write(vm, jit, 0, a.buf, a.n)) {
+        as_free(&a); free(from); free(to);
+        jit_region_free(jit);
+        jit->region = JIT_REGION_NONE;
+        jit->full = 1;
+        return 0;
+    }
     jit->code_used = (a.n + 15) & ~(size_t)15;
     jit->enter_at = mem + enter_at;
     jit->leave_at = mem + leave_at;
@@ -1287,7 +1285,6 @@ int jit_region_init(VM *vm, JitProgram *jit) {
     jit->tramp_to = to;
     jit->tramp_mask = size - 1;
     as_free(&a);
-    if (!sys_code_protect(mem, cap, 1)) return 0;
     return 1;
 #else
     (void)vm; (void)jit;
@@ -1439,17 +1436,8 @@ int jit_compile_tier(VM *vm, JitProgram *jit, uint32_t f, int tier) {
         if (jit->code_used + size > jit->code_top) ok = 0;
         else {
             uint8_t *at = jit->code_mem + jit->code_used;
-            /* the pages the code lands in alone are made writable and
-               executable again: protecting the whole region, 64 MB, for
-               each function was most of a compile on Windows */
-            size_t page = sys_code_page();
-            size_t lo = jit->code_used & ~(page - 1);
-            size_t hi = (jit->code_used + size + page - 1) & ~(page - 1);
-            if (!sys_code_protect(jit->code_mem + lo, hi - lo, 0)) ok = 0;
+            if (!jit_code_write(vm, jit, jit->code_used, j.m.a.buf, j.m.a.n)) ok = 0;
             else {
-                memcpy(at, j.m.a.buf, j.m.a.n);
-                sys_code_protect(jit->code_mem + lo, hi - lo, 1);
-                sys_code_flush(at, j.m.a.n);
                 jit->code_used += size;
                 /* the table of pc to address: every target bound (M6) */
                 uint32_t nosr = 0;

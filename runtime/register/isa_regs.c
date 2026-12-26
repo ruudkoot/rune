@@ -1089,6 +1089,10 @@ void vm_isa_report(VM *vm) {
 }
 void vm_isa_release(struct JitProgram *jit) { jit_release(jit); }
 void vm_isa_worker_release(VM *vm) { jit_worker_release(vm); }
+void vm_isa_forked(VM *vm) {
+    JitProgram *jit = vm->shared->jit_program;
+    if (jit) jit->code_forked = jit->region == JIT_REGION_TWICE;
+}
 
 int reg_apply(VM *vm, uint32_t n, int tail, uint32_t ret_pc) {
     Program *p = &vm->prog;

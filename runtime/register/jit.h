@@ -161,15 +161,32 @@ typedef struct JitFatalSite {
     int value;
 } JitFatalSite;
 
+/* How the region is mapped: twice, code written at one address and run at
+   the other, and no page's protection ever changed (sys_code_twice; the
+   concurrent runtime's M6, D56). Where the system refuses that -- a sandbox,
+   a machine without it, a Windows executable's own region -- once, the
+   pages a function's code lands on made writable for it and executable
+   again: code no other thread may be running meanwhile, so nothing is
+   compiled while the program has a second worker. And where it refuses
+   that too, not at all: every function is interpreted. --jit-region gives
+   less than there is, for the tests. */
+typedef enum JitRegion { JIT_REGION_TWICE, JIT_REGION_ONCE, JIT_REGION_NONE } JitRegion;
+
 typedef struct JitProgram {
     const uint8_t *code;    /* the program these belong to */
     uint64_t epoch;         /* its VMShared.prog_epoch, the same while units are loaded into it */
     uint32_t nfuncs;
     CodeObject *codes;
-    /* the code region: one mapping, executable, made writable to add a
-       function's code (M4); its stubs enter native code and leave it */
-    uint8_t *code_mem;
+    /* the code region (M4), where its code runs, and where it is written
+       (JitRegion; the same address where it is mapped once): code is added
+       from the start up to code_used and from the end down to code_top, by
+       jit_code_write alone, which writes nothing below the one nor from
+       the other on; its stubs enter native code and leave it */
+    JitRegion region;
+    uint8_t *code_mem, *code_write;
     size_t code_cap, code_used;
+    int code_forked;            /* this process is a fork's child, its region the parent's too: a copy is made before the next write */
+    uint64_t protections;       /* --jit-stats: the changes of a page's protection since the region was made */
     /* the general path's cases shared by the calls through a closure of n
        arguments, [0][n] and of tail calls [1][n], placed from the region's
        top down to code_top as a call first wants them, NULL before (item
@@ -232,7 +249,7 @@ typedef struct JitProgram {
     uint32_t *dying, ndying, dying_cap;   /* the functions an invalidation takes with it (jit_invalidate) */
     int native_loaded;          /* the native code made ahead of time was asked for (jit/aot.c), once */
     int apply_fast;             /* the general path's common cases compiled (jit/emit.c; RUNE_JIT_APPLY_FAST=0: not) */
-    int code_ours;              /* code_mem is sys_code_alloc's, not an executable's own */
+    int code_ours;              /* code_mem is the system's, not an executable's own bss */
     FILE *perf_map;             /* --jit-perf-map's file; NULL until the first function */
 } JitProgram;
 /* the lowest register of function f a call must fill with unit */
@@ -317,6 +334,16 @@ struct LandingSeen { Value word; uint32_t func, pc; size_t below; };   /* below:
 static inline uint32_t jit_seen_slot(Value w) { return (uint32_t)((w >> 1) * 0x9E3779B97F4A7C15u >> (64 - JIT_SEEN_BITS)); }
 /* function f's code is placed at at, size bytes: its range, for jit_landing_info */
 void jit_code_placed(VM *vm, JitProgram *jit, uint32_t f, const void *at, size_t size);
+/* The region's memory, cap bytes, at own where that is not NULL (an
+   executable's bss, in reach of its text), mapped as JitRegion says: 1,
+   with code_mem and code_write, or 0 where the system gives none; and
+   given back. */
+int jit_region_map(VM *vm, JitProgram *jit, size_t cap, uint8_t *own);
+void jit_region_free(JitProgram *jit);
+/* n bytes of code written into the region at offset off, where there is
+   none yet, and made ready to run at code_mem + off: the only place that
+   writes the region. 0 where it cannot be: nothing more is compiled then. */
+int jit_code_write(VM *vm, JitProgram *jit, size_t off, const uint8_t *code, size_t n);
 /* --jit-perf-map: function f's code named in /tmp/perf-PID.map */
 void jit_perf_map(VM *vm, JitProgram *jit, uint32_t f);
 /* runtime/register/isa_regs.c: fn on every stack there is, the workers' and

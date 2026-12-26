@@ -268,6 +268,32 @@ struct
        case Topology.differences (linux,free) of [] => ()
         | kinds => raise Failed ("Windows and Linux group the machine otherwise: " ^ String.concatWith " " kinds) end
 
+  (* the memory of the JIT's code there (sys_code_twice; the same of the VM
+     here is jit/@region): a program prints the same with that memory mapped
+     twice, whose pages' protection then never changes, mapped once and
+     refused, and --jit-stats says which it was; the 32-bit VM, which has no
+     JIT, takes no part *)
+  fun jitRegion () =
+    let val program="tests/lang/basis.intinf_immediate"
+        val built=logs "jit-region"
+        val ()=(rmTree built;mkdirs built)
+        val ()=wanted' (execute "jit-region/compile" root "" [fromRoot "bin/rune",program ^ ".sml","-o",built ^ "/prog.rbc"])
+        val stage=directory () ^ "/jit-region"
+        val ()=(rmTree stage;mkdirs stage)
+        val ()=MatrixLoad.copy (built ^ "/prog.rbc",stage ^ "/prog.rbc")
+        val vm=WindowsDir.program (directory ()) (fromRoot "bin/runevm.exe")
+        fun way (name,options,said) =
+          let val (status,dir)=execute ("jit-region/" ^ name) stage "" ([vm,"--jit-stats","--jit=all"] @ options @ ["prog.rbc"])
+          in wanted' (status,dir);
+             need (same (dir ^ "/stdout",fromRoot (program ^ ".expected")),name ^ ": does not print " ^ program ^ ".expected");
+             List.app (fn text => need (String.isSubstring text (read (dir ^ "/stderr")),name ^ ": --jit-stats does not say " ^ text)) said end
+        val (status,dir)=execute "jit-region/check" stage "" [vm,"--jit-check"]
+    in wanted' (status,dir);
+       need (String.tokens Char.isSpace (read (dir ^ "/stdout"))=["jit-check:","ok"],"--jit-check says " ^ firstNonEmpty (dir ^ "/stdout"));
+       way ("twice",[],["the code's memory is mapped twice","; 0 changes of a page's protection"]);
+       way ("once",["--jit-region=once"],["the code's memory is mapped once"]);
+       way ("none",["--jit-region=none"],["no memory for code"]) end
+
   (* what the build of the compiler reads: rune.plan's files, the build
      files themselves and the basis library *)
   fun exeBootstrapInputs () =
