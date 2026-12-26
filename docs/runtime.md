@@ -1587,7 +1587,15 @@ of C's is behind it. What waits to be written to it is in one of two places:
   The VM knows both (`file_buffer`) and writes them itself.
 
 The standard output is written where its buffer is full or a stream flushes
-it, on a terminal at every newline, and on a Windows console at once. The
+it, on a terminal at every newline, and on a Windows console at once. It is
+written too before a read of handle 0 that has to wait, by whichever stream
+or primitive reads it, so that a program which prints a question and reads
+the answer has shown the question, on a terminal and through a pipe. A read
+that finds bytes, or the end, does not write it: the runtime tries the read
+without waiting first (`sys_try_fd`), and only where something waits to be
+written. A regular file is never waited for, and `Posix.IO`'s reads of
+descriptor 0 are the system's call and nothing more, as its writes of
+descriptor 1 pass what `print` has kept. The
 standard error is written at once, and what waits for the standard output
 before it. A write that fails, on a full device, leaves in the buffer what was
 not taken, for the next flush to try again and to tell of.

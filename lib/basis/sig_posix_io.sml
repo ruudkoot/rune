@@ -74,6 +74,11 @@ sig
      A shorter vector than `n` means only that less was there; the empty
      vector means the end of the file.
 
+     This is the system's call and nothing more: of descriptor 0 it does not
+     first write what `print` has kept, as a read of `TextIO.stdIn` does. A
+     program that asks its question by `print` and reads the answer here
+     calls `TextIO.flushOut TextIO.stdOut` in between.
+
      Raises: `Size` if `n < 0`; `OS.SysErr` if the read fails.
 
      Example: `((readVec (Posix.FileSys.stdin, ~1); "read") handle Size =>

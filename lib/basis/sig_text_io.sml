@@ -273,7 +273,8 @@ sig
 
   (* `print s` writes `s` to `stdOut` and flushes it.
 
-     `TextIO.print` is the `print` of the top-level environment. *)
+     The `print` of the top-level environment writes to the same block of
+     `stdOut`, but does not flush it at once (its note `print/kept`). *)
   val print : vector -> unit
 
   (* `scanStream scan f` runs a scanner over `f` and moves `f` to where it stopped.

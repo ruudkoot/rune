@@ -204,6 +204,17 @@ void files_release(VM *vm) {
     vm->shared->nfiles = 0;
 }
 
+/* The standard input read while something waits to be written to the
+   standard output: that is a question, for all the runtime knows, and has to
+   be seen before its answer is waited for. A read that finds bytes waits for
+   nobody, so it is tried first; a file is read for as long as the disk
+   takes, and nobody types it. */
+static int64_t read_answer(VM *vm, OpenFile *f, char *buf, int64_t n, const volatile int *interrupt) {
+    int64_t k = sys_try_fd(f->fd, buf, n, 0);
+    if (k >= 0) { errno = 0; return k; }
+    if ((errno == EAGAIN || errno == ENOSYS) && sys_desc_kind(f->fd) > 1) (void)file_flush(vm, file_standard(vm, 1));
+    return sys_read_fd(f->fd, buf, n, interrupt);
+}
 /* The next bytes of the file, at most n: from what was read ahead, else
    from the descriptor. The answer of sys_read_fd. */
 int64_t file_read(VM *vm, OpenFile *f, char *buf, int64_t n, const volatile int *interrupt) {
@@ -215,6 +226,7 @@ int64_t file_read(VM *vm, OpenFile *f, char *buf, int64_t n, const volatile int 
         return (int64_t)k;
     }
     if (f->nout) (void)file_flush(vm, f);   /* a file read and written */
+    if (f == file_standard(vm, 0) && file_standard(vm, 1)->nout) return read_answer(vm, f, buf, n, interrupt);
     return sys_read_fd(f->fd, buf, n, interrupt);
 }
 /* One byte, or -1 at the end or an error: reads ahead, for a line. */
