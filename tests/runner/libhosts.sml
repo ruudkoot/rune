@@ -49,6 +49,7 @@ struct
        ("json.update", ["collections", "unicode", "pretty", "binary", "source", "io", "json"], "json/update"),
        ("json.combinators", ["collections", "unicode", "pretty", "binary", "source", "io", "json"], "json/combinators"),
        ("json.props", ["collections", "unicode", "pretty", "binary", "source", "io", "json"], "json/props"),
+       ("json.lines", ["collections", "unicode", "pretty", "binary", "source", "io", "json"], "json/lines"),
        ("idna.punycode", ["unicode", "idna"], "idna/punycode"),
        ("idna.tables", ["unicode", "idna"], "idna/tables"),
        ("idna.idna2008", ["unicode", "idna"], "idna/idna2008"),
