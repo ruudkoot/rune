@@ -220,7 +220,7 @@ struct
          LINKED_AT). (All 64 bits are read: what an old lldb, 9, reads of 32
          bits it goes on to compute in 32.) *)
       fun linked (k, bytes) =
-        field NL.VM_LINKED
+        field NL.VM_SHARED @ [D.OpPlusConst NL.SHARED_LINKED, D.OpDeref]
         @ [D.OpPlusConst (8 * k), D.OpDup, D.OpDeref, D.OpConst 32, D.OpShl, D.OpConst 32, D.OpShra, D.OpPlus, D.OpPlusConst bytes]
       fun cfa ops = D.CfaDefCfaExpression (D.expression (ops @ negative))
       (* the word k words below the base on the top, in its place *)

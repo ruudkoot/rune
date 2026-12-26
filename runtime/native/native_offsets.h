@@ -13,7 +13,7 @@
 
 #define NATIVE_OFFSETS(X) \
     X("VM_STACK", offsetof(VM, stack)) \
-    X("VM_CHECKED", offsetof(VM, checked)) \
+    X("VM_CHECKED", offsetof(VM, view.checked)) \
     X("VM_SP", offsetof(VM, sp)) \
     X("VM_STACK_CAP", offsetof(VM, stack_cap)) \
     X("VM_FRAMES", offsetof(VM, frames)) \
@@ -21,21 +21,20 @@
     X("VM_FRAMES_CAP", offsetof(VM, frames_cap)) \
     X("VM_FP_LOW", offsetof(VM, fp_low)) \
     X("VM_HP", offsetof(VM, hp)) \
-    X("VM_CONSTS", offsetof(VM, prog.consts)) \
-    X("VM_GLOBALS", offsetof(VM, globals)) \
-    X("VM_GLOBAL_SET", offsetof(VM, global_set)) \
-    X("VM_BUILTIN_EXNS", offsetof(VM, builtin_exns)) \
+    X("VM_CONSTS", offsetof(VM, view.consts)) \
+    X("VM_GLOBALS", offsetof(VM, view.globals)) \
+    X("VM_GLOBAL_SET", offsetof(VM, view.global_set)) \
     X("VM_INSTRUCTIONS", offsetof(VM, instructions)) \
     X("VM_PC", offsetof(VM, pc)) \
     X("VM_HEAP_FROM", offsetof(VM, alloc.from)) \
     X("VM_HEAP_SIZE", offsetof(VM, alloc.size)) \
     X("VM_HEAP_USED", offsetof(VM, alloc.used)) \
-    X("VM_GC_NURSERY", offsetof(VM, gc.nursery)) \
-    X("VM_GC_MARKING", offsetof(VM, gc.marking)) \
+    X("VM_YOUNG_FROM", offsetof(VM, view.young_from)) \
+    X("VM_YOUNG_SIZE", offsetof(VM, view.young_size)) \
+    X("VM_GC_MARKING", offsetof(VM, view.marking)) \
     X("VM_BYTES_ALLOCATED", offsetof(VM, bytes_allocated)) \
     X("VM_OBJECTS_ALLOCATED", offsetof(VM, objects_allocated)) \
     X("VM_GC_STRESS", offsetof(VM, gc_stress)) \
-    X("VM_REAL_ZERO", offsetof(VM, real_boxes)) \
     X("VM_ALLOC_LIMIT", offsetof(VM, alloc_limit)) \
     X("VM_STACK_ROOM", offsetof(VM, stack_room)) \
     X("VM_RAW_DELTA", offsetof(VM, raw_delta)) \
@@ -43,17 +42,20 @@
     X("VM_TOP_LIVE", offsetof(VM, top_live)) \
     X("VM_TOP_FRAME", offsetof(VM, top_frame)) \
     X("VM_FUNC", offsetof(VM, func)) \
-    X("VM_JIT_CALLS", offsetof(VM, jit_calls)) \
+    X("VM_JIT_CALLS", offsetof(VM, view.jit_calls)) \
     X("VM_HANDLERS", offsetof(VM, handlers)) \
     X("VM_HANDLERS_CAP", offsetof(VM, handlers_cap)) \
-    X("VM_DBG", offsetof(VM, dbg)) \
-    X("VM_RAISE_MARK", offsetof(VM, raise_mark)) \
     X("VM_RETS", offsetof(VM, rets)) \
-    X("VM_FUNCS", offsetof(VM, prog.funcs)) \
-    X("VM_LINKED", offsetof(VM, linked)) \
-    X("VM_RET_WORD", offsetof(VM, ret_word)) \
-    X("VM_BARRIER_STUB", offsetof(VM, barrier_stub)) \
+    X("VM_FUNCS", offsetof(VM, view.funcs)) \
+    X("VM_RET_WORD", offsetof(VM, view.ret_word)) \
+    X("VM_BARRIER_STUB", offsetof(VM, view.barrier_stub)) \
     X("VM_BARRIER_WORD", offsetof(VM, barrier_word)) \
+    X("VM_SHARED", offsetof(VM, shared)) \
+    X("VM_DBG", offsetof(VM, view.dbg)) \
+    X("VM_RAISE_MARK", offsetof(VM, raise_mark)) \
+    X("SHARED_BUILTIN_EXNS", offsetof(VMShared, builtin_exns)) \
+    X("SHARED_REAL_BOXES", offsetof(VMShared, real_boxes)) \
+    X("SHARED_LINKED", offsetof(VMShared, linked)) \
     X("HANDLER_SIZE", sizeof(Handler)) \
     X("HANDLER_PC", offsetof(Handler, pc)) \
     X("HANDLER_FUNC", offsetof(Handler, func)) \

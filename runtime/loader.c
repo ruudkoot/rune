@@ -301,6 +301,7 @@ int load_program_mem(VM *vm, const uint8_t *data, size_t size, int trusted, char
     p->const_kinds = calloc(nconsts ? nconsts : 1, 1);
     p->nconsts = 0;
     vm->consts_minor = 0;
+    vm_view(vm);   /* a constant made may collect */
     for (uint32_t i = 0; i < nconsts; i++, p->nconsts = i) {
         uint8_t kind = rd_u8(&r);
         p->const_kinds[i] = kind;
@@ -347,9 +348,9 @@ int load_program_mem(VM *vm, const uint8_t *data, size_t size, int trusted, char
     /* globals */
     p->nglobals = rd_u32(&r);
     if (r.error || p->nglobals > 10000000) return fail(err, errlen, "bad global count");
-    vm->globals = calloc(p->nglobals ? p->nglobals : 1, sizeof(Value));
-    vm->global_set = calloc(p->nglobals ? p->nglobals : 1, 1);
-    for (uint32_t i = 0; i < p->nglobals; i++) vm->globals[i] = mk_unit();
+    vm->shared->globals = calloc(p->nglobals ? p->nglobals : 1, sizeof(Value));
+    vm->shared->global_set = calloc(p->nglobals ? p->nglobals : 1, 1);
+    for (uint32_t i = 0; i < p->nglobals; i++) vm->shared->globals[i] = mk_unit();
 
     if (!read_code_and_tables(&r, p, data, err, errlen)) return 0;
 
@@ -379,14 +380,15 @@ int load_program_mem(VM *vm, const uint8_t *data, size_t size, int trusted, char
     }
     program_epoch(vm);
 
-    if (trusted && !vm->check_bytecode) {
+    if (trusted && !vm->shared->check_bytecode) {
         if (!program_facts(p, err, errlen)) return 0;
     } else {
         uint8_t *starts = validate_program(p, err, errlen);
         if (!starts) return 0;
         free(starts);
-        if (vm->check_bytecode && !facts_agree(p, err, errlen)) return 0;
+        if (vm->shared->check_bytecode && !facts_agree(p, err, errlen)) return 0;
     }
+    vm_view(vm);
     return vm_isa_after_load(vm, err, errlen);
 }
 
@@ -445,7 +447,7 @@ void program_free_meta(Program *p) {
 
 /* The exports of the units loaded, found by the compile they came from,
    their stamp and their kind: a table of their indexes plus one, by hash,
-   with the next slot taken where one is (VM.unit_table). */
+   with the next slot taken where one is (VMShared.unit_table). */
 static uint32_t unit_hash(uint32_t session, int32_t stamp, uint32_t kind) {
     uint32_t h = session * 2654435761u ^ (uint32_t)stamp * 2246822519u ^ kind * 3266489917u;
     h ^= h >> 15; h *= 2246822519u; h ^= h >> 13;
@@ -554,6 +556,7 @@ static void undo(VM *vm, Mark m) {
     if (vm->consts_minor > p->nconsts) vm->consts_minor = p->nconsts;
     p->nfiles = m.nfiles; p->nlines = m.nlines; p->ninlines = m.ninlines;
     if (p->nfuncs) p->funcs[p->nfuncs - 1].code_end = p->code_len;
+    vm_view(vm);
 }
 
 /* A function added to the program by the VM itself: its code, its
@@ -564,7 +567,9 @@ uint32_t program_add_function(VM *vm, const char *name, const uint8_t *code, uin
                               uint32_t arity, char *err, size_t errlen) {
     Program *p = &vm->prog;
     Mark m = mark_of(vm);
-    if (!grow((void **)&p->funcs, sizeof(Function), p->nfuncs, 1) || !grow((void **)&p->code, 1, p->code_len, len)) {
+    int room = grow((void **)&p->funcs, sizeof(Function), p->nfuncs, 1) && grow((void **)&p->code, 1, p->code_len, len);
+    vm_view(vm);   /* the arrays may have moved, though one had no room */
+    if (!room) {
         fail(err, errlen, "out of memory");
         return UINT32_MAX;
     }
@@ -591,6 +596,7 @@ uint32_t program_add_function(VM *vm, const char *name, const uint8_t *code, uin
     memcpy(p->code + p->code_len, code, len);
     p->code_len += len;
     p->nfuncs++;
+    vm_view(vm);
     uint8_t *starts = validate_program_from(p, m.nfuncs, err, errlen);
     if (!starts) { undo(vm, m); return UINT32_MAX; }
     free(starts);
@@ -812,16 +818,17 @@ int64_t load_unit_mem(VM *vm, const uint8_t *data, size_t size, char *err, size_
 
     /* appended: the arrays grown first, so that what fails leaves the
        program as it was */
-    if (!grow((void **)&p->funcs, sizeof(Function), p->nfuncs, u.nfuncs)
-        || !grow((void **)&p->code, 1, p->code_len, u.code_len)
-        || !grow((void **)&p->files, sizeof(char *), p->nfiles, u.nfiles)
-        || !grow((void **)&p->lines, sizeof(LineEntry), p->nlines, u.nlines)
-        || !grow((void **)&p->inlines, sizeof(Inlined), p->ninlines, u.ninlines)
-        || !grow((void **)&p->consts, sizeof(Value), p->nconsts, nconsts)
-        || !grow((void **)&p->const_kinds, 1, p->nconsts, nconsts)
-        || !grow((void **)&vm->globals, sizeof(Value), p->nglobals, nown)
-        || !grow((void **)&vm->global_set, 1, p->nglobals, nown))
-        FAIL("out of memory");
+    int room = grow((void **)&p->funcs, sizeof(Function), p->nfuncs, u.nfuncs)
+        && grow((void **)&p->code, 1, p->code_len, u.code_len)
+        && grow((void **)&p->files, sizeof(char *), p->nfiles, u.nfiles)
+        && grow((void **)&p->lines, sizeof(LineEntry), p->nlines, u.nlines)
+        && grow((void **)&p->inlines, sizeof(Inlined), p->ninlines, u.ninlines)
+        && grow((void **)&p->consts, sizeof(Value), p->nconsts, nconsts)
+        && grow((void **)&p->const_kinds, 1, p->nconsts, nconsts)
+        && grow((void **)&vm->shared->globals, sizeof(Value), p->nglobals, nown)
+        && grow((void **)&vm->shared->global_set, 1, p->nglobals, nown);
+    vm_view(vm);   /* the arrays may have moved, though one had no room */
+    if (!room) FAIL("out of memory");
     uint32_t func_base = p->nfuncs, code_base = p->code_len, file_base = p->nfiles, inline_base = p->ninlines;
     for (uint32_t i = 0; i < u.nfuncs; i++) {
         Function *fn = &p->funcs[func_base + i];
@@ -832,6 +839,7 @@ int64_t load_unit_mem(VM *vm, const uint8_t *data, size_t size, char *err, size_
         for (uint32_t k = 0; k < fn->nloops; k++) fn->loops[k] += code_base;
     }
     p->nfuncs += u.nfuncs;
+    vm_view(vm);
     u.nfuncs = 0;   /* the program's now */
     memcpy(p->code + code_base, u.code, u.code_len);
     p->code_len += u.code_len;
@@ -854,7 +862,7 @@ int64_t load_unit_mem(VM *vm, const uint8_t *data, size_t size, char *err, size_
     }
     p->ninlines += u.ninlines;
     u.ninlines = 0;
-    for (uint32_t i = 0; i < nown; i++) { vm->globals[p->nglobals + i] = mk_unit(); vm->global_set[p->nglobals + i] = 0; }
+    for (uint32_t i = 0; i < nown; i++) { vm->shared->globals[p->nglobals + i] = mk_unit(); vm->shared->global_set[p->nglobals + i] = 0; }
     p->nglobals += nown;
     /* the constants, each counted in once it is made, where the collector
        finds it: a minor collection takes those above what it took before

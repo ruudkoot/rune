@@ -71,20 +71,22 @@
 #define CYCLE_OBJECT_WORK 64                  /* the work of an object marked */
 
 static void push_gray(VM *vm, Obj *o) {
-    if (vm->gc.ngray == vm->gc.gray_cap) {
-        size_t cap = vm->gc.gray_cap ? 2 * vm->gc.gray_cap : 256;
-        Obj **g = realloc(vm->gc.gray, cap * sizeof *g);
-        if (!g) vm_no_memory(vm, NULL);
-        vm->gc.gray = g;
-        vm->gc.gray_cap = cap;
+    GcState *g = &vm->gc;
+    if (g->ngray == g->gray_cap) {
+        size_t cap = g->gray_cap ? 2 * g->gray_cap : 256;
+        Obj **m = realloc(g->gray, cap * sizeof *m);
+        if (!m) vm_no_memory(vm, NULL);
+        g->gray = m;
+        g->gray_cap = cap;
     }
-    vm->gc.gray[vm->gc.ngray++] = o;
+    g->gray[g->ngray++] = o;
 }
 
 /* An object of the old space or a large one, reached: marked, and gray
    where it has fields to scan */
 static void shade(VM *vm, Obj *o) {
     Chunk *c = chunk_of(o);
+    GcState *g = &vm->gc;
     size_t size;
     if (c->kind == CHUNK_LOS) {
         uint8_t *m = &chunk_marks(c)[(size_t)((char *)o - chunk_payload(c)) >> GC_UNIT_SHIFT];
@@ -99,25 +101,25 @@ static void shade(VM *vm, Obj *o) {
         chunk_sfblocks(c)[off >> SF_BLOCK_SHIFT].marked++;
         size = obj_size(o);
         c->marked += size;
-        if (obj_kind(o) == K_REAL || obj_kind(o) == K_BOX) vm->gc.cycle_boxes += size;
+        if (obj_kind(o) == K_REAL || obj_kind(o) == K_BOX) g->cycle_boxes += size;
     }
-    vm->gc.cycle_marked += size;
+    g->cycle_marked += size;
     vm->gc_counts.objects++;
     if (obj_has_fields(o)) push_gray(vm, o);
 }
 
 static void shade_value(VM *vm, Value *v) {
-    if (val_is_ptr(*v) && !gc_in_nursery(vm, val_ptr(*v))) shade(vm, val_ptr(*v));
+    if (val_is_ptr(*v) && !heap_is_young(vm, val_ptr(*v))) shade(vm, val_ptr(*v));
 }
 static void shade_obj(VM *vm, Obj **o) {
-    if (*o && !gc_in_nursery(vm, *o)) shade(vm, *o);
+    if (*o && !heap_is_young(vm, *o)) shade(vm, *o);
 }
 
 /* THE BARRIER's part while a cycle marks (vm.h, gc_barrier): the value a
    store into o overwrites, where o is not young and the value is an old
    object */
 void gc_shade_old(VM *vm, Obj *o, Value old) {
-    if (!val_is_ptr(old) || gc_in_nursery(vm, o) || gc_in_nursery(vm, val_ptr(old))) return;
+    if (!val_is_ptr(old) || heap_is_young(vm, o) || heap_is_young(vm, val_ptr(old))) return;
     shade(vm, val_ptr(old));
 }
 
@@ -127,7 +129,7 @@ void gc_shade_old(VM *vm, Obj *o, Value old) {
    the nursery is newer than the snapshot, its code taken where the code
    that made it was. */
 void gc_shade_code(VM *vm, Obj *o) {
-    if (gc_in_nursery(vm, o) || !caf_runs(o)) return;
+    if (heap_is_young(vm, o) || !caf_runs(o)) return;
     caf_code(vm, o, shade_value);
 }
 
@@ -143,13 +145,15 @@ void gc_shade_code(VM *vm, Obj *o) {
 __attribute__((always_inline))
 #endif
 static inline size_t mark_some_as(VM *vm, size_t want, size_t most, int cafs) {
-    size_t done = 0, marked0 = vm->gc.cycle_marked;
-    uint64_t objects0 = vm->gc_counts.objects;
-    while (vm->gc.cycle_marked - marked0 < want && done < most) {
+    GcState *g = &vm->gc;
+    GcCounts *count = &vm->gc_counts;
+    size_t done = 0, marked0 = g->cycle_marked;
+    uint64_t objects0 = count->objects;
+    while (g->cycle_marked - marked0 < want && done < most) {
         Obj *o;
         uint64_t i = 0;
-        if (vm->gc.gray_part) { o = vm->gc.gray_part; i = vm->gc.gray_at; vm->gc.gray_part = NULL; }
-        else if (vm->gc.ngray) o = vm->gc.gray[--vm->gc.ngray];
+        if (g->gray_part) { o = g->gray_part; i = g->gray_at; g->gray_part = NULL; }
+        else if (g->ngray) o = g->gray[--g->ngray];
         else break;
         /* where the cycle keeps its globals by the CAF tables, an object
            whose code may run takes its function's table (caf.c) */
@@ -159,10 +163,10 @@ static inline size_t mark_some_as(VM *vm, size_t want, size_t most, int cafs) {
         if (i >= n) continue;
         uint64_t end = n - i > CYCLE_PART ? i + CYCLE_PART : n;
         for (uint64_t k = i; k < end; k++) shade_value(vm, &f[k]);
-        vm->gc_counts.fields += end - i;
-        done += (size_t)(end - i) * CYCLE_FIELD_WORK + (size_t)(vm->gc_counts.objects - objects0) * CYCLE_OBJECT_WORK;
-        objects0 = vm->gc_counts.objects;
-        if (end < n) { vm->gc.gray_part = o; vm->gc.gray_at = end; }
+        count->fields += end - i;
+        done += (size_t)(end - i) * CYCLE_FIELD_WORK + (size_t)(count->objects - objects0) * CYCLE_OBJECT_WORK;
+        objects0 = count->objects;
+        if (end < n) { g->gray_part = o; g->gray_at = end; }
     }
     return done;
 }
@@ -173,13 +177,17 @@ static size_t mark_some(VM *vm, size_t want, size_t most) {
 }
 static int gray_left(const VM *vm) { return vm->gc.ngray || vm->gc.gray_part; }
 
+/* the bytes the program has allocated since it began, the boxes among them */
+static uint64_t allocated_ever(const VM *vm) { Totals made = vm_totals(vm); return made.bytes + made.box_bytes; }
+
 /* The cycle begun: the roots marked (the nursery is empty) */
 static void cycle_begin(VM *vm) {
     vm->gc.marking = 1;
+    vm_view(vm);
     vm->gc.cycle_marked = 0;
     vm->gc.cycle_boxes = 0;
     vm->gc.cycle_work = USED_STOCK(vm);
-    vm->gc.cycle_alloc = vm->bytes_allocated + vm->box_bytes_allocated;
+    vm->gc.cycle_alloc = allocated_ever(vm);
     vm->gc.gray_part = NULL;
     for (Chunk *c = vm->gc.first; c; c = c->next) c->marked = 0;
     /* a program with suspensions: a global kept only where live code
@@ -218,12 +226,12 @@ static void cycle_finish(VM *vm) {
     vm->gc.closed = closed;
     los_sweep(vm);
     vm->gc.old_boxes = vm->gc.cycle_boxes;
-    vm->box_bytes_live = vm->gc.old_boxes;
     vm->gc.marking = 0;
-    vm->alloc.size = vm->gc.nursery_size;   /* no slice point (slice_point) */
+    vm_view(vm);
+    vm->alloc.size = vm->alloc_room;   /* no slice point (slice_point) */
     vm_alloc_limit(vm);
     vm->gc.cycles++;
-    vm->gc_count++;
+    vm->shared->gc_count++;
     if (heap_used(vm) > vm->max_live) vm->max_live = heap_used(vm);
 }
 
@@ -238,14 +246,14 @@ static size_t cycle_room(const VM *vm) {
 /* Where the next slice is: CYCLE_EVERY bytes more of the nursery, at most
    its end. While a cycle marks, alloc's room (vm.h, AllocState) ends there,
    so that the allocation that reaches it takes the slow path, which marks
-   the slice (heap.c, alloc_young; cycle_slice); the nursery is still
-   gc.nursery_size bytes, and nothing young lies past alloc.used. */
+   the slice (heap.c, alloc_young; cycle_slice); its room is still
+   alloc_room bytes, and nothing young lies past alloc.used. */
 static void slice_point(VM *vm) {
     size_t every = vm->gc.stress_cycles && vm->gc_stress ? CYCLE_STRESS_EVERY : vm->gc.slice_every;
-    size_t room = vm->gc.nursery_size - vm->alloc.used;
-    vm->alloc.size = vm->gc.marking && gray_left(vm) && every < room ? vm->alloc.used + every : vm->gc.nursery_size;
+    size_t room = vm->alloc_room - vm->alloc.used;
+    vm->alloc.size = vm->gc.marking && gray_left(vm) && every < room ? vm->alloc.used + every : vm->alloc_room;
     vm_alloc_limit(vm);
-    vm->gc.slice_from = vm->alloc.used;
+    vm->slice_from = vm->alloc.used;
 }
 
 /* After a minor collection (collect_minor), in its pause: where the low-
@@ -261,7 +269,7 @@ void cycle_step(VM *vm) {
     if (vm->gc.old_kind != OLD_SEGFIT || !vm->gc.nursery) return;
     pool_trim(vm, CYCLE_TRIM);
     int stress = vm->gc.stress_cycles && vm->gc_stress;
-    uint64_t now = vm->bytes_allocated + vm->box_bytes_allocated;
+    uint64_t now = allocated_ever(vm);
     size_t allocated = (size_t)(now - vm->gc.cycle_alloc), promoted = vm->gc_counts.promoted;
     vm->gc.cycle_alloc = now;
     const char *kind = NULL;
@@ -282,11 +290,12 @@ void cycle_step(VM *vm) {
     log_pass_begin(vm, &m);
     memset(&vm->gc_counts, 0, sizeof vm->gc_counts);
     size_t marked0 = vm->gc.marking ? vm->gc.cycle_marked : 0;
-    if (kind[5] == 'b') vm->gc.slice_every = CYCLE_EVERY;
-    if (kind[4] == 0) {
+    int begins = strcmp(kind, "mark-begin") == 0;
+    if (begins) vm->gc.slice_every = CYCLE_EVERY;
+    if (strcmp(kind, "mark") == 0) {
         mark_some(vm, CYCLE_STRESS_SLICE, CYCLE_STRESS_SLICE);
         vm->gc.slices++;
-    } else if (kind[5] == 'b') {
+    } else if (begins) {
         cycle_begin(vm);
         size_t left = vm->gc.cycle_work, room = cycle_room(vm);
         double survival = allocated ? (double)promoted / (double)allocated : 1.0;
@@ -301,7 +310,7 @@ void cycle_step(VM *vm) {
     int64_t pause = sys_clock_ns() - m.t0;
     vm->gc_ns += pause;
     log_pass_end(vm, &m, kind, pause);
-    if (vm->gc_verify) heap_verify(vm, "after");
+    if (vm->shared->gc_verify) heap_verify(vm, "after");
 }
 
 /* At a slice point (heap.c, alloc_young): a pause of its own, between two
@@ -323,7 +332,7 @@ void cycle_slice(VM *vm) {
         /* where the slice's work ran out before its bytes, the next comes
            sooner -- pauses as long, more of them -- and where it had work
            to spare, later again */
-        double want = vm->gc.cycle_rate * (double)(vm->alloc.used - vm->gc.slice_from);
+        double want = vm->gc.cycle_rate * (double)(vm->alloc.used - vm->slice_from);
         size_t w = want > (double)SIZE_MAX / 2 ? SIZE_MAX / 2 : want < (double)CYCLE_SLICE_LEAST ? CYCLE_SLICE_LEAST : (size_t)want;
         size_t done = mark_some(vm, w, CYCLE_SLICE);
         if (vm->gc.cycle_marked - marked0 < w && gray_left(vm)) {
@@ -357,6 +366,6 @@ int cycle_complete(VM *vm) {
     int64_t pause = sys_clock_ns() - m.t0;
     vm->gc_ns += pause;
     log_pass_end(vm, &m, "mark-all", pause);
-    if (vm->gc_verify) heap_verify(vm, "after");
+    if (vm->shared->gc_verify) heap_verify(vm, "after");
     return 1;
 }

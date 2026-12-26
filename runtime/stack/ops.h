@@ -5,7 +5,7 @@
 #define RUNE_OPS_H
 
 static inline void op_TUPLE(VM *vm, int32_t a, int32_t b) {
-    Program *p = &vm->prog;
+    const View *p = &vm->view;
     (void)p; (void)a; (void)b;
     if (a == 0) { vm_push(vm, mk_unit()); return; }
     if ((size_t)a > vm->sp) vm_fatal(vm, "stack underflow");
@@ -17,7 +17,7 @@ static inline void op_TUPLE(VM *vm, int32_t a, int32_t b) {
 }
 
 static inline void op_CON(VM *vm, int32_t a, int32_t b) {
-    Program *p = &vm->prog;
+    const View *p = &vm->view;
     (void)p; (void)a; (void)b;
     Obj *c = vm_alloc_fields(vm, K_CON, (uint16_t)a, 1);
     obj_fill_field(c, 0, *vm_top(vm, 0));
@@ -25,7 +25,7 @@ static inline void op_CON(VM *vm, int32_t a, int32_t b) {
 }
 
 static inline void op_CLOSURE(VM *vm, int32_t a, int32_t b) {
-    Program *p = &vm->prog;
+    const View *p = &vm->view;
     (void)p; (void)a; (void)b;
     if ((size_t)b > vm->sp) vm_fatal(vm, "stack underflow");
     Obj *c = vm_alloc_fields(vm, K_CLOSURE, 0, (uint32_t)b + 1);
@@ -37,7 +37,7 @@ static inline void op_CLOSURE(VM *vm, int32_t a, int32_t b) {
 }
 
 static inline void op_SETENV(VM *vm, int32_t a, int32_t b) {
-    Program *p = &vm->prog;
+    const View *p = &vm->view;
     (void)p; (void)a; (void)b;
     Value v = vm_pop(vm);
     Value cv = vm_pop(vm);
@@ -47,7 +47,7 @@ static inline void op_SETENV(VM *vm, int32_t a, int32_t b) {
 }
 
 static inline void op_NEWEXN(VM *vm, int32_t a, int32_t b) {
-    Program *p = &vm->prog;
+    const View *p = &vm->view;
     (void)p; (void)a; (void)b;
     Obj *c = vm_alloc_fields(vm, K_EXNCON, 0, 1);
     obj_fill_field(c, 0, p->consts[a]);
@@ -55,7 +55,7 @@ static inline void op_NEWEXN(VM *vm, int32_t a, int32_t b) {
 }
 
 static inline void op_MKEXN(VM *vm, int32_t a, int32_t b) {
-    Program *p = &vm->prog;
+    const View *p = &vm->view;
     (void)p; (void)a; (void)b;
     if (vm->sp < 2) vm_fatal(vm, "stack underflow");
     Obj *e = vm_alloc_fields(vm, K_EXN, 0, 2);
@@ -68,7 +68,7 @@ static inline void op_MKEXN(VM *vm, int32_t a, int32_t b) {
 }
 
 static inline void op_CONN(VM *vm, int32_t a, int32_t b) {
-    Program *p = &vm->prog;
+    const View *p = &vm->view;
     (void)p; (void)a; (void)b;
     if ((size_t)b > vm->sp) vm_fatal(vm, "stack underflow");
     Obj *c = vm_alloc_fields(vm, K_CON, (uint16_t)a, (uint32_t)b);
@@ -79,7 +79,7 @@ static inline void op_CONN(VM *vm, int32_t a, int32_t b) {
 }
 
 static inline void op_BLACKHOLE(VM *vm, int32_t a, int32_t b) {
-    Program *p = &vm->prog;
+    const View *p = &vm->view;
     (void)p; (void)a; (void)b;
     Obj *c = vm->frames[vm->fp].closure;
     if (!c || obj_kind(c) != K_THUNK) vm_fatal(vm, "BLACKHOLE outside a suspension");
@@ -87,7 +87,7 @@ static inline void op_BLACKHOLE(VM *vm, int32_t a, int32_t b) {
 }
 
 static inline void op_UPDATE(VM *vm, int32_t a, int32_t b) {
-    Program *p = &vm->prog;
+    const View *p = &vm->view;
     (void)p; (void)a; (void)b;
     Value v = vm_pop(vm);
     Obj *c = vm->frames[vm->fp].closure;
@@ -96,7 +96,7 @@ static inline void op_UPDATE(VM *vm, int32_t a, int32_t b) {
 }
 
 static inline void op_ARITY(VM *vm, int32_t a, int32_t b) {
-    Program *p = &vm->prog;
+    const View *p = &vm->view;
     (void)p; (void)a; (void)b;
     Obj *c = vm_expect_obj(vm, *vm_top(vm, 0), K_CLOSURE, "closure");
     if (a < 2 || a > 65535) vm_fatal(vm, "ARITY of %d parameters", a);

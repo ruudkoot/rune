@@ -437,10 +437,9 @@ static void live_make(const Program *p, Function *fn) {
    program. Every register where the answer is not known: a pc that is no
    return point of the function, no memory. */
 uint64_t reg_frame_live(VM *vm, uint32_t func, uint32_t ret_pc) {
-    Program *p = &vm->prog;
-    if (func >= p->nfuncs) return ~(uint64_t)0;
-    Function *fn = &p->funcs[func];
-    if (!fn->live_made) live_make(p, fn);
+    if (func >= vm->view.nfuncs) return ~(uint64_t)0;
+    Function *fn = &vm->view.funcs[func];
+    if (!fn->live_made) live_make(&vm->prog, fn);
     if (!fn->nlive) return ~(uint64_t)0;
     uint32_t i = live_slot(fn->live_pc, fn->nlive - 1, ret_pc);
     return fn->live_pc[i] == ret_pc ? fn->live_at[i] : ~(uint64_t)0;

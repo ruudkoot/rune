@@ -92,6 +92,7 @@ static char *free_block(VM *vm, char **limit) {
 
 /* the next run of free lines of the block, at or after from */
 static int next_hole(VM *vm, char *block, char *from) {
+    GcState *g = &vm->gc;
     Chunk *c = chunk_of(block);
     size_t b = (size_t)(block - (char *)c) >> IX_BLOCK_SHIFT, end = (b + 1) * LINES_PER_BLOCK;
     size_t l = (size_t)(from - (char *)c) >> IX_LINE_SHIFT;
@@ -101,52 +102,54 @@ static int next_hole(VM *vm, char *block, char *from) {
     if (l >= end) return 0;
     size_t e = l;
     while (e < end && !lines[e]) e++;
-    vm->gc.ix_block = block;
-    vm->gc.ix_cursor = (char *)c + (l << IX_LINE_SHIFT);
-    vm->gc.ix_limit = (char *)c + (e << IX_LINE_SHIFT);
+    g->ix_block = block;
+    g->ix_cursor = (char *)c + (l << IX_LINE_SHIFT);
+    g->ix_limit = (char *)c + (e << IX_LINE_SHIFT);
     return 1;
 }
 
 /* the next hole: the rest of the block, the next block with free lines, a
    free block (while a full collection marks, a free block alone) */
 static void next(VM *vm) {
-    if (!vm->gc.ix_in_full) {
-        if (vm->gc.ix_block && next_hole(vm, vm->gc.ix_block, vm->gc.ix_limit)) return;
-        while (vm->gc.ix_recycle_at < vm->gc.ix_nrecycle) {
-            char *block = vm->gc.ix_recycle[vm->gc.ix_recycle_at++];
+    GcState *g = &vm->gc;
+    if (!g->ix_in_full) {
+        if (g->ix_block && next_hole(vm, g->ix_block, g->ix_limit)) return;
+        while (g->ix_recycle_at < g->ix_nrecycle) {
+            char *block = g->ix_recycle[g->ix_recycle_at++];
             if (next_hole(vm, block, block)) return;
         }
     }
     char *limit;
     char *start = free_block(vm, &limit);
-    vm->gc.ix_block = (char *)((uintptr_t)start & ~(((uintptr_t)1 << IX_BLOCK_SHIFT) - 1));
-    vm->gc.ix_cursor = start;
-    vm->gc.ix_limit = limit;
+    g->ix_block = (char *)((uintptr_t)start & ~(((uintptr_t)1 << IX_BLOCK_SHIFT) - 1));
+    g->ix_cursor = start;
+    g->ix_limit = limit;
 }
 
 #define lines_mark ix_lines_mark
 
 Obj *immix_place(VM *vm, size_t size) {
-    char *p = vm->gc.ix_cursor;
-    if (!p || size > (size_t)(vm->gc.ix_limit - p)) {
+    GcState *g = &vm->gc;
+    char *p = g->ix_cursor;
+    if (!p || size > (size_t)(g->ix_limit - p)) {
         if (size > IX_LINE) {
             /* a medium object: the overflow block, which a hole of a line or two does not waste */
-            p = vm->gc.ix_ocursor;
-            if (!p || size > (size_t)(vm->gc.ix_olimit - p)) p = vm->gc.ix_ocursor = free_block(vm, &vm->gc.ix_olimit);
-            vm->gc.ix_ocursor = p + size;
+            p = g->ix_ocursor;
+            if (!p || size > (size_t)(g->ix_olimit - p)) p = g->ix_ocursor = free_block(vm, &g->ix_olimit);
+            g->ix_ocursor = p + size;
             goto placed;
         }
-        do next(vm); while (size > (size_t)(vm->gc.ix_limit - vm->gc.ix_cursor));
-        p = vm->gc.ix_cursor;
+        do next(vm); while (size > (size_t)(g->ix_limit - g->ix_cursor));
+        p = g->ix_cursor;
     }
-    vm->gc.ix_cursor = p + size;
+    g->ix_cursor = p + size;
 placed:;
     Chunk *c = chunk_of(p);
     size_t off = (size_t)(p - (char *)c);
     chunk_bit_set(c, off);
     lines_mark(c, off, size);
     c->used += size;
-    vm->gc.closed += size;
+    g->closed += size;
     return (Obj *)p;
 }
 

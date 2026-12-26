@@ -86,11 +86,11 @@ struct
        ["if (!FRAME->closure) FATAL(\"SELF outside a closure\");",
         "PUSH(mk_ptr(FRAME->closure));"],
      inst ("GLOBAL", [("g", Global)], (Fixed 0, 1), Next, "Push global g.")
-       ["if (!vm->global_set[a]) FATAL(\"global %d read before initialization\", a);",
-        "PUSH(vm->globals[a]);"],
+       ["if (!p->global_set[a]) FATAL(\"global %d read before initialization\", a);",
+        "PUSH(p->globals[a]);"],
      inst ("SETGLOBAL", [("g", Global)], (Fixed 1, 0), Next, "Pop the top of stack into global g.")
-       ["vm->globals[a] = POP();",
-        "vm->global_set[a] = 1;"],
+       ["p->globals[a] = POP();",
+        "p->global_set[a] = 1;"],
      inst ("POP", [], (Fixed 1, 0), Next, "Discard the top of stack.")
        ["(void)POP();"],
      sharedBody
@@ -118,7 +118,7 @@ struct
         "Obj *c = EXPECT(v, K_CON, \"constructor with argument\");",
         "/* the tag is not tested but --checked (decision D14): a match that",
         "   names every constructor of a datatype leaves the last untested */",
-        "if (vm->checked && obj_contag(c) != a) FATAL(\"DECON of a constructor of tag %d where %d is wanted\", (int)obj_contag(c), (int)a);",
+        "if (p->checked && obj_contag(c) != a) FATAL(\"DECON of a constructor of tag %d where %d is wanted\", (int)obj_contag(c), (int)a);",
         "PUSH(obj_field(c, 0));"],
      inst ("CONTAG", [], (Fixed 1, 1), Next, "Pop a constructor value and push its tag as an int.")
        ["Value v = POP();",
@@ -199,7 +199,7 @@ struct
            "vm_push(vm, mk_ptr(c));"]),
      inst ("BUILTINEXN", [("i", BuiltinExn)], (Fixed 0, 1), Next,
            "Push builtin exception constructor i (see docs/bytecode.md).")
-       ["PUSH(mk_ptr(vm->builtin_exns[a]));"],
+       ["PUSH(mk_ptr(vm->shared->builtin_exns[a]));"],
      sharedBody
        (inst ("MKEXN", [], (Fixed 2, 1), Next, "Pop payload, pop exception constructor, push the exception value.")
           ["if (vm->sp < 2) vm_fatal(vm, \"stack underflow\");",
@@ -291,7 +291,7 @@ struct
        ["Value v = POP();",
         "Obj *c = EXPECT(v, K_CON, \"constructor with fields\");",
         "/* the tag is not tested but --checked, as DECON's (decision D14) */",
-        "if (vm->checked && obj_contag(c) != a) FATAL(\"FIELD of a constructor of tag %d where %d is wanted\", (int)obj_contag(c), (int)a);",
+        "if (p->checked && obj_contag(c) != a) FATAL(\"FIELD of a constructor of tag %d where %d is wanted\", (int)obj_contag(c), (int)a);",
         "if ((uint32_t)b >= obj_len(c)) FATAL(\"constructor field %d out of range\", b);",
         "PUSH(obj_field(c, b));"],
      (* Suspensions (docs/ir.md, Suspensions; docs/plans/language/haskell98.md,

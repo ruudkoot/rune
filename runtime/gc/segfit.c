@@ -81,9 +81,10 @@ static void new_chunk(VM *vm) {
 }
 
 Obj *segfit_place(VM *vm, size_t size) {
-    int k = vm->gc.sf_class_of[size >> 3];
-    SfClass *cl = &vm->gc.sf[k];
-    uint32_t cs = vm->gc.sf_size[k];
+    GcState *g = &vm->gc;
+    int k = g->sf_class_of[size >> 3];
+    SfClass *cl = &g->sf[k];
+    uint32_t cs = g->sf_size[k];
     for (;;) {
         if (cl->block) {
             Chunk *c = chunk_of(cl->block);
@@ -94,16 +95,16 @@ Obj *segfit_place(VM *vm, size_t size) {
                 if (chunk_bit(c, off)) continue;
                 chunk_bit_set(c, off);
                 c->used += size;
-                vm->gc.closed += size;
+                g->closed += size;
                 return (Obj *)cell;
             }
         }
         /* the class's next block with free cells, or a free block */
         char *block;
-        if (!vm->gc.sf_in_full && cl->at < cl->n) block = cl->list[cl->at++];
+        if (!g->sf_in_full && cl->at < cl->n) block = cl->list[cl->at++];
         else {
-            if (!vm->gc.sf_nfree) new_chunk(vm);
-            block = vm->gc.sf_free[--vm->gc.sf_nfree];
+            if (!g->sf_nfree) new_chunk(vm);
+            block = g->sf_free[--g->sf_nfree];
             descriptor(block)->cls = (uint8_t)(k + 1);
         }
         cl->block = block;

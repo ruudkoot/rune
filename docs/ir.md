@@ -2475,7 +2475,7 @@ leaves implicit is explicit.
   argument, or its fields, in the datatype's globals, which the program
   sets to () before anything runs, since a call reads them whatever the
   constructor. On the register target the values after the first go
-  through the VM's return area instead, and no global
+  through the return area of the worker that runs them instead, and no global
   ([plans/ir/mid-proposals.md](plans/ir/mid-proposals.md), D6 and M6;
   [bytecode.md](bytecode.md), *Calls*): such a function returns them with
   the first (`ReturnN`), and only those some call reads -- of a tuple,

@@ -657,7 +657,7 @@
      "kind": "val",
      "name": "VM_CHECKED",
      "spec": "val VM_CHECKED : int",
-     "doc": "`VM_CHECKED` is `offsetof(VM, checked)`.\n\n",
+     "doc": "`VM_CHECKED` is `offsetof(VM, view.checked)`.\n\n",
      "page": "sig/NATIVE_LAYOUT.md#val-vm_checked"
     },
     {
@@ -713,29 +713,22 @@
      "kind": "val",
      "name": "VM_CONSTS",
      "spec": "val VM_CONSTS : int",
-     "doc": "`VM_CONSTS` is `offsetof(VM, prog.consts)`.\n\n",
+     "doc": "`VM_CONSTS` is `offsetof(VM, view.consts)`.\n\n",
      "page": "sig/NATIVE_LAYOUT.md#val-vm_consts"
     },
     {
      "kind": "val",
      "name": "VM_GLOBALS",
      "spec": "val VM_GLOBALS : int",
-     "doc": "`VM_GLOBALS` is `offsetof(VM, globals)`.\n\n",
+     "doc": "`VM_GLOBALS` is `offsetof(VM, view.globals)`.\n\n",
      "page": "sig/NATIVE_LAYOUT.md#val-vm_globals"
     },
     {
      "kind": "val",
      "name": "VM_GLOBAL_SET",
      "spec": "val VM_GLOBAL_SET : int",
-     "doc": "`VM_GLOBAL_SET` is `offsetof(VM, global_set)`.\n\n",
+     "doc": "`VM_GLOBAL_SET` is `offsetof(VM, view.global_set)`.\n\n",
      "page": "sig/NATIVE_LAYOUT.md#val-vm_global_set"
-    },
-    {
-     "kind": "val",
-     "name": "VM_BUILTIN_EXNS",
-     "spec": "val VM_BUILTIN_EXNS : int",
-     "doc": "`VM_BUILTIN_EXNS` is `offsetof(VM, builtin_exns)`.\n\n",
-     "page": "sig/NATIVE_LAYOUT.md#val-vm_builtin_exns"
     },
     {
      "kind": "val",
@@ -774,16 +767,23 @@
     },
     {
      "kind": "val",
-     "name": "VM_GC_NURSERY",
-     "spec": "val VM_GC_NURSERY : int",
-     "doc": "`VM_GC_NURSERY` is `offsetof(VM, gc.nursery)`.\n\n",
-     "page": "sig/NATIVE_LAYOUT.md#val-vm_gc_nursery"
+     "name": "VM_YOUNG_FROM",
+     "spec": "val VM_YOUNG_FROM : int",
+     "doc": "`VM_YOUNG_FROM` is `offsetof(VM, view.young_from)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_young_from"
+    },
+    {
+     "kind": "val",
+     "name": "VM_YOUNG_SIZE",
+     "spec": "val VM_YOUNG_SIZE : int",
+     "doc": "`VM_YOUNG_SIZE` is `offsetof(VM, view.young_size)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_young_size"
     },
     {
      "kind": "val",
      "name": "VM_GC_MARKING",
      "spec": "val VM_GC_MARKING : int",
-     "doc": "`VM_GC_MARKING` is `offsetof(VM, gc.marking)`.\n\n",
+     "doc": "`VM_GC_MARKING` is `offsetof(VM, view.marking)`.\n\n",
      "page": "sig/NATIVE_LAYOUT.md#val-vm_gc_marking"
     },
     {
@@ -806,13 +806,6 @@
      "spec": "val VM_GC_STRESS : int",
      "doc": "`VM_GC_STRESS` is `offsetof(VM, gc_stress)`.\n\n",
      "page": "sig/NATIVE_LAYOUT.md#val-vm_gc_stress"
-    },
-    {
-     "kind": "val",
-     "name": "VM_REAL_ZERO",
-     "spec": "val VM_REAL_ZERO : int",
-     "doc": "`VM_REAL_ZERO` is `offsetof(VM, real_boxes)`.\n\n",
-     "page": "sig/NATIVE_LAYOUT.md#val-vm_real_zero"
     },
     {
      "kind": "val",
@@ -867,7 +860,7 @@
      "kind": "val",
      "name": "VM_JIT_CALLS",
      "spec": "val VM_JIT_CALLS : int",
-     "doc": "`VM_JIT_CALLS` is `offsetof(VM, jit_calls)`.\n\n",
+     "doc": "`VM_JIT_CALLS` is `offsetof(VM, view.jit_calls)`.\n\n",
      "page": "sig/NATIVE_LAYOUT.md#val-vm_jit_calls"
     },
     {
@@ -886,9 +879,51 @@
     },
     {
      "kind": "val",
+     "name": "VM_RETS",
+     "spec": "val VM_RETS : int",
+     "doc": "`VM_RETS` is `offsetof(VM, rets)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_rets"
+    },
+    {
+     "kind": "val",
+     "name": "VM_FUNCS",
+     "spec": "val VM_FUNCS : int",
+     "doc": "`VM_FUNCS` is `offsetof(VM, view.funcs)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_funcs"
+    },
+    {
+     "kind": "val",
+     "name": "VM_RET_WORD",
+     "spec": "val VM_RET_WORD : int",
+     "doc": "`VM_RET_WORD` is `offsetof(VM, view.ret_word)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_ret_word"
+    },
+    {
+     "kind": "val",
+     "name": "VM_BARRIER_STUB",
+     "spec": "val VM_BARRIER_STUB : int",
+     "doc": "`VM_BARRIER_STUB` is `offsetof(VM, view.barrier_stub)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_barrier_stub"
+    },
+    {
+     "kind": "val",
+     "name": "VM_BARRIER_WORD",
+     "spec": "val VM_BARRIER_WORD : int",
+     "doc": "`VM_BARRIER_WORD` is `offsetof(VM, barrier_word)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_barrier_word"
+    },
+    {
+     "kind": "val",
+     "name": "VM_SHARED",
+     "spec": "val VM_SHARED : int",
+     "doc": "`VM_SHARED` is `offsetof(VM, shared)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_shared"
+    },
+    {
+     "kind": "val",
      "name": "VM_DBG",
      "spec": "val VM_DBG : int",
-     "doc": "`VM_DBG` is `offsetof(VM, dbg)`.\n\n",
+     "doc": "`VM_DBG` is `offsetof(VM, view.dbg)`.\n\n",
      "page": "sig/NATIVE_LAYOUT.md#val-vm_dbg"
     },
     {
@@ -900,45 +935,24 @@
     },
     {
      "kind": "val",
-     "name": "VM_RETS",
-     "spec": "val VM_RETS : int",
-     "doc": "`VM_RETS` is `offsetof(VM, rets)`.\n\n",
-     "page": "sig/NATIVE_LAYOUT.md#val-vm_rets"
+     "name": "SHARED_BUILTIN_EXNS",
+     "spec": "val SHARED_BUILTIN_EXNS : int",
+     "doc": "`SHARED_BUILTIN_EXNS` is `offsetof(VMShared, builtin_exns)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-shared_builtin_exns"
     },
     {
      "kind": "val",
-     "name": "VM_FUNCS",
-     "spec": "val VM_FUNCS : int",
-     "doc": "`VM_FUNCS` is `offsetof(VM, prog.funcs)`.\n\n",
-     "page": "sig/NATIVE_LAYOUT.md#val-vm_funcs"
+     "name": "SHARED_REAL_BOXES",
+     "spec": "val SHARED_REAL_BOXES : int",
+     "doc": "`SHARED_REAL_BOXES` is `offsetof(VMShared, real_boxes)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-shared_real_boxes"
     },
     {
      "kind": "val",
-     "name": "VM_LINKED",
-     "spec": "val VM_LINKED : int",
-     "doc": "`VM_LINKED` is `offsetof(VM, linked)`.\n\n",
-     "page": "sig/NATIVE_LAYOUT.md#val-vm_linked"
-    },
-    {
-     "kind": "val",
-     "name": "VM_RET_WORD",
-     "spec": "val VM_RET_WORD : int",
-     "doc": "`VM_RET_WORD` is `offsetof(VM, ret_word)`.\n\n",
-     "page": "sig/NATIVE_LAYOUT.md#val-vm_ret_word"
-    },
-    {
-     "kind": "val",
-     "name": "VM_BARRIER_STUB",
-     "spec": "val VM_BARRIER_STUB : int",
-     "doc": "`VM_BARRIER_STUB` is `offsetof(VM, barrier_stub)`.\n\n",
-     "page": "sig/NATIVE_LAYOUT.md#val-vm_barrier_stub"
-    },
-    {
-     "kind": "val",
-     "name": "VM_BARRIER_WORD",
-     "spec": "val VM_BARRIER_WORD : int",
-     "doc": "`VM_BARRIER_WORD` is `offsetof(VM, barrier_word)`.\n\n",
-     "page": "sig/NATIVE_LAYOUT.md#val-vm_barrier_word"
+     "name": "SHARED_LINKED",
+     "spec": "val SHARED_LINKED : int",
+     "doc": "`SHARED_LINKED` is `offsetof(VMShared, linked)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-shared_linked"
     },
     {
      "kind": "val",

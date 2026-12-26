@@ -44,7 +44,7 @@
 #define FRAME_HEADER REG_HEADER
 #define HEADER(top, at_pc, closure) \
     (vm->stack[(top) - 3] = reg_info(vm->func, (at_pc), REG_INFO_CALLER), vm->stack[(top) - 2] = (closure), \
-     vm->stack[(top) - 1] = vm->ret_word)
+     vm->stack[(top) - 1] = p->ret_word)
 #define CLOSURE() (base[-2])
 /* room on the stack for a frame of fn whose registers begin at top: its
    registers and its deepest stack above them; growing the stack moves it,

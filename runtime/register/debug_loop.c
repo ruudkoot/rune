@@ -13,7 +13,7 @@
    pause where the debugger says so. When debug mode ends it gives the
    program back to the driver. */
 #define DEBUG_BEGUN() ((void)0)
-#define HANDOVER(f) do { (void)(f); if (vm->dbg->check) dbg_new_frame(vm); } while (0)
+#define HANDOVER(f) do { (void)(f); if (vm->shared->dbg->check) dbg_new_frame(vm); } while (0)
 #define BACKWARD(t) ((void)(t))
 #define RESUME_NATIVE(f, at_pc) ((void)(f), (void)(at_pc))
 #define RETURN_NATIVE(at_) ((void)(at_))
@@ -23,7 +23,7 @@
 #define POLL_BACK(len) \
     if (vm->interrupt & 1) { \
         if (!vm->interrupt_mask) { \
-            if (vm->dbg->pauses && dbg_pause(vm)) { pc -= (len); count--; NEXT; } \
+            if (vm->shared->dbg->pauses && dbg_pause(vm)) { pc -= (len); count--; NEXT; } \
             SYNC(); vm_interrupt(vm); RELOAD(); RAISED(); \
         } \
     } else (void)0
@@ -33,7 +33,7 @@
     else POLL_BACK(len)
 #define DBG_CHECK() \
     do { \
-        Debugger *d_ = vm->dbg; \
+        Debugger *d_ = vm->shared->dbg; \
         if (d_->check) { \
             if (!d_->on && !d_->in_hook) { SYNC(); return RUN_INTERP; } \
             uint32_t k_ = dbg_key(vm, d_, vm->func, pc); \

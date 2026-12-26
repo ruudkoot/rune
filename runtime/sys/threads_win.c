@@ -47,3 +47,45 @@ int sys_thread_join(SysThread *t) {
     free(t);
     return 0;
 }
+
+struct SysLock { SRWLOCK l; };
+struct SysCond { CONDITION_VARIABLE c; };
+
+SysLock *sys_lock_new(void) {
+    SysLock *l = malloc(sizeof *l);
+    if (l) InitializeSRWLock(&l->l);
+    return l;
+}
+void sys_lock_free(SysLock *l) { free(l); }
+void sys_lock_take(SysLock *l) { AcquireSRWLockExclusive(&l->l); }
+void sys_lock_give(SysLock *l) { ReleaseSRWLockExclusive(&l->l); }
+
+SysCond *sys_cond_new(void) {
+    SysCond *c = malloc(sizeof *c);
+    if (c) InitializeConditionVariable(&c->c);
+    return c;
+}
+void sys_cond_free(SysCond *c) { free(c); }
+void sys_cond_wait(SysCond *c, SysLock *l) { SleepConditionVariableSRW(&c->c, &l->l, INFINITE, 0); }
+void sys_cond_signal(SysCond *c, int all) { if (all) WakeAllConditionVariable(&c->c); else WakeConditionVariable(&c->c); }
+
+/* an event that is unset as its wait ends; the wait is by the system's tick */
+struct SysBell { HANDLE event; };
+
+SysBell *sys_bell_new(void) {
+    SysBell *b = malloc(sizeof *b);
+    if (!b) return NULL;
+    b->event = CreateEventW(NULL, FALSE, FALSE, NULL);
+    if (!b->event) { free(b); return NULL; }
+    return b;
+}
+void sys_bell_free(SysBell *b) { if (b) { CloseHandle(b->event); free(b); } }
+void sys_bell_ring(SysBell *b) {
+    DWORD e = GetLastError();
+    SetEvent(b->event);
+    SetLastError(e);
+}
+int sys_bell_wait(SysBell *b, int64_t ns) {
+    DWORD ms = ns < 0 ? INFINITE : ns / 1000000 >= 1000000000 ? 1000000000 : (DWORD)((ns + 999999) / 1000000);
+    return WaitForSingleObject(b->event, ms) == WAIT_OBJECT_0;
+}

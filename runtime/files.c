@@ -18,34 +18,48 @@
 /* as much as a block of a file system, and what C's stdio took */
 #define FILE_BUFFER 4096
 
-static void file_make(VMFile *f, int fd, int mode, char *path) {
-    memset(f, 0, sizeof *f);
-    f->fd = fd;
-    f->mode = (uint8_t)mode;
-    f->path = path;
+/* The block of a handle, and its place there: block k has 8 * 2^k files,
+   those from 8 * (2^k - 1) on. */
+static int file_block(uint64_t handle, size_t *at) {
+    int k = 0;
+    while (handle >= (uint64_t)8 << k) handle -= (uint64_t)8 << k++;
+    *at = (size_t)handle;
+    return k;
 }
-int files_make(VM *vm, size_t n) {
-    vm->files_cap = n < 8 ? 8 : n;
-    vm->files = calloc(vm->files_cap, sizeof *vm->files);
-    if (!vm->files) return 0;
-    vm->nfiles = n;
-    for (size_t i = 0; i < n; i++) file_make(&vm->files[i], i < 3 ? (int)i : -1, i == 1 || i == 2, NULL);
-    return 1;
+OpenFile *vm_file(const VM *vm, uint64_t handle) {
+    if (handle >= __atomic_load_n(&vm->shared->nfiles, __ATOMIC_ACQUIRE)) return NULL;
+    size_t at;
+    OpenFile *b = __atomic_load_n(&vm->shared->files[file_block(handle, &at)], __ATOMIC_ACQUIRE);
+    return b ? &b[at] : NULL;
 }
-int64_t files_add(VM *vm, int fd, int mode, char *path) {
-    if (vm->nfiles == vm->files_cap) {
-        VMFile *t = realloc(vm->files, vm->files_cap * 2 * sizeof *t);
-        if (!t) vm_limit(vm, "out of memory");
-        vm->files = t;
-        vm->files_cap *= 2;
+OpenFile *vm_file_new(VM *vm, size_t *handle) {
+    size_t at, n = *handle = __atomic_fetch_add(&vm->shared->nfiles, 1, __ATOMIC_ACQ_REL);
+    int k = file_block(n, &at);
+    OpenFile **block = &vm->shared->files[k], *b = __atomic_load_n(block, __ATOMIC_ACQUIRE);
+    if (!b) {
+        /* two workers may both make it: the first's is taken */
+        OpenFile *made = calloc((size_t)8 << k, sizeof *made);
+        if (!made) return NULL;
+        for (size_t i = 0; i < (size_t)8 << k; i++) made[i].fd = -1;
+        if (__atomic_compare_exchange_n(block, &b, made, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) b = made;
+        else free(made);
     }
-    file_make(&vm->files[vm->nfiles], fd, mode, path);
-    return (int64_t)vm->nfiles++;
+    return &b[at];
+}
+int files_make(VM *vm) {
+    for (int i = 0; i < 3; i++) {
+        size_t handle;
+        OpenFile *f = vm_file_new(vm, &handle);
+        if (!f) return 0;
+        f->fd = i;
+        f->mode = i != 0;
+    }
+    return 1;
 }
 
 /* n bytes to the file's descriptor: how many went, all of them or errno
    says why not */
-static size_t write_out(const VMFile *f, const char *p, size_t n) {
+static size_t write_out(const OpenFile *f, const char *p, size_t n) {
     size_t at = 0;
     while (at < n) {
         int64_t k = sys_write_file(f->fd, p + at, (int64_t)(n - at));
@@ -55,7 +69,7 @@ static size_t write_out(const VMFile *f, const char *p, size_t n) {
     return at;
 }
 /* What could not be written stays where it waits, for the next try. */
-static int flush_own(VMFile *f) {
+static int flush_own(OpenFile *f) {
     if (!f->nout) return 0;
     size_t k = write_out(f, f->out, f->nout);
     if (k < f->nout) memmove(f->out, f->out + k, f->nout - k);
@@ -63,7 +77,7 @@ static int flush_own(VMFile *f) {
     if (f->each == SYS_OUT_BLOCKS) f->left = FILE_BUFFER - f->nout;
     return f->nout ? -1 : 0;
 }
-static int flush_stream(VM *vm, VMFile *f) {
+static int flush_stream(VM *vm, OpenFile *f) {
     if (!f->buffer) return 0;
     Value b = vm_handle_get(vm, f->buffer - 1), c = vm_handle_get(vm, f->waiting - 1);
     if (!val_is_ptr(b) || !val_is_ptr(c) || obj_kind(val_ptr(b)) != K_BYTES || obj_kind(val_ptr(c)) != K_REF) return 0;
@@ -75,7 +89,7 @@ static int flush_stream(VM *vm, VMFile *f) {
     obj_set_field(vm, val_ptr(c), 0, mk_imm(n - (int64_t)k));
     return k < (size_t)n ? -1 : 0;
 }
-int file_flush(VM *vm, VMFile *f) {
+int file_flush(VM *vm, OpenFile *f) {
     if (f->fd < 0) return 0;
     int own = flush_own(f), e = errno, stream = flush_stream(vm, f);
     if (own < 0) errno = e;
@@ -86,16 +100,16 @@ int file_flush(VM *vm, VMFile *f) {
    buffer. The first one finds out which: a standard output that is a
    terminal is written at every newline, or at once (sys_out_mode); the
    standard error at once, what waits for the standard output before it. */
-int file_put_slowly(VM *vm, VMFile *f, const char *p, size_t n) {
+int file_put_slowly(VM *vm, OpenFile *f, const char *p, size_t n) {
     if (n == 0) return 0;
-    if (f == &vm->files[2]) {
-        flush_own(&vm->files[1]);
+    if (f == file_standard(vm, 2)) {
+        flush_own(file_standard(vm, 1));
         return write_out(f, p, n) == n ? 0 : -1;
     }
     if (!f->out) {
         f->out = malloc(FILE_BUFFER);
         if (!f->out) return write_out(f, p, n) == n ? 0 : -1;
-        f->each = f == &vm->files[1] ? (uint8_t)sys_out_mode(f->fd) : SYS_OUT_BLOCKS;
+        f->each = f == file_standard(vm, 1) ? (uint8_t)sys_out_mode(f->fd) : SYS_OUT_BLOCKS;
         f->left = f->each == SYS_OUT_BLOCKS ? FILE_BUFFER : 0;
     }
     if (f->nout + n > FILE_BUFFER && flush_own(f) < 0) return -1;
@@ -109,15 +123,15 @@ int file_put_slowly(VM *vm, VMFile *f, const char *p, size_t n) {
 
 /* The bytes read ahead of the program are given back to a file that seeks,
    before a write to it, a seek, or another process that reads on from it. */
-void file_read_back(VMFile *f) {
+void file_read_back(OpenFile *f) {
     if (f->nin > f->in_at) (void)sys_lseek_fd(f->fd, -(int64_t)(f->nin - f->in_at), SEEK_CUR);
     f->in_at = f->nin = 0;
 }
-int64_t file_tell(const VMFile *f) {
+int64_t file_tell(const OpenFile *f) {
     int64_t here = f->fd < 0 ? -1 : sys_lseek_fd(f->fd, 0, SEEK_CUR);
     return here < 0 ? -1 : here - (int64_t)(f->nin - f->in_at) + (int64_t)f->nout;
 }
-int file_seek(VM *vm, VMFile *f, int64_t to) {
+int file_seek(VM *vm, OpenFile *f, int64_t to) {
     if (f->fd < 0) { errno = EBADF; return -1; }
     if (to < 0) { errno = EINVAL; return -1; }
     if (file_flush(vm, f) < 0) return -1;
@@ -125,7 +139,7 @@ int file_seek(VM *vm, VMFile *f, int64_t to) {
     f->in_at = f->nin = 0;
     return 0;
 }
-int64_t file_left(const VMFile *f) {
+int64_t file_left(const OpenFile *f) {
     if (f->fd < 0) return 0;
     int64_t here = sys_lseek_fd(f->fd, 0, SEEK_CUR);
     if (here < 0) return -1;
@@ -134,7 +148,7 @@ int64_t file_left(const VMFile *f) {
     return end - here + (int64_t)(f->nin - f->in_at);
 }
 
-int file_close(VM *vm, VMFile *f) {
+int file_close(VM *vm, OpenFile *f) {
     if (f->fd < 0) return 0;
     int r = file_flush(vm, f), e = errno;
     if (sys_close_fd(f->fd) != 0 && r == 0) { r = -1; e = errno; }
@@ -142,11 +156,11 @@ int file_close(VM *vm, VMFile *f) {
     free(f->path);
     free(f->out);
     free(f->in);
-    file_make(f, -1, f->mode, NULL);
+    *f = (OpenFile){.fd = -1, .mode = f->mode};
     errno = e;
     return r;
 }
-void file_buffer(VM *vm, VMFile *f, Value buffer, Value waiting) {
+void file_buffer(VM *vm, OpenFile *f, Value buffer, Value waiting) {
     if (f->fd < 0 || f->buffer) return;
     f->buffer = vm_handle_new(vm, buffer) + 1;
     f->waiting = vm_handle_new(vm, waiting) + 1;
@@ -156,39 +170,42 @@ void file_buffer(VM *vm, VMFile *f, Value buffer, Value waiting) {
    written: before a message of the VM's, and before a process of the
    system's that shares them */
 void files_flush_standard(VM *vm) {
-    if (vm->nfiles > 2) { flush_own(&vm->files[1]); flush_own(&vm->files[2]); }
+    if (vm->shared->files[0]) { flush_own(file_standard(vm, 1)); flush_own(file_standard(vm, 2)); }
     fflush(stdout);
     fflush(stderr);
 }
 void files_flush(VM *vm) {
     files_flush_standard(vm);
-    for (size_t i = 3; i < vm->nfiles; i++) (void)file_flush(vm, &vm->files[i]);
+    OpenFile *f;
+    for (size_t i = 3; i < vm->shared->nfiles; i++) if ((f = vm_file(vm, i))) (void)file_flush(vm, f);
 }
 /* Where the run ends because C had no memory, which may be in the middle of
    a collection: what waits in the heap cannot be told from what lies there. */
 void files_forget_heap(VM *vm) {
-    for (size_t i = 0; i < vm->nfiles; i++) vm->files[i].buffer = 0;
+    OpenFile *f;
+    for (size_t i = 0; i < vm->shared->nfiles; i++) if ((f = vm_file(vm, i))) f->buffer = 0;
 }
 void files_give_back(VM *vm) {
-    for (size_t i = 0; i < vm->nfiles; i++) if (vm->files[i].fd >= 0 && vm->files[i].nin) file_read_back(&vm->files[i]);
+    OpenFile *f;
+    for (size_t i = 0; i < vm->shared->nfiles; i++) if ((f = vm_file(vm, i)) && f->fd >= 0 && f->nin) file_read_back(f);
 }
 /* The table of a VM that ends: its files closed, the standard ones left to
    the process. What waits in the heap was written by who ended the run. */
 void files_release(VM *vm) {
     files_forget_heap(vm);
-    for (size_t i = 0; i < vm->nfiles; i++) {
-        VMFile *f = &vm->files[i];
+    for (size_t i = 0; i < vm->shared->nfiles; i++) {
+        OpenFile *f = vm_file(vm, i);
+        if (!f) continue;
         if (i < 3) { if (f->fd >= 0) flush_own(f); free(f->out); free(f->in); free(f->path); }
         else (void)file_close(vm, f);
     }
-    free(vm->files);
-    vm->files = NULL;
-    vm->nfiles = vm->files_cap = 0;
+    for (int k = 0; k < FILE_BLOCKS; k++) { free(vm->shared->files[k]); vm->shared->files[k] = NULL; }
+    vm->shared->nfiles = 0;
 }
 
 /* The next bytes of the file, at most n: from what was read ahead, else
    from the descriptor. The answer of sys_read_fd. */
-int64_t file_read(VM *vm, VMFile *f, char *buf, int64_t n, const volatile int *interrupt) {
+int64_t file_read(VM *vm, OpenFile *f, char *buf, int64_t n, const volatile int *interrupt) {
     if (f->nin > f->in_at) {
         size_t k = f->nin - f->in_at;
         if (k > (size_t)n) k = (size_t)n;
@@ -200,7 +217,7 @@ int64_t file_read(VM *vm, VMFile *f, char *buf, int64_t n, const volatile int *i
     return sys_read_fd(f->fd, buf, n, interrupt);
 }
 /* One byte, or -1 at the end or an error: reads ahead, for a line. */
-int file_read_byte(VM *vm, VMFile *f) {
+int file_read_byte(VM *vm, OpenFile *f) {
     if (f->in_at == f->nin) {
         if (!f->in && !(f->in = malloc(FILE_BUFFER))) return -1;
         f->in_at = f->nin = 0;
@@ -211,7 +228,7 @@ int file_read_byte(VM *vm, VMFile *f) {
     return (unsigned char)f->in[f->in_at++];
 }
 /* n bytes just read are given back, where the file seeks */
-void file_unread(VMFile *f, size_t n) {
+void file_unread(OpenFile *f, size_t n) {
     file_read_back(f);
     if (n) (void)sys_lseek_fd(f->fd, -(int64_t)n, SEEK_CUR);
 }

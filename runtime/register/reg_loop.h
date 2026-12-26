@@ -5,7 +5,7 @@
    (runtime/debug.c). Not a header of its own. */
 
 static int LOOP_NAME(VM *vm, JitProgram *jit) {
-    Program *p = &vm->prog;
+    const View *p = &vm->view;
     const uint8_t *code = p->code;
     uint32_t pc = vm->pc;
     uint64_t count = vm->instructions;

@@ -48,12 +48,12 @@ static int p_foreign_callback(VM *vm) {
     const unsigned char *metadata = (const unsigned char *)obj_bytes(meta);
     const unsigned char *data = (const unsigned char *)obj_bytes(failures);
     ForeignId id = 0; ForeignError error; memset(&error, 0, sizeof error);
-    if (!vm->foreign) {
+    if (!vm->shared->foreign) {
         ForeignSystem system = {sys_library_open, sys_library_symbol, sys_library_close, sys_library_error, sys_foreign_capture,
                                 sys_library_program};
-        vm->foreign = foreign_create(&system);
+        vm->shared->foreign = foreign_create(&system);
     }
-    if (!vm->foreign) { error.error_number = ENOMEM; strcpy(error.message, "foreign context allocation failed"); }
+    if (!vm->shared->foreign) { error.error_number = ENOMEM; strcpy(error.message, "foreign context allocation failed"); }
     else if (nmeta < 2 || nmeta - 2 > 1024 || nfailures < 9 || (nfailures - 9) % 25 || (nfailures - 9) / 25 > 1024) {
         error.error_number = EINVAL; strcpy(error.message, "invalid callback bridge specification");
     } else {
@@ -71,9 +71,9 @@ static int p_foreign_callback(VM *vm) {
         if (!root) { error.error_number = ENOMEM; strcpy(error.message, "callback root allocation failed"); }
         else {
             root->vm = vm; root->closure = vm_handle_new(vm, ARG(0));
-            id = foreign_callback(vm->foreign, metadata[0], (ForeignType)metadata[1], arguments, nmeta - 2,
+            id = foreign_callback(vm->shared->foreign, metadata[0], (ForeignType)metadata[1], arguments, nmeta - 2,
                                   foreign_wire_value(data), cases, ncases, foreign_closure_enter, foreign_closure_free, root);
-            if (!id) { error = *foreign_error(vm->foreign); foreign_closure_free(root); }
+            if (!id) { error = *foreign_error(vm->shared->foreign); foreign_closure_free(root); }
         }
     }
     vm_push(vm, mk_bool(id != 0));
@@ -87,11 +87,11 @@ static int p_foreign_callback(VM *vm) {
 }
 /* The VM's registry, made at its first use. */
 static int foreign_context(VM *vm, ForeignError *error) {
-    if (!vm->foreign) {
+    if (!vm->shared->foreign) {
         ForeignSystem system = {sys_library_open, sys_library_symbol, sys_library_close,
                                 sys_library_error, sys_foreign_capture, sys_library_program};
-        vm->foreign = foreign_create(&system);
-        if (!vm->foreign) { error->error_number = ENOMEM; strcpy(error->message, "foreign context allocation failed"); return 0; }
+        vm->shared->foreign = foreign_create(&system);
+        if (!vm->shared->foreign) { error->error_number = ENOMEM; strcpy(error->message, "foreign context allocation failed"); return 0; }
     }
     return 1;
 }
@@ -163,11 +163,11 @@ static int p_foreign(VM *vm) {
     else {
         ok = foreign_context(vm, &error);
         if (ok) switch (operation) {
-        case 1: result_id = foreign_library(vm->foreign, (const char *)metadata, nmeta); ok = result_id != 0; break;
-        case 2: result_id = foreign_symbol(vm->foreign, id, (const char *)metadata, nmeta); ok = result_id != 0; break;
+        case 1: result_id = foreign_library(vm->shared->foreign, (const char *)metadata, nmeta); ok = result_id != 0; break;
+        case 2: result_id = foreign_symbol(vm->shared->foreign, id, (const char *)metadata, nmeta); ok = result_id != 0; break;
         case 3:
             if (auxiliary > SIZE_MAX) { ok = 0; error.error_number = ERANGE; break; }
-            result_id = foreign_memory(vm->foreign, (size_t)auxiliary); ok = result_id != 0; break;
+            result_id = foreign_memory(vm->shared->foreign, (size_t)auxiliary); ok = result_id != 0; break;
         case 4:
             if (nmeta != 8 || auxiliary > SIZE_MAX || foreign_u64(metadata) > MAX_STRING) {
                 ok = 0; error.error_number = ERANGE; break;
@@ -175,24 +175,24 @@ static int p_foreign(VM *vm) {
             noutput = (size_t)foreign_u64(metadata);
             output = malloc(noutput ? noutput : 1); own_output = 1;
             if (!output) { ok = 0; error.error_number = ENOMEM; break; }
-            ok = foreign_read(vm->foreign, id, (size_t)auxiliary, output, noutput) == 0; break;
+            ok = foreign_read(vm->shared->foreign, id, (size_t)auxiliary, output, noutput) == 0; break;
         case 5:
             if (auxiliary > SIZE_MAX) { ok = 0; error.error_number = ERANGE; break; }
-            ok = foreign_write(vm->foreign, id, (size_t)auxiliary, data, ninput) == 0; break;
+            ok = foreign_write(vm->shared->foreign, id, (size_t)auxiliary, data, ninput) == 0; break;
         case 6:
             if (nmeta != 8 || auxiliary > SIZE_MAX || foreign_u64(metadata) > SIZE_MAX) {
                 ok = 0; error.error_number = ERANGE; break;
             }
-            result_id = foreign_view(vm->foreign, id, (size_t)auxiliary, (size_t)foreign_u64(metadata)); ok = result_id != 0; break;
-        case 7: ok = foreign_release(vm->foreign, id) == 0; break;
+            result_id = foreign_view(vm->shared->foreign, id, (size_t)auxiliary, (size_t)foreign_u64(metadata)); ok = result_id != 0; break;
+        case 7: ok = foreign_release(vm->shared->foreign, id) == 0; break;
         case 8: case 18: {
             if (nmeta < 2 || nmeta - 2 > 1024) { ok = 0; error.error_number = EINVAL; break; }
             if (operation == 18 && auxiliary > SIZE_MAX) { ok = 0; error.error_number = ERANGE; break; }
             ForeignType arguments[1024];
             for (size_t i = 2; i < nmeta; i++) arguments[i - 2] = (ForeignType)metadata[i];
             result_id = operation == 18 ?
-                foreign_prepare_variadic(vm->foreign, id, metadata[0], (ForeignType)metadata[1], arguments, nmeta - 2, (size_t)auxiliary) :
-                foreign_prepare(vm->foreign, id, metadata[0], (ForeignType)metadata[1], arguments, nmeta - 2);
+                foreign_prepare_variadic(vm->shared->foreign, id, metadata[0], (ForeignType)metadata[1], arguments, nmeta - 2, (size_t)auxiliary) :
+                foreign_prepare(vm->shared->foreign, id, metadata[0], (ForeignType)metadata[1], arguments, nmeta - 2);
             ok = result_id != 0; break;
         }
         case 9: case 12: case 16: {
@@ -203,10 +203,10 @@ static int p_foreign(VM *vm) {
             if (!arguments) { ok = 0; break; }
             int disposed = 0;
             ok = operation == 16 ?
-                foreign_consume_handle(vm->foreign, auxiliary, id, arguments, count, (ForeignFailure)metadata[0], &result, &error, &disposed) == 0 :
+                foreign_consume_handle(vm->shared->foreign, auxiliary, id, arguments, count, (ForeignFailure)metadata[0], &result, &error, &disposed) == 0 :
                 operation == 12 ?
-                foreign_dispose(vm->foreign, auxiliary, id, arguments, count, (ForeignFailure)metadata[0], &result, &error, &disposed) == 0 :
-                foreign_call(vm->foreign, id, arguments, count, &result, &error) == 0;
+                foreign_dispose(vm->shared->foreign, auxiliary, id, arguments, count, (ForeignFailure)metadata[0], &result, &error, &disposed) == 0 :
+                foreign_call(vm->shared->foreign, id, arguments, count, &result, &error) == 0;
             free(arguments);
             if (ok) {
                 if (operation != 9) result_id = (uint64_t)disposed;
@@ -214,26 +214,26 @@ static int p_foreign(VM *vm) {
             }
             break;
         }
-        case 10: result_id = foreign_live(vm->foreign); break;
+        case 10: result_id = foreign_live(vm->shared->foreign); break;
         case 19: {
             if (auxiliary > 1 || nmeta || ninput) { ok = 0; error.error_number = EINVAL; break; }
             uint64_t rejected; ForeignCallbackFault first;
-            ok = foreign_callback_status(vm->foreign, id, (int)auxiliary, &rejected, &first) == 0;
+            ok = foreign_callback_status(vm->shared->foreign, id, (int)auxiliary, &rejected, &first) == 0;
             if (ok) { result_id = (uint64_t)first; foreign_bytes(scalar, rejected); noutput = 8; }
             break;
         }
         case 13: {
-            int same = foreign_same(vm->foreign, id, auxiliary);
+            int same = foreign_same(vm->shared->foreign, id, auxiliary);
             ok = same >= 0; if (ok) result_id = (uint64_t)same; break;
         }
-        case 15: result_id = foreign_alias_handle(vm->foreign, id); ok = result_id != 0; break;
+        case 15: result_id = foreign_alias_handle(vm->shared->foreign, id); ok = result_id != 0; break;
         case 20:
             if (id || auxiliary || nmeta || ninput) { ok = 0; error.error_number = EINVAL; break; }
-            result_id = foreign_program(vm->foreign); ok = result_id != 0; break;
-        case 14: result_id = (uint64_t)foreign_alive(vm->foreign, id); break;
+            result_id = foreign_program(vm->shared->foreign); ok = result_id != 0; break;
+        case 14: result_id = (uint64_t)foreign_alive(vm->shared->foreign, id); break;
         default: ok = 0; error.error_number = EINVAL; strcpy(error.message, "unknown foreign operation"); break;
         }
-        if (!ok && !error.error_number) error = *foreign_error(vm->foreign);
+        if (!ok && !error.error_number) error = *foreign_error(vm->shared->foreign);
     }
     return foreign_reply(vm, 5, ok, result_id, output, noutput, own_output, &error);
 }

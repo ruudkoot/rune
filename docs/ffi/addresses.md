@@ -205,7 +205,7 @@ IOError that names the door.
    save cannot see, and would come back as a wrong address in another
    process. rhc has no image API (G29), but nothing would stop one later.
    Built with the family: the first address primitive to run sets
-   `VM.addresses_used`, and save, restore and fork (`vm_save`, `vm_become`,
+   `VMShared.addresses_used`, and save, restore and fork (`vm_save`, `vm_become`,
    `vm_fork` in `runtime/image.c`, `p_posix_fork` in `runtime/prims.c`)
    refuse with `EBUSY` from then on, as for live resources, though every
    resource be released.
@@ -294,8 +294,8 @@ owner took to the five questions below (2026-12-06).
   (GCC's `__SANITIZE_ADDRESS__`, clang's `__has_feature`): an access that
   overlaps a chunk of the heap, the value stack or the frames is a fatal
   error naming it.
-- **Images.** `VM.addresses_used`, appended last to `VM` so that no field
-  moves, is set by the first primitive of the family to run; `vm_save`,
+- **Images.** `VMShared.addresses_used` is set by the first primitive of
+  the family to run; `vm_save`,
   `vm_become`, `vm_fork` and `posix_fork` refuse with `EBUSY` from then on.
 - **Callbacks.** `address_call` can run a callback, so each engine reloads
   its instruction count after it as after `foreign`: the stack and register

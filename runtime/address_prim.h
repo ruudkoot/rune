@@ -45,7 +45,7 @@ static unsigned char *address_at(VM *vm, uint64_t address, uint64_t length, cons
         vm_fatal(vm, "%s: the address 0x%llx is in the null page", name, (unsigned long long)address);
     if (length - 1 > (uint64_t)(UINTPTR_MAX - (uintptr_t)address))
         vm_fatal(vm, "%s: %llu bytes at 0x%llx wrap the address space", name, (unsigned long long)length, (unsigned long long)address);
-    if (ADDRESS_GUARD || vm->gc_verify) {
+    if (ADDRESS_GUARD || vm->shared->gc_verify) {
         const char *what = heap_overlap(vm, (uintptr_t)address, length);
         if (what)
             vm_fatal(vm, "%s: %llu bytes at 0x%llx overlap %s", name, (unsigned long long)length, (unsigned long long)address, what);
@@ -160,9 +160,9 @@ static int p_address_of(VM *vm) {
     check_tag(vm, ARG(0), T_WORD64, "address_of");
     vm->addresses_used = 1;
     uint64_t address = 0;
-    if (!vm->foreign) vm_fatal(vm, "address_of: stale or foreign resource identity");
-    if (foreign_address(vm->foreign, val_word64(ARG(0)), &address) != 0)
-        vm_fatal(vm, "address_of: %s", foreign_error(vm->foreign)->message);
+    if (!vm->shared->foreign) vm_fatal(vm, "address_of: stale or foreign resource identity");
+    if (foreign_address(vm->shared->foreign, val_word64(ARG(0)), &address) != 0)
+        vm_fatal(vm, "address_of: %s", foreign_error(vm->shared->foreign)->message);
     return ret(vm, 1, mk_word64(address));
 }
 /* A pointer identity of an address, of no extent known, which `prepare`
@@ -175,7 +175,7 @@ static int p_address_adopt(VM *vm) {
     ForeignError error;
     memset(&error, 0, sizeof error);
     if (!foreign_context(vm, &error)) return ret(vm, 1, mk_word64(0));
-    return ret(vm, 1, mk_word64(foreign_adopt(vm->foreign, address)));
+    return ret(vm, 1, mk_word64(foreign_adopt(vm->shared->foreign, address)));
 }
 /* foreign's operation 9 with addresses: a pointer argument's word is the
    address itself, and a pointer result is its address, in the reply's word
@@ -195,9 +195,9 @@ static int p_address_call(VM *vm) {
     int ok = foreign_context(vm, &error) &&
              (arguments = foreign_wire_arguments((const unsigned char *)obj_bytes(input), (size_t)obj_length(input), &count, &error)) != NULL;
     if (ok) {
-        ok = foreign_call_addresses(vm->foreign, call, arguments, count, &result, &error) == 0;
+        ok = foreign_call_addresses(vm->shared->foreign, call, arguments, count, &result, &error) == 0;
         if (ok) foreign_result(&result, &result_id, scalar, &noutput);
-        else if (!error.error_number) error = *foreign_error(vm->foreign);
+        else if (!error.error_number) error = *foreign_error(vm->shared->foreign);
     }
     free(arguments);
     return foreign_reply(vm, 2, ok, result_id, scalar, noutput, 0, &error);

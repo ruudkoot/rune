@@ -109,11 +109,11 @@ static void jit_make(VM *vm, JitProgram *jit) {
     Program *p = &vm->prog;
     /* a world Runtime.restore made has a VM of its own, which the region's
        return trampoline is given again, and its frames with it (M6) */
-    if (jit->ret_tramp && vm->ret_tramp != jit->ret_tramp) {
-        vm->ret_tramp = jit->ret_tramp;
-        vm->ret_word = (Value)(uintptr_t)jit->ret_tramp + JIT_RET_BIAS;   /* (native-frames.md, M4) */
+    if (jit->ret_tramp && vm->shared->ret_tramp != jit->ret_tramp) {
+        vm->shared->ret_tramp = jit->ret_tramp;
+        vm->shared->ret_word = (Value)(uintptr_t)jit->ret_tramp + JIT_RET_BIAS;   /* (native-frames.md, M4) */
         reg_frames_ret_word(vm);
-        vm->barrier_stub = (Value)(uintptr_t)jit->barrier + JIT_RET_BIAS;   /* (M5) */
+        vm->shared->barrier_stub = (Value)(uintptr_t)jit->barrier + JIT_RET_BIAS;   /* (M5) */
         reg_barrier_arm(vm);
     }
     /* the code made for the program before goes first: its frames return
@@ -141,7 +141,8 @@ static void jit_make(VM *vm, JitProgram *jit) {
         jit->calls[i].entry = jit->call_interp;
         jit->calls[i].need = (uint64_t)p->funcs[i].nlocals + p->funcs[i].maxstack;
     }
-    vm->jit_calls = jit->calls;
+    vm->shared->jit_calls = jit->calls;
+    vm_view(vm);
     /* the code of the program before is left where it is: a frame of an
        image never returns into it, since its return word is not carried */
     landings_forget(jit);
@@ -149,7 +150,7 @@ static void jit_make(VM *vm, JitProgram *jit) {
     memset(jit->apply_shared, 0, sizeof jit->apply_shared);   /* (the program's stubs may be others) */
     jit->all_meta = 1;
     for (uint32_t i = 0; i < p->nfuncs; i++) if (!p->funcs[i].has_meta) jit->all_meta = 0;
-    jit->profile = vm->jit.profile;
+    jit->profile = vm->shared->jit.profile;
     if (jit->profile) {
         jit->names = calloc(p->nfuncs ? p->nfuncs : 1, sizeof(char *));
         for (uint32_t i = 0; jit->names && i < p->nfuncs; i++) {
@@ -158,10 +159,10 @@ static void jit_make(VM *vm, JitProgram *jit) {
             if (jit->names[i]) memcpy(jit->names[i], p->funcs[i].name, n + 1);
         }
     }
-    jit->calls_threshold = vm->jit.calls ? vm->jit.calls : DEFAULT_CALLS;
-    jit->work_threshold = vm->jit.work ? vm->jit.work : DEFAULT_WORK;
-    jit->stress = vm->jit.stress;
-    jit->deopt_stress = vm->jit.deopt_stress;
+    jit->calls_threshold = vm->shared->jit.calls ? vm->shared->jit.calls : DEFAULT_CALLS;
+    jit->work_threshold = vm->shared->jit.work ? vm->shared->jit.work : DEFAULT_WORK;
+    jit->stress = vm->shared->jit.stress;
+    jit->deopt_stress = vm->shared->jit.deopt_stress;
     /* the native code made ahead of time (jit/aot.c: runevm --native, a
        native executable's): once, into the program it was made of, and
        before the JIT compiles a function, whose code jumps straight into a
@@ -174,7 +175,7 @@ static void jit_make(VM *vm, JitProgram *jit) {
        nothing filled, nat_load), since a call through a closure then reads
        it from the table at run time */
     if (jit->fill_from && !jit->all_meta) for (uint32_t i = 0; i < p->nfuncs; i++) jit_fill_from(vm, jit, i);
-    if (vm->jit.mode == JIT_ALL) {
+    if (vm->shared->jit.mode == JIT_ALL) {
         /* --jit-only=LO-HI compiles functions LO to HI alone: for finding,
            by halving, a function whose code is wrong; =odd or =even
            compiles every other function, so that calls, returns and raises
@@ -182,7 +183,7 @@ static void jit_make(VM *vm, JitProgram *jit) {
            option, not a variable of the environment, which a program can
            read: --count must not see the difference. */
         uint32_t lo = 0, hi = p->nfuncs, step = 1;
-        const char *only = vm->jit.only;
+        const char *only = vm->shared->jit.only;
         if (only) {
             unsigned long a = 0, b = 0;
             if (sscanf(only, "%lu-%lu", &a, &b) == 2 && a <= b) { lo = (uint32_t)a; hi = b < p->nfuncs ? (uint32_t)b + 1 : p->nfuncs; }
@@ -210,14 +211,14 @@ void jit_perf_map(VM *vm, JitProgram *jit, uint32_t f) {
 /* the tier a function is compiled at: --jit-tier=N, else tier 2 under
    --jit=opt and tier 1 under the other modes (M9) */
 static int tier_of(const VM *vm) {
-    if (vm->jit.tier) return (int)vm->jit.tier;
-    return vm->jit.mode == JIT_OPT ? 2 : 1;
+    if (vm->shared->jit.tier) return (int)vm->shared->jit.tier;
+    return vm->shared->jit.mode == JIT_OPT ? 2 : 1;
 }
 void jit_tier_up(VM *vm, JitProgram *jit, uint32_t f) {
     if (jit->full || jit->codes[f].entry) return;
     clock_t t0 = clock();
     if (!jit_compile_tier(vm, jit, f, tier_of(vm)) && jit->code_used + (1u << 20) > jit->code_top) jit->full = 1;
-    else if (vm->jit.perf_map && jit->codes[f].entry) jit_perf_map(vm, jit, f);
+    else if (vm->shared->jit.perf_map && jit->codes[f].entry) jit_perf_map(vm, jit, f);
     jit->compile_seconds += (double)(clock() - t0) / CLOCKS_PER_SEC;
 }
 
@@ -262,7 +263,7 @@ void jit_code_placed(VM *vm, JitProgram *jit, uint32_t f, const void *at, size_t
    the call by the code's landings; the last asked kept, each in its slot
    of the JIT_SEEN (jit.h) */
 int jit_landing_info(VM *vm, Value w, uint32_t *func, uint32_t *pc) {
-    JitProgram *jit = vm->jit_program;
+    JitProgram *jit = vm->shared->jit_program;
     if (!jit || !jit->nranges) return 0;
     uint32_t slot = jit_seen_slot(w);
     struct LandingSeen *seen = &jit->seen[slot];
@@ -353,7 +354,8 @@ static void jit_grow(VM *vm, JitProgram *jit) {
         calls[i].entry = jit->call_interp;
         calls[i].need = (uint64_t)p->funcs[i].nlocals + p->funcs[i].maxstack;
     }
-    vm->jit_calls = calls;
+    vm->shared->jit_calls = calls;
+    vm_view(vm);
     if (jit->fill_from) {
         uint32_t *fill = realloc(jit->fill_from, n * sizeof *fill);
         if (!fill) vm_no_memory(vm, "code objects");
@@ -374,23 +376,23 @@ static void jit_grow(VM *vm, JitProgram *jit) {
     jit->nfuncs = n;
     for (uint32_t i = old; i < n; i++) if (!p->funcs[i].has_meta) jit->all_meta = 0;
     if (jit->fill_from && !jit->all_meta) for (uint32_t i = 0; i < n; i++) jit_fill_from(vm, jit, i);   /* (those it has are kept) */
-    if (vm->jit.mode == JIT_ALL && !vm->jit.only)
+    if (vm->shared->jit.mode == JIT_ALL && !vm->shared->jit.only)
         for (uint32_t i = old; i < n; i++) jit_tier_up(vm, jit, i);
 }
 
 JitProgram *jit_program(VM *vm) {
-    if (vm->jit.mode == JIT_DEFAULT) vm->jit.mode = JIT_DEFAULT_MODE;
-    if (vm->jit.mode == JIT_OFF) {
+    if (vm->shared->jit.mode == JIT_DEFAULT) vm->shared->jit.mode = JIT_DEFAULT_MODE;
+    if (vm->shared->jit.mode == JIT_OFF) {
         /* native code (runevm --native) is placed among the JIT's */
-        if (vm->jit.native || vm->linked) { fprintf(stderr, "runevm: --native: not with --jit=off\n"); vm_stop(vm, 2); }
+        if (vm->shared->jit.native || vm->shared->linked) { fprintf(stderr, "runevm: --native: not with --jit=off\n"); vm_stop(vm, 2); }
         return NULL;
     }
     /* native code is never taken back: its frames are not the bytecode's,
        which the interpreter would take them up as (jit_invalidate) */
-    if ((vm->jit.native || vm->linked) && vm->jit.stress) { fprintf(stderr, "runevm: --native: not with --jit-stress\n"); vm_stop(vm, 2); }
-    JitProgram *jit = vm->jit_program;
+    if ((vm->shared->jit.native || vm->shared->linked) && vm->shared->jit.stress) { fprintf(stderr, "runevm: --native: not with --jit-stress\n"); vm_stop(vm, 2); }
+    JitProgram *jit = vm->shared->jit_program;
     if (!jit) {
-        jit = vm->jit_program = calloc(1, sizeof(JitProgram));
+        jit = vm->shared->jit_program = calloc(1, sizeof(JitProgram));
         if (!jit) vm_no_memory(vm, "JIT");
         /* the cache and its list of slots written, pages of their own from
            the system, zeroed, each touched when first written: not
@@ -401,7 +403,7 @@ JitProgram *jit_program(VM *vm) {
         jit->seen = (struct LandingSeen *)seen;
         jit->seen_used = (uint32_t *)(seen + (size_t)JIT_SEEN * sizeof *jit->seen);
         vm->jit_seen = jit->seen;
-        if (vm->jit.stats) jit->prim_calls = calloc(PRIM__COUNT, sizeof(uint64_t));
+        if (vm->shared->jit.stats) jit->prim_calls = calloc(PRIM__COUNT, sizeof(uint64_t));
         const char *fast = getenv("RUNE_JIT_APPLY_FAST");
         jit->apply_fast = !(fast && *fast == '0');
     }
@@ -424,7 +426,7 @@ int jit_run(VM *vm, JitProgram *jit, const void *at) {
 }
 
 void jit_print_stats(VM *vm) {
-    JitProgram *jit = vm->jit_program;
+    JitProgram *jit = vm->shared->jit_program;
     if (!jit) return;
 #ifdef RUNE_JIT_CONV
     {   /* the conversions compiled code made, by the instruction that made them (masm.c) */
@@ -549,6 +551,6 @@ int jit_check(void) {
 #else
 void nat_load(VM *vm, JitProgram *jit) {
     (void)jit;
-    if (vm->jit.native || vm->linked) { fprintf(stderr, "runevm: --native: no native code on this machine\n"); vm_stop(vm, 2); }
+    if (vm->shared->jit.native || vm->shared->linked) { fprintf(stderr, "runevm: --native: no native code on this machine\n"); vm_stop(vm, 2); }
 }
 #endif

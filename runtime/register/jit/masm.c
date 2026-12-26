@@ -6,7 +6,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define OFF(field) ((int32_t)offsetof(VM, field))
 static void store_top_live(Masm *m);
 #define SLOT(k) slot(m, k)
 
@@ -211,7 +210,8 @@ static void encode_real(Masm *m, int xmm, AsmLabel *fail) {
     as_shl_ri(&m->a, R_S3, 2);
     as_cmp_rr(&m->a, R_S2, R_S3);
     as_jcc(&m->a, CC_NE, fail);
-    as_ld64(&m->a, R_S2, VMR, OFF(real_boxes) + 8 * REAL_BOX_ZERO);
+    as_ld64(&m->a, R_S2, VMR, OFF(shared));
+    as_ld64(&m->a, R_S2, R_S2, SHARED_OFF(real_boxes) + 8 * REAL_BOX_ZERO);
     as_bind(&m->a, &ok);
     as_label_free(&ok);
 #endif
@@ -1580,7 +1580,8 @@ void ms_sync(Masm *m, uint32_t pc, int pushed) {
     store_top_live(m);
     store_alloc(m);
     if (m->verify) {   /* for the check after the call (ms_reload, M7) */
-        as_ld64(&m->a, R_S0, VMR, OFF(gc_count));
+        as_ld64(&m->a, R_S0, VMR, OFF(shared));
+        as_ld64(&m->a, R_S0, R_S0, SHARED_OFF(gc_count));
         as_st64(&m->a, VMR, OFF(verify_gc), R_S0);
         as_st64(&m->a, VMR, OFF(verify_frame), BASER);
     }
@@ -1614,7 +1615,8 @@ void ms_reload(Masm *m) {
        below. A home that does not is a fatal error. */
     if (m->homes && m->verify && m->home_fails) {
         AsmLabel skip; as_label_init(&skip);
-        as_ld64(&m->a, R_S2, VMR, OFF(gc_count));
+        as_ld64(&m->a, R_S2, VMR, OFF(shared));
+        as_ld64(&m->a, R_S2, R_S2, SHARED_OFF(gc_count));
         as_cmp_rm(&m->a, R_S2, VMR, OFF(verify_gc));
         as_jcc(&m->a, CC_NE, &skip);
         as_cmp_rm(&m->a, BASER, VMR, OFF(verify_frame));
@@ -1858,7 +1860,8 @@ static void barrier_of(Masm *m, int obj, int at, int32_t off, int val) {
     as_lea(&m->a, S, at, -1, 1, off);
     as_shr_ri(&m->a, S, CARD_SHIFT);
     as_and_ri(&m->a, S, (int32_t)(CARD_COUNT - 1));
-    as_add_rm(&m->a, S, VMR, OFF(jit_cards));
+    as_ld64(&m->a, T, VMR, OFF(shared));
+    as_add_rm(&m->a, S, T, SHARED_OFF(jit_cards));
     as_st8i(&m->a, S, 0, 1);
 #endif
     if (val < 0) {
@@ -1870,16 +1873,14 @@ static void barrier_of(Masm *m, int obj, int at, int32_t off, int val) {
         as_jcc(&m->a, CC_NE, &done);             /* an immediate */
         as_mov_rr(&m->a, S, val);
     }
-    as_ld64(&m->a, U, VMR, OFF(alloc.from));
+    as_ld64(&m->a, U, VMR, OFF(view.young_from));
     as_sub_rr(&m->a, S, U);
-    as_cmp_rm(&m->a, S, VMR, OFF(alloc.size));
-    as_jcc(&m->a, CC_AE, &done);                 /* no young object */
+    as_cmp_rm(&m->a, S, VMR, OFF(view.young_size));
+    as_jcc(&m->a, CC_AE, &done);                 /* no young object: none is where there is no nursery */
     as_mov_rr(&m->a, T, obj);
     as_sub_rr(&m->a, T, U);
-    as_cmp_rm(&m->a, T, VMR, OFF(alloc.size));
+    as_cmp_rm(&m->a, T, VMR, OFF(view.young_size));
     as_jcc(&m->a, CC_B, &done);                  /* into a young object */
-    as_cmp_mi(&m->a, VMR, OFF(gc.nursery), 0);
-    as_jcc(&m->a, CC_E, &done);                  /* no nursery: alloc is the heap's last chunk */
     as_mov_rr(&m->a, T, obj);
     as_and_ri(&m->a, T, -(int32_t)CHUNK_SIZE);
     as_lea(&m->a, S, at, -1, 1, off);
@@ -1908,7 +1909,7 @@ static void barrier(Masm *m, int obj, int at, int32_t off) { barrier_of(m, obj, 
    the test and the store, so no cycle begins between them. Native code's
    `:=` and `Array.update` test it too (needUnmarked). */
 void ms_need_unmarked(Masm *m, AsmLabel *slow) {
-    as_cmp_mi(&m->a, VMR, OFF(gc.marking), 0);
+    as_cmp32_mi(&m->a, VMR, OFF(view.marking), 0);
     as_jcc(&m->a, CC_NE, slow);
 }
 /* whether the word stored from R(s) is an immediate whatever R(s) holds,

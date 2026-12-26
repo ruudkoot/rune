@@ -364,7 +364,7 @@ struct
           @ List.concat
               (List.map (fn (i : instruction) =>
                            ["static inline void op_" ^ #name i ^ "(VM *vm, int32_t a, int32_t b) {",
-                            "    Program *p = &vm->prog;",
+                            "    const View *p = &vm->view;",
                             "    (void)p; (void)a; (void)b;"]
                            @ indent 4 (#body i) @ ["}", ""])
                         (List.filter #shared instrs))

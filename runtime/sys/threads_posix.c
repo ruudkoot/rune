@@ -1,12 +1,23 @@
 /* The system's threads (sys.h) on POSIX. A thread that ends itself goes back
    to where it began by a long jump, which unwinds nothing: pthread_exit
    would walk the frames of compiled code, which no unwinder knows. */
+#if defined(__linux__)
+#define _GNU_SOURCE   /* ppoll */
+#endif
+#define _POSIX_C_SOURCE 200809L
 #include "sys/sys.h"
 
 #include <errno.h>
+#include <fcntl.h>
+#include <poll.h>
 #include <pthread.h>
 #include <setjmp.h>
 #include <stdlib.h>
+#include <time.h>
+#include <unistd.h>
+#if defined(__linux__)
+#include <sys/eventfd.h>
+#endif
 
 struct SysThread {
     pthread_t thread;
@@ -46,4 +57,79 @@ int sys_thread_join(SysThread *t) {
     if (e != 0) { errno = e; return -1; }
     free(t);
     return 0;
+}
+
+struct SysLock { pthread_mutex_t m; };
+struct SysCond { pthread_cond_t c; };
+
+SysLock *sys_lock_new(void) {
+    SysLock *l = malloc(sizeof *l);
+    if (l && pthread_mutex_init(&l->m, NULL) != 0) { free(l); l = NULL; }
+    return l;
+}
+void sys_lock_free(SysLock *l) { if (l) { pthread_mutex_destroy(&l->m); free(l); } }
+void sys_lock_take(SysLock *l) { pthread_mutex_lock(&l->m); }
+void sys_lock_give(SysLock *l) { pthread_mutex_unlock(&l->m); }
+
+SysCond *sys_cond_new(void) {
+    SysCond *c = malloc(sizeof *c);
+    if (c && pthread_cond_init(&c->c, NULL) != 0) { free(c); c = NULL; }
+    return c;
+}
+void sys_cond_free(SysCond *c) { if (c) { pthread_cond_destroy(&c->c); free(c); } }
+void sys_cond_wait(SysCond *c, SysLock *l) { pthread_cond_wait(&c->c, &l->m); }
+void sys_cond_signal(SysCond *c, int all) { if (all) pthread_cond_broadcast(&c->c); else pthread_cond_signal(&c->c); }
+
+/* a descriptor to be read once the bell has rung: write is what a signal's
+   handler may call, and poll what waits for a time */
+struct SysBell { int in, out; };
+
+SysBell *sys_bell_new(void) {
+    SysBell *b = malloc(sizeof *b);
+    if (!b) return NULL;
+#if defined(__linux__)
+    b->in = b->out = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
+    if (b->in < 0) { free(b); return NULL; }
+#else
+    int p[2];
+    if (pipe(p) != 0) { free(b); return NULL; }
+    for (int i = 0; i < 2; i++) {
+        fcntl(p[i], F_SETFD, FD_CLOEXEC);
+        fcntl(p[i], F_SETFL, O_NONBLOCK);
+    }
+    b->in = p[0];
+    b->out = p[1];
+#endif
+    return b;
+}
+void sys_bell_free(SysBell *b) {
+    if (!b) return;
+    close(b->in);
+    if (b->out != b->in) close(b->out);
+    free(b);
+}
+void sys_bell_ring(SysBell *b) {
+    static const uint64_t one = 1;
+    int e = errno;
+    /* a full pipe has rung already */
+    while (write(b->out, &one, sizeof one) < 0 && errno == EINTR) { }
+    errno = e;
+}
+int sys_bell_wait(SysBell *b, int64_t ns) {
+    struct pollfd q;
+    q.fd = b->in; q.events = POLLIN; q.revents = 0;
+#if defined(__linux__)
+    struct timespec t;
+    t.tv_sec = (time_t)(ns / 1000000000);
+    t.tv_nsec = (long)(ns % 1000000000);
+    if (ns >= 0 && ns / 1000000000 > 1000000000) t.tv_sec = 1000000000;
+    int k = ppoll(&q, 1, ns < 0 ? NULL : &t, NULL);
+#else
+    int k = poll(&q, 1, ns < 0 ? -1 : ns / 1000000 >= 1000000000 ? 1000000000 : (int)((ns + 999999) / 1000000));
+#endif
+    if (k < 0) return -errno;
+    if (k == 0) return 0;
+    char heard[64];
+    while (read(b->in, heard, sizeof heard) == (ssize_t)sizeof heard) { }
+    return 1;
 }

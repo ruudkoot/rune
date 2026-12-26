@@ -164,7 +164,7 @@ static inline Value mk_ptr(Obj *p) { return (Value)(uintptr_t)p; }
    infinities, NaN, the normals outside that range -- are boxes (K_REAL),
    and the ones met everywhere, +0.0 and -0.0, the two infinities and the
    quiet NaN of either sign, are each one box that the VM keeps
-   (vm->real_boxes, made as it starts), so that none of them allocates. */
+   (vm->shared->real_boxes, made as it starts), so that none of them allocates. */
 static inline uint64_t real_bits(double d) { uint64_t b; memcpy(&b, &d, 8); return b; }
 static inline double real_of_bits(uint64_t b) { double d; memcpy(&d, &b, 8); return d; }
 #define REAL_ROT_OFF ((uint64_t)1 << 61)
