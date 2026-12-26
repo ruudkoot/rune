@@ -294,6 +294,12 @@ struct
       val () = num ("#o755", Da.LitReal (Da.LitExact (Da.ExInt (z 493))))
       val deadbeef = valOf (StringCvt.scanString (IntInf.scan StringCvt.HEX) "deadbeef")
       val () = num ("#xDEADbeef", Da.LitReal (Da.LitExact (Da.ExInt deadbeef)))
+      (* 50,000 digits: a reader that makes a product for each takes a minute *)
+      val long = "1" ^ CharVector.tabulate (49998, fn _ => #"0") ^ "7"
+      val longValue = IntInf.+ (IntInf.pow (IntInf.fromInt 10, 49999), IntInf.fromInt 7)
+      fun reads (label, src, v) = check (label, Da.equal (readOneD r7 src, Da.DNum (Da.LitReal (Da.LitExact (Da.ExInt v)))))
+      val () = reads ("a long integer", "-" ^ long, IntInf.~ longValue)
+      val () = reads ("a long integer in hexadecimal", "#x1" ^ CharVector.tabulate (40000, fn _ => #"0"), IntInf.pow (z 16, 40000))
       val () = num ("#e#x10", Da.LitReal (Da.LitExact (Da.ExInt (z 16))))
       val () = num ("#x#e-10/4", Da.LitReal (Da.LitExact (Da.ExInt (z ~4))))
       val () = num ("-6/4", Da.LitReal (Da.LitExact (Da.ExRat (z ~3, z 2))))

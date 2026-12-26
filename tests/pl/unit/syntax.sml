@@ -220,6 +220,16 @@ struct
       expectCanon ("0b binary", "0b101101.", "45");
       expectCanon ("0o octal", "0o755.", "493");
       expectCanon ("0x hex", "0xDeadBeef.", "3735928559");
+      (* 50,000 digits: a reader that makes a product for each takes a minute *)
+      let
+        fun zeros n = CharVector.tabulate (n, fn _ => #"0")
+        val i = IntInf.fromInt
+      in
+        Expect.that ("long integers",
+                     tokListEq (tokKinds L.strictIsoConfig ("1" ^ zeros 49998 ^ "7 0x1" ^ zeros 40000 ^ " 0o1" ^ zeros 40000 ^ " ."),
+                                [T.TokInt (IntInf.+ (IntInf.pow (i 10, 49999), i 7)), T.TokInt (IntInf.pow (i 16, 40000)),
+                                 T.TokInt (IntInf.pow (i 8, 40000)), T.TokEnd, T.TokEof]))
+      end;
       expectToks ("0x maximal munch without hex digits", L.strictIsoConfig, "0x.",
                   [T.TokInt (IntInf.fromInt 0), T.TokAtom ("x", false), T.TokEnd, T.TokEof]);
       expectToks ("0b maximal munch without bin digits", L.strictIsoConfig, "0b 1.",

@@ -1120,15 +1120,10 @@ struct
     if String.size s = 0 then NONE
     else
       let
-        val br = IntInf.fromInt r
-        fun loop (i, acc) =
-          if i >= String.size s then SOME acc
-          else
-            case digitVal (r, String.sub (s, i)) of
-              NONE => NONE
-            | SOME d => loop (i + 1, IntInf.+ (IntInf.* (acc, br), IntInf.fromInt d))
+        val radix = case r of 2 => StringCvt.BIN | 8 => StringCvt.OCT | 16 => StringCvt.HEX | _ => StringCvt.DEC
       in
-        loop (0, z0)
+        if CharVector.all (fn c => Option.isSome (digitVal (r, c))) s then StringCvt.scanString (IntInf.scan radix) s
+        else NONE
       end
 
   fun decimalStrToReal (s : string) : real option =

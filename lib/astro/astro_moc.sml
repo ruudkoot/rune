@@ -588,17 +588,11 @@ struct
     let
       val n = String.size s
       val () = if n = 0 then formatErr (ctx, "expected unsigned integer") else ()
-      fun loop (i, acc : IntInf.int) =
-        if i >= n then acc
-        else
-          let val c = String.sub (s, i) in
-            if c >= #"0" andalso c <= #"9" then
-              loop (i + 1, IntInf.+ (IntInf.* (acc, 10), IntInf.fromInt (Char.ord c - Char.ord #"0")))
-            else
-              formatErr (ctx, "invalid integer token: " ^ s)
-          end
+      fun invalid () = formatErr (ctx, "invalid integer token: " ^ s)
     in
-      loop (0, 0)
+      if CharVector.all (fn c => c >= #"0" andalso c <= #"9") s then
+        case IntInf.fromString s of SOME v => v | NONE => invalid ()
+      else invalid ()
     end
 
   fun smocFromAscii (lim : AstroError.limits) (text : string) : smoc =

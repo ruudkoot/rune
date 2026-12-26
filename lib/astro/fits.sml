@@ -216,19 +216,11 @@ struct
           if start >= n then NONE
           else
             let
-              fun loop (i, acc : IntInf.int) =
-                if i >= n then
-                  SOME (if neg then IntInf.~ acc else acc)
-                else
-                  let
-                    val c = String.sub (t, i)
-                  in
-                    if c >= #"0" andalso c <= #"9" then
-                      loop (i + 1, IntInf.+ (IntInf.* (acc, 10), IntInf.fromInt (Char.ord c - Char.ord #"0")))
-                    else NONE
-                  end
+              val digits = String.extract (t, start, NONE)
             in
-              loop (start, 0)
+              if CharVector.all (fn c => c >= #"0" andalso c <= #"9") digits then
+                Option.map (fn v => if neg then IntInf.~ v else v) (IntInf.fromString digits)
+              else NONE
             end
         end
     end

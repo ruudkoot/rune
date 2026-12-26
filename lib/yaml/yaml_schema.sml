@@ -108,28 +108,26 @@ struct
   fun parseRadixDigits (s : string, start : int, radix : int, allowUnderscore : bool) : IntInf.int option =
     let
       val n = String.size s
-      val base = IntInf.fromInt radix
-      fun digitOf c =
+      val (format, isDigit) =
         case radix of
-          2 => if c = #"0" then SOME 0 else if c = #"1" then SOME 1 else NONE
-        | 8 => if isOctDigit c then SOME (Char.ord c - Char.ord #"0") else NONE
-        | 10 => if Ascii.isDigit c then SOME (Char.ord c - Char.ord #"0") else NONE
-        | 16 => Ascii.hexVal c
-        | _ => NONE
-      fun loop (i, acc, sawDigit) =
-        if i >= n then
-          if sawDigit then SOME acc else NONE
+          2 => (StringCvt.BIN, isBinDigit)
+        | 8 => (StringCvt.OCT, isOctDigit)
+        | 16 => (StringCvt.HEX, Option.isSome o Ascii.hexVal)
+        | _ => (StringCvt.DEC, Ascii.isDigit)
+      fun skipped c = allowUnderscore andalso c = #"_"
+      fun allDigits i =
+        i >= n orelse
+          let val c = String.sub (s, i)
+          in (skipped c orelse isDigit c) andalso allDigits (i + 1) end
+      (* the digits alone, as a stream *)
+      fun next i =
+        if i >= n then NONE
         else
-          let val c = String.sub (s, i) in
-            if allowUnderscore andalso c = #"_" then
-              loop (i + 1, acc, sawDigit)
-            else
-              case digitOf c of
-                SOME d => loop (i + 1, IntInf.+ (IntInf.* (acc, base), IntInf.fromInt d), true)
-              | NONE => NONE
-          end
+          let val c = String.sub (s, i)
+          in if skipped c then next (i + 1) else SOME (c, i + 1) end
     in
-      if start >= n then NONE else loop (start, IntInf.fromInt 0, false)
+      if start >= n orelse not (allDigits start) then NONE
+      else Option.map #1 (IntInf.scan format next start)
     end
 
   fun parseCoreInt (s : string) : IntInf.int option =

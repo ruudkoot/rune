@@ -92,8 +92,21 @@ struct
              formatted = "2025-03-15 14:30")
     end
 
+  (* the number of a condition: both parts, and many digits *)
+  fun testConditionNumbers () =
+    let
+      fun shows (code, x) =
+        FormulaNumFmt.formatReal {dateSystem = FormulaNumFmt.Date1900} (FormulaNumFmt.compile (code ^ "\"yes\";\"no\"")) x
+      val zeros = CharVector.tabulate (50000, fn _ => #"0")
+    in
+      List.app (fn (code, x, want) => check (String.substring (code, 0, Int.min (size code, 20)), shows (code, x) = want))
+        [("[>=1234.5]", 1234.5, "yes"), ("[>=1234.5]", 1234.25, "no"), ("[>=0.0625]", 0.0625, "yes"), ("[<.5]", 0.25, "yes"),
+         ("[=12.50e1]", 125.0, "yes"), ("[>=1" ^ zeros ^ "]", 1E300, "no"), ("[<1." ^ zeros ^ "1]", 1.0, "yes")]
+    end
+
   val tests =
     Test.describe "formula/num_fmt" [
+      Test.it "condition-numbers" testConditionNumbers,
       Test.it "builtins-and-date-check" testBuiltinsAndDateCheck,
       Test.it "real-and-decimal-formatting" testRealAndDecimalFormatting,
       Test.it "serial-dates-and-lotus-bug" testSerialDatesAndLotusBug

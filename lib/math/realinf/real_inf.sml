@@ -335,6 +335,14 @@ struct
       if Int.>= (lo, hi) then "" else String.substring (s, lo, Int.- (hi, lo))
     end
 
+  (* the number that the characters of s from start to before stop write, if
+     each is a digit: zero for none *)
+  fun parseDigits (s : string, start : int, stop : int) : IntInf.int option =
+    if Int.>= (start, stop) then SOME z0
+    else
+      let val digits = String.substring (s, start, Int.- (stop, start))
+      in if CharVector.all Char.isDigit digits then IntInf.fromString digits else NONE end
+
   fun parseSignedDigits (s : string, start : int, stop : int) : (bool * IntInf.int) option =
     if Int.>= (start, stop) then NONE
     else
@@ -347,20 +355,7 @@ struct
           | _ => (false, start)
       in
         if Int.>= (pos, stop) then NONE
-        else
-          let
-            fun scan (i, acc) =
-              if Int.>= (i, stop) then SOME (isNeg, acc)
-              else
-                let val c = String.sub (s, i)
-                in
-                  if Char.isDigit c then
-                    scan (Int.+ (i, 1), IntInf.+ (IntInf.* (acc, z10), IntInf.fromInt (Int.- (Char.ord c, Char.ord #"0"))))
-                  else NONE
-                end
-          in
-            scan (pos, z0)
-          end
+        else Option.map (fn v => (isNeg, v)) (parseDigits (s, pos, stop))
       end
 
   fun parseDecToRat (s : string) : t option =
@@ -398,21 +393,12 @@ struct
                     if Int.>= (i, eIdx) then NONE
                     else if String.sub (s, i) = #"." then SOME i
                     else findDot (Int.+ (i, 1))
-                  fun scanDigits (i, stop, acc) =
-                    if Int.>= (i, stop) then SOME acc
-                    else
-                      let val c = String.sub (s, i)
-                      in
-                        if Char.isDigit c then
-                          scanDigits (Int.+ (i, 1), stop, IntInf.+ (IntInf.* (acc, z10), IntInf.fromInt (Int.- (Char.ord c, Char.ord #"0"))))
-                        else NONE
-                      end
                 in
                   case findDot pos of
                     NONE =>
                       if Int.>= (pos, eIdx) then NONE
                       else
-                        (case scanDigits (pos, eIdx, z0) of
+                        (case parseDigits (s, pos, eIdx) of
                            NONE => NONE
                          | SOME m0 =>
                              let val m = if isNeg then IntInf.~ m0 else m0
@@ -439,7 +425,7 @@ struct
                       in
                         if Int.+ (intDigits, fracDigits) = 0 then NONE
                         else
-                          case (scanDigits (pos, dIdx, z0), scanDigits (Int.+ (dIdx, 1), eIdx, z0)) of
+                          case (parseDigits (s, pos, dIdx), parseDigits (s, Int.+ (dIdx, 1), eIdx)) of
                             (SOME hi, SOME lo) =>
                               let
                                 val m0 = IntInf.+ (IntInf.* (hi, IntInf.pow (z10, fracDigits)), lo)

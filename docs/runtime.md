@@ -44,7 +44,8 @@ product, a shift or a power, and otherwise on the digits worked out in C
 memory before the heap is touched (`runtime/intinf.c`;
 `docs/plans/lifting-limits.md`, D9). The minimum keeps machine integers within the budget; the
 upper bound keeps binary formatting (including its sign) within a Rune
-string and geometric scanner scratch growth below Array.maxLen.
+string. `scan` and `fromString` refuse a number of too many digits as they
+read them, a stream without an end too.
 Very low limits can reject Basis initialization itself: Word64 constructs
 2^64, which needs 65 magnitude bits. `--intinf-gmp-memory N` separately caps
 tracked live GMP allocations (default 268435456 bytes). Neither option is a

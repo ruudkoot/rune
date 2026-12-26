@@ -73,7 +73,6 @@ struct
   fun width (n, k) = width (intAdd (intAdd (n,n),1), k+1)
                       handle Overflow => k+1
   val machineBits = width (0,0)
-  val smallBytes = (machineBits + 7) div 8
   val limbBits = if machineBits >= 61 then 30 else 15
   val shiftWord = _prim "word_lsl" : word * word -> word
   val toWord = _prim "word_from_int" : limb -> word
@@ -123,12 +122,6 @@ struct
          in if strSize s <= limit div 8 then ()
             else if strSize s > limit div 8 + 1 then checkBits(limit+1)
             else checkBits(magBits s) end
-  fun smallMag n =
-    let val out = RuneBytes.new (smallBytes,0)
-        fun loop (x,i) = if x = 0 then RuneBytes.extract (out,0,i)
-          else let val r = intRem (x,256)
-               in bput (out,i,if r < 0 then ~r else r); loop (intQuot(x,256),i+1) end
-    in loop (n,0) end
   fun magnitude x = #2 (parts x)
   fun negative x = ltI (x,zero)
   fun isZero x = x = zero
@@ -164,13 +157,6 @@ struct
     in if n = 0 then zero
        else if n <= smallLimbs andalso fits() then small(n-1,0)
        else make(neg,pack(a,n)) end
-  fun scale ((a,n),d) =
-    let val r = anew(n+1,0)
-        fun loop(i,c) = if i = n then put(r,n,c)
-          else let val v = at(a,i)*d+c
-               in put(r,i,v mod base); loop(i+1,v div base) end
-        val () = loop(0,0)
-    in (r,n) end
   fun absI x = if negative x then negI x else x
   fun sign x = case compare (x,zero) of LESS => ~1 | EQUAL => 0 | GREATER => 1
   (* one division, and the remainder of it *)
@@ -264,43 +250,54 @@ struct
           (case getc rest of SOME(c,rest') =>
              if (c = #"x" orelse c = #"X") andalso digitNext rest' then rest' else src
            | NONE => src) | _ => src
-      fun big (src,a,n) =
+      (* The digits after the first ones, which gave `first`, go into blocks of
+         as many as `first` has or one less, which an int holds. Two blocks beside each other become one by a
+         product and a sum, then two of those, and so on, so that a number costs
+         some products of its own length and not a pass over it for each digit.
+         A power of the radix is made only where a block above it is to be
+         multiplied by it, so none is longer than the number. *)
+      fun big (src,first,v) =
         let
-          fun grow () =
-            let val b = anew(alen a*2+1,0)
-                fun copy i = if i = n then () else (put(b,i,at(a,i)); copy(i+1))
-                val () = copy 0
-            in b end
-          fun more(d,rest) =
-            let val () = if n = 0 then () else checkBits((n-1)*limbBits+digitBits(at(a,n-1)))
-                val a = if n = alen a then grow() else a
-                fun mul(i,c) = if i = n then
-                    if c = 0 then n else (put(a,n,c); n+1)
-                  else let val v = at(a,i)*r+c
-                       in put(a,i,v mod base); mul(i+1,v div base) end
-            in big(rest,a,mul(0,d)) end
-        in case getc src of
-             SOME(c,rest) => (case digitValue c of SOME d => more(d,rest)
-                              | NONE => (make(neg,pack(a,n)),src))
-           | NONE => (make(neg,pack(a,n)),src)
-        end
+          val most = first div r
+          fun largest (p,k) = if p > most then (p,k) else largest(p*r,k+1)
+          val (blockPower,blockDigits) = largest(1,0)
+          (* a block more is at least so many bits more *)
+          val blockBits = digitBits blockPower-1
+          fun pairs (low::high::rest,p,out) = pairs(rest,p,addI(mulI(high,p),low)::out)
+            | pairs ([top],_,out) = top::out
+            | pairs ([],_,out) = out
+          fun turn ([],out) = out
+            | turn (x::xs,out) = turn(xs,x::out)
+          (* `blocks` has the last block first *)
+          fun join (blocks,p) = case turn(pairs(blocks,p,[]),[]) of
+              [x] => x
+            | blocks => join(blocks,mulI(p,p))
+          fun power k = if k = 0 then 1 else r*power(k-1)
+          (* `v` is of the `k` digits of a block that is not full yet, and
+             `room` how many bits the number may still have. *)
+          fun read (src,v,k,blocks,room) =
+            let
+              fun ended () =
+                let val x = join(blocks,fromInt blockPower)
+                    val x = if k = 0 then x else addI(mulI(x,fromInt(power k)),fromInt v)
+                in (if neg then negI x else x,src) end
+            in case getc src of
+                 NONE => ended()
+               | SOME(c,rest) => case digitValue c of
+                   NONE => ended()
+                 | SOME d =>
+                     if k+1 < blockDigits then read(rest,v*r+d,k+1,blocks,room)
+                     else let val () = if room < blockBits then checkBits(maxBits()+1) else ()
+                          in read(rest,0,0,fromInt(v*r+d)::blocks,room-blockBits) end
+            end
+        in read(src,v,1,[fromInt first],maxBits()-1) end
       fun small(src,v) =
         case getc src of
           SOME(c,rest) =>
             (case digitValue c of
-               SOME d =>
-                 let val next = SOME(v*r+d) handle Overflow => NONE
-                 in case next of SOME w => small(rest,w)
-                    | NONE =>
-                        let val (a,n) = unpack(smallMag v)
-                            val (a,_) = scale((a,n),r)
-                            fun add(i,c) = if c = 0 then ()
-                              else let val t = at(a,i)+c
-                                   in put(a,i,t mod base); add(i+1,t div base) end
-                            val () = add(0,d)
-                            val (_,n) = trim(a,n+1)
-                        in big(rest,a,n) end
-                 end
+               SOME d => (case (SOME(v*r+d) handle Overflow => NONE) of
+                   SOME w => small(rest,w)
+                 | NONE => big(rest,v,d))
              | NONE => (fromInt(if neg then ~v else v),src))
         | NONE => (fromInt(if neg then ~v else v),src)
     in if digitNext src then SOME(small(src,0)) else NONE end

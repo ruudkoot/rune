@@ -121,9 +121,22 @@ struct
          fn () => RI.floorAt {maxBits = 1024} lateSevenHalves)
     end
 
+  fun testLongDecimals () =
+    let
+      (* 40,000 digits: a reader that makes a product for each takes most of a minute *)
+      val zeros = CharVector.tabulate (39998, fn _ => #"0")
+      val v = IntInf.+ (IntInf.pow (IntInf.fromInt 10, 39999), IntInf.fromInt 7)
+      fun floorOf s = Option.mapPartial (RI.floorAt {maxBits = 200000}) (RI.fromString s)
+    in
+      Expect.that ("a long integer", floorOf ("1" ^ zeros ^ "7") = SOME v);
+      Expect.that ("a long fraction", floorOf ("-1" ^ zeros ^ ".7") = SOME (IntInf.~ (IntInf.+ (IntInf.pow (IntInf.fromInt 10, 39998), IntInf.fromInt 1))));
+      Expect.that ("a long fraction's exponent", floorOf ("0." ^ zeros ^ "7e39999") = SOME (IntInf.fromInt 7))
+    end
+
   val tests =
     Test.describe "realinf/regressions"
-      [Test.it "huge-exp-fixed-and-rounding" testHugeExpFixedAndRounding,
+      [Test.it "long-decimals" testLongDecimals,
+       Test.it "huge-exp-fixed-and-rounding" testHugeExpFixedAndRounding,
        Test.it "complex-real-dag-depth-bypass" testComplexRealDagDepthBypass,
        Test.it "budget-cap-dag-escalation" testBudgetCapDagEscalation,
        Test.it "topexp-zero-mid-and-indeterminate-refinement"

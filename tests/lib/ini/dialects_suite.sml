@@ -265,6 +265,12 @@ struct
         case Ini.getReal (dn, ns, "flt") of SOME x => Real.== (x, ~3.25) | NONE => false)
       val () = check ("getIntInf huge",
         Option.map IntInf.toString (Ini.getIntInf (dn, ns, "big")) = SOME "999999999999999999999999999")
+      (* 50,000 digits: a reader that makes a product for each takes a minute *)
+      val long = "1" ^ CharVector.tabulate (49998, fn _ => #"0") ^ "7"
+      val longValue = IntInf.+ (IntInf.pow (IntInf.fromInt 10, 49999), IntInf.fromInt 7)
+      val dl = Ini.parse ("[n]\ndec = -" ^ long ^ "\nhex = 0x1" ^ CharVector.tabulate (40000, fn _ => #"0") ^ "\n")
+      val () = check ("getIntInf long", Ini.getIntInf (dl, ns, "dec") = SOME (IntInf.~ longValue))
+      val () = check ("getIntInf long hex", Ini.getIntInf (dl, ns, "hex") = SOME (IntInf.pow (IntInf.fromInt 16, 40000)))
     in
       ()
     end
