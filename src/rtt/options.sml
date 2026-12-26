@@ -7,16 +7,18 @@ struct
       Help
     | Version
     | Check of {file : string}
+    | Read of {file : string}
     | Compile of {file : string, output : string option}
 
   val usage = String.concatWith "\n"
-    ["usage: rtt check FILE",
+    ["usage: rtt check [--read-only] FILE",
      "       rtt compile [-o OUTPUT] FILE",
      "",
      "check     checks the proofs in FILE, an export of Lean or a .vo of Rocq, with a kernel",
      "          of rtt's own, and prints a report whose first line is the verdict",
      "compile   compiles the program in FILE to Rune's bytecode",
      "",
+     "  --read-only  read FILE and check nothing: say what it holds, or why it cannot be read",
      "  -o OUTPUT    where compile writes the program",
      "  --help       print this",
      "  --version    print rtt's version, and the versions of Lean and Rocq that it reads",
@@ -38,9 +40,16 @@ struct
   fun unknown (command, a) = Usage (command ^ ": there is no option " ^ a)
 
   fun check args =
-    case List.find isOption args of
-      SOME a => raise unknown ("check", a)
-    | NONE => Check {file = one ("check", args)}
+    let
+      val (readOnly, args) = List.partition (fn a => a = "--read-only") args
+    in
+      case List.find isOption args of
+        SOME a => raise unknown ("check", a)
+      | NONE =>
+          let val c = {file = one ("check", args)}
+          in if null readOnly then Check c else Read c
+          end
+    end
 
   fun compile args =
     let
