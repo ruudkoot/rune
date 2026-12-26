@@ -34,7 +34,8 @@ job that runs past its time is sent TERM, and KILL after a grace period;
 one whose output passes its cap is stopped by its file-size limit and by
 the loop, which looks at the files' sizes. When the job's process has
 ended and its group has not, the rest of the group is killed and the job
-is said to have left processes behind.
+is said to have left processes behind. On Linux a job that is ended takes
+the groups that its processes made with it.
 
 ## Interface
 
@@ -177,7 +178,8 @@ for a display.
 `finished` says what the command came to; one to run [`Again`](#con-again) is
 started again. A command that waits for one that did not pass is not
 started, and is [`Cancelled`](#con-cancelled). An interrupt ([`SML90.Interrupt`](../../../basis/sig/SML90.md#exn-interrupt)) kills every
-running group and is raised again.
+running group, and on Linux the groups made under it, and is raised
+again.
 
 | Field | Type | Description |
 | --- | --- | --- |

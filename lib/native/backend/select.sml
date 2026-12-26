@@ -1827,7 +1827,9 @@ struct
                defValue (x, d) end
         | L.BuiltinExn k =>
             let val d = newG ()
-            in emitI (plain ("builtinexn", [], [d], false, fn Env e => N.ld64 (#seq e (), #d e d, VMR, NL.VM_BUILTIN_EXNS + vsize * k)));
+            in emitI (plain ("builtinexn", [], [d], false, fn Env e =>
+                 (N.ld64 (#seq e (), #d e d, VMR, NL.VM_SHARED);
+                  N.ld64 (#seq e (), #d e d, #d e d, NL.SHARED_BUILTIN_EXNS + vsize * k))));
                setVar (x, d) end
         | L.NewExn n =>
             (case #constIx info (Literal.CString n) of

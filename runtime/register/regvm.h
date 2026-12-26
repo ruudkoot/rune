@@ -26,7 +26,7 @@ static inline uint32_t rop_list_length(const uint8_t *code) {
    below the info word holds it (a frame the runtime pushed above values
    of its own: vm_frame_push); REG_INFO_BOTTOM, there is no caller (the
    top level's frame). A return word is the interpreter's where it is 1
-   (before the JIT's region) or VM.ret_word. */
+   (before the JIT's region) or VMShared.ret_word. */
 enum { REG_HEADER = 3, REG_INFO_CALLER = 0, REG_INFO_EXPLICIT = 1, REG_INFO_BOTTOM = 2 };
 static inline Value reg_info(uint32_t func, uint32_t pc, int kind) {
     return mk_imm((int64_t)(((uint64_t)pc << 32) | ((uint64_t)func << 2) | (uint64_t)kind));
@@ -34,7 +34,7 @@ static inline Value reg_info(uint32_t func, uint32_t pc, int kind) {
 static inline uint32_t reg_info_func(Value v) { return (uint32_t)((uint64_t)v >> 3) & 0x3fffffffu; }
 static inline uint32_t reg_info_pc(Value v) { return (uint32_t)((uint64_t)v >> 33); }
 static inline int reg_info_kind(Value v) { return (int)(((uint64_t)v >> 1) & 3); }
-static inline int reg_interp_word(const VM *vm, Value w) { return w == 1 || w == vm->ret_word; }
+static inline int reg_interp_word(const VM *vm, Value w) { return w == 1 || w == vm->shared->ret_word; }
 /* the watermark's return barrier (isa_regs.c; native-frames.md, M5): a
    return through it, its frame's own return word given back; the
    watermark lowered to the frame based at id, the frames above it popped;

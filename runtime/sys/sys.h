@@ -43,7 +43,8 @@ void *sys_library_open(const char *path, size_t length);
 void *sys_library_program(void);
 void *sys_library_symbol(void *library, const char *name, size_t length);
 int sys_library_close(void *library);
-/* the thread's last failure of these four, asked for before another call */
+/* the thread's last failure of these four, asked for before another call; one
+   that succeeds leaves C's errno as it was */
 void sys_library_error(int *number, uint32_t *native, char *message, size_t capacity);
 void sys_foreign_capture(int *number, uint32_t *native);
 
@@ -240,6 +241,10 @@ int sys_close_fd(int fd);
 int sys_dup(int fd);
 int sys_dup2(int fd, int to);
 int sys_pipe(int out[2]);
+/* The same, where the reading end (kept & 1), the writing end (2) or both
+   are for this process alone and never given to a child: on Windows an
+   operation that waits (io_ops.h) on such an end takes no thread. */
+int sys_pipe_kept(int out[2], int kept);
 /* Read into buf, or write from it; the number of bytes, or -1. A read of a
    terminal is ended by the user's interrupt, EINTR, where the caller
    catches it at *interrupt (sys_poll). */
@@ -463,7 +468,7 @@ void sys_mem_release(void *p, size_t size);
 
 /* Shared memory-mapped file regions (M1 of docs/plans/lib/sqlite.md).
    Handles are small non-negative ints indexing a bounded table, which is
-   the caller's (VM.shm): NULL before its first region, and given back with
+   the caller's (VMShared.shm): NULL before its first region, and given back with
    what is still mapped by sys_shm_free. Negative return values report
    failure with sys_errno() set. */
 typedef struct SysShm SysShm;

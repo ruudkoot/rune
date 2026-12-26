@@ -216,7 +216,7 @@ WIN_IO_SRCS     := runtime/io.c runtime/timer.c runtime/sys/io_win.c
 COPIES_SRCS     := runtime/copies.c runtime/sys/threads_$(SYS).c $(IO_SRCS)
 WIN_COPIES_SRCS := runtime/copies.c runtime/sys/threads_win.c $(WIN_IO_SRCS)
 VM_SRCS := runtime/main.c runtime/stack/interp.c $(COPIES_SRCS) $(RT_SRCS) runtime/sys/sys_$(SYS).c
-VM_HDRS := runtime/address_prim.h runtime/callback.h runtime/copies.h runtime/io_ops.h runtime/io_backend.h runtime/timer.h runtime/foreign.h runtime/foreign_prim.h runtime/intinf.h runtime/vm.h runtime/frames_array.inc runtime/value.h runtime/gc/gc.h runtime/native/native_offsets.h runtime/stack/loop.h runtime/topology.h runtime/sys/sys.h runtime/sys/posix.h runtime/sys/io_posix.h runtime/sys/table.h runtime/sys/glibc_floor.h runtime/version.h $(GEN_C)
+VM_HDRS := runtime/address_prim.h runtime/callback.h runtime/copies.h runtime/io_ops.h runtime/io_backend.h runtime/timer.h runtime/foreign.h runtime/foreign_prim.h runtime/intinf.h runtime/vm.h runtime/frames_array.inc runtime/value.h runtime/gc/gc.h runtime/native/native_offsets.h runtime/stack/loop.h runtime/topology.h runtime/sys/sys.h runtime/sys/posix.h runtime/sys/io_posix.h runtime/sys/sys_win.h runtime/sys/table.h runtime/sys/glibc_floor.h runtime/version.h $(GEN_C)
 # The headers of what compiles no more than a part of the runtime: VM_HDRS
 # but the version, which scripts/gen-version.sh writes at every commit and
 # only runtime/main.c and runtime/prims.c include, so that a new commit
@@ -1370,6 +1370,8 @@ $(MUTANT)/io_test-asan:
 	$(CC) $(ASAN_CFLAGS) -I$(MUTANT)/runtime -o $@ tests/runtime/io_test.c $(patsubst runtime/%,$(MUTANT)/runtime/%,$(IO_LATE_RT)) $(VM_LIBS)
 $(MUTANT)/io_test-tsan:
 	$(TSAN_CC) $(TSAN_CFLAGS) -I$(MUTANT)/runtime -o $@ tests/runtime/io_test.c $(patsubst runtime/%,$(MUTANT)/runtime/%,$(IO_LATE_RT)) $(VM_LIBS)
+$(MUTANT)/io_test.exe:
+	$(WINCC) $(WINCFLAGS) -I$(MUTANT)/runtime -o $@ tests/runtime/io_test.c $(patsubst runtime/%,$(MUTANT)/runtime/%,$(filter runtime/%,$(IO_TEST_WIN))) -static $(WIN_LIBS)
 $(MUTANT)/runevm-tsan:
 	$(TSAN_CC) $(TSAN_CFLAGS) $(MUTANT_FLAGS) -o $@ $(addprefix $(MUTANT)/,$(NEW_SRCS)) $(GMP_LDLIBS) $(VM_LIBS)
 endif
@@ -1477,7 +1479,7 @@ TOPOLOGY_HDRS := tools/topology/recording.h runtime/topology.h runtime/sys/sys.h
 bin/rune-topology: $(TOPOLOGY_SRCS) $(TOPOLOGY_HDRS) runtime/sys/sys_$(SYS).c | build/.doctor-vm
 	@mkdir -p bin
 	$(CC) $(CFLAGS) $(RT_INC) -o $@ $(TOPOLOGY_SRCS) runtime/sys/sys_$(SYS).c $(if $(MINGW),$(WIN_LIBS))
-bin/rune-topology.exe: $(TOPOLOGY_SRCS) $(TOPOLOGY_HDRS) runtime/sys/sys_win.c | build/.doctor-windows
+bin/rune-topology.exe: $(TOPOLOGY_SRCS) $(TOPOLOGY_HDRS) runtime/sys/sys_win.c runtime/sys/sys_win.h | build/.doctor-windows
 	@mkdir -p bin
 	$(WINCC) $(WINCFLAGS) $(RT_INC) -o $@ $(TOPOLOGY_SRCS) runtime/sys/sys_win.c $(WIN_LIBS)
 # The census of the validation is taken every 8192 instructions, in traces

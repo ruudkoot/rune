@@ -21,7 +21,7 @@ static Chunk *copy_next(VM *vm, size_t size, int fields) {
 static Obj *copy_obj(VM *vm, Obj *o) {
     if (obj_forwarded(o)) return obj_forwarding(o);
     /* with a nursery, a large object stays where it is, marked (los.c) */
-    if (vm->gc.nursery && !gc_in_nursery(vm, o) && chunk_of(o)->kind == CHUNK_LOS) {
+    if (vm->gc.nursery && !heap_is_young(vm, o) && chunk_of(o)->kind == CHUNK_LOS) {
         los_mark(vm, o);
         return o;
     }
@@ -33,7 +33,7 @@ static Obj *copy_obj(VM *vm, Obj *o) {
         Obj *n = los_alloc(vm, size, obj_has_fields(o));
         memcpy(n, o, size);
         los_mark(vm, n);
-        vm->copied += size;
+        vm->shared->copied += size;
         obj_forward(o, n);
         return n;
     }
@@ -69,7 +69,7 @@ static Obj *copy_obj(VM *vm, Obj *o) {
     {
         int age = obj_gc_bits(n) & OBJ_GC_AGE;
         if (age != OBJ_GC_AGE) age += OBJ_GC_AGE_ONE;
-        obj_set_gc_bits(n, age | ((size & 8) ? OBJ_GC_REMEMBERED : 0) | ((vm->gc_count & 1) ? OBJ_GC_PINNED : 0));
+        obj_set_gc_bits(n, age | ((size & 8) ? OBJ_GC_REMEMBERED : 0) | ((vm->shared->gc_count & 1) ? OBJ_GC_PINNED : 0));
     }
 #endif
     if (vm->gc.nursery) chunk_note(to, to->used, size);
@@ -197,7 +197,7 @@ static inline void copy_scan(VM *vm, Chunk **cp, size_t *atp, int mode) {
 }
 
 /* The value stack as roots. Every slot, where the engine does not say what
-   is live (the stack bytecode; VM.frame_live). Where it does, the registers
+   is live (the stack bytecode; VMShared.frame_live). Where it does, the registers
    of a frame that waits for a call are roots as far as they are live there,
    and a dead one that holds a pointer is made unit: it is not copied, and it
    must not stay behind pointing into the space that is left, since the frame
@@ -210,11 +210,11 @@ static inline void copy_scan(VM *vm, Chunk **cp, size_t *atp, int mode) {
    sp the stack's clean part is made unit (vm_clean_stack, performance M6):
    a frame made there later takes its slots as they are.
 
-   The stack's summary (vm.h, GcState.stack_roots): a walk sets the bit of
+   The stack's summary (vm.h, Fiber.seen): a walk sets the bit of
    every slot it visits below the frame that runs and clears the others'
    -- this walk, and a minor collection's, of the frames from the
    watermark up (minor.c, minor_stack). A frame below the lowest that has
-   run since the summary was made (GcState.stack_low, and the watermark,
+   run since the summary was made (StackSeen.low, and the watermark,
    below which no frame has run since the last collection) has not run,
    returned or been returned into, so that its slots are as the walk left
    them: roots where it visited them, unit or an immediate elsewhere (a
@@ -226,24 +226,24 @@ static inline void copy_scan(VM *vm, Chunk **cp, size_t *atp, int mode) {
    live (the stack bytecode, the debugger's mode) leaves no summary. */
 int gc_stack_room(VM *vm, size_t n) {
     size_t words = (n + 63) / 64;
-    if (words <= vm->gc.stack_words) return 1;
-    size_t cap = vm->gc.stack_words ? vm->gc.stack_words : 64;
+    if (words <= vm->fiber->seen.words) return 1;
+    size_t cap = vm->fiber->seen.words ? vm->fiber->seen.words : 64;
     while (cap < words) cap *= 2;
-    uint64_t *r = realloc(vm->gc.stack_roots, cap * sizeof *r);
+    uint64_t *r = realloc(vm->fiber->seen.roots, cap * sizeof *r);
     if (!r) return 0;
-    vm->gc.stack_roots = r;
-    uint64_t *a = realloc(vm->gc.stack_aside, cap * sizeof *a);
+    vm->fiber->seen.roots = r;
+    uint64_t *a = realloc(vm->fiber->seen.aside, cap * sizeof *a);
     if (!a) return 0;
-    vm->gc.stack_aside = a;
-    vm->gc.stack_words = cap;
+    vm->fiber->seen.aside = a;
+    vm->fiber->seen.words = cap;
     return 1;
 }
 
 size_t gc_stack_frames(VM *vm, FrameRef **out, size_t *from, size_t bound) {
-    size_t low = vm->gc.stack_low, w = vm_frames_low(vm), id = vm_frame_id(vm);
+    size_t low = vm->fiber->seen.low, w = vm_frames_low(vm), id = vm_frame_id(vm);
     if (w < low) low = w;
     if (id < low) low = id;
-    if (bound > vm->gc.stack_valid) bound = vm->gc.stack_valid;
+    if (bound > vm->fiber->seen.valid) bound = vm->fiber->seen.valid;
     *from = 0;
     if (low && bound) {
         /* the frames from the lowest that ran: the slots below the first's
@@ -257,7 +257,7 @@ size_t gc_stack_frames(VM *vm, FrameRef **out, size_t *from, size_t bound) {
 size_t gc_stack_record(VM *vm, const FrameRef *fr, size_t nf, size_t from) {
     size_t rec = nf ? fr[nf - 1].head : 0;
     if (rec > vm->sp || (rec && !gc_stack_room(vm, rec))) return 0;
-    if (rec) gc_bits_clear(vm->gc.stack_roots, from, rec);
+    if (rec) gc_bits_clear(vm->fiber->seen.roots, from, rec);
     return rec;
 }
 
@@ -265,7 +265,7 @@ size_t gc_stack_record(VM *vm, const FrameRef *fr, size_t nf, size_t from) {
    visit does nothing to an immediate), but the closures below below (the
    CAF tables set them aside, caf_frames): as many as were roots */
 static size_t stack_replay(VM *vm, size_t from, size_t below, void (*visit)(VM *, Value *)) {
-    const uint64_t *b = vm->gc.stack_roots, *a = vm->gc.stack_aside;
+    const uint64_t *b = vm->fiber->seen.roots, *a = vm->fiber->seen.aside;
     size_t n = 0;
     for (size_t w = 0; w << 6 < from; w++) {
         uint64_t x = b[w], skip = w << 6 < below ? a[w] : 0;
@@ -282,19 +282,19 @@ void gc_stack_roots(VM *vm, void (*visit)(VM *, Value *)) {
     size_t at = 0, live = 0, from = 0, nf = 0, below = 0;
     FrameRef *fr = NULL;
     int cafs = 0;
-    if (!vm->frame_live) vm->gc.stack_valid = 0;   /* every slot a root: no summary */
+    if (!vm->shared->frame_live) vm->fiber->seen.valid = 0;   /* every slot a root: no summary */
     else if (!(cafs = caf_frames_reuse(vm, &fr, &nf, &from, &below)))
         nf = gc_stack_frames(vm, &fr, &from, SIZE_MAX);   /* the frames, the top level's first (native-frames.md, M3), from the lowest that ran */
     /* the summary made again of the slots below the frame that runs; the
        CAF tables' part (caf_frames) for no slot past those below from,
        where they did not make it */
-    size_t rec = vm->frame_live ? gc_stack_record(vm, fr, nf, from) : 0;
-    if (!cafs && vm->gc.stack_aside_valid > from) vm->gc.stack_aside_valid = from;
+    size_t rec = vm->shared->frame_live ? gc_stack_record(vm, fr, nf, from) : 0;
+    if (!cafs && vm->fiber->seen.aside_valid > from) vm->fiber->seen.aside_valid = from;
     if (from) {
         live += stack_replay(vm, from, below, visit);
         at = from;
     }
-    uint64_t *bits = vm->gc.stack_roots;
+    uint64_t *bits = vm->fiber->seen.roots;
 #define STACK_VISIT(vm_, v_) (live++, visit((vm_), (v_)), gc_stack_bit((vm_), (v_), rec))
     for (size_t k = 0; k + 1 < nf; k++) {
         const FrameRef *f = &fr[k];
@@ -329,10 +329,10 @@ void gc_stack_roots(VM *vm, void (*visit)(VM *, Value *)) {
     for (; at < vm->sp; at++) STACK_VISIT(vm, &vm->stack[at]);
 #undef STACK_VISIT
     vm_clean_stack(vm);   /* above sp nothing is to point into what the collection leaves (M6) */
-    if (vm->frame_live) gc_stack_recorded(vm, rec);
+    if (vm->shared->frame_live) gc_stack_recorded(vm, rec);
     vm->gc_counts.slots += vm->sp;
     vm->gc_counts.live_slots += live;
-    vm->gc.stack_root_bytes = live * sizeof(Value);
+    vm->fiber->seen.root_bytes = live * sizeof(Value);
 }
 
 /* --gc-verify: the summary against the frames below the lowest that ran,
@@ -341,15 +341,15 @@ void gc_stack_roots(VM *vm, void (*visit)(VM *, Value *)) {
    the CAF tables would take last has its bit, and its frame's table is
    among the summary's (caf.c) */
 const char *gc_stack_check(VM *vm) {
-    if (!vm->frame_live || !vm->gc.stack_valid) return NULL;
+    if (!vm->shared->frame_live || !vm->fiber->seen.valid) return NULL;
     FrameRef *fr;
     size_t from;
     (void)gc_stack_frames(vm, &fr, &from, SIZE_MAX);
     if (!from) return NULL;
     if (from > vm->sp) return "the stack's summary describes slots above sp";
     size_t nf = vm_frames_from(vm, 0, &fr), k = 0, at = 0;
-    const uint64_t *bits = vm->gc.stack_roots, *aside = vm->gc.stack_aside;
-    size_t aside_to = vm->caf ? caf_aside_made(vm) : 0;   /* the closures' bits made (caf.c) */
+    const uint64_t *bits = vm->fiber->seen.roots, *aside = vm->fiber->seen.aside;
+    size_t aside_to = vm->shared->caf ? caf_aside_made(vm) : 0;   /* the closures' bits made (caf.c) */
     if (aside_to > from) aside_to = from;
 #define BIT(b_, i_) ((int)(((b_)[(i_) >> 6] >> ((i_) & 63)) & 1))
     for (; k + 1 < nf && at < from; k++) {
@@ -381,8 +381,8 @@ const char *gc_stack_check(VM *vm) {
         }
     }
 #undef BIT
-    size_t tables_to = vm->gc.stack_aside_valid < from ? vm->gc.stack_aside_valid : from;
-    if (tables_to && vm->caf) return caf_stack_check(vm, fr, nf, tables_to);
+    size_t tables_to = vm->fiber->seen.aside_valid < from ? vm->fiber->seen.aside_valid : from;
+    if (tables_to && vm->shared->caf) return caf_stack_check(vm, fr, nf, tables_to);
     return NULL;
 }
 
@@ -443,20 +443,19 @@ static void collect_into(VM *vm, size_t new_size) {
         /* the nursery is empty, the old space all that was copied, and no
            large object is new any more */
         vm->gc.closed = vm->gc.to_used;
-        vm->alloc.used = 0;
         vm->gc.nborn = 0;
         los_sweep(vm);
-        vm->gc.old_boxes = vm->gc.to_boxes;
         vm_frames_mark_low(vm, vm_frame_id(vm));   /* nothing young is left on the stack */
         vm->gc.fulls++;
     } else vm->gc.closed = vm->gc.to_used - vm->gc.last->used;
-    alloc_view(vm);
-    vm->box_bytes_live = vm->gc.to_boxes;
+    alloc_emptied(vm);
+    alloc_view(vm);   /* (with no nursery, alloc the room of the last chunk, past what was copied into it) */
+    vm->gc.old_boxes = vm->gc.to_boxes;
 #ifdef RUNE_CENSUS
     USED_STOCK(vm) = vm->gc.to_used_stock;
 #endif
-    vm->gc_count++;
-    vm->copied += vm->gc.to_used;
+    vm->shared->gc_count++;
+    vm->shared->copied += vm->gc.to_used;
     if (heap_used(vm) > vm->max_live) vm->max_live = heap_used(vm);
 }
 
@@ -488,7 +487,7 @@ void gc_pin_running(VM *vm, size_t low) {
    collection are RUNE_MEMSTAT's (runtime.c, vm_exit). Under --gc-verify
    the heap is checked before and after (check.c). */
 void collect_pass(VM *vm, size_t new_size) {
-    if (vm->gc_verify) heap_verify(vm, "before");
+    if (vm->shared->gc_verify) heap_verify(vm, "before");
     PassMark m;
     log_pass_begin(vm, &m);
     memset(&vm->gc_counts, 0, sizeof vm->gc_counts);
@@ -499,12 +498,12 @@ void collect_pass(VM *vm, size_t new_size) {
     int64_t pause = sys_clock_ns() - m.t0;
     vm->gc_ns += pause;
     log_pass_end(vm, &m, "full", pause);
-    if (vm->gc_verify) heap_verify(vm, "after");
+    if (vm->shared->gc_verify) heap_verify(vm, "after");
 }
 
 /* heap_fill% of n bytes, rounded down, which for 50 is n / 2 */
 static size_t fill_of(const VM *vm, size_t n) {
-    return n / 100 * vm->heap_fill + n % 100 * vm->heap_fill / 100;
+    return n / 100 * vm->shared->heap_fill + n % 100 * vm->shared->heap_fill / 100;
 }
 
 /* The size, doubled from size as often as it must be, at which a heap that
@@ -519,13 +518,13 @@ static size_t fill_of(const VM *vm, size_t n) {
 /* used and what of the stack --heap-stack counts beside it (GcState.heap_stack),
    for the heap's size, which it is not part of: nothing by default */
 static size_t with_stack(const VM *vm, size_t used) {
-    size_t s = vm->gc.heap_stack == HEAP_STACK_ROOTS ? vm->gc.stack_root_bytes
+    size_t s = vm->gc.heap_stack == HEAP_STACK_ROOTS ? vm->fiber->seen.root_bytes
              : vm->gc.heap_stack == HEAP_STACK_ALL ? vm->sp * sizeof(Value) : 0;
     return used > SIZE_MAX - s ? SIZE_MAX : used + s;
 }
 
 static size_t grown_to(const VM *vm, size_t size, size_t used, size_t needed);
-/* The soft heap limit a program catches (VM.heap_soft; rt_limit_heap,
+/* The soft heap limit a program catches (VMShared.heap_soft; rt_limit_heap,
    docs/runtime.md, Limits a program catches): while it is armed and what
    lives and what is asked fit under it, the heap's size is the soft limit
    -- grown to it and no further, or brought back to it from a size the
@@ -539,11 +538,11 @@ static size_t grown_to(const VM *vm, size_t size, size_t used, size_t needed);
    for rt.limit_heap under --nursery 0, and the live data reached that
    before a full collection saw it pass the soft limit.) */
 static size_t grown(const VM *vm, size_t size, size_t used, size_t needed) {
-    size_t soft = vm->heap_soft;
+    size_t soft = vm->shared->heap_soft;
     if ((vm->limit_armed & (1 << LIMIT_HEAP)) && used <= soft) {
         if (needed <= soft - used) return soft;
         size_t step = soft / 8, want = used + needed;
-        if (want >= used && want <= SIZE_MAX - step && (!vm->heap_limit || want + step <= vm->heap_limit))
+        if (want >= used && want <= SIZE_MAX - step && (!vm->shared->heap_limit || want + step <= vm->shared->heap_limit))
             return want + step;
     }
     return grown_to(vm, size, used, needed);
@@ -551,7 +550,7 @@ static size_t grown(const VM *vm, size_t size, size_t used, size_t needed) {
 /* a full collection that leaves more than the soft limit live passes it:
    its exception pending, for the next call's poll (vm_limit_passed) */
 static void heap_soft_passed(VM *vm) {
-    if ((vm->limit_armed & (1 << LIMIT_HEAP)) && USED_STOCK(vm) > vm->heap_soft) vm_limit_passed(vm, LIMIT_HEAP);
+    if ((vm->limit_armed & (1 << LIMIT_HEAP)) && USED_STOCK(vm) > vm->shared->heap_soft) vm_limit_passed(vm, LIMIT_HEAP);
 }
 static size_t grown_to(const VM *vm, size_t size, size_t used, size_t needed) {
     size_t want = size;
@@ -560,7 +559,7 @@ static size_t grown_to(const VM *vm, size_t size, size_t used, size_t needed) {
            it need not double: the size that holds what lives and what is
            asked at heap_fill%, by steps of 1 MiB, never less than it was
            (D10) */
-        size_t fill = vm->heap_fill ? vm->heap_fill : 50, total = used + needed;
+        size_t fill = vm->shared->heap_fill ? vm->shared->heap_fill : 50, total = used + needed;
         if (total < used) total = SIZE_MAX;
         size_t need = total / fill > HEAP_MOST / 100 ? HEAP_MOST : total / fill * 100 + total % fill * 100 / fill;
         /* and the throughput collector's, which counts its nursery (D10),
@@ -579,21 +578,21 @@ static size_t grown_to(const VM *vm, size_t size, size_t used, size_t needed) {
         }
         need = need > HEAP_MOST - ((size_t)1 << 20) ? HEAP_MOST : (need + ((size_t)1 << 20) - 1) & ~(((size_t)1 << 20) - 1);
         if (need > want) want = need;
-        if (vm->heap_limit && want > vm->heap_limit) want = vm->heap_limit;
+        if (vm->shared->heap_limit && want > vm->shared->heap_limit) want = vm->shared->heap_limit;
         return want;
     }
     while (used > fill_of(vm, want) || needed > fill_of(vm, want) - used) {
-        if (vm->heap_limit && want >= vm->heap_limit) return vm->heap_limit;
+        if (vm->shared->heap_limit && want >= vm->shared->heap_limit) return vm->shared->heap_limit;
 #ifdef RUNE_HEAP_GROW
         /* The experiment of docs/plans/heap-layout.md, M7: by RUNE_HEAP_GROW
            percent a step, to a multiple of 1 MiB, where the heap doubles. */
         size_t step = want / 100 * RUNE_HEAP_GROW;
         step = (step + 1048575) / 1048576 * 1048576;
         if (step > SIZE_MAX - want) vm_no_memory(vm, NULL);
-        if (vm->heap_limit && want + step > vm->heap_limit) return vm->heap_limit;
+        if (vm->shared->heap_limit && want + step > vm->shared->heap_limit) return vm->shared->heap_limit;
         want += step;
 #else
-        if (vm->heap_limit && want > vm->heap_limit / 2) return vm->heap_limit;
+        if (vm->shared->heap_limit && want > vm->shared->heap_limit / 2) return vm->shared->heap_limit;
         if (want > HEAP_MOST / 2) return want < HEAP_MOST ? HEAP_MOST : want;
         want *= 2;
 #endif
@@ -604,7 +603,7 @@ static size_t grown_to(const VM *vm, size_t size, size_t used, size_t needed) {
 /* the adaptive nursery (docs/plans/garbage-collector-v2.md, D2): half of
    what the heap has room for, within --nursery and --nursery-max */
 static void nursery_adapt(VM *vm) {
-    if (vm->gc.nursery && vm->gc.nursery_max && vm->alloc.used == 0) {
+    if (vm->gc.nursery && vm->gc.nursery_max && !allocs_used(vm)) {
         size_t room = vm->gc.size > USED_STOCK(vm) ? (vm->gc.size - USED_STOCK(vm)) / 2 : 0;
         size_t want = room < vm->gc.nursery_min ? vm->gc.nursery_min : room > vm->gc.nursery_max ? vm->gc.nursery_max : room;
         want &= ~(size_t)65535;
@@ -653,7 +652,7 @@ static int collect_for(VM *vm, size_t needed, int may_fail) {
         /* a non-moving old space grows without a collection into it; where
            the low-pause collector's cycle marks, it is ended first, and is
            the collection where that leaves room (cycle.c) */
-        size_t count = vm->gc_count;
+        size_t count = vm->shared->gc_count;
         uint64_t minors = vm->gc.minors;
         int marking = cycle_complete(vm);
         int ended = marking && !vm->gc.full_wanted
@@ -662,7 +661,7 @@ static int collect_for(VM *vm, size_t needed, int may_fail) {
            cycle's end, or the full collection after it -- of the whole heap,
            and no minor one */
         if (marking) {
-            vm->gc_count = count + (size_t)ended;
+            vm->shared->gc_count = count + (size_t)ended;
             vm->gc.minors = minors;
         }
         if (!ended) collect_pass(vm, vm->gc.size);

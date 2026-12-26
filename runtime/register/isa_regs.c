@@ -458,7 +458,7 @@ int isa_caf_walk(const Program *p, CafRoom *room, uint32_t fi, uint32_t pc0, voi
           (Function.reads_closure); else what the slot held, which the
           collector makes unit
      b-1  the return word: where compiled code's RET goes, an odd number --
-          the interpreter's (VM.ret_word, or 1 before the region's return
+          the interpreter's (VMShared.ret_word, or 1 before the region's return
           stub exists), or a landing in a caller's compiled code, which
           says the caller's function and pc (jit_landing_info) --
    and, below them, for a frame the runtime pushed above values of its own
@@ -468,15 +468,12 @@ int isa_caf_walk(const Program *p, CafRoom *room, uint32_t fi, uint32_t pc0, voi
    the running frame's, vm->func its function. */
 const uint32_t isa_frame_header = REG_HEADER;
 
-static Value ret_word(VM *vm) {
-    if (!vm->ret_word) vm->ret_word = 1;
-    return vm->ret_word;
-}
+static Value ret_word(const VM *vm) { return vm->shared->ret_word; }
 
 /* the frame's return word, seen through the return barrier where the
    frame is the barrier's (below, M5) */
 static inline int barrier_at(const VM *vm, size_t b) {
-    return vm->barrier_at && b == vm->barrier_at && vm->stack[b - 1] == vm->barrier_stub;
+    return vm->barrier_at && b == vm->barrier_at && vm->stack[b - 1] == vm->shared->barrier_stub;
 }
 static inline Value ret_word_at(const VM *vm, size_t b) { return barrier_at(vm, b) ? vm->barrier_word : vm->stack[b - 1]; }
 static void set_ret_word_at(VM *vm, size_t b, Value w) {
@@ -655,7 +652,7 @@ int vm_frame_top_live(const VM *vm, const FrameRef *top) { return vm->top_frame 
 
 /* ---- The watermark (runtime/gc/minor.c) by a return barrier
    (docs/plans/native-frames.md, M5) ----
-   Where the JIT's region has the barrier's stub (VM.barrier_stub, an odd
+   Where the JIT's region has the barrier's stub (VMShared.barrier_stub, an odd
    word), the frame at the watermark has it for its return word, its own
    kept in VM.barrier_word: a return from that frame -- the only one that
    goes below the watermark -- goes through the stub, which lowers the
@@ -668,9 +665,9 @@ int vm_frame_top_live(const VM *vm, const FrameRef *top) { return vm->top_frame 
 /* the barrier at the frame based at b, where there is a stub */
 static void barrier_arm(VM *vm, size_t b) {
     vm->barrier_at = 0;
-    if (!vm->barrier_stub || !vm->frames_active || b < 3 || b > vm->fp) return;
+    if (!vm->shared->barrier_stub || !vm->frames_active || b < 3 || b > vm->fp) return;
     vm->barrier_word = vm->stack[b - 1];
-    vm->stack[b - 1] = vm->barrier_stub;
+    vm->stack[b - 1] = vm->shared->barrier_stub;
     vm->barrier_at = b;
 }
 /* the watermark lowered to the frame based at id, below it popped (the
@@ -688,7 +685,7 @@ void vm_frames_mark_low(VM *vm, size_t id) {
     vm->barrier_step = 1;
     vm->fp_low = id;
     FrameRef f;
-    if (vm->barrier_stub && id >= 3 && vm_frame_find(vm, id, &f)) barrier_arm(vm, id);
+    if (vm->shared->barrier_stub && id >= 3 && vm_frame_find(vm, id, &f)) barrier_arm(vm, id);
 }
 size_t vm_frames_low(const VM *vm) { return vm->fp_low; }
 /* a return through the barrier, the frame at the watermark returning: its
@@ -716,9 +713,9 @@ Value reg_barrier_pass(VM *vm) {
     if (vm->barrier_step < 1024) vm->barrier_step = vm->barrier_step ? 2 * vm->barrier_step : 1;
     if (!bottom) {
         vm->fp_low = c.base;
-        if (vm->barrier_stub) {
+        if (vm->shared->barrier_stub) {
             vm->barrier_word = vm->stack[c.base - 1];
-            vm->stack[c.base - 1] = vm->barrier_stub;
+            vm->stack[c.base - 1] = vm->shared->barrier_stub;
             vm->barrier_at = c.base;
         }
     }
@@ -730,8 +727,8 @@ void reg_barrier_arm(VM *vm) { vm_frames_mark_low(vm, vm->fp_low); }
    a stub and a frame there, and nowhere else */
 const char *vm_frames_check(VM *vm) {
     FrameRef f;
-    int there = vm->barrier_stub && vm->fp_low >= 3 && vm_frame_find(vm, vm->fp_low, &f);
-    if (there && (vm->barrier_at != vm->fp_low || vm->stack[vm->fp_low - 1] != vm->barrier_stub))
+    int there = vm->shared->barrier_stub && vm->fp_low >= 3 && vm_frame_find(vm, vm->fp_low, &f);
+    if (there && (vm->barrier_at != vm->fp_low || vm->stack[vm->fp_low - 1] != vm->shared->barrier_stub))
         return "the return barrier not at the stack's watermark";
     if (!there && vm->barrier_at) return "a return barrier where the stack's watermark has no frame";
     return NULL;
@@ -999,7 +996,7 @@ static void apply_enter(VM *vm, uint32_t f, Value cv, size_t t, size_t from, uin
     else {
         vm->stack[top - 3] = reg_info(vm->func, ret_pc, REG_INFO_CALLER);
         vm->stack[top - 2] = cv;
-        vm->stack[top - 1] = vm->ret_word;
+        vm->stack[top - 1] = vm->shared->ret_word;
         vm->fp = top;
     }
     vm->func = f;
@@ -1066,7 +1063,7 @@ static void apply_report(VM *vm) {
 }
 
 void vm_isa_report(VM *vm) {
-    if (vm->jit.stats) jit_print_stats(vm);
+    if (vm->shared->jit.stats) jit_print_stats(vm);
     if (vm->apply.stats) apply_report(vm);
 }
 void vm_isa_release(struct JitProgram *jit) { jit_release(jit); }

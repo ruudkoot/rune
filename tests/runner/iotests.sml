@@ -43,7 +43,8 @@ struct
           Test.requires ["qemu"] (run ("ppc64", "build/io_test-ppc64", [])),
           Test.requires ["qemu"] (run ("aarch64", "build/io_test-aarch64", []))]),
        tagged ["vm", "nightly", "windows", "test-windows", "component:windows"] (Test.requires ["windows"] (Test.describe "windows"
-         [run ("64", "build/io_test.exe", []), run ("32", "build/io_test32.exe", [])]))])
+         [run ("port", "build/io_test.exe", ["--backend", "port"]), run ("place", "build/io_test.exe", ["--backend", "place"]),
+          run ("32", "build/io_test32.exe", [])]))])
 
   (* under the thread sanitizer (Concurrency.tsan holds these), which has to
      be told that the child of a fork begins threads *)

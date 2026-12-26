@@ -1263,6 +1263,7 @@ int sys_close_fd(int fd) { return close(fd); }
 int sys_dup(int fd) { return dup(fd); }
 int sys_dup2(int fd, int to) { return dup2(fd, to); }
 int sys_pipe(int out[2]) { return pipe(out); }
+int sys_pipe_kept(int out[2], int kept) { (void)kept; return pipe(out); }
 
 /* errno is cleared first, as for sys_recv: nothing read is the end of the
    file when it is still 0 afterwards. Where the interrupt is caught, a
@@ -3721,8 +3722,10 @@ void sys_mem_release(void *p, size_t size) { munmap(p, size); }
 #if RUNE_FFI
 #include <dlfcn.h>
 /* What a failed call says is the thread's, dlerror's, until sys_library_error
-   asks for it: so each call clears what an earlier one left. */
-static void library_begin(void) { dlerror(); errno = 0; }
+   asks for it: so each call clears what an earlier one left. One that
+   succeeds puts errno back, which may be what the program looks up a name to
+   read: C's own is a symbol like another. */
+static int library_begin(void) { int before = errno; dlerror(); errno = 0; return before; }
 static void library_failure(void) { if (!errno) errno = ENOENT; }
 static char *library_name(const char *name, size_t n) {
     if (n == SIZE_MAX || memchr(name, 0, n)) { errno = EINVAL; return NULL; }
@@ -3732,32 +3735,32 @@ static char *library_name(const char *name, size_t n) {
     return out;
 }
 void *sys_library_open(const char *path, size_t n) {
-    library_begin();
+    int before = library_begin();
     char *name = library_name(path, n);
     if (!name) return NULL;
     void *library = dlopen(name, RTLD_NOW | RTLD_LOCAL);
     if (!library) library_failure();
-    int saved = errno; free(name); errno = saved;
+    int saved = library ? before : errno; free(name); errno = saved;
     return library;
 }
 void *sys_library_program(void) {
-    library_begin();
+    int before = library_begin();
     void *program = dlopen(NULL, RTLD_NOW | RTLD_LOCAL);
-    if (!program) library_failure();
+    if (program) errno = before; else library_failure();
     return program;
 }
 void *sys_library_symbol(void *library, const char *symbol, size_t n) {
-    library_begin();
+    int before = library_begin();
     char *name = library_name(symbol, n);
     if (!name) return NULL;
     void *address = dlsym(library, name);
     if (!address) library_failure();
-    int saved = errno; free(name); errno = saved;
+    int saved = address ? before : errno; free(name); errno = saved;
     return address;
 }
 int sys_library_close(void *library) {
-    library_begin();
-    if (dlclose(library) == 0) return 0;
+    int before = library_begin();
+    if (dlclose(library) == 0) { errno = before; return 0; }
     library_failure(); return -1;
 }
 void sys_library_error(int *number, uint32_t *native, char *message, size_t capacity) {

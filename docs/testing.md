@@ -91,7 +91,8 @@ compiled by `bin/rune` from its inventory, `tests/runner/*.sml`, and run on
 `bin/runevm`. Its tests are trees of commands: each runs as a process in a
 group of its own, in a directory of its own under the run's directory
 `tests/out/r/STAMP` or in the one it names, with its output and errors in
-files, its signals at their defaults, a timeout (TERM, then KILL), a cap
+files, its signals at their defaults, a timeout (TERM, then KILL, for the
+groups that its programs made too, which `/proc` tells on Linux), a cap
 on its output and 16 GiB of address space, so that a test that grows
 without end stops there and not at the machine's memory (a soft limit,
 which a child may lower; none for a sanitizer's job, which reserves
@@ -3727,9 +3728,10 @@ run is `back-to-back`. On a machine that gives no ring `io/uring` says so and
 passes. They run too under
 the address and the thread sanitizer (`io/asan/*`, `concurrency/tsan/io/*`),
 where the tests' own backend `late` (`tests/runtime/io_late.c`) completes as a
-ring or a port does; on Windows (`io/windows/*`) and on the machines of `make
-portability` (`io/portability/*`), in the profile `vm` and the nightly. A new
-backend adds its name here and nothing to the test. By hand it is `build/io_test --backend
+ring or a port does; on Windows (`io/windows/port`, `io/windows/place` and
+`io/windows/32`) and on the machines of `make portability`
+(`io/portability/*`), in the profile `vm` and the nightly. A new backend adds
+its name here and nothing to the test. By hand it is `build/io_test --backend
 NAME --only TEST` (`--list` names the tests), and `build/io_test --count WHAT
 N` does one thing N times (`timer`, `read`, `helped-read`, `echo`, `wake`), for
 a measure from outside: `strace -f -c`, `perf stat`. `--count serve:C N` is a
@@ -3737,6 +3739,9 @@ server that echoes N messages on C connections, with its client in a process
 of its own, so that `strace -c` and `perf stat --no-inherit` count the server
 alone; `serve-tried:C` and `serve-lazy:C` are the same with receives that say
 `IO_TRIED`, or `IO_LAZY` and `IO_REPEATS`.
+`build/io_test --late NS N` reports how late N sleeps of NS nanoseconds end.
+On Windows the test works in a directory of its own under `%TEMP%`, which goes
+with it.
 
 ### The protocol models
 
@@ -3807,7 +3812,8 @@ a mutant. `concurrency/mutants/ID` (the nightly) builds the VM with the edit
 (`make MUTANT=DIR DIR/runevm`, in the test's own directory; under
 ThreadSanitizer where the row's tier is `tsan`; where the program is
 `tests/runtime/io_test`, that C test on the edited runtime, under
-AddressSanitizer or the other) and runs the row's program
+AddressSanitizer or the other, or for Windows where the tier is `windows`,
+whose sources `mutants-compile` leaves to this run) and runs the row's program
 up to `runs` times: one run that goes wrong is enough, and a mutant that
 none does fails the test, as does a program that goes wrong on the VM
 without the edit. By hand it is `bin/rune-test concurrency-mutant ID`.

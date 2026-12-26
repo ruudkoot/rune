@@ -12,7 +12,8 @@
    VM of one mutant and runs it: a mutant is killed where one of the row's
    runs goes wrong, which none may on the VM without the edit. The program
    may be the C test of operations that wait (IoTests), which is then built
-   of the edited runtime, under a sanitizer, and has no VM. *)
+   of the edited runtime, under a sanitizer or, for a rule of Windows'
+   sources (the tier `windows`), for Windows, and has no VM. *)
 structure RuntimeMutants =
 struct
   open Sh
@@ -24,7 +25,7 @@ struct
   val file = "tests/concurrency/mutants.tsv"
   (* the tiers of tests for workers, in their order (docs/testing.md), and
      the suite as it is run on one worker *)
-  val tiers = ["workers", "heap", "tsan", "queues", "directed", "knob", "suite", "io"]
+  val tiers = ["workers", "heap", "tsan", "queues", "directed", "knob", "suite", "io", "windows"]
 
   (* a text of the table, where a line break is \n, a tab \t and a backslash \\ *)
   fun unescape s =
@@ -59,6 +60,7 @@ struct
   fun built (m : mutant) =
     case (#tier m, inC m) of
       ("tsan", true) => "build/io_test-tsan"
+    | ("windows", _) => "build/io_test.exe"
     | ("tsan", false) => "bin/runevm-tsan"
     | (_, true) => "build/io_test-asan"
     | (_, false) => "bin/runevm"
@@ -98,7 +100,7 @@ struct
          else (ok (List.all (fn f => f <> "-") edit, "no edit"); ignore (edited (m, read (#file m))));
          if runnable m then
            (ok (getOpt (Int.fromString (#runs m), 0) > 0, "how many runs? " ^ #runs m);
-            if #tier m = "io" orelse inC m then ok (inC m, "not the test of its tier: " ^ #run m)
+            if #tier m = "io" orelse #tier m = "windows" orelse inC m then ok (inC m, "not the test of its tier: " ^ #run m)
             else ok (exists (fromRoot (#1 (program m) ^ ".sml")) andalso exists (fromRoot (#1 (program m) ^ ".expected")),
                      "no program with what it prints: " ^ #1 (program m)))
          else ok (#state m = "model", "nothing runs it"))
@@ -168,7 +170,9 @@ struct
 
   fun compile () =
     let
-      val all = List.filter (fn m => #file m <> "-") (mutants ())
+      (* this system's compiler sees nothing of Windows' sources: such an
+         edit is compiled where it is run *)
+      val all = List.filter (fn m => #file m <> "-" andalso #tier m <> "windows") (mutants ())
       fun one (m : mutant) =
         let
           val dir = run ^ "/concurrency/compiled/" ^ #id m
