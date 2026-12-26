@@ -3080,6 +3080,21 @@ int sys_net_poller_wait(int p, char *out, int cap, int64_t microseconds, const v
     }
 }
 
+int sys_net_poller_waits_for(int p, int *h, int *events, int cap) {
+    NetPoller *q = net_poller(p);
+    if (!q) return -EBADF;
+    if (!q->portable) {
+        if (cap > 0) { h[0] = q->epfd; events[0] = NET_EV_READ; }
+        return 1;
+    }
+    for (int i = 0; i < q->n && i < cap; i++) {
+        h[i] = q->fds[i].fd;
+        events[i] = ((q->fds[i].events & POLLIN) ? NET_EV_READ : 0) | ((q->fds[i].events & POLLOUT) ? NET_EV_WRITE : 0) |
+                    ((q->fds[i].events & POLLPRI) ? NET_EV_PRI : 0);
+    }
+    return q->n;
+}
+
 int sys_net_poller_close(int p) {
     NetPoller *q = table_entry(&net_pollers, p, 1);
     if (!q) return -EBADF;

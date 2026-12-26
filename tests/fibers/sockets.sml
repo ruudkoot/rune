@@ -44,6 +44,23 @@ fun session i () =
 val all = List.map (fn i => later (session i)) (List.tabulate (30, fn i => i))
 val () = say ("sessions: " ^ Bool.toString (List.all (fn get => get () = "true") all))
 
+(* a hundred fibers wait at once, each for its own connection, and each is
+   served, the last first *)
+val () =
+  let
+    val (l, port) = listener ()
+    val pairs = List.tabulate (100, fn _ => let val c = client port in (c, #1 (S.accept l)) end)
+    val gets = List.map (fn (c, _) => later (fn () => recv (c, 100))) pairs
+    val () = drain ()
+    val held = stat outside
+    val text = fn i => "to number " ^ Int.toString i
+    val () = List.app (fn (i, (_, d)) => ignore (send (d, text i))) (List.rev (ListPair.zip (List.tabulate (100, fn i => i), pairs)))
+    val got = ListPair.allEq (fn (i, get) => get () = text i) (List.tabulate (100, fn i => i), gets)
+  in
+    List.app (fn (c, d) => (S.close c; S.close d)) pairs; S.close l;
+    say ("a hundred receive: " ^ Bool.toString got ^ ", " ^ Bool.toString (held >= 100) ^ " that they waited at once")
+  end
+
 (* more than the system holds of a stream, both ways at once *)
 (* n bytes of a text said again and again, made of few objects *)
 fun again (s, n) = if size s >= n then String.substring (s, 0, n) else again (s ^ s, n)

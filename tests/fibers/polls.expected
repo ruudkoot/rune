@@ -1,0 +1,19 @@
+polls wait: 3
+a time: [] in time
+the second: [1]
+the last: [1]
+both at once: [13][13][]
+nothing but a time: [] in time
+cut: interrupted in time
+two at one: each has one
+closed: []
+datagrams wait: 2
+datagrams: one of the other, two of the other
+a closed one: error badf, then: another's of the other
+pollers: 0 in time, 0 in time
+a socket of theirs: 1+7 1+7
+a full queue: 1, connected in time
+commands: success failure, in the order ba
+a child: said\n 4
+names: 127.0.0.1 some
+1 fiber is left, 0 waits

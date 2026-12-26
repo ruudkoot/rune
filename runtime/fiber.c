@@ -165,9 +165,11 @@ Io *vm_io(VM *vm) {
 #endif
     return io;
 }
+static void group_lost(Fiber *f);
 void fiber_io_release(VM *vm) {
     Io *io = vm->io;
     files_ops_end(vm);
+    for (Fiber *f = vm->shared->fibers; f; f = f->next) group_lost(f);
     vm->io = NULL;
     io_free(io);
     if (vm->shared->io_hub && !io_hub_busy(vm->shared->io_hub)) io_hub_free(vm->shared->io_hub);
@@ -313,6 +315,45 @@ static void line_cut(VM *vm, Fiber *f) {
     line_left(&vm->shared->sched, f);
 }
 
+/* A fiber that waits for the first of several operations (fiber_waits_any)
+   waits by a record that is never submitted, its group, whose data is their
+   list. `who` of each is the group, its second bit set. Once one is over the
+   others are cancelled, and when all are over the group is */
+typedef struct {
+    int left;                /* those that are not over */
+    int over;                /* the first is */
+    int n;
+    IoOp *of[];              /* NULL: over */
+} Group;
+static Group *group_of(const IoOp *g) { return (Group *)(void *)g->data; }
+static void group_over(VM *vm, IoOp *g) {
+    Group *q = group_of(g);
+    if (q->over) return;
+    q->over = 1;
+    for (int i = 0; i < q->n; i++) if (q->of[i]) io_cancel(vm->io, q->of[i]);
+}
+/* op, one of the group's, is over */
+static void group_heard(VM *vm, IoOp *g, IoOp *op) {
+    group_of(g)->of[op->mode] = NULL;
+    if (op->ended == IO_CLOSED) { g->result = -EBADF; g->mode = op->mode; }
+    io_op_free(op);
+    group_over(vm, g);
+}
+/* where the operations that f waits for are the context's, which goes */
+static void group_lost(Fiber *f) {
+    if (f->state != FIBER_ASKS || f->timed || f->lined) return;
+    IoOp *op = word_by(f->stack[f->sp - 1]);
+    if (op->how & IO_GROUP) io_op_free(op);
+}
+/* the interrupt cuts what a fiber waits for by op, which is heard of when it
+   is over, and may have ended before */
+static void asks_cut(VM *vm, IoOp *op) {
+    if (!(op->how & IO_GROUP)) { io_cancel(vm->io, op); return; }
+    if (group_of(op)->over) return;
+    op->ended = IO_CANCELLED;
+    group_over(vm, op);
+}
+
 /* The user's interrupt raised in f, which waits, as it comes back; or where
    it waits for nothing, or masks the interrupt, at its next poll that may */
 static void fiber_cut(VM *vm, Fiber *f) {
@@ -325,9 +366,8 @@ static void fiber_cut(VM *vm, Fiber *f) {
     }
     if (f->lined) { line_cut(vm, f); return; }
     if (f->state == FIBER_ASKS && !f->timed) {
-        /* it is heard of when its operation is over, which may have ended before */
         f->again |= AGAIN_CUT;
-        io_cancel(vm->io, word_by(f->stack[f->sp - 1]));
+        asks_cut(vm, word_by(f->stack[f->sp - 1]));
         return;
     }
     if (f->state == FIBER_PARKED) {
@@ -368,6 +408,12 @@ static void hear(VM *vm) {
         ready(s, f);
     }
     for (IoOp *op; (op = io_take(io));) {
+        if (op->who & 2) {
+            IoOp *g = (IoOp *)(uintptr_t)(op->who - 2);
+            group_heard(vm, g, op);
+            if (--group_of(g)->left > 0) continue;
+            op = g;
+        }
         s->nwaiting--;
         if (op->who & 1) file_heard(vm, (OpenFile *)(uintptr_t)(op->who - 1), op);
         else ready(s, (Fiber *)(uintptr_t)op->who);
@@ -499,6 +545,40 @@ int fiber_waits(VM *vm, int prim, IoOp *op) {
     me->state = FIBER_RUNS;
     me->again = 0;
     vm->sp--;
+    return 0;
+}
+int fiber_waits_any(VM *vm, int prim, const int *h, const int *events, int n, int64_t deadline) {
+    Fibers *s = &vm->shared->sched;
+    Fiber *me = vm->fiber;
+    IoOp *g = fiber_op(vm, IO_POLL, (int64_t)(sizeof(Group) + (size_t)n * sizeof(IoOp *)));
+    Group *q = group_of(g);
+    g->how = IO_GROUP;
+    g->deadline = deadline;
+    g->who = (uint64_t)(uintptr_t)me;
+    memset(q, 0, (size_t)g->room);
+    vm_push(vm, by_word(g));
+    fiber_leaves(vm, me);
+    me->again = (uint16_t)(prim + 1);
+    me->state = FIBER_ASKS;
+    one_waits(s);
+    while (q->n < n && !q->over) {
+        IoOp *op = fiber_op(vm, IO_POLL, 0);
+        op->h = h[q->n];
+        op->events = events[q->n];
+        op->mode = q->n;
+        op->how = IO_TRIED;
+        op->who = (uint64_t)(uintptr_t)g | 2;
+        if (q->n == 0) op->deadline = deadline;   /* (that of all) */
+        q->of[q->n++] = op;
+        if (!io_submit(vm->io, op)) { q->left++; continue; }
+        group_heard(vm, g, op);
+    }
+    if (q->left) return gives_way(vm);
+    s->nwaiting--;
+    me->state = FIBER_RUNS;
+    me->again = 0;
+    vm->sp--;
+    io_op_free(g);
     return 0;
 }
 /* `who` of a fiber's operation is the fiber; of a file's the file, its low
@@ -1051,6 +1131,7 @@ void fiber_forked(VM *vm) {
         if (f->state != FIBER_ASKS || f->timed || f->lined) continue;
         /* its operation is the parent's, so that nothing wakes it here: no
            park's either, whose value would be taken for the operation's */
+        group_lost(f);
         wait_over(vm, f);
         f->state = FIBER_PARKED;
         f->again = 0;

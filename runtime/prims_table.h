@@ -2232,15 +2232,34 @@ static inline int prim_switches(int prim) {
   case PRIM_file_read_all:
   case PRIM_file_read_vec:
   case PRIM_time_sleep:
+  case PRIM_os_system:
+  case PRIM_os_poll:
+  case PRIM_posix_spawn:
   case PRIM_posix_waitpid:
   case PRIM_posix_read:
   case PRIM_posix_write:
+  case PRIM_netdb_host_byname:
+  case PRIM_netdb_host_byaddr:
+  case PRIM_proc_spawn:
+  case PRIM_proc_wait:
   case PRIM_net_connect:
   case PRIM_net_accept:
   case PRIM_net_recv:
   case PRIM_net_send:
   case PRIM_net_send_bytes:
+  case PRIM_net_sendv:
+  case PRIM_net_recvfrom:
+  case PRIM_net_sendto:
+  case PRIM_net_sendto_bytes:
+  case PRIM_net_recvmsg:
+  case PRIM_net_sendmsg:
+  case PRIM_net_recvmmsg:
+  case PRIM_net_sendmmsg:
   case PRIM_net_wait:
+  case PRIM_net_poller_wait:
+  case PRIM_net_resolve:
+  case PRIM_net_nameinfo:
+  case PRIM_net_icmp_echo:
   case PRIM_fiber_spawn:
   case PRIM_fiber_yield:
   case PRIM_fiber_end:

@@ -1060,10 +1060,14 @@ worker's context (`VM.io`; [Operations that wait](#operations-that-wait)).
 | `time_sleep` | | a time |
 | `fiber_wait_until` (`Fiber.parkUntil`) | whether the value is there | a value or a time |
 | `posix_read`, `posix_write` | the call, without waiting, whatever the descriptor's mode | the operation, a write until all has gone. A file or a directory is read and written in place |
-| `posix_waitpid` | with `WNOHANG` | the end of the one child it names. Of any child of several, and of one that stops, the system tells nobody: it is asked every 10 ms |
+| `posix_waitpid`, `proc_wait` | with `WNOHANG` | the end of the one child it names. Of any child of several, and of one that stops, the system tells nobody: it is asked every 10 ms |
 | `net_connect`, `net_accept` | | the operation |
 | `net_recv`, `net_send`, `net_send_bytes` | the call, with `NET_MSG_DONTWAIT` where the system has it | the operation, a send of a stream until all has gone |
+| `net_recvfrom`, `net_recvmsg`, `net_recvmmsg`, `net_sendv`, `net_sendto`, `net_sendto_bytes`, `net_sendmsg`, `net_sendmmsg` | the call, as above | that the socket is ready, and then the call again |
 | `net_wait` | with a time of 0 | the event or the time |
+| `os_poll`, `net_poller_wait` | with a time of 0 | the first of its descriptors that is ready, or the time, and then the call again |
+| `os_system`, `netdb_host_byname`, `netdb_host_byaddr`, `net_resolve`, `net_nameinfo`, `net_icmp_echo` | | the call, which a helper's thread makes |
+| `os_system`, `posix_spawn`, `proc_spawn` | | first, what the standard output and error had not written |
 | `foreign_blocking` (`RuneForeign.blocking`) | | the call, which a helper's thread makes |
 | `file_read_vec`, and for a line or a whole file `input_line`, `input_all`, `file_read_line`, `file_read_all` | what was read ahead, then the read, without waiting | the file's next read, and for a line or a file one after another until it is there ([The files](#the-files)) |
 | `file_wait`, which the library calls after a write, a flush or a close that says the bytes are under way | the write, without waiting | until what it gave the file has gone ([The files](#the-files)) |
@@ -1076,7 +1080,14 @@ not to wait answers `EAGAIN` as it does without fibers, though the interface
 may have changed the mode of a socket for its own use (`io_waits`, `io_mode`).
 A descriptor that an operation has used is closed by the interface
 (`io_close_now`), by `posix_close`, `net_close` and `posix_dup2`: a fiber
-that waits there comes back with `EBADF`.
+that waits there comes back with `EBADF`, and does not try its call again: the
+number may be another file's by then.
+
+What is left that holds up all of them: `net_sendfile` on a socket that waits
+(`lib/net` has its sockets not to), `win_wait`, the tables of protocols,
+services and interfaces, which are files of the machine, `fork`, and a write to
+C's `stdout`, through which the standard output goes in a program that may run C
+of its own.
 
 *Coming back.* The fiber leaves the primitive's arguments and the operation's
 record on its stack, in the state `FIBER_ASKS`. When the operation is over it
@@ -1091,6 +1102,25 @@ wait the fiber began before is kept beside it until it parks there.
 *What a write keeps.* The bytes that did not go at once are copied to the
 record, since a collection may move the string. A read's come into a buffer
 that is made when they are there.
+
+*Waiting for one of several.* `os_poll` asks for as many operations as it has
+descriptors (`fiber_waits_any`). They are a group, one record that is never
+submitted itself: the first that is over has the others cancelled, and once
+none is under way the fiber is made ready. What is so of the descriptors by
+then it asks the system once more, since another fiber may have taken what
+there was, and waits again if there is nothing, until the time it was given
+first. A poller of `NetSys` is a descriptor of the system's on Linux and waits
+as one; elsewhere it is a list of sockets and waits as `os_poll` does, for
+those that it had when the wait began.
+
+*What a helper does.* A name is looked up and a command run by a call that
+may take long and tells nobody of its end, so a helper's thread makes it
+([Helpers](#helpers)), on copies of its arguments. A fiber that is
+interrupted leaves it there: the command runs on, and the answer is dropped
+as it comes. `system` waits for its child in the helper, so a `waitpid` of any
+child, in another fiber, may take that child's status from it, as it may from
+a thread of a C program; and while a command runs the process ignores the
+user's interrupt, as `system` has it.
 
 *Standing in a line.* What a fiber waits for is not always an operation of
 its own: the reads and writes of a file are the file's, and several fibers

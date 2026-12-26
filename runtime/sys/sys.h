@@ -607,6 +607,11 @@ int sys_net_wait(int h, int events, int64_t microseconds, const volatile int *in
 int sys_net_poller_new(int portable);
 int sys_net_poller_ctl(int p, int h, int events, int token);                  /* events 0: forget h */
 int sys_net_poller_wait(int p, char *out, int cap, int64_t microseconds, const volatile int *interrupt);   /* how many records */
+/* what somebody else's wait for the poller is to wait for: h[i] until one of
+   events[i], for each i below what is given, cap at most: of an epoll set
+   the set itself, which is ready when one of its sockets is, elsewhere its
+   sockets. -e */
+int sys_net_poller_waits_for(int p, int *h, int *events, int cap);
 int sys_net_poller_close(int p);
 int sys_net_poller_backend(int p);                                            /* 0 epoll, 1 poll, 2 WSAPoll */
 /* The name lookups: malloc'd answers of *n bytes, which begin with a

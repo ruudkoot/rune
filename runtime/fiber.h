@@ -123,6 +123,14 @@ int fiber_waits_in(VM *vm, int prim, FiberLine *l, uint64_t mark);
 void fiber_line_over(VM *vm, FiberLine *l, uint64_t mark, int e);
 /* in the child of a fork: nobody brings here what those in l wait for */
 void fiber_line_lost(VM *vm, FiberLine *l);
+/* prim waits until one of n descriptors, n > 0, is as is asked of it: the ith
+   is h[i], for events[i] (NET_EV_READ, NET_EV_WRITE, NET_EV_PRI); or until
+   `deadline`, which the record that it is called again with has too. What is
+   so then it asks the system itself, but that where the record's result is
+   -EBADF the one of the number `mode` was closed meanwhile, and its
+   descriptor may be another's by now. 0: at least one is so by now, or its
+   deadline has passed, and prim asks at once */
+int fiber_waits_any(VM *vm, int prim, const int *h, const int *events, int n, int64_t deadline);
 /* whether the primitive is called again, for those that have no record */
 static inline int fiber_came(const VM *vm) { return vm->shared->sched.coming; }
 /* An operation that is no fiber's but a file's: it is submitted, and once it

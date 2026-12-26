@@ -1921,16 +1921,71 @@ static int push_entry(VM *vm, char *packed, int arity) {
     free(packed);
     return r;
 }
-#define NETDB_NAME(name, call)                                  \
-    static int p_##name(VM *vm) {                               \
-        char *arg = c_string(vm, ARG(0), #name);                \
-        char *packed = call(arg);                               \
-        free(arg);                                              \
-        return push_entry(vm, packed, 1);                       \
+/* A call of the system that may take long and that nothing tells the end of:
+   of a fiber that may wait a helper thread makes it (IO_CALL), so that it
+   reads and writes this alone, the strings too, which are malloc's. Where
+   the fiber is interrupted the helper is left to it */
+typedef struct {
+    char *name, *service;    /* or the command, or a payload */
+    char addr[NET_ADDR_MAX];
+    int an, pn, family, kind, flags;
+    int64_t us;
+    char out[5 + NET_ADDR_MAX];
+    char *answer;
+    int n;
+} Asked;
+static void asked_drop(int64_t result, void *data, int64_t room) {
+    Asked *a = data;
+    (void)result; (void)room;
+    if (!a) return;          /* (a helper is still in it) */
+    free(a->name);
+    free(a->service);
+    free(a->answer);
+}
+/* call(a), whose answer is where *a points to from then on: 0, or what the
+   primitive prim returns at once, which is called again. answered(...)
+   when it has read it */
+static int asks(VM *vm, int prim, int64_t (*call)(void *, int64_t), Asked **a, IoOp **op) {
+    if (!fiber_may_wait(vm)) { (void)call(*a, 0); return 0; }
+    *op = fiber_op(vm, IO_CALL, (int64_t)sizeof **a);
+    memcpy((*op)->data, *a, sizeof **a);
+    (*op)->call = call;
+    (*op)->drop = asked_drop;
+    (*op)->how = IO_MAY_LEAVE;
+    int r = fiber_waits(vm, prim, *op);
+    *a = (Asked *)(void *)(*op)->data;
+    return r;
+}
+static void answered(Asked *a, IoOp *op) {
+    asked_drop(0, a, 0);
+    io_op_free(op);
+}
+/* a string of a call's, which nobody frees after it */
+static char *taken(char **p) { char *r = *p; *p = NULL; return r; }
+
+static int64_t asks_host_byname(void *a, int64_t room) { (void)room; ((Asked *)a)->answer = sys_host_byname(((Asked *)a)->name); return 0; }
+static int64_t asks_host_byaddr(void *a, int64_t room) { (void)room; ((Asked *)a)->answer = sys_host_byaddr(((Asked *)a)->name); return 0; }
+static int netdb_host(VM *vm, int prim, int64_t (*call)(void *, int64_t), const char *name) {
+    IoOp *op = fiber_answer(vm);
+    Asked here, *a = op ? (Asked *)(void *)op->data : &here;
+    if (!op) {
+        memset(a, 0, sizeof *a);
+        a->name = c_string(vm, ARG(0), name);
+        int r = asks(vm, prim, call, &a, &op);
+        if (r) return r;
     }
-NETDB_NAME(netdb_host_byname, sys_host_byname)
-NETDB_NAME(netdb_host_byaddr, sys_host_byaddr)
-NETDB_NAME(netdb_proto_byname, sys_proto_byname)
+    char *packed = taken(&a->answer);
+    answered(a, op);
+    return push_entry(vm, packed, 1);
+}
+static int p_netdb_host_byname(VM *vm) { return netdb_host(vm, PRIM_netdb_host_byname, asks_host_byname, "netdb_host_byname"); }
+static int p_netdb_host_byaddr(VM *vm) { return netdb_host(vm, PRIM_netdb_host_byaddr, asks_host_byaddr, "netdb_host_byaddr"); }
+static int p_netdb_proto_byname(VM *vm) {
+    char *name = c_string(vm, ARG(0), "netdb_proto_byname");
+    char *packed = sys_proto_byname(name);
+    free(name);
+    return push_entry(vm, packed, 1);
+}
 
 static int p_netdb_hostname(VM *vm) { return push_owned(vm, sys_hostname(), 1); }
 
@@ -1956,15 +2011,40 @@ static int p_netdb_serv_byport(VM *vm) {
     return push_entry(vm, packed, 2);
 }
 
-static int p_os_system(VM *vm) {
-    Obj *s = check_obj(vm, ARG(0), K_STRING, "os_system");
-    char *command = malloc((size_t)obj_length(s) + 1);
-    if (!command) vm_limit(vm, "out of memory");
-    memcpy(command, obj_bytes(s), obj_length(s));
-    command[obj_length(s)] = 0;
+/* What files 1 and 2 hold is written before another program writes to them
+   too: 0, or what the primitive prim returns at once, which is called again
+   once what the fiber had to wait for has gone */
+static int output_first(VM *vm, int prim) {
+    if (fiber_may_wait(vm) && !fiber_came(vm))
+        for (int i = 1; i <= 2; i++) {
+            OpenFile *f = file_standard(vm, i);
+            int r = f && file_send(vm, f) == 1 ? file_waits(vm, f, prim) : 0;
+            if (r > 0) return r;
+        }
     files_flush_standard(vm);
-    int status = sys_system(command);
-    free(command);
+    return 0;
+}
+static int64_t asks_system(void *a, int64_t room) {
+    Asked *q = a;
+    (void)room;
+    q->n = sys_system(q->name);
+    q->kind = sys_errno();
+    return 0;
+}
+static int p_os_system(VM *vm) {
+    IoOp *op = fiber_answer(vm);
+    Asked here, *a = op ? (Asked *)(void *)op->data : &here;
+    if (!op) {
+        int r = output_first(vm, PRIM_os_system);
+        if (r) return r;
+        memset(a, 0, sizeof *a);
+        a->name = c_string(vm, ARG(0), "os_system");
+        r = asks(vm, PRIM_os_system, asks_system, &a, &op);
+        if (r) return r;
+    }
+    int status = a->n;
+    sys_set_errno(a->kind);
+    answered(a, op);
     return ret(vm, 1, mk_int(status));
 }
 
@@ -2669,11 +2749,12 @@ static int p_posix_spawn(VM *vm) {
     int32_t given[3];
     if (int_list(ARG(0), given, 3) != 3) vm_fatal(vm, "primitive posix_spawn: malformed descriptors");
     int64_t flags = val_imm(ARG(1));
+    int w = output_first(vm, PRIM_posix_spawn);
+    if (w) return w;
     char *path = c_string(vm, ARG(4), "posix_spawn");
     char **argv = string_array(vm, ARG(3), "posix_spawn", NULL);
     char **envp = (flags & 2) ? string_array(vm, ARG(2), "posix_spawn", NULL) : NULL;
     int fds[3] = { given[0], given[1], given[2] };
-    files_flush_standard(vm);
     int64_t pid = sys_spawn(path, argv, envp, (int)(flags & 1), fds);
     free(path);
     free_array(argv);
@@ -2688,27 +2769,40 @@ static int p_posix_exece(VM *vm) {
 
 /* how long a fiber waits between two looks at children that it is not told of */
 #define CHILD_LOOK_NS 10000000
+/* A fiber waits for a child that has not ended: 0, and it is to be looked at
+   again, or what the primitive prim returns at once, which is called again.
+   *untold: the system says of this child nothing when it ends, which
+   child_untold gives where prim is called again */
+static int child_untold(VM *vm) {
+    IoOp *op = fiber_answer(vm);
+    int untold = op && op->result < 0;
+    io_op_free(op);
+    return untold;
+}
+static int child_waits(VM *vm, int prim, int64_t pid, int flags, int *untold) {
+    /* of any child of several, and of one that stops, nothing tells either */
+    if (pid <= 0 || flags || *untold) return fiber_waits_for(vm, prim, CHILD_LOOK_NS);
+    IoOp *op = fiber_op(vm, IO_CHILD, 0);
+    op->h = (int)pid;
+    int r = fiber_waits(vm, prim, op);
+    if (r) return r;
+    *untold = op->result < 0;
+    io_op_free(op);
+    return 0;
+}
 static int p_posix_waitpid(VM *vm) {
     check_tag(vm, ARG(1), T_INT, "posix_waitpid");
     check_tag(vm, ARG(0), T_INT, "posix_waitpid");
     int64_t pid = val_imm(ARG(1)), out[3];
     int flags = (int)val_imm(ARG(0)), now = (int)sys_const("WNOHANG"), ok;
-    IoOp *op = fiber_answer(vm);
-    int untold = op && op->result < 0;   /* the system says of this child nothing when it ends */
-    io_op_free(op);
+    int untold = child_untold(vm);
     if (!fiber_may_wait(vm) || (flags & now)) ok = sys_waitpid(pid, flags, out);
     else for (;;) {
         out[0] = 0;
         ok = sys_waitpid(pid, flags | now, out);
         if (ok != 0 || out[0] != 0) break;
-        /* of any child of several, and of one that stops, nothing tells either */
-        if (pid <= 0 || flags || untold) return fiber_waits_for(vm, PRIM_posix_waitpid, CHILD_LOOK_NS);
-        op = fiber_op(vm, IO_CHILD, 0);
-        op->h = (int)pid;
-        int r = fiber_waits(vm, PRIM_posix_waitpid, op);
+        int r = child_waits(vm, PRIM_posix_waitpid, pid, flags, &untold);
         if (r) return r;
-        untold = op->result < 0;
-        io_op_free(op);
     }
     return push_int_list(vm, out, ok == 0 ? 3 : 0, 2);
 }
@@ -2815,11 +2909,30 @@ static int p_os_poll(VM *vm) {
         wide_events[i] = events[i];
     }
     /* the user's interrupt that ended the wait raised, as a read of a
-       terminal raises it (read_fd); where it is masked, the wait goes on */
+       terminal raises it (read_fd); where it is masked, the wait goes on. A
+       fiber waits for the first of them that is ready, and then sees which
+       are, unless another has taken what there was: until the same time */
     int64_t us = val_imm(ARG(0)), start = sys_clock_ns();
-    int ready;
+    IoOp *op = fiber_answer(vm);
+    int may = us != 0 && fiber_may_wait(vm), late = fiber_came(vm) && !op;
+    int64_t until = op ? op->deadline : us < 0 || us >= (TIME_NEVER - start) / 1000 ? TIME_NEVER : start + 1000 * us;
+    int ready, closed = op && op->result == -EBADF ? op->mode : -1;
+    io_op_free(op);
     for (;;) {
-        ready = sys_poll(wide_fds, wide_events, (int)n, wait_left(us, start), wait_flag(vm));
+        ready = sys_poll(wide_fds, wide_events, (int)n, may ? 0 : wait_left(us, start), may ? NULL : wait_flag(vm));
+        if (closed >= 0) {
+            /* as the system has it of a descriptor that is not open: at once, and nothing is so of it */
+            if (ready == 0) ready = 1;
+            wide_events[closed] = 0;
+        }
+        if (may && ready == 0 && !late && (start = sys_clock_ns()) < until) {
+            for (int i = 0; i < (int)n; i++) wide_events[i] = events[i];
+            int r = n ? fiber_waits_any(vm, PRIM_os_poll, wide_fds, wide_events, (int)n, until)
+                      : fiber_waits_for(vm, PRIM_os_poll, until - start);
+            if (!r) continue;
+            free(fds); free(events); free(wide_fds); free(wide_events);
+            return r;
+        }
         if (ready >= 0 || sys_errno() != EINTR) break;
         if ((vm->interrupt & 1) && !vm->fiber->interrupt_mask) {
             free(fds); free(events); free(wide_fds); free(wide_events);
@@ -3727,12 +3840,13 @@ static int p_proc_spawn(VM *vm) {
     if (int_list(ARG(2), given, 3) != 3) vm_fatal(vm, "primitive proc_spawn: malformed descriptors");
     if (int64_list(ARG(0), limits, 4) != 4) vm_fatal(vm, "primitive proc_spawn: malformed limits");
     int64_t flags = val_imm(ARG(3));
+    int w = output_first(vm, PRIM_proc_spawn);
+    if (w) return w;
     char *path = c_string(vm, ARG(6), "proc_spawn");
     char **argv = string_array(vm, ARG(5), "proc_spawn", NULL);
     char **envp = (flags & 2) ? string_array(vm, ARG(4), "proc_spawn", NULL) : NULL;
     char *dir = c_string(vm, ARG(1), "proc_spawn");
     int fds[3] = { given[0], given[1], given[2] };
-    files_flush_standard(vm);
     int64_t pid = sys_spawn_with(path, argv, envp, (int)(flags & 1), fds, dir[0] ? dir : NULL,
                                  (int)((flags >> 2) & 1), (int)((flags >> 3) & 1), limits);
     free(path);
@@ -3745,8 +3859,16 @@ static int p_proc_spawn(VM *vm) {
 static int p_proc_wait(VM *vm) {
     check_tag(vm, ARG(1), T_INT, "proc_wait");
     check_tag(vm, ARG(0), T_INT, "proc_wait");
-    int64_t out[6];
-    int ok = sys_wait_usage(val_imm(ARG(1)), (int)val_imm(ARG(0)), out);
+    int64_t pid = val_imm(ARG(1)), out[6];
+    int flags = (int)val_imm(ARG(0)), untold = child_untold(vm), ok;
+    if (!fiber_may_wait(vm) || (flags & 1)) ok = sys_wait_usage(pid, flags, out);
+    else for (;;) {
+        out[0] = 0;
+        ok = sys_wait_usage(pid, flags | 1, out);
+        if (ok != 0 || out[0] != 0) break;
+        int r = child_waits(vm, PRIM_proc_wait, pid, 0, &untold);
+        if (r) return r;
+    }
     return push_int_list(vm, out, ok == 0 ? 6 : 0, 2);
 }
 
@@ -4177,6 +4299,32 @@ static int p_net_nonblocking(VM *vm) {
 static int net_again(VM *vm, int h, int events, int64_t r) {
     return r == -EAGAIN && vm->io && io_waits(vm->io, h) == 1 && sys_net_wait(h, events, -1, NULL) >= 0;
 }
+/* A call that has no operation of its own is tried without waiting by a
+   fiber that may wait, f being what the program gave it: *w is 0, and the
+   flags to try with are given. Where the socket was closed while the fiber
+   waited for it, its number may be another's by now, and *w is -EBADF. What
+   the try gave, r, says net_tried: 0, the result; negative, the call is to
+   be made again; or what the primitive returns at once, which is called
+   again once h is ready */
+static int net_try(VM *vm, int f, int *w) {
+    IoOp *op = fiber_answer(vm);
+    *w = op && op->ended == IO_CLOSED ? -EBADF : 0;
+    io_op_free(op);
+    return fiber_may_wait(vm) ? f | NET_MSG_DONTWAIT : f;
+}
+static int net_tried(VM *vm, int prim, int h, int f, int events, int64_t r) {
+    if (r != -EAGAIN || (f & NET_MSG_DONTWAIT)) return 0;
+    if (!fiber_may_wait(vm)) return net_again(vm, h, events, r) ? -1 : 0;
+    if (!socket_waits(vm, h)) return 0;
+    IoOp *op = fiber_op(vm, IO_POLL, 0);
+    op->h = h;
+    op->events = events;
+    op->how = IO_TRIED;
+    int w = fiber_waits(vm, prim, op);
+    if (w) return w;
+    io_op_free(op);
+    return -1;
+}
 #define NET_ADDR_PRIM(name, call)                                                       \
     static int p_##name(VM *vm) {                                                       \
         int h = net_int(vm, ARG(1), #name);                                             \
@@ -4328,10 +4476,12 @@ static int p_net_sendv(VM *vm) {
     const char **bufs;
     int64_t *lens;
     if (net_pieces(vm, ARG(2), ARG(1), &bufs, &lens, &count, "net_sendv") != 0) return raise_with(vm, 4, EXN_SUBSCRIPT);
-    int64_t r = sys_net_sendv(h, bufs, lens, count, f);
+    int w, g = net_try(vm, f, &w);
+    int64_t r = w;
+    if (!w) do r = sys_net_sendv(h, bufs, lens, count, g); while ((w = net_tried(vm, PRIM_net_sendv, h, f, NET_EV_WRITE, r)) < 0);
     free(bufs);
     free(lens);
-    return ret(vm, 4, mk_int(r));
+    return w > 0 ? w : ret(vm, 4, mk_int(r));
 }
 static int p_net_recvfrom(VM *vm) {
     int h = net_int(vm, ARG(5), "net_recvfrom"), f = net_int(vm, ARG(1), "net_recvfrom"), cap, alen = 0;
@@ -4339,26 +4489,36 @@ static int p_net_recvfrom(VM *vm) {
     char *buf = net_run(vm, ARG(4), K_BYTES, ARG(3), ARG(2), &n, "net_recvfrom");
     char *addr = net_out(vm, ARG(0), &cap, "net_recvfrom");
     if (!buf || cap < NET_ADDR_MAX) return raise_with(vm, 6, EXN_SUBSCRIPT);
-    return ret(vm, 6, mk_int(sys_net_recvfrom(h, buf, n, f, addr, cap, &alen)));
+    int w, g = net_try(vm, f, &w);
+    int64_t r = w;
+    if (!w) do r = sys_net_recvfrom(h, buf, n, g, addr, cap, &alen); while ((w = net_tried(vm, PRIM_net_recvfrom, h, f, NET_EV_READ, r)) < 0);
+    return w > 0 ? w : ret(vm, 6, mk_int(r));
 }
-static int net_sendto_from(VM *vm, int kind, const char *prim) {
+static int net_sendto_from(VM *vm, int kind, int self, const char *prim) {
     int h = net_int(vm, ARG(5), prim), f = net_int(vm, ARG(1), prim);
     int64_t n;
     char *buf = net_run(vm, ARG(4), kind, ARG(3), ARG(2), &n, prim);
     Obj *a = check_obj(vm, ARG(0), K_STRING, prim);
     if (!buf) return raise_with(vm, 6, EXN_SUBSCRIPT);
     uint64_t an = obj_length(a);
-    return ret(vm, 6, mk_int(an > NET_ADDR_MAX ? -EINVAL : sys_net_sendto(h, buf, n, f, obj_bytes(a), (int)an)));
+    if (an > NET_ADDR_MAX) return ret(vm, 6, mk_int(-EINVAL));
+    int w, g = net_try(vm, f, &w);
+    int64_t r = w;
+    if (!w) do r = sys_net_sendto(h, buf, n, g, obj_bytes(a), (int)an); while ((w = net_tried(vm, self, h, f, NET_EV_WRITE, r)) < 0);
+    return w > 0 ? w : ret(vm, 6, mk_int(r));
 }
-static int p_net_sendto(VM *vm) { return net_sendto_from(vm, K_STRING, "net_sendto"); }
-static int p_net_sendto_bytes(VM *vm) { return net_sendto_from(vm, K_BYTES, "net_sendto_bytes"); }
+static int p_net_sendto(VM *vm) { return net_sendto_from(vm, K_STRING, PRIM_net_sendto, "net_sendto"); }
+static int p_net_sendto_bytes(VM *vm) { return net_sendto_from(vm, K_BYTES, PRIM_net_sendto_bytes, "net_sendto_bytes"); }
 static int p_net_recvmsg(VM *vm) {
     int h = net_int(vm, ARG(5), "net_recvmsg"), f = net_int(vm, ARG(1), "net_recvmsg"), cap, mlen = 0;
     int64_t n;
     char *buf = net_run(vm, ARG(4), K_BYTES, ARG(3), ARG(2), &n, "net_recvmsg");
     char *meta = net_out(vm, ARG(0), &cap, "net_recvmsg");
     if (!buf || cap < NET_ADDR_MAX + 2) return raise_with(vm, 6, EXN_SUBSCRIPT);
-    return ret(vm, 6, mk_int(sys_net_recvmsg(h, buf, n, f, meta, cap, &mlen)));
+    int w, g = net_try(vm, f, &w);
+    int64_t r = w;
+    if (!w) do r = sys_net_recvmsg(h, buf, n, g, meta, cap, &mlen); while ((w = net_tried(vm, PRIM_net_recvmsg, h, f, NET_EV_READ, r)) < 0);
+    return w > 0 ? w : ret(vm, 6, mk_int(r));
 }
 static int p_net_sendmsg(VM *vm) {
     int h = net_int(vm, ARG(4), "net_sendmsg"), f = net_int(vm, ARG(1), "net_sendmsg"), count;
@@ -4367,10 +4527,12 @@ static int p_net_sendmsg(VM *vm) {
     Obj *meta = check_obj(vm, ARG(0), K_STRING, "net_sendmsg");
     if (obj_length(meta) > 4096) return raise_with(vm, 5, EXN_SUBSCRIPT);
     if (net_pieces(vm, ARG(3), ARG(2), &bufs, &lens, &count, "net_sendmsg") != 0) return raise_with(vm, 5, EXN_SUBSCRIPT);
-    int64_t r = sys_net_sendmsg(h, bufs, lens, count, f, obj_bytes(meta), (int)obj_length(meta));
+    int w, g = net_try(vm, f, &w);
+    int64_t r = w;
+    if (!w) do r = sys_net_sendmsg(h, bufs, lens, count, g, obj_bytes(meta), (int)obj_length(meta)); while ((w = net_tried(vm, PRIM_net_sendmsg, h, f, NET_EV_WRITE, r)) < 0);
     free(bufs);
     free(lens);
-    return ret(vm, 5, mk_int(r));
+    return w > 0 ? w : ret(vm, 5, mk_int(r));
 }
 /* the runs of a batch, (offset, length) after one another, each in buf */
 static int p_net_recvmmsg(VM *vm) {
@@ -4392,7 +4554,10 @@ static int p_net_recvmmsg(VM *vm) {
         if (!run_ok(offs[i], lens[i], buf)) return raise_with(vm, 5, EXN_SUBSCRIPT);
         runs = list_tail(list_tail(runs));
     }
-    return ret(vm, 5, mk_int(sys_net_recvmmsg(h, obj_bytes(buf), offs, lens, count, f, meta, cap)));
+    int w, g = net_try(vm, f, &w);
+    int64_t r = w;
+    if (!w) do r = sys_net_recvmmsg(h, obj_bytes(buf), offs, lens, count, g, meta, cap); while ((w = net_tried(vm, PRIM_net_recvmmsg, h, f, NET_EV_READ, r)) < 0);
+    return w > 0 ? w : ret(vm, 5, mk_int(r));
 }
 static int p_net_sendmmsg(VM *vm) {
     int h = net_int(vm, ARG(4), "net_sendmmsg"), f = net_int(vm, ARG(1), "net_sendmmsg"), count;
@@ -4412,10 +4577,12 @@ static int p_net_sendmmsg(VM *vm) {
         alens[i] = (int)an;
         l = list_tail(l);
     }
-    int r = sys_net_sendmmsg(h, bufs, lens, count, f, addrs, alens);
+    int w, g = net_try(vm, f, &w);
+    int64_t r = w;
+    if (!w) do r = sys_net_sendmmsg(h, bufs, lens, count, g, addrs, alens); while ((w = net_tried(vm, PRIM_net_sendmmsg, h, f, NET_EV_WRITE, r)) < 0);
     free(bufs);
     free(lens);
-    return ret(vm, 5, mk_int(r));
+    return w > 0 ? w : ret(vm, 5, mk_int(r));
 }
 static int p_net_shutdown(VM *vm) {
     int h = net_int(vm, ARG(1), "net_shutdown"), how = net_int(vm, ARG(0), "net_shutdown");
@@ -4499,6 +4666,29 @@ static int p_net_poller_wait(VM *vm) {
     check_tag(vm, ARG(0), T_INT, "net_poller_wait");
     int64_t us = val_imm(ARG(0)), start = sys_clock_ns();
     (void)net_out(vm, ARG(1), &cap, "net_poller_wait");
+    IoOp *op = fiber_answer(vm);
+    if (us != 0 && fiber_may_wait(vm)) {
+        /* a fiber waits for what the poller waits for: where that is the
+           sockets themselves, for those that it has now */
+        int64_t until = op ? op->deadline : us < 0 || us >= (TIME_NEVER - start) / 1000 ? TIME_NEVER : start + 1000 * us;
+        int late = fiber_came(vm) && !op, r;
+        io_op_free(op);
+        for (;;) {
+            r = sys_net_poller_wait(p, obj_bytes(val_ptr(ARG(1))), cap, 0, NULL);
+            if (r != 0 || late || (start = sys_clock_ns()) >= until) return ret(vm, 3, mk_int(r));
+            int n = sys_net_poller_waits_for(p, NULL, NULL, 0), w;
+            if (n <= 0) w = fiber_waits_for(vm, PRIM_net_poller_wait, until - start);
+            else {
+                int *hs = malloc((size_t)n * sizeof *hs), *evs = malloc((size_t)n * sizeof *evs);
+                if (!hs || !evs) vm_limit(vm, "out of memory");
+                (void)sys_net_poller_waits_for(p, hs, evs, n);
+                w = fiber_waits_any(vm, PRIM_net_poller_wait, hs, evs, n, until);
+                free(hs);
+                free(evs);
+            }
+            if (w) return w;
+        }
+    }
     char *records = malloc((size_t)(cap > 0 ? cap : 1));
     if (!records) vm_limit(vm, "out of memory");
     for (;;) {
@@ -4530,28 +4720,58 @@ static char *net_name(VM *vm, Value v, const char *prim) {
     if (obj_length(s) && memchr(obj_bytes(s), 0, obj_length(s))) return NULL;
     return c_string(vm, v, prim);
 }
+static int64_t asks_resolve(void *a, int64_t room) {
+    Asked *q = a;
+    (void)room;
+    q->answer = sys_net_resolve(q->name, q->service, q->family, q->kind, q->flags, &q->n);
+    return 0;
+}
+static int64_t asks_nameinfo(void *a, int64_t room) {
+    Asked *q = a;
+    (void)room;
+    q->answer = sys_net_nameinfo(q->addr, q->an, q->flags, &q->n);
+    return 0;
+}
 static int p_net_resolve(VM *vm) {
-    char *host = net_name(vm, ARG(4), "net_resolve"), *service = net_name(vm, ARG(3), "net_resolve");
-    int fam = net_int(vm, ARG(2), "net_resolve"), kind = net_int(vm, ARG(1), "net_resolve");
-    int flags = net_int(vm, ARG(0), "net_resolve"), n = 0;
     static const char no_name[4] = { 0, 0, 0, 1 };
-    if (!host || !service) {
-        free(host); free(service);
-        return ret(vm, 5, mk_ptr(vm_string_from(vm, no_name, 4)));
+    IoOp *op = fiber_answer(vm);
+    Asked here, *a = op ? (Asked *)(void *)op->data : &here;
+    if (!op) {
+        memset(a, 0, sizeof *a);
+        a->name = net_name(vm, ARG(4), "net_resolve");
+        a->service = net_name(vm, ARG(3), "net_resolve");
+        a->family = net_int(vm, ARG(2), "net_resolve");
+        a->kind = net_int(vm, ARG(1), "net_resolve");
+        a->flags = net_int(vm, ARG(0), "net_resolve");
+        if (!a->name || !a->service) {
+            answered(a, NULL);
+            return ret(vm, 5, mk_ptr(vm_string_from(vm, no_name, 4)));
+        }
+        int r = asks(vm, PRIM_net_resolve, asks_resolve, &a, &op);
+        if (r) return r;
     }
-    char *answer = sys_net_resolve(host, service, fam, kind, flags, &n);
-    free(host);
-    free(service);
+    int n = a->n;
+    char *answer = taken(&a->answer);
+    answered(a, op);
     return net_answer(vm, answer, n, 5);
 }
 static int p_net_nameinfo(VM *vm) {
-    Obj *a = check_obj(vm, ARG(1), K_STRING, "net_nameinfo");
-    int flags = net_int(vm, ARG(0), "net_nameinfo"), n = 0;
-    char addr[NET_ADDR_MAX];
-    uint64_t an = obj_length(a);
-    if (an > NET_ADDR_MAX) an = 0;
-    memcpy(addr, obj_bytes(a), (size_t)an);
-    char *answer = sys_net_nameinfo(addr, (int)an, flags, &n);
+    IoOp *op = fiber_answer(vm);
+    Asked here, *a = op ? (Asked *)(void *)op->data : &here;
+    if (!op) {
+        Obj *s = check_obj(vm, ARG(1), K_STRING, "net_nameinfo");
+        memset(a, 0, sizeof *a);
+        a->flags = net_int(vm, ARG(0), "net_nameinfo");
+        if (obj_length(s) <= NET_ADDR_MAX) {
+            a->an = (int)obj_length(s);
+            memcpy(a->addr, obj_bytes(s), (size_t)a->an);
+        }
+        int r = asks(vm, PRIM_net_nameinfo, asks_nameinfo, &a, &op);
+        if (r) return r;
+    }
+    int n = a->n;
+    char *answer = taken(&a->answer);
+    answered(a, op);
     return net_answer(vm, answer, n, 2);
 }
 static int p_net_interfaces(VM *vm) {
@@ -4578,23 +4798,37 @@ static int p_net_sendfile(VM *vm) {
     return ret(vm, 4, mk_int(sys_net_sendfile(h, fd, val_imm(ARG(1)), val_imm(ARG(0)))));
 }
 /* the address and the payload copied out of the heap, for the wait */
+static int64_t asks_icmp_echo(void *a, int64_t room) {
+    Asked *q = a;
+    (void)room;
+    q->n = sys_net_icmp_echo(q->addr, q->an, q->name, q->pn, q->us, q->out, (int)sizeof q->out);
+    return 0;
+}
 static int p_net_icmp_echo(VM *vm) {
-    Obj *a = check_obj(vm, ARG(3), K_STRING, "net_icmp_echo");
-    Obj *pl = check_obj(vm, ARG(2), K_STRING, "net_icmp_echo");
-    check_tag(vm, ARG(1), T_INT, "net_icmp_echo");
-    int cap;
-    (void)net_out(vm, ARG(0), &cap, "net_icmp_echo");
-    if (cap < 5 + NET_ADDR_MAX || obj_length(a) > NET_ADDR_MAX || obj_length(pl) > 65500) return raise_with(vm, 4, EXN_SUBSCRIPT);
-    char addr[NET_ADDR_MAX], out[5 + NET_ADDR_MAX];
-    int an = (int)obj_length(a), pn = (int)obj_length(pl);
-    char *payload = malloc((size_t)(pn ? pn : 1));
-    if (!payload) vm_limit(vm, "out of memory");
-    memcpy(addr, obj_bytes(a), (size_t)an);
-    memcpy(payload, obj_bytes(pl), (size_t)pn);
-    int r = sys_net_icmp_echo(addr, an, payload, pn, val_imm(ARG(1)), out, (int)sizeof out);
-    free(payload);
-    if (r > 0) memcpy(obj_bytes(val_ptr(ARG(0))), out, (size_t)r);
-    return ret(vm, 4, mk_int(r));
+    IoOp *op = fiber_answer(vm);
+    Asked here, *a = op ? (Asked *)(void *)op->data : &here;
+    if (!op) {
+        Obj *to = check_obj(vm, ARG(3), K_STRING, "net_icmp_echo");
+        Obj *pl = check_obj(vm, ARG(2), K_STRING, "net_icmp_echo");
+        check_tag(vm, ARG(1), T_INT, "net_icmp_echo");
+        int cap;
+        (void)net_out(vm, ARG(0), &cap, "net_icmp_echo");
+        if (cap < 5 + NET_ADDR_MAX || obj_length(to) > NET_ADDR_MAX || obj_length(pl) > 65500) return raise_with(vm, 4, EXN_SUBSCRIPT);
+        memset(a, 0, sizeof *a);
+        a->an = (int)obj_length(to);
+        a->pn = (int)obj_length(pl);
+        a->us = val_imm(ARG(1));
+        a->name = malloc((size_t)(a->pn ? a->pn : 1));
+        if (!a->name) vm_limit(vm, "out of memory");
+        memcpy(a->addr, obj_bytes(to), (size_t)a->an);
+        memcpy(a->name, obj_bytes(pl), (size_t)a->pn);
+        int r = asks(vm, PRIM_net_icmp_echo, asks_icmp_echo, &a, &op);
+        if (r) return r;
+    }
+    int n = a->n;
+    if (n > 0) memcpy(obj_bytes(val_ptr(ARG(0))), a->out, (size_t)n);
+    answered(a, op);
+    return ret(vm, 4, mk_int(n));
 }
 /* the least length of a byte array that the collector never moves: the
    large-object space's, with a nursery; -1 where every object may move */

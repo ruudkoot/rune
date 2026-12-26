@@ -3849,6 +3849,13 @@ int sys_net_poller_wait(int p, char *out, int cap, int64_t microseconds, const v
     }
 }
 
+int sys_net_poller_waits_for(int p, int *h, int *events, int cap) {
+    NetPoller *q = table_look(&net_pollers, p, 0);
+    if (!q) return -EBADF;
+    for (int i = 0; i < q->n && i < cap; i++) { h[i] = q->hs[i]; events[i] = q->events[i]; }
+    return q->n;
+}
+
 int sys_net_poller_close(int p) {
     NetPoller *q = table_look(&net_pollers, p, 1);
     if (!q) return -EBADF;

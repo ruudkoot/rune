@@ -97,8 +97,9 @@ enum {
     IO_SLOW = 16,        /* a file's or a path's: it may take long, so a helper's, where the thread itself would do it */
     IO_MAY_LEAVE = 32,   /* CALL: nobody needs to know how it ends. Cancelled, or past its deadline, it is over at
                             once, though the helper is still in it; data stays with the helper and is NULL here */
-    IO_REST = 64         /* the caller's own note, which nothing here reads: this is what was left of something
+    IO_REST = 64,        /* the caller's own note, which nothing here reads: this is what was left of something
                             larger, some of which had gone before */
+    IO_GROUP = 128       /* the same: it is never submitted, and stands for several that are (runtime/fiber.c) */
 };
 
 /* ---- how it ended: op->ended. The result says the same: -ETIMEDOUT,

@@ -661,7 +661,11 @@ refuses the other's file and image.
   `posix_write`, `posix_waitpid`, `net_connect`, `net_accept`, `net_recv`,
   `net_send`, `net_send_bytes`, `net_wait`, `foreign_blocking`,
   `file_read_vec`, `file_read_line`, `file_read_all`, `input_line`,
-  `input_all`, `file_wait`), so that a
+  `input_all`, `file_wait`, `os_poll`, `os_system`, `posix_spawn`,
+  `proc_spawn`, `proc_wait`, `netdb_host_byname`, `netdb_host_byaddr`,
+  `net_sendv`, `net_recvfrom`, `net_sendto`, `net_sendto_bytes`,
+  `net_recvmsg`, `net_sendmsg`, `net_recvmmsg`, `net_sendmmsg`,
+  `net_poller_wait`, `net_resolve`, `net_nameinfo`, `net_icmp_echo`), so that a
   fiber that gave the worker away goes on at the
   `RESULT`, its value on its own stack ([runtime.md](runtime.md), *Fibers*). These
   are the primitives whose effects say they save an image, may make the
