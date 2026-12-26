@@ -1785,6 +1785,19 @@ since a library must export something. Not done: `make install` and `make dist` 
   need at most 2.3 times the typed program's instructions; the arena's `gf3-matrix-product`, run on the prototype, needs
   under a tenth of its 558 G; the `IntInf` suites pass on the big-endian build; SML's budgets do not rise.
 
+**The store's part done 2026-12-26 (6d6750d644); the VM's two repairs are still at work.**
+
+- **The store holds a term of Init in 11.0 bytes,** names and tables included, 76.7 MB in all; a name takes 32 bytes where
+  it took 127. Making a new shared term takes 818 instructions where it took 3,395, finding one 237 for 1,073.
+- **Reading Init takes 25.56 G instructions under the JIT, 16.44 G native,** where it took 35.80 G. So M2's bound of 21.0 G is met
+  in native code alone.
+- **A table's lookup did not come down as D7 hoped:** 78 instructions for a hit and 133 for a miss, from about 90, where 15 were
+  thought possible. The prototype kernel as a whole gained nothing by it (23.05 G instructions for 22.90 G, 1.4% fewer
+  cycles). A walk over packed terms takes a fifth more instructions than over plain ones and half the cycles.
+- **Under `--memory` a process takes up to about twice the limit,** since the VM lets garbage stand beside what is alive.
+  `docs/rtt.md` says so. M8 has to reckon with it.
+- A variable's index and the number of a field end at 2^29 - 1; past that the answer is *out of resources*.
+
 ### Gate 2: two kernels, small
 
 **What it shows:** `rtt check` answers for Lean's standard library, with axioms. This is the first thing of use.
