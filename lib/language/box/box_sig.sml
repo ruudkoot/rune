@@ -15,7 +15,7 @@
    computed when a match or a field asks for it, and what `Delay` holds when
    `Force` does.
 
-   **Variables** are numbers, and no two binders of one declaration have the same
+   **Variables** are numbers from 0, and no two binders of one declaration have the same
    one; so a term moves without a renaming, and a copy that is put beside its
    original takes new numbers (`BoxTypes.refresh`). The name in a binder is for
    people. In the type of a declaration a variable is a de Bruijn index

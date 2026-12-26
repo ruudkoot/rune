@@ -341,8 +341,8 @@ struct
     let
       val v = given p
       val e = valOf main
-      val next = ref 0
-      val copy = BoxTypes.refresh (fn () => (next := !next - 1; !next)) e
+      val next = ref 1000000
+      val copy = BoxTypes.refresh (fn () => (next := !next + 1; !next)) e
       val whole = Let {binder = {var = 1000000, name = "copy", ty = t}, value = copy, body = e}
     in same (v, value {decls = decls, main = SOME whole})
     end

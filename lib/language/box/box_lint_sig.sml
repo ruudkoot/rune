@@ -25,7 +25,7 @@ sig
      - `view`, a view of a type that has the shape it is for;
      - `mask`, a mask that has a slot for each type and each value of what it is
        of;
-     - `unique`, a variable bound once in its declaration;
+     - `unique`, a variable with a number from 0, bound once in its declaration;
      - `scope`, a variable used where it is bound;
      - `tyscope`, a type variable used where it is bound;
      - `tycon`, a type that is declared;

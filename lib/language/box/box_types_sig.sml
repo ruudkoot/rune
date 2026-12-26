@@ -87,6 +87,6 @@ sig
   (* `mapTypes f e` is `e` with `f` applied to every type written in it. *)
   val mapTypes : (Box.ty -> Box.ty) -> Box.exp -> Box.exp
   (* `refresh next e` is `e` with new numbers for every variable that `e` binds, each
-     from `next ()`. *)
+     from `next ()`: from 0, and none that the declaration has already. *)
   val refresh : (unit -> int) -> Box.exp -> Box.exp
 end

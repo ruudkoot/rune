@@ -18,7 +18,7 @@ struct
      ("alias", "no alias that stands for itself"),
      ("view", "a view of a type that has the shape it is for"),
      ("mask", "a mask that has a slot for each type and each value of what it is of"),
-     ("unique", "a variable bound once in its declaration"),
+     ("unique", "a variable with a number from 0, bound once in its declaration"),
      ("scope", "a variable used where it is bound"),
      ("tyscope", "a type variable used where it is bound"),
      ("tycon", "a type that is declared"),
@@ -163,26 +163,32 @@ struct
       | _ => wrong "what only an inductive type can be"
     end
 
-  (* That no alias leads to itself, from the aliases that `name` has been reached by. *)
-  fun checkAlias scope (path, t) =
-    case t of
-      TCon c =>
-        if List.exists (fn p => p = c) path then
-          breach (scope, "alias", "the alias stands for itself: " ^ String.concatWith ", " (List.rev (c :: path)))
-        else
-          (case BoxTypes.typeDecl (#env scope, c) of
-             SOME (Alias {body, ...}) => checkAlias scope (c :: path, body)
-           | _ => ())
-    | TApp (f, a) => (checkAlias scope (path, f); checkAlias scope (path, a))
-    | TArrow (a, b) => (checkAlias scope (path, a); checkAlias scope (path, b))
-    | TForall (_, b) => checkAlias scope (path, b)
-    | TLazy a => checkAlias scope (path, a)
-    | _ => ()
-
-  fun checkAliases scope d =
-    case d of
-      Alias {name, body, ...} => checkAlias scope ([name], body)
-    | _ => ()
+  (* That no alias leads to itself. `path` is the aliases that the type has been
+     reached by, and `well` those that are known to lead nowhere wrong, so that each
+     is looked into once. *)
+  fun checkAliases well scope d =
+    let
+      fun go (path, t) =
+        case t of
+          TCon c =>
+            if List.exists (fn p => p = c) path then
+              breach (scope, "alias", "the alias stands for itself: " ^ String.concatWith ", " (List.rev (c :: path)))
+            else if StringSet.member (!well, c) then ()
+            else
+              (case BoxTypes.typeDecl (#env scope, c) of
+                 SOME (Alias {body, ...}) => inside (path, c, body)
+               | _ => ())
+        | TApp (f, a) => (go (path, f); go (path, a))
+        | TArrow (a, b) => (go (path, a); go (path, b))
+        | TForall (_, b) => go (path, b)
+        | TLazy a => go (path, a)
+        | _ => ()
+      and inside (path, name, body) = (go (name :: path, body); well := StringSet.add (!well, name))
+    in
+      case d of
+        Alias {name, body, ...} => if StringSet.member (!well, name) then () else inside ([], name, body)
+      | _ => ()
+    end
 
   fun checkType scope d =
     case d of
@@ -203,7 +209,8 @@ struct
   (* ---- Terms ---- *)
 
   fun new (scope : scope, set, what, v) =
-    if IntSet.member (!set, v) then breach (scope, "unique", what ^ Int.toString v ^ " is bound twice")
+    if v < 0 then breach (scope, "unique", what ^ Int.toString v ^ " has a number below 0")
+    else if IntSet.member (!set, v) then breach (scope, "unique", what ^ Int.toString v ^ " is bound twice")
     else set := IntSet.add (!set, v)
 
   fun bind (scope as {env, vars, tyvars, at, bound} : scope, v, t) : scope =
@@ -506,7 +513,7 @@ struct
     in
       first
         [fn () => twice decls,
-         fn () => each checkAliases,
+         fn () => each (checkAliases (ref StringSet.empty)),
          fn () => each checkType,
          fn () =>
            each checkConstant

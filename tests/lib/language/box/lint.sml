@@ -72,6 +72,25 @@ struct
                  map BoxLint.describe
                    (BoxLint.breaches
                       (BoxText.parse (prelude ^ "(define a : Nat (number Nat 1)) (define b : Bool @a) (define c : Nat @a) (main x.1)"))))),
+          Test.it "a variable below 0, which the text cannot say" (fn () =>
+            Expect.eq (fn s => s)
+              ("one that a function binds", "[unique] in main: the type variable ~1 has a number below 0",
+               fn () =>
+                 judge
+                   {decls = [],
+                    main =
+                      SOME (Box.Fn {params = [Box.TypeParam {var = ~1, name = "a", kind = Box.Star}], result = Box.TBox,
+                                    body = Box.Box})})),
+          Test.it "a tower of aliases, each of two of the last" (fn () =>
+            let
+              fun name i = "T" ^ Int.toString i
+              fun alias (i, body) = Box.Alias {name = name i, params = [], body = body}
+              fun two i = alias (i, Box.TArrow (Box.TCon (name (i - 1)), Box.TCon (name (i - 1))))
+            in
+              Expect.eq (fn s => s)
+                ("a hundred high", "accepted",
+                 fn () => judge {decls = alias (0, Box.TBox) :: List.tabulate (100, fn i => two (i + 1)), main = NONE})
+            end),
           Test.it "check raises the first" (fn () =>
             Expect.raises ("a breach", fn BoxLint.Error s => String.isPrefix "[const] in main" s | _ => false,
                            fn () => BoxLint.check (BoxText.parse "(main @none)")))])
