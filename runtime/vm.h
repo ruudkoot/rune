@@ -556,6 +556,7 @@ typedef struct Fiber {
     uint16_t again;
     int io_errno;            /* errno of the last failed file_open / file_write */
     uint32_t epoch;          /* the last full collection or cycle that reached it (Fibers.epoch) */
+    uint64_t serial;         /* which of the program's fibers it is, no other's ever (Fibers.serials) */
     Value object;            /* what names it in the program's heap (runtime/fiber.h); 0 while the first fiber has none */
     Value local;             /* the program's one value a fiber (fiber_local); 0 until it is set */
     Value value;             /* what its park at its present wait returns, where permit says so */
@@ -573,6 +574,8 @@ typedef struct Fiber {
 typedef struct FiberLine {
     Fiber *first, *last;
     struct IoOp *op;         /* what they all wait for, taken back where the last of them is interrupted; or NULL */
+    size_t lock;             /* of a lock of the library's: a handle on it, plus 1 */
+    Value owner;             /* and the word of the fiber that has it */
 } FiberLine;
 
 /* The program's fibers and their scheduler (runtime/fiber.c, and the
@@ -594,6 +597,7 @@ typedef struct Fibers {
     int used;                /* a primitive of theirs made a fiber's object: the collector asks after them */
     int bounded;             /* a fiber was spawned: the stacks are bounded (FIBER_RUNNING) */
     uint64_t live;           /* spawned, and neither ended nor collected */
+    uint64_t serials;        /* the serial of the next that is spawned, less 1; the first fiber has 0 */
     uint64_t created, ended, collected, switches, waits;   /* (waits: for a suspension, runtime/fiber.c) */
     uint64_t created_then;   /* created at the last full collection (gc_fibers_sweep) */
     uint32_t start;          /* <fiber start>'s number, 0 while it is not known (isa_fiber_start) */
@@ -656,6 +660,7 @@ typedef struct OpenFile {
     struct FileOps *ops;     /* the writes of a program with fibers that are under way (runtime/files.c); NULL before the first */
     size_t buffer, waiting;  /* the stream's own buffer in the heap, an array of bytes, and the ref of how many of
                                 it wait to be written (file_buffer): their handles plus one, 0 for none */
+    size_t room;             /* and that of the ref of how many may wait before an output looks */
     char *path;              /* what it was opened by, for an image that a process does not inherit
                                 descriptors from (Runtime.save); NULL for the standard streams */
 } OpenFile;
@@ -1398,7 +1403,8 @@ int file_reads(VM *vm, OpenFile *f, int prim, int64_t n);
 int file_ended(VM *vm);
 void file_read_back(OpenFile *f);              /* what was read ahead given back, where the file seeks */
 void file_unread(OpenFile *f, size_t n);       /* and the n bytes before it */
-void file_buffer(VM *vm, OpenFile *f, Value buffer, Value waiting);   /* the file has a stream that buffers in the heap */
+void file_buffer(VM *vm, OpenFile *f, Value buffer, Value waiting, Value room);   /* the file has a stream that buffers in the heap */
+void files_shared(VM *vm);                   /* the program has fibers: each output to such a stream is to look first (streamio_fn.sml) */
 void files_flush_standard(VM *vm);
 void files_settle(VM *vm);
 void files_share(VM *vm);                    /* before C of the program's own may run: with C's stdin and stdout */

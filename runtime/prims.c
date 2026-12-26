@@ -2561,15 +2561,17 @@ static int p_file_flush(VM *vm) {
     OpenFile *f = file_of(vm, ARG(0), "file_flush");
     return done(vm, 1, f ? file_send(vm, f) : 0);
 }
-/* file_buffer (h, buffer, waiting): the stream on file h buffers in an array
-   of bytes of its own, of which the first !waiting wait to be written; the
-   VM writes them where file_flush, file_close or the end of a run asks, and
-   sets the ref to what is left, 0 */
+/* file_buffer (h, buffer, waiting, room): the stream on file h buffers in an
+   array of bytes of its own, of which the first !waiting wait to be written;
+   the VM writes them where file_flush, file_close or the end of a run asks,
+   and sets the ref to what is left, 0. It sets room to ~1 where the program
+   spawns its first fiber */
 static int p_file_buffer(VM *vm) {
-    OpenFile *f = file_of(vm, ARG(2), "file_buffer");
-    Obj *b = check_obj(vm, ARG(1), K_BYTES, "file_buffer"), *n = check_obj(vm, ARG(0), K_REF, "file_buffer");
-    if (f) file_buffer(vm, f, mk_ptr(b), mk_ptr(n));
-    return ret(vm, 3, mk_unit());
+    OpenFile *f = file_of(vm, ARG(3), "file_buffer");
+    Obj *b = check_obj(vm, ARG(2), K_BYTES, "file_buffer"), *n = check_obj(vm, ARG(1), K_REF, "file_buffer");
+    Obj *room = check_obj(vm, ARG(0), K_REF, "file_buffer");
+    if (f) file_buffer(vm, f, mk_ptr(b), mk_ptr(n), mk_ptr(room));
+    return ret(vm, 4, mk_unit());
 }
 static int p_file_read_line(VM *vm) {
     return read_line(vm, file_of(vm, ARG(0), "file_read_line"), PRIM_file_read_line, 1);
@@ -4857,6 +4859,9 @@ static int p_fiber_wait_park(VM *vm) { return fiber_wait_park(vm); }
 static int p_fiber_wait_unpark(VM *vm) { return fiber_wait_unpark(vm); }
 static int p_fiber_wait_until(VM *vm) { check_tag(vm, ARG(1), T_INT, "fiber_wait_until"); return fiber_wait_until(vm); }
 /* which backend serves the operations that wait, "" where none is to be had */
+static int p_lock_try(VM *vm) { return fiber_lock_try(vm); }
+static int p_lock_take(VM *vm) { return fiber_lock_take(vm, PRIM_lock_take); }
+static int p_lock_give(VM *vm) { return fiber_lock_give(vm); }
 static int p_rt_io_backend(VM *vm) {
     Io *io = vm_io(vm);
     const char *name = io ? io_backend(io) : "";

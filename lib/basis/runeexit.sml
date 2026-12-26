@@ -22,7 +22,9 @@ struct
   val running = ref false
 
   (* "Calls in f to atExit are ignored": once the actions run, none is added. *)
-  fun atExit f = if !running then () else actions := f :: !actions
+  fun atExit f = if !running then () else RuneLock.change (actions, fn fs => (f :: fs, ()))
+  (* the first of what a list holds, taken from it *)
+  fun first r = RuneLock.change (r, fn [] => ([], NONE) | x :: rest => (rest, SOME x))
 
   (* "exit ... flushes and closes all I/O streams opened using the Library":
      a stream over a writer of the program's own keeps its output until it
@@ -31,23 +33,23 @@ struct
   val holding : (int * (unit -> unit)) list ref = ref []
   val next = ref 0
   fun flushAll () =
-    case !holding of
-      [] => ()
-    | (_, f) :: rest => (holding := rest; (f () handle _ => ()); flushAll ())
+    case first holding of
+      NONE => ()
+    | SOME (_, f) => ((f () handle _ => ()); flushAll ())
   (* An uncaught exception ends the program without the epilogue, its actions
      not run; its streams are flushed all the same, by what the VM is given
      when the first has something to flush. *)
   val atUncaught = _prim "rt_uncaught" : (unit -> unit) -> unit
   val told = ref false
   fun hold flush =
-    let val id = !next
+    let val id = RuneLock.change (next, fn n => (n + 1, n))
     in
       if !told then () else (told := true; atUncaught (fn () => flushAll ()));
-      next := id + 1; holding := (id, flush) :: !holding; id
+      RuneLock.change (holding, fn hs => ((id, flush) :: hs, id))
     end
   fun release id =
     let fun drop [] = [] | drop ((k, f) :: rest) = if k = id then rest else (k, f) :: drop rest
-    in holding := drop (!holding) end
+    in RuneLock.change (holding, fn hs => (drop hs, ())) end
 
   (* "The actions are executed in the reverse order of registration", and an
      action that raises an exception, or registers another, is ignored. *)
@@ -57,8 +59,8 @@ struct
       (running := true;
        let
          fun go () =
-           case !actions of
-             [] => ()
-           | f :: rest => (actions := rest; (f () handle _ => ()); go ())
+           case first actions of
+             NONE => ()
+           | SOME f => ((f () handle _ => ()); go ())
        in go (); flushAll () end)
 end

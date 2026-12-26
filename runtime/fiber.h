@@ -202,6 +202,9 @@ int fiber_wait(VM *vm);
 int fiber_wait_park(VM *vm);
 int fiber_wait_unpark(VM *vm);
 int fiber_wait_until(VM *vm);
+int fiber_lock_try(VM *vm);
+int fiber_lock_take(VM *vm, int prim);
+int fiber_lock_give(VM *vm);
 
 /* The wait w over: the fiber that it was a wait of, or NULL where it was
    over already. Whatever ends a wait ends it here and has won it where a

@@ -35,6 +35,11 @@ keep these invariants:
   it (`Implements: SIG where type ...`, `docs/doc-comments.md`), and
   `tests/basis/<name>_sig.sml` matches it against the transcription;
   `make check-docs` (`bin/rune-doc-check docs-claims`) wants both.
+* Several fibers may use what `lib/basis` keeps in a cell of its own: such a
+  cell is changed by `RuneLock.change`, or by the one fiber that has a
+  `RuneLock.lock` (`lib/basis/runelock.sml`; docs/runtime.md, *The library's
+  locks*), and costs a program without fibers one look at
+  `RuneLock.fibers` at most.
 * When adding a basis structure, add a `basis.<name>` row listing its members
   and add the file to `lib/basis/library.build` in a block of its class
   (`docs/build.md`). What it provides and requires is worked out from the

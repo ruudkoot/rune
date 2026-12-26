@@ -421,16 +421,25 @@ int file_close(VM *vm, OpenFile *f) {
     int r = file_flush(vm, f), e = errno;
     if (fiber_close_fd(vm, f->fd) != 0 && r == 0) { r = -1; e = errno; }
     while (f->ops && f->ops->readers.op) fiber_hears(vm);   /* (which is over by that) */
-    if (f->buffer) { vm_handle_free(vm, f->buffer - 1); vm_handle_free(vm, f->waiting - 1); }
+    if (f->buffer) { vm_handle_free(vm, f->buffer - 1); vm_handle_free(vm, f->waiting - 1); vm_handle_free(vm, f->room - 1); }
     file_freed(vm, f);
     *f = (OpenFile){.fd = -1, .mode = f->mode};
     errno = e;
     return r;
 }
-void file_buffer(VM *vm, OpenFile *f, Value buffer, Value waiting) {
+void file_buffer(VM *vm, OpenFile *f, Value buffer, Value waiting, Value room) {
     if (f->fd < 0 || f->buffer) return;
     f->buffer = vm_handle_new(vm, buffer) + 1;
     f->waiting = vm_handle_new(vm, waiting) + 1;
+    f->room = vm_handle_new(vm, room) + 1;
+}
+void files_shared(VM *vm) {
+    OpenFile *f;
+    for (size_t i = 3; i < vm->shared->nfiles; i++) {
+        if (!(f = vm_file(vm, i)) || !f->buffer) continue;
+        Value r = vm_handle_get(vm, f->room - 1);
+        if (val_is_ptr(r) && obj_kind(val_ptr(r)) == K_REF) obj_set_field(vm, val_ptr(r), 0, mk_int(-1));
+    }
 }
 
 /* What the VM and C's library hold for the standard output and error is

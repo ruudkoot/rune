@@ -13,8 +13,10 @@ struct
   val fileWait = _prim "file_wait" : int -> bool
   (* the first of an array's bytes, as many as the ref says, wait to be
      written to the file: fileFlush and fileClose write them and set the ref
-     to 0, and so does the VM when the run ends *)
-  val buffer = _prim "file_buffer" : int * RuneBytes.bytes * int ref -> unit
+     to 0, and so does the VM when the run ends. The second ref is how many
+     may wait before an output has to look, which the VM makes ~1 as the
+     program spawns its first fiber (streamio_fn.sml) *)
+  val buffer = _prim "file_buffer" : int * RuneBytes.bytes * int ref * int ref -> unit
   val fileReadVec = _prim "file_read_vec" : int * int -> string
   val fileAvail = _prim "file_avail" : int -> int
   val fileError = _prim "file_error" : unit -> string

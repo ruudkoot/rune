@@ -397,6 +397,7 @@ static void write_image(VM *vm, Stream *s, int kind) {
         /* the buffer in the heap of the stream on it (file_buffer), empty now */
         put_value(s, f->buffer ? vm_handle_get(vm, f->buffer - 1) : mk_unit(), vm);
         put_value(s, f->buffer ? vm_handle_get(vm, f->waiting - 1) : mk_unit(), vm);
+        put_value(s, f->buffer ? vm_handle_get(vm, f->room - 1) : mk_unit(), vm);
     }
     put_value(s, vm->shared->uncaught ? vm_handle_get(vm, vm->shared->uncaught - 1) : mk_unit(), vm);
     put(s, IMAGE_MAGIC, ISA_IMAGE_MAGIC_SIZE);
@@ -949,8 +950,8 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
                 free(path);
             }
         }
-        Value buffer = get_value(&s), waiting = get_value(&s);
-        if (val_is_ptr(buffer) && val_is_ptr(waiting)) file_buffer(vm, f, buffer, waiting);
+        Value buffer = get_value(&s), waiting = get_value(&s), room = get_value(&s);
+        if (val_is_ptr(buffer) && val_is_ptr(waiting) && val_is_ptr(room)) file_buffer(vm, f, buffer, waiting, room);
     }
     Value uncaught = get_value(&s);
     if (val_is_ptr(uncaught)) vm->shared->uncaught = vm_handle_new(vm, uncaught) + 1;

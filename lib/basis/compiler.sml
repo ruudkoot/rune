@@ -271,7 +271,7 @@ struct
      that takes an exception shows it, and one that none takes shows by its
      name (docs/plans/repl.md, M7) *)
   val exnPrinters : (int -> exn -> pretty option) list ref = ref []
-  fun addExn (p : int -> exn -> pretty option) : unit = exnPrinters := p :: !exnPrinters
+  fun addExn (p : int -> exn -> pretty option) : unit = RuneLock.change (exnPrinters, fn ps => (p :: ps, ()))
   fun exn (d : int) (e : exn) : pretty =
     let
       fun first [] = role ("syn.constructor", General.exnName e)
@@ -290,7 +290,7 @@ struct
   val cast = _prim "unsafe_cast" : 'a -> 'b
   val printers : (string * (int -> unit -> unit -> RuneCompiler.pretty)) list ref = ref []
   fun addPrinterAt (key : string, f : int -> 'a -> 'b -> RuneCompiler.pretty) : unit =
-    printers := (key, cast f) :: List.filter (fn (k, _) => k <> key) (!printers)
+    RuneLock.change (printers, fn ps => ((key, cast f) :: List.filter (fn (k, _) => k <> key) ps, ()))
   fun hasPrinter (key : string) : bool = List.exists (fn (k, _) => k = key) (!printers)
   (* the printer of the type key names, given how to show its arguments *)
   fun installed (key : string, args : 'a) (d : int) (v : 'b) : pretty =

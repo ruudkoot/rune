@@ -17,7 +17,15 @@
    which getWriter returns, writes through.
 
    isNewline tells the element at which LINE_BUF flushes; "For binary
-   streams, LINE_BUF mode should be treated as a synonym for BLOCK_BUF". *)
+   streams, LINE_BUF mode should be treated as a synonym for BLOCK_BUF".
+
+   Several fibers may use one stream. What the reader of an instream gives is
+   read by one of them, and the others have it too, for a lock is held while
+   a segment is filled in; an outstream's buffer is changed and written under
+   a lock, so that each output is whole in it, but for the one whose buffer
+   is the VM's, which takes each output whole by itself. A lock is held while
+   its fiber waits for the file, and the others wait for the lock. A program
+   that has spawned no fiber takes none (RuneLock). *)
 functor RuneStreamIOFn (structure PIO : PRIM_IO
                         structure V : MONO_VECTOR where type elem = PIO.elem where type vector = PIO.vector
                         structure VS : MONO_VECTOR_SLICE where type elem = PIO.elem
@@ -54,7 +62,7 @@ struct
   (* The reader as given (for getReader) and with what augmentReader adds
      (for reading); active is false once the stream is truncated or closed. *)
   datatype instream = In of {segment : segment ref, offset : int, state : state}
-  withtype state = {reader : reader, augmented : reader, active : bool ref, closed : bool ref}
+  withtype state = {reader : reader, augmented : reader, active : bool ref, closed : bool ref, lock : RuneLock.lock}
 
   fun readerName (PIO.RD {name, ...}) = name
   (* here getPos: where the reader is, if it can tell; a reader that has
@@ -65,7 +73,13 @@ struct
 
   (* The segment at s, read from the reader when it is not there yet. The
      stream of a truncated or closed stream ends there. *)
-  fun force (s : segment ref, {augmented, active, ...} : state, function) =
+  fun force (s : segment ref, state : state, function) =
+    case !s of
+      Unread =>
+        if !RuneLock.fibers then RuneLock.holding (#lock state, fn () => fill (s, state, function))
+        else fill (s, state, function)
+    | got => got
+  and fill (s, {augmented, active, ...}, function) =
     case !s of
       Unread =>
         if not (!active) then (s := Eos (NONE, ref Unread); !s)
@@ -96,26 +110,27 @@ struct
       val first = ref (if V.length v = 0 then Unread else Chunk (v, start, ref Unread))
     in
       In {segment = first, offset = 0,
-          state = {reader = reader, augmented = augmented, active = ref true, closed = ref false}}
+          state = {reader = reader, augmented = augmented, active = ref true, closed = ref false, lock = RuneLock.lock ()}}
     end
 
   (* "marks the stream closed, and closes the underlying reader"; "one can
      close a truncated or terminated string" *)
   fun closeIn (In {state = {reader = PIO.RD {close, name, ...}, active, closed, ...}, ...}) =
-    if !closed then () else (closed := true; active := false; guarded (name, "closeIn") close ())
+    if RuneLock.set closed then () else (active := false; guarded (name, "closeIn") close ())
 
   (* "marks the input stream f as truncated and returns the underlying reader
      along with any unconsumed data from its buffer. [...] The function raises
      the exception Io if f is closed or truncated." *)
-  fun getReader (In {segment, offset, state = {reader, active, ...}}) =
+  fun getReader (In {segment, offset, state = {reader, active, lock, ...}}) =
     let
       fun rest (s, off, acc) =
         case !s of
           Chunk (v, _, next) => rest (next, 0, VS.vector (VS.slice (v, off, NONE)) :: acc)
         | _ => V.concat (List.rev acc)
     in
-      if not (!active) then ioError (readerName reader, "getReader", IO.ClosedStream)
-      else (active := false; (reader, rest (segment, offset, [])))
+      RuneLock.holding (lock, fn () =>
+        if not (!active) then ioError (readerName reader, "getReader", IO.ClosedStream)
+        else (active := false; (reader, rest (segment, offset, []))))
     end
 
   fun endOfStream (In {segment, offset, state}) =
@@ -182,13 +197,28 @@ struct
   (* What can be had without waiting: what has been read already, then what
      readVecNB gives, which the stream keeps ("Such a lookahead commits the
      stream to the characters read by readVecNB"), or else what the reader
-     says it has. *)
+     says it has. Where another fiber waits for the reader just now, there is
+     nothing to be had of it. *)
+  datatype looked = Filled | Has of int | Nothing
   fun canInput (In {segment, offset, state}, n) =
     if n < 0 then raise Size
     else if n = 0 then SOME 0
     else
       let
-        val {augmented = PIO.RD {readVecNB, avail, getPos, chunkSize, name, ...}, active, ...} = state
+        val {augmented = PIO.RD {readVecNB, avail, getPos, chunkSize, name, ...}, active, lock, ...} = state
+        fun look s =
+          case !s of
+            Unread =>
+              (case readVecNB of
+                 SOME f =>
+                   let val p = here getPos
+                   in
+                     case guarded (name, "canInput") f (if chunkSize < 1 then 1 else chunkSize) of
+                       NONE => Nothing
+                     | SOME v => (s := (if V.length v = 0 then Eos (p, ref Unread) else Chunk (v, p, ref Unread)); Filled)
+                   end
+               | NONE => case guarded (name, "canInput") avail () of SOME k => Has k | NONE => Nothing)
+          | _ => Filled
         fun atMost k = if k > n then n else k
         fun ready (s, off, acc) =
           if acc >= n then SOME n
@@ -199,27 +229,17 @@ struct
             | Unread =>
                 if not (!active) then SOME acc
                 else
-                  case readVecNB of
-                    SOME f =>
-                      let val p = here getPos
-                      in
-                        case guarded (name, "canInput") f (if chunkSize < 1 then 1 else chunkSize) of
-                          NONE => if acc = 0 then NONE else SOME acc
-                        | SOME v =>
-                            (s := (if V.length v = 0 then Eos (p, ref Unread) else Chunk (v, p, ref Unread));
-                             ready (s, 0, acc))
-                      end
-                  | NONE =>
-                      case guarded (name, "canInput") avail () of
-                        SOME k => SOME (atMost (acc + k))
-                      | NONE => if acc = 0 then NONE else SOME acc
+                  case RuneLock.trying (lock, fn () => look s, Nothing) of
+                    Filled => ready (s, 0, acc)
+                  | Has k => SOME (atMost (acc + k))
+                  | Nothing => if acc = 0 then NONE else SOME acc
       in ready (segment, offset, 0) end
 
   (* "returns the primitive-level reader position that corresponds to the
      next element to be read from the buffered stream f. This raises the
      exception Io if the stream does not support the operation, or if f has
      been truncated." *)
-  fun filePosIn (In {segment, offset, state = {augmented as PIO.RD {getPos, name, ...}, active, ...}}) =
+  fun filePosIn (In {segment, offset, state = {augmented as PIO.RD {getPos, name, ...}, active, lock, ...}}) =
     if not (!active) then ioError (name, "filePosIn", IO.ClosedStream)
     else
       case (getPos, !segment) of
@@ -237,12 +257,12 @@ struct
              | NONE =>
                  (case augmented of
                     PIO.RD {readVec = SOME readVec, getPos = SOME getPos, setPos = SOME setPos, ...} =>
-                      guarded (name, "filePosIn")
+                      RuneLock.holding (lock, guarded (name, "filePosIn")
                         (fn () =>
                            let val was = getPos ()
                            in setPos p; ignore (readVec offset);
                               let val now = getPos () in setPos was; now end
-                           end) ()
+                           end))
                   | _ => ioError (name, "filePosIn", IO.RandomAccessNotSupported)))
       | (_, Eos (SOME p, _)) => p
       | (SOME f, Unread) => guarded (name, "filePosIn") f ()
@@ -261,7 +281,9 @@ struct
      to !waiting - 1 of the array wait to be written, and an output adds to
      them and looks no further as long as !waiting stays within !room: the
      array's length in BLOCK_BUF, and ~1 where every output has to look, in
-     another mode or once the stream is terminated or closed. Its write is
+     another mode, once the stream is terminated or closed, or once the
+     program has spawned a fiber, when every output takes the lock. The VM
+     knows of room too, and makes it ~1 at the first spawn. Its write is
      past the buffer, and its flush writes the buffer.
      Writer, a program's own writer: the stream keeps vectors in buffer. *)
   datatype device =
@@ -271,7 +293,7 @@ struct
   datatype outstream =
     Out of {writer : writer, augmented : writer, mode : IO.buffer_mode ref,
             buffer : vector list ref, buffered : int ref, status : status ref,
-            device : device, held : int option ref}
+            device : device, held : int option ref, lock : RuneLock.lock}
   type out_pos = {stream : outstream, position : pos}
 
   fun writerName (PIO.WR {name, ...}) = name
@@ -305,26 +327,24 @@ struct
 
   fun flushAll (strm, function) = (flushBuffer (strm, function); flushDevice (strm, function))
 
-  fun mkOutstream (writer, mode) =
-    Out {writer = writer, augmented = PIO.augmentWriter writer, mode = ref mode, buffer = ref [],
-         buffered = ref 0, status = ref Active, device = Writer, held = ref NONE}
-
   fun mkOutstreamWith (writer, mode, device) =
     Out {writer = writer, augmented = PIO.augmentWriter writer, mode = ref mode, buffer = ref [],
-         buffered = ref 0, status = ref Active, device = device, held = ref NONE}
+         buffered = ref 0, status = ref Active, device = device, held = ref NONE, lock = RuneLock.lock ()}
+  fun mkOutstream (writer, mode) = mkOutstreamWith (writer, mode, Writer)
   (* A stream over a file of the VM: write hands a vector to the VM, put an
      element, flush makes the VM write what it holds. Not in STREAM_IO. *)
   fun mkOutstreamOver (writer, mode, device) = mkOutstreamWith (writer, mode, Vm device)
-  (* A stream over a file with a buffer of its own, the array; waiting is
-     what the VM was told of with it. Not in STREAM_IO. *)
-  fun roomOf (array, mode) = if mode = IO.BLOCK_BUF then A.length array else ~1
-  fun mkOutstreamFile (writer, mode, {array, waiting, write, flush}) =
-    mkOutstreamWith (writer, mode, File {array = array, waiting = waiting, room = ref (roomOf (array, mode)),
-                                         write = write, flush = flush})
   (* every output to look first, or not, as the mode and the status say *)
   fun setRoom (Out {device = File {array, room, ...}, mode, status, ...}) =
-        room := (if !status = Active then roomOf (array, !mode) else ~1)
+        room := (if !status = Active andalso !mode = IO.BLOCK_BUF andalso not (!RuneLock.fibers) then A.length array else ~1)
     | setRoom _ = ()
+  (* A stream over a file with a buffer of its own, the array; waiting and
+     room are what the VM was told of with it. Not in STREAM_IO. *)
+  fun mkOutstreamFile (writer, mode, file) =
+    let val strm = mkOutstreamWith (writer, mode, File file) in setRoom strm; strm end
+  (* f () by one fiber at a time, but of a stream whose buffer is the VM's *)
+  fun alone (Out {device = Vm _, ...}, f) = f ()
+    | alone (Out {lock, ...}, f) = RuneLock.holding (lock, f)
 
   fun hasNewline v = V.exists isNewline v
 
@@ -338,7 +358,8 @@ struct
        | IO.LINE_BUF => if hasNewline v then guarded (writerName writer, function) flush () else ()
        | IO.BLOCK_BUF => ())
 
-  fun outputWith (strm as Out {writer, augmented, mode, buffer, buffered, status, device, held}, v, function) =
+  (* an output to another, by the one fiber that has the stream's lock *)
+  fun outputInto (strm as Out {writer, augmented, mode, buffer, buffered, status, device, held, ...}, v, function) =
     if !status <> Active then ioError (writerName writer, function, IO.ClosedStream)
     else
       case device of
@@ -370,6 +391,19 @@ struct
             | IO.LINE_BUF => (keep (); if hasNewline v orelse !buffered >= chunkSize then flushBuffer (strm, function) else ())
             | IO.BLOCK_BUF => (keep (); if !buffered >= chunkSize then flushBuffer (strm, function) else ())
           end
+  fun outputWith (strm, v, function) =
+    if !RuneLock.fibers then alone (strm, fn () => outputInto (strm, v, function)) else outputInto (strm, v, function)
+  (* one element into the array of a stream on a file, by the same *)
+  fun output1Into (strm as Out {writer, mode, status, ...}, array, waiting, e) =
+    if !status <> Active then ioError (writerName writer, "output1", IO.ClosedStream)
+    else
+      (if !waiting >= A.length array then flushDevice (strm, "output1") else ();
+       A.update (array, !waiting, e);
+       waiting := !waiting + 1;
+       case !mode of
+         IO.NO_BUF => flushDevice (strm, "output1")
+       | IO.LINE_BUF => if isNewline e then flushDevice (strm, "output1") else ()
+       | IO.BLOCK_BUF => ())
 
   fun output (strm as Out {device, ...}, v) =
     case device of
@@ -388,7 +422,8 @@ struct
         let val at = !waiting
         in
           if at < !room then (A.update (array, at, e); waiting := at + 1)
-          else outputWith (strm, V.fromList [e], "output1")
+          else if !RuneLock.fibers then alone (strm, fn () => output1Into (strm, array, waiting, e))
+          else output1Into (strm, array, waiting, e)
         end
     | Vm {put, flush, ...} =>
         if !status <> Active then ioError (writerName writer, "output1", IO.ClosedStream)
@@ -402,53 +437,59 @@ struct
 
   (* "flushes any output in f's buffer to the underlying writer; it is a
      no-op on terminated streams" *)
-  fun flushOut (strm as Out {status, ...}) = if !status = Active then flushAll (strm, "flushOut") else ()
+  fun flushOut (strm as Out {status, ...}) =
+    alone (strm, fn () => if !status = Active then flushAll (strm, "flushOut") else ())
 
   (* "flushes f's buffers, marks the stream closed, and closes the underlying
      writer. This operation has no effect if f is already closed. Note that
      if f is terminated, no flushing will occur." A failed flush leaves the
      stream open. *)
   fun closeOut (strm as Out {writer = PIO.WR {close, name, ...}, status, ...}) =
-    case !status of
-      Closed => ()
-    | Terminated => (status := Closed; guarded (name, "closeOut") close ())
-    | Active => (flushAll (strm, "closeOut"); status := Closed; setRoom strm; guarded (name, "closeOut") close ())
+    alone (strm, fn () =>
+      case !status of
+        Closed => ()
+      | Terminated => (status := Closed; guarded (name, "closeOut") close ())
+      | Active => (flushAll (strm, "closeOut"); status := Closed; setRoom strm; guarded (name, "closeOut") close ()))
 
   (* "Setting the buffer mode to IO.NO_BUF causes any buffered output to be
      flushed. [...] Switching the mode between IO.LINE_BUF and IO.BLOCK_BUF
      should not cause flushing." *)
   fun setBufferMode (strm as Out {mode, status, ...}, m) =
-    (if m = IO.NO_BUF andalso !status = Active then flushAll (strm, "setBufferMode") else ();
-     mode := m; setRoom strm)
+    alone (strm, fn () =>
+      (if m = IO.NO_BUF andalso !status = Active then flushAll (strm, "setBufferMode") else ();
+       mode := m; setRoom strm))
   fun getBufferMode (Out {mode, ...}) = !mode
 
   (* "flushes the stream f, marks it as being terminated and returns the
      underlying writer and the stream's buffer mode. This raises the
      exception Io if f is closed, or if the flushing fails." *)
   fun getWriter (strm as Out {writer, mode, status, ...}) =
-    case !status of
-      Closed => ioError (writerName writer, "getWriter", IO.ClosedStream)
-    | Terminated => (writer, !mode)
-    | Active => (flushAll (strm, "getWriter"); status := Terminated; setRoom strm; (writer, !mode))
+    alone (strm, fn () =>
+      case !status of
+        Closed => ioError (writerName writer, "getWriter", IO.ClosedStream)
+      | Terminated => (writer, !mode)
+      | Active => (flushAll (strm, "getWriter"); status := Terminated; setRoom strm; (writer, !mode)))
 
   (* "This raises the exception Io if the stream does not support the
      operation, if any implicit flushing fails, or if f is terminated." *)
   fun getPosOut (strm as Out {writer = PIO.WR {getPos, name, ...}, status, ...}) =
-    if !status <> Active then ioError (name, "getPosOut", IO.ClosedStream)
-    else
-      case getPos of
-        SOME f => (flushAll (strm, "getPosOut"); {stream = strm, position = guarded (name, "getPosOut") f ()})
-      | NONE => ioError (name, "getPosOut", IO.RandomAccessNotSupported)
+    alone (strm, fn () =>
+      if !status <> Active then ioError (name, "getPosOut", IO.ClosedStream)
+      else
+        case getPos of
+          SOME f => (flushAll (strm, "getPosOut"); {stream = strm, position = guarded (name, "getPosOut") f ()})
+        | NONE => ioError (name, "getPosOut", IO.RandomAccessNotSupported))
 
   (* "flushes the output buffer of the stream underlying opos, sets the
      current position of the stream to the position recorded in opos, and
      returns the stream" *)
   fun setPosOut {stream = strm as Out {writer = PIO.WR {setPos, name, ...}, status, ...}, position} =
-    if !status <> Active then ioError (name, "setPosOut", IO.ClosedStream)
-    else
-      case setPos of
-        SOME f => (flushAll (strm, "setPosOut"); guarded (name, "setPosOut") f position; strm)
-      | NONE => ioError (name, "setPosOut", IO.RandomAccessNotSupported)
+    alone (strm, fn () =>
+      if !status <> Active then ioError (name, "setPosOut", IO.ClosedStream)
+      else
+        case setPos of
+          SOME f => (flushAll (strm, "setPosOut"); guarded (name, "setPosOut") f position; strm)
+        | NONE => ioError (name, "setPosOut", IO.RandomAccessNotSupported))
 
   fun filePosOut ({position, ...} : out_pos) = position
 end

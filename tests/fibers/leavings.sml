@@ -46,7 +46,9 @@ fun child (name, f, g) =
   end
 
 fun standard () = TextIO.stdOut
-(* a stream on a file of its own, which has a buffer in the heap *)
+(* a stream on a file of its own, which has a buffer in the heap, and a lock:
+   the second fiber waits for the first, and has written nothing yet where the
+   program does not go on *)
 fun own () = TextIO.openOut "/dev/fd/1"
 val ways : (string * (unit -> unit)) list =
   [("exit", fn () => ()),

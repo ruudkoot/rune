@@ -554,6 +554,9 @@ enum Prim {
   PRIM_rt_io_backend = 548,
   PRIM_foreign_blocking = 549,
   PRIM_file_wait = 550,
+  PRIM_lock_try = 551,
+  PRIM_lock_take = 552,
+  PRIM_lock_give = 553,
   PRIM__COUNT
 };
 
@@ -1109,6 +1112,9 @@ static const char *const prim_names[] = {
   "rt_io_backend",
   "foreign_blocking",
   "file_wait",
+  "lock_try",
+  "lock_take",
+  "lock_give",
 };
 
 static const unsigned char prim_arity[] = {
@@ -1646,7 +1652,7 @@ static const unsigned char prim_arity[] = {
   3,
   2,
   4,
-  3,
+  4,
   1,
   2,
   1,
@@ -1660,6 +1666,9 @@ static const unsigned char prim_arity[] = {
   2,
   2,
   3,
+  1,
+  2,
+  1,
   1,
   2,
   1,
@@ -2220,6 +2229,9 @@ static const unsigned char prim_result[] = {
   6,
   0,
   5,
+  5,
+  8,
+  8,
 };
 
 /* whether a primitive may give the worker to another fiber (the effect
@@ -2267,6 +2279,7 @@ static inline int prim_switches(int prim) {
   case PRIM_fiber_wait_until:
   case PRIM_foreign_blocking:
   case PRIM_file_wait:
+  case PRIM_lock_take:
     return 1;
   default: return 0;
   }
@@ -2823,6 +2836,9 @@ static inline int prim_switches(int prim) {
   X(fiber_wait_until) \
   X(rt_io_backend) \
   X(foreign_blocking) \
-  X(file_wait)
+  X(file_wait) \
+  X(lock_try) \
+  X(lock_take) \
+  X(lock_give)
 
 #endif

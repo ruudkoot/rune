@@ -283,6 +283,7 @@ static void line_first(VM *vm, FiberLine *l, int e) {
 void fiber_line_over(VM *vm, FiberLine *l, uint64_t mark, int e) {
     while (l->first && line_mark(l->first) <= mark) line_first(vm, l, e);
 }
+static void lock_unlined(VM *vm, FiberLine *l);
 static void wait_over(VM *vm, Fiber *f);
 void fiber_line_lost(VM *vm, FiberLine *l) {
     for (Fiber *f; (f = l->first);) {
@@ -293,6 +294,7 @@ void fiber_line_lost(VM *vm, FiberLine *l) {
         vm->shared->sched.nlined--;
     }
     l->last = NULL;
+    if (l->lock) lock_unlined(vm, l);
 }
 /* The user's interrupt takes it out; but the last that waits for an
    operation once that is over, which is taken back, so that nothing is left
@@ -311,6 +313,7 @@ static void line_cut(VM *vm, Fiber *f) {
         before->queue = f->queue;
     }
     if (l->last == f) l->last = before;
+    if (l->lock && !l->first) lock_unlined(vm, l);
     f->again = AGAIN_CUT;
     line_left(&vm->shared->sched, f);
 }
@@ -923,6 +926,7 @@ int fiber_spawn(VM *vm) {
         if (vm->stack_cap > UINT32_MAX) vm_limit(vm, "a stack of more than 32 GiB in a program that spawns fibers");
         if (vm->shared->stack_limit > most) vm->shared->stack_limit = most;
         own_thunks(vm);
+        files_shared(vm);
 #ifdef RUNE_FIBER_TURNS
         vm_interrupt_bits(vm, 0, INTERRUPT_TURN);
         polls_again(vm);
@@ -939,6 +943,7 @@ int fiber_spawn(VM *vm) {
     fiber_touch(vm, f);
     s->live++;
     s->created++;
+    f->serial = ++s->serials;
     ready(s, f);
     return answer(vm, 2, mk_ptr(o));
 }
@@ -1123,6 +1128,66 @@ int fiber_wait_unpark(VM *vm) {
         if (f->state == FIBER_PARKED) until_over(vm, f, 1);
     }
     return answer(vm, 2, mk_bool(1));
+}
+
+/* ---- the library's locks (lib/basis/runelock.sml; docs/runtime.md, The
+   library's locks) ----
+   A lock is a ref of the program's whose word is an immediate: LOCK_FREE; or
+   the serial of the fiber that has it; or, for as long as others wait for it,
+   their line, bit 2 set, which says whose it is. It is handed on, to the
+   fiber that has waited longest, and never free while one waits. No wait of
+   the program's is over by it, as one would be were it made of fiber_wait.
+   (M15: the word is then changed by a compare and swap, and the line has a
+   lock of the scheduler.) */
+#define LOCK_FREE mk_imm(0)
+static inline Value lock_word(const Fiber *f) { return mk_imm((int64_t)(f->serial + 1) * 4); }
+static inline FiberLine *lock_line(Value w) { return w & 4 ? (FiberLine *)(uintptr_t)(w - 5) : NULL; }
+static Obj *lock_of(VM *vm, Value v) {
+    if (!val_is_ptr(v) || obj_kind(val_ptr(v)) != K_REF) vm_fatal(vm, "expected a lock");
+    return val_ptr(v);
+}
+/* the last of a lock's line has left it: the word is the owner's again */
+static void lock_unlined(VM *vm, FiberLine *l) {
+    obj_set_field(vm, val_ptr(vm_handle_get(vm, l->lock - 1)), 0, l->owner);
+    vm_handle_free(vm, l->lock - 1);
+    free(l);
+}
+int fiber_lock_try(VM *vm) {
+    Obj *o = lock_of(vm, vm->stack[vm->sp - 1]);
+    if (obj_field(o, 0) != LOCK_FREE) return answer(vm, 1, mk_bool(0));
+    obj_set_field(vm, o, 0, lock_word(vm->fiber));
+    return answer(vm, 1, mk_bool(1));
+}
+/* lock_take (r, (e, e')): the running fiber's once it returns; e raised
+   where it is another's and no other can run, e' where it is its own */
+int fiber_lock_take(VM *vm, int prim) {
+    if (fiber_came(vm)) return answer(vm, 2, mk_unit());   /* (it was handed on) */
+    Obj *o = lock_of(vm, vm->stack[vm->sp - 2]);
+    Value w = obj_field(o, 0), mine = lock_word(vm->fiber);
+    if (w == LOCK_FREE) {
+        obj_set_field(vm, o, 0, mine);
+        return answer(vm, 2, mk_unit());
+    }
+    FiberLine *l = lock_line(w);
+    if ((l ? l->owner : w) == mine) return refuse_as(vm, 2, 1);
+    if (!fiber_may_wait(vm)) return refuse_as(vm, 2, 0);
+    if (!l) {
+        if (!(l = calloc(1, sizeof *l))) vm_no_memory(vm, "fibers");
+        l->owner = w;
+        l->lock = vm_handle_new(vm, mk_ptr(o)) + 1;
+        obj_set_field(vm, val_ptr(vm->stack[vm->sp - 2]), 0, (Value)(uintptr_t)l | 5);
+    }
+    return fiber_waits_in(vm, prim, l, 0);
+}
+int fiber_lock_give(VM *vm) {
+    Obj *o = lock_of(vm, vm->stack[vm->sp - 1]);
+    FiberLine *l = lock_line(obj_field(o, 0));
+    if (l) {
+        l->owner = lock_word(l->first);
+        line_first(vm, l, 0);
+        if (!l->first) lock_unlined(vm, l);
+    } else obj_set_field(vm, o, 0, LOCK_FREE);
+    return answer(vm, 1, mk_unit());
 }
 
 void fiber_alarm_given(VM *vm) {

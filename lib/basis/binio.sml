@@ -25,7 +25,7 @@ struct
   datatype outstream = datatype Imperative.outstream
 
   val input = Imperative.input
-  val input1 = Imperative.input1
+  fun input1 strm = Imperative.input1With (0w0, strm)
   val inputN = Imperative.inputN
   val inputAll = Imperative.inputAll
   val canInput = Imperative.canInput
@@ -97,10 +97,10 @@ struct
       let
         val (w, write) = writer (fd, name)
         val array = Word8Array.array (RuneFile.chunkSize, RuneFile.zeroByte)
-        val waiting = ref 0
+        val waiting = ref 0 and room = ref ~1
       in
-        RuneFile.buffer (fd, Word8Array.bytes array, waiting);
-        mkOutstream (StreamIO.mkOutstreamFile (w, IO.BLOCK_BUF, {array = array, waiting = waiting, write = write,
+        RuneFile.buffer (fd, Word8Array.bytes array, waiting, room);
+        mkOutstream (StreamIO.mkOutstreamFile (w, IO.BLOCK_BUF, {array = array, waiting = waiting, room = room, write = write,
                                                                  flush = RuneFile.flushed fd}))
       end
   in

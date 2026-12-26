@@ -537,7 +537,7 @@ struct
     ("atomic_array_exchange", 531, 3),
     ("atomic_array_ticket", 532, 2),
     ("atomic_array_swap", 533, 4),
-    ("file_buffer", 534, 3),
+    ("file_buffer", 534, 4),
     ("rt_uncaught", 535, 1),
     ("fiber_spawn", 536, 2),
     ("fiber_self", 537, 1),
@@ -553,7 +553,10 @@ struct
     ("fiber_wait_until", 547, 3),
     ("rt_io_backend", 548, 1),
     ("foreign_blocking", 549, 2),
-    ("file_wait", 550, 1)
+    ("file_wait", 550, 1),
+    ("lock_try", 551, 1),
+    ("lock_take", 552, 2),
+    ("lock_give", 553, 1)
   ]
   val byName =
     List.foldl (fn ((n, i, a), m) => StringMap.insert (m, n, (i, a))) StringMap.empty table
@@ -1287,7 +1290,7 @@ struct
             (* atomic_array_exchange *) ([6, 1, 0], 0),
             (* atomic_array_ticket *) ([6, 1], 0),
             (* atomic_array_swap *) ([6, 1, 0, 0], 5),
-            (* file_buffer *) ([1, 6, 6], 8),
+            (* file_buffer *) ([1, 6, 6, 6], 8),
             (* rt_uncaught *) ([6], 8),
             (* fiber_spawn *) ([6, 6], 6),
             (* fiber_self *) ([8], 6),
@@ -1303,7 +1306,10 @@ struct
             (* fiber_wait_until *) ([6, 1, 6], 5),
             (* rt_io_backend *) ([8], 6),
             (* foreign_blocking *) ([10, 6], 6),
-            (* file_wait *) ([1], 5)]);
+            (* file_wait *) ([1], 5),
+            (* lock_try *) ([6], 5),
+            (* lock_take *) ([6, 6], 8),
+            (* lock_give *) ([6], 8)]);
          repsAt i)
   fun repsOf name = case find name of SOME (i, _) => repsAt i | NONE => NONE
   (* what each primitive may do, by its number (effectsAt) or its
@@ -1870,7 +1876,10 @@ struct
             (* fiber_wait_until *) (79, 63, 63),
             (* rt_io_backend *) (72, 63, 63),
             (* foreign_blocking *) (79, 63, 63),
-            (* file_wait *) (79, 63, 63)]);
+            (* file_wait *) (79, 63, 63),
+            (* lock_try *) (64, 63, 63),
+            (* lock_take *) (79, 63, 63),
+            (* lock_give *) (64, 63, 63)]);
          effectsAt i)
   fun effectsOf name = case find name of SOME (i, _) => effectsAt i | NONE => NONE
 end
@@ -2429,7 +2438,7 @@ struct
              (* atomic_array_exchange *) ([Con ("array", [Var 0]), Con ("int", []), Var 0], Var 0),
              (* atomic_array_ticket *) ([Con ("array", [Var 0]), Con ("int", [])], Con ("ticket", [Var 0])),
              (* atomic_array_swap *) ([Con ("array", [Var 0]), Con ("int", []), Con ("ticket", [Var 0]), Var 0], Con ("bool", [])),
-             (* file_buffer *) ([Con ("int", []), Con ("bytearray", []), Con ("ref", [Con ("int", [])])], Con ("unit", [])),
+             (* file_buffer *) ([Con ("int", []), Con ("bytearray", []), Con ("ref", [Con ("int", [])]), Con ("ref", [Con ("int", [])])], Con ("unit", [])),
              (* rt_uncaught *) ([Arrow (Con ("unit", []), Con ("unit", []))], Con ("unit", [])),
              (* fiber_spawn *) ([Arrow (Con ("unit", []), Var 0), Con ("exn", [])], Con ("ref", [Con ("unit", [])])),
              (* fiber_self *) ([Con ("unit", [])], Con ("ref", [Con ("unit", [])])),
@@ -2445,7 +2454,10 @@ struct
              (* fiber_wait_until *) ([Con ("ref", [Var 0]), Con ("int", []), Tuple [Con ("exn", []), Con ("exn", [])]], Con ("bool", [])),
              (* rt_io_backend *) ([Con ("unit", [])], Con ("string", [])),
              (* foreign_blocking *) ([Con ("Word64.word", []), Con ("string", [])], Tuple [Con ("bool", []), Con ("Word64.word", []), Con ("string", []), Con ("string", []), Con ("int", []), Con ("Word32.word", [])]),
-             (* file_wait *) ([Con ("int", [])], Con ("bool", []))]
+             (* file_wait *) ([Con ("int", [])], Con ("bool", [])),
+             (* lock_try *) ([Con ("ref", [Con ("int", [])])], Con ("bool", [])),
+             (* lock_take *) ([Con ("ref", [Con ("int", [])]), Tuple [Con ("exn", []), Con ("exn", [])]], Con ("unit", [])),
+             (* lock_give *) ([Con ("ref", [Con ("int", [])])], Con ("unit", []))]
         in types := SOME v; v end
   (* find name = SOME (parameters, result) *)
   fun find name = case Prims.find name of SOME (i, _) => SOME (Vector.sub (all (), i)) | NONE => NONE

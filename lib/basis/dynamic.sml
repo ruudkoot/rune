@@ -21,7 +21,7 @@ struct
 
   fun export (name : string, fingerprint : string, slots : 'a) : unit =
     (exported := SOME (fingerprint, cast slots);
-     named := (name, (fingerprint, cast slots)) :: !named)
+     RuneLock.change (named, fn ns => ((name, (fingerprint, cast slots)) :: ns, ())))
 
   fun take (name : string, fingerprint : string) : 'a =
     let val (kind, bare) = described name
@@ -56,7 +56,7 @@ struct
 
   fun load (path : string, fingerprint : string, reloadable : bool, set : 'a -> unit) : unit =
     (run (path, fingerprint, set);
-     loaded := (path, if reloadable then SOME (fn () => run (path, fingerprint, set)) else NONE) :: !loaded)
+     RuneLock.change (loaded, fn ls => ((path, if reloadable then SOME (fn () => run (path, fingerprint, set)) else NONE) :: ls, ())))
 
   (* Dynamic.reload: the file loaded again for every declaration that loaded
      it, each declaration's slots set to the new module's *)

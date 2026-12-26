@@ -145,6 +145,7 @@ annotate "demand" in
   timer.sml
   date.sml
   runeerror.sml
+  runelock.sml
   runeexit.sml
   ospath.sml
   osfilesys.sml

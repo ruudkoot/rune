@@ -1153,8 +1153,8 @@ struct
           doc = "atomic_swap of an array's element (array, index, ticket, value)."}],
        (* the Basis's streams without C's stdio (concurrent-runtime M14, D27) *)
        group "what a stream keeps until a run ends (TextIO and BinIO; concurrent-runtime M14)"
-        [{name = "file_buffer", arity = 3, ty = "int * bytearray * int ref -> unit", effects = anything,
-          doc = "The stream on an open file keeps what it has not written in the array, as many of its first bytes as the ref says (handle, array, ref): file_flush and file_close write them and set the ref to 0, or to how many are left at the array's start where the system would not take them, and so do the end of a run, however it ends, a fork by image and rt_save. Once a handle; nothing for a closed one."},
+        [{name = "file_buffer", arity = 4, ty = "int * bytearray * int ref * int ref -> unit", effects = anything,
+          doc = "The stream on an open file keeps what it has not written in the array, as many of its first bytes as the first ref says (handle, array, ref, ref): file_flush and file_close write them and set it to 0, or to how many are left at the array's start where the system would not take them, and so do the end of a run, however it ends, a fork by image and rt_save. The second ref is set to ~1 as the program spawns its first fiber. Once a handle; nothing for a closed one."},
          {name = "rt_uncaught", arity = 1, ty = "(unit -> unit) -> unit", effects = anything,
           doc = "What the VM runs where an uncaught exception ends the program, after the message and the trace and before the files are written: the flush of the streams that keep their output in SML (RuneExit). The last one given counts, and runs once."}],
        (* what the scheduler of runtime/fiber.c is asked (D8 of the
@@ -1195,7 +1195,13 @@ struct
          {name = "foreign_blocking", arity = 2, ty = "Word64.word * string -> bool * Word64.word * string * string * int * Word32.word", effects = Switches :: anything,
           doc = "What the operation of foreign that calls does, for a prepared call that may wait: its fiber waits while a helper thread makes it, and it enters no callback. The prepared call, its encoded arguments; the answer is foreign's."},
          {name = "file_wait", arity = 1, ty = "int -> bool", effects = Switches :: anything,
-          doc = "Wait until what was written to the handle has gone, the other fibers running meanwhile: true, or false where that failed, file_errno saying why. True at once where nothing is under way."}]]
+          doc = "Wait until what was written to the handle has gone, the other fibers running meanwhile: true, or false where that failed, file_errno saying why. True at once where nothing is under way."},
+         {name = "lock_try", arity = 1, ty = "int ref -> bool", effects = [System],
+          doc = "Take the lock for the calling fiber if nobody has it: whether it did. A lock is a ref made with 0, which nothing else reads or writes."},
+         {name = "lock_take", arity = 2, ty = "int ref * (exn * exn) -> unit", effects = Switches :: anything,
+          doc = "Take the lock, once the fiber that has it, and those that wait for it already, have given it up, the other fibers running meanwhile. Raises the first exception where it is another's inside a foreign callback, the second where the calling fiber has it."},
+         {name = "lock_give", arity = 1, ty = "int ref -> unit", effects = [System],
+          doc = "Give up the lock, to the fiber that has waited for it longest."}]]
 
   (* The compiler's own primitives, which Translate makes for the code of
      functors, of dynamic modules' slots and of open constructors, and

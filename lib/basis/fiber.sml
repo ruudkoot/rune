@@ -26,7 +26,8 @@ struct
     val refusedUntil = (Fail "Fiber.parkUntil: not the present wait of this fiber",
                         Fail "Fiber.parkUntil: in a function that foreign code called back")
   in
-    fun spawn f = (_prim "fiber_spawn" : (unit -> unit) * exn -> unit ref) (f, alone)
+    (* from here on the library locks its own state (RuneLock) *)
+    fun spawn f = (RuneLock.fibers := true; (_prim "fiber_spawn" : (unit -> unit) * exn -> unit ref) (f, alone))
     fun yield () = (_prim "fiber_yield" : exn -> unit) yieldInCallback
     fun park w = (_prim "fiber_wait_park" : 'a ref * (exn * exn) -> 'a) (w, refused)
     (* the wait first, for its value or the time; a value that came is there

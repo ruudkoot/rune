@@ -1,0 +1,17 @@
+no buffer: whole lines true, of several at once true
+a buffer of a line: whole lines true, of several at once true
+a buffer: whole lines true, of several at once true
+a file: each line once true, whole and in order true, over over over
+input1: each once true, in pieces of the text true, its reader by one at a time true
+inputN: each once true, in pieces of the text true, its reader by one at a time true
+input: each once true, in pieces of the text true, its reader by one at a time true
+inputLine: each once true, in pieces of the text true, its reader by one at a time true
+one functional stream: true true true
+the one that has it: interrupted, written, second\n
+one that waits for it: interrupted, written, written, first\nthird\n
+by its own writer: output: Fail: a stream used by its own reader or writer, after\n
+closed: closed, output: ClosedStream, kept\n
+1 fiber is left, 0 waits
+of fiber 1
+of fiber 0
+at the end

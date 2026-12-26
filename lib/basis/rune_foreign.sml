@@ -185,9 +185,10 @@ struct
   val handles : resource list ref = ref []
   fun aliasHandle pointer =
     let val(id,_,_)=request(15,identity pointer,0w0,"","")
-        val current=List.filter(fn Resource{live,...}=> !live)(!handles)
-    in case List.find(fn Resource{id=other,...}=>id=other)current of SOME handleValue=>handleValue
-      | NONE=>let val value=resource Handle id in handles:=value::current;value end end
+    in RuneLock.change(handles,fn all=>
+         let val current=List.filter(fn Resource{live,...}=> !live)all
+         in case List.find(fn Resource{id=other,...}=>id=other)current of SOME handleValue=>(current,handleValue)
+           | NONE=>let val value=resource Handle id in (value::current,value) end end) end
   fun sameAddress(left,right)=
     let val (same,_,_)=request(13,identity left,identity right,"","") in same<>0w0 end
   fun isLive(Resource{id,live,...})=if not(!live) then false else

@@ -72,7 +72,7 @@ struct
   datatype outstream = datatype Imperative.outstream
 
   val input = Imperative.input
-  val input1 = Imperative.input1
+  fun input1 strm = Imperative.input1With (#"\000", strm)
   val inputN = Imperative.inputN
   val inputAll = Imperative.inputAll
   val canInput = Imperative.canInput
@@ -164,10 +164,10 @@ struct
       let
         val (w, {write, ...}) = writer (fd, name)
         val array = CharArray.array (RuneFile.chunkSize, #"\000")
-        val waiting = ref 0
+        val waiting = ref 0 and room = ref ~1
       in
-        RuneFile.buffer (fd, CharArray.bytes array, waiting);
-        mkOutstream (StreamIO.mkOutstreamFile (w, modeOf fd, {array = array, waiting = waiting, write = write,
+        RuneFile.buffer (fd, CharArray.bytes array, waiting, room);
+        mkOutstream (StreamIO.mkOutstreamFile (w, modeOf fd, {array = array, waiting = waiting, room = room, write = write,
                                                               flush = RuneFile.flushed fd}))
       end
   in
@@ -183,9 +183,12 @@ struct
   end
 
   fun inputLine (InStream r) =
-    case StreamIO.inputLine (!r) of
-      SOME (l, s) => (r := s; SOME l)
-    | NONE => NONE
+    let
+      (* "" for none, which no line is *)
+      val l =
+        if !RuneLock.fibers then Imperative.shared (r, fn s => getOpt (StreamIO.inputLine s, ("", s)))
+        else case StreamIO.inputLine (!r) of SOME (l, s) => (r := s; l) | NONE => ""
+    in if size l = 0 then NONE else SOME l end
 
   fun outputSubstr (strm, ss) = output (strm, Substring.string ss)
 
@@ -195,7 +198,5 @@ struct
   (* The scanner reads from the functional stream and the imperative one is
      left where it stopped. *)
   fun scanStream scan (InStream r) =
-    case scan StreamIO.input1 (!r) of
-      SOME (v, rest) => (r := rest; SOME v)
-    | NONE => NONE
+    Imperative.shared (r, fn s => case scan StreamIO.input1 s of SOME (v, rest) => (SOME v, rest) | NONE => (NONE, s))
 end

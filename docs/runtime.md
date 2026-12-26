@@ -1735,6 +1735,42 @@ out of the line, and the read back where nobody else waits for it, so that
 none is left at the terminal; bytes that it had brought by then are the next
 reader's.
 
+### The library's locks
+
+What the Basis Library keeps in cells of its own is kept whole where several
+fibers use it (D51 of the concurrent-runtime roadmap; `lib/basis/runelock.sml`).
+
+* **A stream has a lock at which a fiber waits alone.** One fiber fills in the
+  next segment of an input stream, and the others find it filled in; one
+  changes the buffer of an output stream and writes it, so that each output is
+  whole. The lock is held while its fiber waits for the file, and who comes
+  meanwhile waits for the lock, first come first. The standard output and
+  error have none: each of their outputs is one primitive, which puts it into
+  the VM's buffer whole. An imperative input stream has none either: it is a
+  cell that holds what is left, which is changed by a compare and swap, and
+  who finds it changed begins again from what is left then.
+* **The lists that the library keeps** -- what runs at the exit, the streams to
+  flush then, the printers, the dynamic modules that are loaded, the handles
+  of foreign code -- are cells that are changed so too.
+
+A program that has spawned no fiber takes no lock and compares nothing: it
+looks at `RuneLock.fibers`, which `Fiber.spawn` sets, once an operation, and
+where it can not even that. An output of a stream on a file looks at one
+number, how much room the stream's array has (`room`), and the VM makes that
+-1 for every open stream at the first spawn (`files_shared`), so that each
+output then goes the way that takes the lock.
+
+A lock is a ref whose word is 0, or names the fiber that has it, or the line
+of those that wait for it (`lock_try`, `lock_take`, `lock_give`;
+`runtime/fiber.c`). It is handed on to the first in the line and never free
+while one waits. A fiber that is interrupted while it has the lock gives it
+up as the exception passes, and one that is interrupted while it waits leaves
+the line: what takes the lock and what notes that it was taken are primitives
+with no call between them, and so no poll. A fiber that wants a lock that it
+has, by a reader or a writer that uses its own stream, is told so by an
+exception, as is one that would have to wait in a function that foreign code
+called back.
+
 ## The machine
 
 `Runtime.processors` answers how many processors the program may use at
