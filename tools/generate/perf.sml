@@ -62,6 +62,8 @@ struct
       | ("funnest",[d,m,b]) => join ([applications (nested (d,m)),argument,"functor F0 (X : ARG) = struct"] @ body b @ exports @ ["end"] @
                 List.concat (List.map (fn level => ["functor F" ^ Int.toString level ^ " (X : ARG) = struct"] @ List.map (fn i => "  structure N" ^ Int.toString i ^ " = F" ^ Int.toString (level-1) ^ " (X)") (upto m) @ body b @ exports @ ["end"]) (upto d)) @ ["structure R = F" ^ minus (Int.toString d) ^ " (" ^ argumentValue 1 ^ ")"])
       | ("expo",[n]) => "fun f x = x\nfun toy () =\n   let\n      fun g y = " ^ String.concatWith " " (List.map (fn _ => "f") (indices n)) ^ " y\n   in g 3; g 4\n   end\nval _ = toy ()"
+      (* an integer constant of n digits, which the lexer reads *)
+      | ("constant",[n]) => "val x : IntInf.int = 1" ^ CharVector.tabulate (n-1,fn i => Char.chr (48 + i mod 10)) ^ "\nval () = if IntInf.log2 x > " ^ Int.toString n ^ " then () else raise Match"
       (* one function of n values that all live at once: the registers it is given (Regs) *)
       | ("live",[n]) =>
           "fun f (a : int array) =\n  let\n" ^ join (List.map (fn i => "    val x" ^ Int.toString i ^ " = Array.sub (a, " ^ Int.toString i ^ ")") (indices n))
@@ -77,7 +79,7 @@ struct
           ^ "\n  in next k d end\nval a = Array.array (" ^ Int.toString (n + 1) ^ ", 1)\n"
           ^ "val () = case (f (a, 1, Dat (1, 0, 0, NONE)), f (a, 2, Dat (2, 0, 0, SOME (Dat (3, 0, 0, NONE))))) of\n"
           ^ "           (Dat (2, _, _, NONE), Dat (4, _, _, SOME (Dat (5, _, _, NONE)))) => ()\n         | _ => raise Match"
-      | _ => raise Usage "perf sig S | inst/share/shareall/sharenest S K | where S W | funapp/funsig B A | funnest D M B | expo N | live N | unroll N"
+      | _ => raise Usage "perf sig S | inst/share/shareall/sharenest S K | where S W | funapp/funsig B A | funnest D M B | expo N | constant N | live N | unroll N"
     end
   fun main (kind::args)=(say (generate kind (List.map integer args) ^ "\n");0)
     | main _=raise Usage "perf KIND PARAMS..."
