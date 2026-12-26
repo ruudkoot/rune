@@ -370,7 +370,7 @@ struct
 
   fun damage extra e =
     let
-      fun last xs = List.take (xs, List.length xs - 1)
+      fun last xs = List.take (xs, Int.max (0, List.length xs - 1))
       fun first e = case subterms e of e :: _ => e | [] => number 1
     in
       case (extra mod 9, e) of
