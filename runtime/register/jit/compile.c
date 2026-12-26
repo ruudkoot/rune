@@ -355,6 +355,14 @@ int jit_h_enter_interp(VM *vm) {
     const Function *fn = &vm->prog.funcs[vm->func];
     vm->pc = fn->code_offset;
     vm->sp = vm->fp + fn->nlocals;
+    JitProgram *jit = vm->shared->jit_program;
+    CodeObject *co = &jit->codes[vm->func];
+    if (jit->stress && co->entry) {
+        /* --jit-stress, under which the table sends the calls of a function
+           that has code here too, to be counted (jit_compile_tier) */
+        if (++vm->jit_own.stress_count % jit->stress == 0) jit_invalidate(vm, jit, vm->func);
+        else { vm->jit_own.at = co->entry; return RUN_NATIVE; }
+    }
     return RUN_INTERP;
 }
 
@@ -1480,7 +1488,7 @@ int jit_compile_tier(VM *vm, JitProgram *jit, uint32_t f, int tier) {
                 co->size = (uint32_t)j.m.a.n;
                 co->code = at;
                 co->entry = at + j.entry.at;   /* published last */
-                jit->calls[f].entry = at;   /* where calls go (M6): the code's start, a call's entry under --jit-returns=call (M7) */
+                if (!jit->stress) jit->calls[f].entry = at;   /* where calls go (M6): the code's start, a call's entry under --jit-returns=call (M7); under --jit-stress by the driver, which counts them (jit_h_enter_interp) */
                 jit->compiled++;
                 if (j.tier == 2) jit->compiled_opt++;
                 if (j.m.marks) jit_dump_function(&j, at);

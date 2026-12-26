@@ -1249,6 +1249,47 @@ struct
                  [("off", ["--jit=off"]), ("opt", ["--jit=all", "--jit-tier=2"])]
     end
 
+  (* the stress of invalidation invalidates: invalidated.sml, whose functions
+     are all compiled at their first call, as the mode stress of jitModes has
+     them, loses code while frames below return into it and handlers were
+     made by it, by what --jit-stats says, and prints what it is to; and at
+     tier 2, the heap and the frames checked at each collection (until the
+     concurrent runtime's M6 that mode invalidated nothing in any program of
+     tests/lang or tests/perf, and compared equal) *)
+  fun jitStress () =
+    let
+      val program = "tests/register/invalidated"
+      val dir = jitDir () ^ "/@stress"
+      val () = mkdirs dir
+      fun f x = dir ^ "/" ^ x
+      fun fail why = say ("FAIL jit.@stress: " ^ why ^ "\n")
+      val (_, stress, _) = valOf (List.find (fn (mode, _, _) => mode = "stress") jitModes)
+      (* the numbers of the line `code invalidated N times, for which S stacks, F frames and H handlers were walked` *)
+      fun walked l =
+        if String.isPrefix "runevm: jit: code invalidated " l then SOME (List.mapPartial Int.fromString (String.tokens Char.isSpace l))
+        else NONE
+      fun way (name, options) =
+        (ignore (exec {cmd = [jitVm (), "--jit-stats"] @ options @ ["prog.rbc"], dir = SOME dir, stdin = "",
+                       stdout = f ("stdout." ^ name), stderr = f ("stderr." ^ name), timeout = 600});
+         if not (same (f ("stdout." ^ name), program ^ ".expected")) then
+           fail (name ^ ": does not print " ^ program ^ ".expected: " ^ firstLine (f ("stderr." ^ name)))
+         else
+           case List.mapPartial walked (lines (read (f ("stderr." ^ name)))) of
+             [[times, stacks, frames, handlers]] =>
+               if times < 1000 then fail (name ^ ": code was invalidated only " ^ Int.toString times ^ " times")
+               else if stacks <> times then
+                 fail (name ^ ": " ^ Int.toString stacks ^ " stacks walked for " ^ Int.toString times ^ " invalidations, where there is one")
+               else if frames <= times orelse handlers <= times then fail (name ^ ": too few frames or handlers were walked")
+               else ()
+           | _ => fail (name ^ ": --jit-stats says nothing of invalidations"))
+    in
+      if exec {cmd = ["bin/rune", program ^ ".sml", "-o", f "prog.rbc"], dir = NONE, stdin = "", stdout = "", stderr = f "cerr",
+               timeout = 0} <> 0
+      then fail (program ^ ".sml does not compile: " ^ firstNonEmpty (f "cerr"))
+      else List.app way [("stress", stress),
+                         ("opt", ["--jit-calls=1", "--jit-work=1", "--jit-stress=5", "--gc-verify", "--nursery", "65536"])]
+    end
+
   (* A register program in the independent fixture assembler's text. *)
   fun assemble (rasm, rbc) =
     ((write (rbc, BytecodeFixture.assemble {opdefs = "runtime/register/regs.def", primdefs = "runtime/prims.def", listing = rasm}); true)
@@ -2119,6 +2160,7 @@ struct
     | ["jit-one-with", compiler, b, src] => SOME (fn () => jitOneWith (compiler, b, src))
     | ["jit-one-output", compiler, b, src] => SOME (fn () => jitOneOf false (compiler, b, src))
     | ["jit-probe"] => SOME jitProbe
+    | ["jit-stress"] => SOME jitStress
     | ["aot-one", src] => SOME (fn () => aotOne (forHere, src, [("O1", [])]))
     | ["aot-one", "--levels", src] => SOME (fn () => aotOne (forHere, src, aotLevels))
     | ["aot-one", "--aarch64", src] => SOME (fn () => aotOne (forA64, src, [("O1", [])]))
@@ -2223,7 +2265,8 @@ struct
       Test.describe nm
         (List.map (tier "check")
            (List.map (fn src => j (jitName src, ["jit-one", src], [], 600, 3600)) (langPerf @ ["tests/opt/prims.sml"])
-            @ [j ("@probe", ["jit-probe"], [], 200, 600), j ("@every-opcode", ["jit-every-opcode"], [], 500, 600)]
+            @ [j ("@probe", ["jit-probe"], [], 200, 600), j ("@stress", ["jit-stress"], [], 200, 600),
+               j ("@every-opcode", ["jit-every-opcode"], [], 500, 600)]
             @ List.map (fn w => j ("@fatal-" ^ w, ["jit-fatal", w], [], 200, 600)) ["call", "decon", "global"]
             @ [j ("@every-instruction", ["jit-every-instruction"],
                   (nm ^ "/@every-opcode") :: List.map (fn s => nm ^ "/" ^ jitName s) (langPerf @ ["tests/opt/prims.sml"]), 200, 600),

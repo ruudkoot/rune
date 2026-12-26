@@ -405,7 +405,15 @@ function that has code and makes the view again. `--jit-stress=N` invalidates th
 callee's code at every Nth call into compiled code, so that
 the oracle `jit` of `tests/runner/oracles.sml` holds every program to the interpreter's output
 and counts while functions are compiled, entered mid-way, invalidated
-and compiled again.
+and compiled again. The calls counted are the interpreter's and those that
+compiled code makes through the table of calls, which under the stress keeps
+the interpreter's stub for a function that has code (`jit_h_enter_interp`
+counts it and goes on in the code): a call to itself, and one that jumps
+straight into its callee, are not. Until the concurrent runtime's M6 only the
+interpreter's were counted, and a program whose functions are all compiled
+at their first call, as the oracle's are, makes none: nothing was
+invalidated in most runs. The job `jit/@stress` wants invalidations, and frames
+and handlers walked for them.
 `--jit-check` allocates executable memory through the system layer
 (`sys_code_alloc`, `sys_code_protect`, `sys_code_flush`,
 `sys_code_free`; `runtime/sys/sys.h`), writes a few bytes of this machine's code
