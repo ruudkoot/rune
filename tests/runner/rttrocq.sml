@@ -6,7 +6,9 @@
      - rtt/rocq-small: vodump.sml on the small files of the repository, whose
        lines from vodump.ml are kept beside them.
      - rtt/rocq-corelib and rtt/rocq-stdlib: both on the files of the corpus
-       `rocq`, vodump.ml compiled by the OCaml that is in it. *)
+       `rocq` (tools/corpora/README.md), vodump.ml compiled by the OCaml that
+       is in it. What a build of other people's code made runs in the corpora's
+       sandbox and nowhere else, here too. *)
 structure RttRocq =
 struct
   structure S = Sh
@@ -18,42 +20,49 @@ struct
   val heap = "1500000000"
 
   (* A command run to its end whose status must be 0, its output in a file. *)
-  fun must dir (cmd, out) =
+  fun must dir (what, cmd, out) =
     let
       val err = dir ^ "/err"
       val status = S.exec {cmd = cmd, dir = NONE, stdin = "", stdout = out, stderr = err, timeout = 3000}
     in
-      need (status = 0, String.concatWith " " (List.take (cmd, Int.min (4, length cmd))) ^ " ...: status "
-                        ^ Int.toString status ^ ": " ^ S.read err)
+      need (status = 0, what ^ ": status " ^ Int.toString status ^ ": " ^ S.read err)
     end
 
   (* vodump.sml, compiled. *)
   fun ours dir =
     let val program = dir ^ "/vodump.rbc"
     in
-      must dir (["bin/rune", "--library", "language/rocq", "--library", "language/cic", "--library", "collections",
+      must dir ("bin/rune",
+                ["bin/rune", "--library", "language/rocq", "--library", "language/cic", "--library", "collections",
                  "-o", program, sources ^ "vodump.sml"], dir ^ "/log");
-      fn (files, out) => must dir (["bin/runevm", "--heap-limit", heap, program] @ files, out)
+      fn (files, out) => must dir ("vodump.sml", ["bin/runevm", "--heap-limit", heap, program] @ files, out)
     end
 
+  (* A command in the corpora's sandbox: it sees the machine's /usr, the corpus
+     as /sets/rocq, where it was built, and `dir` as /work, and no network. *)
+  fun boxed (dir, corpus) cmd =
+    CorporaSandbox.base
+    @ ["--ro-bind", corpus, "/sets/rocq", "--bind", dir, "/work", "--tmpfs", "/tmp", "--chdir", "/work", "--clearenv",
+       "--setenv", "PATH", "/usr/bin:/bin", "--setenv", "OCAMLLIB", "/sets/rocq/lib/ocaml"]
+    @ cmd
+
   (* vodump.ml, compiled in this directory with the OCaml of the corpus against
-     Rocq's kernel, whose libraries are named in the order they are linked in. *)
+     Rocq's kernel, whose libraries are named in the order they are linked in.
+     The files are named by their paths in the corpus. *)
   fun theirs (dir, corpus) =
     let
       val () = S.write (dir ^ "/vodump.ml", S.read (sources ^ "vodump.ml"))
-      val lib = corpus ^ "/lib"
-      fun rocq x = ["-I", lib ^ "/rocq-runtime/" ^ x]
-      fun ocaml x = ["-I", "+" ^ x]
-      val program = dir ^ "/vodump"
+      val boxed = boxed (dir, corpus)
+      fun rocq x = ["-I", "/sets/rocq/lib/rocq-runtime/" ^ x]
     in
-      must dir (["env", "OCAMLLIB=" ^ lib ^ "/ocaml", corpus ^ "/bin/ocamlopt.opt", "-w", "-a"]
-                @ List.concat (map ocaml ["unix", "str", "threads", "dynlink"]) @ ["-I", lib ^ "/zarith"]
-                @ List.concat (map rocq ["perf", "boot", "clib", "config", "lib", "vm", "kernel"])
-                @ map (fn x => x ^ ".cmxa")
-                      ["unix", "str", "threads", "dynlink", "zarith", "config", "clib", "boot", "coqperf", "lib",
-                       "coqrun", "kernel"]
-                @ ["-o", program, dir ^ "/vodump.ml"], dir ^ "/log");
-      fn (files, out) => must dir (program :: files, out)
+      must dir ("ocamlopt",
+                boxed (["/sets/rocq/bin/ocamlopt.opt", "-w", "-a", "-I", "+threads", "-I", "/sets/rocq/lib/zarith"]
+                       @ List.concat (map rocq ["perf", "boot", "clib", "config", "lib", "vm", "kernel"])
+                       @ map (fn x => x ^ ".cmxa")
+                             ["unix", "str", "threads", "dynlink", "zarith", "config", "clib", "boot", "coqperf",
+                              "lib", "coqrun", "kernel"]
+                       @ ["-o", "vodump", "vodump.ml"]), dir ^ "/log");
+      fn (files, out) => must dir ("vodump.ml", boxed ("./vodump" :: map (fn f => "/sets/rocq/" ^ f) files), out)
     end
 
   (* The first line in which two texts differ. *)
@@ -79,13 +88,16 @@ struct
       same ("the small files", S.read (home ^ "expected.txt"), S.read (dir ^ "/ours"))
     end
 
-  (* The .vo files below a directory, by name. *)
-  fun below dir =
+  (* The .vo files of the corpus below `part`, by name, each by its path in the
+     corpus. *)
+  fun below (set, part) =
     List.concat (map (fn f =>
-                        let val f = dir ^ "/" ^ f
-                        in if S.isDir f then below f else if String.isSuffix ".vo" f then [f] else []
+                        let val f = part ^ "/" ^ f
+                        in
+                          if S.isDir (set ^ "/" ^ f) then below (set, f)
+                          else if String.isSuffix ".vo" f then [f] else []
                         end)
-                     (S.entries dir))
+                     (S.entries (set ^ "/" ^ part)))
 
   (* At most `n` files at a time, so that a difference is found near its file
      and no program holds more than those. *)
@@ -97,14 +109,14 @@ struct
   fun corpus (name, part, least) set () =
     let
       val dir = directory name
-      val files = below (set ^ "/lib/coq/" ^ part)
+      val files = below (set, "lib/coq/" ^ part)
       val () = need (length files >= least, "no more than " ^ Int.toString (length files) ^ " .vo in " ^ part)
       val ours = ours dir
       val theirs = theirs (dir, set)
     in
       app (fn files =>
              (theirs (files, dir ^ "/theirs");
-              ours (files, dir ^ "/ours");
+              ours (map (fn f => set ^ "/" ^ f) files, dir ^ "/ours");
               same (hd files ^ " and " ^ Int.toString (length files - 1) ^ " after it",
                     S.read (dir ^ "/theirs"), S.read (dir ^ "/ours"))))
           (chunks 40 files);
@@ -129,7 +141,18 @@ struct
        env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds seconds, cap = 0, cpus = 1,
        memory = memory, pools = [], exclusive = false, after = [], judge = S.failLines})
 
+  fun tagged tags t = foldl (fn (x, t) => Test.tag x t) t tags
+
+  (* Those of the corpus are skipped on a machine without it. *)
   fun tree () : Run.command Test.tree =
-    Test.tag "check" (Test.tag "test-rtt" (Test.tag "component:rtt"
-      (Test.describe "rtt" [job ("rocq-small", "", 120, 600)])))
+    let
+      fun corpus t = Corpora.requires "rocq" (Test.requires ["bwrap"] t)
+      fun set () = " " ^ S.quote (Corpora.file ("rocq", ""))
+    in
+      tagged ["test-rtt", "component:rtt"]
+        (Test.describe "rtt"
+           [Test.tag "check" (job ("rocq-small", "", 120, 600)),
+            tagged ["nightly", "campaign-only"] (corpus (job ("rocq-corelib", set (), 900, 1600))),
+            Test.tag "measure" (corpus (job ("rocq-stdlib", set (), 3000, 1600)))])
+    end
 end

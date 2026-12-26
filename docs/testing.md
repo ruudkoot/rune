@@ -3365,7 +3365,8 @@ that in the level milestone but for the suites of Box that take longer
   compares them on the small files, for which the lines of the first are kept in
   the repository. `rtt/rocq-corelib` (`nightly`, `campaign-only`) and
   `rtt/rocq-stdlib` (`measure`) compile the first with the OCaml of the corpus
-  `rocq` and compare them on all of its files.
+  `rocq` and compare them on all of its files. OCaml's compiler and what it makes
+  run in the corpora's sandbox there, so that these need `bwrap`.
 * **Box (`tests/lib/language/box`):** `rules.box` has for each rule of the lint
   what it accepts and what it refuses, with the message; `runs.box` has programs
   with their values, or what they print, or where and why they stop, and each is

@@ -207,7 +207,7 @@ two follow different rules.
 The versions are the structure `Pins` of `lib/language/cic`, which `rtt --version`
 prints. Both systems change their rules between versions, so a pin moves in a
 commit of its own, which runs the corpora and the comparisons with the official
-checkers again.
+checkers again, and for Rocq makes the files of `tests/rtt/rocq/small` again.
 
 ## What a yes rests on
 
