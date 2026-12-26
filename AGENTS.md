@@ -180,7 +180,9 @@ keep these invariants:
   `fiber_answer` first, tries without waiting, and gives what is not to be
   had yet to `fiber_waits` (`runtime/fiber.h`), after which it is called
   again. A descriptor that the program may have named is closed by
-  `fiber_close_fd`. Code
+  `fiber_close_fd`. An operation has the bytes of an object of the heap where
+  they lie only while `vm_hold` keeps it there, whose answer is the
+  operation's `pin`, and is freed by `fiber_op_free`. Code
   that writes a value to the stack or the fields of a fiber that does not run
   puts it on the list of the minor collection (`fiber_touch`), and code that
   walks frames beside the running stack does it through `fiber_walk_in` and

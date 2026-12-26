@@ -1304,10 +1304,18 @@ static int p_posix_read(VM *vm) {
     return ret(vm, 2, mk_ptr(s));
 }
 
+/* An operation that takes n bytes of o, or puts them there, from buf on: of
+   a large object where it lies, else by a copy, since a collection may move
+   it meanwhile (D28 of the concurrent-runtime roadmap) */
+static IoOp *op_of(VM *vm, int kind, Obj *o, char *buf, int64_t n) {
+    size_t pin = vm_hold(vm, o);
+    IoOp *op = fiber_op(vm, kind, pin ? 0 : n);
+    if ((op->pin = pin)) { op->data = buf; op->n = n; }
+    else memcpy(op->data, buf, (size_t)n);
+    return op;
+}
 /* posix_write by a fiber. As a write in place it is over when all of the
-   bytes have gone, but on a descriptor that does not wait. What is left when
-   it has to wait is copied: a collection may move the string meanwhile (D28
-   of the concurrent-runtime roadmap) */
+   bytes have gone, but on a descriptor that does not wait */
 static int fiber_write(VM *vm, int fd, Obj *s) {
     int64_t n = obj_length(s), gone;
     IoOp *op = fiber_answer(vm);
@@ -1320,8 +1328,7 @@ static int fiber_write(VM *vm, int fd, Obj *s) {
             int64_t k = sys_write_fd(fd, obj_bytes(s) + gone, n - gone);
             return ret(vm, 2, mk_int(k >= 0 ? gone + k : gone ? gone : -1));
         }
-        op = fiber_op(vm, IO_WRITE, n - gone);
-        memcpy(op->data, obj_bytes(s) + gone, (size_t)(n - gone));
+        op = op_of(vm, IO_WRITE, s, obj_bytes(s) + gone, n - gone);
         op->h = fd;
         op->how = IO_ALL | (e == EAGAIN ? IO_TRIED : 0) | (gone ? IO_REST : 0);
         int r = fiber_waits(vm, PRIM_posix_write, op);
@@ -1329,7 +1336,7 @@ static int fiber_write(VM *vm, int fd, Obj *s) {
     }
     gone = n - op->n + op->moved;
     int e = (int)-op->result;
-    io_op_free(op);
+    fiber_op_free(vm, op);
     if (gone == 0 && n > 0) { sys_set_errno(e); gone = -1; }
     return ret(vm, 2, mk_int(gone));
 }
@@ -2396,7 +2403,7 @@ static int p_utf8_decode(VM *vm) {
 static inline int print_to(VM *vm, int i, const char *prim) {
     Obj *s = check_obj(vm, ARG(0), K_STRING, prim);
     OpenFile *f = file_standard(vm, i);
-    if (file_put(vm, f, obj_bytes(s), obj_length(s)) > 0) file_room(vm, f);
+    if (file_put(vm, f, obj_bytes(s), obj_length(s), s) > 0) file_room(vm, f);
     return ret(vm, 1, mk_unit());
 }
 static int p_print(VM *vm) { return print_to(vm, 1, "print"); }
@@ -2536,7 +2543,7 @@ static int p_file_write(VM *vm) {
     Obj *s = check_obj(vm, ARG(0), K_STRING, "file_write");
     if (!f) { vm->fiber->io_errno = EBADF; return ret(vm, 2, mk_bool(0)); }
     if (f->nin) file_read_back(f);
-    return done(vm, 2, file_put(vm, f, obj_bytes(s), obj_length(s)));
+    return done(vm, 2, file_put(vm, f, obj_bytes(s), obj_length(s), s));
 }
 /* file_write of one character, which TextIO.output1 writes with no string
    made */
@@ -2546,7 +2553,7 @@ static int p_file_write_char(VM *vm) {
     if (!f) { vm->fiber->io_errno = EBADF; return ret(vm, 2, mk_bool(0)); }
     if (f->nin) file_read_back(f);
     char c = (char)(val_imm(ARG(0)) & 255);
-    return done(vm, 2, file_put(vm, f, &c, 1));
+    return done(vm, 2, file_put(vm, f, &c, 1, NULL));
 }
 /* false where the write fails (a full device), io_errno saying why; true
    for a handle that is closed or none, which holds nothing */
@@ -4397,22 +4404,23 @@ static int p_net_recv(VM *vm) {
         r = try ? sys_net_recv(h, buf, n, f | NET_MSG_DONTWAIT) : -EAGAIN;
         if (r != -EAGAIN) return ret(vm, 5, mk_int(r));
         if (!socket_waits(vm, h)) return ret(vm, 5, mk_int(try ? r : sys_net_recv(h, buf, n, f)));
+        /* (into a large array itself; else into a buffer there is once there are bytes) */
         op = fiber_op(vm, IO_RECV, 0);
         op->h = h;
         op->flags = f & ~NET_MSG_WAITALL;
-        op->room = op->n = n;
-        op->how = IO_LAZY | (try ? IO_TRIED : 0) | (f & NET_MSG_WAITALL ? IO_ALL : 0);
+        if ((op->pin = vm_hold(vm, val_ptr(ARG(3))))) op->data = buf; else op->room = n;
+        op->n = n;
+        op->how = (op->pin ? 0 : IO_LAZY) | (try ? IO_TRIED : 0) | (f & NET_MSG_WAITALL ? IO_ALL : 0);
         int w = fiber_waits(vm, PRIM_net_recv, op);
         if (w) return w;
     }
     r = op->moved > 0 ? op->moved : op->result;
-    if (op->moved > 0) memcpy(buf, op->data, (size_t)op->moved);
-    io_op_free(op);
+    if (op->moved > 0 && !op->pin) memcpy(buf, op->data, (size_t)op->moved);
+    fiber_op_free(vm, op);
     return ret(vm, 5, mk_int(r));
 }
 /* As a send in place it is over when all of a stream's bytes have gone, but
-   on a socket that does not wait. What is left when it has to wait is
-   copied, as a write's is (fiber_write) */
+   on a socket that does not wait */
 static int net_send_from(VM *vm, int kind, int self, const char *prim) {
     int h = net_int(vm, ARG(4), prim), f = net_int(vm, ARG(0), prim);
     int64_t n;
@@ -4430,8 +4438,7 @@ static int net_send_from(VM *vm, int kind, int self, const char *prim) {
         if (r == n || (r < 0 && r != -EAGAIN)) return ret(vm, 5, mk_int(r));
         if (!socket_waits(vm, h)) return ret(vm, 5, mk_int(try ? r : sys_net_send(h, buf, n, f)));
         int64_t gone = r < 0 ? 0 : r;
-        op = fiber_op(vm, IO_SEND, n - gone);
-        memcpy(op->data, buf + gone, (size_t)(n - gone));
+        op = op_of(vm, IO_SEND, val_ptr(ARG(3)), buf + gone, n - gone);
         op->h = h;
         op->flags = f;
         op->how = IO_ALL | (try ? IO_TRIED : 0) | (gone ? IO_REST : 0);
@@ -4440,7 +4447,7 @@ static int net_send_from(VM *vm, int kind, int self, const char *prim) {
     }
     int64_t gone = n - op->n + op->moved;
     r = gone > 0 ? gone : op->result;
-    io_op_free(op);
+    fiber_op_free(vm, op);
     return ret(vm, 5, mk_int(r));
 }
 static int p_net_send(VM *vm) { return net_send_from(vm, K_STRING, PRIM_net_send, "net_send"); }

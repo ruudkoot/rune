@@ -136,6 +136,7 @@ struct IoOp {
        succeeded and its record was abandoned. On any thread */
     void (*drop)(int64_t result, void *data, int64_t room);
     uint64_t who;        /* the caller's: the fiber that waits, say */
+    size_t pin;          /* the caller's: what keeps data where it is, in the heap (vm_hold); 0 for none */
     IoOp *behind;        /* the caller's: what is to be submitted after this one (runtime/files.c) */
 
     /* what became of it: from when it is over */

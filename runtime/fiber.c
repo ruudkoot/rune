@@ -499,7 +499,7 @@ static int comes_back(VM *vm) {
         }
         if (again & AGAIN_CUT) {
             if (op && op->drop) op->drop(op->result, op->data, op->room);   /* (a call that was never made) */
-            io_op_free(op);
+            fiber_op_free(vm, op);
             f->at = NULL;   /* (one that parked in compiled code would go on there) */
             vm_interrupt(vm);
             return PRIM_SWITCHED;
@@ -520,6 +520,10 @@ IoOp *fiber_op(VM *vm, int kind, int64_t room) {
     IoOp *op = io_op(fiber_io(vm), kind, room);
     if (!op) vm_no_memory(vm, "operations that wait");
     return op;
+}
+void fiber_op_free(VM *vm, IoOp *op) {
+    if (op) vm_let_go(vm, op->pin);
+    io_op_free(op);
 }
 IoOp *fiber_answer(VM *vm) {
     Fibers *s = &vm->shared->sched;
@@ -1131,6 +1135,7 @@ void fiber_forked(VM *vm) {
         if (f->state != FIBER_ASKS || f->timed || f->lined) continue;
         /* its operation is the parent's, so that nothing wakes it here: no
            park's either, whose value would be taken for the operation's */
+        vm_let_go(vm, ((IoOp *)word_by(f->stack[f->sp - 1]))->pin);
         group_lost(f);
         wait_over(vm, f);
         f->state = FIBER_PARKED;
@@ -1179,6 +1184,7 @@ int fiber_stat(VM *vm) {
     case 9: n = vm->stack_cap; break;      /* the values of the running fiber's stack */
     case 10: n = s->nwaiting; break;       /* what the program waits for from outside: operations, times, an alarm */
     case 11: n = s->waits; break;          /* the times a fiber waited for a suspension */
+    case 12: n = vm->shared->nheld; break; /* the objects that operations under way hold where they are */
     default: n = 0; break;
     }
     return answer(vm, 1, mk_int((int64_t)n));

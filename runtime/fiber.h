@@ -123,6 +123,8 @@ int fiber_waits_in(VM *vm, int prim, FiberLine *l, uint64_t mark);
 void fiber_line_over(VM *vm, FiberLine *l, uint64_t mark, int e);
 /* in the child of a fork: nobody brings here what those in l wait for */
 void fiber_line_lost(VM *vm, FiberLine *l);
+/* a record whose data may lie in the heap (IoOp.pin) */
+void fiber_op_free(VM *vm, struct IoOp *op);
 /* prim waits until one of n descriptors, n > 0, is as is asked of it: the ith
    is h[i], for events[i] (NET_EV_READ, NET_EV_WRITE, NET_EV_PRI); or until
    `deadline`, which the record that it is called again with has too. What is

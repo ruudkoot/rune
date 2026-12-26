@@ -187,6 +187,12 @@ uint64_t vm_share(VM *vm) {
         add_node(&s, (Obj *)(vm->alloc.from + at));
         node(&s, (Obj *)(vm->alloc.from + at))->state = PINNED;
     }
+    /* and what a handle names, which C may have a pointer to (vm_hold) */
+    for (size_t h = 0; h < vm->shared->nhandles; h++) {
+        Value v = vm->shared->handles[h];
+        Node *n = is_ptr(v) ? node(&s, val_ptr(v)) : NULL;
+        if (n && n->o) n->state = PINNED;
+    }
     int ok = 1;
     for (size_t j = 0; ok && j < s.ncap; j++)
         if (s.nodes[j].o) ok = number_all(&s, s.nodes[j].o);

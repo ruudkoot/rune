@@ -390,6 +390,17 @@ void vm_unpin(VM *vm, size_t h, void *copy) {
     free(copy);
 }
 
+size_t vm_hold(VM *vm, Obj *o) {
+    if (!in_place(vm, o)) return 0;
+    vm->shared->nheld++;
+    return vm_handle_new(vm, mk_ptr(o)) + 1;
+}
+void vm_let_go(VM *vm, size_t held) {
+    if (!held) return;
+    vm->shared->nheld--;
+    vm_handle_free(vm, held - 1);
+}
+
 /* Wadler's rule at a force (the haskell98 roadmap's D17, C; D17's count):
    v, a selector whose tuple is evaluated, is what the collector would make
    of it (gc_shortcut_walk, gc.h) -- that tuple's field, through a chain of

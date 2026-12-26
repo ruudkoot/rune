@@ -1101,7 +1101,14 @@ wait the fiber began before is kept beside it until it parks there.
 
 *What a write keeps.* The bytes that did not go at once are copied to the
 record, since a collection may move the string. A read's come into a buffer
-that is made when they are there.
+that is made when they are there. A large object ([What C can hold](#what-c-can-hold))
+is not copied: it never moves, so the system reads it, or a receive writes
+it, where it lies, and the record holds it (`vm_hold`, `IoOp.pin`) by a handle
+that keeps it alive, once for each operation, until that is over or its
+cancellation is. While one is held `Runtime.share` leaves the object as it
+is; no image is written while another fiber waits so. An array that is sent
+so is sent as it is when the system takes it: what another fiber writes there
+while the first waits may be what goes.
 
 *Waiting for one of several.* `os_poll` asks for as many operations as it has
 descriptors (`fiber_waits_any`). They are a group, one record that is never
@@ -1697,7 +1704,8 @@ goes behind them all. So
 * nothing is written twice or lost where a fiber is interrupted, since it
   has given its bytes and only waited for room;
 * the bytes lie in the record or in the file's buffer, both outside the
-  heap, and never at an address that a collection may change.
+  heap, or in a large object that the record holds where it is, and never at
+  an address that a collection may change.
 
 The write's primitive does not wait itself. `file_write`, `file_flush` and
 `file_close` say false with an error number of 0 where the bytes are under

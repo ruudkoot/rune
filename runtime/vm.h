@@ -1074,6 +1074,7 @@ typedef struct VMShared {
        file while another opens one. */
     OpenFile *files[FILE_BLOCKS];
     size_t nfiles;           /* the handles given */
+    size_t nheld;            /* the handles of vm_hold */
     size_t uncaught;         /* the closure an uncaught exception leaves to be run (rt_uncaught): its handle
                                 plus one, 0 for none */
     struct Foreign *foreign; /* process-local native resources; never part of an image */
@@ -1329,6 +1330,14 @@ void vm_handle_free(VM *vm, size_t h);
    then, and frees the copy. */
 void *vm_pin(VM *vm, size_t h, size_t *bytes);
 void vm_unpin(VM *vm, size_t h, void *copy);
+/* A string or an array that the system reads or writes where it lies, by an
+   operation that is under way when the primitive that asked for it is over
+   (runtime/io_ops.h): neither freed nor moved, nor made one with another
+   (vm_share), until vm_let_go is given what vm_hold gave, once for each.
+   0 where the object may move, which is any but one of the large-object
+   space: its bytes are then to be copied. */
+size_t vm_hold(VM *vm, Obj *o);
+void vm_let_go(VM *vm, size_t held);
 #ifdef RUNE_BARRIER_CARDS
 void heap_cards(VM *vm);
 #endif
@@ -1351,7 +1360,7 @@ OpenFile *vm_file(const VM *vm, uint64_t handle);
 OpenFile *vm_file_new(VM *vm, size_t *handle);
 int files_make(VM *vm);                      /* the standard streams, the first three handles; 0: no memory */
 static inline OpenFile *file_standard(const VM *vm, int i) { return &vm->shared->files[0][i]; }   /* one of them */
-int file_put_slowly(VM *vm, OpenFile *f, const char *p, size_t n);
+int file_put_slowly(VM *vm, OpenFile *f, const char *p, size_t n, Obj *of);
 int file_flush(VM *vm, OpenFile *f);           /* what waits is written, the stream's own buffer too */
 /* the same, but that where the write would have to wait and the fiber may,
    the file has the bytes and the answer is 1, as it is file_put's then: the
@@ -1397,9 +1406,10 @@ void files_flush(VM *vm);                    /* every file */
 void files_give_back(VM *vm);                /* every file's file_read_back */
 void files_forget_heap(VM *vm);
 void files_release(VM *vm);
-/* n bytes into the file's buffer, or where they go (file_put_slowly) */
-static inline int file_put(VM *vm, OpenFile *f, const char *p, size_t n) {
-    if (n - 1 >= f->left) return file_put_slowly(vm, f, p, n);
+/* n bytes into the file's buffer, or where they go (file_put_slowly); of the
+   object `of` where they lie in the heap, else NULL */
+static inline int file_put(VM *vm, OpenFile *f, const char *p, size_t n, Obj *of) {
+    if (n - 1 >= f->left) return file_put_slowly(vm, f, p, n, of);
     memcpy(f->out + f->nout, p, n);
     f->nout += n;
     f->left -= n;
