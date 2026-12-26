@@ -1,4 +1,4 @@
-(* libraries: test/unit color image font viz plot astro astro/plot *)
+(* libraries: test/unit color image font viz plot astro astro/io astro/healpix astro/plot *)
 (* Unit tests for AstroImage and AstroPlot. *)
 structure AstroPlotTests =
 struct

@@ -25,16 +25,47 @@ struct
       raises ("GisError fail", isGisErr E.TopologyError, fn () => E.fail (E.TopologyError, "boom"));
       raises ("GisError failDetail", isGisErr E.FormatError, fn () => E.failDetail (E.FormatError, "bad", "x"));
       check ("GisLimits defaults validate", (L.validate L.defaults; true));
-      check ("GisLimits strict < defaults",
+      check ("GisLimits unlimited validate", (L.validate L.unlimited; true));
+      check ("GisLimits strict < defaults < unlimited",
         #maxCoords L.strict < #maxCoords L.defaults
-        andalso #maxInputBytes L.strict < #maxInputBytes L.defaults);
-      raises ("GisLimits negative cap rejected", isGisErr E.LimitExceeded, fn () =>
+        andalso IntInf.< (#maxInputBytes L.strict, #maxInputBytes L.defaults)
+        andalso IntInf.< (#maxInputBytes L.defaults, #maxInputBytes L.unlimited)
+        andalso IntInf.> (#maxInputBytes L.unlimited, IntInf.<< (IntInf.fromInt 1, 0w31)));
+      raises ("GisLimits zero cap rejected with InvalidConfig", isGisErr E.InvalidConfig, fn () =>
         L.validate {
           maxCoords = 0, maxRings = 1, maxParts = 1, maxNestingDepth = 1,
-          maxInputBytes = 1, maxGridCells = 1, maxBufferSegments = 1, maxOverlayNodes = 1
+          maxInputBytes = IntInf.fromInt 1, maxGridCells = 1, maxBufferSegments = 1, maxOverlayNodes = 1
         });
+      raises ("GisLimits negative maxInputBytes rejected with InvalidConfig", isGisErr E.InvalidConfig, fn () =>
+        L.validate {
+          maxCoords = 1, maxRings = 1, maxParts = 1, maxNestingDepth = 1,
+          maxInputBytes = IntInf.fromInt ~1, maxGridCells = 1, maxBufferSegments = 1, maxOverlayNodes = 1
+        });
+      raises ("GisLimits negative input bytes rejected with InvalidInput", isGisErr E.InvalidInput, fn () =>
+        L.checkInputBytes (L.strict, IntInf.fromInt ~5));
+      raises ("GisLimits negative coords rejected with InvalidInput", isGisErr E.InvalidInput, fn () =>
+        L.checkCoords (L.strict, ~1));
+      raises ("GisLimits negative depth rejected with InvalidInput", isGisErr E.InvalidInput, fn () =>
+        L.checkDepth (L.strict, ~1));
+      raises ("GisLimits invalid cap in checkCap rejected with InvalidConfig", isGisErr E.InvalidConfig, fn () =>
+        L.checkCoords ({
+          maxCoords = 0, maxRings = 1, maxParts = 1, maxNestingDepth = 1,
+          maxInputBytes = IntInf.fromInt 1, maxGridCells = 1, maxBufferSegments = 1, maxOverlayNodes = 1
+        }, 1));
       raises ("GisLimits checkInputBytes", isGisErr E.LimitExceeded, fn () =>
-        L.checkInputBytes (L.strict, #maxInputBytes L.strict + 1))
+        L.checkInputBytes (L.strict, IntInf.+ (#maxInputBytes L.strict, IntInf.fromInt 1)));
+      let
+        val hugeCap = IntInf.<< (IntInf.fromInt 1, 0w35) (* 32 GiB > 31-bit int *)
+        val hugeLim : L.limits = {
+          maxCoords = 1000, maxRings = 100, maxParts = 100, maxNestingDepth = 64,
+          maxInputBytes = hugeCap, maxGridCells = 1000, maxBufferSegments = 1000, maxOverlayNodes = 1000
+        }
+      in
+        L.validate hugeLim;
+        L.checkInputBytes (hugeLim, IntInf.<< (IntInf.fromInt 1, 0w34));
+        raises ("GisLimits huge IntInf cap exceeded", isGisErr E.LimitExceeded, fn () =>
+          L.checkInputBytes (hugeLim, IntInf.+ (hugeCap, IntInf.fromInt 1)))
+      end
     end
 
   fun testCoordsAndConstructors () =

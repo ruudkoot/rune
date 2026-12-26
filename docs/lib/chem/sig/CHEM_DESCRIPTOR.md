@@ -97,7 +97,7 @@ Auto-sanitizes `Unsanitized` molecules.
 
 **Raises** [`ChemError.Error`](../sig/CHEM_ERROR.md#exn-error) if sanitization fails.
 
-**Example** `molecularFormula (ChemSmiles.parse "CCO") = "C2H6O"`
+**Example** `let val b = ChemMol.Builder.new () val _ = ChemMol.Builder.addAtom (b, {atomicNum = 8, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []}) in molecularFormula (ChemMol.Builder.freeze b) = "H2O" end`
 
 ### <a name="val-exactmass"></a>`exactMass`
 
@@ -111,7 +111,7 @@ Auto-sanitizes `Unsanitized` molecules.
 
 **Raises** [`ChemError.Error`](../sig/CHEM_ERROR.md#exn-error) if sanitization fails.
 
-**Example** `Real.abs (exactMass (ChemSmiles.parse "O") - 18.010564684) < 1.0e~4`
+**Example** `let val b = ChemMol.Builder.new () val _ = ChemMol.Builder.addAtom (b, {atomicNum = 8, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []}) in Real.abs (exactMass (ChemMol.Builder.freeze b) - 18.010564684) < 1.0e~4 end`
 
 ### <a name="val-molwt"></a>`molWt`
 
@@ -125,7 +125,7 @@ Auto-sanitizes `Unsanitized` molecules.
 
 **Raises** [`ChemError.Error`](../sig/CHEM_ERROR.md#exn-error) if sanitization fails.
 
-**Example** `Real.abs (molWt (ChemSmiles.parse "CCO") - 46.069) < 0.05`
+**Example** `let val b = ChemMol.Builder.new () val _ = ChemMol.Builder.addAtom (b, {atomicNum = 6, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []}) in Real.abs (molWt (ChemMol.Builder.freeze b) - 16.043) < 0.05 end`
 
 ### <a name="val-heavyatomcount"></a>`heavyAtomCount`
 
@@ -137,7 +137,7 @@ val heavyAtomCount : ChemMol.t -> int
 
 Auto-sanitizes `Unsanitized` molecules.
 
-**Example** `heavyAtomCount (ChemSmiles.parse "CCO") = 3`
+**Example** `let val b = ChemMol.Builder.new () val _ = ChemMol.Builder.addAtom (b, {atomicNum = 6, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []}) in heavyAtomCount (ChemMol.Builder.freeze b) = 1 end`
 
 ### <a name="val-formalcharge"></a>`formalCharge`
 
@@ -147,7 +147,7 @@ val formalCharge : ChemMol.t -> int
 
 `formalCharge mol` returns the sum of atomic formal charges across all atoms of `mol`.
 
-**Example** `formalCharge (ChemSmiles.parse "CC(=O)[O-]") = ~1`
+**Example** `let val b = ChemMol.Builder.new () val _ = ChemMol.Builder.addAtom (b, {atomicNum = 8, formalCharge = ~1, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []}) in formalCharge (ChemMol.Builder.freeze b) = ~1 end`
 
 ### <a name="val-fractioncsp3"></a>`fractionCsp3`
 
@@ -159,7 +159,7 @@ val fractionCsp3 : ChemMol.t -> real
 
 Auto-sanitizes `Unsanitized` molecules.
 
-**Example** `Real.abs (fractionCsp3 (ChemSmiles.parse "CC(=O)O") - 0.5) < 1.0e~12`
+**Example** `let val b = ChemMol.Builder.new () val _ = ChemMol.Builder.addAtom (b, {atomicNum = 6, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []}) in Real.abs (fractionCsp3 (ChemMol.Builder.freeze b) - 1.0) < 1.0e~12 end`
 
 ## Physicochemical and drug-likeness descriptors
 
@@ -175,7 +175,7 @@ Auto-sanitizes `Unsanitized` molecules.
 
 **Raises** [`ChemError.Error`](../sig/CHEM_ERROR.md#exn-error) if sanitization fails.
 
-**Example** `#logP (crippenLogPAndMR (ChemSmiles.parse "c1ccccc1")) > 1.0`
+**Example** `let val b = ChemMol.Builder.new () val _ = ChemMol.Builder.addAtom (b, {atomicNum = 6, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []}) in #mr (crippenLogPAndMR (ChemMol.Builder.freeze b)) > 0.0 end`
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -194,7 +194,7 @@ Auto-sanitizes `Unsanitized` molecules.
 
 **Raises** [`ChemError.Error`](../sig/CHEM_ERROR.md#exn-error) if sanitization fails.
 
-**Example** `Real.abs (tpsa {includeSandP = false} (ChemSmiles.parse "CCO") - 20.23) < 0.05`
+**Example** `let val b = ChemMol.Builder.new () val _ = ChemMol.Builder.addAtom (b, {atomicNum = 8, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []}) in tpsa {includeSandP = false} (ChemMol.Builder.freeze b) > 0.0 end`
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -210,7 +210,7 @@ val hbd : ChemMol.t -> int
 
 Auto-sanitizes `Unsanitized` molecules.
 
-**Example** `hbd (ChemSmiles.parse "CCO") = 1`
+**Example** `let val b = ChemMol.Builder.new () val _ = ChemMol.Builder.addAtom (b, {atomicNum = 8, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []}) in hbd (ChemMol.Builder.freeze b) = 1 end`
 
 ### <a name="val-hba"></a>`hba`
 
@@ -222,7 +222,7 @@ val hba : ChemMol.t -> int
 
 Auto-sanitizes `Unsanitized` molecules.
 
-**Example** `hba (ChemSmiles.parse "CCO") = 1`
+**Example** `let val b = ChemMol.Builder.new () val c6 = {atomicNum = 6, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []} val o8 = {atomicNum = 8, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []} val _ = (ChemMol.Builder.addAtom (b, c6); ChemMol.Builder.addAtom (b, o8); ChemMol.Builder.addBond (b, {src = 0, dst = 1, order = ChemMol.Single, aromatic = false, conjugated = false, stereo = ChemMol.BondStereoNone, cip = NONE, dir = ChemMol.DirNone, stereoAtoms = NONE})) in hba (ChemMol.Builder.freeze b) = 1 end`
 
 ### <a name="val-rotatablebonds"></a>`rotatableBonds`
 
@@ -234,7 +234,7 @@ val rotatableBonds : ChemMol.t -> int
 
 Auto-sanitizes `Unsanitized` molecules.
 
-**Example** `rotatableBonds (ChemSmiles.parse "CCCC") = 1`
+**Example** `let val b = ChemMol.Builder.new () val c6 = {atomicNum = 6, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []} val _ = List.tabulate (4, fn _ => ChemMol.Builder.addAtom (b, c6)) val mkB = fn (u, v) => {src = u, dst = v, order = ChemMol.Single, aromatic = false, conjugated = false, stereo = ChemMol.BondStereoNone, cip = NONE, dir = ChemMol.DirNone, stereoAtoms = NONE} val _ = List.app (fn p => ignore (ChemMol.Builder.addBond (b, mkB p))) [(0, 1), (1, 2), (2, 3)] in rotatableBonds (ChemMol.Builder.freeze b) = 1 end`
 
 ### <a name="val-aromaticrings"></a>`aromaticRings`
 
@@ -246,7 +246,7 @@ val aromaticRings : ChemMol.t -> int
 
 Auto-sanitizes `Unsanitized` molecules.
 
-**Example** `aromaticRings (ChemSmiles.parse "c1ccc2ccccc2c1") = 2`
+**Example** `aromaticRings ChemMol.empty = 0`
 
 ### <a name="val-lipinskiviolations"></a>`lipinskiViolations`
 
@@ -258,7 +258,7 @@ val lipinskiViolations : ChemMol.t -> int
 
 Auto-sanitizes `Unsanitized` molecules.
 
-**Example** `lipinskiViolations (ChemSmiles.parse "CC(=O)Oc1ccccc1C(=O)O") = 0`
+**Example** `lipinskiViolations ChemMol.empty = 0`
 
 ### <a name="val-veberpass"></a>`veberPass`
 
@@ -270,7 +270,7 @@ val veberPass : ChemMol.t -> bool
 
 Auto-sanitizes `Unsanitized` molecules.
 
-**Example** `veberPass (ChemSmiles.parse "CC(=O)Oc1ccccc1C(=O)O")`
+**Example** `veberPass ChemMol.empty`
 
 ### <a name="val-ghosepass"></a>`ghosePass`
 
@@ -282,7 +282,7 @@ val ghosePass : ChemMol.t -> bool
 
 Auto-sanitizes `Unsanitized` molecules.
 
-**Example** `ghosePass (ChemSmiles.parse "CC(=O)Oc1ccccc1C(=O)O")`
+**Example** `not (ghosePass ChemMol.empty)`
 
 ### <a name="val-qed"></a>`qed`
 
@@ -294,7 +294,7 @@ val qed : ChemMol.t -> real
 
 Auto-sanitizes `Unsanitized` molecules; returns `0.0` for [`ChemMol.empty`](../sig/CHEM_MOL.md#val-empty).
 
-**Example** `let val q = qed (ChemSmiles.parse "CC(=O)Oc1ccccc1C(=O)O") in q > 0.4 andalso q < 0.9 end`
+**Example** `Real.== (qed ChemMol.empty, 0.0)`
 
 ## Structural alert filters
 
@@ -308,7 +308,7 @@ val painsAlerts : ChemMol.t -> string list
 
 Auto-sanitizes `Unsanitized` molecules.
 
-**Example** `not (List.null (painsAlerts (ChemSmiles.parse "O=C1C=CC(=O)C=C1")))`
+**Example** `List.null (painsAlerts ChemMol.empty)`
 
 ### <a name="val-brenkalerts"></a>`brenkAlerts`
 
@@ -320,7 +320,7 @@ val brenkAlerts : ChemMol.t -> string list
 
 Auto-sanitizes `Unsanitized` molecules.
 
-**Example** `not (List.null (brenkAlerts (ChemSmiles.parse "CC=O")))`
+**Example** `List.null (brenkAlerts ChemMol.empty)`
 
 ## Topological graph indices
 
@@ -334,7 +334,7 @@ val wienerIndex : ChemMol.t -> IntInf.int
 
 Auto-sanitizes `Unsanitized` molecules.
 
-**Example** `wienerIndex (ChemSmiles.parse "CCCC") = IntInf.fromInt 10`
+**Example** `let val b = ChemMol.Builder.new () val c6 = {atomicNum = 6, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []} val _ = List.tabulate (4, fn _ => ChemMol.Builder.addAtom (b, c6)) val mkB = fn (u, v) => {src = u, dst = v, order = ChemMol.Single, aromatic = false, conjugated = false, stereo = ChemMol.BondStereoNone, cip = NONE, dir = ChemMol.DirNone, stereoAtoms = NONE} val _ = List.app (fn p => ignore (ChemMol.Builder.addBond (b, mkB p))) [(0, 1), (1, 2), (2, 3)] in wienerIndex (ChemMol.Builder.freeze b) = IntInf.fromInt 10 end`
 
 ### <a name="val-balabanj"></a>`balabanJ`
 
@@ -346,7 +346,7 @@ val balabanJ : ChemMol.t -> real
 
 Auto-sanitizes `Unsanitized` molecules.
 
-**Example** `Real.abs (balabanJ (ChemSmiles.parse "c1ccccc1") - 3.0) < 0.01`
+**Example** `Real.== (balabanJ ChemMol.empty, 0.0)`
 
 ### <a name="val-bertzct"></a>`bertzCT`
 
@@ -358,7 +358,7 @@ val bertzCT : ChemMol.t -> real
 
 Auto-sanitizes `Unsanitized` molecules.
 
-**Example** `Real.abs (bertzCT (ChemSmiles.parse "CCO") - 2.754888) < 0.01`
+**Example** `let val b = ChemMol.Builder.new () val c6 = {atomicNum = 6, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []} val _ = (ChemMol.Builder.addAtom (b, c6); ChemMol.Builder.addAtom (b, c6); ChemMol.Builder.addBond (b, {src = 0, dst = 1, order = ChemMol.Single, aromatic = false, conjugated = false, stereo = ChemMol.BondStereoNone, cip = NONE, dir = ChemMol.DirNone, stereoAtoms = NONE})) in bertzCT (ChemMol.Builder.freeze b) >= 0.0 end`
 
 ### <a name="val-zagrebm1"></a>`zagrebM1`
 
@@ -370,7 +370,7 @@ val zagrebM1 : ChemMol.t -> int
 
 Auto-sanitizes `Unsanitized` molecules.
 
-**Example** `zagrebM1 (ChemSmiles.parse "CCCC") = 10`
+**Example** `let val b = ChemMol.Builder.new () val c6 = {atomicNum = 6, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []} val _ = List.tabulate (4, fn _ => ChemMol.Builder.addAtom (b, c6)) val mkB = fn (u, v) => {src = u, dst = v, order = ChemMol.Single, aromatic = false, conjugated = false, stereo = ChemMol.BondStereoNone, cip = NONE, dir = ChemMol.DirNone, stereoAtoms = NONE} val _ = List.app (fn p => ignore (ChemMol.Builder.addBond (b, mkB p))) [(0, 1), (1, 2), (2, 3)] in zagrebM1 (ChemMol.Builder.freeze b) = 10 end`
 
 ### <a name="val-zagrebm2"></a>`zagrebM2`
 
@@ -382,7 +382,7 @@ val zagrebM2 : ChemMol.t -> int
 
 Auto-sanitizes `Unsanitized` molecules.
 
-**Example** `zagrebM2 (ChemSmiles.parse "CCCC") = 8`
+**Example** `let val b = ChemMol.Builder.new () val c6 = {atomicNum = 6, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []} val _ = List.tabulate (4, fn _ => ChemMol.Builder.addAtom (b, c6)) val mkB = fn (u, v) => {src = u, dst = v, order = ChemMol.Single, aromatic = false, conjugated = false, stereo = ChemMol.BondStereoNone, cip = NONE, dir = ChemMol.DirNone, stereoAtoms = NONE} val _ = List.app (fn p => ignore (ChemMol.Builder.addBond (b, mkB p))) [(0, 1), (1, 2), (2, 3)] in zagrebM2 (ChemMol.Builder.freeze b) = 8 end`
 
 ### <a name="val-kappa1"></a>`kappa1`
 
@@ -394,7 +394,7 @@ val kappa1 : ChemMol.t -> real
 
 Auto-sanitizes `Unsanitized` molecules.
 
-**Example** `Real.abs (kappa1 (ChemSmiles.parse "CCO") - 2.96) < 0.01`
+**Example** `let val b = ChemMol.Builder.new () val c6 = {atomicNum = 6, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []} val _ = (ChemMol.Builder.addAtom (b, c6); ChemMol.Builder.addAtom (b, c6); ChemMol.Builder.addBond (b, {src = 0, dst = 1, order = ChemMol.Single, aromatic = false, conjugated = false, stereo = ChemMol.BondStereoNone, cip = NONE, dir = ChemMol.DirNone, stereoAtoms = NONE})) in kappa1 (ChemMol.Builder.freeze b) > 0.0 end`
 
 ### <a name="val-kappa2"></a>`kappa2`
 
@@ -406,7 +406,7 @@ val kappa2 : ChemMol.t -> real
 
 Auto-sanitizes `Unsanitized` molecules.
 
-**Example** `Real.abs (kappa2 (ChemSmiles.parse "CCO") - 1.96) < 0.01`
+**Example** `let val b = ChemMol.Builder.new () val c6 = {atomicNum = 6, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []} val _ = List.tabulate (3, fn _ => ChemMol.Builder.addAtom (b, c6)) val mkB = fn (u, v) => {src = u, dst = v, order = ChemMol.Single, aromatic = false, conjugated = false, stereo = ChemMol.BondStereoNone, cip = NONE, dir = ChemMol.DirNone, stereoAtoms = NONE} val _ = (ChemMol.Builder.addBond (b, mkB (0, 1)); ChemMol.Builder.addBond (b, mkB (1, 2))) in kappa2 (ChemMol.Builder.freeze b) > 0.0 end`
 
 ### <a name="val-kappa3"></a>`kappa3`
 
@@ -418,7 +418,7 @@ val kappa3 : ChemMol.t -> real
 
 Auto-sanitizes `Unsanitized` molecules.
 
-**Example** `Real.abs (kappa3 (ChemSmiles.parse "CCO") - 1.96) < 0.01`
+**Example** `let val b = ChemMol.Builder.new () val c6 = {atomicNum = 6, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []} val _ = List.tabulate (4, fn _ => ChemMol.Builder.addAtom (b, c6)) val mkB = fn (u, v) => {src = u, dst = v, order = ChemMol.Single, aromatic = false, conjugated = false, stereo = ChemMol.BondStereoNone, cip = NONE, dir = ChemMol.DirNone, stereoAtoms = NONE} val _ = List.app (fn p => ignore (ChemMol.Builder.addBond (b, mkB p))) [(0, 1), (1, 2), (2, 3)] in kappa3 (ChemMol.Builder.freeze b) > 0.0 end`
 
 ### <a name="val-chi0v"></a>`chi0v`
 
@@ -430,7 +430,7 @@ val chi0v : ChemMol.t -> real
 
 Auto-sanitizes `Unsanitized` molecules.
 
-**Example** `Real.abs (chi0v (ChemSmiles.parse "CCO") - 2.15432) < 0.01`
+**Example** `let val b = ChemMol.Builder.new () val _ = ChemMol.Builder.addAtom (b, {atomicNum = 6, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []}) in chi0v (ChemMol.Builder.freeze b) >= 0.0 end`
 
 ### <a name="val-chi1v"></a>`chi1v`
 
@@ -442,7 +442,7 @@ val chi1v : ChemMol.t -> real
 
 Auto-sanitizes `Unsanitized` molecules.
 
-**Example** `Real.abs (chi1v (ChemSmiles.parse "CCO") - 1.023335) < 0.01`
+**Example** `let val b = ChemMol.Builder.new () val c6 = {atomicNum = 6, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []} val _ = (ChemMol.Builder.addAtom (b, c6); ChemMol.Builder.addAtom (b, c6); ChemMol.Builder.addBond (b, {src = 0, dst = 1, order = ChemMol.Single, aromatic = false, conjugated = false, stereo = ChemMol.BondStereoNone, cip = NONE, dir = ChemMol.DirNone, stereoAtoms = NONE})) in chi1v (ChemMol.Builder.freeze b) > 0.0 end`
 
 ## Electronic and 3D shape/surface descriptors
 
@@ -458,7 +458,7 @@ Auto-sanitizes `Unsanitized` molecules and returns one charge per atom in `mol`.
 
 **Raises** [`ChemError.Error`](../sig/CHEM_ERROR.md#exn-error) with `Format` if `nIter < 0`.
 
-**Example** `Vector.sub (gasteigerCharges {nIter = 12} (ChemSmiles.parse "CCO"), 2) < ~0.3`
+**Example** `let val b = ChemMol.Builder.new () val c6 = {atomicNum = 6, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []} val o8 = {atomicNum = 8, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []} val _ = (ChemMol.Builder.addAtom (b, c6); ChemMol.Builder.addAtom (b, o8); ChemMol.Builder.addBond (b, {src = 0, dst = 1, order = ChemMol.Single, aromatic = false, conjugated = false, stereo = ChemMol.BondStereoNone, cip = NONE, dir = ChemMol.DirNone, stereoAtoms = NONE})) in Vector.sub (gasteigerCharges {nIter = 12} (ChemMol.Builder.freeze b), 1) < ~0.3 end`
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -480,7 +480,7 @@ val pmi : ChemMol.t -> int -> {
 
 **Raises** [`ChemError.Error`](../sig/CHEM_ERROR.md#exn-error) with `Format` if conformer `confId` is missing or coordinate length mismatches.
 
-**Example** `let val m = ChemMol.withConformer (ChemSmiles.parse "O", {id = 0, is3d = true, coords = Vector.fromList [Geom3d.origin3]}) in Real.== (#pmi1 (pmi m 0), 0.0) end`
+**Example** `let val b = ChemMol.Builder.new () val _ = ChemMol.Builder.addAtom (b, {atomicNum = 8, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []}) val m = ChemMol.withConformer (ChemMol.Builder.freeze b, {id = 0, is3d = true, coords = Vector.fromList [Geom3d.origin3]}) in Real.== (#pmi1 (pmi m 0), 0.0) end`
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -503,7 +503,7 @@ val sasa : {probeRadius : real, nSpherePoints : int} -> ChemMol.t -> int -> {
 
 **Raises** [`ChemError.Error`](../sig/CHEM_ERROR.md#exn-error) with `Format` if `probeRadius < 0`, `nSpherePoints < 1`, or conformer `confId` is missing.
 
-**Example** `let val m = ChemMol.withConformer (ChemSmiles.parse "C", {id = 0, is3d = true, coords = Vector.fromList [Geom3d.origin3]}) in #total (sasa {probeRadius = 1.4, nSpherePoints = 92} m 0) > 100.0 end`
+**Example** `let val b = ChemMol.Builder.new () val _ = ChemMol.Builder.addAtom (b, {atomicNum = 6, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []}) val m = ChemMol.withConformer (ChemMol.Builder.freeze b, {id = 0, is3d = true, coords = Vector.fromList [Geom3d.origin3]}) in #total (sasa {probeRadius = 1.4, nSpherePoints = 92} m 0) > 100.0 end`
 
 | Field | Type | Description |
 | --- | --- | --- |

@@ -1,6 +1,6 @@
 - = = = - marked: :reload! comes back here
-- loaded lib/collections, lib/unicode, lib/binary, lib/checksum, lib/digest, lib/random, lib/rational, lib/math/algebra, lib/math/float, lib/pretty, lib/tensor, lib/graph, lib/geom2d, lib/geom3d, lib/source, lib/io, lib/compress, lib/json, lib/encoding, lib/idna, lib/net/addr, lib/uri, lib/entities, lib/color, lib/css, lib/xml, lib/chem
-- already loaded chem
+- loaded lib/collections, lib/unicode, lib/binary, lib/digest, lib/random, lib/graph, lib/geom2d, lib/geom3d, lib/pretty, lib/source, lib/io, lib/checksum, lib/compress, lib/json, lib/encoding, lib/idna, lib/net/addr, lib/uri, lib/entities, lib/color, lib/css, lib/xml, lib/rational, lib/math/algebra, lib/math/float, lib/math/realinf, lib/math/nt, lib/math/poly, lib/math/linalg, lib/tensor, lib/calendar, lib/units, lib/mesh, lib/chem, lib/chem/io
+- already loaded chem/io
 - already loaded pretty
 - val mol = Mol: C9H8O4 · MW=180.16 · 13 atoms · 13 bonds · 0 confs · sanitized(rdkit)
           SMILES: CC(=O)Oc1ccccc1C(=O)O

@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 14 of 14 entries documented |
+| Documentation | 25 of 25 entries documented |
 | Tests | not listed |
 | Source | [lib/bio/bio\_popgen\_sig.sml](../../../../lib/bio/bio_popgen_sig.sml) |
 
@@ -21,7 +21,7 @@ structure BioPopGen :> BIO_POPGEN
 | --- | --- | --- |
 | [`BioPopGen`](../str/BioPopGen.md) |  | [lib/bio/bio\_popgen.sml](../../../../lib/bio/bio_popgen.sml) |
 
-Population genetics and GWAS statistical analytics over [`BioVcf`](../str/BioVcf.md) / [`BioBcf`](../str/BioBcf.md)
+Population genetics and GWAS statistical analytics over `BioVcf` / `BioBcf`
 genotypes: allele frequencies, exact Wigginton-Abecasis Hardy-Weinberg
 Equilibrium (HWE) test, nucleotide diversity (`pi`), Watterson's `theta_W`,
 Tajima's `D`, Weir-Cockerham and Hudson `F_ST`, linkage disequilibrium
@@ -29,6 +29,7 @@ Tajima's `D`, Weir-Cockerham and Hudson `F_ST`, linkage disequilibrium
 
 ## Contents
 
+[Shared Variant Data Model Types (re-exported by \`BioVcf\`)](#shared-variant-data-model-types-re-exported-by-biovcf) &middot;
 [Types](#types) &middot;
 [Site, Diversity, Differentiation &amp; LD](#site-diversity-differentiation--ld) &middot;
 [Single-Marker GWAS &amp; Genomic Control](#single-marker-gwas--genomic-control)
@@ -38,6 +39,75 @@ Tajima's `D`, Weir-Cockerham and Hudson `F_ST`, linkage disequilibrium
 <pre>
 signature BIO_POPGEN =
 sig
+  datatype <a href="#type-field_number">field_number</a> =
+      <a href="#con-numfixed">NumFixed</a> of int
+    | <a href="#con-numallele">NumAllele</a>
+    | <a href="#con-numrefallele">NumRefAllele</a>
+    | <a href="#con-numgenotype">NumGenotype</a>
+    | <a href="#con-numunknown">NumUnknown</a>
+  datatype <a href="#type-field_type">field_type</a> =
+      <a href="#con-typeinteger">TypeInteger</a>
+    | <a href="#con-typefloat">TypeFloat</a>
+    | <a href="#con-typeflag">TypeFlag</a>
+    | <a href="#con-typecharacter">TypeCharacter</a>
+    | <a href="#con-typestring">TypeString</a>
+  type <a href="#type-field_meta">field_meta</a> = {
+    <a href="#fld-field_meta.id">id</a> : string,
+    <a href="#fld-field_meta.number">number</a> : field_number,
+    <a href="#fld-field_meta.fieldtype">fieldType</a> : field_type,
+    <a href="#fld-field_meta.description">description</a> : string,
+    <a href="#fld-field_meta.extra">extra</a> : (string * string) list
+  }
+  type <a href="#type-simple_meta">simple_meta</a> = {
+    <a href="#fld-simple_meta.id">id</a> : string,
+    <a href="#fld-simple_meta.description">description</a> : string,
+    <a href="#fld-simple_meta.extra">extra</a> : (string * string) list
+  }
+  type <a href="#type-contig_meta">contig_meta</a> = {
+    <a href="#fld-contig_meta.id">id</a> : string,
+    <a href="#fld-contig_meta.length">length</a> : Int64.int option,
+    <a href="#fld-contig_meta.extra">extra</a> : (string * string) list
+  }
+  type <a href="#type-vcf_header">vcf_header</a> = {
+    <a href="#fld-vcf_header.fileformat">fileFormat</a> : string,
+    <a href="#fld-vcf_header.contigs">contigs</a> : contig_meta vector,
+    <a href="#fld-vcf_header.filters">filters</a> : simple_meta list,
+    <a href="#fld-vcf_header.infos">infos</a> : field_meta list,
+    <a href="#fld-vcf_header.formats">formats</a> : field_meta list,
+    <a href="#fld-vcf_header.alts">alts</a> : simple_meta list,
+    <a href="#fld-vcf_header.othermeta">otherMeta</a> : (string * string) list,
+    <a href="#fld-vcf_header.samples">samples</a> : string vector
+  }
+  datatype <a href="#type-alt_allele">alt_allele</a> =
+      <a href="#con-altbases">AltBases</a> of string
+    | <a href="#con-altsymbolic">AltSymbolic</a> of string
+    | <a href="#con-altbreakend">AltBreakend</a> of string
+    | <a href="#con-altspanningdel">AltSpanningDel</a>
+    | <a href="#con-altnonref">AltNonRef</a>
+  type <a href="#type-gt_allele">gt_allele</a> = {
+    <a href="#fld-gt_allele.allele">allele</a> : int option,
+    <a href="#fld-gt_allele.phased">phased</a> : bool
+  }
+  type <a href="#type-genotype">genotype</a> = gt_allele list
+  datatype <a href="#type-field_value">field_value</a> =
+      <a href="#con-valflag">ValFlag</a>
+    | <a href="#con-valints">ValInts</a> of int option list
+    | <a href="#con-valfloats">ValFloats</a> of real option list
+    | <a href="#con-valchars">ValChars</a> of char option list
+    | <a href="#con-valstrings">ValStrings</a> of string option list
+    | <a href="#con-valgenotype">ValGenotype</a> of genotype
+  type <a href="#type-variant_record">variant_record</a> = {
+    <a href="#fld-variant_record.chrom">chrom</a> : string,
+    <a href="#fld-variant_record.pos">pos</a> : BioCoord.pos,
+    <a href="#fld-variant_record.ids">ids</a> : string list,
+    <a href="#fld-variant_record.refallele">refAllele</a> : string,
+    <a href="#fld-variant_record.altalleles">altAlleles</a> : alt_allele list,
+    <a href="#fld-variant_record.qual">qual</a> : real option,
+    <a href="#fld-variant_record.filters">filters</a> : string list,
+    <a href="#fld-variant_record.info">info</a> : (string * field_value) list,
+    <a href="#fld-variant_record.formatkeys">formatKeys</a> : string list,
+    <a href="#fld-variant_record.samples">samples</a> : (string * field_value) list vector
+  }
   type <a href="#type-site_stats">site_stats</a> = {
     <a href="#fld-site_stats.chrom">chrom</a> : string,
     <a href="#fld-site_stats.pos">pos</a> : BioCoord.pos,
@@ -83,26 +153,256 @@ sig
     <a href="#fld-gwas_hit.nsamples">nSamples</a> : int
   }
   val <a href="#val-hweexact">hweExact</a> : {<a href="#fld-hweexact.homref">homRef</a> : int, <a href="#fld-hweexact.het">het</a> : int, <a href="#fld-hweexact.homalt">homAlt</a> : int} -&gt; real
-  val <a href="#val-sitestats">siteStats</a> : BioVcf.record -&gt; site_stats
-  val <a href="#val-diversity">diversity</a> : {<a href="#fld-diversity.region">region</a> : BioCoord.region, <a href="#fld-diversity.records">records</a> : BioVcf.record list} -&gt; diversity_stats
+  val <a href="#val-sitestats">siteStats</a> : variant_record -&gt; site_stats
+  val <a href="#val-diversity">diversity</a> : {<a href="#fld-diversity.region">region</a> : BioCoord.region, <a href="#fld-diversity.records">records</a> : variant_record list} -&gt; diversity_stats
   val <a href="#val-slidingwindowdiversity">slidingWindowDiversity</a> : {
     <a href="#fld-slidingwindowdiversity.windowsize">windowSize</a> : Int64.int,
     <a href="#fld-slidingwindowdiversity.stepsize">stepSize</a> : Int64.int,
     <a href="#fld-slidingwindowdiversity.chromsizes">chromSizes</a> : BioInterval.genome_sizes
-  } -&gt; BioVcf.record list -&gt; diversity_stats list
-  val <a href="#val-fst">fst</a> : {<a href="#fld-fst.pop1samples">pop1Samples</a> : int list, <a href="#fld-fst.pop2samples">pop2Samples</a> : int list} -&gt; BioVcf.record list -&gt; fst_result
-  val <a href="#val-linkagedisequilibrium">linkageDisequilibrium</a> : BioVcf.record * BioVcf.record -&gt; ld_result option
+  } -&gt; variant_record list -&gt; diversity_stats list
+  val <a href="#val-fst">fst</a> : {<a href="#fld-fst.pop1samples">pop1Samples</a> : int list, <a href="#fld-fst.pop2samples">pop2Samples</a> : int list} -&gt; variant_record list -&gt; fst_result
+  val <a href="#val-linkagedisequilibrium">linkageDisequilibrium</a> : variant_record * variant_record -&gt; ld_result option
   val <a href="#val-gwasquantitative">gwasQuantitative</a> : {
     <a href="#fld-gwasquantitative.phenotypes">phenotypes</a> : real option vector,
     <a href="#fld-gwasquantitative.minmaf">minMaf</a> : real
-  } -&gt; BioVcf.record list -&gt; gwas_hit list
+  } -&gt; variant_record list -&gt; gwas_hit list
   val <a href="#val-gwascasecontrol">gwasCaseControl</a> : {
     <a href="#fld-gwascasecontrol.cases">cases</a> : bool option vector,
     <a href="#fld-gwascasecontrol.minmaf">minMaf</a> : real
-  } -&gt; BioVcf.record list -&gt; gwas_hit list
+  } -&gt; variant_record list -&gt; gwas_hit list
   val <a href="#val-genomicinflationlambda">genomicInflationLambda</a> : real vector -&gt; real
 end
 </pre>
+
+## Shared Variant Data Model Types (re-exported by \`BioVcf\`)
+
+### <a name="type-field_number"></a>`field_number`
+
+```sml
+datatype field_number =
+    NumFixed of int
+  | NumAllele
+  | NumRefAllele
+  | NumGenotype
+  | NumUnknown
+```
+
+VCF INFO/FORMAT field cardinality specification (`Number=`).
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-numfixed"></a>`NumFixed` | `int` | Fixed count (`0`, `1`, `2`, ...). |
+| <a name="con-numallele"></a>`NumAllele` |  | `A`: one value per alternate allele. |
+| <a name="con-numrefallele"></a>`NumRefAllele` |  | `R`: one value per allele including REF. |
+| <a name="con-numgenotype"></a>`NumGenotype` |  | `G`: one value per possible genotype. |
+| <a name="con-numunknown"></a>`NumUnknown` |  | `.`: variable or unknown count. |
+
+### <a name="type-field_type"></a>`field_type`
+
+```sml
+datatype field_type =
+    TypeInteger
+  | TypeFloat
+  | TypeFlag
+  | TypeCharacter
+  | TypeString
+```
+
+VCF INFO/FORMAT scalar value type (`Type=`).
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-typeinteger"></a>`TypeInteger` |  | Integer value (`Type=Integer`). |
+| <a name="con-typefloat"></a>`TypeFloat` |  | Floating-point value (`Type=Float`). |
+| <a name="con-typeflag"></a>`TypeFlag` |  | Boolean presence flag (`Type=Flag`). |
+| <a name="con-typecharacter"></a>`TypeCharacter` |  | Single character (`Type=Character`). |
+| <a name="con-typestring"></a>`TypeString` |  | Text string (`Type=String`). |
+
+### <a name="type-field_meta"></a>`field_meta`
+
+```sml
+type field_meta = {
+  id : string,
+  number : field_number,
+  fieldType : field_type,
+  description : string,
+  extra : (string * string) list
+}
+```
+
+Structured `##INFO` or `##FORMAT` header metadata line.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-field_meta.id"></a>`id` | `string` |  |
+| <a name="fld-field_meta.number"></a>`number` | `field_number` |  |
+| <a name="fld-field_meta.fieldtype"></a>`fieldType` | `field_type` |  |
+| <a name="fld-field_meta.description"></a>`description` | `string` |  |
+| <a name="fld-field_meta.extra"></a>`extra` | `(string * string) list` |  |
+
+### <a name="type-simple_meta"></a>`simple_meta`
+
+```sml
+type simple_meta = {
+  id : string,
+  description : string,
+  extra : (string * string) list
+}
+```
+
+Structured `##FILTER` or `##ALT` header metadata line.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-simple_meta.id"></a>`id` | `string` |  |
+| <a name="fld-simple_meta.description"></a>`description` | `string` |  |
+| <a name="fld-simple_meta.extra"></a>`extra` | `(string * string) list` |  |
+
+### <a name="type-contig_meta"></a>`contig_meta`
+
+```sml
+type contig_meta = {
+  id : string,
+  length : Int64.int option,
+  extra : (string * string) list
+}
+```
+
+Structured `##contig` header entry.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-contig_meta.id"></a>`id` | `string` |  |
+| <a name="fld-contig_meta.length"></a>`length` | `Int64.int option` |  |
+| <a name="fld-contig_meta.extra"></a>`extra` | `(string * string) list` |  |
+
+### <a name="type-vcf_header"></a>`vcf_header`
+
+```sml
+type vcf_header = {
+  fileFormat : string,
+  contigs : contig_meta vector,
+  filters : simple_meta list,
+  infos : field_meta list,
+  formats : field_meta list,
+  alts : simple_meta list,
+  otherMeta : (string * string) list,
+  samples : string vector
+}
+```
+
+Complete parsed VCF/BCF header shared by [`BioPopGen`](../str/BioPopGen.md), [`BioPileup`](../str/BioPileup.md), `BioVcf`, and `BioBcf`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-vcf_header.fileformat"></a>`fileFormat` | `string` |  |
+| <a name="fld-vcf_header.contigs"></a>`contigs` | `contig_meta vector` |  |
+| <a name="fld-vcf_header.filters"></a>`filters` | `simple_meta list` |  |
+| <a name="fld-vcf_header.infos"></a>`infos` | `field_meta list` |  |
+| <a name="fld-vcf_header.formats"></a>`formats` | `field_meta list` |  |
+| <a name="fld-vcf_header.alts"></a>`alts` | `simple_meta list` |  |
+| <a name="fld-vcf_header.othermeta"></a>`otherMeta` | `(string * string) list` |  |
+| <a name="fld-vcf_header.samples"></a>`samples` | `string vector` |  |
+
+### <a name="type-alt_allele"></a>`alt_allele`
+
+```sml
+datatype alt_allele =
+    AltBases of string
+  | AltSymbolic of string
+  | AltBreakend of string
+  | AltSpanningDel
+  | AltNonRef
+```
+
+Parsed VCF ALT allele classification.
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-altbases"></a>`AltBases` | `string` | Concrete nucleotide replacement sequence. |
+| <a name="con-altsymbolic"></a>`AltSymbolic` | `string` | Symbolic allele such as `<DEL>`, `<INS>`, `<DUP>`, `<CNV>`. |
+| <a name="con-altbreakend"></a>`AltBreakend` | `string` | Structural-variant breakend notation (`t[p[`, `]p]t`, etc.). |
+| <a name="con-altspanningdel"></a>`AltSpanningDel` |  | Upstream spanning deletion `*`. |
+| <a name="con-altnonref"></a>`AltNonRef` |  | gVCF `<NON_REF>` / `<*>` reference block allele. |
+
+### <a name="type-gt_allele"></a>`gt_allele`
+
+```sml
+type gt_allele = {
+  allele : int option,
+  phased : bool
+}
+```
+
+Single allele call inside a sample genotype (`GT`).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-gt_allele.allele"></a>`allele` | `int option` | `SOME 0` for REF, `SOME k` for ALT k, `NONE` for missing `.`. |
+| <a name="fld-gt_allele.phased"></a>`phased` | `bool` | `true` if preceded by `\|` rather than `/`. |
+
+### <a name="type-genotype"></a>`genotype`
+
+```sml
+type genotype = gt_allele list
+```
+
+Parsed arbitrary-ploidy sample genotype (`GT`).
+
+### <a name="type-field_value"></a>`field_value`
+
+```sml
+datatype field_value =
+    ValFlag
+  | ValInts of int option list
+  | ValFloats of real option list
+  | ValChars of char option list
+  | ValStrings of string option list
+  | ValGenotype of genotype
+```
+
+Typed value stored in an INFO or per-sample FORMAT field.
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-valflag"></a>`ValFlag` |  | Presence-only INFO flag. |
+| <a name="con-valints"></a>`ValInts` | `int option list` | List of optional integers. |
+| <a name="con-valfloats"></a>`ValFloats` | `real option list` | List of optional floating-point numbers. |
+| <a name="con-valchars"></a>`ValChars` | `char option list` | List of optional characters. |
+| <a name="con-valstrings"></a>`ValStrings` | `string option list` | List of optional strings. |
+| <a name="con-valgenotype"></a>`ValGenotype` | `genotype` | Parsed `GT` genotype call. |
+
+### <a name="type-variant_record"></a>`variant_record`
+
+```sml
+type variant_record = {
+  chrom : string,
+  pos : BioCoord.pos,
+  ids : string list,
+  refAllele : string,
+  altAlleles : alt_allele list,
+  qual : real option,
+  filters : string list,
+  info : (string * field_value) list,
+  formatKeys : string list,
+  samples : (string * field_value) list vector
+}
+```
+
+Canonical VCF/BCF variant record shared by [`BioPopGen`](../str/BioPopGen.md), [`BioPileup`](../str/BioPileup.md), `BioVcf`, and `BioBcf`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-variant_record.chrom"></a>`chrom` | `string` |  |
+| <a name="fld-variant_record.pos"></a>`pos` | `BioCoord.pos` | 0-based start position of `refAllele`. |
+| <a name="fld-variant_record.ids"></a>`ids` | `string list` | Empty list corresponds to `.`. |
+| <a name="fld-variant_record.refallele"></a>`refAllele` | `string` |  |
+| <a name="fld-variant_record.altalleles"></a>`altAlleles` | `alt_allele list` |  |
+| <a name="fld-variant_record.qual"></a>`qual` | `real option` |  |
+| <a name="fld-variant_record.filters"></a>`filters` | `string list` | Empty for `.`, `["PASS"]` for passing. |
+| <a name="fld-variant_record.info"></a>`info` | `(string * field_value) list` |  |
+| <a name="fld-variant_record.formatkeys"></a>`formatKeys` | `string list` |  |
+| <a name="fld-variant_record.samples"></a>`samples` | `(string * field_value) list vector` |  |
 
 ## Types
 
@@ -255,7 +555,7 @@ val hweExact : {homRef : int, het : int, homAlt : int} -> real
 ### <a name="val-sitestats"></a>`siteStats`
 
 ```sml
-val siteStats : BioVcf.record -> site_stats
+val siteStats : variant_record -> site_stats
 ```
 
 `siteStats item` computes allele counts, frequencies, MAF, observed/expected heterozygosity, and exact HWE p-value for `item`.
@@ -263,7 +563,7 @@ val siteStats : BioVcf.record -> site_stats
 ### <a name="val-diversity"></a>`diversity`
 
 ```sml
-val diversity : {region : BioCoord.region, records : BioVcf.record list} -> diversity_stats
+val diversity : {region : BioCoord.region, records : variant_record list} -> diversity_stats
 ```
 
 `diversity {region, records}` computes segregating sites `S`, `pi`, Watterson's `theta_W`, and Tajima's `D` over `region`.
@@ -271,7 +571,7 @@ val diversity : {region : BioCoord.region, records : BioVcf.record list} -> dive
 | Field | Type | Description |
 | --- | --- | --- |
 | <a name="fld-diversity.region"></a>`region` | `BioCoord.region` |  |
-| <a name="fld-diversity.records"></a>`records` | `BioVcf.record list` |  |
+| <a name="fld-diversity.records"></a>`records` | `variant_record list` |  |
 
 ### <a name="val-slidingwindowdiversity"></a>`slidingWindowDiversity`
 
@@ -280,7 +580,7 @@ val slidingWindowDiversity : {
   windowSize : Int64.int,
   stepSize : Int64.int,
   chromSizes : BioInterval.genome_sizes
-} -> BioVcf.record list -> diversity_stats list
+} -> variant_record list -> diversity_stats list
 ```
 
 `slidingWindowDiversity {windowSize, stepSize, chromSizes} records` runs a sliding-window scan of `pi`, `theta_W`, and Tajima's `D`.
@@ -294,7 +594,7 @@ val slidingWindowDiversity : {
 ### <a name="val-fst"></a>`fst`
 
 ```sml
-val fst : {pop1Samples : int list, pop2Samples : int list} -> BioVcf.record list -> fst_result
+val fst : {pop1Samples : int list, pop2Samples : int list} -> variant_record list -> fst_result
 ```
 
 `fst {pop1Samples, pop2Samples} records` computes multi-locus Weir-Cockerham (1984) and Hudson (1992) `F_ST`.
@@ -307,7 +607,7 @@ val fst : {pop1Samples : int list, pop2Samples : int list} -> BioVcf.record list
 ### <a name="val-linkagedisequilibrium"></a>`linkageDisequilibrium`
 
 ```sml
-val linkageDisequilibrium : BioVcf.record * BioVcf.record -> ld_result option
+val linkageDisequilibrium : variant_record * variant_record -> ld_result option
 ```
 
 `linkageDisequilibrium (recA, recB)` computes `D`, `D'`, and `r^2` (using phased haplotypes or EM for unphased diploid genotypes).
@@ -320,7 +620,7 @@ val linkageDisequilibrium : BioVcf.record * BioVcf.record -> ld_result option
 val gwasQuantitative : {
   phenotypes : real option vector,
   minMaf : real
-} -> BioVcf.record list -> gwas_hit list
+} -> variant_record list -> gwas_hit list
 ```
 
 `gwasQuantitative {phenotypes, minMaf} records` runs additive OLS regression (`y ~ dosage`) per biallelic variant.
@@ -336,7 +636,7 @@ val gwasQuantitative : {
 val gwasCaseControl : {
   cases : bool option vector,
   minMaf : real
-} -> BioVcf.record list -> gwas_hit list
+} -> variant_record list -> gwas_hit list
 ```
 
 `gwasCaseControl {cases, minMaf} records` runs the Cochran-Armitage additive trend test per biallelic variant.

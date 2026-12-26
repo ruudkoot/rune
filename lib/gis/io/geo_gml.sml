@@ -132,14 +132,20 @@ struct
   fun xmlConfigFor (lim : L.limits) : XmlConfig.config =
     let
       val () = L.validate lim
+      val maxPlatInt =
+        case Int.maxInt of
+          SOME m => IntInf.fromInt m
+        | NONE => IntInf.- (IntInf.<< (IntInf.fromInt 1, 0w30), IntInf.fromInt 1)
+      val maxB =
+        IntInf.toInt (IntInf.min (maxPlatInt, IntInf.max (IntInf.fromInt 0, #maxInputBytes lim)))
       val xmlLim : XmlConfig.limits = {
-        maxInputBytes = SOME (#maxInputBytes lim),
+        maxInputBytes = SOME maxB,
         maxElementDepth = SOME (#maxNestingDepth lim),
         maxEntityDepth = SOME 8,
         maxEntityExpansions = SOME 64,
-        maxExpandedBytes = SOME (#maxInputBytes lim),
+        maxExpandedBytes = SOME maxB,
         maxAttributes = SOME 256,
-        maxTokenBytes = SOME (#maxInputBytes lim),
+        maxTokenBytes = SOME maxB,
         maxDtdStates = SOME 256
       }
     in
@@ -774,7 +780,7 @@ struct
     let
       val lim = #limits opts
       val () = L.validate lim
-      val () = L.checkInputBytes (lim, String.size s)
+      val () = L.checkInputBytes (lim, IntInf.fromInt (String.size s))
       val cfg = xmlConfigFor lim
       val doc = Xml.parseWith cfg s handle ex => mapXmlExn ex
     in
@@ -837,7 +843,7 @@ struct
     let
       val lim = #limits opts
       val () = L.validate lim
-      val () = L.checkInputBytes (lim, String.size s)
+      val () = L.checkInputBytes (lim, IntInf.fromInt (String.size s))
       val cfg = xmlConfigFor lim
       val doc = Xml.parseWith cfg s handle ex => mapXmlExn ex
       val root = #root doc
@@ -890,7 +896,7 @@ struct
     let
       val lim = #limits opts
       val () = L.validate lim
-      val text = FileIo.readTextBounded (IntInf.fromInt (#maxInputBytes lim), path)
+      val text = FileIo.readTextBounded (#maxInputBytes lim, path)
         handle FileIo.FileTooLarge _ => E.fail (E.LimitExceeded, "GML file exceeds maxInputBytes")
     in
       parseFeatureCollectionWith opts text

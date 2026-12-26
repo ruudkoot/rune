@@ -81,87 +81,7 @@ struct
     | Overflow => failBio (BioError.Coordinate, "OVERFLOW", "integer overflow in BioPhyloInfer")
     | _ => failBio (BioError.InvalidArgument, "INFER_ERROR", exnMessage exn)
 
-  (* ---- 1D Brent Minimization (Brent 1973, Chapter 5) ---- *)
-
-  fun brentMinimize {f : real -> real, a : real, b : real, tol : real, maxIter : int} : real * real =
-    let
-      val cgold = 0.3819660112501051 (* (3 - sqrt 5) / 2 *)
-      val zeps = 1.0e~10
-      val lo = ref a
-      val hi = ref b
-      val x = ref (a + cgold * (b - a))
-      val w = ref (!x)
-      val v = ref (!x)
-      val fx = ref (f (!x))
-      val fw = ref (!fx)
-      val fv = ref (!fx)
-      val d = ref 0.0
-      val e = ref 0.0
-      val iter = ref 0
-      val done = ref false
-    in
-      while !iter < maxIter andalso not (!done) do
-        let
-          val xm = 0.5 * (!lo + !hi)
-          val tol1 = tol * Real.abs (!x) + zeps
-          val tol2 = 2.0 * tol1
-        in
-          if Real.abs (!x - xm) <= tol2 - 0.5 * (!hi - !lo) then
-            done := true
-          else
-            let
-              val useGolden = ref true
-              val () =
-                if Real.abs (!e) > tol1 then
-                  let
-                    val r = (!x - !w) * (!fx - !fv)
-                    val q0 = (!x - !v) * (!fx - !fw)
-                    val p0 = (!x - !v) * q0 - (!x - !w) * r
-                    val q1 = 2.0 * (q0 - r)
-                    val (p, q) = if q1 > 0.0 then (~p0, q1) else (p0, ~q1)
-                    val eTemp = !e
-                  in
-                    if Real.abs p < Real.abs (0.5 * q * eTemp) andalso
-                       p > q * (!lo - !x) andalso p < q * (!hi - !x)
-                    then
-                      (e := !d;
-                       d := p / q;
-                       let val u = !x + !d
-                       in
-                         if u - !lo < tol2 orelse !hi - u < tol2 then
-                           d := (if xm - !x >= 0.0 then tol1 else ~tol1)
-                         else ();
-                         useGolden := false
-                       end)
-                    else ()
-                  end
-                else ()
-              val () =
-                if !useGolden then
-                  (e := (if !x >= xm then !lo - !x else !hi - !x);
-                   d := cgold * (!e))
-                else ()
-              val u = if Real.abs (!d) >= tol1 then !x + !d
-                      else !x + (if !d >= 0.0 then tol1 else ~tol1)
-              val fu = f u
-            in
-              if fu <= !fx then
-                (if u >= !x then lo := !x else hi := !x;
-                 v := !w; fv := !fw;
-                 w := !x; fw := !fx;
-                 x := u; fx := fu)
-              else
-                (if u < !x then lo := u else hi := u;
-                 if fu <= !fw orelse Real.== (!w, !x) then
-                   (v := !w; fv := !fw; w := u; fw := fu)
-                 else if fu <= !fv orelse Real.== (!v, !x) orelse Real.== (!v, !w) then
-                   (v := u; fv := fu)
-                 else ());
-              iter := !iter + 1
-            end
-        end;
-      (!x, !fx)
-    end
+  (* ---- Evolutionary Distance Matrix Construction ---- *)
 
   (* ---- Alphabet / Symbol Encodings ---- *)
 
@@ -337,18 +257,6 @@ struct
     end
 
   (* ---- Pairwise Distance Matrices ---- *)
-
-  fun det4x4 (m : real Array2.array) : real =
-    let
-      fun g (r, c) = Array2.sub (m, r, c)
-      fun det3 (a1,a2,a3, b1,b2,b3, c1,c2,c3) =
-        a1 * (b2 * c3 - b3 * c2) - a2 * (b1 * c3 - b3 * c1) + a3 * (b1 * c2 - b2 * c1)
-    in
-      g (0,0) * det3 (g(1,1),g(1,2),g(1,3), g(2,1),g(2,2),g(2,3), g(3,1),g(3,2),g(3,3)) -
-      g (0,1) * det3 (g(1,0),g(1,2),g(1,3), g(2,0),g(2,2),g(2,3), g(3,0),g(3,2),g(3,3)) +
-      g (0,2) * det3 (g(1,0),g(1,1),g(1,3), g(2,0),g(2,1),g(2,3), g(3,0),g(3,1),g(3,3)) -
-      g (0,3) * det3 (g(1,0),g(1,1),g(1,2), g(2,0),g(2,1),g(2,2), g(3,0),g(3,1),g(3,2))
-    end
 
   fun distanceMatrix (model : dist_model) (m : BioMsa.msa) : dist_matrix =
     let
@@ -668,15 +576,15 @@ struct
                   else
                     let
                       val fnV = Real.fromInt (!valid)
-                      val jMat = Array2.tabulate Array2.RowMajor (4, 4, fn (r, k) =>
-                        Real.fromInt (Array2.sub (cntMat, r, k)) / fnV)
-                      val detJ = det4x4 jMat
+                      val jTensor = Tensor.tabulate TensorDtype.f64 ([4, 4], fn [r, k] =>
+                        Real.fromInt (Array2.sub (cntMat, r, k)) / fnV | _ => 0.0)
+                      val detJ = Tensor.get (Lapack.det jTensor, [])
                       val rowMarg = Array.tabulate (4, fn r =>
-                        Array2.sub (jMat, r, 0) + Array2.sub (jMat, r, 1) +
-                        Array2.sub (jMat, r, 2) + Array2.sub (jMat, r, 3))
+                        Tensor.get (jTensor, [r, 0]) + Tensor.get (jTensor, [r, 1]) +
+                        Tensor.get (jTensor, [r, 2]) + Tensor.get (jTensor, [r, 3]))
                       val colMarg = Array.tabulate (4, fn k =>
-                        Array2.sub (jMat, 0, k) + Array2.sub (jMat, 1, k) +
-                        Array2.sub (jMat, 2, k) + Array2.sub (jMat, 3, k))
+                        Tensor.get (jTensor, [0, k]) + Tensor.get (jTensor, [1, k]) +
+                        Tensor.get (jTensor, [2, k]) + Tensor.get (jTensor, [3, k]))
                       val prodMarg = ref 0.0
                       val r = ref 0
                       val () =
@@ -749,7 +657,9 @@ struct
                             end) pairs;
                           !acc
                         end
-                      val (bestT, _) = brentMinimize {f = negLogL, a = 1.0e~6, b = 5.0, tol = 1.0e~6, maxIter = 50}
+                      val {argMin = bestT, ...} = Optimize.brentMin {
+                        f = negLogL, a = 1.0e~6, b = 5.0, tol = 1.0e~6, maxIter = 50
+                      }
                     in
                       Real.max (0.0, Real.min (maxDist, bestT))
                     end
@@ -2865,8 +2775,13 @@ struct
               val () = computeDirectionalSubtree (pre, catRates, v, u, clArr, scArr)
               val curLen = Array.sub (#edgeLen ut, eId)
               val hi = Real.max (2.0, Real.min (10.0, curLen * 4.0 + 0.5))
-              fun obj t = ~(evalEdgePairLogL (pre, freqs, catRates, catWeights, pInv, u, v, clArr, scArr, t))
-              val (bestT, bestNegL) = brentMinimize {f = obj, a = 1.0e~6, b = hi, tol = 1.0e~5, maxIter = 30}
+              fun obj t =
+                let val ll = evalEdgePairLogL (pre, freqs, catRates, catWeights, pInv, u, v, clArr, scArr, t)
+                in if Real.isFinite ll then ~ll else 1.0e300
+                end
+              val {argMin = bestT, value = bestNegL, ...} = Optimize.brentMin {
+                f = obj, a = 1.0e~6, b = hi, tol = 1.0e~5, maxIter = 30
+              }
             in
               Array.update (#edgeLen ut, eId, bestT);
               ~bestNegL

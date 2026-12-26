@@ -13,18 +13,19 @@ struct
   val radToArcsec = 648000.0 / pi
   val masToRad = arcsecToRad / 1000.0
 
-  val c = 299792458.0
-  val auMeters = 149597870700.0
-  val pcMeters = (648000.0 / pi) * auMeters
-  val lyMeters = c * 365.25 * 86400.0
-  val gmSun = 1.3271244e20
-  val gmEarth = 3.986004e14
-  val solarRadius = 6.957e8
-  val solarLuminosity = 3.828e26
-  val gravConst = 6.67430e~11
-  val hPlanck = 6.62607015e~34
-  val kBoltzmann = 1.380649e~23
-  val sigmaStefan = 5.670374419e~8
+  val c = UncertainQuantity.value PhysConst.c
+  val auMeters = UncertainQuantity.value PhysConst.au
+  val pcMeters = UncertainQuantity.value PhysConst.parsec
+  val lyMeters = UncertainQuantity.value PhysConst.lightYear
+  val gmSun = UncertainQuantity.value PhysConst.gmSun
+  val gmEarth = UncertainQuantity.value PhysConst.gmEarth
+  val solarRadius = UncertainQuantity.value PhysConst.solarRadius
+  val solarLuminosity = UncertainQuantity.value PhysConst.solarLuminosity
+  val gravConst = UncertainQuantity.value PhysConst.gravG
+  val hPlanck = UncertainQuantity.value PhysConst.h
+  val kBoltzmann = UncertainQuantity.value PhysConst.kB
+  val sigmaStefan = UncertainQuantity.value PhysConst.stefanBoltzmann
+  (* WGS84 / GRS80 reference Earth ellipsoid constants aligned with lib/gis Geodesy. *)
   val earthRadiusWgs84 = 6378137.0
   val earthFlatteningWgs84 = 1.0 / 298.257223563
   val earthFlatteningGrs80 = 1.0 / 298.257222101
@@ -442,50 +443,53 @@ struct
     r20 : real, r21 : real, r22 : real
   }
 
+  fun toGVec ({x, y, z} : vec3) : Geom3d.vec3 = {dx = x, dy = y, dz = z}
+  fun fromGVec ({dx, dy, dz} : Geom3d.vec3) : vec3 = {x = dx, y = dy, z = dz}
+
+  fun toMat4 (m : mat3) : Geom3d.mat4 =
+    Geom3d.fromCols4 (Vector.fromList [
+      #r00 m, #r10 m, #r20 m, 0.0,
+      #r01 m, #r11 m, #r21 m, 0.0,
+      #r02 m, #r12 m, #r22 m, 0.0,
+      0.0,    0.0,    0.0,    1.0
+    ])
+
+  fun fromMat4 (m4 : Geom3d.mat4) : mat3 =
+    let
+      val c = Geom3d.toCols4 m4
+    in
+      {
+        r00 = Vector.sub (c, 0), r01 = Vector.sub (c, 4), r02 = Vector.sub (c, 8),
+        r10 = Vector.sub (c, 1), r11 = Vector.sub (c, 5), r12 = Vector.sub (c, 9),
+        r20 = Vector.sub (c, 2), r21 = Vector.sub (c, 6), r22 = Vector.sub (c, 10)
+      }
+    end
+
   fun vec3 (x, y, z) = {x = x, y = y, z = z}
 
-  fun vecAdd ({x = x1, y = y1, z = z1} : vec3, {x = x2, y = y2, z = z2} : vec3) =
-    {x = x1 + x2, y = y1 + y2, z = z1 + z2}
+  fun vecAdd (a : vec3, b : vec3) : vec3 =
+    fromGVec (Geom3d.addVec3 (toGVec a, toGVec b))
 
-  fun vecSub ({x = x1, y = y1, z = z1} : vec3, {x = x2, y = y2, z = z2} : vec3) =
-    {x = x1 - x2, y = y1 - y2, z = z1 - z2}
+  fun vecSub (a : vec3, b : vec3) : vec3 =
+    fromGVec (Geom3d.subVec3 (toGVec a, toGVec b))
 
-  fun vecScale (s, {x, y, z} : vec3) =
-    {x = s * x, y = s * y, z = s * z}
+  fun vecScale (s, v : vec3) : vec3 =
+    fromGVec (Geom3d.scale3 (s, toGVec v))
 
-  fun vecDot ({x = x1, y = y1, z = z1} : vec3, {x = x2, y = y2, z = z2} : vec3) =
-    x1 * x2 + y1 * y2 + z1 * z2
+  fun vecDot (a : vec3, b : vec3) : real =
+    Geom3d.dot3 (toGVec a, toGVec b)
 
-  fun vecCross ({x = x1, y = y1, z = z1} : vec3, {x = x2, y = y2, z = z2} : vec3) =
-    {
-      x = y1 * z2 - z1 * y2,
-      y = z1 * x2 - x1 * z2,
-      z = x1 * y2 - y1 * x2
-    }
+  fun vecCross (a : vec3, b : vec3) : vec3 =
+    fromGVec (Geom3d.cross3 (toGVec a, toGVec b))
 
-  fun vecNorm {x, y, z} =
+  fun vecNorm (v as {x, y, z} : vec3) : real =
     if not (Real.isFinite x andalso Real.isFinite y andalso Real.isFinite z) then
       if Real.isNan x orelse Real.isNan y orelse Real.isNan z then 0.0 / 0.0
       else Real.posInf
     else
-      let
-        val ax = Real.abs x
-        val ay = Real.abs y
-        val az = Real.abs z
-        val m = Real.max (ax, Real.max (ay, az))
-      in
-        if Real.== (m, 0.0) then 0.0
-        else
-          let
-            val rx = ax / m
-            val ry = ay / m
-            val rz = az / m
-          in
-            m * Math.sqrt (rx * rx + ry * ry + rz * rz)
-          end
-      end
+      Geom3d.norm3 (toGVec v)
 
-  fun vecUnit (v as {x, y, z}) =
+  fun vecUnit (v : vec3) : vec3 * real =
     let
       val n = vecNorm v
     in
@@ -496,7 +500,7 @@ struct
           message = "cannot normalize zero or non-finite vector"
         }
       else
-        ({x = x / n, y = y / n, z = z / n}, n)
+        (fromGVec (Geom3d.normalize3 (toGVec v)), n)
     end
 
   fun sphericalToUnit {lon, lat} =
@@ -539,71 +543,22 @@ struct
           end
       end
 
-  val mat3Identity : mat3 = {
-    r00 = 1.0, r01 = 0.0, r02 = 0.0,
-    r10 = 0.0, r11 = 1.0, r12 = 0.0,
-    r20 = 0.0, r21 = 0.0, r22 = 1.0
-  }
+  val mat3Identity : mat3 = fromMat4 Geom3d.identity4
 
-  fun mat3RotX a : mat3 =
-    let
-      val s = Math.sin a
-      val c = Math.cos a
-    in
-      {
-        r00 = 1.0, r01 = 0.0, r02 = 0.0,
-        r10 = 0.0, r11 = c,   r12 = s,
-        r20 = 0.0, r21 = ~s,  r22 = c
-      }
-    end
+  fun mat3RotX a : mat3 = fromMat4 (Geom3d.rotateX4 (~a))
 
-  fun mat3RotY a : mat3 =
-    let
-      val s = Math.sin a
-      val c = Math.cos a
-    in
-      {
-        r00 = c,   r01 = 0.0, r02 = ~s,
-        r10 = 0.0, r11 = 1.0, r12 = 0.0,
-        r20 = s,   r21 = 0.0, r22 = c
-      }
-    end
+  fun mat3RotY a : mat3 = fromMat4 (Geom3d.rotateY4 (~a))
 
-  fun mat3RotZ a : mat3 =
-    let
-      val s = Math.sin a
-      val c = Math.cos a
-    in
-      {
-        r00 = c,   r01 = s,   r02 = 0.0,
-        r10 = ~s,  r11 = c,   r12 = 0.0,
-        r20 = 0.0, r21 = 0.0, r22 = 1.0
-      }
-    end
+  fun mat3RotZ a : mat3 = fromMat4 (Geom3d.rotateZ4 (~a))
 
-  fun mat3Mul (a : mat3, b : mat3) : mat3 = {
-    r00 = #r00 a * #r00 b + #r01 a * #r10 b + #r02 a * #r20 b,
-    r01 = #r00 a * #r01 b + #r01 a * #r11 b + #r02 a * #r21 b,
-    r02 = #r00 a * #r02 b + #r01 a * #r12 b + #r02 a * #r22 b,
-    r10 = #r10 a * #r00 b + #r11 a * #r10 b + #r12 a * #r20 b,
-    r11 = #r10 a * #r01 b + #r11 a * #r11 b + #r12 a * #r21 b,
-    r12 = #r10 a * #r02 b + #r11 a * #r12 b + #r12 a * #r22 b,
-    r20 = #r20 a * #r00 b + #r21 a * #r10 b + #r22 a * #r20 b,
-    r21 = #r20 a * #r01 b + #r21 a * #r11 b + #r22 a * #r21 b,
-    r22 = #r20 a * #r02 b + #r21 a * #r12 b + #r22 a * #r22 b
-  }
+  fun mat3Mul (a : mat3, b : mat3) : mat3 =
+    fromMat4 (Geom3d.mul4 (toMat4 a, toMat4 b))
 
-  fun mat3Transpose (m : mat3) : mat3 = {
-    r00 = #r00 m, r01 = #r10 m, r02 = #r20 m,
-    r10 = #r01 m, r11 = #r11 m, r12 = #r21 m,
-    r20 = #r02 m, r21 = #r12 m, r22 = #r22 m
-  }
+  fun mat3Transpose (m : mat3) : mat3 =
+    fromMat4 (Geom3d.transpose4 (toMat4 m))
 
-  fun mat3Apply (m : mat3, v : vec3) : vec3 = {
-    x = #r00 m * #x v + #r01 m * #y v + #r02 m * #z v,
-    y = #r10 m * #x v + #r11 m * #y v + #r12 m * #z v,
-    z = #r20 m * #x v + #r21 m * #y v + #r22 m * #z v
-  }
+  fun mat3Apply (m : mat3, v : vec3) : vec3 =
+    fromGVec (Geom3d.transformVec4 (toMat4 m, toGVec v))
 
   fun mat3ApplyPv (m : mat3, {pos, vel} : pv3) : pv3 = {
     pos = mat3Apply (m, pos),

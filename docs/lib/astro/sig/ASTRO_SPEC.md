@@ -1,6 +1,6 @@
 # signature ASTRO_SPEC
 
-[Astronomy and astrophysics](../README.md) &rsaquo; Science and engineering &rsaquo; **ASTRO_SPEC**
+[Astronomy and astrophysics (core)](../README.md) &rsaquo; Science and engineering &rsaquo; **ASTRO_SPEC**
 
 |  |  |
 | --- | --- |
@@ -61,9 +61,9 @@ sig
     | <a href="#con-dopplerrelativistic">DopplerRelativistic</a>
   val <a href="#val-redshifttovelocity">redshiftToVelocity</a> : doppler_convention * real -&gt; real
   val <a href="#val-velocitytoredshift">velocityToRedshift</a> : doppler_convention * real -&gt; real
-  val <a href="#val-barycentricvelcorr">barycentricVelCorr</a> : AstroEphem.provider -&gt; AstroFrame.obs_context -&gt; AstroFrame.sky_coord -&gt; real
-  val <a href="#val-heliocentricvelcorr">heliocentricVelCorr</a> : AstroEphem.provider -&gt; AstroFrame.obs_context -&gt; AstroFrame.sky_coord -&gt; real
-  val <a href="#val-barycentrictimecorr">barycentricTimeCorr</a> : AstroEphem.provider -&gt; AstroFrame.obs_context -&gt; AstroFrame.sky_coord -&gt; real
+  val <a href="#val-barycentricvelcorrfromstate">barycentricVelCorrFromState</a> : {<a href="#fld-barycentricvelcorrfromstate.earthbarystate">earthBaryState</a> : {posKm : AstroConst.vec3, velKmS : AstroConst.vec3}} -&gt; AstroFrame.obs_context -&gt; AstroFrame.sky_coord -&gt; real
+  val <a href="#val-heliocentricvelcorrfromstate">heliocentricVelCorrFromState</a> : {<a href="#fld-heliocentricvelcorrfromstate.earthheliostate">earthHelioState</a> : {posKm : AstroConst.vec3, velKmS : AstroConst.vec3}} -&gt; AstroFrame.obs_context -&gt; AstroFrame.sky_coord -&gt; real
+  val <a href="#val-barycentrictimecorrfromstate">barycentricTimeCorrFromState</a> : {<a href="#fld-barycentrictimecorrfromstate.earthbaryposkm">earthBaryPosKm</a> : AstroConst.vec3, <a href="#fld-barycentrictimecorrfromstate.sunbaryposkm">sunBaryPosKm</a> : AstroConst.vec3} -&gt; AstroFrame.obs_context -&gt; AstroFrame.sky_coord -&gt; real
   datatype <a href="#type-airmass_model">airmass_model</a> =
       <a href="#con-planeparallel">PlaneParallel</a>
     | <a href="#con-kastenyoung1989">KastenYoung1989</a>
@@ -277,29 +277,42 @@ val velocityToRedshift : doppler_convention * real -> real
 
 `velocityToRedshift (conv, velMS)` converts radial velocity in m/s to redshift `z`.
 
-### <a name="val-barycentricvelcorr"></a>`barycentricVelCorr`
+### <a name="val-barycentricvelcorrfromstate"></a>`barycentricVelCorrFromState`
 
 ```sml
-val barycentricVelCorr : AstroEphem.provider -> AstroFrame.obs_context -> AstroFrame.sky_coord -> real
+val barycentricVelCorrFromState : {earthBaryState : {posKm : AstroConst.vec3, velKmS : AstroConst.vec3}} -> AstroFrame.obs_context -> AstroFrame.sky_coord -> real
 ```
 
-`barycentricVelCorr prov obsCtx target` computes the observer's barycentric velocity correction (m/s) toward `target` (matching `astropy` cm/s precision).
+`barycentricVelCorrFromState state obsCtx target` computes the barycentric velocity correction (m/s) toward `target` from Earth's state.
 
-### <a name="val-heliocentricvelcorr"></a>`heliocentricVelCorr`
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-barycentricvelcorrfromstate.earthbarystate"></a>`earthBaryState` | `{posKm : AstroConst.vec3, velKmS : AstroConst.vec3}` |  |
+
+### <a name="val-heliocentricvelcorrfromstate"></a>`heliocentricVelCorrFromState`
 
 ```sml
-val heliocentricVelCorr : AstroEphem.provider -> AstroFrame.obs_context -> AstroFrame.sky_coord -> real
+val heliocentricVelCorrFromState : {earthHelioState : {posKm : AstroConst.vec3, velKmS : AstroConst.vec3}} -> AstroFrame.obs_context -> AstroFrame.sky_coord -> real
 ```
 
-`heliocentricVelCorr prov obsCtx target` computes the observer's heliocentric velocity correction (m/s) toward `target`.
+`heliocentricVelCorrFromState state obsCtx target` computes the heliocentric velocity correction (m/s) toward `target` from Earth's state.
 
-### <a name="val-barycentrictimecorr"></a>`barycentricTimeCorr`
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-heliocentricvelcorrfromstate.earthheliostate"></a>`earthHelioState` | `{posKm : AstroConst.vec3, velKmS : AstroConst.vec3}` |  |
+
+### <a name="val-barycentrictimecorrfromstate"></a>`barycentricTimeCorrFromState`
 
 ```sml
-val barycentricTimeCorr : AstroEphem.provider -> AstroFrame.obs_context -> AstroFrame.sky_coord -> real
+val barycentricTimeCorrFromState : {earthBaryPosKm : AstroConst.vec3, sunBaryPosKm : AstroConst.vec3} -> AstroFrame.obs_context -> AstroFrame.sky_coord -> real
 ```
 
-`barycentricTimeCorr prov obsCtx target` computes light-travel time offset `(BJD_TDB - JD_TDB)` in seconds toward `target`.
+`barycentricTimeCorrFromState state obsCtx target` computes `(BJD_TDB - JD_TDB)` in seconds toward `target` from Earth/Sun positions.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-barycentrictimecorrfromstate.earthbaryposkm"></a>`earthBaryPosKm` | `AstroConst.vec3` |  |
+| <a name="fld-barycentrictimecorrfromstate.sunbaryposkm"></a>`sunBaryPosKm` | `AstroConst.vec3` |  |
 
 ## Atmospheric Airmass &amp; Galactic Dust Extinction
 

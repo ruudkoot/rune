@@ -1,4 +1,4 @@
-(* libraries: test/unit test/property binary io compress pretty math/float astro *)
+(* libraries: test/unit test/property binary io compress pretty math/float astro astro/io *)
 (* Unit and QuickCheck property tests for FitsArray, FitsTable, Fits,
    FitsStream, and Wcs. *)
 structure AstroFitsWcsTests =
@@ -858,8 +858,8 @@ struct
         Fits.KeyCard {keyword = "CDELT1A", value = Fits.ValReal ~0.1, comment = NONE},
         Fits.KeyCard {keyword = "CDELT2A", value = Fits.ValReal 0.1, comment = NONE}
       ]
-      val wSpecTime = Wcs.fromFitsHeader {header = hdrSpecTime, alt = NONE, docOpt = NONE}
-      val wAltA = Wcs.fromFitsHeader {header = hdrSpecTime, alt = SOME #"A", docOpt = NONE}
+      val wSpecTime = AstroIo.wcsFromFitsHeader {header = hdrSpecTime, alt = NONE, docOpt = NONE}
+      val wAltA = AstroIo.wcsFromFitsHeader {header = hdrSpecTime, alt = SOME #"A", docOpt = NONE}
       val worldST = Wcs.pixToWorld Wcs.FitsOneBased wSpecTime (Vector.fromList [11.0, 5.0])
       val pixSTBack = Wcs.worldToPix Wcs.FitsOneBased wSpecTime worldST
       val tAxis = Wcs.pixToTime Wcs.FitsOneBased wSpecTime 5.0
@@ -880,8 +880,8 @@ struct
         sipOrder = SOME 2,
         crpixOpt = SOME (512.0, 512.0)
       }
-      val hdrSipRound = Wcs.toFitsHeader {wcs = wSip, alt = NONE}
-      val wSipBack = Wcs.fromFitsHeader {header = hdrSipRound, alt = NONE, docOpt = NONE}
+      val hdrSipRound = AstroIo.wcsToFitsHeader {wcs = wSip, alt = NONE}
+      val wSipBack = AstroIo.wcsFromFitsHeader {header = hdrSipRound, alt = NONE, docOpt = NONE}
       val (sx, sy) = Wcs.pixelScaleArcsec wSipBack
     in
       check ("all 28 Paper II projections round-trip < 1e-11 rad", allProjOk);
@@ -957,10 +957,10 @@ struct
       in
         Expect.raises ("1-row CPDIS/D2IM XGRID/YGRID rejected with FormatError",
           isAstroErr AstroError.FormatError,
-          fn () => Wcs.fromFitsHeader {header = cpdisHdr, alt = NONE, docOpt = SOME cpdisDoc});
+          fn () => AstroIo.wcsFromFitsHeader {header = cpdisHdr, alt = NONE, docOpt = SOME cpdisDoc});
         Expect.raises ("-TAB COORDS with NaN rejected with FormatError",
           isAstroErr AstroError.FormatError,
-          fn () => Wcs.fromFitsHeader {header = tabHdr, alt = NONE, docOpt = SOME tabNanDoc})
+          fn () => AstroIo.wcsFromFitsHeader {header = tabHdr, alt = NONE, docOpt = SOME tabNanDoc})
       end
     end
 

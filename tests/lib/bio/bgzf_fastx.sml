@@ -1,4 +1,4 @@
-(* libraries: test/unit compress io bio *)
+(* libraries: test/unit compress io bio bio/io *)
 (* Unit tests for BioBgzf, BioIndex, BioFasta, and BioFastq. *)
 structure BioBgzfFastxTests =
 struct

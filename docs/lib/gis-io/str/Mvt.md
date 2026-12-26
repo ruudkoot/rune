@@ -25,7 +25,7 @@ What each means is on [`MVT`](../sig/MVT.md); the types are this structure's own
 
 |  | Member | Is |
 | --- | --- | --- |
-| type | [`decode_options`](../sig/MVT.md#type-decode_options) | `{limits : {maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int}}` |
+| type | [`decode_options`](../sig/MVT.md#type-decode_options) | `{limits : {maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : IntInf.int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int}}` |
 | type | [`encode_options`](../sig/MVT.md#type-encode_options) | `{buffer : int, extent : int, simplifyTolerance : real option, version : int}` |
 | type | [`feature`](../sig/MVT.md#type-feature) | `{geomType : geom_type, geometry : geometry, id : IntInf.int option, tags : (string * prop_value) list}` |
 | datatype | [`geom_type`](../sig/MVT.md#type-geom_type) | `UnknownGeom` &#124; `PointGeom` &#124; `LineStringGeom` &#124; `PolygonGeom` |

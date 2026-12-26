@@ -420,13 +420,29 @@ struct
         ^ BombHarness.repeatStr ("H 0.0 0.0 0.0\n", 10005)
     in
       expectLimit ("cube-10000x10000x10000-bomb", fn () =>
-        ChemQuantum.parseCube cubeBomb)
+        ChemQuantumIo.parseCube cubeBomb)
       andalso expectLimit ("molden-mo-idx-999999999", fn () =>
-        ChemQuantum.parseMoldenWith ChemLimits.strict moldenMoHugeIdx)
+        ChemQuantumIo.parseMoldenWith ChemLimits.strict moldenMoHugeIdx)
       andalso expectLimit ("molden-mo-idx-1000000", fn () =>
-        ChemQuantum.parseMoldenWith ChemLimits.strict moldenMo1MIdx)
+        ChemQuantumIo.parseMoldenWith ChemLimits.strict moldenMo1MIdx)
       andalso expectLimit ("molden-fr-coord-10005-atoms", fn () =>
-        ChemQuantum.parseMoldenWith ChemLimits.strict moldenFrCoord10005)
+        ChemQuantumIo.parseMoldenWith ChemLimits.strict moldenFrCoord10005)
+      andalso expectLimit ("mc-grid-overflow-65536x65536x1", fn () =>
+        ChemQuantum.marchingCubes {isoLevel = 0.0} {
+          title = "ovf", comment = "",
+          origin = Geom3d.origin3,
+          counts = (65536, 65536, 1),
+          axes = (Geom3d.unitX, Geom3d.unitY, Geom3d.unitZ),
+          atomicNums = Vector.fromList [],
+          charges = Vector.fromList [],
+          coords = Vector.fromList [],
+          values = Vector.fromList []
+        })
+      andalso BombHarness.expectReject {
+        name = "limits-validate-zero-cap",
+        run = fn () => ChemLimits.validate (tightLimits (0, 10, 10)),
+        isExpected = isFormatOrLimitEx
+      }
     end
 
   (* ---- 7. Space-Group Supercell / Symmetry / DCD Bomb ---- *)
@@ -499,7 +515,7 @@ struct
       andalso expectLimit ("dcd-100M-atoms-header", fn () =>
         ChemBio.readDcd ChemLimits.defaults dcdBomb)
       andalso expectSymmetry ("poscar-scale-1e308-overflow", fn () =>
-        ChemCrystal.parsePoscar poscarOverflow)
+        ChemCrystalIo.parsePoscar poscarOverflow)
     end
 
   (* ---- 8. 100,000-Record SDF & Multi-Thousand-Line PDB Streaming Proof ---- *)

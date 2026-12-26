@@ -32,8 +32,8 @@ What each means is on [`PROJ_DB`](../sig/PROJ_DB.md); the types are this structu
 | val | [`close`](../sig/PROJ_DB.md#val-close) | `t -> unit` |
 | val | [`db`](../sig/PROJ_DB.md#val-db) | `t -> Sqlite.db` |
 | val | [`fromDb`](../sig/PROJ_DB.md#val-fromdb) | `Sqlite.db -> t` |
-| val | [`fromDbWithLimits`](../sig/PROJ_DB.md#val-fromdbwithlimits) | `{maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int} -> Sqlite.db -> t` |
-| val | [`limits`](../sig/PROJ_DB.md#val-limits) | `t -> {maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int}` |
+| val | [`fromDbWithLimits`](../sig/PROJ_DB.md#val-fromdbwithlimits) | `{maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : IntInf.int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int} -> Sqlite.db -> t` |
+| val | [`limits`](../sig/PROJ_DB.md#val-limits) | `t -> {maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : IntInf.int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int}` |
 | val | [`listAuthorities`](../sig/PROJ_DB.md#val-listauthorities) | `t -> authority_summary list` |
 | val | [`listCrs`](../sig/PROJ_DB.md#val-listcrs) | `t * {authority : string option, includeDeprecated : bool, limit : int option} -> crs_record list` |
 | val | [`loadAllIntoRegistry`](../sig/PROJ_DB.md#val-loadallintoregistry) | `t * Crs.registry -> Crs.registry` |
@@ -41,7 +41,7 @@ What each means is on [`PROJ_DB`](../sig/PROJ_DB.md); the types are this structu
 | val | [`loadCrs`](../sig/PROJ_DB.md#val-loadcrs) | `t * string * int -> Crs.t option` |
 | val | [`loadEpsg`](../sig/PROJ_DB.md#val-loadepsg) | `t * int -> Crs.t option` |
 | val | [`openFile`](../sig/PROJ_DB.md#val-openfile) | `string -> t` |
-| val | [`openWithLimits`](../sig/PROJ_DB.md#val-openwithlimits) | `{maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int} -> string -> t` |
+| val | [`openWithLimits`](../sig/PROJ_DB.md#val-openwithlimits) | `{maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : IntInf.int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int} -> string -> t` |
 | val | [`searchByName`](../sig/PROJ_DB.md#val-searchbyname) | `t * string -> crs_record list` |
 | val | [`withFile`](../sig/PROJ_DB.md#val-withfile) | `string -> (t -> 'a) -> 'a` |
 

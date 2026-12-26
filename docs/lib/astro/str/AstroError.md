@@ -1,6 +1,6 @@
 # structure AstroError
 
-[Astronomy and astrophysics](../README.md) &rsaquo; Science and engineering &rsaquo; [Structures](../structures.md) &rsaquo; **AstroError**
+[Astronomy and astrophysics (core)](../README.md) &rsaquo; Science and engineering &rsaquo; [Structures](../structures.md) &rsaquo; **AstroError**
 
 |  |  |
 | --- | --- |

@@ -1,4 +1,4 @@
-(* libraries: test/unit bio bio/plot color font draw svg svg/draw viz plot *)
+(* libraries: test/unit bio bio/io bio/plot color font draw svg svg/draw viz plot *)
 (* Unit tests for lib/bio/plot: BioVizTheme, BioVizPhylo, BioVizTrack, and BioVizPlot. *)
 structure BioPlotTests =
 struct

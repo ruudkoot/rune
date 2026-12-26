@@ -457,66 +457,26 @@ struct
       val nNodes = GN.nodeCount net
       val g = case #costMode opts of TravelTime => GN.graph net | Distance => GN.distanceGraph net
       val dstCoord = GN.nodeCoord (net, dst)
-      val dist = Array.array (nNodes, Real.posInf)
-      val settled = Array.array (nNodes, false)
-      val parentNode = Array.array (nNodes, ~1)
-      val parentEdge = Array.array (nNodes, ~1)
-      val pq = PriorityQueue.new (fn ((f1 : real, u1 : int), (f2 : real, u2 : int)) =>
-        case Real.compare (f1, f2) of
-          EQUAL => Int.compare (u1, u2)
-        | ord => ord)
-      val () = Array.update (dist, src, 0.0)
-      val () = PriorityQueue.push (pq, (heuristic (net, opts, GN.nodeCoord (net, src), dstCoord), src))
+      val seen = Array.array (nNodes, false)
       val explored = ref 0
-      val found = ref false
-
-      fun loop () =
-        case PriorityQueue.pop pq of
-          NONE => ()
-        | SOME (_, u) =>
-            if Array.sub (settled, u) then loop ()
-            else
-              (Array.update (settled, u, true);
-               explored := !explored + 1;
-               if u = dst then found := true
-               else
-                 let
-                   val du = Array.sub (dist, u)
-                 in
-                   C.foldOut (fn (v, e, ()) =>
-                     if Array.sub (settled, v) then ()
-                     else
-                       let
-                         val w = C.edgeWeight (g, e)
-                         val alt = du + w
-                       in
-                         if alt < Array.sub (dist, v) then
-                           (Array.update (dist, v, alt);
-                            Array.update (parentNode, v, u);
-                            Array.update (parentEdge, v, e);
-                            PriorityQueue.push (pq, (alt + heuristic (net, opts, GN.nodeCoord (net, v), dstCoord), v)))
-                         else ()
-                       end) () (g, u);
-                   loop ()
-                 end)
-      val () = loop ()
+      fun markExplored u =
+        if Array.sub (seen, u) then ()
+        else (Array.update (seen, u, true); explored := !explored + 1)
+      fun hFn u =
+        (markExplored u;
+         case #algorithm opts of
+           Dijkstra => 0.0
+         | AStar => heuristic (net, opts, GN.nodeCoord (net, u), dstCoord))
+      val vw = C.fullView g
     in
-      if not (!found) then NONE
-      else
-        let
-          fun trace (u, nAcc, eAcc) =
-            if u = src then (u :: nAcc, eAcc)
-            else
-              let
-                val pu = Array.sub (parentNode, u)
-                val pe = Array.sub (parentEdge, u)
-              in
-                trace (pu, u :: nAcc, (pe, 0.0, 1.0) :: eAcc)
-              end
-          val (nodes, slices) = trace (dst, [], [])
-        in
-          SOME (finalizeFromSlices (net, opts, nodes, slices, Array.sub (dist, dst), !explored))
-        end
+      case GraphPath.astar (vw, src, dst, hFn) of
+        NONE => NONE
+      | SOME p =>
+          let
+            val slices = List.map (fn e => (e, 0.0, 1.0)) (#edges p)
+          in
+            SOME (finalizeFromSlices (net, opts, #nodes p, slices, #cost p, !explored))
+          end
     end
 
   fun routeNodesEdgeExpanded (net : GN.t, opts : route_options, src : GN.node_id, dst : GN.node_id) : route_result option =
@@ -875,48 +835,22 @@ struct
       val useEdgeExp = needEdgeExpansion (net, opts)
       val nEdges = GN.edgeCount net
 
-      val destSet = Array.array (nNodes, false)
-      val () = Vector.app (fn d => Array.update (destSet, d, true)) dests
-
       fun runOrigin oi =
         let
           val src = Vector.sub (origins, oi)
-          val nodeDist = Array.array (nNodes, Real.posInf)
-          val () = Array.update (nodeDist, src, 0.0)
         in
           if not useEdgeExp then
             let
-              val settled = Array.array (nNodes, false)
-              val pq = PriorityQueue.new (fn ((d1 : real, u1 : int), (d2 : real, u2 : int)) =>
-                case Real.compare (d1, d2) of EQUAL => Int.compare (u1, u2) | ord => ord)
-              val () = PriorityQueue.push (pq, (0.0, src))
-              fun loop () =
-                case PriorityQueue.pop pq of
-                  NONE => ()
-                | SOME (_, u) =>
-                    if Array.sub (settled, u) then loop ()
-                    else
-                      (Array.update (settled, u, true);
-                       let val du = Array.sub (nodeDist, u)
-                       in
-                         C.foldOut (fn (v, e, ()) =>
-                           if Array.sub (settled, v) then ()
-                           else
-                             let val alt = du + C.edgeWeight (g, e)
-                             in
-                               if alt < Array.sub (nodeDist, v) then
-                                 (Array.update (nodeDist, v, alt); PriorityQueue.push (pq, (alt, v)))
-                               else ()
-                             end) () (g, u);
-                         loop ()
-                       end)
-              val () = loop ()
+              val sssp = GraphPath.dijkstra (C.fullView g, src)
+              val distVec = #dist sssp
             in
               Vector.appi (fn (di, d) =>
-                Array.update (mat, oi * nd + di, Array.sub (nodeDist, d))) dests
+                Array.update (mat, oi * nd + di, Vector.sub (distVec, d))) dests
             end
           else
             let
+              val nodeDist = Array.array (nNodes, Real.posInf)
+              val () = Array.update (nodeDist, src, 0.0)
               val eDist = Array.array (nEdges, Real.posInf)
               val eSettled = Array.array (nEdges, false)
               val pq = PriorityQueue.new (fn ((d1 : real, e1 : int), (d2 : real, e2 : int)) =>

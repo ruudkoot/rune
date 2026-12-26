@@ -1,0 +1,35 @@
+name	kind	signature	realisations	status	origin	source
+BIO_BAM	signature			required	declared	lib/bio/io/bio_bam_sig.sml
+BIO_BCF	signature			required	declared	lib/bio/io/bio_bcf_sig.sml
+BIO_BED	signature			required	declared	lib/bio/io/bio_bed_sig.sml
+BIO_BGZF	signature			required	declared	lib/bio/io/bio_bgzf_sig.sml
+BIO_BIGWIG	signature			required	declared	lib/bio/io/bio_bigwig_sig.sml
+BIO_CRAM	signature			required	declared	lib/bio/io/bio_cram_sig.sml
+BIO_FASTA	signature			required	declared	lib/bio/io/bio_fasta_sig.sml
+BIO_FASTQ	signature			required	declared	lib/bio/io/bio_fastq_sig.sml
+BIO_GENBANK	signature			required	declared	lib/bio/io/bio_genbank_sig.sml
+BIO_GFA	signature			required	declared	lib/bio/io/bio_gfa_sig.sml
+BIO_GFF	signature			required	declared	lib/bio/io/bio_gff_sig.sml
+BIO_INDEX	signature			required	declared	lib/bio/io/bio_index_sig.sml
+BIO_PAF	signature			required	declared	lib/bio/io/bio_paf_sig.sml
+BIO_PHYLO_XML	signature			required	declared	lib/bio/io/bio_phylo_xml_sig.sml
+BIO_PRETTY	signature			required	declared	lib/bio/io/bio_pretty_sig.sml
+BIO_SAM	signature			required	declared	lib/bio/io/bio_sam_sig.sml
+BIO_VCF	signature			required	declared	lib/bio/io/bio_vcf_sig.sml
+BioBam	structure	BIO_BAM		required	claimed	lib/bio/io/bio_bam.sml
+BioBcf	structure	BIO_BCF		required	claimed	lib/bio/io/bio_bcf.sml
+BioBed	structure	BIO_BED		required	claimed	lib/bio/io/bio_bed.sml
+BioBgzf	structure	BIO_BGZF		required	claimed	lib/bio/io/bio_bgzf.sml
+BioBigWig	structure	BIO_BIGWIG		required	claimed	lib/bio/io/bio_bigwig.sml
+BioCram	structure	BIO_CRAM		required	claimed	lib/bio/io/bio_cram.sml
+BioFasta	structure	BIO_FASTA		required	claimed	lib/bio/io/bio_fasta.sml
+BioFastq	structure	BIO_FASTQ		required	claimed	lib/bio/io/bio_fastq.sml
+BioGenBank	structure	BIO_GENBANK		required	claimed	lib/bio/io/bio_genbank.sml
+BioGfa	structure	BIO_GFA		required	claimed	lib/bio/io/bio_gfa.sml
+BioGff	structure	BIO_GFF		required	claimed	lib/bio/io/bio_gff.sml
+BioIndex	structure	BIO_INDEX		required	claimed	lib/bio/io/bio_index.sml
+BioPaf	structure	BIO_PAF		required	claimed	lib/bio/io/bio_paf.sml
+BioPhyloXml	structure	BIO_PHYLO_XML		required	claimed	lib/bio/io/bio_phylo_xml.sml
+BioPretty	structure	BIO_PRETTY		required	claimed	lib/bio/io/bio_pretty.sml
+BioSam	structure	BIO_SAM		required	claimed	lib/bio/io/bio_sam.sml
+BioVcf	structure	BIO_VCF		required	claimed	lib/bio/io/bio_vcf.sml

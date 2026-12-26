@@ -1707,214 +1707,6 @@ struct
       (l1, l2)
     end
 
-  (* ---- CCSDS OMM XML & JSON Parsers ---- *)
-
-  fun xmlLocalEq (elem : Xml.element, target : string) : bool =
-    String.map Char.toUpper (#localName (#name elem)) = target
-
-  fun xmlFindChildLocal (elem : Xml.element, localUpper : string) : Xml.element option =
-    let
-      fun search [] = NONE
-        | search (c :: cs) =
-            if xmlLocalEq (c, localUpper) then SOME c else search cs
-    in
-      search (Xml.childElements elem)
-    end
-
-  fun xmlFindDescendant (elem : Xml.element, localUpper : string) : Xml.element option =
-    case xmlFindChildLocal (elem, localUpper) of
-      SOME c => SOME c
-    | NONE =>
-        let
-          fun search [] = NONE
-            | search (c :: cs) =
-                case xmlFindDescendant (c, localUpper) of
-                  SOME found => SOME found
-                | NONE => search cs
-        in
-          search (Xml.childElements elem)
-        end
-
-  fun xmlFieldOpt (elem : Xml.element, name : string) : string option =
-    case xmlFindDescendant (elem, name) of
-      SOME c =>
-        let val s = trimStr (Xml.textContent c) in
-          if s = "" then NONE else SOME s
-        end
-    | NONE => NONE
-
-  fun xmlFieldReq (ctx : string, elem : Xml.element, name : string) : string =
-    case xmlFieldOpt (elem, name) of
-      SOME s => s
-    | NONE => missingErr (ctx, "missing OMM XML element <" ^ name ^ ">")
-
-  fun parseSingleOmmXml (ctx, ommElem : Xml.element) : gp_elements =
-    let
-      val objName = xmlFieldOpt (ommElem, "OBJECT_NAME")
-      val intl = case xmlFieldOpt (ommElem, "OBJECT_ID") of SOME s => s | NONE => ""
-      val epochStr = xmlFieldReq (ctx, ommElem, "EPOCH")
-      val epoch = AstroTime.fromIsoUtc epochStr
-        handle AstroError.AstroError {message, ...} => formatErr (ctx, "invalid OMM EPOCH: " ^ message)
-      val mm = parseRealStrict (ctx, "MEAN_MOTION", xmlFieldReq (ctx, ommElem, "MEAN_MOTION"))
-      val ecc = parseRealStrict (ctx, "ECCENTRICITY", xmlFieldReq (ctx, ommElem, "ECCENTRICITY"))
-      val inc = parseRealStrict (ctx, "INCLINATION", xmlFieldReq (ctx, ommElem, "INCLINATION"))
-      val raan = parseRealStrict (ctx, "RA_OF_ASC_NODE", xmlFieldReq (ctx, ommElem, "RA_OF_ASC_NODE"))
-      val argp = parseRealStrict (ctx, "ARG_OF_PERICENTER", xmlFieldReq (ctx, ommElem, "ARG_OF_PERICENTER"))
-      val ma = parseRealStrict (ctx, "MEAN_ANOMALY", xmlFieldReq (ctx, ommElem, "MEAN_ANOMALY"))
-
-      val ephemType = case xmlFieldOpt (ommElem, "EPHEMERIS_TYPE") of
-        SOME s => parseIntStrict (ctx, "EPHEMERIS_TYPE", s)
-      | NONE => 0
-      val clsChar = case xmlFieldOpt (ommElem, "CLASSIFICATION_TYPE") of
-        SOME s => if size s >= 1 then String.sub (s, 0) else #"U"
-      | NONE => #"U"
-      val noradId = case xmlFieldOpt (ommElem, "NORAD_CAT_ID") of
-        SOME s => parseIntStrict (ctx, "NORAD_CAT_ID", s)
-      | NONE => 0
-      val elsetNo = case xmlFieldOpt (ommElem, "ELEMENT_SET_NO") of
-        SOME s => parseIntStrict (ctx, "ELEMENT_SET_NO", s)
-      | NONE => 999
-      val revAtEpoch = case xmlFieldOpt (ommElem, "REV_AT_EPOCH") of
-        SOME s => parseIntStrict (ctx, "REV_AT_EPOCH", s)
-      | NONE => 0
-      val bstar = case xmlFieldOpt (ommElem, "BSTAR") of
-        SOME s => parseRealStrict (ctx, "BSTAR", s)
-      | NONE => 0.0
-      val ndot = case xmlFieldOpt (ommElem, "MEAN_MOTION_DOT") of
-        SOME s => parseRealStrict (ctx, "MEAN_MOTION_DOT", s)
-      | NONE => 0.0
-      val nddot = case xmlFieldOpt (ommElem, "MEAN_MOTION_DDOT") of
-        SOME s => parseRealStrict (ctx, "MEAN_MOTION_DDOT", s)
-      | NONE => 0.0
-    in
-      {
-        objectName = objName,
-        noradId = noradId,
-        classification = clsChar,
-        intlDesignator = intl,
-        epoch = epoch,
-        meanMotionDot = ndot,
-        meanMotionDdot = nddot,
-        bstar = bstar,
-        ephemerisType = ephemType,
-        elementSetNo = elsetNo,
-        inclinationDeg = inc,
-        raanDeg = raan,
-        eccentricity = ecc,
-        argPeriapsisDeg = argp,
-        meanAnomalyDeg = ma,
-        meanMotionRevDay = mm,
-        revAtEpoch = revAtEpoch
-      }
-    end
-
-  fun parseOmmXml (doc : Xml.document) : gp_elements list =
-    let
-      val ctx = "AstroOrbit.parseOmmXml"
-      val root = #root doc
-      fun collectOmm (elem, acc) =
-        if xmlLocalEq (elem, "OMM") then elem :: acc
-        else List.foldl collectOmm acc (Xml.childElements elem)
-      val ommElems = List.rev (collectOmm (root, []))
-    in
-      case ommElems of
-        [] => formatErr (ctx, "no <omm> elements found in XML document")
-      | _ => List.map (fn e => parseSingleOmmXml (ctx, e)) ommElems
-    end
-
-  fun jsonRealOpt (ctx, field, obj, key) =
-    case Json.getField (key, obj) of
-      NONE => NONE
-    | SOME Json.Null => NONE
-    | SOME (Json.Number s) => SOME (parseRealStrict (ctx, field, s))
-    | SOME (Json.String s) => SOME (parseRealStrict (ctx, field, s))
-    | SOME _ => formatErr (ctx, "expected numeric JSON field " ^ key)
-
-  fun jsonRealReq (ctx, obj, key) =
-    case jsonRealOpt (ctx, key, obj, key) of
-      SOME r => r
-    | NONE => missingErr (ctx, "missing OMM JSON field " ^ key)
-
-  fun jsonIntOpt (ctx, obj, key) =
-    case Json.getField (key, obj) of
-      NONE => NONE
-    | SOME Json.Null => NONE
-    | SOME (v as Json.Number s) =>
-        (case Json.toInt v of
-          SOME i => SOME i
-        | NONE => SOME (Real.round (parseRealStrict (ctx, key, s))))
-    | SOME (Json.String s) => SOME (parseIntStrict (ctx, key, s))
-    | SOME _ => formatErr (ctx, "expected integer JSON field " ^ key)
-
-  fun jsonStrOpt (ctx, obj, key) =
-    case Json.getField (key, obj) of
-      NONE => NONE
-    | SOME Json.Null => NONE
-    | SOME (Json.String s) =>
-        let val t = trimStr s in if t = "" then NONE else SOME t end
-    | SOME _ => formatErr (ctx, "expected string JSON field " ^ key)
-
-  fun parseSingleOmmJson (ctx, obj : Json.value) : gp_elements =
-    let
-      val _ =
-        case obj of
-          Json.Object _ => ()
-        | _ => formatErr (ctx, "OMM JSON entry must be an object")
-      val objName = jsonStrOpt (ctx, obj, "OBJECT_NAME")
-      val intl = case jsonStrOpt (ctx, obj, "OBJECT_ID") of SOME s => s | NONE => ""
-      val epochStr = case jsonStrOpt (ctx, obj, "EPOCH") of
-        SOME s => s
-      | NONE => missingErr (ctx, "missing OMM JSON field EPOCH")
-      val epoch = AstroTime.fromIsoUtc epochStr
-        handle AstroError.AstroError {message, ...} => formatErr (ctx, "invalid OMM EPOCH: " ^ message)
-      val mm = jsonRealReq (ctx, obj, "MEAN_MOTION")
-      val ecc = jsonRealReq (ctx, obj, "ECCENTRICITY")
-      val inc = jsonRealReq (ctx, obj, "INCLINATION")
-      val raan = jsonRealReq (ctx, obj, "RA_OF_ASC_NODE")
-      val argp = jsonRealReq (ctx, obj, "ARG_OF_PERICENTER")
-      val ma = jsonRealReq (ctx, obj, "MEAN_ANOMALY")
-      val ephemType = Option.getOpt (jsonIntOpt (ctx, obj, "EPHEMERIS_TYPE"), 0)
-      val clsChar = case jsonStrOpt (ctx, obj, "CLASSIFICATION_TYPE") of
-        SOME s => String.sub (s, 0)
-      | NONE => #"U"
-      val noradId = Option.getOpt (jsonIntOpt (ctx, obj, "NORAD_CAT_ID"), 0)
-      val elsetNo = Option.getOpt (jsonIntOpt (ctx, obj, "ELEMENT_SET_NO"), 999)
-      val revAtEpoch = Option.getOpt (jsonIntOpt (ctx, obj, "REV_AT_EPOCH"), 0)
-      val bstar = Option.getOpt (jsonRealOpt (ctx, "BSTAR", obj, "BSTAR"), 0.0)
-      val ndot = Option.getOpt (jsonRealOpt (ctx, "MEAN_MOTION_DOT", obj, "MEAN_MOTION_DOT"), 0.0)
-      val nddot = Option.getOpt (jsonRealOpt (ctx, "MEAN_MOTION_DDOT", obj, "MEAN_MOTION_DDOT"), 0.0)
-    in
-      {
-        objectName = objName,
-        noradId = noradId,
-        classification = clsChar,
-        intlDesignator = intl,
-        epoch = epoch,
-        meanMotionDot = ndot,
-        meanMotionDdot = nddot,
-        bstar = bstar,
-        ephemerisType = ephemType,
-        elementSetNo = elsetNo,
-        inclinationDeg = inc,
-        raanDeg = raan,
-        eccentricity = ecc,
-        argPeriapsisDeg = argp,
-        meanAnomalyDeg = ma,
-        meanMotionRevDay = mm,
-        revAtEpoch = revAtEpoch
-      }
-    end
-
-  fun parseOmmJson (v : Json.value) : gp_elements list =
-    let
-      val ctx = "AstroOrbit.parseOmmJson"
-    in
-      case v of
-        Json.Object _ => [parseSingleOmmJson (ctx, v)]
-      | Json.Array xs => List.map (fn item => parseSingleOmmJson (ctx, item)) xs
-      | _ => formatErr (ctx, "expected JSON object or array for OMM")
-    end
-
   (* ---- Vallado (2006) AIAA-2006-6753 SGP4 / SDP4 ---- *)
 
   fun gravConsts grav =
@@ -3009,65 +2801,17 @@ struct
           (elev, az)
         end
 
-      (* Brent root-finder for elev(t) - minElevRad = 0 on bracket [a, b] *)
-      fun brentRoot (a0, b0, fa0, fb0) =
-        let
-          val tol = 1.0e~4
-          fun f x = #1 (evalAt x) - minElevRad
-          fun loop (k, a, b, c, fa, fb, fc, d, e) =
-            if k <= 0 orelse Real.abs (b - a) <= tol orelse Real.== (fb, 0.0) then b
-            else
-              let
-                val (a', b', c', fa', fb', fc', d', e') =
-                  if (fb > 0.0 andalso fc > 0.0) orelse (fb < 0.0 andalso fc < 0.0) then
-                    (a, b, a, fa, fb, fa, b - a, b - a)
-                  else (a, b, c, fa, fb, fc, d, e)
-                val (a'', b'', c'', fa'', fb'', fc'') =
-                  if Real.abs fc' < Real.abs fb' then
-                    (b', c', b', fb', fc', fb')
-                  else (a', b', c', fa', fb', fc')
-                val m = 0.5 * (c'' - b'')
-              in
-                if Real.abs m <= tol orelse Real.== (fb'', 0.0) then b''
-                else
-                  let
-                    val (d'', e'') =
-                      if Real.abs e' >= tol andalso Real.abs fa'' > Real.abs fb'' then
-                        let
-                          val s = fb'' / fa''
-                          val (p, q) =
-                            if Real.== (a'', c'') then
-                              (2.0 * m * s, 1.0 - s)
-                            else
-                              let
-                                val q0 = fa'' / fc''
-                                val r0 = fb'' / fc''
-                              in
-                                (s * (2.0 * m * q0 * (q0 - r0) - (b'' - a'') * (r0 - 1.0)),
-                                 (q0 - 1.0) * (r0 - 1.0) * (s - 1.0))
-                              end
-                          val (p', q') = if p > 0.0 then (p, ~q) else (~p, q)
-                          val p'' = p'
-                        in
-                          if 2.0 * p'' < Real.min (3.0 * m * q' - Real.abs (tol * q'), Real.abs (e' * q')) then
-                            (p'' / q', d')
-                          else (m, m)
-                        end
-                      else (m, m)
-                    val aNew = b''
-                    val faNew = fb''
-                    val bNew =
-                      if Real.abs d'' > tol then b'' + d''
-                      else if m > 0.0 then b'' + tol
-                      else b'' - tol
-                    val fbNew = f bNew
-                  in
-                    loop (k - 1, aNew, bNew, c'', faNew, fbNew, fc'', d'', e'')
-                  end
-              end
-        in
-          loop (60, a0, b0, a0, fa0, fb0, fa0, b0 - a0, b0 - a0)
-        end
+      (* Brent root-finder for elev(t) - minElevRad = 0 on bracket [a, b] via Optimize.brent *)
+      fun brentRoot (a0, b0) =
+        #root (Optimize.brent {
+          f = fn x => #1 (evalAt x) - minElevRad,
+          a = a0,
+          b = b0,
+          tol = 1.0e~4,
+          maxIter = 60
+        })
+        handle MathError.Error {msg, ...} =>
+          fail (AstroError.ConvergenceFailure, "AstroOrbit.predictPasses", msg)
 
       (* Golden-section maximization of elev(t) on [tLo, tHi] *)
       fun goldenMax (tLo, tHi) =
@@ -3134,13 +2878,13 @@ struct
             case activeAosOpt of
               NONE =>
                 if prevEl < minElevRad andalso elNext >= minElevRad then
-                  let val tAos = brentRoot (prevT, tNext, prevEl - minElevRad, elNext - minElevRad)
+                  let val tAos = brentRoot (prevT, tNext)
                   in (SOME tAos, acc) end
                 else (NONE, acc)
             | SOME tAos =>
                 if elNext < minElevRad then
                   let
-                    val tLos = brentRoot (prevT, tNext, prevEl - minElevRad, elNext - minElevRad)
+                    val tLos = brentRoot (prevT, tNext)
                     val p = makePass (tAos, tLos)
                   in
                     (NONE, p :: acc)

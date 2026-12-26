@@ -1,0 +1,10 @@
+(* Solar System ephemerides (VSOP87, ELP2000-82B, NAIF SPK, JPL DE),
+   observational phenomena, and barycentric corrections for `lib/astro`. *)
+requires binary io math/float astro end
+exports (signature ASTRO_EPHEM, structure AstroEphem)
+annotate "demand" in
+  astro_vsop87_data.sml
+  astro_elp2000_data.sml
+  astro_ephem_sig.sml
+  astro_ephem.sml
+end

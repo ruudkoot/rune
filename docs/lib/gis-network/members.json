@@ -42,7 +42,7 @@
    ]
   },
   "GEO_MAP_MATCH": {
-   "doc": "Newson &amp; Krumm (2009) Hidden Markov Model (HMM) Viterbi GPS map-matching\nfor noisy GPX traces and coordinate sequences over `GeoNetwork` for\n`lib/gis/network`.\n\n**See also** `GEO_NETWORK`, `GEO_ROUTE`, `GPX`\n\n",
+   "doc": "Newson &amp; Krumm (2009) Hidden Markov Model (HMM) Viterbi GPS map-matching\nfor noisy coordinate sequences over `GeoNetwork` for `lib/gis/network`.\n\n**Equivalents** `Valhalla` Meili HMM map matcher; `GraphHopper` map-matching; `OSRM` `match`.\n\n**See also** `GEO_NETWORK`, `GEO_ROUTE`\n\n",
    "page": "sig/GEO_MAP_MATCH.md",
    "members": [
     {
@@ -86,32 +86,11 @@
      "spec": "val matchCoords : GeoNetwork.t -> match_options -> GeoGeom.coord vector -> match_result",
      "doc": "`matchCoords net opts coords` snaps noisy WGS 84 GPS coordinates onto `net` via HMM Viterbi.\n\n**Raises** `GisError.GisError` with `InvalidGeometry` on non-finite coordinates or invalid `opts`.\n\n**Example** `let val l = GeoGeom.lineString (Vector.fromList [GeoGeom.xy (0.0, 0.0), GeoGeom.xy (0.01, 0.0)]) val net = GeoNetwork.fromGeoms [(l, GeoNetwork.defaultEdgeAttrs)] val res = matchCoords net defaultOptions (Vector.fromList [GeoGeom.xy (0.002, 0.00005), GeoGeom.xy (0.008, 0.00005)]) in length (#segments res) = 1 end`\n\n",
      "page": "sig/GEO_MAP_MATCH.md#val-matchcoords"
-    },
-    {
-     "kind": "val",
-     "name": "matchGpxTrack",
-     "spec": "val matchGpxTrack : GeoNetwork.t -> match_options -> Gpx.track -> match_result",
-     "doc": "`matchGpxTrack net opts track` map-matches all track points across segments of `track`.\n\n**Raises** `GisError.GisError` with `InvalidGeometry` on invalid coordinates or options.\n\n",
-     "page": "sig/GEO_MAP_MATCH.md#val-matchgpxtrack"
-    },
-    {
-     "kind": "val",
-     "name": "matchGpxRoute",
-     "spec": "val matchGpxRoute : GeoNetwork.t -> match_options -> Gpx.route -> match_result",
-     "doc": "`matchGpxRoute net opts rte` map-matches the ordered waypoints of `rte`.\n\n**Raises** `GisError.GisError` with `InvalidGeometry` on invalid coordinates or options.\n\n",
-     "page": "sig/GEO_MAP_MATCH.md#val-matchgpxroute"
-    },
-    {
-     "kind": "val",
-     "name": "matchGpx",
-     "spec": "val matchGpx : GeoNetwork.t -> match_options -> Gpx.t -> match_result list",
-     "doc": "`matchGpx net opts gpx` map-matches every track and route in `gpx`.\n\n**Raises** `GisError.GisError` with `InvalidGeometry` on invalid coordinates or options.\n\n**Example** `List.null (matchGpx (GeoNetwork.fromOsm Osm.empty) defaultOptions (Gpx.empty \"test\"))`\n\n",
-     "page": "sig/GEO_MAP_MATCH.md#val-matchgpx"
     }
    ]
   },
   "GEO_NETWORK": {
-   "doc": "Topological road and waterway network builder backed by `GraphCsr`,\n`GeoIndex`, and OSM turn-restriction tables for `lib/gis/network`.\n\n**See also** `GEO_ROUTE`, `GEO_ISOCHRONE`, `GEO_MAP_MATCH`, `GRAPH_CSR`, `OSM`\n\n",
+   "doc": "Topological road and waterway network builder backed by `GraphCsr`,\n`GeoIndex`, and turn-restriction tables for `lib/gis/network`.\n\n**Equivalents** `osmnx` graph model; `pgRouting` topology; `GraphHopper` `Graph`.\n\n**See also** `GEO_ROUTE`, `GEO_ISOCHRONE`, `GEO_MAP_MATCH`, `GRAPH_CSR`\n\n",
    "page": "sig/GEO_NETWORK.md",
    "members": [
     {
@@ -174,8 +153,22 @@
      "kind": "type",
      "name": "build_options",
      "spec": "type build_options = {\n  profile : access_mode,\n  defaultSpeedKmh : real,\n  splitAtIntersections : bool,\n  maxSpeedClampKmh : real\n}",
-     "doc": "Configuration for constructing a network from OSM or geometric linework.\n\n",
+     "doc": "Configuration for constructing a network from linework or external importers.\n\n",
      "page": "sig/GEO_NETWORK.md#type-build_options"
+    },
+    {
+     "kind": "type",
+     "name": "segment_spec",
+     "spec": "type segment_spec = {\n  src : node_id,\n  dst : node_id,\n  coords : GeoGeom.coord vector,\n  forward : bool,\n  reverse : bool,\n  speedKmh : real,\n  roadClass : string option,\n  name : string option,\n  tags : (string * string) list,\n  wayId : IntInf.int option\n}",
+     "doc": "Pre-noded segment specification for external network importers such as `GeoNetworkIo`.\n\n",
+     "page": "sig/GEO_NETWORK.md#type-segment_spec"
+    },
+    {
+     "kind": "type",
+     "name": "way_restriction",
+     "spec": "type way_restriction = {\n  fromWay : IntInf.int,\n  viaNode : node_id,\n  toWay : IntInf.int,\n  kind : restriction_kind\n}",
+     "doc": "External way-level turn restriction referencing way IDs and a resolved via node.\n\n",
+     "page": "sig/GEO_NETWORK.md#type-way_restriction"
     },
     {
      "kind": "type",
@@ -200,62 +193,6 @@
     },
     {
      "kind": "val",
-     "name": "fromOsm",
-     "spec": "val fromOsm : Osm.document -> t",
-     "doc": "`fromOsm doc` builds a driving network from an `Osm.document` using `defaultBuildOptions`.\n\n**Example** `nodeCount (fromOsm Osm.empty) = 0`\n\n",
-     "page": "sig/GEO_NETWORK.md#val-fromosm"
-    },
-    {
-     "kind": "val",
-     "name": "fromOsmWith",
-     "spec": "val fromOsmWith : build_options -> Osm.document -> t",
-     "doc": "`fromOsmWith opts doc` builds a network from `doc` using explicit `opts`.\n\n**Raises** `GisError.GisError` on invalid coordinates or build options.\n\n",
-     "page": "sig/GEO_NETWORK.md#val-fromosmwith"
-    },
-    {
-     "kind": "val",
-     "name": "fromOsmPbf",
-     "spec": "val fromOsmPbf : Word8Vector.vector -> t",
-     "doc": "`fromOsmPbf bytes` decodes `.osm.pbf` bytes and builds a network using `defaultBuildOptions`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
-     "page": "sig/GEO_NETWORK.md#val-fromosmpbf"
-    },
-    {
-     "kind": "val",
-     "name": "fromOsmPbfWith",
-     "spec": "val fromOsmPbfWith : build_options -> Word8Vector.vector -> t",
-     "doc": "`fromOsmPbfWith opts bytes` decodes `.osm.pbf` bytes and builds a network under `opts`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
-     "page": "sig/GEO_NETWORK.md#val-fromosmpbfwith"
-    },
-    {
-     "kind": "val",
-     "name": "fromOsmXml",
-     "spec": "val fromOsmXml : string -> t",
-     "doc": "`fromOsmXml xml` parses `.osm` XML text and builds a network using `defaultBuildOptions`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n**Example** `edgeCount (fromOsmXml \"<osm version=\\\"0.6\\\"><node id=\\\"1\\\" lat=\\\"0.0\\\" lon=\\\"0.0\\\"/><node id=\\\"2\\\" lat=\\\"0.0\\\" lon=\\\"0.001\\\"/><way id=\\\"10\\\"><nd ref=\\\"1\\\"/><nd ref=\\\"2\\\"/><tag k=\\\"highway\\\" v=\\\"residential\\\"/></way></osm>\") = 2`\n\n",
-     "page": "sig/GEO_NETWORK.md#val-fromosmxml"
-    },
-    {
-     "kind": "val",
-     "name": "fromOsmXmlWith",
-     "spec": "val fromOsmXmlWith : build_options -> string -> t",
-     "doc": "`fromOsmXmlWith opts xml` parses `.osm` XML text and builds a network under `opts`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
-     "page": "sig/GEO_NETWORK.md#val-fromosmxmlwith"
-    },
-    {
-     "kind": "val",
-     "name": "fromOsmFile",
-     "spec": "val fromOsmFile : Osm.format * string -> t",
-     "doc": "`fromOsmFile (fmt, path)` reads an `.osm.pbf` or `.osm` file and builds a network.\n\n**Raises** `GisError.GisError` or `IO.Io` on read or format failure.\n\n",
-     "page": "sig/GEO_NETWORK.md#val-fromosmfile"
-    },
-    {
-     "kind": "val",
-     "name": "fromOsmFileWith",
-     "spec": "val fromOsmFileWith : build_options -> Osm.format * string -> t",
-     "doc": "`fromOsmFileWith opts (fmt, path)` reads an `.osm.pbf` or `.osm` file under `opts`.\n\n**Raises** `GisError.GisError` or `IO.Io` on read or format failure.\n\n",
-     "page": "sig/GEO_NETWORK.md#val-fromosmfilewith"
-    },
-    {
-     "kind": "val",
      "name": "fromGeoms",
      "spec": "val fromGeoms : (GeoGeom.t * edge_attrs) list -> t",
      "doc": "`fromGeoms lines` builds a network from `(LineString, edge_attrs)` pairs using `defaultBuildOptions`.\n\nSplits lines at shared intersection nodes and same-layer crossings.\n\n**Example** `let val l1 = GeoGeom.lineString (Vector.fromList [GeoGeom.xy (0.0, 0.0), GeoGeom.xy (0.02, 0.0)]) val l2 = GeoGeom.lineString (Vector.fromList [GeoGeom.xy (0.01, ~0.01), GeoGeom.xy (0.01, 0.01)]) in nodeCount (fromGeoms [(l1, defaultEdgeAttrs), (l2, defaultEdgeAttrs)]) = 5 end`\n\n",
@@ -267,6 +204,20 @@
      "spec": "val fromGeomsWith : build_options -> (GeoGeom.t * edge_attrs) list -> t",
      "doc": "`fromGeomsWith opts lines` builds a network from `lines` under explicit `opts`.\n\n**Raises** `GisError.GisError` with `InvalidGeometry` on non-finite coordinates or options.\n\n",
      "page": "sig/GEO_NETWORK.md#val-fromgeomswith"
+    },
+    {
+     "kind": "val",
+     "name": "fromSegments",
+     "spec": "val fromSegments : {\n  nodes : GeoGeom.coord vector,\n  segments : segment_spec list,\n  wayRestrictions : way_restriction list\n} -> t",
+     "doc": "`fromSegments spec` builds a network from pre-noded vertices, segments, and way restrictions.\n\n**Raises** `GisError.GisError` with `InvalidGeometry` on invalid indices, coordinates, or speeds.\n\n",
+     "page": "sig/GEO_NETWORK.md#val-fromsegments"
+    },
+    {
+     "kind": "val",
+     "name": "resolveSpeedKmh",
+     "spec": "val resolveSpeedKmh : build_options * (string * string) list * string option -> real",
+     "doc": "`resolveSpeedKmh (opts, tags, roadClass)` computes a clamped speed in km/h from tags or road class.\n\n**Raises** `GisError.GisError` with `InvalidGeometry` if `opts` has invalid speeds.\n\n",
+     "page": "sig/GEO_NETWORK.md#val-resolvespeedkmh"
     },
     {
      "kind": "val",

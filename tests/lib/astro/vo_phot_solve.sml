@@ -1,4 +1,4 @@
-(* libraries: test/unit test/property io xml math/float random astro *)
+(* libraries: test/unit test/property io xml math/float random astro astro/io *)
 (* Unit and QuickCheck property tests for AstroVo, AstroPhot, and AstroSolve. *)
 structure AstroVoPhotSolveTests =
 struct
@@ -271,8 +271,8 @@ struct
         filterWidth = 3, filterHeight = 3,
         sigmaClip = 3.0, maxIters = 5
       }
-      val bg = AstroPhot.estimateBackground bgCfg {image = img, maskOpt = NONE}
-      val sub = AstroPhot.subtractBackground (img, bg)
+      val bg = AstroPhot.estimateBackground bgCfg {image = AstroIo.fitsArrayToImage2d img, maskOpt = NONE}
+      val sub = AstroPhot.subtractBackground (AstroIo.fitsArrayToImage2d img, bg)
 
       val daoCfg : AstroPhot.dao_config = {
         fwhm = 5.18,
@@ -304,13 +304,13 @@ struct
         AstroPhot.CircularAnnulus {x = 20.0, y = 20.0, rIn = 3.0, rOut = 6.0}
       ]
       val apExact = AstroPhot.aperturePhotometry {mode = AstroPhot.Exact, annulusOpt = NONE} {
-        image = ones, errorOpt = NONE, maskOpt = NONE, apertures = aps
+        image = AstroIo.fitsArrayToImage2d ones, errorOpt = NONE, maskOpt = NONE, apertures = aps
       }
       val apSub = AstroPhot.aperturePhotometry {mode = AstroPhot.Subpixel 7, annulusOpt = NONE} {
-        image = ones, errorOpt = NONE, maskOpt = NONE, apertures = aps
+        image = AstroIo.fitsArrayToImage2d ones, errorOpt = NONE, maskOpt = NONE, apertures = aps
       }
       val apCen = AstroPhot.aperturePhotometry {mode = AstroPhot.Center, annulusOpt = NONE} {
-        image = ones, errorOpt = NONE, maskOpt = NONE, apertures = aps
+        image = AstroIo.fitsArrayToImage2d ones, errorOpt = NONE, maskOpt = NONE, apertures = aps
       }
       val circAreaExact = Math.pi * 4.5 * 4.5
       val ellAreaExact = Math.pi * 5.0 * 3.0
@@ -338,7 +338,7 @@ struct
         model = AstroPhot.Moffat2d {alpha = 2.5, beta = 3.0, ellip = 0.0, thetaRad = 0.0},
         fitBoxSize = 17,
         gainOpt = NONE
-      } {image = moffatImg, errorOpt = NONE, initX = 20.0, initY = 20.0}
+      } {image = AstroIo.fitsArrayToImage2d moffatImg, errorOpt = NONE, initX = 20.0, initY = 20.0}
 
       (* Empirical ePSF build + crowded group fit *)
       val epsf = AstroPhot.buildEpsf {cutoutSize = 15, oversample = 2, maxIters = 3} {
@@ -351,7 +351,7 @@ struct
         errorOpt = NONE,
         stars = Vector.fromList [(64.0, 70.0), (69.5, 70.0)]
       }
-      val photTbl = AstroPhot.sourcesToFitsTable segSrcs
+      val photTbl = AstroIo.sourcesToFitsTable segSrcs
     in
       check ("estimateBackground recovers global sky ~100",
         approx (2.0, #globalBack bg, bgLevel) andalso #globalRms bg < 5.0);
@@ -360,7 +360,7 @@ struct
         andalso Vector.exists (fn s => Real.abs (#x s - 25.3) < 0.25 andalso Real.abs (#y s - 28.7) < 0.25) daoSrcs);
       check ("detectSources deblends blended pair into separate sources",
         Vector.length segSrcs >= 5
-        andalso FitsArray.shape segMap = [w, h]);
+        andalso FitsArray.shape (AstroIo.segMapToFitsArray segMap) = [w, h]);
       check ("exact analytical aperture areas match pi*r^2, pi*a*b, pi*(rOut^2-rIn^2)",
         approx (1.0e~6, #area (Vector.sub (apExact, 0)), circAreaExact)
         andalso approx (1.0e~6, #area (Vector.sub (apExact, 1)), ellAreaExact)
@@ -466,9 +466,9 @@ struct
       }
       val idx = AstroSolve.buildIndex buildCfg bright
       val (sink, getBytes) = ByteSink.toBytes ()
-      val () = AstroSolve.writeIndex (idx, sink)
+      val () = AstroIo.writeQuadIndex (idx, sink)
       val idxBytes = getBytes ()
-      val idxBack = AstroSolve.readIndex AstroError.defaultLimits (ByteSource.fromBytes idxBytes)
+      val idxBack = AstroIo.readQuadIndex AstroError.defaultLimits (ByteSource.fromBytes idxBytes)
       val info = AstroSolve.indexInfo idxBack
 
       val ctx = AstroFrame.defaultObsContext AstroTime.j2000TT
@@ -602,7 +602,7 @@ struct
       val daoFound = AstroPhot.daoStarFind {
         fwhm = 3.8, threshold = 10.0, sharpLo = 0.1, sharpHi = 1.5,
         roundLo = ~1.0, roundHi = 1.0, excludeBorder = true, limits = AstroError.defaultLimits
-      } {image = skyImg, maskOpt = NONE}
+      } {image = AstroIo.fitsArrayToImage2d skyImg, maskOpt = NONE}
       val (resPhotOpt, _) = AstroSolve.solveFromPhotSources {
         imageWidth = wImg, imageHeight = hImg,
         scaleLoArcsecPix = SOME 500.0, scaleHiArcsecPix = SOME 900.0,
@@ -637,7 +637,7 @@ struct
       val synQuads = [(0, 1, 2, 3), (0, 2, 4, 5)]
       val synCodes = [(0.3, 0.4, 0.6, 0.7), (0.2, 0.5, 0.4, 0.8)]
       val anetBytes = makeSyntheticAstrometryNetFits (synStarSubset, synQuads, synCodes)
-      val anetIdx = AstroSolve.readAstrometryNetIndex AstroError.defaultLimits (ByteSource.fromBytes anetBytes)
+      val anetIdx = AstroIo.readAstrometryNetIndex AstroError.defaultLimits (ByteSource.fromBytes anetBytes)
       val anetInfo = AstroSolve.indexInfo anetIdx
       val _ = ignore triCat
     in

@@ -1,12 +1,12 @@
 # signature ASTRO_TIME
 
-[Astronomy and astrophysics](../README.md) &rsaquo; Science and engineering &rsaquo; **ASTRO_TIME**
+[Astronomy and astrophysics (core)](../README.md) &rsaquo; Science and engineering &rsaquo; **ASTRO_TIME**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 50 of 50 entries documented |
+| Documentation | 52 of 52 entries documented |
 | Tests | not listed |
 | Source | [lib/astro/astro\_time\_sig.sml](../../../../lib/astro/astro_time_sig.sml) |
 
@@ -75,8 +75,10 @@ sig
   val <a href="#val-emptyeop">emptyEop</a> : eop_table
   val <a href="#val-defaultcontext">defaultContext</a> : context
   val <a href="#val-eopfromentries">eopFromEntries</a> : eop_entry list -&gt; eop_table
-  val <a href="#val-parseiersfinals2000a">parseIersFinals2000A</a> : AstroError.limits -&gt; ByteSource.source -&gt; eop_table
-  val <a href="#val-parseierseopc04">parseIersEopc04</a> : AstroError.limits -&gt; ByteSource.source -&gt; eop_table
+  val <a href="#val-parseiersfinals2000alines">parseIersFinals2000ALines</a> : AstroError.limits -&gt; ((string -&gt; unit) -&gt; unit) -&gt; eop_table
+  val <a href="#val-parseiersfinals2000atext">parseIersFinals2000AText</a> : AstroError.limits -&gt; string -&gt; eop_table
+  val <a href="#val-parseierseopc04lines">parseIersEopc04Lines</a> : AstroError.limits -&gt; ((string -&gt; unit) -&gt; unit) -&gt; eop_table
+  val <a href="#val-parseierseopc04text">parseIersEopc04Text</a> : AstroError.limits -&gt; string -&gt; eop_table
   val <a href="#val-eopat">eopAt</a> : context -&gt; t -&gt; eop_entry
   val <a href="#val-deltatseconds">deltaTSeconds</a> : real -&gt; real
   val <a href="#val-j2000tt">j2000TT</a> : t
@@ -268,21 +270,37 @@ val eopFromEntries : eop_entry list -> eop_table
 
 `eopFromEntries entries` validates and indexes `entries` sorted by `mjdUtc`.
 
-### <a name="val-parseiersfinals2000a"></a>`parseIersFinals2000A`
+### <a name="val-parseiersfinals2000alines"></a>`parseIersFinals2000ALines`
 
 ```sml
-val parseIersFinals2000A : AstroError.limits -> ByteSource.source -> eop_table
+val parseIersFinals2000ALines : AstroError.limits -> ((string -> unit) -> unit) -> eop_table
 ```
 
-`parseIersFinals2000A lim src` parses an IERS Bulletin A/B finals2000A.all or `.data` file.
+`parseIersFinals2000ALines lim feedLines` parses an IERS Bulletin A/B finals2000A.all or `.data` line stream into an [`eop_table`](#type-eop_table).
 
-### <a name="val-parseierseopc04"></a>`parseIersEopc04`
+### <a name="val-parseiersfinals2000atext"></a>`parseIersFinals2000AText`
 
 ```sml
-val parseIersEopc04 : AstroError.limits -> ByteSource.source -> eop_table
+val parseIersFinals2000AText : AstroError.limits -> string -> eop_table
 ```
 
-`parseIersEopc04 lim src` parses an IERS `eopc04` 14/20 C04 daily EOP series file.
+`parseIersFinals2000AText lim text` parses an IERS Bulletin A/B finals2000A.all or `.data` string into an [`eop_table`](#type-eop_table).
+
+### <a name="val-parseierseopc04lines"></a>`parseIersEopc04Lines`
+
+```sml
+val parseIersEopc04Lines : AstroError.limits -> ((string -> unit) -> unit) -> eop_table
+```
+
+`parseIersEopc04Lines lim feedLines` parses an IERS `eopc04` 14/20 C04 daily EOP line stream into an [`eop_table`](#type-eop_table).
+
+### <a name="val-parseierseopc04text"></a>`parseIersEopc04Text`
+
+```sml
+val parseIersEopc04Text : AstroError.limits -> string -> eop_table
+```
+
+`parseIersEopc04Text lim text` parses an IERS `eopc04` 14/20 C04 daily EOP string into an [`eop_table`](#type-eop_table).
 
 ### <a name="val-eopat"></a>`eopAt`
 

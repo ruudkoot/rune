@@ -50,6 +50,18 @@ struct
 
   datatype origin = ZeroBased | FitsOneBased
 
+  datatype header_val =
+      HdrLogical of bool
+    | HdrInt of IntInf.int
+    | HdrReal of real
+    | HdrString of string
+
+  type header_card = string * header_val
+
+  type tab_table = {
+    columns : (string * real vector) list
+  }
+
   (* ---- Constants & Error Helpers ---- *)
 
   val pi = AstroConst.pi
@@ -2574,83 +2586,92 @@ struct
     end
     handle AstroError.AstroError {message, ...} => formatErr (ctx, "invalid DATEREF: " ^ message)
 
-  (* ---- Resolve -TAB Extension from Fits.document ---- *)
+  (* ---- Pure header card helpers and -TAB extension resolution ---- *)
 
-  fun resolveTab1D (ctx : string, hdr : Fits.header, suf : string, axIdx : int, docOpt : Fits.document option) : {indexVec : real vector, coordVec : real vector} =
+  fun findCard (cards : header_card list, kw : string) : header_val option =
     let
-      val doc =
-        case docOpt of
-          SOME d => d
-        | NONE => missingErr (ctx, "Fits.document required to resolve -TAB WCS extension")
+      val target = toUpper (trimAscii kw)
+      fun loop [] = NONE
+        | loop ((k, v) :: rest) =
+            if toUpper (trimAscii k) = target then SOME v else loop rest
+    in
+      loop cards
+    end
+
+  fun hdrGetString (cards : header_card list, kw : string) : string option =
+    case findCard (cards, kw) of
+      SOME (HdrString s) => SOME s
+    | _ => NONE
+
+  fun hdrGetInt (cards : header_card list, kw : string) : int option =
+    case findCard (cards, kw) of
+      SOME (HdrInt n) => SOME (IntInf.toInt n)
+    | _ => NONE
+
+  fun hdrGetReal (cards : header_card list, kw : string) : real option =
+    case findCard (cards, kw) of
+      SOME (HdrReal r) => SOME r
+    | SOME (HdrInt n) => SOME (Real.fromLargeInt n)
+    | _ => NONE
+
+  fun hdrSetCard (cards : header_card list, kw : string, v : header_val) : header_card list =
+    let
+      val up = toUpper (trimAscii kw)
+      fun go [] = [(up, v)]
+        | go ((k, oldV) :: rest) =
+            if toUpper (trimAscii k) = up then (up, v) :: rest
+            else (k, oldV) :: go rest
+    in
+      go cards
+    end
+
+  fun findTabColumn (tbl : tab_table, name : string) : real vector option =
+    let
+      val target = toUpper (trimAscii name)
+      fun loop [] = NONE
+        | loop ((colName, vec) :: rest) =
+            if toUpper (trimAscii colName) = target then SOME vec
+            else loop rest
+    in
+      loop (#columns tbl)
+    end
+
+  fun resolveTab1D (ctx : string, cards : header_card list, suf : string, axIdx : int, resolveTab : {extName : string, extVer : int option} -> tab_table option) : {indexVec : real vector, coordVec : real vector} =
+    let
       val axS = Int.toString axIdx
       val extName =
-        case Fits.getString (hdr, "PS" ^ axS ^ "_0" ^ suf) of
+        case hdrGetString (cards, "PS" ^ axS ^ "_0" ^ suf) of
           SOME s => s
         | NONE =>
-            (case Fits.getString (hdr, "PS" ^ axS ^ "_0") of
+            (case hdrGetString (cards, "PS" ^ axS ^ "_0") of
                SOME s => s
              | NONE => "WCS-TAB")
       val coordCol =
-        case Fits.getString (hdr, "PS" ^ axS ^ "_1" ^ suf) of
+        case hdrGetString (cards, "PS" ^ axS ^ "_1" ^ suf) of
           SOME s => s
         | NONE =>
-            (case Fits.getString (hdr, "PS" ^ axS ^ "_1") of
+            (case hdrGetString (cards, "PS" ^ axS ^ "_1") of
                SOME s => s
              | NONE => "COORDS")
       val indexColOpt =
-        case Fits.getString (hdr, "PS" ^ axS ^ "_2" ^ suf) of
+        case hdrGetString (cards, "PS" ^ axS ^ "_2" ^ suf) of
           SOME s => SOME s
-        | NONE => Fits.getString (hdr, "PS" ^ axS ^ "_2")
+        | NONE => hdrGetString (cards, "PS" ^ axS ^ "_2")
       val extVerOpt =
-        case Fits.getInt (hdr, "PV" ^ axS ^ "_1" ^ suf) of
+        case hdrGetInt (cards, "PV" ^ axS ^ "_1" ^ suf) of
           SOME v => SOME v
-        | NONE => Fits.getInt (hdr, "PV" ^ axS ^ "_1")
-      val hdu =
-        case extVerOpt of
-          SOME v =>
-            (case Fits.findHduVersion (doc, extName, v) of
-               SOME (_, h) => h
-             | NONE =>
-                 (case Fits.findHdu (doc, extName) of
-                    SOME (_, h) => h
-                  | NONE => missingErr (ctx, "missing -TAB extension '" ^ extName ^ "'")))
-        | NONE =>
-            (case Fits.findHdu (doc, extName) of
-               SOME (_, h) => h
-             | NONE => missingErr (ctx, "missing -TAB extension '" ^ extName ^ "'"))
+        | NONE => hdrGetInt (cards, "PV" ^ axS ^ "_1")
       val tbl =
-        case #data hdu of
-          Fits.TableData t => t
-        | _ => formatErr (ctx, "-TAB extension '" ^ extName ^ "' is not a FITS table")
+        case resolveTab {extName = extName, extVer = extVerOpt} of
+          SOME t => t
+        | NONE => missingErr (ctx, "missing -TAB extension '" ^ extName ^ "'")
       fun extractRealVec colName =
-        let
-          val colCells = FitsTable.getColumn (tbl, colName)
-        in
-          if Vector.length colCells = 0 then
-            formatErr (ctx, "-TAB table column '" ^ colName ^ "' is empty")
-          else
-            let
-              fun cellToReals c =
-                case c of
-                  FitsTable.Float64Cell v => v
-                | FitsTable.Float32Cell v => v
-                | FitsTable.Int16Cell v => Vector.map Real.fromInt v
-                | FitsTable.Int32Cell v => Vector.map (Real.fromLargeInt o Int32.toLarge) v
-                | FitsTable.Int64Cell v => Vector.map (Real.fromLargeInt o Int64.toLarge) v
-                | FitsTable.ByteCell v => Vector.tabulate (Word8Vector.length v, fn i => Real.fromInt (Word8.toInt (Word8Vector.sub (v, i))))
-                | _ => formatErr (ctx, "unsupported -TAB column cell type in '" ^ colName ^ "'")
-            in
-              if Vector.length colCells = 1 then
-                cellToReals (Vector.sub (colCells, 0))
-              else
-                Vector.tabulate (Vector.length colCells, fn r =>
-                  let val v = cellToReals (Vector.sub (colCells, r))
-                  in
-                    if Vector.length v >= 1 then Vector.sub (v, 0)
-                    else formatErr (ctx, "empty cell in -TAB column '" ^ colName ^ "'")
-                  end)
-            end
-        end
+        case findTabColumn (tbl, colName) of
+          NONE => formatErr (ctx, "-TAB table column '" ^ colName ^ "' not found")
+        | SOME vec =>
+            if Vector.length vec = 0 then
+              formatErr (ctx, "-TAB table column '" ^ colName ^ "' is empty")
+            else vec
       val coordVec = extractRealVec coordCol
       val n = Vector.length coordVec
       val _ =
@@ -2662,10 +2683,9 @@ struct
       val indexVec =
         case indexColOpt of
           SOME idxCol =>
-            (case FitsTable.columnIndex (tbl, idxCol) of
-               SOME _ =>
+            (case findTabColumn (tbl, idxCol) of
+               SOME iv =>
                  let
-                   val iv = extractRealVec idxCol
                    val _ =
                      if Vector.length iv <> n then
                        formatErr (ctx, "-TAB index vector length mismatch")
@@ -2700,12 +2720,12 @@ struct
       {indexVec = indexVec, coordVec = coordVec}
     end
 
-  fun resolveTabLookup (ctx : string, hdr : Fits.header, docOpt : Fits.document option) : distortion option =
+  fun resolveTabLookup (ctx : string, cards : header_card list, resolveTab : {extName : string, extVer : int option} -> tab_table option) : distortion option =
     let
-      val cp1 = Option.map toUpper (Fits.getString (hdr, "CPDIS1"))
-      val cp2 = Option.map toUpper (Fits.getString (hdr, "CPDIS2"))
-      val d1 = Option.map toUpper (Fits.getString (hdr, "D2IMDIS1"))
-      val d2 = Option.map toUpper (Fits.getString (hdr, "D2IMDIS2"))
+      val cp1 = Option.map toUpper (hdrGetString (cards, "CPDIS1"))
+      val cp2 = Option.map toUpper (hdrGetString (cards, "CPDIS2"))
+      val d1 = Option.map toUpper (hdrGetString (cards, "D2IMDIS1"))
+      val d2 = Option.map toUpper (hdrGetString (cards, "D2IMDIS2"))
       val hasLookup =
         cp1 = SOME "LOOKUP" orelse cp2 = SOME "LOOKUP"
         orelse d1 = SOME "LOOKUP" orelse d2 = SOME "LOOKUP"
@@ -2713,88 +2733,70 @@ struct
       if not hasLookup then NONE
       else
         let
-          val doc =
-            case docOpt of
-              SOME d => d
-            | NONE => missingErr (ctx, "Fits.document required to resolve CPDIS/D2IM lookup table")
           val extName =
-            case Fits.getString (hdr, "DP1.EXTNAME") of
+            case hdrGetString (cards, "DP1.EXTNAME") of
               SOME s => s
             | NONE =>
-                (case Fits.getString (hdr, "D2IMEXT") of
+                (case hdrGetString (cards, "D2IMEXT") of
                    SOME s => s
                  | NONE => "WCSDVARR")
-          val extVer = Option.getOpt (Fits.getInt (hdr, "DP1.EXTVER"), 1)
-          val hdu =
-            case Fits.findHduVersion (doc, extName, extVer) of
-              SOME (_, h) => h
-            | NONE =>
-                (case Fits.findHdu (doc, extName) of
-                   SOME (_, h) => h
-                 | NONE => missingErr (ctx, "missing lookup extension '" ^ extName ^ "'"))
+          val extVer = Option.getOpt (hdrGetInt (cards, "DP1.EXTVER"), 1)
+          val tbl =
+            case resolveTab {extName = extName, extVer = SOME extVer} of
+              SOME t => t
+            | NONE => missingErr (ctx, "missing lookup extension '" ^ extName ^ "'")
+          fun getFiniteReals name =
+            case findTabColumn (tbl, name) of
+              SOME raw =>
+                let
+                  val _ = Vector.app (fn r =>
+                    if Real.isFinite r then ()
+                    else formatErr (ctx, "lookup table column '" ^ name ^ "' contains non-finite value")) raw
+                in
+                  SOME raw
+                end
+            | NONE => NONE
+          fun isStrictlyInc (v : real vector) : bool =
+            let
+              val len = Vector.length v
+              fun loop i =
+                if i + 1 >= len then true
+                else if Vector.sub (v, i) < Vector.sub (v, i + 1) then loop (i + 1)
+                else false
+            in
+              len >= 2 andalso loop 0
+            end
+          val xg = case getFiniteReals "XGRID" of SOME v => v | NONE => Vector.fromList [0.0, 1.0]
+          val yg = case getFiniteReals "YGRID" of SOME v => v | NONE => Vector.fromList [0.0, 1.0]
+          val nx = Vector.length xg
+          val ny = Vector.length yg
+          val _ =
+            if not (isStrictlyInc xg) orelse not (isStrictlyInc yg) then
+              formatErr (ctx, "lookup table XGRID/YGRID must be strictly increasing with length >= 2")
+            else ()
+          val dxt = case getFiniteReals "DX" of SOME v => v | NONE => Vector.tabulate (nx * ny, fn _ => 0.0)
+          val dyt = case getFiniteReals "DY" of SOME v => v | NONE => Vector.tabulate (nx * ny, fn _ => 0.0)
+          val _ =
+            if Vector.length dxt <> nx * ny orelse Vector.length dyt <> nx * ny then
+              formatErr (ctx, "lookup table DX/DY size does not match XGRID * YGRID")
+            else ()
         in
-          case #data hdu of
-            Fits.TableData tbl =>
-              let
-                fun getFiniteReals name =
-                  case FitsTable.columnIndex (tbl, name) of
-                    SOME _ =>
-                      let
-                        val raw = FitsTable.getReals (tbl, name)
-                        val vals = Vector.map (fn opt =>
-                          case opt of
-                            SOME r =>
-                              if Real.isFinite r then r
-                              else formatErr (ctx, "lookup table column '" ^ name ^ "' contains non-finite value")
-                          | NONE =>
-                              formatErr (ctx, "lookup table column '" ^ name ^ "' contains null or NaN value")) raw
-                      in
-                        SOME vals
-                      end
-                  | NONE => NONE
-                fun isStrictlyInc (v : real vector) : bool =
-                  let
-                    val len = Vector.length v
-                    fun loop i =
-                      if i + 1 >= len then true
-                      else if Vector.sub (v, i) < Vector.sub (v, i + 1) then loop (i + 1)
-                      else false
-                  in
-                    len >= 2 andalso loop 0
-                  end
-                val xg = case getFiniteReals "XGRID" of SOME v => v | NONE => Vector.fromList [0.0, 1.0]
-                val yg = case getFiniteReals "YGRID" of SOME v => v | NONE => Vector.fromList [0.0, 1.0]
-                val nx = Vector.length xg
-                val ny = Vector.length yg
-                val _ =
-                  if not (isStrictlyInc xg) orelse not (isStrictlyInc yg) then
-                    formatErr (ctx, "lookup table XGRID/YGRID must be strictly increasing with length >= 2")
-                  else ()
-                val dxt = case getFiniteReals "DX" of SOME v => v | NONE => Vector.tabulate (nx * ny, fn _ => 0.0)
-                val dyt = case getFiniteReals "DY" of SOME v => v | NONE => Vector.tabulate (nx * ny, fn _ => 0.0)
-                val _ =
-                  if Vector.length dxt <> nx * ny orelse Vector.length dyt <> nx * ny then
-                    formatErr (ctx, "lookup table DX/DY size does not match XGRID * YGRID")
-                  else ()
-              in
-                SOME (TabLookup {extName = extName, xGrid = xg, yGrid = yg, dxTable = dxt, dyTable = dyt})
-              end
-          | _ => formatErr (ctx, "unsupported HDU format for lookup distortion '" ^ extName ^ "'")
+          SOME (TabLookup {extName = extName, xGrid = xg, yGrid = yg, dxTable = dxt, dyTable = dyt})
         end
     end
 
-  (* ---- Parsing from Fits.header ---- *)
+  (* ---- Parsing from pure header cards ---- *)
 
-  fun parseSipFromHeader (ctx : string, hdr : Fits.header, suf : string) : sip_distortion =
+  fun parseSipFromHeader (ctx : string, cards : header_card list, suf : string) : sip_distortion =
     let
       fun getIntKey k =
-        case Fits.getInt (hdr, k ^ suf) of
+        case hdrGetInt (cards, k ^ suf) of
           SOME v => SOME v
-        | NONE => Fits.getInt (hdr, k)
+        | NONE => hdrGetInt (cards, k)
       fun getRealKey k =
-        case Fits.getReal (hdr, k ^ suf) of
+        case hdrGetReal (cards, k ^ suf) of
           SOME v => SOME v
-        | NONE => Fits.getReal (hdr, k)
+        | NONE => hdrGetReal (cards, k)
       val aOrder = Option.getOpt (getIntKey "A_ORDER", 0)
       val bOrder = Option.getOpt (getIntKey "B_ORDER", 0)
       val apOrder = getIntKey "AP_ORDER"
@@ -2838,7 +2840,7 @@ struct
       }
     end
 
-  fun parsePvList (ctx : string, hdr : Fits.header, suf : string, axIdx : int) : (int * real) list =
+  fun parsePvList (ctx : string, cards : header_card list, suf : string, axIdx : int) : (int * real) list =
     let
       val prefix = "PV" ^ Int.toString axIdx ^ "_"
       fun extractM kw =
@@ -2859,36 +2861,34 @@ struct
             end
           else NONE
         end
-      fun gather (c, acc) =
-        case c of
-          Fits.KeyCard {keyword, value, ...} =>
-            let
-              val kw = toUpper (trimAscii keyword)
-              val sufOk =
-                if suf = "" then
-                  not (Char.isAlpha (String.sub (kw, String.size kw - 1)))
-                else
-                  endsWith (suf, kw)
-            in
-              if sufOk then
-                case extractM kw of
-                  SOME m =>
-                    let
-                      val vOpt =
-                        case value of
-                          Fits.ValReal r => SOME r
-                        | Fits.ValInt n => SOME (Real.fromLargeInt n)
-                        | _ => NONE
-                    in
-                      case vOpt of
-                        SOME r => (m, ensureFinite (ctx, kw, r)) :: acc
-                      | NONE => acc
-                    end
-                | NONE => acc
-              else acc
-            end
-        | _ => acc
-      val raw = List.foldl gather [] (Fits.headerCards hdr)
+      fun gather ((keyword, value), acc) =
+        let
+          val kw = toUpper (trimAscii keyword)
+          val sufOk =
+            if kw = "" then false
+            else if suf = "" then
+              not (Char.isAlpha (String.sub (kw, String.size kw - 1)))
+            else
+              endsWith (suf, kw)
+        in
+          if sufOk then
+            case extractM kw of
+              SOME m =>
+                let
+                  val vOpt =
+                    case value of
+                      HdrReal r => SOME r
+                    | HdrInt n => SOME (Real.fromLargeInt n)
+                    | _ => NONE
+                in
+                  case vOpt of
+                    SOME r => (m, ensureFinite (ctx, kw, r)) :: acc
+                  | NONE => acc
+                end
+            | NONE => acc
+          else acc
+        end
+      val raw = List.foldl gather [] cards
       (* Deduplicate keeping first occurrence *)
       fun dedup ([], seen, acc) = List.rev acc
         | dedup ((m, v) :: rest, seen, acc) =
@@ -2898,60 +2898,57 @@ struct
       dedup (raw, [], [])
     end
 
-  fun inferNaxis (hdr : Fits.header, suf : string) : int =
+  fun inferNaxis (cards : header_card list, suf : string) : int =
     let
       val wcsAxes =
-        case Fits.getInt (hdr, "WCSAXES" ^ suf) of
+        case hdrGetInt (cards, "WCSAXES" ^ suf) of
           SOME n => SOME n
-        | NONE => if suf <> "" then Fits.getInt (hdr, "WCSAXES") else NONE
+        | NONE => if suf <> "" then hdrGetInt (cards, "WCSAXES") else NONE
     in
       case wcsAxes of
         SOME n => n
       | NONE =>
           let
-            val naxisHdr = Option.getOpt (Fits.getInt (hdr, "NAXIS"), 0)
-            fun scanCard (c, mx) =
-              case c of
-                Fits.KeyCard {keyword, ...} =>
-                  let
-                    val kw = toUpper (trimAscii keyword)
-                    val base =
-                      if suf <> "" andalso endsWith (suf, kw) andalso String.size kw > String.size suf then
-                        String.substring (kw, 0, String.size kw - String.size suf)
-                      else kw
-                    fun checkPrefix p =
-                      if startsWith (p, base) then
-                        let val rest = String.extract (base, String.size p, NONE)
-                        in
-                          if rest <> "" andalso CharVector.all Char.isDigit rest then
-                            Int.max (mx, Option.getOpt (Int.fromString rest, 0))
-                          else mx
-                        end
+            val naxisHdr = Option.getOpt (hdrGetInt (cards, "NAXIS"), 0)
+            fun scanCard ((keyword, _), mx) =
+              let
+                val kw = toUpper (trimAscii keyword)
+                val base =
+                  if suf <> "" andalso endsWith (suf, kw) andalso String.size kw > String.size suf then
+                    String.substring (kw, 0, String.size kw - String.size suf)
+                  else kw
+                fun checkPrefix p =
+                  if startsWith (p, base) then
+                    let val rest = String.extract (base, String.size p, NONE)
+                    in
+                      if rest <> "" andalso CharVector.all Char.isDigit rest then
+                        Int.max (mx, Option.getOpt (Int.fromString rest, 0))
                       else mx
-                  in
-                    List.foldl (fn (p, m) => Int.max (m, checkPrefix p)) mx
-                      ["CTYPE", "CRPIX", "CRVAL", "CDELT", "CUNIT"]
-                  end
-              | _ => mx
-            val inferred = List.foldl scanCard naxisHdr (Fits.headerCards hdr)
+                    end
+                  else mx
+              in
+                List.foldl (fn (p, m) => Int.max (m, checkPrefix p)) mx
+                  ["CTYPE", "CRPIX", "CRVAL", "CDELT", "CUNIT"]
+              end
+            val inferred = List.foldl scanCard naxisHdr cards
           in
             inferred
           end
     end
 
-  fun fromFitsHeader {header : Fits.header, alt : char option, docOpt : Fits.document option} : t =
+  fun fromHeaderCards {cards : header_card list, alt : char option, resolveTab : {extName : string, extVer : int option} -> tab_table option} : t =
     let
-      val ctx = "Wcs.fromFitsHeader"
+      val ctx = "Wcs.fromHeaderCards"
       val suf = validateAlt (ctx, alt)
-      val naxis = inferNaxis (header, suf)
+      val naxis = inferNaxis (cards, suf)
       val _ =
         if naxis <= 0 then
           missingErr (ctx, "no WCS axes present in FITS header")
         else if naxis > 16 then
           fail (AstroError.LimitExceeded, ctx, "WCSAXES exceeds 16")
         else ()
-      fun getStr k = Fits.getString (header, k ^ suf)
-      fun getReal k = Fits.getReal (header, k ^ suf)
+      fun getStr k = hdrGetString (cards, k ^ suf)
+      fun getReal k = hdrGetReal (cards, k ^ suf)
       val hasCd =
         let
           fun check i j =
@@ -2976,7 +2973,7 @@ struct
           val tsStr =
             case getStr "TIMESYS" of
               SOME s => SOME s
-            | NONE => Fits.getString (header, "TIMESYS")
+            | NONE => hdrGetString (cards, "TIMESYS")
         in
           case tsStr of
             NONE => AstroTime.UTC
@@ -2988,7 +2985,7 @@ struct
       val timeUnitStr =
         case getStr "TIMEUNIT" of
           SOME s => s
-        | NONE => Option.getOpt (Fits.getString (header, "TIMEUNIT"), "s")
+        | NONE => Option.getOpt (hdrGetString (cards, "TIMEUNIT"), "s")
       val defaultTimeUnitDays =
         case timeUnitToDays timeUnitStr of
           SOME d => d
@@ -2996,18 +2993,18 @@ struct
       fun resolveTimeRef (ctypeHead : string) : AstroTime.t =
         let
           val mjdRef =
-            case (Fits.getReal (header, "MJDREFI"), Fits.getReal (header, "MJDREFF")) of
+            case (hdrGetReal (cards, "MJDREFI"), hdrGetReal (cards, "MJDREFF")) of
               (SOME i, SOME f) => SOME (i, f)
             | (SOME i, NONE) => SOME (i, 0.0)
             | (NONE, SOME f) => SOME (0.0, f)
-            | (NONE, NONE) => Option.map (fn m => (m, 0.0)) (Fits.getReal (header, "MJDREF"))
+            | (NONE, NONE) => Option.map (fn m => (m, 0.0)) (hdrGetReal (cards, "MJDREF"))
           val jdRef =
-            case (Fits.getReal (header, "JDREFI"), Fits.getReal (header, "JDREFF")) of
+            case (hdrGetReal (cards, "JDREFI"), hdrGetReal (cards, "JDREFF")) of
               (SOME i, SOME f) => SOME (i, f)
             | (SOME i, NONE) => SOME (i, 0.0)
             | (NONE, SOME f) => SOME (0.0, f)
-            | (NONE, NONE) => Option.map (fn j => (j, 0.0)) (Fits.getReal (header, "JDREF"))
-          val dateRef = Fits.getString (header, "DATEREF")
+            | (NONE, NONE) => Option.map (fn j => (j, 0.0)) (hdrGetReal (cards, "JDREF"))
+          val dateRef = hdrGetString (cards, "DATEREF")
         in
           case mjdRef of
             SOME (m1, m2) => AstroTime.fromMjd2 (timesys, m1, m2)
@@ -3030,7 +3027,7 @@ struct
           val ctype = Option.getOpt (getStr ("CTYPE" ^ axS), "")
           val cunit = Option.getOpt (getStr ("CUNIT" ^ axS), "")
           val crpix = ensureFinite (ctx, "CRPIX" ^ axS, Option.getOpt (getReal ("CRPIX" ^ axS), 0.0))
-          val pvs = parsePvList (ctx, header, suf, ax)
+          val pvs = parsePvList (ctx, cards, suf, ax)
           val (head, tags) = splitCtype ctype
           val isTimeHead =
             head = "TIME" orelse head = "JD" orelse head = "MJD"
@@ -3065,7 +3062,7 @@ struct
                     [] => ""
                   | t :: _ => t
                 val tabOpt =
-                  if algoCode = "TAB" then SOME (resolveTab1D (ctx, header, suf, ax, docOpt))
+                  if algoCode = "TAB" then SOME (resolveTab1D (ctx, cards, suf, ax, resolveTab))
                   else NONE
                 val algo = parseSpecAlgo (algoCode, pvs, tabOpt)
                 val crvalRaw = ensureFinite (ctx, "CRVAL" ^ axS, Option.getOpt (getReal ("CRVAL" ^ axS), 0.0))
@@ -3088,13 +3085,13 @@ struct
                   case timeUnitToDays uStr of
                     SOME d => d
                   | NONE => formatErr (ctx, "unsupported time CUNIT" ^ axS ^ " '" ^ uStr ^ "'")
-                val tstartOpt = if head = "TIME" then Fits.getReal (header, "TSTART") else NONE
+                val tstartOpt = if head = "TIME" then hdrGetReal (cards, "TSTART") else NONE
                 val crvalRaw =
                   case getReal ("CRVAL" ^ axS) of
                     SOME v => ensureFinite (ctx, "CRVAL" ^ axS, v)
                   | NONE => Option.getOpt (tstartOpt, 0.0)
                 val cdeltRaw = ensureFinite (ctx, "CDELT" ^ axS, Option.getOpt (getReal ("CDELT" ^ axS), 1.0))
-                val tabOpt = if hasTabTag then SOME (resolveTab1D (ctx, header, suf, ax, docOpt)) else NONE
+                val tabOpt = if hasTabTag then SOME (resolveTab1D (ctx, cards, suf, ax, resolveTab)) else NONE
                 val refTime = resolveTimeRef head
               in
                 {ctype = ctype, cunit = uStr, crpix = crpix, crval = crvalRaw, cdelt = cdeltRaw,
@@ -3132,7 +3129,7 @@ struct
                 val crval = ensureFinite (ctx, "CRVAL" ^ axS, Option.getOpt (getReal ("CRVAL" ^ axS), 0.0))
                 val cdelt = ensureFinite (ctx, "CDELT" ^ axS, Option.getOpt (getReal ("CDELT" ^ axS), 1.0))
                 val kind =
-                  if hasTabTag then AxTab (resolveTab1D (ctx, header, suf, ax, docOpt))
+                  if hasTabTag then AxTab (resolveTab1D (ctx, cards, suf, ax, resolveTab))
                   else AxLinear
                 val _ = uScale
               in
@@ -3220,11 +3217,11 @@ struct
                 (hasTpvTag orelse List.exists (fn (m, _) => m >= 5) pvLon orelse not (List.null pvLat))
               val distortion =
                 if hasSip then
-                  Sip (parseSipFromHeader (ctx, header, suf))
+                  Sip (parseSipFromHeader (ctx, cards, suf))
                 else if hasTpvTerms then
                   Tpv {pv1 = pvLon, pv2 = pvLat}
                 else
-                  (case resolveTabLookup (ctx, header, docOpt) of
+                  (case resolveTabLookup (ctx, cards, resolveTab) of
                      SOME tab => tab
                    | NONE => NoDistortion)
               val radesysOpt =
@@ -3233,14 +3230,14 @@ struct
                 | NONE =>
                     (case getStr "RADECSYS" of
                        SOME s => SOME (toUpper s)
-                     | NONE => Option.map toUpper (Fits.getString (header, "RADESYS")))
+                     | NONE => Option.map toUpper (hdrGetString (cards, "RADESYS")))
               val equinoxOpt =
                 case getReal "EQUINOX" of
                   SOME e => SOME e
                 | NONE =>
-                    (case Fits.getReal (header, "EQUINOX") of
+                    (case hdrGetReal (cards, "EQUINOX") of
                        SOME e => SOME e
-                     | NONE => Fits.getReal (header, "EPOCH"))
+                     | NONE => hdrGetReal (cards, "EPOCH"))
               val frame =
                 if headLon = "GLON" then AstroFrame.Galactic
                 else if headLon = "SLON" then AstroFrame.Supergalactic
@@ -3414,18 +3411,18 @@ struct
       }
     end
 
-  (* ---- Serialization: toFitsHeader ---- *)
+  (* ---- Serialization: toHeaderCards ---- *)
 
-  fun toFitsHeader {wcs : t, alt : char option} : Fits.header =
+  fun toHeaderCards {wcs : t, alt : char option} : header_card list =
     let
-      val ctx = "Wcs.toFitsHeader"
+      val ctx = "Wcs.toHeaderCards"
       val suf = validateAlt (ctx, alt)
       val n = #naxis wcs
-      fun addReal (h, k, v) = Fits.setCard (h, k ^ suf, Fits.ValReal v, NONE)
-      fun addInt (h, k, v) = Fits.setCard (h, k ^ suf, Fits.ValInt (IntInf.fromInt v), NONE)
-      fun addStr (h, k, v) = Fits.setCard (h, k ^ suf, Fits.ValString v, NONE)
+      fun addReal (h, k, v) = hdrSetCard (h, k ^ suf, HdrReal v)
+      fun addInt (h, k, v) = hdrSetCard (h, k ^ suf, HdrInt (IntInf.fromInt v))
+      fun addStr (h, k, v) = hdrSetCard (h, k ^ suf, HdrString v)
 
-      val h0 = addInt (Fits.emptyHeader, "WCSAXES", n)
+      val h0 = addInt ([], "WCSAXES", n)
       fun emitAxis (i, h) =
         let
           val ax = Vector.sub (#axes wcs, i)
@@ -3541,8 +3538,8 @@ struct
                     in ht2 end
                 | TabLookup {extName, ...} =>
                     let
-                      val ht1 = Fits.setCard (h3, "CPDIS1", Fits.ValString "Lookup", NONE)
-                      val ht2 = Fits.setCard (ht1, "DP1.EXTNAME", Fits.ValString extName, NONE)
+                      val ht1 = hdrSetCard (h3, "CPDIS1", HdrString "Lookup")
+                      val ht2 = hdrSetCard (ht1, "DP1.EXTNAME", HdrString extName)
                     in ht2 end
             in h4 end
 
@@ -3555,9 +3552,9 @@ struct
                AxTime {scale, refTime, ...} =>
                  let
                    val ax = Vector.sub (#axes wcs, i)
-                   val ht1 = Fits.setCard (hCel, "TIMESYS", Fits.ValString (AstroTime.scaleToString scale), NONE)
-                   val ht2 = Fits.setCard (ht1, "TIMEUNIT", Fits.ValString (#cunit ax), NONE)
-                   val ht3 = Fits.setCard (ht2, "MJDREF", Fits.ValReal (AstroTime.toMjd refTime), NONE)
+                   val ht1 = hdrSetCard (hCel, "TIMESYS", HdrString (AstroTime.scaleToString scale))
+                   val ht2 = hdrSetCard (ht1, "TIMEUNIT", HdrString (#cunit ax))
+                   val ht3 = hdrSetCard (ht2, "MJDREF", HdrReal (AstroTime.toMjd refTime))
                  in ht3 end
              | _ => hCel)
     in

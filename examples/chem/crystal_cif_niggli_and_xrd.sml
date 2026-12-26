@@ -36,9 +36,9 @@ struct
                      andalso Vector.length (#sites nacl) = 8,
                      "NaCl space-group expansion failed")
 
-      val cifRound = ChemCrystal.parseCif (ChemCrystal.toCif nacl)
-      val poscarRound = ChemCrystal.parsePoscar (ChemCrystal.toPoscar {direct = true} nacl)
-      val extXyzRound = ChemCrystal.parseExtXyz (ChemCrystal.toExtXyz nacl)
+      val cifRound = ChemCrystalIo.parseCif (ChemCrystalIo.toCif nacl)
+      val poscarRound = ChemCrystalIo.parsePoscar (ChemCrystalIo.toPoscar {direct = true} nacl)
+      val extXyzRound = ChemCrystalIo.parseExtXyz (ChemCrystalIo.toExtXyz nacl)
       val () = need (Vector.length (#sites cifRound) = 8
                      andalso Vector.length (#sites poscarRound) = 8
                      andalso Vector.length (#sites extXyzRound) = 8,

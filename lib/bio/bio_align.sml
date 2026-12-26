@@ -47,13 +47,24 @@ struct
     limits : BioLimits.limits
   }
 
+  datatype cigar_op =
+      Match of int
+    | Ins of int
+    | Del of int
+    | RefSkip of int
+    | SoftClip of int
+    | HardClip of int
+    | Pad of int
+    | SeqMatch of int
+    | SeqDiff of int
+
   type alignment = {
     score : int,
     queryStart : int,
     queryStop : int,
     targetStart : int,
     targetStop : int,
-    cigar : BioSam.cigar_op list,
+    cigar : cigar_op list,
     matches : int,
     mismatches : int,
     gaps : int
@@ -63,7 +74,7 @@ struct
     editDistance : int,
     targetStart : int,
     targetStop : int,
-    cigar : BioSam.cigar_op list option
+    cigar : cigar_op list option
   }
 
   type karlin_altschul = {
@@ -470,29 +481,29 @@ struct
 
   (* ---- CIGAR Utilities ---- *)
 
-  fun mergeCigar (ops : BioSam.cigar_op list) : BioSam.cigar_op list =
+  fun mergeCigar (ops : cigar_op list) : cigar_op list =
     let
-      fun push (op1 : BioSam.cigar_op, []) = [op1]
+      fun push (op1 : cigar_op, []) = [op1]
         | push (op1, prev :: rest) =
             case (prev, op1) of
-              (BioSam.Match a, BioSam.Match b) => BioSam.Match (a + b) :: rest
-            | (BioSam.Ins a, BioSam.Ins b) => BioSam.Ins (a + b) :: rest
-            | (BioSam.Del a, BioSam.Del b) => BioSam.Del (a + b) :: rest
-            | (BioSam.RefSkip a, BioSam.RefSkip b) => BioSam.RefSkip (a + b) :: rest
-            | (BioSam.SoftClip a, BioSam.SoftClip b) => BioSam.SoftClip (a + b) :: rest
-            | (BioSam.HardClip a, BioSam.HardClip b) => BioSam.HardClip (a + b) :: rest
-            | (BioSam.Pad a, BioSam.Pad b) => BioSam.Pad (a + b) :: rest
-            | (BioSam.SeqMatch a, BioSam.SeqMatch b) => BioSam.SeqMatch (a + b) :: rest
-            | (BioSam.SeqDiff a, BioSam.SeqDiff b) => BioSam.SeqDiff (a + b) :: rest
+              (Match a, Match b) => Match (a + b) :: rest
+            | (Ins a, Ins b) => Ins (a + b) :: rest
+            | (Del a, Del b) => Del (a + b) :: rest
+            | (RefSkip a, RefSkip b) => RefSkip (a + b) :: rest
+            | (SoftClip a, SoftClip b) => SoftClip (a + b) :: rest
+            | (HardClip a, HardClip b) => HardClip (a + b) :: rest
+            | (Pad a, Pad b) => Pad (a + b) :: rest
+            | (SeqMatch a, SeqMatch b) => SeqMatch (a + b) :: rest
+            | (SeqDiff a, SeqDiff b) => SeqDiff (a + b) :: rest
             | _ => op1 :: prev :: rest
       fun filterZero [] = []
         | filterZero (x :: xs) =
             let
               val len =
                 case x of
-                  BioSam.Match k => k | BioSam.Ins k => k | BioSam.Del k => k
-                | BioSam.RefSkip k => k | BioSam.SoftClip k => k | BioSam.HardClip k => k
-                | BioSam.Pad k => k | BioSam.SeqMatch k => k | BioSam.SeqDiff k => k
+                  Match k => k | Ins k => k | Del k => k
+                | RefSkip k => k | SoftClip k => k | HardClip k => k
+                | Pad k => k | SeqMatch k => k | SeqDiff k => k
             in
               if len <= 0 then filterZero xs else x :: filterZero xs
             end
@@ -500,15 +511,15 @@ struct
       List.rev (List.foldl push [] (filterZero ops))
     end
 
-  fun summarizeCigar (query : BioSeq.seq, target : BioSeq.seq, qStart : int, tStart : int, cigar : BioSam.cigar_op list)
+  fun summarizeCigar (query : BioSeq.seq, target : BioSeq.seq, qStart : int, tStart : int, cigar : cigar_op list)
       : {matches : int, mismatches : int, gaps : int} =
     let
       fun step ([], _, _, m, x, g) = {matches = m, mismatches = x, gaps = g}
         | step (op1 :: rest, qi, tj, m, x, g) =
             case op1 of
-              BioSam.SeqMatch k => step (rest, qi + k, tj + k, m + k, x, g)
-            | BioSam.SeqDiff k => step (rest, qi + k, tj + k, m, x + k, g)
-            | BioSam.Match k =>
+              SeqMatch k => step (rest, qi + k, tj + k, m + k, x, g)
+            | SeqDiff k => step (rest, qi + k, tj + k, m, x + k, g)
+            | Match k =>
                 let
                   fun countM (off, mm, xx) =
                     if off >= k then (mm, xx)
@@ -520,12 +531,12 @@ struct
                 in
                   step (rest, qi + k, tj + k, m + mm, x + xx, g)
                 end
-            | BioSam.Ins k => step (rest, qi + k, tj, m, x, g + k)
-            | BioSam.Del k => step (rest, qi, tj + k, m, x, g + k)
-            | BioSam.RefSkip k => step (rest, qi, tj + k, m, x, g + k)
-            | BioSam.SoftClip k => step (rest, qi + k, tj, m, x, g)
-            | BioSam.HardClip _ => step (rest, qi, tj, m, x, g)
-            | BioSam.Pad _ => step (rest, qi, tj, m, x, g)
+            | Ins k => step (rest, qi + k, tj, m, x, g + k)
+            | Del k => step (rest, qi, tj + k, m, x, g + k)
+            | RefSkip k => step (rest, qi, tj + k, m, x, g + k)
+            | SoftClip k => step (rest, qi + k, tj, m, x, g)
+            | HardClip _ => step (rest, qi, tj, m, x, g)
+            | Pad _ => step (rest, qi, tj, m, x, g)
     in
       step (cigar, qStart, tStart, 0, 0, 0)
     end
@@ -650,13 +661,13 @@ struct
     end
 
   fun myersReconstructCigar (query : BioSeq.seq, target : BioSeq.seq, qStart : int, qLen : int, tStart : int, tLen : int)
-      : BioSam.cigar_op list =
+      : cigar_op list =
     let
-      fun recAlign (qs : int, ql : int, ts : int, tl : int) : BioSam.cigar_op list =
+      fun recAlign (qs : int, ql : int, ts : int, tl : int) : cigar_op list =
         if ql = 0 then
-          if tl = 0 then [] else [BioSam.Del tl]
+          if tl = 0 then [] else [Del tl]
         else if tl = 0 then
-          [BioSam.Ins ql]
+          [Ins ql]
         else if ql = 1 then
           let
             val qc = BioSeq.sub (query, qs)
@@ -667,12 +678,12 @@ struct
           in
             case findMatch 0 of
               SOME j =>
-                (if j > 0 then [BioSam.Del j] else []) @
-                [BioSam.SeqMatch 1] @
-                (if tl - 1 - j > 0 then [BioSam.Del (tl - 1 - j)] else [])
+                (if j > 0 then [Del j] else []) @
+                [SeqMatch 1] @
+                (if tl - 1 - j > 0 then [Del (tl - 1 - j)] else [])
             | NONE =>
-                [BioSam.SeqDiff 1] @
-                (if tl > 1 then [BioSam.Del (tl - 1)] else [])
+                [SeqDiff 1] @
+                (if tl > 1 then [Del (tl - 1)] else [])
           end
         else if tl = 1 then
           let
@@ -684,12 +695,12 @@ struct
           in
             case findMatch 0 of
               SOME i =>
-                (if i > 0 then [BioSam.Ins i] else []) @
-                [BioSam.SeqMatch 1] @
-                (if ql - 1 - i > 0 then [BioSam.Ins (ql - 1 - i)] else [])
+                (if i > 0 then [Ins i] else []) @
+                [SeqMatch 1] @
+                (if ql - 1 - i > 0 then [Ins (ql - 1 - i)] else [])
             | NONE =>
-                [BioSam.SeqDiff 1] @
-                (if ql > 1 then [BioSam.Ins (ql - 1)] else [])
+                [SeqDiff 1] @
+                (if ql > 1 then [Ins (ql - 1)] else [])
           end
         else
           let
@@ -737,7 +748,7 @@ struct
              let
                val cig =
                  if not findCigar then NONE
-                 else SOME (if tStop = 0 then [] else [BioSam.Del tStop])
+                 else SOME (if tStop = 0 then [] else [Del tStop])
              in
                SOME {editDistance = dist, targetStart = 0, targetStop = tStop, cigar = cig}
              end
@@ -749,7 +760,7 @@ struct
          in
            if not ok then NONE
            else
-             let val cig = if findCigar then SOME [BioSam.Ins qLen] else NONE in
+             let val cig = if findCigar then SOME [Ins qLen] else NONE in
                SOME {editDistance = dist, targetStart = 0, targetStop = 0, cigar = cig}
              end
          end
@@ -830,7 +841,7 @@ struct
                          end
                    val cig =
                      if not findCigar then NONE
-                     else if dist = 0 andalso mode <> MyersGlobal then SOME [BioSam.SeqMatch qLen]
+                     else if dist = 0 andalso mode <> MyersGlobal then SOME [SeqMatch qLen]
                      else SOME (myersReconstructCigar (query, target, 0, qLen, tStart, tStop - tStart))
                  in
                    SOME {
@@ -883,7 +894,7 @@ struct
 
   fun buildResult (query : BioSeq.seq, target : BioSeq.seq,
                    score : int, qStart : int, qStop : int, tStart : int, tStop : int,
-                   cigar : BioSam.cigar_op list) : alignment =
+                   cigar : cigar_op list) : alignment =
     let
       val merged = mergeCigar cigar
       val {matches, mismatches, gaps} = summarizeCigar (query, target, qStart, tStart, merged)
@@ -901,9 +912,9 @@ struct
       }
     end
 
-  fun opForPair (query : BioSeq.seq, target : BioSeq.seq, qi : int, tj : int) : BioSam.cigar_op =
-    if BioSeq.sub (query, qi) = BioSeq.sub (target, tj) then BioSam.SeqMatch 1
-    else BioSam.SeqDiff 1
+  fun opForPair (query : BioSeq.seq, target : BioSeq.seq, qi : int, tj : int) : cigar_op =
+    if BioSeq.sub (query, qi) = BioSeq.sub (target, tj) then SeqMatch 1
+    else SeqDiff 1
 
   (* ---- ExactDp: LinearGap ---- *)
 
@@ -977,15 +988,15 @@ struct
                   in
                     findMaxJ (0, !bestScore, !bestI, !bestJ)
                   end
-            fun trace (ri : int, rj : int, acc : BioSam.cigar_op list) : int * int * BioSam.cigar_op list =
+            fun trace (ri : int, rj : int, acc : cigar_op list) : int * int * cigar_op list =
               let val d = Word8Array.sub (dirs, ri * stride + rj) in
                 if d = 0w0 then (ri, rj, acc)
                 else if d = 0w1 then
                   trace (ri - 1, rj - 1, opForPair (query, target, ri - 1, rj - 1) :: acc)
                 else if d = 0w2 then
-                  trace (ri - 1, rj, BioSam.Ins 1 :: acc)
+                  trace (ri - 1, rj, Ins 1 :: acc)
                 else
-                  trace (ri, rj - 1, BioSam.Del 1 :: acc)
+                  trace (ri, rj - 1, Del 1 :: acc)
               end
             val (qStart, tStart, ops) = trace (endI, endJ, [])
           in
@@ -1124,7 +1135,7 @@ struct
                     findMaxJ (0, !bestScore, !bestI, !bestJ)
                   end
             (* state: 0 = H, 1 = E (Del), 2 = F (Ins) *)
-            fun trace (ri : int, rj : int, st : int, acc : BioSam.cigar_op list) : int * int * BioSam.cigar_op list =
+            fun trace (ri : int, rj : int, st : int, acc : cigar_op list) : int * int * cigar_op list =
               let
                 val b = Word8Array.sub (dirs, ri * stride + rj)
                 val hChoice = Word8.andb (b, 0w3)
@@ -1141,13 +1152,13 @@ struct
                   if rj = 0 then (ri, rj, acc)
                   else
                     let val nextSt = if Word8.andb (b, 0w4) <> 0w0 then 1 else 0 in
-                      trace (ri, rj - 1, nextSt, BioSam.Del 1 :: acc)
+                      trace (ri, rj - 1, nextSt, Del 1 :: acc)
                     end
                 else
                   if ri = 0 then (ri, rj, acc)
                   else
                     let val nextSt = if Word8.andb (b, 0w8) <> 0w0 then 2 else 0 in
-                      trace (ri - 1, rj, nextSt, BioSam.Ins 1 :: acc)
+                      trace (ri - 1, rj, nextSt, Ins 1 :: acc)
                     end
               end
             val (qStart, tStart, ops) = trace (endI, endJ, 0, [])
@@ -1321,7 +1332,7 @@ struct
                     findMaxJ (0, !bestScore, !bestI, !bestJ)
                   end
             (* st: 0=H, 1=E1, 2=F1, 3=E2, 4=F2 *)
-            fun trace (ri : int, rj : int, st : int, acc : BioSam.cigar_op list) : int * int * BioSam.cigar_op list =
+            fun trace (ri : int, rj : int, st : int, acc : cigar_op list) : int * int * cigar_op list =
               let
                 val b = Word8Array.sub (dirs, ri * stride + rj)
                 val hc = Word8.andb (b, 0w7)
@@ -1338,25 +1349,25 @@ struct
                   if rj = 0 then (ri, rj, acc)
                   else
                     let val nextSt = if Word8.andb (b, 0w8) <> 0w0 then 1 else 0 in
-                      trace (ri, rj - 1, nextSt, BioSam.Del 1 :: acc)
+                      trace (ri, rj - 1, nextSt, Del 1 :: acc)
                     end
                 else if st = 2 then
                   if ri = 0 then (ri, rj, acc)
                   else
                     let val nextSt = if Word8.andb (b, 0w16) <> 0w0 then 2 else 0 in
-                      trace (ri - 1, rj, nextSt, BioSam.Ins 1 :: acc)
+                      trace (ri - 1, rj, nextSt, Ins 1 :: acc)
                     end
                 else if st = 3 then
                   if rj = 0 then (ri, rj, acc)
                   else
                     let val nextSt = if Word8.andb (b, 0w32) <> 0w0 then 3 else 0 in
-                      trace (ri, rj - 1, nextSt, BioSam.Del 1 :: acc)
+                      trace (ri, rj - 1, nextSt, Del 1 :: acc)
                     end
                 else
                   if ri = 0 then (ri, rj, acc)
                   else
                     let val nextSt = if Word8.andb (b, 0w64) <> 0w0 then 4 else 0 in
-                      trace (ri - 1, rj, nextSt, BioSam.Ins 1 :: acc)
+                      trace (ri - 1, rj, nextSt, Ins 1 :: acc)
                     end
               end
             val (qStart, tStart, ops) = trace (endI, endJ, 0, [])
@@ -1524,11 +1535,11 @@ struct
           colLoop (1, prev, curr)
         end
 
-      fun recSolve (qs : int, ql : int, ts : int, tl : int) : BioSam.cigar_op list =
+      fun recSolve (qs : int, ql : int, ts : int, tl : int) : cigar_op list =
         if ql = 0 then
-          if tl = 0 then [] else [BioSam.Del tl]
+          if tl = 0 then [] else [Del tl]
         else if tl = 0 then
-          [BioSam.Ins ql]
+          [Ins ql]
         else if ql = 1 then
           let
             val qc = BioSeq.sub (query, qs)
@@ -1541,11 +1552,11 @@ struct
             val (bj, bd) = bestPos (0, 0, ~1)
           in
             if bd > 0 then
-              (if bj > 0 then [BioSam.Del bj] else []) @
+              (if bj > 0 then [Del bj] else []) @
               [opForPair (query, target, qs, ts + bj)] @
-              (if tl - 1 - bj > 0 then [BioSam.Del (tl - 1 - bj)] else [])
+              (if tl - 1 - bj > 0 then [Del (tl - 1 - bj)] else [])
             else
-              [BioSam.Ins 1, BioSam.Del tl]
+              [Ins 1, Del tl]
           end
         else if tl = 1 then
           let
@@ -1559,11 +1570,11 @@ struct
             val (bi, bd) = bestPos (0, 0, ~1)
           in
             if bd > 0 then
-              (if bi > 0 then [BioSam.Ins bi] else []) @
+              (if bi > 0 then [Ins bi] else []) @
               [opForPair (query, target, qs + bi, ts)] @
-              (if ql - 1 - bi > 0 then [BioSam.Ins (ql - 1 - bi)] else [])
+              (if ql - 1 - bi > 0 then [Ins (ql - 1 - bi)] else [])
             else
-              [BioSam.Del 1, BioSam.Ins ql]
+              [Del 1, Ins ql]
           end
         else if ql >= tl then
           let
@@ -1786,7 +1797,7 @@ struct
       (* Small exact Gotoh DP respecting boundary open states when ql <= 2 orelse tl <= 2 *)
       fun smallGotoh (qs : int, ql : int, ts : int, tl : int,
                       topIsIns : boundary_state, botIsIns : boundary_state,
-                      leftIsDel : boundary_state, rightIsDel : boundary_state) : BioSam.cigar_op list =
+                      leftIsDel : boundary_state, rightIsDel : boundary_state) : cigar_op list =
         let
           val stride = tl + 1
           val hArr = Array.array ((ql + 1) * stride, negInf)
@@ -1874,7 +1885,7 @@ struct
             if botIsIns = BOpenGap then 2
             else if rightIsDel = BOpenGap then 1
             else 0
-          fun trace (ri : int, rj : int, st : int, acc : BioSam.cigar_op list) =
+          fun trace (ri : int, rj : int, st : int, acc : cigar_op list) =
             if ri = 0 andalso rj = 0 then acc
             else
               let
@@ -1888,11 +1899,11 @@ struct
                   else trace (ri, rj, 2, acc)
                 else if st = 1 then
                   let val nextSt = if Word8.andb (b, 0w4) <> 0w0 then 1 else 0 in
-                    trace (ri, rj - 1, nextSt, BioSam.Del 1 :: acc)
+                    trace (ri, rj - 1, nextSt, Del 1 :: acc)
                   end
                 else
                   let val nextSt = if Word8.andb (b, 0w8) <> 0w0 then 2 else 0 in
-                    trace (ri - 1, rj, nextSt, BioSam.Ins 1 :: acc)
+                    trace (ri - 1, rj, nextSt, Ins 1 :: acc)
                   end
               end
         in
@@ -1901,11 +1912,11 @@ struct
 
       fun recSolve (qs : int, ql : int, ts : int, tl : int,
                     topIsIns : boundary_state, botIsIns : boundary_state,
-                    leftIsDel : boundary_state, rightIsDel : boundary_state) : BioSam.cigar_op list =
+                    leftIsDel : boundary_state, rightIsDel : boundary_state) : cigar_op list =
         if ql = 0 then
-          if tl = 0 then [] else [BioSam.Del tl]
+          if tl = 0 then [] else [Del tl]
         else if tl = 0 then
-          [BioSam.Ins ql]
+          [Ins ql]
         else if ql <= 2 orelse tl <= 2 then
           smallGotoh (qs, ql, ts, tl, topIsIns, botIsIns, leftIsDel, rightIsDel)
         else if ql >= tl then
@@ -2086,7 +2097,7 @@ struct
                     if jLo > jHi then (!bestScore, !bestI, !bestJ)
                     else findMaxJ (jLo, !bestScore, !bestI, !bestJ)
                   end
-            fun trace (ri : int, rj : int, st : int, acc : BioSam.cigar_op list) =
+            fun trace (ri : int, rj : int, st : int, acc : cigar_op list) =
               let
                 val off = bandIdx (ri, rj)
               in
@@ -2108,25 +2119,25 @@ struct
                       if rj = 0 then (ri, rj, acc)
                       else
                         let val nst = if Word8.andb (b, 0w8) <> 0w0 then 1 else 0 in
-                          trace (ri, rj - 1, nst, BioSam.Del 1 :: acc)
+                          trace (ri, rj - 1, nst, Del 1 :: acc)
                         end
                     else if st = 2 then
                       if ri = 0 then (ri, rj, acc)
                       else
                         let val nst = if Word8.andb (b, 0w16) <> 0w0 then 2 else 0 in
-                          trace (ri - 1, rj, nst, BioSam.Ins 1 :: acc)
+                          trace (ri - 1, rj, nst, Ins 1 :: acc)
                         end
                     else if st = 3 then
                       if rj = 0 then (ri, rj, acc)
                       else
                         let val nst = if Word8.andb (b, 0w32) <> 0w0 then 3 else 0 in
-                          trace (ri, rj - 1, nst, BioSam.Del 1 :: acc)
+                          trace (ri, rj - 1, nst, Del 1 :: acc)
                         end
                     else
                       if ri = 0 then (ri, rj, acc)
                       else
                         let val nst = if Word8.andb (b, 0w64) <> 0w0 then 4 else 0 in
-                          trace (ri - 1, rj, nst, BioSam.Ins 1 :: acc)
+                          trace (ri - 1, rj, nst, Ins 1 :: acc)
                         end
                   end
               end
@@ -2492,7 +2503,7 @@ struct
           end
 
       val (endSc, endI, endJ) = runRows (1, r0Lo, r0Hi, pH0, pE1_0, pF1_0, pE2_0, pF2_0)
-      fun trace (ri : int, rj : int, st : int, acc : BioSam.cigar_op list) =
+      fun trace (ri : int, rj : int, st : int, acc : cigar_op list) =
         if ri < 0 orelse ri >= DynArray.length rowTraces then (ri, rj, acc)
         else
           let
@@ -2517,25 +2528,25 @@ struct
                   if rj = 0 then (ri, rj, acc)
                   else
                     let val nst = if Word8.andb (b, 0w8) <> 0w0 then 1 else 0 in
-                      trace (ri, rj - 1, nst, BioSam.Del 1 :: acc)
+                      trace (ri, rj - 1, nst, Del 1 :: acc)
                     end
                 else if st = 2 then
                   if ri = 0 then (ri, rj, acc)
                   else
                     let val nst = if Word8.andb (b, 0w16) <> 0w0 then 2 else 0 in
-                      trace (ri - 1, rj, nst, BioSam.Ins 1 :: acc)
+                      trace (ri - 1, rj, nst, Ins 1 :: acc)
                     end
                 else if st = 3 then
                   if rj = 0 then (ri, rj, acc)
                   else
                     let val nst = if Word8.andb (b, 0w32) <> 0w0 then 3 else 0 in
-                      trace (ri, rj - 1, nst, BioSam.Del 1 :: acc)
+                      trace (ri, rj - 1, nst, Del 1 :: acc)
                     end
                 else
                   if ri = 0 then (ri, rj, acc)
                   else
                     let val nst = if Word8.andb (b, 0w64) <> 0w0 then 4 else 0 in
-                      trace (ri - 1, rj, nst, BioSam.Ins 1 :: acc)
+                      trace (ri - 1, rj, nst, Ins 1 :: acc)
                     end
               end
           end
@@ -2732,7 +2743,7 @@ struct
           end
 
       val (score, finalId, endI, endJ) = run ()
-      fun reconstruct (id : int, acc : BioSam.cigar_op list) : int * int * BioSam.cigar_op list =
+      fun reconstruct (id : int, acc : cigar_op list) : int * int * cigar_op list =
         if id < 0 then (0, 0, acc)
         else
           let val {parent, kind, qi, tj, len} = DynArray.sub (nodes, id) in
@@ -2746,9 +2757,9 @@ struct
                 reconstruct (parent, addDiag (len - 1, acc))
               end
             else if kind = 2 then
-              reconstruct (parent, BioSam.Ins len :: acc)
+              reconstruct (parent, Ins len :: acc)
             else
-              reconstruct (parent, BioSam.Del len :: acc)
+              reconstruct (parent, Del len :: acc)
           end
       val (qStart, tStart, ops) = reconstruct (finalId, [])
     in
@@ -2804,12 +2815,12 @@ struct
        val qBuf = CharBuf.new 64
        val mBuf = CharBuf.new 64
        val tBuf = CharBuf.new 64
-       fun emit (ops : BioSam.cigar_op list, qi : int, tj : int) : unit =
+       fun emit (ops : cigar_op list, qi : int, tj : int) : unit =
          case ops of
            [] => ()
          | op1 :: rest =>
              (case op1 of
-                BioSam.SeqMatch k =>
+                SeqMatch k =>
                   let
                     fun go off =
                       if off >= k then ()
@@ -2821,7 +2832,7 @@ struct
                            CharBuf.pushChar (tBuf, tc);
                            go (off + 1) end
                   in go 0; emit (rest, qi + k, tj + k) end
-              | BioSam.SeqDiff k =>
+              | SeqDiff k =>
                   let
                     fun go off =
                       if off >= k then ()
@@ -2833,7 +2844,7 @@ struct
                            CharBuf.pushChar (tBuf, tc);
                            go (off + 1) end
                   in go 0; emit (rest, qi + k, tj + k) end
-              | BioSam.Match k =>
+              | Match k =>
                   let
                     fun go off =
                       if off >= k then ()
@@ -2846,7 +2857,7 @@ struct
                            CharBuf.pushChar (tBuf, tc);
                            go (off + 1) end
                   in go 0; emit (rest, qi + k, tj + k) end
-              | BioSam.Ins k =>
+              | Ins k =>
                   let
                     fun go off =
                       if off >= k then ()
@@ -2856,7 +2867,7 @@ struct
                          CharBuf.pushChar (tBuf, #"-");
                          go (off + 1))
                   in go 0; emit (rest, qi + k, tj) end
-              | BioSam.Del k =>
+              | Del k =>
                   let
                     fun go off =
                       if off >= k then ()
@@ -2866,7 +2877,7 @@ struct
                          CharBuf.pushChar (tBuf, BioSeq.sub (target, tj + off));
                          go (off + 1))
                   in go 0; emit (rest, qi, tj + k) end
-              | BioSam.RefSkip k =>
+              | RefSkip k =>
                   let
                     fun go off =
                       if off >= k then ()
@@ -2876,9 +2887,9 @@ struct
                          CharBuf.pushChar (tBuf, BioSeq.sub (target, tj + off));
                          go (off + 1))
                   in go 0; emit (rest, qi, tj + k) end
-              | BioSam.SoftClip k => emit (rest, qi + k, tj)
-              | BioSam.HardClip _ => emit (rest, qi, tj)
-              | BioSam.Pad _ => emit (rest, qi, tj))
+              | SoftClip k => emit (rest, qi + k, tj)
+              | HardClip _ => emit (rest, qi, tj)
+              | Pad _ => emit (rest, qi, tj))
      in
        emit (#cigar aln, #queryStart aln, #targetStart aln);
        {

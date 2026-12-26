@@ -2,7 +2,7 @@
    `lib/chem`, `lib/draw`, `lib/svg/draw`, and `lib/viz`.
    Rune-only (AGENTS.md). *)
 requires
-  collections color geom2d geom3d font image draw svg svg/draw viz chem
+  collections color geom2d geom3d font image draw svg svg/draw viz chem chem/io
 end
 exports (
   signature CHEM_DRAW_THEME, structure ChemDrawTheme,

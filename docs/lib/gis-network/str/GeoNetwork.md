@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`GEO_NETWORK`](../sig/GEO_NETWORK.md) |
 | Status | required |
-| Members | 43 |
+| Members | 39 |
 | Tests | not listed |
 | Source | [lib/gis/network/geo\_network.sml](../../../../lib/gis/network/geo_network.sml) |
 
@@ -32,9 +32,11 @@ What each means is on [`GEO_NETWORK`](../sig/GEO_NETWORK.md); the types are this
 | type | [`edge_info`](../sig/GEO_NETWORK.md#type-edge_info) | `{dst : int, geom : {dim : GeoGeom.dim, geom : GeoGeom.geom, srid : int option}, id : int, lengthMeters : real, maxSpeedKmh : real, name : string option, reverseEdge : int option, roadClass : string option, src : int, tags : (string * string) list, travelTimeSec : real}` |
 | type | [`node_id`](../sig/GEO_NETWORK.md#type-node_id) | `int` |
 | datatype | [`restriction_kind`](../sig/GEO_NETWORK.md#type-restriction_kind) | `NoLeftTurn` &#124; `NoRightTurn` &#124; `NoUTurn` &#124; `NoStraightOn` &#124; `OnlyStraightOn` &#124; `OnlyLeftTurn` &#124; `OnlyRightTurn` |
+| type | [`segment_spec`](../sig/GEO_NETWORK.md#type-segment_spec) | `{coords : {m : real option, x : real, y : real, z : real option} vector, dst : int, forward : bool, name : string option, reverse : bool, roadClass : string option, speedKmh : real, src : int, tags : (string * string) list, wayId : IntInf.int option}` |
 | type | [`snap_result`](../sig/GEO_NETWORK.md#type-snap_result) | `{coord : {m : real option, x : real, y : real, z : real option}, distMeters : real, edge : int, fraction : real, nearestNode : int}` |
 | type | [`t`](../sig/GEO_NETWORK.md#type-t) | *a type of its own* |
 | type | [`turn_restriction`](../sig/GEO_NETWORK.md#type-turn_restriction) | `{fromEdge : int, kind : restriction_kind, toEdge : int, viaNode : int}` |
+| type | [`way_restriction`](../sig/GEO_NETWORK.md#type-way_restriction) | `{fromWay : IntInf.int, kind : restriction_kind, toWay : IntInf.int, viaNode : int}` |
 | val | [`addTurnRestriction`](../sig/GEO_NETWORK.md#val-addturnrestriction) | `t * turn_restriction -> t` |
 | val | [`addTurnRestrictions`](../sig/GEO_NETWORK.md#val-addturnrestrictions) | `t * turn_restriction list -> t` |
 | val | [`defaultBuildOptions`](../sig/GEO_NETWORK.md#val-defaultbuildoptions) | `build_options` |
@@ -49,14 +51,7 @@ What each means is on [`GEO_NETWORK`](../sig/GEO_NETWORK.md); the types are this
 | val | [`edgeTravelTimeSec`](../sig/GEO_NETWORK.md#val-edgetraveltimesec) | `t * int -> real` |
 | val | [`fromGeoms`](../sig/GEO_NETWORK.md#val-fromgeoms) | `({dim : GeoGeom.dim, geom : GeoGeom.geom, srid : int option} * edge_attrs) list -> t` |
 | val | [`fromGeomsWith`](../sig/GEO_NETWORK.md#val-fromgeomswith) | `build_options -> ({dim : GeoGeom.dim, geom : GeoGeom.geom, srid : int option} * edge_attrs) list -> t` |
-| val | [`fromOsm`](../sig/GEO_NETWORK.md#val-fromosm) | `{changesets : {closedAt : DateTime.instant option, commentsCount : int option, createdAt : DateTime.instant option, id : IntInf.int, maxLat : real option, maxLon : real option, minLat : real option, minLon : real option, numChanges : int option, openFlag : bool option, tags : (string * string) list, uid : int option, user : string option} list, header : {bbox : {bottom : real, left : real, right : real, top : real} option, optionalFeatures : string list, osmosisReplicationBaseUrl : string option, osmosisReplicationSeqNum : IntInf.int option, osmosisReplicationTimestamp : IntInf.int option, requiredFeatures : string list, source : string option, writingProgram : string option} option, nodes : {id : IntInf.int, info : {changeset : IntInf.int option, timestamp : DateTime.instant option, uid : int option, user : string option, version : int option, visible : bool option} option, lat : real, lon : real, tags : (string * string) list} list, relations : {id : IntInf.int, info : {changeset : IntInf.int option, timestamp : DateTime.instant option, uid : int option, user : string option, version : int option, visible : bool option} option, members : {memberType : Osm.member_type, refId : IntInf.int, role : string} list, tags : (string * string) list} list, ways : {id : IntInf.int, info : {changeset : IntInf.int option, timestamp : DateTime.instant option, uid : int option, user : string option, version : int option, visible : bool option} option, refs : IntInf.int vector, tags : (string * string) list} list} -> t` |
-| val | [`fromOsmFile`](../sig/GEO_NETWORK.md#val-fromosmfile) | `Osm.format * string -> t` |
-| val | [`fromOsmFileWith`](../sig/GEO_NETWORK.md#val-fromosmfilewith) | `build_options -> Osm.format * string -> t` |
-| val | [`fromOsmPbf`](../sig/GEO_NETWORK.md#val-fromosmpbf) | `Word8Vector.vector -> t` |
-| val | [`fromOsmPbfWith`](../sig/GEO_NETWORK.md#val-fromosmpbfwith) | `build_options -> Word8Vector.vector -> t` |
-| val | [`fromOsmWith`](../sig/GEO_NETWORK.md#val-fromosmwith) | `build_options -> {changesets : {closedAt : DateTime.instant option, commentsCount : int option, createdAt : DateTime.instant option, id : IntInf.int, maxLat : real option, maxLon : real option, minLat : real option, minLon : real option, numChanges : int option, openFlag : bool option, tags : (string * string) list, uid : int option, user : string option} list, header : {bbox : {bottom : real, left : real, right : real, top : real} option, optionalFeatures : string list, osmosisReplicationBaseUrl : string option, osmosisReplicationSeqNum : IntInf.int option, osmosisReplicationTimestamp : IntInf.int option, requiredFeatures : string list, source : string option, writingProgram : string option} option, nodes : {id : IntInf.int, info : {changeset : IntInf.int option, timestamp : DateTime.instant option, uid : int option, user : string option, version : int option, visible : bool option} option, lat : real, lon : real, tags : (string * string) list} list, relations : {id : IntInf.int, info : {changeset : IntInf.int option, timestamp : DateTime.instant option, uid : int option, user : string option, version : int option, visible : bool option} option, members : {memberType : Osm.member_type, refId : IntInf.int, role : string} list, tags : (string * string) list} list, ways : {id : IntInf.int, info : {changeset : IntInf.int option, timestamp : DateTime.instant option, uid : int option, user : string option, version : int option, visible : bool option} option, refs : IntInf.int vector, tags : (string * string) list} list} -> t` |
-| val | [`fromOsmXml`](../sig/GEO_NETWORK.md#val-fromosmxml) | `string -> t` |
-| val | [`fromOsmXmlWith`](../sig/GEO_NETWORK.md#val-fromosmxmlwith) | `build_options -> string -> t` |
+| val | [`fromSegments`](../sig/GEO_NETWORK.md#val-fromsegments) | `{nodes : {m : real option, x : real, y : real, z : real option} vector, segments : segment_spec list, wayRestrictions : way_restriction list} -> t` |
 | val | [`graph`](../sig/GEO_NETWORK.md#val-graph) | `t -> GraphCsr.t` |
 | val | [`isTurnAllowed`](../sig/GEO_NETWORK.md#val-isturnallowed) | `t * int * int * int -> bool` |
 | val | [`maxSpeedMps`](../sig/GEO_NETWORK.md#val-maxspeedmps) | `t -> real` |
@@ -66,6 +61,7 @@ What each means is on [`GEO_NETWORK`](../sig/GEO_NETWORK.md); the types are this
 | val | [`nodeCoord`](../sig/GEO_NETWORK.md#val-nodecoord) | `t * int -> {m : real option, x : real, y : real, z : real option}` |
 | val | [`nodeCount`](../sig/GEO_NETWORK.md#val-nodecount) | `t -> int` |
 | val | [`nodeIndex`](../sig/GEO_NETWORK.md#val-nodeindex) | `t -> int GeoIndex.t` |
+| val | [`resolveSpeedKmh`](../sig/GEO_NETWORK.md#val-resolvespeedkmh) | `build_options * (string * string) list * string option -> real` |
 | val | [`restrictionsFrom`](../sig/GEO_NETWORK.md#val-restrictionsfrom) | `t * int -> turn_restriction list` |
 | val | [`turnRestrictions`](../sig/GEO_NETWORK.md#val-turnrestrictions) | `t -> turn_restriction list` |
 

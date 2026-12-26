@@ -205,7 +205,7 @@
 - `xym` (val): [GEO_GEOM](../gis/sig/GEO_GEOM.md#val-xym) (`gis`)
 - `xyToXyz` (val): [COLOR_SPACE](../color/sig/COLOR_SPACE.md#val-xytoxyz) (`color`)
 - `XYZ` (con): [GEO_GEOM](../gis/sig/GEO_GEOM.md#con-xyz) (`gis`)
-- `Xyz` (con): [CHEM_FORMAT](../chem/sig/CHEM_FORMAT.md#con-xyz) (`chem`), [ICC](../icc/sig/ICC.md#con-xyz) (`icc`)
+- `Xyz` (con): [CHEM_FORMAT](../chem-io/sig/CHEM_FORMAT.md#con-xyz) (`chem/io`), [ICC](../icc/sig/ICC.md#con-xyz) (`icc`)
 - `xyz` (type): [COLOR_SPACE](../color/sig/COLOR_SPACE.md#type-xyz) (`color`), [ICC](../icc/sig/ICC.md#type-xyz) (`icc`)
 - `xyz` (val): [GEO_GEOM](../gis/sig/GEO_GEOM.md#val-xyz) (`gis`)
 - `xyz_d65` (type): [COLOR](../color/sig/COLOR.md#type-xyz_d65) (`color`)

@@ -1,4 +1,4 @@
-(* libraries: test/unit binary compress io bio *)
+(* libraries: test/unit binary compress io bio bio/io *)
 (* Unit tests for BioInterval, BioBed, BioGff, BioBigWig, and BioGenBank. *)
 structure BioIntervalsFormatsTests =
 struct

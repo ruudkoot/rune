@@ -172,7 +172,7 @@ struct
       val zipBomb = Word8Vector.concat [Word8Array.vector hdrArr2, gzBomb]
       val strictLim : GisLimits.limits = {
         maxCoords = 100, maxRings = 32, maxParts = 32, maxNestingDepth = 16,
-        maxInputBytes = 1024, maxGridCells = 64, maxBufferSegments = 64, maxOverlayNodes = 64
+        maxInputBytes = IntInf.fromInt 1024, maxGridCells = 64, maxBufferSegments = 64, maxOverlayNodes = 64
       }
 
       (* Helper to craft a single-entry uncompressed PMTiles v3 archive *)

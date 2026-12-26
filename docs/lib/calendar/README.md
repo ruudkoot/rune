@@ -32,6 +32,7 @@ host compiler shims.
 | [`CALENDAR_RECURRENCE`](sig/CALENDAR_RECURRENCE.md) | Bounded RFC 5545 RRULE recurrence parser, serializer, and schedule iterator. |
 | [`CALENDAR_SERIES`](sig/CALENDAR_SERIES.md) | Polymorphic pivot-table temporal aggregations, OHLC resampling, rolling windows, as-of joins, and multi-scale hierarchical calendar ticks. |
 | [`CALENDAR_SYSTEM`](sig/CALENDAR_SYSTEM.md) | Twelve human and astronomical calendar systems with lossless Rata Die interchange and chronologically ordered temporal buckets for pivot tables. |
+| [`CAL_ASTRO`](sig/CAL_ASTRO.md) | Pure-SML IEEE-754 astronomical algorithms for calendar calculations: Espenak &amp; Meeus (2006) polynomial Delta T, Jean Meeus (1998) Ch. 25 apparent solar ecliptic longitude, Ch. 28 equation of time and solar noon/sunset, exact solar-longitude crossing solver, and Ch. 49 true lunar conjunction (new moon) solver. |
 | [`CIVIL_DATE`](sig/CIVIL_DATE.md) | Unboxed 63-bit Rata Die proleptic Gregorian civil dates, ISO-8601 week dates, astronomical Julian Day Numbers, and calendar-relative period arithmetic. |
 | [`DATE_RANGE`](sig/DATE_RANGE.md) | Discrete civil date ranges, canonical coalesced range sets, continuous half-open date-time intervals, and Allen's 13 Interval Algebra relations. |
 | [`DATE_TIME`](sig/DATE_TIME.md) | Exact civil durations, unzoned plain date-times, unambiguous UTC instants, astronomical Julian Dates, and the embedded IERS leap-second TAI bridge. |

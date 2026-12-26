@@ -45,21 +45,21 @@ sig
 
      Raises: `ChemError.Error` with `Format` if lengths mismatch, indices are invalid, `(j, k)` is not an acyclic bond, or `j -> k` has zero length.
 
-     Example: `let val m = ChemSmiles.parse "CCCC" val c = Vector.fromList [Geom3d.pt3 (0.0, 1.0, 0.0), Geom3d.origin3, Geom3d.pt3 (0.0, 0.0, 1.0), Geom3d.pt3 (0.0, ~1.0, 1.0)] val c2 = setDihedral (m, c, 0, 1, 2, 3, 60.0) in Real.abs (dihedralAngle (c2, 0, 1, 2, 3) - 60.0) < 1.0e~9 end` *)
+     Example: `let val b = ChemMol.Builder.new () val c6 = {atomicNum = 6, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []} val _ = List.tabulate (4, fn _ => ChemMol.Builder.addAtom (b, c6)) val mkB = fn (u, v) => {src = u, dst = v, order = ChemMol.Single, aromatic = false, conjugated = false, stereo = ChemMol.BondStereoNone, cip = NONE, dir = ChemMol.DirNone, stereoAtoms = NONE} val _ = List.app (fn p => ignore (ChemMol.Builder.addBond (b, mkB p))) [(0, 1), (1, 2), (2, 3)] val m = ChemMol.Builder.freeze b val c = Vector.fromList [Geom3d.pt3 (0.0, 1.0, 0.0), Geom3d.origin3, Geom3d.pt3 (0.0, 0.0, 1.0), Geom3d.pt3 (0.0, ~1.0, 1.0)] val c2 = setDihedral (m, c, 0, 1, 2, 3, 60.0) in Real.abs (dihedralAngle (c2, 0, 1, 2, 3) - 60.0) < 1.0e~9 end` *)
   val setDihedral : ChemMol.t * Geom3d.point3 vector * ChemMol.atom_id * ChemMol.atom_id * ChemMol.atom_id * ChemMol.atom_id * real -> Geom3d.point3 vector
 
   (* `toZMatrix (mol, coords)` converts Cartesian 3D coordinates of `mol` into a Z-matrix aligned with atom indices `0 .. atomCount mol - 1`.
 
      Raises: `ChemError.Error` with `Format` if `Vector.length coords <> ChemMol.atomCount mol` or coordinates are non-finite.
 
-     Example: `Vector.length (toZMatrix (ChemSmiles.parse "CC", Vector.fromList [Geom3d.origin3, Geom3d.pt3 (1.54, 0.0, 0.0)])) = 2` *)
+     Example: `let val b = ChemMol.Builder.new () val c6 = {atomicNum = 6, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []} val i0 = ChemMol.Builder.addAtom (b, c6) val i1 = ChemMol.Builder.addAtom (b, c6) val _ = ChemMol.Builder.addBond (b, {src = i0, dst = i1, order = ChemMol.Single, aromatic = false, conjugated = false, stereo = ChemMol.BondStereoNone, cip = NONE, dir = ChemMol.DirNone, stereoAtoms = NONE}) in Vector.length (toZMatrix (ChemMol.Builder.freeze b, Vector.fromList [Geom3d.origin3, Geom3d.pt3 (1.54, 0.0, 0.0)])) = 2 end` *)
   val toZMatrix : ChemMol.t * Geom3d.point3 vector -> zmatrix_row vector
 
   (* `fromZMatrix rows` reconstructs Cartesian 3D coordinates from Z-matrix `rows`.
 
      Raises: `ChemError.Error` with `Format` if any reference index is invalid (`< 0` or `>= i`), `bondLen < 0.0`, or values are non-finite.
 
-     Example: `let val m = ChemSmiles.parse "CCC" val c = Vector.fromList [Geom3d.origin3, Geom3d.pt3 (1.54, 0.0, 0.0), Geom3d.pt3 (2.05, 1.45, 0.0)] in Real.abs (kabschRmsd (c, fromZMatrix (toZMatrix (m, c)))) < 1.0e~9 end` *)
+     Example: `let val b = ChemMol.Builder.new () val c6 = {atomicNum = 6, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []} val _ = List.tabulate (3, fn _ => ChemMol.Builder.addAtom (b, c6)) val mkB = fn (u, v) => {src = u, dst = v, order = ChemMol.Single, aromatic = false, conjugated = false, stereo = ChemMol.BondStereoNone, cip = NONE, dir = ChemMol.DirNone, stereoAtoms = NONE} val _ = (ChemMol.Builder.addBond (b, mkB (0, 1)); ChemMol.Builder.addBond (b, mkB (1, 2))) val m = ChemMol.Builder.freeze b val c = Vector.fromList [Geom3d.origin3, Geom3d.pt3 (1.54, 0.0, 0.0), Geom3d.pt3 (2.05, 1.45, 0.0)] in Real.abs (kabschRmsd (c, fromZMatrix (toZMatrix (m, c)))) < 1.0e~9 end` *)
   val fromZMatrix : zmatrix_row vector -> Geom3d.point3 vector
 
   (* `kabschRmsd (coordsA, coordsB)` returns the minimum RMSD after optimal rigid-body superposition via `Geom3d.kabschAlign`.
@@ -75,7 +75,7 @@ sig
 
      Raises: `ChemError.Error` with `Format` if coordinate lengths mismatch `ChemMol.atomCount mol` or coordinates are non-finite.
 
-     Example: `let val m = ChemSmiles.parse "CC" val c1 = Vector.fromList [Geom3d.origin3, Geom3d.pt3 (1.5, 0.0, 0.0)] val c2 = Vector.fromList [Geom3d.pt3 (1.5, 0.0, 0.0), Geom3d.origin3] in Real.abs (bestSymmetryRmsd {heavyOnly = false} (m, c1, c2)) < 1.0e~12 end` *)
+     Example: `let val b = ChemMol.Builder.new () val c6 = {atomicNum = 6, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []} val i0 = ChemMol.Builder.addAtom (b, c6) val i1 = ChemMol.Builder.addAtom (b, c6) val _ = ChemMol.Builder.addBond (b, {src = i0, dst = i1, order = ChemMol.Single, aromatic = false, conjugated = false, stereo = ChemMol.BondStereoNone, cip = NONE, dir = ChemMol.DirNone, stereoAtoms = NONE}) val m = ChemMol.Builder.freeze b val c1 = Vector.fromList [Geom3d.origin3, Geom3d.pt3 (1.5, 0.0, 0.0)] val c2 = Vector.fromList [Geom3d.pt3 (1.5, 0.0, 0.0), Geom3d.origin3] in Real.abs (bestSymmetryRmsd {heavyOnly = false} (m, c1, c2)) < 1.0e~12 end` *)
   val bestSymmetryRmsd : {heavyOnly : bool} -> ChemMol.t * Geom3d.point3 vector * Geom3d.point3 vector -> real
 
   (* `embedConformer opts mol` generates a 3D conformer for all atoms in `mol` using ETKDG-style distance geometry.
@@ -85,7 +85,7 @@ sig
 
      Raises: `ChemError.Error` with `Convergence` on inconsistent distance bounds or sanitization failures.
 
-     Example: `Vector.length (embedConformer {seed = 0w1, enforceChirality = true, useTorsions = true} (ChemSmiles.parse "CCO")) = 3` *)
+     Example: `let val b = ChemMol.Builder.new () val c6 = {atomicNum = 6, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []} val i0 = ChemMol.Builder.addAtom (b, c6) val i1 = ChemMol.Builder.addAtom (b, c6) val _ = ChemMol.Builder.addBond (b, {src = i0, dst = i1, order = ChemMol.Single, aromatic = false, conjugated = false, stereo = ChemMol.BondStereoNone, cip = NONE, dir = ChemMol.DirNone, stereoAtoms = NONE}) in Vector.length (embedConformer {seed = 0w1, enforceChirality = true, useTorsions = true} (ChemMol.Builder.freeze b)) = 2 end` *)
   val embedConformer : {seed : Word64.word, enforceChirality : bool, useTorsions : bool} -> ChemMol.t -> Geom3d.point3 vector
 
   (* `embedMultiple opts mol` generates up to `numConfs` diverse 3D conformers attached to `mol`.
@@ -94,6 +94,13 @@ sig
 
      Raises: `ChemError.Error` with `LimitExceeded` if `numConfs > #maxConformers limits`, or `Format` on invalid arguments.
 
-     Example: `List.length (ChemMol.conformers (embedMultiple {numConfs = 2, seed = 0w42, pruneRmsd = NONE, limits = ChemLimits.defaults} (ChemSmiles.parse "CCCC"))) = 2` *)
+     Example: `let val b = ChemMol.Builder.new () val c6 = {atomicNum = 6, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []} val i0 = ChemMol.Builder.addAtom (b, c6) val i1 = ChemMol.Builder.addAtom (b, c6) val _ = ChemMol.Builder.addBond (b, {src = i0, dst = i1, order = ChemMol.Single, aromatic = false, conjugated = false, stereo = ChemMol.BondStereoNone, cip = NONE, dir = ChemMol.DirNone, stereoAtoms = NONE}) in List.length (ChemMol.conformers (embedMultiple {numConfs = 2, seed = 0w42, pruneRmsd = NONE, limits = ChemLimits.defaults} (ChemMol.Builder.freeze b))) = 2 end` *)
   val embedMultiple : {numConfs : int, seed : Word64.word, pruneRmsd : real option, limits : ChemLimits.limits} -> ChemMol.t -> ChemMol.t
+
+  (* `perceiveBonds lim mol` infers covalent single bonds from 3D coordinates using `Geom3dSpatial` and covalent radii.
+
+     Raises: `ChemError.Error` if `mol` has more than 1 atom and no conformer, or if `lim` is invalid or exceeded.
+
+     Example: `ChemMol.bondCount (perceiveBonds ChemLimits.defaults ChemMol.empty) = 0` *)
+  val perceiveBonds : ChemLimits.limits -> ChemMol.t -> ChemMol.t
 end

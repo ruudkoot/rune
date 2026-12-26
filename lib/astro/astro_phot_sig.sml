@@ -6,6 +6,22 @@
    Area: Science and engineering *)
 signature ASTRO_PHOT =
 sig
+  (* ---- Pure 2D Image & Segmentation Map Representations ---- *)
+
+  (* 2D row-major floating-point image `{width, height, data}` (`Vector.length data = width * height`). *)
+  type image2d = {
+    width : int,
+    height : int,
+    data : real vector
+  }
+
+  (* 2D row-major integer segmentation map `{width, height, data}` (`0` = background, `>= 1` = source ID). *)
+  type seg_map = {
+    width : int,
+    height : int,
+    data : int vector
+  }
+
   (* ---- Background & Noise Estimation ---- *)
 
   (* Configuration for SEP/SExtractor-style 2D sigma-clipped mesh background modeling. *)
@@ -20,8 +36,8 @@ sig
 
   (* Estimated 2D smooth background and background-RMS maps alongside global scalars. *)
   type background = {
-    backMap : FitsArray.t, (* 2D `F64` smooth bicubic background image matching input shape. *)
-    rmsMap : FitsArray.t,  (* 2D `F64` smooth background RMS noise map. *)
+    backMap : image2d,    (* 2D smooth bicubic background image matching input shape. *)
+    rmsMap : image2d,     (* 2D smooth background RMS noise map. *)
     globalBack : real,
     globalRms : real
   }
@@ -31,12 +47,12 @@ sig
 
   (* `estimateBackground cfg {image, maskOpt}` estimates smooth 2D sky background and RMS maps (`maskOpt`: non-zero pixels masked out). *)
   val estimateBackground : bg_config -> {
-    image : FitsArray.t,
-    maskOpt : FitsArray.t option
+    image : image2d,
+    maskOpt : image2d option
   } -> background
 
-  (* `subtractBackground (image, bg)` returns `image - #backMap bg` as a 2D `F64` `FitsArray.t`. *)
-  val subtractBackground : FitsArray.t * background -> FitsArray.t
+  (* `subtractBackground (image, bg)` returns `image - #backMap bg` as a 2D `image2d`. *)
+  val subtractBackground : image2d * background -> image2d
 
   (* ---- Source Detection & Deblending ---- *)
 
@@ -82,16 +98,16 @@ sig
 
   (* `daoStarFind cfg {image, maskOpt}` detects point sources in background-subtracted 2D `image` via matched Gaussian convolution. *)
   val daoStarFind : dao_config -> {
-    image : FitsArray.t,
-    maskOpt : FitsArray.t option
+    image : image2d,
+    maskOpt : image2d option
   } -> source vector
 
-  (* `detectSources cfg {image, rmsOpt, maskOpt}` extracts and deblends extended and point sources, returning `(sources, segMapI32)`. *)
+  (* `detectSources cfg {image, rmsOpt, maskOpt}` extracts and deblends extended and point sources, returning `{sources, segMap}`. *)
   val detectSources : seg_config -> {
-    image : FitsArray.t,
-    rmsOpt : FitsArray.t option,
-    maskOpt : FitsArray.t option
-  } -> {sources : source vector, segMap : FitsArray.t}
+    image : image2d,
+    rmsOpt : image2d option,
+    maskOpt : image2d option
+  } -> {sources : source vector, segMap : seg_map}
 
   (* ---- Exact Analytical & Subpixel Aperture Photometry ---- *)
 
@@ -122,9 +138,9 @@ sig
     mode : overlap_mode,
     annulusOpt : aperture option vector option (* Optional paired local sky annulus per aperture. *)
   } -> {
-    image : FitsArray.t,
-    errorOpt : FitsArray.t option,
-    maskOpt : FitsArray.t option,
+    image : image2d,
+    errorOpt : image2d option,
+    maskOpt : image2d option,
     apertures : aperture vector
   } -> aperture_result vector
 
@@ -155,8 +171,8 @@ sig
     fitBoxSize : int,
     gainOpt : real option
   } -> {
-    image : FitsArray.t,
-    errorOpt : FitsArray.t option,
+    image : image2d,
+    errorOpt : image2d option,
     initX : real,
     initY : real
   } -> psf_fit
@@ -167,7 +183,7 @@ sig
     oversample : int,
     maxIters : int
   } -> {
-    image : FitsArray.t,
+    image : image2d,
     stars : (real * real) vector
   } -> epsf
 
@@ -180,11 +196,8 @@ sig
     fitRadius : real,
     groupRadius : real
   } -> {
-    image : FitsArray.t,
-    errorOpt : FitsArray.t option,
+    image : image2d,
+    errorOpt : image2d option,
     stars : (real * real) vector
   } -> psf_fit vector
-
-  (* `sourcesToFitsTable srcs` converts detected `source vector` into a standard `FitsTable.t`. *)
-  val sourcesToFitsTable : source vector -> FitsTable.t
 end

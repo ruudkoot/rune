@@ -1,0 +1,258 @@
+{
+ "signatures": {
+  "ASTRO_EPHEM": {
+   "doc": "Multi-backend Solar System ephemeris engine: fast built-in ERFA Epv00,\nfull untruncated IMCCE VSOP87 + full untruncated ELP2000-82B, O(1)-memory\npure-SML JPL NAIF SPICE DAF/SPK &amp; JPL DE binary readers, PCK/LSK text\nkernels, physical ephemerides, and observational phenomena.\n\n",
+   "page": "sig/ASTRO_EPHEM.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "body",
+     "spec": "datatype body =\n    SolarSystemBarycenter\n  | MercuryBarycenter\n  | VenusBarycenter\n  | EarthMoonBarycenter\n  | MarsBarycenter\n  | JupiterBarycenter\n  | SaturnBarycenter\n  | UranusBarycenter\n  | NeptuneBarycenter\n  | PlutoBarycenter\n  | Sun\n  | Mercury\n  | Venus\n  | Earth\n  | Moon\n  | Mars\n  | Jupiter\n  | Saturn\n  | Uranus\n  | Neptune\n  | Pluto\n  | NaifId of int",
+     "doc": "Standard Solar System bodies with NAIF SPICE integer ID mappings.\n\n",
+     "page": "sig/ASTRO_EPHEM.md#type-body"
+    },
+    {
+     "kind": "type",
+     "name": "state_km",
+     "spec": "type state_km = {\n  posKm : AstroConst.vec3,\n  velKmS : AstroConst.vec3\n}",
+     "doc": "ICRF barycentric/relative Cartesian state `{posKm, velKmS}` in km and km/s.\n\n",
+     "page": "sig/ASTRO_EPHEM.md#type-state_km"
+    },
+    {
+     "kind": "datatype",
+     "name": "light_time_mode",
+     "spec": "datatype light_time_mode =\n    Geometric\n  | LightTime\n  | Apparent",
+     "doc": "Aberration &amp; light-time mode matching NAIF SPICE `abcorr`.\n\n",
+     "page": "sig/ASTRO_EPHEM.md#type-light_time_mode"
+    },
+    {
+     "kind": "type",
+     "name": "spk_kernel",
+     "spec": "type spk_kernel",
+     "doc": "Open handle to an \\$O(1)\\$-memory random-access NAIF SPICE DAF/SPK binary file.\n\n",
+     "page": "sig/ASTRO_EPHEM.md#type-spk_kernel"
+    },
+    {
+     "kind": "type",
+     "name": "jpl_de_kernel",
+     "spec": "type jpl_de_kernel",
+     "doc": "Open handle to an \\$O(1)\\$-memory random-access JPL DE binary ephemeris (DE405-DE440).\n\n",
+     "page": "sig/ASTRO_EPHEM.md#type-jpl_de_kernel"
+    },
+    {
+     "kind": "type",
+     "name": "spk_segment_info",
+     "spec": "type spk_segment_info = {\n  targetId : int,\n  centerId : int,\n  frameId : int,\n  dataType : int,\n  startEtSec : real,\n  stopEtSec : real,\n  descriptor : string\n}",
+     "doc": "Metadata summary of a single SPK segment inside a DAF file.\n\n",
+     "page": "sig/ASTRO_EPHEM.md#type-spk_segment_info"
+    },
+    {
+     "kind": "type",
+     "name": "text_kernel",
+     "spec": "type text_kernel",
+     "doc": "Parsed NAIF text kernel (`PCK` planetary constants or `LSK` leapseconds).\n\n",
+     "page": "sig/ASTRO_EPHEM.md#type-text_kernel"
+    },
+    {
+     "kind": "datatype",
+     "name": "provider",
+     "spec": "datatype provider =\n    BuiltInEpv00\n  | BuiltInFull\n  | SpkStack of spk_kernel list\n  | JplDe of jpl_de_kernel",
+     "doc": "Unified ephemeris provider combining built-in analytical series and external binary kernels.\n\n",
+     "page": "sig/ASTRO_EPHEM.md#type-provider"
+    },
+    {
+     "kind": "val",
+     "name": "bodyToNaifId",
+     "spec": "val bodyToNaifId : body -> int",
+     "doc": "`bodyToNaifId b` returns the canonical NAIF integer ID of `b`.\n\n",
+     "page": "sig/ASTRO_EPHEM.md#val-bodytonaifid"
+    },
+    {
+     "kind": "val",
+     "name": "openSpk",
+     "spec": "val openSpk : AstroError.limits -> ByteSource.source -> spk_kernel",
+     "doc": "`openSpk lim src` indexes DAF/SPK headers from `src` in \\$O(1)\\$ data memory without reading Chebyshev records.\n\n",
+     "page": "sig/ASTRO_EPHEM.md#val-openspk"
+    },
+    {
+     "kind": "val",
+     "name": "spkSegments",
+     "spec": "val spkSegments : spk_kernel -> spk_segment_info list",
+     "doc": "`spkSegments k` lists metadata for every SPK segment indexed in `k`.\n\n",
+     "page": "sig/ASTRO_EPHEM.md#val-spksegments"
+    },
+    {
+     "kind": "val",
+     "name": "closeSpk",
+     "spec": "val closeSpk : spk_kernel -> unit",
+     "doc": "`closeSpk k` releases the underlying `ByteSource` of `k` (idempotent).\n\n",
+     "page": "sig/ASTRO_EPHEM.md#val-closespk"
+    },
+    {
+     "kind": "val",
+     "name": "openJplDe",
+     "spec": "val openJplDe : AstroError.limits -> ByteSource.source -> jpl_de_kernel",
+     "doc": "`openJplDe lim src` indexes a binary JPL DE file (auto-detecting endianness, DE number, and constants).\n\n",
+     "page": "sig/ASTRO_EPHEM.md#val-openjplde"
+    },
+    {
+     "kind": "val",
+     "name": "jplDeInfo",
+     "spec": "val jplDeInfo : jpl_de_kernel -> {\n  deNumber : int,\n  startJd : real,\n  stopJd : real,\n  stepDays : real,\n  auKm : real,\n  emrat : real\n}",
+     "doc": "`jplDeInfo k` returns metadata `{deNumber, startJd, stopJd, stepDays, auKm, emrat}` of `k`.\n\n",
+     "page": "sig/ASTRO_EPHEM.md#val-jpldeinfo"
+    },
+    {
+     "kind": "val",
+     "name": "closeJplDe",
+     "spec": "val closeJplDe : jpl_de_kernel -> unit",
+     "doc": "`closeJplDe k` releases the underlying `ByteSource` of `k`.\n\n",
+     "page": "sig/ASTRO_EPHEM.md#val-closejplde"
+    },
+    {
+     "kind": "val",
+     "name": "parseTextKernel",
+     "spec": "val parseTextKernel : AstroError.limits -> string -> text_kernel",
+     "doc": "`parseTextKernel lim text` parses a NAIF SPICE text kernel (`PCK` / `LSK` `KPL/...` `\\begindata` assignments).\n\n",
+     "page": "sig/ASTRO_EPHEM.md#val-parsetextkernel"
+    },
+    {
+     "kind": "val",
+     "name": "textKernelReals",
+     "spec": "val textKernelReals : text_kernel * string -> real vector option",
+     "doc": "`textKernelReals (k, name)` looks up a numeric array variable in `k`.\n\n",
+     "page": "sig/ASTRO_EPHEM.md#val-textkernelreals"
+    },
+    {
+     "kind": "val",
+     "name": "textKernelStrings",
+     "spec": "val textKernelStrings : text_kernel * string -> string vector option",
+     "doc": "`textKernelStrings (k, name)` looks up a string array variable in `k`.\n\n",
+     "page": "sig/ASTRO_EPHEM.md#val-textkernelstrings"
+    },
+    {
+     "kind": "val",
+     "name": "epv00",
+     "spec": "val epv00 : AstroTime.t -> {heliocentric : AstroConst.pv3, barycentric : AstroConst.pv3}",
+     "doc": "`epv00 tdb` evaluates ERFA `iauEpv00` returning `{heliocentric, barycentric}` Earth `pv3` in AU and AU/day.\n\n",
+     "page": "sig/ASTRO_EPHEM.md#val-epv00"
+    },
+    {
+     "kind": "val",
+     "name": "stateRelative",
+     "spec": "val stateRelative : provider -> {\n  target : body,\n  observer : body,\n  time : AstroTime.t,\n  mode : light_time_mode\n} -> {state : state_km, lightTimeSec : real}",
+     "doc": "`stateRelative prov {target, observer, time, mode}` computes the ICRF state of `target` relative to `observer`.\n\n",
+     "page": "sig/ASTRO_EPHEM.md#val-staterelative"
+    },
+    {
+     "kind": "val",
+     "name": "skyPosition",
+     "spec": "val skyPosition : provider -> AstroFrame.obs_context -> light_time_mode -> body -> {\n  coord : AstroFrame.sky_coord,\n  distanceAu : real,\n  lightTimeSec : real\n}",
+     "doc": "`skyPosition prov obsCtx mode target` returns the sky coordinate (ICRS/GCRS or topocentric if `location` is set) and distance in AU.\n\n",
+     "page": "sig/ASTRO_EPHEM.md#val-skyposition"
+    },
+    {
+     "kind": "type",
+     "name": "physical_ephem",
+     "spec": "type physical_ephem = {\n  elongation : AstroConst.angle,\n  phaseAngle : AstroConst.angle,\n  illuminatedFraction : real,\n  angularDiameter : AstroConst.angle,\n  apparentMag : real option\n}",
+     "doc": "Physical illumination and apparent-size data for a Solar System body.\n\n",
+     "page": "sig/ASTRO_EPHEM.md#type-physical_ephem"
+    },
+    {
+     "kind": "val",
+     "name": "physicalEphem",
+     "spec": "val physicalEphem : provider -> AstroFrame.obs_context -> body -> physical_ephem",
+     "doc": "`physicalEphem prov obsCtx target` computes phase angle, elongation, illuminated fraction, angular diameter, and visual magnitude.\n\n",
+     "page": "sig/ASTRO_EPHEM.md#val-physicalephem"
+    },
+    {
+     "kind": "datatype",
+     "name": "horizon",
+     "spec": "datatype horizon =\n    StandardRefracted\n  | CivilTwilight\n  | NauticalTwilight\n  | AstronomicalTwilight\n  | CustomAltitude of AstroConst.angle",
+     "doc": "Horizon altitude convention for rise/set/twilight calculations.\n\n",
+     "page": "sig/ASTRO_EPHEM.md#type-horizon"
+    },
+    {
+     "kind": "datatype",
+     "name": "event_kind",
+     "spec": "datatype event_kind = Rise | UpperTransit | Set | LowerTransit",
+     "doc": "Rise, transit, or set event result on a searched time window.\n\n",
+     "page": "sig/ASTRO_EPHEM.md#type-event_kind"
+    },
+    {
+     "kind": "type",
+     "name": "rise_set_event",
+     "spec": "type rise_set_event = {\n  kind : event_kind,\n  time : AstroTime.t,\n  azimuth : AstroConst.angle,\n  altitude : AstroConst.angle\n}",
+     "doc": "Single timestamped phenomenon event.\n\n",
+     "page": "sig/ASTRO_EPHEM.md#type-rise_set_event"
+    },
+    {
+     "kind": "val",
+     "name": "findRiseSetTransit",
+     "spec": "val findRiseSetTransit : provider -> AstroFrame.obs_context -> {\n  body : body,\n  horizon : horizon,\n  start : AstroTime.t,\n  stop : AstroTime.t\n} -> rise_set_event list",
+     "doc": "`findRiseSetTransit prov obsCtx {body, horizon, start, stop}` finds all rise, set, and transit instants in `[start, stop]`.\n\n",
+     "page": "sig/ASTRO_EPHEM.md#val-findrisesettransit"
+    },
+    {
+     "kind": "datatype",
+     "name": "moon_phase",
+     "spec": "datatype moon_phase = NewMoon | FirstQuarter | FullMoon | LastQuarter",
+     "doc": "Principal lunar phase tag.\n\n",
+     "page": "sig/ASTRO_EPHEM.md#type-moon_phase"
+    },
+    {
+     "kind": "val",
+     "name": "nextMoonPhase",
+     "spec": "val nextMoonPhase : provider -> AstroTime.context -> {phase : moon_phase, after : AstroTime.t} -> AstroTime.t",
+     "doc": "`nextMoonPhase prov timeCtx {phase, after}` finds the earliest instant \\>= `after` of `phase`.\n\n",
+     "page": "sig/ASTRO_EPHEM.md#val-nextmoonphase"
+    },
+    {
+     "kind": "datatype",
+     "name": "eclipse_kind",
+     "spec": "datatype eclipse_kind =\n    SolarTotal | SolarAnnular | SolarHybrid | SolarPartial\n  | LunarTotal | LunarPartial | LunarPenumbral",
+     "doc": "Solar/lunar eclipse classification.\n\n",
+     "page": "sig/ASTRO_EPHEM.md#type-eclipse_kind"
+    },
+    {
+     "kind": "type",
+     "name": "eclipse_event",
+     "spec": "type eclipse_event = {\n  kind : eclipse_kind,\n  greatestTime : AstroTime.t,\n  magnitude : real,\n  gamma : real,\n  durationSec : real option\n}",
+     "doc": "Summary prediction for one solar or lunar eclipse.\n\n",
+     "page": "sig/ASTRO_EPHEM.md#type-eclipse_event"
+    },
+    {
+     "kind": "val",
+     "name": "findEclipses",
+     "spec": "val findEclipses : provider -> AstroTime.context -> {start : AstroTime.t, stop : AstroTime.t} -> eclipse_event list",
+     "doc": "`findEclipses prov timeCtx {start, stop}` finds all solar and lunar eclipses in `[start, stop]`.\n\n",
+     "page": "sig/ASTRO_EPHEM.md#val-findeclipses"
+    },
+    {
+     "kind": "val",
+     "name": "barycentricVelCorr",
+     "spec": "val barycentricVelCorr : provider -> AstroFrame.obs_context -> AstroFrame.sky_coord -> real",
+     "doc": "`barycentricVelCorr prov obsCtx target` computes the observer's barycentric velocity correction (m/s) toward `target` (matching `astropy` cm/s precision).\n\n",
+     "page": "sig/ASTRO_EPHEM.md#val-barycentricvelcorr"
+    },
+    {
+     "kind": "val",
+     "name": "heliocentricVelCorr",
+     "spec": "val heliocentricVelCorr : provider -> AstroFrame.obs_context -> AstroFrame.sky_coord -> real",
+     "doc": "`heliocentricVelCorr prov obsCtx target` computes the observer's heliocentric velocity correction (m/s) toward `target`.\n\n",
+     "page": "sig/ASTRO_EPHEM.md#val-heliocentricvelcorr"
+    },
+    {
+     "kind": "val",
+     "name": "barycentricTimeCorr",
+     "spec": "val barycentricTimeCorr : provider -> AstroFrame.obs_context -> AstroFrame.sky_coord -> real",
+     "doc": "`barycentricTimeCorr prov obsCtx target` computes light-travel time offset `(BJD_TDB - JD_TDB)` in seconds toward `target`.\n\n",
+     "page": "sig/ASTRO_EPHEM.md#val-barycentrictimecorr"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "AstroEphem": "ASTRO_EPHEM"
+ }
+}

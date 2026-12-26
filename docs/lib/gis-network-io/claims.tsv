@@ -1,0 +1,5 @@
+name	kind	signature	realisations	status	origin	source
+GEO_MAP_MATCH_IO	signature			required	declared	lib/gis/network/io/geo_map_match_io_sig.sml
+GEO_NETWORK_IO	signature			required	declared	lib/gis/network/io/geo_network_io_sig.sml
+GeoMapMatchIo	structure	GEO_MAP_MATCH_IO		required	claimed	lib/gis/network/io/geo_map_match_io.sml
+GeoNetworkIo	structure	GEO_NETWORK_IO		required	claimed	lib/gis/network/io/geo_network_io.sml

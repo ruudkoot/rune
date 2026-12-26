@@ -1,6 +1,6 @@
 (* IVOA MOC 2.0 (Multi-Order Coverage) spatial (`SMOC`), temporal (`TMOC`), and
    space-time (`STMOC`) sky/time coverage maps with O(n+m) set algebra and
-   lossless ASCII, JSON (`lib/json`), and FITS `NUNIQ` (`Fits`) codecs.
+   lossless ASCII codecs.
 
    Implements: ASTRO_MOC *)
 structure AstroMoc :> ASTRO_MOC =
@@ -222,7 +222,7 @@ struct
   fun npixAtOrder (ord : int) : Word64.word =
     Word64.* (0w12, Word64.<< (0w1, Word.fromInt (2 * ord)))
 
-  fun smocFromCells {maxOrder : int, cells : (int * Healpix.pix) vector} : smoc =
+  fun smocFromCells {maxOrder : int, cells : (int * Word64.word) vector} : smoc =
     let
       val ctx = "AstroMoc.smocFromCells"
       val () =
@@ -248,7 +248,7 @@ struct
       normalizeIntervals ranges
     end
 
-  fun smocFromUniqs (lim : AstroError.limits) (uniqs : Healpix.uniq vector) : smoc =
+  fun smocFromUniqs (lim : AstroError.limits) (uniqs : Word64.word vector) : smoc =
     let
       val ctx = "AstroMoc.smocFromUniqs"
       val () = AstroError.validateLimits lim
@@ -259,7 +259,7 @@ struct
         else ()
       val ranges = Vector.map (fn u =>
         let
-          val (ord, p) = Healpix.fromUniq u
+          val (ord, p) = AstroHealpixCore.fromUniq u
           val sh = Word.fromInt (2 * (maxSmocOrder - ord))
         in
           (Word64.<< (p, sh), Word64.<< (Word64.+ (p, 0w1), sh))
@@ -280,10 +280,10 @@ struct
         if order < 0 orelse order > maxSmocOrder then
           outOfRange (ctx, "order must be in [0, 29]")
         else ()
-      val nside = Healpix.orderToNside order
+      val nside = AstroHealpixCore.orderToNside order
       val center = AstroConst.sphericalToUnit {lon = lon, lat = lat}
       val rad = AstroConst.toRad radius
-      val pixs = Healpix.queryDisc (Healpix.Nested, nside) {center = center, radiusRad = rad, inclusive = true}
+      val pixs = AstroHealpixCore.queryDiscNest nside {center = center, radiusRad = rad, inclusive = true}
       val sh = Word.fromInt (2 * (maxSmocOrder - order))
     in
       normalizeIntervals (Vector.map (fn p =>
@@ -297,8 +297,8 @@ struct
         if order < 0 orelse order > maxSmocOrder then
           outOfRange (ctx, "order must be in [0, 29]")
         else ()
-      val nside = Healpix.orderToNside order
-      val pixs = Healpix.queryPolygon (Healpix.Nested, nside) {vertices = vertices, inclusive = true}
+      val nside = AstroHealpixCore.orderToNside order
+      val pixs = AstroHealpixCore.queryPolygonNest nside {vertices = vertices, inclusive = true}
       val sh = Word.fromInt (2 * (maxSmocOrder - order))
     in
       normalizeIntervals (Vector.map (fn p =>
@@ -325,8 +325,8 @@ struct
 
   fun smocContains (m : smoc, {lon : AstroConst.angle, lat : AstroConst.angle}) : bool =
     let
-      val nside29 = Healpix.orderToNside maxSmocOrder
-      val p29 = Healpix.lonLat2pix (Healpix.Nested, nside29) {lon = lon, lat = lat}
+      val nside29 = AstroHealpixCore.orderToNside maxSmocOrder
+      val p29 = AstroHealpixCore.lonLat2pixNest nside29 {lon = lon, lat = lat}
     in
       containsPoint (m, p29)
     end
@@ -360,7 +360,7 @@ struct
       normalizeIntervals degraded
     end
 
-  fun decomposeSmocCells (m : smoc) : (int * Healpix.pix) list =
+  fun decomposeSmocCells (m : smoc) : (int * Word64.word) list =
     let
       fun emitInterval ((lo0, hi0), acc) =
         let
@@ -390,10 +390,10 @@ struct
       List.rev (Vector.foldl emitInterval [] m)
     end
 
-  fun smocToUniqs (m : smoc) : Healpix.uniq vector =
+  fun smocToUniqs (m : smoc) : Word64.word vector =
     let
       val cells = decomposeSmocCells m
-      val uniqs = Vector.fromList (List.map Healpix.toUniq cells)
+      val uniqs = Vector.fromList (List.map AstroHealpixCore.toUniq cells)
     in
       VectorSort.sort Word64.compare uniqs
     end
@@ -721,139 +721,6 @@ struct
         Int.toString ord ^ "/" ^ String.concatWith " " (List.map fmtRun runs)
     in
       String.concatWith " " (List.map fmtGroup groups)
-    end
-
-  fun smocFromJson (lim : AstroError.limits) (v : Json.value) : smoc =
-    let
-      val ctx = "AstroMoc.smocFromJson"
-      val () = AstroError.validateLimits lim
-      val maxRanges = #maxMocRanges lim
-      val members =
-        case Json.toObject v of
-          SOME ms => ms
-        | NONE => formatErr (ctx, "SMOC JSON must be an object mapping orders to pixel arrays")
-      (* Pre-check total count before allocating intervals *)
-      val totalCount = List.foldl (fn ((_, arrVal), acc) =>
-        case Json.toArray arrVal of
-          SOME xs => acc + List.length xs
-        | NONE => formatErr (ctx, "SMOC JSON order entry must be an array")) 0 members
-      val () =
-        if totalCount > maxRanges then
-          limitErr (ctx, "SMOC JSON pixel count exceeds limits.maxMocRanges")
-        else ()
-      val acc : interval list ref = ref []
-      val () = List.app (fn (ordStr, arrVal) =>
-        let
-          val ordInf = parseNonNegIntInf (ctx, ordStr)
-          val () =
-            if ordInf > IntInf.fromInt maxSmocOrder then
-              outOfRange (ctx, "SMOC JSON order exceeds 29")
-            else ()
-          val ord = IntInf.toInt ordInf
-          val npixOrdInf = Word64.toLargeInt (npixAtOrder ord)
-          val sh = Word.fromInt (2 * (maxSmocOrder - ord))
-          val xs = Option.valOf (Json.toArray arrVal)
-        in
-          List.app (fn elem =>
-            case Json.toIntInf elem of
-              SOME pInf =>
-                if pInf < 0 orelse pInf >= npixOrdInf then
-                  outOfRange (ctx, "SMOC JSON pixel index out of range for order")
-                else
-                  let
-                    val p = Word64.fromLargeInt pInf
-                  in
-                    acc := (Word64.<< (p, sh), Word64.<< (Word64.+ (p, 0w1), sh)) :: (!acc)
-                  end
-            | NONE => formatErr (ctx, "SMOC JSON pixel must be an integer")) xs
-        end) members
-    in
-      normalizeIntervals (Vector.fromList (!acc))
-    end
-
-  fun smocToJson (m : smoc) : Json.value =
-    let
-      val cells = ListSort.sort cmpOrderPix (decomposeSmocCells m)
-      fun groupByOrd ([], curOpt, acc) =
-            (case curOpt of
-               NONE => List.rev acc
-             | SOME (ord, pixsRev) => List.rev ((Int.toString ord, Json.Array (List.rev pixsRev)) :: acc))
-        | groupByOrd ((ord, p) :: rest, NONE, acc) =
-            groupByOrd (rest, SOME (ord, [Json.intInf (Word64.toLargeInt p)]), acc)
-        | groupByOrd ((ord, p) :: rest, SOME (cOrd, pixsRev), acc) =
-            let
-              val j = Json.intInf (Word64.toLargeInt p)
-            in
-              if ord = cOrd then
-                groupByOrd (rest, SOME (cOrd, j :: pixsRev), acc)
-              else
-                groupByOrd (rest, SOME (ord, [j]), (Int.toString cOrd, Json.Array (List.rev pixsRev)) :: acc)
-            end
-    in
-      Json.Object (groupByOrd (cells, NONE, []))
-    end
-
-  fun smocFromFits (hdu : Fits.hdu) : smoc =
-    let
-      val ctx = "AstroMoc.smocFromFits"
-      val tbl =
-        case #data hdu of
-          Fits.TableData t => t
-        | _ => formatErr (ctx, "SMOC FITS HDU must be a BINTABLE")
-      val colName =
-        case FitsTable.columnIndex (tbl, "NUNIQ") of
-          SOME _ => "NUNIQ"
-        | NONE =>
-            (case FitsTable.columnIndex (tbl, "UNIQ") of
-               SOME _ => "UNIQ"
-             | NONE => fail (AstroError.MissingData, ctx, "missing NUNIQ column in SMOC FITS table"))
-      val raw = FitsTable.getInt64s (tbl, colName)
-      val uniqs = Vector.map (fn opt =>
-        case opt of
-          NONE => formatErr (ctx, "null value in SMOC NUNIQ column")
-        | SOME u =>
-            if u < 4 then formatErr (ctx, "invalid NUNIQ value < 4 in SMOC FITS table")
-            else Word64.fromLargeInt (Int64.toLarge u)) raw
-    in
-      smocFromUniqs AstroError.defaultLimits uniqs
-    end
-
-  fun smocToFits (m : smoc) : Fits.hdu =
-    let
-      val uniqs = smocToUniqs m
-      val maxOrd = smocMaxOrder m
-      val useInt32 = maxOrd <= 13
-      val sp : FitsTable.column_spec = {
-        name = "NUNIQ",
-        colType = if useInt32 then FitsTable.ColInt32 else FitsTable.ColInt64,
-        repeat = FitsTable.Fixed 1,
-        tdim = NONE,
-        unit = NONE,
-        tscale = NONE,
-        tzero = NONE,
-        tnull = NONE,
-        tdisp = NONE,
-        comment = SOME "HEALPix NUNIQ index"
-      }
-      val cells = Vector.map (fn u =>
-        let
-          val iv = Word64.toLargeInt u
-        in
-          if useInt32 then
-            FitsTable.Int32Cell (Vector.fromList [Int32.fromLarge iv])
-          else
-            FitsTable.Int64Cell (Vector.fromList [Int64.fromLarge iv])
-        end) uniqs
-      val tbl = FitsTable.fromColumns [{spec = sp, cells = cells}]
-      val h0 = Fits.emptyHeader
-      val h1 = Fits.setCard (h0, "PIXTYPE", Fits.ValString "HEALPIX", SOME "HEALPix pixelization")
-      val h2 = Fits.setCard (h1, "ORDERING", Fits.ValString "NUNIQ", SOME "NUNIQ coding")
-      val h3 = Fits.setCard (h2, "COORDSYS", Fits.ValString "C", SOME "ICRS equatorial")
-      val h4 = Fits.setCard (h3, "MOCORDER", Fits.ValInt (IntInf.fromInt maxOrd), SOME "Maximum MOC order")
-      val h5 = Fits.setCard (h4, "MOCDIM", Fits.ValString "SPACE", SOME "IVOA MOC 2.0 spatial coverage")
-      val h6 = Fits.setCard (h5, "MOCVERS", Fits.ValString "2.0", SOME "IVOA MOC version")
-    in
-      Fits.binTableHdu (SOME "MOC", h6, tbl)
     end
 
   fun tmocFromAscii (lim : AstroError.limits) (text : string) : tmoc =

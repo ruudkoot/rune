@@ -351,6 +351,16 @@ struct
         else target
       end
 
+  val maxPlatIntInf : IntInf.int =
+    case Int.maxInt of
+      SOME m => IntInf.fromInt m
+    | NONE => IntInf.- (IntInf.<< (IntInf.fromInt 1, 0w30), IntInf.fromInt 1)
+
+  fun clampBytesInt (x : IntInf.int) : int =
+    if IntInf.<= (x, IntInf.fromInt 0) then 0
+    else if IntInf.> (x, maxPlatIntInf) then IntInf.toInt maxPlatIntInf
+    else IntInf.toInt x
+
   fun fbString (lim : L.limits, t : fb_table, slot : int) : string option =
     case fbFieldOffset (t, slot) of
       NONE => NONE
@@ -363,7 +373,7 @@ struct
               SOME n => n
             | NONE => failLim "FlatBuffers string length overflow"
           val _ =
-            if slen > #maxInputBytes lim then failLim "FlatBuffers string exceeds maxInputBytes"
+            if IntInf.fromInt slen > #maxInputBytes lim then failLim "FlatBuffers string exceeds maxInputBytes"
             else if target + 4 + slen > #len t then failFmt "FlatBuffers string payload truncated"
             else ()
         in
@@ -413,7 +423,7 @@ struct
           | NONE => failLim "FlatBuffers uint32 element overflow"))
 
   fun fbVectorBytes (lim : L.limits, t : fb_table, slot : int) : Word8Vector.vector option =
-    case fbVectorHeader (lim, t, slot, 1, #maxInputBytes lim) of
+    case fbVectorHeader (lim, t, slot, 1, clampBytesInt (#maxInputBytes lim)) of
       NONE => NONE
     | SOME (base, cnt) =>
         SOME (Word8VectorSlice.vector (Word8VectorSlice.slice (#buf t, base, SOME cnt)))
@@ -873,7 +883,7 @@ struct
                          SOME n => n
                        | NONE => failLim "FlatGeobuf string property length overflow"
                      val _ =
-                       if slen > #maxInputBytes lim then failLim "FlatGeobuf property string exceeds limit"
+                       if IntInf.fromInt slen > #maxInputBytes lim then failLim "FlatGeobuf property string exceeds limit"
                        else if p + 4 + slen > len then failFmt "truncated FlatGeobuf string property"
                        else ()
                      val s = Byte.unpackStringVec (Word8VectorSlice.slice (raw, p + 4, SOME slen))
@@ -888,7 +898,7 @@ struct
                          SOME n => n
                        | NONE => failLim "FlatGeobuf json property length overflow"
                      val _ =
-                       if slen > #maxInputBytes lim then failLim "FlatGeobuf property json exceeds limit"
+                       if IntInf.fromInt slen > #maxInputBytes lim then failLim "FlatGeobuf property json exceeds limit"
                        else if p + 4 + slen > len then failFmt "truncated FlatGeobuf json property"
                        else ()
                      val s = Byte.unpackStringVec (Word8VectorSlice.slice (raw, p + 4, SOME slen))
@@ -903,7 +913,7 @@ struct
                          SOME n => n
                        | NONE => failLim "FlatGeobuf datetime property length overflow"
                      val _ =
-                       if slen > #maxInputBytes lim then failLim "FlatGeobuf property datetime exceeds limit"
+                       if IntInf.fromInt slen > #maxInputBytes lim then failLim "FlatGeobuf property datetime exceeds limit"
                        else if p + 4 + slen > len then failFmt "truncated FlatGeobuf datetime property"
                        else ()
                      val s = Byte.unpackStringVec (Word8VectorSlice.slice (raw, p + 4, SOME slen))
@@ -918,7 +928,7 @@ struct
                          SOME n => n
                        | NONE => failLim "FlatGeobuf binary property length overflow"
                      val _ =
-                       if blen > #maxInputBytes lim then failLim "FlatGeobuf property binary exceeds limit"
+                       if IntInf.fromInt blen > #maxInputBytes lim then failLim "FlatGeobuf property binary exceeds limit"
                        else if p + 4 + blen > len then failFmt "truncated FlatGeobuf binary property"
                        else ()
                      val v = Word8VectorSlice.vector (Word8VectorSlice.slice (raw, p + 4, SOME blen))
@@ -1479,7 +1489,7 @@ struct
           SOME n => n
         | NONE => failLim "FlatGeobuf header size overflow"
       val _ =
-        if hdrSize < 4 orelse hdrSize > #maxInputBytes lim then
+        if hdrSize < 4 orelse IntInf.fromInt hdrSize > #maxInputBytes lim then
           failLim ("FlatGeobuf header size out of bounds: " ^ Int.toString hdrSize)
         else if IntInf.fromInt (12 + hdrSize) > total then
           failFmt "truncated FlatGeobuf header payload"
@@ -1540,7 +1550,7 @@ struct
             SOME n => n
           | NONE => failLim "FlatGeobuf feature size overflow"
         val _ =
-          if sz < 4 orelse sz > #maxInputBytes lim then
+          if sz < 4 orelse IntInf.fromInt sz > #maxInputBytes lim then
             failLim ("FlatGeobuf feature size out of bounds: " ^ Int.toString sz)
           else if absOff + IntInf.fromInt 4 + IntInf.fromInt sz > total then
             failFmt "truncated FlatGeobuf feature payload"
@@ -1669,7 +1679,7 @@ struct
 
   fun decodeWith opts bytes =
     let
-      val _ = L.checkInputBytes (#limits opts, Word8Vector.length bytes)
+      val _ = L.checkInputBytes (#limits opts, IntInf.fromInt (Word8Vector.length bytes))
       val r = openReader opts (ByteSource.fromBytes bytes)
       val hdr = readerHeader r
       val fs = readAllFeatures r

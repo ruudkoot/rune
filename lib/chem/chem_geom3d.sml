@@ -1909,6 +1909,7 @@ struct
   fun embedMultiple {numConfs : int, seed : Word64.word, pruneRmsd : real option, limits : ChemLimits.limits}
       (mol0 : ChemMol.t) : ChemMol.t =
     let
+      val () = ChemLimits.validate limits
       val () =
         if numConfs < 0 then
           ChemError.fail (ChemError.Format, "DG-NUMCONFS", "numConfs must be non-negative")
@@ -1961,5 +1962,82 @@ struct
     in
       attach (0, confCoords);
       ChemMol.Builder.freeze bld
+    end
+
+  fun perceiveBonds (lim : ChemLimits.limits) (mol : ChemMol.t) : ChemMol.t =
+    let
+      val () = ChemLimits.validate lim
+      val n = ChemMol.atomCount mol
+      val () =
+        if n > #maxAtoms lim then
+          ChemError.fail (ChemError.LimitExceeded, "XYZ-MAX-ATOMS",
+            "atom count exceeds maxAtoms")
+        else ()
+    in
+      if n <= 1 then mol
+      else
+        let
+          val coords =
+            case List.find (fn c => #is3d c) (ChemMol.conformers mol) of
+              SOME c => #coords c
+            | NONE =>
+                (case ChemMol.conformers mol of
+                   c :: _ => #coords c
+                 | [] => ChemError.fail (ChemError.Format, "XYZ-NO-COORDS",
+                     "cannot perceive bonds without conformer coordinates"))
+          val covRadii = Vector.tabulate (n, fn i =>
+            ChemElement.covalentRadius (#atomicNum (ChemMol.atom (mol, i))))
+          val maxR = Vector.foldl (fn (r, acc) => Real.max (r, acc)) 0.5 covRadii
+          val tol = 0.45
+          val minDist = 0.40
+          val cutoff = 2.0 * maxR + tol
+          val cellSize = Real.max (1.0, cutoff)
+          val indexedPts = Vector.tabulate (n, fn i => (i, Vector.sub (coords, i)))
+          val grid = Geom3dSpatial.buildCellGrid cellSize indexedPts
+          val rawPairs = Geom3dSpatial.queryPairsWithin (grid, cutoff)
+          val sortedPairs =
+            ListSort.sort (fn ((a1, b1, _), (a2, b2, _)) =>
+              case Int.compare (Int.min (a1, b1), Int.min (a2, b2)) of
+                EQUAL => Int.compare (Int.max (a1, b1), Int.max (a2, b2))
+              | ord => ord) rawPairs
+
+          val bld = ChemMol.Builder.fromMol mol
+          val bondCnt = ref (ChemMol.bondCount mol)
+
+          fun addPerceived (i, j, d) =
+            let
+              val u = Int.min (i, j)
+              val v = Int.max (i, j)
+              val zu = #atomicNum (ChemMol.atom (mol, u))
+              val zv = #atomicNum (ChemMol.atom (mol, v))
+            in
+              if zu = 0 orelse zv = 0 then ()
+              else if d >= minDist andalso d <= Vector.sub (covRadii, u) + Vector.sub (covRadii, v) + tol then
+                case ChemMol.bondBetween (mol, u, v) of
+                  SOME _ => ()
+                | NONE =>
+                    if !bondCnt >= #maxBonds lim then
+                      ChemError.fail (ChemError.LimitExceeded, "XYZ-MAX-BONDS",
+                        "perceived bond count exceeds maxBonds")
+                    else
+                      (ignore (ChemMol.Builder.addBond (bld, {
+                         src = u,
+                         dst = v,
+                         order = ChemMol.Single,
+                         aromatic = false,
+                         conjugated = false,
+                         stereo = ChemMol.BondStereoNone,
+                         cip = NONE,
+                         dir = ChemMol.DirNone,
+                         stereoAtoms = NONE
+                       }));
+                       bondCnt := !bondCnt + 1)
+              else ()
+            end
+        in
+          List.app addPerceived sortedPairs;
+          ChemMol.Builder.setSanitizeState (bld, ChemMol.Unsanitized);
+          ChemMol.Builder.freeze bld
+        end
     end
 end

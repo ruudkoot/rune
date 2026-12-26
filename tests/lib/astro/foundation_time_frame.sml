@@ -1,4 +1,4 @@
-(* libraries: test/unit test/property calendar io astro *)
+(* libraries: test/unit test/property calendar io astro astro/io *)
 (* Unit and QuickCheck property tests for AstroError, AstroConst, AstroTime,
    and AstroFrame. *)
 structure AstroFoundationTimeFrameTests =
@@ -337,7 +337,7 @@ struct
         makeFinalsLine ("60477.00", " 0.124000", " 0.342000", " 0.0480000", "  0.220", " -0.080")
       ]
       val eopFinals =
-        AstroTime.parseIersFinals2000A AstroError.defaultLimits (ByteSource.fromBytes (Byte.stringToBytes finalsText))
+        AstroIo.parseIersFinals2000A AstroError.defaultLimits (ByteSource.fromBytes (Byte.stringToBytes finalsText))
 
       (* Synthetic IERS EOP C04 line: YYYY MM DD MJD x y UT1-UTC LOD dX dY ... *)
       val eopc04Text = String.concatWith "\n" [
@@ -346,7 +346,7 @@ struct
         "2024 06 16 60477 0.124000 0.342000 0.0480000 0.0010000 0.000220 -0.000080 0.0 0.0 0.0 0.0 0.0 0.0"
       ]
       val eopC04 =
-        AstroTime.parseIersEopc04 AstroError.defaultLimits (ByteSource.fromBytes (Byte.stringToBytes eopc04Text))
+        AstroIo.parseIersEopc04 AstroError.defaultLimits (ByteSource.fromBytes (Byte.stringToBytes eopc04Text))
 
       val ctxFinals : AstroTime.context = {
         leapTable = DateTime.defaultIersLeapTable,

@@ -782,7 +782,7 @@ struct
       val mmdbOk = cityIsAms cV4 andalso cityIsAms cV4Mapped andalso cityIsAms cV4Compat andalso cityIsAms cV6
 
       (* 6. GeoNetwork / GeoRoute / GeoMapMatch *)
-      val net = GeoNetwork.fromOsmFile (Osm.OsmXml, fixturePath "osm_sample.osm")
+      val net = GeoNetworkIo.fromOsmFile (Osm.OsmXml, fixturePath "osm_sample.osm")
       val nWest = #node (Option.valOf (GeoNetwork.nearestNode (net, G.xy (0.00, 0.01))))
       val nNorth = #node (Option.valOf (GeoNetwork.nearestNode (net, G.xy (0.01, 0.02))))
       val rStrict = GeoRoute.routeNodes net GeoRoute.defaultOptions (nWest, nNorth)
@@ -792,7 +792,7 @@ struct
       }
       val rFree = GeoRoute.routeNodes net optsNoRestr (nWest, nNorth)
       val gpxTrace = Gpx.parseFile (fixturePath "network_trace.gpx")
-      val mmRes = GeoMapMatch.matchGpx net GeoMapMatch.defaultOptions gpxTrace
+      val mmRes = GeoMapMatchIo.matchGpx net GeoMapMatch.defaultOptions gpxTrace
       val netOk =
         (case (rStrict, rFree) of
            (SOME rs, SOME rf) => #distanceMeters rs > #distanceMeters rf

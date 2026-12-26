@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 3 of 3 entries documented |
+| Documentation | 4 of 4 entries documented |
 | Tests | not listed |
 | Source | [lib/chem/chem\_limits\_sig.sml](../../../../lib/chem/chem_limits_sig.sml) |
 
@@ -48,6 +48,7 @@ sig
   }
   val <a href="#val-defaults">defaults</a> : limits
   val <a href="#val-strict">strict</a> : limits
+  val <a href="#val-validate">validate</a> : limits -&gt; unit
 end
 </pre>
 
@@ -112,6 +113,18 @@ val strict : limits
 Tight resource caps suitable for untrusted public inputs and 16 MiB fixed-heap environments.
 
 **Example** `#maxAtoms strict <= #maxAtoms defaults andalso IntInf.<= (#maxInputBytes strict, #maxInputBytes defaults)`
+
+### <a name="val-validate"></a>`validate`
+
+```sml
+val validate : limits -> unit
+```
+
+`validate lim` checks that every resource cap in `lim` is strictly positive (`> 0`).
+
+**Raises** [`ChemError.Error`](../sig/CHEM_ERROR.md#exn-error) with `Format` if any cap in `lim` is zero or negative.
+
+**Example** `(validate defaults; validate strict; true)`
 
 ## See also
 

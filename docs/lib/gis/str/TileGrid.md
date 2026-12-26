@@ -46,7 +46,7 @@ What each means is on [`TILE_GRID`](../sig/TILE_GRID.md); the types are this str
 | val | [`tileToPolygon`](../sig/TILE_GRID.md#val-tiletopolygon) | `tile -> {dim : GeoGeom.dim, geom : GeoGeom.geom, srid : int option}` |
 | val | [`tileToQuadkey`](../sig/TILE_GRID.md#val-tiletoquadkey) | `tile -> string` |
 | val | [`tilesForBounds`](../sig/TILE_GRID.md#val-tilesforbounds) | `int -> {maxX : real, maxY : real, minX : real, minY : real} -> tile vector` |
-| val | [`tilesForBoundsWith`](../sig/TILE_GRID.md#val-tilesforboundswith) | `{maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int} -> int -> {maxX : real, maxY : real, minX : real, minY : real} -> tile vector` |
+| val | [`tilesForBoundsWith`](../sig/TILE_GRID.md#val-tilesforboundswith) | `{maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : IntInf.int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int} -> int -> {maxX : real, maxY : real, minX : real, minY : real} -> tile vector` |
 | val | [`tmsToXyz`](../sig/TILE_GRID.md#val-tmstoxyz) | `tile -> tile` |
 | val | [`toUtm`](../sig/TILE_GRID.md#val-toutm) | `string -> utm_coord` |
 | val | [`xyzToTms`](../sig/TILE_GRID.md#val-xyztotms) | `tile -> tile` |

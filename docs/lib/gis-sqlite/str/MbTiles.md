@@ -34,7 +34,7 @@ What each means is on [`MB_TILES`](../sig/MB_TILES.md); the types are this struc
 | val | [`applicationId`](../sig/MB_TILES.md#val-applicationid) | `int` |
 | val | [`close`](../sig/MB_TILES.md#val-close) | `t -> unit` |
 | val | [`create`](../sig/MB_TILES.md#val-create) | `string -> t` |
-| val | [`createWithLimits`](../sig/MB_TILES.md#val-createwithlimits) | `{maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int} -> string -> t` |
+| val | [`createWithLimits`](../sig/MB_TILES.md#val-createwithlimits) | `{maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : IntInf.int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int} -> string -> t` |
 | val | [`db`](../sig/MB_TILES.md#val-db) | `t -> Sqlite.db` |
 | val | [`deleteTile`](../sig/MB_TILES.md#val-deletetile) | `t * {x : int, y : int, z : int} -> unit` |
 | val | [`deleteTileXyz`](../sig/MB_TILES.md#val-deletetilexyz) | `t * {x : int, y : int, z : int} -> unit` |
@@ -44,16 +44,16 @@ What each means is on [`MB_TILES`](../sig/MB_TILES.md); the types are this struc
 | val | [`formatFromString`](../sig/MB_TILES.md#val-formatfromstring) | `string -> tile_format` |
 | val | [`formatToString`](../sig/MB_TILES.md#val-formattostring) | `tile_format -> string` |
 | val | [`fromDb`](../sig/MB_TILES.md#val-fromdb) | `Sqlite.db -> t` |
-| val | [`fromDbWithLimits`](../sig/MB_TILES.md#val-fromdbwithlimits) | `{maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int} -> Sqlite.db -> t` |
+| val | [`fromDbWithLimits`](../sig/MB_TILES.md#val-fromdbwithlimits) | `{maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : IntInf.int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int} -> Sqlite.db -> t` |
 | val | [`getMetadata`](../sig/MB_TILES.md#val-getmetadata) | `t -> metadata` |
 | val | [`getMetadataValue`](../sig/MB_TILES.md#val-getmetadatavalue) | `t * string -> string option` |
 | val | [`getTile`](../sig/MB_TILES.md#val-gettile) | `t * {x : int, y : int, z : int} -> Word8Vector.vector option` |
 | val | [`getTileXyz`](../sig/MB_TILES.md#val-gettilexyz) | `t * {x : int, y : int, z : int} -> Word8Vector.vector option` |
-| val | [`limits`](../sig/MB_TILES.md#val-limits) | `t -> {maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int}` |
+| val | [`limits`](../sig/MB_TILES.md#val-limits) | `t -> {maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : IntInf.int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int}` |
 | val | [`openFile`](../sig/MB_TILES.md#val-openfile) | `string -> t` |
 | val | [`openFileReadOnly`](../sig/MB_TILES.md#val-openfilereadonly) | `string -> t` |
 | val | [`openMemory`](../sig/MB_TILES.md#val-openmemory) | `unit -> t` |
-| val | [`openWithLimits`](../sig/MB_TILES.md#val-openwithlimits) | `{maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int} -> {path : string, readOnly : bool} -> t` |
+| val | [`openWithLimits`](../sig/MB_TILES.md#val-openwithlimits) | `{maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : IntInf.int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int} -> {path : string, readOnly : bool} -> t` |
 | val | [`putTile`](../sig/MB_TILES.md#val-puttile) | `t * {x : int, y : int, z : int} * Word8Vector.vector -> unit` |
 | val | [`putTileXyz`](../sig/MB_TILES.md#val-puttilexyz) | `t * {x : int, y : int, z : int} * Word8Vector.vector -> unit` |
 | val | [`setMetadata`](../sig/MB_TILES.md#val-setmetadata) | `t * metadata -> unit` |

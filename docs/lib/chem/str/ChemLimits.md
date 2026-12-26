@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`CHEM_LIMITS`](../sig/CHEM_LIMITS.md) |
 | Status | required |
-| Members | 3 |
+| Members | 4 |
 | Tests | not listed |
 | Source | [lib/chem/chem\_limits.sml](../../../../lib/chem/chem_limits.sml) |
 
@@ -27,6 +27,7 @@ What each means is on [`CHEM_LIMITS`](../sig/CHEM_LIMITS.md); the types are this
 | type | [`limits`](../sig/CHEM_LIMITS.md#type-limits) | `{maxAtoms : int, maxBonds : int, maxCifColumns : int, maxCifRows : int, maxConformers : int, maxCubeGridPoints : IntInf.int, maxDecompressedBytes : IntInf.int, maxInputBytes : IntInf.int, maxMatchStates : int, maxMcsStates : int, maxRecursiveSmartsDepth : int, maxRingSize : int, maxRings : int, maxSmilesBranchDepth : int, maxSymOps : int}` |
 | val | [`defaults`](../sig/CHEM_LIMITS.md#val-defaults) | `limits` |
 | val | [`strict`](../sig/CHEM_LIMITS.md#val-strict) | `limits` |
+| val | [`validate`](../sig/CHEM_LIMITS.md#val-validate) | `limits -> unit` |
 
 ---
 

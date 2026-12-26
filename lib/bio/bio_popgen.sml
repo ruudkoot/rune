@@ -7,6 +7,88 @@
 (* Implements: BIO_POPGEN *)
 structure BioPopGen :> BIO_POPGEN =
 struct
+  (* ---- Shared Variant Data Model Types ---- *)
+
+  datatype field_number =
+      NumFixed of int
+    | NumAllele
+    | NumRefAllele
+    | NumGenotype
+    | NumUnknown
+
+  datatype field_type =
+      TypeInteger
+    | TypeFloat
+    | TypeFlag
+    | TypeCharacter
+    | TypeString
+
+  type field_meta = {
+    id : string,
+    number : field_number,
+    fieldType : field_type,
+    description : string,
+    extra : (string * string) list
+  }
+
+  type simple_meta = {
+    id : string,
+    description : string,
+    extra : (string * string) list
+  }
+
+  type contig_meta = {
+    id : string,
+    length : Int64.int option,
+    extra : (string * string) list
+  }
+
+  type vcf_header = {
+    fileFormat : string,
+    contigs : contig_meta vector,
+    filters : simple_meta list,
+    infos : field_meta list,
+    formats : field_meta list,
+    alts : simple_meta list,
+    otherMeta : (string * string) list,
+    samples : string vector
+  }
+
+  datatype alt_allele =
+      AltBases of string
+    | AltSymbolic of string
+    | AltBreakend of string
+    | AltSpanningDel
+    | AltNonRef
+
+  type gt_allele = {
+    allele : int option,
+    phased : bool
+  }
+
+  type genotype = gt_allele list
+
+  datatype field_value =
+      ValFlag
+    | ValInts of int option list
+    | ValFloats of real option list
+    | ValChars of char option list
+    | ValStrings of string option list
+    | ValGenotype of genotype
+
+  type variant_record = {
+    chrom : string,
+    pos : BioCoord.pos,
+    ids : string list,
+    refAllele : string,
+    altAlleles : alt_allele list,
+    qual : real option,
+    filters : string list,
+    info : (string * field_value) list,
+    formatKeys : string list,
+    samples : (string * field_value) list vector
+  }
+
   (* ---- Types ---- *)
 
   type site_stats = {
@@ -195,12 +277,19 @@ struct
 
   (* ---- Genotype Extraction Helpers ---- *)
 
-  fun getGt (item : BioVcf.record, sampleIdx : int) : BioVcf.genotype option =
-    case BioVcf.findSampleFormat (item, sampleIdx, "GT") of
-      SOME (BioVcf.ValGenotype gt) => SOME gt
+  fun findAssoc ([] : (string * field_value) list, _ : string) : field_value option = NONE
+    | findAssoc ((k, v) :: rest, key) = if k = key then SOME v else findAssoc (rest, key)
+
+  fun findSampleFormat (item : variant_record, sampleIdx : int, key : string) : field_value option =
+    if sampleIdx < 0 orelse sampleIdx >= Vector.length (#samples item) then NONE
+    else findAssoc (Vector.sub (#samples item, sampleIdx), key)
+
+  fun getGt (item : variant_record, sampleIdx : int) : genotype option =
+    case findSampleFormat (item, sampleIdx, "GT") of
+      SOME (ValGenotype gt) => SOME gt
     | _ => NONE
 
-  fun getDiploidBiallelic (item : BioVcf.record, sampleIdx : int) : (int * int * bool) option =
+  fun getDiploidBiallelic (item : variant_record, sampleIdx : int) : (int * int * bool) option =
     case getGt (item, sampleIdx) of
       SOME [a1, a2] =>
         (case (#allele a1, #allele a2) of
@@ -213,7 +302,7 @@ struct
 
   (* ---- Site Statistics ---- *)
 
-  fun siteStats (item : BioVcf.record) : site_stats =
+  fun siteStats (item : variant_record) : site_stats =
     let
       val nAlleles = 1 + List.length (#altAlleles item)
       val counts = Array.array (nAlleles, 0)
@@ -326,7 +415,7 @@ struct
     piSite : real
   }
 
-  fun computeSiteDivInfo (item : BioVcf.record) : site_div_info =
+  fun computeSiteDivInfo (item : variant_record) : site_div_info =
     let
       val nAlleles = 1 + List.length (#altAlleles item)
       val counts = Array.array (nAlleles, 0)
@@ -448,7 +537,7 @@ struct
       }
     end
 
-  fun diversity {region : BioCoord.region, records : BioVcf.record list} : diversity_stats =
+  fun diversity {region : BioCoord.region, records : variant_record list} : diversity_stats =
     let
       val chrom = BioCoord.regionChrom region
       val {start = regStart, stop = regStop} = BioCoord.toZeroHalfOpen (BioCoord.regionSpan region)
@@ -464,7 +553,7 @@ struct
     handle exn => wrapExn exn
 
   fun slidingWindowDiversity {windowSize : Int64.int, stepSize : Int64.int, chromSizes : BioInterval.genome_sizes}
-                             (records : BioVcf.record list) : diversity_stats list =
+                             (records : variant_record list) : diversity_stats list =
     let
       val windows = BioInterval.tile {windowSize = windowSize, stepSize = stepSize} chromSizes
       val byChromLists =
@@ -520,7 +609,7 @@ struct
 
   (* ---- Weir-Cockerham (1984) and Hudson (1992) F_ST ---- *)
 
-  fun fst {pop1Samples : int list, pop2Samples : int list} (records : BioVcf.record list) : fst_result =
+  fun fst {pop1Samples : int list, pop2Samples : int list} (records : variant_record list) : fst_result =
     let
       val () =
         if null pop1Samples orelse null pop2Samples then
@@ -541,7 +630,7 @@ struct
       val hudNum = ref 0.0
       val hudDen = ref 0.0
       val sites = ref 0
-      fun countPop (item : BioVcf.record, idxs : int vector) : int * int * int =
+      fun countPop (item : variant_record, idxs : int vector) : int * int * int =
         let
           val n = Vector.length idxs
           val nTotalSamples = Vector.length (#samples item)
@@ -566,7 +655,7 @@ struct
         in
           loop (0, 0, 0, 0)
         end
-      fun procSite (item : BioVcf.record) : unit =
+      fun procSite (item : variant_record) : unit =
         if List.length (#altAlleles item) <> 1 then ()
         else
           let
@@ -661,7 +750,7 @@ struct
         end
     end
 
-  fun linkageDisequilibrium (recA : BioVcf.record, recB : BioVcf.record) : ld_result option =
+  fun linkageDisequilibrium (recA : variant_record, recB : variant_record) : ld_result option =
     let
       val nA = Vector.length (#samples recA)
       val nB = Vector.length (#samples recB)
@@ -683,7 +772,7 @@ struct
           val n11 = ref 0
           val mat = Array.array (9, 0) (* m_{u,v} for u,v in 0,1,2 -> u*3 + v *)
           val nDiploid = ref 0
-          fun readAlleleOpt (item : BioVcf.record, i : int) =
+          fun readAlleleOpt (item : variant_record, i : int) =
             case getGt (item, i) of
               SOME [a] =>
                 (case #allele a of
@@ -857,7 +946,7 @@ struct
       | NONE => 320.0
 
   fun gwasQuantitative {phenotypes : real option vector, minMaf : real}
-                       (records : BioVcf.record list) : gwas_hit list =
+                       (records : variant_record list) : gwas_hit list =
     let
       val () =
         if not (Real.isFinite minMaf) orelse minMaf < 0.0 orelse minMaf > 0.5 then
@@ -874,7 +963,7 @@ struct
                 failBio (BioError.InvalidArgument, "NONFINITE_PHENOTYPE",
                          "quantitative phenotypes must be finite")
               else ()) phenotypes
-      fun testRecord (item : BioVcf.record, acc : gwas_hit list) : gwas_hit list =
+      fun testRecord (item : variant_record, acc : gwas_hit list) : gwas_hit list =
         let
           val nSamp = Vector.length (#samples item)
           val () =
@@ -956,7 +1045,7 @@ struct
     handle exn => wrapExn exn
 
   fun gwasCaseControl {cases : bool option vector, minMaf : real}
-                      (records : BioVcf.record list) : gwas_hit list =
+                      (records : variant_record list) : gwas_hit list =
     let
       val () =
         if not (Real.isFinite minMaf) orelse minMaf < 0.0 orelse minMaf > 0.5 then
@@ -965,7 +1054,7 @@ struct
         else ()
       val nCasesVec = Vector.length cases
       val chi1 = Dist.ChiSquare {df = 1.0}
-      fun testRecord (item : BioVcf.record, acc : gwas_hit list) : gwas_hit list =
+      fun testRecord (item : variant_record, acc : gwas_hit list) : gwas_hit list =
         let
           val nSamp = Vector.length (#samples item)
           val () =

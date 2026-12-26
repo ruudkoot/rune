@@ -1,7 +1,7 @@
-(* libraries: test/unit graph geom2d gis gis/io gis/network *)
-(* Unit tests for GeoNetwork (OSM PBF/XML & LineString network construction,
-   intersection splitting, speed/oneway profiles, turn restrictions, and spatial
-   snapping) (docs/plans/lib/gis.md, M16). *)
+(* libraries: test/unit graph geom2d gis gis/network *)
+(* Unit tests for core GeoNetwork (LineString & pre-noded segment network
+   construction, intersection splitting, bridge/tunnel layers, turn restrictions,
+   and spatial snapping) without gis/io dependencies. *)
 structure GisNetworkTests =
 struct
   val check = Expect.that
@@ -15,139 +15,66 @@ struct
 
   fun approx (eps : real) (a : real, b : real) : bool = Real.abs (a - b) <= eps
 
-  fun makeSampleOsmDoc () : Osm.document =
+  fun testFromSegmentsAndRestrictions () =
     let
-      (* Grid intersection at node 2 (0.01, 0.0), plus side roads and a footway. *)
-      val nodes : Osm.node list = [
-        {id = IntInf.fromInt 1, lat = 0.0, lon = 0.0, tags = [], info = NONE},
-        {id = IntInf.fromInt 2, lat = 0.0, lon = 0.01, tags = [], info = NONE},
-        {id = IntInf.fromInt 3, lat = 0.0, lon = 0.02, tags = [], info = NONE},
-        {id = IntInf.fromInt 4, lat = 0.01, lon = 0.01, tags = [], info = NONE},
-        {id = IntInf.fromInt 5, lat = ~0.01, lon = 0.01, tags = [], info = NONE},
-        {id = IntInf.fromInt 6, lat = 0.005, lon = 0.015, tags = [], info = NONE}
+      (* Nodes: 0:(0.0, 0.0), 1:(0.01, 0.0), 2:(0.02, 0.0), 3:(0.01, 0.01), 4:(0.01, -0.01) *)
+      val nodes = Vector.fromList [
+        G.xy (0.0, 0.0),
+        G.xy (0.01, 0.0),
+        G.xy (0.02, 0.0),
+        G.xy (0.01, 0.01),
+        G.xy (0.01, ~0.01)
       ]
-      val ways : Osm.way list = [
-        (* Way 100: east-west primary road 1 -> 2 -> 3, splits at node 2 *)
-        {id = IntInf.fromInt 100,
-         refs = Vector.fromList [IntInf.fromInt 1, IntInf.fromInt 2, IntInf.fromInt 3],
-         tags = [("highway", "primary"), ("name", "Main St"), ("maxspeed", "60")],
-         info = NONE},
-        (* Way 101: north-south oneway 5 -> 2 -> 4, splits at node 2 *)
-        {id = IntInf.fromInt 101,
-         refs = Vector.fromList [IntInf.fromInt 5, IntInf.fromInt 2, IntInf.fromInt 4],
-         tags = [("highway", "secondary"), ("name", "Cross Ave"), ("oneway", "yes"), ("maxspeed", "30 mph")],
-         info = NONE},
-        (* Way 102: pedestrian footway 2 -> 6 (excluded in Drive, included in Foot) *)
-        {id = IntInf.fromInt 102,
-         refs = Vector.fromList [IntInf.fromInt 2, IntInf.fromInt 6],
-         tags = [("highway", "footway"), ("name", "Park Path")],
-         info = NONE}
+      val spd100 = GN.resolveSpeedKmh (GN.defaultBuildOptions, [("maxspeed", "60")], SOME "primary")
+      val spd101 = GN.resolveSpeedKmh (GN.defaultBuildOptions, [("maxspeed", "30 mph")], SOME "secondary")
+      val segs : GN.segment_spec list = [
+        {src = 0, dst = 1, coords = Vector.fromList [G.xy (0.0, 0.0), G.xy (0.01, 0.0)],
+         forward = true, reverse = true, speedKmh = spd100, roadClass = SOME "primary",
+         name = SOME "Main St", tags = [("highway", "primary")], wayId = SOME (IntInf.fromInt 100)},
+        {src = 1, dst = 2, coords = Vector.fromList [G.xy (0.01, 0.0), G.xy (0.02, 0.0)],
+         forward = true, reverse = true, speedKmh = spd100, roadClass = SOME "primary",
+         name = SOME "Main St", tags = [("highway", "primary")], wayId = SOME (IntInf.fromInt 100)},
+        {src = 4, dst = 1, coords = Vector.fromList [G.xy (0.01, ~0.01), G.xy (0.01, 0.0)],
+         forward = true, reverse = false, speedKmh = spd101, roadClass = SOME "secondary",
+         name = SOME "Cross Ave", tags = [("highway", "secondary"), ("oneway", "yes")], wayId = SOME (IntInf.fromInt 101)},
+        {src = 1, dst = 3, coords = Vector.fromList [G.xy (0.01, 0.0), G.xy (0.01, 0.01)],
+         forward = true, reverse = false, speedKmh = spd101, roadClass = SOME "secondary",
+         name = SOME "Cross Ave", tags = [("highway", "secondary"), ("oneway", "yes")], wayId = SOME (IntInf.fromInt 101)}
       ]
-      (* Turn restriction: no_left_turn from way 100 via node 2 onto way 101 *)
-      val rels : Osm.relation list = [
-        {id = IntInf.fromInt 900,
-         members = [
-           {memberType = Osm.WayMember, refId = IntInf.fromInt 100, role = "from"},
-           {memberType = Osm.NodeMember, refId = IntInf.fromInt 2, role = "via"},
-           {memberType = Osm.WayMember, refId = IntInf.fromInt 101, role = "to"}
-         ],
-         tags = [("type", "restriction"), ("restriction", "no_left_turn")],
-         info = NONE}
-      ]
-    in
-      {header = NONE, nodes = nodes, ways = ways, relations = rels, changesets = []}
-    end
-
-  fun testOsmDriveAndFootProfiles () =
-    let
-      val doc = makeSampleOsmDoc ()
-      val netDrive = GN.fromOsm doc
-      val footOpts : GN.build_options = {
-        profile = GN.Foot,
-        defaultSpeedKmh = 5.0,
-        splitAtIntersections = true,
-        maxSpeedClampKmh = 150.0
+      val net = GN.fromSegments {
+        nodes = nodes,
+        segments = segs,
+        wayRestrictions = [
+          {fromWay = IntInf.fromInt 100, viaNode = 1, toWay = IntInf.fromInt 101, kind = GN.NoLeftTurn}
+        ]
       }
-      val netFoot = GN.fromOsmWith footOpts doc
-      val g = GN.graph netDrive
-      val dg = GN.distanceGraph netDrive
+      val g = GN.graph net
+      val dg = GN.distanceGraph net
+      val secEdges = List.filter (fn eid =>
+        #roadClass (GN.edgeInfo (net, eid)) = SOME "secondary")
+        (List.tabulate (GN.edgeCount net, fn i => i))
+      val trs = GN.turnRestrictions net
     in
-      (* Drive excludes node 6 (footway only): 5 nodes, way 100 -> 4 directed edges, way 101 -> 2 oneway edges = 6 *)
-      check ("drive node count = 5", GN.nodeCount netDrive = 5);
-      check ("drive edge count = 6", GN.edgeCount netDrive = 6);
+      check ("node count = 5", GN.nodeCount net = 5);
+      check ("edge count = 6", GN.edgeCount net = 6);
       check ("CSR node/edge count matches",
         GraphCsr.nodeCount g = 5 andalso GraphCsr.edgeCount g = 6
         andalso GraphCsr.nodeCount dg = 5 andalso GraphCsr.edgeCount dg = 6);
-      (* Foot includes footway and ignores car oneway: 6 nodes, 5 bidirectional segments = 10 edges *)
-      check ("foot node count = 6", GN.nodeCount netFoot = 6);
-      check ("foot edge count = 10", GN.edgeCount netFoot = 10);
-      (* Check mph conversion: 30 mph = 48.28032 km/h *)
-      let
-        val secEdges = List.filter (fn eid =>
-          #roadClass (GN.edgeInfo (netDrive, eid)) = SOME "secondary")
-          (List.tabulate (GN.edgeCount netDrive, fn i => i))
-      in
-        check ("secondary way split into 2 oneway edges", length secEdges = 2);
-        check ("30 mph parsed accurately",
-          List.all (fn eid => approx 1.0e~3 (#maxSpeedKmh (GN.edgeInfo (netDrive, eid)), 48.28032)) secEdges)
-      end;
-      (* Check turn restriction extraction: way 100 has 2 edges arriving at node 2 (from 1->2 and from 3->2) *)
-      let
-        val trs = GN.turnRestrictions netDrive
-      in
-        check ("turn restrictions extracted", length trs = 2);
-        check ("isTurnAllowed blocks restricted turn",
-          List.all (fn tr =>
-            not (GN.isTurnAllowed (netDrive, #fromEdge tr, #viaNode tr, #toEdge tr))) trs)
-      end
-    end
-
-  fun testOsmPbfAndXmlRoundtrip () =
-    let
-      val doc = makeSampleOsmDoc ()
-      val pbfBytes = Osm.encodePbf doc
-      val xmlText = Osm.encodeXml doc
-      val netPbf = GN.fromOsmPbf pbfBytes
-      val netXml = GN.fromOsmXml xmlText
-    in
-      check ("PBF node/edge count matches", GN.nodeCount netPbf = 5 andalso GN.edgeCount netPbf = 6);
-      check ("XML node/edge count matches", GN.nodeCount netXml = 5 andalso GN.edgeCount netXml = 6);
-      check ("PBF turn restrictions match", length (GN.turnRestrictions netPbf) = 2);
-      check ("XML turn restrictions match", length (GN.turnRestrictions netXml) = 2)
-    end
-
-  fun testWaterwayAndReverseOneway () =
-    let
-      val xml =
-        "<osm version=\"0.6\">" ^
-        "  <node id=\"1\" lat=\"0.0\" lon=\"0.0\"/>" ^
-        "  <node id=\"2\" lat=\"0.0\" lon=\"0.01\"/>" ^
-        "  <node id=\"3\" lat=\"0.01\" lon=\"0.01\"/>" ^
-        "  <way id=\"10\"><nd ref=\"1\"/><nd ref=\"2\"/><tag k=\"waterway\" v=\"river\"/></way>" ^
-        "  <way id=\"11\"><nd ref=\"2\"/><nd ref=\"3\"/><tag k=\"highway\" v=\"residential\"/><tag k=\"oneway\" v=\"-1\"/></way>" ^
-        "</osm>"
-      val boatOpts : GN.build_options = {
-        profile = GN.Boat, defaultSpeedKmh = 15.0, splitAtIntersections = true, maxSpeedClampKmh = 100.0
-      }
-      val netBoat = GN.fromOsmXmlWith boatOpts xml
-      val netDrive = GN.fromOsmXml xml
-      val e0 = GN.edgeInfo (netDrive, 0)
-      val n0 = GN.nodeCoord (netDrive, #src e0)
-      val n1 = GN.nodeCoord (netDrive, #dst e0)
-    in
-      check ("boat profile extracts river way", GN.nodeCount netBoat = 2 andalso GN.edgeCount netBoat = 2);
-      check ("drive profile extracts reverse oneway", GN.nodeCount netDrive = 2 andalso GN.edgeCount netDrive = 2 - 1);
-      check ("reverse oneway direction flipped (3 -> 2)", #y n0 > #y n1)
+      check ("secondary way has 2 oneway edges", length secEdges = 2);
+      check ("30 mph parsed accurately",
+        List.all (fn eid => approx 1.0e~3 (#maxSpeedKmh (GN.edgeInfo (net, eid)), 48.28032)) secEdges);
+      check ("turn restrictions resolved across way edges", length trs = 2);
+      check ("isTurnAllowed blocks restricted turn",
+        List.all (fn tr =>
+          not (GN.isTurnAllowed (net, #fromEdge tr, #viaNode tr, #toEdge tr))) trs)
     end
 
   fun testGeomsIntersectionAndBridgeLayers () =
     let
-      (* Two crossing lines at (0.01, 0.0) should split into 5 nodes, 8 directed edges *)
       val l1 = G.lineString (Vector.fromList [G.xy (0.0, 0.0), G.xy (0.02, 0.0)])
       val l2 = G.lineString (Vector.fromList [G.xy (0.01, ~0.01), G.xy (0.01, 0.01)])
       val netSplit = GN.fromGeoms [(l1, GN.defaultEdgeAttrs), (l2, GN.defaultEdgeAttrs)]
 
-      (* Bridge at layer=1 crossing road at layer=0 should NOT split at crossing *)
       val bridgeAttrs : GN.edge_attrs = {
         name = SOME "Overpass",
         roadClass = SOME "primary",
@@ -197,9 +124,7 @@ struct
 
   val tests =
     Test.describe "gis/network/network"
-      [Test.it "osm-drive-and-foot-profiles" testOsmDriveAndFootProfiles,
-       Test.it "osm-pbf-and-xml-roundtrip" testOsmPbfAndXmlRoundtrip,
-       Test.it "waterway-and-reverse-oneway" testWaterwayAndReverseOneway,
+      [Test.it "from-segments-and-restrictions" testFromSegmentsAndRestrictions,
        Test.it "geoms-intersection-and-bridge-layers" testGeomsIntersectionAndBridgeLayers,
        Test.it "spatial-snapping-and-errors" testSpatialSnappingAndErrors]
 end

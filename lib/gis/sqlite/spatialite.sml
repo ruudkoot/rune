@@ -330,7 +330,7 @@ struct
   fun decodeBlobWith (lim : GisLimits.limits) (v : Word8Vector.vector) : decoded_blob =
     let
       val _ = L.validate lim
-      val _ = L.checkInputBytes (lim, Word8Vector.length v)
+      val _ = L.checkInputBytes (lim, IntInf.fromInt (Word8Vector.length v))
       val r0 = BR.fromVector v
     in
       (let

@@ -170,7 +170,7 @@ struct
     let
       val tinyLim : L.limits = {
         maxCoords = 3, maxRings = 4, maxParts = 4, maxNestingDepth = 4,
-        maxInputBytes = 1024, maxGridCells = 16, maxBufferSegments = 16, maxOverlayNodes = 16
+        maxInputBytes = IntInf.fromInt 1024, maxGridCells = 16, maxBufferSegments = 16, maxOverlayNodes = 16
       }
       val tinyOpts : GJ.options = {
         limits = tinyLim, normalizeWinding = false, splitAntimeridian = false,

@@ -222,14 +222,20 @@ struct
   fun xmlConfigFor (lim : L.limits) : XmlConfig.config =
     let
       val () = L.validate lim
+      val maxPlatInt =
+        case Int.maxInt of
+          SOME m => IntInf.fromInt m
+        | NONE => IntInf.- (IntInf.<< (IntInf.fromInt 1, 0w30), IntInf.fromInt 1)
+      val maxB =
+        IntInf.toInt (IntInf.min (maxPlatInt, IntInf.max (IntInf.fromInt 0, #maxInputBytes lim)))
       val xmlLim : XmlConfig.limits = {
-        maxInputBytes = SOME (#maxInputBytes lim),
+        maxInputBytes = SOME maxB,
         maxElementDepth = SOME (#maxNestingDepth lim),
         maxEntityDepth = SOME 8,
         maxEntityExpansions = SOME 64,
-        maxExpandedBytes = SOME (#maxInputBytes lim),
+        maxExpandedBytes = SOME maxB,
         maxAttributes = SOME 256,
-        maxTokenBytes = SOME (#maxInputBytes lim),
+        maxTokenBytes = SOME maxB,
         maxDtdStates = SOME 256
       }
     in
@@ -557,7 +563,7 @@ struct
     let
       val lim = #limits opts
       val () = L.validate lim
-      val () = L.checkInputBytes (lim, String.size s)
+      val () = L.checkInputBytes (lim, IntInf.fromInt (String.size s))
       val cfg = xmlConfigFor lim
       val doc = Xml.parseWith cfg s handle ex => mapXmlExn ex
     in
@@ -570,7 +576,7 @@ struct
     let
       val lim = #limits opts
       val () = L.validate lim
-      val text = FileIo.readTextBounded (IntInf.fromInt (#maxInputBytes lim), path)
+      val text = FileIo.readTextBounded (#maxInputBytes lim, path)
         handle FileIo.FileTooLarge _ => E.fail (E.LimitExceeded, "KML file exceeds maxInputBytes")
     in
       parseWith opts text
@@ -774,7 +780,7 @@ struct
 
   fun zipReadOpts (lim : L.limits) : Zip.read_options =
     let
-      val maxBytes = IntInf.fromInt (#maxInputBytes lim)
+      val maxBytes = #maxInputBytes lim
       val def = Zip.defaultReadOptions
       val zlim : Zip.limits = {
         maxEntries = SOME 256,
@@ -839,7 +845,7 @@ struct
     let
       val lim = #limits opts
       val entry = findRootKmlEntry arch
-      val maxBytes = IntInf.fromInt (#maxInputBytes lim)
+      val maxBytes = #maxInputBytes lim
       val () =
         if #uncompressedSize entry > maxBytes then
           E.fail (E.LimitExceeded, "KMZ root .kml entry exceeds maxInputBytes")
@@ -853,7 +859,7 @@ struct
     let
       val lim = #limits opts
       val () = L.validate lim
-      val () = L.checkInputBytes (lim, Word8Vector.length bytes)
+      val () = L.checkInputBytes (lim, IntInf.fromInt (Word8Vector.length bytes))
       val ropts = zipReadOpts lim
       val arch = Zip.openBytesWith ropts bytes handle ex => mapZipExn ex
       val res =

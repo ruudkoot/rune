@@ -663,9 +663,9 @@ struct
       val kdNdimBomb = ByteBuf.toVector buf2
 
       val r1 = expectAstro ("astrometry-kdtree-ndat-bomb", isLimit, fn () =>
-        AstroSolve.readAstrometryNetIndex limStrict (ByteSource.fromBytes kdNdatBomb))
+        AstroIo.readAstrometryNetIndex limStrict (ByteSource.fromBytes kdNdatBomb))
       val r2 = expectAstro ("astrometry-kdtree-ndim-bomb", isLimit, fn () =>
-        AstroSolve.readAstrometryNetIndex limStrict (ByteSource.fromBytes kdNdimBomb))
+        AstroIo.readAstrometryNetIndex limStrict (ByteSource.fromBytes kdNdimBomb))
     in
       Runtime.collect ();
       r1 andalso r2

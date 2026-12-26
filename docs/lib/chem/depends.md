@@ -7,7 +7,7 @@ five of `Int8`), with a structure and the sole signature it implements merged in
 `Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
 An arrow from one node to another means that the first needs the second to compile, as the
 library's index records it. An arrow that a path of other arrows already implies is left out, so
-that what is left is the shape of the library and not a wall of lines: the 166 requirements across 44 files become 22 nodes and 32 arrows.
+that what is left is the shape of the library and not a wall of lines: the 90 requirements across 30 files become 15 nodes and 15 arrows.
 The graph is acyclic.
 
 A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
@@ -23,7 +23,7 @@ node of the other.
 
 ```mermaid
 flowchart LR
-  a0["Science and engineering<br>(22)"]
+  a0["Science and engineering<br>(15)"]
 ```
 
 ## Science and engineering
@@ -35,55 +35,31 @@ flowchart TD
   n2["ChemElement : CHEM_ELEMENT"]
   n3["ChemMol : CHEM_MOL"]
   n4["ChemPerceive : CHEM_PERCEIVE"]
-  n5["ChemSmiles : CHEM_SMILES"]
-  n6["ChemInchi : CHEM_INCHI"]
-  n7["ChemSmarts : CHEM_SMARTS"]
-  n8["ChemMolFile : CHEM_MOLFILE"]
-  n9["ChemReaction : CHEM_REACTION"]
-  n10["ChemStandardize : CHEM_STANDARDIZE"]
-  n11["ChemFingerprint : CHEM_FINGERPRINT"]
-  n12["ChemDescriptor : CHEM_DESCRIPTOR"]
-  n13["ChemCoord2d : CHEM_COORD2D"]
-  n14["ChemGeom3d : CHEM_GEOM3D"]
-  n15["ChemForceField : CHEM_FORCEFIELD"]
-  n16["ChemCif : CHEM_CIF"]
-  n17["ChemBio : CHEM_BIO"]
-  n18["ChemCrystal : CHEM_CRYSTAL"]
-  n19["ChemQuantum : CHEM_QUANTUM"]
-  n20["ChemFormat : CHEM_FORMAT"]
-  n21["ChemRepl : CHEM_REPL"]
+  n5["ChemSmarts : CHEM_SMARTS"]
+  n6["ChemReaction : CHEM_REACTION"]
+  n7["ChemStandardize : CHEM_STANDARDIZE"]
+  n8["ChemFingerprint : CHEM_FINGERPRINT"]
+  n9["ChemDescriptor : CHEM_DESCRIPTOR"]
+  n10["ChemCoord2d : CHEM_COORD2D"]
+  n11["ChemGeom3d : CHEM_GEOM3D"]
+  n12["ChemForceField : CHEM_FORCEFIELD"]
+  n13["ChemCrystal : CHEM_CRYSTAL"]
+  n14["ChemQuantum : CHEM_QUANTUM"]
+  n1 --> n0
   n2 --> n0
   n3 --> n2
   n4 --> n1
   n4 --> n3
   n5 --> n4
-  n6 --> n4
-  n7 --> n4
-  n8 --> n4
-  n9 --> n8
-  n9 --> n7
+  n6 --> n5
+  n7 --> n5
+  n8 --> n5
   n9 --> n5
-  n10 --> n7
-  n10 --> n5
-  n11 --> n7
-  n12 --> n7
-  n13 --> n4
+  n10 --> n4
+  n11 --> n4
+  n12 --> n4
+  n13 --> n11
   n14 --> n4
-  n15 --> n4
-  n16 --> n0
-  n16 --> n1
-  n17 --> n16
-  n17 --> n8
-  n18 --> n16
-  n18 --> n8
-  n19 --> n4
-  n20 --> n17
-  n20 --> n18
-  n20 --> n6
-  n20 --> n19
-  n20 --> n9
-  n21 --> n12
-  n21 --> n20
 ```
 
 ---

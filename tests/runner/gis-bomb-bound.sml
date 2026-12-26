@@ -43,7 +43,7 @@ struct
         ^ "1 1)"
       val tinyCoordLim : L.limits = {
         maxCoords = 16, maxRings = 16, maxParts = 16, maxNestingDepth = 16,
-        maxInputBytes = 4096, maxGridCells = 64, maxBufferSegments = 64, maxOverlayNodes = 64
+        maxInputBytes = IntInf.fromInt 4096, maxGridCells = 64, maxBufferSegments = 64, maxOverlayNodes = 64
       }
       val overCoords =
         "LINESTRING ("
@@ -121,7 +121,7 @@ struct
       (* 12 x 12 crossing grid = 144 crossings > tight maxOverlayNodes = 64 *)
       val tightLim : L.limits = {
         maxCoords = 2048, maxRings = 64, maxParts = 64, maxNestingDepth = 16,
-        maxInputBytes = 65536, maxGridCells = 64, maxBufferSegments = 64, maxOverlayNodes = 64
+        maxInputBytes = IntInf.fromInt 65536, maxGridCells = 64, maxBufferSegments = 64, maxOverlayNodes = 64
       }
       fun mkGrid (isHoriz : bool) =
         let

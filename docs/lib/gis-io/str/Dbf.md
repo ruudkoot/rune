@@ -28,7 +28,7 @@ What each means is on [`DBF`](../sig/DBF.md); the types are this structure's own
 | type | [`field_desc`](../sig/DBF.md#type-field_desc) | `{decimals : int, fieldType : field_type, length : int, name : string}` |
 | datatype | [`field_type`](../sig/DBF.md#type-field_type) | `CharField` &#124; `NumericField` &#124; `FloatField` &#124; `LogicalField` &#124; `DateField` &#124; `MemoField` |
 | type | [`header`](../sig/DBF.md#type-header) | `{encoding : Encoding.scheme, fields : field_desc vector, headerBytes : int, lastUpdate : {day : int, month : int, year : int}, ldid : Word8.word, recordBytes : int, recordCount : int, version : int}` |
-| type | [`read_options`](../sig/DBF.md#type-read_options) | `{cpg : string option, defaultEncoding : Encoding.scheme, includeDeleted : bool, limits : {maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int}, memo : ByteSource.source option}` |
+| type | [`read_options`](../sig/DBF.md#type-read_options) | `{cpg : string option, defaultEncoding : Encoding.scheme, includeDeleted : bool, limits : {maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : IntInf.int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int}, memo : ByteSource.source option}` |
 | type | [`reader`](../sig/DBF.md#type-reader) | *a type of its own* |
 | type | [`row`](../sig/DBF.md#type-row) | `{deleted : bool, values : value vector}` |
 | type | [`table`](../sig/DBF.md#type-table) | `{header : header, rows : row vector}` |

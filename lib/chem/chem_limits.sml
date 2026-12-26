@@ -56,4 +56,33 @@ struct
     maxSymOps = 192,
     maxConformers = 50
   }
+
+  fun checkPosInt (name : string, v : int) : unit =
+    if v <= 0 then
+      ChemError.fail (ChemError.Format, "LIM-INVALID",
+        "ChemLimits." ^ name ^ " must be strictly positive, got " ^ Int.toString v)
+    else ()
+
+  fun checkPosIntInf (name : string, v : IntInf.int) : unit =
+    if IntInf.<= (v, IntInf.fromInt 0) then
+      ChemError.fail (ChemError.Format, "LIM-INVALID",
+        "ChemLimits." ^ name ^ " must be strictly positive, got " ^ IntInf.toString v)
+    else ()
+
+  fun validate (lim : limits) : unit =
+    (checkPosInt ("maxAtoms", #maxAtoms lim);
+     checkPosInt ("maxBonds", #maxBonds lim);
+     checkPosInt ("maxRings", #maxRings lim);
+     checkPosInt ("maxRingSize", #maxRingSize lim);
+     checkPosInt ("maxSmilesBranchDepth", #maxSmilesBranchDepth lim);
+     checkPosInt ("maxRecursiveSmartsDepth", #maxRecursiveSmartsDepth lim);
+     checkPosInt ("maxMatchStates", #maxMatchStates lim);
+     checkPosInt ("maxMcsStates", #maxMcsStates lim);
+     checkPosIntInf ("maxInputBytes", #maxInputBytes lim);
+     checkPosIntInf ("maxDecompressedBytes", #maxDecompressedBytes lim);
+     checkPosInt ("maxCifColumns", #maxCifColumns lim);
+     checkPosInt ("maxCifRows", #maxCifRows lim);
+     checkPosIntInf ("maxCubeGridPoints", #maxCubeGridPoints lim);
+     checkPosInt ("maxSymOps", #maxSymOps lim);
+     checkPosInt ("maxConformers", #maxConformers lim))
 end

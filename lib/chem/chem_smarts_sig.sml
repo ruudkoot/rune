@@ -3,7 +3,7 @@
 
    Area: Science and engineering
 
-   See also: `CHEM_MOL`, `CHEM_PERCEIVE`, `CHEM_SMILES`, `CHEM_LIMITS`, `GraphIso`, `GraphStruct` *)
+   See also: `CHEM_MOL`, `CHEM_PERCEIVE`, `CHEM_LIMITS`, `GraphIso`, `GraphStruct` *)
 signature CHEM_SMARTS =
 sig
   (* Compiled SMARTS substructure pattern with prebuilt query graph. *)
@@ -55,7 +55,7 @@ sig
 
      Raises: `ChemError.Error` on limit errors or invalid sanitization of `mol`.
 
-     Example: `length (matches (compile "c1ccccc1", ChemSmiles.parse "c1ccccc1")) = 1` *)
+     Example: `let val b = ChemMol.Builder.new () val c6 = {atomicNum = 6, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []} val _ = (ChemMol.Builder.addAtom (b, c6); ChemMol.Builder.addAtom (b, c6); ChemMol.Builder.addBond (b, {src = 0, dst = 1, order = ChemMol.Single, aromatic = false, conjugated = false, stereo = ChemMol.BondStereoNone, cip = NONE, dir = ChemMol.DirNone, stereoAtoms = NONE})) in length (matches (compile "C-C", ChemMol.Builder.freeze b)) = 1 end` *)
   val matches : pattern * ChemMol.t -> ChemMol.atom_id list list
 
   (* `hasMatch (pat, mol)` is `true` iff `pat` matches at least once in `mol`.
@@ -64,7 +64,7 @@ sig
 
      Raises: `ChemError.Error` on limit errors or invalid sanitization of `mol`.
 
-     Example: `hasMatch (compile "[CX4;H3]", ChemSmiles.parse "CCO") andalso not (hasMatch (compile "c1ccccc1", ChemSmiles.parse "CCO"))` *)
+     Example: `let val b = ChemMol.Builder.new () val c6 = {atomicNum = 6, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []} val _ = (ChemMol.Builder.addAtom (b, c6); ChemMol.Builder.addAtom (b, c6); ChemMol.Builder.addBond (b, {src = 0, dst = 1, order = ChemMol.Single, aromatic = false, conjugated = false, stereo = ChemMol.BondStereoNone, cip = NONE, dir = ChemMol.DirNone, stereoAtoms = NONE})) val m = ChemMol.Builder.freeze b in hasMatch (compile "[CX4;H3]", m) andalso not (hasMatch (compile "c1ccccc1", m)) end` *)
   val hasMatch : pattern * ChemMol.t -> bool
 
   (* `isIsomorphic {includeStereo} (m1, m2)` tests whether `m1` and `m2` are isomorphic molecular graphs.
@@ -73,7 +73,7 @@ sig
 
      Raises: `ChemError.Error` on limit errors or invalid sanitization.
 
-     Example: `isIsomorphic {includeStereo = true} (ChemSmiles.parse "OCC", ChemSmiles.parse "CCO")` *)
+     Example: `isIsomorphic {includeStereo = true} (ChemMol.empty, ChemMol.empty)` *)
   val isIsomorphic : {includeStereo : bool} -> ChemMol.t * ChemMol.t -> bool
 
   (* `findMcs opts mols` finds a maximum common connected subgraph across `mols`.
@@ -82,7 +82,7 @@ sig
 
      Raises: `ChemError.Error` on limit errors or invalid sanitization of any molecule in `mols`.
 
-     Example: `#numAtoms (findMcs {atomCompare = McsAtomElements, bondCompare = McsBondOrderExact, ringMatchesRingOnly = false, completeRingsOnly = false, limits = ChemLimits.defaults} [ChemSmiles.parse "CCO", ChemSmiles.parse "CCCO"]) = 3` *)
+     Example: `let val b = ChemMol.Builder.new () val c6 = {atomicNum = 6, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []} val _ = (ChemMol.Builder.addAtom (b, c6); ChemMol.Builder.addAtom (b, c6); ChemMol.Builder.addBond (b, {src = 0, dst = 1, order = ChemMol.Single, aromatic = false, conjugated = false, stereo = ChemMol.BondStereoNone, cip = NONE, dir = ChemMol.DirNone, stereoAtoms = NONE})) val m = ChemMol.Builder.freeze b in #numAtoms (findMcs {atomCompare = McsAtomElements, bondCompare = McsBondOrderExact, ringMatchesRingOnly = false, completeRingsOnly = false, limits = ChemLimits.defaults} [m, m]) = 2 end` *)
   val findMcs : mcs_options -> ChemMol.t list -> {
     numAtoms : int,
     numBonds : int,

@@ -1,0 +1,1035 @@
+{
+ "signatures": {
+  "CHEM_BIO": {
+   "doc": "Macromolecular structural biology hierarchy, bounded streaming PDB and\nPDBx/mmCIF I/O, CHARMM/NAMD DCD binary trajectories, FASTA extraction,\nRamachandran torsions, DSSP secondary structure, per-residue SASA,\nC-alpha superposition, and ligand extraction.\n\n**See also** `CHEM_CIF`, `CHEM_MOL`, `CHEM_MOLFILE`, `CHEM_PERCEIVE`, `CHEM_LIMITS`, `Geom3d`, `Geom3dSpatial`\n\n",
+   "page": "sig/CHEM_BIO.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "sec_struct",
+     "spec": "datatype sec_struct =\n    Coil\n  | HelixAlpha\n  | Helix310\n  | HelixPi\n  | StrandBeta\n  | Turn\n  | Bend",
+     "doc": "DSSP secondary structure classification assigned per residue.\n\n",
+     "page": "sig/CHEM_BIO.md#type-sec_struct"
+    },
+    {
+     "kind": "type",
+     "name": "bio_atom",
+     "spec": "type bio_atom = {\n  serial : int,\n  name : string,\n  altLoc : string,\n  atomicNum : int,\n  element : string,\n  pos : Geom3d.point3,\n  occupancy : real,\n  bFactor : real,\n  charge : string,\n  isHet : bool\n}",
+     "doc": "Single macromolecular atom record from PDB or mmCIF coordinates.\n\n",
+     "page": "sig/CHEM_BIO.md#type-bio_atom"
+    },
+    {
+     "kind": "type",
+     "name": "residue",
+     "spec": "type residue = {\n  name : string,\n  seqId : int,\n  iCode : string,\n  isHet : bool,\n  secStruct : sec_struct,\n  atoms : bio_atom vector\n}",
+     "doc": "Residue or heterogen group belonging to a macromolecular chain.\n\n",
+     "page": "sig/CHEM_BIO.md#type-residue"
+    },
+    {
+     "kind": "type",
+     "name": "chain",
+     "spec": "type chain = {\n  id : string,\n  residues : residue vector\n}",
+     "doc": "Single macromolecular polymer or heterogen chain.\n\n",
+     "page": "sig/CHEM_BIO.md#type-chain"
+    },
+    {
+     "kind": "type",
+     "name": "model",
+     "spec": "type model = {\n  id : int,\n  chains : chain vector\n}",
+     "doc": "Coordinate model (ensemble member or single crystal structure).\n\n",
+     "page": "sig/CHEM_BIO.md#type-model"
+    },
+    {
+     "kind": "type",
+     "name": "structure_bio",
+     "spec": "type structure_bio = {\n  id : string,\n  title : string,\n  models : model vector,\n  spaceGroup : string option,\n  unitCell : {a : real, b : real, c : real, alpha : real, beta : real, gamma : real} option,\n  conect : (int * int) list\n}",
+     "doc": "Top-level macromolecular structure with crystal metadata and CONECT links.\n\n",
+     "page": "sig/CHEM_BIO.md#type-structure_bio"
+    },
+    {
+     "kind": "type",
+     "name": "dcd_trajectory",
+     "spec": "type dcd_trajectory = {\n  nAtoms : int,\n  frames : Geom3d.point3 vector vector,\n  unitCells : (real * real * real * real * real * real) option vector,\n  deltaT : real\n}",
+     "doc": "Binary CHARMM/NAMD DCD trajectory coordinates and optional unit cells.\n\n",
+     "page": "sig/CHEM_BIO.md#type-dcd_trajectory"
+    },
+    {
+     "kind": "val",
+     "name": "parsePdb",
+     "spec": "val parsePdb : string -> structure_bio",
+     "doc": "`parsePdb s` parses a legacy PDB coordinate string using `ChemLimits.defaults`.\n\n**Raises** `ChemError.Error` on malformed records or exceeded resource limits.\n\n**Example** `Vector.length (#models (parsePdb \"ATOM      1  CA  ALA A   1       0.000   0.000   0.000  1.00 10.00           C\\nEND\\n\")) = 1`\n\n",
+     "page": "sig/CHEM_BIO.md#val-parsepdb"
+    },
+    {
+     "kind": "val",
+     "name": "parsePdbWith",
+     "spec": "val parsePdbWith : ChemLimits.limits -> string -> structure_bio",
+     "doc": "`parsePdbWith lim s` parses a legacy PDB string enforcing resource limits `lim`.\n\n**Raises** `ChemError.Error` on malformed records or exceeded `lim`.\n\n**Example** `Vector.length (#models (parsePdbWith ChemLimits.strict \"END\\n\")) = 0`\n\n",
+     "page": "sig/CHEM_BIO.md#val-parsepdbwith"
+    },
+    {
+     "kind": "val",
+     "name": "parsePdbStream",
+     "spec": "val parsePdbStream : ChemLimits.limits -> ByteSource.source -> structure_bio",
+     "doc": "`parsePdbStream lim src` streams a PDB from `ByteSource.source` with transparent decompression.\n\nSupports `.gz`, `.bz2`, `.xz`, and `.zst` via `PullBuf` and enforces `maxAtoms`,\n`maxInputBytes`, and `maxDecompressedBytes` without loading the entire file into one string.\n\n**Raises** `ChemError.Error` on malformed records, corrupt compressed streams, or exceeded `lim`.\n\n**Example** `Vector.length (#models (parsePdbStream ChemLimits.defaults (ByteSource.fromBytes (Byte.stringToBytes \"END\\n\")))) = 0`\n\n",
+     "page": "sig/CHEM_BIO.md#val-parsepdbstream"
+    },
+    {
+     "kind": "val",
+     "name": "parsePdbFile",
+     "spec": "val parsePdbFile : ChemLimits.limits -> string -> structure_bio",
+     "doc": "`parsePdbFile lim path` streams a PDB file at `path` with transparent decompression under `lim`.\n\n**Raises** `ChemError.Error` on I/O, compression, format, or exceeded `lim`.\n\n",
+     "page": "sig/CHEM_BIO.md#val-parsepdbfile"
+    },
+    {
+     "kind": "val",
+     "name": "toPdb",
+     "spec": "val toPdb : structure_bio -> string",
+     "doc": "`toPdb st` formats `st` in standard fixed-column PDB format with HEADER, CRYST1, ATOM/HETATM, TER, CONECT, and END.\n\n**Example** `String.isSubstring \"END\" (toPdb {id = \"1ABC\", title = \"DEMO\", models = Vector.fromList [], spaceGroup = NONE, unitCell = NONE, conect = []})`\n\n",
+     "page": "sig/CHEM_BIO.md#val-topdb"
+    },
+    {
+     "kind": "val",
+     "name": "parseMmcif",
+     "spec": "val parseMmcif : string -> structure_bio",
+     "doc": "`parseMmcif s` parses a PDBx/mmCIF document via `ChemCif` using `ChemLimits.defaults`.\n\nReads `_atom_site.*`, `_struct_conf`, `_struct_sheet_range`, `_cell`, `_symmetry`,\n`_struct.title`, and `_entry.id`.\n\n**Raises** `ChemError.Error` on CIF syntax, missing coordinate fields, or exceeded limits.\n\n**Example** `Vector.length (#models (parseMmcif \"data_demo\\n_entry.id DEMO\\nloop_\\n_atom_site.group_PDB\\n_atom_site.id\\n_atom_site.type_symbol\\n_atom_site.label_atom_id\\n_atom_site.label_comp_id\\n_atom_site.label_asym_id\\n_atom_site.label_seq_id\\n_atom_site.Cartn_x\\n_atom_site.Cartn_y\\n_atom_site.Cartn_z\\nATOM 1 C CA ALA A 1 0.0 0.0 0.0\\n\")) = 1`\n\n",
+     "page": "sig/CHEM_BIO.md#val-parsemmcif"
+    },
+    {
+     "kind": "val",
+     "name": "parseMmcifWith",
+     "spec": "val parseMmcifWith : ChemLimits.limits -> string -> structure_bio",
+     "doc": "`parseMmcifWith lim s` parses a PDBx/mmCIF document enforcing resource limits `lim`.\n\n**Raises** `ChemError.Error` on CIF syntax, malformed coordinates, or exceeded `lim`.\n\n**Example** `#id (parseMmcifWith ChemLimits.strict \"data_demo\\n_entry.id DEMO\\n\") = \"DEMO\"`\n\n",
+     "page": "sig/CHEM_BIO.md#val-parsemmcifwith"
+    },
+    {
+     "kind": "val",
+     "name": "toMmcif",
+     "spec": "val toMmcif : structure_bio -> string",
+     "doc": "`toMmcif st` serializes `st` as a valid PDBx/mmCIF string via `ChemCif.toString`.\n\n**Example** `String.isSubstring \"data_\" (toMmcif {id = \"1ABC\", title = \"\", models = Vector.fromList [], spaceGroup = NONE, unitCell = NONE, conect = []})`\n\n",
+     "page": "sig/CHEM_BIO.md#val-tommcif"
+    },
+    {
+     "kind": "val",
+     "name": "readDcd",
+     "spec": "val readDcd : ChemLimits.limits -> Word8Vector.vector -> dcd_trajectory",
+     "doc": "`readDcd lim bytes` decodes a little- or big-endian CHARMM/NAMD DCD binary trajectory.\n\nValidates `nAtoms <= #maxAtoms lim`, `nAtoms * nSets <= #maxAtoms lim * #maxConformers lim`,\nand byte sizes against `#maxInputBytes lim` before allocating trajectory frame vectors.\n\n**Raises** `ChemError.Error` with `LimitExceeded` or `Format` on bomb headers or malformed records.\n\n**Example** `let val tr : dcd_trajectory = {nAtoms = 1, frames = Vector.fromList [Vector.fromList [Geom3d.pt3 (1.0, 2.0, 3.0)]], unitCells = Vector.fromList [NONE], deltaT = 0.002} val tr2 = readDcd ChemLimits.defaults (writeDcd tr) in #nAtoms tr2 = 1 andalso Vector.length (#frames tr2) = 1 end`\n\n",
+     "page": "sig/CHEM_BIO.md#val-readdcd"
+    },
+    {
+     "kind": "val",
+     "name": "writeDcd",
+     "spec": "val writeDcd : dcd_trajectory -> Word8Vector.vector",
+     "doc": "`writeDcd traj` encodes `traj` as a little-endian CHARMM-compatible DCD binary vector.\n\n**Raises** `ChemError.Error` with `Format` if frame atom counts or `unitCells` length mismatch `traj`.\n\n",
+     "page": "sig/CHEM_BIO.md#val-writedcd"
+    },
+    {
+     "kind": "val",
+     "name": "fasta",
+     "spec": "val fasta : structure_bio -> (string * string) list",
+     "doc": "`fasta st` extracts `(chainId, sequence)` 1-letter amino acid and nucleotide FASTA strings from model 0.\n\n**Example** `fasta (parsePdb \"ATOM      1  CA  ALA A   1       0.000   0.000   0.000  1.00 10.00           C\\nATOM      2  CA  GLY A   2       3.800   0.000   0.000  1.00 10.00           C\\nEND\\n\") = [(\"A\", \"AG\")]`\n\n",
+     "page": "sig/CHEM_BIO.md#val-fasta"
+    },
+    {
+     "kind": "val",
+     "name": "ramachandran",
+     "spec": "val ramachandran : model -> {\n  chainId : string,\n  seqId : int,\n  resName : string,\n  phiDeg : real option,\n  psiDeg : real option,\n  omegaDeg : real option\n} list",
+     "doc": "`ramachandran m` computes backbone phi, psi, and omega torsion angles in degrees via `Geom3d.dihedral3`.\n\n**Example** `List.length (ramachandran (Vector.sub (#models (parsePdb \"ATOM      1  CA  ALA A   1       0.000   0.000   0.000  1.00 10.00           C\\nEND\\n\"), 0))) = 1`\n\n",
+     "page": "sig/CHEM_BIO.md#val-ramachandran"
+    },
+    {
+     "kind": "val",
+     "name": "assignSecondaryStructure",
+     "spec": "val assignSecondaryStructure : model -> model",
+     "doc": "`assignSecondaryStructure m` assigns DSSP secondary structure labels via Kabsch-Sander H-bond energies.\n\nUses `Geom3dSpatial` to accelerate backbone donor-acceptor hydrogen bond pairing (`E < ~0.5` kcal/mol).\n\n**Example** `Vector.length (#chains (assignSecondaryStructure (Vector.sub (#models (parsePdb \"ATOM      1  CA  ALA A   1       0.000   0.000   0.000  1.00 10.00           C\\nEND\\n\"), 0)))) = 1`\n\n",
+     "page": "sig/CHEM_BIO.md#val-assignsecondarystructure"
+    },
+    {
+     "kind": "val",
+     "name": "residueSasa",
+     "spec": "val residueSasa : {probeRadius : real, nSpherePoints : int} -> model -> {\n  chainId : string,\n  seqId : int,\n  resName : string,\n  sasa : real\n} list",
+     "doc": "`residueSasa {probeRadius, nSpherePoints} m` computes Shrake-Rupley per-residue SASA via `Geom3dSpatial`.\n\n**Raises** `ChemError.Error` with `Format` if `probeRadius < 0.0`, non-finite, or `nSpherePoints < 1`.\n\n**Example** `let val res = residueSasa {probeRadius = 1.4, nSpherePoints = 92} (Vector.sub (#models (parsePdb \"ATOM      1  CA  ALA A   1       0.000   0.000   0.000  1.00 10.00           C\\nEND\\n\"), 0)) in case res of [r] => #sasa r > 100.0 | _ => false end`\n\n",
+     "page": "sig/CHEM_BIO.md#val-residuesasa"
+    },
+    {
+     "kind": "val",
+     "name": "superposeCa",
+     "spec": "val superposeCa : {mobile : model, target : model} -> {\n  rmsd : real,\n  aligned : model,\n  rotation : Geom3d.mat4,\n  translation : Geom3d.vec3\n}",
+     "doc": "`superposeCa {mobile, target}` aligns matched C-alpha atoms onto `target` via `Geom3d.kabschAlign`.\n\n**Raises** `ChemError.Error` with `Format` if non-empty models share no matched C-alpha atoms.\n\n**Example** `let val m = Vector.sub (#models (parsePdb \"ATOM      1  CA  ALA A   1       0.000   0.000   0.000  1.00 10.00           C\\nATOM      2  CA  GLY A   2       3.800   0.000   0.000  1.00 10.00           C\\nATOM      3  CA  SER A   3       7.600   1.000   0.000  1.00 10.00           C\\nEND\\n\"), 0) in #rmsd (superposeCa {mobile = m, target = m}) < 1.0e~9 end`\n\n",
+     "page": "sig/CHEM_BIO.md#val-superposeca"
+    },
+    {
+     "kind": "val",
+     "name": "extractLigand",
+     "spec": "val extractLigand : {chainId : string, seqId : int, resName : string option} -> structure_bio -> ChemMol.t",
+     "doc": "`extractLigand {chainId, seqId, resName} st` extracts the selected residue as a sanitized `ChemMol.t`.\n\nUses PDB `CONECT` records when present and/or `ChemMolFile.perceiveBonds`, then runs `ChemPerceive.sanitize`.\n\n**Raises** `ChemError.Error` if the residue is not found, bond perception fails, or sanitization fails.\n\n**Example** `ChemMol.atomCount (extractLigand {chainId = \"A\", seqId = 10, resName = SOME \"LIG\"} (parsePdb \"HETATM    1  C1  LIG A  10       0.000   0.000   0.000  1.00  0.00           C\\nEND\\n\")) = 1`\n\n",
+     "page": "sig/CHEM_BIO.md#val-extractligand"
+    }
+   ]
+  },
+  "CHEM_CIF": {
+   "doc": "Unified STAR / CIF 1.1 and CIF 2.0 parser, AST, emitter, and typed lookup\nhelpers with pre-allocation resource limits.\n\n**See also** `CHEM_ERROR`, `CHEM_LIMITS`\n\n",
+   "page": "sig/CHEM_CIF.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "value",
+     "spec": "datatype value =\n    VUnknown\n  | VInapplicable\n  | VScalar of string\n  | VList of value list\n  | VTable of (string * value) list",
+     "doc": "A CIF 1.1 or CIF 2.0 data value.\n\n",
+     "page": "sig/CHEM_CIF.md#type-value"
+    },
+    {
+     "kind": "type",
+     "name": "loop_table",
+     "spec": "type loop_table = {\n  tags : string list,\n  rows : value list list\n}",
+     "doc": "Tabular `loop_` block storing column tag names and row values.\n\n",
+     "page": "sig/CHEM_CIF.md#type-loop_table"
+    },
+    {
+     "kind": "datatype",
+     "name": "item",
+     "spec": "datatype item =\n    TagItem of string * value\n  | LoopItem of loop_table",
+     "doc": "A single tag-value pair or `loop_` table inside a data block or save frame.\n\n",
+     "page": "sig/CHEM_CIF.md#type-item"
+    },
+    {
+     "kind": "type",
+     "name": "save_frame",
+     "spec": "type save_frame = {\n  name : string,\n  items : item list\n}",
+     "doc": "A named `save_<name> ... save_` frame nested inside a data block.\n\n",
+     "page": "sig/CHEM_CIF.md#type-save_frame"
+    },
+    {
+     "kind": "type",
+     "name": "block",
+     "spec": "type block = {\n  name : string,\n  items : item list,\n  saveFrames : save_frame list\n}",
+     "doc": "A `data_<name>` block holding top-level items and save frames.\n\n",
+     "page": "sig/CHEM_CIF.md#type-block"
+    },
+    {
+     "kind": "type",
+     "name": "cif_doc",
+     "spec": "type cif_doc = {\n  version : string,\n  blocks : block list\n}",
+     "doc": "A parsed CIF document with detected version (`\"1.1\"` or `\"2.0\"`) and data blocks.\n\n",
+     "page": "sig/CHEM_CIF.md#type-cif_doc"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> cif_doc",
+     "doc": "`parse s` parses a CIF 1.1 or CIF 2.0 document `s` using `ChemLimits.defaults`.\n\n**Raises** `ChemError.Error` on syntax, structural, or resource-limit violations.\n\n**Example** `List.length (#blocks (parse \"data_demo\\n_cell.length_a 5.43\\n\")) = 1`\n\n",
+     "page": "sig/CHEM_CIF.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "parseWith",
+     "spec": "val parseWith : ChemLimits.limits -> string -> cif_doc",
+     "doc": "`parseWith lim s` parses a CIF 1.1 or CIF 2.0 document `s` enforcing limits `lim`.\n\n**Raises** `ChemError.Error` on syntax, structural, or exceeded `lim`.\n\n**Example** `#version (parseWith ChemLimits.strict \"#\\\\#CIF_2.0\\ndata_x\\n_a [1 2]\\n\") = \"2.0\"`\n\n",
+     "page": "sig/CHEM_CIF.md#val-parsewith"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : cif_doc -> string",
+     "doc": "`toString doc` formats `doc` as valid CIF 1.1 or CIF 2.0 text with proper quoting.\n\n**Raises** `ChemError.Error` if a `loop_table` has inconsistent row widths or empty tags.\n\n**Example** `case getString (hd (#blocks (parse (toString (parse \"data_a\\n_x 'hi there'\\n\")))), \"_x\") of SOME \"hi there\" => true | _ => false`\n\n",
+     "page": "sig/CHEM_CIF.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "findBlock",
+     "spec": "val findBlock : cif_doc * string -> block option",
+     "doc": "`findBlock (doc, name)` returns the first block in `doc` matching `name` case-insensitively.\n\n**Example** `Option.isSome (findBlock (parse \"data_1CRN\\n_a 1\\n\", \"1crn\"))`\n\n",
+     "page": "sig/CHEM_CIF.md#val-findblock"
+    },
+    {
+     "kind": "val",
+     "name": "getTag",
+     "spec": "val getTag : block * string -> value option",
+     "doc": "`getTag (blk, tag)` looks up `TagItem` matching `tag` case-insensitively in `blk`.\n\n**Example** `getTag (hd (#blocks (parse \"data_x\\n_Cell.Length_A 10.0\\n\")), \"_cell.length_a\") = SOME (VScalar \"10.0\")`\n\n",
+     "page": "sig/CHEM_CIF.md#val-gettag"
+    },
+    {
+     "kind": "val",
+     "name": "getString",
+     "spec": "val getString : block * string -> string option",
+     "doc": "`getString (blk, tag)` looks up `tag` in `blk` and extracts a scalar string if applicable.\n\n**Example** `getString (hd (#blocks (parse \"data_x\\n_title 'hello'\\n\")), \"_title\") = SOME \"hello\"`\n\n",
+     "page": "sig/CHEM_CIF.md#val-getstring"
+    },
+    {
+     "kind": "val",
+     "name": "getReal",
+     "spec": "val getReal : block * string -> real option",
+     "doc": "`getReal (blk, tag)` looks up `tag` in `blk` and parses a real, stripping any `(su)` suffix.\n\n**Example** `case getReal (hd (#blocks (parse \"data_x\\n_a 5.4307(2)\\n\")), \"_a\") of SOME r => Real.abs (r - 5.4307) < 1e~6 | NONE => false`\n\n",
+     "page": "sig/CHEM_CIF.md#val-getreal"
+    },
+    {
+     "kind": "val",
+     "name": "getInt",
+     "spec": "val getInt : block * string -> int option",
+     "doc": "`getInt (blk, tag)` looks up `tag` in `blk` and parses a 31-bit-safe integer if valid.\n\n**Example** `getInt (hd (#blocks (parse \"data_x\\n_z 4\\n\")), \"_z\") = SOME 4`\n\n",
+     "page": "sig/CHEM_CIF.md#val-getint"
+    },
+    {
+     "kind": "val",
+     "name": "findLoop",
+     "spec": "val findLoop : block * string -> loop_table option",
+     "doc": "`findLoop (blk, tagOrPrefix)` finds the first `loop_` in `blk` matching `tagOrPrefix` case-insensitively.\n\nMatches exact tag names first, then falls back to tag-prefix matching.\n\n**Example** `Option.isSome (findLoop (hd (#blocks (parse \"data_x\\nloop_\\n_atom_site.id\\n_atom_site.label\\n1 CA\\n\")), \"_atom_site.\"))`\n\n",
+     "page": "sig/CHEM_CIF.md#val-findloop"
+    },
+    {
+     "kind": "val",
+     "name": "loopColumnIndex",
+     "spec": "val loopColumnIndex : loop_table * string -> int option",
+     "doc": "`loopColumnIndex (tbl, tag)` returns the 0-based column index of `tag` in `tbl`, ignoring case.\n\n**Example** `case findLoop (hd (#blocks (parse \"data_x\\nloop_\\n_a\\n_b\\n1 2\\n\")), \"_a\") of SOME t => loopColumnIndex (t, \"_B\") = SOME 1 | NONE => false`\n\n",
+     "page": "sig/CHEM_CIF.md#val-loopcolumnindex"
+    },
+    {
+     "kind": "val",
+     "name": "valueToString",
+     "spec": "val valueToString : value -> string option",
+     "doc": "`valueToString v` extracts the string from `VScalar`, returning `NONE` for `?`, `.`, lists, or tables.\n\n**Example** `valueToString VUnknown = NONE andalso valueToString (VScalar \"abc\") = SOME \"abc\"`\n\n",
+     "page": "sig/CHEM_CIF.md#val-valuetostring"
+    },
+    {
+     "kind": "val",
+     "name": "valueToReal",
+     "spec": "val valueToReal : value -> real option",
+     "doc": "`valueToReal v` parses a `VScalar` real number, stripping standard uncertainty `(digits)`.\n\n**Example** `case valueToReal (VScalar \"5.4307(2)\") of SOME r => Real.abs (r - 5.4307) < 1e~6 | NONE => false`\n\n",
+     "page": "sig/CHEM_CIF.md#val-valuetoreal"
+    },
+    {
+     "kind": "val",
+     "name": "valueToInt",
+     "spec": "val valueToInt : value -> int option",
+     "doc": "`valueToInt v` parses a `VScalar` integer, returning `NONE` on non-integers or overflow.\n\n**Example** `valueToInt (VScalar \"-42\") = SOME ~42 andalso valueToInt VInapplicable = NONE`\n\n",
+     "page": "sig/CHEM_CIF.md#val-valuetoint"
+    }
+   ]
+  },
+  "CHEM_CRYSTAL_IO": {
+   "doc": "Periodic crystal structure file I/O codecs: CIF (with symmetry expansion),\nVASP POSCAR/CONTCAR, and Extended XYZ.\n\n**See also** `CHEM_CRYSTAL`, `CHEM_CIF`, `CHEM_LIMITS`, `CHEM_ERROR`\n\n",
+   "page": "sig/CHEM_CRYSTAL_IO.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "parseCif",
+     "spec": "val parseCif : string -> ChemCrystal.crystal",
+     "doc": "`parseCif s` parses a crystallographic CIF document using `ChemLimits.defaults` and expands symmetry.\n\n**Raises** `ChemError.Error` on CIF syntax, missing cell/site tags, invalid symmetry, or limit errors.\n\n**Example** `Vector.length (#sites (parseCif (toCif {title = \"H\", cell = ChemCrystal.fromCellParams {a = 4.0, b = 4.0, c = 4.0, alphaDeg = 90.0, betaDeg = 90.0, gammaDeg = 90.0, periodic = (true, true, true)}, spaceGroup = SOME \"P1\", hallNumber = SOME 1, sites = Vector.fromList [{atomicNum = 1, label = \"H1\", frac = (0.0, 0.0, 0.0), occupancy = 1.0, charge = 0.0}]}))) = 1`\n\n",
+     "page": "sig/CHEM_CRYSTAL_IO.md#val-parsecif"
+    },
+    {
+     "kind": "val",
+     "name": "parseCifWith",
+     "spec": "val parseCifWith : ChemLimits.limits -> string -> ChemCrystal.crystal",
+     "doc": "`parseCifWith lim s` parses a crystallographic CIF document enforcing resource bounds `lim`.\n\nAutomatically expands asymmetric units when `_space_group_symop_operation_xyz`, `_symmetry_equiv_pos_as_xyz`,\nspace-group symbol, or IT number tags are present.\n\n**Raises** `ChemError.Error` on syntax, symmetry, format, or exceeded `lim`.\n\n**Example** `Vector.length (#sites (parseCifWith ChemLimits.strict \"data_p1\\n_cell_length_a 3.0\\n_cell_length_b 3.0\\n_cell_length_c 3.0\\n_cell_angle_alpha 90\\n_cell_angle_beta 90\\n_cell_angle_gamma 90\\nloop_\\n_atom_site_label\\n_atom_site_type_symbol\\n_atom_site_fract_x\\n_atom_site_fract_y\\n_atom_site_fract_z\\nH1 H 0.0 0.0 0.0\\n\")) = 1`\n\n",
+     "page": "sig/CHEM_CRYSTAL_IO.md#val-parsecifwith"
+    },
+    {
+     "kind": "val",
+     "name": "toCif",
+     "spec": "val toCif : ChemCrystal.crystal -> string",
+     "doc": "`toCif cryst` serializes `cryst` to a CIF 1.1 string via `ChemCif`.\n\n**Example** `String.isSubstring \"_cell_length_a\" (toCif {title = \"empty\", cell = ChemCrystal.fromCellParams {a = 5.0, b = 5.0, c = 5.0, alphaDeg = 90.0, betaDeg = 90.0, gammaDeg = 90.0, periodic = (true, true, true)}, spaceGroup = NONE, hallNumber = NONE, sites = Vector.fromList []})`\n\n",
+     "page": "sig/CHEM_CRYSTAL_IO.md#val-tocif"
+    },
+    {
+     "kind": "val",
+     "name": "parsePoscar",
+     "spec": "val parsePoscar : string -> ChemCrystal.crystal",
+     "doc": "`parsePoscar s` parses a VASP 4 or VASP 5 POSCAR/CONTCAR coordinate file.\n\nSupports positive or negative (target-volume) scaling factors, optional `Selective dynamics`,\nand `Direct` or `Cartesian` coordinate modes.\n\n**Raises** `ChemError.Error` on malformed headers, unknown elements, or limit errors.\n\n**Example** `Vector.length (#sites (parsePoscar (toPoscar {direct = true} {title = \"Cu\", cell = ChemCrystal.fromCellParams {a = 3.6, b = 3.6, c = 3.6, alphaDeg = 90.0, betaDeg = 90.0, gammaDeg = 90.0, periodic = (true, true, true)}, spaceGroup = NONE, hallNumber = NONE, sites = Vector.fromList [{atomicNum = 29, label = \"Cu1\", frac = (0.0, 0.0, 0.0), occupancy = 1.0, charge = 0.0}]}))) = 1`\n\n",
+     "page": "sig/CHEM_CRYSTAL_IO.md#val-parseposcar"
+    },
+    {
+     "kind": "val",
+     "name": "toPoscar",
+     "spec": "val toPoscar : {direct : bool} -> ChemCrystal.crystal -> string",
+     "doc": "`toPoscar {direct} cryst` formats `cryst` as a VASP 5 POSCAR string in Direct or Cartesian coordinates.\n\n**Example** `String.isSubstring \"Direct\" (toPoscar {direct = true} {title = \"Cu\", cell = ChemCrystal.fromCellParams {a = 3.6, b = 3.6, c = 3.6, alphaDeg = 90.0, betaDeg = 90.0, gammaDeg = 90.0, periodic = (true, true, true)}, spaceGroup = NONE, hallNumber = NONE, sites = Vector.fromList [{atomicNum = 29, label = \"Cu1\", frac = (0.0, 0.0, 0.0), occupancy = 1.0, charge = 0.0}]})`\n\n",
+     "page": "sig/CHEM_CRYSTAL_IO.md#val-toposcar"
+    },
+    {
+     "kind": "val",
+     "name": "parseExtXyz",
+     "spec": "val parseExtXyz : string -> ChemCrystal.crystal",
+     "doc": "`parseExtXyz s` parses an Extended XYZ crystal record containing a `Lattice=\"...\"` header.\n\n**Raises** `ChemError.Error` on missing/malformed `Lattice`, invalid elements, or limit errors.\n\n**Example** `Vector.length (#sites (parseExtXyz (toExtXyz {title = \"Si\", cell = ChemCrystal.fromCellParams {a = 5.43, b = 5.43, c = 5.43, alphaDeg = 90.0, betaDeg = 90.0, gammaDeg = 90.0, periodic = (true, true, true)}, spaceGroup = NONE, hallNumber = NONE, sites = Vector.fromList [{atomicNum = 14, label = \"Si1\", frac = (0.0, 0.0, 0.0), occupancy = 1.0, charge = 0.0}]}))) = 1`\n\n",
+     "page": "sig/CHEM_CRYSTAL_IO.md#val-parseextxyz"
+    },
+    {
+     "kind": "val",
+     "name": "toExtXyz",
+     "spec": "val toExtXyz : ChemCrystal.crystal -> string",
+     "doc": "`toExtXyz cryst` formats `cryst` as an Extended XYZ string with `Lattice`, `Properties`, and `pbc`.\n\n**Example** `String.isSubstring \"Lattice=\" (toExtXyz {title = \"empty\", cell = ChemCrystal.fromCellParams {a = 4.0, b = 4.0, c = 4.0, alphaDeg = 90.0, betaDeg = 90.0, gammaDeg = 90.0, periodic = (true, true, true)}, spaceGroup = NONE, hallNumber = NONE, sites = Vector.fromList []})`\n\n",
+     "page": "sig/CHEM_CRYSTAL_IO.md#val-toextxyz"
+    }
+   ]
+  },
+  "CHEM_FORMAT": {
+   "doc": "Unified chemical file format enumeration, magic/extension detection,\ntransparent `.gz`/`.bz2`/`.xz`/`.zst` decompression, molecule dispatch,\nand Wadler-Lindig `Pretty.doc` structural formatters.\n\n**See also** `CHEM_ERROR`, `CHEM_LIMITS`, `CHEM_MOL`, `CHEM_REACTION`, `CHEM_REACTION_IO`, `CHEM_BIO`, `CHEM_CRYSTAL`, `CHEM_CRYSTAL_IO`, `CHEM_QUANTUM`, `CHEM_QUANTUM_IO`, `Pretty`\n\n",
+   "page": "sig/CHEM_FORMAT.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "format",
+     "spec": "datatype format =\n    Smiles\n  | CxSmiles\n  | Selfies\n  | Inchi\n  | MolV2000\n  | MolV3000\n  | Sdf\n  | Mol2\n  | Xyz\n  | ExtXyz\n  | Cml\n  | CommonChemJson\n  | Pdb\n  | Mmcif\n  | Cif\n  | Poscar\n  | Cube\n  | Molden\n  | OrcaLog\n  | GaussianLog\n  | Psi4Log",
+     "doc": "Supported small-molecule, macromolecular, crystallographic, and quantum file formats.\n\n",
+     "page": "sig/CHEM_FORMAT.md#type-format"
+    },
+    {
+     "kind": "val",
+     "name": "formatName",
+     "spec": "val formatName : format -> string",
+     "doc": "`formatName fmt` returns the canonical lowercase name string for `fmt`.\n\n**Example** `formatName Smiles = \"smiles\" andalso formatName MolV3000 = \"mol3000\"`\n\n",
+     "page": "sig/CHEM_FORMAT.md#val-formatname"
+    },
+    {
+     "kind": "val",
+     "name": "formatFromName",
+     "spec": "val formatFromName : string -> format option",
+     "doc": "`formatFromName s` parses a case-insensitive format name or extension alias.\n\n**Example** `formatFromName \"SMI\" = SOME Smiles andalso formatFromName \"unknown\" = NONE`\n\n",
+     "page": "sig/CHEM_FORMAT.md#val-formatfromname"
+    },
+    {
+     "kind": "val",
+     "name": "detectFormat",
+     "spec": "val detectFormat : {filename : string option, content : string} -> format option",
+     "doc": "`detectFormat {filename, content}` infers the chemical format from content signatures and filename.\n\nStrips trailing `.gz`, `.bz2`, `.xz`, and `.zst` compression extensions before matching file extensions.\n\n**Example** `detectFormat {filename = SOME \"aspirin.sdf.gz\", content = \"\"} = SOME Sdf`\n\n",
+     "page": "sig/CHEM_FORMAT.md#val-detectformat"
+    },
+    {
+     "kind": "val",
+     "name": "decompressBytes",
+     "spec": "val decompressBytes : ChemLimits.limits -> Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`decompressBytes lim bytes` decompresses `.gz`, `.bz2`, `.xz`, or `.zst` payloads detected by magic bytes.\n\nEnforces `#maxInputBytes lim` and `#maxDecompressedBytes lim` before and during inflation.\n\n**Raises** `ChemError.Error` with `LimitExceeded` or `Format` on bomb limits or corrupt streams.\n\n**Example** `decompressBytes ChemLimits.defaults (Gzip.compress Deflate.Default (Byte.stringToBytes \"CCO\")) = Byte.stringToBytes \"CCO\"`\n\n",
+     "page": "sig/CHEM_FORMAT.md#val-decompressbytes"
+    },
+    {
+     "kind": "val",
+     "name": "decompressIfNeeded",
+     "spec": "val decompressIfNeeded : ChemLimits.limits -> string -> string",
+     "doc": "`decompressIfNeeded lim s` transparently decompresses `s` if it begins with compression magic bytes.\n\n**Raises** `ChemError.Error` with `LimitExceeded` or `Format` on bomb limits or corrupt streams.\n\n**Example** `decompressIfNeeded ChemLimits.defaults \"CCO\" = \"CCO\"`\n\n",
+     "page": "sig/CHEM_FORMAT.md#val-decompressifneeded"
+    },
+    {
+     "kind": "val",
+     "name": "readMol",
+     "spec": "val readMol : ChemLimits.limits -> {filename : string option, content : string} -> ChemMol.t",
+     "doc": "`readMol lim {filename, content}` detects the format, transparently decompresses if needed, and reads a `ChemMol.t`.\n\nDispatches SMILES, CXSMILES, SELFIES, InChI, V2000/V3000, SDF, MOL2, XYZ, ExtXYZ, CML, CommonChem JSON, CIF, POSCAR, PDB, mmCIF, and QC files.\n\n**Raises** `ChemError.Error` on unrecognized formats, parse errors, or exceeded limits `lim`.\n\n**Example** `ChemMol.atomCount (readMol ChemLimits.defaults {filename = SOME \"etoh.smi\", content = \"CCO\"}) = 3`\n\n",
+     "page": "sig/CHEM_FORMAT.md#val-readmol"
+    },
+    {
+     "kind": "val",
+     "name": "readMolFile",
+     "spec": "val readMolFile : ChemLimits.limits -> string -> ChemMol.t",
+     "doc": "`readMolFile lim path` reads bytes from `path` under `lim`, decompresses if needed, and dispatches `readMol`.\n\n**Raises** `ChemError.Error` on I/O errors, compression bombs, unrecognized formats, or parse errors.\n\n",
+     "page": "sig/CHEM_FORMAT.md#val-readmolfile"
+    },
+    {
+     "kind": "val",
+     "name": "writeMol",
+     "spec": "val writeMol : format -> ChemMol.t -> string",
+     "doc": "`writeMol fmt mol` serializes `mol` in format `fmt`.\n\n**Raises** `ChemError.Error` with `Unsupported` for formats requiring volumetric/wavefunction data, or `Format` if format constraints are exceeded.\n\n**Example** `writeMol Smiles (ChemSmiles.parse \"OCC\") = \"CCO\"`\n\n",
+     "page": "sig/CHEM_FORMAT.md#val-writemol"
+    },
+    {
+     "kind": "val",
+     "name": "writeMolFile",
+     "spec": "val writeMolFile : format -> string -> ChemMol.t -> unit",
+     "doc": "`writeMolFile fmt path mol` serializes `mol` in format `fmt` and writes it atomically to `path`.\n\nApplies `.gz`, `.bz2`, `.xz`, or `.zst` compression automatically when `path` ends with that extension.\n\n**Raises** `ChemError.Error` on unsupported write formats or I/O failures.\n\n",
+     "page": "sig/CHEM_FORMAT.md#val-writemolfile"
+    },
+    {
+     "kind": "val",
+     "name": "molToDoc",
+     "spec": "val molToDoc : {ascii : bool, maxAtoms : int} -> ChemMol.t -> unit Pretty.doc",
+     "doc": "`molToDoc {ascii, maxAtoms} mol` formats `mol` as a Wadler-Lindig `unit Pretty.doc`.\n\nDisplays title, Hill formula, mass, counts, SMILES, and up to `maxAtoms` atom entries.\n\n**Example** `String.isSubstring \"C2H6O\" (Pretty.render 80 (molToDoc {ascii = true, maxAtoms = 10} (ChemSmiles.parse \"CCO\")))`\n\n",
+     "page": "sig/CHEM_FORMAT.md#val-moltodoc"
+    },
+    {
+     "kind": "val",
+     "name": "reactionToDoc",
+     "spec": "val reactionToDoc : {ascii : bool, maxAtoms : int} -> ChemReaction.reaction -> unit Pretty.doc",
+     "doc": "`reactionToDoc {ascii, maxAtoms} rxn` formats `rxn` as a Wadler-Lindig `unit Pretty.doc`.\n\n**Example** `String.isSubstring \"Reaction\" (Pretty.render 80 (reactionToDoc {ascii = true, maxAtoms = 10} (ChemReactionIo.parseSmirks \"C.O>>CO\")))`\n\n",
+     "page": "sig/CHEM_FORMAT.md#val-reactiontodoc"
+    },
+    {
+     "kind": "val",
+     "name": "bioToDoc",
+     "spec": "val bioToDoc : {ascii : bool, maxChains : int} -> ChemBio.structure_bio -> unit Pretty.doc",
+     "doc": "`bioToDoc {ascii, maxChains} st` formats macromolecular structure `st` as a Wadler-Lindig `unit Pretty.doc`.\n\n**Example** `String.isSubstring \"Structure\" (Pretty.render 80 (bioToDoc {ascii = true, maxChains = 4} (ChemBio.parsePdb \"HEADER    DEMO\\nEND\\n\")))`\n\n",
+     "page": "sig/CHEM_FORMAT.md#val-biotodoc"
+    },
+    {
+     "kind": "val",
+     "name": "crystalToDoc",
+     "spec": "val crystalToDoc : {ascii : bool, maxSites : int} -> ChemCrystal.crystal -> unit Pretty.doc",
+     "doc": "`crystalToDoc {ascii, maxSites} cryst` formats periodic crystal `cryst` as a Wadler-Lindig `unit Pretty.doc`.\n\n**Example** `String.isSubstring \"Crystal\" (Pretty.render 80 (crystalToDoc {ascii = true, maxSites = 8} (ChemCrystalIo.parsePoscar \"Cu\\n1.0\\n3.6 0 0\\n0 3.6 0\\n0 0 3.6\\nCu\\n1\\nDirect\\n0 0 0\\n\")))`\n\n",
+     "page": "sig/CHEM_FORMAT.md#val-crystaltodoc"
+    },
+    {
+     "kind": "val",
+     "name": "qcToDoc",
+     "spec": "val qcToDoc : {ascii : bool} -> ChemQuantumIo.qc_result -> unit Pretty.doc",
+     "doc": "`qcToDoc {ascii} qc` formats quantum chemistry summary `qc` as a Wadler-Lindig `unit Pretty.doc`.\n\n**Example** `String.isSubstring \"ORCA\" (Pretty.render 80 (qcToDoc {ascii = true} (ChemQuantumIo.parseOrcaLog \"O   R   C   A\\nFINAL SINGLE POINT ENERGY     -1.0\\nORCA TERMINATED NORMALLY\\n\")))`\n\n",
+     "page": "sig/CHEM_FORMAT.md#val-qctodoc"
+    }
+   ]
+  },
+  "CHEM_INCHI": {
+   "doc": "Pure Standard ML '97 InChI layer parser, bit-exact SHA-256 `InChIKey`\ncomputation, and organic-subset Standard InChI writer.\n\n**See also** `CHEM_MOL`, `CHEM_PERCEIVE`, `CHEM_SMILES`, `Sha256`\n\n",
+   "page": "sig/CHEM_INCHI.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> ChemMol.t",
+     "doc": "`parse s` parses a Standard (`InChI=1S/...`) or Non-Standard (`InChI=1/...`) string into a sanitized `ChemMol.t`.\n\nSupports main layers (`/c`, `/h`, `/q`, `/p`), stereo (`/b`, `/t`, `/m`, `/s`), isotopic (`/i`), and disconnected components.\n\n**Raises** `ChemError.Error` on syntax, valence, stereo, or limit errors.\n\n**Example** `ChemMol.atomCount (parse \"InChI=1S/C2H6O/c1-2-3/h3H,2H2,1H3\") = 3`\n\n",
+     "page": "sig/CHEM_INCHI.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "inchiToKey",
+     "spec": "val inchiToKey : string -> string",
+     "doc": "`inchiToKey s` computes the 27-character IUPAC `InChIKey` hash for an InChI string `s`.\n\nUses FIPS 180-4 SHA-256 (`Sha256`) and IUPAC base-26 triplet encoding.\n\n**Raises** `ChemError.Error` with `Syntax` if `s` lacks a valid `InChI=1S/` or `InChI=1/` prefix.\n\n**Example** `inchiToKey \"InChI=1S/C2H6O/c1-2-3/h3H,2H2,1H3\" = \"LFQSCWFLJHTTHZ-UHFFFAOYSA-N\"`\n\n",
+     "page": "sig/CHEM_INCHI.md#val-inchitokey"
+    },
+    {
+     "kind": "val",
+     "name": "toInchi",
+     "spec": "val toInchi : ChemMol.t -> {inchi : string, inchiKey : string, warnings : string list}",
+     "doc": "`toInchi mol` generates an organic-subset Standard InChI string, its `InChIKey`, and any boundary warnings.\n\nEmits warnings when mobile-H tautomerism or organometallic disconnection falls outside the pure-SML organic subset.\n\n**Example** `#inchiKey (toInchi (ChemSmiles.parse \"CCO\")) = \"LFQSCWFLJHTTHZ-UHFFFAOYSA-N\"`\n\n",
+     "page": "sig/CHEM_INCHI.md#val-toinchi"
+    },
+    {
+     "kind": "val",
+     "name": "toInchiKey",
+     "spec": "val toInchiKey : ChemMol.t -> string",
+     "doc": "`toInchiKey mol` returns the 27-character `InChIKey` computed for `mol`.\n\n**Example** `toInchiKey (ChemSmiles.parse \"CCO\") = \"LFQSCWFLJHTTHZ-UHFFFAOYSA-N\"`\n\n",
+     "page": "sig/CHEM_INCHI.md#val-toinchikey"
+    }
+   ]
+  },
+  "CHEM_MOLFILE": {
+   "doc": "Small-molecule chemical file format parsers, writers, and constant-memory\ncompressed SDF streaming: MDL Molfile V2000/V3000, SDF, Tripos MOL2,\nXYZ/Extended XYZ (with covalent bond perception), CML (`lib/xml`), and\nCommonChem JSON (`lib/json`).\n\n**See also** `CHEM_MOL`, `CHEM_PERCEIVE`, `CHEM_LIMITS`, `ByteSource`, `Xml`, `Json`\n\n",
+   "page": "sig/CHEM_MOLFILE.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "parseMol",
+     "spec": "val parseMol : string -> ChemMol.t",
+     "doc": "`parseMol s` parses an MDL Molfile (V2000 or V3000) using `ChemLimits.defaults`.\n\nAuto-detects V2000 vs V3000 from the counts line, preserves 2D/3D conformers,\nstereo wedges/hashes, `M  CHG`, `M  ISO`, `M  RAD`, and V3000 enhanced stereo\ncollections, and sanitizes the resulting molecule.\n\n**Raises** `ChemError.Error` on syntax, format, valence, stereo, or limit errors.\n\n**Example** `ChemMol.atomCount (parseMol (toMolV2000 ChemMol.empty)) = 0`\n\n",
+     "page": "sig/CHEM_MOLFILE.md#val-parsemol"
+    },
+    {
+     "kind": "val",
+     "name": "parseMolWith",
+     "spec": "val parseMolWith : ChemLimits.limits -> string -> ChemMol.t",
+     "doc": "`parseMolWith lim s` parses an MDL Molfile (V2000 or V3000) enforcing `lim` before allocating tables.\n\n**Raises** `ChemError.Error` with `LimitExceeded` if atom, bond, or input limits are exceeded.\n\n**Example** `ChemMol.atomCount (parseMolWith ChemLimits.strict (toMolV3000 ChemMol.empty)) = 0`\n\n",
+     "page": "sig/CHEM_MOLFILE.md#val-parsemolwith"
+    },
+    {
+     "kind": "val",
+     "name": "toMolV2000",
+     "spec": "val toMolV2000 : ChemMol.t -> string",
+     "doc": "`toMolV2000 mol` formats `mol` as an MDL V2000 Molfile string.\n\n**Raises** `ChemError.Error` with `Format` if `ChemMol.atomCount mol > 999` or `ChemMol.bondCount mol > 999`.\n\n**Example** `String.isSubstring \"V2000\" (toMolV2000 ChemMol.empty)`\n\n",
+     "page": "sig/CHEM_MOLFILE.md#val-tomolv2000"
+    },
+    {
+     "kind": "val",
+     "name": "toMolV3000",
+     "spec": "val toMolV3000 : ChemMol.t -> string",
+     "doc": "`toMolV3000 mol` formats `mol` as an MDL V3000 Molfile string including enhanced stereo collections.\n\n**Example** `String.isSubstring \"V3000\" (toMolV3000 ChemMol.empty)`\n\n",
+     "page": "sig/CHEM_MOLFILE.md#val-tomolv3000"
+    },
+    {
+     "kind": "val",
+     "name": "parseSdf",
+     "spec": "val parseSdf : string -> ChemMol.t list",
+     "doc": "`parseSdf s` parses all molecule records in an SDF string using `ChemLimits.defaults`.\n\n**Raises** `ChemError.Error` on malformed records or exceeded limits.\n\n**Example** `List.null (parseSdf \"\")`\n\n",
+     "page": "sig/CHEM_MOLFILE.md#val-parsesdf"
+    },
+    {
+     "kind": "val",
+     "name": "parseSdfWith",
+     "spec": "val parseSdfWith : ChemLimits.limits -> string -> ChemMol.t list",
+     "doc": "`parseSdfWith lim s` parses all molecule records in an SDF string enforcing `lim`.\n\n**Raises** `ChemError.Error` on malformed records or exceeded `lim`.\n\n**Example** `List.length (parseSdfWith ChemLimits.strict (toSdf [ChemMol.empty])) = 1`\n\n",
+     "page": "sig/CHEM_MOLFILE.md#val-parsesdfwith"
+    },
+    {
+     "kind": "val",
+     "name": "toSdf",
+     "spec": "val toSdf : ChemMol.t list -> string",
+     "doc": "`toSdf mols` formats `mols` as an SDF string including `> <KEY>` property blocks and `$$$$` terminators.\n\n**Example** `String.isSubstring \"$$$$\" (toSdf [ChemMol.empty])`\n\n",
+     "page": "sig/CHEM_MOLFILE.md#val-tosdf"
+    },
+    {
+     "kind": "structure",
+     "name": "SdfStream",
+     "spec": "structure SdfStream : sig ... end",
+     "doc": "Constant-memory streaming SDF reader supporting transparent `.gz`, `.bz2`, `.xz`, and `.zst` decompression.\n\n",
+     "page": "sig/CHEM_MOLFILE.md#str-sdfstream"
+    },
+    {
+     "kind": "type",
+     "name": "SdfStream.stream",
+     "spec": "type stream",
+     "doc": "Mutable handle for streaming SDF records one molecule at a time in O(1) memory per record.\n\n",
+     "page": "sig/CHEM_MOLFILE.md#type-sdfstream.stream"
+    },
+    {
+     "kind": "val",
+     "name": "SdfStream.openFile",
+     "spec": "val openFile : ChemLimits.limits -> string -> stream",
+     "doc": "`openFile lim path` opens an SDF file at `path` for streaming under resource bounds `lim`.\n\nTransparently decompresses `.gz`, `.bz2`, `.xz`, and `.zst` streams detected by magic bytes\nor filename extension while enforcing `maxDecompressedBytes`.\n\n**Raises** `ChemError.Error` on I/O, compression, or limit errors.\n\n",
+     "page": "sig/CHEM_MOLFILE.md#val-sdfstream.openfile"
+    },
+    {
+     "kind": "val",
+     "name": "SdfStream.openSource",
+     "spec": "val openSource : ChemLimits.limits -> ByteSource.source -> stream",
+     "doc": "`openSource lim src` opens a `ByteSource.source` as an SDF stream under resource bounds `lim`.\n\nTransparently detects gzip, bzip2, xz, and zstd magic bytes and enforces `maxDecompressedBytes`.\n\n**Raises** `ChemError.Error` on compression or limit errors.\n\n",
+     "page": "sig/CHEM_MOLFILE.md#val-sdfstream.opensource"
+    },
+    {
+     "kind": "val",
+     "name": "SdfStream.next",
+     "spec": "val next : stream -> ChemMol.t option",
+     "doc": "`next strm` parses and returns the next molecule up to `$$$$`, or `NONE` at clean EOF.\n\n**Raises** `ChemError.Error` on malformed records, corrupt compressed streams, or exceeded limits.\n\n**Example** `let val strm = SdfStream.openSource ChemLimits.defaults (ByteSource.fromBytes (Byte.stringToBytes \"\")) val r = SdfStream.next strm val () = SdfStream.close strm in not (Option.isSome r) end`\n\n",
+     "page": "sig/CHEM_MOLFILE.md#val-sdfstream.next"
+    },
+    {
+     "kind": "val",
+     "name": "SdfStream.close",
+     "spec": "val close : stream -> unit",
+     "doc": "`close strm` closes `strm` and releases its underlying `ByteSource.source` (idempotent).\n\n",
+     "page": "sig/CHEM_MOLFILE.md#val-sdfstream.close"
+    },
+    {
+     "kind": "val",
+     "name": "parseMol2",
+     "spec": "val parseMol2 : string -> ChemMol.t",
+     "doc": "`parseMol2 s` parses a Tripos MOL2 molecule record using `ChemLimits.defaults`.\n\nParses `@<TRIPOS>MOLECULE`, `@<TRIPOS>ATOM` Sybyl atom types, and `@<TRIPOS>BOND` orders (`1/2/3/ar/am/du/un/nc`).\n\n**Raises** `ChemError.Error` on syntax, format, valence, or limit errors.\n\n**Example** `ChemMol.atomCount (parseMol2 (toMol2 ChemMol.empty)) = 0`\n\n",
+     "page": "sig/CHEM_MOLFILE.md#val-parsemol2"
+    },
+    {
+     "kind": "val",
+     "name": "parseMol2With",
+     "spec": "val parseMol2With : ChemLimits.limits -> string -> ChemMol.t",
+     "doc": "`parseMol2With lim s` parses a Tripos MOL2 molecule record enforcing `lim` before table allocation.\n\n**Raises** `ChemError.Error` on syntax, format, or exceeded `lim`.\n\n**Example** `ChemMol.bondCount (parseMol2With ChemLimits.strict (toMol2 ChemMol.empty)) = 0`\n\n",
+     "page": "sig/CHEM_MOLFILE.md#val-parsemol2with"
+    },
+    {
+     "kind": "val",
+     "name": "toMol2",
+     "spec": "val toMol2 : ChemMol.t -> string",
+     "doc": "`toMol2 mol` formats `mol` as a Tripos MOL2 record with Sybyl atom types.\n\n**Example** `String.isSubstring \"@<TRIPOS>MOLECULE\" (toMol2 ChemMol.empty)`\n\n",
+     "page": "sig/CHEM_MOLFILE.md#val-tomol2"
+    },
+    {
+     "kind": "val",
+     "name": "parseXyz",
+     "spec": "val parseXyz : string -> ChemMol.t",
+     "doc": "`parseXyz s` parses a standard XYZ or Extended XYZ (`Lattice=\"...\" Properties=...`) coordinate record using `ChemLimits.defaults`.\n\n**Raises** `ChemError.Error` on syntax, element, coordinate, or limit errors.\n\n**Example** `ChemMol.atomCount (parseXyz (toXyz ChemMol.empty)) = 0`\n\n",
+     "page": "sig/CHEM_MOLFILE.md#val-parsexyz"
+    },
+    {
+     "kind": "val",
+     "name": "parseXyzWith",
+     "spec": "val parseXyzWith : ChemLimits.limits -> string -> ChemMol.t",
+     "doc": "`parseXyzWith lim s` parses a standard XYZ or Extended XYZ record enforcing `lim`.\n\n**Raises** `ChemError.Error` on syntax, format, or exceeded `lim`.\n\n**Example** `ChemMol.atomCount (parseXyzWith ChemLimits.strict \"1\\nH\\nH 0.0 0.0 0.0\\n\") = 1`\n\n",
+     "page": "sig/CHEM_MOLFILE.md#val-parsexyzwith"
+    },
+    {
+     "kind": "val",
+     "name": "toXyz",
+     "spec": "val toXyz : ChemMol.t -> string",
+     "doc": "`toXyz mol` formats `mol` as an XYZ (or Extended XYZ if `Lattice` property is present) string.\n\n**Example** `String.isPrefix \"0\\n\" (toXyz ChemMol.empty)`\n\n",
+     "page": "sig/CHEM_MOLFILE.md#val-toxyz"
+    },
+    {
+     "kind": "val",
+     "name": "perceiveBonds",
+     "spec": "val perceiveBonds : ChemLimits.limits -> ChemMol.t -> ChemMol.t",
+     "doc": "`perceiveBonds lim mol` infers covalent single bonds from 3D coordinates using `Geom3dSpatial` and covalent radii.\n\n**Raises** `ChemError.Error` if `mol` has more than 1 atom and no conformer, or if `lim` is exceeded.\n\n**Example** `ChemMol.bondCount (perceiveBonds ChemLimits.defaults ChemMol.empty) = 0`\n\n",
+     "page": "sig/CHEM_MOLFILE.md#val-perceivebonds"
+    },
+    {
+     "kind": "val",
+     "name": "parseCml",
+     "spec": "val parseCml : string -> ChemMol.t",
+     "doc": "`parseCml s` parses a Chemical Markup Language XML document using `ChemLimits.defaults`.\n\n**Raises** `ChemError.Error` on XML, CML structure, or limit errors.\n\n**Example** `ChemMol.atomCount (parseCml (toCml ChemMol.empty)) = 0`\n\n",
+     "page": "sig/CHEM_MOLFILE.md#val-parsecml"
+    },
+    {
+     "kind": "val",
+     "name": "parseCmlWith",
+     "spec": "val parseCmlWith : ChemLimits.limits -> string -> ChemMol.t",
+     "doc": "`parseCmlWith lim s` parses a CML XML document enforcing `lim`.\n\n**Raises** `ChemError.Error` on XML, CML structure, or exceeded `lim`.\n\n**Example** `ChemMol.atomCount (parseCmlWith ChemLimits.strict \"<molecule/>\") = 0`\n\n",
+     "page": "sig/CHEM_MOLFILE.md#val-parsecmlwith"
+    },
+    {
+     "kind": "val",
+     "name": "toCml",
+     "spec": "val toCml : ChemMol.t -> string",
+     "doc": "`toCml mol` formats `mol` as a CML XML document via `lib/xml`.\n\n**Example** `String.isSubstring \"<molecule\" (toCml ChemMol.empty)`\n\n",
+     "page": "sig/CHEM_MOLFILE.md#val-tocml"
+    },
+    {
+     "kind": "val",
+     "name": "parseCommonChemJson",
+     "spec": "val parseCommonChemJson : string -> ChemMol.t",
+     "doc": "`parseCommonChemJson s` parses a CommonChem JSON document using `ChemLimits.defaults`.\n\n**Raises** `ChemError.Error` on JSON, schema, or limit errors.\n\n**Example** `ChemMol.atomCount (parseCommonChemJson (toCommonChemJson ChemMol.empty)) = 0`\n\n",
+     "page": "sig/CHEM_MOLFILE.md#val-parsecommonchemjson"
+    },
+    {
+     "kind": "val",
+     "name": "parseCommonChemJsonWith",
+     "spec": "val parseCommonChemJsonWith : ChemLimits.limits -> string -> ChemMol.t",
+     "doc": "`parseCommonChemJsonWith lim s` parses a CommonChem JSON document enforcing `lim`.\n\n**Raises** `ChemError.Error` on JSON, schema, or exceeded `lim`.\n\n**Example** `ChemMol.bondCount (parseCommonChemJsonWith ChemLimits.strict (toCommonChemJson ChemMol.empty)) = 0`\n\n",
+     "page": "sig/CHEM_MOLFILE.md#val-parsecommonchemjsonwith"
+    },
+    {
+     "kind": "val",
+     "name": "toCommonChemJson",
+     "spec": "val toCommonChemJson : ChemMol.t -> string",
+     "doc": "`toCommonChemJson mol` formats `mol` in CommonChem JSON format via `lib/json`.\n\n**Example** `String.isSubstring \"\\\"commonchem\\\"\" (toCommonChemJson ChemMol.empty)`\n\n",
+     "page": "sig/CHEM_MOLFILE.md#val-tocommonchemjson"
+    }
+   ]
+  },
+  "CHEM_QUANTUM_IO": {
+   "doc": "Quantum chemistry file I/O parsers and writers: Gaussian Cube volumetric\ngrids, Molden basis/MO/frequency files, and ORCA, Gaussian, and Psi4\nquantum chemistry output logs.\n\n**See also** `CHEM_QUANTUM`, `CHEM_ERROR`, `CHEM_LIMITS`, `CHEM_ELEMENT`, `ByteSource`\n\n",
+   "page": "sig/CHEM_QUANTUM_IO.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "parseCube",
+     "spec": "val parseCube : string -> ChemQuantum.cube_grid",
+     "doc": "`parseCube s` parses a Gaussian Cube file string `s` using `ChemLimits.defaults`.\n\n**Raises** `ChemError.Error` on malformed Cube syntax or exceeded `ChemLimits.defaults`.\n\n**Example** `let val g = parseCube \"t\\nc\\n1 0.0 0.0 0.0\\n2 1.0 0.0 0.0\\n2 0.0 1.0 0.0\\n2 0.0 0.0 1.0\\n1 1.0 0.0 0.0 0.0\\n0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7\\n\" in #counts g = (2, 2, 2) andalso Vector.length (#values g) = 8 end`\n\n",
+     "page": "sig/CHEM_QUANTUM_IO.md#val-parsecube"
+    },
+    {
+     "kind": "val",
+     "name": "parseCubeWith",
+     "spec": "val parseCubeWith : ChemLimits.limits -> string -> ChemQuantum.cube_grid",
+     "doc": "`parseCubeWith lim s` parses a Gaussian Cube file string `s` enforcing resource limits `lim`.\n\nChecks `nx > 0`, `ny > 0`, `nz > 0`, `nx * ny * nz <= #maxCubeGridPoints lim` in `IntInf`,\nand `natoms <= #maxAtoms lim` before allocating the grid vector.\n\n**Raises** `ChemError.Error` on syntax errors or exceeded `lim`.\n\n**Example** `let val g = parseCubeWith ChemLimits.strict \"t\\nc\\n1 0.0 0.0 0.0\\n1 1.0 0.0 0.0\\n1 0.0 1.0 0.0\\n1 0.0 0.0 1.0\\n6 6.0 0.0 0.0 0.0\\n1.5\\n\" in Vector.sub (#atomicNums g, 0) = 6 end`\n\n",
+     "page": "sig/CHEM_QUANTUM_IO.md#val-parsecubewith"
+    },
+    {
+     "kind": "val",
+     "name": "toCube",
+     "spec": "val toCube : ChemQuantum.cube_grid -> string",
+     "doc": "`toCube grid` serializes `grid` into standard Gaussian Cube text format.\n\n**Raises** `ChemError.Error` with `Format` if array lengths or grid counts are inconsistent.\n\n**Example** `let val g = parseCube \"t\\nc\\n1 0.0 0.0 0.0\\n1 1.0 0.0 0.0\\n1 0.0 1.0 0.0\\n1 0.0 0.0 1.0\\n1 1.0 0.0 0.0 0.0\\n0.25\\n\" val g2 = parseCube (toCube g) in Real.abs (Vector.sub (#values g2, 0) - 0.25) < 1.0e~4 end`\n\n",
+     "page": "sig/CHEM_QUANTUM_IO.md#val-tocube"
+    },
+    {
+     "kind": "val",
+     "name": "parseMolden",
+     "spec": "val parseMolden : string -> ChemQuantum.molden_doc",
+     "doc": "`parseMolden s` parses a Molden format string `s` using `ChemLimits.defaults`.\n\n**Raises** `ChemError.Error` on syntax errors or exceeded `ChemLimits.defaults`.\n\n**Example** `let val m = parseMolden \"[Molden Format]\\n[Atoms] AU\\nH 1 1 0.0 0.0 0.0\\n[GTO]\\n1 0\\ns 1 1.0\\n1.0 1.0\\n\\n[MO]\\nSym= 1a\\nEne= -0.5\\nSpin= Alpha\\nOccup= 2.0\\n1 1.0\\n\" in Vector.length (#atoms m) = 1 end`\n\n",
+     "page": "sig/CHEM_QUANTUM_IO.md#val-parsemolden"
+    },
+    {
+     "kind": "val",
+     "name": "parseMoldenWith",
+     "spec": "val parseMoldenWith : ChemLimits.limits -> string -> ChemQuantum.molden_doc",
+     "doc": "`parseMoldenWith lim s` parses a Molden format string `s` enforcing resource limits `lim`.\n\nConverts `[Atoms] Angs` coordinates to Bohr using CODATA 2022 `ChemQuantum.angToBohr` and preserves `[Atoms] AU` coordinates directly.\n\n**Raises** `ChemError.Error` on syntax errors or exceeded `lim`.\n\n**Example** `let val m = parseMoldenWith ChemLimits.strict \"[Molden Format]\\n[Atoms] AU\\nHe 1 2 0.0 0.0 0.0\\n\" in #atomicNum (Vector.sub (#atoms m, 0)) = 2 end`\n\n",
+     "page": "sig/CHEM_QUANTUM_IO.md#val-parsemoldenwith"
+    },
+    {
+     "kind": "val",
+     "name": "toMolden",
+     "spec": "val toMolden : ChemQuantum.molden_doc -> string",
+     "doc": "`toMolden doc` serializes `doc` into Molden format text with `[Atoms] AU`.\n\n**Example** `let val m = parseMolden \"[Molden Format]\\n[Atoms] AU\\nH 1 1 0.0 0.0 0.0\\n\" val m2 = parseMolden (toMolden m) in Vector.length (#atoms m2) = 1 end`\n\n",
+     "page": "sig/CHEM_QUANTUM_IO.md#val-tomolden"
+    },
+    {
+     "kind": "type",
+     "name": "qc_result",
+     "spec": "type qc_result = {\n  program : string,\n  coords : Geom3d.point3 vector,\n  atomicNums : int vector,\n  scfEnergies : real list,\n  moEnergies : real vector,\n  homoIndex : int option,\n  mulCharges : real vector option,\n  lowdinCharges : real vector option,\n  dipole : Geom3d.vec3 option,\n  vibFreqs : real vector,\n  basisCount : int,\n  converged : bool\n}",
+     "doc": "Normalized cclib-style electronic structure summary (`coords` in Angstrom, energies in Hartree, `dipole` in Debye, `vibFreqs` in cm^-1).\n\n",
+     "page": "sig/CHEM_QUANTUM_IO.md#type-qc_result"
+    },
+    {
+     "kind": "val",
+     "name": "parseOrcaLog",
+     "spec": "val parseOrcaLog : string -> qc_result",
+     "doc": "`parseOrcaLog s` parses an ORCA output log string `s` using `ChemLimits.defaults`.\n\n**Raises** `ChemError.Error` on malformed numbers or exceeded `ChemLimits.defaults`.\n\n**Example** `let val r = parseOrcaLog \"O   R   C   A\\nFINAL SINGLE POINT ENERGY     -76.342848\\nORCA TERMINATED NORMALLY\\n\" in #program r = \"ORCA\" andalso #converged r end`\n\n",
+     "page": "sig/CHEM_QUANTUM_IO.md#val-parseorcalog"
+    },
+    {
+     "kind": "val",
+     "name": "parseOrcaLogWith",
+     "spec": "val parseOrcaLogWith : ChemLimits.limits -> string -> qc_result",
+     "doc": "`parseOrcaLogWith lim s` parses an ORCA output log string `s` in bounded memory under `lim`.\n\n**Raises** `ChemError.Error` on exceeded `maxInputBytes`/`maxAtoms` or malformed numbers.\n\n**Example** `let val r = parseOrcaLogWith ChemLimits.strict \"O   R   C   A\\nFINAL SINGLE POINT ENERGY     -1.11\\n\" in List.length (#scfEnergies r) = 1 end`\n\n",
+     "page": "sig/CHEM_QUANTUM_IO.md#val-parseorcalogwith"
+    },
+    {
+     "kind": "val",
+     "name": "parseGaussianLog",
+     "spec": "val parseGaussianLog : string -> qc_result",
+     "doc": "`parseGaussianLog s` parses a Gaussian output log string `s` using `ChemLimits.defaults`.\n\n**Raises** `ChemError.Error` on malformed numbers or exceeded `ChemLimits.defaults`.\n\n**Example** `let val r = parseGaussianLog \"Entering Gaussian System\\nSCF Done:  E(RHF) =  -76.026772\\nNormal termination of Gaussian\\n\" in #program r = \"Gaussian\" andalso #converged r end`\n\n",
+     "page": "sig/CHEM_QUANTUM_IO.md#val-parsegaussianlog"
+    },
+    {
+     "kind": "val",
+     "name": "parseGaussianLogWith",
+     "spec": "val parseGaussianLogWith : ChemLimits.limits -> string -> qc_result",
+     "doc": "`parseGaussianLogWith lim s` parses a Gaussian output log string `s` in bounded memory under `lim`.\n\n**Raises** `ChemError.Error` on exceeded `maxInputBytes`/`maxAtoms` or malformed numbers.\n\n**Example** `let val r = parseGaussianLogWith ChemLimits.strict \"SCF Done:  E(RHF) =  -1.11\\n\" in List.length (#scfEnergies r) = 1 end`\n\n",
+     "page": "sig/CHEM_QUANTUM_IO.md#val-parsegaussianlogwith"
+    },
+    {
+     "kind": "val",
+     "name": "parsePsi4Log",
+     "spec": "val parsePsi4Log : string -> qc_result",
+     "doc": "`parsePsi4Log s` parses a Psi4 output log string `s` using `ChemLimits.defaults`.\n\n**Raises** `ChemError.Error` on malformed numbers or exceeded `ChemLimits.defaults`.\n\n**Example** `let val r = parsePsi4Log \"Psi4: An Open-Source Ab Initio Electronic Structure Package\\n@DF-RHF Final Energy:   -76.026772\\nPsi4 exiting successfully\\n\" in #program r = \"Psi4\" andalso #converged r end`\n\n",
+     "page": "sig/CHEM_QUANTUM_IO.md#val-parsepsi4log"
+    },
+    {
+     "kind": "val",
+     "name": "parsePsi4LogWith",
+     "spec": "val parsePsi4LogWith : ChemLimits.limits -> string -> qc_result",
+     "doc": "`parsePsi4LogWith lim s` parses a Psi4 output log string `s` in bounded memory under `lim`.\n\n**Raises** `ChemError.Error` on exceeded `maxInputBytes`/`maxAtoms` or malformed numbers.\n\n**Example** `let val r = parsePsi4LogWith ChemLimits.strict \"@RHF Final Energy:   -1.11\\n\" in List.length (#scfEnergies r) = 1 end`\n\n",
+     "page": "sig/CHEM_QUANTUM_IO.md#val-parsepsi4logwith"
+    },
+    {
+     "kind": "val",
+     "name": "parseQcLog",
+     "spec": "val parseQcLog : string -> qc_result",
+     "doc": "`parseQcLog s` auto-detects ORCA, Gaussian, or Psi4 format and parses `s`.\n\n**Raises** `ChemError.Error` with `Format` if the log format is unrecognized.\n\n**Example** `let val r = parseQcLog \"Entering Gaussian System\\nSCF Done:  E(RHF) =  -76.026\\n\" in #program r = \"Gaussian\" end`\n\n",
+     "page": "sig/CHEM_QUANTUM_IO.md#val-parseqclog"
+    }
+   ]
+  },
+  "CHEM_REACTION_IO": {
+   "doc": "Chemical reaction I/O codecs: Reaction SMILES/SMIRKS and MDL RXN V2000/V3000\nand RDfile parsers and writers.\n\n**See also** `CHEM_REACTION`, `CHEM_SMILES`, `CHEM_MOLFILE`, `CHEM_SMARTS`, `CHEM_LIMITS`\n\n",
+   "page": "sig/CHEM_REACTION_IO.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "parseSmirks",
+     "spec": "val parseSmirks : string -> ChemReaction.reaction",
+     "doc": "`parseSmirks s` parses a Reaction SMILES or SMIRKS string `reactants > agents > products` using `ChemLimits.defaults`.\n\nSupports `.`\\-separated components, atom maps `[:n]`, SMARTS primitives, and optional `|...|` CXSMILES suffixes.\n\n**Raises** `ChemError.Error` on syntax, reaction-arrow, or limit errors.\n\n**Example** `List.length (ChemReaction.reactants (parseSmirks \"[C:1](=[O:2])[OH].[N:3]>>[C:1](=[O:2])[N:3]\")) = 2`\n\n",
+     "page": "sig/CHEM_REACTION_IO.md#val-parsesmirks"
+    },
+    {
+     "kind": "val",
+     "name": "parseSmirksWith",
+     "spec": "val parseSmirksWith : ChemLimits.limits -> string -> ChemReaction.reaction",
+     "doc": "`parseSmirksWith lim s` parses a Reaction SMILES or SMIRKS string enforcing resource limits `lim`.\n\n**Raises** `ChemError.Error` on syntax, reaction-arrow, or exceeded `lim`.\n\n**Example** `List.length (ChemReaction.products (parseSmirksWith ChemLimits.strict \"C.O>>CO\")) = 1`\n\n",
+     "page": "sig/CHEM_REACTION_IO.md#val-parsesmirkswith"
+    },
+    {
+     "kind": "val",
+     "name": "toSmirks",
+     "spec": "val toSmirks : ChemReaction.reaction -> string",
+     "doc": "`toSmirks rxn` formats `rxn` as a Reaction SMILES/SMIRKS string `reactants>agents>products`.\n\n**Example** `String.isSubstring \">>\" (toSmirks (parseSmirks \"C.O>>CO\"))`\n\n",
+     "page": "sig/CHEM_REACTION_IO.md#val-tosmirks"
+    },
+    {
+     "kind": "val",
+     "name": "parseRxn",
+     "spec": "val parseRxn : string -> ChemReaction.reaction",
+     "doc": "`parseRxn s` parses an MDL RXN V2000 or V3000 reaction block using `ChemLimits.defaults`.\n\n**Raises** `ChemError.Error` on malformed headers, counts, CTAB blocks, or exceeded limits.\n\n**Example** `List.length (ChemReaction.reactants (parseRxn (toRxnV2000 (parseSmirks \"CC.O>>CCO\")))) = 2`\n\n",
+     "page": "sig/CHEM_REACTION_IO.md#val-parserxn"
+    },
+    {
+     "kind": "val",
+     "name": "parseRxnWith",
+     "spec": "val parseRxnWith : ChemLimits.limits -> string -> ChemReaction.reaction",
+     "doc": "`parseRxnWith lim s` parses an MDL RXN V2000 or V3000 reaction block enforcing limits `lim`.\n\n**Raises** `ChemError.Error` on malformed records or exceeded `lim`.\n\n**Example** `List.length (ChemReaction.products (parseRxnWith ChemLimits.strict (toRxnV3000 (parseSmirks \"C>O>CO\")))) = 1`\n\n",
+     "page": "sig/CHEM_REACTION_IO.md#val-parserxnwith"
+    },
+    {
+     "kind": "val",
+     "name": "toRxnV2000",
+     "spec": "val toRxnV2000 : ChemReaction.reaction -> string",
+     "doc": "`toRxnV2000 rxn` formats `rxn` as an MDL RXN V2000 string delegating molecules to `ChemMolFile.toMolV2000`.\n\n**Raises** `ChemError.Error` with `Format` if any molecule exceeds 999 atoms or 999 bonds.\n\n**Example** `String.isPrefix \"$RXN\\n\" (toRxnV2000 (parseSmirks \"C>>C\"))`\n\n",
+     "page": "sig/CHEM_REACTION_IO.md#val-torxnv2000"
+    },
+    {
+     "kind": "val",
+     "name": "toRxnV3000",
+     "spec": "val toRxnV3000 : ChemReaction.reaction -> string",
+     "doc": "`toRxnV3000 rxn` formats `rxn` as an MDL RXN V3000 string delegating CTABs to `ChemMolFile.toMolV3000`.\n\n**Example** `String.isPrefix \"$RXN V3000\\n\" (toRxnV3000 (parseSmirks \"C>>C\"))`\n\n",
+     "page": "sig/CHEM_REACTION_IO.md#val-torxnv3000"
+    },
+    {
+     "kind": "val",
+     "name": "parseRdfile",
+     "spec": "val parseRdfile : string -> ChemReaction.reaction list",
+     "doc": "`parseRdfile s` parses all reactions and `$DTYPE`/`$DATUM` properties from an MDL RDfile using `ChemLimits.defaults`.\n\n**Raises** `ChemError.Error` on malformed RDfile headers, reaction blocks, or exceeded limits.\n\n**Example** `List.length (parseRdfile (toRdfile [parseSmirks \"C.O>>CO\"])) = 1`\n\n",
+     "page": "sig/CHEM_REACTION_IO.md#val-parserdfile"
+    },
+    {
+     "kind": "val",
+     "name": "parseRdfileWith",
+     "spec": "val parseRdfileWith : ChemLimits.limits -> string -> ChemReaction.reaction list",
+     "doc": "`parseRdfileWith lim s` parses all reactions from an MDL RDfile enforcing limits `lim`.\n\n**Raises** `ChemError.Error` on malformed RDfile records or exceeded `lim`.\n\n**Example** `List.null (parseRdfileWith ChemLimits.strict \"$RDFILE 1\\n$DATM 2026-12-21\\n\")`\n\n",
+     "page": "sig/CHEM_REACTION_IO.md#val-parserdfilewith"
+    },
+    {
+     "kind": "val",
+     "name": "toRdfile",
+     "spec": "val toRdfile : ChemReaction.reaction list -> string",
+     "doc": "`toRdfile rxns` formats a list of reactions and their `props` as an MDL RDfile string.\n\n**Example** `String.isPrefix \"$RDFILE 1\\n\" (toRdfile [])`\n\n",
+     "page": "sig/CHEM_REACTION_IO.md#val-tordfile"
+    }
+   ]
+  },
+  "CHEM_REPL": {
+   "doc": "Display-only REPL configuration and automatic `Compiler.addPrettyPrinter`\nhooks for `ChemMol.t`, `ChemReaction.reaction`, `ChemBio.structure_bio`,\n`ChemCrystal.crystal`, and `ChemQuantumIo.qc_result` activated upon\n`rune-repl --library chem/io` or `:load chem/io`.\n\n**See also** `CHEM_FORMAT`, `CHEM_MOL`, `CHEM_REACTION`, `CHEM_REACTION_IO`, `CHEM_BIO`, `CHEM_CRYSTAL`, `CHEM_CRYSTAL_IO`, `CHEM_QUANTUM_IO`, `Pretty`, `Compiler`\n\n",
+   "page": "sig/CHEM_REPL.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "maxAtoms",
+     "spec": "val maxAtoms : int ref",
+     "doc": "Maximum atoms or crystal sites displayed in REPL pretty output (default `24`).\n\n",
+     "page": "sig/CHEM_REPL.md#val-maxatoms"
+    },
+    {
+     "kind": "val",
+     "name": "ascii",
+     "spec": "val ascii : bool ref",
+     "doc": "When `true`, render 7-bit ASCII formatting instead of UTF-8 symbols (default `false`).\n\n",
+     "page": "sig/CHEM_REPL.md#val-ascii"
+    },
+    {
+     "kind": "val",
+     "name": "showFormula",
+     "spec": "val showFormula : bool ref",
+     "doc": "When `true`, display molecular formulas and molecular weights in REPL molecule summaries (default `true`).\n\n",
+     "page": "sig/CHEM_REPL.md#val-showformula"
+    },
+    {
+     "kind": "val",
+     "name": "showProperties",
+     "spec": "val showProperties : bool ref",
+     "doc": "When `true`, display molecule metadata properties and descriptor summaries in REPL molecule output (default `true`).\n\n",
+     "page": "sig/CHEM_REPL.md#val-showproperties"
+    },
+    {
+     "kind": "val",
+     "name": "prettyMol",
+     "spec": "val prettyMol : ChemMol.t -> unit Pretty.doc",
+     "doc": "`prettyMol mol` formats `mol` as a `unit Pretty.doc` using the current REPL display refs.\n\n**Example** `String.isSubstring \"C2H6O\" (Pretty.render 80 (prettyMol (ChemSmiles.parse \"CCO\")))`\n\n",
+     "page": "sig/CHEM_REPL.md#val-prettymol"
+    },
+    {
+     "kind": "val",
+     "name": "prettyReaction",
+     "spec": "val prettyReaction : ChemReaction.reaction -> unit Pretty.doc",
+     "doc": "`prettyReaction rxn` formats `rxn` as a `unit Pretty.doc` using `!ascii` and `!maxAtoms`.\n\n**Example** `String.isSubstring \"Reaction\" (Pretty.render 80 (prettyReaction (ChemReactionIo.parseSmirks \"C.O>>CO\")))`\n\n",
+     "page": "sig/CHEM_REPL.md#val-prettyreaction"
+    },
+    {
+     "kind": "val",
+     "name": "prettyBio",
+     "spec": "val prettyBio : ChemBio.structure_bio -> unit Pretty.doc",
+     "doc": "`prettyBio st` formats macromolecular structure `st` as a `unit Pretty.doc`.\n\n**Example** `String.isSubstring \"Structure\" (Pretty.render 80 (prettyBio (ChemBio.parsePdb \"HEADER    DEMO\\nEND\\n\")))`\n\n",
+     "page": "sig/CHEM_REPL.md#val-prettybio"
+    },
+    {
+     "kind": "val",
+     "name": "prettyCrystal",
+     "spec": "val prettyCrystal : ChemCrystal.crystal -> unit Pretty.doc",
+     "doc": "`prettyCrystal cryst` formats periodic crystal `cryst` as a `unit Pretty.doc` using `!ascii` and `!maxAtoms`.\n\n**Example** `String.isSubstring \"Crystal\" (Pretty.render 80 (prettyCrystal (ChemCrystalIo.parsePoscar \"Cu\\n1.0\\n3.6 0 0\\n0 3.6 0\\n0 0 3.6\\nCu\\n1\\nDirect\\n0 0 0\\n\")))`\n\n",
+     "page": "sig/CHEM_REPL.md#val-prettycrystal"
+    },
+    {
+     "kind": "val",
+     "name": "prettyQc",
+     "spec": "val prettyQc : ChemQuantumIo.qc_result -> unit Pretty.doc",
+     "doc": "`prettyQc qc` formats quantum chemistry summary `qc` as a `unit Pretty.doc` using `!ascii`.\n\n**Example** `String.isSubstring \"ORCA\" (Pretty.render 80 (prettyQc (ChemQuantumIo.parseOrcaLog \"O   R   C   A\\nFINAL SINGLE POINT ENERGY     -1.0\\nORCA TERMINATED NORMALLY\\n\")))`\n\n",
+     "page": "sig/CHEM_REPL.md#val-prettyqc"
+    },
+    {
+     "kind": "val",
+     "name": "installPrinters",
+     "spec": "val installPrinters : unit -> unit",
+     "doc": "`installPrinters ()` registers `Compiler.addPrettyPrinter` hooks for chemistry types.\n\nInstalls printers for `ChemMol.t`, `ChemReaction.reaction`, `ChemBio.structure_bio`,\n`ChemCrystal.crystal`, and `ChemQuantumIo.qc_result`.\nIn batch programs compiled by `rune` without a REPL, this is a zero-cost no-op.\n\n**Example** `(installPrinters (); true)`\n\n",
+     "page": "sig/CHEM_REPL.md#val-installprinters"
+    }
+   ]
+  },
+  "CHEM_SMILES": {
+   "doc": "OpenSMILES, CXSMILES, canonical isomeric SMILES, and SELFIES line-notation\nparsers and writers with pre-allocation resource limits.\n\n**See also** `CHEM_MOL`, `CHEM_PERCEIVE`, `CHEM_LIMITS`, `CHEM_INCHI`\n\n",
+   "page": "sig/CHEM_SMILES.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> ChemMol.t",
+     "doc": "`parse s` parses an OpenSMILES string `s` using `ChemLimits.defaults` and sanitizes it.\n\n**Raises** `ChemError.Error` on syntax, valence, aromaticity, stereo, or limit errors.\n\n**Example** `ChemMol.atomCount (parse \"c1ccccc1\") = 6`\n\n",
+     "page": "sig/CHEM_SMILES.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "parseWith",
+     "spec": "val parseWith : ChemLimits.limits -> string -> ChemMol.t",
+     "doc": "`parseWith lim s` parses an OpenSMILES string `s` under limits `lim` and sanitizes it.\n\n**Raises** `ChemError.Error` on syntax, valence, aromaticity, stereo, or exceeded `lim`.\n\n**Example** `ChemMol.bondCount (parseWith ChemLimits.strict \"CCO\") = 2`\n\n",
+     "page": "sig/CHEM_SMILES.md#val-parsewith"
+    },
+    {
+     "kind": "val",
+     "name": "parseUnsanitized",
+     "spec": "val parseUnsanitized : ChemLimits.limits -> string -> ChemMol.t",
+     "doc": "`parseUnsanitized lim s` parses an OpenSMILES string `s` under `lim` without running sanitization.\n\nUseful for SMARTS compilation, chemical standardization, and raw input inspection.\n\n**Raises** `ChemError.Error` on syntax errors or exceeded `lim`.\n\n**Example** `ChemMol.sanitizeState (parseUnsanitized ChemLimits.defaults \"CCO\") = ChemMol.Unsanitized`\n\n",
+     "page": "sig/CHEM_SMILES.md#val-parseunsanitized"
+    },
+    {
+     "kind": "val",
+     "name": "parseCxSmiles",
+     "spec": "val parseCxSmiles : string -> ChemMol.t",
+     "doc": "`parseCxSmiles s` parses an OpenSMILES string with optional `|...|` CXSMILES extensions and sanitizes it.\n\nSupports enhanced stereo groups (`a:`, `o1:`, `&1:`), coordinates `(...)`, radicals `^n`, and atom labels.\n\n**Raises** `ChemError.Error` on syntax, valence, stereo, or limit errors.\n\n**Example** `List.length (ChemMol.stereoGroups (parseCxSmiles \"C[C@H](N)O |a:1|\")) = 1`\n\n",
+     "page": "sig/CHEM_SMILES.md#val-parsecxsmiles"
+    },
+    {
+     "kind": "val",
+     "name": "toSmiles",
+     "spec": "val toSmiles : {isomeric : bool, canonical : bool, kekule : bool} -> ChemMol.t -> string",
+     "doc": "`toSmiles {isomeric, canonical, kekule} mol` formats `mol` as a SMILES string.\n\nEmits stereo annotations when `isomeric` is `true`, canonical atom order when `canonical` is `true`, and localized double bonds when `kekule` is `true`.\n\n**Example** `toSmiles {isomeric = false, canonical = true, kekule = false} (parse \"OCC\") = \"CCO\"`\n\n",
+     "page": "sig/CHEM_SMILES.md#val-tosmiles"
+    },
+    {
+     "kind": "val",
+     "name": "toCanonicalSmiles",
+     "spec": "val toCanonicalSmiles : ChemMol.t -> string",
+     "doc": "`toCanonicalSmiles mol` emits the canonical isomeric SMILES string of `mol`.\n\n**Example** `toCanonicalSmiles (parse \"C(O)C\") = toCanonicalSmiles (parse \"CCO\")`\n\n",
+     "page": "sig/CHEM_SMILES.md#val-tocanonicalsmiles"
+    },
+    {
+     "kind": "val",
+     "name": "toCxSmiles",
+     "spec": "val toCxSmiles : ChemMol.t -> string",
+     "doc": "`toCxSmiles mol` emits canonical isomeric SMILES followed by `|...|` CXSMILES stereo groups when non-empty.\n\n**Example** `toCxSmiles (parse \"CCO\") = \"CCO\"`\n\n",
+     "page": "sig/CHEM_SMILES.md#val-tocxsmiles"
+    },
+    {
+     "kind": "val",
+     "name": "toSelfies",
+     "spec": "val toSelfies : ChemMol.t -> string",
+     "doc": "`toSelfies mol` encodes `mol` as a SELFIES string.\n\n**Example** `String.size (toSelfies (parse \"CCO\")) > 0`\n\n",
+     "page": "sig/CHEM_SMILES.md#val-toselfies"
+    },
+    {
+     "kind": "val",
+     "name": "fromSelfies",
+     "spec": "val fromSelfies : string -> ChemMol.t",
+     "doc": "`fromSelfies s` decodes a SELFIES string `s` into a sanitized `ChemMol.t` enforcing valence rules.\n\n**Raises** `ChemError.Error` on malformed SELFIES tokens or exceeded limits.\n\n**Example** `ChemMol.atomCount (fromSelfies \"[C][C][O]\") = 3`\n\n",
+     "page": "sig/CHEM_SMILES.md#val-fromselfies"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "ChemBio": "CHEM_BIO",
+  "ChemCif": "CHEM_CIF",
+  "ChemCrystalIo": "CHEM_CRYSTAL_IO",
+  "ChemFormat": "CHEM_FORMAT",
+  "ChemInchi": "CHEM_INCHI",
+  "ChemMolFile": "CHEM_MOLFILE",
+  "ChemQuantumIo": "CHEM_QUANTUM_IO",
+  "ChemReactionIo": "CHEM_REACTION_IO",
+  "ChemRepl": "CHEM_REPL",
+  "ChemSmiles": "CHEM_SMILES"
+ }
+}

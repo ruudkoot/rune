@@ -243,6 +243,16 @@ struct
         (sectionStart + IntInf.toInt offInf, nextPos)
     end
 
+  val maxPlatIntInf : IntInf.int =
+    case Int.maxInt of
+      SOME m => IntInf.fromInt m
+    | NONE => IntInf.- (IntInf.<< (IntInf.fromInt 1, 0w30), IntInf.fromInt 1)
+
+  fun clampToInt (x : IntInf.int) : int =
+    if IntInf.<= (x, IntInf.fromInt 0) then 0
+    else if IntInf.> (x, maxPlatIntInf) then IntInf.toInt maxPlatIntInf
+    else IntInf.toInt x
+
   fun decodeValueAt (limits : GisLimits.limits, bytes : Word8Vector.vector,
                      sectionStart : int, sectionEnd : int, startPos : int) : value * int =
     let
@@ -309,7 +319,7 @@ struct
               in
                 case typ of
                   2 => (* Utf8String *)
-                    let val (s, pEnd) = readStringAt (bytes, pPayload, payloadSize, sectionEnd, #maxInputBytes limits)
+                    let val (s, pEnd) = readStringAt (bytes, pPayload, payloadSize, sectionEnd, clampToInt (#maxInputBytes limits))
                     in (Utf8String s, pEnd) end
                 | 3 => (* Double *)
                     if payloadSize <> 8 then
@@ -321,7 +331,7 @@ struct
                       (Double (BinaryFloat.getF64BE (bytes, pPayload)), pPayload + 8)
                 | 4 => (* Bytes *)
                     let val (v, pEnd) = readSliceVec (bytes, pPayload, payloadSize, sectionEnd,
-                                                      #maxInputBytes limits, "Bytes")
+                                                      clampToInt (#maxInputBytes limits), "Bytes")
                     in (Bytes v, pEnd) end
                 | 5 => (* Uint16 *)
                     if payloadSize > 2 then
@@ -553,7 +563,7 @@ struct
     let
       val _ = GisLimits.validate limits
       val len = Word8Vector.length bytes
-      val _ = GisLimits.checkInputBytes (limits, len)
+      val _ = GisLimits.checkInputBytes (limits, IntInf.fromInt len)
       val markerPos = findMetadataMarker bytes
       val metaStart = markerPos + markerLen
       val meta = parseMetadata (limits, bytes, metaStart, len)
@@ -577,7 +587,7 @@ struct
     let
       val _ = GisLimits.validate limits
       val bytes =
-        FileIo.readBytesBounded (IntInf.fromInt (#maxInputBytes limits), path)
+        FileIo.readBytesBounded (#maxInputBytes limits, path)
         handle FileIo.FileTooLarge {limit, ...} =>
           GisError.failDetail (GisError.LimitExceeded, "MMDB file exceeds maxInputBytes",
             IntInf.toString limit)

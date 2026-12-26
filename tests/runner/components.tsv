@@ -307,6 +307,9 @@ lib/asn1/*	asn1
 tests/lib/asn1/*	asn1
 examples/asn1/*	asn1
 tests/runner/asn1*	asn1
+lib/astro/io/*	astro/io
+lib/astro/ephem/*	astro/ephem
+lib/astro/healpix/*	astro/healpix
 lib/astro/plot/*	astro/plot
 tests/lib/astro/plot/*	astro/plot
 lib/astro/relation/*	astro/relation
@@ -325,6 +328,7 @@ lib/source/*	source
 tests/lib/source/*	source
 lib/checksum/*	checksum
 tests/lib/checksum/*	checksum
+lib/chem/io/*	chem/io
 lib/chem/draw/*	chem/draw
 tests/lib/chem/draw/*	chem/draw
 lib/chem/*	chem
@@ -431,6 +435,8 @@ tests/lib/gis/viz/*	gis/viz
 lib/gis/geoip/*	gis/geoip
 tests/lib/gis/geoip/*	gis/geoip
 tests/runner/gis-geoip-*	gis/geoip
+lib/gis/network/io/*	gis/network/io
+tests/lib/gis/network/io/*	gis/network/io
 lib/gis/network/*	gis/network
 tests/lib/gis/network/*	gis/network
 lib/gis/*	gis
@@ -780,12 +786,13 @@ lib/native/*	native
 tests/lib/native/*	native
 lib/link/*	link
 tests/lib/link/*	link
+lib/bio/io/*	bio/io
 lib/bio/plot/*	bio/plot
 tests/lib/bio/plot/*	bio/plot
 lib/bio/graph/*	bio/graph
 tests/lib/bio/graph/*	bio/graph
-lib/bio/rel/*	bio/rel
-tests/lib/bio/rel/*	bio/rel
+lib/bio/relation/*	bio/relation
+tests/lib/bio/relation/*	bio/relation
 lib/bio/*	bio
 tests/lib/bio/*	bio
 examples/bio/*	bio

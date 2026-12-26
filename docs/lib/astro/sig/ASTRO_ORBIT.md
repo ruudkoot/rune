@@ -1,12 +1,12 @@
 # signature ASTRO_ORBIT
 
-[Astronomy and astrophysics](../README.md) &rsaquo; Science and engineering &rsaquo; **ASTRO_ORBIT**
+[Astronomy and astrophysics (core)](../README.md) &rsaquo; Science and engineering &rsaquo; **ASTRO_ORBIT**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 27 of 27 entries documented |
+| Documentation | 25 of 25 entries documented |
 | Tests | not listed |
 | Source | [lib/astro/astro\_orbit\_sig.sml](../../../../lib/astro/astro_orbit_sig.sml) |
 
@@ -107,8 +107,6 @@ sig
   type <a href="#type-sgp4_sat">sgp4_sat</a>
   val <a href="#val-parsetle">parseTle</a> : {<a href="#fld-parsetle.line0">line0</a> : string option, <a href="#fld-parsetle.line1">line1</a> : string, <a href="#fld-parsetle.line2">line2</a> : string} -&gt; gp_elements
   val <a href="#val-formattle">formatTle</a> : gp_elements -&gt; string * string
-  val <a href="#val-parseommxml">parseOmmXml</a> : Xml.document -&gt; gp_elements list
-  val <a href="#val-parseommjson">parseOmmJson</a> : Json.value -&gt; gp_elements list
   val <a href="#val-initsgp4">initSgp4</a> : sgp4_gravity * gp_elements -&gt; sgp4_sat
   val <a href="#val-isdeepspace">isDeepSpace</a> : sgp4_sat -&gt; bool
   val <a href="#val-propagatesgp4minutes">propagateSgp4Minutes</a> : sgp4_sat * real -&gt; state
@@ -429,22 +427,6 @@ val formatTle : gp_elements -> string * string
 ```
 
 `formatTle gp` formats `gp` as canonical checksummed `(line1, line2)` NORAD TLE strings.
-
-### <a name="val-parseommxml"></a>`parseOmmXml`
-
-```sml
-val parseOmmXml : Xml.document -> gp_elements list
-```
-
-`parseOmmXml doc` parses CCSDS OMM (Orbit Mean-Elements Message) XML elements via `lib/xml`.
-
-### <a name="val-parseommjson"></a>`parseOmmJson`
-
-```sml
-val parseOmmJson : Json.value -> gp_elements list
-```
-
-`parseOmmJson v` parses CCSDS / Celestrak OMM JSON elements via `lib/json`.
 
 ### <a name="val-initsgp4"></a>`initSgp4`
 

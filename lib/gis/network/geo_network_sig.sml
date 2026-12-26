@@ -1,9 +1,11 @@
 (* Topological road and waterway network builder backed by `GraphCsr`,
-   `GeoIndex`, and OSM turn-restriction tables for `lib/gis/network`.
+   `GeoIndex`, and turn-restriction tables for `lib/gis/network`.
 
    Area: Geospatial and GIS
 
-   See also: `GEO_ROUTE`, `GEO_ISOCHRONE`, `GEO_MAP_MATCH`, `GRAPH_CSR`, `OSM` *)
+   Equivalents: `osmnx` graph model; `pgRouting` topology; `GraphHopper` `Graph`.
+
+   See also: `GEO_ROUTE`, `GEO_ISOCHRONE`, `GEO_MAP_MATCH`, `GRAPH_CSR` *)
 signature GEO_NETWORK =
 sig
   (* Dense 0-based vertex identifier shared with `GraphCsr`. *)
@@ -72,12 +74,34 @@ sig
     distMeters : real
   }
 
-  (* Configuration for constructing a network from OSM or geometric linework. *)
+  (* Configuration for constructing a network from linework or external importers. *)
   type build_options = {
     profile : access_mode,
     defaultSpeedKmh : real,
     splitAtIntersections : bool,
     maxSpeedClampKmh : real
+  }
+
+  (* Pre-noded segment specification for external network importers such as `GeoNetworkIo`. *)
+  type segment_spec = {
+    src : node_id,
+    dst : node_id,
+    coords : GeoGeom.coord vector,
+    forward : bool,
+    reverse : bool,
+    speedKmh : real,
+    roadClass : string option,
+    name : string option,
+    tags : (string * string) list,
+    wayId : IntInf.int option
+  }
+
+  (* External way-level turn restriction referencing way IDs and a resolved via node. *)
+  type way_restriction = {
+    fromWay : IntInf.int,
+    viaNode : node_id,
+    toWay : IntInf.int,
+    kind : restriction_kind
   }
 
   (* Immutable geospatial network combining CSR adjacency, edge geometries, and spatial indexes. *)
@@ -95,48 +119,6 @@ sig
 
   (* ---- Network builders ---- *)
 
-  (* `fromOsm doc` builds a driving network from an `Osm.document` using `defaultBuildOptions`.
-
-     Example: `nodeCount (fromOsm Osm.empty) = 0` *)
-  val fromOsm : Osm.document -> t
-
-  (* `fromOsmWith opts doc` builds a network from `doc` using explicit `opts`.
-
-     Raises: `GisError.GisError` on invalid coordinates or build options. *)
-  val fromOsmWith : build_options -> Osm.document -> t
-
-  (* `fromOsmPbf bytes` decodes `.osm.pbf` bytes and builds a network using `defaultBuildOptions`.
-
-     Raises: `GisError.GisError` with `FormatError` or `LimitExceeded`. *)
-  val fromOsmPbf : Word8Vector.vector -> t
-
-  (* `fromOsmPbfWith opts bytes` decodes `.osm.pbf` bytes and builds a network under `opts`.
-
-     Raises: `GisError.GisError` with `FormatError` or `LimitExceeded`. *)
-  val fromOsmPbfWith : build_options -> Word8Vector.vector -> t
-
-  (* `fromOsmXml xml` parses `.osm` XML text and builds a network using `defaultBuildOptions`.
-
-     Raises: `GisError.GisError` with `FormatError` or `LimitExceeded`.
-
-     Example: `edgeCount (fromOsmXml "<osm version=\"0.6\"><node id=\"1\" lat=\"0.0\" lon=\"0.0\"/><node id=\"2\" lat=\"0.0\" lon=\"0.001\"/><way id=\"10\"><nd ref=\"1\"/><nd ref=\"2\"/><tag k=\"highway\" v=\"residential\"/></way></osm>") = 2` *)
-  val fromOsmXml : string -> t
-
-  (* `fromOsmXmlWith opts xml` parses `.osm` XML text and builds a network under `opts`.
-
-     Raises: `GisError.GisError` with `FormatError` or `LimitExceeded`. *)
-  val fromOsmXmlWith : build_options -> string -> t
-
-  (* `fromOsmFile (fmt, path)` reads an `.osm.pbf` or `.osm` file and builds a network.
-
-     Raises: `GisError.GisError` or `IO.Io` on read or format failure. *)
-  val fromOsmFile : Osm.format * string -> t
-
-  (* `fromOsmFileWith opts (fmt, path)` reads an `.osm.pbf` or `.osm` file under `opts`.
-
-     Raises: `GisError.GisError` or `IO.Io` on read or format failure. *)
-  val fromOsmFileWith : build_options -> Osm.format * string -> t
-
   (* `fromGeoms lines` builds a network from `(LineString, edge_attrs)` pairs using `defaultBuildOptions`.
 
      Splits lines at shared intersection nodes and same-layer crossings.
@@ -148,6 +130,20 @@ sig
 
      Raises: `GisError.GisError` with `InvalidGeometry` on non-finite coordinates or options. *)
   val fromGeomsWith : build_options -> (GeoGeom.t * edge_attrs) list -> t
+
+  (* `fromSegments spec` builds a network from pre-noded vertices, segments, and way restrictions.
+
+     Raises: `GisError.GisError` with `InvalidGeometry` on invalid indices, coordinates, or speeds. *)
+  val fromSegments : {
+    nodes : GeoGeom.coord vector,
+    segments : segment_spec list,
+    wayRestrictions : way_restriction list
+  } -> t
+
+  (* `resolveSpeedKmh (opts, tags, roadClass)` computes a clamped speed in km/h from tags or road class.
+
+     Raises: `GisError.GisError` with `InvalidGeometry` if `opts` has invalid speeds. *)
+  val resolveSpeedKmh : build_options * (string * string) list * string option -> real
 
   (* `addTurnRestriction (net, tr)` returns `net` with turn restriction `tr` added.
 

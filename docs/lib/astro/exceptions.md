@@ -1,6 +1,6 @@
 # Exceptions and who raises them
 
-[Astronomy and astrophysics](README.md)
+[Astronomy and astrophysics (core)](README.md)
 
 From the **Raises** paragraphs of the documented entries.
 

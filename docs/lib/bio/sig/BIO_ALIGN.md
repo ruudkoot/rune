@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 28 of 28 entries documented |
+| Documentation | 29 of 29 entries documented |
 | Tests | not listed |
 | Source | [lib/bio/bio\_align\_sig.sml](../../../../lib/bio/bio_align_sig.sml) |
 
@@ -70,13 +70,23 @@ sig
     <a href="#fld-align_config.strategy">strategy</a> : strategy,
     <a href="#fld-align_config.limits">limits</a> : BioLimits.limits
   }
+  datatype <a href="#type-cigar_op">cigar_op</a> =
+      <a href="#con-match">Match</a> of int
+    | <a href="#con-ins">Ins</a> of int
+    | <a href="#con-del">Del</a> of int
+    | <a href="#con-refskip">RefSkip</a> of int
+    | <a href="#con-softclip">SoftClip</a> of int
+    | <a href="#con-hardclip">HardClip</a> of int
+    | <a href="#con-pad">Pad</a> of int
+    | <a href="#con-seqmatch">SeqMatch</a> of int
+    | <a href="#con-seqdiff">SeqDiff</a> of int
   type <a href="#type-alignment">alignment</a> = {
     <a href="#fld-alignment.score">score</a> : int,
     <a href="#fld-alignment.querystart">queryStart</a> : int,
     <a href="#fld-alignment.querystop">queryStop</a> : int,
     <a href="#fld-alignment.targetstart">targetStart</a> : int,
     <a href="#fld-alignment.targetstop">targetStop</a> : int,
-    <a href="#fld-alignment.cigar">cigar</a> : BioSam.cigar_op list,
+    <a href="#fld-alignment.cigar">cigar</a> : cigar_op list,
     <a href="#fld-alignment.matches">matches</a> : int,
     <a href="#fld-alignment.mismatches">mismatches</a> : int,
     <a href="#fld-alignment.gaps">gaps</a> : int
@@ -85,7 +95,7 @@ sig
     <a href="#fld-myers_result.editdistance">editDistance</a> : int,
     <a href="#fld-myers_result.targetstart">targetStart</a> : int,
     <a href="#fld-myers_result.targetstop">targetStop</a> : int,
-    <a href="#fld-myers_result.cigar">cigar</a> : BioSam.cigar_op list option
+    <a href="#fld-myers_result.cigar">cigar</a> : cigar_op list option
   }
   type <a href="#type-karlin_altschul">karlin_altschul</a> = {
     <a href="#fld-karlin_altschul.lambda">lambda</a> : real,
@@ -254,6 +264,35 @@ Complete pairwise alignment configuration.
 | <a name="fld-align_config.strategy"></a>`strategy` | `strategy` |  |
 | <a name="fld-align_config.limits"></a>`limits` | `BioLimits.limits` |  |
 
+### <a name="type-cigar_op"></a>`cigar_op`
+
+```sml
+datatype cigar_op =
+    Match of int
+  | Ins of int
+  | Del of int
+  | RefSkip of int
+  | SoftClip of int
+  | HardClip of int
+  | Pad of int
+  | SeqMatch of int
+  | SeqDiff of int
+```
+
+SAMv1 CIGAR operation (`MIDNSHP=X`) shared with `BioSam`.
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-match"></a>`Match` | `int` | `M`: alignment match (sequence match or mismatch). |
+| <a name="con-ins"></a>`Ins` | `int` | `I`: insertion to the reference. |
+| <a name="con-del"></a>`Del` | `int` | `D`: deletion from the reference. |
+| <a name="con-refskip"></a>`RefSkip` | `int` | `N`: skipped region from the reference (intron). |
+| <a name="con-softclip"></a>`SoftClip` | `int` | `S`: soft clipping (clipped bases present in `seq`). |
+| <a name="con-hardclip"></a>`HardClip` | `int` | `H`: hard clipping (clipped bases absent from `seq`). |
+| <a name="con-pad"></a>`Pad` | `int` | `P`: silent deletion from padded reference. |
+| <a name="con-seqmatch"></a>`SeqMatch` | `int` | `=`: exact sequence match. |
+| <a name="con-seqdiff"></a>`SeqDiff` | `int` | `X`: sequence mismatch. |
+
 ### <a name="type-alignment"></a>`alignment`
 
 ```sml
@@ -263,7 +302,7 @@ type alignment = {
   queryStop : int,
   targetStart : int,
   targetStop : int,
-  cigar : BioSam.cigar_op list,
+  cigar : cigar_op list,
   matches : int,
   mismatches : int,
   gaps : int
@@ -279,7 +318,7 @@ Pairwise alignment result with SAMv1 CIGAR and aligned coordinates.
 | <a name="fld-alignment.querystop"></a>`queryStop` | `int` |  |
 | <a name="fld-alignment.targetstart"></a>`targetStart` | `int` |  |
 | <a name="fld-alignment.targetstop"></a>`targetStop` | `int` |  |
-| <a name="fld-alignment.cigar"></a>`cigar` | `BioSam.cigar_op list` |  |
+| <a name="fld-alignment.cigar"></a>`cigar` | `cigar_op list` |  |
 | <a name="fld-alignment.matches"></a>`matches` | `int` |  |
 | <a name="fld-alignment.mismatches"></a>`mismatches` | `int` |  |
 | <a name="fld-alignment.gaps"></a>`gaps` | `int` |  |
@@ -291,7 +330,7 @@ type myers_result = {
   editDistance : int,
   targetStart : int,
   targetStop : int,
-  cigar : BioSam.cigar_op list option
+  cigar : cigar_op list option
 }
 ```
 
@@ -302,7 +341,7 @@ Myers bit-parallel edit-distance hit.
 | <a name="fld-myers_result.editdistance"></a>`editDistance` | `int` |  |
 | <a name="fld-myers_result.targetstart"></a>`targetStart` | `int` |  |
 | <a name="fld-myers_result.targetstop"></a>`targetStop` | `int` |  |
-| <a name="fld-myers_result.cigar"></a>`cigar` | `BioSam.cigar_op list option` |  |
+| <a name="fld-myers_result.cigar"></a>`cigar` | `cigar_op list option` |  |
 
 ### <a name="type-karlin_altschul"></a>`karlin_altschul`
 

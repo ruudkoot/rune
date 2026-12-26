@@ -366,7 +366,7 @@ struct
   fun parseNtv2Gsb bytes =
     let
       val n = Word8Vector.length bytes
-      val _ = L.checkInputBytes (L.defaults, n)
+      val _ = L.checkInputBytes (L.defaults, IntInf.fromInt n)
       val _ = if n < 176 then failFormat "NTv2 .gsb file truncated before overview header" else ()
       fun trimAscii8 off =
         let

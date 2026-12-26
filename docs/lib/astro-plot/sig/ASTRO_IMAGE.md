@@ -208,7 +208,7 @@ Simple linear `[black -> white]` grayscale colormap stops.
 val computeInterval : interval * FitsArray.t -> {vmin : real, vmax : real}
 ```
 
-`computeInterval (iv, arr)` computes intensity bounds `{vmin, vmax}` for 2D [`FitsArray.t`](../../astro/sig/FITS_ARRAY.md#type-t) `arr`.
+`computeInterval (iv, arr)` computes intensity bounds `{vmin, vmax}` for 2D [`FitsArray.t`](../../astro-io/sig/FITS_ARRAY.md#type-t) `arr`.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -221,7 +221,7 @@ val computeInterval : interval * FitsArray.t -> {vmin : real, vmax : real}
 val toImage : render_config -> FitsArray.t -> Image.t
 ```
 
-`toImage cfg arr` renders a 2D [`FitsArray.t`](../../astro/sig/FITS_ARRAY.md#type-t) into an `Rgb8` [`Image.t`](../../image/sig/IMAGE.md#type-t) applying `#interval cfg`, `#stretch cfg`, and `#palette cfg`.
+`toImage cfg arr` renders a 2D [`FitsArray.t`](../../astro-io/sig/FITS_ARRAY.md#type-t) into an `Rgb8` [`Image.t`](../../image/sig/IMAGE.md#type-t) applying `#interval cfg`, `#stretch cfg`, and `#palette cfg`.
 
 ### <a name="val-luptonrgb"></a>`luptonRgb`
 

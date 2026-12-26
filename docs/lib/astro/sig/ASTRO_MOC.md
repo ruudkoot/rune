@@ -1,12 +1,12 @@
 # signature ASTRO_MOC
 
-[Astronomy and astrophysics](../README.md) &rsaquo; Science and engineering &rsaquo; **ASTRO_MOC**
+[Astronomy and astrophysics (core)](../README.md) &rsaquo; Science and engineering &rsaquo; **ASTRO_MOC**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 38 of 38 entries documented |
+| Documentation | 34 of 34 entries documented |
 | Tests | not listed |
 | Source | [lib/astro/astro\_moc\_sig.sml](../../../../lib/astro/astro_moc_sig.sml) |
 
@@ -19,18 +19,18 @@ structure AstroMoc :> ASTRO_MOC
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`AstroMoc`](../str/AstroMoc.md) | IVOA MOC 2.0 (Multi-Order Coverage) spatial (`SMOC`), temporal (`TMOC`), and space-time (`STMOC`) sky/time coverage maps with O(n+m) set algebra and lossless ASCII, JSON (`lib/json`), and FITS `NUNIQ` ([`Fits`](../str/Fits.md)) codecs. | [lib/astro/astro\_moc.sml](../../../../lib/astro/astro_moc.sml) |
+| [`AstroMoc`](../str/AstroMoc.md) | IVOA MOC 2.0 (Multi-Order Coverage) spatial (`SMOC`), temporal (`TMOC`), and space-time (`STMOC`) sky/time coverage maps with O(n+m) set algebra and lossless ASCII codecs. | [lib/astro/astro\_moc.sml](../../../../lib/astro/astro_moc.sml) |
 
 IVOA MOC 2.0 (Multi-Order Coverage) spatial (`SMOC`), temporal (`TMOC`), and
 space-time (`STMOC`) sky/time coverage maps with O(n+m) set algebra and
-lossless ASCII, JSON (`lib/json`), and FITS `NUNIQ` ([`Fits`](../str/Fits.md)) codecs.
+lossless ASCII codecs. (JSON and FITS `NUNIQ` codecs live in `AstroIo`.)
 
 ## Contents
 
 [Types](#types) &middot;
 [Spatial MOC (SMOC) Construction &amp; Set Algebra](#spatial-moc-smoc-construction--set-algebra) &middot;
 [Temporal MOC (TMOC) &amp; Space-Time MOC (STMOC)](#temporal-moc-tmoc--space-time-moc-stmoc) &middot;
-[IVOA MOC 2.0 Codecs (ASCII, JSON, FITS)](#ivoa-moc-20-codecs-ascii-json-fits)
+[IVOA MOC 2.0 Codecs (ASCII)](#ivoa-moc-20-codecs-ascii)
 
 ## Interface
 
@@ -42,8 +42,8 @@ sig
   type <a href="#type-stmoc">stmoc</a>
   val <a href="#val-emptysmoc">emptySmoc</a> : smoc
   val <a href="#val-fullskysmoc">fullSkySmoc</a> : smoc
-  val <a href="#val-smocfromcells">smocFromCells</a> : {<a href="#fld-smocfromcells.maxorder">maxOrder</a> : int, <a href="#fld-smocfromcells.cells">cells</a> : (int * Healpix.pix) vector} -&gt; smoc
-  val <a href="#val-smocfromuniqs">smocFromUniqs</a> : AstroError.limits -&gt; Healpix.uniq vector -&gt; smoc
+  val <a href="#val-smocfromcells">smocFromCells</a> : {<a href="#fld-smocfromcells.maxorder">maxOrder</a> : int, <a href="#fld-smocfromcells.cells">cells</a> : (int * Word64.word) vector} -&gt; smoc
+  val <a href="#val-smocfromuniqs">smocFromUniqs</a> : AstroError.limits -&gt; Word64.word vector -&gt; smoc
   val <a href="#val-smocfromcone">smocFromCone</a> : {<a href="#fld-smocfromcone.order">order</a> : int, <a href="#fld-smocfromcone.lon">lon</a> : AstroConst.angle, <a href="#fld-smocfromcone.lat">lat</a> : AstroConst.angle, <a href="#fld-smocfromcone.radius">radius</a> : AstroConst.angle} -&gt; smoc
   val <a href="#val-smocfrompolygon">smocFromPolygon</a> : {<a href="#fld-smocfrompolygon.order">order</a> : int, <a href="#fld-smocfrompolygon.vertices">vertices</a> : AstroConst.vec3 vector} -&gt; smoc
   val <a href="#val-smocmaxorder">smocMaxOrder</a> : smoc -&gt; int
@@ -55,7 +55,7 @@ sig
   val <a href="#val-smocsymmetricdiff">smocSymmetricDiff</a> : smoc * smoc -&gt; smoc
   val <a href="#val-smoccomplement">smocComplement</a> : smoc -&gt; smoc
   val <a href="#val-smocdegrade">smocDegrade</a> : int * smoc -&gt; smoc
-  val <a href="#val-smoctouniqs">smocToUniqs</a> : smoc -&gt; Healpix.uniq vector
+  val <a href="#val-smoctouniqs">smocToUniqs</a> : smoc -&gt; Word64.word vector
   val <a href="#val-emptytmoc">emptyTmoc</a> : tmoc
   val <a href="#val-tmocfromintervals">tmocFromIntervals</a> : {<a href="#fld-tmocfromintervals.order">order</a> : int, <a href="#fld-tmocfromintervals.intervals">intervals</a> : (AstroTime.t * AstroTime.t) list} -&gt; tmoc
   val <a href="#val-tmoccontains">tmocContains</a> : tmoc * AstroTime.t -&gt; bool
@@ -69,10 +69,6 @@ sig
   val <a href="#val-stmocintersection">stmocIntersection</a> : stmoc * stmoc -&gt; stmoc
   val <a href="#val-smocfromascii">smocFromAscii</a> : AstroError.limits -&gt; string -&gt; smoc
   val <a href="#val-smoctoascii">smocToAscii</a> : smoc -&gt; string
-  val <a href="#val-smocfromjson">smocFromJson</a> : AstroError.limits -&gt; Json.value -&gt; smoc
-  val <a href="#val-smoctojson">smocToJson</a> : smoc -&gt; Json.value
-  val <a href="#val-smocfromfits">smocFromFits</a> : Fits.hdu -&gt; smoc
-  val <a href="#val-smoctofits">smocToFits</a> : smoc -&gt; Fits.hdu
   val <a href="#val-tmocfromascii">tmocFromAscii</a> : AstroError.limits -&gt; string -&gt; tmoc
   val <a href="#val-tmoctoascii">tmocToAscii</a> : tmoc -&gt; string
 end
@@ -125,7 +121,7 @@ Full-sky SMOC covering `4*pi` steradians.
 ### <a name="val-smocfromcells"></a>`smocFromCells`
 
 ```sml
-val smocFromCells : {maxOrder : int, cells : (int * Healpix.pix) vector} -> smoc
+val smocFromCells : {maxOrder : int, cells : (int * Word64.word) vector} -> smoc
 ```
 
 `smocFromCells {maxOrder, cells}` builds a normalized SMOC from `(order, nestPix)` cell pairs.
@@ -133,12 +129,12 @@ val smocFromCells : {maxOrder : int, cells : (int * Healpix.pix) vector} -> smoc
 | Field | Type | Description |
 | --- | --- | --- |
 | <a name="fld-smocfromcells.maxorder"></a>`maxOrder` | `int` |  |
-| <a name="fld-smocfromcells.cells"></a>`cells` | `(int * Healpix.pix) vector` |  |
+| <a name="fld-smocfromcells.cells"></a>`cells` | `(int * Word64.word) vector` |  |
 
 ### <a name="val-smocfromuniqs"></a>`smocFromUniqs`
 
 ```sml
-val smocFromUniqs : AstroError.limits -> Healpix.uniq vector -> smoc
+val smocFromUniqs : AstroError.limits -> Word64.word vector -> smoc
 ```
 
 `smocFromUniqs lim uniqs` builds a normalized SMOC from IVOA UNIQ cell identifiers.
@@ -251,7 +247,7 @@ val smocDegrade : int * smoc -> smoc
 ### <a name="val-smoctouniqs"></a>`smocToUniqs`
 
 ```sml
-val smocToUniqs : smoc -> Healpix.uniq vector
+val smocToUniqs : smoc -> Word64.word vector
 ```
 
 `smocToUniqs m` decomposes `m` into its minimal canonical sorted vector of IVOA UNIQ cells.
@@ -356,7 +352,7 @@ val stmocIntersection : stmoc * stmoc -> stmoc
 
 `stmocIntersection (a, b)` returns the space-time intersection of `a` and `b`.
 
-## IVOA MOC 2.0 Codecs (ASCII, JSON, FITS)
+## IVOA MOC 2.0 Codecs (ASCII)
 
 ### <a name="val-smocfromascii"></a>`smocFromAscii`
 
@@ -373,38 +369,6 @@ val smocToAscii : smoc -> string
 ```
 
 `smocToAscii m` serializes `m` as canonical IVOA MOC 2.0 ASCII.
-
-### <a name="val-smocfromjson"></a>`smocFromJson`
-
-```sml
-val smocFromJson : AstroError.limits -> Json.value -> smoc
-```
-
-`smocFromJson lim v` parses an IVOA MOC 2.0 JSON object via `lib/json`.
-
-### <a name="val-smoctojson"></a>`smocToJson`
-
-```sml
-val smocToJson : smoc -> Json.value
-```
-
-`smocToJson m` serializes `m` as an IVOA MOC 2.0 [`Json.value`](../../json/sig/JSON.md#type-value).
-
-### <a name="val-smocfromfits"></a>`smocFromFits`
-
-```sml
-val smocFromFits : Fits.hdu -> smoc
-```
-
-`smocFromFits hdu` decodes an IVOA MOC 2.0 FITS `BINTABLE` (`NUNIQ` column).
-
-### <a name="val-smoctofits"></a>`smocToFits`
-
-```sml
-val smocToFits : smoc -> Fits.hdu
-```
-
-`smocToFits m` encodes `m` as an IVOA MOC 2.0 FITS `BINTABLE` HDU.
 
 ### <a name="val-tmocfromascii"></a>`tmocFromAscii`
 

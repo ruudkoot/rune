@@ -100,7 +100,7 @@ struct
       val zeroScale = "{\"type\":\"Topology\",\"transform\":{\"scale\":[0,1],\"translate\":[0,0]},\"objects\":{},\"arcs\":[]}"
       val tinyLim : L.limits = {
         maxCoords = 2, maxRings = 4, maxParts = 4, maxNestingDepth = 8,
-        maxInputBytes = 4096, maxGridCells = 16, maxBufferSegments = 16, maxOverlayNodes = 16
+        maxInputBytes = IntInf.fromInt 4096, maxGridCells = 16, maxBufferSegments = 16, maxOverlayNodes = 16
       }
       val manyArcPts = "{\"type\":\"Topology\",\"objects\":{},\"arcs\":[[[0,0],[1,1],[2,2]]]}"
     in

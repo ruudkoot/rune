@@ -1,4 +1,4 @@
-(* libraries: test/unit calendar relation astro astro/relation *)
+(* libraries: test/unit calendar relation astro astro/io astro/relation *)
 (* Unit tests for AstroRel (FitsTable/VOTable/AstroPhot <-> Rel.t, DateTime/
    CivilDate columns, and skyJoin including RA=0/360 wrap, nulls, and
    colliding column names). *)
@@ -97,7 +97,7 @@ struct
       val {sources, ...} = AstroPhot.detectSources {
         threshold = 10.0, minArea = 3, connectivity = 8,
         deblendLevels = 0, deblendContrast = 0.005, limits = AstroError.defaultLimits
-      } {image = img, rmsOpt = NONE, maskOpt = NONE}
+      } {image = AstroIo.fitsArrayToImage2d img, rmsOpt = NONE, maskOpt = NONE}
       val rSrc = AstroRel.sourcesToRel sources
 
       (* skyJoin with RA = 0/360 wraparound, nulls, and colliding column names ("id", "mag") *)

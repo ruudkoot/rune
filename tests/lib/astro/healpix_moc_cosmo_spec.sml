@@ -1,4 +1,4 @@
-(* libraries: test/unit test/property json math/float random astro *)
+(* libraries: test/unit test/property json math/float random astro astro/io astro/ephem astro/healpix *)
 (* Unit and QuickCheck property tests for Healpix, AstroMoc, AstroCosmo,
    and AstroSpec. *)
 structure AstroHealpixMocCosmoSpecTests =
@@ -273,10 +273,10 @@ struct
       (* ASCII, JSON, FITS codecs *)
       val asciiStr = AstroMoc.smocToAscii cone1
       val backAscii = AstroMoc.smocFromAscii AstroError.defaultLimits asciiStr
-      val jsonVal = AstroMoc.smocToJson cone1
-      val backJson = AstroMoc.smocFromJson AstroError.defaultLimits jsonVal
-      val fitsHdu = AstroMoc.smocToFits cone1
-      val backFits = AstroMoc.smocFromFits fitsHdu
+      val jsonVal = AstroIo.smocToJson cone1
+      val backJson = AstroIo.smocFromJson AstroError.defaultLimits jsonVal
+      val fitsHdu = AstroIo.smocToFits cone1
+      val backFits = AstroIo.smocFromFits fitsHdu
 
       (* TMOC & STMOC *)
       val t0 = AstroTime.fromIsoUtc "2024-01-01T00:00:00.000"
@@ -483,9 +483,9 @@ struct
         nutation = AstroFrame.Iau2006_2000A
       }
       val eclTarget = AstroFrame.icrsDeg (180.0, 0.0)
-      val rvBary = AstroSpec.barycentricVelCorr AstroEphem.BuiltInEpv00 obsCtx eclTarget
-      val rvHelio = AstroSpec.heliocentricVelCorr AstroEphem.BuiltInEpv00 obsCtx eclTarget
-      val tBjd = AstroSpec.barycentricTimeCorr AstroEphem.BuiltInEpv00 obsCtx eclTarget
+      val rvBary = AstroEphem.barycentricVelCorr AstroEphem.BuiltInEpv00 obsCtx eclTarget
+      val rvHelio = AstroEphem.heliocentricVelCorr AstroEphem.BuiltInEpv00 obsCtx eclTarget
+      val tBjd = AstroEphem.barycentricTimeCorr AstroEphem.BuiltInEpv00 obsCtx eclTarget
 
       (* Airmass & extinction laws *)
       val altZ = AstroConst.deg 90.0

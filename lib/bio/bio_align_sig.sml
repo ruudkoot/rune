@@ -52,6 +52,18 @@ sig
     limits : BioLimits.limits
   }
 
+  (* SAMv1 CIGAR operation (`MIDNSHP=X`) shared with `BioSam`. *)
+  datatype cigar_op =
+      Match of int    (* `M`: alignment match (sequence match or mismatch). *)
+    | Ins of int      (* `I`: insertion to the reference. *)
+    | Del of int      (* `D`: deletion from the reference. *)
+    | RefSkip of int  (* `N`: skipped region from the reference (intron). *)
+    | SoftClip of int (* `S`: soft clipping (clipped bases present in `seq`). *)
+    | HardClip of int (* `H`: hard clipping (clipped bases absent from `seq`). *)
+    | Pad of int      (* `P`: silent deletion from padded reference. *)
+    | SeqMatch of int (* `=`: exact sequence match. *)
+    | SeqDiff of int  (* `X`: sequence mismatch. *)
+
   (* Pairwise alignment result with SAMv1 CIGAR and aligned coordinates. *)
   type alignment = {
     score : int,
@@ -59,7 +71,7 @@ sig
     queryStop : int,
     targetStart : int,
     targetStop : int,
-    cigar : BioSam.cigar_op list,
+    cigar : cigar_op list,
     matches : int,
     mismatches : int,
     gaps : int
@@ -70,7 +82,7 @@ sig
     editDistance : int,
     targetStart : int,
     targetStop : int,
-    cigar : BioSam.cigar_op list option
+    cigar : cigar_op list option
   }
 
   (* Karlin-Altschul local alignment significance parameters and scores. *)

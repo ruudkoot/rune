@@ -1,12 +1,12 @@
 # structure AstroTime
 
-[Astronomy and astrophysics](../README.md) &rsaquo; Science and engineering &rsaquo; [Structures](../structures.md) &rsaquo; **AstroTime**
+[Astronomy and astrophysics (core)](../README.md) &rsaquo; Science and engineering &rsaquo; [Structures](../structures.md) &rsaquo; **AstroTime**
 
 |  |  |
 | --- | --- |
 | Signature | [`ASTRO_TIME`](../sig/ASTRO_TIME.md) |
 | Status | required |
-| Members | 50 |
+| Members | 52 |
 | Tests | not listed |
 | Source | [lib/astro/astro\_time.sml](../../../../lib/astro/astro_time.sml) |
 
@@ -63,8 +63,10 @@ What each means is on [`ASTRO_TIME`](../sig/ASTRO_TIME.md); the types are this s
 | val | [`j2000TT`](../sig/ASTRO_TIME.md#val-j2000tt) | `t` |
 | val | [`last`](../sig/ASTRO_TIME.md#val-last) | `context -> AstroConst.angle -> t -> AstroConst.angle` |
 | val | [`lmst`](../sig/ASTRO_TIME.md#val-lmst) | `context -> AstroConst.angle -> t -> AstroConst.angle` |
-| val | [`parseIersEopc04`](../sig/ASTRO_TIME.md#val-parseierseopc04) | `{maxAxes : int, maxElements : IntInf.int, maxFileBytes : IntInf.int, maxHdus : int, maxHeaderCards : int, maxHeapBytes : IntInf.int, maxMocRanges : int, maxSources : int, maxSpkSegments : int, maxTableCols : int, maxTableRows : int, maxTileBytes : int, maxXmlDepth : int} -> ByteSource.source -> eop_table` |
-| val | [`parseIersFinals2000A`](../sig/ASTRO_TIME.md#val-parseiersfinals2000a) | `{maxAxes : int, maxElements : IntInf.int, maxFileBytes : IntInf.int, maxHdus : int, maxHeaderCards : int, maxHeapBytes : IntInf.int, maxMocRanges : int, maxSources : int, maxSpkSegments : int, maxTableCols : int, maxTableRows : int, maxTileBytes : int, maxXmlDepth : int} -> ByteSource.source -> eop_table` |
+| val | [`parseIersEopc04Lines`](../sig/ASTRO_TIME.md#val-parseierseopc04lines) | `{maxAxes : int, maxElements : IntInf.int, maxFileBytes : IntInf.int, maxHdus : int, maxHeaderCards : int, maxHeapBytes : IntInf.int, maxMocRanges : int, maxSources : int, maxSpkSegments : int, maxTableCols : int, maxTableRows : int, maxTileBytes : int, maxXmlDepth : int} -> ((string -> unit) -> unit) -> eop_table` |
+| val | [`parseIersEopc04Text`](../sig/ASTRO_TIME.md#val-parseierseopc04text) | `{maxAxes : int, maxElements : IntInf.int, maxFileBytes : IntInf.int, maxHdus : int, maxHeaderCards : int, maxHeapBytes : IntInf.int, maxMocRanges : int, maxSources : int, maxSpkSegments : int, maxTableCols : int, maxTableRows : int, maxTileBytes : int, maxXmlDepth : int} -> string -> eop_table` |
+| val | [`parseIersFinals2000ALines`](../sig/ASTRO_TIME.md#val-parseiersfinals2000alines) | `{maxAxes : int, maxElements : IntInf.int, maxFileBytes : IntInf.int, maxHdus : int, maxHeaderCards : int, maxHeapBytes : IntInf.int, maxMocRanges : int, maxSources : int, maxSpkSegments : int, maxTableCols : int, maxTableRows : int, maxTileBytes : int, maxXmlDepth : int} -> ((string -> unit) -> unit) -> eop_table` |
+| val | [`parseIersFinals2000AText`](../sig/ASTRO_TIME.md#val-parseiersfinals2000atext) | `{maxAxes : int, maxElements : IntInf.int, maxFileBytes : IntInf.int, maxHdus : int, maxHeaderCards : int, maxHeapBytes : IntInf.int, maxMocRanges : int, maxSources : int, maxSpkSegments : int, maxTableCols : int, maxTableRows : int, maxTileBytes : int, maxXmlDepth : int} -> string -> eop_table` |
 | val | [`scaleFromString`](../sig/ASTRO_TIME.md#val-scalefromstring) | `string -> scale option` |
 | val | [`scaleOf`](../sig/ASTRO_TIME.md#val-scaleof) | `t -> scale` |
 | val | [`scaleToString`](../sig/ASTRO_TIME.md#val-scaletostring) | `scale -> string` |

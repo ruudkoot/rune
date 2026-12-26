@@ -32,15 +32,15 @@ struct
       val asp = ChemSmiles.parse "CC(=O)Oc1ccccc1C(=O)O"
       val scaffold = ChemStandardize.murckoScaffold asp
       val generic = ChemStandardize.murckoGeneric asp
-      val brics = ChemStandardize.bricsDecompose asp
-      val recap = ChemStandardize.recapDecompose asp
+      val brics = ChemStandardize.bricsDecomposeWith ChemSmiles.toCanonicalSmiles asp
+      val recap = ChemStandardize.recapDecomposeWith ChemSmiles.toCanonicalSmiles asp
       val () = need (ChemSmiles.toCanonicalSmiles scaffold = "c1ccccc1"
                      andalso ChemSmiles.toCanonicalSmiles generic = "C1CCCCC1"
                      andalso not (List.null brics) andalso not (List.null recap),
                      "scaffold or decomposition check failed")
 
       (* SMIRKS amide-coupling reaction & RXN/RDfile round-trip *)
-      val amideRxn = ChemReaction.parseSmirks "[C:1](=[O:2])[OH].[N:3]>>[C:1](=[O:2])[N:3]"
+      val amideRxn = ChemReactionIo.parseSmirks "[C:1](=[O:2])[OH].[N:3]>>[C:1](=[O:2])[N:3]"
       val acid = ChemSmiles.parse "CC(=O)O"
       val amine = ChemSmiles.parse "CN"
       val prodSets = ChemReaction.runReactants {limits = ChemLimits.defaults, maxProducts = 16} amideRxn [acid, amine]
@@ -51,11 +51,11 @@ struct
       val () = need (amideSm = ChemSmiles.toCanonicalSmiles (ChemSmiles.parse "CC(=O)NC"),
                      "unexpected amide product: " ^ amideSm)
 
-      val rxnV2 = ChemReaction.toRxnV2000 amideRxn
-      val rxnV3 = ChemReaction.toRxnV3000 amideRxn
-      val parsedV2 = ChemReaction.parseRxn rxnV2
-      val parsedV3 = ChemReaction.parseRxn rxnV3
-      val rdRound = ChemReaction.parseRdfile (ChemReaction.toRdfile [amideRxn])
+      val rxnV2 = ChemReactionIo.toRxnV2000 amideRxn
+      val rxnV3 = ChemReactionIo.toRxnV3000 amideRxn
+      val parsedV2 = ChemReactionIo.parseRxn rxnV2
+      val parsedV3 = ChemReactionIo.parseRxn rxnV3
+      val rdRound = ChemReactionIo.parseRdfile (ChemReactionIo.toRdfile [amideRxn])
       val () = need (List.length (ChemReaction.reactants parsedV2) = 2
                      andalso List.length (ChemReaction.products parsedV3) = 1
                      andalso List.length rdRound = 1,
@@ -93,7 +93,7 @@ struct
       }
       val () = need (#limitingIndex lim = 1, "expected O2 as limiting reagent")
 
-      val addRxn = ChemReaction.parseSmirks "C=C.O>>CCO"
+      val addRxn = ChemReactionIo.parseSmirks "C=C.O>>CCO"
       val massInfo = ChemReaction.reactionMassSummary addRxn
       val () = need (Real.abs (#atomEconomy massInfo - 100.0) < 1.0e~6,
                      "expected 100% atom economy for hydration")

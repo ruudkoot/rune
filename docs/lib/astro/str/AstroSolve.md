@@ -1,12 +1,12 @@
 # structure AstroSolve
 
-[Astronomy and astrophysics](../README.md) &rsaquo; Science and engineering &rsaquo; [Structures](../structures.md) &rsaquo; **AstroSolve**
+[Astronomy and astrophysics (core)](../README.md) &rsaquo; Science and engineering &rsaquo; [Structures](../structures.md) &rsaquo; **AstroSolve**
 
 |  |  |
 | --- | --- |
 | Signature | [`ASTRO_SOLVE`](../sig/ASTRO_SOLVE.md) |
 | Status | required |
-| Members | 18 |
+| Members | 19 |
 | Tests | not listed |
 | Source | [lib/astro/astro\_solve.sml](../../../../lib/astro/astro_solve.sml) |
 
@@ -33,19 +33,20 @@ What each means is on [`ASTRO_SOLVE`](../sig/ASTRO_SOLVE.md); the types are this
 | type | [`image_star`](../sig/ASTRO_SOLVE.md#type-image_star) | `{flux : real, x : real, y : real}` |
 | type | [`index_info`](../sig/ASTRO_SOLVE.md#type-index_info) | `{format : string, healpixNside : int, name : string, quadCount : int, scaleHiArcmin : real, scaleLoArcmin : real, starCount : int}` |
 | type | [`quad_index`](../sig/ASTRO_SOLVE.md#type-quad_index) | *a type of its own* |
+| type | [`raw_quad`](../sig/ASTRO_SOLVE.md#type-raw_quad) | `{c0 : real, c1 : real, c2 : real, c3 : real, iA : int, iB : int, iC : int, iD : int, mx : real, my : real, mz : real, scaleRad : real}` |
 | type | [`solve_config`](../sig/ASTRO_SOLVE.md#type-solve_config) | `{centerHintOpt : {center : {distancePc : real option, frame : AstroFrame.frame, lat : AstroConst.angle, lon : AstroConst.angle}, radius : AstroConst.angle} option, enableTriangleFallback : bool, imageHeight : int, imageWidth : int, limits : {maxAxes : int, maxElements : IntInf.int, maxFileBytes : IntInf.int, maxHdus : int, maxHeaderCards : int, maxHeapBytes : IntInf.int, maxMocRanges : int, maxSources : int, maxSpkSegments : int, maxTableCols : int, maxTableRows : int, maxTileBytes : int, maxXmlDepth : int}, logOddsThreshold : real, matchTolPix : real, maxImageStars : int, scaleHiArcsecPix : real option, scaleLoArcsecPix : real option, sipOrder : int option}` |
 | type | [`solve_result`](../sig/ASTRO_SOLVE.md#type-solve_result) | `{logOdds : real, matchedStars : star_match vector, parityFlipped : bool, pixelScaleArcsec : real, rmsArcsec : real, wcs : Wcs.t}` |
 | type | [`star_match`](../sig/ASTRO_SOLVE.md#type-star_match) | `{catalogStar : catalog_star, imageIdx : int, predictedX : real, predictedY : real, residPix : real}` |
 | val | [`buildIndex`](../sig/ASTRO_SOLVE.md#val-buildindex) | `build_config -> catalog_star vector -> quad_index` |
-| val | [`catalogFromFitsTable`](../sig/ASTRO_SOLVE.md#val-catalogfromfitstable) | `{decCol : string, idColOpt : string option, magCol : string, raCol : string, table : FitsTable.t} -> catalog_star vector` |
 | val | [`defaultSolveConfig`](../sig/ASTRO_SOLVE.md#val-defaultsolveconfig) | `{imageHeight : int, imageWidth : int} -> solve_config` |
+| val | [`fromRawIndex`](../sig/ASTRO_SOLVE.md#val-fromrawindex) | `{info : index_info, quads : raw_quad vector, stars : catalog_star vector} -> quad_index` |
 | val | [`indexInfo`](../sig/ASTRO_SOLVE.md#val-indexinfo) | `quad_index -> index_info` |
-| val | [`readAstrometryNetIndex`](../sig/ASTRO_SOLVE.md#val-readastrometrynetindex) | `{maxAxes : int, maxElements : IntInf.int, maxFileBytes : IntInf.int, maxHdus : int, maxHeaderCards : int, maxHeapBytes : IntInf.int, maxMocRanges : int, maxSources : int, maxSpkSegments : int, maxTableCols : int, maxTableRows : int, maxTileBytes : int, maxXmlDepth : int} -> ByteSource.source -> quad_index` |
-| val | [`readIndex`](../sig/ASTRO_SOLVE.md#val-readindex) | `{maxAxes : int, maxElements : IntInf.int, maxFileBytes : IntInf.int, maxHdus : int, maxHeaderCards : int, maxHeapBytes : IntInf.int, maxMocRanges : int, maxSources : int, maxSpkSegments : int, maxTableCols : int, maxTableRows : int, maxTileBytes : int, maxXmlDepth : int} -> ByteSource.source -> quad_index` |
+| val | [`indexQuads`](../sig/ASTRO_SOLVE.md#val-indexquads) | `quad_index -> raw_quad vector` |
+| val | [`indexStars`](../sig/ASTRO_SOLVE.md#val-indexstars) | `quad_index -> catalog_star vector` |
+| val | [`makeSkyQuadCode`](../sig/ASTRO_SOLVE.md#val-makeskyquadcode) | `{s0 : int, s1 : int, s2 : int, s3 : int, scaleHiRad : real, scaleLoRad : real, ux : real vector, uy : real vector, uz : real vector} -> raw_quad option` |
 | val | [`solve`](../sig/ASTRO_SOLVE.md#val-solve) | `solve_config -> {indexes : quad_index list, rng : Random.gen, stars : image_star vector} -> solve_result option * Random.gen` |
 | val | [`solveFromPhotSources`](../sig/ASTRO_SOLVE.md#val-solvefromphotsources) | `solve_config -> {indexes : quad_index list, rng : Random.gen, sources : {flags : Word32.word, flux : real, fwhm : real, id : int, kronRadius : real, npix : int, peak : real, roundness : real, semiMajor : real, semiMinor : real, sharpness : real, thetaRad : real, x : real, y : real} vector} -> solve_result option * Random.gen` |
 | val | [`solveTriangleInMemory`](../sig/ASTRO_SOLVE.md#val-solvetriangleinmemory) | `solve_config -> {catalog : catalog_star vector, stars : image_star vector} -> solve_result option` |
-| val | [`writeIndex`](../sig/ASTRO_SOLVE.md#val-writeindex) | `quad_index * ByteSink.sink -> unit` |
 
 ---
 

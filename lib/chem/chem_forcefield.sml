@@ -16,7 +16,10 @@ struct
   val radPerDeg = Math.pi / 180.0
   val degPerRad = 180.0 / Math.pi
   val kcalPerMolA2ToFs2 = 4.184e~4  (* (kcal/(mol*A)) / amu -> A/fs^2 *)
-  val kBoltzmann = 0.0019872041     (* kcal/(mol*K) *)
+  (* Gas constant R = N_A * k_B in kcal/(mol*K) derived from CODATA 2022 PhysConst *)
+  val kBoltzmann =
+    UncertainQuantity.value PhysConst.gasConstantR
+    / (1000.0 * Unit.factorToReal (Unit.factor SiUnits.calorieTh))
 
   fun ensureSanitized (mol : ChemMol.t) : ChemMol.t =
     case ChemMol.sanitizeState mol of

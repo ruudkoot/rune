@@ -113,7 +113,7 @@
 - `ZonedDateTime` (con): [YAML](../yaml/sig/YAML.md#con-zoneddatetime) (`yaml`)
 - `zonedDateTime` (val): [YAML_BUILD](../yaml/sig/YAML_BUILD.md#val-zoneddatetime) (`yaml`)
 - `zonk` (val): [HS_TYPES](../language/haskell/sig/HS_TYPES.md#val-zonk) (`language/haskell`)
-- `zoom_level` (type): [BIO_BIGWIG](../bio/sig/BIO_BIGWIG.md#type-zoom_level) (`bio`)
+- `zoom_level` (type): [BIO_BIGWIG](../bio-io/sig/BIO_BIGWIG.md#type-zoom_level) (`bio/io`)
 - `zoom_opts` (type): [HARMONIC](../fft/sig/HARMONIC.md#type-zoom_opts) (`fft`)
 - `zoomFft` (val): [HARMONIC](../fft/sig/HARMONIC.md#val-zoomfft) (`fft`)
 - `zoomFftF64` (val): [HARMONIC](../fft/sig/HARMONIC.md#val-zoomfftf64) (`fft`)

@@ -470,7 +470,7 @@ struct
           excludeFlags = #excludeFlags BioPileup.defaultConfig,
           maxDepth = 1000,
           skipZeroDepth = true,
-          reference = SOME fasta
+          reference = SOME (BioFasta.toRefSource fasta)
         }
         val eng1 = BioPileup.openEngine pileCfg {
           header = BioCram.headerOf cramPileR,

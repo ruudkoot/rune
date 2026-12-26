@@ -893,8 +893,8 @@ slow	lib/bio/intervals_formats	8.6
 slow	lib/bio/plot/@check	4.3
 slow	lib/bio/plot/plot	30.6
 slow	lib/bio/props	17.0
-slow	lib/bio/rel/@check	4.6
-slow	lib/bio/rel/rel	19.4
+slow	lib/bio/relation/@check	4.6
+slow	lib/bio/relation/rel	19.4
 slow	lib/calendar/@bomb-bound	8.0
 slow	lib/calendar/@examples	26.3
 slow	lib/calendar/bench	24.2

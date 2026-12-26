@@ -150,7 +150,7 @@ val bioToScene3d : {
 
 `bioToScene3d {style, theme, modelIndex, camera, viewport} st` builds a [`Draw3d.scene3d`](../../draw/sig/DRAW3D.md#type-scene3d) for macromolecule `st`.
 
-Renders polymer chains in `style` colored by [`ChemBio.sec_struct`](../../chem/sig/CHEM_BIO.md#type-sec_struct) and auto-centers an orbit camera when `camera` is `NONE`.
+Renders polymer chains in `style` colored by [`ChemBio.sec_struct`](../../chem-io/sig/CHEM_BIO.md#type-sec_struct) and auto-centers an orbit camera when `camera` is `NONE`.
 
 **Example** `let val vp = {minX = 0.0, minY = 0.0, maxX = 120.0, maxY = 90.0} val st : ChemBio.structure_bio = {id = "0", title = "", models = Vector.fromList [], spaceGroup = NONE, unitCell = NONE, conect = []} val sc = bioToScene3d {style = CartoonRibbon, theme = ChemDrawTheme.rdkitLight, modelIndex = 0, camera = NONE, viewport = vp} st in Real.== (#widthPt sc, 120.0) end`
 

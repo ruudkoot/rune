@@ -24,9 +24,9 @@ What each means is on [`PROJ_JSON`](../sig/PROJ_JSON.md); the types are this str
 
 |  | Member | Is |
 | --- | --- | --- |
-| val | [`fromJson`](../sig/PROJ_JSON.md#val-fromjson) | `{maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int} -> Json.value -> Crs.t` |
+| val | [`fromJson`](../sig/PROJ_JSON.md#val-fromjson) | `{maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : IntInf.int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int} -> Json.value -> Crs.t` |
 | val | [`fromString`](../sig/PROJ_JSON.md#val-fromstring) | `string -> Crs.t` |
-| val | [`fromStringWith`](../sig/PROJ_JSON.md#val-fromstringwith) | `{maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int} -> string -> Crs.t` |
+| val | [`fromStringWith`](../sig/PROJ_JSON.md#val-fromstringwith) | `{maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : IntInf.int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int} -> string -> Crs.t` |
 | val | [`toJson`](../sig/PROJ_JSON.md#val-tojson) | `Crs.t -> Json.value` |
 | val | [`toPretty`](../sig/PROJ_JSON.md#val-topretty) | `int -> Crs.t -> string` |
 | val | [`toString`](../sig/PROJ_JSON.md#val-tostring) | `Crs.t -> string` |

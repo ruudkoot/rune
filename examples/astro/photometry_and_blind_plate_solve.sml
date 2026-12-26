@@ -320,11 +320,12 @@ struct
             end)
 
       (* 3. SEP background modeling & subtraction, DAOStarFind, segmentation, aperture & ePSF photometry. *)
+      val rawImg2d = AstroIo.fitsArrayToImage2d rawImg
       val bg = AstroPhot.estimateBackground AstroPhot.defaultBgConfig {
-        image = rawImg,
+        image = rawImg2d,
         maskOpt = NONE
       }
-      val subImg = AstroPhot.subtractBackground (rawImg, bg)
+      val subImg = AstroPhot.subtractBackground (rawImg2d, bg)
 
       val daoSrcs = AstroPhot.daoStarFind {
         fwhm = 2.355 * psfSigma,
@@ -482,7 +483,7 @@ struct
         matchedStars = Vector.foldr (op ::) [] (#matchedStars solveRes)
       }
       val wcsPanel = AstroPlot.wcsImagePanel panelCfg {
-        image = subImg,
+        image = AstroIo.image2dToFitsArray subImg,
         wcs = solvedWcs,
         obsCtx = obsCtx
       }

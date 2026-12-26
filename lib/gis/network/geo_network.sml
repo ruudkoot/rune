@@ -70,6 +70,26 @@ struct
     maxSpeedClampKmh : real
   }
 
+  type segment_spec = {
+    src : node_id,
+    dst : node_id,
+    coords : G.coord vector,
+    forward : bool,
+    reverse : bool,
+    speedKmh : real,
+    roadClass : string option,
+    name : string option,
+    tags : (string * string) list,
+    wayId : IntInf.int option
+  }
+
+  type way_restriction = {
+    fromWay : IntInf.int,
+    viaNode : node_id,
+    toWay : IntInf.int,
+    kind : restriction_kind
+  }
+
   type t = {
     timeGraph : C.t,
     distGraph : C.t,
@@ -199,116 +219,9 @@ struct
       Real.max (1.0, Real.min (#maxSpeedClampKmh opts, parsed))
     end
 
-  fun wayClassAndAccess (profile : access_mode, tags : (string * string) list) : (string option * bool) =
-    let
-      val access = Option.map lowerStr (findTag "access" tags)
-      val hw = Option.map lowerStr (findTag "highway" tags)
-      val ww = Option.map lowerStr (findTag "waterway" tags)
-      val route = Option.map lowerStr (findTag "route" tags)
-      val motorVeh = Option.map lowerStr (findTag "motor_vehicle" tags)
-      val motorcar = Option.map lowerStr (findTag "motorcar" tags)
-      val bicycle = Option.map lowerStr (findTag "bicycle" tags)
-      val foot = Option.map lowerStr (findTag "foot" tags)
-      val blockedAccess =
-        case access of
-          SOME "no" => true
-        | SOME "private" => true
-        | _ => false
-      fun isIn xs s = List.exists (fn x => x = s) xs
-    in
-      case profile of
-        Drive =>
-          (case hw of
-             NONE => (NONE, false)
-           | SOME h =>
-               if isIn ["footway", "cycleway", "path", "steps", "pedestrian",
-                        "corridor", "bridleway", "proposed", "construction", "raceway"] h
-               then (SOME h, false)
-               else if blockedAccess andalso motorVeh <> SOME "yes" andalso motorcar <> SOME "yes" then
-                 (SOME h, false)
-               else if motorVeh = SOME "no" orelse motorcar = SOME "no" then
-                 (SOME h, false)
-               else (SOME h, true))
-      | Bike =>
-          (case hw of
-             SOME h =>
-               if isIn ["motorway", "motorway_link", "proposed", "construction"] h
-                  andalso bicycle <> SOME "yes"
-               then (SOME h, false)
-               else if bicycle = SOME "no" orelse (blockedAccess andalso bicycle <> SOME "yes") then
-                 (SOME h, false)
-               else (SOME h, true)
-           | NONE =>
-               if isSome (findTag "cycleway" tags) andalso bicycle <> SOME "no" then
-                 (SOME "cycleway", true)
-               else (NONE, false))
-      | Foot =>
-          (case hw of
-             SOME h =>
-               if isIn ["motorway", "motorway_link", "proposed", "construction"] h
-                  andalso foot <> SOME "yes"
-               then (SOME h, false)
-               else if foot = SOME "no" orelse (blockedAccess andalso foot <> SOME "yes") then
-                 (SOME h, false)
-               else (SOME h, true)
-           | NONE => (NONE, false))
-      | Boat =>
-          (case ww of
-             SOME w =>
-               if isIn ["river", "canal", "stream", "fairway", "tidal_channel"] w
-                  andalso not blockedAccess
-               then (SOME w, true)
-               else (SOME w, false)
-           | NONE =>
-               if route = SOME "ferry" andalso not blockedAccess then (SOME "ferry", true)
-               else (NONE, false))
-      | AllModes =>
-          (case hw of
-             SOME h =>
-               if isIn ["proposed", "construction"] h orelse access = SOME "no" then (SOME h, false)
-               else (SOME h, true)
-           | NONE =>
-               (case ww of
-                  SOME w =>
-                    if isIn ["river", "canal", "stream", "fairway", "tidal_channel"] w
-                       andalso access <> SOME "no"
-                    then (SOME w, true)
-                    else (SOME w, false)
-                | NONE =>
-                    if route = SOME "ferry" andalso access <> SOME "no" then (SOME "ferry", true)
-                    else (NONE, false)))
-    end
-
-  (* Returns (allowForward, allowReverse) *)
-  fun wayDirection (profile : access_mode, tags : (string * string) list) : bool * bool =
-    let
-      val ow = Option.map lowerStr (findTag "oneway" tags)
-      val owFoot = Option.map lowerStr (findTag "oneway:foot" tags)
-      val hw = Option.map lowerStr (findTag "highway" tags)
-      val junc = Option.map lowerStr (findTag "junction" tags)
-    in
-      case profile of
-        Foot =>
-          (case owFoot of
-             SOME "yes" => (true, false)
-           | SOME "1" => (true, false)
-           | SOME "-1" => (false, true)
-           | _ => (true, true))
-      | _ =>
-          (case ow of
-             SOME "yes" => (true, false)
-           | SOME "true" => (true, false)
-           | SOME "1" => (true, false)
-           | SOME "-1" => (false, true)
-           | SOME "reverse" => (false, true)
-           | SOME "no" => (true, true)
-           | SOME "false" => (true, true)
-           | SOME "0" => (true, true)
-           | _ =>
-               if junc = SOME "roundabout" orelse hw = SOME "motorway" orelse hw = SOME "motorway_link" then
-                 (true, false)
-               else (true, true))
-    end
+  fun resolveSpeedKmh (opts : build_options, tags : (string * string) list, clsOpt : string option) : real =
+    (validateOptions opts;
+     parseMaxSpeedKmh (opts, tags, clsOpt))
 
   fun haversinePair (a : G.coord, b : G.coord) : real =
     GD.haversine {lat1Deg = #y a, lon1Deg = #x a, lat2Deg = #y b, lon2Deg = #x b}
@@ -460,161 +373,45 @@ struct
       }
     end
 
-  fun parseRestrictionKind (tags : (string * string) list) : restriction_kind option =
+  fun fromSegments {nodes : G.coord vector,
+                    segments : segment_spec list,
+                    wayRestrictions : way_restriction list} : t =
     let
-      val rVal =
-        case findTag "restriction:motorcar" tags of
-          SOME v => SOME v
-        | NONE =>
-            case findTag "restriction:motor_vehicle" tags of
-              SOME v => SOME v
-            | NONE => findTag "restriction" tags
+      val nNodes = Vector.length nodes
+      val () = Vector.app (fn c =>
+        if G.isFiniteCoord c then ()
+        else E.fail (E.InvalidGeometry, "non-finite node coordinate")) nodes
+      val rawSegs = List.map (fn s : segment_spec =>
+        (if #src s < 0 orelse #src s >= nNodes orelse #dst s < 0 orelse #dst s >= nNodes then
+           E.fail (E.InvalidGeometry, "segment node id out of range")
+         else if Vector.length (#coords s) < 2 then
+           E.fail (E.InvalidGeometry, "segment requires at least 2 coordinates")
+         else if not (Real.isFinite (#speedKmh s)) orelse #speedKmh s <= 0.0 then
+           E.fail (E.InvalidGeometry, "segment speedKmh must be positive and finite")
+         else
+           Vector.app (fn c =>
+             if G.isFiniteCoord c then ()
+             else E.fail (E.InvalidGeometry, "non-finite segment coordinate")) (#coords s);
+         {
+           src = #src s,
+           dst = #dst s,
+           coords = #coords s,
+           fwd = #forward s,
+           rev = #reverse s,
+           speedKmh = #speedKmh s,
+           roadClass = #roadClass s,
+           name = #name s,
+           tags = #tags s,
+           osmWayId = #wayId s
+         })) segments
+      val rawRests = List.map (fn r : way_restriction =>
+        (if #viaNode r < 0 orelse #viaNode r >= nNodes then
+           E.fail (E.InvalidGeometry, "restriction viaNode out of range")
+         else ();
+         r)) wayRestrictions
     in
-      case Option.map lowerStr rVal of
-        SOME "no_left_turn" => SOME NoLeftTurn
-      | SOME "no_right_turn" => SOME NoRightTurn
-      | SOME "no_u_turn" => SOME NoUTurn
-      | SOME "no_straight_on" => SOME NoStraightOn
-      | SOME "only_straight_on" => SOME OnlyStraightOn
-      | SOME "only_left_turn" => SOME OnlyLeftTurn
-      | SOME "only_right_turn" => SOME OnlyRightTurn
-      | _ => NONE
+      assembleNetwork (nodes, rawSegs, rawRests)
     end
-
-  fun fromOsmWith (opts : build_options) (doc : Osm.document) : t =
-    let
-      val () = validateOptions opts
-      val osmNodes = List.foldl (fn (n : Osm.node, m) =>
-        if Real.isFinite (#lat n) andalso Real.isFinite (#lon n)
-           andalso #lat n >= ~90.0 andalso #lat n <= 90.0
-           andalso #lon n >= ~180.0 andalso #lon n <= 180.0
-        then InfMap.insert (m, #id n, G.xy (#lon n, #lat n))
-        else E.fail (E.InvalidGeometry, "invalid OSM node coordinate")) InfMap.empty (#nodes doc)
-
-      val retainedWays = List.mapPartial (fn (w : Osm.way) =>
-        let
-          val (clsOpt, ok) = wayClassAndAccess (#profile opts, #tags w)
-        in
-          if not ok then NONE
-          else
-            let
-              val validRefs = List.filter (fn nid => InfMap.member (osmNodes, nid))
-                (Vector.foldr (op ::) [] (#refs w))
-            in
-              if List.length validRefs < 2 then NONE
-              else SOME (w, clsOpt, Vector.fromList validRefs)
-            end
-        end) (#ways doc)
-
-      (* Count node references; endpoints and degree >= 2 nodes become network nodes. *)
-      val countsRef : int InfMap.map ref = ref InfMap.empty
-      val isJunctionRef : bool InfMap.map ref = ref InfMap.empty
-      fun bump nid =
-        let
-          val c = Option.getOpt (InfMap.find (!countsRef, nid), 0) + 1
-        in
-          countsRef := InfMap.insert (!countsRef, nid, c);
-          if c >= 2 then isJunctionRef := InfMap.insert (!isJunctionRef, nid, true) else ()
-        end
-      val () = List.app (fn (_, _, refs) =>
-        let
-          val len = Vector.length refs
-          fun loop i =
-            if i >= len then ()
-            else
-              let val nid = Vector.sub (refs, i)
-              in
-                bump nid;
-                if i = 0 orelse i = len - 1 then
-                  isJunctionRef := InfMap.insert (!isJunctionRef, nid, true)
-                else ();
-                loop (i + 1)
-              end
-        in
-          loop 0
-        end) retainedWays
-
-      val nodeMapRef : node_id InfMap.map ref = ref InfMap.empty
-      val nodeCoordsDyn = DynArray.new (64, G.xy (0.0, 0.0))
-      fun ensureNode nid =
-        case InfMap.find (!nodeMapRef, nid) of
-          SOME id => id
-        | NONE =>
-            let
-              val id = DynArray.length nodeCoordsDyn
-              val coord = InfMap.lookup (osmNodes, nid)
-            in
-              DynArray.push (nodeCoordsDyn, coord);
-              nodeMapRef := InfMap.insert (!nodeMapRef, nid, id);
-              id
-            end
-
-      val segsRef = ref ([] : raw_segment list)
-      val () = List.app (fn (w, clsOpt, refs) =>
-        let
-          val len = Vector.length refs
-          val (fwd, rev) = wayDirection (#profile opts, #tags w)
-          val spdKmh = parseMaxSpeedKmh (opts, #tags w, clsOpt)
-          val nm = findTag "name" (#tags w)
-          fun emitSub (startIdx, endIdx) =
-            let
-              val srcOsm = Vector.sub (refs, startIdx)
-              val dstOsm = Vector.sub (refs, endIdx)
-              val srcId = ensureNode srcOsm
-              val dstId = ensureNode dstOsm
-              val cs = Vector.tabulate (endIdx - startIdx + 1, fn k =>
-                InfMap.lookup (osmNodes, Vector.sub (refs, startIdx + k)))
-            in
-              segsRef := {
-                src = srcId, dst = dstId, coords = cs,
-                fwd = fwd, rev = rev, speedKmh = spdKmh,
-                roadClass = clsOpt, name = nm, tags = #tags w,
-                osmWayId = SOME (#id w)
-              } :: !segsRef
-            end
-          fun walk (startIdx, i) =
-            if i >= len - 1 then emitSub (startIdx, len - 1)
-            else
-              let val nid = Vector.sub (refs, i)
-              in
-                if i > startIdx andalso Option.getOpt (InfMap.find (!isJunctionRef, nid), false) then
-                  (emitSub (startIdx, i); walk (i, i + 1))
-                else walk (startIdx, i + 1)
-              end
-        in
-          if #splitAtIntersections opts then walk (0, 1)
-          else emitSub (0, len - 1)
-        end) retainedWays
-
-      val rawRestrictions = List.mapPartial (fn (rel : Osm.relation) =>
-        if findTag "type" (#tags rel) <> SOME "restriction" then NONE
-        else
-          case parseRestrictionKind (#tags rel) of
-            NONE => NONE
-          | SOME rk =>
-              let
-                val fromM = List.find (fn m => #memberType m = Osm.WayMember andalso #role m = "from") (#members rel)
-                val viaM = List.find (fn m => #memberType m = Osm.NodeMember andalso #role m = "via") (#members rel)
-                val toM = List.find (fn m => #memberType m = Osm.WayMember andalso #role m = "to") (#members rel)
-              in
-                case (fromM, viaM, toM) of
-                  (SOME fm, SOME vm, SOME tm) =>
-                    (case InfMap.find (!nodeMapRef, #refId vm) of
-                       SOME viaNode => SOME {fromWay = #refId fm, viaNode = viaNode, toWay = #refId tm, kind = rk}
-                     | NONE => NONE)
-                | _ => NONE
-              end) (#relations doc)
-    in
-      assembleNetwork (DynArray.toVector nodeCoordsDyn, List.rev (!segsRef), rawRestrictions)
-    end
-
-  fun fromOsm doc = fromOsmWith defaultBuildOptions doc
-  fun fromOsmPbfWith opts bytes = fromOsmWith opts (Osm.decodePbf bytes)
-  fun fromOsmPbf bytes = fromOsmPbfWith defaultBuildOptions bytes
-  fun fromOsmXmlWith opts xml = fromOsmWith opts (Osm.decodeXml xml)
-  fun fromOsmXml xml = fromOsmXmlWith defaultBuildOptions xml
-  fun fromOsmFileWith opts (fmt, path) = fromOsmWith opts (Osm.readFile fmt path)
-  fun fromOsmFile (fmt, path) = fromOsmFileWith defaultBuildOptions (fmt, path)
 
   (* 31-bit-safe 1e-9 degree coordinate quantization using IntInf. *)
   fun quantize1e9 (x : real) : IntInf.int =

@@ -33,7 +33,7 @@ What each means is on [`GEOHASH`](../sig/GEOHASH.md); the types are this structu
 | val | [`children`](../sig/GEOHASH.md#val-children) | `string -> string vector` |
 | val | [`coverBbox`](../sig/GEOHASH.md#val-coverbbox) | `int -> {maxX : real, maxY : real, minX : real, minY : real} -> string vector` |
 | val | [`coverPolygon`](../sig/GEOHASH.md#val-coverpolygon) | `int * {dim : GeoGeom.dim, geom : GeoGeom.geom, srid : int option} -> string vector` |
-| val | [`coverPolygonWith`](../sig/GEOHASH.md#val-coverpolygonwith) | `{maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int} -> int * {dim : GeoGeom.dim, geom : GeoGeom.geom, srid : int option} -> string vector` |
+| val | [`coverPolygonWith`](../sig/GEOHASH.md#val-coverpolygonwith) | `{maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : IntInf.int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int} -> int * {dim : GeoGeom.dim, geom : GeoGeom.geom, srid : int option} -> string vector` |
 | val | [`decode`](../sig/GEOHASH.md#val-decode) | `string -> decoded` |
 | val | [`decodeInt`](../sig/GEOHASH.md#val-decodeint) | `int -> Word64.word -> decoded` |
 | val | [`decodeIntPoint`](../sig/GEOHASH.md#val-decodeintpoint) | `int -> Word64.word -> real * real` |

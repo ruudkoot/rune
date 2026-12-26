@@ -1,13 +1,13 @@
 # What depends on what
 
-[Astronomy and astrophysics](README.md)
+[Astronomy and astrophysics (core)](README.md)
 
 A node is a source file of the library (named by the modules it declares, or a family such as the
 five of `Int8`), with a structure and the sole signature it implements merged into one node
 `Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
 An arrow from one node to another means that the first needs the second to compile, as the
 library's index records it. An arrow that a path of other arrows already implies is left out, so
-that what is left is the shape of the library and not a wall of lines: the 128 requirements across 36 files become 18 nodes and 24 arrows.
+that what is left is the shape of the library and not a wall of lines: the 60 requirements across 22 files become 11 nodes and 11 arrows.
 The graph is acyclic.
 
 A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
@@ -23,7 +23,7 @@ node of the other.
 
 ```mermaid
 flowchart LR
-  a0["Science and engineering<br>(18)"]
+  a0["Science and engineering<br>(11)"]
 ```
 
 ## Science and engineering
@@ -34,44 +34,24 @@ flowchart TD
   n1["AstroConst : ASTRO_CONST"]
   n2["AstroTime : ASTRO_TIME"]
   n3["AstroFrame : ASTRO_FRAME"]
-  n4["AstroEphem : ASTRO_EPHEM"]
-  n5["AstroOrbit : ASTRO_ORBIT"]
-  n6["FitsArray : FITS_ARRAY"]
-  n7["FitsTable : FITS_TABLE"]
-  n8["Fits : FITS"]
-  n9["FitsStream : FITS_STREAM"]
-  n10["Wcs : WCS"]
-  n11["Healpix : HEALPIX"]
-  n12["AstroMoc : ASTRO_MOC"]
-  n13["AstroCosmo : ASTRO_COSMO"]
-  n14["AstroSpec : ASTRO_SPEC"]
-  n15["AstroVo : ASTRO_VO"]
-  n16["AstroPhot : ASTRO_PHOT"]
-  n17["AstroSolve : ASTRO_SOLVE"]
+  n4["AstroOrbit : ASTRO_ORBIT"]
+  n5["Wcs : WCS"]
+  n6["AstroMoc : ASTRO_MOC"]
+  n7["AstroCosmo : ASTRO_COSMO"]
+  n8["AstroSpec : ASTRO_SPEC"]
+  n9["AstroPhot : ASTRO_PHOT"]
+  n10["AstroSolve : ASTRO_SOLVE"]
   n1 --> n0
   n2 --> n1
   n3 --> n2
   n4 --> n3
   n5 --> n3
-  n6 --> n0
-  n7 --> n0
-  n8 --> n6
-  n8 --> n7
-  n9 --> n8
-  n10 --> n3
-  n10 --> n8
-  n11 --> n1
-  n11 --> n8
-  n12 --> n2
-  n12 --> n11
-  n13 --> n1
-  n14 --> n4
-  n15 --> n10
-  n16 --> n6
-  n16 --> n7
-  n17 --> n16
-  n17 --> n11
-  n17 --> n10
+  n6 --> n2
+  n7 --> n1
+  n8 --> n3
+  n9 --> n0
+  n10 --> n9
+  n10 --> n5
 ```
 
 ---

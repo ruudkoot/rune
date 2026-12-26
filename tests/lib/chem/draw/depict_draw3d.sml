@@ -1,4 +1,4 @@
-(* libraries: test/unit test/property color font image geom2d geom3d draw svg viz chem chem/draw *)
+(* libraries: test/unit test/property color font image geom2d geom3d draw svg viz chem chem/io chem/draw *)
 (* Consolidated unit and QuickCheck property tests for lib/chem/draw:
    ChemDrawTheme, ChemDepict, and ChemDraw3d. *)
 structure ChemDrawDepict3dTests =
@@ -99,11 +99,11 @@ struct
         atomLabels = [], highlight = NONE
       }, {dpi = 72.0}) asp
 
-      val rxn = ChemReaction.parseSmirks "CC(=O)O.CN>[H+]>CC(=O)NC.O"
+      val rxn = ChemReactionIo.parseSmirks "CC(=O)O.CN>[H+]>CC(=O)NC.O"
       val scRxn = ChemDepict.reactionToDraw (book, ChemDepict.defaultOptions) rxn
 
       (* Gate 2 regression: multi-component reactionToDraw tight-canvas width fit *)
-      val tightRxn = ChemReaction.parseSmirks
+      val tightRxn = ChemReactionIo.parseSmirks
         "CC(=O)Oc1ccccc1C(=O)O.OCC.c1ccccc1>[Na+].[OH-]>CC(=O)OCC.Oc1ccccc1C(=O)O.c1ccccc1"
       val tightOpts : ChemDepict.options = {
         widthPt = 160.0, heightPt = 100.0,

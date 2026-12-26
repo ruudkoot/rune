@@ -1,0 +1,118 @@
+{
+ "signatures": {
+  "GEO_MAP_MATCH_IO": {
+   "doc": "GPX track and route adapters for `GeoMapMatch` HMM Viterbi GPS map-matching\nin `lib/gis/network/io`.\n\n**Equivalents** `Valhalla` Meili GPX matcher; `GraphHopper` GPX map-matching.\n\n**See also** `GEO_MAP_MATCH`, `GEO_NETWORK_IO`, `GPX`\n\n",
+   "page": "sig/GEO_MAP_MATCH_IO.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "matchGpxTrack",
+     "spec": "val matchGpxTrack : GeoNetwork.t -> GeoMapMatch.match_options -> Gpx.track -> GeoMapMatch.match_result",
+     "doc": "`matchGpxTrack net opts track` map-matches all track points across segments of `track`.\n\n**Raises** `GisError.GisError` with `InvalidGeometry` on invalid coordinates or options.\n\n",
+     "page": "sig/GEO_MAP_MATCH_IO.md#val-matchgpxtrack"
+    },
+    {
+     "kind": "val",
+     "name": "matchGpxRoute",
+     "spec": "val matchGpxRoute : GeoNetwork.t -> GeoMapMatch.match_options -> Gpx.route -> GeoMapMatch.match_result",
+     "doc": "`matchGpxRoute net opts rte` map-matches the ordered waypoints of `rte`.\n\n**Raises** `GisError.GisError` with `InvalidGeometry` on invalid coordinates or options.\n\n",
+     "page": "sig/GEO_MAP_MATCH_IO.md#val-matchgpxroute"
+    },
+    {
+     "kind": "val",
+     "name": "matchGpx",
+     "spec": "val matchGpx : GeoNetwork.t -> GeoMapMatch.match_options -> Gpx.t -> GeoMapMatch.match_result list",
+     "doc": "`matchGpx net opts gpx` map-matches every track and route in `gpx`.\n\n**Raises** `GisError.GisError` with `InvalidGeometry` on invalid coordinates or options.\n\n**Example** `List.null (matchGpx (GeoNetworkIo.fromOsm Osm.empty) GeoMapMatch.defaultOptions (Gpx.empty \"test\"))`\n\n",
+     "page": "sig/GEO_MAP_MATCH_IO.md#val-matchgpx"
+    }
+   ]
+  },
+  "GEO_NETWORK_IO": {
+   "doc": "OpenStreetMap and GeoJSON network adapters for `GeoNetwork` and `GeoRoute`\nin `lib/gis/network/io`.\n\n**Equivalents** `osmnx.graph_from_xml`; `osrm-extract`; `geojson-path-finder`.\n\n**See also** `GEO_NETWORK`, `GEO_ROUTE`, `OSM`, `GEO_JSON`\n\n",
+   "page": "sig/GEO_NETWORK_IO.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "fromOsm",
+     "spec": "val fromOsm : Osm.document -> GeoNetwork.t",
+     "doc": "`fromOsm doc` builds a driving network from an `Osm.document` using `GeoNetwork.defaultBuildOptions`.\n\n**Example** `GeoNetwork.nodeCount (fromOsm Osm.empty) = 0`\n\n",
+     "page": "sig/GEO_NETWORK_IO.md#val-fromosm"
+    },
+    {
+     "kind": "val",
+     "name": "fromOsmWith",
+     "spec": "val fromOsmWith : GeoNetwork.build_options -> Osm.document -> GeoNetwork.t",
+     "doc": "`fromOsmWith opts doc` builds a network from `doc` using explicit `opts`.\n\n**Raises** `GisError.GisError` on invalid coordinates or build options.\n\n",
+     "page": "sig/GEO_NETWORK_IO.md#val-fromosmwith"
+    },
+    {
+     "kind": "val",
+     "name": "fromOsmPbf",
+     "spec": "val fromOsmPbf : Word8Vector.vector -> GeoNetwork.t",
+     "doc": "`fromOsmPbf bytes` decodes `.osm.pbf` bytes and builds a network using `GeoNetwork.defaultBuildOptions`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
+     "page": "sig/GEO_NETWORK_IO.md#val-fromosmpbf"
+    },
+    {
+     "kind": "val",
+     "name": "fromOsmPbfWith",
+     "spec": "val fromOsmPbfWith : GeoNetwork.build_options -> Word8Vector.vector -> GeoNetwork.t",
+     "doc": "`fromOsmPbfWith opts bytes` decodes `.osm.pbf` bytes and builds a network under `opts`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
+     "page": "sig/GEO_NETWORK_IO.md#val-fromosmpbfwith"
+    },
+    {
+     "kind": "val",
+     "name": "fromOsmXml",
+     "spec": "val fromOsmXml : string -> GeoNetwork.t",
+     "doc": "`fromOsmXml xml` parses `.osm` XML text and builds a network using `GeoNetwork.defaultBuildOptions`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n**Example** `GeoNetwork.edgeCount (fromOsmXml \"<osm version=\\\"0.6\\\"><node id=\\\"1\\\" lat=\\\"0.0\\\" lon=\\\"0.0\\\"/><node id=\\\"2\\\" lat=\\\"0.0\\\" lon=\\\"0.001\\\"/><way id=\\\"10\\\"><nd ref=\\\"1\\\"/><nd ref=\\\"2\\\"/><tag k=\\\"highway\\\" v=\\\"residential\\\"/></way></osm>\") = 2`\n\n",
+     "page": "sig/GEO_NETWORK_IO.md#val-fromosmxml"
+    },
+    {
+     "kind": "val",
+     "name": "fromOsmXmlWith",
+     "spec": "val fromOsmXmlWith : GeoNetwork.build_options -> string -> GeoNetwork.t",
+     "doc": "`fromOsmXmlWith opts xml` parses `.osm` XML text and builds a network under `opts`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
+     "page": "sig/GEO_NETWORK_IO.md#val-fromosmxmlwith"
+    },
+    {
+     "kind": "val",
+     "name": "fromOsmFile",
+     "spec": "val fromOsmFile : Osm.format * string -> GeoNetwork.t",
+     "doc": "`fromOsmFile (fmt, path)` reads an `.osm.pbf` or `.osm` file and builds a network.\n\n**Raises** `GisError.GisError` or `IO.Io` on read or format failure.\n\n",
+     "page": "sig/GEO_NETWORK_IO.md#val-fromosmfile"
+    },
+    {
+     "kind": "val",
+     "name": "fromOsmFileWith",
+     "spec": "val fromOsmFileWith : GeoNetwork.build_options -> Osm.format * string -> GeoNetwork.t",
+     "doc": "`fromOsmFileWith opts (fmt, path)` reads an `.osm.pbf` or `.osm` file under `opts`.\n\n**Raises** `GisError.GisError` or `IO.Io` on read or format failure.\n\n",
+     "page": "sig/GEO_NETWORK_IO.md#val-fromosmfilewith"
+    },
+    {
+     "kind": "val",
+     "name": "fromGeoJson",
+     "spec": "val fromGeoJson : GeoJson.object -> GeoNetwork.t",
+     "doc": "`fromGeoJson obj` builds a network from a `GeoJson.object` using `GeoNetwork.defaultBuildOptions`.\n\n**Raises** `GisError.GisError` with `InvalidGeometry` on non-finite coordinates.\n\n**Example** `GeoNetwork.nodeCount (fromGeoJson (GeoJson.FeatureCollectionObject (GeoJson.makeFeatureCollection []))) = 0`\n\n",
+     "page": "sig/GEO_NETWORK_IO.md#val-fromgeojson"
+    },
+    {
+     "kind": "val",
+     "name": "fromGeoJsonWith",
+     "spec": "val fromGeoJsonWith : GeoNetwork.build_options -> GeoJson.object -> GeoNetwork.t",
+     "doc": "`fromGeoJsonWith opts obj` builds a network from `obj` using explicit `opts`.\n\n**Raises** `GisError.GisError` with `InvalidGeometry` on invalid coordinates or options.\n\n",
+     "page": "sig/GEO_NETWORK_IO.md#val-fromgeojsonwith"
+    },
+    {
+     "kind": "val",
+     "name": "routeToGeoJson",
+     "spec": "val routeToGeoJson : GeoRoute.route_result -> GeoJson.object",
+     "doc": "`routeToGeoJson res` converts a `GeoRoute.route_result` into a `GeoJson.FeatureObject`.\n\n",
+     "page": "sig/GEO_NETWORK_IO.md#val-routetogeojson"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "GeoMapMatchIo": "GEO_MAP_MATCH_IO",
+  "GeoNetworkIo": "GEO_NETWORK_IO"
+ }
+}

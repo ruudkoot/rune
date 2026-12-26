@@ -772,7 +772,7 @@ struct
     let
       val _ = GisLimits.validate (#limits opts)
       val len = String.size s
-      val _ = GisLimits.checkInputBytes (#limits opts, len)
+      val _ = GisLimits.checkInputBytes (#limits opts, IntInf.fromInt len)
       val st : state = {
         src = s,
         len = len,

@@ -1,12 +1,24 @@
-(* Quantum chemistry I/O, Gaussian Cube volumetric grids and Marching Cubes
-   isosurfaces, Molden GTO evaluation, ORCA/Gaussian/Psi4 log parsers, and
-   Huckel molecular orbital solver.
+(* Core quantum chemistry volumetric grid evaluation, triclinic-aware Marching
+   Cubes isosurface extraction via `MeshImplicit`, Molden GTO/MO grid
+   evaluation, CODATA 2022 atomic-unit constants via `PhysConst`, and Huckel
+   molecular orbital solver.
 
    Area: Science and engineering
 
-   See also: `CHEM_ERROR`, `CHEM_LIMITS`, `CHEM_MOL`, `Geom3d`, `Lapack` *)
+   See also: `CHEM_ERROR`, `CHEM_LIMITS`, `CHEM_MOL`, `Geom3d`, `Lapack`, `MeshImplicit`, `PhysConst` *)
 signature CHEM_QUANTUM =
 sig
+  (* ---- CODATA 2022 Atomic-Unit Conversion Constants ---- *)
+
+  (* Bohr radius in Angstroms (`a_0 / Angstrom`), derived from `PhysConst.bohrRadius`. *)
+  val bohrToAng : real
+
+  (* Angstroms to Bohr conversion factor (`1.0 / bohrToAng`). *)
+  val angToBohr : real
+
+  (* Atomic unit of electric dipole moment (`e * a_0`) in Debye, derived from `PhysConst`. *)
+  val auToDebye : real
+
   (* ---- Gaussian Cube Grids and Marching Cubes ---- *)
 
   (* Volumetric 3D scalar field in Gaussian Cube format (`values` indexed as `ix * ny * nz + iy * nz + iz`, lengths in Bohr). *)
@@ -22,47 +34,32 @@ sig
     values : real vector
   }
 
-  (* Indexed triangle mesh extracted from a 3D scalar field with smooth gradient vertex normals. *)
+  (* Indexed triangle mesh extracted from a 3D scalar field with smooth vertex normals. *)
   type isosurface = {
     vertices : Geom3d.point3 vector,
     normals : Geom3d.vec3 vector,
     triangles : (int * int * int) vector
   }
 
-  (* `parseCube s` parses a Gaussian Cube file string `s` using `ChemLimits.defaults`.
+  (* `checkGridBounds (lim, nx, ny, nz)` validates cube grid dimensions against `lim` and 31-bit bounds.
 
-     Raises: `ChemError.Error` on malformed Cube syntax or exceeded `ChemLimits.defaults`.
+     Checks `ChemLimits.validate lim`, strictly positive counts, `nx * ny * nz <= #maxCubeGridPoints lim` in `IntInf`, and 31-bit vector size.
 
-     Example: `let val g = parseCube "t\nc\n1 0.0 0.0 0.0\n2 1.0 0.0 0.0\n2 0.0 1.0 0.0\n2 0.0 0.0 1.0\n1 1.0 0.0 0.0 0.0\n0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7\n" in #counts g = (2, 2, 2) andalso Vector.length (#values g) = 8 end` *)
-  val parseCube : string -> cube_grid
+     Raises: `ChemError.Error` with `Format` or `LimitExceeded` on invalid limits, non-positive dimensions, or exceeded limits.
 
-  (* `parseCubeWith lim s` parses a Gaussian Cube file string `s` enforcing resource limits `lim`.
+     Example: `checkGridBounds (ChemLimits.defaults, IntInf.fromInt 2, IntInf.fromInt 3, IntInf.fromInt 4) = (2, 3, 4)` *)
+  val checkGridBounds : ChemLimits.limits * IntInf.int * IntInf.int * IntInf.int -> int * int * int
 
-     Checks `nx > 0`, `ny > 0`, `nz > 0`, `nx * ny * nz <= #maxCubeGridPoints lim` in `IntInf`,
-     and `natoms <= #maxAtoms lim` before allocating the grid vector.
+  (* `marchingCubes {isoLevel} grid` extracts a watertight isosurface mesh at `isoLevel` via `MeshImplicit.marchingCubesAffine`.
 
-     Raises: `ChemError.Error` on syntax errors or exceeded `lim`.
+     Validates dimensions and `nx * ny * nz` in `IntInf` before grid conversion, delegates triclinic MC33 surface extraction to `MeshImplicit`, and computes area-weighted smooth vertex normals.
 
-     Example: `let val g = parseCubeWith ChemLimits.strict "t\nc\n1 0.0 0.0 0.0\n1 1.0 0.0 0.0\n1 0.0 1.0 0.0\n1 0.0 0.0 1.0\n6 6.0 0.0 0.0 0.0\n1.5\n" in Vector.sub (#atomicNums g, 0) = 6 end` *)
-  val parseCubeWith : ChemLimits.limits -> string -> cube_grid
-
-  (* `toCube grid` serializes `grid` into standard Gaussian Cube text format.
-
-     Raises: `ChemError.Error` with `Format` if array lengths or grid counts are inconsistent.
-
-     Example: `let val g = parseCube "t\nc\n1 0.0 0.0 0.0\n1 1.0 0.0 0.0\n1 0.0 1.0 0.0\n1 0.0 0.0 1.0\n1 1.0 0.0 0.0 0.0\n0.25\n" val g2 = parseCube (toCube g) in Real.abs (Vector.sub (#values g2, 0) - 0.25) < 1.0e~4 end` *)
-  val toCube : cube_grid -> string
-
-  (* `marchingCubes {isoLevel} grid` extracts a watertight isosurface mesh at `isoLevel` using 256-case Marching Cubes.
-
-     Deduplicates vertices along shared grid edges and computes smooth central-difference gradient normals.
-
-     Raises: `ChemError.Error` with `Format` if `grid` counts or values are invalid.
+     Raises: `ChemError.Error` with `Format` or `LimitExceeded` if `grid` counts, axes, or values are invalid.
 
      Example: `let val g = {title = "s", comment = "c", origin = Geom3d.origin3, counts = (2, 2, 2), axes = (Geom3d.unitX, Geom3d.unitY, Geom3d.unitZ), atomicNums = Vector.fromList [], charges = Vector.fromList [], coords = Vector.fromList [], values = Vector.fromList [~1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]} val iso = marchingCubes {isoLevel = 0.0} g in Vector.length (#triangles iso) = 1 end` *)
   val marchingCubes : {isoLevel : real} -> cube_grid -> isosurface
 
-  (* ---- Molden GTO Basis, Molecular Orbitals, and Grid Evaluation ---- *)
+  (* ---- Molden GTO Basis and Grid Evaluation ---- *)
 
   (* Angular momentum kind of a Gaussian-type orbital shell. *)
   datatype gto_shell_kind =
@@ -104,26 +101,15 @@ sig
     vibModes : Geom3d.vec3 vector list
   }
 
-  (* `parseMolden s` parses a Molden format string `s` using `ChemLimits.defaults`.
+  (* `shellBasisCount sph k` returns the number of basis functions in a shell of kind `k` under spherical flags `sph`.
 
-     Raises: `ChemError.Error` on syntax errors or exceeded `ChemLimits.defaults`.
+     Example: `shellBasisCount {d = true, f = false, g = false} ShellD = 5` *)
+  val shellBasisCount : {d : bool, f : bool, g : bool} -> gto_shell_kind -> int
 
-     Example: `let val m = parseMolden "[Molden Format]\n[Atoms] AU\nH 1 1 0.0 0.0 0.0\n[GTO]\n1 0\ns 1 1.0\n1.0 1.0\n\n[MO]\nSym= 1a\nEne= -0.5\nSpin= Alpha\nOccup= 2.0\n1 1.0\n" in Vector.length (#atoms m) = 1 end` *)
-  val parseMolden : string -> molden_doc
+  (* `totalAoCount sph shells` sums the atomic-orbital basis function counts across `shells`.
 
-  (* `parseMoldenWith lim s` parses a Molden format string `s` enforcing resource limits `lim`.
-
-     Converts `[Atoms] Angs` coordinates to Bohr and preserves `[Atoms] AU` coordinates directly.
-
-     Raises: `ChemError.Error` on syntax errors or exceeded `lim`.
-
-     Example: `let val m = parseMoldenWith ChemLimits.strict "[Molden Format]\n[Atoms] AU\nHe 1 2 0.0 0.0 0.0\n" in #atomicNum (Vector.sub (#atoms m, 0)) = 2 end` *)
-  val parseMoldenWith : ChemLimits.limits -> string -> molden_doc
-
-  (* `toMolden doc` serializes `doc` into Molden format text with `[Atoms] AU`.
-
-     Example: `let val m = parseMolden "[Molden Format]\n[Atoms] AU\nH 1 1 0.0 0.0 0.0\n" val m2 = parseMolden (toMolden m) in Vector.length (#atoms m2) = 1 end` *)
-  val toMolden : molden_doc -> string
+     Example: `totalAoCount {d = true, f = true, g = true} [{atomIdx = 0, kind = ShellS, primitives = []}, {atomIdx = 0, kind = ShellP, primitives = []}] = 4` *)
+  val totalAoCount : {d : bool, f : bool, g : bool} -> gto_shell list -> int
 
   (* `evaluateMoOnGrid {origin, counts, axes, limits} doc moIdx` evaluates MO `moIdx` on a 3D Bohr grid.
 
@@ -131,80 +117,13 @@ sig
 
      Raises: `ChemError.Error` on out-of-range `moIdx`, inconsistent AO counts, or exceeded `limits`.
 
-     Example: `let val m = parseMolden "[Molden Format]\n[Atoms] AU\nH 1 1 0.0 0.0 0.0\n[GTO]\n1 0\ns 1 1.0\n1.0 1.0\n\n[MO]\nSym= 1s\nEne= -0.5\nSpin= Alpha\nOccup= 2.0\n1 1.0\n" val g = evaluateMoOnGrid {origin = Geom3d.origin3, counts = (1, 1, 1), axes = (Geom3d.unitX, Geom3d.unitY, Geom3d.unitZ), limits = ChemLimits.strict} m 0 in Vector.sub (#values g, 0) > 0.5 end` *)
+     Example: `let val doc : molden_doc = {atoms = Vector.fromList [{symbol = "H", atomicNum = 1, pos = Geom3d.origin3}], spherical = {d = false, f = false, g = false}, shells = [{atomIdx = 0, kind = ShellS, primitives = [{alpha = 1.0, coeff = 1.0}]}], mos = [{symmetry = "1s", energy = ~0.5, spin = "Alpha", occupation = 2.0, coeffs = Vector.fromList [1.0]}], vibFreqs = [], vibModes = []} val g = evaluateMoOnGrid {origin = Geom3d.origin3, counts = (1, 1, 1), axes = (Geom3d.unitX, Geom3d.unitY, Geom3d.unitZ), limits = ChemLimits.strict} doc 0 in Vector.sub (#values g, 0) > 0.5 end` *)
   val evaluateMoOnGrid : {
     origin : Geom3d.point3,
     counts : int * int * int,
     axes : Geom3d.vec3 * Geom3d.vec3 * Geom3d.vec3,
     limits : ChemLimits.limits
   } -> molden_doc -> int -> cube_grid
-
-  (* ---- Quantum Chemistry Log Parsers (ORCA / Gaussian / Psi4) ---- *)
-
-  (* Normalized cclib-style electronic structure summary (`coords` in Angstrom, energies in Hartree, `dipole` in Debye, `vibFreqs` in cm^-1). *)
-  type qc_result = {
-    program : string,
-    coords : Geom3d.point3 vector,
-    atomicNums : int vector,
-    scfEnergies : real list,
-    moEnergies : real vector,
-    homoIndex : int option,
-    mulCharges : real vector option,
-    lowdinCharges : real vector option,
-    dipole : Geom3d.vec3 option,
-    vibFreqs : real vector,
-    basisCount : int,
-    converged : bool
-  }
-
-  (* `parseOrcaLog s` parses an ORCA output log string `s` using `ChemLimits.defaults`.
-
-     Raises: `ChemError.Error` on malformed numbers or exceeded `ChemLimits.defaults`.
-
-     Example: `let val r = parseOrcaLog "O   R   C   A\nFINAL SINGLE POINT ENERGY     -76.342848\nORCA TERMINATED NORMALLY\n" in #program r = "ORCA" andalso #converged r end` *)
-  val parseOrcaLog : string -> qc_result
-
-  (* `parseOrcaLogWith lim s` parses an ORCA output log string `s` in bounded memory under `lim`.
-
-     Raises: `ChemError.Error` on exceeded `maxInputBytes`/`maxAtoms` or malformed numbers.
-
-     Example: `let val r = parseOrcaLogWith ChemLimits.strict "O   R   C   A\nFINAL SINGLE POINT ENERGY     -1.11\n" in List.length (#scfEnergies r) = 1 end` *)
-  val parseOrcaLogWith : ChemLimits.limits -> string -> qc_result
-
-  (* `parseGaussianLog s` parses a Gaussian output log string `s` using `ChemLimits.defaults`.
-
-     Raises: `ChemError.Error` on malformed numbers or exceeded `ChemLimits.defaults`.
-
-     Example: `let val r = parseGaussianLog "Entering Gaussian System\nSCF Done:  E(RHF) =  -76.026772\nNormal termination of Gaussian\n" in #program r = "Gaussian" andalso #converged r end` *)
-  val parseGaussianLog : string -> qc_result
-
-  (* `parseGaussianLogWith lim s` parses a Gaussian output log string `s` in bounded memory under `lim`.
-
-     Raises: `ChemError.Error` on exceeded `maxInputBytes`/`maxAtoms` or malformed numbers.
-
-     Example: `let val r = parseGaussianLogWith ChemLimits.strict "SCF Done:  E(RHF) =  -1.11\n" in List.length (#scfEnergies r) = 1 end` *)
-  val parseGaussianLogWith : ChemLimits.limits -> string -> qc_result
-
-  (* `parsePsi4Log s` parses a Psi4 output log string `s` using `ChemLimits.defaults`.
-
-     Raises: `ChemError.Error` on malformed numbers or exceeded `ChemLimits.defaults`.
-
-     Example: `let val r = parsePsi4Log "Psi4: An Open-Source Ab Initio Electronic Structure Package\n@DF-RHF Final Energy:   -76.026772\nPsi4 exiting successfully\n" in #program r = "Psi4" andalso #converged r end` *)
-  val parsePsi4Log : string -> qc_result
-
-  (* `parsePsi4LogWith lim s` parses a Psi4 output log string `s` in bounded memory under `lim`.
-
-     Raises: `ChemError.Error` on exceeded `maxInputBytes`/`maxAtoms` or malformed numbers.
-
-     Example: `let val r = parsePsi4LogWith ChemLimits.strict "@RHF Final Energy:   -1.11\n" in List.length (#scfEnergies r) = 1 end` *)
-  val parsePsi4LogWith : ChemLimits.limits -> string -> qc_result
-
-  (* `parseQcLog s` auto-detects ORCA, Gaussian, or Psi4 format and parses `s`.
-
-     Raises: `ChemError.Error` with `Format` if the log format is unrecognized.
-
-     Example: `let val r = parseQcLog "Entering Gaussian System\nSCF Done:  E(RHF) =  -76.026\n" in #program r = "Gaussian" end` *)
-  val parseQcLog : string -> qc_result
 
   (* ---- Huckel Molecular Orbital (HMO) Solver ---- *)
 

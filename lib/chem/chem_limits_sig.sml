@@ -34,4 +34,11 @@ sig
 
      Example: `#maxAtoms strict <= #maxAtoms defaults andalso IntInf.<= (#maxInputBytes strict, #maxInputBytes defaults)` *)
   val strict : limits
+
+  (* `validate lim` checks that every resource cap in `lim` is strictly positive (`> 0`).
+
+     Raises: `ChemError.Error` with `Format` if any cap in `lim` is zero or negative.
+
+     Example: `(validate defaults; validate strict; true)` *)
+  val validate : limits -> unit
 end

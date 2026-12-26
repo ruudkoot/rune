@@ -322,7 +322,7 @@ struct
             tileHeight = 256,
             matrices = [{zoomLevel = 0, matrixWidth = 1, matrixHeight = 1, pixelXSize = 1.0, pixelYSize = 1.0}]
           })
-          val bigTile = Word8Vector.tabulate (#maxInputBytes GisLimits.strict + 1, fn _ => 0w0)
+          val bigTile = Word8Vector.tabulate (IntInf.toInt (#maxInputBytes GisLimits.strict) + 1, fn _ => 0w0)
           val () = raises ("oversized tile rejected with LimitExceeded",
             isCode E.LimitExceeded, fn () =>
               GeoPackage.putTile (strictGp, "tiles", {zoom = 0, col = 0, row = 0, data = bigTile}))

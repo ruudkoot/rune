@@ -221,7 +221,7 @@ struct
   fun parseBlobHeader (lim : L.limits, cur : PW.cursor) : string * int =
     let
       fun loop (c, typOpt, sizeOpt) =
-        case PW.readTag c of
+        case PW.readTag lim c of
           NONE =>
             (case (typOpt, sizeOpt) of
                (SOME t, SOME sz) => (t, sz)
@@ -244,7 +244,7 @@ struct
                 val _ =
                   if sz < 0 orelse sz > maxBlobSpecBytes then
                     failLim ("OSM BlobHeader datasize out of bounds: " ^ Int.toString sz)
-                  else if sz > #maxInputBytes lim then
+                  else if IntInf.fromInt sz > #maxInputBytes lim then
                     failLim ("OSM BlobHeader datasize exceeds maxInputBytes: " ^ Int.toString sz)
                   else ()
               in
@@ -260,7 +260,7 @@ struct
     let
       val cur = PW.fromVector lim blobBytes
       fun loop (c, rawOpt, rawSizeOpt, zlibOpt, lz4Opt, zstdOpt) =
-        case PW.readTag c of
+        case PW.readTag lim c of
           NONE => (rawOpt, rawSizeOpt, zlibOpt, lz4Opt, zstdOpt)
         | SOME (1, wt, c1) =>
             if wt <> PW.wireBytes then failFmt "invalid wire type for Blob.raw"
@@ -275,7 +275,7 @@ struct
                 val _ =
                   if sz < 0 orelse sz > maxBlobSpecBytes then
                     failLim ("OSM Blob raw_size out of bounds: " ^ Int.toString sz)
-                  else if sz > #maxInputBytes lim then
+                  else if IntInf.fromInt sz > #maxInputBytes lim then
                     failLim ("OSM Blob raw_size exceeds maxInputBytes: " ^ Int.toString sz)
                   else ()
               in
@@ -302,30 +302,37 @@ struct
             loop (PW.skipField (lim, 1, wt, c1), rawOpt, rawSizeOpt, zlibOpt, lz4Opt, zstdOpt)
       val (rawOpt, rawSizeOpt, zlibOpt, lz4Opt, zstdOpt) =
         loop (cur, NONE, NONE, NONE, NONE, NONE)
+      val maxPlatInt =
+        case Int.maxInt of
+          SOME m => IntInf.fromInt m
+        | NONE => IntInf.- (IntInf.<< (IntInf.fromInt 1, 0w30), IntInf.fromInt 1)
+      fun clampInt x =
+        IntInf.toInt (IntInf.min (maxPlatInt, IntInf.max (IntInf.fromInt 0, x)))
       val cap =
         case rawSizeOpt of
-          SOME r => Int.min (r, #maxInputBytes lim)
+          SOME r => IntInf.min (IntInf.fromInt r, #maxInputBytes lim)
         | NONE => #maxInputBytes lim
+      val capInt = clampInt cap
       val out =
         case (rawOpt, zlibOpt, lz4Opt, zstdOpt) of
           (SOME v, _, _, _) =>
-            (L.checkInputBytes (lim, Word8Vector.length v); v)
+            (L.checkInputBytes (lim, IntInf.fromInt (Word8Vector.length v)); v)
         | (_, SOME zv, _, _) =>
-            (Zlib.decompressWith (SOME (IntInf.fromInt cap)) zv
+            (Zlib.decompressWith (SOME cap) zv
              handle ex => mapCompressErr ex)
         | (_, _, SOME lv, _) =>
             (if Lz4.isLz4 lv then
                Lz4.decompressWith
-                 {maxOutput = SOME (IntInf.fromInt cap),
-                  maxBlockSize = SOME cap,
+                 {maxOutput = SOME cap,
+                  maxBlockSize = SOME capInt,
                   verifyChecksums = true} lv
              else
-               Lz4.decompressBlock {data = lv, maxOutput = SOME cap}
+               Lz4.decompressBlock {data = lv, maxOutput = SOME capInt}
              handle ex => mapCompressErr ex)
         | (_, _, _, SOME sv) =>
             (Zstd.decompressWith
-               {maxOutput = SOME (IntInf.fromInt cap),
-                maxWindowBytes = SOME (IntInf.fromInt cap),
+               {maxOutput = SOME cap,
+                maxWindowBytes = SOME cap,
                 multiFrame = true} sv
              handle ex => mapCompressErr ex)
         | (NONE, NONE, NONE, NONE) =>
@@ -344,7 +351,7 @@ struct
   fun parseHeaderBBox (lim : L.limits, cur : PW.cursor) : header_bbox =
     let
       fun loop (c, l, r, t, b) =
-        case PW.readTag c of
+        case PW.readTag lim c of
           NONE =>
             (case (l, r, t, b) of
                (SOME lv, SOME rv, SOME tv, SOME bv) =>
@@ -372,7 +379,7 @@ struct
     let
       val cur = PW.fromVector lim payload
       fun loop (c, bbox, reqs, opts, wp, src, repTs, repSeq, repUrl) =
-        case PW.readTag c of
+        case PW.readTag lim c of
           NONE =>
             {bbox = bbox,
              requiredFeatures = List.rev reqs,
@@ -450,7 +457,7 @@ struct
   fun parseInfo (lim : L.limits, st : string vector, dateGran : int, cur : PW.cursor) : info =
     let
       fun loop (c, ver, ts, cs, uid, usid, vis) =
-        case PW.readTag c of
+        case PW.readTag lim c of
           NONE =>
             {version = ver,
              timestamp = Option.map (fn t =>
@@ -487,7 +494,7 @@ struct
     let
       val maxEntries = Int.max (#maxCoords lim, #maxParts lim) * 2 + 256
       fun loop (c, count, acc) =
-        case PW.readTag c of
+        case PW.readTag lim c of
           NONE => Vector.fromList (List.rev acc)
         | SOME (1, wt, c1) =>
             if wt <> PW.wireBytes then failFmt "invalid StringTable.s"
@@ -506,7 +513,7 @@ struct
       val lim = #limits opts
       val maxT = Int.max (#maxParts lim, 4096)
       fun loop (c, idOpt, ks, vs, infoOpt, latOpt, lonOpt) =
-        case PW.readTag c of
+        case PW.readTag lim c of
           NONE =>
             (case (idOpt, latOpt, lonOpt) of
                (SOME id, SOME rawLat, SOME rawLon) =>
@@ -568,7 +575,7 @@ struct
     let
       val maxN = #maxCoords lim
       fun loop (c, vers, tss, css, uids, usids, viss) =
-        case PW.readTag c of
+        case PW.readTag lim c of
           NONE => (vers, tss, css, uids, usids, viss)
         | SOME (1, wt, c1) =>
             if wt <> PW.wireBytes then failFmt "invalid DenseInfo.version"
@@ -606,7 +613,7 @@ struct
       val maxN = #maxCoords lim
       val maxKv = maxN * 2 + 4096
       fun loop (c, ids, dinfoOpt, lats, lons, kvs) =
-        case PW.readTag c of
+        case PW.readTag lim c of
           NONE => (ids, dinfoOpt, lats, lons, kvs)
         | SOME (1, wt, c1) =>
             if wt <> PW.wireBytes then failFmt "invalid DenseNodes.id"
@@ -714,7 +721,7 @@ struct
           go (xs, IntInf.fromInt 0, [])
         end
       fun loop (c, idOpt, ks, vs, infoOpt, refsRaw) =
-        case PW.readTag c of
+        case PW.readTag lim c of
           NONE =>
             (case idOpt of
                SOME id =>
@@ -788,7 +795,7 @@ struct
             end
         | buildMembers _ = failFmt "OSM Relation roles_sid/memids/types length mismatch"
       fun loop (c, idOpt, ks, vs, infoOpt, roles, memids, types) =
-        case PW.readTag c of
+        case PW.readTag lim c of
           NONE =>
             (case idOpt of
                SOME id =>
@@ -858,7 +865,7 @@ struct
   fun parsePbfChangeset (lim : L.limits, cur : PW.cursor) : changeset =
     let
       fun loop (c, idOpt) =
-        case PW.readTag c of
+        case PW.readTag lim c of
           NONE =>
             (case idOpt of
                SOME id =>
@@ -879,7 +886,7 @@ struct
     let
       val lim = #limits opts
       fun loop (c, acc) =
-        case PW.readTag c of
+        case PW.readTag lim c of
           NONE => List.rev acc
         | SOME (1, wt, c1) =>
             if wt <> PW.wireBytes then failFmt "invalid PrimitiveGroup.nodes"
@@ -937,7 +944,7 @@ struct
       val lim = #limits opts
       val cur = PW.fromVector lim payload
       fun collect (c, stOpt, groupsRev, gran, dateGran, latOff, lonOff) =
-        case PW.readTag c of
+        case PW.readTag lim c of
           NONE => (stOpt, List.rev groupsRev, gran, dateGran, latOff, lonOff)
         | SOME (1, wt, c1) =>
             if wt <> PW.wireBytes then failFmt "invalid PrimitiveBlock.stringtable"
@@ -1373,14 +1380,20 @@ struct
   fun makeXmlConfig (lim : L.limits) (boundedInput : bool) : XmlConfig.config =
     let
       val _ = L.validate lim
+      val maxPlatInt =
+        case Int.maxInt of
+          SOME m => IntInf.fromInt m
+        | NONE => IntInf.- (IntInf.<< (IntInf.fromInt 1, 0w30), IntInf.fromInt 1)
+      val maxB =
+        IntInf.toInt (IntInf.min (maxPlatInt, IntInf.max (IntInf.fromInt 0, #maxInputBytes lim)))
       val xlim : XmlConfig.limits = {
-        maxInputBytes = if boundedInput then SOME (#maxInputBytes lim) else NONE,
+        maxInputBytes = if boundedInput then SOME maxB else NONE,
         maxElementDepth = SOME (#maxNestingDepth lim),
         maxEntityDepth = SOME 8,
         maxEntityExpansions = SOME 1024,
-        maxExpandedBytes = SOME (#maxInputBytes lim),
+        maxExpandedBytes = SOME maxB,
         maxAttributes = SOME 256,
-        maxTokenBytes = SOME (#maxInputBytes lim),
+        maxTokenBytes = SOME maxB,
         maxDtdStates = SOME 1024
       }
     in
@@ -1522,7 +1535,7 @@ struct
             SOME n => n
           | NONE => failLim "OSM PBF BlobHeader length overflows int"
         val _ =
-          if hdrLen <= 0 orelse hdrLen > maxBlobHeaderBytes orelse hdrLen > #maxInputBytes lim then
+          if hdrLen <= 0 orelse hdrLen > maxBlobHeaderBytes orelse IntInf.fromInt hdrLen > #maxInputBytes lim then
             failLim ("OSM PBF BlobHeader length out of bounds: " ^ Int.toString hdrLen)
           else ()
         val hdrOff = !offset + IntInf.fromInt 4
@@ -2209,7 +2222,7 @@ struct
 
   fun decodePbfWith opts bytes =
     let
-      val _ = L.checkInputBytes (#limits opts, Word8Vector.length bytes)
+      val _ = L.checkInputBytes (#limits opts, IntInf.fromInt (Word8Vector.length bytes))
       val src = ByteSource.fromBytes bytes
     in
       readFromSource (Pbf, opts, src)
@@ -2219,7 +2232,7 @@ struct
 
   fun decodeXmlWith opts xml =
     let
-      val _ = L.checkInputBytes (#limits opts, String.size xml)
+      val _ = L.checkInputBytes (#limits opts, IntInf.fromInt (String.size xml))
       val src = ByteSource.fromBytes (Byte.stringToBytes xml)
     in
       readFromSource (OsmXml, opts, src)

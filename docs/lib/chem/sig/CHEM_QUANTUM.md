@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 25 of 25 entries documented |
+| Documentation | 17 of 17 entries documented |
 | Tests | not listed |
 | Source | [lib/chem/chem\_quantum\_sig.sml](../../../../lib/chem/chem_quantum_sig.sml) |
 
@@ -19,17 +19,18 @@ structure ChemQuantum :> CHEM_QUANTUM
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`ChemQuantum`](../str/ChemQuantum.md) | Gaussian Cube volumetric I/O, 256-case Marching Cubes isosurface extraction, Molden GTO/MO/frequency evaluation, streaming ORCA/Gaussian/Psi4 log parsers, and Huckel molecular orbital solver. | [lib/chem/chem\_quantum.sml](../../../../lib/chem/chem_quantum.sml) |
+| [`ChemQuantum`](../str/ChemQuantum.md) | Core quantum chemistry volumetric grids, triclinic Marching Cubes via `MeshImplicit`, Molden GTO/MO grid evaluation, CODATA 2022 constants via `PhysConst`, and Huckel molecular orbital solver. | [lib/chem/chem\_quantum.sml](../../../../lib/chem/chem_quantum.sml) |
 
-Quantum chemistry I/O, Gaussian Cube volumetric grids and Marching Cubes
-isosurfaces, Molden GTO evaluation, ORCA/Gaussian/Psi4 log parsers, and
-Huckel molecular orbital solver.
+Core quantum chemistry volumetric grid evaluation, triclinic-aware Marching
+Cubes isosurface extraction via [`MeshImplicit`](../../mesh/str/MeshImplicit.md), Molden GTO/MO grid
+evaluation, CODATA 2022 atomic-unit constants via [`PhysConst`](../../units/str/PhysConst.md), and Huckel
+molecular orbital solver.
 
 ## Contents
 
+[CODATA 2022 Atomic-Unit Conversion Constants](#codata-2022-atomic-unit-conversion-constants) &middot;
 [Gaussian Cube Grids and Marching Cubes](#gaussian-cube-grids-and-marching-cubes) &middot;
-[Molden GTO Basis, Molecular Orbitals, and Grid Evaluation](#molden-gto-basis-molecular-orbitals-and-grid-evaluation) &middot;
-[Quantum Chemistry Log Parsers (ORCA / Gaussian / Psi4)](#quantum-chemistry-log-parsers-orca--gaussian--psi4) &middot;
+[Molden GTO Basis and Grid Evaluation](#molden-gto-basis-and-grid-evaluation) &middot;
 [Huckel Molecular Orbital (HMO) Solver](#huckel-molecular-orbital-hmo-solver)
 
 ## Interface
@@ -37,6 +38,9 @@ Huckel molecular orbital solver.
 <pre>
 signature CHEM_QUANTUM =
 sig
+  val <a href="#val-bohrtoang">bohrToAng</a> : real
+  val <a href="#val-angtobohr">angToBohr</a> : real
+  val <a href="#val-autodebye">auToDebye</a> : real
   type <a href="#type-cube_grid">cube_grid</a> = {
     <a href="#fld-cube_grid.title">title</a> : string,
     <a href="#fld-cube_grid.comment">comment</a> : string,
@@ -53,9 +57,7 @@ sig
     <a href="#fld-isosurface.normals">normals</a> : Geom3d.vec3 vector,
     <a href="#fld-isosurface.triangles">triangles</a> : (int * int * int) vector
   }
-  val <a href="#val-parsecube">parseCube</a> : string -&gt; cube_grid
-  val <a href="#val-parsecubewith">parseCubeWith</a> : ChemLimits.limits -&gt; string -&gt; cube_grid
-  val <a href="#val-tocube">toCube</a> : cube_grid -&gt; string
+  val <a href="#val-checkgridbounds">checkGridBounds</a> : ChemLimits.limits * IntInf.int * IntInf.int * IntInf.int -&gt; int * int * int
   val <a href="#val-marchingcubes">marchingCubes</a> : {<a href="#fld-marchingcubes.isolevel">isoLevel</a> : real} -&gt; cube_grid -&gt; isosurface
   datatype <a href="#type-gto_shell_kind">gto_shell_kind</a> =
       <a href="#con-shells">ShellS</a>
@@ -87,36 +89,14 @@ sig
     <a href="#fld-molden_doc.vibfreqs">vibFreqs</a> : real list,
     <a href="#fld-molden_doc.vibmodes">vibModes</a> : Geom3d.vec3 vector list
   }
-  val <a href="#val-parsemolden">parseMolden</a> : string -&gt; molden_doc
-  val <a href="#val-parsemoldenwith">parseMoldenWith</a> : ChemLimits.limits -&gt; string -&gt; molden_doc
-  val <a href="#val-tomolden">toMolden</a> : molden_doc -&gt; string
+  val <a href="#val-shellbasiscount">shellBasisCount</a> : {<a href="#fld-shellbasiscount.d">d</a> : bool, <a href="#fld-shellbasiscount.f">f</a> : bool, <a href="#fld-shellbasiscount.g">g</a> : bool} -&gt; gto_shell_kind -&gt; int
+  val <a href="#val-totalaocount">totalAoCount</a> : {<a href="#fld-totalaocount.d">d</a> : bool, <a href="#fld-totalaocount.f">f</a> : bool, <a href="#fld-totalaocount.g">g</a> : bool} -&gt; gto_shell list -&gt; int
   val <a href="#val-evaluatemoongrid">evaluateMoOnGrid</a> : {
     <a href="#fld-evaluatemoongrid.origin">origin</a> : Geom3d.point3,
     <a href="#fld-evaluatemoongrid.counts">counts</a> : int * int * int,
     <a href="#fld-evaluatemoongrid.axes">axes</a> : Geom3d.vec3 * Geom3d.vec3 * Geom3d.vec3,
     <a href="#fld-evaluatemoongrid.limits">limits</a> : ChemLimits.limits
   } -&gt; molden_doc -&gt; int -&gt; cube_grid
-  type <a href="#type-qc_result">qc_result</a> = {
-    <a href="#fld-qc_result.program">program</a> : string,
-    <a href="#fld-qc_result.coords">coords</a> : Geom3d.point3 vector,
-    <a href="#fld-qc_result.atomicnums">atomicNums</a> : int vector,
-    <a href="#fld-qc_result.scfenergies">scfEnergies</a> : real list,
-    <a href="#fld-qc_result.moenergies">moEnergies</a> : real vector,
-    <a href="#fld-qc_result.homoindex">homoIndex</a> : int option,
-    <a href="#fld-qc_result.mulcharges">mulCharges</a> : real vector option,
-    <a href="#fld-qc_result.lowdincharges">lowdinCharges</a> : real vector option,
-    <a href="#fld-qc_result.dipole">dipole</a> : Geom3d.vec3 option,
-    <a href="#fld-qc_result.vibfreqs">vibFreqs</a> : real vector,
-    <a href="#fld-qc_result.basiscount">basisCount</a> : int,
-    <a href="#fld-qc_result.converged">converged</a> : bool
-  }
-  val <a href="#val-parseorcalog">parseOrcaLog</a> : string -&gt; qc_result
-  val <a href="#val-parseorcalogwith">parseOrcaLogWith</a> : ChemLimits.limits -&gt; string -&gt; qc_result
-  val <a href="#val-parsegaussianlog">parseGaussianLog</a> : string -&gt; qc_result
-  val <a href="#val-parsegaussianlogwith">parseGaussianLogWith</a> : ChemLimits.limits -&gt; string -&gt; qc_result
-  val <a href="#val-parsepsi4log">parsePsi4Log</a> : string -&gt; qc_result
-  val <a href="#val-parsepsi4logwith">parsePsi4LogWith</a> : ChemLimits.limits -&gt; string -&gt; qc_result
-  val <a href="#val-parseqclog">parseQcLog</a> : string -&gt; qc_result
   type <a href="#type-huckel_result">huckel_result</a> = {
     <a href="#fld-huckel_result.piatomindices">piAtomIndices</a> : int vector,
     <a href="#fld-huckel_result.energies">energies</a> : real vector,
@@ -130,6 +110,32 @@ sig
   val <a href="#val-huckelmo">huckelMo</a> : {<a href="#fld-huckelmo.alpha">alpha</a> : real, <a href="#fld-huckelmo.beta">beta</a> : real} -&gt; ChemMol.t -&gt; huckel_result
 end
 </pre>
+
+## CODATA 2022 Atomic-Unit Conversion Constants
+
+### <a name="val-bohrtoang"></a>`bohrToAng`
+
+```sml
+val bohrToAng : real
+```
+
+Bohr radius in Angstroms (`a_0 / Angstrom`), derived from [`PhysConst.bohrRadius`](../../units/sig/PHYS_CONST.md#val-bohrradius).
+
+### <a name="val-angtobohr"></a>`angToBohr`
+
+```sml
+val angToBohr : real
+```
+
+Angstroms to Bohr conversion factor (`1.0 / bohrToAng`).
+
+### <a name="val-autodebye"></a>`auToDebye`
+
+```sml
+val auToDebye : real
+```
+
+Atomic unit of electric dipole moment (`e * a_0`) in Debye, derived from [`PhysConst`](../../units/str/PhysConst.md).
 
 ## Gaussian Cube Grids and Marching Cubes
 
@@ -173,7 +179,7 @@ type isosurface = {
 }
 ```
 
-Indexed triangle mesh extracted from a 3D scalar field with smooth gradient vertex normals.
+Indexed triangle mesh extracted from a 3D scalar field with smooth vertex normals.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -181,44 +187,19 @@ Indexed triangle mesh extracted from a 3D scalar field with smooth gradient vert
 | <a name="fld-isosurface.normals"></a>`normals` | `Geom3d.vec3 vector` |  |
 | <a name="fld-isosurface.triangles"></a>`triangles` | `(int * int * int) vector` |  |
 
-### <a name="val-parsecube"></a>`parseCube`
+### <a name="val-checkgridbounds"></a>`checkGridBounds`
 
 ```sml
-val parseCube : string -> cube_grid
+val checkGridBounds : ChemLimits.limits * IntInf.int * IntInf.int * IntInf.int -> int * int * int
 ```
 
-`parseCube s` parses a Gaussian Cube file string `s` using [`ChemLimits.defaults`](../sig/CHEM_LIMITS.md#val-defaults).
+`checkGridBounds (lim, nx, ny, nz)` validates cube grid dimensions against `lim` and 31-bit bounds.
 
-**Raises** [`ChemError.Error`](../sig/CHEM_ERROR.md#exn-error) on malformed Cube syntax or exceeded [`ChemLimits.defaults`](../sig/CHEM_LIMITS.md#val-defaults).
+Checks `ChemLimits.validate lim`, strictly positive counts, `nx * ny * nz <= #maxCubeGridPoints lim` in [`IntInf`](../../basis/str/IntInf.md), and 31-bit vector size.
 
-**Example** `let val g = parseCube "t\nc\n1 0.0 0.0 0.0\n2 1.0 0.0 0.0\n2 0.0 1.0 0.0\n2 0.0 0.0 1.0\n1 1.0 0.0 0.0 0.0\n0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7\n" in #counts g = (2, 2, 2) andalso Vector.length (#values g) = 8 end`
+**Raises** [`ChemError.Error`](../sig/CHEM_ERROR.md#exn-error) with `Format` or `LimitExceeded` on invalid limits, non-positive dimensions, or exceeded limits.
 
-### <a name="val-parsecubewith"></a>`parseCubeWith`
-
-```sml
-val parseCubeWith : ChemLimits.limits -> string -> cube_grid
-```
-
-`parseCubeWith lim s` parses a Gaussian Cube file string `s` enforcing resource limits `lim`.
-
-Checks `nx > 0`, `ny > 0`, `nz > 0`, `nx * ny * nz <= #maxCubeGridPoints lim` in [`IntInf`](../../basis/str/IntInf.md),
-and `natoms <= #maxAtoms lim` before allocating the grid vector.
-
-**Raises** [`ChemError.Error`](../sig/CHEM_ERROR.md#exn-error) on syntax errors or exceeded `lim`.
-
-**Example** `let val g = parseCubeWith ChemLimits.strict "t\nc\n1 0.0 0.0 0.0\n1 1.0 0.0 0.0\n1 0.0 1.0 0.0\n1 0.0 0.0 1.0\n6 6.0 0.0 0.0 0.0\n1.5\n" in Vector.sub (#atomicNums g, 0) = 6 end`
-
-### <a name="val-tocube"></a>`toCube`
-
-```sml
-val toCube : cube_grid -> string
-```
-
-`toCube grid` serializes `grid` into standard Gaussian Cube text format.
-
-**Raises** [`ChemError.Error`](../sig/CHEM_ERROR.md#exn-error) with `Format` if array lengths or grid counts are inconsistent.
-
-**Example** `let val g = parseCube "t\nc\n1 0.0 0.0 0.0\n1 1.0 0.0 0.0\n1 0.0 1.0 0.0\n1 0.0 0.0 1.0\n1 1.0 0.0 0.0 0.0\n0.25\n" val g2 = parseCube (toCube g) in Real.abs (Vector.sub (#values g2, 0) - 0.25) < 1.0e~4 end`
+**Example** `checkGridBounds (ChemLimits.defaults, IntInf.fromInt 2, IntInf.fromInt 3, IntInf.fromInt 4) = (2, 3, 4)`
 
 ### <a name="val-marchingcubes"></a>`marchingCubes`
 
@@ -226,11 +207,11 @@ val toCube : cube_grid -> string
 val marchingCubes : {isoLevel : real} -> cube_grid -> isosurface
 ```
 
-`marchingCubes {isoLevel} grid` extracts a watertight isosurface mesh at `isoLevel` using 256-case Marching Cubes.
+`marchingCubes {isoLevel} grid` extracts a watertight isosurface mesh at `isoLevel` via [`MeshImplicit.marchingCubesAffine`](../../mesh/sig/MESH_IMPLICIT.md#val-marchingcubesaffine).
 
-Deduplicates vertices along shared grid edges and computes smooth central-difference gradient normals.
+Validates dimensions and `nx * ny * nz` in [`IntInf`](../../basis/str/IntInf.md) before grid conversion, delegates triclinic MC33 surface extraction to [`MeshImplicit`](../../mesh/str/MeshImplicit.md), and computes area-weighted smooth vertex normals.
 
-**Raises** [`ChemError.Error`](../sig/CHEM_ERROR.md#exn-error) with `Format` if `grid` counts or values are invalid.
+**Raises** [`ChemError.Error`](../sig/CHEM_ERROR.md#exn-error) with `Format` or `LimitExceeded` if `grid` counts, axes, or values are invalid.
 
 **Example** `let val g = {title = "s", comment = "c", origin = Geom3d.origin3, counts = (2, 2, 2), axes = (Geom3d.unitX, Geom3d.unitY, Geom3d.unitZ), atomicNums = Vector.fromList [], charges = Vector.fromList [], coords = Vector.fromList [], values = Vector.fromList [~1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]} val iso = marchingCubes {isoLevel = 0.0} g in Vector.length (#triangles iso) = 1 end`
 
@@ -238,7 +219,7 @@ Deduplicates vertices along shared grid edges and computes smooth central-differ
 | --- | --- | --- |
 | <a name="fld-marchingcubes.isolevel"></a>`isoLevel` | `real` |  |
 
-## Molden GTO Basis, Molecular Orbitals, and Grid Evaluation
+## Molden GTO Basis and Grid Evaluation
 
 ### <a name="type-gto_shell_kind"></a>`gto_shell_kind`
 
@@ -341,41 +322,37 @@ Parsed Molden document with atom coordinates in Bohr, basis shells, MOs, and vib
 | <a name="fld-molden_doc.vibfreqs"></a>`vibFreqs` | `real list` |  |
 | <a name="fld-molden_doc.vibmodes"></a>`vibModes` | `Geom3d.vec3 vector list` |  |
 
-### <a name="val-parsemolden"></a>`parseMolden`
+### <a name="val-shellbasiscount"></a>`shellBasisCount`
 
 ```sml
-val parseMolden : string -> molden_doc
+val shellBasisCount : {d : bool, f : bool, g : bool} -> gto_shell_kind -> int
 ```
 
-`parseMolden s` parses a Molden format string `s` using [`ChemLimits.defaults`](../sig/CHEM_LIMITS.md#val-defaults).
+`shellBasisCount sph k` returns the number of basis functions in a shell of kind `k` under spherical flags `sph`.
 
-**Raises** [`ChemError.Error`](../sig/CHEM_ERROR.md#exn-error) on syntax errors or exceeded [`ChemLimits.defaults`](../sig/CHEM_LIMITS.md#val-defaults).
+**Example** `shellBasisCount {d = true, f = false, g = false} ShellD = 5`
 
-**Example** `let val m = parseMolden "[Molden Format]\n[Atoms] AU\nH 1 1 0.0 0.0 0.0\n[GTO]\n1 0\ns 1 1.0\n1.0 1.0\n\n[MO]\nSym= 1a\nEne= -0.5\nSpin= Alpha\nOccup= 2.0\n1 1.0\n" in Vector.length (#atoms m) = 1 end`
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-shellbasiscount.d"></a>`d` | `bool` |  |
+| <a name="fld-shellbasiscount.f"></a>`f` | `bool` |  |
+| <a name="fld-shellbasiscount.g"></a>`g` | `bool` |  |
 
-### <a name="val-parsemoldenwith"></a>`parseMoldenWith`
+### <a name="val-totalaocount"></a>`totalAoCount`
 
 ```sml
-val parseMoldenWith : ChemLimits.limits -> string -> molden_doc
+val totalAoCount : {d : bool, f : bool, g : bool} -> gto_shell list -> int
 ```
 
-`parseMoldenWith lim s` parses a Molden format string `s` enforcing resource limits `lim`.
+`totalAoCount sph shells` sums the atomic-orbital basis function counts across `shells`.
 
-Converts `[Atoms] Angs` coordinates to Bohr and preserves `[Atoms] AU` coordinates directly.
+**Example** `totalAoCount {d = true, f = true, g = true} [{atomIdx = 0, kind = ShellS, primitives = []}, {atomIdx = 0, kind = ShellP, primitives = []}] = 4`
 
-**Raises** [`ChemError.Error`](../sig/CHEM_ERROR.md#exn-error) on syntax errors or exceeded `lim`.
-
-**Example** `let val m = parseMoldenWith ChemLimits.strict "[Molden Format]\n[Atoms] AU\nHe 1 2 0.0 0.0 0.0\n" in #atomicNum (Vector.sub (#atoms m, 0)) = 2 end`
-
-### <a name="val-tomolden"></a>`toMolden`
-
-```sml
-val toMolden : molden_doc -> string
-```
-
-`toMolden doc` serializes `doc` into Molden format text with `[Atoms] AU`.
-
-**Example** `let val m = parseMolden "[Molden Format]\n[Atoms] AU\nH 1 1 0.0 0.0 0.0\n" val m2 = parseMolden (toMolden m) in Vector.length (#atoms m2) = 1 end`
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-totalaocount.d"></a>`d` | `bool` |  |
+| <a name="fld-totalaocount.f"></a>`f` | `bool` |  |
+| <a name="fld-totalaocount.g"></a>`g` | `bool` |  |
 
 ### <a name="val-evaluatemoongrid"></a>`evaluateMoOnGrid`
 
@@ -394,7 +371,7 @@ Evaluates normalized Cartesian or real spherical Gaussian primitives and checks 
 
 **Raises** [`ChemError.Error`](../sig/CHEM_ERROR.md#exn-error) on out-of-range `moIdx`, inconsistent AO counts, or exceeded `limits`.
 
-**Example** `let val m = parseMolden "[Molden Format]\n[Atoms] AU\nH 1 1 0.0 0.0 0.0\n[GTO]\n1 0\ns 1 1.0\n1.0 1.0\n\n[MO]\nSym= 1s\nEne= -0.5\nSpin= Alpha\nOccup= 2.0\n1 1.0\n" val g = evaluateMoOnGrid {origin = Geom3d.origin3, counts = (1, 1, 1), axes = (Geom3d.unitX, Geom3d.unitY, Geom3d.unitZ), limits = ChemLimits.strict} m 0 in Vector.sub (#values g, 0) > 0.5 end`
+**Example** `let val doc : molden_doc = {atoms = Vector.fromList [{symbol = "H", atomicNum = 1, pos = Geom3d.origin3}], spherical = {d = false, f = false, g = false}, shells = [{atomIdx = 0, kind = ShellS, primitives = [{alpha = 1.0, coeff = 1.0}]}], mos = [{symmetry = "1s", energy = ~0.5, spin = "Alpha", occupation = 2.0, coeffs = Vector.fromList [1.0]}], vibFreqs = [], vibModes = []} val g = evaluateMoOnGrid {origin = Geom3d.origin3, counts = (1, 1, 1), axes = (Geom3d.unitX, Geom3d.unitY, Geom3d.unitZ), limits = ChemLimits.strict} doc 0 in Vector.sub (#values g, 0) > 0.5 end`
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -402,128 +379,6 @@ Evaluates normalized Cartesian or real spherical Gaussian primitives and checks 
 | <a name="fld-evaluatemoongrid.counts"></a>`counts` | `int * int * int` |  |
 | <a name="fld-evaluatemoongrid.axes"></a>`axes` | `Geom3d.vec3 * Geom3d.vec3 * Geom3d.vec3` |  |
 | <a name="fld-evaluatemoongrid.limits"></a>`limits` | `ChemLimits.limits` |  |
-
-## Quantum Chemistry Log Parsers (ORCA / Gaussian / Psi4)
-
-### <a name="type-qc_result"></a>`qc_result`
-
-```sml
-type qc_result = {
-  program : string,
-  coords : Geom3d.point3 vector,
-  atomicNums : int vector,
-  scfEnergies : real list,
-  moEnergies : real vector,
-  homoIndex : int option,
-  mulCharges : real vector option,
-  lowdinCharges : real vector option,
-  dipole : Geom3d.vec3 option,
-  vibFreqs : real vector,
-  basisCount : int,
-  converged : bool
-}
-```
-
-Normalized cclib-style electronic structure summary (`coords` in Angstrom, energies in Hartree, `dipole` in Debye, `vibFreqs` in cm^-1).
-
-| Field | Type | Description |
-| --- | --- | --- |
-| <a name="fld-qc_result.program"></a>`program` | `string` |  |
-| <a name="fld-qc_result.coords"></a>`coords` | `Geom3d.point3 vector` |  |
-| <a name="fld-qc_result.atomicnums"></a>`atomicNums` | `int vector` |  |
-| <a name="fld-qc_result.scfenergies"></a>`scfEnergies` | `real list` |  |
-| <a name="fld-qc_result.moenergies"></a>`moEnergies` | `real vector` |  |
-| <a name="fld-qc_result.homoindex"></a>`homoIndex` | `int option` |  |
-| <a name="fld-qc_result.mulcharges"></a>`mulCharges` | `real vector option` |  |
-| <a name="fld-qc_result.lowdincharges"></a>`lowdinCharges` | `real vector option` |  |
-| <a name="fld-qc_result.dipole"></a>`dipole` | `Geom3d.vec3 option` |  |
-| <a name="fld-qc_result.vibfreqs"></a>`vibFreqs` | `real vector` |  |
-| <a name="fld-qc_result.basiscount"></a>`basisCount` | `int` |  |
-| <a name="fld-qc_result.converged"></a>`converged` | `bool` |  |
-
-### <a name="val-parseorcalog"></a>`parseOrcaLog`
-
-```sml
-val parseOrcaLog : string -> qc_result
-```
-
-`parseOrcaLog s` parses an ORCA output log string `s` using [`ChemLimits.defaults`](../sig/CHEM_LIMITS.md#val-defaults).
-
-**Raises** [`ChemError.Error`](../sig/CHEM_ERROR.md#exn-error) on malformed numbers or exceeded [`ChemLimits.defaults`](../sig/CHEM_LIMITS.md#val-defaults).
-
-**Example** `let val r = parseOrcaLog "O   R   C   A\nFINAL SINGLE POINT ENERGY     -76.342848\nORCA TERMINATED NORMALLY\n" in #program r = "ORCA" andalso #converged r end`
-
-### <a name="val-parseorcalogwith"></a>`parseOrcaLogWith`
-
-```sml
-val parseOrcaLogWith : ChemLimits.limits -> string -> qc_result
-```
-
-`parseOrcaLogWith lim s` parses an ORCA output log string `s` in bounded memory under `lim`.
-
-**Raises** [`ChemError.Error`](../sig/CHEM_ERROR.md#exn-error) on exceeded `maxInputBytes`/`maxAtoms` or malformed numbers.
-
-**Example** `let val r = parseOrcaLogWith ChemLimits.strict "O   R   C   A\nFINAL SINGLE POINT ENERGY     -1.11\n" in List.length (#scfEnergies r) = 1 end`
-
-### <a name="val-parsegaussianlog"></a>`parseGaussianLog`
-
-```sml
-val parseGaussianLog : string -> qc_result
-```
-
-`parseGaussianLog s` parses a Gaussian output log string `s` using [`ChemLimits.defaults`](../sig/CHEM_LIMITS.md#val-defaults).
-
-**Raises** [`ChemError.Error`](../sig/CHEM_ERROR.md#exn-error) on malformed numbers or exceeded [`ChemLimits.defaults`](../sig/CHEM_LIMITS.md#val-defaults).
-
-**Example** `let val r = parseGaussianLog "Entering Gaussian System\nSCF Done:  E(RHF) =  -76.026772\nNormal termination of Gaussian\n" in #program r = "Gaussian" andalso #converged r end`
-
-### <a name="val-parsegaussianlogwith"></a>`parseGaussianLogWith`
-
-```sml
-val parseGaussianLogWith : ChemLimits.limits -> string -> qc_result
-```
-
-`parseGaussianLogWith lim s` parses a Gaussian output log string `s` in bounded memory under `lim`.
-
-**Raises** [`ChemError.Error`](../sig/CHEM_ERROR.md#exn-error) on exceeded `maxInputBytes`/`maxAtoms` or malformed numbers.
-
-**Example** `let val r = parseGaussianLogWith ChemLimits.strict "SCF Done:  E(RHF) =  -1.11\n" in List.length (#scfEnergies r) = 1 end`
-
-### <a name="val-parsepsi4log"></a>`parsePsi4Log`
-
-```sml
-val parsePsi4Log : string -> qc_result
-```
-
-`parsePsi4Log s` parses a Psi4 output log string `s` using [`ChemLimits.defaults`](../sig/CHEM_LIMITS.md#val-defaults).
-
-**Raises** [`ChemError.Error`](../sig/CHEM_ERROR.md#exn-error) on malformed numbers or exceeded [`ChemLimits.defaults`](../sig/CHEM_LIMITS.md#val-defaults).
-
-**Example** `let val r = parsePsi4Log "Psi4: An Open-Source Ab Initio Electronic Structure Package\n@DF-RHF Final Energy:   -76.026772\nPsi4 exiting successfully\n" in #program r = "Psi4" andalso #converged r end`
-
-### <a name="val-parsepsi4logwith"></a>`parsePsi4LogWith`
-
-```sml
-val parsePsi4LogWith : ChemLimits.limits -> string -> qc_result
-```
-
-`parsePsi4LogWith lim s` parses a Psi4 output log string `s` in bounded memory under `lim`.
-
-**Raises** [`ChemError.Error`](../sig/CHEM_ERROR.md#exn-error) on exceeded `maxInputBytes`/`maxAtoms` or malformed numbers.
-
-**Example** `let val r = parsePsi4LogWith ChemLimits.strict "@RHF Final Energy:   -1.11\n" in List.length (#scfEnergies r) = 1 end`
-
-### <a name="val-parseqclog"></a>`parseQcLog`
-
-```sml
-val parseQcLog : string -> qc_result
-```
-
-`parseQcLog s` auto-detects ORCA, Gaussian, or Psi4 format and parses `s`.
-
-**Raises** [`ChemError.Error`](../sig/CHEM_ERROR.md#exn-error) with `Format` if the log format is unrecognized.
-
-**Example** `let val r = parseQcLog "Entering Gaussian System\nSCF Done:  E(RHF) =  -76.026\n" in #program r = "Gaussian" end`
 
 ## Huckel Molecular Orbital (HMO) Solver
 
@@ -575,7 +430,7 @@ fills electrons by Aufbau/Hund rules, and computes Coulson net pi charges and pi
 
 ## See also
 
-[`CHEM_ERROR`](../sig/CHEM_ERROR.md), [`CHEM_LIMITS`](../sig/CHEM_LIMITS.md), [`CHEM_MOL`](../sig/CHEM_MOL.md), `Geom3d`, `Lapack`
+[`CHEM_ERROR`](../sig/CHEM_ERROR.md), [`CHEM_LIMITS`](../sig/CHEM_LIMITS.md), [`CHEM_MOL`](../sig/CHEM_MOL.md), `Geom3d`, `Lapack`, `MeshImplicit`, `PhysConst`
 
 ---
 

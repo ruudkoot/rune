@@ -195,7 +195,7 @@ struct
       val () = Binary.setU32LE (b, 8, 0w2000000000)
       val strictLim : GisLimits.limits = {
         maxCoords = 100, maxRings = 32, maxParts = 32, maxNestingDepth = 16,
-        maxInputBytes = 1024, maxGridCells = 64, maxBufferSegments = 64, maxOverlayNodes = 64
+        maxInputBytes = IntInf.fromInt 1024, maxGridCells = 64, maxBufferSegments = 64, maxOverlayNodes = 64
       }
     in
       raises ("reject bad FlatGeobuf magic", isCode E.FormatError, fn () =>

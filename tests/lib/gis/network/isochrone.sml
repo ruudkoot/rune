@@ -1,4 +1,4 @@
-(* libraries: test/unit graph geom2d gis gis/io gis/network *)
+(* libraries: test/unit graph geom2d gis gis/network *)
 (* Unit tests for GeoIsochrone (bounded Dijkstra edge-interpolation, valid
    nested GeoGeom.Polygon bands strictly enclosing reachable nodes)
    (docs/plans/lib/gis.md, M16). *)

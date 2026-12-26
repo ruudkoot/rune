@@ -1,6 +1,6 @@
 (* Pure Standard ML '97 bioinformatics visualizations over lib/draw, lib/viz,
    lib/plot, and lib/bio (docs/plans/lib/bio.md). Rune-only (AGENTS.md). *)
-requires collections color geom2d font draw viz plot bio end
+requires collections color geom2d font draw viz plot bio bio/io end
 exports (signature BIO_VIZ_THEME, structure BioVizTheme,
          signature BIO_VIZ_PHYLO, structure BioVizPhylo,
          signature BIO_VIZ_TRACK, structure BioVizTrack,

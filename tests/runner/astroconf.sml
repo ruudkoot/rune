@@ -560,7 +560,7 @@ struct
         Fits.KeyCard {keyword = "PV2_6", value = Fits.ValReal ~0.01, comment = NONE},
         Fits.KeyCard {keyword = "RADESYS", value = Fits.ValString "ICRS", comment = NONE}
       ]
-      val wTpv = Wcs.fromFitsHeader {header = hdrTpv, alt = NONE, docOpt = NONE}
+      val wTpv = AstroIo.wcsFromFitsHeader {header = hdrTpv, alt = NONE, docOpt = NONE}
       val tpvSky = Wcs.pixToSky Wcs.FitsOneBased wTpv (600.0, 450.0)
       val (tx, ty) = Wcs.skyToPix Wcs.FitsOneBased obs0 wTpv tpvSky
       val tpvErr = Real.max (Real.abs (tx - 600.0), Real.abs (ty - 450.0))
@@ -583,7 +583,7 @@ struct
         Fits.KeyCard {keyword = "CRVAL2", value = Fits.ValReal 0.0, comment = NONE},
         Fits.KeyCard {keyword = "CDELT2", value = Fits.ValReal 10.0, comment = NONE}
       ]
-      val wSt = Wcs.fromFitsHeader {header = hdrSpecTime, alt = NONE, docOpt = NONE}
+      val wSt = AstroIo.wcsFromFitsHeader {header = hdrSpecTime, alt = NONE, docOpt = NONE}
       val worldV = Wcs.pixToWorld Wcs.FitsOneBased wSt (Vector.fromList [11.0, 5.0])
       val pixBack = Wcs.worldToPix Wcs.FitsOneBased wSt worldV
       val stErr = Real.max (Real.abs (Vector.sub (pixBack, 0) - 11.0), Real.abs (Vector.sub (pixBack, 1) - 5.0))
@@ -824,8 +824,8 @@ struct
       val deMorgan =
         AstroMoc.smocToAscii (AstroMoc.smocComplement (AstroMoc.smocUnion (m1, m2))) =
         AstroMoc.smocToAscii (AstroMoc.smocIntersection (mc, AstroMoc.smocComplement m2))
-      val mJson = AstroMoc.smocFromJson AstroError.strictLimits (AstroMoc.smocToJson m1)
-      val mFits = AstroMoc.smocFromFits (AstroMoc.smocToFits m1)
+      val mJson = AstroIo.smocFromJson AstroError.strictLimits (AstroIo.smocToJson m1)
+      val mFits = AstroIo.smocFromFits (AstroIo.smocToFits m1)
       val codecOk =
         AstroMoc.smocToAscii mJson = AstroMoc.smocToAscii m1
         andalso AstroMoc.smocToAscii mFits = AstroMoc.smocToAscii m1
@@ -901,8 +901,8 @@ struct
         nutation = AstroFrame.Iau2006_2000A
       }
       val targ = AstroFrame.icrsDeg (270.0, 10.0)
-      val bvel = AstroSpec.barycentricVelCorr AstroEphem.BuiltInEpv00 obsCtx targ
-      val btim = AstroSpec.barycentricTimeCorr AstroEphem.BuiltInEpv00 obsCtx targ
+      val bvel = AstroEphem.barycentricVelCorr AstroEphem.BuiltInEpv00 obsCtx targ
+      val btim = AstroEphem.barycentricTimeCorr AstroEphem.BuiltInEpv00 obsCtx targ
 
       val avCcm = AstroSpec.extinctionAv (AstroSpec.Ccm89 {rv = 3.1}, 1.0, 5500.0)
       val avOd94 = AstroSpec.extinctionAv (AstroSpec.ODonnell94 {rv = 3.1}, 1.0, 5500.0)
@@ -981,7 +981,7 @@ struct
       val aEll = 6.25
       val bEll = 3.75
       val apRes = AstroPhot.aperturePhotometry {mode = AstroPhot.Exact, annulusOpt = NONE} {
-        image = flatOnes, errorOpt = NONE, maskOpt = NONE,
+        image = AstroIo.fitsArrayToImage2d flatOnes, errorOpt = NONE, maskOpt = NONE,
         apertures = Vector.fromList [
           AstroPhot.CircleAp {x = 31.3, y = 31.7, r = rCirc},
           AstroPhot.EllipseAp {x = 31.3, y = 31.7, a = aEll, b = bEll, thetaRad = 0.6}
@@ -1000,10 +1000,11 @@ struct
           in
             100.0 + g
           end)
+      val synthImg2d = AstroIo.fitsArrayToImage2d synthImg
       val bg = AstroPhot.estimateBackground {
         boxWidth = 32, boxHeight = 32, filterWidth = 3, filterHeight = 3, sigmaClip = 3.0, maxIters = 5
-      } {image = synthImg, maskOpt = NONE}
-      val subImg = AstroPhot.subtractBackground (synthImg, bg)
+      } {image = synthImg2d, maskOpt = NONE}
+      val subImg = AstroPhot.subtractBackground (synthImg2d, bg)
       val psfFit = AstroPhot.fitPsfStar {
         model = AstroPhot.Gaussian2d {sigmaX = 2.0, sigmaY = 2.0, thetaRad = 0.0},
         fitBoxSize = 15,
@@ -1141,7 +1142,7 @@ struct
         }
         val (jd1, jd2) = AstroTime.toJd2 (AstroTime.convert AstroTime.defaultContext AstroTime.TT tmUtc)
         val nut = AstroFrame.nutation (AstroFrame.Iau2006_2000A, AstroTime.convert AstroTime.defaultContext AstroTime.TT tmUtc)
-        val bvel = AstroSpec.barycentricVelCorr AstroEphem.BuiltInEpv00 obsCtx (AstroFrame.icrsDeg (270.0, 10.0))
+        val bvel = AstroEphem.barycentricVelCorr AstroEphem.BuiltInEpv00 obsCtx (AstroFrame.icrsDeg (270.0, 10.0))
         val dl = AstroCosmo.luminosityDistanceMpc AstroCosmo.planck18 1.0
         val pyCode = String.concat [
           "import sys, erfa\n",
@@ -1247,7 +1248,7 @@ struct
             cdMatrix = ((~0.000277777778, 0.0), (0.0, 0.000277777778)),
             distortion = Wcs.NoDistortion
           }
-          val hdr = Wcs.toFitsHeader {wcs = w, alt = NONE}
+          val hdr = AstroIo.wcsToFitsHeader {wcs = w, alt = NONE}
           val fitsPath = OS.Path.concat (dir, "rune_wcs.fits")
           val arr = FitsArray.fromReals2d {width = 16, height = 16, bitpix = FitsArray.F32} (fn _ => 0.0)
           val () = Fits.writeFile Fits.defaultWriteOptions (fitsPath, Vector.fromList [Fits.primaryHdu (hdr, SOME arr)])
@@ -1351,7 +1352,7 @@ struct
       let
         val ones = FitsArray.fromReals2d {width = 32, height = 32, bitpix = FitsArray.F64} (fn _ => 1.0)
         val ap = AstroPhot.aperturePhotometry {mode = AstroPhot.Exact, annulusOpt = NONE} {
-          image = ones, errorOpt = NONE, maskOpt = NONE,
+          image = AstroIo.fitsArrayToImage2d ones, errorOpt = NONE, maskOpt = NONE,
           apertures = Vector.fromList [AstroPhot.CircleAp {x = 15.2, y = 15.7, r = 4.3}]
         }
         val fluxR = #flux (Vector.sub (ap, 0))
@@ -1397,7 +1398,7 @@ struct
               val doc = Fits.readFile opts path
               val () =
                 if Vector.length doc > 0 then
-                  (ignore (Wcs.fromFitsHeader {
+                  (ignore (AstroIo.wcsFromFitsHeader {
                      header = #header (Vector.sub (doc, 0)),
                      alt = NONE,
                      docOpt = SOME doc
@@ -1518,7 +1519,7 @@ struct
         val () = List.app (fn path =>
           let
             val src = ByteSource.fromFile path
-            val idx = AstroSolve.readAstrometryNetIndex AstroError.defaultLimits src
+            val idx = AstroIo.readAstrometryNetIndex AstroError.defaultLimits src
             val () = ByteSource.close src
             val info = AstroSolve.indexInfo idx
           in

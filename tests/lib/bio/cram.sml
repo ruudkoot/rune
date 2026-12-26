@@ -1,4 +1,4 @@
-(* libraries: test/unit test/property random collections compress io bio *)
+(* libraries: test/unit test/property random collections compress io bio bio/io *)
 (* Unit and QuickCheck tests for BioCram (CRAM 3.0 & CRAM 3.1, reference modes,
    .crai indexing, limits/bombs, and SAM == BAM == CRAM 3.0 == CRAM 3.1). *)
 structure BioCramTests =

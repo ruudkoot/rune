@@ -14,6 +14,8 @@ struct
     | TopologyError
     | LimitExceeded
     | FormatError
+    | InvalidConfig
+    | InvalidInput
 
   type error = {
     code : error_code,
@@ -35,6 +37,8 @@ struct
     | TopologyError => "TopologyError"
     | LimitExceeded => "LimitExceeded"
     | FormatError => "FormatError"
+    | InvalidConfig => "InvalidConfig"
+    | InvalidInput => "InvalidInput"
 
   fun toString ({code, message, detail} : error) : string =
     case detail of

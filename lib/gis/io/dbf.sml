@@ -504,11 +504,11 @@ struct
           failFmtDet ("invalid DBF header length", Int.toString headerBytes)
         else if IntInf.fromInt headerBytes > totalSize then
           failFmt "DBF header length exceeds input size"
-        else if headerBytes > #maxInputBytes lim then
+        else if IntInf.fromInt headerBytes > #maxInputBytes lim then
           failLim "DBF header length exceeds GisLimits.maxInputBytes"
         else if recordBytes < 1 then
           failFmtDet ("invalid DBF record length", Int.toString recordBytes)
-        else if recordBytes > #maxInputBytes lim then
+        else if IntInf.fromInt recordBytes > #maxInputBytes lim then
           failLim "DBF record length exceeds GisLimits.maxInputBytes"
         else ()
       val expectedDataBytes = recCountInf * IntInf.fromInt recordBytes
@@ -666,8 +666,8 @@ struct
       val lim = #limits opts
       val r = openReader opts src
       val hdr = readerHeader r
-      val totalBytes = #recordCount hdr * #recordBytes hdr
-      val _ = L.checkInputBytes (lim, #headerBytes hdr + totalBytes)
+      val totalBytes = IntInf.* (IntInf.fromInt (#recordCount hdr), IntInf.fromInt (#recordBytes hdr))
+      val _ = L.checkInputBytes (lim, IntInf.+ (IntInf.fromInt (#headerBytes hdr), totalBytes))
       val _ = L.checkCoords (lim, #recordCount hdr)
       fun collect acc =
         case nextRow r of
@@ -681,7 +681,7 @@ struct
   fun decodeWith opts bytes =
     let
       val _ = L.validate (#limits opts)
-      val _ = L.checkInputBytes (#limits opts, Word8Vector.length bytes)
+      val _ = L.checkInputBytes (#limits opts, IntInf.fromInt (Word8Vector.length bytes))
     in
       readSource opts (ByteSource.fromBytes bytes)
     end

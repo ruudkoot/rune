@@ -209,13 +209,13 @@ struct
       val () = need (approx (1.0e~12, AstroMoc.smocSkyFraction smocFromAsc, fU),
                      "SMOC ASCII round-trip failed")
 
-      val jsonVal = AstroMoc.smocToJson smocUnion
-      val smocFromJs = AstroMoc.smocFromJson AstroError.defaultLimits jsonVal
+      val jsonVal = AstroIo.smocToJson smocUnion
+      val smocFromJs = AstroIo.smocFromJson AstroError.defaultLimits jsonVal
       val () = need (approx (1.0e~12, AstroMoc.smocSkyFraction smocFromJs, fU),
                      "SMOC JSON round-trip failed")
 
-      val smocFitsHdu = AstroMoc.smocToFits smocUnion
-      val smocFromFt = AstroMoc.smocFromFits smocFitsHdu
+      val smocFitsHdu = AstroIo.smocToFits smocUnion
+      val smocFromFt = AstroIo.smocFromFits smocFitsHdu
       val () = need (approx (1.0e~12, AstroMoc.smocSkyFraction smocFromFt, fU),
                      "SMOC FITS round-trip failed")
       val smocFitsBytes = Fits.writeBytes Fits.defaultWriteOptions

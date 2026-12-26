@@ -1,4 +1,4 @@
-(* libraries: test/unit compress io pretty geom3d chem *)
+(* libraries: test/unit compress io pretty geom3d chem chem/io *)
 (* Consolidated unit tests for ChemMolFile, ChemStandardize, ChemFormat, ChemRepl,
    ChemFingerprint, and ChemDescriptor. *)
 structure ChemFormatsFpDescTests =
@@ -152,8 +152,8 @@ struct
       val asp = ChemSmiles.parse "CC(=O)Oc1ccccc1C(=O)O"
       val murcko = ChemStandardize.murckoScaffold asp
       val murckoGen = ChemStandardize.murckoGeneric (ChemSmiles.parse "Cc1cccnc1")
-      val brics = ChemStandardize.bricsDecompose (ChemSmiles.parse "CC(=O)OCC")
-      val recap = ChemStandardize.recapDecompose (ChemSmiles.parse "CC(=O)OCC")
+      val brics = ChemStandardize.bricsDecomposeWith ChemSmiles.toCanonicalSmiles (ChemSmiles.parse "CC(=O)OCC")
+      val recap = ChemStandardize.recapDecomposeWith ChemSmiles.toCanonicalSmiles (ChemSmiles.parse "CC(=O)OCC")
       val scaffOk =
         ChemSmiles.toCanonicalSmiles murcko = "c1ccccc1"
         andalso ChemSmiles.toCanonicalSmiles murckoGen = "C1CCCCC1"
@@ -169,7 +169,7 @@ struct
   fun testFormatDocsAndRepl () =
     let
       val etoh = ChemSmiles.parse "CCO"
-      val rxn = ChemReaction.parseSmirks "C.O>>CO"
+      val rxn = ChemReactionIo.parseSmirks "C.O>>CO"
       val docMol = Pretty.render 80 (ChemFormat.molToDoc {ascii = true, maxAtoms = 10} etoh)
       val docRxn = Pretty.render 80 (ChemFormat.reactionToDoc {ascii = true, maxAtoms = 10} rxn)
       val () = ChemRepl.installPrinters ()

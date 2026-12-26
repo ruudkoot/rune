@@ -170,7 +170,7 @@ Auto-sanitizes `Unsanitized` targets and enforces `maxMatchStates`.
 
 **Raises** [`ChemError.Error`](../sig/CHEM_ERROR.md#exn-error) on limit errors or invalid sanitization of `mol`.
 
-**Example** `length (matches (compile "c1ccccc1", ChemSmiles.parse "c1ccccc1")) = 1`
+**Example** `let val b = ChemMol.Builder.new () val c6 = {atomicNum = 6, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []} val _ = (ChemMol.Builder.addAtom (b, c6); ChemMol.Builder.addAtom (b, c6); ChemMol.Builder.addBond (b, {src = 0, dst = 1, order = ChemMol.Single, aromatic = false, conjugated = false, stereo = ChemMol.BondStereoNone, cip = NONE, dir = ChemMol.DirNone, stereoAtoms = NONE})) in length (matches (compile "C-C", ChemMol.Builder.freeze b)) = 1 end`
 
 ### <a name="val-hasmatch"></a>`hasMatch`
 
@@ -184,7 +184,7 @@ Auto-sanitizes `Unsanitized` targets and enforces `maxMatchStates`.
 
 **Raises** [`ChemError.Error`](../sig/CHEM_ERROR.md#exn-error) on limit errors or invalid sanitization of `mol`.
 
-**Example** `hasMatch (compile "[CX4;H3]", ChemSmiles.parse "CCO") andalso not (hasMatch (compile "c1ccccc1", ChemSmiles.parse "CCO"))`
+**Example** `let val b = ChemMol.Builder.new () val c6 = {atomicNum = 6, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []} val _ = (ChemMol.Builder.addAtom (b, c6); ChemMol.Builder.addAtom (b, c6); ChemMol.Builder.addBond (b, {src = 0, dst = 1, order = ChemMol.Single, aromatic = false, conjugated = false, stereo = ChemMol.BondStereoNone, cip = NONE, dir = ChemMol.DirNone, stereoAtoms = NONE})) val m = ChemMol.Builder.freeze b in hasMatch (compile "[CX4;H3]", m) andalso not (hasMatch (compile "c1ccccc1", m)) end`
 
 ### <a name="val-isisomorphic"></a>`isIsomorphic`
 
@@ -198,7 +198,7 @@ Auto-sanitizes `Unsanitized` inputs and checks tetrahedral and double-bond stere
 
 **Raises** [`ChemError.Error`](../sig/CHEM_ERROR.md#exn-error) on limit errors or invalid sanitization.
 
-**Example** `isIsomorphic {includeStereo = true} (ChemSmiles.parse "OCC", ChemSmiles.parse "CCO")`
+**Example** `isIsomorphic {includeStereo = true} (ChemMol.empty, ChemMol.empty)`
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -221,7 +221,7 @@ Uses state-bounded branch-and-bound respecting `maxMcsStates`, setting `canceled
 
 **Raises** [`ChemError.Error`](../sig/CHEM_ERROR.md#exn-error) on limit errors or invalid sanitization of any molecule in `mols`.
 
-**Example** `#numAtoms (findMcs {atomCompare = McsAtomElements, bondCompare = McsBondOrderExact, ringMatchesRingOnly = false, completeRingsOnly = false, limits = ChemLimits.defaults} [ChemSmiles.parse "CCO", ChemSmiles.parse "CCCO"]) = 3`
+**Example** `let val b = ChemMol.Builder.new () val c6 = {atomicNum = 6, formalCharge = 0, isotope = NONE, explicitH = 0, implicitH = 0, radicals = 0, aromatic = false, hybridization = ChemMol.HybUnspecified, stereo = ChemMol.AtomStereoNone, cip = NONE, atomMap = NONE, props = []} val _ = (ChemMol.Builder.addAtom (b, c6); ChemMol.Builder.addAtom (b, c6); ChemMol.Builder.addBond (b, {src = 0, dst = 1, order = ChemMol.Single, aromatic = false, conjugated = false, stereo = ChemMol.BondStereoNone, cip = NONE, dir = ChemMol.DirNone, stereoAtoms = NONE})) val m = ChemMol.Builder.freeze b in #numAtoms (findMcs {atomCompare = McsAtomElements, bondCompare = McsBondOrderExact, ringMatchesRingOnly = false, completeRingsOnly = false, limits = ChemLimits.defaults} [m, m]) = 2 end`
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -232,7 +232,7 @@ Uses state-bounded branch-and-bound respecting `maxMcsStates`, setting `canceled
 
 ## See also
 
-[`CHEM_MOL`](../sig/CHEM_MOL.md), [`CHEM_PERCEIVE`](../sig/CHEM_PERCEIVE.md), [`CHEM_SMILES`](../sig/CHEM_SMILES.md), [`CHEM_LIMITS`](../sig/CHEM_LIMITS.md), `GraphIso`, `GraphStruct`
+[`CHEM_MOL`](../sig/CHEM_MOL.md), [`CHEM_PERCEIVE`](../sig/CHEM_PERCEIVE.md), [`CHEM_LIMITS`](../sig/CHEM_LIMITS.md), `GraphIso`, `GraphStruct`
 
 ---
 

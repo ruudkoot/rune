@@ -71,14 +71,14 @@ sig
   (* `velocityToRedshift (conv, velMS)` converts radial velocity in m/s to redshift `z`. *)
   val velocityToRedshift : doppler_convention * real -> real
 
-  (* `barycentricVelCorr prov obsCtx target` computes the observer's barycentric velocity correction (m/s) toward `target` (matching `astropy` cm/s precision). *)
-  val barycentricVelCorr : AstroEphem.provider -> AstroFrame.obs_context -> AstroFrame.sky_coord -> real
+  (* `barycentricVelCorrFromState state obsCtx target` computes the barycentric velocity correction (m/s) toward `target` from Earth's state. *)
+  val barycentricVelCorrFromState : {earthBaryState : {posKm : AstroConst.vec3, velKmS : AstroConst.vec3}} -> AstroFrame.obs_context -> AstroFrame.sky_coord -> real
 
-  (* `heliocentricVelCorr prov obsCtx target` computes the observer's heliocentric velocity correction (m/s) toward `target`. *)
-  val heliocentricVelCorr : AstroEphem.provider -> AstroFrame.obs_context -> AstroFrame.sky_coord -> real
+  (* `heliocentricVelCorrFromState state obsCtx target` computes the heliocentric velocity correction (m/s) toward `target` from Earth's state. *)
+  val heliocentricVelCorrFromState : {earthHelioState : {posKm : AstroConst.vec3, velKmS : AstroConst.vec3}} -> AstroFrame.obs_context -> AstroFrame.sky_coord -> real
 
-  (* `barycentricTimeCorr prov obsCtx target` computes light-travel time offset `(BJD_TDB - JD_TDB)` in seconds toward `target`. *)
-  val barycentricTimeCorr : AstroEphem.provider -> AstroFrame.obs_context -> AstroFrame.sky_coord -> real
+  (* `barycentricTimeCorrFromState state obsCtx target` computes `(BJD_TDB - JD_TDB)` in seconds toward `target` from Earth/Sun positions. *)
+  val barycentricTimeCorrFromState : {earthBaryPosKm : AstroConst.vec3, sunBaryPosKm : AstroConst.vec3} -> AstroFrame.obs_context -> AstroFrame.sky_coord -> real
 
   (* ---- Atmospheric Airmass & Galactic Dust Extinction ---- *)
 

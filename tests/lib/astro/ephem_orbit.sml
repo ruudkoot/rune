@@ -1,4 +1,4 @@
-(* libraries: test/unit test/property calendar io xml json astro *)
+(* libraries: test/unit test/property calendar io xml json astro astro/io astro/ephem *)
 (* Unit and QuickCheck property tests for AstroEphem and AstroOrbit. *)
 structure AstroEphemOrbitTests =
 struct
@@ -884,14 +884,14 @@ struct
         "  </tleParameters></data></segment></body>",
         "</omm>"
       ]
-      val ommXml = AstroOrbit.parseOmmXml (Xml.parse ommXmlText)
+      val ommXml = AstroIo.parseOmmXml (Xml.parse ommXmlText)
       val ommJsonText =
         "[{\"OBJECT_NAME\":\"ISS (ZARYA)\",\"OBJECT_ID\":\"1998-067A\"," ^
         "\"EPOCH\":\"2024-06-15T12:00:00.000\",\"MEAN_MOTION\":15.50123456," ^
         "\"ECCENTRICITY\":0.0006789,\"INCLINATION\":51.6416," ^
         "\"RA_OF_ASC_NODE\":123.4567,\"ARG_OF_PERICENTER\":45.6789," ^
         "\"MEAN_ANOMALY\":10.1234,\"NORAD_CAT_ID\":25544,\"BSTAR\":0.0001234}]"
-      val ommJson = AstroOrbit.parseOmmJson (Json.parse ommJsonText)
+      val ommJson = AstroIo.parseOmmJson (Json.parse ommJsonText)
 
       (* propagateSgp4Time and predictPasses *)
       val loc = AstroFrame.makeLocation {lonDeg = ~75.0, latDeg = 40.0, heightM = 100.0}

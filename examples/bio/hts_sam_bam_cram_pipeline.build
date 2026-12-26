@@ -1,2 +1,2 @@
-libraries io pretty bio end
+libraries io pretty bio bio/io end
 files hts_sam_bam_cram_pipeline.sml end

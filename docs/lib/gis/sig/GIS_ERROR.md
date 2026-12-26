@@ -39,6 +39,8 @@ sig
     | <a href="#con-topologyerror">TopologyError</a>
     | <a href="#con-limitexceeded">LimitExceeded</a>
     | <a href="#con-formaterror">FormatError</a>
+    | <a href="#con-invalidconfig">InvalidConfig</a>
+    | <a href="#con-invalidinput">InvalidInput</a>
   type <a href="#type-error">error</a> = {
     <a href="#fld-error.code">code</a> : error_code,
     <a href="#fld-error.message">message</a> : string,
@@ -67,6 +69,8 @@ datatype error_code =
   | TopologyError
   | LimitExceeded
   | FormatError
+  | InvalidConfig
+  | InvalidInput
 ```
 
 Machine-readable classification of geospatial errors across `lib/gis`.
@@ -83,6 +87,8 @@ Machine-readable classification of geospatial errors across `lib/gis`.
 | <a name="con-topologyerror"></a>`TopologyError` |  | Planar or spherical topological operation failure. |
 | <a name="con-limitexceeded"></a>`LimitExceeded` |  | Input or intermediate allocation exceeded [`GisLimits.limits`](../sig/GIS_LIMITS.md#type-limits). |
 | <a name="con-formaterror"></a>`FormatError` |  | Malformed external format or polyline encoding. |
+| <a name="con-invalidconfig"></a>`InvalidConfig` |  | Invalid limits or configuration parameter. |
+| <a name="con-invalidinput"></a>`InvalidInput` |  | Negative count or invalid scalar input argument. |
 
 ### <a name="type-error"></a>`error`
 
