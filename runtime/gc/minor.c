@@ -6,6 +6,7 @@
    the barrier marked (gc_write) and in the large objects made since the
    last minor collection, whose fill has no barrier (gc.born). */
 #include "gc/gc.h"
+#include "fiber.h"
 #include "sys/sys.h"
 #include <string.h>
 
@@ -210,7 +211,7 @@ static void promote_obj(VM *vm, Obj **o) {
 __attribute__((always_inline))
 #endif
 static inline size_t minor_frames(VM *vm, const FrameRef *fr, size_t nf, size_t at, size_t rec, int record) {
-    uint64_t *bits = vm->fiber->seen.roots;
+    uint64_t *bits = vm->seen->roots;
     size_t live = 0;
 #define MINOR_VISIT(vm_, v_) (live++, promote_value((vm_), (v_)), record ? gc_stack_bit((vm_), (v_), rec) : (void)0)
     for (size_t k = 0; k + 1 < nf; k++) {
@@ -262,14 +263,14 @@ static void minor_stack(VM *vm, size_t low) {
     size_t nf = vm_frames_from(vm, low, &fr);   /* the frames from the watermark's up (native-frames.md, M3) */
     size_t at = nf && low ? fr[0].head : 0, live = 0, from = at, rec = 0;
     if (!vm->shared->frame_live) {
-        vm->fiber->seen.valid = 0;   /* every slot a root: no summary */
+        vm->seen->valid = 0;   /* every slot a root: no summary */
         for (; at < vm->sp; at++) { live++; promote_value(vm, &vm->stack[at]); }
     } else {
-        if ((vm->gc.fulls || vm->gc.cycles) && low <= vm->fiber->seen.low && from <= vm->fiber->seen.valid)
+        if ((vm->gc.fulls || vm->gc.cycles) && low <= vm->seen->low && from <= vm->seen->valid)
             rec = gc_stack_record(vm, fr, nf, from);
         live = rec ? minor_frames_kept(vm, fr, nf, at, rec) : minor_frames_bare(vm, fr, nf, at);
     }
-    if (!rec && low < vm->fiber->seen.low) vm->fiber->seen.low = low;
+    if (!rec && low < vm->seen->low) vm->seen->low = low;
     vm_clean_stack(vm);   /* the stack's clean part, above sp (gc_stack_roots, M6) */
     if (rec) {
         caf_record(vm, fr, nf, from, rec);
@@ -277,6 +278,32 @@ static void minor_stack(VM *vm, size_t low) {
     }
     vm->gc_counts.slots += vm->sp - from;
     vm->gc_counts.live_slots += live;
+}
+
+/* The fibers' part of the roots (fibers.c): the running one's values, and
+   the values and the stacks, from each one's watermark up, of those that
+   ran, were given a value or were made since the last minor collection;
+   no other holds anything young */
+static void promote_root(VM *vm, Value *v) { (void)promote_value(vm, v); }
+static void minor_fibers(VM *vm) {
+    Fibers *s = &vm->shared->sched;
+    gc_fiber_values(vm, vm->fiber, promote_root);
+    if (!s->ntouched) return;
+    FiberWalk w;
+    fiber_walk_begin(vm, &w);
+    for (size_t i = 0; i < s->ntouched; i++) {
+        Fiber *f = s->touched[i];
+        f->touched = 0;
+        if (f == w.runs || f->state >= FIBER_ENDED) continue;
+        gc_fiber_values(vm, f, promote_root);
+        fiber_walk_in(vm, f);
+        size_t low = vm_frames_low(vm);
+        minor_stack(vm, low < vm_frame_id(vm) ? low : vm_frame_id(vm));
+        vm_frames_mark_low(vm, vm_frame_id(vm));
+        fiber_walk_out(vm, f);
+    }
+    s->ntouched = 0;
+    fiber_walk_end(vm, &w);
 }
 
 /* The fields of o that lie in [lo, hi), promoted: from the first in the
@@ -410,6 +437,7 @@ static void minor_into(VM *vm) {
     MINOR_ROOTS(vm, PROMOTE_ROOT_VALUE, PROMOTE_ROOT_OBJ, promote_global, low);
 #undef PROMOTE_ROOT_VALUE
 #undef PROMOTE_ROOT_OBJ
+    if (vm->shared->sched.used) minor_fibers(vm);
     for (Chunk *c = g->first; c; c = c->next) scan_dirty(vm, c);
     for (Chunk *c = g->los; c; c = c->next) scan_dirty(vm, c);
     for (size_t i = 0; i < g->nborn; i++) {

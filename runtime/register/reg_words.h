@@ -19,6 +19,15 @@
 
 #define RUN_JIT (RUNE_JIT != 0)
 
+/* a condition that seldom holds: said to the C compiler where a path that
+   few programs take would cost every other instruction of the loop a
+   register (a switch of fibers did, 0.3 machine instructions each) */
+#ifdef __GNUC__
+#define RARELY(c) __builtin_expect((c) != 0, 0)
+#else
+#define RARELY(c) (c)
+#endif
+
 #if defined(__GNUC__) && !defined(RUNE_SWITCH)
 #define THREADED 1
 /* a computed goto is not ISO C, which -pedantic says of every one */

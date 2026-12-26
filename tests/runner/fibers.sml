@@ -1,0 +1,266 @@
+(* Fibers (docs/runtime.md, Fibers; docs/plans/concurrent-runtime, M7): the
+   programs of tests/fibers over the primitives (--allow-prim), each a job
+   `fibers/NAME`, which prints a line FAIL for what it finds.
+
+   Each program is compiled to the register bytecode at -O0, -O1 and -O2,
+   with the lint, and each build runs on runevm in every way that the
+   kernels of suspensions run (Thunks.registerWays: interpreted, in every
+   mode of the JIT, checked, under the collectors' stresses, on the VM whose
+   collector sets the header's bits and on the census VM) and in each of
+   `collections` interpreted, at tier 1, at tier 2 and under the
+   invalidations of --jit-stress. Every run prints the program's
+   `.expected`, and every run of a build counts the same instructions,
+   bytes and objects.
+
+   Beside that: `ends`, the ways a program with fibers is over; `engines`,
+   what the primitives do on the VMs that run no fibers, the stack VM and
+   native code; `images`, that no image is saved of one; and `deep` with a
+   recursion of a million calls, on a stack given a limit too. `on/MACHINE`
+   is the programs, or `engines`, on the VMs of other machines. *)
+structure Fibers =
+struct
+  open Sh
+
+  val programs = ["basic", "channel", "stacks", "cycle", "results", "deep", "dead", "rounding", "parked"]
+  fun source k = "tests/fibers/" ^ k ^ ".sml"
+  fun fail (k, what) = say ("FAIL fibers." ^ k ^ ": " ^ what ^ "\n")
+
+  val builds = [("O0", ["-O0"]), ("O1", []), ("O2", ["-O2"])]
+  (* the collections: a small nursery and heap; a minor one, a full one, a
+     step of a cycle at every allocation; the compaction; and the copier
+     alone, without a nursery *)
+  val collections =
+    [("small", ["--heap-size", "65536", "--nursery", "8192"]),
+     ("minor", ["--gc-stress", "1"]),
+     ("full", ["--gc-stress", "2", "--gc-stress-full"]),
+     ("copy", ["--nursery", "0", "--old-space", "copy", "--gc-stress", "2"]),
+     ("compact", ["--gc-compact", "--gc-stress", "5"]),
+     ("cycles", ["--gc", "low-pause", "--gc-stress", "1", "--gc-stress-cycles"]),
+     ("low", ["--gc", "low-pause", "--heap-size", "65536", "--nursery", "8192"])]
+  val engines = [("off", ["--jit=off"]), ("one", ["--jit=all"]), ("two", ["--jit=all", "--jit-tier=2"]),
+                 ("stress", ["--jit=baseline", "--jit-calls=1", "--jit-work=1", "--jit-stress=5"])]
+  val ways =
+    Thunks.registerWays
+    @ List.concat (List.map (fn (c, copts) => List.map (fn (e, eopts) => (c ^ "-" ^ e, "bin/runevm", "--gc-verify" :: copts @ eopts)) engines)
+                            collections)
+
+  fun compile (k, dir, (b, opts)) =
+    let
+      val rbc = dir ^ "/" ^ b ^ ".rbc"
+      val err = dir ^ "/" ^ b ^ ".cerr"
+      val status = exec {cmd = ["bin/rune", "--allow-prim", "--lint"] @ opts @ [source k, "-o", rbc], dir = NONE,
+                         stdin = "", stdout = err, stderr = err, timeout = 600}
+    in
+      if status = 0 then SOME rbc else (fail (k, b ^ " does not compile: " ^ firstLine err); NONE)
+    end
+
+  fun ordinary k =
+    let
+      val dir = run ^ "/fibers/" ^ k
+      val () = scratch dir
+      val expected = fromRoot ("tests/fibers/" ^ k ^ ".expected")
+      fun check b (w, (code, out, err)) =
+        if code <> 0 then fail (k, b ^ " " ^ w ^ ": exit " ^ Int.toString code ^ ": " ^ firstNonEmpty err)
+        else if not (same (out, expected)) then fail (k, b ^ " " ^ w ^ ": prints otherwise: " ^ difference (expected, out))
+        else ()
+      fun build (b, opts) =
+        case compile (k, dir, (b, opts)) of
+          NONE => ()
+        | SOME rbc =>
+            let
+              val runs = List.map (fn (w, vm, opts) => (w, Thunks.runIn (dir, b ^ "-" ^ w, vm, opts, rbc, []))) ways
+              val () = List.app (check b) runs
+              val counts = List.map (fn (w, (_, _, err)) => (w, countOf err)) runs
+            in
+              case counts of
+                (w0, c0) :: rest =>
+                  List.app (fn (w, c) => if c = c0 then () else fail (k, b ^ ": counts " ^ c0 ^ " " ^ w0 ^ ", " ^ c ^ " " ^ w)) rest
+              | [] => ()
+            end
+    in List.app build builds end
+
+  (* one run that ends in a way of its own: its status, what it prints, and
+     what its messages say, in their order *)
+  fun ending (k, dir, w, vm, opts, rbc, args, status, printed, messages) =
+    let
+      val (code, out, err) = Thunks.runIn (dir, w, vm, opts, rbc, args)
+      fun inOrder ([], _) = NONE
+        | inOrder (m :: ms, s) =
+            let val (_, rest) = Substring.position m s
+            in if Substring.isEmpty rest then SOME m else inOrder (ms, Substring.triml (size m) rest) end
+    in
+      if code <> status then fail (k, w ^ ": exit " ^ Int.toString code ^ " where " ^ Int.toString status ^ " is wanted: " ^ firstNonEmpty err)
+      else if read out <> printed then fail (k, w ^ ": prints " ^ String.toString (read out))
+      else case inOrder (messages, Substring.full (read err)) of
+             SOME m => fail (k, w ^ ": its messages do not say " ^ m ^ ": " ^ String.toString (read err))
+           | NONE => ()
+    end
+
+  val modes = engines @ [("deopt", ["--jit=all", "--jit-tier=2", "--deopt-stress=1"]), ("verify", ["--gc-verify", "--gc-stress", "1"]),
+                         ("low", ["--gc", "low-pause", "--gc-stress", "1", "--gc-stress-cycles"])]
+
+  fun ends () =
+    let
+      val k = "ends"
+      val dir = run ^ "/fibers/" ^ k
+      val () = scratch dir
+      val cases =
+        [("return", 0, "begins\nruns\nreturns\n", []),
+         ("exit", 0, "begins\nexits\n", []),
+         ("atexit", 0, "begins\nreturns\na fiber of the exit's\nat the exit\n", []),
+         ("uncaught", 1, "begins\n", ["uncaught exception Lost", "fails"]),
+         ("caught", 0, "begins\nlost 7\n", []),
+         ("first", 2, "begins\n", ["deadlock: no fiber can run", "wait"]),
+         ("spawned", 2, "begins\n", ["deadlock: no fiber can run", "wait"]),
+         ("ended", 2, "begins\nover\n", ["deadlock: no fiber can run", "wait"])]
+    in
+      List.app (fn b =>
+                  case compile (k, dir, b) of
+                    SOME rbc =>
+                      List.app (fn (w, opts) =>
+                                  List.app (fn (what, status, printed, messages) =>
+                                              ending (k, dir, #1 b ^ "-" ^ w ^ "-" ^ what, "bin/runevm", opts, rbc, [what], status, printed, messages))
+                                           cases)
+                               modes
+                  | NONE => ()) builds
+    end
+
+  (* the VMs that run no fibers: the stack VM, and native code *)
+  fun engineless () =
+    let
+      val k = "engines"
+      val dir = run ^ "/fibers/" ^ k
+      val () = scratch dir
+      val printed = read (fromRoot "tests/fibers/engines.expected")
+      fun one (b, vm, opts) =
+        case compile (k, dir, b) of
+          SOME rbc =>
+            (ending (k, dir, #1 b ^ "-alone", vm, opts, rbc, [], 0, printed, []);
+             ending (k, dir, #1 b ^ "-waits", vm, opts, rbc, ["waits"], 2, printed, ["deadlock: no fiber can run"]))
+        | NONE => ()
+    in
+      List.app one [(("S0", ["--target=stack", "-O0"]), "bin/runevm-stack", []), (("S2", ["--target=stack", "-O2"]), "bin/runevm-stack", []),
+                    (("N1", ["--native"]), "bin/runevm", ["--native"]), (("N2", ["--native", "-O2"]), "bin/runevm", ["--native"])]
+    end
+
+  fun images () =
+    let
+      val k = "images"
+      val dir = run ^ "/fibers/" ^ k
+      val () = scratch dir
+    in
+      case compile (k, dir, ("O1", [])) of
+        SOME rbc => List.app (fn (w, opts) => ending (k, dir, w, "bin/runevm", opts, rbc, [], 0,
+                                                      "before: saved\nruns\nafter: busy\ninside: busy\n", [])) engines
+      | NONE => ()
+    end
+
+  (* a recursion of a million calls, whose stack of tens of megabytes grows
+     by copying; and one that no stack holds, under a limit *)
+  fun deep () =
+    let
+      val () = ordinary "deep"
+      val dir = run ^ "/fibers/deep/long"
+      val () = scratch dir
+    in
+      case compile ("deep", dir, ("O1", [])) of
+        SOME rbc =>
+          List.app (fn (w, opts) =>
+                      (ending ("deep", dir, w, "bin/runevm", opts, rbc, ["1000000"], 0, read (fromRoot "tests/fibers/deep.expected"), []);
+                       ending ("deep", dir, w ^ "-limit", "bin/runevm", ["--stack-size", "4194304"] @ opts, rbc, ["1000000"], 2, "",
+                               ["stack overflow: the stack would exceed 4194304 bytes"])))
+                   engines
+      | NONE => ()
+    end
+
+  fun one k = case k of "ends" => ends () | "engines" => engineless () | "images" => images () | "deep" => deep () | _ => ordinary k
+
+  (* on the VM of another machine, from a build at -O2: one that runs fibers
+     runs every program, interpreted and in the JIT, and counts what runevm
+     here counts; one that runs none says what `engines` says. A VM for
+     Windows runs on Windows' disk (WindowsDir). *)
+  datatype machine = Runs | Refuses of string list
+  val machines =
+    [("aarch64", ("bin/runevm-aarch64", Runs)), ("32", ("bin/runevm32", Refuses [])), ("ppc64", ("bin/runevm-ppc64", Refuses [])),
+     ("stack-ppc64", ("bin/runevm-stack-ppc64", Refuses ["--target=stack"])),
+     ("windows", ("bin/runevm.exe", Runs)), ("windows-32", ("bin/runevm32.exe", Refuses [])),
+     ("windows-stack", ("bin/runevm-stack.exe", Refuses ["--target=stack"]))]
+  fun elsewhere m =
+    let
+      val (vm, runs) = case List.find (fn (n, _) => n = m) machines of SOME (_, r) => r | NONE => raise Fail ("no machine " ^ m)
+      val dir = run ^ "/fibers/on-" ^ m
+      val () = scratch dir
+      val windows = String.isSuffix ".exe" vm
+      val stage = if windows then WindowsDir.directory () ^ "/fibers/" ^ m else dir
+      val () = if windows then (rmTree stage; mkdirs stage) else ()
+      val program = if windows then WindowsDir.program (WindowsDir.directory ()) (fromRoot vm) else fromRoot vm
+      val plain = String.translate (fn #"\r" => "" | c => str c)
+      (* a run's status, output and messages, the count its last *)
+      fun go (name, opts, rbc, args) =
+        let
+          val stdout = dir ^ "/" ^ name ^ ".out" and stderr = dir ^ "/" ^ name ^ ".err"
+          fun start () = exec {cmd = [program] @ opts @ ["--count", OS.Path.file rbc] @ args, dir = SOME stage, stdin = "",
+                               stdout = stdout, stderr = stderr, timeout = 1500}
+          val status = if windows then WindowsDir.reached (m ^ "/" ^ name) (stdout, stderr) start else start ()
+        in (status, plain (read stdout), stderr) end
+      fun build (k, opts) =
+        let val d = dir ^ "/" ^ k
+            val () = mkdirs d
+        in
+          Option.map (fn rbc => let val there = stage ^ "/" ^ k ^ ".rbc" in MatrixLoad.copy (rbc, there); there end) (compile (k, d, ("O2", "-O2" :: opts)))
+        end
+      fun whole k =
+        case build (k, []) of
+          NONE => ()
+        | SOME rbc =>
+            let
+              val printed = read (fromRoot ("tests/fibers/" ^ k ^ ".expected"))
+              val (_, _, err) = Thunks.runIn (dir ^ "/" ^ k, "here", "bin/runevm", ["--jit=off"], dir ^ "/" ^ k ^ "/O2.rbc", [])
+              val here = countOf err
+            in
+              List.app (fn (w, opts) =>
+                          let val (status, out, err) = go (k ^ "-" ^ w, opts, rbc, [])
+                          in
+                            if status <> 0 then fail (k, m ^ " " ^ w ^ ": exit " ^ Int.toString status ^ ": " ^ firstNonEmpty err)
+                            else if out <> printed then fail (k, m ^ " " ^ w ^ ": prints otherwise: " ^ String.toString out)
+                            else if plain (countOf err) <> here then fail (k, m ^ " " ^ w ^ ": counts " ^ countOf err ^ ", and here " ^ here)
+                            else ()
+                          end)
+                       (engines @ [("minor", ["--gc-verify", "--gc-stress", "1", "--jit=all", "--jit-tier=2"]),
+                                   ("full", ["--gc-verify", "--gc-stress", "2", "--gc-stress-full", "--jit=all"])])
+            end
+      fun none opts =
+        case build ("engines", opts) of
+          NONE => ()
+        | SOME rbc =>
+            let
+              val printed = read (fromRoot "tests/fibers/engines.expected")
+              fun ends (w, args, wanted, says) =
+                let val (status, out, err) = go ("engines-" ^ w, [], rbc, args)
+                in
+                  if status = wanted andalso out = printed andalso String.isSubstring says (read err) then ()
+                  else fail ("engines", m ^ " " ^ w ^ ": exit " ^ Int.toString status ^ ", prints " ^ String.toString out ^ ": " ^ firstNonEmpty err)
+                end
+            in ends ("alone", [], 0, ""); ends ("waits", ["waits"], 2, "deadlock: no fiber can run") end
+    in
+      case runs of Runs => List.app whole programs | Refuses opts => none opts
+    end
+
+  fun command ["fibers-one", k] = SOME (fn () => one k)
+    | command ["fibers-on", m] = SOME (fn () => elsewhere m)
+    | command _ = NONE
+
+  fun tagged tags t = List.foldl (fn (tag, t) => Test.tag tag t) t tags
+  fun on (m, tools) =
+    let val vm = #1 (#2 (valOf (List.find (fn (n, _) => n = m) machines)))
+    in Test.requires tools (Test.needs [vm] (Oracles.job (m, ["fibers-on", m], [], 1, 1000, 3600))) end
+  val tree =
+    tagged ["component:runtime", "component:runtime/register", "component:runtime/jit", "component:runtime/gc"]
+      (Test.describe "fibers"
+        [tagged ["check", "test-register", "test-register-jit"]
+           (Test.describe "" (List.map (fn k => Oracles.job (k, ["fibers-one", k], [], 1, 1000, 3600)) (programs @ ["ends", "engines", "images"]))),
+         tagged ["vm", "nightly", "portability", "test-portability"]
+           (Test.describe "on" (List.map on [("aarch64", ["qemu"]), ("32", []), ("ppc64", ["qemu"]), ("stack-ppc64", ["qemu"])])),
+         tagged ["vm", "nightly", "windows", "test-windows", "component:windows"]
+           (Test.describe "on" (List.map on [("windows", ["windows"]), ("windows-32", ["windows"]), ("windows-stack", ["windows"])]))])
+end

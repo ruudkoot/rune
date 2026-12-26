@@ -95,8 +95,15 @@ _Static_assert(K_IND < 16, "a kind fits four bits, which is what the header keep
    i of the tuple its first capture holds, which thunk_selector marked; a
    collection gives a field that points to one that field of the tuple,
    once the tuple is evaluated (runtime/gc/gc.h). Below 256, since the
-   JIT's BLACKHOLE writes the low byte alone. */
-enum { THUNK_UNEVALUATED = 0, THUNK_BLACKHOLE = 1, THUNK_SELECTOR = 3 };
+   JIT's BLACKHOLE writes the low byte alone.
+
+   THUNK_FIBER is no suspension: it is a fiber's object (runtime/fiber.h),
+   whose one field is an immediate that says which. It is a K_THUNK so that
+   the comparison by which every collector already takes a suspension or an
+   indirection aside finds it too, and a program without fibers pays
+   nothing for them; no instruction is given one as a suspension, for the
+   value has no type but the program's own abstract one. */
+enum { THUNK_UNEVALUATED = 0, THUNK_BLACKHOLE = 1, THUNK_FIBER = 2, THUNK_SELECTOR = 3 };
 /* a suspension's state unevaluated: its code not yet run, a selector's too */
 static inline int thunk_unevaluated(unsigned contag) { return contag == THUNK_UNEVALUATED || contag >= THUNK_SELECTOR; }
 /* A K_IND's contag: what the suspension's was (an update keeps it), or
@@ -443,19 +450,20 @@ static inline int kind_has_fields(int k) {
 }
 static inline int obj_has_fields(const Obj *o) { return kind_has_fields(obj_kind(o)); }
 /* how many of them it follows, from the first: every field; an
-   indirection's one; none of a suspension under evaluation. The kinds
+   indirection's one; none of a suspension under evaluation, or of a
+   fiber's object, whose stack it takes apart (gc_fiber_reached). The kinds
    below K_THUNK, every one a program of SML makes, take one comparison. */
 static inline uint32_t obj_scanned_fields(const Obj *o) {
     int k = obj_kind(o);
     if (k < K_THUNK) return o->len;
-    return k == K_IND ? 1 : o->contag == THUNK_BLACKHOLE ? 0 : o->len;
+    return k == K_IND ? 1 : o->contag == THUNK_BLACKHOLE || o->contag == THUNK_FIBER ? 0 : o->len;
 }
 /* ... of any object, one of the length escape too (obj_size_huge,
    runtime/vm.h, says where) */
 static inline uint64_t obj_scanned_fields_huge(const Obj *o) {
     int k = obj_kind(o);
     if (k < K_THUNK) return obj_length(o);
-    return k == K_IND ? 1 : o->contag == THUNK_BLACKHOLE ? 0 : o->len;
+    return k == K_IND ? 1 : o->contag == THUNK_BLACKHOLE || o->contag == THUNK_FIBER ? 0 : o->len;
 }
 /* whether a frame's closure has the environment its code reads (ENV): a
    closure's, or a suspension's until its code says BLACKHOLE */

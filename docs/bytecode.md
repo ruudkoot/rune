@@ -638,8 +638,8 @@ refuses the other's file and image.
   *Results in globals*; plans/ir/mid-proposals.md, M6) returns its first
   value so and the others with it, `RETN n s...`, into the return area
   (`VM.rets`: a worker's, 16 places, roots of the collector, `unit` at the
-  start and after an image is loaded; no fiber keeps them, since nothing
-  comes between a `RETN` and the `RESULTX`s that read what it wrote):
+  start and after an image is loaded; no fiber keeps them, since nothing,
+  a switch neither, comes between a `RETN` and the `RESULTX`s that read what it wrote):
   places 1 to `n-1`, which the `RESULTX d
   i` right after the caller's `RESULT` take into registers. Those are
   counted, in the loop and in compiled code alike; nothing else writes the
@@ -654,10 +654,15 @@ refuses the other's file and image.
   `posix_fork`) is `PRIMPUSH` and `RESULT`, so that a program resumed from
   an image finds its result where `RESULT` takes it; so is `rt_link`, which
   grows the program, so that the loop and compiled code hand the VM to the
-  driver after it and the JIT's view of the program is made again. These
-  are the primitives whose effects say they save an image or may make the
-  world another (`Isa.imagePrimitive`), and the compiler's list of them
-  (`RegCodes.imagePrims`) is generated from that.
+  driver after it and the JIT's view of the program is made again; and so are
+  those of the fibers (`fiber_spawn`, `fiber_yield`, `fiber_park`,
+  `fiber_end`), so that a fiber that gave the worker away goes on at the
+  `RESULT`, its value on its own stack ([runtime.md](runtime.md), *Fibers*). These
+  are the primitives whose effects say they save an image, may make the
+  world another or may switch fibers (`Isa.imagePrimitive`), and the
+  compiler's list of them (`RegCodes.imagePrims`) is generated from that.
+  Such a primitive answers `PRIM_NEW_WORLD` or `PRIM_SWITCHED` where the
+  loop is to take its state from the VM again; one called by `PRIM` may not.
 * **The description says more than the loader checks**
   (`src/isa/regs.sml`): of each register operand, whether the instruction
   reads or writes it and what it holds -- a representation, or what the
@@ -847,6 +852,7 @@ raised as noted.
 | Strings joined at once (a chain of `^`; ir-and-optimization M6) | `string_concat3 string_concat4` are `string_concat` of three strings and of four, which Simplify makes of a chain of `^` ([ir.md](ir.md), `concat`): one string, where the chain made one for each `^`; `Size` as it raises it, for the whole. Appended last, they moved both fingerprints (stack `0x00ecd2c0` to `0x00de2469`, register `0x00940a6b` to `0x0030014c`) |
 | Cells that fibers share (`Atomic`; the concurrent-runtime roadmap's D46 to D49, M8) | `atomic_get atomic_set atomic_exchange atomic_ticket ticket_value atomic_swap atomic_add` on a ref and `atomic_array_get atomic_array_set atomic_array_exchange atomic_array_ticket atomic_array_swap` on an array's elements, which raise `Subscript` as `array_sub` does. `ref_new`, `array_new` and `array_length` make and measure them: a cell is a ref and an array an array, with no kind of their own. Each reads or writes the word in one step, all of them in one order (`runtime/value.h`, *A field that fibers share*), and stores through the barrier. A ticket is the word a cell held: `atomic_ticket` reads as `atomic_get` does, `ticket_value` is the value again, and `atomic_swap (c, ticket, v)` stores `v` and is `true` where the cell holds the very word of the ticket, else `false`, never `false` where it does. `atomic_add` raises `Overflow` and stores nothing where the sum is no `int`. What the compiler may do around them is in [ir.md](ir.md), *What fibers share*. Appended last, they moved both fingerprints (stack `0x00de2469` to `0x003d190d`, register `0x0030014c` to `0x00a48a35`) |
 | What a stream keeps until a run ends (`TextIO`, `BinIO`; concurrent-runtime M14) | `file_buffer (h, bytes, n)` says that the stream on an open file keeps what it has not written in the byte array, its first `!n` bytes: `file_flush`, `file_close` and `file_seek` write them and set `n` to 0, or to how many are left, at the array's start, where the system would not take them, and so does the end of a run, a fork by image and `rt_save` ([runtime.md](runtime.md), *The files*); `rt_uncaught f` that an uncaught exception, its message and trace written, has the VM run `f ()`, once, before the run ends (`RuneExit`: the streams over a program's own writers flushed). Appended last, they moved both fingerprints (stack `0x00de2469` to `0x0052cadd`, register `0x0030014c` to `0x00a19fc1`) |
+| Fibers ([runtime.md](runtime.md), *Fibers*; the concurrent-runtime roadmap's D6 to D13, M7) | A fiber's name is a `unit ref` to the program's types, equal to itself alone, its object a suspension's kind in a state of its own. `fiber_spawn (f, e)` makes a fiber that runs `f ()`, ready to run, and gives its name, or raises `e` where the VM has one fiber (the stack VM, native code, 32 bits); `fiber_self ()` is the running one's; `fiber_yield e` goes behind the fibers that are ready; `fiber_park e` is the value a `fiber_unpark` gave, or gives later, the others running until then, a deadlock where none can; both raise `e` where they would switch inside a foreign callback; `fiber_unpark (f, v)` gives `v` to the park `f` waits in or to its next, and is `false`, nothing done, where one is given already or `f` has ended; `fiber_local ()` and `fiber_local_set v` are the running fiber's one value of its own, `unit` at first; `fiber_workers ()` is how many workers run fibers; `fiber_stat k` counts them, for tests. The type of a value parked for or kept is the program's to keep. `fiber_end v` is the last instruction of `<fiber start>`, the function each fiber begins in, which the VM adds to a program that says `fiber_spawn`: a fatal error anywhere else. Appended last, they moved both fingerprints (stack `0x003d190d` to `0x00ef78f8`, register `0x00a48a35` to `0x00b9bfee`) |
 | I/O and system | `print print_err flush_out input_line input_all exit command_args command_name` — `input_line` returns `string option`; `exit` terminates the process |
 | Files | `file_open file_close file_write file_flush file_read_line file_read_all file_error` — handles are ints: 0 stdin, 1 stdout, 2 stderr, others from `file_open (path, mode)` (mode 0 read, 1 write/truncate, 2 append, 3 read and write -- the file made where it is not there and kept where it is; returns `int option`). `file_write` returns `false` when the handle is invalid or the write fails, and flushes stdout before writing to handle 2; `file_flush` and `file_close` return `false` when the system's flush or close fails (the last of a buffer not written, as on a full device), `true` otherwise, a closed handle or none included; `file_read_line`/`file_read_all` behave like `input_line`/`input_all` (`NONE`/`""` for an invalid handle); `file_read_vec (h, n)` reads at most `n` bytes (`""` at end of file, `Size` for a negative `n`); `file_avail` is what a seekable file has left, `~1` for anything else; `file_error` and `file_errno` are the text and the number of the last failure, of these four and of `file_open`; `file_tell` is the position, in bytes from the start, and `file_seek` a move to one, what waits to be written written first (`~1` for a file without positions, a pipe or a terminal); `file_descriptor` is the descriptor of the system under a handle, which is what an `OS.IO.iodesc` holds and what `os_poll`, `os_desc_kind`, `posix_isatty` and `posix_ttyname` take |
 

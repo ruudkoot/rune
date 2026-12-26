@@ -14,6 +14,7 @@
 #include <limits.h>
 #include "sys/sys.h"
 #include "topology.h"
+#include "fiber.h"
 
 /* an int of the language: 64 bits under RUNE_INT64, else the immediate's 63 */
 static inline int int_fits_lang(int64_t i) {
@@ -723,17 +724,22 @@ static int p_real_shortest(VM *vm) {
     return ret(vm, 1, mk_ptr(vm_string_from(vm, buf, (uint32_t)len)));
 }
 static const int rounding_modes[4] = { FE_TONEAREST, FE_DOWNWARD, FE_UPWARD, FE_TOWARDZERO };
+void vm_rounding(VM *vm, int k) {
+    fesetround(rounding_modes[k]);
+    vm->rounding = k;
+}
+int vm_rounding_now(void) {
+    int mode = fegetround(), k = 0;
+    for (int i = 0; i < 4; i++) if (rounding_modes[i] == mode) k = i;
+    return k;
+}
 static int p_real_set_round(VM *vm) {
     INT1("real_set_round");
     if (x < 0 || x > 3) vm_fatal(vm, "primitive real_set_round: bad mode");
-    fesetround(rounding_modes[x]);
+    vm_rounding(vm, (int)x);
     return ret(vm, 1, mk_unit());
 }
-static int p_real_get_round(VM *vm) {
-    int mode = fegetround(), k = 0;
-    for (int i = 0; i < 4; i++) if (rounding_modes[i] == mode) k = i;
-    return ret(vm, 1, mk_int(k));
-}
+static int p_real_get_round(VM *vm) { return ret(vm, 1, mk_int(vm_rounding_now())); }
 static int p_real_sinh(VM *vm) { REAL1("real_sinh"); return ret(vm, 1, mk_real(sinh(x))); }
 static int p_real_cosh(VM *vm) { REAL1("real_cosh"); return ret(vm, 1, mk_real(cosh(x))); }
 static int p_real_tanh(VM *vm) { REAL1("real_tanh"); return ret(vm, 1, mk_real(tanh(x))); }
@@ -2311,8 +2317,8 @@ static int p_file_open(VM *vm) {
     memcpy(path, obj_bytes(s), obj_length(s));
     path[obj_length(s)] = 0;
     int fd = -1;
-    if (strlen(path) != obj_length(s)) vm->io_errno = EINVAL;   /* embedded NUL */
-    else { fd = sys_open_file(path, (int)mode); if (fd < 0) vm->io_errno = errno; }
+    if (strlen(path) != obj_length(s)) vm->fiber->io_errno = EINVAL;   /* embedded NUL */
+    else { fd = sys_open_file(path, (int)mode); if (fd < 0) vm->fiber->io_errno = errno; }
     if (fd < 0) { free(path); return ret(vm, 2, mk_con0(0)); }
     /* the path is kept so that Runtime.save can name the file again: a saved
        image is read by a process that inherited no descriptor from this one */
@@ -2327,7 +2333,7 @@ static int p_file_open(VM *vm) {
 }
 /* what a call on a file did, 0 or -1 with errno, as a bool, io_errno saying why it is false */
 static int done(VM *vm, int arity, int r) {
-    if (r < 0) vm->io_errno = errno;
+    if (r < 0) vm->fiber->io_errno = errno;
     return ret(vm, arity, mk_bool(r == 0));
 }
 /* false where the close fails, or the write of what waited before it (a
@@ -2339,7 +2345,7 @@ static int p_file_close(VM *vm) {
 static int p_file_write(VM *vm) {
     OpenFile *f = file_of(vm, ARG(1), "file_write");
     Obj *s = check_obj(vm, ARG(0), K_STRING, "file_write");
-    if (!f) { vm->io_errno = EBADF; return ret(vm, 2, mk_bool(0)); }
+    if (!f) { vm->fiber->io_errno = EBADF; return ret(vm, 2, mk_bool(0)); }
     if (f->nin) file_read_back(f);
     return done(vm, 2, file_put(vm, f, obj_bytes(s), obj_length(s)));
 }
@@ -2348,7 +2354,7 @@ static int p_file_write(VM *vm) {
 static int p_file_write_char(VM *vm) {
     OpenFile *f = file_of(vm, ARG(1), "file_write_char");
     check_tag(vm, ARG(0), T_CHAR, "file_write_char");
-    if (!f) { vm->io_errno = EBADF; return ret(vm, 2, mk_bool(0)); }
+    if (!f) { vm->fiber->io_errno = EBADF; return ret(vm, 2, mk_bool(0)); }
     if (f->nin) file_read_back(f);
     char c = (char)(val_imm(ARG(0)) & 255);
     return done(vm, 2, file_put(vm, f, &c, 1));
@@ -2425,14 +2431,14 @@ static int p_file_avail(VM *vm) {
     return ret(vm, 1, mk_int(file_left(f)));
 }
 
-static int p_file_errno(VM *vm) { return ret(vm, 1, mk_int(vm->io_errno)); }
+static int p_file_errno(VM *vm) { return ret(vm, 1, mk_int(vm->fiber->io_errno)); }
 
 /* file_tell h: the position of the file, in bytes, or -1 (not a file that
    has positions, or an invalid handle). */
 static int p_file_tell(VM *vm) {
     OpenFile *f = file_of(vm, ARG(0), "file_tell");
     int64_t here = f ? file_tell(f) : -1;
-    if (here < 0) vm->io_errno = errno;
+    if (here < 0) vm->fiber->io_errno = errno;
     return ret(vm, 1, mk_int(here < 0 ? -1 : here));
 }
 
@@ -2442,7 +2448,7 @@ static int p_file_seek(VM *vm) {
     OpenFile *f = file_of(vm, ARG(1), "file_seek");
     check_tag(vm, ARG(0), T_INT, "file_seek");
     int ok = f && file_seek(vm, f, val_imm(ARG(0))) == 0;
-    if (!ok) vm->io_errno = f ? errno : EBADF;
+    if (!ok) vm->fiber->io_errno = f ? errno : EBADF;
     return ret(vm, 2, mk_int(ok ? 0 : -1));
 }
 
@@ -2494,7 +2500,7 @@ static void free_array(char **a) {
    is a second VM handed this one's state (runtime/image.c), which is written
    while the argument is still on the stack. */
 static int p_posix_fork(VM *vm) {
-    if (foreign_live(vm->shared->foreign) || vm->addresses_used) { vm->io_errno = EBUSY; sys_set_errno(EBUSY); return ret(vm, 1, mk_int(-1)); }
+    if (foreign_live(vm->shared->foreign) || vm->addresses_used) { vm->fiber->io_errno = EBUSY; sys_set_errno(EBUSY); return ret(vm, 1, mk_int(-1)); }
     files_flush_standard(vm);
     if (vm->shared->gc_log) fflush(vm->shared->gc_log);
     if (vm->shared->emulate_fork || !sys_has_fork()) return ret(vm, 1, mk_int(vm_fork(vm)));
@@ -2676,7 +2682,7 @@ static int p_os_poll(VM *vm) {
 }
 
 static int p_file_error(VM *vm) {
-    return push_error_msg(vm, vm->io_errno, 1);
+    return push_error_msg(vm, vm->fiber->io_errno, 1);
 }
 static int p_exit(VM *vm) {
     check_tag(vm, ARG(0), T_INT, "exit");
@@ -2790,7 +2796,7 @@ static void push_frame(VM *vm, const char *name, const char *file, int64_t line,
    (trace_frames). */
 static uint32_t frames_at(VM *vm, uint32_t f, uint32_t pc, TraceFrame *fs, uint32_t max) {
     const char *name = f < vm->prog.nfuncs ? vm->prog.funcs[f].name : "?";
-    const LineEntry *e = line_at(&vm->prog, pc > 0 ? pc - 1 : 0);
+    const LineEntry *e = line_in(&vm->prog, f, pc > 0 ? pc - 1 : 0);
     if (e && e->file < vm->prog.nfiles) return trace_frames(&vm->prog, e, name, fs, max);
     fs[0].name = name; fs[0].file = UINT32_MAX; fs[0].line = 0; fs[0].col = 0;
     return 1;
@@ -2852,7 +2858,7 @@ static int p_rt_raise_trace(VM *vm) {
     for (uint32_t k = vm->raise_n; k > 0; k--) {
         uint32_t f = vm->raise_frames[k - 1].func, pc = vm->raise_frames[k - 1].pc;
         const char *name = f < vm->prog.nfuncs ? vm->prog.funcs[f].name : "?";
-        const LineEntry *e = line_at(&vm->prog, pc > 0 ? pc - 1 : 0);
+        const LineEntry *e = line_in(&vm->prog, f, pc > 0 ? pc - 1 : 0);
         uint32_t n;
         if (e && e->file < vm->prog.nfiles) n = trace_frames(&vm->prog, e, name, fs, 64);
         else { fs[0].name = name; fs[0].file = UINT32_MAX; fs[0].line = 0; fs[0].col = 0; n = 1; }
@@ -3029,7 +3035,7 @@ static int p_rt_debug_frames(VM *vm) {
         stop_frame(vm, (int64_t)(kk - 1), &fr);
         uint32_t f = fr.func;
         const char *name = f < vm->prog.nfuncs ? vm->prog.funcs[f].name : "?";
-        const LineEntry *e = line_at(&vm->prog, stop_pc_in(vm, &fr));
+        const LineEntry *e = line_in(&vm->prog, f, stop_pc_in(vm, &fr));
         uint32_t n;
         if (e && e->file < vm->prog.nfiles) n = trace_frames(&vm->prog, e, name, fs, 64);
         else { fs[0].name = name; fs[0].file = UINT32_MAX; fs[0].line = 0; fs[0].col = 0; n = 1; }
@@ -4327,6 +4333,18 @@ static int p_net_icmp_echo(VM *vm) {
 static int p_net_stable_bytes(VM *vm) {
     return ret(vm, 1, mk_int(vm->gc.nursery ? (int64_t)vm->gc.los_min : -1));
 }
+
+/* ---- fibers (runtime/fiber.c) ---- */
+static int p_fiber_spawn(VM *vm) { return fiber_spawn(vm); }
+static int p_fiber_self(VM *vm) { return fiber_self(vm); }
+static int p_fiber_yield(VM *vm) { return fiber_yield(vm); }
+static int p_fiber_park(VM *vm) { return fiber_park(vm); }
+static int p_fiber_unpark(VM *vm) { return fiber_unpark(vm); }
+static int p_fiber_local(VM *vm) { return fiber_local(vm); }
+static int p_fiber_local_set(VM *vm) { return fiber_local_set(vm); }
+static int p_fiber_workers(VM *vm) { return fiber_workers(vm); }
+static int p_fiber_end(VM *vm) { return fiber_end(vm); }
+static int p_fiber_stat(VM *vm) { check_tag(vm, ARG(0), T_INT, "fiber_stat"); return fiber_stat(vm); }
 
 #include "foreign_prim.h"
 #include "address_prim.h"

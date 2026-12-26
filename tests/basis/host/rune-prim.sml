@@ -1711,6 +1711,19 @@ struct
   fun atomic_array_ticket (_ : 'a Array.array, _ : int) : 'a ticket = raise Fail "atomic_array_ticket: Rune's alone"
   fun atomic_array_swap (_ : 'a Array.array, _ : int, _ : 'a ticket, _ : 'a) : bool =
     raise Fail "atomic_array_swap: Rune's alone"
+  (* the primitives of fibers: a host's program is one fiber, which makes no
+     other and waits for none. What a value given comes back as has a type
+     that no host can say: Rune's alone *)
+  local val me = ref () in fun fiber_self () = me end
+  fun fiber_spawn (_ : unit -> 'a, e : exn) : unit ref = raise e
+  fun fiber_yield (_ : exn) = ()
+  fun fiber_park (_ : exn) : 'a = raise Fail "fiber_park: Rune's alone"
+  fun fiber_unpark (_ : unit ref, _ : 'a) : bool = raise Fail "fiber_unpark: Rune's alone"
+  fun fiber_local () : 'a = raise Fail "fiber_local: Rune's alone"
+  fun fiber_local_set (_ : 'a) : unit = raise Fail "fiber_local_set: Rune's alone"
+  fun fiber_workers () = 1
+  fun fiber_end (_ : 'a) : unit = raise Fail "fiber_end: Rune's alone"
+  fun fiber_stat (_ : int) : int = unsupported 0
   fun rt_version () = unsupported ""
   fun rt_trace (_ : int) : (string * string * int * int) list = unsupported []
   fun rt_raise_mark (_ : int) : int = 0

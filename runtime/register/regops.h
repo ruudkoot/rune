@@ -20,7 +20,7 @@ enum RegOpcode {
   ROP_TAILCALL = 12,  /* Like CALL, but the current frame is replaced. */
   ROP_RET = 13,  /* Return register s to the caller. */
   ROP_PRIM = 14,  /* Register d := primitive p applied to the registers of args. */
-  ROP_PRIMPUSH = 15,  /* Primitive p applied to the registers of args, its result left for RESULT: for one that saves or restores an image, which resumes at RESULT. */
+  ROP_PRIMPUSH = 15,  /* Primitive p applied to the registers of args, its result left for RESULT: for one that saves or restores an image, which resumes at RESULT, or gives the worker to another fiber, which does. */
   ROP_TUPLE = 16,  /* Register d := a tuple of the n registers of fields. */
   ROP_CLOSURE = 17,  /* Register d := a closure of function f capturing the n registers of env. */
   ROP_SELECT = 18,  /* Register d := field i of the tuple in register s. */

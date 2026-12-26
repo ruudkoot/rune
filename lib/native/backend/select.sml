@@ -1674,7 +1674,7 @@ struct
       fun roomFor (Env e, g, cb, grow) =
         (N.ld64 (#seq e (), s0, VMR, NL.VM_JIT_CALLS);
          N.ld64 (#seq e (), s1, s0, 16 * g + 8);
-         N.leax (#seq e (), s1, BASE, s1, vsize, cb - vsize * NL.ROOM_SLACK);
+         N.leax (#seq e (), s1, BASE, s1, vsize, cb - vsize * NL.NATIVE_SLACK);
          N.cmpRM (#seq e (), s1, VMR, NL.VM_STACK_ROOM);
          #jcc e (N.Above, grow))
       fun enter (Env e, g, cb) =
@@ -1805,7 +1805,7 @@ struct
               #jcc e (N.AboveEq, bad);
               N.ld64 (seq (), s0, VMR, NL.VM_JIT_CALLS);
               N.ld64x (seq (), tr, s0, s1, 8, 0);
-              N.leax (seq (), tr, BASE, tr, vsize, cb - vsize * NL.ROOM_SLACK);
+              N.leax (seq (), tr, BASE, tr, vsize, cb - vsize * NL.NATIVE_SLACK);
               N.cmpRM (seq (), tr, VMR, NL.VM_STACK_ROOM);
               #jcc e (N.Above, grow);
               #bind e back;
@@ -2261,7 +2261,7 @@ struct
                          (ignore (List.foldl (fn (r, k) => (storeSlot (env, r, k); k + 1)) 0 regs);
                           (* the room claimed: the base itself where the check compares the base; and a call's
                              poll: the room's limit is what the interrupt sets (D30 A) *)
-                          N.lea (seq (), M.cArg 1, BASE, vsize * Int.max (0, #need e - NL.ROOM_SLACK));
+                          N.lea (seq (), M.cArg 1, BASE, vsize * Int.max (0, #need e - NL.NATIVE_SLACK));
                           #sync e n;
                           M.callC (#ins e, #helperOp e "growp");
                           #reload e ();
@@ -2275,8 +2275,8 @@ struct
             if inRegs then #bind e ~2 else ();
             (* the frame's base against the room's limit, where the frame wants
                no more than the slack *)
-            if #need e <= NL.ROOM_SLACK then N.cmpRM (seq (), BASE, VMR, NL.VM_STACK_ROOM)
-            else (N.lea (seq (), s1, BASE, vsize * (#need e - NL.ROOM_SLACK));
+            if #need e <= NL.NATIVE_SLACK then N.cmpRM (seq (), BASE, VMR, NL.VM_STACK_ROOM)
+            else (N.lea (seq (), s1, BASE, vsize * (#need e - NL.NATIVE_SLACK));
                   N.cmpRM (seq (), s1, VMR, NL.VM_STACK_ROOM));
             #jcc e (N.Above, grow);
             #bind e back;

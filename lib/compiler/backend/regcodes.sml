@@ -3,8 +3,8 @@ structure RegCodes =
 struct
   (* the fingerprint of the register instruction set, which its .rbc
      carries; the layout's version is the stack bytecode's *)
-  val fingerprint = 13404896
-  val fingerprintHex = "00cc8ae0"
+  val fingerprint = 3084385
+  val fingerprintHex = "002f1061"
   val HALT = 0
   val MOVE = 1
   val INT = 2
@@ -319,6 +319,7 @@ struct
      true), must not be one (SOME false), or is either, or none (NONE) *)
   val imageOnly : bool option vector = Vector.fromList [NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, SOME false, SOME true, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE]
   (* the image primitives (Isa.imagePrimitive): those that save or restore
-     an image, or may make the world another, which PRIMPUSH calls *)
-  val imagePrims = ["posix_fork", "rt_save", "rt_restore", "rt_link", "rt_debug_hook", "rt_debug_mode", "rt_debug_step"]
+     an image, or may make the world another or the fiber that runs, which
+     PRIMPUSH calls *)
+  val imagePrims = ["posix_fork", "rt_save", "rt_restore", "rt_link", "rt_debug_hook", "rt_debug_mode", "rt_debug_step", "fiber_spawn", "fiber_yield", "fiber_park", "fiber_end"]
 end

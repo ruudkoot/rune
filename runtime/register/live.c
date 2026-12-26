@@ -9,6 +9,7 @@
    analysis for those (far_liveness). */
 #include "live.h"
 #include "regvm.h"
+#include "fiber.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -187,6 +188,12 @@ uint64_t *reg_liveness(const Program *p, uint32_t from, uint32_t to, const uint8
     }
     free(starts); free(inner);
     return live;
+}
+
+/* whether a frame waits after the instruction at pc: a call, or a
+   primitive that gives the worker to another fiber (runtime/fiber.h) */
+static inline int waits_after(const uint8_t *code, uint32_t pc) {
+    return rop_flow[code[pc]] == FLOW_CALL || (code[pc] == ROP_PRIMPUSH && prim_switches(read_i32(code + pc + 1)));
 }
 
 /* The slot of a function's table of return points (Function.live_pc,
@@ -375,7 +382,7 @@ static uint64_t *far_liveness(const Program *p, const Function *fn, const uint32
         for (uint32_t k = blocks[b].end; k-- > blocks[b].first; ) {
             uint32_t pc = from + starts[k], nx = pc + length_at(code, pc);
             int raises = may_raise(code, pc);
-            if (rop_flow[code[pc]] == FLOW_CALL && nx < to) {
+            if (waits_after(code, pc) && nx < to) {
                 /* what the return needs, and beside it what a raise does */
                 for (uint32_t w = 0; w < words; w++) now[w] |= now[words + w];
                 uint32_t i = far_number(&differ, now);
@@ -405,7 +412,7 @@ static void live_make(const Program *p, Function *fn) {
     uint32_t from = fn->code_offset, to = fn->code_end, n = 0;
     fn->live_made = 1;
     for (uint32_t pc = from; pc < to; pc += length_at(p->code, pc))
-        if (rop_flow[p->code[pc]] == FLOW_CALL) n++;
+        if (waits_after(p->code, pc)) n++;
     uint64_t *raised = n ? calloc((size_t)(to - from) + 1, sizeof *raised) : NULL;
     uint64_t *live = raised ? reg_liveness(p, from, to, NULL, raised) : NULL;
     uint32_t size = 2;
@@ -416,7 +423,7 @@ static void live_make(const Program *p, Function *fn) {
         for (uint32_t i = 0; i < size; i++) pcs[i] = LIVE_EMPTY;
         for (uint32_t pc = from; pc < to; ) {
             uint32_t nx = pc + length_at(p->code, pc);
-            if (rop_flow[p->code[pc]] == FLOW_CALL && nx < to) {
+            if (waits_after(p->code, pc) && nx < to) {
                 uint32_t i = live_slot(pcs, size - 1, nx);
                 pcs[i] = nx;
                 at[i] = live[nx - from] | raised[pc - from];
@@ -430,7 +437,7 @@ static void live_make(const Program *p, Function *fn) {
 }
 
 /* The registers of FUNC that are live while a frame of it waits for the
-   call that returns to RET_PC: what is live at the instruction the call
+   call, or the switch to another fiber, that returns to RET_PC: what is live at the instruction the call
    returns to, and what the innermost handler of the function's installed
    at the call needs, since the callee may raise into it. The answers are in
    a table by RET_PC's hash (Function.live_pc, live_at), which goes with the

@@ -2271,6 +2271,7 @@ struct
         | ["rbc-refusals"] => ["bin/runevm-stack"]
         | ["stack-every-opcode"] => ["bin/runevm-stack"]
         | ["thunks-one", _] => ["bin/runevm-gcbits", "bin/runevm-census"] @ stack
+        | ["fibers-one", _] => ["bin/runevm-gcbits", "bin/runevm-census"] @ stack
         | ["exe-bootstrap"] => ["bin/rune.rbc", "build/librunevm.a", "build/native-link.txt"]
         | ["exe-bootstrap", _] => ["bin/rune.rbc", "build/aarch64-linux/librunevm.a", "build/aarch64-linux/native-link.txt"]
         | ["exe-front-ends", _] => ["bin/rprolog", "bin/rscheme", "bin/rlisp", "build/aarch64-linux/librunevm.a", "build/aarch64-linux/native-link.txt"]

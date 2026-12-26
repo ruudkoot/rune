@@ -199,6 +199,7 @@ uint64_t vm_share(VM *vm) {
         }
         gc_stack_roots(vm, redirect_value);
         OTHER_ROOTS(vm, SHARE_VALUE, SHARE_OBJ);
+        gc_fibers_each(vm, redirect_value);
     }
     uint64_t saved = ok ? s.saved : 0;
     vm->gc_run.share = NULL;

@@ -1,0 +1,183 @@
+/* The collector's part of the fibers (runtime/fiber.h; docs/runtime.md,
+   Fibers; docs/plans/concurrent-runtime/concurrent-runtime.md, D13, D40).
+
+   The roots are the fiber that runs, those that are ready and the first.
+   Of another, parked, the stack and the values are part of its object
+   (K_THUNK, THUNK_FIBER): a collection that reaches one takes them then --
+   the copier and the marking as they take the field that points to it
+   (gc_shortcut_walk, gc.h, which every field that points to a suspension
+   or an indirection goes through already), a cycle of the low-pause
+   collector as it takes the object off its gray list (cycle.c). What a
+   collection has reached is told by its number (Fiber.epoch), so that a
+   collection writes to no fiber it does not reach. Once nothing is left to
+   follow, a parked fiber not reached is one that nothing can wake: it is
+   freed with its stack (gc_fibers_sweep), its object going as any does.
+
+   A minor collection takes the fibers that ran since the last one, or were
+   given a value or made (Fibers.touched), as roots, whether or not an
+   object names them, and asks after no other: their stacks hold nothing
+   young.
+
+   While a cycle marks, a parked stack is as it was when the cycle began,
+   for it has not run: it is taken where its object is reached or, before
+   anything is written there, where it is made ready (fiber_unpark). */
+#include "gc/gc.h"
+#include "fiber.h"
+
+/* ---- the stacks that wait, each in the VM's place while it is walked ---- */
+void fiber_walk_begin(VM *vm, FiberWalk *w) {
+    w->runs = vm->fiber;
+    w->top_live = vm->top_live;
+    w->top_frame = vm->top_frame;
+    w->verify_frame = vm->verify_frame;
+    w->scope = vm->callback_scope;
+    w->room = vm->stack_room != 0;
+    fiber_save(vm, vm->fiber);
+    vm->callback_scope = NULL;   /* a callback's frames are the running fiber's */
+    vm->verify_frame = NULL;
+    vm->stack_room = 0;          /* the one that runs has it made again */
+}
+void fiber_walk_in(VM *vm, Fiber *f) {
+    fiber_load(vm, f);
+    vm->fiber = f;
+    vm->seen = f->seen ? f->seen : &vm->shared->sched.unseen;
+    vm->top_frame = NULL;
+    /* its topmost frame waits at a RESULT, as those below it do: a register
+       not live there may hold what an earlier frame left */
+    if (f->frames_active && vm->shared->frame_live) isa_fiber_top(vm);
+}
+void fiber_walk_out(VM *vm, Fiber *f) { fiber_save(vm, f); }
+void fiber_walk_end(VM *vm, const FiberWalk *w) {
+    fiber_load(vm, w->runs);
+    vm->fiber = w->runs;
+    vm->seen = w->runs->seen ? w->runs->seen : &vm->shared->sched.unseen;
+    vm->top_live = w->top_live;
+    vm->top_frame = w->top_frame;
+    vm->verify_frame = w->verify_frame;
+    vm->callback_scope = w->scope;
+    if (w->room) vm_room_again(vm);
+}
+
+/* ---- a full collection, and a cycle ---- */
+void gc_fiber_values(VM *vm, Fiber *f, void (*visit)(VM *, Value *)) {
+    if (val_is_ptr(f->object)) visit(vm, &f->object);
+    if (val_is_ptr(f->local)) visit(vm, &f->local);
+    if (val_is_ptr(f->value)) visit(vm, &f->value);
+}
+
+static void reached(VM *vm, Fiber *f) {
+    Fibers *s = &vm->shared->sched;
+    if (f->epoch == s->epoch) return;
+    f->epoch = s->epoch;
+    if (s->nreached == s->reached_cap) {
+        size_t cap = s->reached_cap ? 2 * s->reached_cap : 64;
+        Fiber **r = realloc(s->reached, cap * sizeof *r);
+        if (!r) vm_no_memory(vm, "fibers");
+        s->reached = r;
+        s->reached_cap = cap;
+    }
+    s->reached[s->nreached++] = f;
+}
+void gc_fiber_reached(VM *vm, const Obj *o) {
+    Fiber *f = fiber_named(vm, o);
+    if (f) reached(vm, f);
+}
+
+void gc_fibers_begin(VM *vm) {
+    Fibers *s = &vm->shared->sched;
+    if (!s->used) return;
+    s->epoch++;
+    s->nreached = 0;   /* (those of a cycle given up) */
+    s->root_slots = s->all_slots = 0;
+    vm->fiber->epoch = s->epoch;   /* its stack is the VM's (gc_stack_roots) */
+}
+void gc_fibers_roots(VM *vm, void (*visit)(VM *, Value *)) {
+    Fibers *s = &vm->shared->sched;
+    gc_fiber_values(vm, vm->fiber, visit);
+    reached(vm, s->first);
+    for (Fiber *f = s->head; f; f = f->queue) reached(vm, f);
+}
+
+size_t gc_fibers_scan(VM *vm, void (*visit)(VM *, Value *), int nothing_young) {
+    Fibers *s = &vm->shared->sched;
+    if (!s->nreached) return 0;
+    size_t slots = 0;
+    FiberWalk w;
+    fiber_walk_begin(vm, &w);
+    while (s->nreached) {
+        Fiber *f = s->reached[--s->nreached];
+        gc_fiber_values(vm, f, visit);
+        fiber_walk_in(vm, f);
+        gc_stack_roots(vm, visit);
+        if (nothing_young) vm_frames_mark_low(vm, vm_frame_id(vm));
+        s->root_slots += vm->seen->root_bytes / sizeof(Value);
+        s->all_slots += vm->sp;
+        slots += vm->sp;
+        fiber_walk_out(vm, f);
+    }
+    fiber_walk_end(vm, &w);
+    return slots;
+}
+
+/* a stack a cycle has not taken yet, before it is written (fiber_unpark) */
+void gc_fiber_shade(VM *vm, Fiber *f) {
+    reached(vm, f);
+    (void)gc_fibers_scan(vm, gc_shade_root, 0);
+}
+
+/* every stack that waits and every fiber's values again, where the objects
+   moved (compact.c) or became one (share.c) */
+void gc_fibers_each(VM *vm, void (*visit)(VM *, Value *)) {
+    Fibers *s = &vm->shared->sched;
+    if (!s->used) return;
+    FiberWalk w;
+    gc_fiber_values(vm, vm->fiber, visit);
+    fiber_walk_begin(vm, &w);
+    for (Fiber *f = vm->shared->fibers; f; f = f->next) {
+        if (f == w.runs || f->state >= FIBER_ENDED) continue;
+        gc_fiber_values(vm, f, visit);
+        fiber_walk_in(vm, f);
+        gc_stack_roots(vm, visit);
+        fiber_walk_out(vm, f);
+    }
+    fiber_walk_end(vm, &w);
+}
+
+/* Nothing is left to follow: the parked fibers not reached freed. Of the
+   structs with no fiber as many kept as were spawned since the last time,
+   and a few more, the rest freed. full: every stack was taken, and nothing
+   is young. */
+void gc_fibers_sweep(VM *vm, int full) {
+    Fibers *s = &vm->shared->sched;
+    if (!s->used) return;
+    if (full) {
+        for (size_t i = 0; i < s->ntouched; i++) s->touched[i]->touched = 0;
+        s->ntouched = 0;
+    }
+    uint64_t keep = s->created - s->created_then + 64;
+    s->created_then = s->created;
+    s->idle = NULL;
+    s->nidle = 0;
+    for (Fiber **at = &vm->shared->fibers, *f; (f = *at);) {
+        if (f->state == FIBER_PARKED && f->epoch != s->epoch && f != s->first) {
+            fiber_dropped(vm, f);
+            s->idle = f->queue;   /* (on the list below, if it is kept) */
+            s->nidle--;
+            s->collected++;
+        }
+        if (f->state != FIBER_ENDED) { at = &f->next; continue; }
+        if (s->nidle < keep || f->touched) {
+            f->queue = s->idle;
+            s->idle = f;
+            s->nidle++;
+            at = &f->next;
+            continue;
+        }
+        *at = f->next;
+        s->bytes -= sizeof *f + f->stack_cap * sizeof *f->stack + f->handlers_cap * sizeof *f->handlers;
+        free(f->stack);
+        free(f->handlers);
+        free(f);
+    }
+    s->bytes_due = s->bytes > FIBER_BYTES_LEAST / 2 ? 2 * s->bytes : FIBER_BYTES_LEAST;
+}

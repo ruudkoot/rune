@@ -3,7 +3,9 @@
    images carry. It takes the place of runtime/stack/isa_stack.c, which build/librune.a
    holds for runevm-stack: a definition here is taken before the archive's. */
 #include "regvm.h"
+#include "fiber.h"
 #include "jit.h"
+#include "live.h"
 
 const uint32_t isa_fingerprint = REG_ISA_FINGERPRINT;
 const char isa_image_magic[ISA_IMAGE_MAGIC_SIZE] = "runevm image 18 isa " REG_ISA_FINGERPRINT_HEX;
@@ -58,19 +60,27 @@ typedef struct Facts {
 static void facts_begin(Facts *f, Program *p, uint32_t first) {
     f->p = p; f->fi = first; f->updates = f->holes = 0;
     for (uint32_t i = first; i < p->nfuncs; i++) { p->funcs[i].maxstack = 1; p->funcs[i].reads_closure = 0; }
-    if (first == 0) p->reruns = p->suspends = 0;
+    if (first == 0) p->reruns = p->suspends = p->spawns = 0;
 }
 /* the walk leaves the function it is in */
 static void facts_leave(Facts *f) {
     if (f->updates && !f->holes) f->p->reruns = 1;
     f->updates = f->holes = 0;
 }
-/* the instruction at `at`, whose list has n registers */
+/* the instruction at `at`, whose list has n registers; inlined into both
+   walks, since a call for each instruction adds four in a hundred to what
+   the load of a program costs */
+#if defined(__GNUC__)
+__attribute__((always_inline))
+#endif
 static inline void facts_of(Facts *f, const uint8_t *at, uint32_t n) {
     Program *p = f->p;
     Function *fn = &p->funcs[f->fi];
     switch (at[0]) {
-    case ROP_PRIM: case ROP_PRIMPUSH:
+    case ROP_PRIMPUSH:
+        if (read_i32(at + 1) == PRIM_fiber_spawn) p->spawns = 1;
+        /* fall through */
+    case ROP_PRIM:
         if (n > fn->maxstack) fn->maxstack = n;
         break;
     /* a call through a closure puts the closure and its arguments above the
@@ -836,23 +846,73 @@ int vm_frames_install(VM *vm, const FrameRecord *frames, size_t n, const char **
     return 1;
 }
 
-/* a waiting fiber's stack made the worker's, and the worker's the fiber's;
-   the same again puts both back */
-static void fiber_exchange(VM *vm, Fiber *f) {
-#define X(type, name) { type was = vm->name; vm->name = f->name; f->name = was; }
-    FIBER_RUNNING(X)
-#undef X
-}
 void reg_stacks_each(VM *vm, void (*fn)(VM *vm, void *ctx), void *ctx) {
     FOR_WORKERS(vm, w) fn(w, ctx);
+    if (!vm->shared->sched.used) return;
+    FiberWalk w;
+    fiber_walk_begin(vm, &w);
     for (Fiber *f = vm->shared->fibers; f; f = f->next) {
         int runs = 0;
-        FOR_WORKERS(vm, w) runs |= w->fiber == f;
-        if (runs) continue;
-        fiber_exchange(vm, f);
+        FOR_WORKERS(vm, k) runs |= k == vm ? w.runs == f : k->fiber == f;
+        if (runs || f->state >= FIBER_ENDED) continue;
+        fiber_walk_in(vm, f);
         fn(vm, ctx);
-        fiber_exchange(vm, f);
+        fiber_walk_out(vm, f);
     }
+    fiber_walk_end(vm, &w);
+}
+
+/* ---- A fiber's first frame (runtime/fiber.c) ---- */
+const int isa_fibers = 1;
+
+/* <fiber start>: register 0 the fiber's closure, 1 unit, 2 what it returns,
+   which fiber_end, that never comes back, is given */
+#define FIBER_START "<fiber start>"
+static uint32_t fiber_start_code(uint8_t *out, uint32_t *nlocals) {
+    uint32_t n = 0;
+    out[n++] = ROP_CALL; write_u32(out + n, 0); n += 4; write_u32(out + n, 1); n += 4;
+    out[n++] = ROP_RESULT; write_u32(out + n, 2); n += 4;
+    out[n++] = ROP_PRIMPUSH; write_u32(out + n, PRIM_fiber_end); n += 4; write_u32(out + n, 2); n += 4;
+    out[n++] = ROP_RESULT; write_u32(out + n, 2); n += 4;
+    out[n++] = ROP_RET; write_u32(out + n, 2); n += 4;
+    *nlocals = 3;
+    return n;
+}
+uint32_t isa_fiber_start(VM *vm, size_t *need) {
+    const Program *p = &vm->prog;
+    uint32_t f = vm->shared->sched.start;
+    if (!f || f >= p->nfuncs) {
+        /* (an image's program has it by its name alone; function 0 is the top level) */
+        for (f = p->nfuncs; f-- > 1 && !(p->funcs[f].name && strcmp(p->funcs[f].name, FIBER_START) == 0);) { }
+        if (!f) return UINT32_MAX;
+        vm->shared->sched.start = f;
+    }
+    *need = REG_HEADER + (size_t)p->funcs[f].nlocals + p->funcs[f].maxstack + 1;
+    return f;
+}
+void isa_fiber_frame(VM *vm, Fiber *f, uint32_t start, Value closure) {
+    const Function *fn = &vm->prog.funcs[start];
+    f->stack[0] = reg_info(0, 0, REG_INFO_BOTTOM);
+    f->stack[1] = mk_unit();
+    f->stack[2] = ret_word(vm);
+    for (uint32_t i = 0; i < fn->nlocals; i++) f->stack[REG_HEADER + i] = mk_unit();
+    f->stack[REG_HEADER] = closure;
+    f->sp = f->stack_clean = REG_HEADER + fn->nlocals;   /* nothing above it claimed (vm.h, M6) */
+    f->fp = REG_HEADER;
+    f->fp_low = 0;
+    f->func = start;
+    f->pc = fn->code_offset;
+    f->frames_active = 1;
+    f->barrier_step = 1;
+    const JitProgram *jit = vm->shared->jit_program;
+    f->at = jit && start < jit->nfuncs ? jit->codes[start].entry : NULL;
+}
+/* A fiber waits at the RESULT of a primitive that switched, whose live
+   registers the table of the return points has (live.c), or at its first
+   instruction, where every register is a root */
+void isa_fiber_top(VM *vm) {
+    vm->top_frame = vm->stack + vm->fp;
+    vm->top_live = reg_frame_live(vm, vm->func, vm->pc);
 }
 /* the frames whose return word is a landing in code that dies given the
    interpreter's, their info words told their callers */
@@ -961,9 +1021,16 @@ static void apply_table(VM *vm) {
    parameters a closure of it has and each R up to one less than the most
    arguments a call of it gives, those it has not already -- an image's
    program has them, and a unit loaded later (loader.c) may need more, as
-   the REPL's code does. 1, or 0 and why. */
+   the REPL's code does; and <fiber start>, to one that says fiber_spawn
+   and has it not. 1, or 0 and why. */
 int vm_isa_after_load(VM *vm, char *err, size_t errlen) {
     Program *p = &vm->prog;
+    size_t need;
+    if (p->spawns && isa_fiber_start(vm, &need) == UINT32_MAX) {
+        uint8_t start[64];
+        uint32_t registers, length = fiber_start_code(start, &registers);
+        if (program_add_function(vm, FIBER_START, start, length, registers, 2, err, errlen) == UINT32_MAX) return 0;
+    }
     /* what the check of the code found (validate_program_from), not the
        code read again: every program loaded pays for this */
     uint32_t amax0 = p->apply_amax, nmax0 = p->apply_nmax;

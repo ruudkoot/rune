@@ -1,0 +1,36 @@
+(* How a program with fibers ends: ends WHAT. The first fiber's return is
+   the program's, whatever the others do (D12); an exception that a fiber
+   does not handle ends it, the fiber named in the trace; and where no
+   fiber can run it is over, told so. *)
+(* the primitives as they come (src/isa/prims.sml, fibers) *)
+structure Fiber =
+struct
+  exception Blocked
+  type fiber = unit ref
+  fun spawn (f : unit -> unit) : fiber = (_prim "fiber_spawn" : (unit -> unit) * exn -> unit ref) (f, Blocked)
+  val self : unit -> fiber = _prim "fiber_self" : unit -> unit ref
+  fun yield () = (_prim "fiber_yield" : exn -> unit) Blocked
+  fun park () = (_prim "fiber_park" : exn -> 'a) Blocked
+  val unpark : fiber * 'a -> bool = _prim "fiber_unpark" : unit ref * 'a -> bool
+  val local_ : unit -> 'a = _prim "fiber_local" : unit -> 'a
+  val setLocal : 'a -> unit = _prim "fiber_local_set" : 'a -> unit
+  val stat : int -> int = _prim "fiber_stat" : int -> int
+  val live = 0 val ready = 1 val created = 2 val ended = 3 val collected = 4 val switches = 5 val bytes = 6 val structs = 7
+  (* until every fiber but this one waits or is over *)
+  fun drain () = if stat ready > 0 then (yield (); drain ()) else ()
+end
+exception Lost of int
+fun wait k = if k = 0 then (Fiber.park () : int) else 1 + wait (k - 1)
+fun fails k = if k = 0 then raise Lost 7 else 1 + fails (k - 1)
+val () = print "begins\n"
+val () =
+  case hd (CommandLine.arguments ()) of
+    "return" => (ignore (Fiber.spawn (fn () => (print "runs\n"; Fiber.yield (); print "NOT REACHED\n"))); Fiber.yield (); print "returns\n")
+  | "exit" => (ignore (Fiber.spawn (fn () => (print "exits\n"; OS.Process.exit OS.Process.success))); ignore (wait 2))
+  | "atexit" => (OS.Process.atExit (fn () => (ignore (Fiber.spawn (fn () => print "a fiber of the exit's\n")); Fiber.yield (); print "at the exit\n")); print "returns\n")
+  | "uncaught" => (ignore (Fiber.spawn (fn () => ignore (fails 3))); Fiber.yield (); print "NOT REACHED\n")
+  | "caught" => (ignore (Fiber.spawn (fn () => ignore (fails 3) handle Lost n => print ("lost " ^ Int.toString n ^ "\n"))); Fiber.yield ())
+  | "first" => ignore (wait 2)
+  | "spawned" => (ignore (Fiber.spawn (fn () => (ignore (wait 3); print "NOT REACHED\n"))); ignore (wait 2))
+  | "ended" => (ignore (Fiber.spawn (fn () => print "over\n")); ignore (wait 2))
+  | _ => print "ends WHAT\n"

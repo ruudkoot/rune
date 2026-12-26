@@ -539,6 +539,16 @@ enum Prim {
   PRIM_atomic_array_swap = 533,
   PRIM_file_buffer = 534,
   PRIM_rt_uncaught = 535,
+  PRIM_fiber_spawn = 536,
+  PRIM_fiber_self = 537,
+  PRIM_fiber_yield = 538,
+  PRIM_fiber_park = 539,
+  PRIM_fiber_unpark = 540,
+  PRIM_fiber_local = 541,
+  PRIM_fiber_local_set = 542,
+  PRIM_fiber_workers = 543,
+  PRIM_fiber_end = 544,
+  PRIM_fiber_stat = 545,
   PRIM__COUNT
 };
 
@@ -1079,6 +1089,16 @@ static const char *const prim_names[] = {
   "atomic_array_swap",
   "file_buffer",
   "rt_uncaught",
+  "fiber_spawn",
+  "fiber_self",
+  "fiber_yield",
+  "fiber_park",
+  "fiber_unpark",
+  "fiber_local",
+  "fiber_local_set",
+  "fiber_workers",
+  "fiber_end",
+  "fiber_stat",
 };
 
 static const unsigned char prim_arity[] = {
@@ -1617,6 +1637,16 @@ static const unsigned char prim_arity[] = {
   2,
   4,
   3,
+  1,
+  2,
+  1,
+  1,
+  1,
+  2,
+  1,
+  1,
+  1,
+  1,
   1,
 };
 
@@ -2160,6 +2190,16 @@ static const unsigned char prim_result[] = {
   5,
   8,
   0,
+  6,
+  6,
+  8,
+  0,
+  5,
+  0,
+  8,
+  1,
+  8,
+  1,
 };
 
 #define RUNE_PRIM_LIST(X) \
@@ -2698,6 +2738,16 @@ static const unsigned char prim_result[] = {
   X(atomic_array_ticket) \
   X(atomic_array_swap) \
   X(file_buffer) \
-  X(rt_uncaught)
+  X(rt_uncaught) \
+  X(fiber_spawn) \
+  X(fiber_self) \
+  X(fiber_yield) \
+  X(fiber_park) \
+  X(fiber_unpark) \
+  X(fiber_local) \
+  X(fiber_local_set) \
+  X(fiber_workers) \
+  X(fiber_end) \
+  X(fiber_stat)
 
 #endif

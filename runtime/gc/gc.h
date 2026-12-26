@@ -264,6 +264,9 @@ static inline int gc_select(Obj *o, Value *to) {
     *to = obj_fields(t)[i];
     return 1;
 }
+/* a full collection, or a cycle, has reached a fiber's object: the fiber's
+   stack is to be taken (fibers.c; with the rest of its functions, below) */
+void gc_fiber_reached(VM *vm, const Obj *o);
 /* The shortcut of the field *v, which points to a suspension or an
    indirection (the last two kinds: each collector tests that first, one
    comparison, which is all a field of SML's, never one of them, pays):
@@ -280,7 +283,7 @@ static inline int gc_select(Obj *o, Value *to) {
 #if defined(__GNUC__)
 __attribute__((noinline, unused))
 #endif
-static void gc_shortcut_walk(const VM *vm, Value *v, int inds, int young, int guard) {
+static void gc_shortcut_walk(VM *vm, Value *v, int inds, int young, int guard) {
     int hops = 0;
     uint64_t power = 1, lam = 0;
     Value tortoise = *v;
@@ -300,7 +303,10 @@ static void gc_shortcut_walk(const VM *vm, Value *v, int inds, int young, int gu
                 if (obj_forwarded(t)) t = obj_forwarding(t);
                 if (obj_kind(t) == K_THUNK || obj_kind(t) == K_IND) return;
             }
-        } else return;
+        } else {
+            if (k == K_THUNK && o->contag == THUNK_FIBER && !young) gc_fiber_reached(vm, o);
+            return;
+        }
         *v = to;
         if (*v == tortoise) return;
         if (++lam == power) { tortoise = *v; power <<= 1; lam = 0; }
@@ -353,7 +359,27 @@ void collect_pass(VM *vm, size_t new_size);
    frame's registers as far as they are live, a dead one that holds a
    pointer made unit (copy.c) */
 void gc_stack_roots(VM *vm, void (*visit)(VM *, Value *));
-/* The stack's summary (vm.h, Fiber.seen; copy.c). The frames a
+/* fibers.c: the fibers (runtime/fiber.h). A full collection, and a cycle:
+   none reached yet, before its first root (gc_fibers_begin); those it takes
+   whatever reaches them (gc_fibers_roots); an object of one reached (gc_fiber_reached);
+   and the stacks and values of those reached and not yet taken, each
+   pointer visited (gc_fibers_scan: how many slots, 0 where none was left;
+   nothing_young: their watermarks set at their tops), as often as what
+   they reach reaches more. gc_fiber_shade is a cycle's of one stack about
+   to be written, gc_fibers_each every fiber's where the objects moved,
+   gc_fibers_sweep the end: those not reached freed. gc_fiber_values is one
+   fiber's values that are not on its stack. */
+void gc_fibers_begin(VM *vm);
+void gc_fibers_roots(VM *vm, void (*visit)(VM *, Value *));
+size_t gc_fibers_scan(VM *vm, void (*visit)(VM *, Value *), int nothing_young);
+void gc_fiber_shade(VM *vm, Fiber *f);
+void gc_fibers_each(VM *vm, void (*visit)(VM *, Value *));
+void gc_fibers_sweep(VM *vm, int full);
+void gc_fiber_values(VM *vm, Fiber *f, void (*visit)(VM *, Value *));
+void gc_shade_root(VM *vm, Value *v);         /* cycle.c: a root of the cycle's snapshot */
+/* the bytes of the slots of every stack that the last full collection found roots */
+static inline size_t gc_root_bytes(const VM *vm) { return vm->seen->root_bytes + vm->shared->sched.root_slots * sizeof(Value); }
+/* The stack's summary (vm.h, VM.seen; copy.c). The frames a
    walk of the whole stack decodes, in vm_frames_from's buffer: those from
    the lowest that has run since the summary was made, where it describes
    the slots below them, at most bound of them (*from: where their slots
@@ -365,7 +391,8 @@ int gc_stack_room(VM *vm, size_t n);
 /* The summary made again by a walk that decodes the frames fr[0, nf),
    whose slots begin at from, the summary's being below (gc_stack_roots,
    minor.c's minor_stack): the slots it is to describe, [0, rec), below the
-   frame that runs, their bits from from cleared (0: none, no memory);
+   frame that runs, their bits from from cleared (0: none -- no memory,
+   or a fiber's stack too short for one to pay, which has none yet);
    each slot the walk visits given its bit (gc_stack_bit); and, once the
    walk is done, the summary's from then on (gc_stack_recorded), the
    frames that have run since none. caf_record makes the CAF tables' part
@@ -373,11 +400,11 @@ int gc_stack_room(VM *vm, size_t n);
 size_t gc_stack_record(VM *vm, const FrameRef *fr, size_t nf, size_t from);
 static inline void gc_stack_bit(VM *vm, const Value *v, size_t rec) {
     size_t i = (size_t)(v - vm->stack);
-    if (i < rec) vm->fiber->seen.roots[i >> 6] |= (uint64_t)1 << (i & 63);
+    if (i < rec) vm->seen->roots[i >> 6] |= (uint64_t)1 << (i & 63);
 }
 static inline void gc_stack_recorded(VM *vm, size_t rec) {
-    vm->fiber->seen.valid = rec;
-    vm->fiber->seen.low = vm_frame_id(vm);
+    vm->seen->valid = rec;
+    vm->seen->low = vm_frame_id(vm);
 }
 void caf_record(VM *vm, const FrameRef *f, size_t n, size_t from, size_t rec);
 size_t caf_aside_made(VM *vm);

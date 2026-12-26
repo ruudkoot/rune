@@ -10,6 +10,14 @@
 const uint32_t isa_fingerprint = STACK_ISA_FINGERPRINT;
 const char isa_image_magic[ISA_IMAGE_MAGIC_SIZE] = "runevm image 18 isa " STACK_ISA_FINGERPRINT_HEX;
 
+/* This VM runs one fiber (runtime/fiber.h): its loop answers no
+   PRIM_SWITCHED, and its frames are records beside the stack, which a
+   fiber does not keep (FIBER_RUNNING). */
+const int isa_fibers = 0;
+uint32_t isa_fiber_start(VM *vm, size_t *need) { (void)vm; *need = 0; return UINT32_MAX; }
+void isa_fiber_frame(VM *vm, Fiber *f, uint32_t start, Value closure) { (void)vm; (void)f; (void)start; (void)closure; }
+void isa_fiber_top(VM *vm) { (void)vm; }
+
 /* byte length of an instruction, or 0 for an invalid opcode */
 static inline int instr_length(uint8_t op) {
     if (op >= OP__COUNT) return 0;

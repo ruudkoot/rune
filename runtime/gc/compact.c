@@ -109,6 +109,7 @@ void compact_old(VM *vm) {
     vm->gc_run.compaction = &k;
     gc_stack_roots(vm, forward_value);
     OTHER_ROOTS(vm, FORWARD_VALUE, FORWARD_OBJ);
+    gc_fibers_each(vm, forward_value);
     for (Chunk *c = vm->gc.first; c; c = c->next)
         for (size_t at = chunk_bits_next(c, 0); at != CHUNK_END; ) {
             Obj *o = (Obj *)(chunk_payload(c) + at);

@@ -4,6 +4,7 @@
 #include "sys/sys.h"
 #include "register/jit_emit.h"
 #include "register/live.h"
+#include "fiber.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -251,7 +252,7 @@ int jit_h_prim(VM *vm, int prim, int32_t d, uint32_t at) {
     const void *native = vm->hp ? vm->handlers[vm->hp - 1].native : NULL;
     int r = prim_table[prim](vm);
     if (r == 1) { if (native) { vm->jit_own.at = native; return RUN_NATIVE; } return RUN_INTERP; }
-    if (r == PRIM_NEW_WORLD) vm_fatal(vm, "a primitive that changes the world in PRIM");
+    if (r >= PRIM_NEW_WORLD) vm_fatal(vm, "a primitive that changes the world or the fiber in PRIM");
     Value v = vm_pop(vm);
     vm->stack[vm->fp + (size_t)d] = v;
     return 0;
@@ -364,8 +365,8 @@ int jit_h_enter_interp(VM *vm) {
    the address in the stack as it is that a room check compared with
    VM.stack_room (M6; native-frames.md, M4): the frame's need itself, as
    the interpreter's ROOM claims it (ms_room_compared), so that the stack
-   grows at the same calls compiled and interpreted, and passes its limit
-   at the same one (lifting-limits M7). Nothing claimed where a limit the
+   passes its limit at the same call compiled and interpreted
+   (lifting-limits M7). Nothing claimed where a limit the
    program catches waits to be raised: the call's poll after this raises
    it, where the interpreter's poll before its room does (vm_limit_due). */
 void jit_h_grow(VM *vm, const Value *at) {
@@ -373,6 +374,10 @@ void jit_h_grow(VM *vm, const Value *at) {
     /* (at may be below the stack's start, by less than the slack: as numbers) */
     intptr_t k = (intptr_t)((uintptr_t)at - (uintptr_t)vm->stack) / (intptr_t)sizeof(Value) + ROOM_SLACK;
     vm_claim_stack(vm, k > 0 ? (size_t)k : 0);
+    /* and where the stack ends within the slack of a frame like it, grown
+       once more, far from the limit alone: the calls of a stack that ends
+       there -- a fiber's short one -- would come here each time */
+    if (k > 0 && vm->stack_clean < (size_t)k + vm_slack(vm)) vm_stack_ahead(vm, (size_t)k + vm_slack(vm));
 }
 
 /* the handler a raise would land in, before the raise pops it: its native
@@ -485,6 +490,12 @@ void jit_h_box_num(VM *vm, int32_t slot, uint64_t bits) {
     vm->stack[base + (size_t)slot] = v;
 }
 
+/* after a switch in line (emit.c, switch_to_next), where the driver is to
+   go on: the fiber waits in no compiled code, or a poll found something */
+int jit_h_switched(VM *vm) {
+    fiber_polls(vm);
+    return RUN_INTERP;
+}
 int jit_h_primpush(VM *vm, int prim, uint32_t at) {
     const uint8_t *L = vm->prog.code + at;
     uint32_t n = prim_arity[prim];
@@ -495,7 +506,8 @@ int jit_h_primpush(VM *vm, int prim, uint32_t at) {
     const void *native = handler_native(vm);
     int r = prim_table[prim](vm);
     if (r == 1) return after_raise(vm, native);
-    if (r == PRIM_NEW_WORLD) return RUN_INTERP;
+    if (r == PRIM_SWITCHED && vm->fiber->at) { vm->jit_own.at = vm->fiber->at; return RUN_NATIVE; }   /* the other fiber left in compiled code */
+    if (r >= PRIM_NEW_WORLD) return RUN_INTERP;   /* the VM is another program's, or another fiber's: the driver's to go on with */
     return 0;
 }
 
@@ -1196,7 +1208,7 @@ static int emit_function(Jit *j, Scan *sc) {
    trampoline (jit_region_init). One that is not here is called the long
    way (ms_call). */
 static const MsHelper helpers[] = {
-    (MsHelper)jit_h_prim, (MsHelper)jit_h_alloc, (MsHelper)jit_h_return, (MsHelper)jit_h_grow,
+    (MsHelper)jit_h_prim, (MsHelper)jit_h_alloc, (MsHelper)jit_h_return, (MsHelper)jit_h_grow, (MsHelper)jit_h_switched,
     (MsHelper)jit_h_push_handler, (MsHelper)jit_h_raise, (MsHelper)jit_h_loop, (MsHelper)jit_h_string_order, (MsHelper)jit_h_values_equal,
     (MsHelper)jit_h_box_real, (MsHelper)jit_h_box_num, (MsHelper)jit_h_primpush, (MsHelper)jit_h_called, (MsHelper)jit_h_enter_interp,
     (MsHelper)jit_h_selected

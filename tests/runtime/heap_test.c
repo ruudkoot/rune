@@ -691,10 +691,10 @@ int main(void) {
         for (int i = 0; i < 200000; i++) vm_push(sv, mk_imm(i));
         vm_gc(sv, 0);
         CHECK("a full collection counts the stack's roots, a word each",
-              sv->fiber->seen.root_bytes == 200000 * sizeof(Value) && sv->live_last < ((size_t)1 << 16));
+              sv->seen->root_bytes == 200000 * sizeof(Value) && sv->live_last < ((size_t)1 << 16));
         list_onto(sv, 50000);
         CHECK("a minor collection promotes less than the stack's roots", sv->gc.minors == 1
-              && sv->gc.promoted_last > ((size_t)3 << 20) / 4 && sv->gc.promoted_last < sv->fiber->seen.root_bytes);
+              && sv->gc.promoted_last > ((size_t)3 << 20) / 4 && sv->gc.promoted_last < sv->seen->root_bytes);
         sv->stack[sv->sp - 1] = mk_imm(0);
         uint64_t fulls = sv->gc.fulls, minors = sv->gc.minors;
         for (int i = 0; i < 1 << 17; i++) (void)tuple(sv, 2, i);   /* 3 MiB of garbage */

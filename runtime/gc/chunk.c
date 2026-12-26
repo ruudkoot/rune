@@ -204,10 +204,10 @@ void heap_chunks_release(VM *vm) {
     vm->gc.ngray = vm->gc.gray_cap = 0;
     vm->gc.marking = 0;
     free(vm->gc.segs);
-    free(vm->fiber->seen.roots);   /* the stack's summary (copy.c) */
-    free(vm->fiber->seen.aside);
-    vm->fiber->seen.roots = vm->fiber->seen.aside = NULL;
-    vm->fiber->seen.words = vm->fiber->seen.valid = vm->fiber->seen.aside_valid = vm->fiber->seen.low = 0;
+    free(vm->seen->roots);   /* the stack's summary (copy.c) */
+    free(vm->seen->aside);
+    vm->seen->roots = vm->seen->aside = NULL;
+    vm->seen->words = vm->seen->valid = vm->seen->aside_valid = vm->seen->low = 0;   /* (the first fiber's: fibers_release) */
     vm->gc.born = vm->gc.queue = NULL;
     free(vm->gc_huge);
     vm->gc_huge = NULL;

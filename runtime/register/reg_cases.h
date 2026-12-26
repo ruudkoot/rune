@@ -232,7 +232,7 @@ CASE(PRIM) {
     RELOAD();
     /* 1: it raised, and the handler has its exception (vm_raise) */
     if (r == 1) RAISED();
-    if (r == PRIM_NEW_WORLD) FATAL("a primitive that changes the world in PRIM");
+    if (r >= PRIM_NEW_WORLD) FATAL("a primitive that changes the world or the fiber in PRIM");
     R(b) = POP();
     NEXT;
 }
@@ -254,6 +254,9 @@ CASE(PRIMPUSH) {
     if (r == PRIM_NEW_WORLD) NEW_PROGRAM();
     RELOAD();
     if (r == PRIM_NEW_WORLD) DEBUG_BEGUN();
+    /* another fiber in the running one's place (runtime/fiber.c), at
+       the RESULT of the primitive that it waited in */
+    if (RARELY(r == PRIM_SWITCHED)) RESUME_NATIVE(vm->func, pc);
     if (r == 1) RAISED();
     NEXT;
 }

@@ -3,6 +3,7 @@
    program begins and how a run ends. runevm-stack is interp.c and main.c on top
    of it, heap.c, loader.c, prims.c, image.c and a system layer. */
 #include "gc/gc.h"
+#include "fiber.h"
 #include "sys/sys.h"
 #include "intinf.h"
 #include "foreign.h"
@@ -29,7 +30,7 @@ void vm_print_trace(VM *vm, FILE *out) {
     for (int more = vm_frame_top(vm, &fr); more; more = vm_frame_down(vm, &fr)) {
         uint32_t f = fr.func;
         const char *name = f < p->nfuncs ? p->funcs[f].name : "?";
-        const LineEntry *e = line_at(p, frame_pc(&fr));
+        const LineEntry *e = line_in(p, f, frame_pc(&fr));
         if (e && e->file < p->nfiles) {
             TraceFrame fs[64];
             uint32_t n = trace_frames(p, e, name, fs, 64);
@@ -87,7 +88,7 @@ static size_t stack_reserve(const VM *vm) {
     size_t r = stack_limit(vm) / 8;
     return r < ((size_t)256 << 10) ? (size_t)256 << 10 : r;
 }
-static size_t stack_bound(const VM *vm) { return stack_limit(vm) + (vm->stack_lent ? stack_reserve(vm) : 0); }
+static size_t stack_bound(const VM *vm) { return stack_limit(vm) + (vm->fiber->stack_lent ? stack_reserve(vm) : 0); }
 static size_t stack_bytes(const VM *vm) {
     return vm->stack_cap * sizeof(Value) + vm->frames_cap * sizeof(Frame) + vm->handlers_cap * sizeof(Handler);
 }
@@ -110,7 +111,7 @@ void vm_limit(VM *vm, const char *message) {
     vm_stop(vm, 2);
 }
 static void stack_overflow(VM *vm) {
-    if (vm->stack_lent)
+    if (vm->fiber->stack_lent)
         fprintf(stderr, "runevm: stack overflow: the stack would exceed %zu bytes and the reserve of %zu lent to its handler "
                 "(--stack-size N raises the limit)\n", stack_limit(vm), stack_bound(vm) - stack_limit(vm));
     else
@@ -125,8 +126,8 @@ static void stack_overflow(VM *vm) {
    too, the end of the run as before. */
 static size_t stack_capacity(VM *vm, size_t cap, size_t first, size_t need, size_t size) {
     size_t ncap = stack_grown(vm, cap, first, need, size);
-    if (!ncap && !vm->stack_lent && (vm->limit_armed & (1 << LIMIT_STACK))) {
-        vm->stack_lent = 1;
+    if (!ncap && !vm->fiber->stack_lent && (vm->limit_armed & (1 << LIMIT_STACK))) {
+        vm->fiber->stack_lent = 1;
         vm_limit_passed(vm, LIMIT_STACK);
         ncap = stack_grown(vm, cap, first, need, size);
     }
@@ -144,6 +145,12 @@ static void raw_area(VM *vm, size_t had) {
     vm->raw_delta = (uintptr_t)vm->raw - (uintptr_t)vm->stack;
 }
 void vm_raw_area(VM *vm) { raw_area(vm, 0); }
+/* an array of the running fiber's stack that took had bytes takes has: the
+   spawned fibers' memory is counted (Fibers.bytes, fiber_new) */
+static void stack_counted(VM *vm, size_t had, size_t has) {
+    Fibers *s = &vm->shared->sched;
+    if (vm->fiber != s->first) s->bytes += has - had;
+}
 
 static void clean_written(VM *vm);
 void vm_grow_stack(VM *vm, size_t need) {
@@ -154,6 +161,7 @@ void vm_grow_stack(VM *vm, size_t need) {
     if (!ns) vm_no_memory(vm, "stack");
     vm->stack = ns;
     vm->stack_cap = ncap;
+    stack_counted(vm, had * sizeof(Value), ncap * sizeof(Value));
     if (vm->stack_room) { vm->stack_room = vm_room(vm, vm->stack_clean); clean_written(vm); }   /* where the clean part ends now */
     if (vm->raw) raw_area(vm, had);
 }
@@ -174,6 +182,10 @@ static void clean_written(VM *vm) {
     __atomic_thread_fence(__ATOMIC_SEQ_CST);
 #endif
     if (vm->interrupt) vm_poll_soon(vm);
+}
+void vm_room_again(VM *vm) {
+    vm->stack_room = vm_room(vm, vm->stack_clean);
+    clean_written(vm);
 }
 void vm_poll_soon(VM *vm) {
     if (!(vm->interrupt & 2) && vm->fiber->interrupt_mask) return;   /* held by the mask, which raises it as it goes */
@@ -234,7 +246,7 @@ static void *stack_shrunk(void *a, size_t *capp, size_t used, size_t first, size
    arrays made no larger than that, so that the next to pass the limit is
    seen there, where they grow again. */
 static void stack_give_back(VM *vm) {
-    if (!vm->stack_lent) return;
+    if (!vm->fiber->stack_lent) return;
     size_t end = vm->sp;
     if (vm->frames_active) {
         /* the running frame: runevm-stack's record, runtime/register's base */
@@ -246,7 +258,7 @@ static void stack_give_back(VM *vm) {
             if (base + vm->prog.funcs[f].native_slots > end) end = base + vm->prog.funcs[f].native_slots;
         }
     }
-    size_t values = end + largest_frame(vm) + ROOM_SLACK;
+    size_t values = end + largest_frame(vm) + vm_slack(vm);
     size_t frames = vm->frames_cap ? (vm->frames_active ? vm->fp + 1 : 0) : 0;
     size_t handlers = vm->hp + 1;
     size_t limit = stack_limit(vm);
@@ -258,8 +270,10 @@ static void stack_give_back(VM *vm) {
     if (vm->stack_room) { vm->stack_room = vm_room(vm, vm->stack_clean); clean_written(vm); }   /* the stack may have moved */
     if (vm->raw) raw_area(vm, had);
     if (vm->frames_cap) vm->frames = stack_shrunk(vm->frames, &vm->frames_cap, frames, 256, sizeof(Frame));
+    size_t handlers_had = vm->handlers_cap;
     if (vm->handlers_cap) vm->handlers = stack_shrunk(vm->handlers, &vm->handlers_cap, handlers, 64, sizeof(Handler));
-    vm->stack_lent = stack_bytes(vm) > limit;   /* (an array realloc would not shrink) */
+    stack_counted(vm, had * sizeof(Value) + handlers_had * sizeof(Handler), vm->stack_cap * sizeof(Value) + vm->handlers_cap * sizeof(Handler));
+    vm->fiber->stack_lent = stack_bytes(vm) > limit;   /* (an array realloc would not shrink) */
 }
 /* The pending limit's exception raised at a call's poll (vm_limit_due), as
    RAISE raises it: the stack's first; the stack's reserve given back where
@@ -296,6 +310,12 @@ void vm_limit_mask(VM *vm, int masked) {
     if (masked) vm_interrupt_bits(vm, INTERRUPT_LIMIT, 0);
     else if (vm->fiber->limit_pending) { vm_interrupt_bits(vm, 0, INTERRUPT_LIMIT); vm->stack_room = 0; }
 }
+/* v and what follows it, up to end, made unit: four at a time, which the
+   C compiler does in two stores of 16 bytes */
+static void units(Value *v, const Value *end) {
+    for (; end - v >= 4; v += 4) v[0] = v[1] = v[2] = v[3] = mk_unit();
+    for (; v < end; v++) *v = mk_unit();
+}
 void vm_claim_stack(VM *vm, size_t need) {
     vm_grow_stack(vm, need);
     size_t to = need + CLEAN_AHEAD < vm->stack_cap ? need + CLEAN_AHEAD : vm->stack_cap;
@@ -305,14 +325,18 @@ void vm_claim_stack(VM *vm, size_t need) {
         return;
     }
     /* from the clean part's end, which an interrupt may have made 0 */
-    for (size_t k = vm->stack_clean > vm->sp ? vm->stack_clean : vm->sp; k < to; k++) vm->stack[k] = mk_unit();
+    units(vm->stack + (vm->stack_clean > vm->sp ? vm->stack_clean : vm->sp), vm->stack + to);
     vm->stack_clean = to;
     vm->stack_room = vm_room(vm, to);
     clean_written(vm);
 }
+void vm_stack_ahead(VM *vm, size_t need) {
+    if (need > vm->stack_cap && 2 * need * sizeof(Value) > stack_limit(vm) / 4) return;
+    vm_claim_stack(vm, need);
+}
 void vm_clean_stack(VM *vm) {
     size_t to = vm->sp + CLEAN_AHEAD < vm->stack_clean ? vm->sp + CLEAN_AHEAD : vm->stack_clean;
-    for (size_t k = vm->sp; k < to; k++) vm->stack[k] = mk_unit();
+    units(vm->stack + vm->sp, vm->stack + to);
     if (to > vm->sp) {
         vm->stack_clean = to;
         if (vm->stack_room) vm->stack_room = vm_room(vm, to);
@@ -322,9 +346,12 @@ void vm_clean_stack(VM *vm) {
 
 void vm_push_handler(VM *vm, uint32_t pc) {
     if (vm->hp >= vm->handlers_cap) {
-        size_t ncap = stack_capacity(vm, vm->handlers_cap, 64, vm->handlers_cap + 1, sizeof(Handler));
+        /* (few in a spawned fiber, of which there may be a million) */
+        size_t first = vm->fiber == vm->shared->sched.first ? 64 : 4;
+        size_t ncap = stack_capacity(vm, vm->handlers_cap, first, vm->handlers_cap + 1, sizeof(Handler));
         Handler *nh = realloc(vm->handlers, ncap * sizeof(Handler));
         if (!nh) vm_no_memory(vm, "handlers");
+        stack_counted(vm, vm->handlers_cap * sizeof(Handler), ncap * sizeof(Handler));
         vm->handlers = nh;
         vm->handlers_cap = ncap;
     }
@@ -895,7 +922,8 @@ VM *vm_new(void) {
     vm->shared = &made->shared;
     vm->fiber = &made->fiber;
     vm->shared->workers = vm;
-    vm->shared->fibers = vm->fiber;
+    vm->shared->fibers = vm->shared->sched.first = vm->fiber;
+    vm->fiber->seen = vm->seen = &vm->shared->first_seen;
     vm->shared->ret_word = 1;   /* an immediate, until the JIT's region has the interpreter's return stub */
     vm_view(vm);
     return vm;
@@ -978,6 +1006,7 @@ int vm_release(VM *vm) {
     free(vm->unit_exports);
     free(vm->unit_table);
     free(vm->apply_stubs);
+    fibers_release(vm);
     free(vm->stack);
     free(vm->raw);
     free(vm->frames);

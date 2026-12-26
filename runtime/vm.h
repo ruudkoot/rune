@@ -133,6 +133,9 @@ typedef struct Program {
        code reaches it (runtime/gc/caf.c; the haskell98 roadmap's D19). No
        program of SML has one but lazy ML's */
     int suspends;
+    /* whether it says fiber_spawn: it is then given <fiber start>, the
+       function every fiber begins in (vm_isa_after_load) */
+    int spawns;
     /* the most parameters a CLOSUREN or ARITY of the code gives a closure,
        and the most arguments a CALLN or TAILCALLN gives (0: none), which
        the check of the code finds (D15 C: the general path's
@@ -438,16 +441,17 @@ typedef struct VMHost {
      function of the runtime is given: from it the other two are reached.
    - Fiber, a line of control's: its stack and where it stands in it, its
      handlers, the watermark, the interrupt's mask, what the collector
-     remembers of its stack.
+     remembers of its stack; and how it waits (runtime/fiber.h).
    - VMShared, the program's: its code and constants, its globals, the heap
      and the collector's state, the open files, the JIT's tables, the
      options.
 
-   There is one of each today: one worker, which runs one fiber.
+   There is one worker today, which runs the program's fibers in turn; a
+   program that spawns none has the one it begins with.
 
    A field is written vm->shared->NAME or vm->fiber->NAME; the names that
    are a word of nothing else in the runtime are kept short by the macros
-   after the structs (vm->gc, vm->prog, vm->stack_lent).
+   after the structs (vm->gc, vm->prog).
 
    Two things a worker holds that are not its own, each with one list, so
    that what has to be moved or made again is written down once:
@@ -462,26 +466,30 @@ typedef struct VMHost {
      whoever changes it calls vm_view, which makes every worker's copies
      again. --gc-verify holds them to their homes (runtime/gc/check.c). */
 
-/* What the switch moves, by type and name. runevm-stack's frames are not
-   among them: fibers are the register VM's. */
+/* What the switch moves: the field's type in the VM, the type a fiber that
+   waits keeps it in, and its name (fiber_save, fiber_load, runtime/fiber.h).
+   A size is kept in 32 bits: the first spawn bounds the stacks of its
+   program to what those count (fiber_spawn). runevm-stack's frames are not
+   among them: fibers are the register VM's. In the order of the kept
+   type, so that a fiber's struct has no room between two. */
 #define FIBER_RUNNING(X) \
-    X(Value *, stack) \
-    X(size_t, sp) \
-    X(size_t, stack_cap) \
-    X(size_t, stack_clean) \
-    X(size_t, fp) \
-    X(size_t, fp_low) \
-    X(uint32_t, func) \
-    X(uint32_t, pc) \
-    X(int, frames_active) \
-    X(Handler *, handlers) \
-    X(size_t, hp) \
-    X(size_t, handlers_cap) \
-    X(size_t, barrier_at) \
-    X(Value, barrier_word) \
-    X(uint32_t, barrier_step) \
-    X(uint64_t *, raw) \
-    X(size_t, raise_mark)
+    X(Value *, Value *, stack) \
+    X(Handler *, Handler *, handlers) \
+    X(uint64_t *, uint64_t *, raw) \
+    X(Value, Value, barrier_word) \
+    X(size_t, uint32_t, sp) \
+    X(size_t, uint32_t, stack_cap) \
+    X(size_t, uint32_t, stack_clean) \
+    X(size_t, uint32_t, fp) \
+    X(size_t, uint32_t, fp_low) \
+    X(uint32_t, uint32_t, func) \
+    X(uint32_t, uint32_t, pc) \
+    X(size_t, uint32_t, hp) \
+    X(size_t, uint32_t, handlers_cap) \
+    X(size_t, uint32_t, barrier_at) \
+    X(uint32_t, uint32_t, barrier_step) \
+    X(size_t, uint32_t, raise_mark) \
+    X(int, uint8_t, frames_active)
 
 /* The stack's summary (runtime/gc/copy.c, gc_stack_roots): which slots
    the collections' walks of the stack found roots, a bit a slot, below
@@ -500,13 +508,20 @@ typedef struct StackSeen {
     size_t root_bytes;   /* the bytes of the slots the last walk of the whole stack found roots (HEAP_STACK_ROOTS) */
 } StackSeen;
 
-/* the most frames a raise records for a REPL's :bt (Fiber.raise_frames) */
+/* the most frames a raise records for a REPL's :bt (VM.raise_frames) */
 #define RAISE_FRAMES 64
 
+/* A program has as many of these as it has fibers, so what is here is
+   counted in bytes: 160, and its stack (docs/runtime.md, Fibers). */
 typedef struct Fiber {
-#define X(type, name) type name;
+#define X(type, kept, name) kept name;
     FIBER_RUNNING(X)
 #undef X
+    uint8_t state;           /* FIBER_RUNS and the others (runtime/fiber.h) */
+    uint8_t permit;          /* value waits for the fiber's next park (fiber_unpark) */
+    uint8_t touched;         /* on the list of the stacks a minor collection takes (Fibers.touched) */
+    uint8_t rounding;        /* the rounding of reals it left the worker with (VM.rounding) */
+    uint8_t stack_lent;      /* (limit_pending, below) */
     /* while it is not 0, the polls leave the user's interrupt and a passed
        limit waiting (VM.interrupt); an image keeps it */
     int interrupt_mask;
@@ -517,15 +532,43 @@ typedef struct Fiber {
        stack_lent: the stack may take a reserve past --stack-size, given back
        once it is below the limit again. */
     int limit_pending;
-    int stack_lent;
     int io_errno;            /* errno of the last failed file_open / file_write */
-    /* the frames the last raise to the REPL's handler left (VM.raise_mark),
-       innermost first, by function and pc (rt_raise_trace) */
-    uint32_t raise_n;
-    struct { uint32_t func, pc; } raise_frames[RAISE_FRAMES];
-    StackSeen seen;          /* the collector's summary of its stack */
+    uint32_t epoch;          /* the last full collection or cycle that reached it (Fibers.epoch) */
+    Value object;            /* what names it in the program's heap (runtime/fiber.h); 0 while the first fiber has none */
+    Value local;             /* the program's one value a fiber (fiber_local); 0 until it is set */
+    Value value;             /* what its next park returns, where permit says so */
+    StackSeen *seen;         /* the collector's summary of its stack; NULL while it is too short to have one (gc_stack_record) */
+    /* where compiled code goes on with it: the landing of the RESULT it waits
+       at, where it left the worker in compiled code; NULL where the driver
+       is to find that (runtime/register/jit/emit.c, switch_to_next) */
+    const void *at;
     struct Fiber *next;      /* (VMShared.fibers) */
+    struct Fiber *queue;     /* the next in the run queue, or of the structs that wait for a spawn */
 } Fiber;
+
+/* The program's fibers and their scheduler (runtime/fiber.c, and the
+   collector's part, runtime/gc/fibers.c): one queue, one worker */
+typedef struct Fibers {
+    Fiber *first;            /* the one the program begins with, whose struct is the VM's */
+    Fiber *head, *tail;      /* the run queue */
+    Fiber *idle;             /* structs whose fiber ended, for the next spawn */
+    size_t nready, nidle;
+    /* the fibers whose stacks or values may hold what is young, beside the
+       one that runs (fiber_touch); and those a full collection or a cycle
+       reached whose stacks it has yet to take */
+    Fiber **touched, **reached;
+    size_t ntouched, touched_cap, nreached, reached_cap;
+    uint32_t epoch;          /* the number of the full collection or cycle: Fiber.epoch says whom it reached */
+    int used;                /* a primitive of theirs made a fiber's object: the collector asks after them */
+    int bounded;             /* a fiber was spawned: the stacks are bounded (FIBER_RUNNING) */
+    uint64_t live;           /* spawned, and neither ended nor collected */
+    uint64_t created, ended, collected, switches;
+    uint64_t created_then;   /* created at the last full collection (gc_fibers_sweep) */
+    uint32_t start;          /* <fiber start>'s number, 0 while it is not known (isa_fiber_start) */
+    size_t bytes, bytes_due; /* what the spawned ones hold of the C heap, and where that asks for a full collection */
+    size_t root_slots, all_slots;   /* the slots of the stacks that wait, the last full collection's roots among them and all (--heap-stack) */
+    StackSeen unseen;        /* the summary of a stack that has none */
+} Fibers;
 
 /* A worker's copies (above): vm_view makes them, and nothing else writes
    them. In the order of what compiled code reads most, and with no room
@@ -610,8 +653,8 @@ typedef struct VM {
     size_t fp;
     /* (made again at a switch) the limit of compiled code's room checks (the
        calls' poll, M6): the address of the end of the stack's clean part
-       (stack_clean, below) less ROOM_SLACK values, so that a call whose
-       frame wants no more than those compares the frame's own base with it
+       (stack_clean, below) less a slack (vm_slack), so that a call whose
+       frame wants no more than that compares the frame's own base with it
        (native-frames.md, M4); 0 where an interrupt waits (vm_room) */
     uintptr_t stack_room;
     Value *stack;
@@ -671,7 +714,7 @@ typedef struct VM {
        roadmap's D22, its first stage): the number of handlers there were
        when the REPL marked its own (rt_raise_mark), 0 for none, which every
        raise asks; one that takes that handler records the frames it leaves
-       (Fiber.raise_frames). An image keeps none of it. */
+       (VM.raise_frames). An image keeps none of it. */
     size_t raise_mark;
     /* runtime/register's watermark by a return barrier (native-frames.md,
        M5; runtime/register/isa_regs.c): the base of the frame at the
@@ -773,6 +816,15 @@ typedef struct VM {
     /* ---- the worker's: what its run writes of the JIT's */
     JitOwn jit_own;
 
+    /* ---- the worker's, of the fiber it runs */
+    StackSeen *seen;         /* the collector's summary of the running fiber's stack (Fiber.seen, or Fibers.unseen) */
+    int rounding;            /* the rounding of reals as the machine's register has it (vm_rounding): Real's rounding
+                                mode is a fiber's own (D54), and a switch sets it where the two differ */
+    /* the frames the last raise to the REPL's handler left (VM.raise_mark),
+       innermost first, by function and pc (rt_raise_trace) */
+    uint32_t raise_n;
+    struct { uint32_t func, pc; } raise_frames[RAISE_FRAMES];
+
     struct VM *next_worker;  /* (FOR_WORKERS) */
 
     /* ---- runevm-stack's, which runs no fibers */
@@ -783,7 +835,9 @@ typedef struct VM {
 typedef struct VMShared {
     VM *workers;             /* every worker of the program's (FOR_WORKERS); one today */
     Fiber *fibers;           /* and every fiber, running or not, each with a stack that may hold
-                                addresses of the JIT's code (reg_stacks_each); one today */
+                                addresses of the JIT's code (reg_stacks_each), and the structs that wait for one */
+    Fibers sched;
+    StackSeen first_seen;    /* the first fiber's Fiber.seen */
 
     /* ---- the program */
     Program prog;
@@ -1021,10 +1075,6 @@ typedef struct VMShared {
 #define progname         shared->progname
 #define owns_args        shared->owns_args
 #define callback_loop    shared->callback_loop
-#define stack_lent       fiber->stack_lent
-#define io_errno         fiber->io_errno
-#define raise_n          fiber->raise_n
-#define raise_frames     fiber->raise_frames
 
 /* A VM made: a worker with the shared part and the fiber of its own that a
    program begins with, zero but for the pointers between them; NULL with no
@@ -1252,14 +1302,23 @@ void vm_grow_frames(VM *vm);                 /* make room for another frame */
    all that stays claimed */
 #define CLEAN_AHEAD 4096
 /* the values past a frame's base that compiled code's room check of it
-   promises without adding them (VM.stack_room): at most CLEAN_AHEAD */
-#define ROOM_SLACK 256
-/* VM.stack_room for a clean part that ends at slot clean: below any
-   frame's base where it is shorter than the slack */
+   promises without adding them (VM.stack_room): at most CLEAN_AHEAD, and
+   few, since a stack holds as many past every frame that compiled code
+   calls, a fiber's as the first's; most functions' frames want fewer */
+#define ROOM_SLACK 64
+/* the same for native code (rune --native), whose functions want 72 values
+   past their frame (lib/native/backend/emit.sml, need) and whose programs
+   run no fibers yet */
+#define NATIVE_SLACK 256
+static inline size_t vm_slack(const VM *vm) { return vm->shared->jit.native || vm->shared->linked ? NATIVE_SLACK : ROOM_SLACK; }
+/* VM.stack_room for a clean part that ends at slot clean: a number, which
+   lies before the stack where that part is shorter than the slack (a new
+   fiber's), so that a check that has the need added is exact there too */
 static inline uintptr_t vm_room(const VM *vm, size_t clean) {
-    return clean > ROOM_SLACK ? (uintptr_t)(vm->stack + (clean - ROOM_SLACK)) : 1;
+    return vm->stack ? (uintptr_t)(vm->stack + clean) - vm_slack(vm) * sizeof(Value) : 1;
 }
 void vm_claim_stack(VM *vm, size_t need);
+void vm_stack_ahead(VM *vm, size_t need);   /* the same, where the stack it makes is far from the limit */
 /* whether a poll raises the interrupt: one waits, and the mask lets it */
 static inline int vm_interrupted(const VM *vm) { return (vm->interrupt & 1) && !vm->fiber->interrupt_mask; }
 /* VM.alloc_limit made again where alloc's room or --gc-stress has changed
@@ -1283,6 +1342,10 @@ void vm_clean_stack(VM *vm);
    by the mask): compiled code's calls see it at their room checks, the
    stack's clean part claimed afresh after */
 void vm_poll_soon(VM *vm);
+/* the stack's room made again where its clean part ends (VM.stack_room),
+   the stack another fiber's or its room put aside; an interrupt that waits
+   makes it 0 */
+void vm_room_again(VM *vm);
 static inline void vm_push(VM *vm, Value v) {
     if (vm->sp >= vm->stack_cap) vm_grow_stack(vm, vm->sp + 1);
     vm->stack[vm->sp++] = v;
@@ -1618,9 +1681,21 @@ uint32_t return_function_code(uint8_t *out, uint32_t *nlocals);
 /* what the instruction set adds to a program it has loaded: the functions
    of the general path of a call (D15 C), <apply return> and <apply K R>,
    where the program has a closure of more parameters than one or a call
-   of more arguments, those it has not already: after a program is loaded,
+   of more arguments, those it has not already, and <fiber start>, where it
+   spawns fibers: after a program is loaded,
    and after each unit (load_unit_mem). 1, or 0 and why. */
 int vm_isa_after_load(VM *vm, char *err, size_t errlen);
+/* What the instruction set gives the fibers (runtime/fiber.c): whether its
+   engines switch between them; the function each begins in, <fiber start>,
+   which calls register 0 with unit and then fiber_end, or UINT32_MAX, and
+   the values its frame needs of a stack; that frame made the one frame of
+   f's stack, about to run; and, of the fiber whose context is the VM's and
+   which waits, its topmost frame said to have live what is live there
+   (VM.top_live), as those below it do. */
+extern const int isa_fibers;
+uint32_t isa_fiber_start(VM *vm, size_t *need);
+void isa_fiber_frame(VM *vm, Fiber *f, uint32_t start, Value closure);
+void isa_fiber_top(VM *vm);
 /* what the instruction set tells at the end of a run (--jit-stats,
    RUNE_APPLY_STATS), its last message; and what of it outlives its VM --
    the JIT's state, whose code the VM's thread may still have frames of
@@ -1647,6 +1722,9 @@ int stack_apply(VM *vm, uint32_t n, int tail, uint32_t ret_pc);
 extern const uint32_t isa_fingerprint;
 extern const char isa_image_magic[ISA_IMAGE_MAGIC_SIZE];
 const LineEntry *line_at(const Program *p, uint32_t pc);
+/* the same for a place in function f, NULL where the VM made it (<fiber
+   start>): a function of the program's begins with an entry of its own */
+const LineEntry *line_in(const Program *p, uint32_t f, uint32_t pc);
 
 /* The frames a trace shows for a VM frame of the function `name` stopped at
    the line entry e: the functions inlined there and its own, innermost
@@ -1659,10 +1737,18 @@ uint32_t trace_frames(const Program *p, const LineEntry *e, const char *name, Tr
 void disassemble(const Program *p, FILE *out);
 
 /* prims.c */
+/* Real's rounding mode k (0 to 3) made the machine's, and VM.rounding; and
+   the one the machine has, which an image's reading sets */
+void vm_rounding(VM *vm, int k);
+int vm_rounding_now(void);
 /* What a primitive gives back to the dispatch loop: 0 for an ordinary return
-   (`ret`), 1 where it raised, and this where it has replaced the program the
-   loop is running (runtime/image.c, Runtime.restore). */
+   (`ret`), 1 where it raised, and where the loop is to begin again from the
+   VM's state: PRIM_NEW_WORLD, the program it is running replaced
+   (runtime/image.c, Runtime.restore), and PRIM_SWITCHED, another fiber in
+   the running one's place (runtime/fiber.c). Only a primitive that PRIMPUSH
+   calls gives one of the last two. */
 #define PRIM_NEW_WORLD 2
+#define PRIM_SWITCHED 3
 typedef int (*PrimFn)(VM *vm);
 extern const PrimFn prim_table[PRIM__COUNT];
 

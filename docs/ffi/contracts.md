@@ -68,6 +68,11 @@ before conversion/cleanup. No SML exception unwinds through C. Callback
 entry requires an active foreign delimiter on the owning VM thread;
 foreign-thread attachment is outside this delivery. Suspended engine
 frames remain rooted and JIT code replacement is frozen until return.
+A callback runs on the fiber that made the call, and its C frames are the
+worker's: `fiber_yield` in it, and a `fiber_park` that would wait, raise
+the exception they are given, while a spawn, an unpark and a park whose
+value is there do what they do anywhere ([runtime.md](../runtime.md),
+*Fibers*; `tests/ffi/callback-fibers.sml`).
 
 These are required behaviors, not claims that the runtime implements them
 at M0. The inventory's unresolved entries, milestone states and dated

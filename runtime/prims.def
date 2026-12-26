@@ -622,3 +622,15 @@ atomic_array_swap 4  'a array * int * 'a ticket * 'a -> bool   atomic_swap of an
 # --- what a stream keeps until a run ends (TextIO and BinIO; concurrent-runtime M14) ---
 file_buffer      3  int * bytearray * int ref -> unit   The stream on an open file keeps what it has not written in the array, as many of its first bytes as the ref says (handle, array, ref): file_flush and file_close write them and set the ref to 0, or to how many are left at the array's start where the system would not take them, and so do the end of a run, however it ends, a fork by image and rt_save. Once a handle; nothing for a closed one.
 rt_uncaught      1  (unit -> unit) -> unit   What the VM runs where an uncaught exception ends the program, after the message and the trace and before the files are written: the flush of the streams that keep their output in SML (RuneExit). The last one given counts, and runs once.
+
+# --- fibers (docs/runtime.md, Fibers; docs/plans/concurrent-runtime, D8, M7) ---
+fiber_spawn      2  (unit -> 'a) * exn -> unit ref   A fiber that applies the function to (), ready to run behind those that are; what the function returns is let go, and an exception it raises ends the program. Raises the exception given where the engine runs one fiber alone.
+fiber_self       1  unit -> unit ref         The fiber that runs.
+fiber_yield      1  exn -> unit              Let every fiber that is ready run before going on. Raises the exception given inside a foreign callback.
+fiber_park       1  exn -> 'a                The value fiber_unpark gave the fiber, or, where none waits, the one it gives next, the other fibers running until then. Raises the exception given where it would wait inside a foreign callback; where no fiber can run the program ends, with a deadlock told.
+fiber_unpark     2  unit ref * 'a -> bool    Give a fiber the value its fiber_park returns, and true: the fiber made ready where it waits in one, else the value kept for its next. False, and nothing given, where a value is kept already or the fiber has ended.
+fiber_local      1  unit -> 'a               The running fiber's own value, () until it is set.
+fiber_local_set  1  'a -> unit               Set it.
+fiber_workers    1  unit -> int              How many workers run the program's fibers.
+fiber_end        1  'a -> unit               The end of a fiber whose function returned the value: the code of <fiber start> alone calls it, and it does not return.
+fiber_stat       1  int -> int               What the runtime counts of the fibers, by a number (runtime/fiber.c), for its tests and measurements.

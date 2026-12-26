@@ -451,7 +451,8 @@ struct
             @ (let
                  val rs = List.filter (fn (p : primitive) =>
                                          not (List.exists (fn e => e = Raises orelse e = WritesHeap orelse e = System
-                                                                   orelse e = Atomic orelse e = SavesImage orelse e = NewWorld)
+                                                                   orelse e = Atomic orelse e = SavesImage orelse e = NewWorld
+                                                                   orelse e = Switches)
                                                           (#effects p))) prims
                  val names = List.map #name rs
                  val n = List.length names

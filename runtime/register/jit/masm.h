@@ -328,6 +328,7 @@ void ms_room_shared(Masm *m, int r, int above, AsmLabel *slow);   /* the room pa
 void ms_room_compared(Masm *m, int r, uint32_t need);
 /* r := the frame's base, an index into the stack, plus k */
 void ms_base_index(Masm *m, int r, uint32_t k);
+void ms_store_counts(Masm *m);   /* the count and the allocation pointer to the VM, as ms_sync has them there (R_S0 clobbered) */
 /* VM.fp and VM.func := the frame's, VM.sp := its base plus k (R_S0 clobbered) */
 void ms_store_fp(Masm *m, uint32_t k);
 /* r := the address k values past the frame's registers' start, past its

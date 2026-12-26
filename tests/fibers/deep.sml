@@ -1,0 +1,36 @@
+(* A recursion of N calls in a fiber, whose stack grows by copying, others
+   parked at every depth between; it yields at the bottom and unwinds, once
+   by returning and once by an exception to a handler at the top. *)
+(* the primitives as they come (src/isa/prims.sml, fibers) *)
+structure Fiber =
+struct
+  exception Blocked
+  type fiber = unit ref
+  fun spawn (f : unit -> unit) : fiber = (_prim "fiber_spawn" : (unit -> unit) * exn -> unit ref) (f, Blocked)
+  val self : unit -> fiber = _prim "fiber_self" : unit -> unit ref
+  fun yield () = (_prim "fiber_yield" : exn -> unit) Blocked
+  fun park () = (_prim "fiber_park" : exn -> 'a) Blocked
+  val unpark : fiber * 'a -> bool = _prim "fiber_unpark" : unit ref * 'a -> bool
+  val local_ : unit -> 'a = _prim "fiber_local" : unit -> 'a
+  val setLocal : 'a -> unit = _prim "fiber_local_set" : 'a -> unit
+  val stat : int -> int = _prim "fiber_stat" : int -> int
+  val live = 0 val ready = 1 val created = 2 val ended = 3 val collected = 4 val switches = 5 val bytes = 6 val structs = 7
+  (* until every fiber but this one waits or is over *)
+  fun drain () = if stat ready > 0 then (yield (); drain ()) else ()
+end
+val n = case CommandLine.arguments () of [s] => valOf (Int.fromString s) | _ => 3000
+exception Up of int
+fun down 0 = (Fiber.yield (); 0) | down k = 1 + down (k - 1)
+fun fall (0, a) = (Fiber.yield (); raise Up a) | fall (k, a) = 1 + fall (k - 1, a + 1)
+val r = ref 0
+val s = ref 0
+val woken = ref 0
+val parked = List.tabulate (20, fn i => Fiber.spawn (fn () => let fun go 0 = Fiber.park () | go k = 1 + go (k - 1) val v = go (i * 10) in woken := !woken + v end))
+val _ = Fiber.spawn (fn () => r := down n)
+val _ = Fiber.spawn (fn () => s := (fall (n, 0) handle Up a => a))
+val () = Fiber.drain ()
+val () = List.app (fn f => ignore (Fiber.unpark (f, 1))) parked
+val () = Fiber.drain ()
+val () = print ("deep " ^ Bool.toString (!r = n) ^ " " ^ Bool.toString (!s = n) ^ " " ^ Int.toString (!woken) ^ "\n")
+(* the first fiber's own stack is as it was *)
+val () = print ("first " ^ Bool.toString (down n = n) ^ "\n")
