@@ -367,13 +367,18 @@ struct
       json ("lines", 1, "not a value of JSON")
     end
 
-  (* A count is a number of 9 digits at most, and a variable is one. *)
+  (* A count is a number of 9 digits at most. A variable and a field are held
+     to what the store takes, which is less: 2^29 of them (PACKED_STORE). *)
   fun bounds () =
     (wrong (Verdict.OutOfResources, "{\"bvar\":1000000000,\"ie\":13}", ": bvar is 10^9 or more");
      wrong (Verdict.OutOfResources, "{\"ie\":13,\"proj\":{\"idx\":18446744073709551617,\"struct\":3,\"typeName\":1}}",
             ": idx is 10^9 or more");
-     Expect.eq show ("the largest variable", ["var 999999999"],
-                     fn () => List.drop (after "{\"bvar\":999999999,\"ie\":13}", length tables)))
+     wrong (Verdict.OutOfResources, "{\"bvar\":999999999,\"ie\":13}", ": the store of terms is full");
+     wrong (Verdict.OutOfResources, "{\"bvar\":536870912,\"ie\":13}", ": the store of terms is full");
+     wrong (Verdict.OutOfResources, "{\"ie\":13,\"proj\":{\"idx\":536870912,\"struct\":3,\"typeName\":1}}",
+            ": the store of terms is full");
+     Expect.eq show ("the largest variable", ["var 536870911"],
+                     fn () => List.drop (after "{\"bvar\":536870911,\"ie\":13}", length tables)))
 
   fun firstLines () =
     let
