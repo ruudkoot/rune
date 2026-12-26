@@ -6,8 +6,8 @@
 | --- | --- |
 | Signature | [`FIBER`](../sig/FIBER.md) |
 | Status | extension |
-| Members | 13 |
-| Tests | 34 checks |
+| Members | 15 |
+| Tests | 49 checks |
 | Source | [lib/basis/fiber.sml](../../../../lib/basis/fiber.sml) |
 
 ## Synopsis
@@ -38,8 +38,10 @@ What each means is on [`FIBER`](../sig/FIBER.md); the types are this structure's
 | type | [`key`](../sig/FIBER.md#type-key) | *a type of its own* |
 | type | [`wait`](../sig/FIBER.md#type-wait) | *a type of its own* |
 | val | [`getLocal`](../sig/FIBER.md#val-getlocal) | `'a key -> 'a option` |
+| val | [`interrupt`](../sig/FIBER.md#val-interrupt) | `fiber -> unit` |
 | val | [`key`](../sig/FIBER.md#val-key) | `unit -> 'a key` |
 | val | [`park`](../sig/FIBER.md#val-park) | `'a wait -> 'a` |
+| val | [`parkUntil`](../sig/FIBER.md#val-parkuntil) | `'a wait * Time.time -> 'a option` |
 | val | [`self`](../sig/FIBER.md#val-self) | `unit -> fiber` |
 | val | [`setLocal`](../sig/FIBER.md#val-setlocal) | `'a key * 'a -> unit` |
 | val | [`spawn`](../sig/FIBER.md#val-spawn) | `(unit -> unit) -> fiber` |

@@ -984,10 +984,10 @@
     },
     {
      "kind": "val",
-     "name": "FIBER_LIMIT_PENDING",
-     "spec": "val FIBER_LIMIT_PENDING : int",
-     "doc": "`FIBER_LIMIT_PENDING` is `offsetof(Fiber, limit_pending)`.\n\n",
-     "page": "sig/NATIVE_LAYOUT.md#val-fiber_limit_pending"
+     "name": "FIBER_PENDING",
+     "spec": "val FIBER_PENDING : int",
+     "doc": "`FIBER_PENDING` is `offsetof(Fiber, pending)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-fiber_pending"
     },
     {
      "kind": "val",
@@ -1334,10 +1334,10 @@
     },
     {
      "kind": "val",
-     "name": "ROOM_SLACK",
-     "spec": "val ROOM_SLACK : int",
-     "doc": "`ROOM_SLACK` is `ROOM_SLACK`.\n\n",
-     "page": "sig/NATIVE_LAYOUT.md#val-room_slack"
+     "name": "NATIVE_SLACK",
+     "spec": "val NATIVE_SLACK : int",
+     "doc": "`NATIVE_SLACK` is `NATIVE_SLACK`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-native_slack"
     },
     {
      "kind": "val",
