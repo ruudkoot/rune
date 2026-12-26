@@ -36,11 +36,50 @@ struct
 
   (* ---- The driver ---- *)
 
+  (* An export: an axiom A, a theorem t and a definition d. *)
+  fun exportOf format =
+    ["{\"meta\":{\"exporter\":{\"name\":\"lean4export\",\"version\":\"" ^ format ^ "\"},\"format\":{\"version\":\"" ^ format
+     ^ "\"},\"lean\":{\"githash\":\"h\",\"version\":\"4.38.0-rc1\"}}}",
+     "{\"in\":1,\"str\":{\"pre\":0,\"str\":\"A\"}}",
+     "{\"in\":2,\"str\":{\"pre\":0,\"str\":\"t\"}}",
+     "{\"in\":3,\"str\":{\"pre\":0,\"str\":\"d\"}}",
+     "{\"il\":1,\"succ\":0}",
+     "{\"ie\":0,\"sort\":1}",
+     "{\"bvar\":0,\"ie\":1}",
+     "{\"axiom\":{\"isUnsafe\":false,\"levelParams\":[],\"name\":1,\"type\":0}}",
+     "{\"ie\":2,\"lam\":{\"binderInfo\":\"default\",\"body\":1,\"name\":1,\"type\":0}}",
+     "{\"app\":{\"arg\":0,\"fn\":2},\"ie\":3}",
+     "{\"ie\":4,\"natVal\":\"4294967296\"}",
+     "{\"thm\":{\"all\":[2],\"levelParams\":[],\"name\":2,\"type\":0,\"value\":3}}",
+     "{\"def\":{\"all\":[3],\"hints\":\"abbrev\",\"levelParams\":[],\"name\":3,\"safety\":\"safe\",\"type\":0,\"value\":2}}"]
+
+  fun linesOf ls = String.concat (map (fn l => l ^ "\n") ls)
+
+  (* What it holds, worked out by hand. The terms 0 to 4 are written out as
+     trees of 1, 1, 3, 5 and 1 nodes. In use are 0 and 1 at A, all five at t,
+     and 0 and 2 at d; and 0, 1 and 2 are under a type or under d's value. *)
+  val census =
+    ["names 4", "levels 2", "expressions 5", "declarations 3", "axioms 1", "definitions 1", "theorems 1",
+     "opaques 0", "quotients 0", "inductive-blocks 0", "mutual-blocks 0", "nested-blocks 0", "constructors 0",
+     "recursors 0", "rules 0", "var-expressions 1", "sort-expressions 1", "const-expressions 0",
+     "app-expressions 1", "lam-expressions 1", "pi-expressions 0", "let-expressions 0", "proj-expressions 0",
+     "nat-expressions 1", "str-expressions 0", "bytes-expressions 0", "expressions-before-theorems 3",
+     "expressions-needed-later 3", "most-in-use 5 2", "most-new 3 t", "tree-size 1.100E1",
+     "largest-tree 5.000E0 t", "deepest-binders 1 t", "largest-variable 0", "largest-level 2",
+     "largest-natural-bits 33", "naturals-from-32-bits 1", "declarations-with-new-below-2^0 1",
+     "declarations-with-new-below-2^2 2"]
+
   fun driver () =
     let
       val dir = directory "driver"
       val export = dir ^ "/a.ndjson"
-      val () = S.write (export, "{\"meta\":{\"format\":{\"version\":\"3.2.0\"}}}\n")
+      val () = S.write (export, linesOf (exportOf "3.2.0"))
+      val wrong = dir ^ "/wrong.ndjson"
+      val () = S.write (wrong, linesOf (exportOf "3.2.0" @ ["{\"ie\":4,\"sort\":0}"]))
+      val cut = dir ^ "/cut.ndjson"
+      val () = S.write (cut, let val t = linesOf (exportOf "3.2.0") in String.substring (t, 0, size t - 9) end)
+      val newer = dir ^ "/newer.ndjson"
+      val () = S.write (newer, linesOf (exportOf "4.0.0"))
       val vo = dir ^ "/a.vo"
       (* 90301 = 1 * 65536 + 96 * 256 + 189 *)
       val () = S.write (vo, "Coq!\000\001\096\189 and the rest")
@@ -76,8 +115,8 @@ struct
           need (String.isPrefix ("rtt: " ^ why) err, shown args ^ ": errors: " ^ err)
         end
     in
-      says (["--help"], 0, "usage: rtt check FILE", "4 when there is none");
-      says (["check", "--help"], 0, "usage: rtt check FILE", "");
+      says (["--help"], 0, "usage: rtt check [--read-only] FILE", "4 when there is none");
+      says (["check", "--help"], 0, "usage: rtt check [--read-only] FILE", "");
       let val {status, out, ...} = rtt ["--version"]
       in
         need (status = 0 andalso String.isPrefix "rtt " out, "rtt --version: " ^ out);
@@ -85,6 +124,15 @@ struct
               "rtt --version does not print the pins: " ^ out)
       end;
       says (["check", export], 2, "declined", "  rules       Lean 4.38.0-rc1\n");
+      app (fn check =>
+             (says (check @ [wrong], 1, "rejected",
+                    "  because     line 14: expression 4 is given where 5 is due\n");
+              says (check @ [cut], 1, "rejected", "  because     line 13, column ");
+              says (check @ [newer], 2, "declined", "  because     line 1: the format is 4.0.0, and ")))
+          [["check"], ["check", "--read-only"]];
+      says (["check", "--read-only", export], 2, "declined",
+            "  because     nothing is checked with --read-only\n  unchecked   every declaration\n" ^ linesOf census);
+      says (["check", vo, "--read-only"], 2, "declined", "Rocq");
       says (["check", vo], 2, "declined", "  rules       Rocq 9.3.1\n");
       says (["check", oldVo], 2, "declined",
             "  because     the file was written by Rocq 9.3.0 (90300), and rtt reads those of Rocq 9.3.1 (90301) alone\n");
@@ -123,7 +171,10 @@ struct
 
   (* The libraries that checking may name. This is the trusted base, so a line
      more here is a decision: what is it, and why does a kernel need it? *)
-  val allowed = ["basis", "collections", "language/cic", "language/lean", "language/rocq"]
+  val allowed =
+    ["basis", "collections", "language/cic", "language/lean", "language/rocq",
+     (* JsonLines, which reads the lines of an export, and what it knows UTF-8 by *)
+     "json", "unicode"]
 
   (* The folders of those that compiling has in them, and checking has not. *)
   val compiling = ["erase", "runtime"]

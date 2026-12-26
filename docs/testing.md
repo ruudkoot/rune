@@ -3280,7 +3280,9 @@ rtt, which checks proofs of Lean and Rocq ([rtt.md](rtt.md);
   option, the first line and the parts of the report, and the exit code of each
   answer. A wrong command line, a file that is not there, a file of neither
   system and an output that cannot be written all end with code 4, never with
-  one that is a verdict.
+  one that is a verdict. An export of Lean with a line that is wrong, one that
+  was cut and one of a newer format get their verdicts, and `--read-only` prints
+  of a small one what was worked out by hand.
 * **Checking stands alone (`rtt/check-alone`):** what `rtt check` loads, as
   `rune --basis-deps` lists it for `src/rtt/check.build` alone, is of the
   libraries that the test allows, and of none of their folders `erase` and
@@ -3294,7 +3296,12 @@ rtt, which checks proofs of Lean and Rocq ([rtt.md](rtt.md);
   is refused, and letting terms go; then random programs of makers, whose terms
   are compared between a store that shares and one that does not, and between the
   store in use and `PlainStore`, node by node. Another implementation is one more
-  application of the functors `StoreSuite` and `Agree`.
+  application of the functors `StoreSuite` and `Agree`. `lean/export.sml` is the
+  reader's: each kind of line with what it is read as, a line for every way in
+  which it can be wrong, with the reason and the verdict that `docs/rtt.md`
+  gives it, and files damaged at random -- a byte changed, a piece cut, doubled
+  or moved -- which must be read or refused with a verdict, and the same way by
+  the reader's quick path and by its general one.
 
 ## The three oracles
 
