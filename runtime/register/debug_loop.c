@@ -11,7 +11,8 @@
    and, while something may stop the program, each instruction looked at
    first: a new line in its frame, a frame left by a step, a pause asked
    for. A call makes a new frame of the lines; the user's interrupt is a
-   pause where the debugger says so. When debug mode ends it gives the
+   pause where the debugger says so. No fiber's turn ends here (D52): the
+   one that is stepped runs until it gives way. When debug mode ends it gives the
    program back to the driver. */
 #define DEBUG_BEGUN() ((void)0)
 #define HANDOVER(f) do { (void)(f); if (vm->shared->dbg->check) dbg_new_frame(vm); } while (0)
@@ -22,11 +23,11 @@
 #define RAISED() NEXT
 #define NEW_PROGRAM() ((void)jit)
 #define POLL_BACK(len) \
-    if (vm_asked(vm) & 1) { \
-        if (!vm->fiber->interrupt_mask) { \
-            if (vm->shared->dbg->pauses && dbg_pause(vm)) { pc -= (len); count--; NEXT; } \
-            SYNC(); vm_interrupt(vm); RELOAD(); RAISED(); \
-        } \
+    if (vm_asked(vm) & (1 | INTERRUPT_PENDING)) { \
+        if ((vm_asked(vm) & 1) && !vm->fiber->interrupt_mask && vm->shared->dbg->pauses && dbg_pause(vm)) { pc -= (len); count--; NEXT; } \
+        SYNC(); \
+        fiber_interrupt_found(vm); \
+        if (vm_interrupted(vm)) { vm_interrupt(vm); RELOAD(); RAISED(); } \
     } else (void)0
 /* a call's: a limit the program catches first (vm_limit_due) */
 #define POLL(len) \

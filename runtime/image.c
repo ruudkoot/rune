@@ -334,7 +334,7 @@ static void write_image(VM *vm, Stream *s, int kind) {
     /* the limits the program catches (VMShared.limit_exn, docs/runtime.md, Limits
        a program catches): armed, pending and the stack's reserve lent, the
        soft heap limit, the two exceptions; format 17, added by M7 */
-    put_u32(s, (uint32_t)(vm->limit_armed | vm->fiber->limit_pending << 2 | vm->fiber->stack_lent << 4));
+    put_u32(s, (uint32_t)(vm->limit_armed | (vm->fiber->pending & PENDING_LIMITS) << 2 | vm->fiber->stack_lent << 4));
     put_u64(s, (uint64_t)vm->shared->heap_soft);
     put_obj(s, vm->limit_exn[LIMIT_STACK], vm);
     put_obj(s, vm->limit_exn[LIMIT_HEAP], vm);
@@ -865,7 +865,7 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
     uint64_t heap_soft = get_u64(&s);
     if (!s.ok || limits > 31 || heap_soft > SIZE_MAX) return failed(&s, err, errlen, "bad limits in the image");
     vm->limit_armed = (int)(limits & 3);
-    vm->fiber->limit_pending = (int)(limits >> 2 & 3);
+    vm->fiber->pending = (uint16_t)(limits >> 2 & PENDING_LIMITS);
     vm->fiber->stack_lent = (int)(limits >> 4 & 1);
     vm->shared->heap_soft = (size_t)heap_soft;
     vm->limit_exn[LIMIT_STACK] = get_obj(&s);
@@ -1012,8 +1012,9 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
    read into a world of its own is moved, vm_become), with none waiting;
    and given back to the system where it did not */
 static void interrupt_again(VM *vm) {
-    vm_interrupt_bits(vm, ~0, vm->fiber->limit_pending && !vm->fiber->interrupt_mask ? INTERRUPT_LIMIT : 0);   /* a limit pending at the save (vm_limit_passed) */
+    vm_interrupt_bits(vm, ~0, vm_pending_bit(vm));   /* a limit pending at the save (vm_limit_passed) */
     /* the calls' poll (vm.h, M6), and native code's allocations' (D30 B) */
+    vm->shared->sched.catches = vm->interrupt_exn ? vm->fiber : NULL;
     if (vm->interrupt_exn) sys_interrupt_catch(&vm->interrupt, &vm->stack_room, &vm->alloc_limit, fiber_interrupted, vm);
     else sys_interrupt_leave(&vm->interrupt);
 }

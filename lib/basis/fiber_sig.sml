@@ -82,9 +82,33 @@ sig
   (* `yield ()` lets the other fibers that are ready run before the caller
      goes on; where there are none it does nothing.
 
+     The runtime ends the turn of a fiber that computes for long by itself,
+     so nothing has to say `yield` for the others' sake.
+
      Raises: `Fail` in a function that foreign code has called back, which
-     cannot leave its worker to another fiber. *)
+     cannot leave its worker to another fiber; `SML90.Interrupt` where an
+     `interrupt` waits for the caller. *)
   val yield : unit -> unit
+
+  (* `interrupt f` makes `SML90.Interrupt` wait for the fiber `f`.
+
+     It is raised once, from the wait that `f` is in or next comes to: `park`,
+     `parkUntil`, `yield`, a sleep, an operation of the system's that waits,
+     or the force of a suspension that another fiber evaluates. A wait so
+     ended is over, and an `unpark` of it is `false`. A fiber that waits for
+     nothing is let be until it does, and one that has ended for good.
+
+     In the fiber that catches the user's interrupt (`Runtime.catchInterrupt`)
+     it is raised where that is: where the fiber next calls a function or
+     jumps back, too. Several that wait are one.
+
+     It is a request: `f` may handle it and go on, as it may any exception,
+     and may put it off, `Runtime.maskInterrupt` being each fiber's own.
+     Where `f` does not handle it, it ends the program as any other does.
+
+     Example: `let val w : int wait = wait ()
+     in interrupt (self ()); (park w) handle SML90.Interrupt => 0 end = 0` *)
+  val interrupt : fiber -> unit
 
   (* `workers ()` is how many of the program's fibers may run at the same
      moment, at least 1.
@@ -125,7 +149,7 @@ sig
 
      Raises: `Fail` where `w` is not the present wait of the calling fiber,
      and where it would have to wait in a function that foreign code has
-     called back.
+     called back; `SML90.Interrupt` where an `interrupt` comes first.
 
      Example: `let val w = wait () in ignore (unpark (w, "early")); park w
      end = "early"` *)

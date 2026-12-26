@@ -59,7 +59,7 @@ int reg_poll_slow(VM *vm, uint32_t len, int call);
 /* the user's interrupt, where one waits and the mask lets it, raised at
    this instruction as RAISE raises (VM.interrupt; D11): at a jump back and
    at a call, before either does anything -- and, at a call alone, a limit
-   the program catches (vm.h, INTERRUPT_LIMIT). The test is of the flag whole,
+   the program catches (vm.h, INTERRUPT_PENDING). The test is of the flag whole,
    as it was before the debugger, and what it found is the cold path's to
    tell (reg_poll_slow): the interrupt raised, the mask's wait, or -- where the
    debugger makes the interrupt a pause, or has put debug mode on -- the

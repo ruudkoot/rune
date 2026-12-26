@@ -423,6 +423,9 @@ int sys_code_marker(const char *path);
    when no flag catches it. */
 int sys_interrupt_catch(volatile int *flag, volatile uintptr_t *limit, volatile uintptr_t *alloc, void (*tell)(void *), void *who);
 void sys_interrupt_leave(volatile int *flag);
+/* what the interrupt is where nothing catches it, now: the end of the
+   process, unless that was started to ignore it */
+void sys_interrupt_rings(void);
 /* An interrupt from another process on Windows, which has no SIGINT to
    send one (docs/repl.md; the REPL roadmap's M13): sys_event_new makes an
    event a child inherits, by its handle's number, and sys_event_set sets

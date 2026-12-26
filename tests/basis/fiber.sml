@@ -1,4 +1,4 @@
-(* requires: Fiber Atomic Int List Real Runtime String Time *)
+(* requires: Fiber Atomic Int List Real Runtime SML90 String Time *)
 (* Fibers, by the text of FIBER. The checks whose case begins with another-
    have a second fiber, which FIBER/one-fiber-alone says where there is none;
    the rest are what a fiber sees that is alone. Nothing here depends on
@@ -49,6 +49,33 @@ struct
   val () = T.check ("Fiber.park/given-before-another-wait", fn () =>
         let val w = F.wait () val inner = F.wait ()
         in F.unpark (inner, w) andalso not (F.unpark (F.park inner, 1)) end)
+
+  (* an interrupt: at the next wait, once, and not where nothing waits *)
+  fun cut f = (ignore (f ()); false) handle SML90.Interrupt => true
+  val () = T.eq (T.list T.bool) ("Fiber.interrupt/its-own", [true, false, true, true], fn () =>
+        let
+          val self = F.self ()
+          fun parks () = F.park (F.wait () : int F.wait)
+          val a = (F.interrupt self; F.interrupt self; cut parks)
+          val b = cut F.yield
+          val c = (F.interrupt self; cut F.yield)
+          val d = (F.interrupt self; cut (fn () => F.parkUntil (F.wait () : int F.wait, Time.+ (Runtime.clock (), Time.fromSeconds 1000))))
+        in [a, b, c, d] end)
+  val () = eqL ("Fiber.interrupt/a-value-that-is-there", [1, 0], fn () =>
+        let
+          val w = F.wait ()
+          val _ = F.unpark (w, 1)
+          val () = F.interrupt (F.self ())
+          val got = F.park w
+        in [got, F.park (F.wait ()) handle SML90.Interrupt => 0] end)
+  val () = T.eq (T.list T.bool) ("Fiber.interrupt/masked", [false, true], fn () =>
+        let
+          val was = Runtime.maskInterrupt true
+          val () = F.interrupt (F.self ())
+          val a = cut F.yield
+          val _ = Runtime.maskInterrupt was
+          val b = cut F.yield
+        in [a, b] end)
 
   val () = T.raises ("Fiber.park/twice", isFail, fn () =>
         let val w = F.wait () in ignore (F.unpark (w, 1)); ignore (F.park w); F.park w end)
@@ -223,6 +250,26 @@ struct
             val _ = F.spawn (fn () => (A.set (answer, SOME ((ignore (F.park mine); false) handle Fail _ => true))))
             fun look () = case A.get answer of SOME b => b | NONE => (F.yield (); look ())
         in look () end)
+  (* the wait that is cut is over; the fiber may wait again, which is then no
+     other's; and one that has ended is let be *)
+  val () = T.eq (T.triple (T.bool, T.bool, T.string)) ("Fiber.interrupt/another-that-waits", (false, true, "cut, then given"), fn () =>
+        let
+          val said = F.wait ()
+          val first = A.new NONE and second = A.new NONE
+          fun until cell = case A.get cell of SOME w => w | NONE => (F.yield (); until cell)
+          val f = F.spawn (fn () =>
+            let val w = F.wait () in
+              A.set (first, SOME w);
+              (F.park w handle SML90.Interrupt =>
+                 let val w = F.wait () in A.set (second, SOME w); ignore (F.unpark (said, "cut, then " ^ F.park w)); "" end);
+              ()
+            end)
+          val w = until first
+          val () = F.interrupt f
+          val a = (ignore (until second); F.unpark (w, "late"))
+          val b = F.unpark (until second, "given")
+          val s = F.park said
+        in F.yield (); F.interrupt f; (a, b, s) end)
   val () = eqO ("Fiber.getLocal/another-has-none", NONE, fn () =>
         let val k = F.key () in F.setLocal (k, 1); apart (fn () => F.getLocal k) end)
   val () = T.eq (T.pair (T.option T.int, T.option T.int)) ("Fiber.setLocal/another-sets-its-own", (SOME 2, SOME 1), fn () =>

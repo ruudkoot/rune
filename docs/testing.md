@@ -3820,6 +3820,10 @@ thread sanitizer. `fibers/first` is a
 suspension that the program evaluates before its first spawn, `fibers/linked`
 a program that grows by the unit with its first suspensions.
 
+`cuts` is one fiber's interrupt for another, in each place where that may
+wait, and `errnos` two whose calls fail for different reasons with a poll
+before each asks why; `interrupts` has the user's interrupt and the alarm.
+
 `fibers/slices/NAME` is the oracle `jit` for a program with fibers, under the
 deterministic schedule ([runtime.md](runtime.md), *Turns*): at `-O1` and
 `-O2`, without a slice (`--slice=0`) and at slices of 2, 3, 7, 50, 1000 and

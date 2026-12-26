@@ -527,8 +527,24 @@ typedef struct StackSeen {
 /* the most frames a raise records for a REPL's :bt (VM.raise_frames) */
 #define RAISE_FRAMES 64
 
+/* The bits of VM.interrupt that are the VM's own, beside the user's (1) and
+   the debugger's (2). INTERRUPT_PENDING: something waits in the fiber that
+   runs that a poll of its is to raise, and its mask lets it (vm_pending_bit,
+   Fiber.pending). INTERRUPT_TURN: the monitor asks for a turn
+   (runtime/monitor.c), of whichever fiber runs, its mask or not; the worker
+   clears it as it takes the request (register/interp.c, reg_poll_slow), and
+   nothing else does. */
+#define INTERRUPT_PENDING 4
+#define INTERRUPT_TURN 8
+/* Fiber.pending: the limits passed, a bit each (1 << LIMIT_STACK, 1 <<
+   LIMIT_HEAP); the user's interrupt, which another fiber's poll found; one
+   for its next poll, an alarm's or, in the fiber that catches the user's, a
+   Fiber.interrupt; and a Fiber.interrupt in any other, for its next wait */
+enum { PENDING_LIMITS = 3, PENDING_USER = 4, PENDING_POLLS = 8, PENDING_WAITS = 16,
+       PENDING_INTERRUPT = PENDING_USER | PENDING_POLLS | PENDING_WAITS };
+
 /* A program has as many of these as it has fibers, so what is here is
-   counted in bytes: 168, and its stack (docs/runtime.md, Fibers). */
+   counted in bytes: 176, and its stack (docs/runtime.md, Fibers). */
 typedef struct Fiber {
 #define X(type, kept, name) kept name;
     FIBER_RUNNING(X)
@@ -537,23 +553,23 @@ typedef struct Fiber {
     uint8_t permit;          /* its present wait was given value, for which it is yet to park (fiber_wait_unpark) */
     uint8_t touched;         /* on the list of the stacks a minor collection takes (Fibers.touched) */
     uint8_t rounding;        /* the rounding of reals it left the worker with (VM.rounding) */
-    uint8_t stack_lent;      /* (limit_pending, below) */
+    uint8_t stack_lent;      /* the stack may take a reserve past --stack-size: from when it passed that until it is
+                                below again, its limit's exception pending or being handled */
     uint8_t timed;           /* what it waits by, the word on top of its stack, is a time (runtime/fiber.c) */
-    /* while it is not 0, the polls leave the user's interrupt and a passed
-       limit waiting (VM.interrupt); an image keeps it */
+    /* while it is not 0, what is to be raised in it waits (pending, and
+       the user's interrupt, VM.interrupt); an image keeps it */
     int interrupt_mask;
-    /* The limits a program catches (VMShared.limit_exn): the one this fiber
-       passed whose exception is pending until its next call's poll
-       (vm_limit_raise), the mask holding it as it holds the interrupt; an
-       image keeps the bits. While the stack's is pending or being handled,
-       stack_lent: the stack may take a reserve past --stack-size, given back
-       once it is below the limit again. */
-    uint16_t limit_pending;
+    /* What waits to be raised in this fiber, once the mask lets it: the
+       exception of a limit it passed (PENDING_LIMITS, below), at its next
+       call's poll, which an image keeps; and an interrupt, where it waits
+       or, but for PENDING_WAITS, at its next poll. */
+    uint16_t pending;
     /* what is to be done as the fiber comes back from a wait, beside going
        on (runtime/fiber.h, AGAIN_PRIM and the others); 0 while it runs. Next
-       to limit_pending, so that one comparison asks after both. */
+       to pending, so that one comparison asks after both. */
     uint16_t again;
     int io_errno;            /* errno of the last failed file_open / file_write */
+    int kept_errno;          /* C's errno as a poll took the worker from it (fiber_turn), which a primitive after that may ask for */
     uint32_t epoch;          /* the last full collection or cycle that reached it (Fibers.epoch) */
     Value object;            /* what names it in the program's heap (runtime/fiber.h); 0 while the first fiber has none */
     Value local;             /* the program's one value a fiber (fiber_local); 0 until it is set */
@@ -602,6 +618,7 @@ typedef struct Fibers {
     struct FiberTime *times;
     Timer alarm;             /* the program's alarm (posix_alarm), and who set it, NULL once that one has ended */
     Fiber *alarm_of;
+    Fiber *catches;          /* the one that the user's interrupt is for: who called rt_interrupt_catch last; NULL before that, and once it has ended */
     StackSeen unseen;        /* the summary of a stack that has none */
     /* the thread that asks for a turn each quantum (runtime/monitor.c), NULL
        where there is none; and that the first spawn has asked for one */
@@ -774,11 +791,13 @@ typedef struct VM {
        roadmap's D11): interrupt is 1 from when the handler that
        rt_interrupt_catch installed ran (sys_interrupt_catch) until a poll
        takes it -- a jump back or a call, in either loop and in compiled
-       code -- and raises VMShared.interrupt_exn there (vm_interrupt); while
-       the fiber's interrupt_mask is not 0, the polls leave it waiting. An
+       code -- and raises VMShared.interrupt_exn there (vm_interrupt) or,
+       where another fiber than the one that asked for it runs
+       (Fibers.catches), gives it to that one (fiber_interrupt_found); while
+       the fiber's interrupt_mask is not 0, its polls leave it waiting. An
        image keeps the exception and the mask, and its world catches the
        interrupt again. */
-    volatile int interrupt;   /* bit 1 the user's; bit 2 the debugger's (runtime/debug.c), which compiled code leaves at; INTERRUPT_LIMIT; written by vm_interrupt_bits */
+    volatile int interrupt;   /* bit 1 the user's; bit 2 the debugger's (runtime/debug.c), which compiled code leaves at; INTERRUPT_PENDING, INTERRUPT_TURN; written by vm_interrupt_bits */
 
     /* ---- the worker's: the scratch of a call into C, and compiled code's */
     /* runtime/register's JIT (M6): the registers live at the instruction
@@ -948,7 +967,7 @@ typedef struct VMShared {
     Obj *loop_exn;
     Obj *real_boxes[REAL_BOXES];   /* the boxes of the reals that have no immediate and are everywhere
                                       (value.h): made as the VM starts, roots, in an image */
-    Obj *interrupt_exn;      /* what the user's interrupt raises (VM.interrupt); NULL where the program does not catch it */
+    Obj *interrupt_exn;      /* what an interrupt raises, the user's or another's; NULL until the program says it (rt_interrupt_catch, fiber_interrupt) */
     /* The limits a program catches (docs/runtime.md, Limits a program
        catches; the lifting-limits roadmap's M7, D6 C): the stack's
        (LIMIT_STACK, --stack-size) and a soft heap limit of its own
@@ -956,7 +975,7 @@ typedef struct VMShared {
        armed by the program's call with the exception to raise
        (rt_limit_stack, rt_limit_heap) and disarmed when it is passed, its
        exception then pending in the fiber that passed it
-       (Fiber.limit_pending). limit_exn are roots; an image keeps them, the
+       (Fiber.pending). limit_exn are roots; an image keeps them, the
        bits and heap_soft. */
     Obj *limit_exn[2];
     int limit_armed;
@@ -1434,8 +1453,13 @@ static inline uintptr_t vm_room(const VM *vm, size_t clean) {
 }
 void vm_claim_stack(VM *vm, size_t need);
 void vm_stack_ahead(VM *vm, size_t need);   /* the same, where the stack it makes is far from the limit */
-/* whether a poll raises the interrupt: one waits, and the mask lets it */
-static inline int vm_interrupted(const VM *vm) { return (vm_asked(vm) & 1) && !vm->fiber->interrupt_mask; }
+/* whether an interrupt waits that a poll of the running fiber raises: the
+   user's, where it is this fiber's, or one that was given to it; and the mask
+   lets it */
+static inline int vm_interrupted(const VM *vm) {
+    return (vm_asked(vm) & (1 | INTERRUPT_PENDING)) && !vm->fiber->interrupt_mask
+           && (((vm_asked(vm) & 1) && vm->shared->sched.catches == vm->fiber) || (vm->fiber->pending & (PENDING_USER | PENDING_POLLS)));
+}
 /* VM.alloc_limit made again where alloc's room or --gc-stress has changed
    (native-frames.md, M8): every change of alloc.from or alloc.size ends
    with this. 0 too while the user's interrupt waits and the mask lets it
@@ -1457,6 +1481,10 @@ void vm_clean_stack(VM *vm);
    by the mask): compiled code's calls see it at their room checks, the
    stack's clean part claimed afresh after */
 void vm_poll_soon(VM *vm);
+/* INTERRUPT_PENDING where it is to be set, else 0 */
+static inline int vm_pending_bit(const VM *vm) {
+    return (vm->fiber->pending & ~PENDING_WAITS) && !vm->fiber->interrupt_mask ? INTERRUPT_PENDING : 0;
+}
 /* the stack's room made again where its clean part ends (VM.stack_room),
    the stack another fiber's or its room put aside; an interrupt that waits
    makes it 0 */
@@ -1605,26 +1633,18 @@ int vm_interrupt(VM *vm);                   /* the interrupt waiting raised, the
    it, beside the system's handler, which sets the user's bit from a signal
    or on a thread of its own (sys_interrupt_catch) */
 void vm_interrupt_bits(VM *vm, int clear, int set);
-/* The limits a program catches (VMShared.limit_exn): bit 4 of VM.interrupt says
-   that one is pending and not masked, so that the polls go to their slow
-   paths; Fiber.limit_pending says which. Only a call's poll raises one
-   (vm_limit_due), at the call once the callee's room is claimed and before
-   the callee runs -- where compiled code's call polls -- never a jump
-   back's. */
-#define INTERRUPT_LIMIT 4
-/* Bit 8: the monitor asks for a turn (runtime/monitor.c), of whichever fiber
-   runs, its mask or not; and what sets it, from another thread. The worker
-   clears it as it takes the request (register/interp.c, reg_poll_slow), and
-   nothing else does. */
-#define INTERRUPT_TURN 8
-void vm_ask_turn(VM *vm);
+/* The limits a program catches (VMShared.limit_exn): the exception of one
+   that is pending is raised by a call's poll alone (vm_limit_due), at the
+   call once the callee's room is claimed and before the callee runs -- where
+   compiled code's call polls -- never a jump back's. */
 #define LIMIT_STACK 0
 #define LIMIT_HEAP 1
-static inline int vm_limit_due(const VM *vm) { return vm->fiber->limit_pending && !vm->fiber->interrupt_mask; }
+static inline int vm_limit_due(const VM *vm) { return (vm->fiber->pending & PENDING_LIMITS) && !vm->fiber->interrupt_mask; }
+void vm_ask_turn(VM *vm);                    /* bit 8 of VM.interrupt set, from another thread */
 void vm_limit_passed(VM *vm, int k);         /* limit k passed: its exception pending, where the program armed it */
 int vm_limit_raise(VM *vm);                  /* the pending limit's exception raised (vm_limit_due), as RAISE raises */
 void vm_limit_rearm(VM *vm, int k, Obj *exn);   /* the program's call: limit k armed with exn (and the stack's reserve given back where it can be) */
-void vm_limit_mask(VM *vm, int masked);      /* the mask set: INTERRUPT_LIMIT cleared, or set again where a limit is pending */
+void vm_limit_mask(VM *vm, int masked);      /* the mask set: INTERRUPT_PENDING cleared, or set again where a limit is pending */
 void vm_push_handler(VM *vm, uint32_t pc);
 void vm_start(VM *vm);                       /* the builtin exceptions, and function 0 called with () */
 void vm_cons(VM *vm);                        /* stack: ..., hd, tl  ->  ..., hd :: tl */
@@ -1702,8 +1722,11 @@ static inline int vm_debug_leaves(VM *vm) {
     return (vm_asked(vm) & 2) || ((vm_asked(vm) & 1) && vm->shared->dbg && vm->shared->dbg->pauses && !vm->fiber->interrupt_mask && dbg_pause(vm));
 }
 /* whether compiled code leaves its poll to the interpreter's: for that, or
-   for a turn that the monitor asks for */
-static inline int vm_poll_leaves(VM *vm) { return vm_debug_leaves(vm) || (vm_asked(vm) & INTERRUPT_TURN); }
+   for a turn that the monitor asks for, or to give another fiber the user's
+   interrupt */
+static inline int vm_poll_leaves(VM *vm) {
+    return vm_debug_leaves(vm) || (vm_asked(vm) & INTERRUPT_TURN) || ((vm_asked(vm) & 1) && vm->shared->sched.catches != vm->fiber);
+}
 /* The code of <debug>, in the VM's instruction set, at out (64 bytes);
    its length, 0 where the VM has no debugger (runtime/stack) */
 uint32_t debug_function_code(uint8_t *out, uint32_t *nlocals);

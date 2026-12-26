@@ -1726,6 +1726,7 @@ struct
   fun fiber_wait_park (_ : 'a ref, _ : exn * exn) : 'a = raise Fail "fiber_wait_park: Rune's alone"
   fun fiber_wait_unpark (_ : 'a ref, _ : 'a) : bool = raise Fail "fiber_wait_unpark: Rune's alone"
   fun fiber_wait_until (_ : 'a ref, _ : int, _ : exn * exn) : bool = raise Fail "fiber_wait_until: Rune's alone"
+  fun fiber_interrupt (_ : unit ref, _ : exn) : unit = raise Fail "fiber_interrupt: Rune's alone"
   fun rt_io_backend () = ""
   fun rt_version () = unsupported ""
   fun rt_trace (_ : int) : (string * string * int * int) list = unsupported []

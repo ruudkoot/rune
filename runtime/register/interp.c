@@ -35,14 +35,14 @@ int reg_poll_slow(VM *vm, uint32_t len, int call) {
         vm->instructions--;
         return 2;
     }
+    fiber_interrupt_found(vm);
     if (vm_asked(vm) & INTERRUPT_TURN) {
         vm_interrupt_bits(vm, INTERRUPT_TURN, 0);   /* taken, before the turn */
         if (fiber_asked(vm, len)) return 3;
     }
-    if (vm->fiber->interrupt_mask) return 0;
     /* a limit the program catches, at a call alone (vm_limit_due), first */
     if (call && vm_limit_due(vm)) { vm_limit_raise(vm); return 1; }
-    if (!(vm_asked(vm) & 1)) return 0;
+    if (!vm_interrupted(vm)) return 0;
     vm_interrupt(vm);
     return 1;
 }

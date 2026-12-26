@@ -5,10 +5,11 @@
 structure TestFiberSig =
 struct
   structure S : FIBER = Fiber
-  val () = T.check ("Fiber:FIBER/eleven-values", fn () =>
+  val () = T.check ("Fiber:FIBER/twelve-values", fn () =>
         let
           val _ : (unit -> unit) -> S.fiber = S.spawn
           val _ : unit -> S.fiber = S.self
+          val _ : S.fiber -> unit = S.interrupt
           val _ : unit -> unit = S.yield
           val _ : unit -> int = S.workers
           val _ : unit -> (int -> int) S.wait = S.wait

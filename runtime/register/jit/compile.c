@@ -422,7 +422,7 @@ const void *jit_h_interrupt(VM *vm) {
 }
 /* the same at a call's poll (its room check's slow path, SLOW_GROW), which
    raises a limit the program catches first, as the interpreter's call
-   does; a jump back's poll does not (vm.h, INTERRUPT_LIMIT) */
+   does; a jump back's poll does not (vm.h, INTERRUPT_PENDING) */
 const void *jit_h_call_interrupt(VM *vm) {
     if (vm_poll_leaves(vm)) return JIT_LEAVE;
     if (vm_limit_due(vm)) {

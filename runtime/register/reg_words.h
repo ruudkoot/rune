@@ -71,7 +71,7 @@
 /* a limit the program catches that a call's claim of its callee's room has
    just passed (vm_grow_stack), raised at the call, before the callee's
    frame: where compiled code's call polls, after its room check's claim
-   (vm.h, INTERRUPT_LIMIT). Not a do-while: NEXT is `continue` in the
+   (vm.h, INTERRUPT_PENDING). Not a do-while: NEXT is `continue` in the
    switch's loop. */
 #define LIMIT_AT_CALL() \
     if (vm_limit_due(vm)) { SYNC(); vm_limit_raise(vm); RELOAD(); RAISED(); NEXT; } else (void)0

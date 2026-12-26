@@ -1017,7 +1017,7 @@ static int prim_inline(Jit *j, int32_t p, int32_t d, const uint8_t *L, uint32_t 
         as_jcc(A, CC_NE, slow);
         ms_load_payload(M, R_S1, x);
         as_ld64(A, R_S2, VMR, OFF(fiber));
-        as_cmp32_mi(A, R_S2, FIBER_OFF(limit_pending), 0);
+        as_cmp32_mi(A, R_S2, FIBER_OFF(pending), 0);
         as_jcc(A, CC_NE, slow);
         as_ld32(A, R_S0, R_S2, FIBER_OFF(interrupt_mask));
         as_st32(A, R_S2, FIBER_OFF(interrupt_mask), R_S1);
@@ -2660,7 +2660,7 @@ void emit_RESULTX(Jit *j, uint32_t pc, int32_t a, int32_t b) {
    refuse: a callback's bytecode is interpreted to its end
    (vm_callback_loop), so that no compiled code runs in one. */
 enum { FIBER_ME = R_S1, FIBER_ALL = R_S6 };
-_Static_assert(offsetof(Fiber, limit_pending) % 4 == 0 && offsetof(Fiber, again) == offsetof(Fiber, limit_pending) + 2, "one comparison of 32 bits asks after both");
+_Static_assert(offsetof(Fiber, pending) % 4 == 0 && offsetof(Fiber, again) == offsetof(Fiber, pending) + 2, "one comparison of 32 bits asks after both");
 #define FIBER(field) ((int32_t)offsetof(Fiber, field))
 #define SCHED(field) ((int32_t)offsetof(VMShared, sched.field))
 /* a field of the VM's put into a fiber's struct, and one of a fiber's into
@@ -2690,6 +2690,8 @@ static void switch_to_next(Jit *j, int park, AsmLabel *none, AsmLabel *slow) {
     const int me = FIBER_ME, next = R_S2, shared = FIBER_ALL;
     AsmLabel away, seen;
     as_label_init(&away); as_label_init(&seen);
+    as_cmp32_mi(A, me, FIBER(pending), 0);   /* (an interrupt that ends the wait before it begins) */
+    as_jcc(A, CC_NE, slow);
     as_add_mi(A, shared, SCHED(turns), -1);   /* (asked before the next is, so that one that yields alone looks too) */
     as_cmp_mi(A, shared, SCHED(turns), 0);
     as_jcc(A, CC_LE, slow);
@@ -2704,7 +2706,7 @@ static void switch_to_next(Jit *j, int park, AsmLabel *none, AsmLabel *slow) {
     as_jcc(A, CC_NE, slow);
     as_cmp32_mi(A, VMR, OFF(interrupt), 0);
     as_jcc(A, CC_NE, slow);
-    as_cmp32_mi(A, next, FIBER(limit_pending), 0);   /* (and Fiber.again) */
+    as_cmp32_mi(A, next, FIBER(pending), 0);   /* (and Fiber.again) */
     as_jcc(A, CC_NE, slow);
     /* the context of the one that leaves, whole before anything makes it
        runnable */
@@ -2727,7 +2729,7 @@ static void switch_to_next(Jit *j, int park, AsmLabel *none, AsmLabel *slow) {
         as_st64i(A, me, FIBER(queue), 0);
         as_st64(A, R_S0, FIBER(queue), me);
         as_st64(A, shared, SCHED(tail), me);
-        as_st8i(A, me, FIBER(state), FIBER_READY);
+        as_st8i(A, me, FIBER(state), FIBER_YIELDS);
     } else as_st8i(A, me, FIBER(state), FIBER_PARKED);
     as_ld64(A, R_S3, next, FIBER(queue));
     as_st64(A, shared, SCHED(head), R_S3);

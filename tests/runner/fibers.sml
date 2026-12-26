@@ -53,7 +53,7 @@ struct
 
   val ordered = ["thunkorder", "graph", "lazygraph"]
   val programs = ["basic", "channel", "stacks", "cycle", "results", "deep", "dead", "rounding", "parked", "waits", "cells",
-                  "thunks", "selectors", "lazy", "thunkdead", "cafs", "both"] @ ordered
+                  "thunks", "selectors", "lazy", "thunkdead", "cafs", "both", "cuts", "errnos"] @ ordered
   val everywhere = ["sleeps", "asks", "pipes", "child", "sockets"]   (* on Windows as well *)
   val waiting = "children" :: "early" :: everywhere
   fun source k = "tests/fibers/" ^ k ^ ".sml"
@@ -164,7 +164,7 @@ struct
     in
       if k = "results" then inSlices (k, 0 :: slices, ["200"], SOME "results in globals: 7200 checks, 0 wrong\n")
       else if k = "spins" then inSlices (k, slices, [], SOME expected)   (* which never ends without *)
-      else inSlices (k, 0 :: slices, [], if List.exists (fn x => x = k) ordered then SOME expected else NONE)
+      else inSlices (k, 0 :: slices, [], if List.exists (fn x => x = k) ("errnos" :: ordered) then SOME expected else NONE)
     end
 
   (* where the schedule is the least like a program's own: a turn at every
@@ -296,6 +296,8 @@ struct
          ("atexit", 0, "begins\nreturns\na fiber of the exit's\nat the exit\n", []),
          ("uncaught", 1, "begins\n", ["uncaught exception Lost", "fails"]),
          ("caught", 0, "begins\nlost 7\n", []),
+         ("cut", 1, "begins\n", ["uncaught exception Lost", "wait", "<fiber start>"]),
+         ("interrupt", 128 + 2, "", []),
          ("first", 2, "begins\n", ["deadlock: no fiber can run", "wait"]),
          ("spawned", 2, "begins\n", ["deadlock: no fiber can run", "wait"]),
          ("ended", 2, "begins\nover\n", ["deadlock: no fiber can run", "wait"])]
@@ -413,7 +415,7 @@ struct
      after the quantum that there is where nothing is said. Where that is
      never, spins is not over in two seconds, as it is in a few milliseconds
      anywhere else *)
-  val anywhere = "spins" :: "results" :: "cells" :: "selectors" :: "thunkdead" :: "cafs" :: "asks" :: "sleeps" :: ordered
+  val anywhere = "spins" :: "results" :: "cells" :: "selectors" :: "thunkdead" :: "cafs" :: "errnos" :: "asks" :: "sleeps" :: ordered
   val quanta = [("short", ["--quantum=100"]), ("one", ["--quantum=1000"]), ("own", [])]
   fun monitor () =
     let

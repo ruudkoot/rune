@@ -917,13 +917,13 @@ by the structure `Fiber` of the Basis Library
 ([FIBER](lib/basis/sig/FIBER.md)), which is little more than the primitives
 `fiber_*` ([bytecode.md](bytecode.md)) with types.
 
-* **A fiber is a struct of the C heap** (`Fiber`, `runtime/vm.h`; 168 bytes)
+* **A fiber is a struct of the C heap** (`Fiber`, `runtime/vm.h`; 176 bytes)
   that owns a value stack and handlers of its own, **and an object of the
   program's heap that names it**: a suspension's kind in a state of its own
   (`THUNK_FIBER`, `runtime/value.h`), whose one field is no pointer to the
   collector. The program's own top level is a fiber too, the first, whose
   struct is the VM's. A stack begins with 64 values and doubles as any does,
-  so a fiber that waits in a shallow call holds 680 bytes and no handler.
+  so a fiber that waits in a shallow call holds 688 bytes and no handler.
 * **`fiber_spawn (f, e)`** makes one that will run `f ()`, puts it at the end
   of the run queue and gives its name, a `unit ref` to a program's types,
   equal to itself alone. It begins with its parent's rounding mode of reals,
@@ -967,6 +967,9 @@ by the structure `Fiber` of the Basis Library
   for, nothing could ever make one so: the run
   ends with `runevm: fatal error at pc N in FUNC: deadlock: no fiber can
   run`, the first fiber's trace and status 2.
+* **An interrupt for a fiber**, `fiber_interrupt (f, e)`
+  (`Fiber.interrupt`), ends the wait that `f` is in or next comes to, by a
+  raise ([Interrupts](#interrupts)).
 * **A callback's C frames are the worker's**, and a fiber that left it there
   could not come back to them. So inside a foreign callback `fiber_yield`,
   and a `fiber_wait_park` that would wait, raise the exception they are given
@@ -1175,8 +1178,8 @@ as `_prim "rt_io_backend"` does a test.
 The user's interrupt -- Ctrl-C at a terminal, `SIGINT`, Ctrl-C or
 Ctrl-Break at a Windows console -- ends a program, as the system does with
 any process, until the program calls `Runtime.catchInterrupt ()`. From then
-on it raises `SML90.Interrupt` in the program (the incremental roadmap's
-D11):
+on it raises `SML90.Interrupt` in the fiber that called that (the incremental
+roadmap's D11; [of several fibers](#interrupts-and-fibers), below):
 
 * the system layer's handler (`sys_interrupt_catch`, behind
   `runtime/sys/sys.h`) sets a flag of the VM, `VM.interrupt`, and wakes a
@@ -1215,7 +1218,8 @@ D11):
   running finishes first, but `=`, whose walk is one primitive and may be long:
   it reads the flag every 2^16 steps and, finding it set and not masked, gives
   up, and the primitive raises it (`values_equal`, [bytecode.md](bytecode.md));
-* `Runtime.maskInterrupt true` defers it: the flag stays set and the polls
+* `Runtime.maskInterrupt true` defers it in the fiber that says so: the flag
+  stays set and its polls
   leave it, until `Runtime.maskInterrupt false`, which raises it as it
   returns. A section that an interrupt must not cut in two -- what HOL4's
   `Thread_Attributes.uninterruptible` asks for -- masks it;
@@ -1249,15 +1253,57 @@ REPL `SIGINT` while a declaration loops.
 The flag has four bits: 1 the user's interrupt, which the system layer's
 handler writes and the reads of a terminal look at; 2 the debugger's
 (*The debugger*), which only makes compiled code leave for the interpreter
-at its next poll; 4, a limit the program catches waiting (*Limits a
-program catches*), which makes the polls go to their slow paths; and 8, the
-monitor's, that the fiber's turn is over ([Turns](#turns)), which no mask holds.
+at its next poll; 4, that something waits in the running fiber for a poll of
+its -- a limit the program catches (*Limits a program catches*), or an
+interrupt that was given to it --, which makes the polls go to their slow
+paths; and 8, the monitor's, that the fiber's turn is over ([Turns](#turns)), which no mask holds.
 Handlers and other threads write the flag too, so it is changed a bit at a time
 (`vm_interrupt_bits`), and whoever takes a request clears its bit before doing
 what it asks. A 0 in `VM.stack_room` or `VM.alloc_limit` may be overwritten by
 the worker, which therefore reads the flag again after each write of its own
 (`clean_written`, `vm_alloc_limit`); one that is left is an early look and no
 more.
+
+### Interrupts and fibers
+
+The user's interrupt is one fiber's: the one that called
+`Runtime.catchInterrupt` last (`Fibers.catches`). What finds the flag set
+while another runs -- that one's poll, a wait in place that the signal cut
+short, or a worker with nobody to run -- clears it and gives it to the
+fiber it is for (`fiber_interrupt_given`), and the one that found it goes on.
+It is a root of the collector, since the user may wake it. Once it has ended the interrupt is the system's
+again and ends the program, one that it left waiting too.
+
+`fiber_interrupt (f, e)` is an interrupt of the program's own, for any fiber.
+What waits in a fiber are bits of `Fiber.pending`, one for each kind, so that
+several of a kind are one: the user's; one for the next poll, which an alarm
+sets, and a `fiber_interrupt` of the fiber that catches the user's; and one
+for the next wait, which a `fiber_interrupt` of any other sets. A fiber that
+computes is cut by the first two, at its next call or jump back; the third
+waits until it waits, so that code that was not written for an exception at
+any point of its has none but where it gives the worker away.
+
+`fiber_cut` ends the wait of a fiber that does not mask it (`Fiber.state`):
+
+| `f` is | what is done |
+|---|---|
+| in a park, with a time or without | its wait is over: an `unpark` that comes later is `false` |
+| behind the others from its own yield | |
+| in an operation of the system's, a sleep, or a child's wait | the operation is called off; it is heard of when that is over, and what it had brought by then is the program's: the primitive returns that, and the interrupt waits |
+| waiting for a suspension that another fiber evaluates | it leaves the chain of those that wait, which stays as it is |
+| ready, for its wait is over or its turn was ended | nothing: the interrupt waits |
+
+It comes back at the instruction it left at, where the exception is raised as
+`RAISE` raises it. What it was evaluating is then under evaluation by nobody,
+as after any raise, and a later force of that raises `Loop`. An
+interrupt that waits in the fiber already is raised in place of the wait it
+comes to, before anything is begun, and one raise is the end of all that
+wait in it.
+
+C's `errno` is each fiber's too: where a poll ends a turn it is kept with the
+fiber (`Fiber.kept_errno`), since the primitive that asks for it may come
+after that poll. At a wait there is nothing to keep, as a primitive that
+waited says itself how it ended.
 
 ## Limits a program catches
 

@@ -32,6 +32,19 @@ val () =
   | "atexit" => (OS.Process.atExit (fn () => (ignore (Fiber.spawn (fn () => print "a fiber of the exit's\n")); Fiber.yield (); print "at the exit\n")); print "returns\n")
   | "uncaught" => (ignore (Fiber.spawn (fn () => ignore (fails 3))); Fiber.yield (); print "NOT REACHED\n")
   | "caught" => (ignore (Fiber.spawn (fn () => ignore (fails 3) handle Lost n => print ("lost " ^ Int.toString n ^ "\n"))); Fiber.yield ())
+  | "cut" => let val f = Fiber.spawn (fn () => ignore (wait 3)) in Fiber.yield (); (_prim "fiber_interrupt" : unit ref * exn -> unit) (f, Lost 1); Fiber.yield (); print "NOT REACHED\n" end
+  | "interrupt" =>
+      (* the fiber that asked for the user's has ended: it ends the program *)
+      let
+        val pid = _prim "posix_getpid" : unit -> int
+        val kill = _prim "posix_kill" : int * int -> int
+      in
+        ignore (Fiber.spawn (fn () => ignore ((_prim "rt_interrupt_catch" : exn -> bool) (Lost 2))));
+        Fiber.yield ();
+        ignore (kill (pid (), 2));
+        ignore (Fiber.yield ());
+        print "NOT REACHED\n"
+      end
   | "first" => ignore (wait 2)
   | "spawned" => (ignore (Fiber.spawn (fn () => (ignore (wait 3); print "NOT REACHED\n"))); ignore (wait 2))
   | "ended" => (ignore (Fiber.spawn (fn () => print "over\n")); ignore (wait 2))

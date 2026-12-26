@@ -1235,13 +1235,17 @@ static int p_posix_pipe(VM *vm) {
    mask lets it, else the read again (docs/runtime.md, Interrupts) */
 /* the flag a wait of the system layer looks at, where the program catches
    the user's interrupt */
-static const volatile int *wait_flag(const VM *vm) { return vm->interrupt_exn ? &vm->interrupt : NULL; }
+static const volatile int *wait_flag(const VM *vm) { return vm->shared->sched.catches ? &vm->interrupt : NULL; }
+/* an interrupt ended a wait in place (EINTR): whether it is the running
+   fiber's to raise. Where not, the wait goes on, the mask holding it or the
+   fiber it is for having been told */
+static int wait_cut(VM *vm) { fiber_interrupt_found(vm); return vm_interrupted(vm); }
 
 static int64_t read_fd(VM *vm, OpenFile *f, int fd, char *buf, int64_t n, int arity, int *raised) {
     int64_t got;
     *raised = 0;
     while ((got = f ? file_read(vm, f, buf, n, wait_flag(vm)) : sys_read_fd(fd, buf, n, wait_flag(vm))) < 0 && sys_errno() == EINTR && (vm_asked(vm) & 1))
-        if (!vm->fiber->interrupt_mask) { vm->sp -= (size_t)arity; *raised = 1; return vm_interrupt(vm); }
+        if (wait_cut(vm)) { vm->sp -= (size_t)arity; *raised = 1; return vm_interrupt(vm); }
     return got;
 }
 
@@ -2786,7 +2790,7 @@ static int p_os_poll(VM *vm) {
     for (;;) {
         ready = sys_poll(wide_fds, wide_events, (int)n, wait_left(us, start), wait_flag(vm));
         if (ready >= 0 || sys_errno() != EINTR) break;
-        if ((vm_asked(vm) & 1) && !vm->fiber->interrupt_mask) {
+        if (wait_cut(vm)) {
             free(fds); free(events); free(wide_fds); free(wide_events);
             vm->sp -= 3;
             return vm_interrupt(vm);
@@ -3393,6 +3397,7 @@ static int p_rt_linked_units(VM *vm) {
 static int p_rt_interrupt_catch(VM *vm) {
     Obj *e = check_obj(vm, ARG(0), K_EXN, "rt_interrupt_catch");
     vm->interrupt_exn = e;
+    vm->shared->sched.catches = vm->fiber;   /* the last that asks (D53) */
     /* the calls' poll too (vm.h, M6), and native code's allocations' (D30 B) */
     return ret(vm, 1, mk_bool(sys_interrupt_catch(&vm->interrupt, &vm->stack_room, &vm->alloc_limit, fiber_interrupted, vm) == 0));
 }
@@ -3631,7 +3636,7 @@ static int p_term_read(VM *vm) {
     char *buf = read_buffer(&n);
     if (!buf) return raise_with(vm, 3, EXN_SIZE);
     int64_t got = n == 0 ? 0 : sys_term_read((int)val_imm(ARG(2)), buf, n, val_imm(ARG(0)));
-    if (got == 0 && vm_interrupted(vm)) {
+    if (got == 0 && wait_cut(vm)) {
         free(buf);
         vm->sp -= 3;
         return vm_interrupt(vm);
@@ -4449,7 +4454,7 @@ static int p_net_wait(VM *vm) {
     for (;;) {
         int r = sys_net_wait(h, ev, wait_left(us, start), wait_flag(vm));
         if (r != -EINTR) return ret(vm, 3, mk_int(r));
-        if ((vm_asked(vm) & 1) && !vm->fiber->interrupt_mask) { vm->sp -= 3; return vm_interrupt(vm); }
+        if (wait_cut(vm)) { vm->sp -= 3; return vm_interrupt(vm); }
     }
 }
 static int p_net_poller_new(VM *vm) { return ret(vm, 1, mk_int(sys_net_poller_new(net_int(vm, ARG(0), "net_poller_new")))); }
@@ -4474,7 +4479,7 @@ static int p_net_poller_wait(VM *vm) {
             free(records);
             return ret(vm, 3, mk_int(r));
         }
-        if ((vm_asked(vm) & 1) && !vm->fiber->interrupt_mask) { free(records); vm->sp -= 3; return vm_interrupt(vm); }
+        if (wait_cut(vm)) { free(records); vm->sp -= 3; return vm_interrupt(vm); }
     }
 }
 static int p_net_poller_close(VM *vm) { return ret(vm, 1, mk_int(sys_net_poller_close(net_int(vm, ARG(0), "net_poller_close")))); }
@@ -4578,6 +4583,7 @@ static int p_fiber_stat(VM *vm) { check_tag(vm, ARG(0), T_INT, "fiber_stat"); re
 static int p_fiber_wait(VM *vm) { return fiber_wait(vm); }
 static int p_fiber_wait_park(VM *vm) { return fiber_wait_park(vm); }
 static int p_fiber_wait_unpark(VM *vm) { return fiber_wait_unpark(vm); }
+static int p_fiber_interrupt(VM *vm) { return fiber_interrupt(vm); }
 static int p_fiber_wait_until(VM *vm) { check_tag(vm, ARG(1), T_INT, "fiber_wait_until"); return fiber_wait_until(vm); }
 /* which backend serves the operations that wait, "" where none is to be had */
 static int p_rt_io_backend(VM *vm) {
