@@ -334,6 +334,7 @@ void mark_full(VM *vm) {
         c->used = 0;
     }
     gc_pin_running(vm, 0);
+    gc_fibers_begin(vm);
     if (caf_begin(vm)) {
         /* a program with suspensions: a global kept only where live code
            reaches it (caf.c), the frames' closures last */
@@ -346,7 +347,9 @@ void mark_full(VM *vm) {
     } else {
         gc_stack_roots(vm, mark_value);
         OTHER_ROOTS(vm, MARK_VALUE, MARK_OBJ);
-        mark_queue(vm);
+        if (vm->shared->sched.used) gc_fibers_roots(vm, mark_value);
+        do mark_queue(vm); while (gc_fibers_scan(vm, mark_value, 1));
+        gc_fibers_sweep(vm, 1);
     }
 
     switch (g->old_kind) {

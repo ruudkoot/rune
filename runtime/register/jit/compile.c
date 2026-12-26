@@ -251,7 +251,7 @@ int jit_h_prim(VM *vm, int prim, int32_t d, uint32_t at) {
     const void *native = vm->hp ? vm->handlers[vm->hp - 1].native : NULL;
     int r = prim_table[prim](vm);
     if (r == 1) { if (native) { vm->jit_own.at = native; return RUN_NATIVE; } return RUN_INTERP; }
-    if (r == PRIM_NEW_WORLD) vm_fatal(vm, "a primitive that changes the world in PRIM");
+    if (r >= PRIM_NEW_WORLD) vm_fatal(vm, "a primitive that changes the world or the fiber in PRIM");
     Value v = vm_pop(vm);
     vm->stack[vm->fp + (size_t)d] = v;
     return 0;
@@ -495,7 +495,7 @@ int jit_h_primpush(VM *vm, int prim, uint32_t at) {
     const void *native = handler_native(vm);
     int r = prim_table[prim](vm);
     if (r == 1) return after_raise(vm, native);
-    if (r == PRIM_NEW_WORLD) return RUN_INTERP;
+    if (r >= PRIM_NEW_WORLD) return RUN_INTERP;   /* the VM is another program's, or another fiber's: the driver's to go on with */
     return 0;
 }
 

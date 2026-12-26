@@ -164,6 +164,19 @@ keep these invariants:
   (`runtime/stack/isa_stack.c`, `runtime/register/isa_regs.c`), never
   through `vm->frames`; a handler, the stack's watermark and the debugger
   hold a frame's id, not its index (native-frames.md, M3).
+* **Fibers** (`runtime/fiber.h`, `runtime/fiber.c`, `runtime/gc/fibers.c`;
+  docs/runtime.md, *Fibers*) are the register VM's. Nothing makes a fiber
+  ready before its context is saved, and what a worker holds for the running
+  one is a line of `FIBER_RUNNING` (`runtime/vm.h`), which the switch moves:
+  a new field of the running frame, of the stack or of the handlers goes
+  there or is made again by `fiber_run`. A primitive that may switch has the
+  effect `Switches` in `src/isa/prims.sml`, so that `PRIMPUSH` calls it, and
+  is named in `prim_switches` (`runtime/fiber.h`) where its caller waits. Code
+  that writes a value to the stack or the fields of a fiber that does not run
+  puts it on the list of the minor collection (`fiber_touch`), and code that
+  walks frames beside the running stack does it through `fiber_walk_in` and
+  `reg_stacks_each`. `bin/rune-test run 'fibers/*'` runs them in every engine
+  under every collector's stress.
 * **The stack VM's loop** (`runtime/stack/interp.c`, `runtime/stack/loop.h`) keeps its state in
   its own variables: a body of `src/isa/stack.sml` that is not shared is
   written in the loop's words (`PUSH`, `POP`, `TOP`, `LOCALV`, `JUMP_TO`,

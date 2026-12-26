@@ -210,7 +210,7 @@ static inline void copy_scan(VM *vm, Chunk **cp, size_t *atp, int mode) {
    sp the stack's clean part is made unit (vm_clean_stack, performance M6):
    a frame made there later takes its slots as they are.
 
-   The stack's summary (vm.h, Fiber.seen): a walk sets the bit of
+   The stack's summary (vm.h, VM.seen): a walk sets the bit of
    every slot it visits below the frame that runs and clears the others'
    -- this walk, and a minor collection's, of the frames from the
    watermark up (minor.c, minor_stack). A frame below the lowest that has
@@ -223,27 +223,30 @@ static inline void copy_scan(VM *vm, Chunk **cp, size_t *atp, int mode) {
    frames above (gc_stack_frames): in a deep recursion, few -- the frames
    that ran since the last collection -- where it decoded them all at
    every full collection. A walk where the engine says nothing of what is
-   live (the stack bytecode, the debugger's mode) leaves no summary. */
+   live (the stack bytecode, the debugger's mode) leaves no summary.
+
+   Each fiber has a summary of its own, and a short stack none
+   (SEEN_LEAST), its frames decoded again each time. */
 int gc_stack_room(VM *vm, size_t n) {
     size_t words = (n + 63) / 64;
-    if (words <= vm->fiber->seen.words) return 1;
-    size_t cap = vm->fiber->seen.words ? vm->fiber->seen.words : 64;
+    if (words <= vm->seen->words) return 1;
+    size_t cap = vm->seen->words ? vm->seen->words : 64;
     while (cap < words) cap *= 2;
-    uint64_t *r = realloc(vm->fiber->seen.roots, cap * sizeof *r);
+    uint64_t *r = realloc(vm->seen->roots, cap * sizeof *r);
     if (!r) return 0;
-    vm->fiber->seen.roots = r;
-    uint64_t *a = realloc(vm->fiber->seen.aside, cap * sizeof *a);
+    vm->seen->roots = r;
+    uint64_t *a = realloc(vm->seen->aside, cap * sizeof *a);
     if (!a) return 0;
-    vm->fiber->seen.aside = a;
-    vm->fiber->seen.words = cap;
+    vm->seen->aside = a;
+    vm->seen->words = cap;
     return 1;
 }
 
 size_t gc_stack_frames(VM *vm, FrameRef **out, size_t *from, size_t bound) {
-    size_t low = vm->fiber->seen.low, w = vm_frames_low(vm), id = vm_frame_id(vm);
+    size_t low = vm->seen->low, w = vm_frames_low(vm), id = vm_frame_id(vm);
     if (w < low) low = w;
     if (id < low) low = id;
-    if (bound > vm->fiber->seen.valid) bound = vm->fiber->seen.valid;
+    if (bound > vm->seen->valid) bound = vm->seen->valid;
     *from = 0;
     if (low && bound) {
         /* the frames from the lowest that ran: the slots below the first's
@@ -254,10 +257,20 @@ size_t gc_stack_frames(VM *vm, FrameRef **out, size_t *from, size_t bound) {
     return vm_frames_from(vm, 0, out);
 }
 
+/* The first fiber has a summary from the start; another once this many
+   slots lie below its frame that runs, fewer being decoded sooner than a
+   summary of them is kept. */
+#define SEEN_LEAST 512
 size_t gc_stack_record(VM *vm, const FrameRef *fr, size_t nf, size_t from) {
     size_t rec = nf ? fr[nf - 1].head : 0;
-    if (rec > vm->sp || (rec && !gc_stack_room(vm, rec))) return 0;
-    if (rec) gc_bits_clear(vm->fiber->seen.roots, from, rec);
+    if (rec > vm->sp) return 0;
+    if (vm->seen == &vm->shared->sched.unseen) {
+        StackSeen *seen = rec < SEEN_LEAST ? NULL : calloc(1, sizeof *seen);
+        if (!seen) return 0;
+        vm->fiber->seen = vm->seen = seen;
+    }
+    if (rec && !gc_stack_room(vm, rec)) return 0;
+    if (rec) gc_bits_clear(vm->seen->roots, from, rec);
     return rec;
 }
 
@@ -265,7 +278,7 @@ size_t gc_stack_record(VM *vm, const FrameRef *fr, size_t nf, size_t from) {
    visit does nothing to an immediate), but the closures below below (the
    CAF tables set them aside, caf_frames): as many as were roots */
 static size_t stack_replay(VM *vm, size_t from, size_t below, void (*visit)(VM *, Value *)) {
-    const uint64_t *b = vm->fiber->seen.roots, *a = vm->fiber->seen.aside;
+    const uint64_t *b = vm->seen->roots, *a = vm->seen->aside;
     size_t n = 0;
     for (size_t w = 0; w << 6 < from; w++) {
         uint64_t x = b[w], skip = w << 6 < below ? a[w] : 0;
@@ -282,19 +295,19 @@ void gc_stack_roots(VM *vm, void (*visit)(VM *, Value *)) {
     size_t at = 0, live = 0, from = 0, nf = 0, below = 0;
     FrameRef *fr = NULL;
     int cafs = 0;
-    if (!vm->shared->frame_live) vm->fiber->seen.valid = 0;   /* every slot a root: no summary */
+    if (!vm->shared->frame_live) vm->seen->valid = 0;   /* every slot a root: no summary */
     else if (!(cafs = caf_frames_reuse(vm, &fr, &nf, &from, &below)))
         nf = gc_stack_frames(vm, &fr, &from, SIZE_MAX);   /* the frames, the top level's first (native-frames.md, M3), from the lowest that ran */
     /* the summary made again of the slots below the frame that runs; the
        CAF tables' part (caf_frames) for no slot past those below from,
        where they did not make it */
     size_t rec = vm->shared->frame_live ? gc_stack_record(vm, fr, nf, from) : 0;
-    if (!cafs && vm->fiber->seen.aside_valid > from) vm->fiber->seen.aside_valid = from;
+    if (!cafs && vm->seen->aside_valid > from) vm->seen->aside_valid = from;
     if (from) {
         live += stack_replay(vm, from, below, visit);
         at = from;
     }
-    uint64_t *bits = vm->fiber->seen.roots;
+    uint64_t *bits = vm->seen->roots;
 #define STACK_VISIT(vm_, v_) (live++, visit((vm_), (v_)), gc_stack_bit((vm_), (v_), rec))
     for (size_t k = 0; k + 1 < nf; k++) {
         const FrameRef *f = &fr[k];
@@ -332,7 +345,7 @@ void gc_stack_roots(VM *vm, void (*visit)(VM *, Value *)) {
     if (vm->shared->frame_live) gc_stack_recorded(vm, rec);
     vm->gc_counts.slots += vm->sp;
     vm->gc_counts.live_slots += live;
-    vm->fiber->seen.root_bytes = live * sizeof(Value);
+    vm->seen->root_bytes = live * sizeof(Value);
 }
 
 /* --gc-verify: the summary against the frames below the lowest that ran,
@@ -341,14 +354,14 @@ void gc_stack_roots(VM *vm, void (*visit)(VM *, Value *)) {
    the CAF tables would take last has its bit, and its frame's table is
    among the summary's (caf.c) */
 const char *gc_stack_check(VM *vm) {
-    if (!vm->shared->frame_live || !vm->fiber->seen.valid) return NULL;
+    if (!vm->shared->frame_live || !vm->seen->valid) return NULL;
     FrameRef *fr;
     size_t from;
     (void)gc_stack_frames(vm, &fr, &from, SIZE_MAX);
     if (!from) return NULL;
     if (from > vm->sp) return "the stack's summary describes slots above sp";
     size_t nf = vm_frames_from(vm, 0, &fr), k = 0, at = 0;
-    const uint64_t *bits = vm->fiber->seen.roots, *aside = vm->fiber->seen.aside;
+    const uint64_t *bits = vm->seen->roots, *aside = vm->seen->aside;
     size_t aside_to = vm->shared->caf ? caf_aside_made(vm) : 0;   /* the closures' bits made (caf.c) */
     if (aside_to > from) aside_to = from;
 #define BIT(b_, i_) ((int)(((b_)[(i_) >> 6] >> ((i_) & 63)) & 1))
@@ -381,7 +394,7 @@ const char *gc_stack_check(VM *vm) {
         }
     }
 #undef BIT
-    size_t tables_to = vm->fiber->seen.aside_valid < from ? vm->fiber->seen.aside_valid : from;
+    size_t tables_to = vm->seen->aside_valid < from ? vm->seen->aside_valid : from;
     if (tables_to && vm->shared->caf) return caf_stack_check(vm, fr, nf, tables_to);
     return NULL;
 }
@@ -407,6 +420,7 @@ static void collect_into(VM *vm, size_t new_size) {
 
     Chunk *c = vm->gc.first;
     size_t at = 0;
+    gc_fibers_begin(vm);
     if (caf_begin(vm)) {
         /* a program with suspensions: a global kept only where live code
            reaches it (caf.c), the frames' closures last */
@@ -434,7 +448,9 @@ static void collect_into(VM *vm, size_t new_size) {
         OTHER_ROOTS(vm, COPY_ROOT_VALUE, COPY_ROOT_OBJ);
 #undef COPY_ROOT_VALUE
 #undef COPY_ROOT_OBJ
-        copy_scan(vm, &c, &at, 0);
+        if (vm->shared->sched.used) gc_fibers_roots(vm, copy_value);
+        do copy_scan(vm, &c, &at, 0); while (gc_fibers_scan(vm, copy_value, 1));
+        gc_fibers_sweep(vm, 1);
     }
 
     vm->gc.size = new_size;
@@ -518,8 +534,8 @@ static size_t fill_of(const VM *vm, size_t n) {
 /* used and what of the stack --heap-stack counts beside it (GcState.heap_stack),
    for the heap's size, which it is not part of: nothing by default */
 static size_t with_stack(const VM *vm, size_t used) {
-    size_t s = vm->gc.heap_stack == HEAP_STACK_ROOTS ? vm->fiber->seen.root_bytes
-             : vm->gc.heap_stack == HEAP_STACK_ALL ? vm->sp * sizeof(Value) : 0;
+    size_t s = vm->gc.heap_stack == HEAP_STACK_ROOTS ? gc_root_bytes(vm)
+             : vm->gc.heap_stack == HEAP_STACK_ALL ? (vm->sp + vm->shared->sched.all_slots) * sizeof(Value) : 0;
     return used > SIZE_MAX - s ? SIZE_MAX : used + s;
 }
 

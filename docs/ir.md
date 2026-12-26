@@ -1659,7 +1659,8 @@ its own, and forcing one is one step.
 What a step may do, beside making its value, is a set of effects
 (ir-and-optimization M4, D5 A): of a primitive, its description's
 (`Isa.effect` in `src/isa/isa.sml`: `Raises`, `ReadsHeap`, `WritesHeap`,
-`Allocates`, `AllocatesMutable`, `RoundingMode`, `System`, `Atomic`, ...),
+`Allocates`, `AllocatesMutable`, `RoundingMode`, `System`, `Atomic`,
+`Switches`, which may give the worker to another fiber, ...),
 which `make isa` gives the compiler as bits, with the kinds of object it reads
 and writes -- refs, arrays, bytes, arrays of reals, the rounding mode,
 other -- by the types of its arguments (`Prims.effectsOf`,
@@ -1718,8 +1719,9 @@ writes what they share in two ways (the concurrent-runtime roadmap's D46):
 
 So a race never breaks the VM, and what a plain cell holds is up to the
 program. A pass keeps both, and the eight rules that follow are what it owes
-them. Of an atomic operation the passes know what they know of one that
-touches the system: `Atomic` is the effect bit of `System`
+them. Of an atomic operation, and of a primitive that switches fibers, the
+passes know what they know of one that
+touches the system: `Atomic` and `Switches` are the effect bit of `System`
 (`Isa.bitSystem`), it reads and writes every kind of object
 (`Isa.readKinds`, `writeKinds`), and it is never `Prims.removable`.
 
@@ -1766,8 +1768,10 @@ touches the system: `Atomic` is the effect bit of `System`
    read gives one of. A suspension's field, its code and then its value, is
    the one place that does not keep to it, and no pass may add another.
 8. **Nothing switches fibers between the setting of a result and its read**
-   (`results`, *Low*): the switches are at the polls, a jump back and a
-   call, and at a primitive that waits. This is a rule for the scheduler; a
+   (`results`, *Low*): a switch is at a primitive that waits, and nowhere
+   else as long as fibers give the worker away themselves
+   ([runtime.md](runtime.md), *Fibers*); at the polls too, a jump back and
+   a call, once they are made to. This is a rule for the scheduler; a
    pass that puts a poll between the two breaks it.
 
 **A ticket** is a value of a type of its own, `ticket T`, which the compiler

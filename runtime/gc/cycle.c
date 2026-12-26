@@ -111,6 +111,7 @@ static void shade(VM *vm, Obj *o) {
 static void shade_value(VM *vm, Value *v) {
     if (val_is_ptr(*v) && !heap_is_young(vm, val_ptr(*v))) shade(vm, val_ptr(*v));
 }
+void gc_shade_root(VM *vm, Value *v) { shade_value(vm, v); }
 static void shade_obj(VM *vm, Obj **o) {
     if (*o && !heap_is_young(vm, *o)) shade(vm, *o);
 }
@@ -160,7 +161,14 @@ static inline size_t mark_some_as(VM *vm, size_t want, size_t most, int cafs) {
         if (cafs && i == 0 && caf_runs(o) && caf_code_due(vm, o)) caf_code(vm, o, shade_value);
         Value *f = obj_fields(o);
         uint64_t n = obj_scanned_fields_huge(o);   /* of one made an indirection since, the first (of any length: value.h) */
-        if (i >= n) continue;
+        if (i >= n) {
+            /* a fiber's object: its stack, whole, taken as the object's fields are (fibers.c) */
+            if (obj_kind(o) == K_THUNK && o->contag == THUNK_FIBER) {
+                gc_fiber_reached(vm, o);
+                done += gc_fibers_scan(vm, shade_value, 0) * CYCLE_FIELD_WORK;
+            }
+            continue;
+        }
         uint64_t end = n - i > CYCLE_PART ? i + CYCLE_PART : n;
         for (uint64_t k = i; k < end; k++) shade_value(vm, &f[k]);
         count->fields += end - i;
@@ -193,6 +201,7 @@ static void cycle_begin(VM *vm) {
     /* a program with suspensions: a global kept only where live code
        reaches it (caf.c), as it is and as it was now, the frames' tables
        taken now and their closures with the stack */
+    gc_fibers_begin(vm);
     vm->gc.cycle_cafs = caf_cycle_begin(vm, shade_value);
     gc_stack_roots(vm, shade_value);
     caf_frames_forget(vm);
@@ -203,6 +212,13 @@ static void cycle_begin(VM *vm) {
         OTHER_ROOTS(vm, SHADE_VALUE, SHADE_OBJ);
 #undef SHADE_VALUE
 #undef SHADE_OBJ
+        /* the stacks of the fibers that are ready with the running one's;
+           a parked one's where its object is reached or before it is
+           written (fibers.c) */
+        if (vm->shared->sched.used) {
+            gc_fibers_roots(vm, shade_value);
+            (void)gc_fibers_scan(vm, shade_value, 0);
+        }
     }
 }
 
@@ -212,6 +228,7 @@ static void cycle_begin(VM *vm) {
    not marked freed */
 static void cycle_finish(VM *vm) {
     if (vm->gc.cycle_cafs) { caf_end(vm); vm->gc.cycle_cafs = 0; }   /* a global no live code reached let go */
+    gc_fibers_sweep(vm, 0);   /* and a parked fiber nothing reached */
     for (Chunk *c = vm->gc.first; c; c = c->next) {
         uint32_t t = c->bits_at;
         c->bits_at = c->lines_at;

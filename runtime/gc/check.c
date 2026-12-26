@@ -11,11 +11,13 @@
    object that holds a pointer into the nursery is in a card the barrier
    marked, in a block marked dirty, or in a large object made since the
    last minor collection (D6); no slot or frame below the stack's
-   watermark holds a young pointer (D9); and the VM's copies of the shared
+   watermark holds a young pointer (D9), nor does any slot of a fiber that
+   the next minor collection would not take; and the VM's copies of the shared
    part are what they copy (vm.h, View). heap_check says what does not hold, or NULL
    (tests/runtime/heap_test.c breaks a heap to see it); a collection under
    --gc-verify stops on it. */
 #include "gc/gc.h"
+#include "fiber.h"
 #include <string.h>
 
 typedef struct Check {
@@ -139,6 +141,62 @@ static int is_born(const VM *vm, const Obj *o) {
     return 0;
 }
 
+/* the stack that is the VM's: the running fiber's, or a waiting one's in
+   its place (fiber_walk_in), quiet where no minor collection is to take it */
+static void check_stack(Check *c, int quiet) {
+    VM *vm = c->vm;
+    for (size_t i = 0; i < vm->sp && !c->failed; i++) {
+        check_value(c, &vm->stack[i], "a slot of the stack that is no object's");
+        if (quiet && val_is_ptr(vm->stack[i]) && heap_is_young(vm, val_ptr(vm->stack[i])))
+            check_fail(c, "a fiber that no minor collection would take, whose stack holds a young pointer", &vm->stack[i]);
+    }
+    /* below the stack's watermark (minor.c), nothing young: a pop of a frame
+       that did not lower it would leave a frame unscanned */
+    if (vm->gc.nursery && vm->frames_active && !c->failed) {
+        size_t low = vm_frames_low(vm), top = vm_frame_id(vm);
+        if (low > top) check_fail(c, "the stack's watermark above the frame that runs", NULL);
+        FrameRef w;
+        size_t below = low && low <= top && vm_frame_find(vm, low, &w) ? w.head : 0;
+        for (size_t i = 0; i < below && i < vm->sp && !c->failed; i++)
+            if (val_is_ptr(vm->stack[i]) && heap_is_young(vm, val_ptr(vm->stack[i])))
+                check_fail(c, "a slot below the stack's watermark that holds a young pointer", &vm->stack[i]);
+        FrameRef *fr;
+        size_t nf = vm_frames_from(vm, 0, &fr);
+        for (size_t k = 0; k < nf && fr[k].id < low && !c->failed; k++)
+            if (fr[k].closure_root && *fr[k].closure_root && heap_is_young(vm, *fr[k].closure_root))
+                check_fail(c, "a frame below the stack's watermark whose closure is young", fr[k].closure_root);
+        const char *why = c->failed ? NULL : vm_frames_check(vm);   /* runtime/register's barrier at it (native-frames.md, M5) */
+        if (why) check_fail(c, why, NULL);
+        why = c->failed ? NULL : gc_stack_check(vm);   /* the stack's summary (copy.c) */
+        if (why) check_fail(c, why, NULL);
+    }
+}
+
+/* every fiber's values and the stacks that wait, those off the list of the
+   touched (fiber_touch) holding nothing young; and the object of each its own */
+static void check_fibers(Check *c) {
+    VM *vm = c->vm;
+    FiberWalk w;
+    fiber_walk_begin(vm, &w);
+    for (Fiber *f = vm->shared->fibers; f && !c->failed; f = f->next) {
+        if (f->state >= FIBER_ENDED) continue;
+        int quiet = f != w.runs && !f->touched;
+        const Value *vs[3] = { &f->object, &f->local, &f->value };
+        for (int k = 0; k < 3; k++) {
+            check_value(c, vs[k], "a fiber's value that is no object's");
+            if (quiet && val_is_ptr(*vs[k]) && heap_is_young(vm, val_ptr(*vs[k])))
+                check_fail(c, "a fiber that no minor collection would take, whose value is young", vs[k]);
+        }
+        if (!c->failed && val_is_ptr(f->object) && (!obj_is_fiber(val_ptr(f->object)) || fiber_named(vm, val_ptr(f->object)) != f))
+            check_fail(c, "a fiber's object that is not its", &f->object);
+        if (f == w.runs || c->failed) continue;
+        fiber_walk_in(vm, f);
+        check_stack(c, quiet && vm->gc.nursery);
+        fiber_walk_out(vm, f);
+    }
+    fiber_walk_end(vm, &w);
+}
+
 const char *heap_check(VM *vm, const void **at) {
     Check c = { vm, NULL, 0, NULL, NULL, NULL, NULL };
     heap_number(vm);
@@ -206,32 +264,13 @@ const char *heap_check(VM *vm, const void **at) {
             }
             a += obj_size_huge(o);
         }
-    for (size_t i = 0; i < vm->sp && !c.failed; i++) check_value(&c, &vm->stack[i], "a slot of the stack that is no object's");
+    check_stack(&c, 0);
+    if (vm->shared->sched.used && !c.failed) check_fibers(&c);
     /* compiled code's limit of allocation where alloc's room ends (vm.h, vm_alloc_limit; native-frames.md, M8),
        or 0 where an interrupt made it so (D30 B) */
     if (!c.failed && vm->alloc_limit != (vm->gc_stress || !vm->alloc.from ? 0 : (uintptr_t)(vm->alloc.from + vm->alloc.size))
         && !(vm->alloc_limit == 0 && vm->interrupt))
         check_fail(&c, "the limit of compiled code's allocation not where the allocation's room ends", NULL);
-    /* below the stack's watermark (minor.c), nothing young: a pop of a frame
-       that did not lower it would leave a frame unscanned */
-    if (vm->gc.nursery && vm->frames_active && !c.failed) {
-        size_t low = vm_frames_low(vm), top = vm_frame_id(vm);
-        if (low > top) check_fail(&c, "the stack's watermark above the frame that runs", NULL);
-        FrameRef w;
-        size_t below = low && low <= top && vm_frame_find(vm, low, &w) ? w.head : 0;
-        for (size_t i = 0; i < below && i < vm->sp && !c.failed; i++)
-            if (val_is_ptr(vm->stack[i]) && heap_is_young(vm, val_ptr(vm->stack[i])))
-                check_fail(&c, "a slot below the stack's watermark that holds a young pointer", &vm->stack[i]);
-        FrameRef *fr;
-        size_t nf = vm_frames_from(vm, 0, &fr);
-        for (size_t k = 0; k < nf && fr[k].id < low && !c.failed; k++)
-            if (fr[k].closure_root && *fr[k].closure_root && heap_is_young(vm, *fr[k].closure_root))
-                check_fail(&c, "a frame below the stack's watermark whose closure is young", fr[k].closure_root);
-        const char *why = c.failed ? NULL : vm_frames_check(vm);   /* runtime/register's barrier at it (native-frames.md, M5) */
-        if (why) check_fail(&c, why, NULL);
-        why = c.failed ? NULL : gc_stack_check(vm);   /* the stack's summary (copy.c) */
-        if (why) check_fail(&c, why, NULL);
-    }
 #define CHECK_VALUE(v) check_value(&c, (v), "a root that is no object's")
 #define CHECK_OBJ(o) check_ptr(&c, *(o), "a root that is no object")
     if (!c.failed) OTHER_ROOTS(vm, CHECK_VALUE, CHECK_OBJ);
@@ -264,6 +303,8 @@ const char *heap_overlap(const VM *vm, uintptr_t at, uint64_t length) {
     for (const Chunk *c = vm->gc.pool; c; c = c->next)
         if (overlaps(at, length, c, c->size)) return "a chunk of the heap's pool";
     if (overlaps(at, length, vm->stack, (uint64_t)vm->stack_cap * sizeof(Value))) return "the value stack";
+    for (const Fiber *f = vm->shared->fibers; f; f = f->next)
+        if (f != vm->fiber && overlaps(at, length, f->stack, (uint64_t)f->stack_cap * sizeof(Value))) return "a waiting fiber's value stack";
     if (overlaps(at, length, vm->frames, (uint64_t)vm->frames_cap * sizeof(Frame))) return "the frames";
     return NULL;
 }

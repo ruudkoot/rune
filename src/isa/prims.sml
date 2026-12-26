@@ -1150,7 +1150,34 @@ struct
          {name = "atomic_array_ticket", arity = 2, ty = "'a array * int -> 'a ticket", effects = [Raises, Atomic],
           doc = "atomic_ticket of an array's element."},
          {name = "atomic_array_swap", arity = 4, ty = "'a array * int * 'a ticket * 'a -> bool", effects = [Raises, Atomic],
-          doc = "atomic_swap of an array's element (array, index, ticket, value)."}]]
+          doc = "atomic_swap of an array's element (array, index, ticket, value)."}],
+       (* what the scheduler of runtime/fiber.c is asked (D8 of the
+          concurrent-runtime roadmap); the typed structure over them is the
+          library's. A fiber's object is no ref: `unit ref` is the type
+          that it is compared as, by identity. The three that may give the
+          worker away are called by PRIMPUSH, and fiber_spawn with them, by
+          which a loader knows a program that makes fibers. *)
+       group "fibers (docs/runtime.md, Fibers; docs/plans/concurrent-runtime, D8, M7)"
+        [{name = "fiber_spawn", arity = 2, ty = "(unit -> 'a) * exn -> unit ref", effects = Switches :: anything,
+          doc = "A fiber that applies the function to (), ready to run behind those that are; what the function returns is let go, and an exception it raises ends the program. Raises the exception given where the engine runs one fiber alone."},
+         {name = "fiber_self", arity = 1, ty = "unit -> unit ref", effects = [Allocates, System],
+          doc = "The fiber that runs."},
+         {name = "fiber_yield", arity = 1, ty = "exn -> unit", effects = Switches :: anything,
+          doc = "Let every fiber that is ready run before going on. Raises the exception given inside a foreign callback."},
+         {name = "fiber_park", arity = 1, ty = "exn -> 'a", effects = Switches :: anything,
+          doc = "The value fiber_unpark gave the fiber, or, where none waits, the one it gives next, the other fibers running until then. Raises the exception given where it would wait inside a foreign callback; where no fiber can run the program ends, with a deadlock told."},
+         {name = "fiber_unpark", arity = 2, ty = "unit ref * 'a -> bool", effects = [System],
+          doc = "Give a fiber the value its fiber_park returns, and true: the fiber made ready where it waits in one, else the value kept for its next. False, and nothing given, where a value is kept already or the fiber has ended."},
+         {name = "fiber_local", arity = 1, ty = "unit -> 'a", effects = [System],
+          doc = "The running fiber's own value, () until it is set."},
+         {name = "fiber_local_set", arity = 1, ty = "'a -> unit", effects = [System],
+          doc = "Set it."},
+         {name = "fiber_workers", arity = 1, ty = "unit -> int", effects = [System],
+          doc = "How many workers run the program's fibers."},
+         {name = "fiber_end", arity = 1, ty = "'a -> unit", effects = Switches :: anything,
+          doc = "The end of a fiber whose function returned the value: the code of <fiber start> alone calls it, and it does not return."},
+         {name = "fiber_stat", arity = 1, ty = "int -> int", effects = [System],
+          doc = "What the runtime counts of the fibers, by a number (runtime/fiber.c), for its tests and measurements."}]]
 
   (* The compiler's own primitives, which Translate makes for the code of
      functors, of dynamic modules' slots and of open constructors, and

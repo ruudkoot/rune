@@ -425,6 +425,10 @@ const LineEntry *line_at(const Program *p, uint32_t pc) {
     }
     return &p->lines[lo];
 }
+const LineEntry *line_in(const Program *p, uint32_t f, uint32_t pc) {
+    const LineEntry *e = line_at(p, pc);
+    return e && f < p->nfuncs && e->pc < p->funcs[f].code_offset ? NULL : e;
+}
 
 void program_free_meta(Program *p) {
     for (uint32_t i = 0; p->funcs && i < p->nfuncs; i++) {

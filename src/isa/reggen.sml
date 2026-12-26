@@ -440,7 +440,8 @@ struct
          ^ commaList (List.map (fn i : rinstruction => case #primitives i of Images => "SOME true" | NotImages => "SOME false" | AnyPrimitive => "NONE") instrs)
          ^ "]",
          "  (* the image primitives (Isa.imagePrimitive): those that save or restore",
-         "     an image, or may make the world another, which PRIMPUSH calls *)",
+         "     an image, or may make the world another or the fiber that runs, which",
+         "     PRIMPUSH calls *)",
          "  val imagePrims = [" ^ commaList (List.map (fn p : primitive => "\"" ^ #name p ^ "\"") (List.filter imagePrimitive prims)) ^ "]"]
     end
 

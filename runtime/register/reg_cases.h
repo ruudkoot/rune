@@ -223,7 +223,7 @@ CASE(PRIM) {
     count++;
     /* the common case of the primitives done in the loop (runtime/register/fastprim.h) */
     if (prim_fast(vm, a, n, base, L, &R(b))) NEXT;
-    if (a >= PRIM_atomic_get && prim_fast_shared(vm, base, L)) NEXT;   /* a write of a cell that fibers share */
+    if (a >= PRIM_atomic_get && a <= PRIM_atomic_array_swap && prim_fast_shared(vm, base, L)) NEXT;   /* a write of a cell that fibers share */
     for (uint32_t i = 0; i < n; i++) PUSH(R(LIST(i)));
     SYNC();
     int r = prim_table[a](vm);
@@ -231,7 +231,7 @@ CASE(PRIM) {
     RELOAD();
     /* 1: it raised, and the handler has its exception (vm_raise) */
     if (r == 1) RAISED();
-    if (r == PRIM_NEW_WORLD) FATAL("a primitive that changes the world in PRIM");
+    if (r >= PRIM_NEW_WORLD) FATAL("a primitive that changes the world or the fiber in PRIM");
     R(b) = POP();
     NEXT;
 }
@@ -253,6 +253,9 @@ CASE(PRIMPUSH) {
     if (r == PRIM_NEW_WORLD) NEW_PROGRAM();
     RELOAD();
     if (r == PRIM_NEW_WORLD) DEBUG_BEGUN();
+    /* another fiber in the running one's place (runtime/fiber.c), at
+       the RESULT of the primitive that it waited in */
+    if (r == PRIM_SWITCHED) RESUME_NATIVE(vm->func, pc);
     if (r == 1) RAISED();
     NEXT;
 }

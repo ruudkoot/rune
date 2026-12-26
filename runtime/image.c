@@ -226,7 +226,7 @@ static void write_image(VM *vm, Stream *s, int kind) {
     put_u64(s, made.objects);
     put_u64(s, made.instructions);
     put_u32(s, vm->pc);
-    put_u32(s, (uint32_t)vm->io_errno);
+    put_u32(s, (uint32_t)vm->fiber->io_errno);
 
     put_string(s, vm->progname);
     put_u32(s, (uint32_t)vm->shared->argc);
@@ -331,7 +331,7 @@ static void write_image(VM *vm, Stream *s, int kind) {
     /* the limits the program catches (VMShared.limit_exn, docs/runtime.md, Limits
        a program catches): armed, pending and the stack's reserve lent, the
        soft heap limit, the two exceptions; format 17, added by M7 */
-    put_u32(s, (uint32_t)(vm->limit_armed | vm->fiber->limit_pending << 2 | vm->stack_lent << 4));
+    put_u32(s, (uint32_t)(vm->limit_armed | vm->fiber->limit_pending << 2 | vm->fiber->stack_lent << 4));
     put_u64(s, (uint64_t)vm->shared->heap_soft);
     put_obj(s, vm->limit_exn[LIMIT_STACK], vm);
     put_obj(s, vm->limit_exn[LIMIT_HEAP], vm);
@@ -418,10 +418,12 @@ static int has_escaped(VM *vm) {
 /* A run with native code (runevm --native, runtime/register/jit/aot.c, or a
    native executable's) is not one an image holds: its frames are laid out
    by lib/native, not as the bytecode's, which a restored world takes them
-   up as. Refused as live foreign memory is, EBUSY. */
+   up as. Refused as live foreign memory is, EBUSY; and so is a program
+   that has used fibers (Fibers.used), whose stacks an image does not hold
+   yet (the concurrent-runtime roadmap's M9). */
 int64_t vm_fork(VM *vm) {
-    if (foreign_live(vm->shared->foreign) || vm->addresses_used || vm->shared->jit.native || vm->shared->linked) { vm->io_errno = EBUSY; sys_set_errno(EBUSY); return -1; }
-    if (has_escaped(vm)) { vm->io_errno = EOVERFLOW; sys_set_errno(EOVERFLOW); return -1; }
+    if (foreign_live(vm->shared->foreign) || vm->addresses_used || vm->shared->sched.used || vm->shared->jit.native || vm->shared->linked) { vm->fiber->io_errno = EBUSY; sys_set_errno(EBUSY); return -1; }
+    if (has_escaped(vm)) { vm->fiber->io_errno = EOVERFLOW; sys_set_errno(EOVERFLOW); return -1; }
     fflush(NULL);
     for (size_t i = 0; i < vm->shared->nfiles; i++) {
         const OpenFile *o = vm_file(vm, i);
@@ -440,15 +442,15 @@ int64_t vm_fork(VM *vm) {
    what the system layer holds -- sockets, directory streams, a pipe -- is not
    in the image, and the files that are come back by their path. */
 int vm_save(VM *vm, const char *path) {
-    if (foreign_live(vm->shared->foreign) || vm->addresses_used || vm->shared->jit.native || vm->shared->linked) { vm->io_errno = EBUSY; sys_set_errno(EBUSY); return 0; }
+    if (foreign_live(vm->shared->foreign) || vm->addresses_used || vm->shared->sched.used || vm->shared->jit.native || vm->shared->linked) { vm->fiber->io_errno = EBUSY; sys_set_errno(EBUSY); return 0; }
     /* an object past an image's 32 bits of length: OS.SysErr, "Value too
        large", before the file is made */
-    if (has_escaped(vm)) { vm->io_errno = EOVERFLOW; return 0; }
+    if (has_escaped(vm)) { vm->fiber->io_errno = EOVERFLOW; return 0; }
     FILE *f = sys_fopen(path, "wb");
-    if (!f) { vm->io_errno = errno; return 0; }
+    if (!f) { vm->fiber->io_errno = errno; return 0; }
     fflush(NULL);
     Stream *s = malloc(sizeof(Stream));
-    if (!s) { fclose(f); vm->io_errno = ENOMEM; return 0; }
+    if (!s) { fclose(f); vm->fiber->io_errno = ENOMEM; return 0; }
     s->f = f;
     s->ok = 1;
     s->n = 0;
@@ -457,7 +459,7 @@ int vm_save(VM *vm, const char *path) {
     int ok = s->ok;
     free(s);
     if (fclose(f) != 0) ok = 0;
-    if (!ok) vm->io_errno = errno;
+    if (!ok) vm->fiber->io_errno = errno;
     return ok;
 }
 
@@ -652,6 +654,7 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
     vm->shared->count = (int)get_u32(&s);
     vm->shared->emulate_fork = (int)get_u32(&s);
     fesetround((int)get_u32(&s));
+    vm->rounding = vm_rounding_now();
     vm->shared->heap_fill = get_u32(&s);
     if (s.ok && (vm->shared->heap_fill < 1 || vm->shared->heap_fill > 100))
         return failed(&s, err, errlen, "the image is not sound");
@@ -696,7 +699,7 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
     vm->objects_allocated = get_u64(&s);
     vm->instructions = get_u64(&s);
     vm->pc = get_u32(&s);
-    vm->io_errno = (int)get_u32(&s);
+    vm->fiber->io_errno = (int)get_u32(&s);
 
     vm->owns_args = 1;
     vm->progname = get_string(&s);
@@ -860,7 +863,7 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
     if (!s.ok || limits > 31 || heap_soft > SIZE_MAX) return failed(&s, err, errlen, "bad limits in the image");
     vm->limit_armed = (int)(limits & 3);
     vm->fiber->limit_pending = (int)(limits >> 2 & 3);
-    vm->stack_lent = (int)(limits >> 4 & 1);
+    vm->fiber->stack_lent = (int)(limits >> 4 & 1);
     vm->shared->heap_soft = (size_t)heap_soft;
     vm->limit_exn[LIMIT_STACK] = get_obj(&s);
     vm->limit_exn[LIMIT_HEAP] = get_obj(&s);
@@ -1034,11 +1037,11 @@ int vm_restore(VM *vm, const char *path, char *err, size_t errlen) {
    The world that was here is let go -- its files closed, its heap and its
    program freed -- which is what a program that restores in a loop needs. */
 int vm_become(VM *vm, const char *path) {
-    if (foreign_live(vm->shared->foreign) || vm->addresses_used) { vm->io_errno = EBUSY; sys_set_errno(EBUSY); return 0; }
+    if (foreign_live(vm->shared->foreign) || vm->addresses_used || vm->shared->sched.used) { vm->fiber->io_errno = EBUSY; sys_set_errno(EBUSY); return 0; }
     VM *next = vm_new();
     uint64_t floor;
     char err[256];
-    if (!next) { vm->io_errno = ENOMEM; return 0; }
+    if (!next) { vm->fiber->io_errno = ENOMEM; return 0; }
     next->shared->heap_limit = vm->shared->heap_limit;
     next->shared->equality_work = vm->shared->equality_work;
     next->shared->stack_limit = vm->shared->stack_limit == STACK_LIMIT_DEFAULT ? 0 : vm->shared->stack_limit;   /* the default the image's to set */
@@ -1059,7 +1062,7 @@ int vm_become(VM *vm, const char *path) {
     if (!read_image(next, sys_fopen(path, "rb"), IMAGE_SAVE, &floor, err, sizeof err)) {
         vm_release(next);
         free(next);
-        vm->io_errno = EINVAL;
+        vm->fiber->io_errno = EINVAL;
         return 0;
     }
     /* the JIT's options are this process's, not the image's (runtime/register),
@@ -1087,8 +1090,8 @@ int vm_become(VM *vm, const char *path) {
        its place; the path was copied out of the heap by the caller. */
     if (vm_release(vm)) {
         vm->jit_own = own;
-        vm->io_errno = foreign_error(vm->shared->foreign)->error_number;
-        sys_set_errno(vm->io_errno);
+        vm->fiber->io_errno = foreign_error(vm->shared->foreign)->error_number;
+        sys_set_errno(vm->fiber->io_errno);
         vm_destroy(next);
         return 0;
     }
@@ -1104,7 +1107,8 @@ int vm_become(VM *vm, const char *path) {
     vm->shared = shared;
     vm->fiber = fiber;
     shared->workers = vm;
-    shared->fibers = fiber;
+    shared->fibers = shared->sched.first = fiber;   /* (the world of an image has one) */
+    fiber->seen = vm->seen = &shared->first_seen;
     vm_view(vm);
     interrupt_again(vm);
     return 1;

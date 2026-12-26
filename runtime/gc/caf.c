@@ -286,13 +286,14 @@ void caf_free(VM *vm) {
 int caf_begin(VM *vm) {
     if (vm->shared->caf_mode == CAF_MODE_OFF) return 0;
     if (vm->shared->caf_mode == CAF_MODE_AUTO && !vm->prog.suspends) return 0;
+    if (vm->shared->sched.used) return 0;   /* the stacks that wait give the tables nothing yet (M10) */
     /* a collection while the program loads (its code not all there yet), or
        before it runs: every global a root */
     if (!vm->frames_active) return 0;
     if (!vm->shared->caf && !(vm->shared->caf = calloc(1, sizeof(CafTables)))) return 0;
     CafTables *t = vm->shared->caf;
     if (t->stale) { tables_free(vm, t); t->stale = 0; t->failed = 0; }
-    if (!t->ready) vm->fiber->seen.aside_valid = 0;   /* the tables the summary kept, gone */
+    if (!t->ready) vm->seen->aside_valid = 0;   /* the tables the summary kept, gone */
     if (t->failed) return 0;
     if (!t->ready) {
         int64_t t0 = sys_clock_ns();
@@ -440,8 +441,8 @@ static void pend_cut(CafTables *t, size_t from) {
 }
 void caf_record(VM *vm, const FrameRef *f, size_t n, size_t from, size_t rec) {
     CafTables *t = vm->shared->caf;
-    if (!rec || !t || !t->ready || t->stale || vm->fiber->seen.aside_valid < from) {
-        if (vm->fiber->seen.aside_valid > from) vm->fiber->seen.aside_valid = from;
+    if (!rec || !t || !t->ready || t->stale || vm->seen->aside_valid < from) {
+        if (vm->seen->aside_valid > from) vm->seen->aside_valid = from;
         return;
     }
     pend_cut(t, from);
@@ -449,13 +450,13 @@ void caf_record(VM *vm, const FrameRef *f, size_t n, size_t from, size_t rec) {
         size_t cap = t->cappend ? t->cappend : 256;
         while (cap < t->npend + n) cap *= 2;
         PendFrame *p = realloc(t->pend, cap * sizeof *p);
-        if (!p) { vm->fiber->seen.aside_valid = from; return; }
+        if (!p) { vm->seen->aside_valid = from; return; }
         t->pend = p; t->cappend = cap;
     }
     PendFrame *p = t->pend + t->npend;
     for (size_t i = 0; i + 1 < n; i++) *p++ = (PendFrame){f[i].base, f[i].func, f[i].pc};
     t->npend = (size_t)(p - t->pend);
-    vm->fiber->seen.aside_valid = rec;
+    vm->seen->aside_valid = rec;
 }
 
 /* The summary's tables and closures for the frames below slot from, at a
@@ -473,7 +474,7 @@ static int kept_fold(VM *vm, CafTables *t, size_t from, void (*visit)(VM *, Valu
         t->kept[m++] = t->kept[k];
     }
     t->nkept = m;
-    if (t->kept_to < from) gc_bits_clear(vm->fiber->seen.aside, t->kept_to, from);
+    if (t->kept_to < from) gc_bits_clear(vm->seen->aside, t->kept_to, from);
     uint64_t fold = ++t->folds;
     int whole = 1;
     for (size_t i = 0; i < t->npend; i++) {
@@ -481,7 +482,7 @@ static int kept_fold(VM *vm, CafTables *t, size_t from, void (*visit)(VM *, Valu
         /* its closure, where it reads one (frame_at's FrameRef.closure) */
         size_t c = p->base - 2;
         if (p->func < vm->prog.nfuncs && vm->prog.funcs[p->func].reads_closure && val_is_ptr(vm->stack[c]))
-            vm->fiber->seen.aside[c >> 6] |= (uint64_t)1 << (c & 63);
+            vm->seen->aside[c >> 6] |= (uint64_t)1 << (c & 63);
         if (p->func >= t->nfuncs) continue;
         uint64_t key = ((uint64_t)p->func << 32) | p->pc;
         unsigned h = (unsigned)((key * 0x9E3779B97F4A7C15u) >> 58);
@@ -503,7 +504,7 @@ static int kept_fold(VM *vm, CafTables *t, size_t from, void (*visit)(VM *, Valu
    rest pending (gc_stack_check) */
 size_t caf_aside_made(VM *vm) {
     CafTables *t = vm->shared->caf;
-    size_t to = vm->fiber->seen.aside_valid;
+    size_t to = vm->seen->aside_valid;
     return t && t->kept_to < to ? t->kept_to : to;
 }
 
@@ -522,7 +523,7 @@ void caf_frames(VM *vm, void (*visit)(VM *, Value *), int defer) {
     GcRun *run = &vm->gc_run;
     size_t from;
     run->aside_below = 0;
-    FrameRef *f; size_t n = gc_stack_frames(vm, &f, &from, vm->fiber->seen.aside_valid);
+    FrameRef *f; size_t n = gc_stack_frames(vm, &f, &from, vm->seen->aside_valid);
     run->reuse_f = f; run->reuse_n = n; run->reuse_from = from; run->reuse_on = 1;
     t->frames_walked += n;
     run->naside = 0;
@@ -577,7 +578,7 @@ void caf_frames(VM *vm, void (*visit)(VM *, Value *), int defer) {
         if (rec > vm->sp || (rec && !gc_stack_room(vm, rec))) rec = 0;
         caf_record(vm, f, n, from, rec);
     }
-    if (!whole) vm->fiber->seen.aside_valid = 0;
+    if (!whole) vm->seen->aside_valid = 0;
 }
 
 /* --gc-verify (copy.c, gc_stack_check): every frame of f[0, n) below the
@@ -621,7 +622,7 @@ size_t caf_aside(VM *vm, CafAside **out) { *out = vm->gc_run.aside; return vm->g
 void caf_aside_bits(VM *vm, void (*visit)(VM *, Value *)) {
     const size_t aside_below = vm->gc_run.aside_below;
     for (size_t w = 0; w << 6 < aside_below; w++) {
-        uint64_t x = vm->fiber->seen.aside[w];
+        uint64_t x = vm->seen->aside[w];
         if ((w + 1) << 6 > aside_below) x &= ((uint64_t)1 << (aside_below & 63)) - 1;
         for (; x; x &= x - 1) {
             Value *slot = &vm->stack[(w << 6) + (size_t)__builtin_ctzll(x)];
@@ -655,7 +656,7 @@ void caf_end(VM *vm) {
     }
     run->naside = 0;
     for (size_t w = 0; w << 6 < aside_below; w++) {
-        uint64_t x = vm->fiber->seen.aside[w];
+        uint64_t x = vm->seen->aside[w];
         if ((w + 1) << 6 > aside_below) x &= ((uint64_t)1 << (aside_below & 63)) - 1;
         for (; x; x &= x - 1) {
             Value v = vm->stack[(w << 6) + (size_t)__builtin_ctzll(x)];

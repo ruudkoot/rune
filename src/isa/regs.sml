@@ -322,7 +322,7 @@ struct
                "Register d := primitive p applied to the registers of args.")
           ["/* the common case of the primitives done in the loop (runtime/register/fastprim.h) */",
            "if (prim_fast(vm, a, n, base, L, &R(b))) NEXT;",
-           "if (a >= PRIM_atomic_get && prim_fast_shared(vm, base, L)) NEXT;   /* a write of a cell that fibers share */",
+           "if (a >= PRIM_atomic_get && a <= PRIM_atomic_array_swap && prim_fast_shared(vm, base, L)) NEXT;   /* a write of a cell that fibers share */",
            "for (uint32_t i = 0; i < n; i++) PUSH(R(LIST(i)));",
            "SYNC();",
            "int r = prim_table[a](vm);",
@@ -330,11 +330,11 @@ struct
            "RELOAD();",
            "/* 1: it raised, and the handler has its exception (vm_raise) */",
            "if (r == 1) RAISED();",
-           "if (r == PRIM_NEW_WORLD) FATAL(\"a primitive that changes the world in PRIM\");",
+           "if (r >= PRIM_NEW_WORLD) FATAL(\"a primitive that changes the world or the fiber in PRIM\");",
            "R(b) = POP();"]),
      (rraising o naming Images o ordered [Then "RESULT"] o implicitly [PushesArgs, Leaves (ResultOf "p")])
        (rinst ("PRIMPUSH", [("p", K Primitive), ("args", PrimArgs 0)], Next,
-               "Primitive p applied to the registers of args, its result left for RESULT: for one that saves or restores an image, which resumes at RESULT.")
+               "Primitive p applied to the registers of args, its result left for RESULT: for one that saves or restores an image, which resumes at RESULT, or gives the worker to another fiber, which does.")
           ["for (uint32_t i = 0; i < n; i++) PUSH(R(LIST(i)));",
            "SYNC();",
            "/* one that says PRIM_NEW_WORLD has put another program here",
@@ -345,6 +345,9 @@ struct
            "if (r == PRIM_NEW_WORLD) NEW_PROGRAM();",
            "RELOAD();",
            "if (r == PRIM_NEW_WORLD) DEBUG_BEGUN();",
+           "/* another fiber in the running one's place (runtime/fiber.c), at",
+           "   the RESULT of the primitive that it waited in */",
+           "if (r == PRIM_SWITCHED) RESUME_NATIVE(vm->func, pc);",
            "if (r == 1) RAISED();"]),
      rinst ("TUPLE", [("d", Writes (UnitOr ("n", RPtr))), ("n", K Count), ("fields", Registers (1, any))], Next,
             "Register d := a tuple of the n registers of fields.")

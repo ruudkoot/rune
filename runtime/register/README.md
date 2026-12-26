@@ -302,9 +302,21 @@ at the place a run begins after its call (`RESUME_NATIVE`); native code
 hands it back when it must run an interpreted frame or returns into one. So the machine stack is one C
 frame deep whatever the program does, plus the call into C in progress:
 `make test-register-jit` runs a recursion 200,000 deep under a machine stack
-of 1 MB with every function handed to the JIT. That is what lets frames
-be switched (green threads), copied (continuations) and rebuilt
-(deoptimisation) later.
+of 1 MB with every function handed to the JIT. That is what lets the
+frames of one fiber be put aside for another's (docs/runtime.md, *Fibers*)
+and rebuilt (deoptimisation).
+
+**A switch of fibers** is a `PRIMPUSH` whose primitive answers
+`PRIM_SWITCHED`, the VM then being another fiber's, at the `RESULT` of the
+primitive that one waited in or at the first instruction of `<fiber
+start>`. The interpreter takes its state from the VM again and goes on
+there, in native code where the function has some and may be entered
+(`RESUME_NATIVE`); native code hands the VM to the driver (`jit_h_primpush`,
+`ms_handback_rax`), its homes in the frame since the sync before the call,
+and the driver enters the other fiber's code as it enters any frame's.
+Liveness has the instruction after a primitive that switches as a return
+point (`waits_after`, `live.c`), so that a collection takes of the topmost
+frame of a fiber that waits what it takes of the frames below it.
 
 The JIT's view of the program (`JitProgram`, made by `jit_program` when
 the driver first sees a program and again when it becomes another,
@@ -381,7 +393,10 @@ of the region may lie in any of them: so for an invalidation, for the
 region's return stub and barrier when the region is made or the program
 becomes another (`jit_stubs_everywhere`), and for the debugger and an image,
 which send every frame to the interpreter (`vm_frames_to_interpreter`). No
-other worker runs meanwhile. Today there is one stack. What a walk costs is
+other worker runs meanwhile. A program that spawns no fiber has one stack. The
+stack of a fiber that waits is walked in the VM's place, its context the
+VM's while it is (`fiber_walk_in`, `runtime/gc/fibers.c`), as the
+collector walks it. What a walk costs is
 its frames and handlers, live or not, so `--jit-stats` says how many stacks,
 frames and handlers the invalidations walked.
 

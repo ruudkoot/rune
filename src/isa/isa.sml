@@ -113,11 +113,14 @@ struct
                                mutable object is moved across it *)
     | SavesImage            (* writes an image: a place the program resumes at *)
     | NewWorld              (* may become the world of an image *)
+    | Switches              (* may give the worker to another fiber, which
+                               reads and writes what fibers share before
+                               this one goes on (runtime/fiber.h) *)
 
   (* The effects a primitive is given when nothing more precise is known:
-     every one but the images and Atomic, whose rule System's holds. A primitive wrongly called pure is a
-     miscompilation; one called impure without need only a lost
-     optimisation. *)
+     every one but the images, Switches and Atomic, whose rule System's
+     holds. A primitive wrongly called pure is a miscompilation; one called
+     impure without need only a lost optimisation. *)
   val anything = [Raises, ReadsHeap, WritesHeap, Allocates, System]
 
   type primitive =
@@ -188,11 +191,13 @@ struct
   fun hasEffect (p : primitive, e : effect) = List.exists (fn e' => e' = e) (#effects p)
 
   (* A primitive that saves or restores an image, or may make the world
-     another (the program grown, the debugger's mode put on): the register
-     bytecode calls it by PRIMPUSH, whose result RESULT takes, so that a
-     program resumed at RESULT finds it there and the loop takes the
-     program again after it (src/isa/regs.sml). *)
-  fun imagePrimitive (p : primitive) = hasEffect (p, SavesImage) orelse hasEffect (p, NewWorld)
+     another (the program grown, the debugger's mode put on), or the fiber
+     that runs: the register bytecode calls it by PRIMPUSH, whose result
+     RESULT takes, so that a program or a fiber resumed at RESULT finds it
+     there and the loop takes the program, or the fiber, again after it
+     (src/isa/regs.sml). *)
+  fun imagePrimitive (p : primitive) =
+    hasEffect (p, SavesImage) orelse hasEffect (p, NewWorld) orelse hasEffect (p, Switches)
 
   (* What the compiler's passes are told of a primitive's effects
      (Prims.effectsAt, and Effects in lib/compiler/core; ir-and-optimization
@@ -205,7 +210,7 @@ struct
   val bitAllocates = 8
   val bitAllocatesMutable = 16
   val bitRoundingMode = 32
-  val bitSystem = 64          (* System, Atomic, SavesImage, NewWorld: anything at all *)
+  val bitSystem = 64          (* System, Atomic, SavesImage, NewWorld, Switches: anything at all *)
   (* The kinds, each a type of the descriptions -- a ref, an array, a
      bytearray, a realarray -- and the rest of what a primitive may change
      (a suspension, the runtime's state); the rounding mode is a kind of its
@@ -227,7 +232,7 @@ struct
                         Raises => bitRaises | ReadsHeap => bitReads | WritesHeap => bitWrites
                       | Allocates => bitAllocates | AllocatesMutable => bitAllocatesMutable
                       | RoundingMode => bitRoundingMode | System => bitSystem | Atomic => bitSystem
-                      | SavesImage => bitSystem | NewWorld => bitSystem
+                      | SavesImage => bitSystem | NewWorld => bitSystem | Switches => bitSystem
                   in
                     if (b div bit) mod 2 = 1 then b else b + bit
                   end)
@@ -257,6 +262,7 @@ struct
      atomic operation on (docs/ir.md, What fibers share) *)
   fun anyKind (p : primitive) =
     hasEffect (p, System) orelse hasEffect (p, Atomic) orelse hasEffect (p, SavesImage) orelse hasEffect (p, NewWorld)
+    orelse hasEffect (p, Switches)
   fun readKinds (params : ty list, p : primitive) : int =
     if anyKind p then allKinds
     else (if hasEffect (p, ReadsHeap) then argumentKinds params else 0)

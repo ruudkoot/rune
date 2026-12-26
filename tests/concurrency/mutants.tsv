@@ -29,15 +29,15 @@ V9-stale-roots	what a worker copies of the shared part is copied again at the en
 jit-fork-copy	a forked child takes a copy of the memory of the JIT's code before it writes there	killed	-	runtime/prims.c	    if (pid == 0) vm_isa_forked(vm);	    ;	suite	3	tests/register/code-memory.sml --jit=baseline --jit-calls=1 --jit-work=1	the region mapped twice is memory the two share
 jit-dead-frames	an invalidation gives the frames that return into code that dies the interpreter's word	killed	-	runtime/register/jit.c	    jit->walked_frames += reg_frames_to_interpreter(vm, jit->codes);	    ;	suite	1	tests/register/invalidated.sml --jit=baseline --jit-calls=1 --jit-work=1 --jit-stress=5	-
 jit-dead-handlers	an invalidation takes the handlers' addresses in code that dies away	equivalent	-	runtime/register/jit.c	        if (vm->handlers[i].native && jit->codes[vm->handlers[i].func].dying) vm->handlers[i].native = NULL;	        ;	suite	1	tests/register/invalidated.sml --jit=baseline --jit-calls=1 --jit-work=1 --jit-stress=5	the code stays in the region, whose memory is never used again, so that a raise into it goes on right
-jit-every-stack	the JIT's addresses are taken out of the stacks of the fibers that wait too	M7	-	-	-	-	suite	-	-	-
-fiber-minor-stacks	a minor collection scans the stacks of the fibers that ran	M7	-	-	-	-	heap	-	-	-
-fiber-full-stacks	a full collection scans the stacks of all fibers	M7	-	-	-	-	heap	-	-	-
-fiber-minor-local	a fiber's local value is a root of a minor collection	M7	-	-	-	-	heap	-	-	-
-fiber-full-local	a fiber's local value is a root of a full collection	M7	-	-	-	-	heap	-	-	seen without a nursery
-touched-given	a fiber that is given a value is on the list of those that ran	M7	-	-	-	-	heap	-	-	-
-touched-new	a new fiber is on that list	M7	-	-	-	-	heap	-	-	-
-touched-running	the running fiber is put on that list again after a collection	M7	-	-	-	-	heap	-	-	-
-park-permit	an unpark of a fiber that runs leaves a permit	M7	Suspend no_permit	-	-	-	suite	-	-	-
+jit-every-stack	the JIT's addresses are taken out of the stacks of the fibers that wait too	killed	-	runtime/register/isa_regs.c	        fn(vm, ctx);\n        fiber_walk_out(vm, f);	        fiber_walk_out(vm, f);	suite	1	tests/fibers/stacks.sml --jit=baseline --jit-calls=1 --jit-work=1 --jit-stress=5 --gc-stress 5 --gc-stress-full	-
+fiber-minor-stacks	a minor collection scans the stacks of the fibers that ran	killed	-	runtime/gc/minor.c	        minor_stack(vm, low < vm_frame_id(vm) ? low : vm_frame_id(vm));	        (void)low;	heap	1	tests/fibers/stacks.sml --jit=off --gc-stress 1 --gc-verify	-
+fiber-full-stacks	a full collection takes the stacks of the fibers it reaches	killed	-	runtime/gc/fibers.c	        gc_stack_roots(vm, visit);\n        if (nothing_young)	        if (nothing_young)	heap	1	tests/fibers/stacks.sml --jit=off --gc-stress 2 --gc-stress-full --gc-verify	-
+fiber-minor-local	a fiber's local value is a root of a minor collection	killed	-	runtime/gc/minor.c	        gc_fiber_values(vm, f, promote_root);	        promote_root(vm, &f->object);	heap	1	tests/fibers/stacks.sml --jit=off --gc-stress 1 --gc-verify	-
+fiber-full-local	a fiber's local value is a root of a full collection	killed	-	runtime/gc/fibers.c	        gc_fiber_values(vm, f, visit);\n        fiber_walk_in(vm, f);\n        gc_stack_roots(vm, visit);\n        if (nothing_young)	        visit(vm, &f->object);\n        fiber_walk_in(vm, f);\n        gc_stack_roots(vm, visit);\n        if (nothing_young)	heap	1	tests/fibers/stacks.sml --jit=off --nursery 0 --old-space copy --gc-stress 2 --gc-verify	-
+touched-given	a fiber that is given a value is on the list of those that ran	killed	-	runtime/fiber.c	        f->stack[f->sp++] = v;\n        fiber_touch(vm, f);	        f->stack[f->sp++] = v;	heap	1	tests/fibers/stacks.sml --jit=off --gc-stress 1 --gc-verify	-
+touched-new	a new fiber is on that list	killed	-	runtime/fiber.c	    fiber_touch(vm, f);\n    s->live++;	    s->live++;	heap	1	tests/fibers/stacks.sml --jit=off --gc-stress 1 --gc-verify	-
+touched-running	a fiber that leaves the worker is put on that list	killed	-	runtime/fiber.c	    f->rounding = vm->rounding;\n    fiber_touch(vm, f);	    f->rounding = vm->rounding;	heap	1	tests/fibers/stacks.sml --jit=off --gc-stress 1 --gc-verify	-
+park-permit	an unpark of a fiber that runs leaves a permit	killed	Suspend no_permit	runtime/fiber.c	        f->value = v;\n        f->permit = 1;	        f->value = v;	suite	1	tests/fibers/basic.sml --jit=off	-
 park-after-switch	a fiber is marked parked once its context is saved	M7	Suspend parked_before_switch	-	-	-	directed	-	-	one worker cannot show it: it is run from M16
 park-in-loop	a wait parks again until what it waits for is there	M8	Suspend if_not_while	-	-	-	suite	-	-	the rule is the library's, in Standard ML
 results-ret	no switch between a RET and the caller's read of the results' slots	M9	-	-	-	-	suite	-	-	-

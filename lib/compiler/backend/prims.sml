@@ -536,7 +536,17 @@ struct
     ("atomic_array_set", 530, 3),
     ("atomic_array_exchange", 531, 3),
     ("atomic_array_ticket", 532, 2),
-    ("atomic_array_swap", 533, 4)
+    ("atomic_array_swap", 533, 4),
+    ("fiber_spawn", 534, 2),
+    ("fiber_self", 535, 1),
+    ("fiber_yield", 536, 1),
+    ("fiber_park", 537, 1),
+    ("fiber_unpark", 538, 2),
+    ("fiber_local", 539, 1),
+    ("fiber_local_set", 540, 1),
+    ("fiber_workers", 541, 1),
+    ("fiber_end", 542, 1),
+    ("fiber_stat", 543, 1)
   ]
   val byName =
     List.foldl (fn ((n, i, a), m) => StringMap.insert (m, n, (i, a))) StringMap.empty table
@@ -1269,7 +1279,17 @@ struct
             (* atomic_array_set *) ([6, 1, 0], 8),
             (* atomic_array_exchange *) ([6, 1, 0], 0),
             (* atomic_array_ticket *) ([6, 1], 0),
-            (* atomic_array_swap *) ([6, 1, 0, 0], 5)]);
+            (* atomic_array_swap *) ([6, 1, 0, 0], 5),
+            (* fiber_spawn *) ([6, 6], 6),
+            (* fiber_self *) ([8], 6),
+            (* fiber_yield *) ([6], 8),
+            (* fiber_park *) ([6], 0),
+            (* fiber_unpark *) ([6, 0], 5),
+            (* fiber_local *) ([8], 0),
+            (* fiber_local_set *) ([0], 8),
+            (* fiber_workers *) ([8], 1),
+            (* fiber_end *) ([0], 8),
+            (* fiber_stat *) ([1], 1)]);
          repsAt i)
   fun repsOf name = case find name of SOME (i, _) => repsAt i | NONE => NONE
   (* what each primitive may do, by its number (effectsAt) or its
@@ -1819,7 +1839,17 @@ struct
             (* atomic_array_set *) (65, 63, 63),
             (* atomic_array_exchange *) (65, 63, 63),
             (* atomic_array_ticket *) (65, 63, 63),
-            (* atomic_array_swap *) (65, 63, 63)]);
+            (* atomic_array_swap *) (65, 63, 63),
+            (* fiber_spawn *) (79, 63, 63),
+            (* fiber_self *) (72, 63, 63),
+            (* fiber_yield *) (79, 63, 63),
+            (* fiber_park *) (79, 63, 63),
+            (* fiber_unpark *) (64, 63, 63),
+            (* fiber_local *) (64, 63, 63),
+            (* fiber_local_set *) (64, 63, 63),
+            (* fiber_workers *) (64, 63, 63),
+            (* fiber_end *) (79, 63, 63),
+            (* fiber_stat *) (64, 63, 63)]);
          effectsAt i)
   fun effectsOf name = case find name of SOME (i, _) => effectsAt i | NONE => NONE
 end
@@ -2377,7 +2407,17 @@ struct
              (* atomic_array_set *) ([Con ("array", [Var 0]), Con ("int", []), Var 0], Con ("unit", [])),
              (* atomic_array_exchange *) ([Con ("array", [Var 0]), Con ("int", []), Var 0], Var 0),
              (* atomic_array_ticket *) ([Con ("array", [Var 0]), Con ("int", [])], Con ("ticket", [Var 0])),
-             (* atomic_array_swap *) ([Con ("array", [Var 0]), Con ("int", []), Con ("ticket", [Var 0]), Var 0], Con ("bool", []))]
+             (* atomic_array_swap *) ([Con ("array", [Var 0]), Con ("int", []), Con ("ticket", [Var 0]), Var 0], Con ("bool", [])),
+             (* fiber_spawn *) ([Arrow (Con ("unit", []), Var 0), Con ("exn", [])], Con ("ref", [Con ("unit", [])])),
+             (* fiber_self *) ([Con ("unit", [])], Con ("ref", [Con ("unit", [])])),
+             (* fiber_yield *) ([Con ("exn", [])], Con ("unit", [])),
+             (* fiber_park *) ([Con ("exn", [])], Var 0),
+             (* fiber_unpark *) ([Con ("ref", [Con ("unit", [])]), Var 0], Con ("bool", [])),
+             (* fiber_local *) ([Con ("unit", [])], Var 0),
+             (* fiber_local_set *) ([Var 0], Con ("unit", [])),
+             (* fiber_workers *) ([Con ("unit", [])], Con ("int", [])),
+             (* fiber_end *) ([Var 0], Con ("unit", [])),
+             (* fiber_stat *) ([Con ("int", [])], Con ("int", []))]
         in types := SOME v; v end
   (* find name = SOME (parameters, result) *)
   fun find name = case Prims.find name of SOME (i, _) => SOME (Vector.sub (all (), i)) | NONE => NONE

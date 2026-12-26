@@ -154,7 +154,7 @@ static int full_for(VM *vm, size_t needed, int may_fail) {
 __attribute__((noinline))
 #endif
 static int full_cheaper(VM *vm) {
-    size_t full = vm->live_last + vm->fiber->seen.root_bytes;
+    size_t full = vm->live_last + gc_root_bytes(vm);
     if (vm->gc.old_kind == OLD_SEGFIT || !vm->gc.fulls || vm->gc.promoted_last <= full) return 0;
     if ((uint64_t)vm->gc.fulls_chosen * full >= 8 * (uint64_t)vm->gc.nursery_size) return 0;
     vm->gc.fulls_chosen++;
