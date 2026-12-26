@@ -1350,10 +1350,23 @@ void emit_FIELD(Jit *j, uint32_t pc, int32_t a, int32_t b, int32_t c, int32_t d)
 #define HEADER_AT(above, k) ((int32_t)sizeof(Value) * ((int32_t)(above) - (k)))
 
 static void fill_unit(Jit *j, int base_reg, uint32_t fill_from, uint32_t nlocals);
+/* a known call to a function f that has no code as this one is compiled:
+   where the table of calls says (M6) -- its code, once it has some, or the
+   stub that hands the frame to the interpreter, whose registers are the
+   stack's clean part's, values every one (for a callee without an arity in
+   the section the caller filled them: make_registers). The table in r, and
+   the callee's word where the stub wants it (ms_emit_call_interp); the
+   entry's offset in the table. The code stays as it is when f is compiled:
+   nothing published is written (CallInfo). */
+static int32_t table_entry(Jit *j, int r, uint32_t f) {
+    as_ld64(A, r, VMR, OFF(view.jit_calls));
+    as_mov_ri(A, R_S6, 2 * (int64_t)f + 1);
+    return (int32_t)((size_t)f * sizeof(CallInfo) + offsetof(CallInfo, entry));
+}
 /* into the callee whose frame is on top and whose registers r14 now
    names: its code where it has some, else the interpreter, the VM made
    exact for it */
-static void to_callee(Jit *j, uint32_t f, const Function *fn) {
+static void to_callee(Jit *j, uint32_t f) {
     /* straight into the callee's code where it has some (M7): a call to
        this very function to its entry's label, another's by a jump to
        its address, which makes this function go when that one is
@@ -1369,23 +1382,14 @@ static void to_callee(Jit *j, uint32_t f, const Function *fn) {
        address as the frame's word (native-frames.md, M7): a jump there
        pushes the word first */
     if (j->callret) as_push_ret(A, BASER, HEADER_AT(0, 1));
-    /* else a jump to where the table of calls says (M6), out of line --
-       its code, once it has some, or the stub that hands the frame to the
-       interpreter, whose registers are the stack's clean part's, values
-       every one (for a callee without an arity in the section the caller
-       filled them: make_registers) -- which becomes a jump into its code
-       when it is compiled (patch_pending) */
-    (void)fn;
-    Slow *s = ms_slow(M, SLOW_CALL_TABLE, j->next);
-    if (!s) return;
-    s->a = (int32_t)f;
-    jit_pending(j, as_jmp_site(A, &s->here), f, 0);
+    int32_t at = table_entry(j, R_S0, f);
+    as_jmp_m(A, R_S0, at);
 }
 /* The same for a known call under --jit-returns=call (M7): a `call` into
    the callee's entry for calls, which stores the return address as the
    frame's return word -- its register entry's where the arguments are in
-   registers (reg) -- or into the slow path of the table of calls, whose
-   entries do so too */
+   registers (reg) -- or through the table of calls, whose entries do so
+   too */
 static void call_callee(Jit *j, uint32_t f, int reg) {
     if (f == j->f) { as_call_ret(A, reg ? &j->reg_call_entry : &j->call_entry); return; }
     const CodeObject *co = &j->jit->codes[f];
@@ -1394,10 +1398,9 @@ static void call_callee(Jit *j, uint32_t f, int reg) {
         as_call_ret_to(A, co->code + (reg ? co->reg_call : 0));
         return;
     }
-    Slow *s = ms_slow(M, SLOW_CALL_TABLE, j->next);
-    if (!s) return;
-    s->a = (int32_t)f;
-    jit_pending(j, as_call_site(A, &s->here), f, 1);
+    int32_t at = table_entry(j, R_S0, f);
+    as_ld64(A, R_S0, R_S0, at);
+    as_call_ret_r(A, R_S0);
 }
 /* room on the stack for need values above the frame's base, in the
    stack's clean part (VM.stack_clean, M6), or the slow path that claims
@@ -1556,7 +1559,7 @@ void emit_CALLK(Jit *j, uint32_t pc, int32_t a, int32_t b, const uint8_t *L, uin
     else as_add_ri(A, BASER, (int32_t)sizeof(Value) * (int32_t)(j->m.nlocals + MS_HEADER));
     ms_role(M, MR_JUMP);
     if (j->callret) call_callee(j, (uint32_t)a, ph != NULL);
-    else if (!ph) to_callee(j, (uint32_t)a, fn);
+    else if (!ph) to_callee(j, (uint32_t)a);
     else if (!reg_entry) as_jmp(A, &j->labels[0]);   /* itself, past its entry's landing */
     else {
         jit_depend(j->jit, (uint32_t)a, j->f);
@@ -1639,7 +1642,7 @@ void emit_TAILCALLK(Jit *j, uint32_t pc, int32_t a, int32_t b, const uint8_t *L,
         as_st64i(A, BASER, HEADER_AT(0, 2), (int32_t)mk_unit());
     }
     ms_role(M, MR_JUMP);
-    to_callee(j, (uint32_t)a, fn);
+    to_callee(j, (uint32_t)a);
     ms_role(M, MR_BODY);
 }
 /* ---- calls through a closure, in line (M7) ---- */
@@ -1940,7 +1943,7 @@ static void apply_fast(Jit *j, int32_t a, uint32_t n, const int32_t *args, AsmLa
         call_header(j, -1, fn->reads_closure, after, R_S3);
         as_add_ri(A, BASER, (int32_t)sizeof(Value) * (int32_t)above);
         ms_role(M, MR_JUMP);
-        to_callee(j, stub, fn);
+        to_callee(j, stub);
     }
     as_label_free(&pap); as_label_free(&make); as_label_free(&over); as_label_free(&more);
 }
@@ -2033,7 +2036,7 @@ static void apply_fast_tail(Jit *j, int32_t a, uint32_t n, const int32_t *args, 
         ms_role(M, MR_FRAME);
         if (fn->reads_closure) as_st64i(A, BASER, HEADER_AT(0, 2), (int32_t)mk_unit());
         ms_role(M, MR_JUMP);
-        to_callee(j, stub, fn);
+        to_callee(j, stub);
     }
     as_label_free(&pap); as_label_free(&make); as_label_free(&over); as_label_free(&more);
 }

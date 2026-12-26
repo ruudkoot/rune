@@ -21,7 +21,6 @@
 static void free_tables(JitProgram *jit) {
     for (uint32_t i = 0; jit->codes && i < jit->nfuncs; i++) {
         free(jit->codes[i].osr_pcs); free(jit->codes[i].osr_offs); free(jit->codes[i].callers);
-        free(jit->codes[i].pending);
         free(jit->codes[i].sites);
         free(jit->codes[i].land_offs); free(jit->codes[i].land_pcs);
         free(jit->codes[i].param_home);

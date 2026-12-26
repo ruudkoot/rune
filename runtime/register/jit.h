@@ -91,13 +91,6 @@ typedef struct CodeObject {
        go with it when it is invalidated */
     uint32_t ncallers, callers_cap;
     uint32_t *callers;
-    /* the known calls compiled while this function had no code, each a
-       jump to the table of calls in its caller's code, patched into a
-       jump here when this one is compiled (performance M6): where the
-       patch goes, and the caller and its code then (a caller compiled
-       again since is not patched) */
-    uint32_t npending, pending_cap;
-    struct PendingCall { uint8_t *site; uint32_t caller; const void *caller_entry; int call; } *pending;   /* call: the site is a call's (M7), else a jump's */
     /* the profile of the code, under --jit-profile (M8): a site per call
        through a closure, per branch and per jump back, in the order the
        code was emitted; NULL otherwise */
@@ -132,8 +125,10 @@ enum { REG_ARG_SLOT = -1, REG_ARG_DEAD = -2 };
    them. A call through a closure finds both by the word of the closure's
    function (2f + 1: the entry at 8 times it less 8, the room at 8 times
    it), a known call to a function that had no code when the call was
-   compiled its entry; compiling a function puts its entry here,
-   invalidating it the stub. VMShared.jit_calls is the table, which a unit
+   compiled its entry, and it keeps doing so once the function has some:
+   code in the region is never written again (the concurrent runtime's
+   M6). Compiling a function puts its entry here, invalidating it the
+   stub. VMShared.jit_calls is the table, which a unit
    loaded grows (jit_grow). */
 typedef struct CallInfo {
     const void *entry;

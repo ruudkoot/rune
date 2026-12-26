@@ -597,16 +597,22 @@ another's that has code by `jmp rel32` to its address, the code's
 placement being known before it is emitted (a function whose code jumps
 into another's goes with it when that one is invalidated: `jit_depend`,
 the callers recorded at the jump, `jit_invalidate` walking them), and
-another's by a `jmp rel32` to a slow path that jumps where the *table of
-calls* says (`JitProgram.calls`, `VMShared.jit_calls`; `CallInfo`): per
+another's, which has no code as the caller is compiled, by a jump where
+the *table of calls* says (`JitProgram.calls`, `VMShared.jit_calls`;
+`CallInfo`): per
 function where a call goes in -- its code's entry, which compiling it
 puts there, or the stub that hands the frame, its header and registers
 made, to the interpreter (`ms_emit_call_interp`, `jit_h_enter_interp`,
-the callee's function's word in `r11`) -- and the room its frame wants. That
-jump is recorded with the callee (`CodeObject.pending`) and made a jump
-into the callee's code when the callee is compiled (`patch_pending`,
-unless the caller's code is gone or compiled again; the caller then
-depends on the callee as above). A tail call writes the arguments
+the callee's function's word in `r11`) -- and the room its frame wants.
+Three instructions in line (`table_entry`: the table from the VM, the
+callee's word, the jump through the entry), and the call stays so when the
+callee is compiled: **code in the region is never written again**, so that
+a worker may run a function's code while another compiles (the concurrent
+runtime's M6, D57). Before that the jump was made one into the callee's
+code when the callee was compiled (performance M6): 1,406 writes over
+published code while `nucleic` was compiled, for 0.04% of the compiler's
+instructions; what loses most is a program of small functions that call
+functions compiled after them, `logic` 1.4%. A tail call writes the arguments
 straight into the slots that are the callee's registers where no
 argument is read from a slot an earlier one wrote, else above the frame
 first and then down. Those slots are the callee's, as many as it takes
@@ -1655,7 +1661,9 @@ What the implementation gives:
   and the aarch64 side puts an offset or an immediate the instruction
   cannot hold in its own register first; a push moves the stack by 16
   on both, so it stays aligned; a table of 32-bit offsets is jumped
-  through the same way (`as_ld32sx`).
+  through the same way (`as_ld32sx`), and a jump to an address in memory
+  is `as_jmp_m` (`jmp [m]`, or a load into the aarch64 side's own
+  register and `br`).
 * **The conventions**: the enter stub's saving of what C keeps and its
   taking of the VM and the address to go to (`as_stub_enter`), the
   leave stub (`as_stub_leave`), the register of the i-th argument of

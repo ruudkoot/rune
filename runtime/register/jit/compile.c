@@ -159,19 +159,6 @@ void jit_landing_here(Jit *j, uint32_t pc) {
     j->nlands++;
 }
 
-void jit_pending(Jit *j, size_t off, uint32_t f, int call) {
-    if (j->npending == j->pending_cap) {
-        uint32_t cap = j->pending_cap ? 2 * j->pending_cap : 16;
-        void *p = realloc(j->pending, cap * sizeof *j->pending);
-        if (!p) { j->m.a.failed = 1; return; }
-        j->pending = p;
-        j->pending_cap = cap;
-    }
-    j->pending[j->npending].off = (uint32_t)off;
-    j->pending[j->npending].f = f;
-    j->pending[j->npending].call = call;
-    j->npending++;
-}
 /* code shared by the functions' code (item 24: jit/emit.c, apply_shared),
    n bytes that refer to nothing outside themselves by address: placed
    from the region's top down, below what was placed before, its pages
@@ -190,32 +177,6 @@ const void *jit_place_shared(JitProgram *jit, const uint8_t *code, size_t n) {
     jit->code_top = at;
     return jit->code_mem + at;
 }
-#if JIT_TARGET
-/* function f has code: the known calls compiled while it had none made
-   jumps into it -- or calls, under --jit-returns=call, into the entry of
-   calls, where a jump pushed the return address first (M7) -- where their
-   callers' code is the same (M6) */
-static void patch_pending(JitProgram *jit, uint32_t f, int callret) {
-    CodeObject *co = &jit->codes[f];
-    const void *entry = callret ? (const void *)co->code : co->entry;
-    size_t page = sys_code_page();
-    for (uint32_t i = 0; i < co->npending; i++) {
-        struct PendingCall *pc = &co->pending[i];
-        if (jit->codes[pc->caller].code != pc->caller_entry) continue;   /* compiled again, or gone */
-        uint8_t *lo = (uint8_t *)((uintptr_t)pc->site & ~(uintptr_t)(page - 1));
-        size_t len = (uintptr_t)pc->site + 4 > (uintptr_t)lo + page ? 2 * page : page;
-        if (!sys_code_protect(lo, len, 0)) continue;
-        if (pc->call) as_patch_call(pc->site, entry);
-        else as_patch_jmp(pc->site, entry);
-        sys_code_protect(lo, len, 1);
-        sys_code_flush(pc->site, 4);
-        jit_depend(jit, f, pc->caller);
-    }
-    free(co->pending);
-    co->pending = NULL;
-    co->npending = co->pending_cap = 0;
-}
-#endif
 Site *jit_site(Jit *j, int kind, uint32_t pc) {
     if (!j->sites || j->nsites >= j->sites_cap) return NULL;
     Site *s = &j->sites[j->nsites++];
@@ -1015,15 +976,6 @@ static void emit_slow(Masm *m, Slow *sp) {
         /* no reload: the VM may be in the callee's frame, whose slots are
            not this function's homes, and the code is left */
         ms_handback_rax(m);
-    } else if (s.kind == SLOW_CALL_TABLE) {
-        /* a known call to function s.a, which had no code when this was
-           compiled, through the table of calls (M6) -- until it has some,
-           when the jump here becomes a jump there (patch_pending) */
-        as_ld64(&m->a, R_S0, VMR, (int32_t)offsetof(VM, view.jit_calls));
-        as_ld64(&m->a, R_S0, R_S0, (int32_t)((size_t)s.a * sizeof(CallInfo) + offsetof(CallInfo, entry)));
-        as_mov_ri(&m->a, R_S6, 2 * (int64_t)s.a + 1);   /* the callee's word, for the stub of the interpreter (ms_emit_call_interp) */
-        as_jmp_r(&m->a, R_S0);
-
     } else if (s.kind == SLOW_INTERRUPT) {
         emit_poll(m, &s, s.n, (MsHelper)jit_h_interrupt);
     } else if (s.kind == SLOW_DEOPT) {
@@ -1533,24 +1485,6 @@ int jit_compile_tier(VM *vm, JitProgram *jit, uint32_t f, int tier) {
                 co->code = at;
                 co->entry = at + j.entry.at;   /* published last */
                 jit->calls[f].entry = at;   /* where calls go (M6): the code's start, a call's entry under --jit-returns=call (M7) */
-                /* this code's known calls to functions with no code, to be
-                   patched when each is compiled; and those to this one */
-                for (uint32_t i = 0; i < j.npending; i++) {
-                    CodeObject *callee = &jit->codes[j.pending[i].f];
-                    if (callee->npending == callee->pending_cap) {
-                        uint32_t cap = callee->pending_cap ? 2 * callee->pending_cap : 4;
-                        struct PendingCall *pcs = realloc(callee->pending, cap * sizeof *pcs);
-                        if (!pcs) break;   /* not patched: the call keeps going through the table */
-                        callee->pending = pcs;
-                        callee->pending_cap = cap;
-                    }
-                    callee->pending[callee->npending].site = at + j.pending[i].off;
-                    callee->pending[callee->npending].caller = f;
-                    callee->pending[callee->npending].caller_entry = at;
-                    callee->pending[callee->npending].call = j.pending[i].call;
-                    callee->npending++;
-                }
-                if (co->npending) patch_pending(jit, f, j.callret);
                 jit->compiled++;
                 if (j.tier == 2) jit->compiled_opt++;
                 if (j.m.marks) jit_dump_function(&j, at);
@@ -1565,7 +1499,6 @@ int jit_compile_tier(VM *vm, JitProgram *jit, uint32_t f, int tier) {
     if (sync_live != j.live_in) free(sync_live);
     free(j.live_in); free(j.homes);
     free(j.sites);
-    free(j.pending);
     free(j.land_offs); free(j.land_pcs);
     free(sc.start); free(sc.target); free(sc.ends); free(sc.phantom);
     free(marks.at);
