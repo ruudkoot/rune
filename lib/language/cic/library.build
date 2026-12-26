@@ -1,0 +1,29 @@
+(* What the kernels of Lean and Rocq share: the store of terms, names, the
+   verdicts, the frame of a report and the pins (docs/plans/language/rtt.md,
+   D2 and D5). Nothing here decides a question of either theory. Rune alone
+   builds it. *)
+requires collections end
+exports (structure TermKind, signature TERM_KIND,
+         signature TERM_STORE, structure PlainStore, structure TermStore,
+         signature TERM_TEXT, functor TermTextFn,
+         structure Names, signature NAMES,
+         structure Verdict, signature VERDICT,
+         structure Report, signature REPORT,
+         structure Pins, signature PINS)
+annotate "demand" in
+  term_kind_sig.sml
+  term_kind.sml
+  term_store_sig.sml
+  plain_store.sml
+  term_store.sml
+  term_text_sig.sml
+  term_text.sml
+  names_sig.sml
+  names.sml
+  verdict_sig.sml
+  verdict.sml
+  report_sig.sml
+  report.sml
+  pins_sig.sml
+  pins.sml
+end

@@ -551,6 +551,28 @@ cross-config unit entries into `bin/rlisp.layer`
 **Tests** are `tests/cl` (`make test-rlisp`; [testing.md](testing.md),
 *rlisp's tests*) and `tests/lib/{unicode,rational}` (`make test-lib`).
 
+## rtt
+
+rtt checks proofs of Lean 4 and of Rocq with kernels of its own, and is to
+compile programs of both ([rtt.md](rtt.md) for its use and for what works;
+[plans/language/rtt.md](plans/language/rtt.md) for the plan). Rune alone builds
+it (`rtt.build`).
+
+**Checking** needs nothing of Rune's compiler. A reader (`lib/language/lean`,
+`lib/language/rocq`) makes the terms of a file in the store of terms
+(`lib/language/cic`, `TERM_STORE`), and the kernel of that theory checks them and
+answers with one of four verdicts and a report. The two kernels share the store
+and the frame of the report, and nothing that decides a question of a theory.
+What the checking command names is its trusted base; it has a build file of its
+own, `src/rtt/check.build`, and a test holds it to a list of libraries.
+
+**Compiling** is to go from the same terms through Box (`lib/language/box`), a
+typed erased language, to Mid, where it meets the compiler as rhc, rprolog,
+rscheme and rlisp do.
+
+**Tests** are the tag `test-rtt` (`make test-rtt`; [testing.md](testing.md),
+*rtt's tests*).
+
 ## Adding a language feature (checklist)
 
 1. Lexer/parser/AST as needed; elaboration (types + annotations); translation
