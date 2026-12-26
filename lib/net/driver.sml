@@ -409,16 +409,16 @@ struct
          end}
   end
 
-  val currentDriver = ref sync
-  fun current () = !currentDriver
+  (* the driver of the calling fiber: `using` in one changes no other's *)
+  val currentDriver : t Fiber.key = Fiber.key ()
+  fun current () = getOpt (Fiber.getLocal currentDriver, sync)
   fun using (d : t, f) =
     let
-      val old = !currentDriver
-      val oldClock = !NetClock.now
-      fun restore () = (currentDriver := old; NetClock.now := oldClock)
+      val old = current ()
+      fun set d = (Fiber.setLocal (currentDriver, d); Fiber.setLocal (NetClock.now, #now d))
+      fun restore () = set old
     in
-      currentDriver := d;
-      NetClock.now := #now d;
+      set d;
       (f () before restore ()) handle e => (restore (); raise e)
     end
 end

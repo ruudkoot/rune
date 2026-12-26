@@ -1,8 +1,9 @@
 (* The clock deadlines are read on: the current driver's, which
-   `NetDriver.using` puts here (the library's alone). *)
+   `NetDriver.using` puts here for the fiber that calls it (the library's
+   alone). *)
 structure NetClock =
 struct
-  val now : (unit -> Time.time) ref = ref Runtime.clock
+  val now : (unit -> Time.time) Fiber.key = Fiber.key ()
 end
 
 (* Implements: NET_DEADLINE *)
@@ -11,7 +12,7 @@ struct
   type t = Time.time option
 
   val never = NONE
-  fun clock () = !NetClock.now ()
+  fun clock () = getOpt (Fiber.getLocal NetClock.now, Runtime.clock) ()
   fun now () = SOME (clock ())
   fun after d = if Time.< (d, Time.zeroTime) then now () else SOME (Time.+ (clock (), d))
   fun at i = SOME i
