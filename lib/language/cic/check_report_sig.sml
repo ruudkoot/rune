@@ -9,7 +9,7 @@
    check did not get to the end.
 
    Area: Compiler and languages *)
-signature REPORT =
+signature CHECK_REPORT =
 sig
   (* Why a verdict is not *accepted*. `declaration` is the one that was being
      checked, if it was one. *)

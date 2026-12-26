@@ -168,6 +168,59 @@ struct
       eqTexts ("the nodes", expected, fn () => P.dump s)
     end
 
+  (* The nodes that have children: a maker from the children in the order of
+     the signature, and how many of the node's binders each child is under. *)
+  val binding =
+    let
+      fun nth (v, i) = Vector.sub (v, i)
+      fun between (v, i, j) = Vector.tabulate (j - i, fn k => nth (v, i + k))
+      fun zeros n = Vector.tabulate (n, fn _ => 0)
+      fun scope (n, t) = {binders = zeros n, body = t}
+      fun block v = {binders = zeros 2, types = between (v, 0, 2), bodies = between (v, 2, 4)}
+    in
+      [("app", [0, 0], fn (s, v) => S.app (s, nth (v, 0), nth (v, 1))),
+       ("apps", [0, 0, 0], fn (s, v) => S.apps (s, nth (v, 0), between (v, 1, 3))),
+       ("lam", [0, 1], fn (s, v) => S.lam (s, 0, nth (v, 0), nth (v, 1))),
+       ("pi", [0, 1], fn (s, v) => S.pi (s, 0, nth (v, 0), nth (v, 1))),
+       ("let", [0, 0, 1], fn (s, v) => S.letIn (s, 0, nth (v, 0), nth (v, 1), nth (v, 2))),
+       ("proj", [0], fn (s, v) => S.proj (s, 0, 0, nth (v, 0))),
+       ("cast", [0, 0], fn (s, v) => S.cast (s, 0, nth (v, 0), nth (v, 1))),
+       (* two parameters, the motive under 3, two indices, the subject, two branches *)
+       ("case", [0, 0, 3, 0, 0, 0, 0, 2],
+        fn (s, v) => S.cases (s, {family = 0, instance = 0, relevance = 0, params = between (v, 0, 2),
+                                  motive = scope (3, nth (v, 2)), indices = SOME (between (v, 3, 5)),
+                                  subject = nth (v, 5),
+                                  branches = vec [scope (0, nth (v, 6)), scope (2, nth (v, 7))]})),
+       ("fix", [0, 0, 2, 2], fn (s, v) => S.fix (s, {decreasing = zeros 2, index = 0, block = block v})),
+       ("cofix", [0, 0, 2, 2], fn (s, v) => S.cofix (s, {index = 0, block = block v})),
+       ("array", [0, 0, 0, 0],
+        fn (s, v) => S.array (s, {instance = 0, elements = between (v, 0, 2), default = nth (v, 2),
+                                  ty = nth (v, 3)}))]
+    end
+
+  (* What `subterms` says of each, and the range with a variable in one place
+     at a time and closed terms in the others. *)
+  fun underBinders () =
+    app (fn (what, unders, make) =>
+           let
+             val s = S.new {shared = false}
+             val n = length unders
+             val children = Vector.tabulate (n, fn i => S.const (s, i, 0))
+             fun listed t =
+               let val seen = ref []
+               in S.subterms (fn (k, c) => seen := (k, S.number c) :: !seen) (s, S.node (s, t)); rev (!seen)
+               end
+             val x = S.var (s, 6)
+             fun rangeWith i = S.range (s, make (s, Vector.mapi (fn (j, c) => if i = j then x else c) children))
+           in
+             Expect.eq (Show.list (Show.pair (Show.int, Show.int)))
+               (what ^ "'s children", ListPair.zip (unders, List.tabulate (n, fn i => i)),
+                fn () => listed (make (s, children)));
+             Expect.eq (Show.list Show.int)
+               (what ^ "'s range", map (fn k => 7 - k) unders, fn () => List.tabulate (n, rangeWith))
+           end)
+        binding
+
   (* The free variables of a term, by walking it whole: the largest that
      reaches out of it, and one more. *)
   fun reach (s, t) =
@@ -203,6 +256,7 @@ struct
     Test.describe name
       [Test.it "kinds" (kinds false),
        Test.it "kinds-shared" (kinds true),
+       Test.it "under-binders" underBinders,
        Test.it "numbers" (fn () =>
          let
            val s = S.new {shared = false}
@@ -258,6 +312,8 @@ struct
            domain ("a function that is not there", fn () => S.cofix (s, {index = 1, block = block 1}));
            domain ("an argument for each function",
                    fn () => S.fix (s, {decreasing = vec [], index = 0, block = block 1}));
+           Expect.raises ("a variable without a range", fn S.Full => true | _ => false,
+                          fn () => S.var (s, valOf Int.maxInt));
            eqInt ("nothing was added", 1, fn () => S.size s)
          end),
        Test.it "inversion" (fn () =>

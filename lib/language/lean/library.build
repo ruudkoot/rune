@@ -1,6 +1,5 @@
 (* Lean 4 in Rune: the reader of its exports, its levels, its kernel and its
    eraser (docs/plans/language/rtt.md, D2). Rune alone builds it. *)
-requires language/cic end
 exports (structure LeanExport, signature LEAN_EXPORT)
 annotate "demand" in
   lean_export_sig.sml

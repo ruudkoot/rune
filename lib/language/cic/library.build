@@ -11,7 +11,7 @@ exports (structure TermKind, signature TERM_KIND,
          structure Verdict, signature VERDICT,
          structure CheckLimits, signature CHECK_LIMITS,
          structure KernelMemory, signature KERNEL_MEMORY,
-         structure Report, signature REPORT,
+         structure CheckReport, signature CHECK_REPORT,
          structure Pins, signature PINS)
 annotate "demand" in
   term_kind_sig.sml
@@ -29,8 +29,8 @@ annotate "demand" in
   check_limits.sml
   kernel_memory_sig.sml
   kernel_memory.sml
-  report_sig.sml
-  report.sml
+  check_report_sig.sml
+  check_report.sml
   pins_sig.sml
   pins.sml
 end

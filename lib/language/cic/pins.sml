@@ -7,9 +7,9 @@ struct
 
   val leanExport = ["3.1.0", "3.2.0"]
 
-  val rocq = "9.3"
+  val rocq = "9.3.1"
 
-  val rocqVo = 90300
+  val rocqVo = 90301
 
   val lines =
     ["Lean " ^ lean ^ ", export formats " ^ String.concatWith " and " leanExport,

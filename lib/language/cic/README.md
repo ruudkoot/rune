@@ -23,7 +23,7 @@ terms.
 | `KernelMemory` | what a kernel has worked out and may forget: its tables, under one bound, and the identities in their keys |
 | `Verdict` | accepted, rejected, declined, out of resources, and their exit codes |
 | `CheckLimits` | what a check may take of the heap, the stack and time before it says that it ran out |
-| `Report` | what a check says beside its verdict |
+| `CheckReport` | what a check says beside its verdict |
 | `Pins` | the versions of Lean and Rocq |
 
 **Making and reading a term.** The identity function at the universe `u`, with
