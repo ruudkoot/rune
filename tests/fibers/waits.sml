@@ -3,6 +3,7 @@
    ended; and what the collectors make of one, which is all that a parked
    fiber lives by, and which a fiber alone holds until it parks. *)
 val stat = _prim "fiber_stat" : int -> int
+val collect = _prim "rt_collect" : unit -> unit
 val live = 0 val ready = 1 val collected = 4
 (* until every fiber but this one waits or is over *)
 fun drain () = if stat ready > 0 then (Fiber.yield (); drain ()) else ()
@@ -87,10 +88,10 @@ fun waits (0, _) = ()
          let val w = Fiber.wait () val l = fresh n
          in if keep then held := w :: !held else (); ignore (fresh 5); let val given = total (Fiber.park w) in sum := !sum + given + total l end end));
        waits (n - 1, keep))
-val () = (waits (20, true); drain (); Runtime.collect ())
+val () = (waits (20, true); drain (); collect ())
 val alive = stat live
 val dropped = stat collected
-val () = (waits (30, false); drain (); Runtime.collect ())
+val () = (waits (30, false); drain (); collect ())
 val () = say ("held " ^ Int.toString (alive - 1) ^ ", then " ^ Int.toString (stat live - 1) ^ ", collected " ^ Int.toString (stat collected - dropped))
 val () = List.app (fn w => ignore (Fiber.unpark (w, fresh 6))) (!held)
 val () = drain ()
