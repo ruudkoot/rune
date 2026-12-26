@@ -31,19 +31,22 @@ struct
 end
 
 (* the others: one parked, one in an operation, one asleep, one that is
-   ready, one that evaluates and one that waits for it *)
+   ready, one that evaluates and one that waits for it. What each has to say
+   at its end is said by the first, in this order whichever ends first *)
+val ends = Array.array (4, "")
+fun ended (i, s) = Array.update (ends, i, s)
 val key : string Fiber.key = Fiber.key ()
 val its : int Fiber.wait option ref = ref NONE
-val parked = Fiber.spawn (fn () => let val w = Fiber.wait () in its := SOME w; ignore (Fiber.park w); say "the parked one is over" end)
+val parked = Fiber.spawn (fn () => let val w = Fiber.wait () in its := SOME w; ignore (Fiber.park w); ended (0, "the parked one is over") end)
 val {infd, outfd} = IO.pipe ()
-val _ = Fiber.spawn (fn () => (ignore (IO.readVec (infd, 10)); say "the one that read is over"))
+val _ = Fiber.spawn (fn () => (ignore (IO.readVec (infd, 10)); ended (3, "the one that read is over")))
 val nap : unit Fiber.wait = Fiber.wait ()
 val _ = Fiber.spawn (fn () => ignore (Fiber.parkUntil (Fiber.wait (), Time.+ (Time.now (), Time.fromSeconds 100000)) : unit option))
 val gate : int Fiber.wait option ref = ref NONE
 val lazyOne = D.delay (fn () => let val w = Fiber.wait () in gate := SOME w; Fiber.park w end)
 fun tried s = Int.toString (D.force s) handle e => "raises " ^ General.exnName e
-val _ = Fiber.spawn (fn () => say ("the evaluator has " ^ tried lazyOne))
-val _ = Fiber.spawn (fn () => say ("who waited has " ^ tried lazyOne))
+val _ = Fiber.spawn (fn () => ended (1, "the evaluator has " ^ tried lazyOne))
+val _ = Fiber.spawn (fn () => ended (2, "who waited has " ^ tried lazyOne))
 val () = drain ()
 val ran = ref 0
 val _ = Fiber.spawn (fn () => ran := !ran + 1)
@@ -89,6 +92,6 @@ val () = say ("the parent: " ^ figures () ^ "; the ready one ran " ^ Int.toStrin
 val () = ignore (Fiber.unpark (valOf (!its), 2))
 val () = ignore (Fiber.unpark (valOf (!gate), 7))
 val () = ignore (IO.writeVec (outfd, Word8VectorSlice.full (Byte.stringToBytes "x")))
-val () = OS.Process.sleep (Time.fromMilliseconds 20)
-val () = drain ()
+val () = while Array.exists (fn s => s = "") ends do OS.Process.sleep (Time.fromMilliseconds 1)
+val () = Array.app say ends
 val () = say "over"

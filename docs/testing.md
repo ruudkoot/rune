@@ -3818,9 +3818,11 @@ or their counts are of that order. What the monitor does
 ([runtime.md](runtime.md), *Turns*) is in `fibers/monitor`: programs that hold
 in every order run by its clock at a tenth of a millisecond, at one and at
 its own ten. `spins`, whose fibers compute until another has done something
-and never give way, and `naps`, where some sleep beside such ones, are among
-them, and end at `--quantum=0` for the time limit alone; `concurrency/tsan/fibers/NAME` runs three of them on the VM of the
-thread sanitizer. `fibers/first` is a
+and never give way, `naps`, where some sleep beside such ones, and
+`callbacks`, where one is called back by C and keeps the worker until it has
+returned, are among them, and end at `--quantum=0` for the time limit alone;
+`concurrency/tsan/fibers/NAME` runs three of them on the VM of the thread
+sanitizer. `fibers/first` is a
 suspension that the program evaluates before its first spawn, `fibers/linked`
 a program that grows by the unit with its first suspensions.
 

@@ -165,7 +165,7 @@ struct
     let val expected = read (fromRoot ("tests/fibers/" ^ k ^ ".expected"))
     in
       if k = "results" then inSlices (k, 0 :: slices, ["200"], SOME "results in globals: 7200 checks, 0 wrong\n")
-      else if k = "spins" then inSlices (k, slices, [], SOME expected)   (* which never ends without *)
+      else if k = "spins" orelse k = "callbacks" then inSlices (k, slices, [], SOME expected)   (* which never end without *)
       else inSlices (k, 0 :: slices, [], if List.exists (fn x => x = k) ("errnos" :: ordered) then SOME expected else NONE)
     end
 
@@ -444,7 +444,7 @@ struct
      after the quantum that there is where nothing is said. Where that is
      never, those of `turning` are not over in two seconds, as they are in
      some milliseconds anywhere else *)
-  val turning = ["spins", "naps"]
+  val turning = ["spins", "naps", "callbacks"]
   val anywhere = turning @ ["results", "cells", "selectors", "thunkdead", "cafs", "errnos", "asks", "forks"] @ ordered
   val quanta = [("short", ["--quantum=100"]), ("one", ["--quantum=1000"]), ("own", [])]
   fun monitor () =
@@ -667,7 +667,7 @@ struct
         [tagged ["check", "test-register", "test-register-jit"]
            (Test.describe ""
               (List.map (fn k => Oracles.job (k, ["fibers-one", k], [], 1, 1000, 3600)) (programs @ waiting @ ["ends", "engines", "images", "first", "linked", "turns", "monitor", "interrupts"])
-               @ [Test.describe "slices" (List.map (fn k => Oracles.job (k, ["fibers-slices", k], [], 1, 1000, 3600)) ("spins" :: programs))]
+               @ [Test.describe "slices" (List.map (fn k => Oracles.job (k, ["fibers-slices", k], [], 1, 1000, 3600)) ("spins" :: "callbacks" :: programs))]
                @ [Test.needs ["build/io_test"] (Oracles.job ("io", ["fibers-one", "io"], [], 1, 1000, 3600)),
                   Test.tag "component:perf"
                     (Test.describe "suite" (List.map (fn name => Oracles.job (name, ["fibers-suite", name], [], 1, 1000, 3600)) suitePrograms))])),
