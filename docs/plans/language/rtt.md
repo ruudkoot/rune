@@ -120,13 +120,17 @@ recommendation rested on (E7).
 
 ### Found while implementing it
 
-In Rune, on master, not mended yet:
+In Rune, on master, each mended in a commit of its own with a test (the owner's rule of 2026-12-26: a bug found on
+master is mended, not only listed):
 
-- **`IntInf.fromString` takes time quadratic in the digits:** 0.58 G instructions for 10,000 digits and 56.6 G for
-  100,000 (`lib/basis/intinf.sml`, `scan`, which multiplies the whole number by the radix for each digit). A literal
-  of 100 KB in an export holds `rtt check` for half a minute, and no limit can end it meanwhile. No file of Init, Std
-  or the arena has a literal of over 65 bits. **Planned in M8:** read the digits in halves, whose products are GMP's
-  (M2).
+- **`IntInf.fromString` took time quadratic in the digits:** 0.57 G instructions for 10,000 digits and 56.6 G for
+  100,000, since `scan` multiplied the whole number by the radix for each digit. A literal of 100 KB in an export held
+  `rtt check` for half a minute, and no limit could end it meanwhile. It reads blocks of digits now and joins them in
+  pairs: 0.0094 G and 0.126 G (`lib/basis/intinf.sml`). The same loop stood in the compiler's lexer, in `Time` and
+  in the readers of ten libraries, which use `IntInf.scan` now.
+- **The digits, the ones and the length in bits of a long number** were taken off it a piece at a time in `lib/math`
+  (`MathBits` and five copies of its `bitLength`): the decimal digits of a number of 100,000 bits took 29.1 G
+  instructions and take 0.054 G.
 
 In Rocq, each with a report under `docs/bugreport/rocq/guard`; nothing was sent to Rocq:
 
@@ -1869,9 +1873,9 @@ Rocq's libraries. The roadmap could stop here and be a finished checker.
 * **What:** the exports first. Mathlib's needs Lean to hold 6.19 GB of files beside its own tables, and the attempt
   made here was stopped (E2). If 31 GB is too little: a larger machine, then an export in parts, then a reader of
   `.olean` (D4). The bounds of the memory tables; reading and checking interleaved, so that the terms of a proof live
-  only as long as it does; the profile of the slowest declarations; `IntInf.fromString` in halves (*Found while
-  implementing it*). Then the runs: Mathlib, Cslib, Cedar, the Navier-Stokes and Euler proofs, Tau Ceti, the proof of
-  the Riemann hypothesis with its challenge file, and runespec's Lean export.
+  only as long as it does; the profile of the slowest declarations. Then the runs: Mathlib, Cslib, Cedar, the
+  Navier-Stokes and Euler proofs, Tau Ceti, the proof of the Riemann hypothesis with its challenge file, and
+  runespec's Lean export.
 * **What does not land:** a second thread or process, unless D12 is reopened by these runs.
 * **Rests on:** D7, D12, D13, D26 (4).
 * **Done when:** every export has its size and checksum in `docs/rtt.md`, with the command and the machine that made it;
