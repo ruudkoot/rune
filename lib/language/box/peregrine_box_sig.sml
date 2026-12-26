@@ -35,9 +35,9 @@ sig
   (* `read p` is `p` in Box. A constant comes after those it names, but for those that
      name each other; the types may have any order.
 
-     Raises: `Error` where a name is not declared, a match or a constructor does not
-     fit its type, a fixpoint has something else than functions, or a term has a
-     hole. *)
+     Raises: `Error` where a name is not declared or is twice, a match or a
+     constructor does not fit its type, a fixpoint has something else than functions,
+     a term has a hole, or a type or a constructor has more than 10000 arguments. *)
   val read : PeregrineAst.program -> Box.program
 
   (* The two kinds of files. *)

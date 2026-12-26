@@ -75,6 +75,9 @@ struct
   (* A term: the place of its value, and the term of Box with its type. *)
   type term = F.node * (unit -> B.exp * B.ty)
 
+  (* So many parameters a type may have, and so many fields a constructor. *)
+  val mostArguments = 10000
+
   fun read program =
     let
       val g = F.graph ()
@@ -161,8 +164,14 @@ struct
 
       fun once (declared, kn) = if StringMap.member (declared, key kn) then wrong (nameOf kn ^ " is declared twice") else ()
 
+      (* A place is made for each argument that the file says a constructor has. *)
+      fun bounded (what, n) =
+        if n <= mostArguments then ()
+        else wrong (what ^ " has " ^ Int.toString n ^ " arguments, and at most " ^ Int.toString mostArguments ^ " are read")
+
       fun announce (kn as (m, _), finite : A.recursivity, params, bodies) =
         (once (!datas, kn);
+         bounded (nameOf kn, params);
          put (kn, map (fn (id, propositional, vars) =>
                         {name = fresh typeNames (join (components m, id)), propositional = propositional, coinductive = finite = A.CoFinite,
                          params = params, vars = vars, constructors = Vector.fromList []}) bodies))
@@ -650,7 +659,10 @@ struct
         case d of
           A.Constant body => Term (constant (kn, NONE, body))
         | A.Inductive {bodies, ...} =>
-            (declareBlock (kn, map (map (fn (id, n) => (id, Places (places n))) o #constructors) bodies); Types (fn () => dataDecls kn))
+            let fun constructor (id, n) = (bounded (id, n); (id, Places (places n)))
+            in
+              at (nameOf kn, fn () => declareBlock (kn, map (map constructor o #constructors) bodies)); Types (fn () => dataDecls kn)
+            end
 
       fun typed {name = kn, deps = _, decl} =
         case decl of
@@ -660,8 +672,9 @@ struct
             let
               fun constructors {params, constructors, name = _, propositional = _, elimination = _, projections = _} =
                 map (fn {name, fields, arity} =>
-                       (name, Declared (if List.length fields = arity then map (declaredType (List.length params) o #2) fields
-                                        else List.tabulate (arity, fn _ => B.TAny)))) constructors
+                       (bounded (name, arity);
+                        (name, Declared (if List.length fields = arity then map (declaredType (List.length params) o #2) fields
+                                         else List.tabulate (arity, fn _ => B.TAny))))) constructors
             in
               at (nameOf kn, fn () => declareBlock (kn, map constructors bodies)); Types (fn () => dataDecls kn)
             end

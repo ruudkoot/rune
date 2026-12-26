@@ -469,8 +469,15 @@ struct
               (case BoxLint.breaches p of
                  b :: _ => same ("what the lint accepts", BoxLint.describe b)
                | [] =>
-                   let val result = run p
-                   in if allowed result then Prop.holds true else same ("a value or a refusal", said result)
+                   let
+                     (* a cast of a function is known to be wrong only when what the function
+                        gives is used, so one that has casts may stop anywhere *)
+                     fun sound e = let val {plain, deep} = casts e in plain + deep = 0 end
+                     val sure = sound (valOf (#main p)) andalso List.all (fn Define {body, ...} => sound body | _ => true) (#decls p)
+                     val result = run p
+                   in
+                     Prop.classify sure "without a cast"
+                       (if not sure orelse allowed result then Prop.holds true else same ("a value", said result))
                    end)
     in holds ("files with forms exchanged", 400, Prop.forAllGen (choices, damaged) property)
     end

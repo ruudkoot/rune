@@ -10,6 +10,8 @@
    **What a cast looks at.** The value's head, and what is inside it as far as
    it is computed, up to 100 values. So a cast of a long list costs no more than one
    of a short one, and an element far down that is wrong stops where it is used.
+   Of a function no more is known than that it is one, before it is called: one that
+   gives something else than the cast says stops where that is used, as at a match.
    `Box` passes every cast, since there is nothing to compute with in it: a match or
    a number that it comes to stops. A value of an abstract type without a view is
    what an extern made of it, and passes too.
