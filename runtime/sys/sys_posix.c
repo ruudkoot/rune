@@ -545,6 +545,7 @@ int sys_open_file(const char *path, int mode) {
     return fd;
 }
 int sys_out_mode(int fd) { return isatty(fd) ? SYS_OUT_LINES : SYS_OUT_BLOCKS; }
+void sys_stdin_back(void) { int e = errno; (void)fflush(stdin); errno = e; }   /* POSIX.1-2008, fflush: an input stream that seeks */
 int sys_fileno(FILE *file) { return file ? fileno(file) : -1; }
 
 int sys_desc_kind(int fd) {
