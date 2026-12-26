@@ -823,6 +823,7 @@ int vm_raise(VM *vm, Value exn) {
         }
     }
     Handler h = vm->handlers[--vm->hp];
+    if (vm->view.thunks & THUNKS_OWNED) vm_thunks_left(vm, h.fp);
     vm_frame_unwind(vm, h.fp, h.func);
     CENSUS_UNWIND(vm);
     vm->sp = h.sp;
@@ -931,6 +932,7 @@ static void view_make(const VM *vm, View *v) {
     v->dbg = s->dbg;
     v->checked = s->checked;
     heap_view(vm, v);
+    v->thunks = (v->marking ? THUNKS_MARKING : 0) | (s->sched.bounded && vm->prog.suspends ? THUNKS_OWNED : 0);
 }
 void vm_view(VM *vm) { FOR_WORKERS(vm, w) view_make(w, &w->view); }
 int vm_view_stale(const VM *vm) {
@@ -938,7 +940,7 @@ int vm_view_stale(const VM *vm) {
     memset(&v, 0, sizeof v);
     view_make(vm, &v);
     FOR_WORKERS(vm, w)
-        if (memcmp(&v, &w->view, offsetof(View, checked) + sizeof v.checked) != 0) return 1;
+        if (memcmp(&v, &w->view, offsetof(View, thunks) + sizeof v.thunks) != 0) return 1;
     return 0;
 }
 

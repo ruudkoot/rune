@@ -13,6 +13,12 @@
    follow, a parked fiber not reached is one that nothing can wake: it is
    freed with its stack (gc_fibers_sweep), its object going as any does.
 
+   A suspension under evaluation reaches its evaluator, whose name it has,
+   and the fibers that wait for it (fiber.c, Suspensions; each reaches the
+   one that came before it): it is they who will make it a value, and it
+   that will wake them. In a program with suspensions the CAF tables
+   (caf.c) take of each stack what they take of the running fiber's.
+
    A minor collection takes the fibers that ran since the last one, or were
    given a value or made (Fibers.touched), as roots, whether or not an
    object names them, and asks after no other: their stacks hold nothing
@@ -79,7 +85,7 @@ static void reached(VM *vm, Fiber *f) {
     s->reached[s->nreached++] = f;
 }
 void gc_fiber_reached(VM *vm, const Obj *o) {
-    Fiber *f = fiber_named(vm, o);
+    Fiber *f = o->contag == THUNK_FIBER ? fiber_named(vm, o) : thunk_owner(obj_field(o, 0));
     if (f) reached(vm, f);
 }
 
@@ -98,7 +104,7 @@ void gc_fibers_roots(VM *vm, void (*visit)(VM *, Value *)) {
     for (Fiber *f = s->head; f; f = f->queue) reached(vm, f);
 }
 
-size_t gc_fibers_scan(VM *vm, void (*visit)(VM *, Value *), int nothing_young) {
+size_t gc_fibers_scan(VM *vm, void (*visit)(VM *, Value *), int nothing_young, int cafs) {
     Fibers *s = &vm->shared->sched;
     if (!s->nreached) return 0;
     size_t slots = 0;
@@ -107,8 +113,16 @@ size_t gc_fibers_scan(VM *vm, void (*visit)(VM *, Value *), int nothing_young) {
     while (s->nreached) {
         Fiber *f = s->reached[--s->nreached];
         gc_fiber_values(vm, f, visit);
+        Value waits = f->state == FIBER_WAITS ? fiber_waits_word(f) : THUNK_NOBODY;
+        if (f->state == FIBER_WAITS && f->queue) reached(vm, f->queue);
+        if (thunk_owner(waits)) reached(vm, thunk_owner(waits));
         fiber_walk_in(vm, f);
+        if (cafs) {
+            caf_frames(vm, visit, cafs == CAFS_LAST, 1);
+            if (!(waits >> 63)) caf_func(vm, val_int(waits), visit);
+        }
         gc_stack_roots(vm, visit);
+        if (cafs) { caf_frames_forget(vm); caf_back(vm); }
         if (nothing_young) vm_frames_mark_low(vm, vm_frame_id(vm));
         s->root_slots += vm->seen->root_bytes / sizeof(Value);
         s->all_slots += vm->sp;
@@ -119,10 +133,11 @@ size_t gc_fibers_scan(VM *vm, void (*visit)(VM *, Value *), int nothing_young) {
     return slots;
 }
 
-/* a stack a cycle has not taken yet, before it is written (fiber_unpark) */
+/* a stack a cycle has not taken yet, before it is written (fiber_unpark,
+   and a suspension's waiters) */
 void gc_fiber_shade(VM *vm, Fiber *f) {
     reached(vm, f);
-    (void)gc_fibers_scan(vm, gc_shade_root, 0);
+    (void)gc_fibers_scan(vm, gc_shade_root, 0, vm->gc.cycle_cafs ? CAFS_NOW : CAFS_NONE);
 }
 
 /* every stack that waits and every fiber's values again, where the objects
@@ -143,7 +158,7 @@ void gc_fibers_each(VM *vm, void (*visit)(VM *, Value *)) {
     fiber_walk_end(vm, &w);
 }
 
-/* Nothing is left to follow: the parked fibers not reached freed. Of the
+/* Nothing is left to follow: the fibers that wait and were not reached freed. Of the
    structs with no fiber as many kept as were spawned since the last time,
    and a few more, the rest freed. full: every stack was taken, and nothing
    is young. */
@@ -159,7 +174,7 @@ void gc_fibers_sweep(VM *vm, int full) {
     s->idle = NULL;
     s->nidle = 0;
     for (Fiber **at = &vm->shared->fibers, *f; (f = *at);) {
-        if (f->state == FIBER_PARKED && f->epoch != s->epoch && f != s->first) {
+        if ((f->state == FIBER_PARKED || f->state == FIBER_WAITS) && f->epoch != s->epoch && f != s->first) {
             fiber_dropped(vm, f);
             s->idle = f->queue;   /* (on the list below, if it is kept) */
             s->nidle--;

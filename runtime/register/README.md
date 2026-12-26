@@ -98,8 +98,13 @@ makes it a `K_IND` of its value in place (`obj_become_ind`), whose first
 field alone the collector follows and which it shortcuts. `FORCE` takes a
 value that is no unevaluated suspension, an indirection's through it, and
 jumps on; else `ENTER` enters the suspension as `CALL` enters a closure,
-`RESULT` after it, and a suspension under evaluation is a loop, a fatal
-error. A frame that runs a suspension's code reads its closure
+`RESULT` after it. What `ENTER` finds that is neither unevaluated nor a
+selector no fiber holds (`obj_is_unentered`, `obj_is_free_selector`) is for
+`vm_enter_slow` to tell (`runtime/fiber.c`; docs/runtime.md, *Fibers*): a
+loop, raised as `RAISE` raises; a suspension that another fiber evaluates,
+which is waited for, another fiber running meanwhile (`PRIM_SWITCHED`, as
+after a primitive that switches); a value by now, on the stack for the
+`RESULT`; or one to run after all. A frame that runs a suspension's code reads its closure
 (`Function.reads_closure`: `BLACKHOLE` and `UPDATE` as `ENV` and `SELF`),
 which it updates; `CALL` stops a `K_THUNK`, where the interpreter and tier
 1 test the kind, and tier 2 does not where the section says the register

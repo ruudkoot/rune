@@ -236,7 +236,7 @@ end
 
 structure NativeLayout : NATIVE_LAYOUT =
 struct
-  val layoutKey = 101439154
+  val layoutKey = 222240877
   val VM_STACK = 32
   val VM_CHECKED = 224
   val VM_SP = 40
@@ -279,9 +279,9 @@ struct
   val VM_SHARED = 112
   val VM_DBG = 208
   val VM_RAISE_MARK = 288
-  val SHARED_BUILTIN_EXNS = 824
-  val SHARED_REAL_BOXES = 960
-  val SHARED_LINKED = 816
+  val SHARED_BUILTIN_EXNS = 928
+  val SHARED_REAL_BOXES = 1064
+  val SHARED_LINKED = 920
   val FIBER_INTERRUPT_MASK = 88
   val FIBER_LIMIT_PENDING = 92
   val HANDLER_SIZE = 32

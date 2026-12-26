@@ -377,9 +377,10 @@ struct
 
   (* the check of the register code (RegVerify; docs/plans/correctness/linting.md,
      M8) on tests/register/regverify.sml: clean as it is, and each of the
-     twelve corruptions its switch makes (RUNE_REGVERIFY_INJECT) refused
+     thirteen corruptions its switch makes (RUNE_REGVERIFY_INJECT) refused
      with a message of its own, which the VM's loader lets through all but
-     the first of (docs/plans/correctness/vm-verifier.md) *)
+     the first of (docs/plans/correctness/vm-verifier.md). The last is of a
+     suspension's code, and made in a program that has one *)
   val regverifyKinds =
     [("rep-write", "CON0 writes con0 into register"),
      ("rep-read", "argument 0 of int_add: register"),
@@ -392,7 +393,8 @@ struct
      ("env", "of a function whose closures capture"),
      ("pop", "is reached with"),
      ("image", "the image primitive posix_fork in PRIM"),
-     ("closure", ", of arity 2")]
+     ("closure", ", of arity 2"),
+     ("claim", "BLACKHOLE after ")]
   fun regverifyOne kind =
     let
       val out = run ^ "/regverify"
@@ -400,7 +402,8 @@ struct
       val err = out ^ "/" ^ kind ^ ".err"
       val inject = if kind = "clean" then (fn e => e) else setEnv ("RUNE_REGVERIFY_INJECT", kind)
       val status = execEnv (inject o setEnv ("RUNE_REGVERIFY", "1"))
-                           {cmd = ["bin/rune", "tests/register/regverify.sml", "-o", out ^ "/" ^ kind ^ ".rbc"], dir = NONE,
+                           {cmd = (if kind = "claim" then ["bin/rune", "--allow-prim", "tests/fibers/thunkorder.sml"]
+                                   else ["bin/rune", "tests/register/regverify.sml"]) @ ["-o", out ^ "/" ^ kind ^ ".rbc"], dir = NONE,
                             stdin = "", stdout = err, stderr = err, timeout = 0}
       val text = read err
     in
@@ -2265,6 +2268,7 @@ struct
         | ["rbc-refusals"] => ["bin/runevm-stack"]
         | ["stack-every-opcode"] => ["bin/runevm-stack"]
         | ["thunks-one", _] => ["bin/runevm-gcbits", "bin/runevm-census"] @ stack
+        | ["fibers-one", "turns"] => ["bin/runevm-turns"]
         | ["fibers-one", _] => ["bin/runevm-gcbits", "bin/runevm-census"] @ stack
         | ["exe-bootstrap"] => ["bin/rune.rbc", "build/librunevm.a", "build/native-link.txt"]
         | ["exe-bootstrap", _] => ["bin/rune.rbc", "build/aarch64-linux/librunevm.a", "build/aarch64-linux/native-link.txt"]

@@ -907,6 +907,14 @@ void isa_fiber_top(VM *vm) {
     vm->top_frame = vm->stack + vm->fp;
     vm->top_live = reg_frame_live(vm, vm->func, vm->pc);
 }
+/* ENTER f, x: register f may be dead at the RESULT the fiber waited at, and
+   unit since a collection; x is unit whether or not it is live */
+void isa_fiber_again(VM *vm, Fiber *f, Value v) {
+    const uint8_t *code = vm->prog.code;
+    f->pc -= 9;
+    if (code[f->pc] != ROP_ENTER) vm_fatal(vm, "a fiber that waited for a suspension at no ENTER");
+    f->stack[f->fp + (size_t)read_i32(code + f->pc + 1)] = v;
+}
 /* the frames whose return word is a landing in code that dies given the
    interpreter's, their info words told their callers */
 size_t reg_frames_to_interpreter(VM *vm, const CodeObject *codes) {

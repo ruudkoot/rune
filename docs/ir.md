@@ -1619,12 +1619,31 @@ its own, and forcing one is one step.
   program no longer reads does not keep the tuple, and what the tuple's other fields
   hold, alive; and a force of one whose tuple is evaluated takes that field as the
   collector would, its code not run, so that what a program counts does not depend
-  on where its collections fall ([runtime.md](runtime.md)). A suspension forced while its code runs is a loop,
-  and so is one that code left by a raise: `ENTER` raises the builtin exception `Loop`
+  on where its collections fall ([runtime.md](runtime.md)). A suspension forced from inside its own code is a
+  loop, and so is one that code left by a raise: `ENTER` raises the builtin exception `Loop`
   on every engine, which a program may handle, and which rhc's top level takes for an
   uncaught `NonTermination` (`<<loop>>`): status 1, the handles flushed (chapter 23;
   the roadmap's ruling 58). Haskell 98's errors end the program (the roadmap's D12),
   so no suspension is put back.
+* **Forced by several fibers** ([runtime.md](runtime.md), *Fibers*; the concurrent-runtime
+  roadmap's M10, D41 A and D42 a; `runtime/fiber.c`, *suspensions*), a suspension's code
+  runs once, in the fiber whose force came first: `BLACKHOLE` gives it to that fiber,
+  whose name its first field then has. What a second forcer sees depends on whose it is.
+  Its own fiber's force of it is the loop above. Another fiber waits: it gives the
+  worker away, and goes on at the `RESULT` after its `ENTER` with the value that the
+  owner's `UPDATE` puts there, those that wait in the order they came. Where a raise
+  takes the owner out of the suspension's code the exception goes on in the owner
+  alone; the suspension is nobody's, nothing will evaluate it, and each that waited
+  raises `Loop` from its `ENTER`, as each that forces it later does. (That a waiter gets the
+  owner's exception instead is a rule nothing asked for: Haskell 98's errors end the
+  program.) A suspension that the program was evaluating when it spawned its first
+  fiber is the first fiber's. Inside a foreign callback no fiber can wait, whose C
+  frames lie on the worker's stack, and a force that would is `Loop` there. Fibers that
+  wait for each other in a ring wait as any fibers do that nothing wakes: where no other
+  is ready the run ends, `deadlock: no fiber can run`. The claim needs no atomic
+  instruction, since one fiber runs at a time and gives way only at a call, a jump back
+  or a primitive: `RegVerify` refuses a suspension's code that has one of those before
+  its `BLACKHOLE`.
 * **Lazy ML's reading** (the roadmap's D57, M26; E2's `CmX`): a suspension whose code
   says `thunk_self_update v` and never `thunk_blackhole` does not go under evaluation,
   since a lazy ML body may run again: a force of it from inside its own code runs it
@@ -1643,7 +1662,13 @@ its own, and forcing one is one step.
   would run it); nor, the same way, the field of a selector's tuple that is a
   suspension or an indirection. `tests/thunks`' kernels `k_outlive`, `k_outlive_int`,
   `k_outlive_raise`, `k_outlive_three`, `outlive_nullary` and `k_nested` hold each on
-  every engine.
+  every engine. Such a suspension is nobody's while its code runs, so in a program of
+  several fibers each one that a fiber's frames run is marked as the fiber gives the
+  worker away (held, `THUNK_HELD`), and another fiber that forces a held one waits for
+  its value as above (D55): the body runs once where it does not raise. Its own fiber
+  runs it again from inside, as ever, and the inner run's value is what those that wait
+  get; and where a raise leaves it, the first of them that comes runs it again, and the
+  others wait for that. `tests/fibers/lazy.sml` holds this.
 * **What holds it** (the roadmap's D57, M26, whose checklist of six this is):
   the pin and the shortcut's guard, by those kernels; the rules `MidLint` adds,
   above; force on both targets, `tests/ir/susp.sml` at `-O2` on the register

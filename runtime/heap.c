@@ -411,7 +411,7 @@ Value vm_selected(const VM *vm, Value v) {
     Value tortoise = v;
     while (val_is_ptr(v)) {
         Obj *o = val_ptr(v);
-        if (obj_kind(o) != K_THUNK || o->contag < THUNK_SELECTOR) break;
+        if (obj_kind(o) != K_THUNK || !thunk_is_selector(o->contag)) break;
         Value to;
         if (!gc_select(o, &to)) break;
         if (guard && val_is_ptr(to) && (obj_kind(val_ptr(to)) == K_THUNK || obj_kind(val_ptr(to)) == K_IND)) break;

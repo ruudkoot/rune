@@ -47,7 +47,7 @@ enum RegOpcode {
   ROP_CONN = 39,  /* Register d := constructor t made of the n registers of fields: one object of n fields, for a constructor whose argument is a tuple of n (middle-end M11). */
   ROP_FIELD = 40,  /* Register d := field i of the constructor value that CONN made, of tag t, in register s; --checked stops where the tag is another. */
   ROP_FORCE = 41,  /* Where register s holds no unevaluated suspension, register d := its value -- what an indirection holds, else what s holds -- and jump to o; else on to the ENTER after it. */
-  ROP_ENTER = 42,  /* Enter the suspension in register f, as CALL enters a closure, with register x; RESULT takes its value. One under evaluation is a loop: the exception Loop is raised. */
+  ROP_ENTER = 42,  /* Enter the suspension in register f, as CALL enters a closure, with register x; RESULT takes its value. One under evaluation by the fiber that forces it, or left so by a raise, is a loop: the exception Loop is raised; one that another fiber evaluates is waited for. */
   ROP_BLACKHOLE = 43,  /* The suspension running goes under evaluation: its code has read what it captured, which the collector no longer follows. */
   ROP_UPDATE = 44,  /* The suspension running becomes an indirection to register s; one that is an indirection already, lazy ML's that a force from inside it updated first, holds register s now. */
   ROP_CLOSUREN = 45,  /* Register d := a closure of function f, of k parameters (2 or more), capturing the n registers of env: a call of k arguments enters it. */

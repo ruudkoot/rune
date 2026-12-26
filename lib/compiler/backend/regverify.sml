@@ -48,7 +48,11 @@
      function of one parameter and captures what each of its closures
      captures, ENV and SELF are only in a function closures are made of and
      no known call calls, a primitive's arguments and result are what its
-     type says (Prims.repsOf).
+     type says (Prims.repsOf);
+   * a suspension's code says BLACKHOLE before anything that may give the
+     worker to another fiber: a call, a jump back, a primitive on the
+     stack (gives). So a suspension is claimed in one step, as every other
+     fiber sees it (docs/ir.md, Suspensions; runtime/fiber.c).
 
    It runs from level 1 of the lint, the boundaries, by its cost (docs/ir.md,
    Levels: the compiler's compile 4.4% more, HaMLet's 1.6%, MLton's 0.8%),
@@ -195,8 +199,8 @@ struct
                rd = rd, wr = wr,
                (* one that only reads and writes its operands -- making a
                   constructor, taking one apart, reading the closure at
-                  most -- and goes on *)
-               simple = Vector.sub (R.listAt, opc) < 0
+                  most -- and goes on; but BLACKHOLE, whose place has a rule *)
+               simple = Vector.sub (R.listAt, opc) < 0 andalso opc <> R.BLACKHOLE
                         andalso List.all (fn R.ReadsClosure => true | _ => false) implicit andalso List.null order
                         andalso Vector.sub (R.imageOnly, opc) = NONE andalso Vector.sub (R.flow, opc) = R.Next
                         andalso Vector.sub (R.handlers, opc) = R.Keeps}
@@ -286,6 +290,8 @@ struct
          it, the function whose loop head it is, and the state there *)
       val nlabels = Int.max (#nlabels p, 0)
       val labelFn = Array.array (nlabels, ~1)
+      (* and what gave the worker away on a way into it: an opcode, or ~1 *)
+      val gaveAt = Array.array (nlabels, ~1)
       val handlerOf = Array.array (nlabels, ~1)
       val pending : state option array = Array.array (nlabels, NONE)
       val heads : (int array * int) option array = Array.array (nlabels, NONE)
@@ -386,6 +392,9 @@ struct
               | NONE => let val v = fresh () in known := IntMap.insert (!known, i, v); v end
           val same : (int * int) list ref = ref []
           val depth = ref 0
+          (* the last instruction on a way here where another fiber may have
+             run, for the BLACKHOLE that must come before it (~1: none) *)
+          val gives = ref ~1
           val reach = ref true
           (* what must come next: the opcode the instruction before wants
              (~1: none), what it left, and that instruction *)
@@ -485,7 +494,8 @@ struct
             if not (okLabel l) then breach ("a " ^ what k ^ " to L" ^ i2s l ^ ", which is no label")
             else if Array.sub (labelFn, l) = fi then
               (* back: to a loop head, setting what it set *)
-              (if Array.sub (loopOf, l) = fi then () else breach ("a " ^ what k ^ " back to L" ^ i2s l ^ ", which is no loop head of the meta");
+              (gives := !curOpc;
+               if Array.sub (loopOf, l) = fi then () else breach ("a " ^ what k ^ " back to L" ^ i2s l ^ ", which is no loop head of the meta");
                case Array.sub (heads, l) of
                  NONE => breach ("a " ^ what k ^ " back to L" ^ i2s l ^ ", which nothing reached before")
                | SOME (a, d) =>
@@ -505,6 +515,7 @@ struct
             else if Array.sub (labelFn, l) >= 0 then breach ("a " ^ what k ^ " to L" ^ i2s l ^ ", a label of another function")
             else
               let
+                val () = if !gives >= 0 then Array.update (gaveAt, l, !gives) else ()
                 val out =
                   case List.filter (fn r => r >= 0 andalso r < nl1 andalso cFact (Array.sub (!c, r)) <> fact) rs of
                     [] => !c
@@ -550,6 +561,7 @@ struct
                          then (breach (opName (!dueOp) ^ " is due after " ^ opName (!dueFrom) ^ ", and a label comes"); dueOp := ~1)
                          else ()
                 val () = if !table > 0 then (breach "a label in a SWITCH's table"; table := 0) else ()
+                val () = if fall andalso !gives >= 0 then () else gives := Array.sub (gaveAt, l)
               in
                 (case (fall, Array.sub (pending, l)) of
                    (false, NONE) => reach := false
@@ -953,6 +965,11 @@ struct
               (* the writes, a global's among them wherever code runs *)
               val () = writes (opc, ops, info, #wr info)
               val () = if #flow info = R.Call orelse opc = R.SETGLOBAL orelse opc = R.PRIMPUSH then globals := IntMap.empty else ()
+              val () =
+                if opc = R.BLACKHOLE then
+                  (if !gives < 0 then () else breach ("BLACKHOLE after " ^ opName (!gives) ^ ", where another fiber may have run"))
+                else if #flow info = R.Call orelse opc = R.PRIMPUSH then gives := opc
+                else ()
               val () = if #leavesFor info >= 0 then (dueOp := #leavesFor info; dueRep := want (ops, #leaves info); dueFrom := opc) else ()
               val () = if opc = R.DECON orelse opc = R.FIELD then untag (opc, ops) else ()
               val l = if #label info < 0 then ~1 else nth (ops, #label info)
@@ -965,6 +982,8 @@ struct
                        Array.update (handlerOf, l, #begins info))
                     else ();
                     arrive (l, 2, [], 0);
+                    (* a raise comes there from a call as well *)
+                    if okLabel l then Array.update (gaveAt, l, opc) else ();
                     depth := !depth + 1)
                | R.Removes => if !depth = 0 then breach (opName opc ^ " with no handler") else depth := !depth - 1
                | R.Keeps => ());
@@ -1156,6 +1175,7 @@ struct
        pop        a POPHANDLER dropped
        image      a PRIMPUSH made a PRIM
        closure    a CLOSURE made of a function of arity 2
+       claim      a BLACKHOLE put after the RESULT of the next call
      and, the code left as it is, what the unit expects of the units
      before it (Code.expects), for the link's check of interfaces:
        import-arg     each argument of each call of an import
@@ -1181,6 +1201,8 @@ struct
              compiled against another version of it would (Code.expects) *)
           val widened : int option ref = ref NONE
           fun hit () = (seen := !seen + 1; !seen - 1 = nth)
+          (* a BLACKHOLE taken out and not put back yet *)
+          val late = ref false
           val intAdd = case Prims.find "int_add" of SOME (i, _) => i | NONE => ~1
           val arity2 = List.find (fn (f : C.func) => case #meta f of SOME {arity, ...} => arity = 2 | NONE => false) (#funcs p)
           fun func (f : C.func) : C.func =
@@ -1260,6 +1282,11 @@ struct
                                     :: (case rest of
                                           C.Op (r, [_]) :: rest' => if r = R.RESULT then go (SOME it, rest') else go (SOME it, rest)
                                         | _ => go (SOME it, rest)))
+                              else keep ()
+                          | ("claim", SOME (opc, _)) =>
+                              if opc = R.BLACKHOLE andalso free andalso hit ()
+                              then (note "BLACKHOLE after a call"; late := true; go (prev, rest))
+                              else if opc = R.RESULT andalso !late then (late := false; it :: C.Op (R.BLACKHOLE, []) :: go (SOME it, rest))
                               else keep ()
                           | ("closure", SOME (opc, d :: _ :: n :: a)) =>
                               if opc = R.CLOSURE andalso isSome arity2 andalso free andalso hit ()

@@ -543,7 +543,9 @@ programs). A collection takes the table of each frame from where it waits
 (the running frame's whole), of each closure and suspension not yet
 evaluated it marks, and of what the units loaded export; the frames' own
 closures come last, so that one only the frames hold does not keep all its
-function reaches; and it makes unit every global none of those reached. The
+function reaches; and it makes unit every global none of those reached. Of a
+fiber that waits (*Fibers*, below) the stack is taken the same way where the
+collection takes the stack, its top frame from where it waits too. The
 full collection, the copier and the low-pause collector's cycle take them,
 on both VMs and in native code. The cycle keeps the globals as they were
 when it began, beside what they are, for its snapshot; and a suspension
@@ -924,7 +926,9 @@ over them yet: what there is are the primitives `fiber_*`
   equal to itself alone. It begins with its parent's rounding mode of reals,
   which is each fiber's own from then on.
 * **A fiber runs until it gives the worker away**: `fiber_yield`, which goes
-  behind those that are ready; `fiber_park`, which waits for a value; or its
+  behind those that are ready; `fiber_park`, which waits for a value; the
+  force of a suspension that another fiber is evaluating, which waits for
+  its value (*Suspensions* of [ir.md](ir.md)); or its
   end. Nothing else switches: no call, no jump back, no allocation. What is
   ready runs first in, first out.
 * **`fiber_unpark (f, v)`** gives `f` the value its `fiber_park` returns.
@@ -949,8 +953,7 @@ over them yet: what there is are the primitives `fiber_*`
   of the other byte order -- the program has the first fiber alone:
   `fiber_spawn` raises the exception it is given, `fiber_yield` returns,
   `fiber_park` returns the value that was given before it or is a deadlock,
-  and `fiber_workers` is 1. A program with suspensions (rhc's, lazy ML's)
-  is refused at its first spawn until its suspensions know of fibers (M10).
+  and `fiber_workers` is 1.
 * **An image** is refused, `EBUSY`, from the first use of a fiber's name on
   (M9), as is the emulated fork; a true `fork` takes all the fibers along.
 
@@ -967,13 +970,33 @@ entered. The room for the stack's clean part, the polls' word where the
 interrupt or a limit waits, and the machine's rounding mode where the two
 differ are made again (`fiber_run`), and nothing else.
 
+**Suspensions** (M10, D41; `runtime/fiber.c`). A suspension under evaluation
+has its evaluator's name in its first field, a word no collector follows,
+from the first spawn on (`thunk_owned`, `runtime/value.h`): `BLACKHOLE`
+writes it, which costs a program that has spawned a fiber one call into C
+for each suspension it evaluates and one that has not a test of a word
+(`View.thunks`), as it does `UPDATE`. A fiber that waits for one has the
+suspension and that first field's word on its own stack, and puts its own
+name in the field with a bit that says it waits; the next to come does the
+same, so that those that wait are a chain, the last that came first, with
+no list beside it (`fiber_waits_word`, `Fiber.queue`). `UPDATE` finds the
+bit, gives each of them the value and makes them ready in the order they
+came; a raise looks at the frames it leaves (`vm_thunks_left`) and sends
+those that wait back to the start of their `ENTER`, which raises `Loop`.
+Lazy ML's suspensions are not claimed; a fiber of such a program that
+gives way walks its frames and marks the ones they run (`THUNK_HELD`), and
+only a force that meets the mark asks whose it is, of every stack.
+
 **The collector** (D13, D40). No table keeps a fiber alive. The roots of a
 full collection and of a cycle are the running fiber, those that are ready
 and the first; the stack of one that is parked is taken where its object is
 reached, and a parked fiber that nothing reaches is one that nothing can
 wake: it is freed, its stack with it, no handler run. So a program that
 drops a thousand fibers waiting on a channel that is gone has their memory
-back. Since stacks are not the heap's, a spawn asks for a full collection
+back. A suspension that is reached reaches the fiber that evaluates it and
+those that wait for it, and one of those the one before it, so that what
+names a fiber never outlives it; and where nothing reaches the suspension,
+all of them go with it. Since stacks are not the heap's, a spawn asks for a full collection
 where the fibers hold twice what the last one left them, and at least
 16 MiB. Structs and short stacks of fibers that ended are kept for the next
 spawns, as many as were made since the last full collection. A minor
@@ -992,7 +1015,10 @@ machine's rounding mode is not seen by the switch, which compares what
 `fiber_stat k` tells the tests and the measurements how many fibers there
 are, ready, made, ended and collected, the switches, and the bytes of the C
 heap they hold. `tests/fibers` (`bin/rune-test run 'fibers/*'`) holds the
-above in every engine and mode of the JIT under every collector's stress.
+above in every engine and mode of the JIT under every collector's stress;
+and `bin/runevm-turns` is a VM of the tests' own, whose fibers give way at
+every second poll too (`fiber_turn`), so that what holds of a suspension
+between two instructions is tried with another fiber's turn between them.
 
 ## Interrupts
 
