@@ -2,7 +2,8 @@
    opt-in JSONC and JSON5 dialects, NDJSON and RFC 7464 streaming, RFC 8785 JCS
    canonicalization, lib/pretty layout, validating builders, RFC 6901 JSON
    Pointer, RFC 6902 JSON Patch and diff, RFC 7396 Merge Patch, lossless
-   span-preserving CST minimal-diff updating, and a pure Huet zipper cursor.
+   span-preserving CST minimal-diff updating, a pure Huet zipper cursor, and a
+   fast reader of long files of lines.
    RFC 9535 JSONPath is provided by lib/json/path. Fully 6-host portable. *)
 requires collections unicode pretty source io end
 exports (structure JsonPos, signature JSON_POS,
@@ -13,7 +14,8 @@ exports (structure JsonPos, signature JSON_POS,
          structure JsonPointer, signature JSON_POINTER,
          structure JsonPatch, signature JSON_PATCH,
          structure JsonDoc, signature JSON_DOC,
-         structure JsonCursor, signature JSON_CURSOR)
+         structure JsonCursor, signature JSON_CURSOR,
+         structure JsonLines, signature JSON_LINES)
 annotate "demand" in
   json_pos_sig.sml
   json_pos.sml
@@ -36,4 +38,6 @@ annotate "demand" in
   json_doc.sml
   json_cursor_sig.sml
   json_cursor.sml
+  json_lines_sig.sml
+  json_lines.sml
 end
