@@ -155,8 +155,13 @@ static void nursery_cut(VM *vm) {
        collector's slices are paced over a nursery of one (cycle.c) */
     if (g->piece_want && g->old_kind != OLD_SEGFIT) piece = g->piece_want < 4096 ? 4096 : g->piece_want & ~(size_t)7;
     if (piece > bytes) piece = bytes;
+    /* the size from which an object goes to the large-object space: 8 KiB
+       (D5), or a quarter of a smaller piece. An empty piece has room for any
+       object that comes to it, the last one too (alloc_young): what is left
+       at the end and could be too little is the piece's before it */
+    g->los_min = piece / 4 < 8192 ? piece / 4 : 8192;
     size_t n = (bytes + piece - 1) / piece;
-    if (n > 1 && bytes - (n - 1) * piece < 4096) n--;   /* the last takes what is left where that is less than one is */
+    if (n > 1 && bytes - (n - 1) * piece < g->los_min) n--;
     if (n > g->pieces_cap) {
         free(g->pieces);
         g->pieces_cap = 0;
@@ -218,10 +223,9 @@ void nursery_emptied(VM *vm) {
     nursery_draw(vm);
 }
 
-/* The nursery of bytes (at least 4 KiB; 0: none), and the size from which an
-   object goes to the large-object space: 8 KiB (D5), or a quarter of a
-   smaller nursery, or of a piece of one. From a heap with none, the objects
-   already made are old: their chunk is closed, and its crossing map made. */
+/* The nursery of bytes (at least 4 KiB; 0: none). From a heap with none, the
+   objects already made are old: their chunk is closed, and its crossing map
+   made. */
 void nursery_start(VM *vm, size_t bytes) {
     GcState *g = &vm->gc;
     bytes &= ~(size_t)7;
@@ -251,7 +255,6 @@ void nursery_start(VM *vm, size_t bytes) {
         if (!g->nursery) nursery_make(vm, bytes);
         if (g->nursery_slots && !nursery_commit(vm, bytes)) vm_no_memory(vm, NULL);
         nursery_cut(vm);
-        g->los_min = g->piece / 4 < 8192 ? g->piece / 4 : 8192;
         nursery_emptied(vm);
     }
     vm_view(vm);

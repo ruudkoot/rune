@@ -873,6 +873,33 @@ int main(void) {
         vm_destroy(one);
     }
 
+    /* what the pieces leave at the nursery's end: a piece of its own where it
+       holds every object that is made in the nursery, else the last one's */
+    {
+        VM *ends = new_vm(1 << 20);
+        ends->gc.piece_want = (size_t)1 << 20;
+        heap_nursery(ends, ((size_t)1 << 20) + 4096);
+        CHECK("4 KiB past a piece of 1 MiB are that piece's, where objects of 6,000 bytes are the nursery's",
+              ends->gc.los_min == 8192 && ends->gc.npieces == 1 && ends->alloc.size == ((size_t)1 << 20) + 4096);
+        heap_nursery(ends, ((size_t)1 << 20) + 8192);
+        CHECK("and 8 KiB a piece", ends->gc.npieces == 2 && ends->alloc.size == (size_t)1 << 20);
+        ends->gc.piece_want = (size_t)64 << 10;
+        for (size_t past = 8; past <= 16384; past += 1024) {
+            heap_nursery(ends, ((size_t)128 << 10) + past);
+            size_t end = (size_t)(ends->view.young_from - (char *)0) + ends->view.young_size;
+            int in = 1;
+            uint64_t minors = ends->gc.minors;
+            while (ends->gc.minors == minors) {
+                Obj *o = vm_alloc(ends, K_STRING, 0, 6000, obj_payload_bytes(K_STRING, 6000));
+                memset(obj_bytes(o), 'x', 6000);
+                in = in && heap_is_young(ends, o) && (size_t)((char *)o - (char *)0) + obj_size(o) <= end;
+            }
+            if (!in || heap_check(ends, NULL)) CHECK("every object of the nursery ends in it", 0);
+        }
+        CHECK("whatever is left at the end, the objects end in the nursery", heap_check(ends, NULL) == NULL);
+        vm_destroy(ends);
+    }
+
     /* The heap's range (nursery.c; D44): a chunk given back is no memory, its
        address stays the heap's, and what is made there next is zero */
     {

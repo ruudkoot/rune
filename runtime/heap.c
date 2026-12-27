@@ -175,8 +175,8 @@ static Obj *alloc_young(VM *vm, size_t size, int stress, int *large, uint8_t kin
     }
     if (minor || stress || size > vm->alloc.size - vm->alloc.used) {
         /* the worker's piece of the nursery full, and another left in the
-           pool (nursery.c); alloc's room is then all of a piece, larger than
-           any object that comes here (los_min) */
+           pool (nursery.c); alloc's room is then all of a piece, which holds
+           any object that comes here (nursery_cut) */
         if (!minor && !stress && vm->alloc.size == vm->alloc_room && nursery_draw(vm)) ;
         /* a slice point of the low-pause collector's cycle, where the object
            fits the nursery: a slice of the cycle's marking (cycle.c) */
@@ -185,8 +185,13 @@ static Obj *alloc_young(VM *vm, size_t size, int stress, int *large, uint8_t kin
             if (!full_for(vm, 0, may_fail)) return NULL;
         }
         else collect_minor(vm);
-        /* the next slice point nearer than the object's end: moved past it */
-        if (size > vm->alloc.size - vm->alloc.used) { vm->alloc.size = vm->alloc.used + size; vm_alloc_limit(vm); }
+        /* the next slice point nearer than the object's end: moved past it,
+           within the piece */
+        if (size > vm->alloc.size - vm->alloc.used) {
+            if (size > vm->alloc_room - vm->alloc.used) vm_fatal(vm, "an object of %zu bytes past the end of its piece of the nursery", size);
+            vm->alloc.size = vm->alloc.used + size;
+            vm_alloc_limit(vm);
+        }
     }
     Obj *o = (Obj *)(vm->alloc.from + vm->alloc.used);
     vm->alloc.used += size;
