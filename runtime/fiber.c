@@ -590,7 +590,7 @@ static int comes_back(VM *vm) {
         int r = prim_table[prim - 1](vm);
         vm->landing = NULL;
         s->coming = 0;
-        if (r == 1) raised_at(vm, f);
+        if (r == 1) raised_at(vm, vm->fiber);   /* (f is no more in the child of a fork) */
         if (r != PRIM_WAITS) return PRIM_SWITCHED;
         fiber_on(vm, next_fiber(vm));
         if (!vm->fiber->again) return PRIM_SWITCHED;
@@ -1526,8 +1526,7 @@ static void alone(VM *vm) {
         free(me);
     }
     first->next = first->queue = NULL;
-    first->touched = 0;
-    first->at = NULL;
+    first->touched = 0;   /* (its `at` stays: a fork that waited goes on there) */
     vm->shared->fibers = first;
     s->head = s->tail = s->idle = NULL;
     s->nready = s->nidle = s->ntouched = s->nreached = s->nwaiting = s->nlined = s->bytes = 0;
