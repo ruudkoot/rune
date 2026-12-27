@@ -3775,8 +3775,8 @@ bench bench-count bench-stats: bin/rune-measure build/bench-catalog.rbc build/be
 test-intinf-backends: $(RUNE) bin/runevm bin/runevm-sml bin/rune-intinf bin/rune-test
 	INTINF_RUNE=$(abspath $(RUNE)) $(RUNE_TEST) --tier test-intinf-backends
 
-build/intinf-alloc-test: tests/intinf/alloc-failure.c runtime/intinf.c build/librune.a $(RT_HDRS) $(GMP_DIR)/config.mk build/gmp/selected
-	$(CC) $(CFLAGS) $(RT_INC) $(GMP_FLAGS) -o $@ tests/intinf/alloc-failure.c build/librune.a $(GMP_LDLIBS) $(VM_LIBS)
+build/intinf-alloc-test: tests/intinf/alloc-failure.c runtime/intinf.c $(filter-out runtime/copies.c,$(COPIES_SRCS)) build/librune.a $(RT_HDRS) $(GMP_DIR)/config.mk build/gmp/selected
+	$(CC) $(CFLAGS) $(RT_INC) $(GMP_FLAGS) -o $@ tests/intinf/alloc-failure.c $(filter-out runtime/copies.c,$(COPIES_SRCS)) build/librune.a $(GMP_LDLIBS) $(VM_LIBS)
 
 .PHONY: test-intinf-hardening
 test-intinf-hardening: $(RUNE) vm bin/runevm-sml build/intinf-alloc-test bin/rune-intinf bin/rune-test
