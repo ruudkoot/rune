@@ -817,7 +817,9 @@ struct
           end
     | _ => ()
   val () = buffersWritten := (fn () => List.app (fn (h, _) => written h handle OS.SysErr _ => ()) (!buffers))
-  fun file_buffer (h, array, waiting) =
+  (* (the last says how much of the array a stream fills without looking
+     further: it stays as the library made it, for a host spawns no fiber) *)
+  fun file_buffer (h, array, waiting, _ : int ref) =
     (if null (!buffers) then OS.Process.atExit (fn () => !buffersWritten ()) else ();
      buffers := (h, (array, waiting)) :: !buffers)
 
@@ -1728,6 +1730,10 @@ struct
   fun fiber_wait_until (_ : 'a ref, _ : int, _ : exn * exn) : bool = raise Fail "fiber_wait_until: Rune's alone"
   fun fiber_interrupt (_ : unit ref, _ : exn) : unit = raise Fail "fiber_interrupt: Rune's alone"
   fun rt_io_backend () = ""
+  (* the library's locks, which it takes once there are other fibers *)
+  fun lock_try (_ : int ref) = true
+  fun lock_take (_ : int ref, _ : exn * exn) = ()
+  fun lock_give (_ : int ref) = ()
   (* a host's writes are over when they return *)
   fun file_wait (_ : int) = true
   (* what is ready a host's own library may tell, and these readers and

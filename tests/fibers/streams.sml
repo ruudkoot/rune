@@ -96,14 +96,16 @@ val () =
 val () =
   let
     val out = IO.pipe () and told = IO.pipe ()
-    val n = 3000
-    fun line i = pad (99, i) ^ "\n"
+    (* (few and made before, so that a collection at each allocation is not the test) *)
+    val n = 300
+    val lines = Vector.tabulate (7, fn i => again (str (Char.chr (97 + i)), 999) ^ "\n")
+    fun line i = Vector.sub (lines, i mod 7)
   in
     case Posix.Process.fork () of
       NONE =>
         (IO.dup2 {old = #outfd out, new = FS.stdout};
          List.app IO.close [#infd out, #outfd out, #infd told];
-         List.app (fn i => print (line i)) (List.tabulate (n, fn i => i));
+         let fun go i = if i = n then () else (print (line i); go (i + 1)) in go 0 end;
          ignore (write (#outfd told, "x"));
          TextIO.flushOut TextIO.stdOut;
          Posix.Process.exit 0w0)
