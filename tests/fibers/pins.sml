@@ -55,7 +55,15 @@ val () = drain ()
 val during = stat held
 val () = work 3
 val got = take (infd, 67000)
-val () = say ("a small one: " ^ filled () ^ " " ^ a () ^ " " ^ Bool.toString (is (3, 66000) (String.substring (got, 0, 66000)) andalso String.extract (got, 66000, NONE) = small)
+(* (whole, wherever it came in: a large write that the system takes a part of
+   lets another in between) *)
+fun beside (got, large, small) =
+  let
+    fun same i = if i < size large andalso String.sub (got, i) = String.sub (large, i) then same (i + 1) else i
+    val most = same 0
+    fun at i = i >= 0 andalso got = String.substring (large, 0, i) ^ small ^ String.extract (large, i, NONE)
+  in size got = size large + size small andalso List.exists (fn k => at (most - k)) [0, 1, 2, 3] end
+val () = say ("a small one: " ^ filled () ^ " " ^ a () ^ " " ^ Bool.toString (beside (got, text (3, 66000), small))
               ^ right (during, 1))
 val () = List.app IO.close [infd, outfd]
 
