@@ -48,8 +48,13 @@ struct
   (* a rule that waits for its milestone has no edit yet *)
   fun waits (m : mutant) = String.isPrefix "M" (#state m)
   fun killed (m : mutant) = #state m = "killed"
-  fun program (m : mutant) =
+  (* the level that a row's program is compiled at, where it says one *)
+  fun leveled (m : mutant) =
     case String.tokens (fn c => c = #" ") (#run m) of
+      first :: rest => if String.isPrefix "-O" first then ([first], rest) else ([], first :: rest)
+    | [] => ([], [])
+  fun program m =
+    case #2 (leveled m) of
       p :: options => (OS.Path.base p, options)
     | [] => raise Failed (#id m ^ ": no run")
   (* a mutant with a run of its own; what a model alone sees has none *)
@@ -195,7 +200,7 @@ struct
       val (base, options) = program m
       val inC = inC m
       val compiled = if inC then 0
-                     else exec {cmd = [fromRoot "bin/rune", "--allow-prim", "-o", dir ^ "/program.rbc", fromRoot (base ^ ".sml")], dir = SOME root,
+                     else exec {cmd = fromRoot "bin/rune" :: #1 (leveled m) @ ["--allow-prim", "-o", dir ^ "/program.rbc", fromRoot (base ^ ".sml")], dir = SOME root,
                                 stdin = "", stdout = dir ^ "/compile.log", stderr = dir ^ "/compile.log", timeout = 300}
       val () = need (compiled = 0, base ^ ".sml does not compile: " ^ firstNonEmpty (dir ^ "/compile.log"))
       val args = if inC then [] else [dir ^ "/program.rbc"] @ words (fromRoot (base ^ ".args"))

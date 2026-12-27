@@ -14,7 +14,8 @@
 #   tier         what sees it, or is to: workers, heap, tsan, queues, directed or knob, the tiers of tests for workers, suite,
 #                a test on one worker, whose fibers give way at polls where its options have a --slice, io,
 #                tests/runtime/io_test.c under the address sanitizer, or windows, the same test on Windows
-#   runs, run    how many runs may be needed; the program, whose .args and .expected are beside it, and the options of runevm
+#   runs, run    how many runs may be needed; the program, whose .args and .expected are beside it, after the level it is
+#                compiled at where that is not the compiler's own (-O0), and the options of runevm
 mutant	rule	state	model	file	text	replacement	tier	runs	run	note
 card-mark	a pointer into the nursery stored in an old object marks the card of its field	killed	-	runtime/vm.h	if (val_is_ptr(v) && heap_is_young(vm, val_ptr(v)) && !heap_is_young(vm, o)) gc_write(o, f);	(void)v;	heap	1	tests/thunks/barrier.sml --jit=off --gc-verify --heap-size 65536 --nursery 8192 --nursery-max 0	V4 is the same rule in a compare-and-swap
 gmp-hooks	GMP's hooks allocate for the VM of the thread they run on	killed	-	runtime/intinf.c	static _Thread_local VM *active;	static VM *active;	suite	3	tests/concurrency/hooks.sml --copies 2 --intinf=auto	two VMs of one process, which nothing else shares
@@ -90,7 +91,7 @@ any-others	once one of the descriptors that a fiber waits for is ready it waits 
 message-number	a receive that waited for a socket which was closed does not try the number again, which may be another's	killed	-	runtime/prims.c	    *w = op && op->ended == IO_CLOSED ? -EBADF : 0;	    *w = 0;	suite	1	tests/fibers/polls.sml --jit=off --slice=0	-
 pin-early	a large object that the system reads is held until it has gone, though nobody names it any more	killed	-	runtime/heap.c	    return vm_handle_new(vm, mk_ptr(o)) + 1;	    return vm_handle_new(vm, mk_unit()) + 1;	heap	1	tests/fibers/pins.sml --jit=off --gc-stress 7 --slice=0	-
 lock-owner	a lock that is given up is the next one's of those that wait for it	killed	-	runtime/fiber.c	        l->owner = lock_word(l->first);	        ;	suite	1	tests/fibers/locks.sml --jit=off --slice=0	-
-lock-room	every output to a stream takes its lock once the program has fibers	killed	-	runtime/files.c	obj_set_field(vm, val_ptr(r), 0, mk_int(-1));	;	suite	1	tests/fibers/locks.sml --jit=off --slice=0	-
+lock-room	every output to a stream takes its lock once the program has fibers	killed	-	runtime/files.c	obj_set_field(vm, val_ptr(r), 0, mk_int(-1));	;	suite	1	-O0 tests/fibers/lines.sml --jit=off --slice=2	-
 ready-asked	a question is written before a fiber waits until its answer can be read	killed	-	runtime/prims.c	if (events[i] & 1) file_asks(vm, wide_fds[i]);	(void)file_asks;	suite	1	tests/fibers/ready.sml --jit=off --slice=0	-
 ready-another	what another fiber's read is under way for is not there to be had	killed	-	runtime/files.c	        if (f->ops && f->ops->readers.op) return 0;   /* what comes is another's */	        ;	suite	1	tests/fibers/ready.sml --jit=off --slice=0	-
 print-alone	a print that leaves the standard output more than a buffer behind waits though no other fiber is ready	killed	-	runtime/fiber.c	        if (cut_first(vm)) { (void)vm_interrupt(vm); return 2; }\n        vm->pc -= len;	        if (!vm->shared->sched.nready) return 0;\n        vm->pc -= len;	suite	1	tests/fibers/streams.sml --jit=off --slice=0	-

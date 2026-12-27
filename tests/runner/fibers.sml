@@ -23,9 +23,10 @@
    engine at the other levels and, on each engine, with each backend of
    operations that wait that the system gives (--io=NAME). `interrupts`, which takes seconds for each run, runs in
    `modes` alone, and `io` holds --io and RUNEVM_IO to what they say. `behind`
-   waits for nothing but itself to read, so that one schedule is what it has in
-   every engine, and is of `slices` too; but it is over Posix, which counts at
-   its start what the system has.
+   waits for nothing but itself to read, and `lines` for a file on the disk, so
+   that one schedule is what each has in every engine, and they are of `slices`
+   too; but they are over Posix and OS, which count at their start what the
+   system has.
 
    Beside that: `ends`, the ways a program with fibers is over; `engines`,
    what the primitives do on the VMs that run no fibers, the stack VM and
@@ -40,8 +41,8 @@
    the oracle `jit` for programs with fibers (docs/testing.md, Fibers): the
    program under the deterministic schedule at each of `slices`, where every
    mode of the JIT has to print, count and switch as the interpreter does;
-   and those of `ordered`, which print what holds in every order, print it
-   there too. `turns` is these at the shortest slices under every
+   and those of `ordered`, `behind` and `lines`, which print what holds in
+   every order, print it there too. `turns` is these at the shortest slices under every
    collection. `on/MACHINE` is the programs, or `engines`, on the VMs of other
    machines.
 
@@ -59,7 +60,7 @@ struct
   val ordered = ["thunkorder", "graph", "lazygraph"]
   val programs = ["basic", "channel", "stacks", "cycle", "results", "deep", "dead", "rounding", "parked", "waits", "cells",
                   "thunks", "selectors", "lazy", "thunkdead", "cafs", "both", "cuts", "errnos"] @ ordered
-  val everywhere = ["sleeps", "asks", "pipes", "child", "sockets", "behind"]   (* on Windows as well *)
+  val everywhere = ["sleeps", "asks", "pipes", "child", "sockets", "behind", "lines"]   (* on Windows as well *)
   val waiting = "children" :: "forks" :: "early" :: "streams" :: "cutfiles" :: "leavings" :: "shared" :: "polls" :: "pins" :: "locks" :: "ready" :: everywhere
   fun source k = "tests/fibers/" ^ k ^ ".sml"
   fun fail (k, what) = say ("FAIL fibers." ^ k ^ ": " ^ what ^ "\n")
@@ -169,7 +170,7 @@ struct
     in
       if k = "results" then inSlices (k, 0 :: slices, ["200"], SOME "results in globals: 7200 checks, 0 wrong\n")
       else if k = "spins" then inSlices (k, slices, [], SOME expected)   (* which never ends without *)
-      else inSlices (k, 0 :: slices, [], if List.exists (fn x => x = k) ("errnos" :: ordered) then SOME expected else NONE)
+      else inSlices (k, 0 :: slices, [], if List.exists (fn x => x = k) ("errnos" :: "behind" :: "lines" :: ordered) then SOME expected else NONE)
     end
 
   (* where the schedule is the least like a program's own: a turn at every
@@ -669,7 +670,7 @@ struct
         [tagged ["check", "test-register", "test-register-jit"]
            (Test.describe ""
               (List.map (fn k => Oracles.job (k, ["fibers-one", k], [], 1, 1000, 3600)) (programs @ waiting @ ["ends", "engines", "images", "first", "linked", "turns", "monitor", "interrupts"])
-               @ [Test.describe "slices" (List.map (fn k => Oracles.job (k, ["fibers-slices", k], [], 1, 1000, 3600)) ("spins" :: "behind" :: programs))]
+               @ [Test.describe "slices" (List.map (fn k => Oracles.job (k, ["fibers-slices", k], [], 1, 1000, 3600)) ("spins" :: "behind" :: "lines" :: programs))]
                @ [Test.needs ["build/io_test"] (Oracles.job ("io", ["fibers-one", "io"], [], 1, 1000, 3600)),
                   Test.tag "component:perf"
                     (Test.describe "suite" (List.map (fn name => Oracles.job (name, ["fibers-suite", name], [], 1, 1000, 3600)) suitePrograms))])),

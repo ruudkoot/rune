@@ -3895,7 +3895,8 @@ a mutant. `concurrency/mutants/ID` (the nightly) builds the VM with the edit
 ThreadSanitizer where the row's tier is `tsan`; where the program is
 `tests/runtime/io_test`, that C test on the edited runtime, under
 AddressSanitizer or the other, or for Windows where the tier is `windows`,
-whose sources `mutants-compile` leaves to this run) and runs the row's program
+whose sources `mutants-compile` leaves to this run) and runs the row's program,
+compiled at the level that the row names or else at the default,
 up to `runs` times: one run that goes wrong is enough, and a mutant that
 none does fails the test, as does a program that goes wrong on the VM
 without the edit. By hand it is `bin/rune-test concurrency-mutant ID`.

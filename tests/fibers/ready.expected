@@ -11,6 +11,8 @@ another reads: nothing to be had with 1 waiting
 a line: "that one's\n"
 what is left: 9
 "and ours\n"
+ready for another false
+read by one: "its own"
 asked: "block? ", ready false with 1 waiting
 blocked until true
 1 fiber is left, 0 waits
