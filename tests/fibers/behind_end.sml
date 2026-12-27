@@ -24,7 +24,7 @@ fun written name =
     val out = TextIO.openOut ("/dev/fd/" ^ SysWord.fmt StringCvt.DEC (FS.fdToWord outfd))
     fun reads n =
       let val got = Word8Vector.length (IO.readVec (infd, 60000))
-      in if n < 200000 andalso n + got >= 200000 then say (name ^ " is read") else (); if got = 0 then () else reads (n + got) end
+      in if n < 150000 andalso n + got >= 150000 then say (name ^ " is read") else (); if got = 0 then () else reads (n + got) end
     val go : unit Fiber.wait ref = ref (Fiber.wait ())
     val _ = Fiber.spawn (fn () => TextIO.output (out, big))
     val _ = Fiber.spawn (fn () => (go := Fiber.wait (); Fiber.park (!go); reads 0))
