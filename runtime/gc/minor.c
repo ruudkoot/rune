@@ -1,6 +1,6 @@
 /* The nursery and the minor collection (docs/plans/garbage-collector-v2.md,
-   M3; D2, D6). The nursery is alloc's room; a minor collection copies every
-   object of it that is reached into the old space -- the heap's last chunk
+   M3; D2, D6). The nursery (nursery.c) is the room of the workers' allocs;
+   a minor collection copies every object of it that is reached into the old space -- the heap's last chunk
    and those after it, or the large-object space for a large one -- and
    empties it. What reaches the nursery from the old space is in the cards
    the barrier marked (gc_write) and in the large objects made since the
@@ -40,42 +40,6 @@ void gc_born(VM *vm, Obj *o) {
         vm->gc.born_cap = cap;
     }
     vm->gc.born[vm->gc.nborn++] = o;
-}
-
-/* The nursery of bytes (at least 4 KiB; 0: none), and the size from which an
-   object goes to the large-object space: 8 KiB (D5), or a quarter of a
-   smaller nursery. From a heap with none, the objects already made are
-   old: their chunk is closed, and its crossing map made. */
-void nursery_start(VM *vm, size_t bytes) {
-    bytes &= ~(size_t)7;
-    if (bytes && bytes < 4096) bytes = 4096;
-    if (vm->gc.nursery) {
-        sys_mem_release(vm->gc.nursery, vm->gc.nursery->size);
-        vm->gc.nursery = NULL;
-    } else if (vm->gc.last) {
-        /* alloc was the room of the last chunk: what it filled is the chunk's */
-        vm->gc.last->used = vm->alloc.used;
-        if (bytes) {
-            vm->gc.closed += vm->alloc.used;
-            vm->gc.old_boxes += vm->young_boxes;
-            vm->young_boxes = 0;
-            if (vm->gc.old_kind != OLD_COPY) mark_adopt(vm);
-            else
-                for (Chunk *k = vm->gc.first; k; k = k->next)   /* (a huge run's object needs none: scan_card) */
-                    for (size_t at = 0; !k->huge && at < k->used; at += obj_size((Obj *)(chunk_payload(k) + at)))
-                        chunk_note(k, at, obj_size((Obj *)(chunk_payload(k) + at)));
-        }
-    }
-    vm->gc.nursery_size = bytes;
-    if (!bytes) vm->gc.old_kind = OLD_COPY;   /* a non-moving old space is behind a nursery alone */
-    vm->gc.los_min = bytes / 4 < 8192 ? bytes / 4 : 8192;
-    if (bytes) {
-        Chunk *c = chunk_take(vm, bytes > CHUNK_ROOM ? bytes : 0, CHUNK_NURSERY, 0);   /* (no tables: nothing in it is old) */
-        vm->gc.nursery = c;
-        vm->alloc.used = 0;
-    }
-    alloc_view(vm);
-    vm_view(vm);
 }
 
 /* ---- the minor collection ---- */
@@ -471,8 +435,11 @@ static void minor_into(VM *vm) {
        to one left anywhere -- a home of compiled code not loaded again
        after the collection (performance M7) -- is no object's at once, and
        not one that reads as before until the nursery fills again */
-    if (vm->shared->gc_verify) FOR_WORKERS(vm, w) memset(w->alloc.from, 0xdb, w->alloc.used);
-    alloc_emptied(vm);
+    if (vm->shared->gc_verify) {
+        nursery_settle(vm);
+        for (size_t k = 0; k < g->npieces; k++) memset(piece_at(vm, k), 0xdb, g->pieces[k].used);
+    }
+    nursery_emptied(vm);
     vm_frames_mark_low(vm, vm_frame_id(vm));
     vm->shared->gc_count++;
     g->minors++;

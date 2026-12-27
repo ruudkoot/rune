@@ -86,11 +86,16 @@ Chunk *chunk_try(VM *vm, size_t bytes, int kind, int fields) {
     } else {
         size_t size = chunk_size_for(bytes, fields);
         if (!size) return NULL;
-        c = sys_mem_reserve(size, CHUNK_SIZE, vm->gc.hint);
-        if (!c) return NULL;
-        vm->gc.hint = (char *)c + size;
+        int slot = bytes <= CHUNK_ROOM / 2 && (c = slot_take(vm)) != NULL;
+        if (!slot) {
+            c = sys_mem_reserve(size, CHUNK_SIZE, vm->gc.hint);
+            if (!c) return NULL;
+            vm->gc.hint = (char *)c + size;
+            if (vm->gc.huge_pages) sys_mem_huge(c, size);
+        }
         if (bytes <= CHUNK_ROOM / 2) chunk_layout(c);
         else huge_layout(c, size, fields);
+        c->slot = (uint8_t)slot;
     }
     /* A copying-space run holds one object: its room no more, so that no
        other header is put after it, past the first CHUNK_SIZE bytes. */
@@ -158,7 +163,7 @@ void chunk_give(VM *vm, Chunk *c) {
         c->next = vm->gc.pool;
         vm->gc.pool = c;
         vm->gc.pooled++;
-    } else sys_mem_release(c, c->size);
+    } else chunk_release(vm, c);
 }
 
 /* The same into the pool whatever it holds, to go back to the system a few
@@ -179,7 +184,7 @@ void pool_trim(VM *vm, size_t most) {
         Chunk *c = vm->gc.pool;
         vm->gc.pool = c->next;
         vm->gc.pooled--;
-        sys_mem_release(c, c->size);
+        chunk_release(vm, c);
     }
 }
 
@@ -190,11 +195,19 @@ void chunk_append(VM *vm, Chunk *c) {
 }
 
 void heap_chunks_release(VM *vm) {
-    for (Chunk *c = vm->gc.first, *n; c; c = n) { n = c->next; free(c->lines); sys_mem_release(c, c->size); }
-    for (Chunk *c = vm->gc.pool, *n; c; c = n) { n = c->next; sys_mem_release(c, c->size); }
+    /* (a slot goes with its range) */
+    for (Chunk *c = vm->gc.first, *n; c; c = n) { n = c->next; free(c->lines); if (!c->slot) sys_mem_release(c, c->size); }
+    for (Chunk *c = vm->gc.pool, *n; c; c = n) { n = c->next; if (!c->slot) sys_mem_release(c, c->size); }
     los_release(vm);
-    if (vm->gc.nursery) sys_mem_release(vm->gc.nursery, vm->gc.nursery->size);
+    if (vm->gc.nursery && !vm->gc.nursery_slots) sys_mem_release(vm->gc.nursery, vm->gc.nursery->size);
+    ranges_release(vm);
     vm->gc.first = vm->gc.last = vm->gc.pool = vm->gc.nursery = NULL;
+    vm->gc.nursery_slots = 0;
+    free(vm->gc.pieces);
+    vm->gc.pieces = NULL;
+    vm->gc.pieces_cap = vm->gc.npieces = vm->gc.next_piece = 0;
+    vm->gc.left_used = 0;
+    FOR_WORKERS(vm, w) w->piece = 0;
     vm->gc.pooled = 0;
     free(vm->gc.born);
     free(vm->gc.queue);
@@ -239,20 +252,15 @@ void heap_chunks_release(VM *vm) {
     vm_view(vm);
 }
 
-/* The fast paths bump alloc.used against alloc.size. With a nursery, its
-   room. With none, the room of the last chunk, and no more than the heap's
+/* The fast paths bump alloc.used against alloc.size. With a nursery, the
+   room of the worker's piece of it. With none, the room of the last chunk, and no more than the heap's
    size leaves for it, so that where a collection is due they leave for the
    slow path as they did when the heap was one semispace of that size
    (runtime/heap.c, vm_alloc). The census VM counts the heap's size by the
    stock sizes, which alloc does not hold: it interprets alone, and
    vm_alloc asks it of every allocation. */
 void alloc_view(VM *vm) {
-    if (vm->gc.nursery) {
-        vm->alloc.from = chunk_payload(vm->gc.nursery);
-        vm->alloc.size = vm->alloc_room = vm->gc.nursery_size;
-        vm_alloc_limit(vm);
-        return;
-    }
+    if (vm->gc.nursery) { nursery_view(vm); return; }
     Chunk *c = vm->gc.last;
     vm->alloc.from = chunk_payload(c);
     vm->alloc.used = c->used;
@@ -265,7 +273,10 @@ void alloc_view(VM *vm) {
     vm_alloc_limit(vm);
 }
 
-void alloc_emptied(VM *vm) { FOR_WORKERS(vm, w) w->alloc.used = w->young_boxes = 0; }
+void alloc_emptied(VM *vm) {
+    if (vm->gc.nursery) nursery_emptied(vm);
+    else FOR_WORKERS(vm, w) w->alloc.used = w->young_boxes = 0;
+}
 
 void heap_view(const VM *vm, View *view) {
     view->young_from = vm->gc.nursery ? chunk_payload(vm->gc.nursery) : NULL;
@@ -333,11 +344,11 @@ void heap_number(VM *vm) {
         if (chunk_of(o) != last_los) { last_los = chunk_of(o); last_los->base = base; }
         base += obj_size_huge(o);
     }
-    if (vm->gc.nursery) vm->gc.nursery->base = base;
+    nursery_number(vm, base);
 }
 
 uint64_t heap_offset_of(VM *vm, const void *p) {
-    if (heap_is_young(vm, p)) return vm->gc.nursery->base + (uint64_t)((const char *)p - vm->view.young_from);
+    if (heap_is_young(vm, p)) return nursery_offset_of(vm, p);
     Chunk *c = chunk_of(p);
     if (c->kind == CHUNK_MARK) {
         /* its line's first object's offset, and the objects of the line before it */

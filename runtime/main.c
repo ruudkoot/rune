@@ -76,6 +76,9 @@ static void usage(void) {
         "                  the copier had it); after a\n"
         "                  full collection the nursery is half the room the heap has, from N to\n"
         "  --nursery-max N the most (default 8388608; 0: the nursery stays N)\n"
+        "  --nursery-piece N  the nursery drawn in pieces of N bytes, at least 4096 (testing the\n"
+        "                  collector; not the low-pause one's)\n"
+        "  --huge-pages    ask the system for huge pages for the heap's memory (Linux)\n"
         "  --gc G          the collector: throughput (the default: the least memory and time, its\n"
         "                  full collections stopping the program) or low-pause (docs/runtime.md)\n"
         "  --old-space S   the old space beneath --gc, for testing it: copy, which a full\n"
@@ -239,8 +242,8 @@ static int io_begun(VM *vm, const char *name, const char *from) {
    VM's end is the process's, but for one of several, which has a host. */
 static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc, char **pargv, VMHost *host) {
     size_t heap = 4u << 20, gc_stress = 0, heap_fill = 50, stack = (size_t)1 << 30;
-    size_t heap_limit = 0, equality_work = 0, nursery = NURSERY_DEFAULT, nursery_max = (size_t)8 << 20;
-    int old_kind = OLD_IMMIX, gc_compact = 0, gc_stress_cycles = 0, low_pause = 0, nursery_max_set = 0, nursery_set = 0;   /* --gc throughput, the default (docs/plans/garbage-collector-v2.md, D3) */
+    size_t heap_limit = 0, equality_work = 0, nursery = NURSERY_DEFAULT, nursery_max = (size_t)8 << 20, nursery_piece = 0;
+    int huge_pages = 0, old_kind = OLD_IMMIX, gc_compact = 0, gc_stress_cycles = 0, low_pause = 0, nursery_max_set = 0, nursery_set = 0;   /* --gc throughput, the default (docs/plans/garbage-collector-v2.md, D3) */
     int gc_stress_full = 0, caf_mode = CAF_MODE_AUTO, heap_stack = HEAP_STACK_OFF;
     int disasm = 0, trace = 0, stats = 0, count = 0, emulate_fork = 0, checked = 0, gc_verify = 0, check_bytecode = 0;
     size_t intinf_bits = 0, intinf_memory = 0;
@@ -341,6 +344,10 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
             if (!size_arg(argv[++i], &nursery_max)) { usage(); return 2; }
             nursery_max_set = 1;
         }
+        else if (strcmp(argv[i], "--nursery-piece") == 0 && i + 1 < argc) {
+            if (!size_arg(argv[++i], &nursery_piece)) { usage(); return 2; }
+        }
+        else if (strcmp(argv[i], "--huge-pages") == 0) huge_pages = 1;
         else if (strcmp(argv[i], "--gc-stress") == 0 && i + 1 < argc) {
             if (!size_arg(argv[++i], &gc_stress) || gc_stress == 0) { usage(); return 2; }
         }
@@ -427,7 +434,7 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
         VM *vm = vm_new();
         char err[256];
         if (vm) vm->shared->stack_limit = stack_given ? stack : 0;   /* before the image's stack is made; 0: the image's */
-        if (vm) { vm->shared->heap_limit = heap_limit; vm->shared->equality_work = equality_work; vm->gc.nursery_size = vm->gc.nursery_min = nursery; vm->gc.nursery_max = nursery_max; vm->gc.old_kind = old_kind; vm->gc.compact_always = gc_compact; vm->gc.stress_cycles = gc_stress_cycles; vm->gc.stress_full = gc_stress_full; vm->shared->caf_mode = caf_mode; }
+        if (vm) { vm->shared->heap_limit = heap_limit; vm->shared->equality_work = equality_work; vm->gc.nursery_size = vm->gc.nursery_min = nursery; vm->gc.nursery_max = nursery_max; vm->gc.piece_want = nursery_piece; vm->gc.huge_pages = huge_pages; vm->gc.old_kind = old_kind; vm->gc.compact_always = gc_compact; vm->gc.stress_cycles = gc_stress_cycles; vm->gc.stress_full = gc_stress_full; vm->shared->caf_mode = caf_mode; }
         if (vm) {
             vm->shared->intinf_max_bits = intinf_bits; vm->shared->intinf_gmp_memory = intinf_memory;
             vm->shared->intinf_mode = intinf_mode; vm->shared->intinf_stats = intinf_stats;
@@ -494,7 +501,7 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
         VM *vm = vm_new();
         char err[256];
         if (vm) vm->shared->stack_limit = stack_given ? stack : 0;
-        if (vm) { vm->shared->heap_limit = heap_limit; vm->shared->equality_work = equality_work; vm->gc.nursery_size = vm->gc.nursery_min = nursery; vm->gc.nursery_max = nursery_max; vm->gc.old_kind = old_kind; vm->gc.compact_always = gc_compact; vm->gc.stress_cycles = gc_stress_cycles; vm->gc.stress_full = gc_stress_full; vm->shared->caf_mode = caf_mode; }
+        if (vm) { vm->shared->heap_limit = heap_limit; vm->shared->equality_work = equality_work; vm->gc.nursery_size = vm->gc.nursery_min = nursery; vm->gc.nursery_max = nursery_max; vm->gc.piece_want = nursery_piece; vm->gc.huge_pages = huge_pages; vm->gc.old_kind = old_kind; vm->gc.compact_always = gc_compact; vm->gc.stress_cycles = gc_stress_cycles; vm->gc.stress_full = gc_stress_full; vm->shared->caf_mode = caf_mode; }
         if (vm) {
             vm->shared->intinf_max_bits = intinf_bits; vm->shared->intinf_gmp_memory = intinf_memory;
             vm->shared->intinf_mode = intinf_mode; vm->shared->intinf_stats = intinf_stats;
@@ -542,6 +549,7 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
     vm->shared->intinf_mode = intinf_mode; vm->shared->intinf_stats = intinf_stats;
     vm->shared->processors = processors;
     vm->shared->sliced = sliced; vm->shared->slice = slice; vm->shared->quantum = (int64_t)quantum;
+    vm->gc.huge_pages = huge_pages;
     vm_init(vm, heap);
     vm->shared->heap_fill = (unsigned)heap_fill;
 #ifdef RUNE_CENSUS
@@ -549,6 +557,7 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
 #endif
     vm->gc.old_kind = old_kind;
     vm->gc.nursery_max = nursery_max;
+    vm->gc.piece_want = nursery_piece;
     vm->gc.compact_always = gc_compact;
     vm->gc.stress_cycles = gc_stress_cycles;
     vm->gc.stress_full = gc_stress_full;

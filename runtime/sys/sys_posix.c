@@ -3822,6 +3822,30 @@ void *sys_mem_reserve(size_t size, size_t align, void *hint) {
     return at;
 }
 void sys_mem_release(void *p, size_t size) { munmap(p, size); }
+/* no access until it is committed, so that a system that counts what it has
+   promised (vm.overcommit_memory 2) counts the committed part alone */
+static void *map_none(void *at, size_t size, int fixed) {
+    void *p = mmap(at, size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | (fixed ? MAP_FIXED : 0), -1, 0);
+    return p == MAP_FAILED ? NULL : p;
+}
+void *sys_range_reserve(size_t size, size_t align) {
+    char *p = size + align < size ? NULL : map_none(NULL, size + align, 0);
+    if (!p) return NULL;
+    char *at = (char *)(((uintptr_t)p + align - 1) & ~(uintptr_t)(align - 1));
+    if (at > p) munmap(p, (size_t)(at - p));
+    if (at + size < p + size + align) munmap(at + size, (size_t)(p + size + align - (at + size)));
+    return at;
+}
+int sys_range_commit(void *p, size_t size) { return mprotect(p, size, PROT_READ | PROT_WRITE) == 0; }
+void sys_range_decommit(void *p, size_t size) { (void)map_none(p, size, 1); }
+void sys_range_release(void *p, size_t size) { munmap(p, size); }
+void sys_mem_huge(void *p, size_t size) {
+#ifdef MADV_HUGEPAGE
+    (void)madvise(p, size, MADV_HUGEPAGE);
+#else
+    (void)p; (void)size;
+#endif
+}
 
 /* Dynamic loading is optional with the generic FFI. */
 #ifndef RUNE_FFI

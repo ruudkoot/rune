@@ -186,7 +186,11 @@ It has three spaces:
 * **The nursery,** 4 to 8 MiB as the heap's room allows, where every
   object but a large one is made.
   Allocation is a bump of a pointer in it, in the VM's C and in line in
-  compiled code.
+  compiled code. It is one range of addresses, so that whether an object is
+  young is one compare in every engine, and it is a pool of pieces: a worker
+  bumps in one, and draws another where that is full, so that a collection
+  is due where no piece is left and not where one worker's is full
+  (`runtime/gc/nursery.c`). One worker's nursery is one piece.
 * **The old space,** the chunks that what survives the nursery is copied
   into, laid out by the collector a run chooses (*The garbage collector*).
 * **The large-object space,** where an object of 8 KiB or more is made,
@@ -264,6 +268,19 @@ the program's code are not in the heap.
   the heap's size `--stats` prints, as it held two semispaces), and four
   for the two collectors, which hold the old space once; the rest goes
   back to the system, as does a large object's mapping when it dies.
+* The chunks of 2 MiB and the nursery lie in ranges of addresses that the
+  heap reserves, the first of 1 GiB and each after it twice the one before:
+  a reservation is no memory, and a chunk is committed as it is taken and
+  decommitted as it goes back, its address staying the heap's
+  (`runtime/gc/nursery.c`, `sys_range_reserve`). A nursery has a place it
+  can grow in to its most, and one made smaller gives back what it had
+  beyond 8 MiB more than it needs. Where the system gives no range -- an
+  address space of 32 bits, a limit on it -- each chunk is a mapping of its
+  own, as a large object's huge chunk always is. `runevm --huge-pages` asks
+  Linux for its huge pages wherever the heap's memory is taken
+  (`madvise`), which an allocating program may gain by and which takes 2 MiB
+  at a page's first touch; without it the system's own setting stands, and
+  elsewhere it is without effect.
 * `runevm --heap-limit N` caps the heap's size (at least 4096 bytes; no cap
   by default). At the cap the heap may be fuller than `--heap-fill` asks.
   What is live and one more object a primitive asks for not fitting -- an
@@ -642,6 +659,12 @@ what `Runtime.stats` says is live.
   user and system apart, so a program can tell its own time from the
   collector's: `Timer.checkCPUTimes` gives both, `Timer.checkGCTime` the
   user part as the Basis says, and `--stats` the two together.
+* `runevm --nursery-piece N` cuts the nursery into pieces of N bytes (at
+  least 4096), which one worker then draws one after another: every piece
+  but the last is left with a little room at its end, and the walks over the
+  young objects, the count of the heap's bytes and the young test meet what
+  several workers make of a nursery. An object of a quarter of a piece is a
+  large one. The low-pause collector's nursery stays whole.
 * `runevm --gc-stress N` collects before every *N*th allocation, a minor
   collection where there is a nursery; with `--gc-stress-cycles` too, under
   the low-pause collector, every such collection begins a cycle where none

@@ -205,9 +205,7 @@ static void put_heap(Stream *s, VM *vm) {
         for (size_t at = chunk_object(vm, c, 0); s->ok && at != CHUNK_END; at = chunk_object(vm, c, at + obj_size((Obj *)(chunk_payload(c) + at))))
             put_object(s, (Obj *)(chunk_payload(c) + at), vm);
     for (Obj *o = los_first(vm); o && s->ok; o = los_next(vm, o)) put_object(s, o, vm);
-    if (vm->gc.nursery)
-        for (size_t scan = 0; s->ok && scan < vm->alloc.used; scan += obj_size((Obj *)(vm->alloc.from + scan)))
-            put_object(s, (Obj *)(vm->alloc.from + scan), vm);
+    for (Obj *o = young_first(vm); o && s->ok; o = young_next(vm, o)) put_object(s, o, vm);
 }
 
 /* What the fiber that runs has beside its stack, and what the program has of
@@ -1144,6 +1142,8 @@ int vm_become(VM *vm, const char *path) {
     next->gc.nursery_size = vm->gc.nursery_size;
     next->gc.nursery_min = vm->gc.nursery_min;
     next->gc.nursery_max = vm->gc.nursery_max;
+    next->gc.piece_want = vm->gc.piece_want;
+    next->gc.huge_pages = vm->gc.huge_pages;
     next->gc.old_kind = vm->gc.old_kind;
     next->gc.compact_always = vm->gc.compact_always;
     next->gc.stress_cycles = vm->gc.stress_cycles;

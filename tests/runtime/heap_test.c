@@ -807,6 +807,91 @@ int main(void) {
         free(two);
     }
 
+    /* The nursery as a pool of pieces (runtime/gc/nursery.c; the
+       concurrent-runtime roadmap's M16, D32): a worker fills one and draws
+       the next, and only the pool's end is a collection; and the second
+       worker draws from the same pool */
+    {
+        VM *one = new_vm(1 << 20);
+        one->gc.piece_want = 4096;
+        heap_nursery(one, 1 << 14);
+        char *from = one->alloc.from;
+        CHECK("the nursery is cut into pieces, and alloc is the first",
+              one->gc.npieces == 4 && from == one->view.young_from && one->alloc.size == 4096 && one->view.young_size == 1 << 14);
+        size_t each = obj_size(val_ptr(tuple(one, 2, 0))), fit = 4096 / each, n = 1;
+        uint64_t minors = one->gc.minors;
+        for (; n < 4 * fit; n++) tuple(one, 2, (int64_t)n);
+        CHECK("a piece that is full is followed by another, not by a collection",
+              one->gc.minors == minors && one->piece == 4 && one->alloc.from == from + 3 * 4096);
+        CHECK("and what every piece holds is counted", heap_used(one) == one->gc.closed + n * each && heap_check(one, NULL) == NULL);
+        size_t seen = 0;
+        int order = 1;
+        for (Obj *o = young_first(one); o; o = young_next(one, o)) order = order && obj_field(o, 0) == mk_imm((int64_t)seen++);
+        CHECK("the walk of the young objects takes those of each piece, in their order", order && seen == n);
+        one->gc.left_used += 16;
+        CHECK("pieces that hold other than is counted are found", heap_check(one, NULL) != NULL);
+        one->gc.left_used -= 16;
+        tuple(one, 2, 0);
+        CHECK("no piece left is a collection, and the first piece the worker's again",
+              one->gc.minors == minors + 1 && one->piece == 1 && one->alloc.from == from && one->alloc.used == each && one->gc.left_used == 0);
+        VM *two = calloc(1, sizeof *two);
+        if (!two) exit(2);
+        two->shared = one->shared;
+        two->fiber = one->shared->fibers;
+        two->seen = &one->shared->first_seen;
+        one->next_worker = two;
+        vm_view(one);
+        CHECK("another worker has no piece until it draws one", nursery_draw(two) && two->piece == 2 && two->alloc.from == from + 4096);
+        for (int i = 0; i < 300; i++) { tuple(one, 2, i); tuple(two, 2, i); }
+        CHECK("two workers never have the same", one->piece != two->piece && heap_check(one, NULL) == NULL);
+        uint32_t its = two->piece;
+        two->piece = one->piece;
+        CHECK("which would be found", heap_check(one, NULL) != NULL);
+        two->piece = its;
+        collect_minor(one);
+        CHECK("a collection takes the pieces of both, and the one that did not make it has none",
+              one->piece == 1 && two->piece == 0 && two->alloc.size == 0 && heap_check(one, NULL) == NULL);
+        one->next_worker = NULL;
+        free(two);
+    }
+
+    /* The heap's range (nursery.c; D44): a chunk given back is no memory, its
+       address stays the heap's, and what is made there next is zero */
+    {
+        VM *rv = new_vm(1 << 20);
+        rv->gc.nursery_max = (size_t)4 << 20;
+        heap_nursery(rv, 1 << 16);
+        if (rv->gc.nranges) {
+            Chunk *c = slot_take(rv);
+            memset(c, 0x5a, CHUNK_SIZE);
+            c->slot = 1;
+            c->size = CHUNK_SIZE;
+            chunk_release(rv, c);
+            Chunk *again = slot_take(rv);
+            int zero = 1;
+            for (size_t i = 0; again && i < CHUNK_SIZE; i += 512) zero = zero && ((char *)again)[i] == 0;
+            CHECK("a chunk given back is taken again at its place, and zero", again == c && zero);
+            HeapRange *r = &rv->gc.ranges[0];
+            CHECK("the nursery is in the range, with room to grow",
+                  rv->view.young_from >= r->base && rv->view.young_from < r->base + r->slots * CHUNK_SIZE && rv->gc.nursery_slots == 3);
+            const char *from = rv->view.young_from;
+            nursery_start(rv, (size_t)4 << 20);
+            memset(rv->alloc.from, 1, rv->alloc.size);
+            CHECK("where it grows and stays", rv->view.young_from == from && rv->alloc.size == (size_t)4 << 20);
+            nursery_start(rv, 1 << 16);
+            CHECK("and shrinks", rv->view.young_from == from && rv->alloc.size == 1 << 16 && heap_check(rv, NULL) == NULL);
+            nursery_start(rv, (size_t)32 << 20);
+            memset(rv->alloc.from, 1, rv->alloc.size);
+            nursery_start(rv, 1 << 16);
+            CHECK("one larger than its room has another place, whose memory goes back past a bound",
+                  rv->view.young_from != from && rv->gc.nursery->size <= ((size_t)9 << 20) && heap_check(rv, NULL) == NULL);
+            nursery_start(rv, (size_t)32 << 20);
+            zero = 1;
+            for (size_t i = (size_t)16 << 20; i < rv->alloc.size; i += 4096) zero = zero && rv->alloc.from[i] == 0;
+            CHECK("and comes back zero", zero);
+        } else CHECK("a machine of 64 bits has a range", sizeof(void *) < 8);
+    }
+
 #ifdef RUNE_BARRIER_CARDS
     /* the measuring barrier: a store into an object marks the card of its field, a fill of a fresh one does not */
     memset(rune_cards, 0, CARD_COUNT);

@@ -89,7 +89,8 @@ struct Chunk {
     uint32_t lines_at, blocks_at;   /* the non-moving spaces': a byte a line (immix.c), a descriptor a block (immix.c, segfit.c) */
     uint8_t kind;
     uint8_t dirty_any;   /* the barrier's summary: 1 where a card was marked since the cards were last cleared */
-    uint8_t huge;        /* a mapping of its own: a nursery's, or one object's after a header page (above) */
+    uint8_t huge;        /* one object's after a header page (above), a mapping of its own; and the nursery's */
+    uint8_t slot;        /* its memory a slot of the heap's range, or slots of it side by side (nursery.c); 0: a mapping of its own */
     size_t units_free;   /* a large-object chunk's free units */
     size_t top;          /* a non-moving chunk's: where the next object goes, from the payload (used is what it holds) */
     uint32_t *lines;     /* a non-moving chunk's, while an image is written: the offset from base of the first object at or after each 64 bytes (heap_number) */
@@ -171,12 +172,15 @@ Chunk *chunk_take(VM *vm, size_t bytes, int kind, int fields);
 Chunk *chunk_try(VM *vm, size_t bytes, int kind, int fields);
 size_t chunk_size_for(size_t bytes, int fields);   /* the size of the chunk an object of bytes takes; 0: none can hold it */
 void chunk_give(VM *vm, Chunk *c);          /* to the pool, or back to the system */
+void chunk_release(VM *vm, Chunk *c);       /* back to the system (nursery.c) */
+Chunk *slot_take(VM *vm);                   /* memory for one from the heap's range, zero; NULL: there is none */
+void ranges_release(VM *vm);                /* the heap's range given back, at the VM's end */
 void chunk_give_later(VM *vm, Chunk *c);    /* to the pool, to go back to the system in pool_trim */
 void pool_trim(VM *vm, size_t most);        /* at most that many chunks the pool holds past what it keeps given back */
 void chunk_append(VM *vm, Chunk *c);        /* last in the heap's list */
 void heap_chunks_release(VM *vm);           /* every chunk the VM has, at its end */
 /* alloc made again the room the fast paths bump into (vm.h, AllocState):
-   the nursery's, or, with none, the heap's last chunk's, as far as the
+   that of the worker's piece of the nursery, or, with none, the heap's last chunk's, as far as the
    heap's size allows */
 void alloc_view(VM *vm);
 void alloc_emptied(VM *vm);   /* a collection over: nothing in any worker's alloc */
@@ -212,12 +216,23 @@ static inline size_t chunk_object(const VM *vm, Chunk *c, size_t at) {
    holds, a non-moving one's top */
 static inline size_t chunk_extent(const VM *vm, const Chunk *c) { return c->kind == CHUNK_MARK ? c->top : chunk_used(vm, c); }
 
-/* The nursery (minor.c; D2): one region of nursery_size bytes, which alloc
-   is the room of; its objects are copied into the old space by a minor
+/* The nursery (nursery.c, minor.c; D2): one region of nursery_size bytes,
+   cut into pieces, of which a worker's alloc is the room of one; its objects are copied into the old space by a minor
    collection, every one that is reached (promotion at the first survival).
    The old space is the heap's chunks, which a full collection copies
    (copy.c), and the large-object space (los.c), which it marks. */
 void nursery_start(VM *vm, size_t bytes);   /* the nursery made, of bytes; 0: none */
+int nursery_draw(VM *vm);                   /* the worker's alloc another piece; 0: none is left, and a collection is due */
+void nursery_emptied(VM *vm);               /* a collection over: every piece in the pool again */
+void nursery_view(VM *vm);                  /* alloc the room of the worker's piece */
+char *piece_at(const VM *vm, size_t k);     /* where piece k begins */
+/* its objects, piece by piece: with every worker stopped */
+void nursery_settle(VM *vm);                /* what each piece holds in GcState.pieces, a worker's own too */
+Obj *young_first(VM *vm);
+Obj *young_next(VM *vm, Obj *o);
+/* an image's offsets of them (chunk.c, heap_number) */
+void nursery_number(VM *vm, uint64_t base);
+uint64_t nursery_offset_of(const VM *vm, const void *p);
 void collect_minor(VM *vm);
 void gc_queue_grow(VM *vm);
 /* an old object whose fields a collection is to scan */

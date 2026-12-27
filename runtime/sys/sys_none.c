@@ -360,6 +360,12 @@ void sys_mem_release(void *p, size_t size) {
     memcpy(&block, (char *)p - sizeof(void *), sizeof block);
     free(block);
 }
+/* no address space but what malloc gives: each chunk a block of its own */
+void *sys_range_reserve(size_t size, size_t align) { (void)size; (void)align; return NULL; }
+int sys_range_commit(void *p, size_t size) { (void)p; (void)size; return 0; }
+void sys_range_decommit(void *p, size_t size) { (void)p; (void)size; }
+void sys_range_release(void *p, size_t size) { (void)p; (void)size; }
+void sys_mem_huge(void *p, size_t size) { (void)p; (void)size; }
 
 void *sys_library_open(const char *p,size_t n) { (void)p;(void)n;fail();return NULL; }
 void *sys_library_program(void) { fail();return NULL; }

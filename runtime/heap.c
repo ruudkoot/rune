@@ -174,9 +174,13 @@ static Obj *alloc_young(VM *vm, size_t size, int stress, int *large, uint8_t kin
         return may_fail ? los_try(vm, size, fields) : los_alloc(vm, size, fields);
     }
     if (minor || stress || size > vm->alloc.size - vm->alloc.used) {
+        /* the worker's piece of the nursery full, and another left in the
+           pool (nursery.c); alloc's room is then all of a piece, larger than
+           any object that comes here (los_min) */
+        if (!minor && !stress && vm->alloc.size == vm->alloc_room && nursery_draw(vm)) ;
         /* a slice point of the low-pause collector's cycle, where the object
            fits the nursery: a slice of the cycle's marking (cycle.c) */
-        if (!minor && !stress && vm->alloc.size < vm->alloc_room && size <= vm->alloc_room - vm->alloc.used) cycle_slice(vm);
+        else if (!minor && !stress && vm->alloc.size < vm->alloc_room && size <= vm->alloc_room - vm->alloc.used) cycle_slice(vm);
         else if (USED_STOCK(vm) > vm->gc.size || (stress && vm->gc.stress_full) || (!stress && !minor && full_cheaper(vm))) {
             if (!full_for(vm, 0, may_fail)) return NULL;
         }

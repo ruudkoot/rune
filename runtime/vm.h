@@ -259,6 +259,14 @@ typedef struct AllocState {
 } AllocState;
 
 typedef struct Chunk Chunk;   /* runtime/gc/gc.h */
+/* a range of address space the heap's chunks are slots of, and how many of
+   them were ever taken (runtime/gc/nursery.c) */
+typedef struct HeapRange { char *base; size_t slots, taken; } HeapRange;
+#define HEAP_RANGES 24
+/* a piece of the nursery (nursery.c): the bytes of objects in it, once the
+   worker that filled it has left it (nursery_settle), and, while an image is
+   written, the offset of the first of them */
+typedef struct Piece { size_t used; uint64_t base; } Piece;
 /* where a run of an image's objects was read to (runtime/gc/chunk.c, heap_read_take) */
 typedef struct HeapSeg { uint64_t base; char *at; size_t len; } HeapSeg;
 enum { OLD_COPY, OLD_MARK, OLD_IMMIX, OLD_SEGFIT, OLD_COMPACT };   /* the old spaces (runtime/gc/gc.h) */
@@ -302,16 +310,33 @@ typedef struct GcState {
     size_t size;         /* the heap's size: collected when its objects would pass it */
     Chunk *pool;         /* chunks given back by a collection, for the next to take */
     size_t pooled;
-    void *hint;          /* where the next chunk is asked for (sys_mem_reserve) */
+    void *hint;          /* where the next chunk of a mapping of its own is asked for (sys_mem_reserve) */
+    /* the heap's address space (nursery.c; the concurrent-runtime roadmap's
+       D44): its ranges, and the slots of them that are no memory now */
+    HeapRange ranges[HEAP_RANGES];
+    unsigned nranges;
+    char **slots;
+    size_t nslots, slots_cap;
+    int huge_pages;      /* --huge-pages: the system asked for them where the heap's memory is taken */
     size_t to_used;      /* during a collection: the bytes copied */
     size_t to_boxes;     /* of them, the boxes (old_boxes, once the collection is over) */
     size_t to_used_stock;   /* the census VM's count of to_used by the stock sizes */
     int reloc_ok;        /* heap_relocate */
-    /* The nursery (runtime/gc/minor.c; docs/plans/garbage-collector-v2.md,
-       M3): its chunk, and the bytes it holds, alloc's room; none (NULL, 0)
-       makes alloc the room of the heap's last chunk */
+    /* The nursery (runtime/gc/nursery.c, minor.c;
+       docs/plans/garbage-collector-v2.md, M3): its chunk, and the bytes it
+       holds, the room of the workers' allocs; none (NULL, 0) makes alloc the
+       room of the heap's last chunk */
     Chunk *nursery;
     size_t nursery_size;
+    size_t nursery_slots;   /* the slots of the heap's range it has; 0: a mapping of its own */
+    /* the pieces it is cut into (D32): each of piece bytes but the last; the
+       next to be drawn; and the bytes of objects in those that a worker has
+       filled and left */
+    Piece *pieces;
+    size_t piece, pieces_cap;
+    uint32_t npieces, next_piece;
+    size_t left_used;
+    size_t piece_want;      /* --nursery-piece N; 0: by the workers */
     int old_kind;        /* the old space's (runtime/gc/gc.h, --old-space): OLD_COPY, or OLD_MARK where there is a nursery */
     int compact_always;  /* --gc-compact: every full collection of a non-moving old space compacts it (testing D4) */
     /* the mark-region old space's (runtime/gc/immix.c): the hole placement
@@ -904,6 +929,7 @@ typedef struct VM {
     /* ---- the worker's: of its alloc, what compiled code does not read */
     size_t young_boxes;      /* the bytes of the boxes alloc took since the last collection (heap_boxes) */
     size_t alloc_room;       /* the bytes alloc has: alloc.size, or more while a slice point comes first (gc/cycle.c, slice_point) */
+    uint32_t piece;          /* the piece of the nursery it is, from 1; 0: none (gc/nursery.c) */
     size_t slice_from;       /* alloc.used at the last slice point or minor collection */
 #ifdef RUNE_CENSUS
     size_t census_used_stock;  /* alloc.used as the stock VM would count it (8-byte headers): the collector's trigger */
@@ -1224,9 +1250,10 @@ static inline int heap_is_young(const VM *vm, const void *p) {
     return (uintptr_t)p - (uintptr_t)vm->view.young_from < vm->view.young_size;
 }
 /* The bytes of objects in the heap (boxes too), as the collector counts them:
-   the old space's chunks, the large objects and what is in the workers' allocs */
+   the old space's chunks, the large objects and what is in the workers'
+   allocs, those that were pieces of the nursery and are full too */
 static inline size_t allocs_used(const VM *vm) {
-    size_t used = 0;
+    size_t used = vm->gc.left_used;
     FOR_WORKERS(vm, w) used += w->alloc.used;
     return used;
 }

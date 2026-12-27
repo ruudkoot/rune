@@ -245,19 +245,30 @@ const char *heap_check(VM *vm, const void **at) {
     qsort(c.chunks, c.n, sizeof *c.chunks, by_address);
     if (vm_view_stale(vm)) check_fail(&c, "the VM's copies of the shared part not what they copy", NULL);
     if (closed != vm->gc.closed) check_fail(&c, "the chunks hold other than the heap counts", NULL);
-    /* the workers' allocs: together the nursery -- the one worker's all of
-       it -- or, with none, the room of the last chunk */
-    size_t rooms = 0;
+    /* the workers' allocs: each a piece of the nursery of its own, one that
+       was drawn -- or, with none, the room of the last chunk */
+    nursery_settle(vm);
+    size_t left = vm->gc.nursery ? vm->gc.left_used : 0;
     FOR_WORKERS(vm, w) {
-        if (vm->gc.nursery && !w->alloc_room) continue;   /* has no part of it */
-        rooms += w->alloc_room;
-        if (vm->gc.nursery ? !heap_is_young(vm, w->alloc.from) || w->alloc_room > vm->gc.nursery_size - (size_t)(w->alloc.from - vm->view.young_from)
+        if (vm->gc.nursery && !w->piece) {
+            if (w->alloc.from || w->alloc.size || w->alloc.used || w->alloc_room) check_fail(&c, "an alloc that is no piece of the nursery", w->alloc.from);
+            continue;
+        }
+        size_t k = w->piece - (size_t)1;
+        if (vm->gc.nursery ? k >= vm->gc.next_piece || w->alloc.from != piece_at(vm, k)
+                             || w->alloc_room != (k + 1 < vm->gc.npieces ? vm->gc.piece : vm->gc.nursery_size - k * vm->gc.piece)
                              || w->alloc.size > w->alloc_room || (w->alloc.size != w->alloc_room && !vm->gc.marking)
                            : w->alloc.from != chunk_payload(vm->gc.last) || w->alloc.size > chunk_room(vm->gc.last))
             check_fail(&c, "alloc is not the room it should be", w->alloc.from);
         if (w->alloc.used > w->alloc.size) check_fail(&c, "alloc holds more than its room", w->alloc.from);
+        for (VM *o = w->next_worker; o && vm->gc.nursery; o = o->next_worker)
+            if (o->piece == w->piece) check_fail(&c, "a piece of the nursery that two workers have", w->alloc.from);
+        if (vm->gc.nursery) left += w->alloc.used;
     }
-    if (vm->gc.nursery && rooms != vm->gc.nursery_size) check_fail(&c, "the allocs are not the nursery", NULL);
+    if (vm->gc.nursery) {
+        for (size_t k = 0; k < vm->gc.npieces; k++) left -= vm->gc.pieces[k].used;
+        if (left) check_fail(&c, "the pieces of the nursery hold other than the heap counts", NULL);
+    }
 
     size_t boxes = 0;
     for (Chunk *k = heap_first(vm); k && !c.failed; k = k->next)
@@ -268,8 +279,8 @@ const char *heap_check(VM *vm, const void **at) {
     }
     if (!c.failed && los != vm->gc.los_bytes) check_fail(&c, "large objects other than the space counts", NULL);
     if (vm->gc.nursery)
-        FOR_WORKERS(vm, w)
-            if (!c.failed) boxes += check_parse(&c, w->alloc.from, w->alloc.used, c.young, (uint64_t)(w->alloc.from - vm->view.young_from));
+        for (size_t k = 0; k < vm->gc.npieces && !c.failed; k++)
+            boxes += check_parse(&c, piece_at(vm, k), vm->gc.pieces[k].used, c.young, k * vm->gc.piece);
     if (!c.failed && boxes != heap_boxes(vm)) check_fail(&c, "boxes not as heap_boxes counts them", NULL);
 
     for (Chunk *k = heap_first(vm); k && !c.failed; k = k->next)
@@ -284,15 +295,11 @@ const char *heap_check(VM *vm, const void **at) {
             a = chunk_object(vm, k, a + obj_size_huge(o));
         }
     for (Obj *o = los_first(vm); o && !c.failed; o = los_next(vm, o)) check_old(&c, o, is_born(vm, o));
-    if (vm->gc.nursery)
-        FOR_WORKERS(vm, w) for (size_t a = 0; a < w->alloc.used && !c.failed; ) {
-            Obj *o = (Obj *)(w->alloc.from + a);
-            if (obj_has_fields(o)) {
-                check_owner(&c, o);
-                const Value *f = obj_fields(o);
-                for (uint64_t i = 0; i < obj_scanned_fields_huge(o); i++) check_value(&c, &f[i], "a field that is no object's");
-            }
-            a += obj_size_huge(o);
+    for (Obj *o = c.failed ? NULL : young_first(vm); o && !c.failed; o = young_next(vm, o))
+        if (obj_has_fields(o)) {
+            check_owner(&c, o);
+            const Value *f = obj_fields(o);
+            for (uint64_t i = 0; i < obj_scanned_fields_huge(o); i++) check_value(&c, &f[i], "a field that is no object's");
         }
     check_stack(&c, 0);
     if (vm->shared->sched.used && !c.failed) check_fibers(&c);
