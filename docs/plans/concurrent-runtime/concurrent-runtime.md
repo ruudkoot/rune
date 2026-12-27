@@ -112,8 +112,8 @@ hides a fault that fibers or workers would not (*Found while writing this roadma
 
 ## Status
 
-**In execution since 25 December 2026,** on branch `concurrent-runtime`; M1 to M8, M10 to M13 and the first part of
-M14 have landed. Written 28 November 2026 and decided on 25 December: the owner took every decision as recommended but
+**In execution since 25 December 2026,** on branch `concurrent-runtime`; M1 to M13 and the first part of M14 have
+landed. Written 28 November 2026 and decided on 25 December: the owner took every decision as recommended but
 D48 (C) and D67 (A), so gate G0 is passed. D26 was changed the same day (M13), and D58's rows over their limit were
 accepted on 27 December. One question waits for G1: what fibers do that wait for each other's suspensions in a ring
 (M10). What landed, and where it differs from what is planned here, stands at the end of a milestone's section, under
@@ -124,7 +124,7 @@ accepted on 27 December. One question waits for G1: what fibers do that wait for
 | The owner's calls | | G0 | passed 2026-12-25 |
 | T, tests and measurement | M1 to M3 | | done 2026-12-25, but for the ceiling's figures on an idle machine; prototypes: the protocols' models, and fifteen seeded faults held against eleven techniques (E11) |
 | R, the runtime re-entrant | M4 to M6 | the standing gate, from here on after every milestone | done 2026-12-26; prototypes: N VMs in one process (E1), the JIT's code region (E12) |
-| F, fibers on one worker | M7, M8, M10, M9, M23 | | M7, M8 and M10 done; prototype: fibers on both engines with the count poll, the touched list and lazy stack marking (E2). None in native code (M23) |
+| F, fibers on one worker | M7, M8, M10, M9, M23 | | M7 to M10 done; prototype: fibers on both engines with the count poll, the touched list and lazy stack marking (E2). None in native code (M23) |
 | I, asynchronous I/O on one worker | M11 to M14 | G1 | M11, M12, M13 and the first part of M14 done; prototypes in C outside Rune (E4) |
 | P, workers | M16, M15, M17 | G2 | not started; prototypes: workers over one heap behind a stop, interpreter only (E9); a scheduler outside Rune (E3) |
 | G, the scalable collector | M18 | | not started; a model outside Rune (E5c). M20 waits for a machine (D67) |
@@ -15730,6 +15730,37 @@ and the suite's fiber programs are the second, below.
   `lib/basis/runeexit.sml`, `lib/basis/posix_process.sml`; `tests/runner/oracles.sml`, `tests/perf/`;
   `docs/runtime.md`, `docs/language.md`; with D3's B, `runtime/stack/interp_cases.h` and `src/isa/stack.sml`.
 
+**Done** (2026-12-27, `13cbcb9ef0` to `d162103790`).
+- *Two triggers,* as planned. By default a monitor thread, which the first spawn starts, asks for a turn every 10 ms
+  through the word that an interrupt uses, and compiled code has nothing more than before. Under `runevm --slice=N`
+  the poll also compares the count of instructions; the interpreter's loop is compiled a second time for that, since
+  one more comparison in the one loop cost 1.2%. `--quantum=N` sets the clock's.
+- *One schedule on every engine:* the oracle `jit` holds every one of its modes, `odd`, `optodd`, `stress`, `deopt` and
+  `profile` among them, to the interpreter's output, counts and number of switches at slices of 2, 3, 7, 50, 1,000 and
+  100,000 instructions. The thirteen programs pass at each of them, with the collector's stress and under the JIT.
+- *The results' window:* 0 wrong of 7,200 checks. The mutant that also preempts at `RET` is wrong in 3,433 to 3,666,
+  the one that switches at a hand-back in about 885 (the prototype: 6,066 and 2).
+- *Interrupts:* pending and mask are a fiber's. An interrupt ends a wait at one place, `fiber_cut`; what is asked of a
+  worker at a poll is decided at one place, `fiber_asked`. What `errno` was comes back with the fiber.
+- *The ends:* `exit` runs its actions once, by the fiber that asked first; the others wait for the end. A fork's child
+  has the calling fiber alone, by the system's fork and by the emulated one. `save` with other fibers is refused. An
+  image keeps what a fiber owns beside its stack, and one that somebody wrote over is refused.
+- *The gate,* with the mode off, machine instructions against the base: medians of twenty-one strict programs 0.996
+  interpreted, 1.0001 at tier 1, 1.0003 at tier 2 and 1.0000 in native code; the compiler 0.995, 0.993, 0.992 and 0.987.
+  A program costs 8 bytecode instructions, 64 bytes and 4 objects more, since its end is run once `[counted]`.
+- *The mode's own cost,* no slice reached: 1.012 interpreted, 1.023 at tier 1, 1.030 at tier 2 and 1.026 under
+  `--jit=opt` in the median of ten programs, at worst 1.054; the compiler compiling itself 1.028, 1.019 and 1.025, tier 2
+  not measured `[counted]`. The prototype's 1.0038 for the interpreter was not reproduced, and why is not known.
+  Only a run that asks for the mode pays this.
+- *A request from the monitor* costs about 400 instructions with free cores and 700 on one: 0.0025% of a program at the
+  default quantum `[counted]`.
+- *Found on the way and mended:* `Runtime.restore` under the JIT left the return barrier of the world it replaced
+  (master's); a turn that looked at what is outside lost `errno`; every program that named `Fiber` loaded `TextIO`,
+  `Real` and `IntInf`.
+- *Not mended,* as planned: a callback that polls ends without its result in debug mode (`debug-callback`).
+- *Seldom run:* outside the REPL's tests the loop that ships, the one without the count, runs fibers in five tests
+  alone. The others use the loop compiled for slices.
+
 ### M10. Thunks claimed and waited for; lazy programs on fibers (F; M, about 500 lines [estimate], the prototype is +190 -15 in 10 files; after M7, before M9)
 
 * **What:**
@@ -15956,11 +15987,11 @@ and the suite's fiber programs are the second, below.
   the most, 1.016), `logic` at tier 2 (1.011), two in native code (1.014 at most) `[counted]`. The interpreter's
   median was 0.997 before the merge. The step is M10's: `word_bits` and `hash_mod` run 1.4% more instructions on its
   tree than on M8's, and on this milestone's the same as on M8's `[counted]`. Neither has a suspension or a fiber, so
-  it is what the C compiler makes of the loop with M10's `ENTER` in it `[inferred]`; it is to be looked at when M9,
-  which changes the loop again, is merged. The counts that moved are those that M14's first part moved, and the
-  compiler's, by 7.0 million instructions of 3.77 thousand million, 29 KB and 608 objects, for the new entries of its
-  tables. What the compiler writes of its own sources is two bytes longer: 22 calls of primitives that may wait now
-  have the two instructions, and nothing else differs but the fingerprint.
+  it is what the C compiler makes of the loop with M10's `ENTER` in it `[inferred]`. Since M9, which changed the loop
+  again, was merged the median is 0.996 and none of the four is over 1% `[counted]`. The counts that moved are those
+  that M14's first part moved, and the compiler's, by 7.0 million instructions of 3.77 thousand million, 29 KB and 608
+  objects, for the new entries of its tables. What the compiler writes of its own sources is two bytes longer: 22
+  calls of primitives that may wait now have the two instructions, and nothing else differs but the fingerprint.
 - *Found on the way and mended:* an interrupt that arrived between two primitives was lost where the worker then
   slept; a fiber of a fork's child could take a value given to a wait of its parent's for its operation's result;
   before Linux 6.5 a pipe cannot be tried without waiting by `preadv2`; the wrong end of a pipe says `EBADF` on
@@ -15969,7 +16000,7 @@ and the suite's fiber programs are the second, below.
 - *The closing suites* on `5ae7eadee1`: the register VM 3,589, the JIT and native code 5,424, AddressSanitizer 2,884,
   the heap's checker 6,624, the collections' stress 4,429, ThreadSanitizer 1,353, Windows 3,670, the Basis 572, none
   failed but `tags/register`, by the runner's own fault (*Appendix: defects*, `tags-directory`), which passed alone.
-  The 32-bit and big-endian machines and AArch64 were still running when this was written.
+  The 32-bit and big-endian machines and AArch64, on 27 December: 5,912, none failed.
 
 ### M12. The io_uring backend (I; L, about 1,200 lines [estimate], no prototype in Rune; after M11)
 
