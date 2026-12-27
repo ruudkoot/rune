@@ -19633,6 +19633,16 @@ write that it had moved nothing. Two sockets of one process show the first every
 bee5c952a8); tests `tests/lib/zmtp/zmtp.sml` (ready-at-once, flushed-in-part) and `tests/lib/net/loop.sml`
 (written-in-part), which fail without them.
 
+**`rprolog-store`: a Prolog program that was edited compiles to the old program** (found 2026-12-27 by M14, which ran
+an exit in every compiler). `rprolog -o` keeps what it makes in a store, `.rprolog` beside the program unless told
+otherwise, so it happens by default; `--no-store` avoids it. The link's key had the units' interfaces and not their
+code, since the units got objects of their own (`0ab2cff49b`), so an edited clause gave the linked program of before.
+Behind that, a unit's key left out the files that its module includes or loads and a second file of the same module,
+and an object's key left out which module an import is from `[run]`. The tests of `rprolog` ran without a store or
+edited only what they interpreted. rscheme and rlisp see such an edit `[run]`; rhc's key has each unit's code `[read]`.
+**Mended** in a commit of its own that names nothing of this roadmap (843aea7e87); test `tests/pl/unit/driver.sml`
+(edited-and-compiled-again), where each of the three has a case that fails without it `[run]`.
+
 ## Appendix: prototypes
 
 None of this is in the tree, and none of it is code to land: each prototype holds several forms behind switches and
