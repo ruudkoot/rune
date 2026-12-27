@@ -85,7 +85,11 @@ keep these invariants:
   Basis Library suite run. Bump `rbcVersion` in
   `src/isa/stack.sml` if the file layout changes; a change to the
   instructions or the primitives changes the fingerprint of the instruction
-  set by itself, which the `.rbc` and images carry.
+  set by itself, which the `.rbc` and images carry. The number of primitives
+  and the offsets of the VM's fields are part of the key of the layout that
+  native code is made for: after adding a primitive or a field, and after a
+  merge that brings one, run `make templates` as well as `make isa`, or the
+  VM refuses every program of `rune --native` (the test `native/templates`).
 * **A unit's basis and its Mid** are written, read, compared and fingerprinted
   by codecs generated from one description, `tools/codecs/compiler.sml`
   (`docs/units.md`, *Codecs*): a field added to a type it describes -- a
