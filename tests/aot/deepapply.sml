@@ -3,7 +3,10 @@
    room compares with an address that lies further before the end of what was
    claimed where native code is there (vm_slack, runtime/vm.h), and a call that
    claims more begins again with its check. Past an eighth of the stack's limit
-   (--stack-size, .vmargs) no more is claimed than that call asked for. *)
+   (--stack-size, .vmargs) no more is claimed than that call asked for. One
+   that begins again for ever comes to no poll: the alarm of a system that has
+   one ends it. *)
+val _ = (_prim "posix_alarm" : int -> int) 60 handle _ => 0
 val make = _prim "thunk_make" : (unit -> int) -> int _prim "susp"
 val force = _prim "thunk_force" : int _prim "susp" -> int
 val blackhole = _prim "thunk_blackhole" : unit -> unit
