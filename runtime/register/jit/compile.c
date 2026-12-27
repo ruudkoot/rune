@@ -362,23 +362,26 @@ int jit_h_enter_interp(VM *vm) {
     return RUN_INTERP;
 }
 
-/* room claimed in the stack's clean part to ROOM_SLACK values past at,
-   the address in the stack as it is that a room check compared with
-   VM.stack_room (M6; native-frames.md, M4): the frame's need itself, as
-   the interpreter's ROOM claims it (ms_room_compared), so that the stack
-   passes its limit at the same call compiled and interpreted
+/* room claimed in the stack's clean part as far past at as VM.stack_room lies
+   before that part's end (vm_slack), at the address in the stack as it is
+   that a room check compared with it (M6; native-frames.md, M4): so the check
+   is met from here on, which a call that begins again after this
+   (SLOW_GROW_RAX) comes back to. Without native code that is the frame's need
+   itself, as the interpreter's ROOM claims it (ms_room_compared), so that the
+   stack passes its limit at the same call compiled and interpreted
    (lifting-limits M7). Nothing claimed where a limit the
    program catches waits to be raised: the call's poll after this raises
    it, where the interpreter's poll before its room does (vm_limit_due). */
 void jit_h_grow(VM *vm, const Value *at) {
     if (vm_limit_due(vm)) { vm_limit_mask(vm, 0); return; }   /* (the flag's bit set, which the poll after looks at) */
     /* (at may be below the stack's start, by less than the slack: as numbers) */
-    intptr_t k = (intptr_t)((uintptr_t)at - (uintptr_t)vm->stack) / (intptr_t)sizeof(Value) + ROOM_SLACK;
+    size_t slack = vm_slack(vm);
+    intptr_t k = (intptr_t)((uintptr_t)at - (uintptr_t)vm->stack) / (intptr_t)sizeof(Value) + (intptr_t)slack;
     vm_claim_stack(vm, k > 0 ? (size_t)k : 0);
     /* and where the stack ends within the slack of a frame like it, grown
        once more, far from the limit alone: the calls of a stack that ends
        there -- a fiber's short one -- would come here each time */
-    if (k > 0 && vm->stack_clean < (size_t)k + vm_slack(vm)) vm_stack_ahead(vm, (size_t)k + vm_slack(vm));
+    if (k > 0 && vm->stack_clean < (size_t)k + slack) vm_stack_ahead(vm, (size_t)k + slack);
 }
 
 /* the handler a raise would land in, before the raise pops it: its native

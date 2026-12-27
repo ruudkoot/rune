@@ -61,7 +61,7 @@ struct
 
   val ordered = ["thunkorder", "graph", "lazygraph"]
   val programs = ["basic", "channel", "stacks", "cycle", "results", "deep", "dead", "rounding", "parked", "waits", "cells",
-                  "thunks", "selectors", "lazy", "thunkdead", "cafs", "both", "cuts", "errnos"] @ ordered
+                  "thunks", "selectors", "lazy", "held", "thunkdead", "cafs", "both", "cuts", "errnos"] @ ordered
   val everywhere = ["sleeps", "asks", "pipes", "child", "sockets", "behind", "lines"]   (* on Windows as well *)
   val waiting = "children" :: "forks" :: "early" :: "streams" :: "cutfiles" :: "leavings" :: "shared" :: "polls" :: "pins" :: "locks" :: "ready" :: everywhere
   fun source k = "tests/fibers/" ^ k ^ ".sml"
@@ -99,13 +99,15 @@ struct
       if status = 0 then SOME rbc else (fail (k, b ^ " does not compile: " ^ firstLine err); NONE)
     end
 
-  fun check k b (w, (code, out, err)) =
-    let val expected = fromRoot ("tests/fibers/" ^ k ^ ".expected")
+  fun checkWith file k b (w, (code, out, err)) =
+    let val expected = fromRoot ("tests/fibers/" ^ file)
     in
       if code <> 0 then fail (k, b ^ " " ^ w ^ ": exit " ^ Int.toString code ^ ": " ^ firstNonEmpty err)
       else if not (same (out, expected)) then fail (k, b ^ " " ^ w ^ ": prints otherwise: " ^ difference (expected, out))
       else ()
     end
+
+  fun check k = checkWith (k ^ ".expected") k
 
   (* k in every one of ways, its files in the directory where *)
   fun inWays (ways, whence) k =
@@ -496,7 +498,9 @@ struct
      order, with a turn ended every tenth of a millisecond, every one and
      after the quantum that there is where nothing is said. Where that is
      never, those of `turning` are not over in two seconds, as they are in
-     some milliseconds anywhere else *)
+     some milliseconds anywhere else. A program that prints what goes by the
+     order has, in NAME.clock, what it prints in every one with the argument
+     "clock" *)
   val turning = ["spins", "naps", "callbacks"]
   val anywhere = turning @ ["results", "cells", "selectors", "thunkdead", "cafs", "errnos", "asks", "forks"] @ ordered
   val quanta = [("short", ["--quantum=100"]), ("one", ["--quantum=1000"]), ("own", [])]
@@ -505,12 +509,13 @@ struct
       val dir = run ^ "/fibers/monitor"
       val () = scratch dir
       fun each k =
+        let val (file, args) = if exists (fromRoot ("tests/fibers/" ^ k ^ ".clock")) then (k ^ ".clock", ["clock"]) else (k ^ ".expected", []) in
         List.app (fn (b, opts) =>
                     case compile (k, dir, (k ^ "-" ^ b, opts)) of
                       NONE => ()
                     | SOME rbc =>
                         (List.app (fn (q, qopts) =>
-                                     List.app (fn (w, wopts) => check k (b ^ " " ^ q) (w, Thunks.runIn (dir, k ^ "-" ^ b ^ "-" ^ q ^ "-" ^ w, "bin/runevm", qopts @ wopts, rbc, [])))
+                                     List.app (fn (w, wopts) => checkWith file k (b ^ " " ^ q) (w, Thunks.runIn (dir, k ^ "-" ^ b ^ "-" ^ q ^ "-" ^ w, "bin/runevm", qopts @ wopts, rbc, args)))
                                               (engines @ [("verify", ["--gc-verify", "--gc-stress", "3", "--jit=all", "--jit-tier=2"]),
                                                           ("low", ["--gc", "low-pause", "--gc-stress", "3", "--gc-stress-cycles"])]))
                                   quanta;
@@ -523,6 +528,7 @@ struct
                                           in if code = 0 then fail (k, b ^ " " ^ w ^ ": its turns end by themselves") else () end)
                                        [("quantum", ["--quantum=0"]), ("slice", [calm])]))
                  (tl builds)
+        end
     in List.app each anywhere end
 
   (* what a turn that a poll ends looks at first, whose calls fail *)

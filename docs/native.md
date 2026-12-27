@@ -124,7 +124,10 @@ interrupt, in every loop ([runtime.md](runtime.md), *Interrupts*, *Limits a
 program catches*). It costs next to nothing: a call's look is its check of the
 stack's room and an allocation's is its compare with the allocation's limit,
 both of which an interrupt sets to 0; only a loop that neither calls nor
-allocates tests the interrupt's flag of its own.
+allocates tests the interrupt's flag of its own. Where the look goes on, as
+under `Runtime.maskInterrupt`, the code goes on with what it had in its
+registers: the call into C keeps what is read after the look, the values that
+the jump itself moves or tests among it.
 
 ## Foreign calls and callbacks
 

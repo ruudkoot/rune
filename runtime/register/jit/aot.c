@@ -120,7 +120,7 @@ static uint64_t nat_h_apply(VM *vm, int64_t cbo, int64_t nt) {
         /* a limit passed just now, by this call's own arguments: raised at
            the callee's poll, and the frame has room for its unit below */
         if (vm_limit_due(vm)) vm_grow_stack(vm, cb + calls[target].need);
-        else jit_h_grow(vm, at + (NATIVE_SLACK - ROOM_SLACK));
+        else jit_h_grow(vm, at);
     }
     size_t to = cb;
     if (tail) {
@@ -157,7 +157,7 @@ static const void *nat_h_poll(VM *vm, int64_t entry) {
    (vm_poll_soon). The address is native code's, NATIVE_SLACK values
    before what it wants. */
 static const void *nat_h_growp(VM *vm, const Value *at) {
-    jit_h_grow(vm, at + (NATIVE_SLACK - ROOM_SLACK));
+    jit_h_grow(vm, at);
     return vm_asked(vm) ? nat_h_poll(vm, 1) : JIT_BACK;
 }
 
@@ -405,6 +405,7 @@ void nat_load(VM *vm, JitProgram *jit) {
             p += 4 * (size_t)nlands + 8 * (size_t)nsyncs;
         }
         if (fid >= nprog || start > ncode || fsize > ncode - start) nat_refuse(vm, path, "a function out of range");
+        if (!frame) nat_refuse(vm, path, "a frame of no slots");   /* (Function.native_slots says whether a function is native) */
         CodeObject *co = &jit->codes[fid];
         Function *fn = &vm->prog.funcs[fid];
         /* the top level (function 0), whose frame vm_frame_top_level made

@@ -1,9 +1,10 @@
-(* Mutants of the concurrent runtime: which test sees which rule of its C
-   left out (docs/testing.md, Mutants of the runtime). The table is
-   tests/concurrency/mutants.tsv, a row a rule. It ties the rule to the
-   configurations of the protocol models that fail without it and, once the
-   rule is in the runtime, to one exact edit of the C that leaves it out and
-   to the run that must see that.
+(* Mutants of the concurrent runtime: which test sees which rule of its C,
+   or of the native code that runs on it, left out (docs/testing.md, Mutants
+   of the runtime). The table is tests/concurrency/mutants.tsv, a row a
+   rule. It ties the rule to the configurations of the protocol models that
+   fail without it and, once the rule is in the runtime, to one exact edit of
+   the C, or of the native back end, that leaves it out and to the run that
+   must see that.
 
    `check` holds the table to the tree, without a compiler: the text of each
    edit is in its file exactly once, the configurations and the litmus tests
@@ -13,7 +14,9 @@
    runs goes wrong, which none may on the VM without the edit. The program
    may be the C test of operations that wait (IoTests), which is then built
    of the edited runtime, under a sanitizer or, for a rule of Windows'
-   sources (the tier `windows`), for Windows, and has no VM. *)
+   sources (the tier `windows`), for Windows, and has no VM. An edit of the
+   back end (lib/native) is one of the compiler, which is built with it and
+   compiles the program that the VM, as it is, then runs. *)
 structure RuntimeMutants =
 struct
   open Sh
@@ -61,7 +64,10 @@ struct
   fun runnable (m : mutant) = #run m <> "-"
   val ioTest = "tests/runtime/io_test"
   fun inC (m : mutant) = #1 (program m) = ioTest
-  (* what a mutant's sources are built into, under the name it has unedited *)
+  (* one of the compiler: its native back end *)
+  fun inCompiler (m : mutant) = String.isSuffix ".sml" (#file m)
+  (* what a mutant's sources are built into, under the name it has unedited;
+     for the compiler's, the VM that runs what it makes *)
   fun built (m : mutant) =
     case (#tier m, inC m) of
       ("tsan", true) => "build/io_test-tsan"
@@ -173,11 +179,27 @@ struct
       val said = List.filter (String.isSubstring "error") (lines (read log))
     in need (code = 0, #id m ^ " does not compile: " ^ (case said of l :: _ => l | [] => "see " ^ log)) end
 
+  (* the compiler with an edit of its native back end *)
+  fun compilerOf (dir, m : mutant) =
+    let
+      val plan = dir ^ "/files"
+      val status = exec {cmd = ["sh", "scripts/plan-files.sh", "rune.plan"], dir = SOME root, stdin = "", stdout = plan, stderr = dir ^ "/plan.err",
+                         timeout = 60}
+      val () = need (status = 0, "scripts/plan-files.sh: " ^ firstNonEmpty (dir ^ "/plan.err"))
+      val edit = {file = #file m, old = #text m, new = #replacement m}
+    in
+      case CompilerMutants.buildFrom {id = #id m, edits = [edit], srcs = String.tokens Char.isSpace (read plan), dir = dir ^ "/compiler",
+                                      out = "rune.rbc"} of
+        (SOME rbc, _) => rbc
+      | (NONE, why) => raise Failed (#id m ^ ": " ^ why)
+    end
+    handle CompilerMutants.Failed why => raise Failed why
+
   fun compile () =
     let
-      (* this system's compiler sees nothing of Windows' sources: such an
-         edit is compiled where it is run *)
-      val all = List.filter (fn m => #file m <> "-" andalso #tier m <> "windows") (mutants ())
+      (* this system's compiler sees nothing of Windows' sources, and Rune's
+         takes a minute to compile: such an edit is compiled where it is run *)
+      val all = List.filter (fn m => #file m <> "-" andalso #tier m <> "windows" andalso not (inCompiler m)) (mutants ())
       fun one (m : mutant) =
         let
           val dir = run ^ "/concurrency/compiled/" ^ #id m
@@ -194,23 +216,28 @@ struct
       val m = find id
       val () = need (runnable m, id ^ " has no run")
       val dir = run ^ "/concurrency/mutants/" ^ id
-      val () = sources (dir, m)
-      val vm = OS.Path.file (built m)
-      val () = make (dir, m, [dir ^ "/" ^ vm])
+      val vm = if inCompiler m then fromRoot (built m)
+               else (sources (dir, m); make (dir, m, [dir ^ "/" ^ OS.Path.file (built m)]); dir ^ "/" ^ OS.Path.file (built m))
       val (base, options) = program m
       val inC = inC m
-      val compiled = if inC then 0
-                     else exec {cmd = fromRoot "bin/rune" :: #1 (leveled m) @ ["--allow-prim", "-o", dir ^ "/program.rbc", fromRoot (base ^ ".sml")], dir = SOME root,
-                                stdin = "", stdout = dir ^ "/compile.log", stderr = dir ^ "/compile.log", timeout = 300}
-      val () = need (compiled = 0, base ^ ".sml does not compile: " ^ firstNonEmpty (dir ^ "/compile.log"))
-      val args = if inC then [] else [dir ^ "/program.rbc"] @ words (fromRoot (base ^ ".args"))
+      (* the program, which --native among a run's options has made with its image *)
+      fun compile (compiler, side) =
+        let
+          val out = dir ^ "/" ^ side ^ ".rbc" and log = dir ^ "/" ^ side ^ ".log"
+          val native = if List.exists (fn o' => o' = "--native") options then ["--native"] else []
+          val status = exec {cmd = compiler @ #1 (leveled m) @ ["--allow-prim"] @ native @ ["-o", out, fromRoot (base ^ ".sml")], dir = SOME root, stdin = "",
+                             stdout = log, stderr = log, timeout = 300}
+        in need (status = 0, base ^ ".sml does not compile: " ^ firstNonEmpty log); out end
+      val made = if inC then "" else (mkdirs dir; compile ([fromRoot "bin/rune"], "program"))
+      val edited = if inCompiler m then compile (CompilerMutants.compiler (compilerOf (dir, m)), "edited") else made
+      fun args program = if inC then [] else [program] @ words (fromRoot (base ^ ".args"))
       (* what is wrong with a run, if anything *)
-      fun wrong (side, vm) k =
+      fun wrong (side, vm, program) k =
         let
           val here = dir ^ "/" ^ side ^ "-" ^ Int.toString k
           val () = mkdirs here
           val status = execEnv (setEnv ("TSAN_OPTIONS", "log_path='" ^ here ^ "/tsan'"))
-                         {cmd = [vm] @ options @ args, dir = SOME here, stdin = "", stdout = here ^ "/out",
+                         {cmd = [vm] @ options @ args program, dir = SOME here, stdin = "", stdout = here ^ "/out",
                           stderr = here ^ "/err", timeout = 300}
         in
           case LangChecks.tsanReports (here ^ "/err") of
@@ -225,11 +252,11 @@ struct
         end
       val runs = valOf (Int.fromString (#runs m))
       fun first side = let fun go k = if k > runs then NONE else case wrong side k of NONE => go (k + 1) | SOME why => SOME (k, why) in go 1 end
-      val () = case first ("control", fromRoot (built m)) of
+      val () = case first ("control", fromRoot (built m), made) of
                  NONE => ()
                | SOME (_, why) => raise Failed (id ^ ": the VM without the edit goes wrong: " ^ why)
     in
-      case (first ("mutant", dir ^ "/" ^ vm), killed m) of
+      case (first ("mutant", vm, edited), killed m) of
         (SOME (k, why), true) => say (id ^ " is killed in run " ^ Int.toString k ^ " of " ^ #runs m ^ ": " ^ why ^ "\n")
       | (NONE, false) => say (id ^ " " ^ #state m ^ "\n")
       | (NONE, true) => raise Failed (id ^ " is not killed in " ^ #runs m ^ " runs: " ^ #rule m)

@@ -1934,13 +1934,15 @@ struct
       val nblocks = List.length blocks
       val bodyLab = nblocks
       (* a poll (D30 A): the flag tested; set, nat_h_poll (aot.c) raises the
-         interrupt as the VM raises it, or says to go on *)
-      fun pollCode (env as Env e) =
+         interrupt as the VM raises it, or says to go on. uses: what the item
+         that polls reads after it, which where it is the last to read them
+         no register is live with across it *)
+      fun pollCode (env as Env e, uses) =
         let
           val back = #lab e ()
           val sl = #slow e (fn () =>
                      (#safe e {pre = fn _ => N.movRI (#seq e (), M.cArg 1, 0), pushed = 0, helper = "poll", sync = true,
-                               also = [], post = fn fsz => afterPoll (env, fsz)};
+                               also = uses, post = fn fsz => afterPoll (env, fsz)};
                       #jmp e back))
         in N.cmp32MI (#seq e (), VMR, NL.VM_INTERRUPT, 0); #jcc e (N.NotEqual, sl); #bind e back end
       (* each block's successors, the handlers' blocks among them *)
@@ -1980,7 +1982,7 @@ struct
                                        | _ => NONE) all
             val fp = List.mapPartial (fn (F, d, s) => if d >= 0 then SOME (d, #r e s) else NONE | _ => NONE) all
           in
-            if poll () then pollCode env else ();
+            if poll () then pollCode (env, srcs) else ();
             parMoves (gp, fn (s, d) => movRR (env, s, d), s0);
             List.app (fn (d, k) => loadSlot (env, k, d)) gm;
             parMoves (fp, fn (s, d) => movFF (env, s, d), M.f2);
@@ -2001,7 +2003,7 @@ struct
       fun branchOp (name, uses, targets, code) =
         let val i = !curBlock
         in op' {name = name, uses = uses, defs = [], temps = [], early = false, clobAll = false,
-                targets = targets, exit = true, emit = fn env => (if pollsAt (i, targets) then pollCode env else (); code env)}
+                targets = targets, exit = true, emit = fn env => (if pollsAt (i, targets) then pollCode (env, uses) else (); code env)}
         end
       fun branch (name, uses, targets, code) = emitI (branchOp (name, uses, targets, code))
       (* one whose uses may be read where they were spilled (the arguments

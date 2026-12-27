@@ -3819,10 +3819,14 @@ over is refused. All of these run under
 or their counts are of that order. What the monitor does
 ([runtime.md](runtime.md), *Turns*) is in `fibers/monitor`: programs that hold
 in every order run by its clock at a tenth of a millisecond, at one and at
-its own ten. `spins`, whose fibers compute until another has done something
-and never give way, `naps`, where some sleep beside such ones, and
-`callbacks`, where one is called back by C and keeps the worker until it has
-returned, are among them, and end at `--quantum=0` for the time limit alone;
+its own ten. What goes by the order there -- in `selectors`, how many fibers
+waited -- is a number under `--slice=0`, in the `.expected` file, and a bound
+by the clock: the program is given the argument `clock` where a file
+`NAME.clock` says what it prints then. `spins`, whose fibers compute until
+another has done something and never give way, `naps`, where some sleep beside
+such ones, and `callbacks`, where one is called back by C and keeps the worker
+until it has returned, are among them, and end at `--quantum=0` for the time
+limit alone;
 `concurrency/tsan/fibers/NAME` runs three of them on the VM of the thread
 sanitizer. `fibers/first` is a
 suspension that the program evaluates before its first spawn, `fibers/linked`
@@ -3880,11 +3884,14 @@ without fibers prints, and its normal profile has a budget
 `tests/concurrency/mutants.tsv` has a row for each rule that the C of the
 concurrent runtime keeps and that nothing but a test would miss: the rule,
 the configurations of the models that fail without it, the one edit of the C
-that leaves it out, and the tier and the program that see that. Every seed
+that leaves it out, and the tier and the program that see that. A rule that
+native code keeps (`docs/native.md`) is an edit of the back end
+(`lib/native/backend`), which the compiler is then built with. Every seed
 of a model has a row. The state of a row is
 
-* `killed`: its program, run with its options on a VM with the edit, prints
-  something else, ends otherwise or is reported;
+* `killed`: its program, run with its options on a VM with the edit, or
+  compiled by a compiler with it, prints something else, ends otherwise or is
+  reported (`--native` among the options has it compiled so);
 * `model`: a model alone sees it, `survives`: nothing does yet, or
   `equivalent`: the edit changes nothing that a run can show, each with the
   reason;
@@ -3896,7 +3903,8 @@ of a model has a row. The state of a row is
 edit whose text is not in its file exactly once; when a change moves that
 text, move the row with it. `concurrency/mutants-compile` (`check`) applies
 every edit and has the C compiler read the result, about four seconds of CPU
-a mutant. `concurrency/mutants/ID` (the nightly) builds the VM with the edit
+a mutant, and leaves the back end's, for each of which the compiler is
+compiled, to its run. `concurrency/mutants/ID` (the nightly) builds the VM with the edit
 (`make MUTANT=DIR DIR/runevm`, in the test's own directory; under
 ThreadSanitizer where the row's tier is `tsan`; where the program is
 `tests/runtime/io_test`, that C test on the edited runtime, under

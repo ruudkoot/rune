@@ -23,7 +23,9 @@
    good, so that what its functions make costs one test. A frame's table is
    what its function's code reaches from where the frame waits (its pc) and
    from every handler the function installs, made the first time a frame
-   waits there.
+   waits there. A frame of native code waits at no instruction, but at a pc
+   that only names its call's position (lib/native/backend/emit.sml, landPc):
+   its table is all that its function's code reaches.
 
    A collection then takes as roots what OTHER_ROOTS takes but the
    globals, and a global only where reached: by a frame's table (the
@@ -364,7 +366,8 @@ static PcTable *pc_table(VM *vm, CafTables *t, uint32_t func, uint32_t pc) {
     uint64_t *b = calloc(t->words, sizeof(uint64_t));
     if (!b) return NULL;
     PcWalk w = {t, b};
-    if (isa_caf_walk(&vm->prog, &vm->gc_run.caf_room, func, pc, pc_global, pc_callee, &w) < 0) { free(b); return NULL; }
+    if (vm->prog.funcs[func].native_slots) pc_callee(&w, func);   /* (what is at pc is no instruction) */
+    else if (isa_caf_walk(&vm->prog, &vm->gc_run.caf_room, func, pc, pc_global, pc_callee, &w) < 0) { free(b); return NULL; }
     PcTable *e = &t->pcs[t->npcs++];
     e->pc = pc; e->bits = b; e->next = t->pcfirst[func];
     e->fold = 0;
@@ -655,13 +658,16 @@ int caf_late(VM *vm, void (*visit)(VM *, Value *), void (*visit_obj)(VM *, Obj *
     return any;
 }
 
-/* an object marked whose code may run: all its function reaches */
+/* an object marked whose code may run: all its function reaches. The word
+   is a function's number, or a fiber's name where one of lazy ML's
+   suspensions is held and waited for (value.h, thunk_owned): an immediate
+   too, and no number of 32 bits, which is not to be cut to one */
 void caf_code(VM *vm, Obj *o, void (*visit)(VM *, Value *)) {
     Value fv = obj_fields(o)[0];
     if (!val_is_imm(fv)) return;
     int64_t fid = val_int(fv);
     if (fid <= CLOSURE_NARY(0)) fid = CLOSURE_NARY(fid);   /* a closure of more than one parameter (value.h) */
-    if (fid < 0) return;
+    if (fid < 0 || fid > UINT32_MAX) return;
     take_func(vm, vm->shared->caf, (uint32_t)fid, visit);
 }
 

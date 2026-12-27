@@ -900,9 +900,14 @@ static int waits(VM *vm, Obj *o) {
     Fiber *me = vm->fiber;
     Value w = obj_field(o, 0);
     int others = w >> 63 && w & THUNK_WAITS;
-    /* a cycle that marks takes who had the suspension as it was when the
-       cycle began, whose name this one's replaces */
-    if (vm->view.marking && thunk_owner(w)) gc_fiber_shade(vm, thunk_owner(w));
+    /* a cycle that marks takes what this one's name replaces in the word as
+       it was when the cycle began: who had the suspension, or, of one that is
+       held, its code, which its fiber runs in a frame that the cycle has not
+       seen, for the globals it reads */
+    if (vm->view.marking) {
+        if (thunk_owner(w)) gc_fiber_shade(vm, thunk_owner(w));
+        else gc_barrier_code(vm, o);
+    }
     vm_push(vm, mk_ptr(o));
     vm_push(vm, others ? fiber_waits_word(thunk_owner(w)) : w);
     fiber_leaves(vm, me);
