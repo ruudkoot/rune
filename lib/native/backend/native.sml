@@ -135,6 +135,23 @@ struct
     end
   val resultRegsA : int array ref = ref (Array.array (0, 0))
 
+  (* Whether a program can have more than one fiber, so that a call into C
+     may give the worker to another: one names the primitive that spawns
+     one, or takes in units while it runs, which may. (The one that parks
+     says nothing: the end of a program names it, RuneExit.waits.) Asked of the bytecode, which of a program linked of units
+     has every function, those of the units too that the code of
+     another run is kept of (MidNative). RUNE_NATIVE_FIBERS=1 makes any
+     program's code so, to measure what that costs and to test it. *)
+  fun spawns (code : Code.program) =
+    let
+      val those = List.map Code.primIdx ["fiber_spawn", "rt_link"]
+      fun names (Code.Op (oper, p :: _)) = (oper = RegCodes.PRIMPUSH orelse oper = RegCodes.PRIM) andalso List.exists (fn q => q = p) those
+        | names _ = false
+    in
+      OS.Process.getEnv "RUNE_NATIVE_FIBERS" = SOME "1"
+      orelse List.exists (fn (f : Code.func) => List.exists names (#code f)) (#funcs code)
+    end
+
   fun progInfoOf (low : L.program, code : Code.program) : progInfo =
     let
       val arities = List.foldl (fn (f : L.func, m) => IntMap.insert (m, #id f, List.length (#params f))) IntMap.empty low
@@ -174,6 +191,7 @@ struct
        constIx = fn c => StringMap.find (!Code.constIndex, Code.constKey c),
        primIx = Code.primIdx,
        nprog = List.length (#funcs code),
+       fibers = spawns code,
        codeRange = fn g => case IntMap.find (ranges, g) of SOME r => r | NONE => unsup "a function with no code",
        resultRegs = fn g => if g >= 0 andalso g < Array.length (!resultRegsA) then Array.sub (!resultRegsA, g) else 0,
        pcRegions = fn (g, po) =>
@@ -513,12 +531,14 @@ struct
             else ()
           (* flag 1: results in registers, which no frame begun in the
              interpreter reads; flag 2: C called by Windows's convention; the
-             machine's; and flag 8: raw slots, whose area the loader makes *)
+             machine's; flag 8: raw slots, whose area the loader makes; and
+             flag 16: made for fibers *)
           val inRegs = List.exists (fn (_, out : 'fixup fnOut) => #resultRegs info (#fid out) > 0) outs
           val raws = List.exists (fn ((_, raw), _) => raw) outs
           val image = {layoutKey = NativeLayout.layoutKey, programHash = 0, programSize = 0, nprog = nprog, funcs = fs,
                        code = bytes, helpers = helpers, reals = reals,
-                       flags = flag + (if inRegs then 1 else 0) + (if !NativeTarget.windows then 2 else 0) + (if raws then 8 else 0)}
+                       flags = flag + (if inRegs then 1 else 0) + (if !NativeTarget.windows then 2 else 0) + (if raws then 8 else 0)
+                               + (if #fibers info then 16 else 0)}
         in
           Pass.checkAt ("nativeverify", 2) NativeVerify.image image;
           SOME {image = image, slotBase = slotBase, slotRefs = slotRefs, pieces = piecesOf (code, placed, stubs),

@@ -228,7 +228,7 @@ static uint64_t nat_h_applyp(VM *vm, int64_t cbo, int64_t nt) {
 /* an allocation's slow path, its limit a poll (D30 B): the interrupt that
    made the limit 0 taken first, as nat_h_poll takes it, then the object
    made: its address, or twice where the poll goes and one, which no
-   object's address is */
+   object's address is. Code made for fibers has jit_h_alloc for it */
 static uint64_t nat_h_allocp(VM *vm, int kind, int contag, uint32_t n) {
     if (vm_asked(vm)) {
         const void *go = nat_h_poll(vm, 0);
@@ -264,6 +264,7 @@ static uint64_t helper_of(VM *vm, JitProgram *jit, const char *name) {
     if (strcmp(name, "growf") == 0) { const void *(*f)(VM *, const Value *, const void *, uint32_t) = nat_h_growf; FN(f); }
     if (strcmp(name, "pollf") == 0) { const void *(*f)(VM *, int64_t, const void *, uint32_t) = nat_h_pollf; FN(f); }
     if (strcmp(name, "switch") == 0) { const void *(*f)(VM *, int64_t, const void *, uint32_t) = nat_h_switch; FN(f); }
+    if (strcmp(name, "alloc") == 0) { Obj *(*f)(VM *, int, int, uint32_t) = jit_h_alloc; FN(f); }
     if (strcmp(name, "raws") == 0) { void (*f)(VM *) = vm_raw_area; FN(f); }
     if (strcmp(name, "applyp") == 0) { uint64_t (*f)(VM *, int64_t, int64_t) = nat_h_applyp; FN(f); }
     if (strcmp(name, "mkreal") == 0) { Value (*f)(VM *, uint64_t) = nat_h_mkreal; FN(f); }

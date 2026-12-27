@@ -46,10 +46,11 @@
    it is not a portable one.
 
    Deviation: `FIBER/one-fiber-alone`. The program that `rune` makes by
-   default runs fibers, interpreted or compiled as it runs. One made with
-   `--native` or `--target=stack` has its first fiber alone, as has any on a
-   machine of 32 bits or of the other byte order: `spawn` raises `Fail`
-   there, and the rest does what it does for a fiber that is alone.
+   default runs fibers, interpreted or compiled as it runs, and so does one
+   made with `--native`. One made with `--target=stack` has its first fiber
+   alone, as has any on a machine of 32 bits or of the other byte order:
+   `spawn` raises `Fail` there, and the rest does what it does for a fiber
+   that is alone.
 
    Pinned by: `Fiber.*/another-*`
 

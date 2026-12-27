@@ -918,7 +918,8 @@ limit: those print what they are, without `fatal error`.
 A program may have several threads, its *fibers*, which the runtime runs in
 turn on its one worker (`runtime/fiber.h`, `runtime/fiber.c`,
 `runtime/gc/fibers.c`; docs/plans/concurrent-runtime, M7). They are the
-register VM's, in its loop and in both tiers of its JIT. A program has them
+register VM's, in its loop, in both tiers of its JIT and in native code
+([native.md](native.md), *Fibers*). A program has them
 by the structure `Fiber` of the Basis Library
 ([FIBER](lib/basis/sig/FIBER.md)), which is little more than the primitives
 `fiber_*` ([bytecode.md](bytecode.md)) with types.
@@ -984,8 +985,8 @@ by the structure `Fiber` of the Basis Library
   and a `fiber_wait_park` that would wait, raise the exception they are given
   for it (as `fiber_spawn` raises its own where there are no fibers);
   `fiber_spawn` and `fiber_wait_unpark` do what they do anywhere.
-* **Where there are none** -- the stack VM, native code, a VM of 32 bits or
-  of the other byte order -- the program has the first fiber alone:
+* **Where there are none** -- the stack VM, a VM of 32 bits or of the other
+  byte order -- the program has the first fiber alone:
   `fiber_spawn` raises the exception it is given, `fiber_yield` returns,
   `fiber_wait_park` returns the value that was given before it or is a deadlock,
   and `fiber_workers` is 1.
@@ -1135,6 +1136,13 @@ with `VM.slice_end` where it polls. Compiled code compares as such an
 instruction begins, its count being the loop's there, and leaves the
 instruction to that loop where the slice is over (`SLOW_SLICE`,
 `runtime/register/jit/compile.c`). A run without the option has neither.
+
+A run with native code made ahead of time counts no instructions, so there a
+slice is N *polls*: the request for a turn stands again after each, so that
+every poll of the program's first spawn and after goes to `fiber_asked`, which
+ends the turn at the Nth of a fiber's since it got the worker (`Fibers.polls`,
+`Fibers.polled`). The same run has the same schedule, whatever the collector
+does, and it is not the schedule of the same N without native code.
 
 ### What fibers wait for outside
 
@@ -1288,7 +1296,9 @@ roadmap's D11; [of several fibers](#interrupts-and-fibers), below):
   (`VM.stack_room`, `VM.alloc_limit`), and the same compare at a jump back -- a self
   tail call's too -- that a run could take again and again without a call
   or an allocation (`nat_h_poll`, `runtime/register/jit/aot.c`;
-  `runtime/register/README.md`, *Native code made ahead of time*).
+  `runtime/register/README.md`, *Native code made ahead of time*); but in a
+  program made for fibers ([native.md](native.md), *Fibers*) an allocation is
+  no poll, and a jump back is one unless a call comes before it.
   Every run that does not end does one of these without end, so every one
   is interrupted;
 * a poll that finds the flag set clears it and raises the exception at that

@@ -1272,7 +1272,8 @@ int fiber_wait_park(VM *vm) {
     vm->sp -= 2;   /* the value's place is where w was */
     fiber_leaves(vm, me);
     me->state = FIBER_PARKED;
-    return fiber_run(vm, next_fiber(vm));
+    int r = fiber_run(vm, next_fiber(vm));
+    return vm_fibers(vm) ? r : 1;   /* (the one fiber there is: what ends its wait is an interrupt, raised) */
 }
 
 /* fiber_wait_until (w, t, (e, e')): true where a value was given to w, or is

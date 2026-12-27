@@ -75,7 +75,7 @@ struct
         fun exeJob name args = Test.needs ["build/x86_64-windows/librunevm.a","build/x86_64-windows/native-link.txt"] (job name args ["windows/prepare"])
         fun sources directory = List.map (fn f => directory ^ "/" ^ OS.Path.file f) (glob (fromRoot directory,".sml"))
         val executables=Test.describe "exe"
-          (List.map (fn source => exeJob (basename source) ["windows-exe","--mixed",source]) ("examples/hello.sml" :: sources "tests/aot")
+          (List.map (fn source => exeJob (basename source) ["windows-exe","--mixed",source]) ("examples/hello.sml" :: sources "tests/aot" @ Oracles.fiberSrcs)
            @ List.map (fn source => exeJob (basename source) ["windows-exe",source]) (List.filter (fn f => exists (String.substring (fromRoot f,0,size (fromRoot f)-4) ^ ".expected")) (sources "tests/perf"))
            @ List.map (fn name => exeJob ("lang." ^ name) ["windows-exe","tests/lang/" ^ name ^ ".sml"]) (List.filter WindowsChecks.exeRuns names)
            @ [Test.requires ["llvm-readobj"] (exeJob "@headers" ["windows-exe-headers"]),

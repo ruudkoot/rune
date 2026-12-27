@@ -477,6 +477,14 @@ struct
                end)
             @ ["  ])",
                "  fun removable name = StringMap.member (removables, name)",
+               "  (* those that may give the worker to another fiber (Isa.effect, Switches) *)",
+               "  val switching = StringMap.fromList (List.map (fn n => (n, ())) ["]
+            @ (let
+                 val names = List.map #name (List.filter (fn p : primitive => hasEffect (p, Switches)) prims)
+                 val n = List.length names
+               in List.tabulate (n, fn k => "    \"" ^ List.nth (names, k) ^ "\"" ^ (if k = n - 1 then "" else ",")) end)
+            @ ["  ])",
+               "  fun switches name = StringMap.member (switching, name)",
                "  (* the raw-address family (PrimIsa.addressGroup; docs/ffi/addresses.md),",
                "     which the elaborator refuses to every SML program *)",
                "  val addresses = StringMap.fromList (List.map (fn n => (n, ())) ["]

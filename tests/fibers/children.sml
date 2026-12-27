@@ -109,4 +109,6 @@ val () =
          say ("in the first: " ^ Bool.toString (Fiber.unpark (valOf (!its), 2)) ^ " " ^ get ());
          IO.close infd; IO.close outfd)
   end
+(* (one that has given its value may have had its turn end before its own end) *)
+val () = drain ()
 val () = say (Int.toString (stat live) ^ " fiber is left, " ^ Int.toString (stat outside) ^ " waits")

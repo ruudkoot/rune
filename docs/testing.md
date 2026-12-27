@@ -3808,7 +3808,7 @@ program on the VM of the address sanitizer, interpreted and at tier 2. `fibers/i
 what they refuse, the ring taken away by a filter
 (`tests/runtime/io_test --ringless`), and to a native executable's.
 `fibers/ends` are the ways a program with fibers ends,
-`fibers/engines` what the stack VM and native code answer, which run no
+`fibers/engines` what the stack VM answers, which runs no
 fibers, `fibers/forks` what a child of `fork` has of its parent's fibers,
 with the system's `fork` and the emulated one, under every setting of the
 collector, and `fibers/images` what an image refuses and what it keeps: the
@@ -3849,7 +3849,36 @@ it goes wrong in the same way everywhere. The programs whose figures no
 schedule moves (`ordered`) print those at every slice, and `results` makes its
 7,200 checks of several results in cells that all fibers share.
 `fibers/turns` runs the programs of `ordered` at the two shortest slices under
-every setting of the collector. A test of a program with fibers that has an
+every setting of the collector, two of them, `numbers` and `caught`, with a
+seventh of its stress.
+
+`fibers/native/NAME` is a program in native code ([native.md](native.md),
+*Fibers*), made at each level, and at `-O1` with the one half and with the
+other half of its functions left to the JIT. Each build runs
+
+* where only a fiber itself gives way (`--slice=0`) and at the slices of 2 and
+  7, which count polls there: as it is, and under every setting of the
+  collector with the heap checked;
+* at the other slices as it is and with a small heap, but the halves not;
+* by the clock, as in `fibers/monitor`, under every setting again, but the
+  halves as they are.
+
+The runs at one slice have to print, allocate and switch the same. Of a program
+of `waiting`, which runs without a slice and by the clock, what it prints alone
+is held, and that of `behind` and `lines` at the slices too. The
+collector's stress is that of the other engines at `-O1`; it collects a fifth
+as often at `-O2` and in the halves, an eleventh as often at `-O0` and by the
+clock, and a 997th as often in the programs that compute for as long as
+their turns last.
+
+`caught` raises through handlers whose
+fiber's stack has grown and been put aside since they were set, and `numbers`
+holds reals, 64-bit integers and pointers across every place where a fiber may
+lose the worker; both run in the suites `aot` and `exe` too, and in those of
+AArch64 and Windows, under a slice of 3 polls, and with them `full`, a read that
+raises as its fiber comes back to it, where what came does not fit the heap.
+
+A test of a program with fibers that has an
 expected output or a count says which schedule it runs in: the slice is a part
 of its input, as the options of a `.vmargs` file are.
 
