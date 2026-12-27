@@ -14,10 +14,12 @@ val {infd, outfd} = IO.pipe ()
 val () = IO.dup2 {old = outfd, new = FS.stdout}
 val () = IO.close outfd
 val go : unit Fiber.wait ref = ref (Fiber.wait ())
-(* it says so once it has read more than the pipe leaves room for *)
+(* it says so once it has read more than the pipe leaves room for, and while
+   the write has more to give than that: the read that leaves no more ends the
+   write too, and then the end of the program and `say` would race *)
 fun reads n =
   let val got = Word8Vector.length (IO.readVec (infd, 60000))
-  in if n < 200000 andalso n + got >= 200000 then say "read" else (); if got = 0 then () else reads (n + got) end
+  in if n < 150000 andalso n + got >= 150000 then say "read" else (); if got = 0 then () else reads (n + got) end
 val _ = Fiber.spawn (fn () => TextIO.output (TextIO.stdOut, again ("0123456789abcdef", 300000)))
 val _ = Fiber.spawn (fn () => (go := Fiber.wait (); Fiber.park (!go); reads 0))
 val () = drain ()
