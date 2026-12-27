@@ -542,7 +542,58 @@ struct
         approx (1.0e~12, #1 (#s svdRank1), 14.0)
         andalso #2 (#s svdRank1) < 1.0e~12 andalso #3 (#s svdRank1) < 1.0e~12);
       check ("svd3x3 tiny positive s1", #1 (#s svdTiny) > 1.0e~100);
-      check ("svd3x3 NaN raises Domain", nan3Raised)
+      check ("svd3x3 NaN raises Domain", nan3Raised);
+
+      (* mat3Identity, mat3RotX/Y/Z, mat3Mul, mat3Transpose, mat3ApplyVec3 *)
+      let
+        val halfPi = Math.pi / 2.0
+        val rx3 = Geom3d.mat3RotX halfPi
+        val ry3 = Geom3d.mat3RotY halfPi
+        val rz3 = Geom3d.mat3RotZ halfPi
+        val rx4 = Geom3d.rotateX4 halfPi
+        val ry4 = Geom3d.rotateY4 halfPi
+        val rz4 = Geom3d.rotateZ4 halfPi
+        val vTest = Geom3d.vec3 (1.25, ~2.5, 3.75)
+        val a3 : Geom3d.mat3 = ((1.0, 2.0, ~1.0), (0.0, 3.0, 4.0), (~2.0, 1.0, 5.0))
+        val b3 : Geom3d.mat3 = ((2.0, ~1.0, 3.0), (4.0, 0.5, ~2.0), (1.0, 2.0, ~1.0))
+        val c3 : Geom3d.mat3 = ((0.5, 1.5, ~2.0), (~1.0, 2.0, 1.0), (3.0, ~0.5, 2.5))
+      in
+        check ("mat3Identity preserves vec3",
+          approxVec3 (0.0, Geom3d.mat3ApplyVec3 (Geom3d.mat3Identity, vTest), vTest));
+        check ("mat3RotX 90deg Y->Z and Z->-Y",
+          approxVec3 (1.0e~12, Geom3d.mat3ApplyVec3 (rx3, Geom3d.unitY), Geom3d.unitZ)
+          andalso approxVec3 (1.0e~12, Geom3d.mat3ApplyVec3 (rx3, Geom3d.unitZ), Geom3d.negVec3 Geom3d.unitY));
+        check ("mat3RotY 90deg Z->X and X->-Z",
+          approxVec3 (1.0e~12, Geom3d.mat3ApplyVec3 (ry3, Geom3d.unitZ), Geom3d.unitX)
+          andalso approxVec3 (1.0e~12, Geom3d.mat3ApplyVec3 (ry3, Geom3d.unitX), Geom3d.negVec3 Geom3d.unitZ));
+        check ("mat3RotZ 90deg X->Y and Y->-X",
+          approxVec3 (1.0e~12, Geom3d.mat3ApplyVec3 (rz3, Geom3d.unitX), Geom3d.unitY)
+          andalso approxVec3 (1.0e~12, Geom3d.mat3ApplyVec3 (rz3, Geom3d.unitY), Geom3d.negVec3 Geom3d.unitX));
+        check ("mat3RotX/Y/Z match rotateX4/Y4/Z4 on arbitrary vector",
+          approxVec3 (1.0e~12, Geom3d.mat3ApplyVec3 (rx3, vTest), Geom3d.transformVec4 (rx4, vTest))
+          andalso approxVec3 (1.0e~12, Geom3d.mat3ApplyVec3 (ry3, vTest), Geom3d.transformVec4 (ry4, vTest))
+          andalso approxVec3 (1.0e~12, Geom3d.mat3ApplyVec3 (rz3, vTest), Geom3d.transformVec4 (rz4, vTest)));
+        check ("mat3Mul associative",
+          approxMat3 (1.0e~12,
+            Geom3d.mat3Mul (Geom3d.mat3Mul (a3, b3), c3),
+            Geom3d.mat3Mul (a3, Geom3d.mat3Mul (b3, c3))));
+        check ("mat3Mul applies right-to-left matching mul4",
+          approxVec3 (1.0e~12,
+            Geom3d.mat3ApplyVec3 (Geom3d.mat3Mul (rz3, rx3), vTest),
+            Geom3d.transformVec4 (Geom3d.mul4 (rz4, rx4), vTest)));
+        check ("mat3Transpose involution and (A*B)^T = B^T * A^T",
+          approxMat3 (0.0, Geom3d.mat3Transpose (Geom3d.mat3Transpose a3), a3)
+          andalso approxMat3 (1.0e~12,
+            Geom3d.mat3Transpose (Geom3d.mat3Mul (a3, b3)),
+            Geom3d.mat3Mul (Geom3d.mat3Transpose b3, Geom3d.mat3Transpose a3)));
+        check ("mat3Transpose orthogonal rotation equals inverse",
+          approxMat3 (1.0e~12,
+            Geom3d.mat3Mul (rx3, Geom3d.mat3Transpose rx3),
+            Geom3d.mat3Identity)
+          andalso approxVec3 (1.0e~12,
+            Geom3d.mat3ApplyVec3 (Geom3d.mat3Transpose rx3, vTest),
+            Geom3d.transformVec4 (Geom3d.transpose4 rx4, vTest)))
+      end
     end
 
   val tests =

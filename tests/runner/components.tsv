@@ -516,6 +516,7 @@ lib/math/algebra/*	math/algebra
 tests/lib/math/algebra/*	math/algebra
 lib/math/data/*	math/data
 tests/lib/math/data/*	math/data
+tests/runner/math-data-bomb-bound.sml	math/data
 lib/math/nt/*	math/nt
 tests/lib/math/nt/*	math/nt
 examples/math/nt_factoring_and_ecpp*	math/nt
@@ -600,6 +601,7 @@ lib/pretty/*	pretty
 tests/lib/pretty/*	pretty
 lib/protobuf/*	protobuf
 tests/lib/protobuf/*	protobuf
+tests/runner/protobuf-bomb-bound.sml	protobuf
 lib/random/*	random
 tests/lib/random/*	random
 lib/rational/*	rational
@@ -665,6 +667,7 @@ examples/tar/*	tar
 tests/runner/tar*	tar
 lib/tensor/io/*	tensor/io
 tests/lib/tensor/io/*	tensor/io
+tests/runner/tensor-io-bomb-bound.sml	tensor/io
 lib/tensor/image/*	tensor/image
 tests/lib/tensor/image/*	tensor/image
 lib/tensor/audio/*	tensor/audio

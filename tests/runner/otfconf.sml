@@ -572,7 +572,21 @@ struct
                      }
                    else ()
                  val gids = pickSampleGids (f, nG)
-                 val () = List.app (fn g => ignore (OpenTypeOutline.glyphOutline (f, g))) gids
+                 val outlined =
+                   List.exists (fn t => Option.isSome (OpenType.rawTable (f, t))) ["glyf", "CFF ", "CFF2"]
+                 val () =
+                   if outlined then
+                     List.app (fn g => ignore (OpenTypeOutline.glyphOutline (f, g))) gids
+                   else
+                     case gids of
+                       [] => ()
+                     | g :: _ =>
+                         ((ignore (OpenTypeOutline.glyphOutline (f, g));
+                           raise OpenType.OpenTypeError {
+                             code = OpenType.CorruptTable, offset = NONE,
+                             message = "bitmap-only font unexpectedly produced an outline"
+                           })
+                          handle OpenType.OpenTypeError {code = OpenType.MissingRequiredTable, ...} => ())
                  val cmapStr =
                    String.concatWith "," (List.map (fn cp =>
                      let val g = getOpt (OpenType.glyphId (f, cp), 0)
@@ -623,22 +637,29 @@ struct
     "ft_lib = ctypes.c_void_p()",
     "assert ft.FT_Init_FreeType(ctypes.byref(ft_lib)) == 0",
     "",
-    "def ft_verify(path, face_idx, cps, full_render):",
+    "def ft_verify(path, face_idx, cps, full_render, outlined=True):",
     "    face = ctypes.c_void_p()",
     "    err = ft.FT_New_Face(ft_lib, path.encode('utf-8'), face_idx, ctypes.byref(face))",
     "    if err != 0: return f'FreeType FT_New_Face error {err}'",
     "    try:",
-    "        if ft.FT_Set_Pixel_Sizes(face, 0, 32) != 0:",
-    "            return 'FreeType FT_Set_Pixel_Sizes failed'",
+    "        if outlined:",
+    "            if ft.FT_Set_Pixel_Sizes(face, 0, 32) != 0:",
+    "                return 'FreeType FT_Set_Pixel_Sizes failed'",
+    "        else:",
+    "            if ft.FT_Select_Size(face, 0) != 0:",
+    "                return 'FreeType FT_Select_Size failed'",
     "        for cp, exp_gid in cps:",
     "            got_gid = ft.FT_Get_Char_Index(face, ctypes.c_ulong(cp))",
     "            if got_gid != exp_gid:",
     "                return f'FreeType cmap mismatch U+{cp:04X}: ft={got_gid} rune={exp_gid}'",
-    "            if got_gid > 0:",
+    "            if got_gid > 0 and outlined:",
     "                if ft.FT_Load_Glyph(face, got_gid, 1) != 0:",
     "                    return f'FreeType FT_Load_Glyph NO_SCALE failed gid={got_gid}'",
     "                if full_render and ft.FT_Load_Glyph(face, got_gid, 4) != 0:",
     "                    return f'FreeType FT_Load_Glyph RENDER failed gid={got_gid}'",
+    "            elif got_gid > 0:",
+    "                if ft.FT_Load_Glyph(face, got_gid, 4 | (1 << 20)) != 0:",
+    "                    return f'FreeType FT_Load_Glyph RENDER|COLOR failed gid={got_gid}'",
     "    finally:",
     "        ft.FT_Done_Face(face)",
     "    return None",
@@ -698,7 +719,8 @@ struct
     "                fadv, flsb = hmtx[gorder[g]]",
     "                if fadv != radv or flsb != rlsb:",
     "                    raise ValueError(f'hmtx gid={g}: fontTools=({fadv},{flsb}) rune=({radv},{rlsb})')",
-    "            ft_err = ft_verify(path, fi, ft_cps, is_rune)",
+    "            outlined = any(t in tt for t in ('glyf', 'CFF ', 'CFF2'))",
+    "            ft_err = ft_verify(path, fi, ft_cps, is_rune, outlined)",
     "            if ft_err is not None:",
     "                file_err[idx] = f'face {fi}: {ft_err}'",
     "        except Exception as e:",

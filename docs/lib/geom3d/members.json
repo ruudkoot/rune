@@ -741,6 +741,55 @@
     },
     {
      "kind": "val",
+     "name": "mat3Identity",
+     "spec": "val mat3Identity : mat3",
+     "doc": "The 3x3 row-major identity matrix.\n\n**Example** `let val v = mat3ApplyVec3 (mat3Identity, vec3 (1.0, 2.0, 3.0)) in Real.== (#dx v, 1.0) andalso Real.== (#dz v, 3.0) end`\n\n",
+     "page": "sig/GEOM3D.md#val-mat3identity"
+    },
+    {
+     "kind": "val",
+     "name": "mat3RotX",
+     "spec": "val mat3RotX : real -> mat3",
+     "doc": "`mat3RotX rad` builds the right-handed 3x3 rotation matrix by `rad` radians around `+X`.\n\n**Example** `Real.abs (#dz (mat3ApplyVec3 (mat3RotX (Math.pi / 2.0), unitY)) - 1.0) < 1.0e~12`\n\n",
+     "page": "sig/GEOM3D.md#val-mat3rotx"
+    },
+    {
+     "kind": "val",
+     "name": "mat3RotY",
+     "spec": "val mat3RotY : real -> mat3",
+     "doc": "`mat3RotY rad` builds the right-handed 3x3 rotation matrix by `rad` radians around `+Y`.\n\n**Example** `Real.abs (#dx (mat3ApplyVec3 (mat3RotY (Math.pi / 2.0), unitZ)) - 1.0) < 1.0e~12`\n\n",
+     "page": "sig/GEOM3D.md#val-mat3roty"
+    },
+    {
+     "kind": "val",
+     "name": "mat3RotZ",
+     "spec": "val mat3RotZ : real -> mat3",
+     "doc": "`mat3RotZ rad` builds the right-handed 3x3 rotation matrix by `rad` radians around `+Z`.\n\n**Example** `Real.abs (#dy (mat3ApplyVec3 (mat3RotZ (Math.pi / 2.0), unitX)) - 1.0) < 1.0e~12`\n\n",
+     "page": "sig/GEOM3D.md#val-mat3rotz"
+    },
+    {
+     "kind": "val",
+     "name": "mat3Mul",
+     "spec": "val mat3Mul : mat3 * mat3 -> mat3",
+     "doc": "`mat3Mul (a, b)` multiplies 3x3 row-major matrices `a` and `b` so `b` applies first and `a` applies second.\n\n**Example** `let val m = mat3Mul (mat3RotZ (Math.pi / 2.0), mat3RotX (Math.pi / 2.0)) val v = mat3ApplyVec3 (m, unitY) in Real.abs (#dz v - 1.0) < 1.0e~12 end`\n\n",
+     "page": "sig/GEOM3D.md#val-mat3mul"
+    },
+    {
+     "kind": "val",
+     "name": "mat3Transpose",
+     "spec": "val mat3Transpose : mat3 -> mat3",
+     "doc": "`mat3Transpose m` returns the transpose of 3x3 row-major matrix `m`.\n\n**Example** `Real.== (#dz (mat3ApplyVec3 (mat3Transpose ((1.0, 0.0, 0.0), (0.0, 0.0, 1.0), (0.0, 0.0, 0.0)), unitY)), 1.0)`\n\n",
+     "page": "sig/GEOM3D.md#val-mat3transpose"
+    },
+    {
+     "kind": "val",
+     "name": "mat3ApplyVec3",
+     "spec": "val mat3ApplyVec3 : mat3 * vec3 -> vec3",
+     "doc": "`mat3ApplyVec3 (m, v)` multiplies 3x3 row-major matrix `m` by column vector `v`.\n\n**Example** `Real.== (#dx (mat3ApplyVec3 (((2.0, 0.0, 0.0), (0.0, 3.0, 0.0), (0.0, 0.0, 4.0)), vec3 (1.0, 2.0, 3.0))), 2.0)`\n\n",
+     "page": "sig/GEOM3D.md#val-mat3applyvec3"
+    },
+    {
+     "kind": "val",
      "name": "det3x3",
      "spec": "val det3x3 : mat3 -> real",
      "doc": "`det3x3 (r0, r1, r2)` returns the determinant of the 3x3 row-major matrix with rows `r0`, `r1`, and `r2`.\n\n**Example** `Real.abs (det3x3 ((1.0, 0.0, 0.0), (0.0, 2.0, 0.0), (0.0, 0.0, ~3.0)) + 6.0) < 1.0e~14`\n\n",

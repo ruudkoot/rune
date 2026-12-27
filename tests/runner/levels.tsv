@@ -1478,6 +1478,7 @@ slow	lib/math/curve/ell_alg_ff	28.0
 slow	lib/math/curve/ell_arith_db	296.9
 slow	lib/math/curve/hyperell_suite	107.6
 slow	lib/math/curve/props	18.9
+slow	lib/math/data/@bomb-bound	4.4
 slow	lib/math/float/@examples	15.3
 slow	lib/math/float/complex_special	4.4
 slow	lib/math/float/linalg_spline	6.0
@@ -1853,6 +1854,7 @@ slow	lib/tensor/blas_test	8.1
 slow	lib/tensor/cdist_pdist_test	6.4
 slow	lib/tensor/dtype_test	5.1
 slow	lib/tensor/einsum_test	7.8
+slow	lib/tensor/io/@bomb-bound	5.8
 slow	lib/tensor/io/@check	4.0
 slow	lib/tensor/io/bridge_test	12.9
 slow	lib/tensor/io/npz_safetensors_test	13.0

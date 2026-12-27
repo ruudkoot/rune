@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`GEOM3D`](../sig/GEOM3D.md) |
 | Status | required |
-| Members | 109 |
+| Members | 116 |
 | Tests | not listed |
 | Source | [lib/geom3d/geom3d.sml](../../../../lib/geom3d/geom3d.sml) |
 
@@ -69,6 +69,13 @@ What each means is on [`GEOM3D`](../sig/GEOM3D.md); the types are this structure
 | val | [`lerp3`](../sig/GEOM3D.md#val-lerp3) | `point3 * point3 * real -> point3` |
 | val | [`lerpPt3`](../sig/GEOM3D.md#val-lerppt3) | `real -> point3 * point3 -> point3` |
 | val | [`lookAt`](../sig/GEOM3D.md#val-lookat) | `{eye : point3, target : point3, up : vec3} -> mat4` |
+| val | [`mat3ApplyVec3`](../sig/GEOM3D.md#val-mat3applyvec3) | `mat3 * vec3 -> vec3` |
+| val | [`mat3Identity`](../sig/GEOM3D.md#val-mat3identity) | `mat3` |
+| val | [`mat3Mul`](../sig/GEOM3D.md#val-mat3mul) | `mat3 * mat3 -> mat3` |
+| val | [`mat3RotX`](../sig/GEOM3D.md#val-mat3rotx) | `real -> mat3` |
+| val | [`mat3RotY`](../sig/GEOM3D.md#val-mat3roty) | `real -> mat3` |
+| val | [`mat3RotZ`](../sig/GEOM3D.md#val-mat3rotz) | `real -> mat3` |
+| val | [`mat3Transpose`](../sig/GEOM3D.md#val-mat3transpose) | `mat3 -> mat3` |
 | val | [`mat4Compose`](../sig/GEOM3D.md#val-mat4compose) | `{rotation : quat, scale : vec3, translation : vec3} -> mat4` |
 | val | [`mat4Decompose`](../sig/GEOM3D.md#val-mat4decompose) | `mat4 -> {rotation : quat, scale : vec3, translation : vec3} option` |
 | val | [`mul4`](../sig/GEOM3D.md#val-mul4) | `mat4 * mat4 -> mat4` |

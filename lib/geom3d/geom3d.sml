@@ -2059,6 +2059,64 @@ struct
 
   (* ---- 2x2 and 3x3 small matrix linear algebra ---- *)
 
+  val mat3Identity : mat3 =
+    ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
+
+  fun mat3RotX (rad : real) : mat3 =
+    let
+      val c = Math.cos rad
+      val s = Math.sin rad
+    in
+      ((1.0, 0.0, 0.0),
+       (0.0, c,   ~s),
+       (0.0, s,   c))
+    end
+
+  fun mat3RotY (rad : real) : mat3 =
+    let
+      val c = Math.cos rad
+      val s = Math.sin rad
+    in
+      ((c,   0.0, s),
+       (0.0, 1.0, 0.0),
+       (~s,  0.0, c))
+    end
+
+  fun mat3RotZ (rad : real) : mat3 =
+    let
+      val c = Math.cos rad
+      val s = Math.sin rad
+    in
+      ((c,   ~s,  0.0),
+       (s,   c,   0.0),
+       (0.0, 0.0, 1.0))
+    end
+
+  fun mat3Mul (((a00, a01, a02), (a10, a11, a12), (a20, a21, a22)) : mat3,
+               ((b00, b01, b02), (b10, b11, b12), (b20, b21, b22)) : mat3) : mat3 =
+    ((a00 * b00 + a01 * b10 + a02 * b20,
+      a00 * b01 + a01 * b11 + a02 * b21,
+      a00 * b02 + a01 * b12 + a02 * b22),
+     (a10 * b00 + a11 * b10 + a12 * b20,
+      a10 * b01 + a11 * b11 + a12 * b21,
+      a10 * b02 + a11 * b12 + a12 * b22),
+     (a20 * b00 + a21 * b10 + a22 * b20,
+      a20 * b01 + a21 * b11 + a22 * b21,
+      a20 * b02 + a21 * b12 + a22 * b22))
+
+  fun mat3Transpose (((a00, a01, a02), (a10, a11, a12), (a20, a21, a22)) : mat3) : mat3 =
+    ((a00, a10, a20),
+     (a01, a11, a21),
+     (a02, a12, a22))
+
+  fun mat3ApplyVec3 (((a00, a01, a02), (a10, a11, a12), (a20, a21, a22)) : mat3,
+                     {dx, dy, dz} : vec3) : vec3 =
+    {
+      dx = a00 * dx + a01 * dy + a02 * dz,
+      dy = a10 * dx + a11 * dy + a12 * dz,
+      dz = a20 * dx + a21 * dy + a22 * dz
+    }
+
   fun hypot2 (x : real, y : real) : real =
     let
       val ax = Real.abs x

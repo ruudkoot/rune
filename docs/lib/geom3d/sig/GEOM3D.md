@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 109 of 109 entries documented |
+| Documentation | 116 of 116 entries documented |
 | Tests | not listed |
 | Source | [lib/geom3d/geom3d\_sig.sml](../../../../lib/geom3d/geom3d_sig.sml) |
 
@@ -188,6 +188,13 @@ sig
     <a href="#fld-closestpointtriangle3.bary">bary</a> : real * real * real,
     <a href="#fld-closestpointtriangle3.distsq">distSq</a> : real
   }
+  val <a href="#val-mat3identity">mat3Identity</a> : mat3
+  val <a href="#val-mat3rotx">mat3RotX</a> : real -&gt; mat3
+  val <a href="#val-mat3roty">mat3RotY</a> : real -&gt; mat3
+  val <a href="#val-mat3rotz">mat3RotZ</a> : real -&gt; mat3
+  val <a href="#val-mat3mul">mat3Mul</a> : mat3 * mat3 -&gt; mat3
+  val <a href="#val-mat3transpose">mat3Transpose</a> : mat3 -&gt; mat3
+  val <a href="#val-mat3applyvec3">mat3ApplyVec3</a> : mat3 * vec3 -&gt; vec3
   val <a href="#val-det3x3">det3x3</a> : mat3 -&gt; real
   val <a href="#val-svd2x2">svd2x2</a> : real * real * real * real -&gt; {
     <a href="#fld-svd2x2.u">u</a> : real * real * real * real,
@@ -1452,6 +1459,76 @@ val closestPointTriangle3 : (point3 * point3 * point3) * point3 -> {
 | <a name="fld-closestpointtriangle3.distsq"></a>`distSq` | `real` |  |
 
 ## 2x2 and 3x3 small matrix linear algebra
+
+### <a name="val-mat3identity"></a>`mat3Identity`
+
+```sml
+val mat3Identity : mat3
+```
+
+The 3x3 row-major identity matrix.
+
+**Example** `let val v = mat3ApplyVec3 (mat3Identity, vec3 (1.0, 2.0, 3.0)) in Real.== (#dx v, 1.0) andalso Real.== (#dz v, 3.0) end`
+
+### <a name="val-mat3rotx"></a>`mat3RotX`
+
+```sml
+val mat3RotX : real -> mat3
+```
+
+`mat3RotX rad` builds the right-handed 3x3 rotation matrix by `rad` radians around `+X`.
+
+**Example** `Real.abs (#dz (mat3ApplyVec3 (mat3RotX (Math.pi / 2.0), unitY)) - 1.0) < 1.0e~12`
+
+### <a name="val-mat3roty"></a>`mat3RotY`
+
+```sml
+val mat3RotY : real -> mat3
+```
+
+`mat3RotY rad` builds the right-handed 3x3 rotation matrix by `rad` radians around `+Y`.
+
+**Example** `Real.abs (#dx (mat3ApplyVec3 (mat3RotY (Math.pi / 2.0), unitZ)) - 1.0) < 1.0e~12`
+
+### <a name="val-mat3rotz"></a>`mat3RotZ`
+
+```sml
+val mat3RotZ : real -> mat3
+```
+
+`mat3RotZ rad` builds the right-handed 3x3 rotation matrix by `rad` radians around `+Z`.
+
+**Example** `Real.abs (#dy (mat3ApplyVec3 (mat3RotZ (Math.pi / 2.0), unitX)) - 1.0) < 1.0e~12`
+
+### <a name="val-mat3mul"></a>`mat3Mul`
+
+```sml
+val mat3Mul : mat3 * mat3 -> mat3
+```
+
+`mat3Mul (a, b)` multiplies 3x3 row-major matrices `a` and `b` so `b` applies first and `a` applies second.
+
+**Example** `let val m = mat3Mul (mat3RotZ (Math.pi / 2.0), mat3RotX (Math.pi / 2.0)) val v = mat3ApplyVec3 (m, unitY) in Real.abs (#dz v - 1.0) < 1.0e~12 end`
+
+### <a name="val-mat3transpose"></a>`mat3Transpose`
+
+```sml
+val mat3Transpose : mat3 -> mat3
+```
+
+`mat3Transpose m` returns the transpose of 3x3 row-major matrix `m`.
+
+**Example** `Real.== (#dz (mat3ApplyVec3 (mat3Transpose ((1.0, 0.0, 0.0), (0.0, 0.0, 1.0), (0.0, 0.0, 0.0)), unitY)), 1.0)`
+
+### <a name="val-mat3applyvec3"></a>`mat3ApplyVec3`
+
+```sml
+val mat3ApplyVec3 : mat3 * vec3 -> vec3
+```
+
+`mat3ApplyVec3 (m, v)` multiplies 3x3 row-major matrix `m` by column vector `v`.
+
+**Example** `Real.== (#dx (mat3ApplyVec3 (((2.0, 0.0, 0.0), (0.0, 3.0, 0.0), (0.0, 0.0, 4.0)), vec3 (1.0, 2.0, 3.0))), 2.0)`
 
 ### <a name="val-det3x3"></a>`det3x3`
 

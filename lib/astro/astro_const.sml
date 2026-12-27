@@ -446,24 +446,19 @@ struct
   fun toGVec ({x, y, z} : vec3) : Geom3d.vec3 = {dx = x, dy = y, dz = z}
   fun fromGVec ({dx, dy, dz} : Geom3d.vec3) : vec3 = {x = dx, y = dy, z = dz}
 
-  fun toMat4 (m : mat3) : Geom3d.mat4 =
-    Geom3d.fromCols4 (Vector.fromList [
-      #r00 m, #r10 m, #r20 m, 0.0,
-      #r01 m, #r11 m, #r21 m, 0.0,
-      #r02 m, #r12 m, #r22 m, 0.0,
-      0.0,    0.0,    0.0,    1.0
-    ])
+  fun toGMat3 (m : mat3) : Geom3d.mat3 =
+    ((#r00 m, #r01 m, #r02 m),
+     (#r10 m, #r11 m, #r12 m),
+     (#r20 m, #r21 m, #r22 m))
 
-  fun fromMat4 (m4 : Geom3d.mat4) : mat3 =
-    let
-      val c = Geom3d.toCols4 m4
-    in
-      {
-        r00 = Vector.sub (c, 0), r01 = Vector.sub (c, 4), r02 = Vector.sub (c, 8),
-        r10 = Vector.sub (c, 1), r11 = Vector.sub (c, 5), r12 = Vector.sub (c, 9),
-        r20 = Vector.sub (c, 2), r21 = Vector.sub (c, 6), r22 = Vector.sub (c, 10)
-      }
-    end
+  fun fromGMat3 (((r00, r01, r02),
+                  (r10, r11, r12),
+                  (r20, r21, r22)) : Geom3d.mat3) : mat3 =
+    {
+      r00 = r00, r01 = r01, r02 = r02,
+      r10 = r10, r11 = r11, r12 = r12,
+      r20 = r20, r21 = r21, r22 = r22
+    }
 
   fun vec3 (x, y, z) = {x = x, y = y, z = z}
 
@@ -543,22 +538,22 @@ struct
           end
       end
 
-  val mat3Identity : mat3 = fromMat4 Geom3d.identity4
+  val mat3Identity : mat3 = fromGMat3 Geom3d.mat3Identity
 
-  fun mat3RotX a : mat3 = fromMat4 (Geom3d.rotateX4 (~a))
+  fun mat3RotX a : mat3 = fromGMat3 (Geom3d.mat3RotX (~a))
 
-  fun mat3RotY a : mat3 = fromMat4 (Geom3d.rotateY4 (~a))
+  fun mat3RotY a : mat3 = fromGMat3 (Geom3d.mat3RotY (~a))
 
-  fun mat3RotZ a : mat3 = fromMat4 (Geom3d.rotateZ4 (~a))
+  fun mat3RotZ a : mat3 = fromGMat3 (Geom3d.mat3RotZ (~a))
 
   fun mat3Mul (a : mat3, b : mat3) : mat3 =
-    fromMat4 (Geom3d.mul4 (toMat4 a, toMat4 b))
+    fromGMat3 (Geom3d.mat3Mul (toGMat3 a, toGMat3 b))
 
   fun mat3Transpose (m : mat3) : mat3 =
-    fromMat4 (Geom3d.transpose4 (toMat4 m))
+    fromGMat3 (Geom3d.mat3Transpose (toGMat3 m))
 
   fun mat3Apply (m : mat3, v : vec3) : vec3 =
-    fromGVec (Geom3d.transformVec4 (toMat4 m, toGVec v))
+    fromGVec (Geom3d.mat3ApplyVec3 (toGMat3 m, toGVec v))
 
   fun mat3ApplyPv (m : mat3, {pos, vel} : pv3) : pv3 = {
     pos = mat3Apply (m, pos),

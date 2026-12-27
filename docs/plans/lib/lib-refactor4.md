@@ -150,7 +150,7 @@ non-ASCII bytes, `0` `_prim`) and `bin/runedoc --lint` (`0` diagnostics).
 | **M9** | Domain Sciences splitting & consolidation: split `astro/{io,ephem,healpix}`, `bio/io` (+ `bio/relation`), `chem/io`, `gis/network/io`; wire `astro` & `chem` onto `lib/units` `PhysConst` (CODATA 2022) & align WGS84/GRS80; replace `AstroConst` vec3/mat3 with `Geom3d`, 3x `astro` KD-trees with `Geom3dSpatial`, `AstroCosmo.adaptiveQuad` with `Integrate.quad`, `AstroOrbit.brentRoot` with `Optimize.brent`, `BioPhyloInfer.brentMinimize` with `Optimize.brentMin`, `AstroTime.deltaTSeconds` with `Calendar`/`CalAstro`, `BioFmIndex` SA-IS with `SuffixArray`, `GeoRoute` unrestricted Dijkstra/A* with `GraphPath`, `GisProtoWire` with `ProtoWire`, `ChemQuantum.marchingCubes` with triclinic-aware `MeshImplicit` (fixing `nx*ny*nz` overflow), `ChemReaction` RREF with `RatMat`; fix `GisLimits` & `ChemLimits.validate` | M2, M4, M5, M6, M7 | **Done (2026-12-26)** |
 | **M10** | Cross-library API uniformity (`<Lib>Error`, `<Lib>Limits`, `<Lib>Backend`, `<Lib>Pretty`/`<Lib>Repl`): add `FinanceError`/`FinanceLimits`, `AstroLimits`, unify all refactored `*Error`/`*Limits`/`*Backend` signatures; migrate all 14 existing `*Repl` modules onto `PrettyRepl` (fixing 4 UTF-8 width bugs & 3 private `utf8Cols`); add REPL printers for `Rational`, core `lib/math/*`, `PariGen`, `Astro`, `Bio`, `Gis`, `Finance`, `Graph`; convert `External equivalents:` -> checked `Equivalents:` and ensure all new/refactored signatures document `Equivalents:` | M4, M5, M6, M7, M8, M9 | **Done (2026-12-26)** |
 | **M11** | Repo-wide hygiene, `ConfHarness` v4, Area taxonomy & Tier-A alignment: upgrade `ConfHarness` & migrate `binfmtconf`, `binfmt-bomb-bound`, `mdconf`, `jsonconf`, and all 71 `*conf` runners; remove all hardcoded `/home/ruud` & `/tmp/opencode` paths; dedup `src/`/`tools/` `isDir`/`trim`/`mkdirs`/`rmTree`; reorganize `docs/lib/README.md`, `Makefile` `DOCS_OVERVIEW`, `lib/*/README.md`, `*_sig.sml` to canonical Areas + parent-area colocation (moving `chem/draw` -> `Science and engineering`, fixing 7 raw-path H1 titles & `# CSV`, refreshing stale READMEs); prune `tests/runner/libhosts.sml` to the 17 mandatory compiler-portable libraries & sync `AGENTS.md`, `Makefile` `REPL_LIBS`, `tools.sml` `replLibs` | M7, M8, M9, M10 | **Done (2026-12-26)** |
-| **M12** | Permanent guards, 16 MiB `@bomb-bound` proofs & final repo-wide closure gate: tighten Guard 3 (`wideToks`) and install 5 new automated guards in `buildchecks.sml`; add 16 MiB `@bomb-bound` tests for `MathData` gzip, `ProtoWire`, `TensorBundle`, `ChemQuantum`, `GisLimits`; verify `<= 1.05x` perf, bootstrap/reproducibility, MLton + Poly/ML compiler builds & 17-lib `test-lib-hosts`, full `test-lib`, `docs-consistency`, `bin/rune-external`, and record `## Outcome` | M11 | Planned |
+| **M12** | Permanent guards, 16 MiB `@bomb-bound` proofs & final repo-wide closure gate: tighten Guard 3 (`wideToks`) and install 5 new automated guards in `buildchecks.sml`; add 16 MiB `@bomb-bound` tests for `MathData` gzip, `ProtoWire`, `TensorBundle`, `ChemQuantum`, `GisLimits`; verify `<= 1.05x` perf, bootstrap/reproducibility, MLton + Poly/ML compiler builds & 17-lib `test-lib-hosts`, full `test-lib`, `docs-consistency`, `bin/rune-external`, and record `## Outcome` | M11 | **Done (2026-12-27)** |
 
 ---
 
@@ -3136,6 +3136,80 @@ end
      - Self-contained `bin/rune-external` conformance suites (`0` failures)
   4. Record `## Outcome` below with verified before/after library count, LOC
      delta, performance ratios, resolved bugs, and gate outputs.
+
+---
+
+## Outcome
+
+Completed milestones `M0` through `M12` on branch `scientific_math_library_refactor` (base `28895405d5`, fast-forwarded to `ffe97c5847` / PR #132):
+
+- **Milestone Commit History (`M0`-`M12`)**:
+  - `M0` (`c0d5076646`): 6-shard audit, `D1`-`D15` approval, `B1`-`B46` catalog, and 21 verified public SML '97 signatures.
+  - `M1` (`38f9dbdc05`): Base rebuild at `ffe97c5847`, baseline capture, `chemconf` dispatch (`B4`), `Makefile` `test-bio`/`test-nlp`/quotes (`B5`), `components.tsv` (`B9`), opaque `Geom2d` sealing (`B11`).
+  - `M2` (`0a64afe4b4`): Zero-`.plan`-churn foundations (`lib/protobuf`, `lib/suffix`, `lib/pretty/repl`, `Geom3dSpatial` `KdTree`/`Octree`, slim `lib/tensor/io` + `TensorBundle` + split domain bridges).
+  - `M3` (`b0e6d78d4c`): `lib/math/data` extraction (`B6`, `B12`), zero-`tensor` `lib/math/float` + `LinAlg` retirement + `TensorOptimize`, `ExactLinAlg` deletion (`B30`), `TensorDtype.isExact` fix (`B26`).
+  - `M4` (`3894b4f871`): Pure math (`lib/math/*`), `GroebnerFn` & `Ntt` -> `lib/math/poly`, `lib/logic` cleanup, `perm_sig.sml`, `MatCtx.subMat` (`B33`), `BallCalc`/`BallAnalysis` + `MathError` (`B34`), leading `prec : int` (`B39`), primality/Tonelli-Shanks/LLL deduplication.
+  - `M5` (`54e764cb95`): `lib/stats/core` replacing `lib/math/stats`, `lib/stats` wired onto `lib/fft`, `lib/fft` & `lib/autograd` & `lib/sparse` deduplication and `SparseBackend`/`SparseError`/`SparseLimits` fixes (`B37`, `B38`).
+  - `M6` (`13f723bcaa`): `lib/graph/{exact,sparse}`, `lib/dot/graph`, `lib/mesh/{csg,geom}`, `UnitAutograd` (`B27`, `B40`), `UnitTensor` (`B31`), `GradLapack` (`B32`), opaque `*Simplex` (`B11`).
+  - `M7` (`f393a30faa`): `VizText` + `VizLabel`, `lib/calendar/plot`, `GraphVizTikz`, `bio/plot` & `nlp/draw` renames (`B29`, `B42`), `*Theme` & `toPanel` & `toImage` unification (`B41`).
+  - `M8` (`0983f33ea2`): `lib/nlp/{tokenizers,morph}`, `NnTokenizer` rebase (`B20`, `B21`), `lib/nlp/speech` on `lib/fft` (`B18`), `lib/nn/whisper` (`B23`), `NnOps`, `TensorBundle`/`ProtoWire`/`SuffixArray` migrations, `NlpSpan`/`NlpStats` fixes (`B24`, `B25`).
+  - `M9` (`e39e191003`): Domain splits `lib/astro/{io,ephem,healpix}`, `lib/bio/io`, `lib/chem/io`, `lib/gis/network/io`, `PhysConst` CODATA 2022 (`B22`), `MeshImplicit` triclinic `marchingCubes` (`B17`), `ChemLimits.validate` (`B15`), `GisLimits` `IntInf.int` cap (`B16`).
+  - `M10` (`aa6c241911`): Uniform `<Lib>Error`, `<Lib>Limits`, `<Lib>Backend`, `PrettyRepl` (`B28`, `B46`), new REPL printers, `FinanceError`/`FinanceLimits` (`B19`, `B36`), checked `Equivalents:` (`B44`).
+  - `M11` (`afaed3d974`): `ConfHarness` v4 & `binfmtconf`/`binfmt-bomb-bound`/`mdconf`/`jsonconf` migrations (`B10`), removal of remaining host/temp paths (`B7`), 21 canonical Areas + README refreshes (`B43`, `B45`), 17-library `libhosts.sml` + `AGENTS.md` + `REPL_LIBS` sync (`B9`).
+  - `M12` (M12 closure commit / `HEAD` after Gate 1/2): Tightened Guard 3 (`wideToks`, `B8`), Guards 6-10 in `tests/runner/buildchecks.sml`, 5 new 16 MiB `@bomb-bound` suites, `Geom3d` zero-alloc `mat3` tuple ops & `AstroPhot` slice optimization, `tests/lib/font/diff_oracles.sml` & `tests/runner/otfconf.sml` fixes, and full Gate 1 closure verification.
+
+### Architectural, Bug-Fix & Hygiene Totals
+- **Design Decisions (`D1`-`D15`) & Bugs (`B1`-`B46`)**: Implemented all 15 approved architectural decisions and resolved all 46 cataloged bugs (`B1`-`B3` verified resolved at `ffe97c5847`; `B4`-`B46` resolved across `M1`-`M12`).
+- **Structural & Library Metrics (`28895405d5` -> M12 working tree)**:
+  - Non-generated `lib/*/library.build` libraries: **`204` -> `227`**.
+  - `lib/` `.sml`/`.sig`/`library.build` files: **`3,778` -> `3,893`**, **`2,003,309` LOC** (`lib/` diff `28895405d5`..M12: `1,121 files changed, +42,751 / -43,258`, net **`-507` lines** even after adding `lib/protobuf`, `lib/suffix`, `lib/pretty/repl`, `lib/math/data`, `lib/stats/core`, `lib/calendar/plot`, `lib/dot/graph`, `lib/graph/{exact,sparse}`, `lib/mesh/{csg,geom}`, `lib/nn/whisper`, `lib/nlp/{tokenizers,morph}`, `lib/astro/{io,ephem,healpix}`, `lib/bio/io`, `lib/chem/io`, `lib/gis/network/io`, `lib/tensor/{image,audio,relation,realinf}`, and 16 MiB `@bomb-bound` tests).
+  - Total `.sml`/`.sig`/`library.build` across `lib/` + `src/` + `tools/` + `tests/runner/`: **`2,243,764` LOC**; whole-repo diff `28895405d5`..M12: `3,445 files changed, +104,479 / -77,359`.
+- **Permanent Guards & 16 MiB `@bomb-bound` Proofs (`M12`)**:
+  - `tests/runner/buildchecks.sml` enforces **`Guards 1-10`**, including tightened Guard 3 (`hygiene-word31` with narrowed `wideToks`) and 5 new automated guards: Guard 6 (`hygiene-no-host-paths`), Guard 7 (`hygiene-external-dispatch`), Guard 8 (`hygiene-area-colocation`), Guard 9 (`hygiene-lib-registries`), and Guard 10 (`hygiene-equivalents-tag`).
+  - Added 5 new 16 MiB capped-heap `@bomb-bound` suites: `MathData` (`tests/runner/math-data-bomb-bound.sml`), `ProtoWire` (`tests/runner/protobuf-bomb-bound.sml`), `TensorBundle` (`tests/runner/tensor-io-bomb-bound.sml`), `ChemQuantum` (`tests/runner/chem-bomb-bound.sml`), and `GisLimits` (`tests/runner/gis-bomb-bound.sml`), bringing `@bomb-bound` + `@stream-bound` to **`76/76 PASS`**.
+- **M12 Gate Fixes & Hot-Path Optimizations**:
+  - `Geom3d` / `AstroConst`: added zero-allocation row-major tuple `mat3` ops (`mat3Identity`, `mat3RotX`/`mat3RotY`/`mat3RotZ`, `mat3Mul`, `mat3Transpose`, `mat3ApplyVec3`) in `lib/geom3d/`, eliminating `mat4` vector boxing in `AstroConst` (`astro` `0.929x` baseline instructions).
+  - `lib/astro/astro_phot.sml`: replaced per-iteration `Vector.tabulate` + `Stats.summarize` inside `sigmaClipped` with in-place `ArraySort.sortSlice`, `sortedMedianSlice`, and Welford `sliceMoments`.
+  - `tests/lib/font/diff_oracles.sml`: added `TEXMFVAR` `luatex-cache` symlinking, increased `lualatex` timeout (`30s` -> `120s`), and cleaned up temporary directories via `rmTempDir` across all 5 oracles.
+  - `tests/runner/otfconf.sml`: fixed `checkPositive` handling for bitmap-only CBDT/CBLC fonts (`/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf`) by checking for `glyf`/`CFF `/`CFF2` tables before invoking `OpenTypeOutline.glyphOutline` and verifying `OpenType.MissingRequiredTable` otherwise.
+
+### Performance Gate (`<= 1.05x` Baseline)
+- **`perf-check` tier**: **`66/66 PASS`**.
+- **`-O2 bin/runevm --heap-size 67108864 --count` (all 14 scientific library benchmarks vs M1 baseline)**: max instruction ratio **`1.033x`** (within `<= 1.05x`), with notable speedups on `astro` (**`0.929x`**), `bio` (**`0.822x`**), and `mesh` (**`0.891x`**):
+
+| Benchmark | Source | Baseline Inst | Measured Inst | Inst Ratio | Measured Bytes (Ratio) | Measured Objects (Ratio) | Status |
+|---|---|---:|---:|---:|---:|---:|---|
+| `tensor` | `tests/lib/tensor/bench.sml` | 2,520,840 | 2,528,806 | **1.003x** | 2,474,216 (1.013x) | 66,450 (1.018x) | **PASS** |
+| `sparse` | `tests/lib/sparse/mat_algebra_test.sml` | 2,038,325 | 2,105,546 | **1.033x** | 2,454,312 (1.014x) | 79,360 (1.012x) | **PASS** |
+| `fft` | `tests/lib/fft/core_plan_test.sml` | 1,030,600,294 | 1,030,600,894 | **1.000x** | 18,442,376 (1.000x) | 320,253 (1.000x) | **PASS** |
+| `stats` | `tests/lib/stats/core_test.sml` | 39,780,498 | 39,852,679 | **1.002x** | 3,541,064 (1.003x) | 119,804 (1.003x) | **PASS** |
+| `math_poly` | `tests/lib/math/poly/poly_part1.sml` | 113,311,209 | 109,186,755 | **0.964x** | 4,512,011,376 (0.999x) | 15,425,993 (0.989x) | **PASS** |
+| `math_nt` | `tests/lib/math/nt/prime_factor.sml` | 4,795,936,991 | 4,796,408,719 | **1.000x** | 1,900,246,768 (1.000x) | 57,310,143 (1.000x) | **PASS** |
+| `ml` | `tests/lib/ml/core_test.sml` | 1,873,807 | 1,874,486 | **1.000x** | 2,760,464 (1.001x) | 58,872 (1.001x) | **PASS** |
+| `nlp` | `tests/lib/nlp/bench.sml` | 129,422,258 | 129,467,377 | **1.000x** | 162,166,088 (1.001x) | 4,935,749 (1.001x) | **PASS** |
+| `astro` | `tests/lib/astro/bench.sml` | 67,319,637 | 62,549,964 | **0.929x** | 27,635,600 (1.060x) | 773,756 (1.079x) | **PASS** |
+| `bio` | `tests/lib/bio/bench.sml` | 130,016,137 | 106,847,617 | **0.822x** | 64,555,016 (0.973x) | 1,697,448 (0.959x) | **PASS** |
+| `chem` | `tests/lib/chem/bench.sml` | 639,165,242 | 640,698,639 | **1.002x** | 296,562,808 (1.002x) | 8,265,960 (1.002x) | **PASS** |
+| `gis` | `tests/lib/gis/bench.sml` | 69,041,268 | 69,058,674 | **1.000x** | 43,233,160 (1.000x) | 1,399,122 (1.000x) | **PASS** |
+| `mesh` | `tests/lib/mesh/bench.sml` | 64,619,932 | 57,605,412 | **0.891x** | 37,578,184 (0.802x) | 1,184,189 (0.776x) | **PASS** |
+| `graph` | `tests/lib/graph/bench.sml` | 15,105,917 | 15,071,630 | **0.998x** | 9,809,152 (0.999x) | 308,211 (0.998x) | **PASS** |
+
+### M12 Closure Gate Summary (Checks A-G)
+- **Check A (Plans, Codegen, Codecs & Tools)**: `make plans` (`0` `.plan` diffs), `make gen` (all 12 `build/*` files clean), `make check-codecs` (**PASS**), and `make all bin/rune-test bin/rune-external bin/runedoc bin/rune-doc-check` (**PASS**).
+- **Check B (Bootstrap & Reproducibility)**: `make bootstrap` **`7/7 PASS`**; `--tier check-reproducible` **`19/19 PASS`**.
+- **Check C (Performance)**: `make perf-check` **`66/66 PASS`**; all 14 `-O2 --count` benchmarks `<= 1.033x` baseline instructions (**PASS**).
+- **Check D (Basis-Check, Docs, Guards & Bounds)**:
+  - `RUNE_LINT=2 --basis-check`: **`227/227` libraries checked, `0` failures, `0` warnings**.
+  - `make docs && make check-docs` + `--tier docs-consistency`: **`13/13 PASS`**.
+  - `'low-level/hygiene-*'` + `'runner/*'` (10 hygiene Guards 1-10 + 19 `runner/*` tests including `runner/canary/*` and `runner/matrix-*`): **`29/29 PASS`** (`10/10` + `19/19`).
+  - `*@bomb-bound` + `*@stream-bound`: **`76/76 PASS`**.
+  - `bin/rune-test components` (`230` components, `42,053` paths, `84,283` tests, `0` problems) & `levels` (`0` problems).
+- **Check E (Non-Rune SML Host Compilers)**: **SKIPPED per explicit user instruction** ("compile with rune - don't ever run any other sml compiler"): `make check-hosts` (`mlton`, `polyml`), `host:*`, `lib-hosts/*`, `matrix/*`, and `hostBuilds`-gated `cross/@examples` were not executed. All Rune compiler, VM, bootstrap, library, language, REPL, and external checks passed, and the pure-Rune `bin/rune-test example-project-inventory` audit passed (`10 standalone, 27 ordinary project`).
+- **Check F (Languages, Kernel, REPL, Examples, Install & `bin/rune-external`)**:
+  - `--tier test-rprolog` **`24/24 PASS`**; `--tier test-kernel` **`9/9 PASS`**; `--tier test-rscheme` **`93/93 PASS`**; `--tier test-rlisp` **`120/120 PASS`**; `--tier test-rhc` **`314/314 PASS`**.
+  - `'repl/default' 'repl/off' 'scenarios/install/rbc'`: **`9/9 PASS`**; `example-project-inventory`: **PASS** (`10 standalone, 27 ordinary project`).
+  - `bin/rune-external` (after `tests/runner/otfconf.sml` CBDT/CBLC bitmap-only font fix): **`58/58` runnable `*conf` suites PASS**, including `otfconf` (`2091 pass, 0 fail, 0 skipped`), with `svgconf` skipped (requires `[DIR]`) and `mlton-made` excluded per the non-Rune compiler rule.
+- **Check G (Full Library Suite)**: `--tier test-lib`: **`1808/1808 PASS`**.
 
 ---
 

@@ -190,24 +190,43 @@ struct
   fun makeI32Image (w : int, h : int, segs : int array) : seg_map =
     {width = w, height = h, data = Array.vector segs}
 
-  (* ---- Sorting, Median, and Sigma-Clipped Statistics Helpers via lib/stats/core ---- *)
+  (* ---- Sorting, Median, and Sigma-Clipped Statistics Helpers ---- *)
 
-  fun sliceStats (arr : real array, lo : int, hi : int) : {mean : real, median : real, stdDev : real} =
+  fun sortedMedianSlice (arr : real array, lo : int, hi : int) : real =
     let
       val k = hi - lo
     in
-      if k <= 0 then {mean = 0.0, median = 0.0, stdDev = 0.0}
-      else if k = 1 then
-        let val x0 = Array.sub (arr, lo)
-        in {mean = x0, median = x0, stdDev = 0.0} end
+      if k <= 0 then 0.0
+      else if k mod 2 = 1 then Array.sub (arr, lo + k div 2)
+      else
+        let val mid = lo + k div 2
+        in 0.5 * (Array.sub (arr, mid - 1) + Array.sub (arr, mid)) end
+    end
+
+  fun sliceMoments (arr : real array, lo : int, hi : int) : real * real =
+    let
+      val k = hi - lo
+    in
+      if k <= 0 then (0.0, 0.0)
+      else if k = 1 then (Array.sub (arr, lo), 0.0)
       else
         let
-          val v = Vector.tabulate (k, fn i => Array.sub (arr, lo + i))
-          val s = Stats.summarize v
-          val popVar = #variance s * Real.fromInt (k - 1) / Real.fromInt k
-          val popSd = Math.sqrt (Real.max (0.0, popVar))
+          fun loop (i, n, mean, m2) =
+            if i >= hi then
+              let val popVar = m2 / Real.fromInt n
+              in (mean, Math.sqrt (Real.max (0.0, popVar))) end
+            else
+              let
+                val x = Array.sub (arr, i)
+                val n' = n + 1
+                val delta = x - mean
+                val mean' = mean + delta / Real.fromInt n'
+                val delta2 = x - mean'
+              in
+                loop (i + 1, n', mean', m2 + delta * delta2)
+              end
         in
-          {mean = #mean s, median = #median s, stdDev = popSd}
+          loop (lo, 0, 0.0, 0.0)
         end
     end
 
@@ -235,7 +254,8 @@ struct
             {mean = 0.0, median = 0.0, stdDev = 0.0, count = 0}
           else
             let
-              val {mean = mn, median = med, stdDev = sd} = sliceStats (arr, lo, hi)
+              val med = sortedMedianSlice (arr, lo, hi)
+              val (mn, sd) = sliceMoments (arr, lo, hi)
             in
               if k >= maxIters orelse sd <= 0.0 orelse hi - lo <= 2 then
                 {mean = mn, median = med, stdDev = sd, count = hi - lo}
@@ -260,9 +280,9 @@ struct
     if n <= 0 then 0.0
     else
       let
-        val v = Vector.tabulate (n, fn i => Array.sub (arr, i))
+        val () = ArraySort.sortSlice Real.compare (arr, 0, n)
       in
-        Stats.quantile Stats.R7 (v, 0.5)
+        sortedMedianSlice (arr, 0, n)
       end
 
   (* ---- Catmull-Rom 1D & 2D Bicubic Interpolation ---- *)
@@ -450,8 +470,8 @@ struct
         if vc = 0 then
           fail (AstroError.InvalidArgument, ctx, "image contains no finite unmasked pixels")
         else ()
-      val globalBack = medianOfArray (validBackList, vc)
-      val globalRms = medianOfArray (validRmsList, vc)
+      val globalBack = Stats.quantile Stats.R7 (Vector.tabulate (vc, fn i => Array.sub (validBackList, i)), 0.5)
+      val globalRms = Stats.quantile Stats.R7 (Vector.tabulate (vc, fn i => Array.sub (validRmsList, i)), 0.5)
 
       (* Fill completely masked mesh cells from nearest valid cell (else globalBack/Rms). *)
       val () =

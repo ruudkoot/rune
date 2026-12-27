@@ -418,9 +418,37 @@ struct
       val moldenFrCoord10005 =
         "[Molden Format]\n[FR-COORD]\n"
         ^ BombHarness.repeatStr ("H 0.0 0.0 0.0\n", 10005)
+      fun emptyGrid (nx, ny, nz) : ChemQuantum.cube_grid = {
+        title = "ovf", comment = "",
+        origin = Geom3d.origin3,
+        counts = (nx, ny, nz),
+        axes = (Geom3d.unitX, Geom3d.unitY, Geom3d.unitZ),
+        atomicNums = Vector.fromList [],
+        charges = Vector.fromList [],
+        coords = Vector.fromList [],
+        values = Vector.fromList []
+      }
+      val cube46341 =
+        "Cube 31-bit overflow bomb\n"
+        ^ "46341 x 46341 x 1 voxels\n"
+        ^ "    1    0.000000    0.000000    0.000000\n"
+        ^ "46341    1.000000    0.000000    0.000000\n"
+        ^ "46341    0.000000    1.000000    0.000000\n"
+        ^ "    1    0.000000    0.000000    1.000000\n"
+      val cube1025 =
+        "Cube non-uniform 31-bit overflow bomb\n"
+        ^ "1025 x 1025 x 1025 voxels\n"
+        ^ "    1    0.000000    0.000000    0.000000\n"
+        ^ " 1025    1.000000    0.000000    0.000000\n"
+        ^ " 1025    0.000000    1.000000    0.000000\n"
+        ^ " 1025    0.000000    0.000000    1.000000\n"
     in
       expectLimit ("cube-10000x10000x10000-bomb", fn () =>
         ChemQuantumIo.parseCube cubeBomb)
+      andalso expectLimit ("cube-46341x46341x1-bomb", fn () =>
+        ChemQuantumIo.parseCube cube46341)
+      andalso expectLimit ("cube-1025x1025x1025-bomb", fn () =>
+        ChemQuantumIo.parseCube cube1025)
       andalso expectLimit ("molden-mo-idx-999999999", fn () =>
         ChemQuantumIo.parseMoldenWith ChemLimits.strict moldenMoHugeIdx)
       andalso expectLimit ("molden-mo-idx-1000000", fn () =>
@@ -428,16 +456,21 @@ struct
       andalso expectLimit ("molden-fr-coord-10005-atoms", fn () =>
         ChemQuantumIo.parseMoldenWith ChemLimits.strict moldenFrCoord10005)
       andalso expectLimit ("mc-grid-overflow-65536x65536x1", fn () =>
-        ChemQuantum.marchingCubes {isoLevel = 0.0} {
-          title = "ovf", comment = "",
-          origin = Geom3d.origin3,
-          counts = (65536, 65536, 1),
-          axes = (Geom3d.unitX, Geom3d.unitY, Geom3d.unitZ),
-          atomicNums = Vector.fromList [],
-          charges = Vector.fromList [],
-          coords = Vector.fromList [],
-          values = Vector.fromList []
-        })
+        ChemQuantum.marchingCubes {isoLevel = 0.0} (emptyGrid (65536, 65536, 1)))
+      andalso expectLimit ("mc-grid-overflow-46341x46341x1", fn () =>
+        ChemQuantum.marchingCubes {isoLevel = 0.0} (emptyGrid (46341, 46341, 1)))
+      andalso expectLimit ("mc-grid-overflow-1025x1025x1025", fn () =>
+        ChemQuantum.marchingCubes {isoLevel = 0.0} (emptyGrid (1025, 1025, 1025)))
+      andalso expectLimit ("mc-grid-overflow-32769x32769x1", fn () =>
+        ChemQuantum.marchingCubes {isoLevel = 0.0} (emptyGrid (32769, 32769, 1)))
+      andalso expectLimit ("mc-grid-overflow-1001x1023x1049", fn () =>
+        ChemQuantum.marchingCubes {isoLevel = 0.0} (emptyGrid (1001, 1023, 1049)))
+      andalso expectLimit ("checkGridBounds-46341x46341x1-defaults", fn () =>
+        ChemQuantum.checkGridBounds (ChemLimits.defaults, IntInf.fromInt 46341, IntInf.fromInt 46341, IntInf.fromInt 1))
+      andalso expectLimit ("checkGridBounds-1025x1025x1025-unlimited-31bit", fn () =>
+        ChemQuantum.checkGridBounds (ChemLimits.unlimited, IntInf.fromInt 1025, IntInf.fromInt 1025, IntInf.fromInt 1025))
+      andalso expectLimit ("checkGridBounds-101x101x101-strict", fn () =>
+        ChemQuantum.checkGridBounds (ChemLimits.strict, IntInf.fromInt 101, IntInf.fromInt 101, IntInf.fromInt 101))
       andalso BombHarness.expectReject {
         name = "limits-validate-zero-cap",
         run = fn () => ChemLimits.validate (tightLimits (0, 10, 10)),
