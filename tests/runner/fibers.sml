@@ -58,7 +58,7 @@ struct
 
   val ordered = ["thunkorder", "graph", "lazygraph"]
   val programs = ["basic", "channel", "stacks", "cycle", "results", "deep", "dead", "rounding", "parked", "waits", "cells",
-                  "thunks", "selectors", "lazy", "thunkdead", "cafs", "both", "cuts", "errnos"] @ ordered
+                  "thunks", "selectors", "lazy", "held", "thunkdead", "cafs", "both", "cuts", "errnos"] @ ordered
   val everywhere = ["sleeps", "asks", "pipes", "child", "sockets"]   (* on Windows as well *)
   val waiting = "children" :: "forks" :: "early" :: everywhere
   fun source k = "tests/fibers/" ^ k ^ ".sml"
