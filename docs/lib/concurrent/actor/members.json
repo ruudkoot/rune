@@ -1,0 +1,55 @@
+{
+ "signatures": {
+  "ACTOR": {
+   "doc": "A fiber that others send messages to, and that does one after the other what\nthey say.\n\nWhat an actor keeps is its own, so nothing guards it:\n\n```sml\ndatatype message = Add of int | Total of int -> unit\nval counter =\n  spawn (fn self =>\n    let\n      fun go n =\n        case receive self of\n          Add i => go (n + i)\n        | Total reply => (reply n; go n)\n    in go 0 end)\nval () = send (counter, Add 1)\n(* an answer, by a function that gives it to whoever asked *)\nval total =\n  let val w = Fiber.wait ()\n  in send (counter, Total (fn n => ignore (Fiber.unpark (w, n)))); Fiber.park w end\n```\n\nThe messages of one fiber come in the order in which it sent them. They come\nas they are, and not as copies: what is changed after it was sent is changed\nfor both. Nothing holds back a fiber that sends faster than an actor\nreceives.\n\nA `Mailbox` of `concurrent/channel` is the same without the fiber, and any\nfiber may receive from it; this one takes no lock. So `send` is what a function\nthat foreign code has called back can always do: it neither waits nor needs\nanother fiber to go on.\n\n**See also** `MAILBOX`, `FIBER`\n\n",
+   "page": "sig/ACTOR.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "actor",
+     "spec": "type 'm actor",
+     "doc": "An actor that is sent messages of type `'m`.\n\n",
+     "page": "sig/ACTOR.md#type-actor"
+    },
+    {
+     "kind": "val",
+     "name": "spawn",
+     "spec": "val spawn : ('m actor -> unit) -> 'm actor",
+     "doc": "`spawn behaviour` is a new actor, which does `behaviour a` in a fiber of its\nown, `a` being itself.\n\nIt is over as `behaviour` returns, and messages that come after that are\nnot received. An exception that `behaviour` does not handle ends the\nprogram (`Fiber.spawn`).\n\n**Raises** `Fail` where the program runs one fiber alone.\n\n",
+     "page": "sig/ACTOR.md#val-spawn"
+    },
+    {
+     "kind": "val",
+     "name": "self",
+     "spec": "val self : unit -> 'm actor",
+     "doc": "`self ()` is a new actor whose fiber is the one that calls it, for a\nfiber that `spawn` did not make to receive messages as well.\n\n**Example** `let val me = self () in send (me, 1); send (me, 2); (receive me, receive me) end = (1, 2)`\n\n",
+     "page": "sig/ACTOR.md#val-self"
+    },
+    {
+     "kind": "val",
+     "name": "send",
+     "spec": "val send : 'm actor * 'm -> unit",
+     "doc": "`send (a, m)` sends `m` to `a`. It does not wait.\n\n",
+     "page": "sig/ACTOR.md#val-send"
+    },
+    {
+     "kind": "val",
+     "name": "receive",
+     "spec": "val receive : 'm actor -> 'm",
+     "doc": "`receive a` is the first message that `a`, which is the calling fiber, has\nnot received yet, once there is one.\n\n**Raises** `SML90.Interrupt` where an interrupt comes while it waits; no\nmessage is lost to that.\n\n**Raises** `Fail` where `a` is not the calling fiber.\n\n",
+     "page": "sig/ACTOR.md#val-receive"
+    },
+    {
+     "kind": "val",
+     "name": "receiveUntil",
+     "spec": "val receiveUntil : 'm actor * Time.time -> 'm option",
+     "doc": "`receiveUntil (a, t)` is `SOME` of what `receive a` is, and `NONE` where\nthe clock of `Runtime.clock` reaches `t` before there is a message.\n\nOne that is there is received though the time has passed.\n\nIt raises what `receive a` does.\n\n**Example** `let val me = self () in send (me, 1); (receiveUntil (me, Time.zeroTime), receiveUntil (me, Time.zeroTime)) end = (SOME 1, NONE)`\n\n",
+     "page": "sig/ACTOR.md#val-receiveuntil"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Actor": "ACTOR"
+ }
+}

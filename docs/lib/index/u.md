@@ -1,6 +1,6 @@
 # Index: U
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) **u** [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-im](ia-im.md) [in](in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) **u** [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `U16` (con): [DYN_SPARSE](../sparse/sig/DYN_SPARSE.md#con-u16) (`sparse`), [DYN_TENSOR](../tensor/sig/DYN_TENSOR.md#con-u16) (`tensor`), [GEO_RASTER](../gis-raster/sig/GEO_RASTER.md#con-u16) (`gis/raster`), [TENSOR_DTYPE](../tensor/sig/TENSOR_DTYPE.md#con-u16) (`tensor`)
 - `u16` (val): [TENSOR_DTYPE](../tensor/sig/TENSOR_DTYPE.md#val-u16) (`tensor`)
@@ -306,7 +306,10 @@
 - `unitY` (val): [GEOM3D](../geom3d/sig/GEOM3D.md#val-unity) (`geom3d`)
 - `unity` (val): [CRS](../gis/sig/CRS.md#val-unity) (`gis`)
 - `unitZ` (val): [GEOM3D](../geom3d/sig/GEOM3D.md#val-unitz) (`geom3d`)
+- `UNIVERSAL` (sig): [`concurrent/polyml`](../concurrent/polyml/sig/UNIVERSAL.md)
 - `Universal` (con): [ASN1_TAG](../asn1/sig/ASN1_TAG.md#con-universal) (`asn1`), [CSS_SELECT](../css/sig/CSS_SELECT.md#con-universal) (`css`), [PKI_NAME](../pki/sig/PKI_NAME.md#con-universal) (`pki`)
+- `Universal` (str): [`concurrent/polyml`](../concurrent/polyml/str/Universal.md)
+- `universal` (type): [UNIVERSAL](../concurrent/polyml/sig/UNIVERSAL.md#type-universal) (`concurrent/polyml`)
 - `universal` (val): [FD_DOMAIN](../fd/sig/FD_DOMAIN.md#val-universal) (`fd`)
 - `UNIVERSAL_ALGEBRA` (sig): [`logic`](../logic/sig/UNIVERSAL_ALGEBRA.md)
 - `UniversalAlgebra` (str): [`logic`](../logic/str/UniversalAlgebra.md)
@@ -364,10 +367,12 @@
 - `unlit` (val): [HS_LITERATE](../language/haskell/sig/HS_LITERATE.md#val-unlit) (`language/haskell`)
 - `unlitWith` (val): [HS_LITERATE](../language/haskell/sig/HS_LITERATE.md#val-unlitwith) (`language/haskell`)
 - `unload` (val): [SDL](../sdl/sig/SDL.md#val-unload) (`sdl`)
-- `unlock` (val): [SQLITE_VFS](../sqlite/sig/SQLITE_VFS.md#val-unlock) (`sqlite`)
+- `Mutex.unlock` (val): [THREAD](../concurrent/polyml/sig/THREAD.md#val-mutex.unlock) (`concurrent/polyml`)
+- `unlock` (val): [MUTEX](../concurrent/sync/sig/MUTEX.md#val-unlock) (`concurrent/sync`), [SQLITE_VFS](../sqlite/sig/SQLITE_VFS.md#val-unlock) (`sqlite`)
 - `unlockSurface` (val): [SDL](../sdl/sig/SDL.md#val-unlocksurface) (`sdl`)
 - `unmap` (val): [IP_ADDR](../net-addr/sig/IP_ADDR.md#val-unmap) (`net/addr`), [SHM](../basis/sig/SHM.md#val-unmap) (`basis`)
 - `Unmarked` (con): [HS_AST](../language/haskell/sig/HS_AST.md#con-unmarked) (`language/haskell`)
+- `unmask` (val): [LOCK](../concurrent/lock/sig/LOCK.md#val-unmask) (`concurrent/lock`)
 - `unmergeWeights` (val): [NN_LORA](../nn/sig/NN_LORA.md#val-unmergeweights) (`nn`)
 - `UnNeg` (con): [MDX_AST](../cube/sig/MDX_AST.md#con-unneg) (`cube`)
 - `Unnormalized` (con): [FFT_PLAN](../fft/sig/FFT_PLAN.md#con-unnormalized) (`fft`)
