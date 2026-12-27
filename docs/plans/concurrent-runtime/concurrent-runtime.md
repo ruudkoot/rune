@@ -112,8 +112,7 @@ hides a fault that fibers or workers would not (*Found while writing this roadma
 
 ## Status
 
-**In execution since 25 December 2026,** on branch `concurrent-runtime`; M1 to M13, M21 and the first part of M14
-have landed. Written 28 November 2026 and decided on 25 December: the owner took every decision as recommended but D48 (C)
+**In execution since 25 December 2026,** on branch `concurrent-runtime`; M1 to M14 and M21 have landed. Written 28 November 2026 and decided on 25 December: the owner took every decision as recommended but D48 (C)
 and D67 (A), so gate G0 is passed. D26 was changed the same day (M13), and D58's rows over their limit were accepted
 on 27 December. The same day the owner settled what `par` does when a half raises (D59), had the two faults of
 master's native code that M23 mends land with this roadmap and not before it (*Appendix: defects*), and raised the
@@ -129,7 +128,7 @@ differs from what is planned here, stands at the end of a milestone's section, u
 | T, tests and measurement | M1 to M3 | | done 2026-12-25, but for the ceiling's figures on an idle machine; prototypes: the protocols' models, and fifteen seeded faults held against eleven techniques (E11) |
 | R, the runtime re-entrant | M4 to M6 | the standing gate, from here on after every milestone | done 2026-12-26; prototypes: N VMs in one process (E1), the JIT's code region (E12) |
 | F, fibers on one worker | M7, M8, M10, M9, M23 | | M7 to M10 done; prototype: fibers on both engines with the count poll, the touched list and lazy stack marking (E2). None in native code (M23) |
-| I, asynchronous I/O on one worker | M11 to M14 | G1 | M11, M12, M13 and the first part of M14 done; prototypes in C outside Rune (E4) |
+| I, asynchronous I/O on one worker | M11 to M14 | G1 | M11 to M14 done 2026-12-27; prototypes in C outside Rune (E4) |
 | P, workers | M16, M15, M17 | G2 | not started; prototypes: workers over one heap behind a stop, interpreter only (E9); a scheduler outside Rune (E3) |
 | G, the scalable collector | M18 | | not started; a model outside Rune (E5c). M20 waits for a machine (D67) |
 | N, topology | M2 | | done 2026-12-25; prototype: a topology reader over 103 recorded machines (E3). M19 waits for a machine (D67) |
@@ -16217,8 +16216,7 @@ and the suite's fiber programs are the second, below.
   `tests/basis/host/rune-prim.sml`, `tests/perf/`, new tests under `tests/basis/` and `tests/runtime/`;
   `docs/language.md`, `docs/runtime.md`, `docs/performance.md`.
 
-**The first part is done** (2026-12-26, `7eb4e94c14` to `3c3f371cae`); the second, streams that wait as their fiber
-alone, follows M11.
+**The first part is done** (2026-12-26, `7eb4e94c14` to `3c3f371cae`).
 - *Where it is:* `runtime/files.c`: one table of open files over descriptors, their buffers in the runtime, no `FILE`
   of C's.
 - *C's own output* keeps its place among the program's: from the first library or symbol that a program opens its
@@ -16239,6 +16237,51 @@ alone, follows M11.
   by 451 less, bytes and objects the same; the compiler compiling itself by 1,425,845 instructions more of 3.77
   thousand million, M8's structures in the library's index. What the compiler writes is the same but for the
   fingerprint of the instruction set.
+
+**The second part is done** (2026-12-27, `a99b0908fd` to `f24092850f`): streams, sockets, polls and child
+processes wait as their fiber alone.
+- *Output:* a write takes its bytes at once, into the file's buffer or a queue of the file's, and the fiber then waits
+  for room. So the order is that of the calls, a piece is whole, and an interrupt takes nothing back. `print` leaves
+  that wait to the fiber's next poll, and costs what it did.
+- *Input* waits inside the primitive. A second fiber that reads the file stands in line behind the first.
+- *Also as their fiber:* `OS.IO.poll`, `OS.Process.system` and `sleep`, `Unix`, `Posix.Process.waitpid`, name lookup and
+  the messages of sockets. A fork, a command and a spawn wait, file by file, for what had been given by then; an exec
+  waits until nothing is under way.
+- *The non-blocking entries* of `PrimIO` are given where the system can tell; it cannot of the writing end of a pipe on
+  Windows, where they are `NONE`.
+- *Locks:* each stream has one that parks, taken only once the program has spawned a fiber; the registries of the Basis
+  change by compare-and-swap. `print` has none.
+- *The pin:* a large object that an operation uses stays where it is, by a count beside it.
+- *What an operation costs,* machine instructions at tier 2 before and after, in a program that spawns nothing
+  `[counted]`: `print` 136 and 137, `output` 331 and 334, `output1` 272 and 267, to a file 254 and 254, and 93 and 94;
+  `input1` 165 and 173, since the stream's cell is changed by a compare-and-swap; `inputLine` 2,951 and 2,967. In a
+  program with fibers the locks show: `output` to a file 676, `output1` to a file 445, `input1` 200.
+- *A program* costs 98 bytecode instructions, 1,872 bytes and 80 objects more, the locks and cells of its streams, made
+  once; the compiler compiling itself 0.4% of the bytecode's instructions.
+- *The end of a run* is of two kinds. After the last declaration and at `exit` the fiber waits until what the files had
+  been given has gone, while the others go on. No interrupt takes it out of that; the user's ends the wait. At any
+  other end no fiber runs any more, so none is waited for.
+- *A program behind another's end:* rscheme, rlisp and rprolog link what they compile behind the library's units, the
+  last of which ends the program. A compiled Scheme program that asked for an exit therefore waited for an end that had
+  come already, and was a deadlock. `RuneExit.ended` now leaves such a program an end of its own. An exit with 0, 1 and
+  3 gives that status in each compiler and mode `[run]`.
+- **Narrower than planned:** an uncaught exception loses nothing of the standard output and error, of a regular file,
+  and of any file where no other fiber is left; where one is, a pipe, terminal or socket of the program's own gets what
+  it has room for, since a fiber may be who was to read it. To wait there would be to hang.
+- *The gate,* cumulative over all milestones so far and the ring's `Loop` of M10, machine instructions against the base:
+  medians of twenty-one strict programs 0.995 interpreted, 0.9997 at tier 1, 0.9995 at tier 2 and 1.0003 in native code;
+  the compiler 0.997, 0.995, 0.994 and 0.989; a program's start 0.960, 0.960, 0.960 and 1.003. One program is over 1%:
+  `logic-10` at tier 2, 1.011, as in the comparisons before it. A run costs 124 bytecode instructions, 1,968 bytes and
+  86 objects more than on the base, whatever it does `[counted]`.
+- *The budgets* of three small benchmarks (`fib-sequential`, `msort-array-sequential`, `counter-fibers`) are re-based by
+  that cost, once: they allocate 12 to 15 KB, or 530 objects, in all.
+- *Found on the way and mended:* two faults where an interrupt met a lock's line or a fork's image, which ended the
+  program with a signal; a fork that waited for ever for a write whose reader was another fiber; a wait for a poller
+  that another fiber had closed; an operation's pin that an interrupt left held; compiled code that counted a turn
+  twice.
+- *The suites,* run over the part's last three commits `[run]`: AddressSanitizer 2,971 passed, collections at nearly every allocation 4,497, the
+  heap's checker 6,759, Windows 3,736, 32-bit and big-endian 6,037, ThreadSanitizer 1,382, the JIT's and native code's
+  5,452, none failed; and the outside corpora.
 
 ### M15. The scheduler for workers (P; L, about 2,000 lines [estimate], the standalone prototype is 1,156 lines of scheduler and 174 of deque; after M16 and M2)
 
