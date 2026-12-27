@@ -7,7 +7,8 @@
    -O1 and -O2 at each of `slices` (docs/runtime.md, Turns), from one where a
    turn ends at almost every call to one where fibers run till they wait, in
    every engine; at -O2 at each of `resonant` too; under collections in the
-   middle of turns; and by clocks. One
+   middle of turns; and by clocks. So it is in native code at -O1, whose slices
+   count polls (docs/native.md, Fibers). One
    that says when something is to come (the names `Time`) runs with each
    backend of operations that wait beside, and one that asks for more than the
    heap may hold (it names `--heap-limit`) under such a limit. It prints the
@@ -50,6 +51,9 @@ struct
   fun at ns = List.map (fn n => (Int.toString n, [sliced n])) ns
   val always = across (at slices, engines)
   val more = across (at [7, 50], collections) @ across (clocks, engines)
+  (* native code, which has no options of the JIT's *)
+  fun natively ways = List.map (fn (w, opts) => (w, "--native" :: List.filter (not o String.isPrefix "--jit") opts)) ways
+  val native = natively (at slices @ across (at [7, 50], collections) @ clocks)
 
   fun suite k =
     let
@@ -91,6 +95,7 @@ struct
     in
       List.app build
         [("O1", [], always @ more @ across (backends, across (at [0, 2, 50] @ clocks, engines)) @ across (bounded, across (at [0, 7], engines))),
+         ("N1", ["--native"], native @ natively (across (backends, at [0, 2] @ clocks) @ across (bounded, at [0, 7]))),
          ("O0", ["-O0"], always),
          ("O2", ["-O2"], always @ across (at resonant, [("off", ["--jit=off"])]))]
     end

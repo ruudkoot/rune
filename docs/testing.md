@@ -3932,7 +3932,8 @@ once, as any library's; `concurrent/PART/NAME` (`check`;
 engines without a slice and at slices of 2, 3, 7, 50 and 1000 instructions, with
 a collection at every allocation and a step of a cycle at every third, with
 the heap checked, and by the clock; one that says when something is to come
-also on each backend that `--io` names. It has to print the same each time, but
+also on each backend that `--io` names. At `-O1` it runs so in native code too,
+whose slices count polls. It has to print the same each time, but
 for a test that it leaves out at `-O0`. By
 hand it is `bin/rune-test concurrent-suite PART/NAME`.
 
