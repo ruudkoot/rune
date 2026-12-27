@@ -39,7 +39,7 @@
 # what that of 94 and 32 tests of lib with a line was of the file's; lib/math/realinf/{@bomb-bound,security} too. All are
 # run as the level campaign does, their integers GMP's, but lib/fft's as make check does (RUNEVM_INTINF=sml), to which
 # realinf's two alone matter: 17 times the CPU.
-budget	12000.0
+budget	13000.0
 threshold	4.0
 # suite NAME, its tests in the base and their CPU, its tests of the level nightly with no line of their own and
 # their CPU
