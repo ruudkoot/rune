@@ -3962,6 +3962,14 @@ masks it first, and sees that the handler did what it is there for: from `-O1`
 on, whole and with `--units`, where the mask is in line and no poll comes before
 it. At `-O0` it is a call and the interrupt leaves the handler, which is the
 test's control, and `sync/caught` leaves out there what needs it (`SKIP`).
+`concurrent/examples/NAME` is a program of `examples/concurrent` with a
+`NAME.expected` beside it: it has to print that at `-O1` in units, at `-O2`
+whole and in native code, on each backend, at the slices and by the clocks of the
+suites and under collections. `concurrent/on/windows/NAME` (`test-windows`) runs
+it on Windows, interpreted, in the JIT and as an executable, which is held to
+`NAME.expected-exe` where it has something else to say. `concurrent/examples/stop`
+runs `echo serve` in a process of its own, says a line to it, and sends it Ctrl-C with
+the connection open: the connection ends, and the server says that it stopped.
 What each operation costs is held by `measurement/operations`
 ([performance.md](performance.md), *An operation's cost*).
 

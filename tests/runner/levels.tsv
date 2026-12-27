@@ -318,6 +318,7 @@ slow	concurrent/channel/buffer	17.8
 slow	concurrent/channel/channel	16.0
 slow	concurrent/channel/event	45.2
 slow	concurrent/channel/mailbox	16.1
+slow	concurrent/examples/echo	15.2
 slow	concurrent/lock/lock	15.3
 slow	concurrent/polyml/thread	23.5
 slow	concurrent/scope/scope	29.3

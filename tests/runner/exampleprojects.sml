@@ -214,6 +214,7 @@ struct
      {build="examples/chem/quantum_cube_molden_and_huckel.build",libraries=["color","geom2d","geom3d","image","png","font","draw","svg","chem","chem/io","chem/draw"],sources=["examples/chem/quantum_cube_molden_and_huckel.sml"],gate=RuneOnly},
      {build="examples/concurrent/crawl.build",libraries=["concurrent/channel","concurrent/scope","concurrent/task"],sources=["examples/concurrent/crawl.sml"],gate=RuneOnly},
      {build="examples/concurrent/dinner.build",libraries=["concurrent/actor","concurrent/scope","concurrent/stm","concurrent/task"],sources=["examples/concurrent/dinner.sml"],gate=RuneOnly},
+     {build="examples/concurrent/echo.build",libraries=["concurrent/scope"],sources=["examples/concurrent/echo_server.sml","examples/concurrent/echo.sml"],gate=RuneOnly},
      {build="examples/gis/geometry_s2_and_proj.build",libraries=["gis"],sources=["examples/gis/geometry_s2_and_proj.sml"],gate=RuneOnly},
      {build="examples/gis/dggs_h3_s2_and_index.build",libraries=["gis"],sources=["examples/gis/dggs_h3_s2_and_index.sml"],gate=RuneOnly},
      {build="examples/gis/formats_etl_and_geopackage.build",libraries=["binary","json","sqlite","gis","gis/io","gis/sqlite"],sources=["examples/gis/formats_etl_and_geopackage.sml"],gate=RuneOnly},

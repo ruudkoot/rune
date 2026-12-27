@@ -655,7 +655,9 @@ keep these invariants:
   theirs (`tests/lib/concurrent`) states what holds in every order:
   `concurrent/PART/NAME` runs it at the slices, engines, collections and
   backends of `tests/runner/concurrent.sml`, beside `lib/concurrent/...`,
-  which runs it once. A lock, a second look or a mask that is added gets a row
+  which runs it once, and `concurrent/examples/NAME` does so with a program of
+  `examples/concurrent` that has a `NAME.expected`, as each is to have: what it
+  prints no schedule changes. A lock, a second look or a mask that is added gets a row
   of `tests/concurrency/mutants.tsv` (the tier `library`), and an operation its
   limit in `tests/perf/operations/operations.tsv`.
 * A `Law:` of lib/basis is Standard ML that runedoc elaborates and `make
