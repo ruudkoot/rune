@@ -730,6 +730,23 @@ struct
                     pools = [], exclusive = false, after = [], judge = LangChecks.tsanJudge failLines} : Run.command Test.tree))
       ["spins", "graph", "naps"])
 
+  (* the runtime's C under the address sanitizer, interpreted and at tier 2:
+     what is read after it is freed, and what is never freed. The child of a
+     fork leaves its parent's helpers what they wait at (io_fork_child), so
+     of the programs that fork no leak is looked for *)
+  fun asan k =
+    Test.needs ["bin/rune", "bin/runevm-asan"]
+      (Test.it k {program = "/bin/sh",
+                  args = ["sh", "-c",
+                    (if List.exists (fn x => x = k) ["children", "forks", "leavings"] then "ASAN_OPTIONS=detect_leaks=0; export ASAN_OPTIONS; " else "")
+                    ^ "d=$PWD; cd \"$RUNE_TEST_ROOT\" && bin/rune --allow-prim " ^ source k ^ " -o \"$d/" ^ k ^ ".rbc\" || exit 1; "
+                    ^ "for o in --jit=off \"--jit=all --jit-tier=2\"; do "
+                    ^ "bin/runevm-asan --slice=0 $o \"$d/" ^ k ^ ".rbc\" > \"$d/out\" 2> \"$d/err\"; "
+                    ^ "cmp \"$d/out\" tests/fibers/" ^ k ^ ".expected || echo \"FAIL fibers." ^ k ^ ": prints otherwise with $o\"; "
+                    ^ "if grep Sanitizer \"$d/err\"; then echo \"FAIL fibers." ^ k ^ ": the sanitizer reports with $o\"; cat \"$d/err\" >&2; fi; done"],
+                  env = NONE, dir = NONE, stdin = NONE, timeout = Time.fromSeconds 1800, cap = 0, cpus = 1, memory = 1000,
+                  pools = [], exclusive = false, after = [], judge = failLines} : Run.command Test.tree)
+
   fun tagged tags t = List.foldl (fn (tag, t) => Test.tag tag t) t tags
   fun on (m, tools) =
     let val vm = #1 (#2 (valOf (List.find (fn (n, _) => n = m) machines)))
@@ -744,6 +761,7 @@ struct
                @ [Test.needs ["build/io_test"] (Oracles.job ("io", ["fibers-one", "io"], [], 1, 1000, 3600)),
                   Test.tag "component:perf"
                     (Test.describe "suite" (List.map (fn name => Oracles.job (name, ["fibers-suite", name], [], 1, 1000, 3600)) suitePrograms))])),
+         tagged ["vm", "nightly", "test-register-asan"] (Test.describe "asan" (List.map asan (programs @ waiting))),
          tagged ["vm", "nightly", "portability", "test-portability"]
            (Test.describe "on" (List.map on [("aarch64", ["qemu"]), ("32", []), ("ppc64", ["qemu"]), ("stack-ppc64", ["qemu"])])),
          tagged ["vm", "nightly", "windows", "test-windows", "component:windows"]

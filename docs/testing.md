@@ -3799,11 +3799,12 @@ fibers, and has to count the same on both. Each program is compiled at `-O0`, `-
 before and after every collection, under seven settings of the collector
 in four modes of the JIT; every run prints what `NAME.expected` says and
 counts what the others count, since on one worker nothing of a schedule is
-left to chance. Of a program whose fibers wait for something outside it --
-`sleeps`, `asks`, `pipes`, `child`, `children`, `sockets`, `early`,
-`interrupts` -- the counts are not compared, since the turns between two
+left to chance. Of a program whose fibers wait for something outside it, a
+time, a file, a child or a socket (`waiting` in the runner, and
+`interrupts`), the counts are not compared, since the turns between two
 looks at the world are; all but the last run on each backend of the system
-too, which `--io` names. `fibers/io` holds that option and `RUNEVM_IO` to
+too, which `--io` names. `fibers/asan/NAME` (`test-register-asan`) is each
+program on the VM of the address sanitizer, interpreted and at tier 2. `fibers/io` holds that option and `RUNEVM_IO` to
 what they refuse, the ring taken away by a filter
 (`tests/runtime/io_test --ringless`), and to a native executable's.
 `fibers/ends` are the ways a program with fibers ends,

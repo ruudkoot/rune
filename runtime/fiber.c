@@ -163,10 +163,25 @@ Io *vm_io(VM *vm) {
     return io;
 }
 static void group_lost(Fiber *f);
+static inline void *word_by(Value v);
+/* op, over or never begun, whose answer nobody is to have; or NULL */
+static void call_dropped(IoOp *op) {
+    if (op && op->drop) op->drop(op->result, op->data, op->room);
+    io_op_free(op);
+}
 void fiber_io_release(VM *vm) {
     Io *io = vm->io;
+    for (Fiber *f = vm->shared->fibers; f; f = f->next) {
+        FiberLine *l = f->lined ? word_by(f->stack[f->sp - 1]) : NULL;
+        if (!l || !l->lock) continue;   /* (a file's is the file's) */
+        for (Fiber *g = l->first; g; g = g->queue) { g->state = FIBER_PARKED; g->lined = 0; }
+        free(l);
+    }
     files_ops_end(vm);
-    for (Fiber *f = vm->shared->fibers; f; f = f->next) group_lost(f);
+    for (Fiber *f = vm->shared->fibers; f; f = f->next) {
+        group_lost(f);
+        if (f->state == FIBER_READY && f->again & AGAIN_PRIM) call_dropped(word_by(f->stack[f->sp - 1]));   /* (over, and nobody took it) */
+    }
     vm->io = NULL;
     io_free(io);
     if (vm->shared->io_hub && !io_hub_busy(vm->shared->io_hub)) io_hub_free(vm->shared->io_hub);
@@ -785,6 +800,7 @@ void fibers_release(VM *vm) {
     Fibers *s = &vm->shared->sched;
     for (Fiber *f = vm->shared->fibers, *n; f; f = n) {
         n = f->next;
+        if (f->timed) time_free(s, word_by(f->stack[f->sp - 1]));   /* (which the end came before) */
         if (f->seen && f != s->first) { gc_seen_free(f->seen); free(f->seen); f->seen = NULL; }
         if (f != vm->fiber) { free(f->stack); free(f->handlers); free(f->raw); f->stack = NULL; f->handlers = NULL; f->raw = NULL; }
         if (f != s->first) free(f);

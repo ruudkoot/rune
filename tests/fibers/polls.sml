@@ -136,6 +136,9 @@ fun command (k, c) = later (fn () => let val s = if OS.Process.isSuccess (OS.Pro
 val a = command ("a", "sleep 2")
 val b = command ("b", "exit 3")
 val () = say ("commands: " ^ a () ^ " " ^ b () ^ ", in the order " ^ !order)
+(* one whose fiber has an interrupt waiting is not begun *)
+val a = later (fn () => (Fiber.interrupt (Fiber.self ()); ignore (OS.Process.system "echo WRONG"); "WRONG"))
+val () = say ("a command after an interrupt: " ^ a ())
 val a = later (fn () =>
   let
     val proc : (TextIO.instream, TextIO.outstream) Unix.proc = Unix.execute ("/bin/sh", ["-c", "read x; echo $x; read y; exit 4"])

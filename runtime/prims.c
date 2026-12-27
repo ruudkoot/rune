@@ -1990,7 +1990,7 @@ static int asks(VM *vm, int prim, int64_t (*call)(void *, int64_t), Asked **a, I
     (*op)->drop = asked_drop;
     (*op)->how = IO_MAY_LEAVE;
     int r = fiber_waits(vm, prim, *op);
-    *a = (Asked *)(void *)(*op)->data;
+    if (!r) *a = (Asked *)(void *)(*op)->data;   /* (else an interrupt may have freed it) */
     return r;
 }
 static void answered(Asked *a, IoOp *op) {
@@ -2459,8 +2459,8 @@ static int read_until(VM *vm, OpenFile *f, int prim, int line, size_t *n) {
     if (!f) return 0;
     for (size_t seen = 0;;) {
         *n = f->nin - f->in_at;
-        const char *from = f->in + f->in_at, *end = line && *n > seen ? memchr(from + seen, '\n', *n - seen) : NULL;
-        if (end) *n = (size_t)(end - from) + 1;
+        const char *end = line && *n > seen ? memchr(f->in + f->in_at + seen, '\n', *n - seen) : NULL;
+        if (end) *n = (size_t)(end - (f->in + f->in_at)) + 1;
         if (end || ends) return 0;
         seen = *n;
         int64_t k = file_more(vm, f, fiber_may_wait(vm));
