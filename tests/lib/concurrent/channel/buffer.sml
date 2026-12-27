@@ -108,10 +108,32 @@ struct
       val () = ints ("the value is there", [1], fn () => receives (b, 1))
     in Expect.that ("and the other never was", Buffer.tryReceive b = NONE) end
 
+  (* The array is made as the first value is sent, and the heap may have no room
+     for it, as under the limit that the runner gives (`--heap-limit`) while
+     another array is there. Nothing is held then: the buffer is as it was, and
+     takes the value once there is room. *)
+  fun large () =
+    let
+      val n = 500000
+      val b = Buffer.new n and other = ref (Array.array (n, 0)) and seen = Atomic.new false
+      val sent = (Buffer.send (b, 1); true) handle Size => false
+      val () = Expect.that ("the mask is as it was", not (Runtime.maskInterrupt false))
+      val () = spawn (fn () => (ignore (Buffer.tryReceive b); Atomic.set (seen, true)))
+      fun within k = Atomic.get seen orelse k > 0 andalso (Fiber.yield (); within (k - 1))
+    in
+      if not (within 100000) then Expect.that ("others can use it", false)
+      else
+        (Expect.that ("the second as the first", sent = (Buffer.trySend (b, 2) handle Size => false));
+         Expect.that ("the other array was there", Array.length (!other) = n);
+         other := Array.fromList [];
+         Buffer.send (b, 3);
+         ints ("there is room", if sent then [2, 3] else [3], fn () => receives (b, if sent then 2 else 1)))
+    end
+
   val tests =
     Test.describe "buffer"
       [Test.it "alone" alone, Test.it "tries" tries, Test.it "sizes" sizes, Test.it "many" many, Test.it "bounded" bounded,
-       Test.it "let-in" letIn, Test.it "interrupted" interrupted]
+       Test.it "let-in" letIn, Test.it "interrupted" interrupted, Test.it "large" large]
 end
 
 structure BufferMain = Main (struct val name = "concurrent/channel/buffer" val tests = BufferTest.tests end)

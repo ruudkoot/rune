@@ -3906,6 +3906,9 @@ send it one again and again. `sync/called` is of what a fiber does in a function
 that C calls back, where no other fiber runs: an operation there succeeds, or
 raises `Fail` with nothing held and nothing done.
 
+A suite that names `--heap-limit` asks for more than some heaps hold, and runs
+under a limit that does not have the room as well.
+
 `concurrent/waiting` counts, at slices of 2 to 1000, what a fiber does while
 the holder of a lock that it wants has no turn: no more than one that yields.
 What each operation costs is held by `measurement/operations`

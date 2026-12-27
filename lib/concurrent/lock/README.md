@@ -22,6 +22,9 @@ The rules that they keep, and that a structure built on them has to:
 - A fiber that waits gets in line under the lock with a wait of its own, and
   whoever takes it out gives that wait what it waits for. A wait that refuses is
   of a fiber that has gone, and the next is served.
+- Nothing that may raise an exception is done with the lock held: no function of
+  the program, and no array whose size the program chooses, for which the heap
+  may have no room.
 - In a function that foreign code has called back nothing that waits can: it
   raises `Fail`, and taking a lock may be such a wait. Whatever is held is let go
   then, the fiber leaves the lines that it is in, and the mask is as it was.

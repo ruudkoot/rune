@@ -629,10 +629,11 @@ keep these invariants:
   `Lock.mask` and let go before any wait, or is one cell of `Atomic`; what is
   read without the lock on the way to it is a hint, and is read again under it;
   and a fiber waits through `Line.park`, `Line.parkUntil` or, where it has to
-  know what it was given though an exception came, `Line.hold`. In a function
-  that foreign code has called back a wait raises `Fail`, that for a lock too, and
-  an operation has done nothing then and holds nothing
-  (`tests/lib/concurrent/sync/called.sml`). A suite of
+  know what it was given though an exception came, `Line.hold`. Nothing that may
+  raise an exception runs under a lock: no function of the program, and no array
+  of a size that it chooses. In a function that foreign code has called back a
+  wait raises `Fail`, that for a lock too, and an operation has done nothing
+  then and holds nothing (`tests/lib/concurrent/sync/called.sml`). A suite of
   theirs (`tests/lib/concurrent`) states what holds in every order:
   `concurrent/PART/NAME` runs it at the slices, engines, collections and
   backends of `tests/runner/concurrent.sml`, beside `lib/concurrent/...`,

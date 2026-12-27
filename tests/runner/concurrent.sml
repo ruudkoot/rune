@@ -9,7 +9,9 @@
    every engine; at -O2 at each of `resonant` too; under collections in the
    middle of turns; and by clocks. One
    that says when something is to come (the names `Time`) runs with each
-   backend of operations that wait beside. It prints the same each time.
+   backend of operations that wait beside, and one that asks for more than the
+   heap may hold (it names `--heap-limit`) under such a limit. It prints the
+   same each time.
 
    `concurrent/waiting` counts what a fiber does that waits for a lock whose
    holder lost its turn (tests/lib/concurrent/waiting.sml). *)
@@ -38,6 +40,8 @@ struct
   val collections =
     [("minor", ["--gc-stress", "1", "--jit=off"]), ("verify", ["--gc-verify", "--gc-stress", "101", "--jit=all", "--jit-tier=2"]),
      ("cycles", ["--gc", "low-pause", "--gc-stress", "3", "--gc-stress-cycles", "--jit=all", "--jit-tier=2"])]
+  (* less than such a suite asks for, and more than it needs *)
+  val limited = ["--heap-limit", "6500000"]
   val clocks = [("short", ["--quantum=100"]), ("own", [])]
   fun across (l, r) = List.concat (List.map (fn (a, x) => List.map (fn (b, y) => (a ^ "-" ^ b, x @ y)) r) l)
   fun at ns = List.map (fn n => (Int.toString n, [sliced n])) ns
@@ -51,6 +55,7 @@ struct
       val () = scratch dir
       val timed = String.isSubstring "Time." (read src)
       val backends = if timed then List.map (fn b => (b, ["--io=" ^ b])) (Fibers.backends dir) else []
+      val bounded = if String.isSubstring "--heap-limit" (read src) then [("limit", limited)] else []
       val wanted = ref NONE
       fun check rbc (w, opts) =
         let
@@ -76,7 +81,8 @@ struct
         end
     in
       List.app build
-        [("O1", [], always @ more @ across (backends, across (at [0, 2, 50] @ clocks, engines))), ("O0", ["-O0"], always),
+        [("O1", [], always @ more @ across (backends, across (at [0, 2, 50] @ clocks, engines)) @ across (bounded, across (at [0, 7], engines))),
+         ("O0", ["-O0"], always),
          ("O2", ["-O2"], always @ across (at resonant, [("off", ["--jit=off"])]))]
     end
 

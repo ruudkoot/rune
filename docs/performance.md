@@ -1605,8 +1605,8 @@ objects than it may; the test `measurement/operations` holds this tree to them.
 | a round trip over two of `Channel` (`lib/concurrent`) | 245 | 12,616 | 2,694 | 1,996 | - |
 | the same over two of `Mailbox` | 241 | 11,955 | 2,624 | 1,930 | - |
 | a hop of a token round 100 fibers, a `Channel` between two | 113 | 5,864 | 1,244 | 918 | - |
-| a value through a `Buffer` of 16, a fiber on each side | 89.6 | 4,027 | 681 | 406 | - |
-| the same, four on each side | 96.8 | 4,448 | 784 | 490 | - |
+| a value through a `Buffer` of 16, a fiber on each side | 90.1 | 4,048 | 684 | 405 | - |
+| the same, four on each side | 97.8 | 4,493 | 791 | 491 | - |
 | `Event.sync` of a choice of 2 channels | 238 | 11,450 | 2,265 | 1,583 | - |
 | of a choice of 8 | 327 | 15,106 | 2,986 | 1,939 | - |
 | `Task.fork` and `Task.join` | 62 | 4,611 | 2,122 | 2,042 | - |

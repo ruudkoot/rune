@@ -21,7 +21,7 @@ sig
   type 'a buffer
 
   (* `new n` is a buffer with room for `n` values, and nothing in it. It
-     takes the room when the first value goes in.
+     takes the room when the first value is sent.
 
      Raises: `Size` where `n` is below 1 or above `Array.maxLen`. A channel
      without room is a `Channel.channel`. *)
@@ -31,6 +31,10 @@ sig
 
      Raises: `SML90.Interrupt` where an interrupt comes while it waits; `x` was
      not put in then.
+
+     Raises: `Size` where `x` is the first value and the heap has no room for as
+     many as `b` is to hold. Nothing was put in then, and the next `send` tries
+     again.
 
      Example: `let val b = new 2 in send (b, 1); send (b, 2); (receive b,
      receive b) end = (1, 2)` *)
@@ -45,6 +49,8 @@ sig
 
   (* `trySend (b, x)` puts `x` in `b` and is `true` where there is room now,
      and is `false` where there is none.
+
+     Raises: `Size` where `send` does.
 
      Example: `let val b = new 1 in (trySend (b, 1), trySend (b, 2), receive b)
      end = (true, false, 1)` *)

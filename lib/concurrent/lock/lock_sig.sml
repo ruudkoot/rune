@@ -18,7 +18,9 @@
            val n = !count
          in count := n + 1; release lock; unmask was; n end
 
-   Nothing under the mask may raise an exception of its own.
+   Nothing under the mask may raise an exception of its own, and so nothing
+   there calls a function of the program or makes an array as large as the
+   program asks: `Size` would leave the lock held.
 
    *In a function that foreign code has called back* no other fiber runs until
    it returns, so one that lost its turn with the lock cannot let it go.
