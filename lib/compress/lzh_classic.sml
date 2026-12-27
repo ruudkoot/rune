@@ -442,11 +442,47 @@ struct
       {consumed = !inPos, finished = !finR}
     end
 
+  val classicHashSize = 4096
+  val classicHashMask = 4095
+  val classicMaxChain = 64
+
+  fun classicHash3 (b0 : Word8.word, b1 : Word8.word, b2 : Word8.word) : int =
+    let
+      val w0 = Word.fromInt (Word8.toInt b0)
+      val w1 = Word.fromInt (Word8.toInt b1)
+      val w2 = Word.fromInt (Word8.toInt b2)
+      val h = Word.xorb (Word.<< (Word.xorb (Word.<< (w0, 0w4), w1), 0w4), w2)
+    in Word.toInt (Word.andb (h, Word.fromInt classicHashMask)) end
+
+  fun shiftClassicHash (head : int array, prev : int array, absPosR : int ref, ringSize : int) : unit =
+    let
+      val cur = !absPosR
+      val rawShift = cur - ringSize
+      val shift = rawShift - (rawShift mod ringSize)
+    in
+      if shift <= 0 then ()
+      else
+        let
+          fun adj (a, n, i) =
+            if i >= n then ()
+            else
+              let val v = Array.sub (a, i) - shift
+              in Array.update (a, i, if v < 0 then ~1 else v); adj (a, n, i + 1) end
+        in
+          adj (head, Array.length head, 0);
+          adj (prev, Array.length prev, 0);
+          absPosR := cur - shift
+        end
+    end
+
   type lh1_deflater = {
     tree : lh1_tree,
     bw : LzhHuff.bit_writer,
     ring : Word8Array.array,
     ringPos : int ref,
+    absPos : int ref,
+    head : int array,
+    prev : int array,
     look : Word8Array.array,
     lookLen : int ref,
     lookPos : int ref,
@@ -460,6 +496,9 @@ struct
     bw = LzhHuff.newBitWriter 4096,
     ring = Word8Array.array (lh1RingSize, 0wx20),
     ringPos = ref 0,
+    absPos = ref 0,
+    head = Array.array (classicHashSize, ~1),
+    prev = Array.array (lh1RingSize, ~1),
     look = Word8Array.array (8192, 0w0),
     lookLen = ref 0,
     lookPos = ref 0,
@@ -488,48 +527,68 @@ struct
   fun lh1EncodeAvail (d : lh1_deflater, flushing : bool) : unit =
     let
       val ring = #ring d
+      val head = #head d
+      val prev = #prev d
+      val absPosR = #absPos d
       val look = #look d
       val lookLen = !(#lookLen d)
       val minRem = if flushing then 0 else lh1MaxMatch + 2
       val bw = #bw d
+      val maxDist = lh1RingSize - 1
 
       fun pushRing b =
         let val rp = !(#ringPos d)
         in Word8Array.update (ring, rp, b); #ringPos d := (if rp + 1 >= lh1RingSize then 0 else rp + 1) end
 
-      fun bestMatch (lp, rem) =
+      fun insHash (t : int, lp : int) : int =
+        let
+          val h = classicHash3 (Word8Array.sub (look, lp), Word8Array.sub (look, lp + 1), Word8Array.sub (look, lp + 2))
+          val old = Array.sub (head, h)
+        in
+          Array.update (head, h, t);
+          Array.update (prev, t mod lh1RingSize, old);
+          old
+        end
+
+      fun bestMatch (lp, rem, curT, cand0) =
         let
           val maxL = Int.min (lh1MaxMatch, rem)
           val rp = !(#ringPos d)
           val b0 = Word8Array.sub (look, lp)
           val b1 = Word8Array.sub (look, lp + 1)
           val b2 = Word8Array.sub (look, lp + 2)
-          fun scan (dist, bestL, bestOff) =
-            if dist > lh1RingSize - 1 orelse dist > IntInf.toInt (IntInf.min (!(#totalIn d), IntInf.fromInt (lh1RingSize - 1))) then
-              (bestL, bestOff)
+          fun walk (cand, steps, bestL, bestOff) =
+            if cand < 0 orelse steps <= 0 then (bestL, bestOff)
             else
-              let
-                val s = (rp - dist + lh1RingSize) mod lh1RingSize
+              let val dist = curT - cand
               in
-                if Word8Array.sub (ring, s) = b0 andalso
-                   Word8Array.sub (ring, (s + 1) mod lh1RingSize) = b1 andalso
-                   Word8Array.sub (ring, (s + 2) mod lh1RingSize) = b2 then
+                if dist <= 0 orelse dist > maxDist then (bestL, bestOff)
+                else
                   let
-                    fun ml k =
-                      if k >= maxL then k
-                      else if k < dist andalso Word8Array.sub (ring, (s + k) mod lh1RingSize) = Word8Array.sub (look, lp + k) then ml (k + 1)
-                      else if k >= dist andalso Word8Array.sub (look, lp + k - dist) = Word8Array.sub (look, lp + k) then ml (k + 1)
-                      else k
-                    val l = ml 3
+                    val s = (rp - dist + lh1RingSize) mod lh1RingSize
+                    fun srcByte k =
+                      if k < dist then Word8Array.sub (ring, (s + k) mod lh1RingSize)
+                      else Word8Array.sub (look, lp + k - dist)
+                    val nextCand = Array.sub (prev, cand mod lh1RingSize)
+                    val (bestL', bestOff') =
+                      if srcByte 0 = b0 andalso srcByte 1 = b1 andalso srcByte 2 = b2 then
+                        let
+                          fun ml k =
+                            if k >= maxL then k
+                            else if srcByte k = Word8Array.sub (look, lp + k) then ml (k + 1)
+                            else k
+                          val l = ml 3
+                        in
+                          if l > bestL then (l, dist - 1) else (bestL, bestOff)
+                        end
+                      else (bestL, bestOff)
                   in
-                    if l > bestL then
-                      if l >= maxL then (l, dist - 1) else scan (dist + 1, l, dist - 1)
-                    else scan (dist + 1, bestL, bestOff)
+                    if bestL' >= maxL orelse nextCand >= cand then (bestL', bestOff')
+                    else walk (nextCand, steps - 1, bestL', bestOff')
                   end
-                else scan (dist + 1, bestL, bestOff)
               end
         in
-          if maxL < lh1Threshold then (0, 0) else scan (1, 0, 0)
+          if maxL < lh1Threshold then (0, 0) else walk (cand0, classicMaxChain, 0, 0)
         end
 
       fun step () =
@@ -538,13 +597,21 @@ struct
         in
           if rem <= minRem orelse rem <= 0 then ()
           else
-            let val (mLen, mOff) = bestMatch (lp, rem)
+            let
+              val () = if !absPosR >= 1000000000 then shiftClassicHash (head, prev, absPosR, lh1RingSize) else ()
+              val curT = !absPosR
+              val (mLen, mOff) =
+                if rem < lh1Threshold then (0, 0)
+                else
+                  let val cand0 = insHash (curT, lp)
+                  in bestMatch (lp, rem, curT, cand0) end
             in
               if mLen < lh1Threshold then
                 let val b = Word8Array.sub (look, lp)
                 in
                   lh1EmitCode (d, Word8.toInt b);
                   pushRing b;
+                  absPosR := curT + 1;
                   #lookPos d := lp + 1;
                   step ()
                 end
@@ -555,9 +622,15 @@ struct
                   val () = lh1EmitCode (d, mLen + 256 - lh1Threshold)
                   val () = LzhHuff.putBits (bw, Vector.sub (lh1OffLens, top6), Vector.sub (lh1OffCodes, top6))
                   val () = LzhHuff.putBits (bw, 6, low6)
-                  fun adv k = if k >= mLen then () else (pushRing (Word8Array.sub (look, lp + k)); adv (k + 1))
+                  fun adv k =
+                    if k >= mLen then ()
+                    else
+                      (if k > 0 andalso lp + k + 2 < lookLen then ignore (insHash (curT + k, lp + k)) else ();
+                       pushRing (Word8Array.sub (look, lp + k));
+                       adv (k + 1))
                 in
                   adv 0;
+                  absPosR := curT + mLen;
                   #lookPos d := lp + mLen;
                   step ()
                 end
@@ -568,8 +641,11 @@ struct
       val rem = lookLen - lp
       val () =
         if lp > 0 then
-          let fun cp i = if i >= rem then () else (Word8Array.update (look, i, Word8Array.sub (look, lp + i)); cp (i + 1))
-          in cp 0; #lookPos d := 0; #lookLen d := rem end
+          (if rem > 0 then
+             Word8ArraySlice.copy {src = Word8ArraySlice.slice (look, lp, SOME rem), dst = look, di = 0}
+           else ();
+           #lookPos d := 0;
+           #lookLen d := rem)
         else ()
     in () end
 
@@ -586,9 +662,13 @@ struct
             let
               val cur = !(#lookLen d)
               val take = Int.min (n - off, cap - cur)
-              fun cp i = if i >= take then () else (Word8Array.update (look, cur + i, Word8VectorSlice.sub (sl, off + i)); cp (i + 1))
+              val () =
+                Word8ArraySlice.copyVec {
+                  src = Word8VectorSlice.subslice (sl, off, SOME take),
+                  dst = look,
+                  di = cur
+                }
             in
-              cp 0;
               #lookLen d := cur + take;
               #totalIn d := IntInf.+ (!(#totalIn d), IntInf.fromInt take);
               lh1EncodeAvail (d, false);
@@ -739,7 +819,9 @@ struct
     bw : LzhHuff.bit_writer,
     ring : Word8Array.array,
     ringPos : int ref,
-    written : int ref,
+    absPos : int ref,
+    head : int array,
+    prev : int array,
     look : Word8Array.array,
     lookLen : int ref,
     lookPos : int ref,
@@ -752,7 +834,9 @@ struct
     bw = LzhHuff.newBitWriter 4096,
     ring = Word8Array.array (lzsRingSize, 0wx20),
     ringPos = ref lzsStartPos,
-    written = ref 0,
+    absPos = ref 0,
+    head = Array.array (classicHashSize, ~1),
+    prev = Array.array (lzsRingSize, ~1),
     look = Word8Array.array (4096, 0w0),
     lookLen = ref 0,
     lookPos = ref 0,
@@ -764,56 +848,96 @@ struct
   fun lzsEncodeAvail (d : lzs_deflater, flushing : bool) =
     let
       val ring = #ring d
+      val head = #head d
+      val prev = #prev d
+      val absPosR = #absPos d
       val look = #look d
       val lookLen = !(#lookLen d)
       val minRem = if flushing then 0 else lzsMaxMatch + 2
       val bw = #bw d
+      val maxDist = lzsRingSize - lzsMaxMatch - 1
+
       fun pushR b =
         let val rp = !(#ringPos d)
-        in Word8Array.update (ring, rp, b); #ringPos d := (if rp + 1 >= lzsRingSize then 0 else rp + 1);
-           if !(#written d) < lzsRingSize - 1 then #written d := !(#written d) + 1 else () end
-      fun findM (lp, rem) =
+        in Word8Array.update (ring, rp, b); #ringPos d := (if rp + 1 >= lzsRingSize then 0 else rp + 1) end
+
+      fun insHash (t : int, lp : int) : int =
+        let
+          val h = classicHash3 (Word8Array.sub (look, lp), Word8Array.sub (look, lp + 1), Word8Array.sub (look, lp + 2))
+          val old = Array.sub (head, h)
+        in
+          Array.update (head, h, t);
+          Array.update (prev, t mod lzsRingSize, old);
+          old
+        end
+
+      fun findM (lp, rem, curT, cand0) =
         let
           val maxL = Int.min (lzsMaxMatch, rem)
-          val maxD = Int.min (!(#written d), lzsRingSize - lzsMaxMatch - 1)
           val rp = !(#ringPos d)
           val b0 = Word8Array.sub (look, lp)
           val b1 = Word8Array.sub (look, lp + 1)
-          fun scan (dist, bestL, bestPos) =
-            if dist > maxD then (bestL, bestPos)
+          val b2 = Word8Array.sub (look, lp + 2)
+          fun walk (cand, steps, bestL, bestPos) =
+            if cand < 0 orelse steps <= 0 then (bestL, bestPos)
             else
-              let val s = (rp - dist + lzsRingSize) mod lzsRingSize
+              let val dist = curT - cand
               in
-                if Word8Array.sub (ring, s) = b0 andalso Word8Array.sub (ring, (s + 1) mod lzsRingSize) = b1 then
+                if dist <= 0 orelse dist > maxDist then (bestL, bestPos)
+                else
                   let
-                    fun ml k =
-                      if k >= maxL then k
-                      else if k < dist andalso Word8Array.sub (ring, (s + k) mod lzsRingSize) = Word8Array.sub (look, lp + k) then ml (k + 1)
-                      else if k >= dist andalso Word8Array.sub (look, lp + k - dist) = Word8Array.sub (look, lp + k) then ml (k + 1)
-                      else k
-                    val l = ml 2
-                  in if l > bestL then (if l >= maxL then (l, s) else scan (dist + 1, l, s)) else scan (dist + 1, bestL, bestPos) end
-                else scan (dist + 1, bestL, bestPos)
+                    val s = (rp - dist + lzsRingSize) mod lzsRingSize
+                    fun srcByte k =
+                      if k < dist then Word8Array.sub (ring, (s + k) mod lzsRingSize)
+                      else Word8Array.sub (look, lp + k - dist)
+                    val nextCand = Array.sub (prev, cand mod lzsRingSize)
+                    val (bestL', bestPos') =
+                      if srcByte 0 = b0 andalso srcByte 1 = b1 andalso srcByte 2 = b2 then
+                        let
+                          fun ml k =
+                            if k >= maxL then k
+                            else if srcByte k = Word8Array.sub (look, lp + k) then ml (k + 1)
+                            else k
+                          val l = ml 3
+                        in if l > bestL then (l, s) else (bestL, bestPos) end
+                      else (bestL, bestPos)
+                  in
+                    if bestL' >= maxL orelse nextCand >= cand then (bestL', bestPos')
+                    else walk (nextCand, steps - 1, bestL', bestPos')
+                  end
               end
-        in if maxL < 3 then (0, 0) else scan (1, 0, 0) end
+        in if maxL < 3 then (0, 0) else walk (cand0, classicMaxChain, 0, 0) end
+
       fun step () =
         let val lp = !(#lookPos d)
             val rem = lookLen - lp
         in
           if rem <= minRem orelse rem <= 0 then ()
           else
-            let val (mL, mPos) = findM (lp, rem)
+            let
+              val () = if !absPosR >= 1000000000 then shiftClassicHash (head, prev, absPosR, lzsRingSize) else ()
+              val curT = !absPosR
+              val (mL, mPos) =
+                if rem < 3 then (0, 0)
+                else
+                  let val cand0 = insHash (curT, lp)
+                  in findM (lp, rem, curT, cand0) end
             in
               if mL < 3 then
                 let val b = Word8Array.sub (look, lp)
-                in LzhHuff.putBits (bw, 9, 256 + Word8.toInt b); pushR b; #lookPos d := lp + 1; step () end
+                in LzhHuff.putBits (bw, 9, 256 + Word8.toInt b); pushR b; absPosR := curT + 1; #lookPos d := lp + 1; step () end
               else
                 let
                   val () = LzhHuff.putBits (bw, 1, 0)
                   val () = LzhHuff.putBits (bw, 11, mPos)
                   val () = LzhHuff.putBits (bw, 4, mL - lzsThreshold)
-                  fun adv k = if k >= mL then () else (pushR (Word8Array.sub (look, lp + k)); adv (k + 1))
-                in adv 0; #lookPos d := lp + mL; step () end
+                  fun adv k =
+                    if k >= mL then ()
+                    else
+                      (if k > 0 andalso lp + k + 2 < lookLen then ignore (insHash (curT + k, lp + k)) else ();
+                       pushR (Word8Array.sub (look, lp + k));
+                       adv (k + 1))
+                in adv 0; absPosR := curT + mL; #lookPos d := lp + mL; step () end
             end
         end
       val () = step ()
@@ -821,8 +945,11 @@ struct
       val rem = lookLen - lp
       val () =
         if lp > 0 then
-          let fun cp i = if i >= rem then () else (Word8Array.update (look, i, Word8Array.sub (look, lp + i)); cp (i + 1))
-          in cp 0; #lookPos d := 0; #lookLen d := rem end
+          (if rem > 0 then
+             Word8ArraySlice.copy {src = Word8ArraySlice.slice (look, lp, SOME rem), dst = look, di = 0}
+           else ();
+           #lookPos d := 0;
+           #lookLen d := rem)
         else ()
     in () end
 
@@ -836,10 +963,16 @@ struct
         fun feed off =
           if off >= n then ()
           else
-            let val cur = !(#lookLen d)
-                val take = Int.min (n - off, cap - cur)
-                fun cp i = if i >= take then () else (Word8Array.update (look, cur + i, Word8VectorSlice.sub (sl, off + i)); cp (i + 1))
-            in cp 0; #lookLen d := cur + take; #totalIn d := IntInf.+ (!(#totalIn d), IntInf.fromInt take); lzsEncodeAvail (d, false); feed (off + take) end
+            let
+              val cur = !(#lookLen d)
+              val take = Int.min (n - off, cap - cur)
+              val () =
+                Word8ArraySlice.copyVec {
+                  src = Word8VectorSlice.subslice (sl, off, SOME take),
+                  dst = look,
+                  di = cur
+                }
+            in #lookLen d := cur + take; #totalIn d := IntInf.+ (!(#totalIn d), IntInf.fromInt take); lzsEncodeAvail (d, false); feed (off + take) end
         val () = feed 0
         val out = LzhHuff.takeBitWriterBytes (#bw d)
         val () = #totalOut d := IntInf.+ (!(#totalOut d), IntInf.fromInt (Word8Vector.length out))
@@ -997,7 +1130,9 @@ struct
     out : ByteBuf.t,
     ring : Word8Array.array,
     ringPos : int ref,
-    written : int ref,
+    absPos : int ref,
+    head : int array,
+    prev : int array,
     look : Word8Array.array,
     lookLen : int ref,
     lookPos : int ref,
@@ -1014,7 +1149,9 @@ struct
     out = ByteBuf.new 4096,
     ring = mkLz5Ring (),
     ringPos = ref lz5StartPos,
-    written = ref 0,
+    absPos = ref 0,
+    head = Array.array (classicHashSize, ~1),
+    prev = Array.array (lz5RingSize, ~1),
     look = Word8Array.array (8192, 0w0),
     lookLen = ref 0,
     lookPos = ref 0,
@@ -1044,13 +1181,18 @@ struct
   fun lz5EncodeAvail (d : lz5_deflater, flushing : bool) =
     let
       val ring = #ring d
+      val head = #head d
+      val prev = #prev d
+      val absPosR = #absPos d
       val look = #look d
       val lookLen = !(#lookLen d)
       val minRem = if flushing then 0 else lz5MaxMatch + 2
+      val maxDist = lz5RingSize - lz5MaxMatch - 1
+
       fun pushR b =
         let val rp = !(#ringPos d)
-        in Word8Array.update (ring, rp, b); #ringPos d := (if rp + 1 >= lz5RingSize then 0 else rp + 1);
-           if !(#written d) < lz5RingSize - 1 then #written d := !(#written d) + 1 else () end
+        in Word8Array.update (ring, rp, b); #ringPos d := (if rp + 1 >= lz5RingSize then 0 else rp + 1) end
+
       fun emitLit b =
         let val bit = !(#cmdBit d)
             val cl = !(#cmdLen d)
@@ -1061,6 +1203,7 @@ struct
           #cmdBit d := bit + 1;
           if bit + 1 >= 8 then lz5FlushCmd d else ()
         end
+
       fun emitMatch (pos, len) =
         let val bit = !(#cmdBit d)
             val cl = !(#cmdLen d)
@@ -1073,46 +1216,81 @@ struct
           #cmdBit d := bit + 1;
           if bit + 1 >= 8 then lz5FlushCmd d else ()
         end
-      fun findM (lp, rem) =
+
+      fun insHash (t : int, lp : int) : int =
+        let
+          val h = classicHash3 (Word8Array.sub (look, lp), Word8Array.sub (look, lp + 1), Word8Array.sub (look, lp + 2))
+          val old = Array.sub (head, h)
+        in
+          Array.update (head, h, t);
+          Array.update (prev, t mod lz5RingSize, old);
+          old
+        end
+
+      fun findM (lp, rem, curT, cand0) =
         let
           val maxL = Int.min (lz5MaxMatch, rem)
-          val maxD = Int.min (!(#written d), lz5RingSize - lz5MaxMatch - 1)
           val rp = !(#ringPos d)
           val b0 = Word8Array.sub (look, lp)
           val b1 = Word8Array.sub (look, lp + 1)
           val b2 = Word8Array.sub (look, lp + 2)
-          fun scan (dist, bestL, bestPos) =
-            if dist > maxD then (bestL, bestPos)
+          fun walk (cand, steps, bestL, bestPos) =
+            if cand < 0 orelse steps <= 0 then (bestL, bestPos)
             else
-              let val s = (rp - dist + lz5RingSize) mod lz5RingSize
+              let val dist = curT - cand
               in
-                if Word8Array.sub (ring, s) = b0 andalso Word8Array.sub (ring, (s + 1) mod lz5RingSize) = b1
-                   andalso Word8Array.sub (ring, (s + 2) mod lz5RingSize) = b2 then
+                if dist <= 0 orelse dist > maxDist then (bestL, bestPos)
+                else
                   let
-                    fun ml k =
-                      if k >= maxL then k
-                      else if k < dist andalso Word8Array.sub (ring, (s + k) mod lz5RingSize) = Word8Array.sub (look, lp + k) then ml (k + 1)
-                      else if k >= dist andalso Word8Array.sub (look, lp + k - dist) = Word8Array.sub (look, lp + k) then ml (k + 1)
-                      else k
-                    val l = ml 3
-                  in if l > bestL then (if l >= maxL then (l, s) else scan (dist + 1, l, s)) else scan (dist + 1, bestL, bestPos) end
-                else scan (dist + 1, bestL, bestPos)
+                    val s = (rp - dist + lz5RingSize) mod lz5RingSize
+                    fun srcByte k =
+                      if k < dist then Word8Array.sub (ring, (s + k) mod lz5RingSize)
+                      else Word8Array.sub (look, lp + k - dist)
+                    val nextCand = Array.sub (prev, cand mod lz5RingSize)
+                    val (bestL', bestPos') =
+                      if srcByte 0 = b0 andalso srcByte 1 = b1 andalso srcByte 2 = b2 then
+                        let
+                          fun ml k =
+                            if k >= maxL then k
+                            else if srcByte k = Word8Array.sub (look, lp + k) then ml (k + 1)
+                            else k
+                          val l = ml 3
+                        in if l > bestL then (l, s) else (bestL, bestPos) end
+                      else (bestL, bestPos)
+                  in
+                    if bestL' >= maxL orelse nextCand >= cand then (bestL', bestPos')
+                    else walk (nextCand, steps - 1, bestL', bestPos')
+                  end
               end
-        in if maxL < lz5Threshold then (0, 0) else scan (1, 0, 0) end
+        in if maxL < lz5Threshold then (0, 0) else walk (cand0, classicMaxChain, 0, 0) end
+
       fun step () =
         let val lp = !(#lookPos d)
             val rem = lookLen - lp
         in
           if rem <= minRem orelse rem <= 0 then ()
           else
-            let val (mL, mPos) = findM (lp, rem)
+            let
+              val () = if !absPosR >= 1000000000 then shiftClassicHash (head, prev, absPosR, lz5RingSize) else ()
+              val curT = !absPosR
+              val (mL, mPos) =
+                if rem < lz5Threshold then (0, 0)
+                else
+                  let val cand0 = insHash (curT, lp)
+                  in findM (lp, rem, curT, cand0) end
             in
               if mL < lz5Threshold then
                 let val b = Word8Array.sub (look, lp)
-                in emitLit b; pushR b; #lookPos d := lp + 1; step () end
+                in emitLit b; pushR b; absPosR := curT + 1; #lookPos d := lp + 1; step () end
               else
-                let fun adv k = if k >= mL then () else (pushR (Word8Array.sub (look, lp + k)); adv (k + 1))
-                in emitMatch (mPos, mL); adv 0; #lookPos d := lp + mL; step () end
+                let
+                  fun adv k =
+                    if k >= mL then ()
+                    else
+                      (if k > 0 andalso lp + k + 2 < lookLen then ignore (insHash (curT + k, lp + k)) else ();
+                       pushR (Word8Array.sub (look, lp + k));
+                       adv (k + 1))
+                in emitMatch (mPos, mL); adv 0; absPosR := curT + mL; #lookPos d := lp + mL; step () end
             end
         end
       val () = step ()
@@ -1120,8 +1298,11 @@ struct
       val rem = lookLen - lp
       val () =
         if lp > 0 then
-          let fun cp i = if i >= rem then () else (Word8Array.update (look, i, Word8Array.sub (look, lp + i)); cp (i + 1))
-          in cp 0; #lookPos d := 0; #lookLen d := rem end
+          (if rem > 0 then
+             Word8ArraySlice.copy {src = Word8ArraySlice.slice (look, lp, SOME rem), dst = look, di = 0}
+           else ();
+           #lookPos d := 0;
+           #lookLen d := rem)
         else ()
     in () end
 
@@ -1135,10 +1316,16 @@ struct
         fun feed off =
           if off >= n then ()
           else
-            let val cur = !(#lookLen d)
-                val take = Int.min (n - off, cap - cur)
-                fun cp i = if i >= take then () else (Word8Array.update (look, cur + i, Word8VectorSlice.sub (sl, off + i)); cp (i + 1))
-            in cp 0; #lookLen d := cur + take; #totalIn d := IntInf.+ (!(#totalIn d), IntInf.fromInt take); lz5EncodeAvail (d, false); feed (off + take) end
+            let
+              val cur = !(#lookLen d)
+              val take = Int.min (n - off, cap - cur)
+              val () =
+                Word8ArraySlice.copyVec {
+                  src = Word8VectorSlice.subslice (sl, off, SOME take),
+                  dst = look,
+                  di = cur
+                }
+            in #lookLen d := cur + take; #totalIn d := IntInf.+ (!(#totalIn d), IntInf.fromInt take); lz5EncodeAvail (d, false); feed (off + take) end
         val () = feed 0
         val out = ByteBuf.toVector (#out d)
         val () = ByteBuf.clear (#out d)
@@ -1172,8 +1359,12 @@ struct
   fun buildPm2Tree (tree : int array, lens : int array, numCodes : int) : unit =
     let
       val treeLen = Array.length tree
-      fun initT i = if i >= treeLen then () else (Array.update (tree, i, pm2LeafBit); initT (i + 1))
+      fun initT i = if i >= treeLen then () else (Array.update (tree, i, ~1); initT (i + 1))
       val () = initT 0
+      val hasAny =
+        let fun scan i = if i >= numCodes then false else if Array.sub (lens, i) > 0 then true else scan (i + 1)
+        in scan 0 end
+      val () = if not hasAny then fail ("LZH-BAD-TABLE", "PM2 empty Huffman tree") else ()
       val nextEntry = ref 0
       val allocated = ref 1
       fun expand () =
@@ -1218,24 +1409,6 @@ struct
       loop 1
     end
 
-  type pm2_inflater = {
-    expectedSize : IntInf.int,
-    maxOutput : IntInf.int option,
-    inBuf : ByteBuf.t,
-    totalIn : IntInf.int ref,
-    totalOut : IntInf.int ref,
-    finished : bool ref
-  }
-
-  fun newPm2Inflater (expectedSize : IntInf.int, maxOutput : IntInf.int option) : pm2_inflater = {
-    expectedSize = expectedSize,
-    maxOutput = maxOutput,
-    inBuf = ByteBuf.new 512,
-    totalIn = ref (IntInf.fromInt 0),
-    totalOut = ref (IntInf.fromInt 0),
-    finished = ref (expectedSize = IntInf.fromInt 0)
-  }
-
   (* Complete bounded -pm2- decode on accumulated buffer, enforcing maxOutput and GHSA-j2m3-h278-rrg9 *)
   fun decodePm2Buffer (expectedSize : IntInf.int, maxOutput : IntInf.int option, src : Word8Vector.vector)
       : Word8Vector.vector =
@@ -1253,7 +1426,8 @@ struct
         fun readFromTree (tree : int array) =
           let
             fun walk nd =
-              if nd >= pm2LeafBit then nd - pm2LeafBit
+              if nd < 0 then fail ("LZH-BAD-TABLE", "invalid codeword in PM2 Huffman tree")
+              else if nd >= pm2LeafBit then nd - pm2LeafBit
               else walk (Array.sub (tree, nd + readBits 1))
           in walk (Array.sub (tree, 0)) end
 
@@ -1265,12 +1439,14 @@ struct
           let
             val numCodes = readBits 5
             val minLen = readBits 3
-            val () = if numCodes > 29 then fail ("LZH-BAD-TABLE", "PM2 num_codes > 29 (GHSA-j2m3-h278-rrg9)") else ()
+            val () =
+              if numCodes <= 0 orelse numCodes > 29 then
+                fail ("LZH-BAD-TABLE", "PM2 num_codes out of range 1..29 (GHSA-j2m3-h278-rrg9)")
+              else ()
             val () = needOff := (numCodes >= 10 andalso not (numCodes = 29 andalso minLen = 0))
           in
             if minLen = 0 then
-              (if numCodes <= 0 then fail ("LZH-BAD-TABLE", "PM2 empty single-code tree")
-               else Array.update (codeTree, 0, (numCodes - 1) + pm2LeafBit))
+              Array.update (codeTree, 0, (numCodes - 1) + pm2LeafBit)
             else
               let
                 val lenBits = readBits 3
@@ -1344,17 +1520,21 @@ struct
         val ring = Word8Array.array (pm2RingSize, 0wx20)
         val ringPos = ref 0
         val treeStage = ref 0 (* 0=unbuilt, 1=b1, 2=b2, 3=b3, 4=cont *)
-        val rebuildRem = ref 0
+        val nextRebuild = ref (IntInf.fromInt 0)
 
         fun rebuild () =
           case !treeStage of
-            0 => (readCodeTree (); readOffTree 5; treeStage := 1; rebuildRem := 1024)
-          | 1 => (readOffTree 6; treeStage := 2; rebuildRem := 1024)
-          | 2 => (readOffTree 7; treeStage := 3; rebuildRem := 2048)
-          | 3 => (if readBits 1 = 1 then readCodeTree () else (); readOffTree 8; treeStage := 4; rebuildRem := 4096)
-          | _ => (if readBits 1 = 1 then (readCodeTree (); readOffTree 8) else (); rebuildRem := 4096)
+            0 => (readCodeTree (); readOffTree 5; treeStage := 1; nextRebuild := IntInf.fromInt 1024)
+          | 1 => (readOffTree 6; treeStage := 2; nextRebuild := IntInf.fromInt 2048)
+          | 2 => (readOffTree 7; treeStage := 3; nextRebuild := IntInf.fromInt 4096)
+          | 3 => (if readBits 1 = 1 then readCodeTree () else (); readOffTree 8; treeStage := 4; nextRebuild := IntInf.fromInt 8192)
+          | _ => (if readBits 1 = 1 then (readCodeTree (); readOffTree 8) else (); nextRebuild := IntInf.+ (!nextRebuild, IntInf.fromInt 4096))
 
-        val outBuf = ByteBuf.new (Int.min (65536, IntInf.toInt (IntInf.min (expectedSize, IntInf.fromInt 65536))))
+        val capBound =
+          case maxOutput of
+            SOME m => IntInf.min (expectedSize, IntInf.min (m, IntInf.fromInt 65536))
+          | NONE => IntInf.min (expectedSize, IntInf.fromInt 65536)
+        val outBuf = ByteBuf.new (Int.max (16, IntInf.toInt capBound))
         val totalOut = ref (IntInf.fromInt 0)
 
         fun emitByte (b : int) =
@@ -1368,9 +1548,7 @@ struct
             ringPos := (if rp + 1 >= pm2RingSize then 0 else rp + 1);
             ByteBuf.pushIntByte (outBuf, b);
             totalOut := next;
-            updateHist b;
-            rebuildRem := !rebuildRem - 1;
-            if !rebuildRem = 0 andalso IntInf.< (next, expectedSize) then rebuild () else ()
+            updateHist b
           end
 
         val _ = readBits 1 (* discard initial bit *)
@@ -1379,7 +1557,9 @@ struct
         fun mainLoop () =
           if !totalOut = expectedSize then ()
           else
-            let val code = readFromTree codeTree
+            let
+              val () = if IntInf.>= (!totalOut, !nextRebuild) then rebuild () else ()
+              val code = readFromTree codeTree
             in
               if code < 8 then
                 let

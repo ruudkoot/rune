@@ -624,6 +624,8 @@ struct
           val pertExt = Array.array (n, [])
           val blocked0 = Array.array (numSentinels, ~1)
           val blocked1 = Array.array (numSentinels, ~1)
+          val stopVert0 = Array.array (numSentinels, ~1)
+          val stopVert1 = Array.array (numSentinels, ~1)
           val lastStop : (int * int) option array = Array.array (numSentinels, NONE)
           val mergedRoot = Array.array (numSentinels, false)
 
@@ -670,96 +672,68 @@ struct
             end
 
           fun removePertRoot (w, r, isInt) =
-            if isInt then
-              Array.update (pertInt, w, List.filter (fn x => x <> r) (Array.sub (pertInt, w)))
-            else
-              Array.update (pertExt, w, List.filter (fn x => x <> r) (Array.sub (pertExt, w)))
+            let
+              val arr = if isInt then pertInt else pertExt
+              val xs = Array.sub (arr, w)
+            in
+              case xs of
+                [] => ()
+              | y :: ys =>
+                  if y = r then Array.update (arr, w, ys)
+                  else Array.update (arr, w, List.filter (fn x => x <> r) xs)
+            end
+
+          datatype walk_step =
+              WalkStop
+            | WalkJump of int
+            | WalkCont of int * int
 
           fun walkup (v, curDfi) =
             let
               fun doBackEdge (wStart, se) =
                 let
                   val () = Array.update (backEdgeFlag, wStart, se)
-                  fun step (c0, p0, c1, p1) =
-                    if c0 < 0 andalso c1 < 0 then ()
+                  fun advance (c, p) =
+                    if c < 0 orelse Array.sub (visitedStamp, c) = curDfi then WalkStop
                     else
-                      let
-                        fun advance (c, p) =
-                          if c < 0 then (~1, ~1, false)
-                          else if Array.sub (visitedStamp, c) = curDfi then (~1, ~1, false)
-                          else
-                            let val () = Array.update (visitedStamp, c, curDfi)
-                            in
-                              if c >= n then
-                                let
-                                  val child = c - n
-                                  val u = Array.sub (dfsParent, child)
-                                in
-                                  if Array.sub (lowpoint, child) >= curDfi then
-                                    Array.update (pertInt, u, c :: Array.sub (pertInt, u))
-                                  else
-                                    Array.update (pertExt, u, c :: Array.sub (pertExt, u));
-                                  (u, ~1, true)
-                                end
-                              else
-                                let
-                                  val e0 = Array.sub (extFace0, c)
-                                  val e1 = Array.sub (extFace1, c)
-                                  val nxt =
-                                    if p < 0 then e0
-                                    else if e0 = p then e1
-                                    else e0
-                                in
-                                  (nxt, c, false)
-                                end
-                            end
-                        val (nc0, np0, jumped0) = advance (c0, p0)
+                      let val () = Array.update (visitedStamp, c, curDfi)
                       in
-                        if jumped0 then
-                          if nc0 = v then ()
-                          else step (nc0, ~1, nc0, ~1)
+                        if c >= n then
+                          let
+                            val child = c - n
+                            val u = Array.sub (dfsParent, child)
+                          in
+                            if Array.sub (lowpoint, child) >= curDfi then
+                              Array.update (pertInt, u, c :: Array.sub (pertInt, u))
+                            else
+                              Array.update (pertExt, u, c :: Array.sub (pertExt, u));
+                            WalkJump u
+                          end
                         else
                           let
-                            fun advance1 (c, p) =
-                              if c < 0 then (~1, ~1, false)
-                              else if Array.sub (visitedStamp, c) = curDfi then (~1, ~1, false)
-                              else
-                                let val () = Array.update (visitedStamp, c, curDfi)
-                                in
-                                  if c >= n then
-                                    let
-                                      val child = c - n
-                                      val u = Array.sub (dfsParent, child)
-                                    in
-                                      if Array.sub (lowpoint, child) >= curDfi then
-                                        Array.update (pertInt, u, c :: Array.sub (pertInt, u))
-                                      else
-                                        Array.update (pertExt, u, c :: Array.sub (pertExt, u));
-                                      (u, ~1, true)
-                                    end
-                                  else
-                                    let
-                                      val e0 = Array.sub (extFace0, c)
-                                      val e1 = Array.sub (extFace1, c)
-                                      val nxt =
-                                        if p < 0 then e1
-                                        else if e0 = p then e1
-                                        else e0
-                                    in
-                                      (nxt, c, false)
-                                    end
-                                end
-                            val (nc1, np1, jumped1) = advance1 (c1, p1)
+                            val e0 = Array.sub (extFace0, c)
+                            val e1 = Array.sub (extFace1, c)
+                            val nxt = if e0 = p then e1 else e0
                           in
-                            if jumped1 then
-                              if nc1 = v then ()
-                              else step (nc1, ~1, nc1, ~1)
-                            else step (nc0, np0, nc1, np1)
+                            WalkCont (nxt, c)
                           end
                       end
+                  fun startFrom x =
+                    if x < 0 orelse x = v orelse Array.sub (visitedStamp, x) = curDfi then ()
+                    else
+                      (Array.update (visitedStamp, x, curDfi);
+                       step (Array.sub (extFace0, x), x, Array.sub (extFace1, x), x))
+                  and step (c0, p0, c1, p1) =
+                    case advance (c0, p0) of
+                      WalkStop => ()
+                    | WalkJump u => startFrom u
+                    | WalkCont (nc0, np0) =>
+                        (case advance (c1, p1) of
+                           WalkStop => ()
+                         | WalkJump u => startFrom u
+                         | WalkCont (nc1, np1) => step (nc0, np0, nc1, np1))
                 in
-                  if Array.sub (visitedStamp, wStart) = curDfi then ()
-                  else step (wStart, ~1, wStart, ~1)
+                  startFrom wStart
                 end
             in
               List.app doBackEdge (Array.sub (backEdgesFrom, v))
@@ -790,7 +764,7 @@ struct
                               else 1 - prevOut
                             val wOut = 1 - wIn
 
-                            val (wIn', wOut', prev') =
+                            val (wIn', wOut', prev', mStack') =
                               if Array.sub (backEdgeFlag, w) >= 0 then
                                 let
                                   val se = Array.sub (backEdgeFlag, w)
@@ -807,13 +781,9 @@ struct
                                   if wIn = 0 then Array.update (extFace0, w, r)
                                   else Array.update (extFace1, w, r);
                                   embeddedCount := !embeddedCount + 1;
-                                  (wIn, 1 - wIn, r)
+                                  (wIn, 1 - wIn, r, [])
                                 end
-                              else (wIn, wOut, prev)
-
-                            val mStack' =
-                              if prev' = r andalso Array.sub (backEdgeFlag, w) < 0 andalso prev' <> prev then []
-                              else mStack
+                              else (wIn, wOut, prev, mStack)
 
                             val pi = Array.sub (pertInt, w)
                             val pe = Array.sub (pertExt, w)
@@ -916,8 +886,12 @@ struct
                                 (wTop, wTopIn, wTopOut, rTop, _, rTopOut, isIntTop) :: rest =>
                                   let
                                     val () =
-                                      if rTopOut = 0 then Array.update (blocked0, rTop, curDfi)
-                                      else Array.update (blocked1, rTop, curDfi)
+                                      if rTopOut = 0 then
+                                        (Array.update (blocked0, rTop, curDfi);
+                                         Array.update (stopVert0, rTop, w))
+                                      else
+                                        (Array.update (blocked1, rTop, curDfi);
+                                         Array.update (stopVert1, rTop, w))
                                     val other = 1 - rTopOut
                                     val otherBlocked =
                                       if other = 0 then Array.sub (blocked0, rTop) = curDfi
@@ -932,8 +906,8 @@ struct
                                       end
                                     else
                                       let
-                                        val s0 = if Array.sub (extFace0, rTop) = w then w else Array.sub (extFace0, rTop)
-                                        val s1 = if Array.sub (extFace1, rTop) = w then w else Array.sub (extFace1, rTop)
+                                        val s0 = Array.sub (stopVert0, rTop)
+                                        val s1 = Array.sub (stopVert1, rTop)
                                       in
                                         Array.update (lastStop, rTop, SOME (s0, s1));
                                         if dir = 0 then stop0 := wTop else stop1 := wTop
@@ -971,7 +945,7 @@ struct
           fun findCyclePathAndIsolate (vFail : int, curDfi : int) : {kuratowskiKind : kuratowski_kind, edges : (int * int) list} =
             let
               (* Find an unembedded back edge (vFail, wBack) *)
-              val (wBack, seBack) =
+              val (wBack, _) =
                 case List.find (fn (w, _) => Array.sub (backEdgeFlag, w) >= 0) (Array.sub (backEdgesFrom, vFail)) of
                   SOME p => p
                 | NONE => hd (Array.sub (backEdgesFrom, vFail))
@@ -1008,15 +982,14 @@ struct
                         val lo = Array.sub (adjPtr, u)
                         val hi = Array.sub (adjPtr, u + 1)
                         fun findAnc idx =
-                          if idx >= hi then (~1, ~1)
+                          if idx >= hi then ~1
                           else
                             let val z = Array.sub (adjTo, idx)
                             in
-                              if Array.sub (dfi, z) < curDfi andalso z <> Array.sub (dfsParent, u) then
-                                (z, Array.sub (dfi, z))
+                              if Array.sub (dfi, z) < curDfi andalso z <> Array.sub (dfsParent, u) then z
                               else findAnc (idx + 1)
                             end
-                        val (anc, ancDfi) = findAnc lo
+                        val anc = findAnc lo
                       in
                         if anc >= 0 then (List.rev ((u, anc) :: acc), anc)
                         else (List.rev acc, u)
@@ -1027,18 +1000,6 @@ struct
                         if c >= 0 andalso Array.sub (lowpoint, c) < curDfi then
                           (* Walk down DFS tree edges through children with lowpoint < curDfi *)
                           let
-                            fun pickChild z =
-                              if Array.sub (leastAncestor, z) < curDfi then z
-                              else
-                                let
-                                  fun findMinC [] = z
-                                    | findMinC (ch :: chs) =
-                                        if Array.sub (lowpoint, ch) < curDfi then ch
-                                        else findMinC chs
-                                in
-                                  pickChild (findMinC (Array.sub (dfsChildren, z)))
-                                end
-                            (* Simpler iterative descent from c *)
                             fun descend (z, dAcc) =
                               if Array.sub (leastAncestor, z) < curDfi then
                                 (z, dAcc)
@@ -1076,7 +1037,7 @@ struct
                 end
 
               (* Helper: collect simple edges of current embedded graph up to failure *)
-              fun collectEmbeddedSimpleEdges (maxAllowed : int) : (int * int) list =
+              fun collectEmbeddedSimpleEdges () : (int * int) list =
                 let
                   val kRef = ref numSentinels
                   val lim = !nextArcPair
@@ -1115,9 +1076,26 @@ struct
                       end
                     else ()) candEdges
 
+                  val vRemap = Array.array (n, ~1)
+                  val vTouched = DynArray.new (64, 0)
                   fun testEdgeList (es : (int * int) list) : bool =
                     let
-                      val sgSub = extractSimpleFromEdges (n, List.map (fn (u, v) => (u, v, 0)) es)
+                      val () = DynArray.clear vTouched
+                      fun mapV u =
+                        let val r = Array.sub (vRemap, u)
+                        in
+                          if r >= 0 then r
+                          else
+                            let val id = DynArray.length vTouched
+                            in Array.update (vRemap, u, id); DynArray.push (vTouched, u); id end
+                        end
+                      val compEs = List.map (fn (u, v) => (mapV u, mapV v, 0)) es
+                      val kSub = DynArray.length vTouched
+                      fun clr i =
+                        if i >= kSub then ()
+                        else (Array.update (vRemap, DynArray.sub (vTouched, i), ~1); clr (i + 1))
+                      val () = clr 0
+                      val sgSub = extractSimpleFromEdges (kSub, compEs)
                     in
                       case runBoyerMyrvold (sgSub, false) of
                         BmPlanar _ => true
@@ -1173,7 +1151,6 @@ struct
                       val initChunk = Int.max (1, m div 8)
                     in
                       passChunk initChunk;
-                      if initChunk > 1 then passChunk 1 else ();
                       activeList ()
                     end
 
@@ -1457,8 +1434,8 @@ struct
                                 val zVis = Array.array (n, false)
                                 val zQ = DynArray.new (16, 0)
                                 val () = Array.update (zVis, uR, true)
-                                val () = Array.update (zVis, stopX, true)
-                                val () = Array.update (zVis, stopY, true)
+                                val () = if stopX >= 0 andalso stopX < n then Array.update (zVis, stopX, true) else ()
+                                val () = if stopY >= 0 andalso stopY < n then Array.update (zVis, stopY, true) else ()
                                 val () = Array.update (zVis, wPert, true)
                                 val () = DynArray.push (zQ, wPert)
                                 fun bfsZ idx =
@@ -1491,15 +1468,19 @@ struct
                                 bfsZ 0
                               end
 
-                          val (pX, ancX) = externalPathFrom stopX
-                          val (pY, ancY) = externalPathFrom stopY
+                          val (pX, ancX) =
+                            if stopX >= 0 andalso stopX < n then externalPathFrom stopX else ([], uR)
+                          val (pY, ancY) =
+                            if stopY >= 0 andalso stopY < n then externalPathFrom stopY else ([], uR)
 
                           (* Pertinent path from wPert down to wBack + back edge (wBack, vFail) *)
                           fun treePathDown (cur, target, acc) =
-                            if cur = target then acc
+                            if cur = target orelse cur < 0 then acc
                             else
                               let val p = Array.sub (dfsParent, cur)
-                              in treePathDown (p, target, (p, cur) :: acc)
+                              in
+                                if p < 0 then acc
+                                else treePathDown (p, target, (p, cur) :: acc)
                               end
                           val pW = (wBack, vFail) :: treePathDown (wBack, wPert, [])
 
@@ -1530,7 +1511,7 @@ struct
               | NONE =>
                   (* Fallback: embedded edges + unembedded edges of current component up to vFail *)
                   let
-                    val embEdges = collectEmbeddedSimpleEdges (3 * n + 4)
+                    val embEdges = collectEmbeddedSimpleEdges ()
                     val allSub = (wBack, vFail) :: embEdges
                     val sgCand = extractSimpleFromEdges (n, List.map (fn (u, v) => (u, v, 0)) allSub)
                   in
@@ -1706,6 +1687,7 @@ struct
 
   fun testPlanarityWithLimits (lim : GraphLimits.limits) (vw : GraphCsr.view) : planarity_result =
     let
+      val () = GraphLimits.validate lim
       val n = GraphCsr.viewNodeCount vw
       val m = GraphCsr.viewEdgeCount vw
       val () = GraphLimits.checkNodes (lim, n)
@@ -1818,14 +1800,6 @@ struct
             val remLen = Vector.length remVec
             val stack = DynArray.new (64, (0, 0))
             val batchSize = 32
-            fun pushInitial i =
-              if i >= remLen then ()
-              else
-                let val hi = Int.min (remLen, i + batchSize)
-                in
-                  DynArray.push (stack, (i, hi));
-                  pushInitial hi
-                end
             (* Push in reverse order so popping processes low-to-high *)
             val chunksRev =
               let
@@ -1917,6 +1891,7 @@ struct
 
   fun planarizeWithLimits (lim : GraphLimits.limits) (vw : GraphCsr.view) : planarize_result =
     let
+      val () = GraphLimits.validate lim
       val nBase = GraphCsr.viewNodeCount vw
       val mBase = GraphCsr.viewEdgeCount vw
       val () = GraphLimits.checkNodes (lim, nBase)
@@ -2020,6 +1995,7 @@ struct
                 (* Self-loop: insert consecutively in u's dart list *)
                 let
                   val eIdx = DynArray.length curEdgeList
+                  val () = GraphLimits.checkEdges (lim, eIdx + 1)
                   val d0 = 2 * eIdx
                   val d1 = 2 * eIdx + 1
                 in
@@ -2033,6 +2009,7 @@ struct
                 (* At least one endpoint is isolated -> 0 crossings *)
                 let
                   val eIdx = DynArray.length curEdgeList
+                  val () = GraphLimits.checkEdges (lim, eIdx + 1)
                   val d0 = 2 * eIdx
                   val d1 = 2 * eIdx + 1
                   fun attachDart (node, dNew, dList) =
@@ -2055,6 +2032,7 @@ struct
                     (* Share a face -> 0 crossings *)
                     let
                       val eIdx = DynArray.length curEdgeList
+                      val () = GraphLimits.checkEdges (lim, eIdx + 1)
                       val d0 = 2 * eIdx
                       val d1 = 2 * eIdx + 1
                       val du = valOf (List.find (fn d => GraphEmbed.face (emb, d) = commonF) uDarts)
@@ -2109,6 +2087,7 @@ struct
                           (* Disconnected components -> 0 crossings! Merge via outer darts *)
                           let
                             val eIdx = DynArray.length curEdgeList
+                            val () = GraphLimits.checkEdges (lim, eIdx + 1)
                             val d0 = 2 * eIdx
                             val d1 = 2 * eIdx + 1
                           in
@@ -2138,6 +2117,7 @@ struct
                                   "crossing count exceeded maxCrossings " ^ Int.toString (#maxCrossings lim))
                               else ()
                             val () = GraphLimits.checkNodes (lim, !curNodeCount + kCross)
+                            val () = GraphLimits.checkEdges (lim, DynArray.length curEdgeList + 2 * kCross + 1)
 
                             (* Create kCross dummy crossing vertices and split each crossed edge *)
                             val dummyNodes = List.tabulate (kCross, fn _ =>
@@ -2163,6 +2143,7 @@ struct
 
                             (* Attach start dart at u into startF *)
                             val duStart = valOf (List.find (fn d => GraphEmbed.face (emb, d) = startF) uDarts)
+                            val dvEndRef = ref (valOf (List.find (fn d => GraphEmbed.face (emb, d) = endF) vDarts))
                             val dChain0 = 2 * Vector.sub (segVec, 0)
                             val () = DynArray.update (curDartOrder, u,
                               insertAfterInList (DynArray.sub (curDartOrder, u), duStart, dChain0))
@@ -2198,8 +2179,10 @@ struct
                                     else [s]) oldSegs)
                                   val () = Array.update (segMap, origCrossedE, updatedSegs)
 
+                                  val newDartAtB = 2 * newHalfE + 1
                                   val () = DynArray.update (curDartOrder, bNode,
-                                    replaceDartInList (DynArray.sub (curDartOrder, bNode), dOldAtB, 2 * newHalfE + 1))
+                                    replaceDartInList (DynArray.sub (curDartOrder, bNode), dOldAtB, newDartAtB))
+                                  val () = if dOldAtB = !dvEndRef then dvEndRef := newDartAtB else ()
 
                                   val dXA = dOldAtB
                                   val dXB = 2 * newHalfE
@@ -2217,10 +2200,9 @@ struct
                             val () = splitAt 0
 
                             (* Attach final dart at v into endF *)
-                            val dvEnd = valOf (List.find (fn d => GraphEmbed.face (emb, d) = endF) vDarts)
                             val dChainLast = 2 * Vector.sub (segVec, kCross) + 1
                             val () = DynArray.update (curDartOrder, v,
-                              insertAfterInList (DynArray.sub (curDartOrder, v), dvEnd, dChainLast))
+                              insertAfterInList (DynArray.sub (curDartOrder, v), !dvEndRef, dChainLast))
                           in
                             rebuildEmb ()
                           end

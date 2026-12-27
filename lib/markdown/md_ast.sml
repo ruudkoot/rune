@@ -421,25 +421,35 @@ struct
   fun extractTasks (doc : document) : task_info list =
     let
       val idx = ref 0
-      val revTasks =
-        foldBlocks (fn (b, acc) =>
-          case b of
-            List {items, ...} =>
-              List.foldl (fn (it, a) =>
-                case #checked it of
-                  NONE => a
-                | SOME chk =>
-                    let
-                      val i = !idx
-                      val () = idx := i + 1
-                      val txt =
-                        case #blocks it of
-                          Paragraph {children, ...} :: _ => plainText children
-                        | _ => ""
-                    in
-                      {index = i, checked = chk, text = txt, span = #span it} :: a
-                    end) acc items
-          | _ => acc) [] doc
+      fun walkBlock (b : block, acc : task_info list) : task_info list =
+        case b of
+          List {items, ...} =>
+            List.foldl (fn (it, a) =>
+              let
+                val a1 =
+                  case #checked it of
+                    NONE => a
+                  | SOME chk =>
+                      let
+                        val i = !idx
+                        val () = idx := i + 1
+                        val txt =
+                          case #blocks it of
+                            Paragraph {children, ...} :: _ => plainText children
+                          | _ => ""
+                      in
+                        {index = i, checked = chk, text = txt, span = #span it} :: a
+                      end
+              in
+                List.foldl walkBlock a1 (#blocks it)
+              end) acc items
+        | Quote {blocks, ...} => List.foldl walkBlock acc blocks
+        | Alert {blocks, ...} => List.foldl walkBlock acc blocks
+        | DefList {entries, ...} =>
+            List.foldl (fn (e, a) => List.foldl (fn (bs, a2) => List.foldl walkBlock a2 bs) a (#definitions e)) acc entries
+        | _ => acc
+      val acc1 = List.foldl walkBlock [] (#blocks doc)
+      val revTasks = List.foldl (fn (fnDef, a) => List.foldl walkBlock a (#blocks fnDef)) acc1 (#footnotes doc)
     in
       List.rev revTasks
     end

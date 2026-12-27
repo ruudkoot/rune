@@ -772,6 +772,33 @@ struct
       }
     end
 
+  (* ---- Error-free double-double helpers for Bellman-Ford / SPFA cancellation immunity ---- *)
+
+  fun ddAdd (aHi : real, aLo : real, w : real) : real * real =
+    let val s = aHi + w
+    in
+      if not (Real.isFinite s) then (s, 0.0)
+      else
+        let
+          val v1 = s - aHi
+          val e1 = (aHi - (s - v1)) + (w - v1)
+          val lo0 = aLo + e1
+          val nh = s + lo0
+        in
+          if not (Real.isFinite nh) then (nh, 0.0)
+          else
+            let
+              val v2 = nh - s
+              val nl = (s - (nh - v2)) + (lo0 - v2)
+            in
+              (nh, nl)
+            end
+        end
+    end
+
+  fun ddLt (aHi : real, aLo : real, bHi : real, bLo : real) : bool =
+    aHi < bHi orelse (Real.== (aHi, bHi) andalso aLo < bLo)
+
   (* ---- Helper: extract negative cycle witness from parentNode / parentEdge ---- *)
 
   fun extractCycleWitness (vw : GraphCsr.view, n : int,
@@ -792,24 +819,65 @@ struct
       | SOME cycStart =>
           let
             val inCyc = Array.array (n, false)
-            fun walk (cur, ns, es, total) =
+            fun walk (cur, ns, es, sumHi, sumLo) =
               if Array.sub (inCyc, cur) andalso cur = cycStart then
-                SOME (cur :: ns, es, total)
+                SOME (cur :: ns, es, sumHi + sumLo)
               else if Array.sub (inCyc, cur) then NONE
               else
                 (Array.update (inCyc, cur, true);
                  case (Array.sub (pNode, cur), Array.sub (pEdge, cur)) of
                    (SOME p, SOME e) =>
-                     let val w = GraphCsr.viewEdgeWeight (vw, e)
-                     in walk (p, cur :: ns, e :: es, total + w) end
+                     let
+                       val w = GraphCsr.viewEdgeWeight (vw, e)
+                       val (nh, nl) = ddAdd (sumHi, sumLo, w)
+                     in
+                       walk (p, cur :: ns, e :: es, nh, nl)
+                     end
                  | _ => NONE)
           in
-            case walk (cycStart, [], [], 0.0) of
+            case walk (cycStart, [], [], 0.0, 0.0) of
               SOME (ns, es, cost) =>
                 if cost < 0.0 then SOME (NegativeCycle {nodes = ns, edges = es, cost = cost})
                 else NONE
             | NONE => NONE
           end
+    end
+
+  (* O(V) iterative scan of predecessor graph for any negative cycle (handles -inf / extreme cancellation). *)
+  fun scanParentCycle (vw : GraphCsr.view, n : int, activeNodes : node_id list,
+                       pNode : node_id option array, pEdge : edge_id option array) : neg_cycle_result option =
+    let
+      val color = Array.array (n, 0)
+      val path = DynArray.new (Int.max (16, n), 0)
+      fun checkNodes [] = NONE
+        | checkNodes (start :: rest) =
+            if Array.sub (color, start) <> 0 then checkNodes rest
+            else
+              let
+                val () = DynArray.clear path
+                fun walk cur =
+                  case Array.sub (color, cur) of
+                    1 => extractCycleWitness (vw, n, pNode, pEdge, cur)
+                  | 2 => NONE
+                  | _ =>
+                      (Array.update (color, cur, 1);
+                       DynArray.push (path, cur);
+                       case Array.sub (pNode, cur) of
+                         NONE => NONE
+                       | SOME p => walk p)
+                val res = walk start
+                val pLen = DynArray.length path
+                fun markDone i =
+                  if i >= pLen then ()
+                  else (Array.update (color, DynArray.sub (path, i), 2); markDone (i + 1))
+                val () = markDone 0
+              in
+                case res of
+                  SOME r => SOME r
+                | NONE => checkNodes rest
+              end
+    in
+      checkNodes activeNodes
     end
 
   (* ---- Bellman-Ford ---- *)
@@ -818,33 +886,38 @@ struct
     let
       val () = checkVisibleNode (vw, src)
       val n = GraphCsr.viewNodeCount vw
-      val dist = Array.array (n, Real.posInf)
+      val distHi = Array.array (n, Real.posInf)
+      val distLo = Array.array (n, 0.0)
       val pEdge = Array.array (n, NONE)
       val pNode = Array.array (n, NONE)
       val activeNodes = activeNodesList vw
       val activeCnt = length activeNodes
-      val () = Array.update (dist, src, 0.0)
+      val () = Array.update (distHi, src, 0.0)
 
       fun relaxAll () =
         let val changed = ref false
         in
           List.app (fn u =>
-            let val du = Array.sub (dist, u)
+            let val duHi = Array.sub (distHi, u)
             in
-              if Real.isFinite du then
-                GraphCsr.viewFoldOut (fn (v, e, ()) =>
-                  let
-                    val w = GraphCsr.viewEdgeWeight (vw, e)
-                    val () = checkFiniteWeight w
-                    val nd = du + w
-                  in
-                    if nd < Array.sub (dist, v) then
-                      (Array.update (dist, v, nd);
-                       Array.update (pEdge, v, SOME e);
-                       Array.update (pNode, v, SOME u);
-                       changed := true)
-                    else ()
-                  end) () (vw, u)
+              if duHi < Real.posInf then
+                let val duLo = Array.sub (distLo, u)
+                in
+                  GraphCsr.viewFoldOut (fn (v, e, ()) =>
+                    let
+                      val w = GraphCsr.viewEdgeWeight (vw, e)
+                      val () = checkFiniteWeight w
+                      val (nh, nl) = ddAdd (duHi, duLo, w)
+                    in
+                      if ddLt (nh, nl, Array.sub (distHi, v), Array.sub (distLo, v)) then
+                        (Array.update (distHi, v, nh);
+                         Array.update (distLo, v, nl);
+                         Array.update (pEdge, v, SOME e);
+                         Array.update (pNode, v, SOME u);
+                         changed := true)
+                      else ()
+                    end) () (vw, u)
+                end
               else ()
             end) activeNodes;
           !changed
@@ -862,11 +935,12 @@ struct
         let
           fun scanNodes [] = NONE
             | scanNodes (u :: us) =
-                let val du = Array.sub (dist, u)
+                let val duHi = Array.sub (distHi, u)
                 in
-                  if not (Real.isFinite du) then scanNodes us
+                  if not (duHi < Real.posInf) then scanNodes us
                   else
                     let
+                      val duLo = Array.sub (distLo, u)
                       val found = ref NONE
                       val () = GraphCsr.viewFoldOut (fn (v, e, ()) =>
                         if Option.isSome (!found) then ()
@@ -874,10 +948,11 @@ struct
                           let
                             val w = GraphCsr.viewEdgeWeight (vw, e)
                             val () = checkFiniteWeight w
-                            val nd = du + w
+                            val (nh, nl) = ddAdd (duHi, duLo, w)
                           in
-                            if nd < Array.sub (dist, v) then
-                              (Array.update (dist, v, nd);
+                            if ddLt (nh, nl, Array.sub (distHi, v), Array.sub (distLo, v)) then
+                              (Array.update (distHi, v, nh);
+                               Array.update (distLo, v, nl);
                                Array.update (pEdge, v, SOME e);
                                Array.update (pNode, v, SOME u);
                                case extractCycleWitness (vw, n, pNode, pEdge, v) of
@@ -892,7 +967,9 @@ struct
                     end
                 end
         in
-          scanNodes activeNodes
+          case scanNodes activeNodes of
+            SOME res => SOME res
+          | NONE => scanParentCycle (vw, n, activeNodes, pNode, pEdge)
         end
     in
       case cycOpt of
@@ -900,7 +977,7 @@ struct
       | NONE =>
           ShortestPaths {
             source = src,
-            dist = Array.vector dist,
+            dist = Array.vector distHi,
             parentEdge = Array.vector pEdge,
             parentNode = Array.vector pNode
           }
@@ -912,12 +989,15 @@ struct
     let
       val () = checkVisibleNode (vw, src)
       val n = GraphCsr.viewNodeCount vw
-      val dist = Array.array (n, Real.posInf)
+      val distHi = Array.array (n, Real.posInf)
+      val distLo = Array.array (n, 0.0)
       val pEdge = Array.array (n, NONE)
       val pNode = Array.array (n, NONE)
       val inQ = Array.array (n, false)
-      val cnt = Array.array (n, 0)
-      val activeCnt = length (activeNodesList vw)
+      val pathLen = Array.array (n, 0)
+      val activeNodes = activeNodesList vw
+      val activeCnt = length activeNodes
+      val snapBudget = ref (activeCnt * 2 + 16)
       val qCap = Int.max (16, n + 2)
       val qBuf = Array.array (qCap, 0)
       val qHead = ref 0
@@ -945,20 +1025,25 @@ struct
             SOME u
           end
 
-      val () = (Array.update (dist, src, 0.0); push src)
+      val () = (Array.update (distHi, src, 0.0); push src)
 
       fun loop () =
         case pop () of
           NONE =>
-            ShortestPaths {
-              source = src,
-              dist = Array.vector dist,
-              parentEdge = Array.vector pEdge,
-              parentNode = Array.vector pNode
-            }
+            (case scanParentCycle (vw, n, activeNodes, pNode, pEdge) of
+               SOME res => res
+             | NONE =>
+                 ShortestPaths {
+                   source = src,
+                   dist = Array.vector distHi,
+                   parentEdge = Array.vector pEdge,
+                   parentNode = Array.vector pNode
+                 })
         | SOME u =>
             let
-              val du = Array.sub (dist, u)
+              val duHi = Array.sub (distHi, u)
+              val duLo = Array.sub (distLo, u)
+              val puLen = Array.sub (pathLen, u)
               val cycFound = ref NONE
               val () = GraphCsr.viewFoldOut (fn (v, e, ()) =>
                 if Option.isSome (!cycFound) then ()
@@ -966,19 +1051,23 @@ struct
                   let
                     val w = GraphCsr.viewEdgeWeight (vw, e)
                     val () = checkFiniteWeight w
-                    val nd = du + w
+                    val (nh, nl) = ddAdd (duHi, duLo, w)
                   in
-                    if nd < Array.sub (dist, v) then
-                      let val c = Array.sub (cnt, v) + 1
+                    if ddLt (nh, nl, Array.sub (distHi, v), Array.sub (distLo, v)) then
+                      let val pl = puLen + 1
                       in
-                        Array.update (dist, v, nd);
+                        Array.update (distHi, v, nh);
+                        Array.update (distLo, v, nl);
                         Array.update (pEdge, v, SOME e);
                         Array.update (pNode, v, SOME u);
-                        Array.update (cnt, v, c);
-                        if c >= activeCnt then
+                        Array.update (pathLen, v, pl);
+                        if pl >= activeCnt then
                           (case extractCycleWitness (vw, n, pNode, pEdge, v) of
                              SOME res => cycFound := SOME res
-                           | NONE => push v)
+                           | NONE =>
+                               if !snapBudget > 0 then
+                                 (snapBudget := !snapBudget - 1; push v)
+                               else ())
                         else push v
                       end
                     else ()
@@ -1255,15 +1344,17 @@ struct
           val dist = Array.array (n, Real.posInf)
           val pEdge = Array.array (n, NONE)
           val pNode = Array.array (n, NONE)
+          val hp = newHeap4 n
 
           fun dijkstraMasked (spur : node_id) : path option =
             let
-              val hp = newHeap4 n
               val touched = ref []
               fun initNode u =
                 (Array.update (dist, u, Real.posInf);
                  Array.update (pEdge, u, NONE);
-                 Array.update (pNode, u, NONE))
+                 Array.update (pNode, u, NONE);
+                 Array.update (#pos hp, u, ~1))
+              val () = #sz hp := 0
               val () = initNode spur
               val () = touched := [spur]
               val () = Array.update (dist, spur, 0.0)
@@ -1312,7 +1403,7 @@ struct
                         end) () (vw, u);
                        loop ())
               val res = loop ()
-              val () = List.app initNode (!touched)
+              val () = (#sz hp := 0; List.app initNode (!touched))
             in
               res
             end
@@ -1325,32 +1416,70 @@ struct
                  | ord => ord)
             | ord => ord
 
-          fun samePath (p1 : path, p2 : path) : bool =
-            #nodes p1 = #nodes p2 andalso #edges p1 = #edges p2
-
           fun takeN (xs, 0) = []
             | takeN ([], _) = []
             | takeN (x :: xs, nLeft) = x :: takeN (xs, nLeft - 1)
 
+          fun hashPath (ns : node_id list, es : edge_id list) : word =
+            let
+              val h1 = List.foldl (fn (x, h) =>
+                h * 0w1315423911 + Word.fromInt x + 0w1) 0w2166136261 ns
+            in
+              List.foldl (fn (x, h) =>
+                h * 0w16777619 + Word.fromInt x + 0w3) h1 es
+            end
+
+          val seenBuckets = ref (Array.array (64, ([] : (node_id list * edge_id list) list)))
+          val seenCount = ref 0
+
+          fun rehashSeen () =
+            let
+              val oldArr = !seenBuckets
+              val oldCap = Array.length oldArr
+              val newCap = oldCap * 2
+              val newArr = Array.array (newCap, ([] : (node_id list * edge_id list) list))
+              val mask = Word.fromInt (newCap - 1)
+              fun move i =
+                if i >= oldCap then ()
+                else
+                  (List.app (fn key =>
+                     let val idx = Word.toInt (Word.andb (hashPath key, mask))
+                     in Array.update (newArr, idx, key :: Array.sub (newArr, idx)) end)
+                     (Array.sub (oldArr, i));
+                   move (i + 1))
+            in
+              move 0;
+              seenBuckets := newArr
+            end
+
+          fun insertSeen (p : path) : bool =
+            let
+              val key = (#nodes p, #edges p)
+              val arr = !seenBuckets
+              val mask = Word.fromInt (Array.length arr - 1)
+              val idx = Word.toInt (Word.andb (hashPath key, mask))
+              val bucket = Array.sub (arr, idx)
+            in
+              if List.exists (fn (ns, es) => ns = #1 key andalso es = #2 key) bucket then
+                false
+              else
+                (Array.update (arr, idx, key :: bucket);
+                 seenCount := !seenCount + 1;
+                 if !seenCount * 2 > Array.length arr then rehashSeen () else ();
+                 true)
+            end
+
           val dummyPath : path = {nodes = [], edges = [], cost = 0.0}
           val candHeap = newGenHeap4 (pathCmp, dummyPath)
-          val candSeen = ref ([] : path list)
 
           fun addCand (p : path) =
-            if List.exists (fn q => samePath (p, q)) (!candSeen) then ()
-            else (candSeen := p :: !candSeen; genHeap4Push (candHeap, p))
-
-          fun popUnique (found : path list) : path option =
-            case genHeap4Pop candHeap of
-              NONE => NONE
-            | SOME p =>
-                if List.exists (fn q => samePath (p, q)) found then popUnique found
-                else SOME p
+            if insertSeen p then genHeap4Push (candHeap, p) else ()
         in
           case dijkstraMasked src of
             NONE => []
           | SOME p0 =>
               let
+                val _ = insertSeen p0
                 fun findNext (i, foundRev) =
                   if i >= k then List.rev foundRev
                   else
@@ -1407,7 +1536,7 @@ struct
 
                       val () = evalSpurs (0, [], [], 0.0, pNodes, pEdges)
                     in
-                      case popUnique foundRev of
+                      case genHeap4Pop candHeap of
                         NONE => List.rev foundRev
                       | SOME nxt => findNext (i + 1, nxt :: foundRev)
                     end
@@ -1639,7 +1768,7 @@ struct
         {diameter = 0.0, radius = 0.0, eccentricity = Array.vector eccArr, diameterPair = NONE}
       else
         let
-          val diam = ref 0.0
+          val diam = ref ~1.0
           val rad = ref Real.posInf
           val pair = ref NONE
           val anyDisconnected = ref false
@@ -2093,7 +2222,7 @@ struct
                       val v = #v c
                       val w = #w c
                     in
-                      if v <> curRoot andalso w < Array.sub (bestW, v) then
+                      if v <> curRoot andalso (Array.sub (bestCand, v) < 0 orelse w < Array.sub (bestW, v)) then
                         (Array.update (bestW, v, w);
                          Array.update (bestCand, v, i))
                       else ();

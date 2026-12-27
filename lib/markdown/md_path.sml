@@ -110,18 +110,18 @@ struct
     | _ => false
 
   (* Finds the (headingIdx, endExclusiveIdx) of a heading matching target inside blocks[lo..hi) *)
-  fun findSectionRange (blocks : MdAst.block list, lo : int, hi : int, target : string) : (int * int) option =
+  fun findSectionRange (blocks : MdAst.block vector, lo : int, hi : int, target : string) : (int * int) option =
     let
       fun findEnd (i, lvl) =
         if i >= hi then hi
         else
-          case List.nth (blocks, i) of
+          case Vector.sub (blocks, i) of
             MdAst.Heading {level, ...} => if level <= lvl then i else findEnd (i + 1, lvl)
           | _ => findEnd (i + 1, lvl)
       fun scan i =
         if i >= hi then NONE
         else
-          let val b = List.nth (blocks, i) in
+          let val b = Vector.sub (blocks, i) in
             if headingMatches (target, b) then
               case b of
                 MdAst.Heading {level, ...} => SOME (i, findEnd (i + 1, level))
@@ -132,18 +132,18 @@ struct
       scan lo
     end
 
-  fun findSectionByIndex (blocks : MdAst.block list, lo : int, hi : int, targetIdx : int) : (int * int) option =
+  fun findSectionByIndex (blocks : MdAst.block vector, lo : int, hi : int, targetIdx : int) : (int * int) option =
     let
       fun findEnd (i, lvl) =
         if i >= hi then hi
         else
-          case List.nth (blocks, i) of
+          case Vector.sub (blocks, i) of
             MdAst.Heading {level, ...} => if level <= lvl then i else findEnd (i + 1, lvl)
           | _ => findEnd (i + 1, lvl)
       fun scan (i, count) =
         if i >= hi then NONE
         else
-          case List.nth (blocks, i) of
+          case Vector.sub (blocks, i) of
             MdAst.Heading {level, ...} =>
               let val e = findEnd (i + 1, level) in
                 if count = targetIdx then SOME (i, e) else scan (e, count + 1)
@@ -153,26 +153,31 @@ struct
       if targetIdx < 0 then NONE else scan (lo, 0)
     end
 
-  fun sliceList (xs : 'a list, lo : int, hi : int) : 'a list =
-    List.take (List.drop (xs, lo), Int.max (0, hi - lo))
+  fun sliceVec (v : 'a vector, lo : int, hi : int) : 'a list =
+    let
+      fun go (i, acc) =
+        if i < lo then acc else go (i - 1, Vector.sub (v, i) :: acc)
+    in
+      if hi <= lo then [] else go (hi - 1, [])
+    end
 
   fun getSection (p : path, doc : MdAst.document) : (MdAst.block * MdAst.block list) option =
     let
-      val bs = #blocks doc
-      val n = List.length bs
+      val bv = Vector.fromList (#blocks doc)
+      val n = Vector.length bv
       fun walk (lo, hi, []) = NONE
         | walk (lo, hi, [Section s]) =
-            Option.map (fn (h, e) => (List.nth (bs, h), sliceList (bs, h + 1, e)))
-              (findSectionRange (bs, lo, hi, s))
+            Option.map (fn (h, e) => (Vector.sub (bv, h), sliceVec (bv, h + 1, e)))
+              (findSectionRange (bv, lo, hi, s))
         | walk (lo, hi, [SectionIndex i]) =
-            Option.map (fn (h, e) => (List.nth (bs, h), sliceList (bs, h + 1, e)))
-              (findSectionByIndex (bs, lo, hi, i))
+            Option.map (fn (h, e) => (Vector.sub (bv, h), sliceVec (bv, h + 1, e)))
+              (findSectionByIndex (bv, lo, hi, i))
         | walk (lo, hi, Section s :: rest) =
-            (case findSectionRange (bs, lo, hi, s) of
+            (case findSectionRange (bv, lo, hi, s) of
                SOME (h, e) => walk (h + 1, e, rest)
              | NONE => NONE)
         | walk (lo, hi, SectionIndex i :: rest) =
-            (case findSectionByIndex (bs, lo, hi, i) of
+            (case findSectionByIndex (bv, lo, hi, i) of
                SOME (h, e) => walk (h + 1, e, rest)
              | NONE => NONE)
         | walk _ = NONE
@@ -182,29 +187,29 @@ struct
 
   fun getBlock (p : path, doc : MdAst.document) : MdAst.block option =
     let
-      val bs = #blocks doc
-      val n = List.length bs
+      val bv = Vector.fromList (#blocks doc)
+      val n = Vector.length bv
       fun walk (lo, hi, []) = NONE
         | walk (lo, hi, [Block i]) =
             let val idx = lo + i in
-              if i >= 0 andalso idx < hi then SOME (List.nth (bs, idx)) else NONE
+              if i >= 0 andalso idx < hi then SOME (Vector.sub (bv, idx)) else NONE
             end
         | walk (lo, hi, [Section s]) =
-            Option.map (fn (h, _) => List.nth (bs, h)) (findSectionRange (bs, lo, hi, s))
+            Option.map (fn (h, _) => Vector.sub (bv, h)) (findSectionRange (bv, lo, hi, s))
         | walk (lo, hi, [SectionIndex i]) =
-            Option.map (fn (h, _) => List.nth (bs, h)) (findSectionByIndex (bs, lo, hi, i))
+            Option.map (fn (h, _) => Vector.sub (bv, h)) (findSectionByIndex (bv, lo, hi, i))
         | walk (lo, hi, Section s :: rest) =
-            (case findSectionRange (bs, lo, hi, s) of
+            (case findSectionRange (bv, lo, hi, s) of
                SOME (h, e) => walk (h + 1, e, rest)
              | NONE => NONE)
         | walk (lo, hi, SectionIndex i :: rest) =
-            (case findSectionByIndex (bs, lo, hi, i) of
+            (case findSectionByIndex (bv, lo, hi, i) of
                SOME (h, e) => walk (h + 1, e, rest)
              | NONE => NONE)
         | walk (lo, hi, Block i :: Item itIdx :: rest) =
             let val idx = lo + i in
               if i >= 0 andalso idx < hi then
-                case List.nth (bs, idx) of
+                case Vector.sub (bv, idx) of
                   MdAst.List {items, ...} =>
                     if itIdx >= 0 andalso itIdx < List.length items then
                       let val ibs = #blocks (List.nth (items, itIdx)) in

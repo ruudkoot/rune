@@ -16,33 +16,32 @@ struct
   fun errTok (toks, msg) =
     DotError.failAt (DotError.ParseError, msg, peekSpan toks)
 
-  (* Parse ID with optional `"a" + "b"` concatenation *)
+  (* Parse ID with optional `"a" + "b"` concatenation (O(n) via CharBuf) *)
   fun parseId (lim : DotLimits.limits, toks : L.token list) : A.id * L.token list =
     case toks of
       {kind = L.IdentTok s, ...} :: rest => (A.Ident s, rest)
     | {kind = L.NumeralTok s, ...} :: rest => (A.Numeral s, rest)
     | {kind = L.HtmlTok s, ...} :: rest => (A.Html s, rest)
-    | {kind = L.QuotedTok s, span, ...} :: rest =>
-        let
-          fun concatLoop (acc : string, ts : L.token list) =
-            case ts of
-              {kind = L.Plus, ...} :: {kind = L.QuotedTok s2, span = sp2, ...} :: rest2 =>
-                let
-                  val joined = acc ^ s2
-                  val () =
-                    if String.size joined > #maxAttrBytes lim then
-                      DotError.failAt (DotError.LimitExceeded, "concatenated string exceeds maxAttrBytes", sp2)
-                    else ()
-                in
-                  concatLoop (joined, rest2)
-                end
-            | {kind = L.Plus, span = spP, ...} :: _ =>
-                DotError.failAt (DotError.ParseError, "expected quoted string after '+'", spP)
-            | _ => (A.Quoted acc, ts)
-          val _ = span
-        in
-          concatLoop (s, rest)
-        end
+    | {kind = L.QuotedTok s, ...} :: rest =>
+        (case rest of
+           {kind = L.Plus, ...} :: _ =>
+             let
+               val buf = CharBuf.new (String.size s + 32)
+               val () = CharBuf.pushString (buf, s)
+               fun concatLoop (ts : L.token list) =
+                 case ts of
+                   {kind = L.Plus, ...} :: {kind = L.QuotedTok s2, span = sp2, ...} :: rest2 =>
+                     if String.size s2 > #maxAttrBytes lim - CharBuf.length buf then
+                       DotError.failAt (DotError.LimitExceeded, "concatenated string exceeds maxAttrBytes", sp2)
+                     else
+                       (CharBuf.pushString (buf, s2); concatLoop rest2)
+                 | {kind = L.Plus, span = spP, ...} :: _ =>
+                     DotError.failAt (DotError.ParseError, "expected quoted string after '+'", spP)
+                 | _ => (A.Quoted (CharBuf.toString buf), ts)
+             in
+               concatLoop rest
+             end
+         | _ => (A.Quoted s, rest))
     | _ => errTok (toks, "expected DOT identifier")
 
   fun isIdStart (L.IdentTok _) = true
@@ -61,8 +60,13 @@ struct
             {kind = L.Colon, ...} :: rest2 =>
               let
                 val (cId, rest3) = parseId (lim, rest2)
+                val compOpt =
+                  case cId of
+                    A.Ident s => A.compassFromString s
+                  | A.Quoted s => A.compassFromString s
+                  | _ => NONE
                 val comp =
-                  case A.compassFromString (A.idValue cId) of
+                  case compOpt of
                     SOME cp => cp
                   | NONE => errTok (rest2, "invalid compass point '" ^ A.idValue cId ^ "'")
               in
@@ -201,9 +205,6 @@ struct
             } :: up
         | [] => DotError.fail (DotError.ParseError, "internal parser stack underflow")
 
-      fun subgraphDepth (stack : frame list) : int =
-        List.foldl (fn (f, d) => case f of FRoot _ => d | _ => d + 1) 0 stack
-
       (* Header: [strict] (graph | digraph) [id] '{' *)
       val (strict, toks1) =
         case toks0 of
@@ -226,19 +227,19 @@ struct
 
       val initStack = [FRoot {strict = strict, kind = kind, id = graphId, revStmts = []}]
 
-      fun finishEdge (head, revRest, ts, stack) =
+      fun finishEdge (head, revRest, ts, stack, depth) =
         let
           val (attrs, ts1) = parseAttrList (lim, ts)
           val st = A.EdgeStmt {head = head, rest = List.rev revRest, attrs = attrs}
           val ts2 = case ts1 of {kind = L.Semi, ...} :: r => r | _ => ts1
         in
-          stmtLoop (ts2, pushStmt (st, stack))
+          stmtLoop (ts2, pushStmt (st, stack), depth)
         end
 
-      and parseEdgeRhs (head, revRest, chainLen, ts, stack) =
+      and parseEdgeRhs (head, revRest, chainLen, ts, stack, depth) =
         case checkEdgeOp (kind, ts) of
           NONE =>
-            finishEdge (head, revRest, ts, stack)
+            finishEdge (head, revRest, ts, stack, depth)
         | SOME (opKind, ts1) =>
             let
               val nextLen = chainLen + 1
@@ -260,9 +261,10 @@ struct
                       head = head, revRest = revRest, chainLen = nextLen,
                       pendingOp = opKind, id = sgId, revStmts = []
                     } :: stack
-                    val () = DotLimits.checkSubgraphDepth (lim, subgraphDepth stack')
+                    val depth' = depth + 1
+                    val () = DotLimits.checkSubgraphDepth (lim, depth')
                   in
-                    stmtLoop (r2, stack')
+                    stmtLoop (r2, stack', depth')
                   end
               | {kind = L.LBrace, ...} :: r =>
                   let
@@ -270,9 +272,10 @@ struct
                       head = head, revRest = revRest, chainLen = nextLen,
                       pendingOp = opKind, id = NONE, revStmts = []
                     } :: stack
-                    val () = DotLimits.checkSubgraphDepth (lim, subgraphDepth stack')
+                    val depth' = depth + 1
+                    val () = DotLimits.checkSubgraphDepth (lim, depth')
                   in
-                    stmtLoop (r, stack')
+                    stmtLoop (r, stack', depth')
                   end
               | _ =>
                   let
@@ -280,14 +283,14 @@ struct
                     val () = trackNode nid
                     val ep = A.NodeEndpoint nid
                   in
-                    parseEdgeRhs (head, (opKind, ep) :: revRest, nextLen, ts2, stack)
+                    parseEdgeRhs (head, (opKind, ep) :: revRest, nextLen, ts2, stack, depth)
                   end
             end
 
-      and stmtLoop (ts, stack) =
+      and stmtLoop (ts, stack, depth) =
         case ts of
           [] => errTok (ts, "unexpected end of token stream")
-        | {kind = L.Semi, ...} :: r => stmtLoop (r, stack)
+        | {kind = L.Semi, ...} :: r => stmtLoop (r, stack, depth)
         | {kind = L.RBrace, ...} :: r =>
             (case stack of
                [FRoot {strict, kind, id, revStmts}] =>
@@ -299,29 +302,31 @@ struct
              | FSubgraphStmt {id, revStmts} :: up =>
                  let
                    val sg = A.Subgraph {id = id, stmts = List.rev revStmts}
+                   val depth' = depth - 1
                  in
                    case checkEdgeOp (kind, r) of
                      SOME _ =>
-                       parseEdgeRhs (A.SubgraphEndpoint sg, [], 0, r, up)
+                       parseEdgeRhs (A.SubgraphEndpoint sg, [], 0, r, up, depth')
                    | NONE =>
                        let
                          val r1 = case r of {kind = L.Semi, ...} :: rRest => rRest | _ => r
                        in
-                         stmtLoop (r1, pushStmt (A.SubgraphStmt sg, up))
+                         stmtLoop (r1, pushStmt (A.SubgraphStmt sg, up), depth')
                        end
                  end
              | FEdgeHeadSubgraph {id, revStmts} :: up =>
                  let
                    val sg = A.Subgraph {id = id, stmts = List.rev revStmts}
+                   val depth' = depth - 1
                  in
                    case checkEdgeOp (kind, r) of
                      SOME _ =>
-                       parseEdgeRhs (A.SubgraphEndpoint sg, [], 0, r, up)
+                       parseEdgeRhs (A.SubgraphEndpoint sg, [], 0, r, up, depth')
                    | NONE =>
                        let
                          val r1 = case r of {kind = L.Semi, ...} :: rRest => rRest | _ => r
                        in
-                         stmtLoop (r1, pushStmt (A.SubgraphStmt sg, up))
+                         stmtLoop (r1, pushStmt (A.SubgraphStmt sg, up), depth')
                        end
                  end
              | FEdgeRhsSubgraph {head, revRest, chainLen, pendingOp, id, revStmts} :: up =>
@@ -329,7 +334,7 @@ struct
                    val sg = A.Subgraph {id = id, stmts = List.rev revStmts}
                    val ep = A.SubgraphEndpoint sg
                  in
-                   parseEdgeRhs (head, (pendingOp, ep) :: revRest, chainLen, r, up)
+                   parseEdgeRhs (head, (pendingOp, ep) :: revRest, chainLen, r, up, depth - 1)
                  end
              | [] => errTok (ts, "unexpected '}'"))
         | {kind = L.Eof, ...} :: _ =>
@@ -342,7 +347,7 @@ struct
                 | _ => errTok (r, "expected '[' after 'graph' attribute statement")
               val r2 = case r1 of {kind = L.Semi, ...} :: rRest => rRest | _ => r1
             in
-              stmtLoop (r2, pushStmt (A.AttrStmt {target = A.GraphTarget, attrs = attrs}, stack))
+              stmtLoop (r2, pushStmt (A.AttrStmt {target = A.GraphTarget, attrs = attrs}, stack), depth)
             end
         | {kind = L.KwNode, ...} :: r =>
             let
@@ -352,7 +357,7 @@ struct
                 | _ => errTok (r, "expected '[' after 'node' attribute statement")
               val r2 = case r1 of {kind = L.Semi, ...} :: rRest => rRest | _ => r1
             in
-              stmtLoop (r2, pushStmt (A.AttrStmt {target = A.NodeTarget, attrs = attrs}, stack))
+              stmtLoop (r2, pushStmt (A.AttrStmt {target = A.NodeTarget, attrs = attrs}, stack), depth)
             end
         | {kind = L.KwEdge, ...} :: r =>
             let
@@ -362,7 +367,7 @@ struct
                 | _ => errTok (r, "expected '[' after 'edge' attribute statement")
               val r2 = case r1 of {kind = L.Semi, ...} :: rRest => rRest | _ => r1
             in
-              stmtLoop (r2, pushStmt (A.AttrStmt {target = A.EdgeTarget, attrs = attrs}, stack))
+              stmtLoop (r2, pushStmt (A.AttrStmt {target = A.EdgeTarget, attrs = attrs}, stack), depth)
             end
         | {kind = L.KwSubgraph, ...} :: r =>
             let
@@ -375,16 +380,18 @@ struct
                   {kind = L.LBrace, ...} :: rRest => rRest
                 | _ => errTok (r1, "expected '{' after subgraph header")
               val stack' = FSubgraphStmt {id = sgId, revStmts = []} :: stack
-              val () = DotLimits.checkSubgraphDepth (lim, subgraphDepth stack')
+              val depth' = depth + 1
+              val () = DotLimits.checkSubgraphDepth (lim, depth')
             in
-              stmtLoop (r2, stack')
+              stmtLoop (r2, stack', depth')
             end
         | {kind = L.LBrace, ...} :: r =>
             let
               val stack' = FEdgeHeadSubgraph {id = NONE, revStmts = []} :: stack
-              val () = DotLimits.checkSubgraphDepth (lim, subgraphDepth stack')
+              val depth' = depth + 1
+              val () = DotLimits.checkSubgraphDepth (lim, depth')
             in
-              stmtLoop (r, stack')
+              stmtLoop (r, stack', depth')
             end
         | _ =>
             if isIdStart (peekKind ts) then
@@ -397,7 +404,7 @@ struct
                       val (v, ts2) = parseId (lim, rEq)
                       val ts3 = case ts2 of {kind = L.Semi, ...} :: rRest => rRest | _ => ts2
                     in
-                      stmtLoop (ts3, pushStmt (A.GraphAttr {name = id1, value = v}, stack))
+                      stmtLoop (ts3, pushStmt (A.GraphAttr {name = id1, value = v}, stack), depth)
                     end
                 | _ =>
                     let
@@ -407,20 +414,20 @@ struct
                     in
                       case checkEdgeOp (kind, ts2) of
                         SOME _ =>
-                          parseEdgeRhs (A.NodeEndpoint nid, [], 0, ts2, stack)
+                          parseEdgeRhs (A.NodeEndpoint nid, [], 0, ts2, stack, depth)
                       | NONE =>
                           let
                             val (attrs, ts3) = parseAttrList (lim, ts2)
                             val ts4 = case ts3 of {kind = L.Semi, ...} :: rRest => rRest | _ => ts3
                           in
-                            stmtLoop (ts4, pushStmt (A.NodeStmt {node = nid, attrs = attrs}, stack))
+                            stmtLoop (ts4, pushStmt (A.NodeStmt {node = nid, attrs = attrs}, stack), depth)
                           end
                     end
               end
             else
               errTok (ts, "unexpected token '" ^ L.tokenToString (peekKind ts) ^ "' in statement")
     in
-      stmtLoop (toks4, initStack)
+      stmtLoop (toks4, initStack, 0)
     end
 
   fun parse src = parseWithLimits DotLimits.defaultLimits src

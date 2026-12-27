@@ -223,6 +223,7 @@ struct
     let
       val count = List.length specs
       val () = GraphLimits.checkEdges (#lim b, !(#liveEdges b) + count)
+      val () = List.app (fn {src, dst, ...} => (requireNode (b, src); requireNode (b, dst))) specs
     in
       List.map (fn sp => addEdge (b, sp)) specs
     end
@@ -269,6 +270,7 @@ struct
         let
           val lu = nodeLabel (b, u)
           val lv = nodeLabel (b, v)
+          val merged = merge (lu, lv)
           val () = removeEdge (b, e)
           fun rewire () =
             let val eid = DynArray.sub (#firstInc b, v)
@@ -299,7 +301,7 @@ struct
             end
         in
           rewire ();
-          DynArray.update (#nodeData b, u, SOME (merge (lu, lv)));
+          DynArray.update (#nodeData b, u, SOME merged);
           DynArray.update (#nodeActive b, v, false);
           DynArray.update (#nodeData b, v, NONE);
           DynArray.push (#freeNodes b, v);

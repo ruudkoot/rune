@@ -327,6 +327,66 @@ struct
         andalso raisesCalendarError (fn () => CalendarRecurrence.takeOccurrences tightLim (hugeCountSched, ~1))
         andalso CalendarRecurrence.takeOccurrences tightLim (hugeCountSched, 0) = []);
 
+      let
+        val bothCountAndUntil : CalendarRecurrence.rrule = {
+          freq = CalendarRecurrence.Daily,
+          interval = 1,
+          count = SOME 5,
+          until = SOME (ymd (2026, 12, 31)),
+          wkst = CivilDate.Mon,
+          byMonth = [],
+          byMonthDay = [],
+          byDay = [],
+          bySetPos = []
+        }
+        val bothSched = {dtStart = ymd (2026, 1, 1), rrule = bothCountAndUntil, rDates = [], exDates = []}
+        val fastLim = {maxResults = 25, maxSteps = 20}
+        val dailyCenturies = {
+          dtStart = ymd (1600, 1, 1),
+          rrule = CalendarRecurrence.parseRrule "FREQ=DAILY;INTERVAL=3",
+          rDates = [], exDates = []
+        }
+        val weeklyCenturies = {
+          dtStart = ymd (1600, 1, 1),
+          rrule = CalendarRecurrence.parseRrule "FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,FR",
+          rDates = [], exDates = []
+        }
+        val monthlyCenturies = {
+          dtStart = ymd (1600, 1, 15),
+          rrule = CalendarRecurrence.parseRrule "FREQ=MONTHLY;INTERVAL=3",
+          rDates = [], exDates = []
+        }
+        val yearlyCenturies = {
+          dtStart = ymd (1600, 2, 29),
+          rrule = CalendarRecurrence.parseRrule "FREQ=YEARLY",
+          rDates = [], exDates = []
+        }
+        val dupByRule = CalendarRecurrence.parseRrule
+          "FREQ=YEARLY;BYMONTH=1,1,1,1,1,2,2,2;BYMONTHDAY=15,15,15,15"
+        val dupSched = {dtStart = ymd (2026, 1, 1), rrule = dupByRule, rDates = [], exDates = []}
+        val hugeRruleStr = "FREQ=DAILY;BYMONTH=" ^ String.concatWith "," (List.tabulate (1500, fn _ => "1"))
+      in
+        check ("Programmatic COUNT+UNTIL rejected by serializer and iterators (RFC 5545 sec. 3.3.10)",
+          raisesCalendarError (fn () => CalendarRecurrence.toRruleString bothCountAndUntil)
+          andalso raisesCalendarError (fn () => CalendarRecurrence.takeOccurrences tightLim (bothSched, 1))
+          andalso raisesCalendarError (fn () => CalendarRecurrence.nextAfter tightLim (bothSched, ymd (2026, 1, 1))));
+        check ("O(1) period fast-forward centuries after dtStart (count = NONE) and nextAfter at maxDate",
+          CalendarRecurrence.occurrencesBetween fastLim (
+            dailyCenturies, DateRange.closed (ymd (2300, 1, 1), ymd (2300, 1, 10)))
+            = [ymd (2300, 1, 3), ymd (2300, 1, 6), ymd (2300, 1, 9)]
+          andalso CalendarRecurrence.nextAfter fastLim (weeklyCenturies, ymd (2300, 1, 1))
+                  = SOME (ymd (2300, 1, 8))
+          andalso CalendarRecurrence.occurrencesBetween fastLim (
+            monthlyCenturies, DateRange.closed (ymd (2300, 1, 1), ymd (2300, 12, 31)))
+            = [ymd (2300, 1, 15), ymd (2300, 4, 15), ymd (2300, 7, 15), ymd (2300, 10, 15)]
+          andalso CalendarRecurrence.nextAfter fastLim (yearlyCenturies, ymd (2299, 12, 31))
+                  = SOME (ymd (2304, 2, 29))
+          andalso CalendarRecurrence.nextAfter fastLim (dailyCenturies, CivilDate.maxDate) = NONE);
+        check ("Duplicate BYMONTH/BYMONTHDAY deduplicated and oversized RRULE string rejected",
+          CalendarRecurrence.takeOccurrences fastLim (dupSched, 2) = [ymd (2026, 1, 15), ymd (2026, 2, 15)]
+          andalso raisesCalendarError (fn () => CalendarRecurrence.parseRrule hugeRruleStr))
+      end;
+
       check ("Signature Example claims hold verbatim",
         #freq (CalendarRecurrence.defaultRrule CalendarRecurrence.Daily) = CalendarRecurrence.Daily
         andalso #interval (CalendarRecurrence.defaultRrule CalendarRecurrence.Daily) = 1

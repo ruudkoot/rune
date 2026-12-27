@@ -101,10 +101,73 @@ struct
       check ("large CSR O(1) degrees", GraphCsr.outDegree (g, 0) = 2 andalso GraphCsr.inDegree (g, 2) = 2)
     end
 
+  fun testFromCsrConsistency () =
+    let
+      (* Valid undirected CSR with 1 regular edge (0,1) and 1 self-loop (1,1) *)
+      val gOk = GraphCsr.fromCsr {
+        direction = GraphCsr.Undirected,
+        nodeCount = 2,
+        outPtr = Vector.fromList [0, 1, 3],
+        outDst = Vector.fromList [1, 0, 1],
+        outEdge = Vector.fromList [0, 0, 1],
+        edgeSrc = Vector.fromList [0, 1],
+        edgeDst = Vector.fromList [1, 1],
+        edgeWeights = NONE,
+        edgeDirected = NONE
+      }
+    in
+      check ("valid undirected+loop CSR accepted",
+        GraphCsr.nodeCount gOk = 2 andalso GraphCsr.edgeCount gOk = 2
+        andalso GraphCsr.hasSelfLoops gOk andalso not (GraphCsr.isMulti gOk));
+      (* Mismatched outDst vs edgeDst *)
+      check ("inconsistent outDst rejected",
+        raisesCode GraphError.InvalidArgument (fn () =>
+          GraphCsr.fromCsr {
+            direction = GraphCsr.Directed,
+            nodeCount = 3,
+            outPtr = Vector.fromList [0, 1, 1, 1],
+            outDst = Vector.fromList [2],
+            outEdge = Vector.fromList [0],
+            edgeSrc = Vector.fromList [0],
+            edgeDst = Vector.fromList [1],
+            edgeWeights = NONE,
+            edgeDirected = NONE
+          }));
+      (* Missing reverse half of undirected non-loop edge *)
+      check ("missing undirected reverse entry rejected",
+        raisesCode GraphError.InvalidArgument (fn () =>
+          GraphCsr.fromCsr {
+            direction = GraphCsr.Undirected,
+            nodeCount = 2,
+            outPtr = Vector.fromList [0, 1, 1],
+            outDst = Vector.fromList [1],
+            outEdge = Vector.fromList [0],
+            edgeSrc = Vector.fromList [0],
+            edgeDst = Vector.fromList [1],
+            edgeWeights = NONE,
+            edgeDirected = NONE
+          }));
+      (* Duplicate adjacency entry for same directed edge *)
+      check ("duplicate CSR edge entry rejected",
+        raisesCode GraphError.InvalidArgument (fn () =>
+          GraphCsr.fromCsr {
+            direction = GraphCsr.Directed,
+            nodeCount = 2,
+            outPtr = Vector.fromList [0, 2, 2],
+            outDst = Vector.fromList [1, 1],
+            outEdge = Vector.fromList [0, 0],
+            edgeSrc = Vector.fromList [0],
+            edgeDst = Vector.fromList [1],
+            edgeWeights = NONE,
+            edgeDirected = NONE
+          }))
+    end
+
   val tests =
     Test.describe "graph/csr"
       [Test.it "directed-undirected-mixed" testDirectedUndirectedMixed,
        Test.it "maps-and-validation" testMapsAndValidation,
+       Test.it "fromCsr-consistency" testFromCsrConsistency,
        Test.it "large-csr-50k" testLargeCsr]
 end
 

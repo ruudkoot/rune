@@ -455,62 +455,82 @@ struct
     (ruleTransitionUtcSec (startRule, y, #offsetSec stdInfo),
      ruleTransitionUtcSec (endRule, y, #offsetSec dstInfo))
 
-  datatype posix_window =
-      AlwaysInfo of offset_info
-    | Events of {initial : offset_info, events : (IntInf.int * offset_info * offset_info) list}
+  fun yearStartEpochSec y =
+    IntInf.* (
+      IntInf.fromInt (CivilDate.toUnixDays (CivilDate.fromYmd {year = y, month = 1, day = 1})),
+      secsPerDayBig)
 
-  fun posixWindowForYear (pd as {stdInfo, dstInfo, ...} : posix_dst, y : int) : posix_window =
+  fun insertInterval (iv as (a, _), acc) =
+    case acc of
+      [] => [iv]
+    | (h as (ha, _)) :: rest =>
+        if IntInf.<= (a, ha) then iv :: acc
+        else h :: insertInterval (iv, rest)
+
+  fun mergeSortedIntervals [] = []
+    | mergeSortedIntervals [iv] = [iv]
+    | mergeSortedIntervals ((a1, b1) :: (a2, b2) :: rest) =
+        if IntInf.>= (b1, a2) then
+          mergeSortedIntervals ((a1, if IntInf.> (b2, b1) then b2 else b1) :: rest)
+        else
+          (a1, b1) :: mergeSortedIntervals ((a2, b2) :: rest)
+
+  (* Build coalesced active intervals across [wLo..wHi] (clamped to [minYear, maxYear]).
+     Returns (inactiveInfo, activeInfo, mergedIntervals), where each interval (a, b)
+     represents [a, b) under activeInfo and gaps outside mergedIntervals are inactiveInfo. *)
+  fun posixWindowIntervals (pd as {stdInfo, dstInfo, ...} : posix_dst, targetY : int, wLo : int, wHi : int)
+      : offset_info * offset_info * (IntInf.int * IntInf.int) list =
     let
-      val (s1, e1) = posixYearPair (pd, y)
-      val (s0, e0) = if y > minYear then posixYearPair (pd, y - 1) else (s1, e1)
-      val (s2, e2) = if y < maxYear then posixYearPair (pd, y + 1) else (s1, e1)
-      fun yearsList () =
-        let
-          fun addIfValid (yr, acc) =
-            if yr >= minYear andalso yr <= maxYear then yr :: acc else acc
-        in
-          List.rev
-            (addIfValid (y + 2,
-              addIfValid (y + 1,
-                addIfValid (y,
-                  addIfValid (y - 1,
-                    addIfValid (y - 2, []))))))
-        end
+      fun collect (yr, acc, hasLt, hasGt) =
+        if yr > wHi then (acc, hasLt, hasGt)
+        else
+          let
+            val (s, e) = posixYearPair (pd, yr)
+            val lt = hasLt orelse IntInf.< (s, e)
+            val gt = hasGt orelse IntInf.> (s, e)
+          in
+            collect (yr + 1, (s, e) :: acc, lt, gt)
+          end
+      val (pairs, hasLt, hasGt) = collect (wLo, [], false, false)
+      val isNorthern =
+        if hasLt andalso not hasGt then true
+        else if hasGt andalso not hasLt then false
+        else if not hasLt andalso not hasGt then
+          (* All years in window have s = e; probe leap year 2000 for consistent polarity. *)
+          let
+            val (sRef, eRef) = posixYearPair (pd, 2000)
+          in
+            not (IntInf.> (sRef, eRef))
+          end
+        else
+          let
+            val (sT, eT) = posixYearPair (pd, targetY)
+          in
+            not (IntInf.> (sT, eT))
+          end
     in
-      if s1 = e1 then
-        AlwaysInfo stdInfo
-      else if IntInf.< (s1, e1) then
-        if (y = maxYear orelse IntInf.>= (e1, s2))
-           andalso (y = minYear orelse IntInf.>= (e0, s1)) then
-          AlwaysInfo dstInfo
-        else
-          let
-            fun build ([], acc) = List.rev acc
-              | build (yr :: rest, acc) =
-                  let
-                    val (sy, ey) = posixYearPair (pd, yr)
-                  in
-                    build (rest, (ey, dstInfo, stdInfo) :: (sy, stdInfo, dstInfo) :: acc)
-                  end
-          in
-            Events {initial = stdInfo, events = build (yearsList (), [])}
-          end
+      if isNorthern then
+        let
+          val raw =
+            List.foldl
+              (fn ((s, e), acc) => if IntInf.< (s, e) then (s, e) :: acc else acc)
+              []
+              pairs
+          val merged = mergeSortedIntervals (List.foldl insertInterval [] raw)
+        in
+          (stdInfo, dstInfo, merged)
+        end
       else
-        if (y = maxYear orelse IntInf.>= (s1, e2))
-           andalso (y = minYear orelse IntInf.>= (s0, e1)) then
-          AlwaysInfo stdInfo
-        else
-          let
-            fun build ([], acc) = List.rev acc
-              | build (yr :: rest, acc) =
-                  let
-                    val (sy, ey) = posixYearPair (pd, yr)
-                  in
-                    build (rest, (sy, stdInfo, dstInfo) :: (ey, dstInfo, stdInfo) :: acc)
-                  end
-          in
-            Events {initial = dstInfo, events = build (yearsList (), [])}
-          end
+        let
+          val raw =
+            List.foldl
+              (fn ((s, e), acc) => if IntInf.< (e, s) then (e, s) :: acc else acc)
+              []
+              pairs
+          val merged = mergeSortedIntervals (List.foldl insertInterval [] raw)
+        in
+          (dstInfo, stdInfo, merged)
+        end
     end
 
   fun utcYearOfEpochSec sec =
@@ -527,18 +547,16 @@ struct
   fun evalPosixDst (pd : posix_dst, instSec : IntInf.int) : offset_info =
     let
       val y = utcYearOfEpochSec instSec
+      val wLo = Int.max (minYear, y - 2)
+      val wHi = Int.min (maxYear, y + 2)
+      val (inactiveInfo, activeInfo, merged) = posixWindowIntervals (pd, y, wLo, wHi)
+      fun inMerged [] = false
+        | inMerged ((a, b) :: rest) =
+            if IntInf.< (instSec, a) then false
+            else if IntInf.< (instSec, b) then true
+            else inMerged rest
     in
-      case posixWindowForYear (pd, y) of
-        AlwaysInfo info => info
-      | Events {initial, events} =>
-          let
-            fun scan (cur, []) = cur
-              | scan (cur, (tSec, _, afterInfo) :: rest) =
-                  if IntInf.<= (tSec, instSec) then scan (afterInfo, rest)
-                  else cur
-          in
-            scan (initial, events)
-          end
+      if inMerged merged then activeInfo else inactiveInfo
     end
 
   fun evalPosixRule (rule : posix_rule, instSec : IntInf.int) : offset_info =
@@ -559,21 +577,30 @@ struct
     else
       let
         val y = utcYearOfEpochSec instSec
+        fun searchSpan span =
+          let
+            val yLo = y
+            val yHi = if y > maxYear - span then maxYear else y + span
+            val wLo = Int.max (minYear, yLo - 2)
+            val wHi = if yHi > maxYear - 2 then maxYear else yHi + 2
+            val safeMin = if wLo = minYear then minEpochSec else yearStartEpochSec yLo
+            val safeMax = if wHi = maxYear then maxEpochSec else yearStartEpochSec (yHi + 1)
+            val (inactiveInfo, activeInfo, merged) = posixWindowIntervals (pd, y, wLo, wHi)
+            fun scan [] = NONE
+              | scan ((a, b) :: rest) =
+                  if IntInf.> (a, instSec) andalso IntInf.>= (a, safeMin) andalso IntInf.<= (a, safeMax) then
+                    SOME (a, inactiveInfo, activeInfo)
+                  else if IntInf.> (b, instSec) andalso IntInf.>= (b, safeMin) andalso IntInf.<= (b, safeMax) then
+                    SOME (b, activeInfo, inactiveInfo)
+                  else
+                    scan rest
+          in
+            scan merged
+          end
       in
-        case posixWindowForYear (pd, y) of
-          AlwaysInfo _ => NONE
-        | Events {events, ...} =>
-            let
-              fun scan [] = NONE
-                | scan ((tSec, beforeInfo, afterInfo) :: rest) =
-                    if IntInf.> (tSec, instSec)
-                       andalso #offsetSec beforeInfo <> #offsetSec afterInfo then
-                      SOME (tSec, beforeInfo, afterInfo)
-                    else
-                      scan rest
-            in
-              scan events
-            end
+        case searchSpan 1 of
+          SOME tr => SOME tr
+        | NONE => searchSpan 41
       end
 
   fun posixPrevTransitionSec (pd as {stdInfo, dstInfo, ...} : posix_dst, instSec : IntInf.int)
@@ -583,28 +610,39 @@ struct
     else
       let
         val y = utcYearOfEpochSec instSec
+        fun searchSpan span =
+          let
+            val yLo = if y < minYear + span then minYear else y - span
+            val yHi = y
+            val wLo = if yLo < minYear + 2 then minYear else yLo - 2
+            val wHi = if yHi > maxYear - 2 then maxYear else yHi + 2
+            val safeMin = if wLo = minYear then minEpochSec else yearStartEpochSec yLo
+            val safeMax = if wHi = maxYear then maxEpochSec else yearStartEpochSec (yHi + 1)
+            val (inactiveInfo, activeInfo, merged) = posixWindowIntervals (pd, y, wLo, wHi)
+            fun scan (best, []) = best
+              | scan (best, (a, b) :: rest) =
+                  let
+                    val best1 =
+                      if IntInf.<= (a, instSec) andalso IntInf.>= (a, safeMin) andalso IntInf.<= (a, safeMax) then
+                        SOME (a, inactiveInfo, activeInfo)
+                      else
+                        best
+                    val best2 =
+                      if IntInf.<= (b, instSec) andalso IntInf.>= (b, safeMin) andalso IntInf.<= (b, safeMax) then
+                        SOME (b, activeInfo, inactiveInfo)
+                      else
+                        best1
+                  in
+                    if IntInf.> (a, instSec) then best
+                    else scan (best2, rest)
+                  end
+          in
+            scan (NONE, merged)
+          end
       in
-        case posixWindowForYear (pd, y) of
-          AlwaysInfo _ => NONE
-        | Events {events, ...} =>
-            let
-              fun scan (best, []) = best
-                | scan (best, (tSec, beforeInfo, afterInfo) :: rest) =
-                    if IntInf.<= (tSec, instSec) then
-                      let
-                        val nextBest =
-                          if #offsetSec beforeInfo <> #offsetSec afterInfo then
-                            SOME (tSec, beforeInfo, afterInfo)
-                          else
-                            best
-                      in
-                        scan (nextBest, rest)
-                      end
-                    else
-                      best
-            in
-              scan (NONE, events)
-            end
+        case searchSpan 1 of
+          SOME tr => SOME tr
+        | NONE => searchSpan 41
       end
 
   (* ---- RFC 8536 TZif (v1 / v2 / v3) Binary Parser ---- *)
@@ -704,10 +742,35 @@ struct
       val timecnt = #timecnt hdr
       val typecnt = #typecnt hdr
       val charcnt = #charcnt hdr
+      val leapcnt = #leapcnt hdr
+      val isstdcnt = #isstdcnt hdr
+      val isutcnt = #isutcnt hdr
       val timeSize = if is64 then 8 else 4
+      val leapRecSize = if is64 then 12 else 8
       val idxOff = dataOff + timecnt * timeSize
       val ttOff = idxOff + timecnt
       val abOff = ttOff + typecnt * 6
+      val isstdOff = abOff + charcnt + leapcnt * leapRecSize
+      val isutOff = isstdOff + isstdcnt
+
+      fun verifyBoolFlags (base, cnt, name) =
+        let
+          fun go i =
+            if i >= cnt then ()
+            else
+              let
+                val b = byteAt (bytes, base + i)
+              in
+                if b = 0 orelse b = 1 then go (i + 1)
+                else
+                  raise TimeZoneError
+                    ("TimeZone.fromTzifBytes: invalid " ^ name ^ " indicator byte")
+              end
+        in
+          go 0
+        end
+      val _ = verifyBoolFlags (isstdOff, isstdcnt, "isstd")
+      val _ = verifyBoolFlags (isutOff, isutcnt, "isut")
 
       (* Parse ttinfo records first so transitions can resolve directly to offset_info. *)
       fun readTt i : offset_info =
@@ -1116,26 +1179,26 @@ struct
               [initOff]
               trs
 
-          fun tryOffset (offSec, acc) =
+          fun tryOffset (offSec, (acc, anyOor)) =
             let
               val candOpt =
                 SOME (DateTime.instantFromOffsetPlain (plain, offSec))
                 handle CivilDate.CalendarError _ => NONE
             in
               case candOpt of
-                NONE => acc
+                NONE => (acc, true)
               | SOME cand =>
                   let
                     val actualInfo = offsetAt (tz, cand)
                   in
                     if #offsetSec actualInfo = offSec then
-                      insertInstantCandidate ((cand, actualInfo), acc)
+                      (insertInstantCandidate ((cand, actualInfo), acc), anyOor)
                     else
-                      acc
+                      (acc, anyOor)
                   end
             end
 
-          val solutions = List.foldl tryOffset [] candidateOffsets
+          val (solutions, anyOutOfRange) = List.foldl tryOffset ([], false) candidateOffsets
         in
           case solutions of
             [(inst, info)] => Unique {instant = inst, info = info}
@@ -1153,14 +1216,18 @@ struct
           | [] =>
               let
                 fun findGap [] =
-                      raise TimeZoneError "TimeZone.lookupLocal: unable to locate skipped gap transition"
+                      if anyOutOfRange then
+                        raise CivilDate.CalendarError
+                          "TimeZone.lookupLocal: resulting UTC instant out of representable range"
+                      else
+                        raise TimeZoneError "TimeZone.lookupLocal: unable to locate skipped gap transition"
                   | findGap (tr :: rest) =
                       let
                         val bOff = #offsetSec (#beforeInfo tr)
                         val aOff = #offsetSec (#afterInfo tr)
                       in
                         if aOff > bOff then
-                          let
+                          (let
                             val gapStart = DateTime.instantToOffsetPlain (#at tr, bOff)
                             val gapEnd = DateTime.instantToOffsetPlain (#at tr, aOff)
                           in
@@ -1175,6 +1242,7 @@ struct
                             else
                               findGap rest
                           end
+                          handle CivilDate.CalendarError _ => findGap rest)
                         else
                           findGap rest
                       end

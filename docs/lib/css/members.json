@@ -832,8 +832,8 @@
     {
      "kind": "datatype",
      "name": "attr_case",
-     "spec": "datatype attr_case = CaseSensitive | CaseInsensitive",
-     "doc": "Case-sensitivity mode for attribute value matching (`s` vs `i`).\n\n",
+     "spec": "datatype attr_case = CaseDefault | CaseSensitive | CaseInsensitive",
+     "doc": "Case-sensitivity mode for attribute value matching (default, `s`, or `i`).\n\n",
      "page": "sig/CSS_SELECT.md#type-attr_case"
     },
     {

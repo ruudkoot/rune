@@ -382,7 +382,9 @@ struct
           val allowT = allowCommentsOf (#cfg c)
           val style = JsonCst.inferArrStyle (#source c, List.revAppend (leftRev, curItem :: right), trailingTrivia, indent, #eol c, allowT)
           val its' = JsonCst.fixItemsAfterDelete (#source c, List.revAppend (leftRev, right), #useTrailingComma style, #multiLine style)
-          val trail' = if List.null its' then JsonCst.Dirty "" else trailingTrivia
+          val trail' =
+            if List.null its' andalso JsonCst.isWhitespaceOnly (JsonCst.rawToString (#source c, trailingTrivia))
+            then JsonCst.Dirty "" else trailingTrivia
           val pNode = JsonCst.NArray {
             raw = NONE, openTok = openTok, items = its', trailingTrivia = trail', closeTok = closeTok
           }
@@ -394,7 +396,9 @@ struct
           val allowT = allowCommentsOf (#cfg c)
           val style = JsonCst.inferObjStyle (#source c, List.revAppend (leftRev, curMember :: right), trailingTrivia, indent, #eol c, allowT)
           val ms' = JsonCst.fixMembersAfterDelete (#source c, List.revAppend (leftRev, right), #useTrailingComma style, #multiLine style)
-          val trail' = if List.null ms' then JsonCst.Dirty "" else trailingTrivia
+          val trail' =
+            if List.null ms' andalso JsonCst.isWhitespaceOnly (JsonCst.rawToString (#source c, trailingTrivia))
+            then JsonCst.Dirty "" else trailingTrivia
           val pNode = JsonCst.NObject {
             raw = NONE, openTok = openTok, members = ms', trailingTrivia = trail', closeTok = closeTok
           }
@@ -408,7 +412,7 @@ struct
         let
           val allowT = allowCommentsOf (#cfg c)
           val style = JsonCst.inferArrStyle (#source c, List.revAppend (leftRev, curItem :: right), trailingTrivia, indent, #eol c, allowT)
-          val curItem' = JsonCst.setItemComma (curItem, SOME (JsonCst.Dirty ","))
+          val curItem' = JsonCst.ensureItemComma curItem
           val isLast = List.null right
           val hasComma = not isLast orelse #useTrailingComma style
           val newIt = JsonCst.mkNewItem (v, style, false, hasComma)
@@ -427,7 +431,7 @@ struct
         let
           val allowT = allowCommentsOf (#cfg c)
           val style = JsonCst.inferObjStyle (#source c, List.revAppend (leftRev, curMember :: right), trailingTrivia, indent, #eol c, allowT)
-          val curMember' = JsonCst.setMemberComma (curMember, SOME (JsonCst.Dirty ","))
+          val curMember' = JsonCst.ensureMemberComma curMember
           val isLast = List.null right
           val hasComma = not isLast orelse #useTrailingComma style
           val newMem = JsonCst.mkNewMember (newKey, v, style, false, hasComma)
@@ -445,7 +449,7 @@ struct
       case #frames c of
         [] =>
           let
-            val lead' = JsonCst.replaceHeaderComment (JsonCst.rawToString (#source c, #leadTrivia c), opt, #eol c)
+            val lead' = JsonCst.replaceHeaderComment (#cfg c, JsonCst.rawToString (#source c, #leadTrivia c), opt, #eol c, true)
           in
             {
               source = #source c, cfg = #cfg c, bom = #bom c, eol = #eol c,
@@ -456,7 +460,7 @@ struct
           end
       | ArrFrame {openTok, leftRev, curItem = JsonCst.ArrItem it, right, trailingTrivia, closeTok, index, indent} :: rest =>
           let
-            val lead' = JsonCst.replaceHeaderComment (JsonCst.rawToString (#source c, #leadTrivia it), opt, #eol c)
+            val lead' = JsonCst.replaceHeaderComment (#cfg c, JsonCst.rawToString (#source c, #leadTrivia it), opt, #eol c, false)
             val curItem' = JsonCst.ArrItem {
               leadTrivia = lead', value = #value it,
               afterValTrivia = #afterValTrivia it, comma = #comma it, inlineTrivia = #inlineTrivia it
@@ -470,7 +474,7 @@ struct
           end
       | ObjFrame {openTok, leftRev, curMember = JsonCst.ObjMember m, right, trailingTrivia, closeTok, indent} :: rest =>
           let
-            val lead' = JsonCst.replaceHeaderComment (JsonCst.rawToString (#source c, #leadTrivia m), opt, #eol c)
+            val lead' = JsonCst.replaceHeaderComment (#cfg c, JsonCst.rawToString (#source c, #leadTrivia m), opt, #eol c, false)
             val curMember' = JsonCst.ObjMember {
               leadTrivia = lead', key = #key m, keyRaw = #keyRaw m,
               afterKeyTrivia = #afterKeyTrivia m, colon = #colon m, beforeValTrivia = #beforeValTrivia m,
@@ -486,14 +490,20 @@ struct
     end
 
   fun setInlineComment (opt : string option) (c : cursor) : cursor =
-    let val () = requireCommentDialect (#cfg c) in
+    let
+      val () = requireCommentDialect (#cfg c)
+      val src = #source c
+      val eol = #eol c
+      val inl = JsonCst.replaceInlineComment (#cfg c, opt)
+      val needNl = Option.isSome opt
+    in
       case #frames c of
         [] =>
           let
-            val trail' = JsonCst.Dirty ((case opt of NONE => "" | SOME s => " // " ^ s) ^ #eol c)
+            val trail' = JsonCst.Dirty (JsonCst.rawToString (src, inl) ^ eol)
           in
             {
-              source = #source c, cfg = #cfg c, bom = #bom c, eol = #eol c,
+              source = src, cfg = #cfg c, bom = #bom c, eol = eol,
               leadTrivia = #leadTrivia c, trailTrivia = trail',
               rewritten = #rewritten c + 1, inserted = #inserted c, deleted = #deleted c,
               focus = #focus c, curIndent = #curIndent c, frames = []
@@ -504,11 +514,22 @@ struct
             val curItem' = JsonCst.ArrItem {
               leadTrivia = #leadTrivia it, value = #value it,
               afterValTrivia = #afterValTrivia it, comma = #comma it,
-              inlineTrivia = JsonCst.replaceInlineComment opt
+              inlineTrivia = inl
             }
+            val (right', trail') =
+              if needNl then
+                case right of
+                  [] => ([], JsonCst.ensureLeadingNewline (src, trailingTrivia, eol))
+                | JsonCst.ArrItem ni :: tail =>
+                    (JsonCst.ArrItem {
+                       leadTrivia = JsonCst.ensureLeadingNewline (src, #leadTrivia ni, eol),
+                       value = #value ni, afterValTrivia = #afterValTrivia ni,
+                       comma = #comma ni, inlineTrivia = #inlineTrivia ni
+                     } :: tail, trailingTrivia)
+              else (right, trailingTrivia)
             val fr' = ArrFrame {
-              openTok = openTok, leftRev = leftRev, curItem = curItem', right = right,
-              trailingTrivia = trailingTrivia, closeTok = closeTok, index = index, indent = indent
+              openTok = openTok, leftRev = leftRev, curItem = curItem', right = right',
+              trailingTrivia = trail', closeTok = closeTok, index = index, indent = indent
             }
           in
             withUpdatedFocus (c, #focus c, #curIndent c, fr' :: rest, 1, 0, 0)
@@ -519,11 +540,23 @@ struct
               leadTrivia = #leadTrivia m, key = #key m, keyRaw = #keyRaw m,
               afterKeyTrivia = #afterKeyTrivia m, colon = #colon m, beforeValTrivia = #beforeValTrivia m,
               value = #value m, afterValTrivia = #afterValTrivia m, comma = #comma m,
-              inlineTrivia = JsonCst.replaceInlineComment opt
+              inlineTrivia = inl
             }
+            val (right', trail') =
+              if needNl then
+                case right of
+                  [] => ([], JsonCst.ensureLeadingNewline (src, trailingTrivia, eol))
+                | JsonCst.ObjMember nm :: tail =>
+                    (JsonCst.ObjMember {
+                       leadTrivia = JsonCst.ensureLeadingNewline (src, #leadTrivia nm, eol),
+                       key = #key nm, keyRaw = #keyRaw nm, afterKeyTrivia = #afterKeyTrivia nm,
+                       colon = #colon nm, beforeValTrivia = #beforeValTrivia nm, value = #value nm,
+                       afterValTrivia = #afterValTrivia nm, comma = #comma nm, inlineTrivia = #inlineTrivia nm
+                     } :: tail, trailingTrivia)
+              else (right, trailingTrivia)
             val fr' = ObjFrame {
-              openTok = openTok, leftRev = leftRev, curMember = curMember', right = right,
-              trailingTrivia = trailingTrivia, closeTok = closeTok, indent = indent
+              openTok = openTok, leftRev = leftRev, curMember = curMember', right = right',
+              trailingTrivia = trail', closeTok = closeTok, indent = indent
             }
           in
             withUpdatedFocus (c, #focus c, #curIndent c, fr' :: rest, 1, 0, 0)

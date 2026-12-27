@@ -16,7 +16,7 @@ metadata decoded via `lib/encoding`. Shared by `lib/wav` (`WAVE`) and `lib/midi`
 
 | Signature |  |
 | --- | --- |
-| [`RIFF`](sig/RIFF.md) | Microsoft RIFF (little-endian), RIFX (big-endian), and EBU Tech 3306 RF64 (`ds64`) chunked binary container codec, recursive `LIST` helpers, and `LIST/INFO` metadata over `lib/binary` and `lib/encoding`. |
+| [`RIFF`](sig/RIFF.md) | Microsoft RIFF, RIFX, and EBU Tech 3306 RF64 (`ds64`) container codec. |
 
 ---
 

@@ -399,6 +399,9 @@ struct
       loop 0 []
     end
 
+  val maxLeapListBytes = 1048576
+  val maxLeapTokenChars = 32
+
   fun parseUnsignedBig tok =
     let
       val len = String.size tok
@@ -416,6 +419,8 @@ struct
     in
       if len = 0 then
         raise CivilDate.CalendarError "DateTime.parseLeapSecondsList: empty NTP timestamp"
+      else if len > maxLeapTokenChars then
+        raise CivilDate.CalendarError "DateTime.parseLeapSecondsList: NTP timestamp token too long"
       else
         go 0 zeroBig
     end
@@ -423,6 +428,10 @@ struct
   fun parseSignedInt tok =
     let
       val len = String.size tok
+      val _ =
+        if len > maxLeapTokenChars then
+          raise CivilDate.CalendarError "DateTime.parseLeapSecondsList: DTAI token too long"
+        else ()
       val (neg, start) =
         if len = 0 then
           raise CivilDate.CalendarError "DateTime.parseLeapSecondsList: empty DTAI value"
@@ -458,6 +467,10 @@ struct
 
   fun parseLeapSecondsList text =
     let
+      val _ =
+        if String.size text > maxLeapListBytes then
+          raise CivilDate.CalendarError "DateTime.parseLeapSecondsList: input exceeds 1 MiB safety limit"
+        else ()
       val lines = String.fields (fn c => c = #"\n") text
       fun parseLine (line, (prevOpt, acc)) =
         let
@@ -563,25 +576,19 @@ struct
     | LESS =>
         let
           val civilNanos = durationToTotalNanos (instantDiff (a, b))
-          val n = Vector.length table
-          fun sumLeaps (i, acc) =
-            if i >= n then acc
+          val ia = findEntryIndex (table, #utcDays a)
+          val ib = findEntryIndex (table, #utcDays b)
+          val startIdx = Int.max (1, ia + 1)
+          val leapDeltaSec =
+            if startIdx > ib then zeroBig
             else
               let
-                val prev = Vector.sub (table, i - 1)
-                val curr = Vector.sub (table, i)
-                val eff : instant = {utcDays = CivilDate.toRataDie (#effectiveDate curr), utcNanos = 0}
+                val fromTai = IntInf.fromInt (#taiMinusUtcSec (Vector.sub (table, startIdx - 1)))
+                val toTai = IntInf.fromInt (#taiMinusUtcSec (Vector.sub (table, ib)))
               in
-                if compareInstant (a, eff) = LESS andalso compareInstant (eff, b) <> GREATER then
-                  let
-                    val deltaSec = #taiMinusUtcSec curr - #taiMinusUtcSec prev
-                  in
-                    sumLeaps (i + 1, IntInf.+ (acc, IntInf.* (IntInf.fromInt deltaSec, nanosPerSecBig)))
-                  end
-                else
-                  sumLeaps (i + 1, acc)
+                IntInf.- (toTai, fromTai)
               end
         in
-          IntInf.+ (civilNanos, sumLeaps (1, zeroBig))
+          IntInf.+ (civilNanos, IntInf.* (leapDeltaSec, nanosPerSecBig))
         end
 end

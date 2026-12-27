@@ -29,7 +29,7 @@ documented, and executed exclusively with `rune` and `runevm`.
 | [`GRAPH`](sig/GRAPH.md) | Ergonomic immutable polymorphic graphs (`Directed`, `Undirected`, `Mixed`) with parallel edges, self-loops, algebraic combinators, and CSR conversion. |
 | [`GRAPH_BUILDER`](sig/GRAPH_BUILDER.md) | High-throughput mutable graph builder with dense free-lists and O(V + E) freeze. |
 | [`GRAPH_CENTRALITY`](sig/GRAPH_CENTRALITY.md) | Degree, PageRank, HITS, eigenvector, Katz, exact Brandes, adaptive Kadabra betweenness, closeness, harmonic, eccentricity, and coreness centralities. |
-| [`GRAPH_COMMUNITY`](sig/GRAPH_COMMUNITY.md) | Community detection, k-core/k-truss, triangles, structural cohesion, link prediction, and multilevel coarsening (for Lanczos spectral clustering, see `GraphCommunitySpectral` in `lib/graph/sparse`). |
+| [`GRAPH_COMMUNITY`](sig/GRAPH_COMMUNITY.md) | Community detection, k-core/k-truss, triangles, structural cohesion, link prediction, and multilevel coarsening. |
 | [`GRAPH_CSR`](sig/GRAPH_CSR.md) | Compact CSR/CSC graph topology, dense property maps, and zero-copy views. |
 | [`GRAPH_DYNAMIC`](sig/GRAPH_DYNAMIC.md) | Temporal evolving graphs over time intervals and event streams with snapshots, time windows, and earliest-arrival temporal shortest paths. |
 | [`GRAPH_EMBED`](sig/GRAPH_EMBED.md) | Combinatorial planar half-edge (DCEL) embedding with iterative face traversal, Euler verification, and dual graph construction. |
@@ -40,7 +40,7 @@ documented, and executed exclusively with `rune` and `runevm`.
 | [`GRAPH_HYPER`](sig/GRAPH_HYPER.md) | Hypergraph representation with clique, star, and Levi bipartite expansions. |
 | [`GRAPH_ISO`](sig/GRAPH_ISO.md) | Graph isomorphism (VF2), Weisfeiler-Leman color refinement, and McKay nauty/Traces canonical labeling with Schreier-Sims automorphism groups. |
 | [`GRAPH_LIMITS`](sig/GRAPH_LIMITS.md) | Resource caps and solver budgets for `lib/graph`. |
-| [`GRAPH_MATCH`](sig/GRAPH_MATCH.md) | Bipartite and general graph matching: Hopcroft-Karp, Hungarian, Jonker-Volgenant, Edmonds' Blossom (cardinality and max-weight), and Gale-Shapley stable matching. |
+| [`GRAPH_MATCH`](sig/GRAPH_MATCH.md) | Bipartite and general matching: Hopcroft-Karp, Hungarian, Jonker-Volgenant, Edmonds' Blossom (cardinality and max-weight), and Gale-Shapley stable matching. |
 | [`GRAPH_PATH`](sig/GRAPH_PATH.md) | Shortest paths, all-pairs paths, k-shortest paths, iFub diameter, minimum spanning trees, arborescences, and 2-approximate Steiner trees. |
 | [`GRAPH_PLANAR`](sig/GRAPH_PLANAR.md) | Boyer-Myrvold O(V) planarity testing, Kuratowski witness extraction, combinatorial embedding, maximal planar subgraphs, and crossing planarization. |
 | [`GRAPH_REPL`](sig/GRAPH_REPL.md) | REPL display options and automatic `Compiler.addPrettyPrinter` hooks for `('n, 'e) Graph.t` and [`GraphCsr.t`](sig/GRAPH_CSR.md#type-t). |

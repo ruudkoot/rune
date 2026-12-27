@@ -98,6 +98,49 @@ struct
         check ("lint catches EmptyLinkTarget", hasKind MdPos.EmptyLinkTarget);
         check ("lint catches DuplicateLinkDef", hasKind MdPos.DuplicateLinkDef);
         check ("lint catches UnusedLinkDef", hasKind MdPos.UnusedLinkDef)
+      end),
+
+    Test.it "Audit regressions: safeHtml URL sanitization, explicit heading ID dedup & JSON frontmatter braces" (fn () =>
+      let
+        val xssMd =
+          "[js](javascript:alert(1)) "
+          ^ "[tab](java&#x09;script:alert(2)) "
+          ^ "[vb](vbscript:x) "
+          ^ "[fl](file:///etc/passwd) "
+          ^ "[dhtml](data:text/html,<script>x</script>) "
+          ^ "[dsvg](data:image/svg+xml,<svg/>) "
+          ^ "![okpng](data:image/png;base64,AA==) "
+          ^ "[ok](https://example.com)\n"
+        val safeOut = Md.toHtmlWith MdConfig.safeHtml (Md.parseWith MdConfig.gfm xssMd)
+        val unsafeOut = Md.toHtmlWith MdConfig.gfmHtml (Md.parseWith MdConfig.gfm "[js](javascript:alert(1))\n")
+
+        val dupIdMd = "# Intro {#intro}\n\n# Intro\n"
+        val dupIdHtml = Md.toHtmlWith MdConfig.safeHtml (Md.parseWith MdConfig.full dupIdMd)
+
+        val braceJsonMd = "{\n  \"title\": \"Hello } and { world\"\n}\n\n# Body\n"
+        val dBrace = MdDoc.parse braceJsonMd
+        val (ev1, dec1) = MdStream.feed (MdStream.pushDecoder MdConfig.full, Word8VectorSlice.full (Byte.stringToBytes braceJsonMd))
+        val streamEvs = ev1 @ MdStream.finishPush dec1
+      in
+        check ("safeHtml strips javascript/tab-obfuscated/vbscript/file/html-data/svg-data URLs",
+          not (String.isSubstring "javascript:" safeOut)
+          andalso not (String.isSubstring "vbscript:" safeOut)
+          andalso not (String.isSubstring "file:" safeOut)
+          andalso not (String.isSubstring "data:text/html" safeOut)
+          andalso not (String.isSubstring "data:image/svg" safeOut));
+        check ("safeHtml preserves data:image/png and https URLs",
+          String.isSubstring "src=\"data:image/png;base64,AA==\"" safeOut
+          andalso String.isSubstring "href=\"https://example.com\"" safeOut);
+        check ("gfmHtml with unsafeHtml=true preserves href verbatim",
+          String.isSubstring "href=\"javascript:alert(1)\"" unsafeOut);
+        check ("explicit heading ID deduplicates subsequent auto-slug",
+          String.isSubstring "<h1 id=\"intro\">Intro</h1>" dupIdHtml
+          andalso String.isSubstring "<h1 id=\"intro-1\">Intro</h1>" dupIdHtml);
+        check ("JSON frontmatter with braces inside strings parses in MdDoc and MdStream",
+          (case MdFrontmatter.jsonFrontmatter dBrace of
+             SOME v => Json.member ("title", v) = SOME (Json.String "Hello } and { world")
+           | NONE => false)
+          andalso List.exists (fn (MdStream.Frontmatter {kind = MdAst.FmJson, ...}, _) => true | _ => false) streamEvs)
       end)
   ]
 

@@ -138,8 +138,6 @@ struct
                 tStart = tStart, tEnd = tEnd, endInclusive = true
               }))) intervals)) (#edges ivSpecs)
       (* Validate and stably sort events by timestamp. *)
-      val indexed = List.tabulate (List.length evs, fn _ => 0)
-      val _ = indexed
       fun tagEvents ([], _, acc) = List.rev acc
         | tagEvents (e :: rest, i, acc) =
             (validateEvent (dir, e);
@@ -295,27 +293,36 @@ struct
             NONE => acc
           | SOME d => Graph.addNodeWithId (acc, id, d)
         end) g0 (#nodeSpells g)
-      fun endpointSimultaneous (nodeId, es, ee, einc) : bool =
-        case IntMap.find (#nodeSpells g, nodeId) of
-          NONE => false
-        | SOME nsps =>
-            List.exists (fn nsp =>
+      fun edgeSimultaneous (srcId, dstId, es, ee, einc) : bool =
+        case (IntMap.find (#nodeSpells g, srcId), IntMap.find (#nodeSpells g, dstId)) of
+          (SOME ssps, SOME dsps) =>
+            List.exists (fn ssp =>
               let
-                val a = Real.max (w0, Real.max (es, #tStart nsp))
-                val b = Real.min (w1, Real.min (ee, #tEnd nsp))
-                val bothInc =
-                  (if Real.== (b, ee) then einc else true)
-                  andalso (if Real.== (b, #tEnd nsp) then #endInclusive nsp else true)
+                val a1 = Real.max (w0, Real.max (es, #tStart ssp))
+                val b1 = Real.min (w1, Real.min (ee, #tEnd ssp))
+                val inc1 =
+                  (if Real.== (b1, ee) then einc else true)
+                  andalso (if Real.== (b1, #tEnd ssp) then #endInclusive ssp else true)
               in
-                a < b orelse (bothInc andalso Real.== (a, b))
-              end) nsps
+                (a1 < b1 orelse (inc1 andalso Real.== (a1, b1)))
+                andalso List.exists (fn dsp =>
+                  let
+                    val a = Real.max (a1, #tStart dsp)
+                    val b = Real.min (b1, #tEnd dsp)
+                    val bothInc =
+                      (if Real.== (b, b1) then inc1 else true)
+                      andalso (if Real.== (b, #tEnd dsp) then #endInclusive dsp else true)
+                  in
+                    a < b orelse (bothInc andalso Real.== (a, b))
+                  end) dsps
+              end) ssps
+        | _ => false
     in
       IntMap.foldli (fn (_, sps, acc) =>
         let
           val match = List.foldl (fn (sp, found) =>
             if overlapsWindow (#tStart sp, #tEnd sp, #endInclusive sp, w0, w1)
-               andalso endpointSimultaneous (#src sp, #tStart sp, #tEnd sp, #endInclusive sp)
-               andalso endpointSimultaneous (#dst sp, #tStart sp, #tEnd sp, #endInclusive sp)
+               andalso edgeSimultaneous (#src sp, #dst sp, #tStart sp, #tEnd sp, #endInclusive sp)
             then SOME sp
             else found) NONE sps
         in
@@ -345,29 +352,90 @@ struct
         else if not (IntMap.member (#nodeSpells g, dst)) then
           GraphError.fail (GraphError.InvalidNode, "missing destination node " ^ Int.toString dst)
         else ()
-      fun earliestActiveIn (u : node_id, tMin : real) : real option =
-        case IntMap.find (#nodeSpells g, u) of
-          NONE => NONE
-        | SOME sps =>
-            List.foldl (fn (sp, best) =>
-              if not (overlapsWindow (#tStart sp, #tEnd sp, #endInclusive sp, tMin, tEnd)) then best
-              else
-                let val tCand = Real.max (tMin, #tStart sp)
-                in
-                  if activeAt (#tStart sp, #tEnd sp, #endInclusive sp, tCand) andalso tCand <= tEnd then
-                    case best of
-                      NONE => SOME tCand
-                    | SOME b => SOME (Real.min (b, tCand))
-                  else best
-                end) NONE sps
-      fun isNodeActiveAt (u : node_id, t : real) : bool =
-        case IntMap.find (#nodeSpells g, u) of
-          NONE => false
-        | SOME sps => List.exists (fn sp => activeAt (#tStart sp, #tEnd sp, #endInclusive sp, t)) sps
+
+      (* Merge overlapping or touching spells per node into sorted disjoint continuous active spells. *)
+      fun mergeNodeSpells (sps : 'n node_spell list) : {tStart : real, tEnd : real, endInclusive : bool} vector =
+        case sps of
+          [] => Vector.fromList []
+        | _ =>
+            let
+              val arr = Array.fromList sps
+              val () = ArraySort.sort (fn (a, b) =>
+                case Real.compare (#tStart a, #tStart b) of
+                  EQUAL => Real.compare (#tEnd a, #tEnd b)
+                | ord => ord) arr
+              val len = Array.length arr
+              val first = Array.sub (arr, 0)
+              fun loop (i, curS, curE, curInc, acc) =
+                if i >= len then
+                  Vector.fromList (List.rev ({tStart = curS, tEnd = curE, endInclusive = curInc} :: acc))
+                else
+                  let
+                    val sp = Array.sub (arr, i)
+                    val s = #tStart sp
+                    val e = #tEnd sp
+                    val inc = #endInclusive sp
+                  in
+                    if s <= curE then
+                      let
+                        val (e', inc') =
+                          if e > curE then (e, inc)
+                          else if e < curE then (curE, curInc)
+                          else (curE, curInc orelse inc)
+                      in
+                        loop (i + 1, curS, e', inc', acc)
+                      end
+                    else
+                      loop (i + 1, s, e, inc,
+                        {tStart = curS, tEnd = curE, endInclusive = curInc} :: acc)
+                  end
+            in
+              loop (1, #tStart first, #tEnd first, #endInclusive first, [])
+            end
+
+      val totalStatesRef = ref 0
+      val nodeStateInfo : (int * {tStart : real, tEnd : real, endInclusive : bool} vector) IntMap.map =
+        IntMap.map (fn sps =>
+          let
+            val mv = mergeNodeSpells sps
+            val base = !totalStatesRef
+          in
+            totalStatesRef := base + Vector.length mv;
+            (base, mv)
+          end) (#nodeSpells g)
+      val totalStates = !totalStatesRef
+      val stateNode = Array.array (totalStates, 0)
+      val stateSpell = Array.array (totalStates, {tStart = 0.0, tEnd = 0.0, endInclusive = false})
+      val () = IntMap.appi (fn (u, (base, mv)) =>
+        Vector.appi (fn (idx, sp) =>
+          (Array.update (stateNode, base + idx, u);
+           Array.update (stateSpell, base + idx, sp))) mv) nodeStateInfo
+
+      val (srcBase, srcSpells) =
+        case IntMap.find (nodeStateInfo, src) of
+          SOME x => x
+        | NONE => (0, Vector.fromList [])
+      val srcSeeds =
+        let
+          val len = Vector.length srcSpells
+          fun collect (idx, acc) =
+            if idx >= len then List.rev acc
+            else
+              let
+                val sp = Vector.sub (srcSpells, idx)
+                val tCand = Real.max (tStart, #tStart sp)
+              in
+                if tCand <= tEnd andalso activeAt (#tStart sp, #tEnd sp, #endInclusive sp, tCand) then
+                  collect (idx + 1, (tCand, srcBase + idx) :: acc)
+                else collect (idx + 1, acc)
+              end
+        in
+          collect (0, [])
+        end
     in
-      case earliestActiveIn (src, tStart) of
-        NONE => NONE
-      | SOME t0 =>
+      case srcSeeds of
+        [] => NONE
+      | (t0, _) :: _ =>
           if src = dst then SOME {arrivalTime = t0, hops = []}
           else
             let
@@ -381,86 +449,105 @@ struct
                    if not (#directed sp) andalso #src sp <> #dst sp then
                      addAdj (#dst sp, #src sp, sp)
                    else ())) sps) (#edgeSpells g)
-              val pq = PriorityQueue.new (fn ((t1, u1), (t2, u2)) =>
+              val pq = PriorityQueue.new (fn ((t1, s1), (t2, s2)) =>
                 case Real.compare (t1, t2) of
-                  EQUAL => Int.compare (u1, u2)
+                  EQUAL => Int.compare (s1, s2)
                 | ord => ord)
-              val bestArr : real IntMap.map ref = ref (IntMap.singleton (src, t0))
-              val predMap : (node_id * edge_id * real * real) IntMap.map ref = ref IntMap.empty
-              val () = PriorityQueue.push (pq, (t0, src))
-              fun earliestDepart (u : node_id, tReady : real, sp : 'e edge_spell) : real option =
-                let
-                  val uSpells = case IntMap.find (#nodeSpells g, u) of SOME xs => xs | NONE => []
-                  val eStart = #tStart sp
-                  val eEnd = #tEnd sp
-                  val eInc = #endInclusive sp
-                in
-                  List.foldl (fn (usp, bestDep) =>
-                    let
-                      val dep = Real.max (tReady, Real.max (#tStart usp, eStart))
-                    in
-                      if dep <= tEnd
-                         andalso activeAt (#tStart usp, #tEnd usp, #endInclusive usp, dep)
-                         andalso activeAt (eStart, eEnd, eInc, dep)
-                      then
-                        case bestDep of
-                          NONE => SOME dep
-                        | SOME bd => SOME (Real.min (bd, dep))
-                      else bestDep
-                    end) NONE uSpells
-                end
+              val bestArr = Array.array (totalStates, Real.posInf)
+              val predArr : (int * edge_id * real * real) option array = Array.array (totalStates, NONE)
+              val () = List.app (fn (tSeed, sid) =>
+                (Array.update (bestArr, sid, tSeed);
+                 PriorityQueue.push (pq, (tSeed, sid)))) srcSeeds
               fun dijkstra () =
                 case PriorityQueue.pop pq of
                   NONE => NONE
-                | SOME (tU, u) =>
-                    let
-                      val knownU = case IntMap.find (!bestArr, u) of SOME x => x | NONE => Real.posInf
-                    in
-                      if tU > knownU then dijkstra ()
-                      else if u = dst then SOME tU
-                      else
-                        let
-                          val nbrs = case IntMap.find (!adjMap, u) of SOME xs => xs | NONE => []
-                          val () = List.app (fn (v, sp) =>
-                            let
-                              val dt = travelTime (#data sp)
-                              val () =
-                                if not (Real.isFinite dt) orelse dt < 0.0 then
-                                  GraphError.fail (GraphError.InvalidArgument, "negative or non-finite travelTime")
-                                else ()
-                            in
-                              case earliestDepart (u, tU, sp) of
-                                NONE => ()
-                              | SOME dep =>
-                                  let val arr = dep + dt
-                                  in
-                                    if arr <= tEnd andalso isNodeActiveAt (v, arr) then
+                | SOME (tU, sidU) =>
+                    if tU > Array.sub (bestArr, sidU) then dijkstra ()
+                    else
+                      let val u = Array.sub (stateNode, sidU)
+                      in
+                        if u = dst then SOME (tU, sidU)
+                        else
+                          let
+                            val usp = Array.sub (stateSpell, sidU)
+                            val nbrs = case IntMap.find (!adjMap, u) of SOME xs => xs | NONE => []
+                            val () = List.app (fn (v, sp) =>
+                              let
+                                val dt = travelTime (#data sp)
+                                val () =
+                                  if not (Real.isFinite dt) orelse dt < 0.0 then
+                                    GraphError.fail (GraphError.InvalidArgument, "negative or non-finite travelTime")
+                                  else ()
+                                val eStart = #tStart sp
+                                val eEnd = #tEnd sp
+                                val eInc = #endInclusive sp
+                                val minDep = Real.max (tU, Real.max (#tStart usp, eStart))
+                              in
+                                if minDep <= tEnd
+                                   andalso activeAt (#tStart usp, #tEnd usp, #endInclusive usp, minDep)
+                                   andalso activeAt (eStart, eEnd, eInc, minDep)
+                                then
+                                  case IntMap.find (nodeStateInfo, v) of
+                                    NONE => ()
+                                  | SOME (vBase, vSpells) =>
                                       let
-                                        val prevV = case IntMap.find (!bestArr, v) of SOME x => x | NONE => Real.posInf
+                                        val vLen = Vector.length vSpells
+                                        fun tryV idx =
+                                          if idx >= vLen then ()
+                                          else
+                                            let
+                                              val vsp = Vector.sub (vSpells, idx)
+                                              val vStart = #tStart vsp
+                                              val dep0 = Real.max (minDep, vStart - dt)
+                                              val dep =
+                                                let val arr0 = dep0 + dt
+                                                in
+                                                  if arr0 < vStart then
+                                                    let
+                                                      val diff = vStart - arr0
+                                                      val d1 = dep0 + diff
+                                                    in
+                                                      if d1 + dt < vStart then dep0 + 2.0 * diff else d1
+                                                    end
+                                                  else dep0
+                                                end
+                                              val arr = dep + dt
+                                            in
+                                              if dep >= minDep
+                                                 andalso arr <= tEnd
+                                                 andalso activeAt (#tStart usp, #tEnd usp, #endInclusive usp, dep)
+                                                 andalso activeAt (eStart, eEnd, eInc, dep)
+                                                 andalso activeAt (vStart, #tEnd vsp, #endInclusive vsp, arr)
+                                              then
+                                                let val sidV = vBase + idx
+                                                in
+                                                  if arr < Array.sub (bestArr, sidV) then
+                                                    (Array.update (bestArr, sidV, arr);
+                                                     Array.update (predArr, sidV, SOME (sidU, #id sp, dep, arr));
+                                                     PriorityQueue.push (pq, (arr, sidV)))
+                                                  else ()
+                                                end
+                                              else ();
+                                              tryV (idx + 1)
+                                            end
                                       in
-                                        if arr < prevV then
-                                          (bestArr := IntMap.insert (!bestArr, v, arr);
-                                           predMap := IntMap.insert (!predMap, v, (u, #id sp, dep, arr));
-                                           PriorityQueue.push (pq, (arr, v)))
-                                        else ()
+                                        tryV 0
                                       end
-                                    else ()
-                                  end
-                            end) nbrs
-                        in
-                          dijkstra ()
-                        end
-                    end
-              fun buildHops (cur, acc) =
-                if cur = src then acc
-                else
-                  case IntMap.find (!predMap, cur) of
-                    NONE => acc
-                  | SOME (p, eid, dep, arr) => buildHops (p, (cur, eid, dep, arr) :: acc)
+                                else ()
+                              end) nbrs
+                          in
+                            dijkstra ()
+                          end
+                      end
+              fun buildHops (curSid, acc) =
+                case Array.sub (predArr, curSid) of
+                  NONE => acc
+                | SOME (pSid, eid, dep, arr) =>
+                    buildHops (pSid, (Array.sub (stateNode, curSid), eid, dep, arr) :: acc)
             in
               case dijkstra () of
                 NONE => NONE
-              | SOME arrDst => SOME {arrivalTime = arrDst, hops = buildHops (dst, [])}
+              | SOME (arrDst, sidDst) => SOME {arrivalTime = arrDst, hops = buildHops (sidDst, [])}
             end
     end
 end

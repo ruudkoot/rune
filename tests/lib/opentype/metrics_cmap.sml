@@ -259,6 +259,32 @@ struct
       val () = check ("cmap Format 14 unknown selector / unmapped cp -> NONE",
                       OpenType.glyphIdVariation (fUvs, 65, 0xFE0F) = NONE
                       andalso OpenType.glyphIdVariation (fUvs, 68, 0xFE0E) = NONE)
+
+      (* 5. Format 13 (many-to-one range mapping): [65..67] -> GID 2, [0x1F600..0x1F601] -> GID 4 *)
+      val fmt13Sub = List.concat [
+        u16 13, u16 0, u32 (16 + 2 * 12), u32 0, u32 2,
+        u32 65, u32 67, u32 2,
+        u32 0x1F600, u32 0x1F601, u32 4
+      ]
+      val cmap13 = Word8Vector.fromList (List.concat [u16 0, u16 1, u16 3, u16 10, u32 12, fmt13Sub])
+      val fFmt13 = OpenType.withRawTable (f0, "cmap", cmap13)
+      val () = check ("cmap Format 13 many-to-one lookup and entries",
+                      OpenType.glyphId (fFmt13, 65) = SOME 2
+                      andalso OpenType.glyphId (fFmt13, 66) = SOME 2
+                      andalso OpenType.glyphId (fFmt13, 67) = SOME 2
+                      andalso OpenType.glyphId (fFmt13, 68) = NONE
+                      andalso OpenType.glyphId (fFmt13, 0x1F600) = SOME 4
+                      andalso OpenType.glyphId (fFmt13, 0x1F601) = SOME 4
+                      andalso OpenType.cmapEntries fFmt13 = [(65, 2), (66, 2), (67, 2), (0x1F600, 4), (0x1F601, 4)])
+
+      (* 6. Large scattered BMP cmap (> 65535 bytes in Format 4) cleanly falls back to Format 12 *)
+      val scatteredBmp = List.tabulate (9000, fn i => (32 + i * 2, 1 + (i mod 4)))
+      val fBigBmp = OpenType.parse (OpenType.toBytes (OpenType.withCmapEntries (f0, scatteredBmp)))
+      val () = check ("large scattered BMP cmap (>64KB fmt4) falls back cleanly to Format 12",
+                      OpenType.glyphId (fBigBmp, 32) = SOME 1
+                      andalso OpenType.glyphId (fBigBmp, 32 + 8999 * 2) = SOME 4
+                      andalso OpenType.glyphId (fBigBmp, 33) = NONE
+                      andalso List.length (OpenType.cmapEntries fBigBmp) = 9000)
     in
       ()
     end

@@ -250,17 +250,51 @@ struct
         ("--v12", "var(--v11) var(--v11)")
       ]
 
+      (* Exponential fallback bomb: 30 levels of failing var(--v(k-1), var(--v(k-1))) *)
+      val fallbackBomb =
+        ("--f0", "var(--missing)")
+        :: List.tabulate (28, fn i =>
+             let
+               val cur = "--f" ^ Int.toString (i + 1)
+               val prev = "--f" ^ Int.toString i
+             in
+               (cur, "var(" ^ prev ^ ", var(" ^ prev ^ "))")
+             end)
+
       val doc = Xml.parse
         ("<svg style=\"--a: var(--b); --b: var(--a); --ok: crimson\">"
          ^ "<rect id=\"r1\" fill=\"orange\" style=\"fill: var(--a)\"/>"
          ^ "<rect id=\"r2\" style=\"fill: var(--a, forestgreen)\"/>"
          ^ "<rect id=\"r3\" style=\"fill: var(--ok); stroke-width: calc(var(--missing, 3px) + 1px)\"/>"
+         ^ "<rect id=\"r4\" style=\"margin-top: 20px; margin: var(--missing)\"/>"
          ^ "</svg>")
       val styles = XmlCssCascade.cascadeDocument testPresCfg doc
       val sRoot = Vector.sub (styles, 0)
       val sR1 = Vector.sub (styles, 1)
       val sR2 = Vector.sub (styles, 2)
       val sR3 = Vector.sub (styles, 3)
+      val sR4 = Vector.sub (styles, 4)
+
+      (* var() expanding to revert (via fallback and via custom-prop substitution) chains to UA stylesheet;
+         a bare CSS-wide keyword on a custom property (--bare: revert) reverts --bare itself per CSS Custom Props 1. *)
+      val varRevertDoc = Xml.parse
+        ("<svg style=\"--bare: revert; --empty: ; --rv: var(--empty) revert\">"
+         ^ "<rect id=\"vr\" style=\"fill: var(--rv)\"/>"
+         ^ "<rect id=\"vr2\" style=\"fill: var(--missing, revert)\"/>"
+         ^ "</svg>")
+      val varRevertCfg : CssCascade.config = {
+        registry = #registry testPresCfg,
+        media = #media testPresCfg,
+        matchEnv = #matchEnv testPresCfg,
+        userAgentSheets = [CssSheet.parse "#vr, #vr2 { fill: silver; }"],
+        authorSheets = [CssSheet.parse "#vr, #vr2 { fill: gold; }"],
+        importResolver = NONE,
+        presAttrNames = #presAttrNames testPresCfg
+      }
+      val varRevertStyles = XmlCssCascade.cascadeDocument varRevertCfg varRevertDoc
+      val varRevertRoot = Vector.sub (varRevertStyles, 0)
+      val varRevertStyle1 = Vector.sub (varRevertStyles, 1)
+      val varRevertStyle2 = Vector.sub (varRevertStyles, 2)
     in
       check ("2-cycle --a <-> --b resolves var(--a) to NONE",
              not (Option.isSome (resolveStr (cyc2, "var(--a)")))
@@ -274,6 +308,8 @@ struct
              resolveStr (dag, "var(--double)") = SOME "calc(10px * 2)");
       check ("exponential var() blowup hits token budget cleanly and returns NONE",
              not (Option.isSome (resolveStr (blowup, "var(--v12)"))));
+      check ("exponential var() fallback bomb hits step budget cleanly and returns NONE",
+             not (Option.isSome (resolveStr (fallbackBomb, "var(--f28)"))));
       check ("cyclic custom props absent in getCustom while non-cyclic present",
              not (Option.isSome (CssCascade.getCustom (sRoot, "--a")))
              andalso not (Option.isSome (CssCascade.getCustom (sRoot, "--b")))
@@ -284,7 +320,60 @@ struct
              CssCascade.get (sR2, "fill") = SOME "forestgreen");
       check ("valid var() and nested fallback inside calc()",
              CssCascade.get (sR3, "fill") = SOME "crimson"
-             andalso CssCascade.get (sR3, "stroke-width") = SOME "calc(3px + 1px)")
+             andalso CssCascade.get (sR3, "stroke-width") = SOME "calc(3px + 1px)");
+      check ("invalid shorthand var() resets longhands to unset/initial instead of letting earlier decl win",
+             CssCascade.get (sR4, "margin-top") = SOME "0");
+      check ("var() resolving to revert reverts to UA stylesheet while bare --bare: revert reverts itself",
+             not (Option.isSome (CssCascade.getCustom (varRevertRoot, "--bare")))
+             andalso CssCascade.get (varRevertStyle1, "fill") = SOME "silver"
+             andalso CssCascade.get (varRevertStyle2, "fill") = SOME "silver")
+    end
+
+  fun testCascadeLayersAndOrdering () =
+    let
+      val doc = Xml.parse
+        ("<svg>"
+         ^ "<style>"
+         ^ "  @layer base, theme;"
+         ^ "  @layer theme { .t, #u { fill: red; stroke: orange !important; } }"
+         ^ "  @layer base { #t { fill: blue; stroke: purple !important; color: navy !important; } }"
+         ^ "  #t { color: gray !important; }"
+         ^ "  rect.unlayered { fill: green; }"
+         ^ "  @layer outer { @layer inner { #n { fill: yellow; stroke: pink !important; } } #n { fill: teal; stroke: brown !important; } }"
+         ^ "  @import \"late.css\";"
+         ^ "</style>"
+         ^ "<rect id=\"t\" class=\"t\"/>"
+         ^ "<rect id=\"u\" class=\"t unlayered\"/>"
+         ^ "<rect id=\"n\"/>"
+         ^ "</svg>")
+      val cfg : CssCascade.config = {
+        registry = #registry testPresCfg,
+        media = #media testPresCfg,
+        matchEnv = #matchEnv testPresCfg,
+        userAgentSheets = [],
+        authorSheets = [],
+        importResolver = SOME (fn _ => SOME "rect { opacity: 0.1; }"),
+        presAttrNames = #presAttrNames testPresCfg
+      }
+      val styles = XmlCssCascade.cascadeDocument cfg doc
+      (* 0=svg, 1=style, 2=rect#t, 3=rect#u, 4=rect#n *)
+      val sT = Vector.sub (styles, 2)
+      val sU = Vector.sub (styles, 3)
+      val sN = Vector.sub (styles, 4)
+    in
+      check ("later @layer beats earlier @layer even with lower specificity",
+             CssCascade.get (sT, "fill") = SOME "red");
+      check ("earlier @layer !important beats later @layer !important",
+             CssCascade.get (sT, "stroke") = SOME "purple");
+      check ("layered !important beats unlayered !important",
+             CssCascade.get (sT, "color") = SOME "navy");
+      check ("unlayered normal beats layered normal regardless of specificity",
+             CssCascade.get (sU, "fill") = SOME "green");
+      check ("nested @layer: parent layer beats sublayer for normal, sublayer beats parent for !important",
+             CssCascade.get (sN, "fill") = SOME "teal"
+             andalso CssCascade.get (sN, "stroke") = SOME "pink");
+      check ("late @import after style rules is ignored per CSS Cascade 4",
+             CssCascade.get (sT, "opacity") = SOME "1")
     end
 
   val tests =
@@ -293,7 +382,8 @@ struct
        Test.it "origin-importance-specificity" testOriginImportanceSpecificity,
        Test.it "inheritance-keywords-and-shorthands" testInheritanceKeywordsAndShorthands,
        Test.it "media-supports-namespace-and-import" testMediaSupportsNamespaceAndImport,
-       Test.it "custom-vars-and-cycle-breaking" testCustomVarsAndCycleBreaking]
+       Test.it "custom-vars-and-cycle-breaking" testCustomVarsAndCycleBreaking,
+       Test.it "cascade-layers-and-ordering" testCascadeLayersAndOrdering]
 end
 
 structure CssCascadeTestsMain =

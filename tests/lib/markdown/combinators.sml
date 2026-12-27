@@ -203,6 +203,68 @@ struct
           fenceCodeBytes >= 5 * 16384 andalso not fenceBigText andalso fenceAfterPara);
         check ("80 KiB single line inside $$ math block stays MathBlock",
           mathBytes >= 5 * 16384 andalso not mathBigText andalso mathAfterPara)
+      end),
+
+    Test.it "Audit regressions: MdCursor section prevSibling & MdStream HTML/Markdown writers" (fn () =>
+      let
+        (* 1. MdCursor prevSibling symmetric with nextSibling on sections *)
+        val secSrc =
+          "# Top\n\nIntro.\n\n## Sub1\n\nP1.\n\n### Leaf1\n\nL1.\n\n## Sub2\n\nP2.\n"
+        val c0 = MdCursor.fromDoc (MdDoc.parse secSrc)
+        val cTop = valOf (MdCursor.downSection (c0, "Top"))
+        val cSub1 = valOf (MdCursor.downSection (cTop, "Sub1"))
+        val cSub2 = valOf (MdCursor.nextSibling cSub1)
+        val cBack = valOf (MdCursor.prevSibling cSub2)
+
+        (* 2. MdStream HTML writer: aligned table, header-only table, image alt/title, safeHtml URL *)
+        val streamSrc =
+          "| Left | Right |\n| :--- | ---: |\n| a | b |\n\n"
+          ^ "![*alt* text](https://img.example/x.png \"My Title\")\n\n"
+          ^ "[bad](javascript:alert(1))\n"
+        val evs = MdStream.toList (MdStream.fromString MdConfig.gfm streamSrc)
+        val hChunks = ref ([] : string list)
+        val hw = MdStream.htmlWriterToSink MdConfig.safeHtml (fn s => hChunks := s :: !hChunks)
+        val () = List.app (fn (ev, _) => MdStream.writeEvent (hw, ev)) evs
+        val () = MdStream.finishWriter hw
+        val streamedHtml = String.concat (List.rev (!hChunks))
+
+        val hdrOnlyEvs = MdStream.toList (MdStream.fromString MdConfig.gfm "| H1 | H2 |\n| - | - |\n")
+        val hoChunks = ref ([] : string list)
+        val how = MdStream.htmlWriterToSink MdConfig.gfmHtml (fn s => hoChunks := s :: !hoChunks)
+        val () = List.app (fn (ev, _) => MdStream.writeEvent (how, ev)) hdrOnlyEvs
+        val () = MdStream.finishWriter how
+        val hdrOnlyHtml = String.concat (List.rev (!hoChunks))
+
+        (* 3. MdStream Markdown writer: links, images, alerts, multi-col tables, dynamic code fences *)
+        val mdSrc =
+          "> [!WARNING]\n> Watch out.\n\n"
+          ^ "See [docs](https://example.org \"Ref\") and ![logo](logo.png \"Logo\").\n\n"
+          ^ "| A | B |\n| :--- | ---: |\n| 1 | 2 |\n\n"
+          ^ "````md\n```\ncode\n```\n````\n"
+        val mdEvs = MdStream.toList (MdStream.fromString MdConfig.full mdSrc)
+        val mChunks = ref ([] : string list)
+        val mw = MdStream.mdWriterToSink MdConfig.defaultEmit (fn s => mChunks := s :: !mChunks)
+        val () = List.app (fn (ev, _) => MdStream.writeEvent (mw, ev)) mdEvs
+        val () = MdStream.finishWriter mw
+        val streamedMd = String.concat (List.rev (!mChunks))
+      in
+        check ("MdCursor prevSibling on section returns Sub1 from Sub2",
+          MdCursor.currentIndex cSub2 = SOME 6
+          andalso MdCursor.currentIndex cBack = SOME 2
+          andalso not (Option.isSome (MdCursor.prevSibling cBack)));
+        check ("MdStream HTML writer emits table alignments, image title & plain alt, and sanitizes javascript:",
+          String.isSubstring "<th align=\"left\">Left</th>" streamedHtml
+          andalso String.isSubstring "<td align=\"right\">b</td>" streamedHtml
+          andalso String.isSubstring "<img src=\"https://img.example/x.png\" alt=\"alt text\" title=\"My Title\" />" streamedHtml
+          andalso not (String.isSubstring "javascript:" streamedHtml));
+        check ("MdStream HTML writer omits empty tbody on header-only table",
+          not (String.isSubstring "<tbody>" hdrOnlyHtml));
+        check ("MdStream Markdown writer preserves links, images, alert kind, multi-col table & dynamic fences",
+          String.isSubstring "[!WARNING]" streamedMd
+          andalso String.isSubstring "[docs](https://example.org \"Ref\")" streamedMd
+          andalso String.isSubstring "![logo](logo.png \"Logo\")" streamedMd
+          andalso String.isSubstring "| :--- | ---: |" streamedMd
+          andalso String.isSubstring "````md\n" streamedMd)
       end)
   ]
 

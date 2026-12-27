@@ -1197,146 +1197,188 @@ struct
       baseRd + w * 64 + bitPos
     end
 
-  (* Count business days in half-open [rdStart, rdEnd) outside the compiled window
-     using year-granularity arrays to avoid per-day rule re-evaluation. *)
-  fun countOutOfWindow (expr : rule_expr, rdStart : int, rdEnd : int) : int =
+  fun pureWeeklyMaskOpt (expr : rule_expr) : Word.word option =
+    case expr of
+      Base {defaultMask, timedRegimes, rules, extraWorkdays, sandwichRules} =>
+        if Vector.length timedRegimes = 0
+           andalso List.null rules
+           andalso Vector.length extraWorkdays = 0
+           andalso List.null sandwichRules then
+          SOME defaultMask
+        else
+          NONE
+    | AddExtras {inner, extraHolidays, extraWorkdays} =>
+        if List.null extraHolidays andalso Vector.length extraWorkdays = 0 then
+          pureWeeklyMaskOpt inner
+        else
+          NONE
+    | JoinInter (a, b) =>
+        (case (pureWeeklyMaskOpt a, pureWeeklyMaskOpt b) of
+           (SOME ma, SOME mb) => SOME (Word.orb (ma, mb))
+         | _ => NONE)
+    | JoinUnion (a, b) =>
+        (case (pureWeeklyMaskOpt a, pureWeeklyMaskOpt b) of
+           (SOME ma, SOME mb) => SOME (Word.andb (ma, mb))
+         | _ => NONE)
+
+  fun openDaysPerWeek (mask : Word.word) : int =
+    let
+      fun go (i, acc) =
+        if i >= 7 then acc
+        else
+          let
+            val openBit = Word.andb (mask, Word.<< (0w1, Word.fromInt i)) = 0w0
+          in
+            go (i + 1, if openBit then acc + 1 else acc)
+          end
+    in
+      go (0, 0)
+    end
+
+  (* O(1) closed-form count of open days in half-open [rdStart, rdEnd) for pure weekly masks. *)
+  fun countPureWeekly (mask : Word.word, rdStart : int, rdEnd : int) : int =
     if rdStart >= rdEnd then 0
     else
       let
-        val y1 = #year (CivilDate.toYmd (CivilDate.fromRataDie rdStart))
-        val y2 = #year (CivilDate.toYmd (CivilDate.fromRataDie (rdEnd - 1)))
-        fun loopYear (y, acc) =
-          if y > y2 then acc
+        val total = rdEnd - rdStart
+        val fullWeeks = total div 7
+        val remDays = total mod 7
+        fun countTail (j, acc) =
+          if j >= remDays then acc
+          else countTail (j + 1, if isWeekendMask (mask, rdStart + j) then acc else acc + 1)
+      in
+        fullWeeks * openDaysPerWeek mask + countTail (0, 0)
+      end
+
+  (* O(1) closed-form forward step for pure weekly masks (rem >= 1). *)
+  fun stepForwardPureWeekly (mask : Word.word, startRd : int, rem : int) : int =
+    let
+      val openW = openDaysPerWeek mask
+    in
+      if openW = 0 then
+        bizErr "addBusinessDays: calendar has no business days in search window"
+      else
+        let
+          val fullWeeks = (rem - 1) div openW
+          val left0 = ((rem - 1) mod openW) + 1
+          val baseBig = IntInf.+ (IntInf.fromInt startRd, IntInf.* (IntInf.fromInt fullWeeks, IntInf.fromInt 7))
+        in
+          if IntInf.> (baseBig, IntInf.fromInt maxRd) then
+            bizErr "addBusinessDays: date exceeded maxDate"
           else
             let
-              val (yStart, arr) = evalYearBizArray (expr, y)
-              val len = Array.length arr
-              val lo = Int.max (0, rdStart - yStart)
-              val hi = Int.min (len, rdEnd - yStart)
-              fun countSlice (i, c) =
-                if i >= hi then c
-                else countSlice (i + 1, if Array.sub (arr, i) then c + 1 else c)
+              fun scan (rd, left) =
+                if rd > maxRd then bizErr "addBusinessDays: date exceeded maxDate"
+                else if not (isWeekendMask (mask, rd)) then
+                  if left = 1 then rd else scan (rd + 1, left - 1)
+                else
+                  scan (rd + 1, left)
             in
-              loopYear (y + 1, countSlice (lo, acc))
+              scan (IntInf.toInt baseBig, left0)
             end
-      in
-        loopYear (y1, 0)
-      end
+        end
+    end
+
+  (* O(1) closed-form backward step for pure weekly masks (rem >= 1). *)
+  fun stepBackwardPureWeekly (mask : Word.word, startRd : int, rem : int) : int =
+    let
+      val openW = openDaysPerWeek mask
+    in
+      if openW = 0 then
+        bizErr "addBusinessDays: calendar has no business days in search window"
+      else
+        let
+          val fullWeeks = (rem - 1) div openW
+          val left0 = ((rem - 1) mod openW) + 1
+          val baseBig = IntInf.- (IntInf.fromInt startRd, IntInf.* (IntInf.fromInt fullWeeks, IntInf.fromInt 7))
+        in
+          if IntInf.< (baseBig, IntInf.fromInt minRd) then
+            bizErr "addBusinessDays: date preceded minDate"
+          else
+            let
+              fun scan (rd, left) =
+                if rd < minRd then bizErr "addBusinessDays: date preceded minDate"
+                else if not (isWeekendMask (mask, rd)) then
+                  if left = 1 then rd else scan (rd - 1, left - 1)
+                else
+                  scan (rd - 1, left)
+            in
+              scan (IntInf.toInt baseBig, left0)
+            end
+        end
+    end
+
+  (* Count business days in half-open [rdStart, rdEnd) outside the compiled window
+     using O(1) weekly arithmetic for rule-free calendars and year-granularity arrays otherwise. *)
+  fun countOutOfWindow (expr : rule_expr, rdStart : int, rdEnd : int) : int =
+    if rdStart >= rdEnd then 0
+    else
+      case pureWeeklyMaskOpt expr of
+        SOME mask => countPureWeekly (mask, rdStart, rdEnd)
+      | NONE =>
+          let
+            val y1 = #year (CivilDate.toYmd (CivilDate.fromRataDie rdStart))
+            val y2 = #year (CivilDate.toYmd (CivilDate.fromRataDie (rdEnd - 1)))
+            fun loopYear (y, acc) =
+              if y > y2 then acc
+              else
+                let
+                  val (yStart, arr) = evalYearBizArray (expr, y)
+                  val len = Array.length arr
+                  val lo = Int.max (0, rdStart - yStart)
+                  val hi = Int.min (len, rdEnd - yStart)
+                  fun countSlice (i, c) =
+                    if i >= hi then c
+                    else countSlice (i + 1, if Array.sub (arr, i) then c + 1 else c)
+                in
+                  loopYear (y + 1, countSlice (lo, acc))
+                end
+          in
+            loopYear (y1, 0)
+          end
 
   fun businessDaysBetweenRd (Cal {baseRd, totalDays, bits, prefix, expr, ...}, rd1 : int, rd2 : int) : int =
     if rd1 = rd2 then 0
     else if rd1 > rd2 then ~(businessDaysBetweenRd (Cal {label = "", baseRd = baseRd, totalDays = totalDays, bits = bits, prefix = prefix, expr = expr}, rd2, rd1))
     else
-      let
-        val winEnd = baseRd + totalDays
-      in
-        if totalDays > 0 andalso rd1 >= baseRd andalso rd2 <= winEnd then
-          (* Fast O(1) path: entirely inside compiled window. *)
-          rankInWindow (baseRd, totalDays, bits, prefix, rd2)
-          - rankInWindow (baseRd, totalDays, bits, prefix, rd1)
-        else if totalDays = 0 orelse rd2 <= baseRd orelse rd1 >= winEnd then
-          countOutOfWindow (expr, rd1, rd2)
-        else
+      case pureWeeklyMaskOpt expr of
+        SOME mask => countPureWeekly (mask, rd1, rd2)
+      | NONE =>
           let
-            val pre = if rd1 < baseRd then countOutOfWindow (expr, rd1, baseRd) else 0
-            val ovLo = Int.max (rd1, baseRd)
-            val ovHi = Int.min (rd2, winEnd)
-            val mid =
-              rankInWindow (baseRd, totalDays, bits, prefix, ovHi)
-              - rankInWindow (baseRd, totalDays, bits, prefix, ovLo)
-            val post = if rd2 > winEnd then countOutOfWindow (expr, winEnd, rd2) else 0
+            val winEnd = baseRd + totalDays
           in
-            pre + mid + post
+            if totalDays > 0 andalso rd1 >= baseRd andalso rd2 <= winEnd then
+              (* Fast O(1) path: entirely inside compiled window. *)
+              rankInWindow (baseRd, totalDays, bits, prefix, rd2)
+              - rankInWindow (baseRd, totalDays, bits, prefix, rd1)
+            else if totalDays = 0 orelse rd2 <= baseRd orelse rd1 >= winEnd then
+              countOutOfWindow (expr, rd1, rd2)
+            else
+              let
+                val pre = if rd1 < baseRd then countOutOfWindow (expr, rd1, baseRd) else 0
+                val ovLo = Int.max (rd1, baseRd)
+                val ovHi = Int.min (rd2, winEnd)
+                val mid =
+                  rankInWindow (baseRd, totalDays, bits, prefix, ovHi)
+                  - rankInWindow (baseRd, totalDays, bits, prefix, ovLo)
+                val post = if rd2 > winEnd then countOutOfWindow (expr, winEnd, rd2) else 0
+              in
+                pre + mid + post
+              end
           end
-      end
 
   fun businessDaysBetween (cal, d1, d2) =
     businessDaysBetweenRd (cal, CivilDate.toRataDie d1, CivilDate.toRataDie d2)
 
   (* Step forward `rem` (> 0) business days starting at `startRd` (inclusive),
-     using year-granularity arrays for out-of-window stretches. *)
+     using O(1) weekly arithmetic for rule-free calendars and year-granularity arrays otherwise. *)
   fun stepForwardOut (expr : rule_expr, startRd : int, rem : int) : int =
-    let
-      fun loopYear (rdCur, left, dryDays) =
-        if rdCur > maxRd then bizErr "addBusinessDays: date exceeded maxDate"
-        else if dryDays > maxDegenerateGap then
-          bizErr "addBusinessDays: calendar has no business days in search window"
-        else
-          let
-            val y = #year (CivilDate.toYmd (CivilDate.fromRataDie rdCur))
-            val (yStart, arr) = evalYearBizArray (expr, y)
-            val len = Array.length arr
-            val startIdx = rdCur - yStart
-            fun scan (i, l, dry) =
-              if i >= len then loopYear (yStart + len, l, dry)
-              else if Array.sub (arr, i) then
-                if l = 1 then yStart + i
-                else scan (i + 1, l - 1, 0)
-              else if dry + 1 > maxDegenerateGap then
-                bizErr "addBusinessDays: calendar has no business days in search window"
-              else
-                scan (i + 1, l, dry + 1)
-          in
-            scan (startIdx, left, dryDays)
-          end
-    in
-      loopYear (startRd, rem, 0)
-    end
-
-  (* Step backward `rem` (> 0) business days starting at `startRd` (inclusive). *)
-  fun stepBackwardOut (expr : rule_expr, startRd : int, rem : int) : int =
-    let
-      fun loopYear (rdCur, left, dryDays) =
-        if rdCur < minRd then bizErr "addBusinessDays: date preceded minDate"
-        else if dryDays > maxDegenerateGap then
-          bizErr "addBusinessDays: calendar has no business days in search window"
-        else
-          let
-            val y = #year (CivilDate.toYmd (CivilDate.fromRataDie rdCur))
-            val (yStart, arr) = evalYearBizArray (expr, y)
-            val startIdx = rdCur - yStart
-            fun scan (i, l, dry) =
-              if i < 0 then loopYear (yStart - 1, l, dry)
-              else if Array.sub (arr, i) then
-                if l = 1 then yStart + i
-                else scan (i - 1, l - 1, 0)
-              else if dry + 1 > maxDegenerateGap then
-                bizErr "addBusinessDays: calendar has no business days in search window"
-              else
-                scan (i - 1, l, dry + 1)
-          in
-            scan (startIdx, left, dryDays)
-          end
-    in
-      loopYear (startRd, rem, 0)
-    end
-
-  fun addBusinessDaysForward (cal as Cal {baseRd, totalDays, bits, prefix, expr, ...}, startRd : int, k : int) : int =
-    let
-      val winEnd = baseRd + totalDays
-      val winTotal = Vector.sub (prefix, Word64Vector.length bits)
-    in
-      if startRd > maxRd then bizErr "addBusinessDays: date exceeded maxDate"
-      else if totalDays > 0 andalso startRd >= baseRd andalso startRd < winEnd then
+    case pureWeeklyMaskOpt expr of
+      SOME mask => stepForwardPureWeekly (mask, startRd, rem)
+    | NONE =>
         let
-          val rStart = rankInWindow (baseRd, totalDays, bits, prefix, startRd)
-          val targetBig = IntInf.+ (IntInf.fromInt rStart, IntInf.- (IntInf.fromInt k, oneBig))
-        in
-          if IntInf.< (targetBig, IntInf.fromInt winTotal) then
-            selectInWindow (baseRd, bits, prefix, IntInf.toInt targetBig)
-          else
-            let
-              val remBig = IntInf.+ (IntInf.- (targetBig, IntInf.fromInt winTotal), oneBig)
-              val rem = IntInf.toInt remBig handle Overflow => bizErr "addBusinessDays: step overflow"
-            in
-              stepForwardOut (expr, winEnd, rem)
-            end
-        end
-      else if totalDays > 0 andalso startRd < baseRd then
-        let
-          (* Check whether target lands before baseRd or enters the compiled window. *)
-          fun loopBefore (rdCur, left, dryDays) =
-            if rdCur >= baseRd then addBusinessDaysForward (cal, baseRd, left)
+          fun loopYear (rdCur, left, dryDays) =
+            if rdCur > maxRd then bizErr "addBusinessDays: date exceeded maxDate"
             else if dryDays > maxDegenerateGap then
               bizErr "addBusinessDays: calendar has no business days in search window"
             else
@@ -1344,23 +1386,108 @@ struct
                 val y = #year (CivilDate.toYmd (CivilDate.fromRataDie rdCur))
                 val (yStart, arr) = evalYearBizArray (expr, y)
                 val len = Array.length arr
-                val stopIdx = Int.min (len, baseRd - yStart)
+                val startIdx = rdCur - yStart
                 fun scan (i, l, dry) =
-                  if i >= stopIdx then loopBefore (yStart + stopIdx, l, dry)
+                  if i >= len then loopYear (yStart + len, l, dry)
                   else if Array.sub (arr, i) then
                     if l = 1 then yStart + i
                     else scan (i + 1, l - 1, 0)
                   else if dry + 1 > maxDegenerateGap then
                     bizErr "addBusinessDays: calendar has no business days in search window"
-                  else scan (i + 1, l, dry + 1)
+                  else
+                    scan (i + 1, l, dry + 1)
               in
-                scan (rdCur - yStart, left, dryDays)
+                scan (startIdx, left, dryDays)
               end
         in
-          loopBefore (startRd, k, 0)
+          loopYear (startRd, rem, 0)
         end
+
+  (* Step backward `rem` (> 0) business days starting at `startRd` (inclusive). *)
+  fun stepBackwardOut (expr : rule_expr, startRd : int, rem : int) : int =
+    case pureWeeklyMaskOpt expr of
+      SOME mask => stepBackwardPureWeekly (mask, startRd, rem)
+    | NONE =>
+        let
+          fun loopYear (rdCur, left, dryDays) =
+            if rdCur < minRd then bizErr "addBusinessDays: date preceded minDate"
+            else if dryDays > maxDegenerateGap then
+              bizErr "addBusinessDays: calendar has no business days in search window"
+            else
+              let
+                val y = #year (CivilDate.toYmd (CivilDate.fromRataDie rdCur))
+                val (yStart, arr) = evalYearBizArray (expr, y)
+                val startIdx = rdCur - yStart
+                fun scan (i, l, dry) =
+                  if i < 0 then loopYear (yStart - 1, l, dry)
+                  else if Array.sub (arr, i) then
+                    if l = 1 then yStart + i
+                    else scan (i - 1, l - 1, 0)
+                  else if dry + 1 > maxDegenerateGap then
+                    bizErr "addBusinessDays: calendar has no business days in search window"
+                  else
+                    scan (i - 1, l, dry + 1)
+              in
+                scan (startIdx, left, dryDays)
+              end
+        in
+          loopYear (startRd, rem, 0)
+        end
+
+  fun addBusinessDaysForward (cal as Cal {baseRd, totalDays, bits, prefix, expr, ...}, startRd : int, k : int) : int =
+    let
+      val winEnd = baseRd + totalDays
+      val winTotal = Vector.sub (prefix, Word64Vector.length bits)
+    in
+      if startRd > maxRd then bizErr "addBusinessDays: date exceeded maxDate"
       else
-        stepForwardOut (expr, startRd, k)
+        case pureWeeklyMaskOpt expr of
+          SOME mask => stepForwardPureWeekly (mask, startRd, k)
+        | NONE =>
+            if totalDays > 0 andalso startRd >= baseRd andalso startRd < winEnd then
+              let
+                val rStart = rankInWindow (baseRd, totalDays, bits, prefix, startRd)
+                val targetBig = IntInf.+ (IntInf.fromInt rStart, IntInf.- (IntInf.fromInt k, oneBig))
+              in
+                if IntInf.< (targetBig, IntInf.fromInt winTotal) then
+                  selectInWindow (baseRd, bits, prefix, IntInf.toInt targetBig)
+                else
+                  let
+                    val remBig = IntInf.+ (IntInf.- (targetBig, IntInf.fromInt winTotal), oneBig)
+                    val rem = IntInf.toInt remBig handle Overflow => bizErr "addBusinessDays: step overflow"
+                  in
+                    stepForwardOut (expr, winEnd, rem)
+                  end
+              end
+            else if totalDays > 0 andalso startRd < baseRd then
+              let
+                (* Check whether target lands before baseRd or enters the compiled window. *)
+                fun loopBefore (rdCur, left, dryDays) =
+                  if rdCur >= baseRd then addBusinessDaysForward (cal, baseRd, left)
+                  else if dryDays > maxDegenerateGap then
+                    bizErr "addBusinessDays: calendar has no business days in search window"
+                  else
+                    let
+                      val y = #year (CivilDate.toYmd (CivilDate.fromRataDie rdCur))
+                      val (yStart, arr) = evalYearBizArray (expr, y)
+                      val len = Array.length arr
+                      val stopIdx = Int.min (len, baseRd - yStart)
+                      fun scan (i, l, dry) =
+                        if i >= stopIdx then loopBefore (yStart + stopIdx, l, dry)
+                        else if Array.sub (arr, i) then
+                          if l = 1 then yStart + i
+                          else scan (i + 1, l - 1, 0)
+                        else if dry + 1 > maxDegenerateGap then
+                          bizErr "addBusinessDays: calendar has no business days in search window"
+                        else scan (i + 1, l, dry + 1)
+                    in
+                      scan (rdCur - yStart, left, dryDays)
+                    end
+              in
+                loopBefore (startRd, k, 0)
+              end
+            else
+              stepForwardOut (expr, startRd, k)
     end
 
   fun addBusinessDaysBackward (cal as Cal {baseRd, totalDays, bits, prefix, expr, ...}, startRd : int, k : int) : int =
@@ -1368,49 +1495,53 @@ struct
       val winEnd = baseRd + totalDays
     in
       if startRd < minRd then bizErr "addBusinessDays: date preceded minDate"
-      else if totalDays > 0 andalso startRd >= baseRd andalso startRd < winEnd then
-        let
-          (* Number of business days in [baseRd, startRd + 1). *)
-          val rIncl = rankInWindow (baseRd, totalDays, bits, prefix, startRd + 1)
-          val targetBig = IntInf.- (IntInf.fromInt rIncl, IntInf.fromInt k)
-        in
-          if IntInf.>= (targetBig, zeroBig) then
-            selectInWindow (baseRd, bits, prefix, IntInf.toInt targetBig)
-          else
-            let
-              val remBig = IntInf.~ targetBig
-              val rem = IntInf.toInt remBig handle Overflow => bizErr "addBusinessDays: step overflow"
-            in
-              stepBackwardOut (expr, baseRd - 1, rem)
-            end
-        end
-      else if totalDays > 0 andalso startRd >= winEnd then
-        let
-          fun loopAfter (rdCur, left, dryDays) =
-            if rdCur < winEnd then addBusinessDaysBackward (cal, winEnd - 1, left)
-            else if dryDays > maxDegenerateGap then
-              bizErr "addBusinessDays: calendar has no business days in search window"
-            else
-              let
-                val y = #year (CivilDate.toYmd (CivilDate.fromRataDie rdCur))
-                val (yStart, arr) = evalYearBizArray (expr, y)
-                val stopIdx = Int.max (0, winEnd - yStart)
-                fun scan (i, l, dry) =
-                  if i < stopIdx then loopAfter (yStart + stopIdx - 1, l, dry)
-                  else if Array.sub (arr, i) then
-                    if l = 1 then yStart + i
-                    else scan (i - 1, l - 1, 0)
-                  else if dry + 1 > maxDegenerateGap then
-                    bizErr "addBusinessDays: calendar has no business days in search window"
-                  else scan (i - 1, l, dry + 1)
-              in
-                scan (rdCur - yStart, left, dryDays)
-              end
-        in
-          loopAfter (startRd, k, 0)
-        end
       else
-        stepBackwardOut (expr, startRd, k)
+        case pureWeeklyMaskOpt expr of
+          SOME mask => stepBackwardPureWeekly (mask, startRd, k)
+        | NONE =>
+            if totalDays > 0 andalso startRd >= baseRd andalso startRd < winEnd then
+              let
+                (* Number of business days in [baseRd, startRd + 1). *)
+                val rIncl = rankInWindow (baseRd, totalDays, bits, prefix, startRd + 1)
+                val targetBig = IntInf.- (IntInf.fromInt rIncl, IntInf.fromInt k)
+              in
+                if IntInf.>= (targetBig, zeroBig) then
+                  selectInWindow (baseRd, bits, prefix, IntInf.toInt targetBig)
+                else
+                  let
+                    val remBig = IntInf.~ targetBig
+                    val rem = IntInf.toInt remBig handle Overflow => bizErr "addBusinessDays: step overflow"
+                  in
+                    stepBackwardOut (expr, baseRd - 1, rem)
+                  end
+              end
+            else if totalDays > 0 andalso startRd >= winEnd then
+              let
+                fun loopAfter (rdCur, left, dryDays) =
+                  if rdCur < winEnd then addBusinessDaysBackward (cal, winEnd - 1, left)
+                  else if dryDays > maxDegenerateGap then
+                    bizErr "addBusinessDays: calendar has no business days in search window"
+                  else
+                    let
+                      val y = #year (CivilDate.toYmd (CivilDate.fromRataDie rdCur))
+                      val (yStart, arr) = evalYearBizArray (expr, y)
+                      val stopIdx = Int.max (0, winEnd - yStart)
+                      fun scan (i, l, dry) =
+                        if i < stopIdx then loopAfter (yStart + stopIdx - 1, l, dry)
+                        else if Array.sub (arr, i) then
+                          if l = 1 then yStart + i
+                          else scan (i - 1, l - 1, 0)
+                        else if dry + 1 > maxDegenerateGap then
+                          bizErr "addBusinessDays: calendar has no business days in search window"
+                        else scan (i - 1, l, dry + 1)
+                    in
+                      scan (rdCur - yStart, left, dryDays)
+                    end
+              in
+                loopAfter (startRd, k, 0)
+              end
+            else
+              stepBackwardOut (expr, startRd, k)
     end
 
   fun addBusinessDays (cal, d, n) =
@@ -1637,24 +1768,55 @@ struct
         if useEom andalso CivilDate.isEndOfMonth anchor then CivilDate.PreserveEndOfMonth
         else CivilDate.ConstrainEndOfMonth
 
-      fun stepFrom (anchor : CivilDate.t, k : int) : CivilDate.t =
+      fun stepFromOpt (anchor : CivilDate.t, k : int) : CivilDate.t option =
         let
           val mode = monthModeFor anchor
-          fun mulInt (a, b) =
-            IntInf.toInt (IntInf.* (IntInf.fromInt a, IntInf.fromInt b))
-            handle Overflow => bizErr "generateSchedule: tenor step overflow"
+          fun mulIntOpt (a, b) =
+            SOME (IntInf.toInt (IntInf.* (IntInf.fromInt a, IntInf.fromInt b)))
+            handle Overflow => NONE
         in
           case tenor of
-            Spot n => addBusinessDays (calendar, anchor, mulInt (k, n))
-          | TenorDays n => CivilDate.addDays (anchor, mulInt (k, n))
+            Spot n =>
+              (case mulIntOpt (k, n) of
+                 NONE => NONE
+               | SOME delta =>
+                   SOME (addBusinessDays (calendar, anchor, delta))
+                   handle CivilDate.CalendarError msg =>
+                     if String.isSubstring "preceded minDate" msg
+                        orelse String.isSubstring "exceeded maxDate" msg then
+                       NONE
+                     else
+                       raise CivilDate.CalendarError msg)
+          | TenorDays n =>
+              (case mulIntOpt (k, n) of
+                 NONE => NONE
+               | SOME delta =>
+                   SOME (CivilDate.addDays (anchor, delta))
+                   handle CivilDate.CalendarError _ => NONE)
           | TenorWeeks n =>
-              CivilDate.addPeriod mode (anchor, {years = 0, months = 0, weeks = mulInt (k, n), days = 0})
+              (case mulIntOpt (k, n) of
+                 NONE => NONE
+               | SOME delta =>
+                   SOME (CivilDate.addPeriod mode (anchor, {years = 0, months = 0, weeks = delta, days = 0}))
+                   handle CivilDate.CalendarError _ => NONE)
           | TenorMonths n =>
-              CivilDate.addPeriod mode (anchor, {years = 0, months = mulInt (k, n), weeks = 0, days = 0})
+              (case mulIntOpt (k, n) of
+                 NONE => NONE
+               | SOME delta =>
+                   SOME (CivilDate.addPeriod mode (anchor, {years = 0, months = delta, weeks = 0, days = 0}))
+                   handle CivilDate.CalendarError _ => NONE)
           | TenorYears n =>
-              CivilDate.addPeriod mode (anchor, {years = mulInt (k, n), months = 0, weeks = 0, days = 0})
+              (case mulIntOpt (k, n) of
+                 NONE => NONE
+               | SOME delta =>
+                   SOME (CivilDate.addPeriod mode (anchor, {years = delta, months = 0, weeks = 0, days = 0}))
+                   handle CivilDate.CalendarError _ => NONE)
           | ImmQuarterly n =>
-              immAdvance (anchor, mulInt (k, n))
+              (case mulIntOpt (k, n) of
+                 NONE => NONE
+               | SOME delta =>
+                   SOME (immAdvance (anchor, delta))
+                   handle CivilDate.CalendarError _ => NONE)
         end
 
       val unadjusted =
@@ -1665,14 +1827,13 @@ struct
                 if k > maxPeriods + 2 then
                   bizErr "generateSchedule: period count exceeds maxPeriods"
                 else
-                  let
-                    val d = stepFrom (termination, ~k)
-                  in
-                    case CivilDate.compare (d, effective) of
-                      GREATER => buildBack (k + 1, d :: acc)
-                    | EQUAL => effective :: acc
-                    | LESS => effective :: acc
-                  end
+                  case stepFromOpt (termination, ~k) of
+                    NONE => effective :: acc
+                  | SOME d =>
+                      (case CivilDate.compare (d, effective) of
+                         GREATER => buildBack (k + 1, d :: acc)
+                       | EQUAL => effective :: acc
+                       | LESS => effective :: acc)
             in
               buildBack (1, [termination])
             end
@@ -1682,17 +1843,19 @@ struct
                 if k > maxPeriods + 2 then
                   bizErr "generateSchedule: period count exceeds maxPeriods"
                 else
-                  let
-                    val d = stepFrom (termination, ~k)
-                  in
-                    case CivilDate.compare (d, effective) of
-                      GREATER => buildBack (k + 1, d :: acc)
-                    | EQUAL => effective :: acc
-                    | LESS =>
-                        (case acc of
-                           _ :: (rest as _ :: _) => effective :: rest
-                         | _ => effective :: acc)
-                  end
+                  case stepFromOpt (termination, ~k) of
+                    NONE =>
+                      (case acc of
+                         _ :: (rest as _ :: _) => effective :: rest
+                       | _ => effective :: acc)
+                  | SOME d =>
+                      (case CivilDate.compare (d, effective) of
+                         GREATER => buildBack (k + 1, d :: acc)
+                       | EQUAL => effective :: acc
+                       | LESS =>
+                           (case acc of
+                              _ :: (rest as _ :: _) => effective :: rest
+                            | _ => effective :: acc))
             in
               buildBack (1, [termination])
             end
@@ -1702,14 +1865,13 @@ struct
                 if k > maxPeriods + 2 then
                   bizErr "generateSchedule: period count exceeds maxPeriods"
                 else
-                  let
-                    val d = stepFrom (effective, k)
-                  in
-                    case CivilDate.compare (d, termination) of
-                      LESS => buildFwd (k + 1, d :: acc)
-                    | EQUAL => List.rev (termination :: acc)
-                    | GREATER => List.rev (termination :: acc)
-                  end
+                  case stepFromOpt (effective, k) of
+                    NONE => List.rev (termination :: acc)
+                  | SOME d =>
+                      (case CivilDate.compare (d, termination) of
+                         LESS => buildFwd (k + 1, d :: acc)
+                       | EQUAL => List.rev (termination :: acc)
+                       | GREATER => List.rev (termination :: acc))
             in
               buildFwd (1, [effective])
             end
@@ -1719,17 +1881,19 @@ struct
                 if k > maxPeriods + 2 then
                   bizErr "generateSchedule: period count exceeds maxPeriods"
                 else
-                  let
-                    val d = stepFrom (effective, k)
-                  in
-                    case CivilDate.compare (d, termination) of
-                      LESS => buildFwd (k + 1, d :: acc)
-                    | EQUAL => List.rev (termination :: acc)
-                    | GREATER =>
-                        (case acc of
-                           _ :: (rest as _ :: _) => List.rev (termination :: rest)
-                         | _ => List.rev (termination :: acc))
-                  end
+                  case stepFromOpt (effective, k) of
+                    NONE =>
+                      (case acc of
+                         _ :: (rest as _ :: _) => List.rev (termination :: rest)
+                       | _ => List.rev (termination :: acc))
+                  | SOME d =>
+                      (case CivilDate.compare (d, termination) of
+                         LESS => buildFwd (k + 1, d :: acc)
+                       | EQUAL => List.rev (termination :: acc)
+                       | GREATER =>
+                           (case acc of
+                              _ :: (rest as _ :: _) => List.rev (termination :: rest)
+                            | _ => List.rev (termination :: acc)))
             in
               buildFwd (1, [effective])
             end

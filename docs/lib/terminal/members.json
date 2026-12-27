@@ -1,7 +1,7 @@
 {
  "signatures": {
   "DEVICE": {
-   "doc": "The terminal as the line editor uses it: the standard input and output,\nput in raw mode and read key by key, the window's size, and how the\nterminal measures what it draws.\n\n`Device` is Rune's, over the Basis's `Terminal`: the runtime puts the\nterminal back however the program ends, counts the window's changes of\nsize, and reads a console of Windows. `PosixDevice` is the same\nsignature over `Posix.TTY` and `OS.IO.poll` alone, for the other\ncompilers of Standard ML: it knows no size but `COLUMNS` and `LINES`,\nsees no resize, and puts the terminal back at `leave` only.\n\n",
+   "doc": "The terminal as the line editor uses it: raw-mode standard I/O, window\nsize, resize notifications, and grapheme display width policy.\n\n`Device` is Rune's, over the Basis's `Terminal`: the runtime puts the\nterminal back however the program ends, counts the window's changes of\nsize, and reads a console of Windows. `PosixDevice` is the same\nsignature over `Posix.TTY` and `OS.IO.poll` alone, for the other\ncompilers of Standard ML: it knows no size but `COLUMNS` and `LINES`,\nsees no resize, and puts the terminal back at `leave` only.\n\n",
    "page": "sig/DEVICE.md",
    "members": [
     {
@@ -77,7 +77,7 @@
    ]
   },
   "EMULATOR": {
-   "doc": "A terminal emulated in memory: what a screen shows after a program has\nwritten to it, for testing what a program draws without a terminal.\n\nIt knows what a line editor writes: text, with grapheme clusters as wide\nas the width policy says and a wide one wrapped whole; carriage return,\nnewline (which scrolls at the bottom), backspace and tab; ECMA-48's\ncursor movements (CUU, CUD, CUF, CUB, CHA, CUP), erasing in a line and\nin the display (EL, ED), and SGR; and xterm's pending wrap -- after a\ncharacter in the last column the cursor stays there until the next\ncharacter, which goes to the start of the next line. Modes are\nrecorded (bracketed paste, a hidden cursor); OSC titles/marks and other\ncontrol strings are consumed through their terminators across writes,\nwithout putting their payload on screen. Other escapes are ignored.\n\n",
+   "doc": "A terminal emulated in memory: what a screen shows after a program has\nwritten to it, for testing what a program draws without a terminal.\n\nIt knows what a line editor writes: text, with grapheme clusters as wide\nas the width policy says and wide clusters wrapped whole; carriage return,\nnewline (which scrolls within the scroll region), backspace and tab;\nECMA-48 cursor movements (CUU, CUD, CUF, CUB, CNL, CPL, CHA, VPA, CUP,\nHVP, DECSC/DECRC), editing and scrolling (EL, ED, ICH, DCH, ECH, IL, DL,\nSU, SD, DECSTBM, IND, RI, NEL, RIS), SGR (including ITU T.416 colon\nforms), and xterm's pending wrap. Modes (bracketed paste 2004, hidden\ncursor 25, alternate screen 47/1047/1049) are supported; OSC/DCS/SOS/PM/APC\ncontrol strings and 8-bit C1 controls are consumed through their\nterminators across writes without putting payload text on screen.\n\n",
    "page": "sig/EMULATOR.md",
    "members": [
     {
@@ -98,14 +98,14 @@
      "kind": "val",
      "name": "new",
      "spec": "val new : {columns : int, rows : int, policy : Grapheme.policy} -> screen",
-     "doc": "`new {columns, rows, policy}` is a blank screen of that size with the\ncursor at its top left, measuring clusters by `policy`.\n\n**Example** `cursor (new {columns = 80, rows = 24, policy = Grapheme.ByCluster}) = (0, 0)`\n\n",
+     "doc": "`new {columns, rows, policy}` is a blank screen of that size with the\ncursor at its top left, measuring clusters by `policy`.\n\nDimensions must be positive.\n\n**Raises** `Size` when `columns < 1` or `rows < 1`.\n\n**Example** `cursor (new {columns = 80, rows = 24, policy = Grapheme.ByCluster}) = (0, 0)`\n\n",
      "page": "sig/EMULATOR.md#val-new"
     },
     {
      "kind": "val",
      "name": "resize",
      "spec": "val resize : screen * {columns : int, rows : int} -> screen",
-     "doc": "`resize (s, size)` preserves the top-left cells, styles and modes at the new dimensions.\n\nCells past\nthe new right/bottom edges are clipped; text does not reflow. The cursor\nis clamped and a wide cluster clipped in half is erased. Dimensions must\nbe positive (otherwise Size). A program can redraw after its resize.\n\n",
+     "doc": "`resize (s, size)` preserves the top-left cells, styles and modes at the new dimensions.\n\nCells past the new right/bottom edges are clipped; text does not reflow.\nThe cursor is clamped and any wide cluster clipped by the right edge is\nerased. Dimensions must be positive.\n\n**Raises** `Size` when `columns < 1` or `rows < 1`.\n\n",
      "page": "sig/EMULATOR.md#val-resize"
     },
     {
@@ -202,7 +202,7 @@
      "kind": "val",
      "name": "feed",
      "spec": "val feed : decoder * string -> event list * decoder",
-     "doc": "`feed (d, s)` is the keys that `d`'s pending bytes and `s` complete,\nin the order they were sent, and the decoder that holds what is left\nof a key not complete.\n\nThe keys do not depend on how the bytes were split between calls:\ntests/lib/terminal/key.sml checks that every split of many streams\ngives the same keys.\n\n**Example** `#1 (feed (empty, \"a\\027[A\")) = [Char (97, none), Named (Up, none)]`\n\n",
+     "doc": "`feed (d, s)` decodes `d`'s pending bytes and `s` into completed keys\nand the decoder holding any trailing incomplete bytes.\n\nThe keys do not depend on how the bytes were split between calls:\ntests/lib/terminal/key.sml checks that every split of many streams\ngives the same keys.\n\n**Example** `#1 (feed (empty, \"a\\027[A\")) = [Char (97, none), Named (Up, none)]`\n\n",
      "page": "sig/KEY.md#val-feed"
     },
     {
@@ -223,7 +223,7 @@
      "kind": "val",
      "name": "toString",
      "spec": "val toString : event -> string",
-     "doc": "`toString e` is a key as Emacs writes one: `C-a`, `M-b`, `Up`,\n`S-Tab`, `F5`, `SPC`, a character as itself; the other events by\ntheir constructor and what they carry.\n\n**Example** `toString (Char (97, {shift = false, alt = true, ctrl = true})) = \"C-M-a\"`\n\n",
+     "doc": "`toString e` formats a key event in Emacs notation (`C-a`, `M-b`, `Up`,\n`S-Tab`, `F5`, `SPC`) or by constructor name.\n\n**Example** `toString (Char (97, {shift = false, alt = true, ctrl = true})) = \"C-M-a\"`\n\n",
      "page": "sig/KEY.md#val-tostring"
     }
    ]
@@ -438,7 +438,7 @@
      "kind": "val",
      "name": "load",
      "spec": "val load : {file : string option, limit : int} -> history",
-     "doc": "`load {file, limit}` is the history of `file`, its last `limit`\nentries; an empty one when the file does not exist yet, and one that\nis not kept when `file` is `NONE`.\n\n",
+     "doc": "`load {file, limit}` loads the last `limit` entries from `file`, or an\nempty history when `file` is absent or `NONE`.\n\nNon-positive `limit` values are clamped to `0`.\n\n",
      "page": "sig/PROMPT_HISTORY.md#val-load"
     },
     {
@@ -521,7 +521,7 @@
      "kind": "val",
      "name": "parameters",
      "spec": "val parameters : string -> style",
-     "doc": "`parameters p` is the style that the SGR parameters `p` set from\nplain.\n\nThey are written as in an escape or a `GCC_COLORS` value (\"1;31\",\n\"38;5;203\", \"38;2;255;95;95\"); parameters it does not know are left\nout, and so is everything after a part that is not a number.\n\n**Example** `#bold (parameters \"1;31\") andalso #fg (parameters \"1;31\") = Ansi 1`\n\n",
+     "doc": "`parameters p` is the style that the SGR parameters `p` set from\nplain.\n\nAccepts `;`\\-separated parameters and ITU T.416 `:` subparameters\n(\"1;31\", \"38;5;203\", \"38;2;255;95;95\", \"38:2::255:95:95\", \"4:3\");\nomitted parameters default to 0, unknown ones are ignored, and\nparsing stops at a non-numeric part.\n\n**Example** `#bold (parameters \"1;31\") andalso #fg (parameters \"1;31\") = Ansi 1`\n\n",
      "page": "sig/STYLE.md#val-parameters"
     },
     {

@@ -74,8 +74,8 @@ struct
                NONE => false
              | SOME uri => attrUri = SOME uri)
 
-  fun normCase (CssSelect.CaseSensitive, s) = s
-    | normCase (CssSelect.CaseInsensitive, s) = asciiLower s
+  fun normCase (CssSelect.CaseInsensitive, s) = asciiLower s
+    | normCase (_, s) = s
 
   fun isHtmlCaseInsensitiveAttr (name : string) : bool =
     case asciiLower name of
@@ -121,7 +121,8 @@ struct
       not (Option.isSome uriOpt) andalso eqElemName (c, lname, target)) (Dom.attributes c)
 
   fun hasElementId (c : elem_cursor, target : string) : bool =
-    List.exists (fn (uriOpt, lname, value) =>
+    target <> ""
+    andalso List.exists (fn (uriOpt, lname, value) =>
       value = target
       andalso ((not (Option.isSome uriOpt) andalso eqElemName (c, lname, "id"))
                orelse (uriOpt = SOME xmlNs andalso lname = "id")))
@@ -135,14 +136,74 @@ struct
       andalso List.exists (fn w => w = cls) (splitCssWs value))
       (Dom.attributes c)
 
-  fun precedingElementSiblings (c : elem_cursor) : elem_cursor list =
+  fun precedingSiblingsNearestFirst (c : elem_cursor) : elem_cursor list =
     let
-      fun lp (cur, acc) =
+      fun lp (cur, accRev) =
         case Dom.prevElementSibling cur of
-            NONE => acc
-          | SOME p => lp (p, p :: acc)
+            NONE => List.rev accRev
+          | SOME p => lp (p, p :: accRev)
     in
       lp (c, [])
+    end
+
+  fun countPrevSiblings (c : elem_cursor) : int =
+    let
+      fun lp (cur, k) =
+        case Dom.prevElementSibling cur of
+            NONE => k
+          | SOME p => lp (p, k + 1)
+    in
+      lp (c, 0)
+    end
+
+  fun countNextSiblings (c : elem_cursor) : int =
+    let
+      fun lp (cur, k) =
+        case Dom.nextElementSibling cur of
+            NONE => k
+          | SOME n => lp (n, k + 1)
+    in
+      lp (c, 0)
+    end
+
+  fun countPrevMatching (pred : elem_cursor -> bool, c : elem_cursor) : int =
+    let
+      fun lp (cur, k) =
+        case Dom.prevElementSibling cur of
+            NONE => k
+          | SOME p => lp (p, if pred p then k + 1 else k)
+    in
+      lp (c, 0)
+    end
+
+  fun countNextMatching (pred : elem_cursor -> bool, c : elem_cursor) : int =
+    let
+      fun lp (cur, k) =
+        case Dom.nextElementSibling cur of
+            NONE => k
+          | SOME n => lp (n, if pred n then k + 1 else k)
+    in
+      lp (c, 0)
+    end
+
+  fun existsPrevMatching (pred : elem_cursor -> bool, c : elem_cursor) : bool =
+    let
+      fun lp cur =
+        case Dom.prevElementSibling cur of
+            NONE => false
+          | SOME p => pred p orelse lp p
+    in
+      lp c
+    end
+
+  fun existsNextMatching (pred : elem_cursor -> bool, c : elem_cursor) : bool =
+    let
+      fun lp cur =
+        case Dom.nextElementSibling cur of
+            NONE => false
+          | SOME n => pred n orelse lp n
+    in
+      lp c
     end
 
   fun followingElementSiblings (c : elem_cursor) : elem_cursor list =
@@ -181,8 +242,18 @@ struct
   fun matchesNth ({a, b} : CssSelect.nth, idx : int) : bool =
     if idx < 1 then false
     else if a = 0 then idx = b
-    else if a > 0 then idx >= b andalso Int.rem (idx - b, a) = 0
-    else idx <= b andalso Int.rem (b - idx, ~a) = 0
+    else
+      let
+        val ai = IntInf.fromInt a
+        val bi = IntInf.fromInt b
+        val ii = IntInf.fromInt idx
+        val zero = IntInf.fromInt 0
+      in
+        if a > 0 then
+          IntInf.>= (ii, bi) andalso IntInf.rem (IntInf.- (ii, bi), ai) = zero
+        else
+          IntInf.<= (ii, bi) andalso IntInf.rem (IntInf.- (bi, ii), IntInf.~ ai) = zero
+      end
 
   fun sameElementType (c1 : elem_cursor, c2 : elem_cursor) : bool =
     Dom.namespaceUri c1 = Dom.namespaceUri c2
@@ -191,22 +262,74 @@ struct
   fun hasActiveState (env : CssSelect.match_env, st : string) : bool =
     List.exists (fn s => asciiLower s = st) (#activeStates env)
 
+  fun isDisableableElement (c : elem_cursor) : bool =
+    case asciiLower (Dom.localName c) of
+        "button" => true
+      | "input" => true
+      | "select" => true
+      | "textarea" => true
+      | "optgroup" => true
+      | "option" => true
+      | "fieldset" => true
+      | _ => false
+
   fun isActuallyDisabled (c : elem_cursor) : bool =
-    hasAttrNamed (c, "disabled")
-    orelse
-    let
-      val tag = asciiLower (Dom.localName c)
-      val isFormCtrl = tag = "button" orelse tag = "input" orelse tag = "select" orelse tag = "textarea"
-    in
-      isFormCtrl andalso
-      List.exists (fn aCur =>
-        asciiLower (Dom.localName aCur) = "fieldset" andalso hasAttrNamed (aCur, "disabled"))
-        (ancestors c)
-    end
+    isDisableableElement c
+    andalso
+    (hasAttrNamed (c, "disabled")
+     orelse
+     let
+       val tag = asciiLower (Dom.localName c)
+       val isFormCtrl = tag = "button" orelse tag = "input" orelse tag = "select" orelse tag = "textarea"
+     in
+       isFormCtrl andalso
+       List.exists (fn aCur =>
+         asciiLower (Dom.localName aCur) = "fieldset" andalso hasAttrNamed (aCur, "disabled"))
+         (ancestors c)
+     end)
 
   fun isHtmlLink (c : elem_cursor) : bool =
     let val tag = asciiLower (Dom.localName c)
     in (tag = "a" orelse tag = "area" orelse tag = "link") andalso hasAttrNamed (c, "href") end
+
+  fun runChainDP
+      (nodes : elem_cursor vector,
+       steps : (bool * (elem_cursor -> bool)) list) : bool =
+    let
+      val n = Vector.length nodes
+      val initActive = Array.tabulate (n, fn i => i = 0)
+      fun firstTrue (arr, i) =
+        if i >= n then ~1
+        else if Array.sub (arr, i) then i
+        else firstTrue (arr, i + 1)
+      fun loop (active, []) = firstTrue (active, 0) >= 0
+        | loop (active, (isDirect, pred) :: rest) =
+            let
+              val nxt = Array.array (n, false)
+              val anyHit = ref false
+              val isLast = List.null rest
+              fun scanDirect j =
+                if j >= n then ()
+                else if Array.sub (active, j - 1) andalso pred (Vector.sub (nodes, j)) then
+                  (Array.update (nxt, j, true); anyHit := true;
+                   if isLast then () else scanDirect (j + 1))
+                else scanDirect (j + 1)
+              fun scanAny j =
+                if j >= n then ()
+                else if pred (Vector.sub (nodes, j)) then
+                  (Array.update (nxt, j, true); anyHit := true;
+                   if isLast then () else scanAny (j + 1))
+                else scanAny (j + 1)
+            in
+              if isDirect then scanDirect 1
+              else
+                let val f = firstTrue (active, 0)
+                in if f < 0 then () else scanAny (f + 1) end;
+              if !anyHit then loop (nxt, rest) else false
+            end
+    in
+      loop (initActive, steps)
+    end
 
   fun matchSimple (env : CssSelect.match_env) (sel : CssSelect.simple_selector, cur : elem_cursor) : bool =
     case sel of
@@ -221,7 +344,8 @@ struct
             val effectiveCase =
               case case_ of
                   CssSelect.CaseInsensitive => CssSelect.CaseInsensitive
-                | CssSelect.CaseSensitive =>
+                | CssSelect.CaseSensitive => CssSelect.CaseSensitive
+                | CssSelect.CaseDefault =>
                     if isHtmlNsElem cur
                        andalso isHtmlCaseInsensitiveAttr name
                     then CssSelect.CaseInsensitive
@@ -246,48 +370,26 @@ struct
           not (Option.isSome (Dom.prevElementSibling cur))
           andalso not (Option.isSome (Dom.nextElementSibling cur))
       | CssSelect.PcFirstOfType =>
-          not (List.exists (fn s => sameElementType (s, cur)) (precedingElementSiblings cur))
+          not (existsPrevMatching (fn s => sameElementType (s, cur), cur))
       | CssSelect.PcLastOfType =>
-          not (List.exists (fn s => sameElementType (s, cur)) (followingElementSiblings cur))
+          not (existsNextMatching (fn s => sameElementType (s, cur), cur))
       | CssSelect.PcOnlyOfType =>
-          not (List.exists (fn s => sameElementType (s, cur)) (precedingElementSiblings cur))
-          andalso not (List.exists (fn s => sameElementType (s, cur)) (followingElementSiblings cur))
+          not (existsPrevMatching (fn s => sameElementType (s, cur), cur))
+          andalso not (existsNextMatching (fn s => sameElementType (s, cur), cur))
       | CssSelect.PcNthChild (nth, NONE) =>
-          matchesNth (nth, 1 + List.length (precedingElementSiblings cur))
+          matchesNth (nth, 1 + countPrevSiblings cur)
       | CssSelect.PcNthChild (nth, SOME sels) =>
           matchList env (sels, cur)
-          andalso
-          let
-            val prevMatching =
-              List.filter (fn s => matchList env (sels, s)) (precedingElementSiblings cur)
-          in
-            matchesNth (nth, 1 + List.length prevMatching)
-          end
+          andalso matchesNth (nth, 1 + countPrevMatching (fn s => matchList env (sels, s), cur))
       | CssSelect.PcNthLastChild (nth, NONE) =>
-          matchesNth (nth, 1 + List.length (followingElementSiblings cur))
+          matchesNth (nth, 1 + countNextSiblings cur)
       | CssSelect.PcNthLastChild (nth, SOME sels) =>
           matchList env (sels, cur)
-          andalso
-          let
-            val nextMatching =
-              List.filter (fn s => matchList env (sels, s)) (followingElementSiblings cur)
-          in
-            matchesNth (nth, 1 + List.length nextMatching)
-          end
+          andalso matchesNth (nth, 1 + countNextMatching (fn s => matchList env (sels, s), cur))
       | CssSelect.PcNthOfType nth =>
-          let
-            val prevSame =
-              List.filter (fn s => sameElementType (s, cur)) (precedingElementSiblings cur)
-          in
-            matchesNth (nth, 1 + List.length prevSame)
-          end
+          matchesNth (nth, 1 + countPrevMatching (fn s => sameElementType (s, cur), cur))
       | CssSelect.PcNthLastOfType nth =>
-          let
-            val nextSame =
-              List.filter (fn s => sameElementType (s, cur)) (followingElementSiblings cur)
-          in
-            matchesNth (nth, 1 + List.length nextSame)
-          end
+          matchesNth (nth, 1 + countNextMatching (fn s => sameElementType (s, cur), cur))
       | CssSelect.PcIs sels => matchList env (sels, cur)
       | CssSelect.PcWhere sels => matchList env (sels, cur)
       | CssSelect.PcNot sels => not (matchList env (sels, cur))
@@ -317,7 +419,7 @@ struct
           else
             (case asciiLower name of
                  "disabled" => isActuallyDisabled cur
-               | "enabled" => not (isActuallyDisabled cur)
+               | "enabled" => isDisableableElement cur andalso not (isActuallyDisabled cur)
                | "checked" =>
                    let val tag = asciiLower (Dom.localName cur)
                    in
@@ -366,27 +468,77 @@ struct
             reverseSteps (nextComp, rest, (comb, prevComp) :: acc)
       val (subjectComp, revChain) = reverseSteps (head, tail, [])
 
-      fun walkBack ([], _) = true
-        | walkBack ((comb, comp) :: rest, nodeCur) =
-            (case comb of
-                 CssSelect.Child =>
-                   (case Dom.parent nodeCur of
-                        NONE => false
-                      | SOME p => matchCompound env (comp, p) andalso walkBack (rest, p))
-               | CssSelect.Descendant =>
-                   List.exists (fn anc =>
-                     matchCompound env (comp, anc) andalso walkBack (rest, anc))
-                     (ancestors nodeCur)
-               | CssSelect.NextSibling =>
-                   (case Dom.prevElementSibling nodeCur of
-                        NONE => false
-                      | SOME p => matchCompound env (comp, p) andalso walkBack (rest, p))
-               | CssSelect.SubsequentSibling =>
-                   List.exists (fn sib =>
-                     matchCompound env (comp, sib) andalso walkBack (rest, sib))
-                     (precedingElementSiblings nodeCur))
+      (* Group right-to-left combinator chain into vertical (Child/Descendant)
+         levels, each with a horizontal (NextSibling/SubsequentSibling) chain.
+         Because siblings share identical ancestors, each level depends only on
+         its anchor node and the entire chain evaluates in polynomial O(|sel|*(D+S))
+         time via DP with zero exponential backtracking. *)
+      fun groupLevels (leadComp, [], curSibsRev, prevVertOpt, levelsRev) =
+            List.rev ((prevVertOpt, (leadComp, List.rev curSibsRev)) :: levelsRev)
+        | groupLevels (leadComp, (comb, comp) :: rest, curSibsRev, prevVertOpt, levelsRev) =
+            case comb of
+                CssSelect.NextSibling =>
+                  groupLevels (leadComp, rest, (true, comp) :: curSibsRev, prevVertOpt, levelsRev)
+              | CssSelect.SubsequentSibling =>
+                  groupLevels (leadComp, rest, (false, comp) :: curSibsRev, prevVertOpt, levelsRev)
+              | CssSelect.Child =>
+                  groupLevels (comp, rest, [], SOME true,
+                               (prevVertOpt, (leadComp, List.rev curSibsRev)) :: levelsRev)
+              | CssSelect.Descendant =>
+                  groupLevels (comp, rest, [], SOME false,
+                               (prevVertOpt, (leadComp, List.rev curSibsRev)) :: levelsRev)
+
+      fun matchLevel (leadComp, sibSteps) (u : elem_cursor) : bool =
+        if not (matchCompound env (leadComp, u)) then false
+        else
+          case sibSteps of
+              [] => true
+            | [(true, c1)] =>
+                (case Dom.prevElementSibling u of
+                     NONE => false
+                   | SOME p => matchCompound env (c1, p))
+            | [(false, c1)] =>
+                existsPrevMatching (fn s => matchCompound env (c1, s), u)
+            | _ =>
+                let
+                  val sibVec = Vector.fromList (u :: precedingSiblingsNearestFirst u)
+                  val dpSteps =
+                    List.map (fn (isDirect, c) => (isDirect, fn nd => matchCompound env (c, nd))) sibSteps
+                in
+                  runChainDP (sibVec, dpSteps)
+                end
+
+      val levels = groupLevels (subjectComp, revChain, [], NONE, [])
     in
-      matchCompound env (subjectComp, cur) andalso walkBack (revChain, cur)
+      case levels of
+          [] => false
+        | (_, lvl0) :: restLevels =>
+            if not (matchLevel lvl0 cur) then false
+            else
+              case restLevels of
+                  [] => true
+                | [(SOME true, lvl1)] =>
+                    (case Dom.parent cur of
+                         NONE => false
+                       | SOME p => matchLevel lvl1 p)
+                | [(SOME false, lvl1)] =>
+                    let
+                      fun scanAnc c =
+                        case Dom.parent c of
+                            NONE => false
+                          | SOME p => matchLevel lvl1 p orelse scanAnc p
+                    in
+                      scanAnc cur
+                    end
+                | _ =>
+                    let
+                      val ancVec = Vector.fromList (cur :: ancestors cur)
+                      val dpSteps =
+                        List.map (fn (vOpt, lvl) =>
+                          (Option.getOpt (vOpt, false), matchLevel lvl)) restLevels
+                    in
+                      runChainDP (ancVec, dpSteps)
+                    end
     end
 
   and matchList (env : CssSelect.match_env) (sels : CssSelect.selector_list, cur : elem_cursor) : bool =
@@ -399,10 +551,16 @@ struct
 
   fun queryFirstFrom env (sels, cur) =
     let
-      fun search [] = NONE
-        | search (c :: rest) = if matchList env (sels, c) then SOME c else search rest
+      fun dfs c =
+        if matchList env (sels, c) then SOME c
+        else dfsChildren (Dom.childElements c)
+      and dfsChildren [] = NONE
+        | dfsChildren (ch :: rest) =
+            case dfs ch of
+                SOME hit => SOME hit
+              | NONE => dfsChildren rest
     in
-      search (descendantsOrSelf cur)
+      dfs cur
     end
 
   fun queryAll env (sels, doc) =

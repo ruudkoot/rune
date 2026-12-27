@@ -1,7 +1,7 @@
 {
  "signatures": {
   "RIFF": {
-   "doc": "Microsoft RIFF (little-endian), RIFX (big-endian), and EBU Tech 3306 RF64\n(`ds64`) chunked binary container codec, recursive `LIST` helpers, and\n`LIST/INFO` metadata over `lib/binary` and `lib/encoding`.\n\nShared identically by `lib/wav` (`WAVE`) and `lib/midi` (`MidiRiff` `RMID`).\n\n**See also** `BINARY`, `BYTE_BUF`, `ENCODING`\n\n",
+   "doc": "Microsoft RIFF, RIFX, and EBU Tech 3306 RF64 (`ds64`) container codec.\n\nProvides zero-copy scanning, strict/lenient parsing and encoding, recursive\n`LIST` container helpers, and `LIST/INFO` metadata over `lib/binary` and\n`lib/encoding`.\n\nShared identically by `lib/wav` (`WAVE`) and `lib/midi` (`MidiRiff` `RMID`).\n\n**See also** `BINARY`, `BYTE_BUF`, `ENCODING`\n\n",
    "page": "sig/RIFF.md",
    "members": [
     {

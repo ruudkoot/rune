@@ -44,11 +44,64 @@ struct
           else (String.substring (src, s, e - s), e)
         end
 
+      fun parseStrictInt (w : string) : int option =
+        let
+          val len = String.size w
+          fun allDigits i =
+            i < len andalso
+            let fun go j = j >= len orelse (Ascii.isDigit (String.sub (w, j)) andalso go (j + 1))
+            in go i end
+          val valid =
+            if len = 0 then false
+            else
+              let val c0 = String.sub (w, 0)
+              in if c0 = #"-" orelse c0 = #"+" then allDigits 1 else allDigits 0 end
+        in
+          if not valid then NONE
+          else (Int.fromString w handle Overflow => NONE)
+        end
+
+      fun parseStrictReal (w : string) : real option =
+        let
+          val len = String.size w
+          fun scanDigits i =
+            if i < len andalso Ascii.isDigit (String.sub (w, i)) then scanDigits (i + 1) else i
+          val valid =
+            if len = 0 then false
+            else
+              let
+                val i0 = if String.sub (w, 0) = #"-" orelse String.sub (w, 0) = #"+" then 1 else 0
+                val i1 = scanDigits i0
+                val hasInt = i1 > i0
+                val (i2, hasFrac) =
+                  if i1 < len andalso String.sub (w, i1) = #"." then
+                    let val j = scanDigits (i1 + 1) in (j, j > i1 + 1) end
+                  else (i1, false)
+              in
+                if not (hasInt orelse hasFrac) then false
+                else if i2 = len then true
+                else if String.sub (w, i2) = #"e" orelse String.sub (w, i2) = #"E" then
+                  let
+                    val i3 =
+                      if i2 + 1 < len andalso (String.sub (w, i2 + 1) = #"-" orelse String.sub (w, i2 + 1) = #"+")
+                      then i2 + 2 else i2 + 1
+                    val i4 = scanDigits i3
+                  in i4 > i3 andalso i4 = len end
+                else false
+              end
+        in
+          if not valid then NONE
+          else
+            case (Real.fromString w handle Overflow => NONE) of
+              SOME v => if Real.isFinite v then SOME v else NONE
+            | NONE => NONE
+        end
+
       fun readInt i =
         let
           val (w, i') = readWord i
         in
-          case Int.fromString w of
+          case parseStrictInt w of
             SOME v => (v, i')
           | NONE => DotError.fail (DotError.XdotError, "expected integer in xdot, got '" ^ w ^ "'")
         end
@@ -56,15 +109,9 @@ struct
       fun readReal i =
         let
           val (w, i') = readWord i
-          val norm =
-            if String.size w > 0 andalso sub 0 = #"-" then w else w
-          val _ = norm
-          (* SML Real.fromString accepts both '-' and '~' *)
         in
-          case Real.fromString w of
-            SOME v =>
-              if Real.isFinite v then (v, i')
-              else DotError.fail (DotError.XdotError, "non-finite real in xdot")
+          case parseStrictReal w of
+            SOME v => (v, i')
           | NONE => DotError.fail (DotError.XdotError, "expected real in xdot, got '" ^ w ^ "'")
         end
 
@@ -80,6 +127,10 @@ struct
               DotError.fail (DotError.XdotError, "expected '-' before xdot byte payload")
             else ()
           val start = i2 + 1
+          val () =
+            if len > n - start then
+              DotError.fail (DotError.XdotError, "truncated xdot byte payload")
+            else ()
           fun atBoundary j = j = n orelse Ascii.isSpace (sub j)
           fun readEscaped (idx, rem, buf) =
             if rem = 0 then
@@ -109,7 +160,7 @@ struct
                   (CharBuf.pushChar (buf, c); readEscaped (idx + 1, rem - 1, buf))
               end
         in
-          if start + len <= n andalso atBoundary (start + len) then
+          if atBoundary (start + len) then
             (String.substring (src, start, len), start + len)
           else
             case readEscaped (start, len, CharBuf.new len) of
@@ -123,6 +174,7 @@ struct
           val () =
             if cnt < 0 then DotError.fail (DotError.XdotError, "negative point count in xdot")
             else if cnt > #maxAttrBytes lim then DotError.fail (DotError.LimitExceeded, "xdot point count exceeds limit")
+            else if cnt > n - i1 then DotError.fail (DotError.XdotError, "truncated xdot point list")
             else ()
           fun loop (0, idx, acc) = (List.rev acc, idx)
             | loop (k, idx, acc) =
@@ -146,13 +198,20 @@ struct
           (a, b, c, d, i4)
         end
 
-      fun checkHypLenAfter i =
-        let
-          val (_, i1) = readInt i
-          val i2 = skipWs i1
-        in
-          i2 < n andalso sub i2 = #"-"
-        end
+      fun isOpcodeWord (w : string) : bool =
+        String.size w = 1 andalso Char.contains "EePpLBbTtCcFSIH" (String.sub (w, 0))
+
+      fun tryBareHyperlink i =
+        (let
+           val (u, i2) = readSizedBytes i
+           val nextPos = skipWs i2
+         in
+           if nextPos >= n then SOME (u, i2)
+           else
+             let val (w, _) = readWord nextPos
+             in if isOpcodeWord w then SOME (u, i2) else NONE end
+         end)
+        handle DotError.DotError {code = DotError.XdotError, ...} => NONE
 
       fun loop (i, opCnt, acc) =
         let
@@ -231,16 +290,16 @@ struct
                       loop (i3, opCnt', Image {x = x, y = y, w = w, h = h, path = p} :: acc)
                     end
                 | #"H" =>
-                    if (checkHypLenAfter i1 handle DotError.DotError _ => false) then
-                      let val (u, i2) = readSizedBytes i1
-                      in loop (i2, opCnt', Hyperlink {rect = NONE, url = u} :: acc) end
-                    else
-                      let
-                        val (x, y, w, h, i2) = read4Reals i1
-                        val (u, i3) = readSizedBytes i2
-                      in
-                        loop (i3, opCnt', Hyperlink {rect = SOME (x, y, w, h), url = u} :: acc)
-                      end
+                    (case tryBareHyperlink i1 of
+                       SOME (u, i2) =>
+                         loop (i2, opCnt', Hyperlink {rect = NONE, url = u} :: acc)
+                     | NONE =>
+                         let
+                           val (x, y, w, h, i2) = read4Reals i1
+                           val (u, i3) = readSizedBytes i2
+                         in
+                           loop (i3, opCnt', Hyperlink {rect = SOME (x, y, w, h), url = u} :: acc)
+                         end)
                 | c =>
                     DotError.fail (DotError.XdotError, "unknown xdot opcode '" ^ String.str c ^ "'")
             end
@@ -252,7 +311,7 @@ struct
   fun parse s = parseWithLimits DotLimits.defaultLimits s
 
   fun fmtInt n =
-    if n < 0 then "-" ^ Int.toString (~n) else Int.toString n
+    String.translate (fn #"~" => "-" | c => String.str c) (Int.toString n)
 
   fun fmtReal x =
     let

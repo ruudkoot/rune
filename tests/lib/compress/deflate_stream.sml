@@ -9,6 +9,17 @@ struct
 
   fun repeatStr (n, s) = String.concat (List.tabulate (n, fn _ => s))
 
+  fun hexVal c =
+    if c >= #"0" andalso c <= #"9" then Char.ord c - Char.ord #"0"
+    else if c >= #"a" andalso c <= #"f" then Char.ord c - Char.ord #"a" + 10
+    else if c >= #"A" andalso c <= #"F" then Char.ord c - Char.ord #"A" + 10
+    else raise Fail ("bad hex char: " ^ Char.toString c)
+
+  fun fromHex s =
+    let val n = String.size s div 2
+    in Word8Vector.tabulate (n, fn i =>
+      Word8.fromInt (hexVal (String.sub (s, 2 * i)) * 16 + hexVal (String.sub (s, 2 * i + 1)))) end
+
   fun packBits items =
     let
       val bytes = ref ([] : Word8.word list)
@@ -203,10 +214,16 @@ struct
         DeflateStream.decompressDeflate64Slice (SOME (IntInf.fromInt 100000)) (Word8VectorSlice.full stream)
       val (got1, c1) =
         streamInflateChunked ({maxOutput = SOME (IntInf.fromInt 100000), deflate64 = true}, 1, stream)
+      (* Dynamic block with HDIST=30 (numDist=31): valid in Deflate64, rejected in strict RFC 1951 *)
+      val hdist31 = fromHex "05de810800000000207feb5100"
+      val {data = hd64Data, consumed = hd64Consumed} =
+        DeflateStream.decompressDeflate64Slice (SOME (IntInf.fromInt 1024)) (Word8VectorSlice.full hdist31)
     in
       check ("Deflate64 whole decode matches (len 300, dist 40000)", gotWhole = expected);
       check ("Deflate64 exact consumed", consumed = Word8Vector.length stream);
       check ("Deflate64 1-byte streaming matches", got1 = expected andalso c1 = Word8Vector.length stream);
+      check ("Deflate64 accepts HDIST=30 (numDist=31)",
+        Word8Vector.length hd64Data = 0 andalso hd64Consumed = Word8Vector.length hdist31);
       Expect.raises ("strict RFC 1951 rejects Deflate64 dist 30",
         fn Deflate.CompressError {code = "INVALID-DIST", ...} => true | _ => false,
         fn () => ignore (streamInflateChunked (DeflateStream.defaultInflateOptions, 64, stream)))
@@ -219,7 +236,30 @@ struct
       val inf = DeflateStream.newInflater {maxOutput = SOME (IntInf.fromInt 4096), deflate64 = false}
       val truncInf = DeflateStream.newInflater DeflateStream.defaultInflateOptions
       val _ = DeflateStream.inflateChunk (truncInf, Word8VectorSlice.slice (bomb, 0, SOME 4))
+      (* Incomplete 1-symbol tree with invalid bit 1 and <9 bits left: streaming 1B must fail INVALID-HUFFMAN *)
+      val badSingle = fromHex "05c0810800000000207feb0b"
+      (* Store mode across >65535 bytes via streaming chunks *)
+      val store70k = Word8Vector.tabulate (70000, fn i => Word8.fromInt (i mod 251))
+      val storeComp = streamDeflateChunked (Deflate.Store, 7000, store70k)
+      (* Verify inflaterStats totalOut is synchronized before emit callback runs *)
+      val statsInf = DeflateStream.newInflater DeflateStream.defaultInflateOptions
+      val seenOut = ref (IntInf.fromInt 0)
+      val statsSyncOk = ref true
+      val _ = DeflateStream.inflateInto (statsInf, Word8VectorSlice.full bomb, fn sl =>
+        let
+          val () = seenOut := IntInf.+ (!seenOut, IntInf.fromInt (Word8VectorSlice.length sl))
+          val st = DeflateStream.inflaterStats statsInf
+        in
+          if #totalOut st <> !seenOut then statsSyncOk := false else ()
+        end)
+      val () = DeflateStream.finishInflate statsInf
     in
+      check ("Store streaming >65535 bytes round-trip", Deflate.decompress storeComp = store70k);
+      check ("inflaterStats synchronized inside emit callback",
+        !statsSyncOk andalso !seenOut = IntInf.fromInt 131072);
+      Expect.raises ("1B streaming invalid bit in 1-symbol tree -> INVALID-HUFFMAN",
+        fn Deflate.CompressError {code = "INVALID-HUFFMAN", ...} => true | _ => false,
+        fn () => ignore (streamInflateChunked (DeflateStream.defaultInflateOptions, 1, badSingle)));
       Expect.raises ("streaming inflate enforces OUTPUT-LIMIT",
         fn Deflate.CompressError {code = "OUTPUT-LIMIT", ...} => true | _ => false,
         fn () => ignore (DeflateStream.inflateChunk (inf, Word8VectorSlice.full bomb)));

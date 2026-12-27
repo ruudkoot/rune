@@ -214,49 +214,55 @@ struct
            | NONE => CUnknown (CssSyntax.formatValues trimmed))
     | _ => CUnknown (CssSyntax.formatValues trimmed)
 
-  fun parseInParens (cv : CssSyntax.component_value) : cond option =
-    case cv of
-      CssSyntax.ParenBlock inner =>
-        let val trimmed = trimWs inner
-        in
-          case parseCondition (true, trimmed) of
-            SOME c => SOME c
-          | NONE => SOME (parseFeature trimmed)
-        end
-    | _ => NONE
+  val maxMediaDepth = 128
 
-  and parseCondition (allowOr : bool, cvs : CssSyntax.component_value list) : cond option =
-    case dropWs cvs of
-      [] => NONE
-    | CssSyntax.Token (CssSyntax.Ident kw) :: rest =>
-        if asciiLower kw = "not" then
-          (case dropWs rest of
-             [p] => Option.map CNot (parseInParens p)
-           | _ => NONE)
-        else NONE
-    | first :: rest =>
-        (case parseInParens first of
-           NONE => NONE
-         | SOME c0 =>
-             (case dropWs rest of
-                [] => SOME c0
-              | CssSyntax.Token (CssSyntax.Ident kw) :: afterKw =>
-                  let val lo = asciiLower kw
-                  in
-                    if lo = "and" then
-                      parseChain ("and", afterKw, [c0])
-                    else if lo = "or" andalso allowOr then
-                      parseChain ("or", afterKw, [c0])
-                    else NONE
-                  end
-              | _ => NONE))
+  fun parseInParens (depth : int, cv : CssSyntax.component_value) : cond option =
+    if depth > maxMediaDepth then NONE
+    else
+      case cv of
+        CssSyntax.ParenBlock inner =>
+          let val trimmed = trimWs inner
+          in
+            case parseCondition (depth + 1, true, trimmed) of
+              SOME c => SOME c
+            | NONE => SOME (parseFeature trimmed)
+          end
+      | _ => NONE
 
-  and parseChain (opWord : string, cvs : CssSyntax.component_value list, accRev : cond list)
+  and parseCondition (depth : int, allowOr : bool, cvs : CssSyntax.component_value list) : cond option =
+    if depth > maxMediaDepth then NONE
+    else
+      case dropWs cvs of
+        [] => NONE
+      | CssSyntax.Token (CssSyntax.Ident kw) :: rest =>
+          if asciiLower kw = "not" then
+            (case dropWs rest of
+               [p] => Option.map CNot (parseInParens (depth + 1, p))
+             | _ => NONE)
+          else NONE
+      | first :: rest =>
+          (case parseInParens (depth + 1, first) of
+             NONE => NONE
+           | SOME c0 =>
+               (case dropWs rest of
+                  [] => SOME c0
+                | CssSyntax.Token (CssSyntax.Ident kw) :: afterKw =>
+                    let val lo = asciiLower kw
+                    in
+                      if lo = "and" then
+                        parseChain (depth, "and", afterKw, [c0])
+                      else if lo = "or" andalso allowOr then
+                        parseChain (depth, "or", afterKw, [c0])
+                      else NONE
+                    end
+                | _ => NONE))
+
+  and parseChain (depth : int, opWord : string, cvs : CssSyntax.component_value list, accRev : cond list)
       : cond option =
     case dropWs cvs of
       [] => NONE
     | item :: rest =>
-        (case parseInParens item of
+        (case parseInParens (depth + 1, item) of
            NONE => NONE
          | SOME c =>
              let val acc' = c :: accRev
@@ -266,7 +272,7 @@ struct
                    let val cs = List.rev acc'
                    in SOME (if opWord = "and" then CAnd cs else COr cs) end
                | CssSyntax.Token (CssSyntax.Ident kw) :: afterKw =>
-                   if asciiLower kw = opWord then parseChain (opWord, afterKw, acc')
+                   if asciiLower kw = opWord then parseChain (depth, opWord, afterKw, acc')
                    else NONE
                | _ => NONE
              end)
@@ -279,7 +285,7 @@ struct
           [] => MQTyped {negated = negated, only = only, mtype = mtype, cond = NONE}
         | CssSyntax.Token (CssSyntax.Ident kw) :: afterAnd =>
             if asciiLower kw = "and" then
-              (case parseCondition (false, afterAnd) of
+              (case parseCondition (0, false, afterAnd) of
                  SOME c => MQTyped {negated = negated, only = only, mtype = mtype, cond = SOME c}
                | NONE => MQInvalid)
             else MQInvalid
@@ -297,7 +303,7 @@ struct
                       SOME t => parseTyped (true, false, t, rest2)
                     | NONE => MQInvalid)
                | _ =>
-                   (case parseCondition (true, ts) of
+                   (case parseCondition (0, true, ts) of
                       SOME c => MQCond c
                     | NONE => MQInvalid))
             else if lo = "only" then
@@ -313,7 +319,7 @@ struct
                | NONE => MQInvalid)
           end
       | _ =>
-          (case parseCondition (true, ts) of
+          (case parseCondition (0, true, ts) of
              SOME c => MQCond c
            | NONE => MQInvalid)
     end
@@ -393,28 +399,65 @@ struct
       | CmpEq => Real.abs (lhs - rhs) <= 1e~6
     end
 
+  fun calcHasPercent (e : CssValue.calc_expr) : bool =
+    case e of
+      CssValue.CalcLen (_, CssValue.Percent) => true
+    | CssValue.CalcNum _ => false
+    | CssValue.CalcLen _ => false
+    | CssValue.CalcAngle _ => false
+    | CssValue.CalcAdd (a, b) => calcHasPercent a orelse calcHasPercent b
+    | CssValue.CalcSub (a, b) => calcHasPercent a orelse calcHasPercent b
+    | CssValue.CalcMul (a, b) => calcHasPercent a orelse calcHasPercent b
+    | CssValue.CalcDiv (a, b) => calcHasPercent a orelse calcHasPercent b
+    | CssValue.CalcMin es => List.exists calcHasPercent es
+    | CssValue.CalcMax es => List.exists calcHasPercent es
+    | CssValue.CalcClamp (lo, v, hi) =>
+        calcHasPercent lo orelse calcHasPercent v orelse calcHasPercent hi
+
+  fun lengthHasPercent (len : CssValue.length) : bool =
+    case len of
+      CssValue.ZeroLen => false
+    | CssValue.DimLen (_, CssValue.Percent) => true
+    | CssValue.DimLen _ => false
+    | CssValue.CalcLength e => calcHasPercent e
+
+  datatype metric_res =
+      MetricOk of real * real
+    | MetricFalse
+    | MetricUnknown
+
   fun resolveFeatureMetric (env : env, name : string, valCvs : CssSyntax.component_value list)
-      : (real * real) option =
+      : metric_res =
     case name of
       "width" =>
         (case CssValue.parseLength valCvs of
            SOME len =>
-             Option.map (fn target => (#widthPx env, target))
-               (CssValue.resolveLengthPx (mediaResolveEnv env) len)
-         | NONE => NONE)
+             if lengthHasPercent len then MetricUnknown
+             else
+               (case CssValue.resolveLengthPx (mediaResolveEnv env) len of
+                  SOME target => MetricOk (#widthPx env, target)
+                | NONE => MetricUnknown)
+         | NONE => MetricUnknown)
     | "height" =>
         (case CssValue.parseLength valCvs of
            SOME len =>
-             Option.map (fn target => (#heightPx env, target))
-               (CssValue.resolveLengthPx (mediaResolveEnv env) len)
-         | NONE => NONE)
+             if lengthHasPercent len then MetricUnknown
+             else
+               (case CssValue.resolveLengthPx (mediaResolveEnv env) len of
+                  SOME target => MetricOk (#heightPx env, target)
+                | NONE => MetricUnknown)
+         | NONE => MetricUnknown)
     | "aspect-ratio" =>
-        if #heightPx env <= 0.0 then NONE
-        else Option.map (fn target => (#widthPx env / #heightPx env, target)) (parseRatio valCvs)
+        (case parseRatio valCvs of
+           NONE => MetricUnknown
+         | SOME target =>
+             if #heightPx env <= 0.0 then MetricFalse
+             else MetricOk (#widthPx env / #heightPx env, target))
     | "resolution" =>
-        Option.map (fn target => (#resolutionDpi env, target))
-          (CssValue.parseResolutionDpi valCvs)
-    | _ => NONE
+        (case CssValue.parseResolutionDpi valCvs of
+           SOME target => MetricOk (#resolutionDpi env, target)
+         | NONE => MetricUnknown)
+    | _ => MetricUnknown
 
   fun evalFeature (env : env) (feat : feature) : tri =
     case feat of
@@ -446,29 +489,32 @@ struct
              (case singleIdent valCvs of
                 SOME "light" => triOfBool (#colorScheme env = Light)
               | SOME "dark" => triOfBool (#colorScheme env = Dark)
-              | _ => TFalse)
+              | _ => TUnknown)
          | "prefers-reduced-motion" =>
              (case singleIdent valCvs of
                 SOME "reduce" => triOfBool (#reducedMotion env)
               | SOME "no-preference" => triOfBool (not (#reducedMotion env))
-              | _ => TFalse)
+              | _ => TUnknown)
          | "orientation" =>
              (case singleIdent valCvs of
                 SOME "portrait" => triOfBool (#heightPx env >= #widthPx env)
               | SOME "landscape" => triOfBool (#widthPx env > #heightPx env)
-              | _ => TFalse)
+              | _ => TUnknown)
          | _ => TUnknown)
     | FRange1 {name, op_, rhs} => evalMetricCmp (env, name, op_, rhs)
     | FRange2 {lhs, op1, name, op2, rhs} =>
         (case (resolveFeatureMetric (env, name, lhs), resolveFeatureMetric (env, name, rhs)) of
-           (SOME (actual, loVal), SOME (_, hiVal)) =>
+           (MetricOk (actual, loVal), MetricOk (_, hiVal)) =>
              triOfBool (compareReals (loVal, op1, actual) andalso compareReals (actual, op2, hiVal))
+         | (MetricUnknown, _) => TUnknown
+         | (_, MetricUnknown) => TUnknown
          | _ => TFalse)
 
   and evalMetricCmp (env : env, name : string, op_ : cmp_op, valCvs : CssSyntax.component_value list) : tri =
     case resolveFeatureMetric (env, name, valCvs) of
-      SOME (actual, target) => triOfBool (compareReals (actual, op_, target))
-    | NONE => TFalse
+      MetricOk (actual, target) => triOfBool (compareReals (actual, op_, target))
+    | MetricFalse => TFalse
+    | MetricUnknown => TUnknown
 
   fun evalCond (env : env) (c : cond) : tri =
     case c of

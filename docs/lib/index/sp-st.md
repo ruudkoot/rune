@@ -1013,6 +1013,7 @@
 - `streams_info` (type): [SEVEN_ZIP_FORMAT](../7z/sig/SEVEN_ZIP_FORMAT.md#type-streams_info) (`7z`)
 - `StreamsBlocked` (con): [QUIC_FRAME](../quic/sig/QUIC_FRAME.md#con-streamsblocked) (`quic`)
 - `streamSkipField` (val): [PROTO_WIRE](../protobuf/sig/PROTO_WIRE.md#val-streamskipfield) (`protobuf`)
+- `streamSkipGroup` (val): [PROTO_WIRE](../protobuf/sig/PROTO_WIRE.md#val-streamskipgroup) (`protobuf`)
 - `streamSock` (val): [INET6_SOCK_ARB](../test/property-basis/sig/INET6_SOCK_ARB.md#val-streamsock) (`test/property/basis`)
 - `streamsOf` (val): [UNIX](../basis/sig/UNIX.md#val-streamsof) (`basis`)
 - `StreamStart` (con): [YAML_STREAM](../yaml/sig/YAML_STREAM.md#con-streamstart) (`yaml`)

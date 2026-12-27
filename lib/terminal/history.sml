@@ -7,8 +7,12 @@ struct
 
   fun env name = case OS.Process.getEnv name of SOME "" => NONE | v => v
 
+  fun validAppName appName =
+    appName <> "" andalso appName <> "." andalso appName <> ".."
+    andalso not (CharVector.exists (fn c => c = #"/" orelse c = #"\\" orelse c = #"\000") appName)
+
   fun defaultFileFor appName =
-    if appName = "" then NONE
+    if not (validAppName appName) then NONE
     else
       case env "XDG_STATE_HOME" of
         SOME d => SOME (OS.Path.concat (d, OS.Path.concat (appName, "history")))
@@ -40,7 +44,11 @@ struct
   fun entries (h : history) = !(#entries h)
 
   (* the last limit of a list of entries *)
-  fun lastOf (limit, es) = if List.length es > limit then List.drop (es, List.length es - limit) else es
+  fun lastOf (limit, es) =
+    if limit <= 0 then []
+    else
+      let val len = List.length es
+      in if len > limit then List.drop (es, len - limit) else es end
 
   fun linesOf text = List.filter (fn l => l <> "") (String.fields (fn c => c = #"\n") text)
 
@@ -51,7 +59,7 @@ struct
   (* the file rewritten atomically with its last limit entries, when it has
      more than twice that *)
   fun trim (path, limit, es) =
-    if List.length es <= 2 * limit then ()
+    if limit <= 0 orelse List.length es - limit <= limit then ()
     else
       let
         val data = Byte.stringToBytes (String.concat (map (fn e => escape e ^ "\n") (lastOf (limit, es))))
@@ -61,16 +69,19 @@ struct
       handle IO.Io _ => () | OS.SysErr _ => ()
 
   fun load {file, limit} =
-    case file of
-      NONE => {file = NONE, limit = limit, entries = ref (Vector.fromList []), read = ref (Position.fromInt 0)}
-    | SOME path =>
-        let
-          val text = readFile path handle IO.Io _ => ""
-          val es = map unescape (linesOf text)
-          val () = trim (path, limit, es)
-        in
-          {file = file, limit = limit, entries = ref (Vector.fromList (lastOf (limit, es))), read = ref (size path)}
-        end
+    let val lim = Int.max (0, limit)
+    in
+      case file of
+        NONE => {file = NONE, limit = lim, entries = ref (Vector.fromList []), read = ref (Position.fromInt 0)}
+      | SOME path =>
+          let
+            val text = readFile path handle IO.Io _ => ""
+            val es = map unescape (linesOf text)
+            val () = trim (path, lim, es)
+          in
+            {file = file, limit = lim, entries = ref (Vector.fromList (lastOf (lim, es))), read = ref (size path)}
+          end
+    end
 
   fun refresh (h : history) =
     case #file h of
@@ -80,15 +91,18 @@ struct
         in
           if now = !(#read h) then ()
           else
-            let
-              val text = readFile path handle IO.Io _ => ""
-              val fresh = if now < !(#read h) orelse Position.fromInt (String.size text) < !(#read h) then text
-                          else String.extract (text, Position.toInt (!(#read h)), NONE)
-              val old = if now < !(#read h) then [] else Vector.foldr (op ::) [] (!(#entries h))
-            in
-              #entries h := Vector.fromList (lastOf (#limit h, old @ map unescape (linesOf fresh)));
-              #read h := Position.fromInt (String.size text)
-            end
+            (case (SOME (readFile path) handle IO.Io _ => NONE) of
+               NONE => ()
+             | SOME text =>
+                 let
+                   val textLen = Position.fromInt (String.size text)
+                   val reset = now < !(#read h) orelse textLen < !(#read h)
+                   val fresh = if reset then text else String.extract (text, Position.toInt (!(#read h)), NONE)
+                   val old = if reset then [] else Vector.foldr (op ::) [] (!(#entries h))
+                 in
+                   #entries h := Vector.fromList (lastOf (#limit h, old @ map unescape (linesOf fresh)));
+                   #read h := textLen
+                 end)
         end
 
   fun add (h : history, e) =

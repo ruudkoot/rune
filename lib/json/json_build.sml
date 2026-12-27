@@ -42,14 +42,15 @@ struct
   fun object (frags : (string * Json.value) list list) : Json.value =
     let
       val entries = List.concat frags
-      fun check ([], acc) = List.rev acc
-        | check ((k, v) :: rest, acc) =
+      fun check ([], _, acc) = List.rev acc
+        | check ((k, v) :: rest, seen, acc) =
             (checkUtf8 k;
-             if List.exists (fn (k0, _) => k0 = k) acc then
-               fail (JsonPos.DuplicateKey, "E_DUPLICATE_KEY", "duplicate key '" ^ k ^ "' in JsonBuild.object")
-             else check (rest, (k, v) :: acc))
+             case JsonUtil.StrMap.find (seen, k) of
+               SOME () =>
+                 fail (JsonPos.DuplicateKey, "E_DUPLICATE_KEY", "duplicate key '" ^ k ^ "' in JsonBuild.object")
+             | NONE => check (rest, JsonUtil.StrMap.insert (seen, k, ()), (k, v) :: acc))
     in
-      Json.Object (check (entries, []))
+      Json.Object (check (entries, JsonUtil.StrMap.empty, []))
     end
 
   fun objectRaw entries =

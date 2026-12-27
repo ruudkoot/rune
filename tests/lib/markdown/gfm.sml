@@ -71,6 +71,52 @@ struct
         check ("style escaped", String.isSubstring "&lt;style>b&lt;/style>" html);
         check ("safe div untouched", String.isSubstring "<div>ok</div>" html);
         check ("commonmarkHtml leaves script raw", String.isSubstring "<script>" (cmHtml "<script>x</script>\n"))
+      end),
+
+    Test.it "Audit regressions: nested task order, autolink domain/O(n), lazy continuation & bracket O(n)" (fn () =>
+      let
+        fun repeat (n, s) = String.concat (List.tabulate (n, fn _ => s))
+        (* 1. Nested task extraction in document pre-order *)
+        val nestedTasksSrc = "- [ ] parent1\n  - [ ] child1\n- [x] parent2\n"
+        val nestedTasks = MdAst.extractTasks (Md.parseWith MdConfig.gfm nestedTasksSrc)
+
+        (* 2. Extended autolink domain validation & pathological O(n) inputs *)
+        val badTrailingDotHost = gfmHtml "See http://a../path and www.example.com./foo\n"
+        val okThirdLabelUs = gfmHtml "See www._a.b.c\n"
+        val okTrailUs = gfmHtml "See www.example.com_\n"
+        val badEmailHyphen = cmHtml "<a@foo->\n"
+        val pathoAuto1 = gfmHtml (repeat (2000, "www.a_b/"))
+        val pathoAuto2 = gfmHtml (repeat (2000, "www.a_"))
+        val pathoAuto3 = gfmHtml ("http://example.com/" ^ repeat (3000, ")"))
+
+        (* 3. Pathological O(n) inline links, nested images & lazy continuation *)
+        val pathoInlineLink = cmHtml (repeat (2000, "[a]("))
+        val pathoNestedImg = cmHtml (repeat (300, "![a ") ^ "x" ^ repeat (300, "](u)"))
+        val pathoLazyQuote = cmHtml (repeat (2000, "> a\nb\n"))
+        val pathoLazyList = cmHtml ("- a\n" ^ repeat (2000, "b\n"))
+        val deepSingleLineQuote =
+          (ignore (Md.parseWith MdConfig.gfm (repeat (200, "> ") ^ "a\nb\n")); false)
+          handle MdPos.MdError e => #category e = MdPos.Limit
+      in
+        check ("nested tasks extracted in true document order",
+          List.map #text nestedTasks = ["parent1", "child1", "parent2"]
+          andalso List.map #checked nestedTasks = [false, false, true]
+          andalso List.map #index nestedTasks = [0, 1, 2]);
+        check ("invalid dotted domain before /path rejected",
+          not (String.isSubstring "<a href" badTrailingDotHost));
+        check ("valid 3rd-segment underscore & trailing underscore trimmed",
+          String.isSubstring "href=\"http://www._a.b.c\"" okThirdLabelUs
+          andalso String.isSubstring "href=\"http://www.example.com\">www.example.com</a>_" okTrailUs);
+        check ("email autolink label ending with hyphen rejected",
+          badEmailHyphen = "<p>&lt;a@foo-&gt;</p>\n");
+        check ("pathological autolinks complete in linear time",
+          String.size pathoAuto1 > 0 andalso String.size pathoAuto2 > 0
+          andalso String.isSubstring "href=\"http://example.com/\"" pathoAuto3);
+        check ("pathological [a]( and nested images complete in linear time",
+          String.size pathoInlineLink > 0 andalso String.isSubstring "<img " pathoNestedImg);
+        check ("pathological lazy blockquote & list continuations complete in linear time",
+          String.isSubstring "<blockquote>" pathoLazyQuote andalso String.isSubstring "<ul>" pathoLazyList);
+        check ("deep single-line > > > with lazy line enforces maxDepth", deepSingleLineQuote)
       end)
   ]
 

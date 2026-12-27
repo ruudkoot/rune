@@ -496,7 +496,10 @@ struct
       refused ("slots past the code", fn () => makeOf (33, [], [], NONE));
       refused ("a reference in the slots", fn () => makeOf (16, [(14, 16)], [], NONE));
       refused ("a reference past the code", fn () => makeOf (16, [(3, 40)], [], NONE));
-      refused ("a function in the slots", fn () => makeOf (16, [], [{name = "g", start = 8, entry = 0, size = 9, tables = 0, stack = NativeObject.Called {makesBase = false}}], NONE))
+      refused ("a reference site near 2^30", fn () => makeOf (16, [(1073741822, 16)], [], NONE));
+      refused ("a function in the slots", fn () => makeOf (16, [], [{name = "g", start = 8, entry = 0, size = 9, tables = 0, stack = NativeObject.Called {makesBase = false}}], NONE));
+      refused ("a function size near 2^30", fn () => makeOf (16, [], [{name = "g", start = 8, entry = 0, size = 1073741822, tables = 0, stack = NativeObject.Called {makesBase = false}}], NONE));
+      refused ("a function tables size near 2^30", fn () => makeOf (16, [], [{name = "g", start = 8, entry = 0, size = 4, tables = 1073741822, stack = NativeObject.Called {makesBase = false}}], NONE))
     end
 
   (* the object for Windows: COFF's addends are in the fields, and count

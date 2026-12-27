@@ -83,10 +83,65 @@ struct
       check ("expandLabel expands Graphviz macros", expanded = "n1@G (a->b)")
     end
 
+  fun testStrictParsingWeightedColorsAndMerge () =
+    let
+      fun raisesAttr (f : unit -> 'a) : bool =
+        (ignore (f ()); false)
+        handle DotError.DotError {code = DotError.AttrError, ...} => true
+             | _ => false
+      val weighted = DotAttr.resolveColor NONE "red;0.5:blue;0.5"
+      val hugeGray = DotAttr.resolveColor NONE "gray9999999999999999999999999"
+      val hugeBrewer = DotAttr.resolveColor (SOME "blues5") "9999999999999999999999999"
+      (* Large mergeRaw (uses StringTable O(n+m) path) preserves order & last-write-wins *)
+      val baseAttrs = List.tabulate (25, fn i => DotAst.attr ("k" ^ Int.toString i, DotAst.Ident ("v" ^ Int.toString i)))
+      val deltaAttrs = [DotAst.attr ("k5", DotAst.Ident "updated5"), DotAst.attr ("kNew", DotAst.Ident "vNew")]
+      val merged = DotAttr.mergeNodeAttrs (DotAttr.parseNodeAttrs baseAttrs, deltaAttrs)
+      val rawNames = List.map (fn {name, ...} => DotAst.idValue name) (#raw merged)
+      val k5Val = Option.map (fn {value, ...} => DotAst.idValue value)
+                    (List.find (fn {name, ...} => DotAst.idValue name = "k5") (#raw merged))
+      (* Full round-trip of typed fields when raw = [] *)
+      val eaClean = {
+        style = [], color = NONE, fillcolor = NONE, fontcolor = NONE,
+        colorscheme = SOME "blues5", fontname = NONE, fontsize = NONE, label = NONE,
+        headlabel = SOME (DotAttr.TextLabel "H"), taillabel = NONE, xlabel = NONE,
+        arrowhead = NONE, arrowtail = NONE, arrowsize = SOME 1.5, dir = NONE,
+        penwidth = NONE, constraint = SOME false, minlen = SOME 3, weight = NONE,
+        lhead = SOME "cluster_1", ltail = NONE, samehead = NONE, sametail = NONE,
+        tailport = SOME "e", headport = SOME "w", pos = NONE, lp = NONE, raw = []
+      }
+      val eaBack = DotAttr.parseEdgeAttrs (DotAttr.edgeAttrsToAst eaClean)
+    in
+      check ("weighted colorList resolves primary color", Option.map Color.toHex weighted = SOME "#ff0000");
+      check ("huge gray/brewer index returns NONE without Overflow",
+             not (Option.isSome hugeGray) andalso not (Option.isSome hugeBrewer));
+      check ("strict geometry parsers reject trailing junk and SML tilde",
+             not (Option.isSome (DotAttr.parsePos "12abc,34"))
+             andalso not (Option.isSome (DotAttr.parsePos "~1,2"))
+             andalso not (Option.isSome (DotAttr.parseRect "0,0,10x,20"))
+             andalso not (Option.isSome (DotAttr.parseMargin "1.5foo")));
+      check ("strict int/real attrs reject overflow and trailing junk",
+             raisesAttr (fn () => DotAttr.parseEdgeAttrs [DotAst.attr ("minlen", DotAst.Ident "99999999999999999999999")])
+             andalso raisesAttr (fn () => DotAttr.parseEdgeAttrs [DotAst.attr ("minlen", DotAst.Ident "2abc")])
+             andalso raisesAttr (fn () => DotAttr.parseNodeAttrs [DotAst.attr ("width", DotAst.Ident "1.5xyz")]));
+      check ("large mergeRaw preserves first-seen order and updates in place",
+             length (#raw merged) = 26
+             andalso hd rawNames = "k0"
+             andalso List.last rawNames = "kNew"
+             andalso k5Val = SOME "updated5");
+      check ("edgeAttrsToAst preserves extended typed fields when raw = []",
+             #minlen eaBack = SOME 3
+             andalso #constraint eaBack = SOME false
+             andalso #lhead eaBack = SOME "cluster_1"
+             andalso #tailport eaBack = SOME "e"
+             andalso #headport eaBack = SOME "w"
+             andalso #colorscheme eaBack = SOME "blues5")
+    end
+
   val tests =
     Test.describe "dot/attr"
       [Test.it "color-resolution-x11-brewer-hsv" testColorResolution,
-       Test.it "typed-attrs-geometry-and-macros" testTypedAttributesAndGeometry]
+       Test.it "typed-attrs-geometry-and-macros" testTypedAttributesAndGeometry,
+       Test.it "strict-parsing-weighted-colors-and-merge" testStrictParsingWeightedColorsAndMerge]
 end
 
 structure DotAttrTestsMain =

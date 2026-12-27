@@ -175,16 +175,35 @@ struct
         in if pad <> 0 then fail ("BROTLI-PAD", "non-zero padding bits at byte alignment", !(#pos r)) else () end
     end
 
+  fun availAlignedBytes (r : br) : int =
+    (#len r - !(#pos r)) + (!(#bitCnt r) div 8)
+
+  fun skipAlignedBytes (r : br, n : int) : unit =
+    let
+      val () = alignToByte r
+      val () =
+        if n > availAlignedBytes r then
+          fail ("TRUNCATED", "unexpected EOF skipping brotli metadata bytes", !(#pos r))
+        else ()
+      val fromBuf = Int.min (n, !(#bitCnt r) div 8)
+      val () = if fromBuf > 0 then dropBits (r, fromBuf * 8) else ()
+      val rem = n - fromBuf
+    in
+      #pos r := !(#pos r) + rem
+    end
+
   fun readAlignedBytes (r : br, n : int) : Word8Vector.vector =
     let
       val () = alignToByte r
+      val () =
+        if n > availAlignedBytes r then
+          fail ("TRUNCATED", "unexpected EOF reading uncompressed brotli bytes", !(#pos r))
+        else ()
       val out = Word8Array.array (n, 0w0)
       fun lp i =
         if i = n then Word8Array.vector out
         else if !(#bitCnt r) >= 8 then
           (Word8Array.update (out, i, Word8.fromInt (readBits (r, 8))); lp (i + 1))
-        else if !(#pos r) >= #len r then
-          fail ("TRUNCATED", "unexpected EOF reading uncompressed brotli bytes", !(#pos r))
         else
           (Word8Array.update (out, i, Word8Vector.sub (#data r, !(#pos r))); #pos r := !(#pos r) + 1; lp (i + 1))
     in lp 0 end
@@ -491,8 +510,19 @@ struct
 
   (* ---- Complete RFC 7932 Decoder ---- *)
 
-  fun decompressWith ({maxOutput, maxWindowBytes} : decode_options) (input : Word8Vector.vector) : Word8Vector.vector =
+  fun validateDecodeOpts ({maxOutput, maxWindowBytes} : decode_options) : unit =
+    (case maxOutput of
+       SOME m => if IntInf.< (m, IntInf.fromInt 0) then fail ("INVALID-LIMIT", "negative maxOutput limit", 0) else ()
+     | NONE => ();
+     case maxWindowBytes of
+       SOME m => if m < 0 then fail ("INVALID-LIMIT", "negative maxWindowBytes limit", 0) else ()
+     | NONE => ())
+
+  fun decompressInternal (opts as {maxOutput, maxWindowBytes} : decode_options,
+                          rejectTrailing : bool,
+                          input : Word8Vector.vector) : Word8Vector.vector * int =
     let
+      val () = validateDecodeOpts opts
       val r = newBr input
       val wbits = readWbits r
       val windowSize = Word.toInt (Word.<< (0w1, Word.fromInt wbits))
@@ -501,45 +531,36 @@ struct
           SOME cap => if windowSize > cap then fail ("BROTLI-WINDOW-LIMIT", "brotli window size exceeds maxWindowBytes", !(#pos r)) else ()
         | NONE => ()
       val maxBackwardLimit = windowSize - 16
-      (* Cap ring allocation to next power-of-2 >= maxOutput when maxOutput < windowSize so
-         small-output decodes of WBITS=24 streams stay O(min(windowSize, maxOutput)) in heap! *)
-      val ringSize =
+      val maxOutIntOpt =
         case maxOutput of
-          SOME cap =>
-            if IntInf.>= (cap, IntInf.fromInt windowSize) then windowSize
-            else
-              let
-                val c = Int.max (1024, IntInf.toInt cap)
-                fun pow2 p = if p >= c orelse p >= windowSize then Int.min (p, windowSize) else pow2 (p * 2)
-              in pow2 1024 end
-        | NONE => windowSize
+          NONE => NONE
+        | SOME cap =>
+            let val maxArr = IntInf.fromInt Word8Array.maxLen
+            in if IntInf.> (cap, maxArr) then NONE else SOME (IntInf.toInt cap) end
       val outBuf = ByteBuf.new 256
-      val totalOut = ref (IntInf.fromInt 0)
-      val ring = Word8Array.array (ringSize, 0w0)
-      val ringPos = ref 0
-      val ringMask = Word.fromInt (ringSize - 1)
       val distRing = Array.fromList [16, 15, 11, 4]
       val distIdx = ref 3
       val p1 = ref 0
       val p2 = ref 0
 
       fun checkOutCap addLen =
-        case maxOutput of
+        case maxOutIntOpt of
           SOME cap =>
-            if IntInf.> (IntInf.+ (!totalOut, IntInf.fromInt addLen), cap) then
+            if addLen > cap - ByteBuf.length outBuf then
               fail ("OUTPUT-LIMIT", "brotli decoded output exceeds maxOutput", !(#pos r))
             else ()
-        | NONE => ()
+        | NONE =>
+            (case maxOutput of
+               SOME cap =>
+                 if IntInf.> (IntInf.+ (IntInf.fromInt (ByteBuf.length outBuf), IntInf.fromInt addLen), cap) then
+                   fail ("OUTPUT-LIMIT", "brotli decoded output exceeds maxOutput", !(#pos r))
+                 else ()
+             | NONE => ())
 
       fun emitByte (b : Word8.word) =
-        let
-          val bi = Word8.toInt b
-          val rp = !ringPos
+        let val bi = Word8.toInt b
         in
           ByteBuf.pushByte (outBuf, b);
-          Word8Array.update (ring, rp, b);
-          ringPos := Word.toInt (Word.andb (Word.fromInt (rp + 1), ringMask));
-          totalOut := IntInf.+ (!totalOut, IntInf.fromInt 1);
           p2 := !p1;
           p1 := bi
         end
@@ -567,12 +588,26 @@ struct
                   val mskipBytes = readBits (r, 2)
                   val skipLen =
                     if mskipBytes = 0 then 0
-                    else readBits (r, mskipBytes * 8) + 1
-                  val _ = readAlignedBytes (r, skipLen)
+                    else
+                      let
+                        val rawSkip = readBits (r, mskipBytes * 8)
+                        val () =
+                          if mskipBytes > 1 andalso
+                             rawSkip < Word.toInt (Word.<< (0w1, Word.fromInt ((mskipBytes - 1) * 8))) then
+                            fail ("BROTLI-META", "non-canonical zero high byte in metadata MSKIPLEN", !(#pos r))
+                          else ()
+                      in rawSkip + 1 end
+                  val () = skipAlignedBytes (r, skipLen)
                 in if isLast = 1 then () else metaLoop () end
               else
                 let
-                  val mlen = readBits (r, (mnibbles + 4) * 4) + 1
+                  val mlenRaw = readBits (r, (mnibbles + 4) * 4)
+                  val () =
+                    if mnibbles > 0 andalso
+                       mlenRaw < Word.toInt (Word.<< (0w1, Word.fromInt ((mnibbles + 3) * 4))) then
+                      fail ("BROTLI-MLEN", "non-canonical zero high nibble in MNIBBLES", !(#pos r))
+                    else ()
+                  val mlen = mlenRaw + 1
                   val isUncomp = if isLast = 0 then readBits (r, 1) else 0
                 in
                   if isUncomp = 1 then
@@ -604,6 +639,7 @@ struct
                         if remMeta <= 0 then ()
                         else
                           let
+                            val bitPosBefore = !(#pos r) * 8 - !(#bitCnt r)
                             val () = maybeSwitchBlock (r, bsI)
                             val () = #rem bsI := !(#rem bsI) - 1
                             val cmd = readSym (r, Vector.sub (hI, !(#curType bsI)))
@@ -616,6 +652,10 @@ struct
                             val insLen = iBase + readBits (r, iEb)
                             val (cBase, cEb) = Vector.sub (copyTable, copyCode)
                             val copyLen = cBase + readBits (r, cEb)
+                            val () =
+                              if insLen > remMeta then
+                                fail ("BROTLI-MLEN", "insert length exceeds meta-block length", !(#pos r))
+                              else ()
 
                             fun readLits (0, remM) = remM
                               | readLits (k, remM) =
@@ -635,9 +675,8 @@ struct
                             if remAfterLits <= 0 then ()
                             else
                               let
-                                val maxBwd =
-                                  if IntInf.< (!totalOut, IntInf.fromInt maxBackwardLimit) then IntInf.toInt (!totalOut)
-                                  else maxBackwardLimit
+                                val curTotalOut = ByteBuf.length outBuf
+                                val maxBwd = Int.min (curTotalOut, maxBackwardLimit)
                                 val (dist, pushDist) =
                                   if distZero then
                                     (Array.sub (distRing, (!distIdx) mod 4), false)
@@ -685,8 +724,7 @@ struct
                                     fun copyBytes 0 = ()
                                       | copyBytes k =
                                           let
-                                            val srcIdx = Word.toInt (Word.andb (Word.fromInt (!ringPos - dist + ringSize), ringMask))
-                                            val b = Word8Array.sub (ring, srcIdx)
+                                            val b = ByteBuf.sub (outBuf, ByteBuf.length outBuf - dist)
                                           in emitByte b; copyBytes (k - 1) end
                                     val () = copyBytes copyLen
                                   in cmdLoop (remAfterLits - copyLen) end
@@ -709,6 +747,11 @@ struct
                                     val () = if wLen > remAfterLits then
                                                fail ("BROTLI-MLEN", "dictionary word exceeds meta-block length", !(#pos r))
                                              else ()
+                                    val bitPosAfter = !(#pos r) * 8 - !(#bitCnt r)
+                                    val () =
+                                      if insLen = 0 andalso wLen = 0 andalso bitPosAfter = bitPosBefore then
+                                        fail ("BROTLI-CORRUPT", "zero-progress brotli command", !(#pos r))
+                                      else ()
                                     val () = emitVec wordBytes
                                   in cmdLoop (remAfterLits - wLen) end
                               end
@@ -720,7 +763,15 @@ struct
         end
       val () = metaLoop ()
       val () = alignToByte r
-    in ByteBuf.toVector outBuf end
+      val consumed = !(#pos r) - (!(#bitCnt r) div 8)
+      val () =
+        if rejectTrailing andalso consumed < #len r then
+          fail ("BROTLI-TRAILING", "trailing garbage after brotli stream", consumed)
+        else ()
+    in (ByteBuf.toVector outBuf, consumed) end
+
+  fun decompressWith (opts : decode_options) (input : Word8Vector.vector) : Word8Vector.vector =
+    #1 (decompressInternal (opts, true, input))
 
   fun decompressWithLimit maxOut v =
     decompressWith {maxOutput = Option.map IntInf.fromInt maxOut, maxWindowBytes = SOME defaultMaxWindowBytes} v
@@ -774,53 +825,56 @@ struct
      writeBits (w, 1, 1); (* ISLASTEMPTY = 1 *)
      bwAlign w)
 
-  (* Write an RFC 7932 prefix code (simple for 1..4 symbols, complex with flat CL code otherwise) *)
-  fun writePrefixCode (w : bw, lens : int array, alphaSize : int) =
+  (* Write an RFC 7932 prefix code (simple for 1..4 symbols, complex with flat CL code otherwise).
+     Returns a fresh emit-length array (with 0-bit length for 0/1-symbol simple codes!). *)
+  fun writePrefixCode (w : bw, origLens : int array, alphaSize : int) : int array =
     let
       val active = ref ([] : int list)
-      fun collect i = if i = alphaSize then () else (if Array.sub (lens, i) > 0 then active := i :: !active else (); collect (i + 1))
+      fun collect i = if i = alphaSize then () else (if Array.sub (origLens, i) > 0 then active := i :: !active else (); collect (i + 1))
       val () = collect 0
       val syms = List.rev (!active)
       val n = length syms
+      val emitLens = Array.array (alphaSize, 0)
     in
       if n = 0 then
-        (* 1-symbol simple code for symbol 0 *)
-        (writeBits (w, 1, 2); writeBits (w, 0, 2); writeBits (w, 0, ceilLog2 alphaSize))
+        (* 1-symbol simple code for symbol 0 (0 bits per symbol) *)
+        (writeBits (w, 1, 2); writeBits (w, 0, 2); writeBits (w, 0, ceilLog2 alphaSize); emitLens)
       else if n = 1 then
-        (writeBits (w, 1, 2); writeBits (w, 0, 2); writeBits (w, hd syms, ceilLog2 alphaSize))
+        (* 1-symbol simple code for hd syms (0 bits per symbol in RFC 7932!) *)
+        (writeBits (w, 1, 2); writeBits (w, 0, 2); writeBits (w, hd syms, ceilLog2 alphaSize); emitLens)
       else if n = 2 then
         let val s0 = hd syms val s1 = hd (tl syms) val ab = ceilLog2 alphaSize
         in
-          Array.update (lens, s0, 1); Array.update (lens, s1, 1);
-          writeBits (w, 1, 2); writeBits (w, 1, 2); writeBits (w, s0, ab); writeBits (w, s1, ab)
+          Array.update (emitLens, s0, 1); Array.update (emitLens, s1, 1);
+          writeBits (w, 1, 2); writeBits (w, 1, 2); writeBits (w, s0, ab); writeBits (w, s1, ab);
+          emitLens
         end
       else if n = 3 then
         (case syms of
            [s0, s1, s2] =>
              let val ab = ceilLog2 alphaSize
              in
-               Array.update (lens, s0, 1); Array.update (lens, s1, 2); Array.update (lens, s2, 2);
+               Array.update (emitLens, s0, 1); Array.update (emitLens, s1, 2); Array.update (emitLens, s2, 2);
                writeBits (w, 1, 2); writeBits (w, 2, 2);
-               writeBits (w, s0, ab); writeBits (w, s1, ab); writeBits (w, s2, ab)
+               writeBits (w, s0, ab); writeBits (w, s1, ab); writeBits (w, s2, ab);
+               emitLens
              end
-         | _ => ())
+         | _ => emitLens)
       else if n = 4 then
         (case syms of
            [s0, s1, s2, s3] =>
              let val ab = ceilLog2 alphaSize
              in
-               Array.update (lens, s0, 2); Array.update (lens, s1, 2); Array.update (lens, s2, 2); Array.update (lens, s3, 2);
+               Array.update (emitLens, s0, 2); Array.update (emitLens, s1, 2); Array.update (emitLens, s2, 2); Array.update (emitLens, s3, 2);
                writeBits (w, 1, 2); writeBits (w, 3, 2);
                writeBits (w, s0, ab); writeBits (w, s1, ab); writeBits (w, s2, ab); writeBits (w, s3, ab);
-               writeBits (w, 0, 1)
+               writeBits (w, 0, 1);
+               emitLens
              end
-         | _ => ())
+         | _ => emitLens)
       else
         (* Complex prefix code using fixed 4-bit code lengths for CL symbols 0..15 (Kraft sum = 16 * 1/16 = 1!) *)
         let
-          (* Emit HSKIP = 0, and give all 16 symbols 0..15 length 4 (code 01 in clFixed -> (2, 4), LSB bits = 1)
-             and symbols 16, 17 length 0 (code 00 in clFixed -> (2, 0), LSB bits = 0).
-             Order: [1,2,3,4,0,5,17,6,16,7,8,9,10,11,12,13,14,15] -> 16 * (32/16) = 32! *)
           val () = writeBits (w, 0, 2) (* HSKIP = 0 *)
           fun emitCl i =
             if i = 18 then ()
@@ -832,18 +886,19 @@ struct
                 emitCl (i + 1)
               end
           val () = emitCl 0
-          (* Canonical 4-bit code for symbol c in 0..15 is simply bitRev(c, 4)! *)
           val symSpace = ref 32768
           fun emitSymLens i =
             if i >= alphaSize orelse !symSpace <= 0 then ()
             else
-              let val l = Array.sub (lens, i)
+              let val l = Array.sub (origLens, i)
               in
+                Array.update (emitLens, i, l);
                 writeBits (w, DeflateHuff.reverseBits (l, 4), 4);
                 if l > 0 then symSpace := !symSpace - Word.toInt (Word.>> (0w32768, Word.fromInt l)) else ();
                 emitSymLens (i + 1)
               end
-        in emitSymLens 0 end
+          val () = emitSymLens 0
+        in emitLens end
     end
 
   fun encodeInsertCode (len : int) : int * int * int =
@@ -974,30 +1029,30 @@ struct
         val () = writeBits (tmp, 0, 2)           (* context mode = LSB6 *)
         val () = writeBits (tmp, 0, 1)           (* NTREESL = 1 *)
         val () = writeBits (tmp, 0, 1)           (* NTREESD = 1 *)
-        val () = writePrefixCode (tmp, litLens, 256)
-        val () = writePrefixCode (tmp, cmdLens, 704)
-        val () = writePrefixCode (tmp, distLens, 64)
-        val litCodes = DeflateHuff.buildEncodeCodes (litLens, 15)
-        val cmdCodes = DeflateHuff.buildEncodeCodes (cmdLens, 15)
-        val distCodes = DeflateHuff.buildEncodeCodes (distLens, 15)
+        val emitLitLens = writePrefixCode (tmp, litLens, 256)
+        val emitCmdLens = writePrefixCode (tmp, cmdLens, 704)
+        val emitDistLens = writePrefixCode (tmp, distLens, 64)
+        val litCodes = DeflateHuff.buildEncodeCodes (emitLitLens, 15)
+        val cmdCodes = DeflateHuff.buildEncodeCodes (emitCmdLens, 15)
+        val distCodes = DeflateHuff.buildEncodeCodes (emitDistLens, 15)
 
         val () = List.app (fn Tok {litOff, litLen, copyLen, dist} =>
           let
             val (ic, iExtra, iEb) = encodeInsertCode litLen
             val (cc, cExtra, cEb) = encodeCopyCode (if copyLen = 0 then 2 else copyLen)
             val cmd = makeCmdCode (ic, cc)
-            val () = writeBits (tmp, Array.sub (cmdCodes, cmd), Array.sub (cmdLens, cmd))
+            val () = writeBits (tmp, Array.sub (cmdCodes, cmd), Array.sub (emitCmdLens, cmd))
             val () = writeBits (tmp, iExtra, iEb)
             val () = writeBits (tmp, cExtra, cEb)
             fun emitL i =
               if i = litLen then ()
               else (let val b = Word8.toInt (Word8Vector.sub (data, litOff + i))
-                    in writeBits (tmp, Array.sub (litCodes, b), Array.sub (litLens, b)) end; emitL (i + 1))
+                    in writeBits (tmp, Array.sub (litCodes, b), Array.sub (emitLitLens, b)) end; emitL (i + 1))
             val () = emitL 0
             val () =
               if copyLen > 0 then
                 let val (dc, dExtra, dEb) = encodeDistCode dist
-                in writeBits (tmp, Array.sub (distCodes, dc), Array.sub (distLens, dc)); writeBits (tmp, dExtra, dEb) end
+                in writeBits (tmp, Array.sub (distCodes, dc), Array.sub (emitDistLens, dc)); writeBits (tmp, dExtra, dEb) end
               else ()
           in () end) tokens
 
@@ -1011,26 +1066,26 @@ struct
            writeBits (w, 0, 1); writeBits (w, 0, 1); writeBits (w, 0, 1);
            writeBits (w, 0, 2); writeBits (w, 0, 4); writeBits (w, 0, 2);
            writeBits (w, 0, 1); writeBits (w, 0, 1);
-           writePrefixCode (w, litLens, 256);
-           writePrefixCode (w, cmdLens, 704);
-           writePrefixCode (w, distLens, 64);
+           ignore (writePrefixCode (w, litLens, 256));
+           ignore (writePrefixCode (w, cmdLens, 704));
+           ignore (writePrefixCode (w, distLens, 64));
            List.app (fn Tok {litOff, litLen, copyLen, dist} =>
              let
                val (ic, iExtra, iEb) = encodeInsertCode litLen
                val (cc, cExtra, cEb) = encodeCopyCode (if copyLen = 0 then 2 else copyLen)
                val cmd = makeCmdCode (ic, cc)
-               val () = writeBits (w, Array.sub (cmdCodes, cmd), Array.sub (cmdLens, cmd))
+               val () = writeBits (w, Array.sub (cmdCodes, cmd), Array.sub (emitCmdLens, cmd))
                val () = writeBits (w, iExtra, iEb)
                val () = writeBits (w, cExtra, cEb)
                fun emitL i =
                  if i = litLen then ()
                  else (let val b = Word8.toInt (Word8Vector.sub (data, litOff + i))
-                       in writeBits (w, Array.sub (litCodes, b), Array.sub (litLens, b)) end; emitL (i + 1))
+                       in writeBits (w, Array.sub (litCodes, b), Array.sub (emitLitLens, b)) end; emitL (i + 1))
                val () = emitL 0
                val () =
                  if copyLen > 0 then
                    let val (dc, dExtra, dEb) = encodeDistCode dist
-                   in writeBits (w, Array.sub (distCodes, dc), Array.sub (distLens, dc)); writeBits (w, dExtra, dEb) end
+                   in writeBits (w, Array.sub (distCodes, dc), Array.sub (emitDistLens, dc)); writeBits (w, dExtra, dEb) end
                  else ()
              in () end) tokens)
       end
@@ -1066,64 +1121,96 @@ struct
   type inflater = {
     opts : decode_options,
     inChunks : Word8Vector.vector list ref,
-    inBytes : int ref,
+    inBytes : IntInf.int ref,
     totalOut : IntInf.int ref,
-    done : bool ref
+    done : bool ref,
+    failed : {code : string, message : string, byteOffset : int} option ref
   }
 
-  fun newInflater opts : inflater = {
-    opts = opts,
-    inChunks = ref [],
-    inBytes = ref 0,
-    totalOut = ref 0,
-    done = ref false
-  }
+  fun newInflater opts : inflater =
+    (validateDecodeOpts opts;
+     {opts = opts,
+      inChunks = ref [],
+      inBytes = ref (IntInf.fromInt 0),
+      totalOut = ref (IntInf.fromInt 0),
+      done = ref false,
+      failed = ref NONE})
 
   fun inflaterStats (inf : inflater) : stats =
-    {totalIn = IntInf.fromInt (!(#inBytes inf)),
+    {totalIn = !(#inBytes inf),
      totalOut = !(#totalOut inf),
      finished = !(#done inf)}
 
   fun inflateInto (inf : inflater, sl : Word8VectorSlice.slice, emit : Word8VectorSlice.slice -> unit) =
-    if !(#done inf) then {consumed = 0, finished = true}
-    else
-      let
-        val n = Word8VectorSlice.length sl
-        val () = if n > 0 then (#inChunks inf := Word8VectorSlice.vector sl :: !(#inChunks inf); #inBytes inf := !(#inBytes inf) + n) else ()
-        val full = Word8Vector.concat (List.rev (!(#inChunks inf)))
-        val res =
-          if Word8Vector.length full = 0 then NONE
-          else (SOME (decompressWith (#opts inf) full))
-               handle Deflate.CompressError {code = "TRUNCATED", ...} => NONE
-      in
-        case res of
-          NONE => {consumed = n, finished = false}
-        | SOME out =>
-            (#done inf := true;
-             #inChunks inf := [];
-             #totalOut inf := IntInf.fromInt (Word8Vector.length out);
-             if Word8Vector.length out > 0 then emit (Word8VectorSlice.full out) else ();
-             {consumed = n, finished = true})
-      end
+    case !(#failed inf) of
+      SOME {code, message, byteOffset} => fail (code, message, byteOffset)
+    | NONE =>
+      if !(#done inf) then {consumed = 0, finished = true}
+      else
+        let
+          val n = Word8VectorSlice.length sl
+          val prevLen = IntInf.toInt (!(#inBytes inf)) handle Overflow => 0
+          val () =
+            if n > 0 then
+              (#inChunks inf := Word8VectorSlice.vector sl :: !(#inChunks inf);
+               #inBytes inf := IntInf.+ (!(#inBytes inf), IntInf.fromInt n))
+            else ()
+          val full = Word8Vector.concat (List.rev (!(#inChunks inf)))
+          val res =
+            if Word8Vector.length full = 0 then NONE
+            else
+              (SOME (decompressInternal (#opts inf, false, full)))
+              handle Deflate.CompressError {code = "TRUNCATED", ...} => NONE
+                   | Deflate.CompressError (e as {code, message, byteOffset}) =>
+                       (#failed inf := SOME e; fail (code, message, byteOffset))
+        in
+          case res of
+            NONE => {consumed = n, finished = false}
+          | SOME (out, totalConsumed) =>
+              let
+                val sliceConsumed = Int.max (0, Int.min (n, totalConsumed - prevLen))
+                val unused = n - sliceConsumed
+              in
+                #inBytes inf := IntInf.- (!(#inBytes inf), IntInf.fromInt unused);
+                #done inf := true;
+                #inChunks inf := [];
+                #totalOut inf := IntInf.fromInt (Word8Vector.length out);
+                if Word8Vector.length out > 0 then emit (Word8VectorSlice.full out) else ();
+                {consumed = sliceConsumed, finished = true}
+              end
+        end
 
   fun inflateChunk (inf : inflater, sl : Word8VectorSlice.slice) =
-    if !(#done inf) then {out = Word8Vector.fromList [], consumed = 0, finished = true}
-    else
-      let
-        val n = Word8VectorSlice.length sl
-        val () = if n > 0 then (#inChunks inf := Word8VectorSlice.vector sl :: !(#inChunks inf); #inBytes inf := !(#inBytes inf) + n) else ()
-      in {out = Word8Vector.fromList [], consumed = n, finished = false} end
+    case !(#failed inf) of
+      SOME {code, message, byteOffset} => fail (code, message, byteOffset)
+    | NONE =>
+      if !(#done inf) then {out = Word8Vector.fromList [], consumed = 0, finished = true}
+      else
+        let
+          val n = Word8VectorSlice.length sl
+          val () =
+            if n > 0 then
+              (#inChunks inf := Word8VectorSlice.vector sl :: !(#inChunks inf);
+               #inBytes inf := IntInf.+ (!(#inBytes inf), IntInf.fromInt n))
+            else ()
+        in {out = Word8Vector.fromList [], consumed = n, finished = false} end
 
   fun finishInflate (inf : inflater) =
-    if !(#done inf) then Word8Vector.fromList []
-    else
-      let
-        val () = #done inf := true
-        val raw = Word8Vector.concat (List.rev (!(#inChunks inf)))
-        val () = #inChunks inf := []
-        val out = decompressWith (#opts inf) raw
-        val () = #totalOut inf := IntInf.fromInt (Word8Vector.length out)
-      in out end
+    case !(#failed inf) of
+      SOME {code, message, byteOffset} => fail (code, message, byteOffset)
+    | NONE =>
+      if !(#done inf) then Word8Vector.fromList []
+      else
+        let
+          val raw = Word8Vector.concat (List.rev (!(#inChunks inf)))
+          val () = #inChunks inf := []
+          val out =
+            decompressWith (#opts inf) raw
+            handle Deflate.CompressError (e as {code, message, byteOffset}) =>
+              (#failed inf := SOME e; fail (code, message, byteOffset))
+          val () = #done inf := true
+          val () = #totalOut inf := IntInf.fromInt (Word8Vector.length out)
+        in out end
 
   type deflater = {
     level : Deflate.level,

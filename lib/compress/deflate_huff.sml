@@ -130,7 +130,8 @@ struct
   type decode_table = {
     primary : int vector,
     sub : int vector,
-    empty : bool
+    empty : bool,
+    maxLen : int
   }
 
   val emptyPrimary : int vector = Vector.tabulate (primarySize, fn _ => 0)
@@ -157,7 +158,7 @@ struct
       | Ok (maxLen, nonZero) =>
           if nonZero = 0 then
             if allowEmpty then
-              Ok {primary = emptyPrimary, sub = emptySub, empty = true}
+              Ok {primary = emptyPrimary, sub = emptySub, empty = true, maxLen = 0}
             else
               Err EmptyTree
           else
@@ -274,7 +275,7 @@ struct
                       end
                   val () = pass2 0
                 in
-                  Ok {primary = Array.vector prim, sub = Array.vector sub, empty = false}
+                  Ok {primary = Array.vector prim, sub = Array.vector sub, empty = false, maxLen = maxLen}
                 end
             end
     end

@@ -22,8 +22,9 @@ structure GraphCommunity :> GRAPH_COMMUNITY
 | [`GraphCommunity`](../str/GraphCommunity.md) | Community detection, k-core/k-truss, triangles, structural cohesion, link prediction, and multilevel coarsening. | [lib/graph/graph\_community.sml](../../../../lib/graph/graph_community.sml) |
 
 Community detection, k-core/k-truss, triangles, structural cohesion,
-link prediction, and multilevel coarsening (for Lanczos spectral clustering,
-see `GraphCommunitySpectral` in `lib/graph/sparse`).
+link prediction, and multilevel coarsening.
+
+For Lanczos spectral clustering, see `GraphCommunitySpectral` in `lib/graph/sparse`.
 
 ## Interface
 

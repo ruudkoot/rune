@@ -21,7 +21,7 @@ visual layout and rendering live in `lib/dot/viz`.
 | [`DOT_DOC`](sig/DOT_DOC.md) | Lossless span-preserving Concrete Syntax Tree (CST) for minimal-diff editing of Graphviz DOT documents. |
 | [`DOT_ERROR`](sig/DOT_ERROR.md) | Structured error codes, spans, and exceptions for `lib/dot`. |
 | [`DOT_HTML`](sig/DOT_HTML.md) | Graphviz HTML-like label AST and iterative depth-capped parser with W3C HTML entity decoding via `lib/entities`. |
-| [`DOT_LEX`](sig/DOT_LEX.md) | Lexer for the Graphviz DOT language supporting keywords, unquoted and UTF-8 identifiers, numerals, double-quoted strings with line continuation and escapes, balanced HTML-like strings, and C/C++/\# comments. |
+| [`DOT_LEX`](sig/DOT_LEX.md) | Lexer for the Graphviz DOT language with spans and byte offsets. |
 | [`DOT_LIMITS`](sig/DOT_LIMITS.md) | Resource caps and DoS guards for DOT lexing, parsing, HTML labels, and xdot. |
 | [`DOT_PARSE`](sig/DOT_PARSE.md) | Iterative, depth-capped parser for the Graphviz DOT language. |
 | [`DOT_PRINT`](sig/DOT_PRINT.md) | Pretty-printer and compact formatter for Graphviz [`DotAst.graph`](sig/DOT_AST.md#type-graph) values. |

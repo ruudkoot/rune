@@ -159,7 +159,7 @@ sig
   (* `newZipDeflater opts` allocates a streaming ZIP Method 14 encoder. *)
   val newZipDeflater : encode_options -> deflater
 
-  (* `newAloneDeflater opts` allocates a streaming standalone `.lzma` encoder (writes unknown-size header + EOPM). *)
+  (* `newAloneDeflater opts` allocates a streaming standalone `.lzma` encoder configured by `opts`. *)
   val newAloneDeflater : encode_options -> deflater
 
   (* `newRawDeflater opts` allocates a streaming raw LZMA1 encoder (no container header, suitable for 7z Method `03 01 01`). *)

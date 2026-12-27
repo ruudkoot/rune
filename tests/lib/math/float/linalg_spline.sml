@@ -283,12 +283,56 @@ struct
         fn () => ns5NoInt (0.0 / 0.0))
     end
 
+  fun splineAuditRegressions () =
+    let
+      (* 1. PCHIP with tiny 1e-200 values: sameSign must not underflow dPrev * dCur to 0 *)
+      val xsTiny = Vector.fromList [0.0, 1.0, 2.0, 3.0]
+      val ysTiny = Vector.fromList [0.0, 1.0e~200, 2.0e~200, 3.0e~200]
+      val sTinyPchip = Spline.fit Spline.MonotonePchip (xsTiny, ysTiny)
+      val d1Tiny = Spline.deriv (sTinyPchip, 1.0)
+      val d0Tiny = Spline.deriv (sTinyPchip, 0.0)
+
+      (* 2. naturalCubicBasis at extreme knot scales (1e-90 and 1e90): no Householder overflow/underflow *)
+      val nsMicro = Spline.naturalCubicBasis {
+        knots = Vector.fromList [0.0, 0.5e~90, 1.0e~90],
+        includeIntercept = false
+      }
+      val nsMacro = Spline.naturalCubicBasis {
+        knots = Vector.fromList [0.0, 0.5e90, 1.0e90],
+        includeIntercept = false
+      }
+      val vMicro = nsMicro 0.25e~90
+      val vMicroAt0 = nsMicro 0.0
+      val vMacro = nsMacro 0.25e90
+      val vMacroAt0 = nsMacro 0.0
+      val vRef = Spline.naturalCubicBasis {
+        knots = Vector.fromList [0.0, 0.5, 1.0],
+        includeIntercept = false
+      } 0.25
+    in
+      check ("PCHIP tiny 1e-200 linear data keeps exact slope 1e-200",
+        Real.abs (d1Tiny - 1.0e~200) <= 1.0e~212
+        andalso Real.abs (d0Tiny - 1.0e~200) <= 1.0e~212);
+      check ("naturalCubicBasis micro scale 1e-90 matches unit scale",
+        Vector.all Real.isFinite vMicro
+        andalso vecApprox (1.0e~12, vMicroAt0, Vector.fromList [0.0, 0.0])
+        andalso vecApprox (1.0e~11, vMicro, vRef));
+      check ("naturalCubicBasis macro scale 1e90 matches unit scale",
+        Vector.all Real.isFinite vMacro
+        andalso vecApprox (1.0e~12, vMacroAt0, Vector.fromList [0.0, 0.0])
+        andalso vecApprox (1.0e~11, vMacro, vRef));
+      Expect.raises ("Spline.fit secant overflow raises MathError.Domain", isDomainError,
+        fn () => Spline.fit Spline.MonotonePchip
+          (Vector.fromList [0.0, 1.0e~300], Vector.fromList [0.0, 1.0e100]))
+    end
+
   val tests =
     Test.describe "math/float/spline"
       [Test.it "spline-cubic-exactness" splineCubicExactness,
        Test.it "spline-pchip-akima" splinePchipAndAkima,
        Test.it "bspline-basis-and-derivs" bsplineBasisAndDerivsTests,
-       Test.it "natural-cubic-basis" naturalCubicBasisTests]
+       Test.it "natural-cubic-basis" naturalCubicBasisTests,
+       Test.it "spline-audit-regressions" splineAuditRegressions]
 end
 
 structure MathLinAlgSplineTestsMain =

@@ -21,6 +21,7 @@ struct
     startPos : SourcePos.pos option,
     inComment : bool,
     commentStar : bool,
+    slashPending : bool,
     inQuote : char option,
     escaped : bool,
     parenDepth : int,
@@ -48,6 +49,7 @@ struct
     startPos = NONE,
     inComment = false,
     commentStar = false,
+    slashPending = false,
     inQuote = NONE,
     escaped = false,
     parenDepth = 0,
@@ -192,6 +194,7 @@ struct
                 loop (idx + 1, {
                   cfg = cfg, offset = off', line = ln', col = col',
                   startPos = #startPos d, inComment = false, commentStar = false,
+                  slashPending = false,
                   inQuote = NONE, escaped = false, parenDepth = #parenDepth d,
                   brackDepth = #brackDepth d, ruleCount = #ruleCount d,
                   selCount = #selCount d, stack = #stack d, buf = #buf d
@@ -200,6 +203,7 @@ struct
                 loop (idx + 1, {
                   cfg = cfg, offset = off', line = ln', col = col',
                   startPos = #startPos d, inComment = true, commentStar = (c = #"*"),
+                  slashPending = false,
                   inQuote = NONE, escaped = false, parenDepth = #parenDepth d,
                   brackDepth = #brackDepth d, ruleCount = #ruleCount d,
                   selCount = #selCount d, stack = #stack d, buf = #buf d
@@ -216,6 +220,7 @@ struct
                 loop (idx + 1, {
                   cfg = cfg, offset = off', line = ln', col = col',
                   startPos = #startPos d, inComment = false, commentStar = false,
+                  slashPending = false,
                   inQuote = inQ', escaped = esc', parenDepth = #parenDepth d,
                   brackDepth = #brackDepth d, ruleCount = #ruleCount d,
                   selCount = #selCount d, stack = #stack d, buf = buf'
@@ -225,20 +230,20 @@ struct
               loop (idx + 1, {
                 cfg = cfg, offset = off', line = ln', col = col',
                 startPos = #startPos d, inComment = false, commentStar = false,
+                slashPending = false,
                 inQuote = NONE, escaped = false, parenDepth = #parenDepth d,
                 brackDepth = #brackDepth d, ruleCount = #ruleCount d,
                 selCount = #selCount d, stack = #stack d, buf = c :: #buf d
               }, evsRev)
-            else if c = #"/" andalso null (#buf d) andalso false then
-              (* '/' handling below via peeking or buffer *)
-              loop (idx + 1, d, evsRev)
-            else if c = #"*" andalso (case #buf d of #"/" :: _ => true | _ => false) then
+            else if #slashPending d andalso c = #"*" then
               let
-                val buf' = tl (#buf d)
+                val buf' = case #buf d of #"/" :: rest => rest | other => other
+                val sp' = if null buf' then NONE else #startPos d
               in
                 loop (idx + 1, {
                   cfg = cfg, offset = off', line = ln', col = col',
-                  startPos = #startPos d, inComment = true, commentStar = false,
+                  startPos = sp', inComment = true, commentStar = false,
+                  slashPending = false,
                   inQuote = NONE, escaped = false, parenDepth = #parenDepth d,
                   brackDepth = #brackDepth d, ruleCount = #ruleCount d,
                   selCount = #selCount d, stack = #stack d, buf = buf'
@@ -250,6 +255,7 @@ struct
                 loop (idx + 1, {
                   cfg = cfg, offset = off', line = ln', col = col',
                   startPos = sp0, inComment = false, commentStar = false,
+                  slashPending = false,
                   inQuote = NONE, escaped = true, parenDepth = #parenDepth d,
                   brackDepth = #brackDepth d, ruleCount = #ruleCount d,
                   selCount = #selCount d, stack = #stack d, buf = c :: #buf d
@@ -261,6 +267,7 @@ struct
                 loop (idx + 1, {
                   cfg = cfg, offset = off', line = ln', col = col',
                   startPos = sp0, inComment = false, commentStar = false,
+                  slashPending = false,
                   inQuote = SOME c, escaped = false, parenDepth = #parenDepth d,
                   brackDepth = #brackDepth d, ruleCount = #ruleCount d,
                   selCount = #selCount d, stack = #stack d, buf = c :: #buf d
@@ -275,6 +282,7 @@ struct
                 loop (idx + 1, {
                   cfg = cfg, offset = off', line = ln', col = col',
                   startPos = sp0, inComment = false, commentStar = false,
+                  slashPending = false,
                   inQuote = NONE, escaped = false, parenDepth = pd',
                   brackDepth = #brackDepth d, ruleCount = #ruleCount d,
                   selCount = #selCount d, stack = #stack d, buf = c :: #buf d
@@ -284,6 +292,7 @@ struct
               loop (idx + 1, {
                 cfg = cfg, offset = off', line = ln', col = col',
                 startPos = #startPos d, inComment = false, commentStar = false,
+                slashPending = false,
                 inQuote = NONE, escaped = false, parenDepth = Int.max (0, #parenDepth d - 1),
                 brackDepth = #brackDepth d, ruleCount = #ruleCount d,
                 selCount = #selCount d, stack = #stack d, buf = c :: #buf d
@@ -297,6 +306,7 @@ struct
                 loop (idx + 1, {
                   cfg = cfg, offset = off', line = ln', col = col',
                   startPos = sp0, inComment = false, commentStar = false,
+                  slashPending = false,
                   inQuote = NONE, escaped = false, parenDepth = #parenDepth d,
                   brackDepth = bd', ruleCount = #ruleCount d,
                   selCount = #selCount d, stack = #stack d, buf = c :: #buf d
@@ -306,6 +316,7 @@ struct
               loop (idx + 1, {
                 cfg = cfg, offset = off', line = ln', col = col',
                 startPos = #startPos d, inComment = false, commentStar = false,
+                slashPending = false,
                 inQuote = NONE, escaped = false, parenDepth = #parenDepth d,
                 brackDepth = Int.max (0, #brackDepth d - 1), ruleCount = #ruleCount d,
                 selCount = #selCount d, stack = #stack d, buf = c :: #buf d
@@ -320,13 +331,16 @@ struct
                 if String.isPrefix "@" txt then
                   let
                     val (atName, pre) = splitAtHead txt
-                    val nested = (atName = "media" orelse atName = "supports")
+                    val nested =
+                      atName = "media" orelse atName = "supports" orelse atName = "layer"
+                      orelse atName = "container" orelse atName = "scope" orelse atName = "document"
                     val ev = StartAtRule {name = atName, prelude = pre}
                     val fr = AtFrame {name = atName, nestedRules = nested}
                   in
                     loop (idx + 1, {
                       cfg = cfg, offset = off', line = ln', col = col',
                       startPos = NONE, inComment = false, commentStar = false,
+                      slashPending = false,
                       inQuote = NONE, escaped = false, parenDepth = 0, brackDepth = 0,
                       ruleCount = rc', selCount = #selCount d,
                       stack = fr :: #stack d, buf = []
@@ -346,6 +360,7 @@ struct
                     loop (idx + 1, {
                       cfg = cfg, offset = off', line = ln', col = col',
                       startPos = NONE, inComment = false, commentStar = false,
+                      slashPending = false,
                       inQuote = NONE, escaped = false, parenDepth = 0, brackDepth = 0,
                       ruleCount = rc', selCount = sc',
                       stack = RuleFrame :: #stack d, buf = []
@@ -369,6 +384,7 @@ struct
                     loop (idx + 1, {
                       cfg = cfg, offset = off', line = ln', col = col',
                       startPos = NONE, inComment = false, commentStar = false,
+                      slashPending = false,
                       inQuote = NONE, escaped = false, parenDepth = 0, brackDepth = 0,
                       ruleCount = #ruleCount d, selCount = #selCount d,
                       stack = #stack d, buf = []
@@ -383,6 +399,7 @@ struct
                     loop (idx + 1, {
                       cfg = cfg, offset = off', line = ln', col = col',
                       startPos = NONE, inComment = false, commentStar = false,
+                      slashPending = false,
                       inQuote = NONE, escaped = false, parenDepth = 0, brackDepth = 0,
                       ruleCount = rc', selCount = #selCount d,
                       stack = #stack d, buf = []
@@ -392,6 +409,7 @@ struct
                   loop (idx + 1, {
                     cfg = cfg, offset = off', line = ln', col = col',
                     startPos = NONE, inComment = false, commentStar = false,
+                    slashPending = false,
                     inQuote = NONE, escaped = false, parenDepth = 0, brackDepth = 0,
                     ruleCount = #ruleCount d, selCount = #selCount d,
                     stack = #stack d, buf = []
@@ -416,15 +434,16 @@ struct
                         loop (idx + 1, {
                           cfg = cfg, offset = off', line = ln', col = col',
                           startPos = NONE, inComment = false, commentStar = false,
+                          slashPending = false,
                           inQuote = NONE, escaped = false, parenDepth = 0, brackDepth = 0,
                           ruleCount = #ruleCount d, selCount = #selCount d,
                           stack = rest, buf = []
                         }, (EndRule, spEnd) :: evsRev1)
                       end
-                  | AtFrame {name, ...} :: rest =>
+                  | AtFrame {name, nestedRules} :: rest =>
                       let
                         val evsRev1 =
-                          if txt = "" then evsRev
+                          if nestedRules orelse txt = "" then evsRev
                           else
                             case parseDeclString txt of
                                 SOME ev => (ev, sp) :: evsRev
@@ -433,6 +452,7 @@ struct
                         loop (idx + 1, {
                           cfg = cfg, offset = off', line = ln', col = col',
                           startPos = NONE, inComment = false, commentStar = false,
+                          slashPending = false,
                           inQuote = NONE, escaped = false, parenDepth = 0, brackDepth = 0,
                           ruleCount = #ruleCount d, selCount = #selCount d,
                           stack = rest, buf = []
@@ -445,6 +465,7 @@ struct
                         loop (idx + 1, {
                           cfg = cfg, offset = off', line = ln', col = col',
                           startPos = NONE, inComment = false, commentStar = false,
+                          slashPending = false,
                           inQuote = NONE, escaped = false, parenDepth = 0, brackDepth = 0,
                           ruleCount = #ruleCount d, selCount = #selCount d,
                           stack = [], buf = []
@@ -460,6 +481,7 @@ struct
                 loop (idx + 1, {
                   cfg = cfg, offset = off', line = ln', col = col',
                   startPos = sp0, inComment = false, commentStar = false,
+                  slashPending = (c = #"/"),
                   inQuote = NONE, escaped = false, parenDepth = #parenDepth d,
                   brackDepth = #brackDepth d, ruleCount = #ruleCount d,
                   selCount = #selCount d, stack = #stack d,
@@ -479,8 +501,16 @@ struct
       val sp = SourcePos.spanAt (CssConfig.sourceNameOf cfg, endPos)
       val txt = bufString (#buf d)
       val () =
-        if strict andalso not (null (#stack d)) then
-          streamFail (cfg, CssPos.Syntax, "E_UNCLOSED_BLOCK", "unclosed CSS block at EOF", endPos)
+        if strict then
+          if isSome (#inQuote d) then
+            streamFail (cfg, CssPos.Lexical, "E_UNCLOSED_STRING", "unclosed CSS string at EOF", endPos)
+          else if #inComment d then
+            streamFail (cfg, CssPos.Lexical, "E_UNCLOSED_COMMENT", "unclosed CSS comment at EOF", endPos)
+          else if #parenDepth d > 0 orelse #brackDepth d > 0 then
+            streamFail (cfg, CssPos.Syntax, "E_UNCLOSED_BLOCK", "unclosed CSS delimiter at EOF", endPos)
+          else if not (null (#stack d)) then
+            streamFail (cfg, CssPos.Syntax, "E_UNCLOSED_BLOCK", "unclosed CSS block at EOF", endPos)
+          else ()
         else ()
       val tailEvs =
         if txt <> "" andalso String.isPrefix "@" txt andalso null (#stack d) then
@@ -631,7 +661,15 @@ struct
              emit ("@" ^ name ^ (if prelude = "" then "" else " " ^ prelude) ^ " {\n"))
         | EndAtRule {name} =>
             (case !stack of
-                 WAt _ :: rest => (stack := rest; emit "}\n")
+                 WAt openName :: rest =>
+                   if Ascii.toLower openName = Ascii.toLower name then
+                     (stack := rest; emit "}\n")
+                   else
+                     raise CssPos.CssError {
+                       category = CssPos.Serialization, code = "E_UNBALANCED_AT",
+                       message = "EndAtRule '@" ^ name ^ "' does not match StartAtRule '@" ^ openName ^ "'",
+                       span = CssPos.emptySpan, context = NONE
+                     }
                | _ => raise CssPos.CssError {
                         category = CssPos.Serialization, code = "E_UNBALANCED_AT",
                         message = "EndAtRule '@" ^ name ^ "' without matching StartAtRule",

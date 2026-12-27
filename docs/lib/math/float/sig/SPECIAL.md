@@ -21,8 +21,12 @@ structure Special :> SPECIAL
 | --- | --- | --- |
 | [`Special`](../str/Special.md) |  | [lib/math/float/special.sml](../../../../../lib/math/float/special.sml) |
 
-Special mathematical functions: error functions, gamma/beta/polygamma families,
-regularized incomplete gamma and beta, Owen's T, Bessel J/I/K, and log-exp helpers.
+Special mathematical functions: error, gamma/beta/polygamma, Bessel, and log-exp helpers.
+
+Provides Cody [`erf`](#val-erf)/[`erfc`](#val-erfc)/[`erfcx`](#val-erfcx), [`logNdtr`](#val-logndtr), [`erfinv`](#val-erfinv), [`gamma`](#val-gamma)/[`lgamma`](#val-lgamma)/
+[`clgamma`](#val-clgamma)/[`digamma`](#val-digamma)/[`trigamma`](#val-trigamma)/[`polygamma`](#val-polygamma)/[`beta`](#val-beta)/[`lbeta`](#val-lbeta), regularized
+incomplete gamma and beta, Owen's `T`, Bessel `J`/`I`/`Ie`/`K`/`Ke`,
+[`sinc`](#val-sinc)/[`sincPi`](#val-sincpi), and overflow-safe log-exp utilities.
 
 ## Interface
 

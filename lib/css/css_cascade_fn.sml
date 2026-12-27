@@ -11,43 +11,34 @@ struct
   type document = Dom.document
   type elem_cursor = Dom.elem_cursor
 
+  (* `selsWithSpec` is pre-sorted descending by specificity during flattening,
+     so the first matching branch is guaranteed to have maximum specificity. *)
   fun bestMatchingSpec
       (env : CssSelect.match_env,
-       sels : CssSelect.selector_list,
+       selsWithSpec : (CssSelect.complex_selector * CssSelect.specificity) list,
        cur : elem_cursor)
       : CssSelect.specificity option =
     let
-      val specs = CssSelect.specificityOf sels
-      fun loop ([], _, best) = best
-        | loop (_, [], best) = best
-        | loop (sel :: ss, sp :: sps, best) =
-            if Sel.matches env ([sel], cur) then
-              let
-                val best' =
-                  case best of
-                      NONE => SOME sp
-                    | SOME b =>
-                        (case CssSelect.compareSpecificity (sp, b) of
-                             GREATER => SOME sp
-                           | _ => SOME b)
-              in
-                loop (ss, sps, best')
-              end
-            else loop (ss, sps, best)
+      fun loop [] = NONE
+        | loop ((sel, sp) :: rest) =
+            if Sel.matches env ([sel], cur) then SOME sp
+            else loop rest
     in
-      loop (sels, specs, NONE)
+      loop selsWithSpec
     end
 
   fun flattenAll (cfg : CssCascade.config, extraAuthorSheets : CssSheet.t list) =
     let
       val orderRef = ref 1
+      val uaLayerSt = C.newLayerState ()
+      val authorLayerSt = C.newLayerState ()
       val uaFlat =
         List.concat (List.map (fn sh =>
-          C.flattenSheet (cfg, C.OriginUA, #matchEnv cfg, [], 0, orderRef, sh))
+          C.flattenSheet (cfg, C.OriginUA, uaLayerSt, #matchEnv cfg, [], 0, orderRef, sh))
           (#userAgentSheets cfg))
       val authorFlat =
         List.concat (List.map (fn sh =>
-          C.flattenSheet (cfg, C.OriginAuthorSheet, #matchEnv cfg, [], 0, orderRef, sh))
+          C.flattenSheet (cfg, C.OriginAuthorSheet, authorLayerSt, #matchEnv cfg, [], 0, orderRef, sh))
           (#authorSheets cfg @ extraAuthorSheets))
     in
       uaFlat @ authorFlat

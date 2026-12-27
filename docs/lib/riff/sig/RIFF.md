@@ -21,9 +21,11 @@ structure Riff :> RIFF
 | --- | --- | --- |
 | [`Riff`](../str/Riff.md) | Shared Microsoft RIFF/RIFX and EBU Tech 3306 RF64/ds64 chunked container codec and LIST/INFO metadata (docs/plans/lib/audio.md, M1). | [lib/riff/riff.sml](../../../../lib/riff/riff.sml) |
 
-Microsoft RIFF (little-endian), RIFX (big-endian), and EBU Tech 3306 RF64
-([`ds64`](#type-ds64)) chunked binary container codec, recursive [`LIST`](../../basis/sig/LIST.md) helpers, and
-`LIST/INFO` metadata over `lib/binary` and `lib/encoding`.
+Microsoft RIFF, RIFX, and EBU Tech 3306 RF64 ([`ds64`](#type-ds64)) container codec.
+
+Provides zero-copy scanning, strict/lenient parsing and encoding, recursive
+[`LIST`](../../basis/sig/LIST.md) container helpers, and `LIST/INFO` metadata over `lib/binary` and
+`lib/encoding`.
 
 Shared identically by `lib/wav` (`WAVE`) and `lib/midi` (`MidiRiff` `RMID`).
 

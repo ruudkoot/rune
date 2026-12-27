@@ -504,11 +504,169 @@ struct
         approx (1.0e~6, #totalCost rSpx, 6.0 * Real.fromInt (n - 1)))
     end
 
+  fun testFlowAuditRegressions () =
+    let
+      (* 1. Gomory-Hu cut-equivalence across 25 random weighted undirected graphs *)
+      fun cutWeightInGraph (vw : GraphCsr.view, inSide : bool array) : real =
+        let
+          val m = GraphCsr.viewEdgeCount vw
+          fun scan (e, acc) =
+            if e >= m then acc
+            else if GraphCsr.viewHasEdge (vw, e) then
+              let val (u, v) = GraphCsr.viewEdgeEndpoints (vw, e)
+              in
+                if Array.sub (inSide, u) <> Array.sub (inSide, v) then
+                  scan (e + 1, acc + GraphCsr.viewEdgeWeight (vw, e))
+                else scan (e + 1, acc)
+              end
+            else scan (e + 1, acc)
+        in
+          scan (0, 0.0)
+        end
+
+      fun checkGhCutEquiv (0, _) = true
+        | checkGhCutEquiv (trials, g0) =
+            let
+              val (n, g1) = Random.int (4, 10) g0
+              val (m, g2) = Random.int (n, n * 3) g1
+              fun mk (0, g, acc) = (acc, g)
+                | mk (r, g, acc) =
+                    let
+                      val (u, ga) = Random.int (0, n - 1) g
+                      val (v, gb) = Random.int (0, n - 1) ga
+                      val (w, gc) = Random.int (1, 12) gb
+                    in
+                      if u = v then mk (r - 1, gc, acc)
+                      else mk (r - 1, gc, {src = u, dst = v, weight = Real.fromInt w, directed = false} :: acc)
+                    end
+              val (es, g3) = mk (m, g2, [])
+              val csr = GraphCsr.fromEdges {direction = GraphCsr.Undirected, nodeCount = n, edges = es}
+              val vw = GraphCsr.fullView csr
+              val tree = GraphFlow.gomoryHuTree vw
+              val tEdges = #treeEdges tree
+              val tAdj = Array.array (n, ([] : (int * int) list))
+              val _ = List.foldl (fn ({u, v, ...}, idx) =>
+                (Array.update (tAdj, u, (v, idx) :: Array.sub (tAdj, u));
+                 Array.update (tAdj, v, (u, idx) :: Array.sub (tAdj, v));
+                 idx + 1)) 0 tEdges
+              fun checkTreeEdges ([], _) = true
+                | checkTreeEdges ({u, v, cutValue} :: rest, idx) =
+                    let
+                      val vis = Array.array (n, false)
+                      fun dfs x =
+                        (Array.update (vis, x, true);
+                         List.app (fn (y, ei) =>
+                           if ei <> idx andalso not (Array.sub (vis, y)) then dfs y else ())
+                           (Array.sub (tAdj, x)))
+                      val () = dfs u
+                      val actualCut = cutWeightInGraph (vw, vis)
+                      val exactMinCut = #cutValue (GraphFlow.minStCut (vw, u, v))
+                    in
+                      not (Array.sub (vis, v))
+                      andalso approx (1.0e~7, actualCut, cutValue)
+                      andalso approx (1.0e~7, cutValue, exactMinCut)
+                      andalso checkTreeEdges (rest, idx + 1)
+                    end
+            in
+              length tEdges = n - 1
+              andalso checkTreeEdges (tEdges, 0)
+              andalso checkGhCutEquiv (trials - 1, g3)
+            end
+
+      (* 2. Tiny-capacity 1e-15 max-flow, min-cut, and MCF *)
+      val tinyFlowG = GraphCsr.fromEdges {
+        direction = GraphCsr.Directed,
+        nodeCount = 4,
+        edges = [
+          {src = 0, dst = 1, weight = 1.0e~15, directed = true},
+          {src = 1, dst = 3, weight = 1.0e~15, directed = true},
+          {src = 0, dst = 2, weight = 1.0e~15, directed = true},
+          {src = 2, dst = 3, weight = 1.0e~15, directed = true}
+        ]
+      }
+      val tinyVw = GraphCsr.fullView tinyFlowG
+      val td = GraphFlow.dinic (tinyVw, 0, 3)
+      val tp = GraphFlow.pushRelabel (tinyVw, 0, 3)
+      val te = GraphFlow.edmondsKarp (tinyVw, 0, 3)
+      val tc = GraphFlow.minStCut (tinyVw, 0, 3)
+
+      val tinyMcfG = GraphCsr.fromEdges {
+        direction = GraphCsr.Directed,
+        nodeCount = 2,
+        edges = [{src = 0, dst = 1, weight = 1.0, directed = true}]
+      }
+      val tinyMcfSpec = {
+        graph = GraphCsr.fullView tinyMcfG,
+        supply = Vector.fromList [1.0e~15, ~1.0e~15],
+        lower = NONE,
+        capacity = Vector.fromList [2.0e~15],
+        cost = Vector.fromList [1.0e~15]
+      }
+      val tSsp = GraphFlow.minCostFlowSsp tinyMcfSpec
+      val tSpx = GraphFlow.networkSimplex tinyMcfSpec
+
+      (* 3. Tiny imbalanced supply [1e-8, 0.0] must be infeasible *)
+      val imbalSpec = {
+        graph = GraphCsr.fullView tinyMcfG,
+        supply = Vector.fromList [1.0e~8, 0.0],
+        lower = NONE,
+        capacity = Vector.fromList [1.0],
+        cost = Vector.fromList [1.0]
+      }
+      val imSsp = GraphFlow.minCostFlowSsp imbalSpec
+      val imSpx = GraphFlow.networkSimplex imbalSpec
+
+      (* 4. Maximally degenerate zero-supply disconnected negative-cycle MCF *)
+      val degenG = GraphCsr.fromEdges {
+        direction = GraphCsr.Directed,
+        nodeCount = 6,
+        edges = [
+          {src = 0, dst = 1, weight = 1.0, directed = true},
+          {src = 1, dst = 2, weight = 1.0, directed = true},
+          {src = 2, dst = 0, weight = 1.0, directed = true},
+          {src = 3, dst = 4, weight = 1.0, directed = true},
+          {src = 4, dst = 5, weight = 1.0, directed = true},
+          {src = 5, dst = 3, weight = 1.0, directed = true}
+        ]
+      }
+      val degenSpec = {
+        graph = GraphCsr.fullView degenG,
+        supply = Vector.fromList [0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        lower = NONE,
+        capacity = Vector.fromList [3.0, 2.0, 4.0, 5.0, 5.0, 5.0],
+        cost = Vector.fromList [~4.0, 1.0, 1.0, 2.0, 2.0, ~1.0]
+      }
+      val dgSsp = GraphFlow.minCostFlowSsp degenSpec
+      val dgSpx = GraphFlow.networkSimplex degenSpec
+    in
+      check ("Gomory-Hu trees are cut-equivalent on 25 random weighted graphs",
+        checkGhCutEquiv (25, Random.fromSeed 0w54321));
+      check ("tiny 1e-15 capacities work across Dinic/PushRelabel/EdmondsKarp/minStCut",
+        approx (1.0e~26, #maxFlow td, 2.0e~15)
+        andalso approx (1.0e~26, #maxFlow tp, 2.0e~15)
+        andalso approx (1.0e~26, #maxFlow te, 2.0e~15)
+        andalso approx (1.0e~26, #cutValue tc, 2.0e~15));
+      check ("tiny 1e-15 MCF optimal on SSP and Network Simplex",
+        #status tSsp = GraphFlow.McfOptimal
+        andalso #status tSpx = GraphFlow.McfOptimal
+        andalso approx (1.0e~40, #totalCost tSsp, 1.0e~30)
+        andalso approx (1.0e~40, #totalCost tSpx, 1.0e~30));
+      check ("tiny imbalanced supply [1e-8, 0.0] rejected as McfInfeasible",
+        #status imSsp = GraphFlow.McfInfeasible
+        andalso #status imSpx = GraphFlow.McfInfeasible);
+      check ("degenerate zero-supply disconnected negative-cycle MCF matches SSP & Simplex",
+        #status dgSsp = GraphFlow.McfOptimal
+        andalso #status dgSpx = GraphFlow.McfOptimal
+        andalso approx (1.0e~9, #totalCost dgSsp, ~4.0)
+        andalso approx (1.0e~9, #totalCost dgSpx, ~4.0))
+    end
+
   val tests =
     Test.describe "graph/flows"
       [Test.it "max-flow-and-st-cut" testMaxFlowAndStCut,
        Test.it "stoer-wagner-and-gomory-hu" testStoerWagnerAndGomoryHu,
        Test.it "min-cost-flow-and-network-simplex" testMinCostFlowAndSimplex,
+       Test.it "audit-regressions" testFlowAuditRegressions,
        Test.it "20k-stack-safety" testStackSafety]
 end
 

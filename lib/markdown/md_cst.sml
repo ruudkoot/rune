@@ -146,6 +146,8 @@ struct
                   (slice (s, bLo, bHi - 2), "\r\n")
                 else if bHi - bLo >= 1 andalso String.sub (s, bHi - 1) = #"\n" then
                   (slice (s, bLo, bHi - 1), "\n")
+                else if bHi - bLo >= 1 andalso String.sub (s, bHi - 1) = #"\r" then
+                  (slice (s, bLo, bHi - 1), "\r")
                 else (rawSlice, "")
               val cb : cst_block = {
                 cleanSpan = SOME (prevEnd, bHi),

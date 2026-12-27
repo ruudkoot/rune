@@ -421,7 +421,22 @@ struct
                      semi = ";",
                      parsed = d
                    }
-                   val decls' = decls @ [newCd]
+                   val declsWithSemi =
+                     case List.rev decls of
+                         [] => []
+                       | lastCd :: revRest =>
+                           let
+                             val lastFixed : C.cst_decl =
+                               if #semi lastCd <> "" then lastCd
+                               else {
+                                 raw = NONE, leadTrivia = #leadTrivia lastCd, prop = #prop lastCd,
+                                 colonTrivia = #colonTrivia lastCd, valText = #valText lastCd,
+                                 important = #important lastCd, semi = ";", parsed = #parsed lastCd
+                               }
+                           in
+                             List.rev (lastFixed :: revRest)
+                           end
+                   val decls' = declsWithSemi @ [newCd]
                    val parsed' = {selectors = #selectors parsed, declarations = #declarations parsed @ [d]}
                    val cur' : C.cst_entry = {
                      leadTrivia = #leadTrivia cur,

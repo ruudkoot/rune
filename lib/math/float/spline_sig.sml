@@ -1,7 +1,9 @@
-(* Piecewise cubic interpolants (natural, clamped, not-a-knot, Fritsch-Carlson
-   monotone PCHIP, Akima) and Cox-de Boor B-spline / natural cubic regression
-   basis evaluators shared by `lib/stats` (`StatsFormula`, `Gam`) and `lib/ml`
-   (`MlPreproc`), unified on `MathError.Error`.
+(* Piecewise cubic interpolants and Cox-de Boor B-spline / natural cubic regression bases.
+
+   Provides natural, clamped, not-a-knot, Fritsch-Carlson monotone PCHIP, and
+   Akima cubic splines alongside B-spline and natural cubic regression bases
+   shared by `lib/stats` (`StatsFormula`, `Gam`) and `lib/ml` (`MlPreproc`),
+   unified on `MathError.Error`.
 
    Area: Mathematics
 
@@ -92,7 +94,9 @@ sig
     extrap : extrap_mode
   } -> real -> real vector vector
 
-  (* `naturalCubicBasis {knots, includeIntercept} x` evaluates the R `splines::ns` natural cubic regression spline basis at `x` with linear boundary extrapolation.
+  (* `naturalCubicBasis {knots, includeIntercept} x` evaluates the R `splines::ns` natural cubic regression spline basis at `x`.
+
+     Extrapolates linearly outside the boundary knots with zero second derivatives.
 
      Raises: `MathError.Error` with `MathError.Domain` if `knots` has fewer than 2 strictly increasing entries or `x` is non-finite.
 

@@ -1,6 +1,7 @@
 (* Community detection, k-core/k-truss, triangles, structural cohesion,
-   link prediction, and multilevel coarsening (for Lanczos spectral clustering,
-   see `GraphCommunitySpectral` in `lib/graph/sparse`).
+   link prediction, and multilevel coarsening.
+
+   For Lanczos spectral clustering, see `GraphCommunitySpectral` in `lib/graph/sparse`.
 
    Area: Mathematics *)
 signature GRAPH_COMMUNITY =

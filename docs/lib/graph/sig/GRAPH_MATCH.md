@@ -21,7 +21,7 @@ structure GraphMatch :> GRAPH_MATCH
 | --- | --- | --- |
 | [`GraphMatch`](../str/GraphMatch.md) | Bipartite and general graph matching: Hopcroft-Karp, Hungarian, Jonker-Volgenant, Edmonds' Blossom (cardinality and max-weight), and Gale-Shapley stable matching. | [lib/graph/graph\_match.sml](../../../../lib/graph/graph_match.sml) |
 
-Bipartite and general graph matching: Hopcroft-Karp, Hungarian, Jonker-Volgenant,
+Bipartite and general matching: Hopcroft-Karp, Hungarian, Jonker-Volgenant,
 Edmonds' Blossom (cardinality and max-weight), and Gale-Shapley stable matching.
 
 ## Interface

@@ -20,7 +20,7 @@ struct
 
   fun docToPrettyWith {width : int, roleName : 'role -> string} (doc : 'role Pretty.doc) : Compiler.pretty =
     let
-      val pieces = Pretty.layout width doc
+      val pieces = Pretty.layout (Int.max (0, width)) doc
       fun mkRoleBlock (rl : 'role, items : Compiler.pretty list) : Compiler.pretty =
         Compiler.PrettyBlock
           (0, true, [Compiler.ContextProperty ("role", roleName rl)], items)
@@ -59,18 +59,21 @@ struct
               finishStack (pushItem (blk, rest))
             end
         | finishStack ((SOME rl, acc) :: rest) =
-            let
-              val blk = mkRoleBlock (rl, List.rev acc)
-            in
-              finishStack (pushItem (blk, rest))
-            end
+            if List.null acc then finishStack rest
+            else
+              let
+                val blk = mkRoleBlock (rl, List.rev acc)
+              in
+                finishStack (pushItem (blk, rest))
+              end
         | finishStack [] = Compiler.PrettyBlock (0, true, [], [])
 
       fun loop ([], stack) = finishStack stack
         | loop (p :: ps, stack) =
             case p of
               Pretty.Text s =>
-                loop (ps, pushItem (textNode s, stack))
+                if s = "" then loop (ps, stack)
+                else loop (ps, pushItem (textNode s, stack))
             | Pretty.Newline ind =>
                 let
                   val (rootStack, closedRoles) = unwindForNewline (stack, [])
@@ -86,7 +89,8 @@ struct
             | Pretty.End =>
                 (case stack of
                    (SOME rl, acc) :: parent =>
-                     loop (ps, pushItem (mkRoleBlock (rl, List.rev acc), parent))
+                     if List.null acc then loop (ps, parent)
+                     else loop (ps, pushItem (mkRoleBlock (rl, List.rev acc), parent))
                  | _ => loop (ps, stack))
     in
       loop (pieces, [(NONE, [])])
@@ -94,12 +98,14 @@ struct
 
   fun unitDocToPrettyWith (width : int) (doc : unit Pretty.doc) : Compiler.pretty =
     let
-      val pieces = Pretty.layout width doc
+      val pieces = Pretty.layout (Int.max (0, width)) doc
       fun loop ([], acc) =
             Compiler.PrettyBlock (0, true, [], List.rev acc)
         | loop (p :: ps, acc) =
             case p of
-              Pretty.Text s => loop (ps, textNode s :: acc)
+              Pretty.Text s =>
+                if s = "" then loop (ps, acc)
+                else loop (ps, textNode s :: acc)
             | Pretty.Newline ind =>
                 let
                   val acc' = Compiler.PrettyLineBreak :: acc

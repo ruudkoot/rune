@@ -220,7 +220,31 @@ struct
       check ("PNG 16-bit RGB Optimum round-trip",
         Predictor.unapply pRgb16 (Predictor.apply pRgb16 rawRgb16) = rawRgb16);
       check ("PNG 1-bit Paeth round-trip",
-        Predictor.unapply p1Bit (Predictor.apply p1Bit raw1Bit) = raw1Bit)
+        Predictor.unapply p1Bit (Predictor.apply p1Bit raw1Bit) = raw1Bit);
+      (* Direct filterPngRow/unfilterPngRow with bpp=0 safely clamped to 1 (no Subscript) *)
+      let
+        val cur = Word8Array.tabulate (8, fn i => Word8.fromInt (i * 23 + 5))
+        val prev = Word8Array.tabulate (8, fn i => Word8.fromInt (i * 11 + 3))
+        val out = Word8Array.array (9, 0w0)
+        val dst = Word8Array.array (8, 0w0)
+        val tr = Word8Array.array (8, 0w0)
+        val bs = Word8Array.array (8, 0w0)
+        val allBpp0Ok =
+          List.all (fn k =>
+            (Predictor.filterPngRow {
+               kind = k, cur = cur, prev = prev, hasPrev = true,
+               out = out, outOff = 0, rowBytes = 8, bpp = 0, trial = tr, best = bs
+             };
+             Predictor.unfilterPngRow {
+               src = Word8Array.vector out, srcOff = 0, prev = prev, hasPrev = true,
+               dst = dst, rowBytes = 8, bpp = 0
+             };
+             Word8Array.vector dst = Word8Array.vector cur))
+            [Predictor.PngNone, Predictor.PngSub, Predictor.PngUp,
+             Predictor.PngAverage, Predictor.PngPaeth, Predictor.PngOptimum]
+      in
+        check ("filterPngRow/unfilterPngRow clamp bpp <= 0 safely across all PNG kinds", allBpp0Ok)
+      end
     end
 
   fun testErrors () =

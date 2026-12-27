@@ -31,8 +31,8 @@ sig
     | AttrSuffix of string
     | AttrSubstr of string
 
-  (* Case-sensitivity mode for attribute value matching (`s` vs `i`). *)
-  datatype attr_case = CaseSensitive | CaseInsensitive
+  (* Case-sensitivity mode for attribute value matching (default, `s`, or `i`). *)
+  datatype attr_case = CaseDefault | CaseSensitive | CaseInsensitive
 
   (* Parsed `An+B` index formula (`a * n + b` for non-negative integer `n`). *)
   type nth = {a : int, b : int}

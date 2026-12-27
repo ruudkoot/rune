@@ -17,7 +17,7 @@ struct
     | AttrSuffix of string
     | AttrSubstr of string
 
-  datatype attr_case = CaseSensitive | CaseInsensitive
+  datatype attr_case = CaseDefault | CaseSensitive | CaseInsensitive
 
   type nth = {a : int, b : int}
 
@@ -268,7 +268,7 @@ struct
       val rest2 = dropWs rest1
     in
       case rest2 of
-        [] => AttrSel {ns = ns, name = name, op_ = AttrExists, case_ = CaseSensitive}
+        [] => AttrSel {ns = ns, name = name, op_ = AttrExists, case_ = CaseDefault}
       | _ =>
           let
             val (mkOp, afterOp) =
@@ -292,7 +292,7 @@ struct
               | _ => raise SelectorError "expected attribute value in attribute selector"
             val caseFlag =
               case dropWs afterVal of
-                [] => CaseSensitive
+                [] => CaseDefault
               | [CssSyntax.Token (CssSyntax.Ident f)] =>
                   (case asciiLower f of
                      "i" => CaseInsensitive
@@ -306,70 +306,97 @@ struct
 
   (* ---- Main recursive-descent selector parser ---- *)
 
+  val maxSelectorDepth = 128
+
   fun isLegacyPseudoElement (lo : string) : bool =
     lo = "before" orelse lo = "after" orelse lo = "first-line" orelse lo = "first-letter"
 
-  fun parseSelectorListStrict (cvs : CssSyntax.component_value list) : selector_list =
-    let
-      val parts = splitTopCommas cvs
-      fun go [] = []
-        | go (p :: ps) =
-            let val trimmed = trimWs p
-            in
-              if List.null trimmed then raise SelectorError "empty selector in selector list"
-              else parseComplex trimmed :: go ps
-            end
-    in
-      if List.null (trimWs cvs) then raise SelectorError "empty selector list"
-      else go parts
-    end
+  fun compoundHasPseudoElement (comp : simple_selector list) : bool =
+    List.exists (fn PseudoElement _ => true | _ => false) comp
 
-  and parseSelectorListForgiving (cvs : CssSyntax.component_value list) : selector_list =
-    if List.null (trimWs cvs) then []
+  fun parseSelectorListStrict (depth : int, allowPE : bool, inHas : bool, cvs : CssSyntax.component_value list)
+      : selector_list =
+    if depth > maxSelectorDepth then
+      raise SelectorError "selector nesting depth exceeded"
     else
       let
         val parts = splitTopCommas cvs
-        fun go [] = []
-          | go (p :: ps) =
+        fun go ([], accRev) = List.rev accRev
+          | go (p :: ps, accRev) =
               let val trimmed = trimWs p
               in
-                if List.null trimmed then go ps
-                else
-                  ((parseComplex trimmed :: go ps)
-                   handle SelectorError _ => go ps)
+                if List.null trimmed then raise SelectorError "empty selector in selector list"
+                else go (ps, parseComplex (depth, allowPE, inHas, trimmed) :: accRev)
               end
       in
-        go parts
+        if List.null (trimWs cvs) then raise SelectorError "empty selector list"
+        else go (parts, [])
       end
 
-  and parseRelativeSelectorList (cvs : CssSyntax.component_value list)
-      : (combinator option * complex_selector) list =
-    let
-      val parts = splitTopCommas cvs
-      fun parseOne seg =
-        case trimWs seg of
-          [] => raise SelectorError "empty relative selector in :has()"
-        | CssSyntax.Token (CssSyntax.Delim #">") :: rest =>
-            (SOME Child, parseComplex (trimWs rest))
-        | CssSyntax.Token (CssSyntax.Delim #"+") :: rest =>
-            (SOME NextSibling, parseComplex (trimWs rest))
-        | CssSyntax.Token (CssSyntax.Delim #"~") :: rest =>
-            (SOME SubsequentSibling, parseComplex (trimWs rest))
-        | other => (NONE, parseComplex other)
-    in
-      if List.null (trimWs cvs) then raise SelectorError "empty :has() argument"
-      else List.map parseOne parts
-    end
+  and parseSelectorListForgiving (depth : int, allowPE : bool, inHas : bool, cvs : CssSyntax.component_value list)
+      : selector_list =
+    if depth > maxSelectorDepth then
+      raise SelectorError "selector nesting depth exceeded"
+    else if List.null (trimWs cvs) then []
+    else
+      let
+        val parts = splitTopCommas cvs
+        fun go ([], accRev) = List.rev accRev
+          | go (p :: ps, accRev) =
+              let val trimmed = trimWs p
+              in
+                if List.null trimmed then go (ps, accRev)
+                else
+                  let
+                    val resOpt =
+                      (SOME (parseComplex (depth, allowPE, inHas, trimmed)))
+                      handle SelectorError _ => NONE
+                  in
+                    case resOpt of
+                      SOME cs => go (ps, cs :: accRev)
+                    | NONE => go (ps, accRev)
+                  end
+              end
+      in
+        go (parts, [])
+      end
 
-  and parseComplex (cvs : CssSyntax.component_value list) : complex_selector =
+  and parseRelativeSelectorList (depth : int, cvs : CssSyntax.component_value list)
+      : (combinator option * complex_selector) list =
+    if depth > maxSelectorDepth then
+      raise SelectorError "selector nesting depth exceeded"
+    else
+      let
+        val parts = splitTopCommas cvs
+        fun parseOne seg =
+          case trimWs seg of
+            [] => raise SelectorError "empty relative selector in :has()"
+          | CssSyntax.Token (CssSyntax.Delim #">") :: rest =>
+              (SOME Child, parseComplex (depth, false, true, trimWs rest))
+          | CssSyntax.Token (CssSyntax.Delim #"+") :: rest =>
+              (SOME NextSibling, parseComplex (depth, false, true, trimWs rest))
+          | CssSyntax.Token (CssSyntax.Delim #"~") :: rest =>
+              (SOME SubsequentSibling, parseComplex (depth, false, true, trimWs rest))
+          | other => (NONE, parseComplex (depth, false, true, other))
+      in
+        if List.null (trimWs cvs) then raise SelectorError "empty :has() argument"
+        else List.map parseOne parts
+      end
+
+  and parseComplex (depth : int, allowPE : bool, inHas : bool, cvs : CssSyntax.component_value list)
+      : complex_selector =
     let
       val ts0 = trimWs cvs
     in
       if List.null ts0 then raise SelectorError "empty complex selector"
       else
         let
-          val (head, rest0) = parseCompound ts0
-          fun loop (ts, accRev) =
+          val (head, rest0) = parseCompound (depth, allowPE, inHas, ts0)
+          fun rejectNonSubjectPE comp =
+            if compoundHasPseudoElement comp then
+              raise SelectorError "pseudo-element only allowed on subject compound selector"
+            else ()
+          fun loop (prevComp, ts, accRev) =
             case ts of
               [] => Complex {head = head, tail = List.rev accRev}
             | _ =>
@@ -380,27 +407,35 @@ struct
                   case tsNoWs of
                     [] => Complex {head = head, tail = List.rev accRev}
                   | CssSyntax.Token (CssSyntax.Delim #">") :: afterComb =>
-                      let val (comp, rest') = parseCompound (dropWs afterComb)
-                      in loop (rest', (Child, comp) :: accRev) end
+                      let
+                        val () = rejectNonSubjectPE prevComp
+                        val (comp, rest') = parseCompound (depth, allowPE, inHas, dropWs afterComb)
+                      in loop (comp, rest', (Child, comp) :: accRev) end
                   | CssSyntax.Token (CssSyntax.Delim #"+") :: afterComb =>
-                      let val (comp, rest') = parseCompound (dropWs afterComb)
-                      in loop (rest', (NextSibling, comp) :: accRev) end
+                      let
+                        val () = rejectNonSubjectPE prevComp
+                        val (comp, rest') = parseCompound (depth, allowPE, inHas, dropWs afterComb)
+                      in loop (comp, rest', (NextSibling, comp) :: accRev) end
                   | CssSyntax.Token (CssSyntax.Delim #"~") :: afterComb =>
-                      let val (comp, rest') = parseCompound (dropWs afterComb)
-                      in loop (rest', (SubsequentSibling, comp) :: accRev) end
+                      let
+                        val () = rejectNonSubjectPE prevComp
+                        val (comp, rest') = parseCompound (depth, allowPE, inHas, dropWs afterComb)
+                      in loop (comp, rest', (SubsequentSibling, comp) :: accRev) end
                   | _ =>
                       if hadWs then
-                        let val (comp, rest') = parseCompound tsNoWs
-                        in loop (rest', (Descendant, comp) :: accRev) end
+                        let
+                          val () = rejectNonSubjectPE prevComp
+                          val (comp, rest') = parseCompound (depth, allowPE, inHas, tsNoWs)
+                        in loop (comp, rest', (Descendant, comp) :: accRev) end
                       else
                         raise SelectorError ("unexpected token in selector: " ^ CssSyntax.formatValues tsNoWs)
                 end
         in
-          loop (rest0, [])
+          loop (head, rest0, [])
         end
     end
 
-  and parseCompound (ts0 : CssSyntax.component_value list)
+  and parseCompound (depth : int, allowPE : bool, inHas : bool, ts0 : CssSyntax.component_value list)
       : simple_selector list * CssSyntax.component_value list =
     let
       (* Optional leading type or universal selector (with optional ns| prefix). *)
@@ -428,41 +463,56 @@ struct
             (SOME (TypeSel (DefaultNs, name)), rest)
         | _ => (NONE, ts0)
 
-      fun parseSubclassLoop (ts, accRev) =
+      fun checkNoPriorPE seenPE =
+        if seenPE then
+          raise SelectorError "selector cannot follow a pseudo-element in compound selector"
+        else ()
+
+      fun parseSubclassLoop (ts, seenPE, accRev) =
         case ts of
           CssSyntax.Token (CssSyntax.Hash {value, isId = true}) :: rest =>
-            parseSubclassLoop (rest, IdSel value :: accRev)
+            (checkNoPriorPE seenPE;
+             parseSubclassLoop (rest, seenPE, IdSel value :: accRev))
         | CssSyntax.Token (CssSyntax.Hash {value, isId = false}) :: _ =>
             raise SelectorError ("invalid ID selector: #" ^ value)
         | CssSyntax.Token (CssSyntax.Delim #".") :: CssSyntax.Token (CssSyntax.Ident cls) :: rest =>
-            parseSubclassLoop (rest, ClassSel cls :: accRev)
+            (checkNoPriorPE seenPE;
+             parseSubclassLoop (rest, seenPE, ClassSel cls :: accRev))
         | CssSyntax.Token (CssSyntax.Delim #".") :: _ =>
             raise SelectorError "expected identifier after '.' in class selector"
         | CssSyntax.BracketBlock inner :: rest =>
-            parseSubclassLoop (rest, parseAttrBracket inner :: accRev)
+            (checkNoPriorPE seenPE;
+             parseSubclassLoop (rest, seenPE, parseAttrBracket inner :: accRev))
         | CssSyntax.Token CssSyntax.Colon :: CssSyntax.Token CssSyntax.Colon
             :: CssSyntax.Token (CssSyntax.Ident pe) :: rest =>
-            parseSubclassLoop (rest, PseudoElement (asciiLower pe) :: accRev)
+            if not allowPE orelse seenPE then
+              raise SelectorError ("pseudo-element ::" ^ pe ^ " not allowed here")
+            else
+              parseSubclassLoop (rest, true, PseudoElement (asciiLower pe) :: accRev)
         | CssSyntax.Token CssSyntax.Colon :: CssSyntax.Token CssSyntax.Colon :: _ =>
             raise SelectorError "expected identifier after '::' in pseudo-element"
         | CssSyntax.Token CssSyntax.Colon :: CssSyntax.Token (CssSyntax.Ident pc) :: rest =>
             let
               val lo = asciiLower pc
-              val sel =
-                if isLegacyPseudoElement lo then PseudoElement lo
-                else PseudoClass (parseSimplePseudo lo)
             in
-              parseSubclassLoop (rest, sel :: accRev)
+              if isLegacyPseudoElement lo then
+                if not allowPE orelse seenPE then
+                  raise SelectorError ("pseudo-element :" ^ pc ^ " not allowed here")
+                else
+                  parseSubclassLoop (rest, true, PseudoElement lo :: accRev)
+              else
+                parseSubclassLoop (rest, seenPE, PseudoClass (parseSimplePseudo lo) :: accRev)
             end
         | CssSyntax.Token CssSyntax.Colon :: CssSyntax.FunctionBlock {name, args} :: rest =>
-            let val pc = parseFunctionalPseudo (asciiLower name, args)
-            in parseSubclassLoop (rest, PseudoClass pc :: accRev) end
+            (checkNoPriorPE seenPE;
+             let val pc = parseFunctionalPseudo (depth, inHas, asciiLower name, args)
+             in parseSubclassLoop (rest, seenPE, PseudoClass pc :: accRev) end)
         | CssSyntax.Token CssSyntax.Colon :: _ =>
             raise SelectorError "expected pseudo-class or pseudo-element after ':'"
         | _ => (List.rev accRev, ts)
 
       val initAcc = case typeOpt of SOME s => [s] | NONE => []
-      val (simples, rest) = parseSubclassLoop (ts1, initAcc)
+      val (simples, rest) = parseSubclassLoop (ts1, false, initAcc)
     in
       if List.null simples then
         raise SelectorError ("expected compound selector at: " ^ CssSyntax.formatValues ts0)
@@ -487,7 +537,8 @@ struct
     | "target" => PcTarget
     | _ => PcUnknown (lo, NONE)
 
-  and parseNthOf (args : CssSyntax.component_value list) : nth * complex_selector list option =
+  and parseNthOf (depth : int, inHas : bool, args : CssSyntax.component_value list)
+      : nth * complex_selector list option =
     case parseNthPrefix args of
       NONE => raise SelectorError ("invalid An+B in :nth-child: " ^ CssSyntax.formatValues args)
     | SOME (nth, rest) =>
@@ -495,7 +546,7 @@ struct
            [] => (nth, NONE)
          | CssSyntax.Token (CssSyntax.Ident kw) :: afterOf =>
              if asciiLower kw = "of" then
-               (nth, SOME (parseSelectorListStrict afterOf))
+               (nth, SOME (parseSelectorListStrict (depth + 1, false, inHas, afterOf)))
              else
                raise SelectorError ("unexpected token after An+B: " ^ kw)
          | other =>
@@ -514,21 +565,24 @@ struct
       else List.map parseOne parts
     end
 
-  and parseFunctionalPseudo (lo : string, args : CssSyntax.component_value list) : pseudo_class =
+  and parseFunctionalPseudo (depth : int, inHas : bool, lo : string, args : CssSyntax.component_value list)
+      : pseudo_class =
     case lo of
-      "nth-child" => PcNthChild (parseNthOf args)
-    | "nth-last-child" => PcNthLastChild (parseNthOf args)
+      "nth-child" => PcNthChild (parseNthOf (depth, inHas, args))
+    | "nth-last-child" => PcNthLastChild (parseNthOf (depth, inHas, args))
     | "nth-of-type" => PcNthOfType (parseNthOnly args)
     | "nth-last-of-type" => PcNthLastOfType (parseNthOnly args)
-    | "is" => PcIs (parseSelectorListForgiving args)
-    | "where" => PcWhere (parseSelectorListForgiving args)
-    | "not" => PcNot (parseSelectorListStrict args)
-    | "has" => PcHas (parseRelativeSelectorList args)
+    | "is" => PcIs (parseSelectorListForgiving (depth + 1, false, inHas, args))
+    | "where" => PcWhere (parseSelectorListForgiving (depth + 1, false, inHas, args))
+    | "not" => PcNot (parseSelectorListStrict (depth + 1, false, inHas, args))
+    | "has" =>
+        if inHas then raise SelectorError "nested :has() is not allowed"
+        else PcHas (parseRelativeSelectorList (depth + 1, args))
     | "lang" => PcLang (parseLangArgs args)
     | _ => PcUnknown (lo, SOME args)
 
   fun parseFromValues (cvs : CssSyntax.component_value list) : selector_list =
-    parseSelectorListStrict cvs
+    parseSelectorListStrict (0, true, false, cvs)
 
   fun parse (src : string) : selector_list =
     parseFromValues (CssSyntax.parseComponentValues src)
@@ -536,7 +590,8 @@ struct
   (* ---- Formatting ---- *)
 
   fun fmtIntAscii (n : int) : string =
-    if n < 0 then "-" ^ Int.toString (~n) else Int.toString n
+    if n < 0 then "-" ^ IntInf.toString (IntInf.~ (IntInf.fromInt n))
+    else Int.toString n
 
   fun fmtNth ({a, b} : nth) : string =
     if a = 0 then fmtIntAscii b
@@ -551,7 +606,7 @@ struct
         val bPart =
           if b = 0 then ""
           else if b > 0 then "+" ^ Int.toString b
-          else "-" ^ Int.toString (~b)
+          else fmtIntAscii b
       in
         aPart ^ bPart
       end
@@ -596,7 +651,8 @@ struct
           val caseStr =
             case (op_, case_) of
               (AttrExists, _) => ""
-            | (_, CaseSensitive) => ""
+            | (_, CaseDefault) => ""
+            | (_, CaseSensitive) => " s"
             | (_, CaseInsensitive) => " i"
         in
           "[" ^ fmtNsPrefix ns ^ fmtIdent name ^ opStr ^ caseStr ^ "]"

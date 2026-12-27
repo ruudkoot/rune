@@ -21,7 +21,7 @@ struct
 
   type reader = {
     cfg : CsvConfig.config,
-    pullChunk : unit -> string,
+    pullChunk : int * int -> string,
     buf : string ref,
     pos : int ref,
     len : int ref,
@@ -57,20 +57,22 @@ struct
     end
 
   fun raiseSyntax (r : reader, code : string, msg : string) : 'a =
-    raise CsvPos.CsvError {
-      kind = CsvPos.SyntaxError,
-      code = code,
-      message = msg,
-      span = curSpan (!(#byteOffset r), !(#line r), !(#col r))
-    }
+    (#doneStream r := true;
+     raise CsvPos.CsvError {
+       kind = CsvPos.SyntaxError,
+       code = code,
+       message = msg,
+       span = curSpan (!(#byteOffset r), !(#line r), !(#col r))
+     })
 
   fun raiseLimit (r : reader, code : string, msg : string) : 'a =
-    raise CsvPos.CsvError {
-      kind = CsvPos.LimitError,
-      code = code,
-      message = msg,
-      span = curSpan (!(#byteOffset r), !(#line r), !(#col r))
-    }
+    (#doneStream r := true;
+     raise CsvPos.CsvError {
+       kind = CsvPos.LimitError,
+       code = code,
+       message = msg,
+       span = curSpan (!(#byteOffset r), !(#line r), !(#col r))
+     })
 
   fun validateConfig (cfg : CsvConfig.config) : unit =
     let
@@ -98,10 +100,10 @@ struct
         ()
     end
 
-  fun isSpaceNotDelim (delim : char, c : char) : bool =
-    c <> delim andalso (c = #" " orelse c = #"\t")
+  fun isTrimSpace (delim : char, quote : char, c : char) : bool =
+    c <> delim andalso c <> quote andalso (c = #" " orelse c = #"\t")
 
-  fun mkReader (cfg : CsvConfig.config, pullChunk : unit -> string) : reader =
+  fun mkReader (cfg : CsvConfig.config, pullChunk : int * int -> string) : reader =
     let
       val () = validateConfig cfg
     in
@@ -129,9 +131,10 @@ struct
   fun fromSource (cfg : CsvConfig.config) (src : ByteSource.source) : reader =
     let
       val maxBytes = #maxInputBytes (#limits cfg)
+      val chunkSizeInf = IntInf.fromInt chunkSize
       val offRef = ref zeroInf
       val checkedSizeRef = ref false
-      fun pull () : string =
+      fun pull (ln : int, cl : int) : string =
         let
           val () =
             if !checkedSizeRef then ()
@@ -146,7 +149,10 @@ struct
                  }
                else ())
           val off = !offRef
-          val chunk = ByteSource.readAt (src, off, chunkSize)
+          val remaining = IntInf.- (maxBytes, off)
+          val reqInf = IntInf.min (chunkSizeInf, IntInf.+ (remaining, oneInf))
+          val reqLen = if IntInf.<= (reqInf, zeroInf) then 1 else IntInf.toInt reqInf
+          val chunk = ByteSource.readAt (src, off, reqLen)
           val n = Word8Vector.length chunk
         in
           if n = 0 then ""
@@ -159,7 +165,7 @@ struct
                   kind = CsvPos.LimitError,
                   code = "CSV-LIMIT-INPUT",
                   message = "CSV input exceeds maxInputBytes",
-                  span = curSpan (nextOff, 0, 0)
+                  span = curSpan (nextOff, ln, cl)
                 }
               else
                 (offRef := nextOff;
@@ -174,7 +180,7 @@ struct
     let
       val maxBytes = #maxInputBytes (#limits cfg)
       val sent = ref false
-      fun pull () : string =
+      fun pull (_ : int, _ : int) : string =
         if !sent then ""
         else
           (sent := true;
@@ -234,7 +240,7 @@ struct
             CharBuf.pushChar (cellBuf, c)
 
         fun pushUnquotedChar c =
-          if trim andalso isSpaceNotDelim (delim, c) then
+          if trim andalso isTrimSpace (delim, quote, c) then
             let
               val curLen = CharBuf.length cellBuf
             in
@@ -315,7 +321,7 @@ struct
         fun stepNonRecord (st : stream_state, c : char) : stream_state =
           case st of
             FieldStart =>
-              if trim andalso isSpaceNotDelim (delim, c) then
+              if trim andalso isTrimSpace (delim, quote, c) then
                 FieldStart
               else if c = quote then
                 InQuoted
@@ -372,7 +378,7 @@ struct
                 (finalizeQuotedCell (); (LineStart, SOME (finishRecord ())))
               else if c = #"\r" then
                 (AfterQuoteCR, NONE)
-              else if trim andalso isSpaceNotDelim (delim, c) then
+              else if trim andalso isTrimSpace (delim, quote, c) then
                 (AfterQuoteWS, NONE)
               else
                 raiseSyntax (r, "CSV-SYNTAX-AFTER-QUOTE", "unexpected character after closing quote")
@@ -383,7 +389,7 @@ struct
                 (finalizeQuotedCell (); (LineStart, SOME (finishRecord ())))
               else if c = #"\r" then
                 (AfterQuoteCR, NONE)
-              else if isSpaceNotDelim (delim, c) then
+              else if isTrimSpace (delim, quote, c) then
                 (AfterQuoteWS, NONE)
               else
                 raiseSyntax (r, "CSV-SYNTAX-AFTER-QUOTE", "unexpected character after closing quote")
@@ -436,7 +442,7 @@ struct
               finishEof ()
             else
               let
-                val chunk = (#pullChunk r) ()
+                val chunk = (#pullChunk r) (!(#line r), !(#col r))
                 val clen = String.size chunk
               in
                 if clen = 0 then
@@ -472,8 +478,8 @@ struct
     in
       if n = 0 then
         isSingleCol
-      else if trim andalso (isSpaceNotDelim (delim, String.sub (s, 0))
-                            orelse isSpaceNotDelim (delim, String.sub (s, n - 1))) then
+      else if trim andalso (isTrimSpace (delim, quote, String.sub (s, 0))
+                            orelse isTrimSpace (delim, quote, String.sub (s, n - 1))) then
         true
       else
         let

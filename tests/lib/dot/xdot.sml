@@ -102,11 +102,51 @@ struct
                         DotXdot.Text {text = "a\\b", ...} => true | _ => false))
     end
 
+  fun testNegativeHyperlinkAndStrictBounds () =
+    let
+      val negHyp1 = DotXdot.parse "H -10 -10 20 20 4 -/doc"
+      val negHyp2 = DotXdot.parse "H 10 -20 30 40 4 -/doc"
+      val negHyp3 = DotXdot.parse "H 2 -20 30 40 4 -/doc"
+      val minIntStr =
+        case Int.minInt of
+          SOME m => DotXdot.toString [DotXdot.FontChar m]
+        | NONE => "t 0"
+    in
+      check ("hyperlink with negative x and y parses as rect",
+             case negHyp1 of
+               [DotXdot.Hyperlink {rect = SOME (x, y, w, h), url = "/doc"}] =>
+                 Real.== (x, ~10.0) andalso Real.== (y, ~10.0)
+                 andalso Real.== (w, 20.0) andalso Real.== (h, 20.0)
+             | _ => false);
+      check ("hyperlink with positive x and negative y parses as rect",
+             case negHyp2 of
+               [DotXdot.Hyperlink {rect = SOME (x, y, _, _), url = "/doc"}] =>
+                 Real.== (x, 10.0) andalso Real.== (y, ~20.0)
+             | _ => false);
+      check ("hyperlink with len-sized negative y still disambiguates as rect",
+             case negHyp3 of
+               [DotXdot.Hyperlink {rect = SOME (x, y, _, _), url = "/doc"}] =>
+                 Real.== (x, 2.0) andalso Real.== (y, ~20.0)
+             | _ => false);
+      check ("huge integer in xdot raises XdotError instead of Overflow",
+             raisesXdot (fn () => DotXdot.parse "t 9999999999999999999999999")
+             andalso raisesXdot (fn () => DotXdot.parse "P 9999999999999999999999999 0 0")
+             andalso raisesXdot (fn () => DotXdot.parse "C 9999999999999999999999999 -x"));
+      check ("trailing junk and SML tilde rejected in xdot numbers",
+             raisesXdot (fn () => DotXdot.parse "t 5abc")
+             andalso raisesXdot (fn () => DotXdot.parse "e ~1 2 3 4"));
+      check ("truncated huge byte payload rejected without allocating huge buffer",
+             raisesXdot (fn () => DotXdot.parse "C 1000000 -x"));
+      check ("FontChar Int.minInt formats without Overflow",
+             String.isPrefix "t -" minIntStr orelse minIntStr = "t 0")
+    end
+
   val tests =
     Test.describe "dot/xdot"
       [Test.it "all-opcodes-and-roundtrip" testAllOpcodesAndRoundTrip,
        Test.it "multiline-and-dot-print-roundtrip" testMultilineAndDotPrintRoundTrip,
-       Test.it "rejects-malformed" testRejectsMalformed]
+       Test.it "rejects-malformed" testRejectsMalformed,
+       Test.it "negative-hyperlink-and-strict-bounds" testNegativeHyperlinkAndStrictBounds]
 end
 
 structure DotXdotTestsMain =

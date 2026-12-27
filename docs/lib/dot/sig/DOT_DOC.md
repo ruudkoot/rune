@@ -243,8 +243,8 @@ val removeEdge : doc * string * string -> doc
 val renameNode : doc * string * string -> doc
 ```
 
-`renameNode (d, oldName, newName)` renames node identifier `oldName` to `newName`
-in place across node and edge statements while preserving attributes and comments.
+`renameNode (d, oldName, newName)` renames `oldName` to `newName` in place
+across node and edge statements while preserving comments.
 
 ### <a name="val-setsubgraphattr"></a>`setSubgraphAttr`
 

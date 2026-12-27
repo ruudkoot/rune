@@ -545,6 +545,7 @@
 - `SkipExisting` (con): [ARCHIVE_FS](../archive/sig/ARCHIVE_FS.md#con-skipexisting) (`archive`)
 - `skipField` (val): [PROTO_WIRE](../protobuf/sig/PROTO_WIRE.md#val-skipfield) (`protobuf`)
 - `skipgrams` (val): [NLP_STATS](../nlp/sig/NLP_STATS.md#val-skipgrams) (`nlp`)
+- `skipGroup` (val): [PROTO_WIRE](../protobuf/sig/PROTO_WIRE.md#val-skipgroup) (`protobuf`)
 - `skipped` (val): [EXPECTATIONS](../test/runner/sig/EXPECTATIONS.md#val-skipped) (`test/runner`)
 - `SkippedGap` (con): [TIME_ZONE](../calendar/sig/TIME_ZONE.md#con-skippedgap) (`calendar`)
 - `SkippedHeadingLevel` (con): [MD_POS](../markdown/sig/MD_POS.md#con-skippedheadinglevel) (`markdown`)

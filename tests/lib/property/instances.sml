@@ -152,4 +152,64 @@ val () = probe ("'a VectorSlice.slice", Arb.vectorSlice int)
 val () = probe ("Random.gen", RandomArb.arb)
 
 val () = print ("frozen " ^ StringCvt.padLeft #"0" 16 (Word64.fmt StringCvt.HEX (!observed)) ^ "\n")
+
+(* Edge-case regressions that do not perturb the frozen hash above. *)
+fun edgeCheck (name : string, ok : bool) : unit =
+  if ok then print ("PASS " ^ name ^ "\n")
+  else (print ("FAIL " ^ name ^ "\n"); failed := !failed + 1)
+
+val () =
+  let
+    val maxSz = case Int.maxInt of SOME m => m | NONE => 1000000
+    fun tryReal32 sz =
+      let
+        fun lp i =
+          if i >= 20 then true
+          else
+            let val x = Gen.sample (#gen Real32Arb.arb) (Word64.fromInt (i + 1)) sz
+            in String.size (#show Real32Arb.arb x) > 0 andalso Arb.equal Real32Arb.arb (x, x) andalso lp (i + 1) end
+      in lp 0 end
+  in
+    edgeCheck ("Real32Arb negative size", tryReal32 ~5);
+    edgeCheck ("Real32Arb huge size", tryReal32 maxSz)
+  end
+  handle e => (print ("FAIL Real32Arb sizes: " ^ exnName e ^ "\n"); failed := !failed + 1)
+
+val () =
+  let
+    val a1 = IntArray2.fromList [[1, 2], [3, 4]]
+    val a2 = IntArray2.fromList [[1, 2], [3, 4]]
+    val a3 = IntArray2.fromList [[1, 2], [3, 5]]
+    val a4 = IntArray2.fromList [[1, 2, 3]]
+    val v1 = Word8Vector.fromList [0w1, 0w2]
+    val v2 = Word8Vector.fromList [0w1, 0w2]
+    val v3 = Word8Vector.fromList [0w1, 0w3]
+    val v4 = Word8Vector.fromList [0w1]
+    val zPos = Real32.fromInt 0
+    val zNeg = Real32.~ zPos
+    val nan32 = Real32./ (zPos, zPos)
+    val rv1 = Real32Vector.fromList [nan32, zPos]
+    val rv2 = Real32Vector.fromList [nan32, zPos]
+    val rv3 = Real32Vector.fromList [nan32, zNeg]
+    val negArr = Gen.sample (#gen IntArray2Arb.arb) 0w7 ~3
+    val bigArr = Gen.sample (#gen IntArray2Arb.arb) 0w11 100
+  in
+    edgeCheck ("IntArray2Arb eq",
+               Arb.equal IntArray2Arb.arb (a1, a2)
+               andalso not (Arb.equal IntArray2Arb.arb (a1, a3))
+               andalso not (Arb.equal IntArray2Arb.arb (a1, a4))
+               andalso IntArray2.nRows negArr = 0
+               andalso IntArray2.nRows bigArr >= 0);
+    edgeCheck ("Word8VectorArb eq",
+               Arb.equal Word8VectorArb.arb (v1, v2)
+               andalso not (Arb.equal Word8VectorArb.arb (v1, v3))
+               andalso not (Arb.equal Word8VectorArb.arb (v1, v4)));
+    edgeCheck ("Real32VectorArb eq NaN and signed zero",
+               Arb.equal Real32VectorArb.arb (rv1, rv2)
+               andalso not (Arb.equal Real32VectorArb.arb (rv1, rv3)))
+  end
+
+val () = probeMade ("TextIO.StreamIO.outstream", SystemArb.textOutstream)
+val () = probeMade ("Date.fieldsInRange", DateArb.fieldsInRange (1900, 2024))
+
 val () = if !failed = 0 then () else OS.Process.exit OS.Process.failure

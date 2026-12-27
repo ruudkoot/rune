@@ -52,7 +52,8 @@ struct
     pcs : color_space,
     intent : rendering_intent,
     profileId : Word8Vector.vector,
-    tags : {sig4 : string, offset : int, size : int} list
+    tags : {sig4 : string, offset : int, size : int} list,
+    tagMap : {sig4 : string, offset : int, size : int} StringMap.map
   }
 
   type transform = {
@@ -220,6 +221,9 @@ struct
 
       val tags = readTags (0, StringSet.empty, [])
       val () = checkNoPartialOverlaps tags
+      val tagMap =
+        List.foldl (fn (t as {sig4, ...}, m) => StringMap.insert (m, sig4, t))
+                   StringMap.empty tags
     in
       Profile {
         bytes = bytes,
@@ -229,7 +233,8 @@ struct
         pcs = pcsSpace,
         intent = intent,
         profileId = profId,
-        tags = tags
+        tags = tags,
+        tagMap = tagMap
       }
     end
 
@@ -249,9 +254,9 @@ struct
   fun profileId (Profile {profileId = id, ...}) = id
   fun computedProfileId (Profile {bytes, ...}) = IccBin.computeProfileId bytes
 
-  fun findTag (Profile {tags, ...}, name : string)
+  fun findTag (Profile {tagMap, ...}, name : string)
       : {sig4 : string, offset : int, size : int} option =
-    List.find (fn t => #sig4 t = name) tags
+    StringMap.find (tagMap, name)
 
   fun tagSignatures (Profile {tags, ...}) =
     List.map #sig4 tags

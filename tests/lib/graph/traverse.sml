@@ -568,6 +568,126 @@ struct
         null (#removedEdges (GraphTraverse.feedbackArcSet GraphTraverse.FasEadesLinSmyth vw)))
     end
 
+  fun testSpqrMultiRNodeRegression () =
+    let
+      fun skeletonEndpoints (GraphTraverse.RealEdge {src, dst, ...}) = (src, dst)
+        | skeletonEndpoints (GraphTraverse.VirtualEdge {src, dst, ...}) = (src, dst)
+
+      fun isSimple3Connected (nOrig : int, verts : int list, es : GraphTraverse.skeleton_edge list) : bool =
+        let
+          val k = length verts
+          val pairs = List.map skeletonEndpoints es
+          val csr = GraphCsr.fromEdgesUnweighted {
+            direction = GraphCsr.Undirected,
+            nodeCount = nOrig,
+            edges = pairs
+          }
+          val inVert = Array.array (nOrig, false)
+          val () = List.app (fn v => Array.update (inVert, v, true)) verts
+          val vw = GraphCsr.filterNodes (fn u => Array.sub (inVert, u)) (GraphCsr.fullView csr)
+          fun checkPairs [] = true
+            | checkPairs (u :: rest) =
+                let
+                  fun inner [] = true
+                    | inner (v :: rs) =
+                        let
+                          val subVw = GraphCsr.filterNodes (fn x => x <> u andalso x <> v) vw
+                        in
+                          #count (GraphTraverse.wcc subVw) = 1 andalso inner rs
+                        end
+                in
+                  inner rest andalso checkPairs rest
+                end
+        in
+          k >= 4 andalso not (GraphCsr.isMulti csr) andalso not (GraphCsr.hasSelfLoops csr)
+          andalso checkPairs verts
+        end
+
+      fun verifySpqr (nOrig : int, es : (int * int) list, expectedR : int) : bool =
+        let
+          val g = GraphCsr.fromEdgesUnweighted {
+            direction = GraphCsr.Undirected,
+            nodeCount = nOrig,
+            edges = es
+          }
+          val trees = GraphTraverse.spqrTree (GraphCsr.fullView g)
+        in
+          case trees of
+            [tr] =>
+              let
+                val tNodes = #treeNodes tr
+                val tEdges = #treeEdges tr
+                val nt = Vector.length tNodes
+                val rCnt = ref 0
+                val ok = ref (length tEdges = nt - 1)
+                val () = Vector.appi (fn (_, nd) =>
+                  case #kind nd of
+                    GraphTraverse.RNode =>
+                      (rCnt := !rCnt + 1;
+                       if not (isSimple3Connected (nOrig, #nodes nd, #edges nd)) then
+                         ok := false
+                       else ())
+                  | _ => ()) tNodes
+                val () = List.app (fn (a, b) =>
+                  case (#kind (Vector.sub (tNodes, a)), #kind (Vector.sub (tNodes, b))) of
+                    (GraphTraverse.SNode, GraphTraverse.SNode) => ok := false
+                  | (GraphTraverse.PNode, GraphTraverse.PNode) => ok := false
+                  | _ => ()) tEdges
+              in
+                !ok andalso !rCnt = expectedR
+              end
+          | _ => false
+        end
+
+      fun relabelEdges (n : int, es : (int * int) list, gen0 : Random.gen) : (int * int) list * Random.gen =
+        let
+          val perm = Array.tabulate (n, fn i => i)
+          fun shuf (i, g) =
+            if i <= 0 then g
+            else
+              let
+                val (j, g') = Random.int (0, i) g
+                val t = Array.sub (perm, i)
+              in
+                Array.update (perm, i, Array.sub (perm, j));
+                Array.update (perm, j, t);
+                shuf (i - 1, g')
+              end
+          val gen1 = shuf (n - 1, gen0)
+          val es' = List.map (fn (u, v) => (Array.sub (perm, u), Array.sub (perm, v))) es
+        in
+          (es', gen1)
+        end
+
+      (* Two K4-e glued at vertices {0, 1}: 2 R-nodes + 1 P-node *)
+      val twoK4e = [
+        (0, 2), (0, 3), (1, 2), (1, 3), (2, 3),
+        (0, 4), (0, 5), (1, 4), (1, 5), (4, 5)
+      ]
+
+      (* K4 with every edge replaced by a K4-e: 16 nodes, 30 edges, 7 R-nodes *)
+      val k4WithK4e =
+        let
+          val basePairs = [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)]
+          fun build ([], _, acc) = acc
+            | build ((u, v) :: rest, nxt, acc) =
+                let val a = nxt val b = nxt + 1
+                in build (rest, nxt + 2, (u, a) :: (u, b) :: (v, a) :: (v, b) :: (a, b) :: acc) end
+        in
+          build (basePairs, 4, [])
+        end
+
+      fun testRelabels (n, es, expR, 0, _) = true
+        | testRelabels (n, es, expR, k, g) =
+            let val (es', g') = relabelEdges (n, es, g)
+            in verifySpqr (n, es', expR) andalso testRelabels (n, es, expR, k - 1, g') end
+    in
+      check ("SPQR 2x(K4-e) across 15 relabelings yields 2 genuine 3-connected R-nodes",
+        testRelabels (6, twoK4e, 2, 15, Random.fromSeed 0w101));
+      check ("SPQR K4-with-K4-e across 15 relabelings yields 7 genuine 3-connected R-nodes",
+        testRelabels (16, k4WithK4e, 7, 15, Random.fromSeed 0w202))
+    end
+
   val tests =
     Test.describe "graph/traverse"
       [Test.it "bfs-and-dfs-visitors" testBfsAndDfsVisitors,
@@ -576,6 +696,7 @@ struct
        Test.it "scc-wcc-2ecc" testSccWccTwoEcc,
        Test.it "lca-sparse-table" testLca,
        Test.it "eulerian-and-fas" testEulerianAndFas,
+       Test.it "spqr-multi-r-node-regression" testSpqrMultiRNodeRegression,
        Test.it "100k-path-stack-safety" test100kPathStackSafety]
 end
 

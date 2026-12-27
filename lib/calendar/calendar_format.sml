@@ -1539,22 +1539,30 @@ struct
       fun nextIsNumeric idx =
         idx + 1 < tokCount andalso isNumericToken (Vector.sub (pat, idx + 1))
 
-      fun nextLitStartsWith (idx, pred) =
-        if idx + 1 < tokCount then
-          case Vector.sub (pat, idx + 1) of
-            Lit s => String.size s > 0 andalso pred (String.sub (s, 0))
-          | _ => false
+      fun canFollowAt (idx, ep) =
+        if idx + 1 >= tokCount then ep = len
         else
-          false
+          case Vector.sub (pat, idx + 1) of
+            Lit s => matchLiteralExact (text, len, ep, s)
+          | _ => true
+
+      val stepsLeft = ref 4096
 
       fun go (idx, pos, f : parsed_fields) : parsed_fields option =
-        if idx >= tokCount then
-          if pos = len then SOME f else NONE
-        else
-          let
-            val tok = Vector.sub (pat, idx)
-            val adjNum = nextIsNumeric idx
-          in
+        let
+          val rem = !stepsLeft
+        in
+          if rem <= 0 then
+            fmtErr "pattern parsing exceeded backtracking step budget"
+          else (
+            stepsLeft := rem - 1;
+            if idx >= tokCount then
+              if pos = len then SOME f else NONE
+            else
+              let
+                val tok = Vector.sub (pat, idx)
+                val adjNum = nextIsNumeric idx
+              in
             case tok of
               Lit s =>
                 if matchLiteralExact (text, len, pos, s) then
@@ -2446,8 +2454,14 @@ struct
                     else
                       i
                   val maxEnd = scan pos
+                  val startEnd =
+                    if idx + 1 >= tokCount then
+                      if maxEnd = len then len else pos
+                    else
+                      maxEnd
                   fun tryEnd ep =
                     if ep <= pos then NONE
+                    else if not (canFollowAt (idx, ep)) then tryEnd (ep - 1)
                     else
                       let
                         val ab = String.substring (text, pos, ep - pos)
@@ -2477,11 +2491,11 @@ struct
                         case go (idx + 1, ep, f') of
                           SOME res => SOME res
                         | NONE =>
-                            if nextLitStartsWith (idx, isZoneAbbrChar) then tryEnd (ep - 1)
-                            else NONE
+                            if idx + 1 >= tokCount then NONE
+                            else tryEnd (ep - 1)
                       end
                 in
-                  tryEnd maxEnd
+                  tryEnd startEnd
                 end
             | ZoneId =>
                 let
@@ -2491,8 +2505,14 @@ struct
                     else
                       i
                   val maxEnd = scan pos
+                  val startEnd =
+                    if idx + 1 >= tokCount then
+                      if maxEnd = len then len else pos
+                    else
+                      maxEnd
                   fun tryEnd ep =
                     if ep <= pos then NONE
+                    else if not (canFollowAt (idx, ep)) then tryEnd (ep - 1)
                     else
                       let
                         val zid = String.substring (text, pos, ep - pos)
@@ -2522,13 +2542,14 @@ struct
                         case go (idx + 1, ep, f') of
                           SOME res => SOME res
                         | NONE =>
-                            if nextLitStartsWith (idx, isSafeZoneChar) then tryEnd (ep - 1)
-                            else NONE
+                            if idx + 1 >= tokCount then NONE
+                            else tryEnd (ep - 1)
                       end
                 in
-                  tryEnd maxEnd
+                  tryEnd startEnd
                 end
-          end
+          end)
+        end
     in
       case go (0, 0, emptyFields) of
         SOME fields => fields
@@ -3421,7 +3442,6 @@ struct
 
   (* ---- RFC 9110 section 5.6.7 HTTP-Date Codecs ---- *)
 
-  val httpDays = Vector.fromList ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
   val httpMonths = Vector.fromList ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
   fun httpPad2 n = if n < 10 then "0" ^ Int.toString n else Int.toString n
@@ -3443,6 +3463,10 @@ struct
       val d = DateTime.plainDate p
       val t = DateTime.plainTime p
       val {year, month, day} = CivilDate.toYmd d
+      val () =
+        if year < 0 orelse year > 9999 then
+          fmtErr ("toHttpDate: year out of RFC 9110 IMF-fixdate range 0000..9999: " ^ Int.toString year)
+        else ()
       val {hour, minute, second, ...} = TimeOfDay.toHmsNano t
       val wd = #weekday (CivilDate.toIsoWeek d)
     in
@@ -3494,9 +3518,11 @@ struct
     in if a >= b then "" else String.substring (s, a, b - a) end
 
   fun fromHttpDate (raw : string) : DateTime.instant option =
-    let
-      val s = trimHttpWs raw
-      val n = String.size s
+    if String.size raw > maxInputChars then NONE
+    else
+      let
+        val s = trimHttpWs raw
+        val n = String.size s
       fun isDay3 x = List.exists (fn d => d = x) ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
       fun isDayFull x = List.exists (fn d => d = x) ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
     in

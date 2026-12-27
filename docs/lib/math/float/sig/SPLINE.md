@@ -21,10 +21,12 @@ structure Spline :> SPLINE
 | --- | --- | --- |
 | [`Spline`](../str/Spline.md) |  | [lib/math/float/spline.sml](../../../../../lib/math/float/spline.sml) |
 
-Piecewise cubic interpolants (natural, clamped, not-a-knot, Fritsch-Carlson
-monotone PCHIP, Akima) and Cox-de Boor B-spline / natural cubic regression
-basis evaluators shared by `lib/stats` (`StatsFormula`, `Gam`) and `lib/ml`
-(`MlPreproc`), unified on [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error).
+Piecewise cubic interpolants and Cox-de Boor B-spline / natural cubic regression bases.
+
+Provides natural, clamped, not-a-knot, Fritsch-Carlson monotone PCHIP, and
+Akima cubic splines alongside B-spline and natural cubic regression bases
+shared by `lib/stats` (`StatsFormula`, `Gam`) and `lib/ml` (`MlPreproc`),
+unified on [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error).
 
 **Equivalents** SciPy `scipy.interpolate` (`CubicSpline`, `PchipInterpolator`,
 `Akima1DInterpolator`, `BSpline.design_matrix`); R `splines::bs`, `splines::ns`.
@@ -268,7 +270,9 @@ val naturalCubicBasis : {
 } -> real -> real vector
 ```
 
-`naturalCubicBasis {knots, includeIntercept} x` evaluates the R `splines::ns` natural cubic regression spline basis at `x` with linear boundary extrapolation.
+`naturalCubicBasis {knots, includeIntercept} x` evaluates the R `splines::ns` natural cubic regression spline basis at `x`.
+
+Extrapolates linearly outside the boundary knots with zero second derivatives.
 
 **Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with [`MathError.Domain`](../../algebra/sig/MATH_ERROR.md#con-domain) if `knots` has fewer than 2 strictly increasing entries or `x` is non-finite.
 

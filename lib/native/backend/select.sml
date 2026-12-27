@@ -1207,9 +1207,25 @@ struct
           | NONE =>
           case p of
             "int_add" =>
-              (case List.map fieldOf vs of
-                 [FV a, FV b] =>
-                   let val d = newG ()
+              (case (vs, List.map immOf vs) of
+                 ([a0, _], [_, SOME k]) =>
+                   let val a = valueOf a0 val d = newG ()
+                   in (* an addition of a constant in place, by hand: no sequence of
+                         the macro-assembler takes an immediate *)
+                      withSlowU ("int_add", p, [FV a, FI k], d, false, fn (env as Env e, sl) =>
+                        (movRR (env, #r e a, #d e d); N.addRI (#seq e (), #d e d, k - 1); #jcc e (N.Ov, sl)),
+                        fn Env e => N.subRI (#seq e (), #d e d, k - 1));
+                      setVar (x, d)
+                   end
+               | ([_, b0], [SOME k, _]) =>
+                   let val b = valueOf b0 val d = newG ()
+                   in withSlowU ("int_add", p, [FI k, FV b], d, false, fn (env as Env e, sl) =>
+                        (movRR (env, #r e b, #d e d); N.addRI (#seq e (), #d e d, k - 1); #jcc e (N.Ov, sl)),
+                        fn Env e => N.subRI (#seq e (), #d e d, k - 1));
+                      setVar (x, d)
+                   end
+               | ([a0, b0], _) =>
+                   let val a = valueOf a0 val b = valueOf b0 val d = newG ()
                    in (* NativeSequences.intAdd in place: the result's register is
                          an operand's, or a copy of the first; the slow path makes the
                          operand again *)
@@ -1225,17 +1241,6 @@ struct
                             else (movRR (env, ra, dr); (rb, fn () => ()))
                           val sl = #slow e (fn () => (undo (); primCall (env, p, [FV a, FV b], SOME d, [a, b]); #jmp e back))
                         in NS.intAdd (#seq e (), dr, y, sl); #bind e back end));
-                      setVar (x, d)
-                   end
-               | [fa, fb] =>
-                   let
-                     val d = newG ()
-                     val (a, k) = case (fa, fb) of (FV a, FI k) => (a, k) | (FI k, FV a) => (a, k) | _ => unsup "int_add of constants"
-                   in (* an addition of a constant in place, by hand: no sequence of
-                         the macro-assembler takes an immediate *)
-                      withSlowU ("int_add", p, [fa, fb], d, false, fn (env as Env e, sl) =>
-                        (movRR (env, #r e a, #d e d); N.addRI (#seq e (), #d e d, k - 1); #jcc e (N.Ov, sl)),
-                        fn Env e => N.subRI (#seq e (), #d e d, k - 1));
                       setVar (x, d)
                    end
                | _ => unsup p)
@@ -1999,18 +2004,19 @@ struct
           fun compare k = M.cmpImm (seq (), x, word k)
           (* the cases from i on, for a number not below low, where known:
              where case i is the least the number may be, one comparison with
-             the next number tells the two apart *)
+             the next number tells the two apart (31-bit safe for R41) *)
+          fun nextKey k = if k < 1073741823 then SOME (k + 1) else NONE
           fun inTurn (i, low : int option) =
             if i = n then #jmp e dj
             else
               let val lowest = low = SOME (key i)
               in
-                if lowest andalso i + 1 < n andalso key i = key (i + 1) - 1 then
+                if lowest andalso i + 1 < n andalso nextKey (key i) = SOME (key (i + 1)) then
                   (compare (key (i + 1));
                    #jcc e (below, block i);
                    #jcc e (N.Equal, block (i + 1));
-                   inTurn (i + 2, SOME (key (i + 1) + 1)))
-                else (compare (key i); #jcc e (N.Equal, block i); inTurn (i + 1, if lowest then SOME (key i + 1) else low))
+                   inTurn (i + 2, nextKey (key (i + 1))))
+                else (compare (key i); #jcc e (N.Equal, block i); inTurn (i + 1, if lowest then nextKey (key i) else low))
               end
         in
           if n < tableMin then inTurn (0, least)

@@ -239,25 +239,25 @@ struct
         | (t as {kind = L.HtmlTok s, endByte, ...}) :: rest =>
             ({value = A.Html s, raw = tokRaw t}, endByte, rest)
         | {kind = L.QuotedTok s, startByte, endByte, ...} :: rest =>
-            let
-              fun concatLoop (acc : string, lastEnd : int, ts : L.token list) =
-                case ts of
-                  {kind = L.Plus, ...} :: {kind = L.QuotedTok s2, endByte = e2, span = sp2, ...} :: rest2 =>
-                    let
-                      val joined = acc ^ s2
-                      val () =
-                        if String.size joined > #maxAttrBytes lim then
-                          DotError.failAt (DotError.LimitExceeded, "concatenated string exceeds maxAttrBytes", sp2)
-                        else ()
-                    in
-                      concatLoop (joined, e2, rest2)
-                    end
-                | {kind = L.Plus, span = spP, ...} :: _ =>
-                    DotError.failAt (DotError.ParseError, "expected quoted string after '+'", spP)
-                | _ => ({value = A.Quoted acc, raw = clean (startByte, lastEnd)}, lastEnd, ts)
-            in
-              concatLoop (s, endByte, rest)
-            end
+            (case rest of
+               {kind = L.Plus, ...} :: _ =>
+                 let
+                   val buf = CharBuf.new (String.size s + 32)
+                   val () = CharBuf.pushString (buf, s)
+                   fun concatLoop (lastEnd : int, ts : L.token list) =
+                     case ts of
+                       {kind = L.Plus, ...} :: {kind = L.QuotedTok s2, endByte = e2, span = sp2, ...} :: rest2 =>
+                         if String.size s2 > #maxAttrBytes lim - CharBuf.length buf then
+                           DotError.failAt (DotError.LimitExceeded, "concatenated string exceeds maxAttrBytes", sp2)
+                         else
+                           (CharBuf.pushString (buf, s2); concatLoop (e2, rest2))
+                     | {kind = L.Plus, span = spP, ...} :: _ =>
+                         DotError.failAt (DotError.ParseError, "expected quoted string after '+'", spP)
+                     | _ => ({value = A.Quoted (CharBuf.toString buf), raw = clean (startByte, lastEnd)}, lastEnd, ts)
+                 in
+                   concatLoop (endByte, rest)
+                 end
+             | _ => ({value = A.Quoted s, raw = clean (startByte, endByte)}, endByte, rest))
         | _ => errTok (toks, "expected DOT identifier")
 
       fun parseNodeId (toks : L.token list) : cst_node_id * int * L.token list =
@@ -273,8 +273,13 @@ struct
                   {kind = L.Colon, ...} :: rest2' =>
                     let
                       val (cId, cur2, rest3) = parseId rest2'
+                      val compOpt =
+                        case #value cId of
+                          A.Ident s => A.compassFromString s
+                        | A.Quoted s => A.compassFromString s
+                        | _ => NONE
                       val comp =
-                        case A.compassFromString (A.idValue (#value cId)) of
+                        case compOpt of
                           SOME cp => cp
                         | NONE => errTok (rest2', "invalid compass point")
                       val nid = {id = #value idCst, port = SOME {id = SOME (#value p1), compass = SOME comp}}
@@ -414,15 +419,12 @@ struct
             } :: up
         | [] => DotError.fail (DotError.ParseError, "internal CST parser stack underflow")
 
-      fun subgraphDepth stack =
-        List.foldl (fn (f, d) => case f of FRoot _ => d | _ => d + 1) 0 stack
-
       (* Parse root header *)
       val firstTok = case toks0 of t :: _ => t | [] => errTok (toks0, "empty token stream")
       val rootLead = clean (0, #startByte firstTok)
       val (strict, headerStart, hdrTok, toks1) =
         case toks0 of
-          (ts0 as {kind = L.KwStrict, startByte, ...}) :: r =>
+          ({kind = L.KwStrict, startByte, ...}) :: r =>
             (case r of
                (tk as {kind = L.KwGraph, ...}) :: _ => (true, startByte, tk, r)
              | (tk as {kind = L.KwDigraph, ...}) :: _ => (true, startByte, tk, r)
@@ -455,23 +457,23 @@ struct
         idOpt = idOpt, beforeBrace = beforeBrace, openTok = openTok, revStmts = []
       }]
 
-      fun finishEdge (stmtLead, head, revRest, cur, ts, stack) =
+      fun finishEdge (stmtLead, head, revRest, cur, ts, stack, depth) =
         let
           val (attrs, cur1, ts1) = parseAttrList (cur, ts)
           val (semiOpt, cur2, ts2) =
             case ts1 of
-              (st as {kind = L.Semi, startByte, endByte, ...}) :: r =>
+              {kind = L.Semi, endByte, ...} :: r =>
                 (SOME (clean (cur1, endByte)), endByte, r)
             | _ => (NONE, cur1, ts1)
           val body = CEdgeStmt {head = head, rest = List.rev revRest, attrs = attrs}
           val cstSt = CStmt {leadTrivia = stmtLead, body = body, semi = semiOpt, inlineTrivia = emptyRaw}
         in
-          stmtLoop (cur2, ts2, pushStmt (cstSt, stack))
+          stmtLoop (cur2, ts2, pushStmt (cstSt, stack), depth)
         end
 
-      and parseEdgeRhs (stmtLead, head, revRest, chainLen, cur, ts, stack) =
+      and parseEdgeRhs (stmtLead, head, revRest, chainLen, cur, ts, stack, depth) =
         case checkEdgeOp (kind, ts) of
-          NONE => finishEdge (stmtLead, head, revRest, cur, ts, stack)
+          NONE => finishEdge (stmtLead, head, revRest, cur, ts, stack, depth)
         | SOME (opKind, opT, ts1) =>
             let
               val nextLen = chainLen + 1
@@ -504,9 +506,10 @@ struct
                       postOpTrivia = postOp, header = tokRaw sgT, idOpt = sgIdOpt,
                       beforeBrace = befB, openTok = openT, revStmts = []
                     } :: stack
-                    val () = DotLimits.checkSubgraphDepth (lim, subgraphDepth stack')
+                    val depth' = depth + 1
+                    val () = DotLimits.checkSubgraphDepth (lim, depth')
                   in
-                    stmtLoop (curO, r2, stack')
+                    stmtLoop (curO, r2, stack', depth')
                   end
               | (ob as {kind = L.LBrace, startByte, endByte, ...}) :: r =>
                   let
@@ -516,9 +519,10 @@ struct
                       postOpTrivia = clean (curOp, startByte), header = emptyRaw, idOpt = NONE,
                       beforeBrace = emptyRaw, openTok = tokRaw ob, revStmts = []
                     } :: stack
-                    val () = DotLimits.checkSubgraphDepth (lim, subgraphDepth stack')
+                    val depth' = depth + 1
+                    val () = DotLimits.checkSubgraphDepth (lim, depth')
                   in
-                    stmtLoop (endByte, r, stack')
+                    stmtLoop (endByte, r, stack', depth')
                   end
               | _ =>
                   let
@@ -526,28 +530,19 @@ struct
                     val postOp = clean (curOp, #startByte tNext)
                     val (nid, cur2, ts2) = parseNodeId ts1
                     val () = trackNode (#node nid)
-                    val opWithLead =
-                      (clean (#startByte opT - rawLen preOp, #endByte opT), opKind, postOp, CNodeEp nid)
-                    val _ = opWithLead
                   in
                     parseEdgeRhs (stmtLead, head,
-                      (clean (#startByte opT - rawLen preOp, #endByte opT), opKind, postOp, CNodeEp nid) :: revRest,
-                      nextLen, cur2, ts2, stack)
+                      (clean (cur, #endByte opT), opKind, postOp, CNodeEp nid) :: revRest,
+                      nextLen, cur2, ts2, stack, depth)
                   end
             end
 
-      and stmtLoop (cur, ts, stack) =
+      and stmtLoop (cur, ts, stack, depth) =
         case ts of
           [] => errTok (ts, "unexpected end of tokens")
-        | (semiT as {kind = L.Semi, startByte, endByte, ...}) :: r =>
-            (* Attach stray leading semicolons onto a synthetic empty? No, preserve bytes on next stmt or trailing! *)
-            (case r of
-               {kind = L.RBrace, ...} :: _ =>
-                 (* Keep cur unchanged so trailingTrivia absorbs the stray semicolon verbatim! *)
-                 stmtLoop (cur, r, stack)
-             | _ =>
-                 (* Let next statement's leadTrivia absorb it, or wait: if next token is RBrace, trailingTrivia absorbs it! *)
-                 stmtLoop (cur, r, stack))
+        | {kind = L.Semi, ...} :: r =>
+            (* Keep cur unchanged so next stmt's leadTrivia or trailingTrivia absorbs stray ';' verbatim *)
+            stmtLoop (cur, r, stack, depth)
         | (cb as {kind = L.RBrace, startByte, endByte, ...}) :: r =>
             let
               val trail = clean (cur, startByte)
@@ -574,10 +569,11 @@ struct
                       beforeBrace = #beforeBrace sg, openTok = #openTok sg,
                       stmts = List.rev (#revStmts sg), trailingTrivia = trail, closeTok = closeT
                     }
+                    val depth' = depth - 1
                   in
                     case checkEdgeOp (kind, r) of
                       SOME _ =>
-                        parseEdgeRhs (#leadTrivia sg, CSubgraphEp cstSg, [], 0, endByte, r, up)
+                        parseEdgeRhs (#leadTrivia sg, CSubgraphEp cstSg, [], 0, endByte, r, up, depth')
                     | NONE =>
                         let
                           val (semiOpt, cur1, r1) =
@@ -586,7 +582,7 @@ struct
                             | _ => (NONE, endByte, r)
                           val st = CStmt {leadTrivia = #leadTrivia sg, body = CSubgraphStmt cstSg, semi = semiOpt, inlineTrivia = emptyRaw}
                         in
-                          stmtLoop (cur1, r1, pushStmt (st, up))
+                          stmtLoop (cur1, r1, pushStmt (st, up), depth')
                         end
                   end
               | FEdgeHeadSubgraph sg :: up =>
@@ -596,10 +592,11 @@ struct
                       beforeBrace = #beforeBrace sg, openTok = #openTok sg,
                       stmts = List.rev (#revStmts sg), trailingTrivia = trail, closeTok = closeT
                     }
+                    val depth' = depth - 1
                   in
                     case checkEdgeOp (kind, r) of
                       SOME _ =>
-                        parseEdgeRhs (#leadTrivia sg, CSubgraphEp cstSg, [], 0, endByte, r, up)
+                        parseEdgeRhs (#leadTrivia sg, CSubgraphEp cstSg, [], 0, endByte, r, up, depth')
                     | NONE =>
                         let
                           val (semiOpt, cur1, r1) =
@@ -608,7 +605,7 @@ struct
                             | _ => (NONE, endByte, r)
                           val st = CStmt {leadTrivia = #leadTrivia sg, body = CSubgraphStmt cstSg, semi = semiOpt, inlineTrivia = emptyRaw}
                         in
-                          stmtLoop (cur1, r1, pushStmt (st, up))
+                          stmtLoop (cur1, r1, pushStmt (st, up), depth')
                         end
                   end
               | FEdgeRhsSubgraph fg :: up =>
@@ -618,10 +615,6 @@ struct
                       beforeBrace = #beforeBrace fg, openTok = #openTok fg,
                       stmts = List.rev (#revStmts fg), trailingTrivia = trail, closeTok = closeT
                     }
-                    val opWithLead =
-                      (if rawLen (#preOpTrivia fg) = 0 then #opTok fg
-                       else Dirty "" (* placeholder replaced below *))
-                    val _ = opWithLead
                     val fullPreOp =
                       case (#preOpTrivia fg, #opTok fg) of
                         (Clean {startOff, ...}, Clean {endOff, ...}) => clean (startOff, endOff)
@@ -629,7 +622,7 @@ struct
                   in
                     parseEdgeRhs (#stmtLead fg, #head fg,
                       (fullPreOp, #pendingOp fg, #postOpTrivia fg, CSubgraphEp cstSg) :: #revRest fg,
-                      #chainLen fg, endByte, r, up)
+                      #chainLen fg, endByte, r, up, depth - 1)
                   end
               | [] => errTok (ts, "unexpected '}'")
             end
@@ -647,7 +640,7 @@ struct
                 | _ => (NONE, cur1, r1)
               val st = CStmt {leadTrivia = lead, body = CAttrStmt {target = A.GraphTarget, kwTok = tokRaw kwT, attrs = attrs}, semi = semiOpt, inlineTrivia = emptyRaw}
             in
-              stmtLoop (cur2, r2, pushStmt (st, stack))
+              stmtLoop (cur2, r2, pushStmt (st, stack), depth)
             end
         | (kwT as {kind = L.KwNode, startByte, endByte, ...}) :: r =>
             let
@@ -662,7 +655,7 @@ struct
                 | _ => (NONE, cur1, r1)
               val st = CStmt {leadTrivia = lead, body = CAttrStmt {target = A.NodeTarget, kwTok = tokRaw kwT, attrs = attrs}, semi = semiOpt, inlineTrivia = emptyRaw}
             in
-              stmtLoop (cur2, r2, pushStmt (st, stack))
+              stmtLoop (cur2, r2, pushStmt (st, stack), depth)
             end
         | (kwT as {kind = L.KwEdge, startByte, endByte, ...}) :: r =>
             let
@@ -677,7 +670,7 @@ struct
                 | _ => (NONE, cur1, r1)
               val st = CStmt {leadTrivia = lead, body = CAttrStmt {target = A.EdgeTarget, kwTok = tokRaw kwT, attrs = attrs}, semi = semiOpt, inlineTrivia = emptyRaw}
             in
-              stmtLoop (cur2, r2, pushStmt (st, stack))
+              stmtLoop (cur2, r2, pushStmt (st, stack), depth)
             end
         | (sgT as {kind = L.KwSubgraph, startByte, endByte, ...}) :: r =>
             let
@@ -699,9 +692,10 @@ struct
                 leadTrivia = lead, header = tokRaw sgT, idOpt = sgIdOpt,
                 beforeBrace = befB, openTok = openT, revStmts = []
               } :: stack
-              val () = DotLimits.checkSubgraphDepth (lim, subgraphDepth stack')
+              val depth' = depth + 1
+              val () = DotLimits.checkSubgraphDepth (lim, depth')
             in
-              stmtLoop (curO, r2, stack')
+              stmtLoop (curO, r2, stack', depth')
             end
         | (ob as {kind = L.LBrace, startByte, endByte, ...}) :: r =>
             let
@@ -710,9 +704,10 @@ struct
                 leadTrivia = lead, header = emptyRaw, idOpt = NONE,
                 beforeBrace = emptyRaw, openTok = tokRaw ob, revStmts = []
               } :: stack
-              val () = DotLimits.checkSubgraphDepth (lim, subgraphDepth stack')
+              val depth' = depth + 1
+              val () = DotLimits.checkSubgraphDepth (lim, depth')
             in
-              stmtLoop (endByte, r, stack')
+              stmtLoop (endByte, r, stack', depth')
             end
         | t0 :: _ =>
             if isIdStart (#kind t0) then
@@ -737,7 +732,7 @@ struct
                       }
                       val st = CStmt {leadTrivia = lead, body = body, semi = semiOpt, inlineTrivia = emptyRaw}
                     in
-                      stmtLoop (cur3, ts3, pushStmt (st, stack))
+                      stmtLoop (cur3, ts3, pushStmt (st, stack), depth)
                     end
                 | _ =>
                     let
@@ -746,7 +741,7 @@ struct
                     in
                       case checkEdgeOp (kind, ts2) of
                         SOME _ =>
-                          parseEdgeRhs (lead, CNodeEp nidCst, [], 0, cur2, ts2, stack)
+                          parseEdgeRhs (lead, CNodeEp nidCst, [], 0, cur2, ts2, stack, depth)
                       | NONE =>
                           let
                             val (attrs, cur3, ts3) = parseAttrList (cur2, ts2)
@@ -756,14 +751,13 @@ struct
                               | _ => (NONE, cur3, ts3)
                             val st = CStmt {leadTrivia = lead, body = CNodeStmt {node = nidCst, attrs = attrs}, semi = semiOpt, inlineTrivia = emptyRaw}
                           in
-                            stmtLoop (cur4, ts4, pushStmt (st, stack))
+                            stmtLoop (cur4, ts4, pushStmt (st, stack), depth)
                           end
                     end
               end
             else errTok (ts, "unexpected token in statement")
-      val _ = peekKind
     in
-      stmtLoop (curAfterOpen, toks4, initStack)
+      stmtLoop (curAfterOpen, toks4, initStack, 0)
     end
 
   fun parse s = parseWithLimits DotLimits.defaultLimits s
@@ -771,7 +765,7 @@ struct
   fun fromAst (g : A.graph) : doc =
     parse (DotPrint.toString g)
 
-  (* ---- Projection to DotAst.graph ---- *)
+  (* ---- Iterative projection to DotAst.graph ---- *)
 
   fun attrToAst (a : cst_attr) : A.attr =
     {name = #value (#name a), value = #value (#value a)}
@@ -779,145 +773,172 @@ struct
   fun attrBlocksToAst (blks : cst_attr_block list) : A.attr_list =
     List.map (fn b => List.map attrToAst (#items b)) blks
 
-  fun stmtToAst (CStmt {body, ...}) : A.stmt =
-    case body of
-      CNodeStmt {node, attrs} =>
-        A.NodeStmt {node = #node node, attrs = attrBlocksToAst attrs}
-    | CEdgeStmt {head, rest, attrs} =>
-        A.EdgeStmt {
-          head = epToAst head,
-          rest = List.map (fn (_, opk, _, ep) => (opk, epToAst ep)) rest,
-          attrs = attrBlocksToAst attrs
-        }
-    | CAttrStmt {target, attrs, ...} =>
-        A.AttrStmt {target = target, attrs = attrBlocksToAst attrs}
-    | CGraphAttr {name, value, ...} =>
-        A.GraphAttr {name = #value name, value = #value value}
-    | CSubgraphStmt sg => A.SubgraphStmt (sgToAst sg)
-
-  and epToAst (CNodeEp nid) = A.NodeEndpoint (#node nid)
-    | epToAst (CSubgraphEp sg) = A.SubgraphEndpoint (sgToAst sg)
-
-  and sgToAst (CSubgraph {idOpt, stmts, ...}) : A.subgraph =
-    A.Subgraph {
-      id = Option.map (fn (_, cid) => #value cid) idOpt,
-      stmts = List.map stmtToAst stmts
-    }
+  datatype ast_frame =
+      ASubgraph of {id : A.id option, doneRev : A.stmt list, pending : cst_stmt list}
+    | AEdgeHead of {rest : (raw_text * A.edge_op * raw_text * cst_endpoint) list, attrs : A.attr_list}
+    | AEdgeRest of {
+        head : A.edge_endpoint,
+        doneRev : (A.edge_op * A.edge_endpoint) list,
+        curOp : A.edge_op,
+        pending : (raw_text * A.edge_op * raw_text * cst_endpoint) list,
+        attrs : A.attr_list
+      }
+    | ARoot of {doneRev : A.stmt list, pending : cst_stmt list}
 
   fun toAst (Doc d) : A.graph =
-    {
-      strict = #strict d,
-      kind = #kind d,
-      id = Option.map (fn (_, cid) => #value cid) (#idOpt d),
-      stmts = List.map stmtToAst (#stmts d)
-    }
+    let
+      fun enterSg (CSubgraph sg, frames) =
+        let val id = Option.map (fn (_, cid) => #value cid) (#idOpt sg)
+        in
+          case #stmts sg of
+            [] => applySg (A.Subgraph {id = id, stmts = []}, frames)
+          | s :: more => evalStmt (s, ASubgraph {id = id, doneRev = [], pending = more} :: frames)
+        end
 
-  (* ---- Rendering & diffStats ---- *)
+      and evalStmt (CStmt {body, ...}, frames) =
+        case body of
+          CNodeStmt {node, attrs} =>
+            applyStmt (A.NodeStmt {node = #node node, attrs = attrBlocksToAst attrs}, frames)
+        | CEdgeStmt {head, rest, attrs} =>
+            let val al = attrBlocksToAst attrs
+            in
+              case head of
+                CNodeEp nid => stepEdgeRest (A.NodeEndpoint (#node nid), [], rest, al, frames)
+              | CSubgraphEp sg => enterSg (sg, AEdgeHead {rest = rest, attrs = al} :: frames)
+            end
+        | CAttrStmt {target, attrs, ...} =>
+            applyStmt (A.AttrStmt {target = target, attrs = attrBlocksToAst attrs}, frames)
+        | CGraphAttr {name, value, ...} =>
+            applyStmt (A.GraphAttr {name = #value name, value = #value value}, frames)
+        | CSubgraphStmt sg => enterSg (sg, frames)
 
-  fun toString (Doc d) : string =
+      and stepEdgeRest (head, doneRev, pending, attrs, frames) =
+        case pending of
+          [] => applyStmt (A.EdgeStmt {head = head, rest = List.rev doneRev, attrs = attrs}, frames)
+        | (_, opk, _, CNodeEp nid) :: more =>
+            stepEdgeRest (head, (opk, A.NodeEndpoint (#node nid)) :: doneRev, more, attrs, frames)
+        | (_, opk, _, CSubgraphEp sg) :: more =>
+            enterSg (sg, AEdgeRest {head = head, doneRev = doneRev, curOp = opk, pending = more, attrs = attrs} :: frames)
+
+      and applySg (sg : A.subgraph, frames) =
+        case frames of
+          AEdgeHead {rest, attrs} :: up => stepEdgeRest (A.SubgraphEndpoint sg, [], rest, attrs, up)
+        | AEdgeRest {head, doneRev, curOp, pending, attrs} :: up =>
+            stepEdgeRest (head, (curOp, A.SubgraphEndpoint sg) :: doneRev, pending, attrs, up)
+        | _ => applyStmt (A.SubgraphStmt sg, frames)
+
+      and applyStmt (st : A.stmt, frames) =
+        case frames of
+          ARoot {doneRev, pending = []} :: _ => List.rev (st :: doneRev)
+        | ARoot {doneRev, pending = s :: more} :: up =>
+            evalStmt (s, ARoot {doneRev = st :: doneRev, pending = more} :: up)
+        | ASubgraph {id, doneRev, pending = []} :: up =>
+            applySg (A.Subgraph {id = id, stmts = List.rev (st :: doneRev)}, up)
+        | ASubgraph {id, doneRev, pending = s :: more} :: up =>
+            evalStmt (s, ASubgraph {id = id, doneRev = st :: doneRev, pending = more} :: up)
+        | _ => [st]
+
+      val stmtsAst =
+        case #stmts d of
+          [] => []
+        | s :: more => evalStmt (s, [ARoot {doneRev = [], pending = more}])
+    in
+      {
+        strict = #strict d,
+        kind = #kind d,
+        id = Option.map (fn (_, cid) => #value cid) (#idOpt d),
+        stmts = stmtsAst
+      }
+    end
+
+  (* ---- Iterative rendering & diffStats ---- *)
+
+  datatype emit_work =
+      WRaw of raw_text
+    | WStmts of cst_stmt list
+    | WEdgeRest of (raw_text * A.edge_op * raw_text * cst_endpoint) list
+    | WAttrBlocks of cst_attr_block list
+    | WAttrs of cst_attr list
+    | WSg of cst_subgraph
+
+  fun visitDoc (Doc d, visit : raw_text -> unit) : unit =
+    let
+      fun pushNodeId (nid : cst_node_id, rest) =
+        case #portRaw nid of
+          SOME p => WRaw (#idRaw nid) :: WRaw p :: rest
+        | NONE => WRaw (#idRaw nid) :: rest
+      fun pushEp (CNodeEp nid, rest) = pushNodeId (nid, rest)
+        | pushEp (CSubgraphEp sg, rest) = WSg sg :: rest
+      fun loop [] = ()
+        | loop (w :: rest) =
+            case w of
+              WRaw r => (visit r; loop rest)
+            | WStmts [] => loop rest
+            | WStmts (CStmt {leadTrivia, body, semi, inlineTrivia} :: more) =>
+                let
+                  val after =
+                    (case semi of SOME s => WRaw s :: WRaw inlineTrivia :: WStmts more :: rest
+                     | NONE => WRaw inlineTrivia :: WStmts more :: rest)
+                  val bodyWork =
+                    case body of
+                      CNodeStmt {node, attrs} => pushNodeId (node, WAttrBlocks attrs :: after)
+                    | CEdgeStmt {head, rest = erest, attrs} =>
+                        pushEp (head, WEdgeRest erest :: WAttrBlocks attrs :: after)
+                    | CAttrStmt {kwTok, attrs, ...} => WRaw kwTok :: WAttrBlocks attrs :: after
+                    | CGraphAttr {name, afterNameTrivia, eqTok, beforeValTrivia, value} =>
+                        WRaw (#raw name) :: WRaw afterNameTrivia :: WRaw eqTok
+                        :: WRaw beforeValTrivia :: WRaw (#raw value) :: after
+                    | CSubgraphStmt sg => WSg sg :: after
+                in
+                  visit leadTrivia;
+                  loop bodyWork
+                end
+            | WEdgeRest [] => loop rest
+            | WEdgeRest ((opR, _, postR, ep) :: more) =>
+                (visit opR; visit postR; loop (pushEp (ep, WEdgeRest more :: rest)))
+            | WAttrBlocks [] => loop rest
+            | WAttrBlocks (b :: more) =>
+                (visit (#leadTrivia b); visit (#openTok b);
+                 loop (WAttrs (#items b) :: WRaw (#trailingTrivia b) :: WRaw (#closeTok b) :: WAttrBlocks more :: rest))
+            | WAttrs [] => loop rest
+            | WAttrs (a :: more) =>
+                (visit (#leadTrivia a); visit (#raw (#name a)); visit (#afterNameTrivia a);
+                 visit (#eqTok a); visit (#beforeValTrivia a); visit (#raw (#value a));
+                 (case #sep a of SOME s => visit s | NONE => ());
+                 visit (#inlineTrivia a);
+                 loop (WAttrs more :: rest))
+            | WSg (CSubgraph sg) =>
+                (visit (#header sg);
+                 (case #idOpt sg of SOME (sp, cid) => (visit sp; visit (#raw cid)) | NONE => ());
+                 visit (#beforeBrace sg); visit (#openTok sg);
+                 loop (WStmts (#stmts sg) :: WRaw (#trailingTrivia sg) :: WRaw (#closeTok sg) :: rest))
+      val () = visit (#leadTrivia d)
+      val () = visit (#header d)
+      val () = case #idOpt d of SOME (sp, cid) => (visit sp; visit (#raw cid)) | NONE => ()
+      val () = visit (#beforeBrace d)
+      val () = visit (#openTok d)
+      val () = loop [WStmts (#stmts d)]
+      val () = visit (#trailingTrivia d)
+      val () = visit (#closeTok d)
+      val () = visit (#trailTrivia d)
+    in
+      ()
+    end
+
+  fun toString (doc as Doc d) : string =
     let
       val src = #source d
       val buf = CharBuf.new (String.size src + 64)
-      fun out r = emitRaw (src, buf, r)
-
-      fun emitId (cid : cst_id) = out (#raw cid)
-      fun emitNodeId (nid : cst_node_id) =
-        (out (#idRaw nid);
-         case #portRaw nid of SOME p => out p | NONE => ())
-      fun emitAttr (a : cst_attr) =
-        (out (#leadTrivia a); emitId (#name a); out (#afterNameTrivia a);
-         out (#eqTok a); out (#beforeValTrivia a); emitId (#value a);
-         (case #sep a of SOME s => out s | NONE => ());
-         out (#inlineTrivia a))
-      fun emitAttrBlock (b : cst_attr_block) =
-        (out (#leadTrivia b); out (#openTok b);
-         List.app emitAttr (#items b);
-         out (#trailingTrivia b); out (#closeTok b))
-      fun emitStmt (CStmt {leadTrivia, body, semi, inlineTrivia}) =
-        (out leadTrivia;
-         (case body of
-            CNodeStmt {node, attrs} => (emitNodeId node; List.app emitAttrBlock attrs)
-          | CEdgeStmt {head, rest, attrs} =>
-              (emitEp head;
-               List.app (fn (opR, _, postR, ep) => (out opR; out postR; emitEp ep)) rest;
-               List.app emitAttrBlock attrs)
-          | CAttrStmt {kwTok, attrs, ...} => (out kwTok; List.app emitAttrBlock attrs)
-          | CGraphAttr {name, afterNameTrivia, eqTok, beforeValTrivia, value} =>
-              (emitId name; out afterNameTrivia; out eqTok; out beforeValTrivia; emitId value)
-          | CSubgraphStmt sg => emitSubgraph sg);
-         (case semi of SOME s => out s | NONE => ());
-         out inlineTrivia)
-      and emitEp (CNodeEp nid) = emitNodeId nid
-        | emitEp (CSubgraphEp sg) = emitSubgraph sg
-      and emitSubgraph (CSubgraph sg) =
-        (out (#header sg);
-         (case #idOpt sg of SOME (sp, cid) => (out sp; emitId cid) | NONE => ());
-         out (#beforeBrace sg); out (#openTok sg);
-         List.app emitStmt (#stmts sg);
-         out (#trailingTrivia sg); out (#closeTok sg))
-
-      val () = out (#leadTrivia d)
-      val () = out (#header d)
-      val () = case #idOpt d of SOME (sp, cid) => (out sp; emitId cid) | NONE => ()
-      val () = out (#beforeBrace d)
-      val () = out (#openTok d)
-      val () = List.app emitStmt (#stmts d)
-      val () = out (#trailingTrivia d)
-      val () = out (#closeTok d)
-      val () = out (#trailTrivia d)
+      val () = visitDoc (doc, fn r => emitRaw (src, buf, r))
     in
       CharBuf.toString buf
     end
 
-  fun diffStats (Doc d) : diff_stats =
+  fun diffStats (doc as Doc d) : diff_stats =
     let
       val total = ref 0
       val preserved = ref 0
-      fun sr r = statsRaw (r, total, preserved)
-      fun sId (cid : cst_id) = sr (#raw cid)
-      fun sNodeId (nid : cst_node_id) =
-        (sr (#idRaw nid); case #portRaw nid of SOME p => sr p | NONE => ())
-      fun sAttr (a : cst_attr) =
-        (sr (#leadTrivia a); sId (#name a); sr (#afterNameTrivia a);
-         sr (#eqTok a); sr (#beforeValTrivia a); sId (#value a);
-         (case #sep a of SOME s => sr s | NONE => ());
-         sr (#inlineTrivia a))
-      fun sAttrBlock (b : cst_attr_block) =
-        (sr (#leadTrivia b); sr (#openTok b);
-         List.app sAttr (#items b);
-         sr (#trailingTrivia b); sr (#closeTok b))
-      fun sStmt (CStmt {leadTrivia, body, semi, inlineTrivia}) =
-        (sr leadTrivia;
-         (case body of
-            CNodeStmt {node, attrs} => (sNodeId node; List.app sAttrBlock attrs)
-          | CEdgeStmt {head, rest, attrs} =>
-              (sEp head;
-               List.app (fn (opR, _, postR, ep) => (sr opR; sr postR; sEp ep)) rest;
-               List.app sAttrBlock attrs)
-          | CAttrStmt {kwTok, attrs, ...} => (sr kwTok; List.app sAttrBlock attrs)
-          | CGraphAttr {name, afterNameTrivia, eqTok, beforeValTrivia, value} =>
-              (sId name; sr afterNameTrivia; sr eqTok; sr beforeValTrivia; sId value)
-          | CSubgraphStmt sg => sSubgraph sg);
-         (case semi of SOME s => sr s | NONE => ());
-         sr inlineTrivia)
-      and sEp (CNodeEp nid) = sNodeId nid
-        | sEp (CSubgraphEp sg) = sSubgraph sg
-      and sSubgraph (CSubgraph sg) =
-        (sr (#header sg);
-         (case #idOpt sg of SOME (sp, cid) => (sr sp; sId cid) | NONE => ());
-         sr (#beforeBrace sg); sr (#openTok sg);
-         List.app sStmt (#stmts sg);
-         sr (#trailingTrivia sg); sr (#closeTok sg))
-
-      val () = sr (#leadTrivia d)
-      val () = sr (#header d)
-      val () = case #idOpt d of SOME (sp, cid) => (sr sp; sId cid) | NONE => ()
-      val () = sr (#beforeBrace d)
-      val () = sr (#openTok d)
-      val () = List.app sStmt (#stmts d)
-      val () = sr (#trailingTrivia d)
-      val () = sr (#closeTok d)
-      val () = sr (#trailTrivia d)
+      val () = visitDoc (doc, fn r => statsRaw (r, total, preserved))
     in
       {
         totalBytes = !total,
@@ -966,6 +987,15 @@ struct
         if endOff > startOff then String.substring (src, startOff, endOff - startOff) else ""
     | Dirty s => s
 
+  fun splitRawAt (r : raw_text, k : int) : raw_text * raw_text =
+    case r of
+      Clean {startOff, endOff} =>
+        let val mid = Int.min (endOff, startOff + k)
+        in (clean (startOff, mid), clean (mid, endOff)) end
+    | Dirty s =>
+        let val mid = Int.min (String.size s, k)
+        in (Dirty (String.substring (s, 0, mid)), Dirty (String.extract (s, mid, NONE))) end
+
   fun detectIndent (src : string, stmts : cst_stmt list) : string =
     case stmts of
       CStmt {leadTrivia, ...} :: _ =>
@@ -986,47 +1016,53 @@ struct
         end
     | [] => "  "
 
-  fun ensureTrailingNewline (src : string, eol : string, trailing : raw_text) : raw_text * bool =
-    let
-      val s = rawToString (src, trailing)
-      val n = String.size s
-    in
-      if n > 0 andalso String.sub (s, n - 1) = #"\n" then (trailing, true)
-      else if s = "" then (Dirty eol, false)
-      else (trailing, false)
-    end
-
   fun appendStmtWithTrivia (src : string, eol : string, stmts : cst_stmt list, trailing : raw_text, newBody : cst_stmt_body)
         : cst_stmt list * raw_text =
     let
       val ind = detectIndent (src, stmts)
-      val (trail', hadNl) = ensureTrailingNewline (src, eol, trailing)
-      val lead = if List.null stmts andalso not hadNl then Dirty (eol ^ ind) else Dirty ind
-      val (newLead, finalTrail) =
-        if List.null stmts then
-          (Dirty (eol ^ ind), Dirty eol)
-        else if hadNl then
-          let
-            val trStr = rawToString (src, trail')
-          in
-            (Dirty ind, if trStr = "" then Dirty eol else trail')
-          end
-        else (Dirty (eol ^ ind), trail')
-      val _ = lead
-      val st = CStmt {leadTrivia = newLead, body = newBody, semi = SOME (Dirty (";" ^ eol)), inlineTrivia = emptyRaw}
-      (* Avoid double newline if trail' already ends in eol: strip trailing eol from semi if trail' starts with eol or if last stmt ended with eol *)
-      val st' =
-        if List.null stmts then
-          CStmt {leadTrivia = Dirty (eol ^ ind), body = newBody, semi = SOME (Dirty ";"), inlineTrivia = emptyRaw}
-        else
-          CStmt {leadTrivia = Dirty (eol ^ ind), body = newBody, semi = SOME (Dirty ";"), inlineTrivia = emptyRaw}
-      val _ = st
     in
       if List.null stmts then
-        ([st'], Dirty eol)
+        ([CStmt {leadTrivia = Dirty (eol ^ ind), body = newBody, semi = SOME (Dirty ";"), inlineTrivia = emptyRaw}],
+         Dirty eol)
       else
-        (* Preserve existing trailingTrivia before closing '}' (it usually begins with '\n') *)
-        (stmts @ [st'], trailing)
+        let
+          val trStr = rawToString (src, trailing)
+          val trLen = String.size trStr
+          fun findFirstNl i =
+            if i >= trLen then NONE
+            else if String.sub (trStr, i) = #"\n" then SOME i
+            else findFirstNl (i + 1)
+          fun hasNonWs (i, stop) =
+            i < stop andalso (not (Ascii.isSpace (String.sub (trStr, i))) orelse hasNonWs (i + 1, stop))
+        in
+          case findFirstNl 0 of
+            SOME nlIdx =>
+              if hasNonWs (0, nlIdx) then
+                (* Keep inline comment on the previous statement instead of moving it onto the new statement *)
+                let
+                  val (commentLine, afterLine) = splitRawAt (trailing, nlIdx + 1)
+                  val afterStr = rawToString (src, afterLine)
+                  fun attachToLast [] = []
+                    | attachToLast [CStmt s] =
+                        [CStmt {
+                           leadTrivia = #leadTrivia s, body = #body s, semi = #semi s,
+                           inlineTrivia =
+                             if rawLen (#inlineTrivia s) = 0 then commentLine
+                             else Dirty (rawToString (src, #inlineTrivia s) ^ rawToString (src, commentLine))
+                         }]
+                    | attachToLast (x :: xs) = x :: attachToLast xs
+                  val st' = CStmt {leadTrivia = Dirty ind, body = newBody, semi = SOME (Dirty ";"), inlineTrivia = emptyRaw}
+                  val newTrail = if afterStr = "" then Dirty eol else Dirty (eol ^ afterStr)
+                in
+                  (attachToLast stmts @ [st'], newTrail)
+                end
+              else
+                let val st' = CStmt {leadTrivia = Dirty (eol ^ ind), body = newBody, semi = SOME (Dirty ";"), inlineTrivia = emptyRaw}
+                in (stmts @ [st'], trailing) end
+          | NONE =>
+              let val st' = CStmt {leadTrivia = Dirty (eol ^ ind), body = newBody, semi = SOME (Dirty ";"), inlineTrivia = emptyRaw}
+              in (stmts @ [st'], trailing) end
+        end
     end
 
   fun updateAttrBlocks (blocks : cst_attr_block list, k : A.id, v : A.id) : cst_attr_block list * bool * bool =
@@ -1071,7 +1107,11 @@ struct
         | lastB :: revInit =>
             let
               val items = #items lastB
-              val newItem = makeDirtyAttr (if List.null items then "" else ", ", k, v)
+              val lead =
+                case items of
+                  [] => ""
+                | _ => if Option.isSome (#sep (List.last items)) then " " else ", "
+              val newItem = makeDirtyAttr (lead, k, v)
               val lastB' = {
                 leadTrivia = #leadTrivia lastB, openTok = #openTok lastB,
                 items = items @ [newItem],
@@ -1110,17 +1150,151 @@ struct
       fun filterBlocks ([], revB) = List.rev revB
         | filterBlocks (b :: bs, revB) =
             let
-              val items' = stripTrailingSep (cleanSepOnFirst (filterItems (#items b, [])))
+              val beforeDel = !delCnt
+              val kept = filterItems (#items b, [])
             in
-              if List.null items' then filterBlocks (bs, revB)
+              if !delCnt = beforeDel then
+                filterBlocks (bs, b :: revB)
               else
-                filterBlocks (bs,
-                  {leadTrivia = #leadTrivia b, openTok = #openTok b, items = items',
-                   trailingTrivia = #trailingTrivia b, closeTok = #closeTok b} :: revB)
+                let val items' = stripTrailingSep (cleanSepOnFirst kept)
+                in
+                  if List.null items' then filterBlocks (bs, revB)
+                  else
+                    filterBlocks (bs,
+                      {leadTrivia = #leadTrivia b, openTok = #openTok b, items = items',
+                       trailingTrivia = #trailingTrivia b, closeTok = #closeTok b} :: revB)
+                end
             end
       val res = filterBlocks (blocks, [])
     in
       (res, !delCnt)
+    end
+
+  (* ---- Iterative CST rewriter across root and all nested subgraphs ---- *)
+
+  datatype rw_frame =
+      RWSubgraph of {
+        header : raw_text,
+        idOpt : (raw_text * cst_id) option,
+        beforeBrace : raw_text,
+        openTok : raw_text,
+        trailingTrivia : raw_text,
+        closeTok : raw_text,
+        doneRev : cst_stmt list,
+        pending : cst_stmt list
+      }
+    | RWSubgraphStmt of {leadTrivia : raw_text, semi : raw_text option, inlineTrivia : raw_text}
+    | RWEdgeHead of {
+        leadTrivia : raw_text, semi : raw_text option, inlineTrivia : raw_text,
+        rest : (raw_text * A.edge_op * raw_text * cst_endpoint) list,
+        attrs : cst_attr_block list
+      }
+    | RWEdgeRest of {
+        leadTrivia : raw_text, semi : raw_text option, inlineTrivia : raw_text,
+        head : cst_endpoint,
+        doneRev : (raw_text * A.edge_op * raw_text * cst_endpoint) list,
+        curOp : raw_text * A.edge_op * raw_text,
+        pending : (raw_text * A.edge_op * raw_text * cst_endpoint) list,
+        attrs : cst_attr_block list
+      }
+    | RWRoot of {doneRev : cst_stmt list, pending : cst_stmt list}
+
+  fun rewriteStmts {onStmt : cst_stmt -> cst_stmt option, onSubgraph : cst_subgraph -> cst_subgraph}
+        (rootStmts : cst_stmt list) : cst_stmt list =
+    let
+      fun enterSg (CSubgraph sg, frames) =
+        case #stmts sg of
+          [] => applySg (onSubgraph (CSubgraph sg), frames)
+        | s :: more =>
+            evalStmt (s, RWSubgraph {
+              header = #header sg, idOpt = #idOpt sg, beforeBrace = #beforeBrace sg,
+              openTok = #openTok sg, trailingTrivia = #trailingTrivia sg,
+              closeTok = #closeTok sg, doneRev = [], pending = more
+            } :: frames)
+
+      and evalStmt (st as CStmt s, frames) =
+        case #body s of
+          CSubgraphStmt sg =>
+            enterSg (sg, RWSubgraphStmt {
+              leadTrivia = #leadTrivia s, semi = #semi s, inlineTrivia = #inlineTrivia s
+            } :: frames)
+        | CEdgeStmt {head, rest, attrs} =>
+            (case head of
+               CNodeEp _ =>
+                 stepEdgeRest (#leadTrivia s, #semi s, #inlineTrivia s, head, [], rest, attrs, frames)
+             | CSubgraphEp sg =>
+                 enterSg (sg, RWEdgeHead {
+                   leadTrivia = #leadTrivia s, semi = #semi s, inlineTrivia = #inlineTrivia s,
+                   rest = rest, attrs = attrs
+                 } :: frames))
+        | _ => applyStmt (onStmt st, frames)
+
+      and stepEdgeRest (leadTrivia, semi, inlineTrivia, head, doneRev, pending, attrs, frames) =
+        case pending of
+          [] =>
+            let
+              val st = CStmt {
+                leadTrivia = leadTrivia,
+                body = CEdgeStmt {head = head, rest = List.rev doneRev, attrs = attrs},
+                semi = semi, inlineTrivia = inlineTrivia
+              }
+            in
+              applyStmt (onStmt st, frames)
+            end
+        | (opR, opk, postR, ep as CNodeEp _) :: more =>
+            stepEdgeRest (leadTrivia, semi, inlineTrivia, head, (opR, opk, postR, ep) :: doneRev, more, attrs, frames)
+        | (opR, opk, postR, CSubgraphEp sg) :: more =>
+            enterSg (sg, RWEdgeRest {
+              leadTrivia = leadTrivia, semi = semi, inlineTrivia = inlineTrivia,
+              head = head, doneRev = doneRev, curOp = (opR, opk, postR),
+              pending = more, attrs = attrs
+            } :: frames)
+
+      and applySg (sg : cst_subgraph, frames) =
+        case frames of
+          RWSubgraphStmt {leadTrivia, semi, inlineTrivia} :: up =>
+            applyStmt (onStmt (CStmt {leadTrivia = leadTrivia, body = CSubgraphStmt sg, semi = semi, inlineTrivia = inlineTrivia}), up)
+        | RWEdgeHead {leadTrivia, semi, inlineTrivia, rest, attrs} :: up =>
+            stepEdgeRest (leadTrivia, semi, inlineTrivia, CSubgraphEp sg, [], rest, attrs, up)
+        | RWEdgeRest {leadTrivia, semi, inlineTrivia, head, doneRev, curOp = (opR, opk, postR), pending, attrs} :: up =>
+            stepEdgeRest (leadTrivia, semi, inlineTrivia, head, (opR, opk, postR, CSubgraphEp sg) :: doneRev, pending, attrs, up)
+        | _ => []
+
+      and applyStmt (stOpt : cst_stmt option, frames) =
+        case frames of
+          RWRoot {doneRev, pending} :: up =>
+            let val doneRev' = case stOpt of SOME st => st :: doneRev | NONE => doneRev
+            in
+              case pending of
+                [] => List.rev doneRev'
+              | s :: more => evalStmt (s, RWRoot {doneRev = doneRev', pending = more} :: up)
+            end
+        | RWSubgraph sg :: up =>
+            let val doneRev' = case stOpt of SOME st => st :: #doneRev sg | NONE => #doneRev sg
+            in
+              case #pending sg of
+                [] =>
+                  let
+                    val rebuilt = CSubgraph {
+                      header = #header sg, idOpt = #idOpt sg, beforeBrace = #beforeBrace sg,
+                      openTok = #openTok sg, stmts = List.rev doneRev',
+                      trailingTrivia = #trailingTrivia sg, closeTok = #closeTok sg
+                    }
+                  in
+                    applySg (onSubgraph rebuilt, up)
+                  end
+              | s :: more =>
+                  evalStmt (s, RWSubgraph {
+                    header = #header sg, idOpt = #idOpt sg, beforeBrace = #beforeBrace sg,
+                    openTok = #openTok sg, trailingTrivia = #trailingTrivia sg,
+                    closeTok = #closeTok sg, doneRev = doneRev', pending = more
+                  } :: up)
+            end
+        | _ => case stOpt of SOME st => [st] | NONE => []
+    in
+      case rootStmts of
+        [] => []
+      | s :: more => evalStmt (s, [RWRoot {doneRev = [], pending = more}])
     end
 
   fun setGraphAttr (Doc d, k : A.id, v : A.id) : doc =
@@ -1207,27 +1381,30 @@ struct
 
   fun setNodeAttr (Doc d, nodeName : string, k : A.id, v : A.id) : doc =
     let
-      fun updStmts ([], revAcc) = (List.rev revAcc, false, false, false)
-        | updStmts ((st as CStmt s) :: rest, revAcc) =
-            case #body s of
-              CNodeStmt {node, attrs} =>
-                if A.idValue (#id (#node node)) = nodeName then
-                  let
-                    val (attrs', rep, ins) = updateAttrBlocks (attrs, k, v)
-                    val st' = CStmt {
-                      leadTrivia = #leadTrivia s,
-                      body = CNodeStmt {node = node, attrs = attrs'},
-                      semi = #semi s, inlineTrivia = #inlineTrivia s
-                    }
-                  in
-                    (List.revAppend (revAcc, st' :: rest), true, rep, ins)
-                  end
-                else updStmts (rest, st :: revAcc)
-            | _ => updStmts (rest, st :: revAcc)
-      val (stmts1, found, rep, ins) = updStmts (#stmts d, [])
-      val (stmts2, trail2, rewDelta, insDelta) =
-        if found then
-          (stmts1, #trailingTrivia d, if rep then 1 else 0, if ins then 1 else 0)
+      val found = ref false
+      val rewDelta = ref 0
+      val insDelta = ref 0
+      fun onStmt (st as CStmt s) =
+        case #body s of
+          CNodeStmt {node, attrs} =>
+            if not (!found) andalso A.idValue (#id (#node node)) = nodeName then
+              let
+                val (attrs', rep, ins) = updateAttrBlocks (attrs, k, v)
+              in
+                found := true;
+                if rep then rewDelta := 1 else ();
+                if ins then insDelta := 1 else ();
+                SOME (CStmt {
+                  leadTrivia = #leadTrivia s,
+                  body = CNodeStmt {node = node, attrs = attrs'},
+                  semi = #semi s, inlineTrivia = #inlineTrivia s
+                })
+              end
+            else SOME st
+        | _ => SOME st
+      val stmts1 = rewriteStmts {onStmt = onStmt, onSubgraph = fn sg => sg} (#stmts d)
+      val (stmts2, trail2, rewD, insD) =
+        if !found then (stmts1, #trailingTrivia d, !rewDelta, !insDelta)
         else
           let
             val nid : cst_node_id = {
@@ -1247,32 +1424,30 @@ struct
         idOpt = #idOpt d, beforeBrace = #beforeBrace d, openTok = #openTok d,
         stmts = stmts2, trailingTrivia = trail2, closeTok = #closeTok d,
         trailTrivia = #trailTrivia d,
-        rewritten = #rewritten d + rewDelta, inserted = #inserted d + insDelta, deleted = #deleted d
+        rewritten = #rewritten d + rewD, inserted = #inserted d + insD, deleted = #deleted d
       }
     end
 
   fun removeNodeAttr (Doc d, nodeName : string, k : A.id) : doc =
     let
       val del = ref 0
-      fun loop ([], revAcc) = List.rev revAcc
-        | loop ((st as CStmt s) :: rest, revAcc) =
-            case #body s of
-              CNodeStmt {node, attrs} =>
-                if A.idValue (#id (#node node)) = nodeName then
-                  let
-                    val (attrs', dc) = removeFromAttrBlocks (attrs, k)
-                    val () = del := !del + dc
-                    val st' = CStmt {
-                      leadTrivia = #leadTrivia s,
-                      body = CNodeStmt {node = node, attrs = attrs'},
-                      semi = #semi s, inlineTrivia = #inlineTrivia s
-                    }
-                  in
-                    loop (rest, st' :: revAcc)
-                  end
-                else loop (rest, st :: revAcc)
-            | _ => loop (rest, st :: revAcc)
-      val stmts' = loop (#stmts d, [])
+      fun onStmt (st as CStmt s) =
+        case #body s of
+          CNodeStmt {node, attrs} =>
+            if A.idValue (#id (#node node)) = nodeName then
+              let
+                val (attrs', dc) = removeFromAttrBlocks (attrs, k)
+                val () = del := !del + dc
+              in
+                SOME (CStmt {
+                  leadTrivia = #leadTrivia s,
+                  body = CNodeStmt {node = node, attrs = attrs'},
+                  semi = #semi s, inlineTrivia = #inlineTrivia s
+                })
+              end
+            else SOME st
+        | _ => SOME st
+      val stmts' = rewriteStmts {onStmt = onStmt, onSubgraph = fn sg => sg} (#stmts d)
     in
       Doc {
         source = #source d, eol = #eol d, leadTrivia = #leadTrivia d,
@@ -1290,8 +1465,9 @@ struct
   fun edgeMatches (head, rest, srcName, dstName) =
     let
       fun check (prev, []) = false
-        | check (prev, (_, _, _, nxt) :: tl) =
+        | check (prev, (_, opk, _, nxt) :: tl) =
             (epMatchesName (prev, srcName) andalso epMatchesName (nxt, dstName))
+            orelse (opk = A.UndirectedOp andalso epMatchesName (prev, dstName) andalso epMatchesName (nxt, srcName))
             orelse check (nxt, tl)
     in
       check (head, rest)
@@ -1299,26 +1475,30 @@ struct
 
   fun setEdgeAttr (Doc d, srcName, dstName, k, v) : doc =
     let
-      fun upd ([], revAcc) = (List.rev revAcc, false, false, false)
-        | upd ((st as CStmt s) :: restSt, revAcc) =
-            case #body s of
-              CEdgeStmt {head, rest, attrs} =>
-                if edgeMatches (head, rest, srcName, dstName) then
-                  let
-                    val (attrs', rep, ins) = updateAttrBlocks (attrs, k, v)
-                    val st' = CStmt {
-                      leadTrivia = #leadTrivia s,
-                      body = CEdgeStmt {head = head, rest = rest, attrs = attrs'},
-                      semi = #semi s, inlineTrivia = #inlineTrivia s
-                    }
-                  in
-                    (List.revAppend (revAcc, st' :: restSt), true, rep, ins)
-                  end
-                else upd (restSt, st :: revAcc)
-            | _ => upd (restSt, st :: revAcc)
-      val (stmts1, found, rep, ins) = upd (#stmts d, [])
+      val found = ref false
+      val rewDelta = ref 0
+      val insDelta = ref 0
+      fun onStmt (st as CStmt s) =
+        case #body s of
+          CEdgeStmt {head, rest, attrs} =>
+            if not (!found) andalso edgeMatches (head, rest, srcName, dstName) then
+              let
+                val (attrs', rep, ins) = updateAttrBlocks (attrs, k, v)
+              in
+                found := true;
+                if rep then rewDelta := 1 else ();
+                if ins then insDelta := 1 else ();
+                SOME (CStmt {
+                  leadTrivia = #leadTrivia s,
+                  body = CEdgeStmt {head = head, rest = rest, attrs = attrs'},
+                  semi = #semi s, inlineTrivia = #inlineTrivia s
+                })
+              end
+            else SOME st
+        | _ => SOME st
+      val stmts1 = rewriteStmts {onStmt = onStmt, onSubgraph = fn sg => sg} (#stmts d)
     in
-      if not found then
+      if not (!found) then
         DotError.fail (DotError.DocError, "edge '" ^ srcName ^ "' -> '" ^ dstName ^ "' not found")
       else
         Doc {
@@ -1327,8 +1507,8 @@ struct
           idOpt = #idOpt d, beforeBrace = #beforeBrace d, openTok = #openTok d,
           stmts = stmts1, trailingTrivia = #trailingTrivia d, closeTok = #closeTok d,
           trailTrivia = #trailTrivia d,
-          rewritten = #rewritten d + (if rep then 1 else 0),
-          inserted = #inserted d + (if ins then 1 else 0),
+          rewritten = #rewritten d + !rewDelta,
+          inserted = #inserted d + !insDelta,
           deleted = #deleted d
         }
     end
@@ -1381,19 +1561,16 @@ struct
       fun edgeMentions (head, rest) =
         epMatchesName (head, nodeName)
         orelse List.exists (fn (_, _, _, ep) => epMatchesName (ep, nodeName)) rest
-      fun filterStmts ([], revAcc) = List.rev revAcc
-        | filterStmts ((st as CStmt s) :: restSt, revAcc) =
-            case #body s of
-              CNodeStmt {node, ...} =>
-                if A.idValue (#id (#node node)) = nodeName then
-                  (del := !del + 1; filterStmts (restSt, revAcc))
-                else filterStmts (restSt, st :: revAcc)
-            | CEdgeStmt {head, rest, ...} =>
-                if edgeMentions (head, rest) then
-                  (del := !del + 1; filterStmts (restSt, revAcc))
-                else filterStmts (restSt, st :: revAcc)
-            | _ => filterStmts (restSt, st :: revAcc)
-      val stmts' = filterStmts (#stmts d, [])
+      fun onStmt (st as CStmt s) =
+        case #body s of
+          CNodeStmt {node, ...} =>
+            if A.idValue (#id (#node node)) = nodeName then (del := !del + 1; NONE)
+            else SOME st
+        | CEdgeStmt {head, rest, ...} =>
+            if edgeMentions (head, rest) then (del := !del + 1; NONE)
+            else SOME st
+        | _ => SOME st
+      val stmts' = rewriteStmts {onStmt = onStmt, onSubgraph = fn sg => sg} (#stmts d)
     in
       Doc {
         source = #source d, eol = #eol d, leadTrivia = #leadTrivia d,
@@ -1408,15 +1585,13 @@ struct
   fun removeEdge (Doc d, srcName : string, dstName : string) : doc =
     let
       val del = ref 0
-      fun filterStmts ([], revAcc) = List.rev revAcc
-        | filterStmts ((st as CStmt s) :: restSt, revAcc) =
-            case #body s of
-              CEdgeStmt {head, rest, ...} =>
-                if edgeMatches (head, rest, srcName, dstName) then
-                  (del := !del + 1; filterStmts (restSt, revAcc))
-                else filterStmts (restSt, st :: revAcc)
-            | _ => filterStmts (restSt, st :: revAcc)
-      val stmts' = filterStmts (#stmts d, [])
+      fun onStmt (st as CStmt s) =
+        case #body s of
+          CEdgeStmt {head, rest, ...} =>
+            if edgeMatches (head, rest, srcName, dstName) then (del := !del + 1; NONE)
+            else SOME st
+        | _ => SOME st
+      val stmts' = rewriteStmts {onStmt = onStmt, onSubgraph = fn sg => sg} (#stmts d)
     in
       Doc {
         source = #source d, eol = #eol d, leadTrivia = #leadTrivia d,
@@ -1438,31 +1613,25 @@ struct
           (rew := !rew + 1;
            {node = {id = newId, port = #port (#node nid)}, idRaw = newRaw, portRaw = #portRaw nid})
         else nid
-      fun renStmt (CStmt s) =
-        let
-          val body' =
-            case #body s of
-              CNodeStmt {node, attrs} => CNodeStmt {node = renNodeId node, attrs = attrs}
-            | CEdgeStmt {head, rest, attrs} =>
-                CEdgeStmt {
-                  head = renEp head,
-                  rest = List.map (fn (a, b, c, ep) => (a, b, c, renEp ep)) rest,
-                  attrs = attrs
-                }
-            | CSubgraphStmt sg => CSubgraphStmt (renSg sg)
-            | other => other
-        in
-          CStmt {leadTrivia = #leadTrivia s, body = body', semi = #semi s, inlineTrivia = #inlineTrivia s}
-        end
-      and renEp (CNodeEp nid) = CNodeEp (renNodeId nid)
-        | renEp (CSubgraphEp sg) = CSubgraphEp (renSg sg)
-      and renSg (CSubgraph sg) =
-        CSubgraph {
-          header = #header sg, idOpt = #idOpt sg, beforeBrace = #beforeBrace sg,
-          openTok = #openTok sg, stmts = List.map renStmt (#stmts sg),
-          trailingTrivia = #trailingTrivia sg, closeTok = #closeTok sg
-        }
-      val stmts' = List.map renStmt (#stmts d)
+      fun renEp (CNodeEp nid) = CNodeEp (renNodeId nid)
+        | renEp (ep as CSubgraphEp _) = ep
+      fun onStmt (st as CStmt s) =
+        case #body s of
+          CNodeStmt {node, attrs} =>
+            SOME (CStmt {leadTrivia = #leadTrivia s, body = CNodeStmt {node = renNodeId node, attrs = attrs},
+                         semi = #semi s, inlineTrivia = #inlineTrivia s})
+        | CEdgeStmt {head, rest, attrs} =>
+            SOME (CStmt {
+              leadTrivia = #leadTrivia s,
+              body = CEdgeStmt {
+                head = renEp head,
+                rest = List.map (fn (a, b, c, ep) => (a, b, c, renEp ep)) rest,
+                attrs = attrs
+              },
+              semi = #semi s, inlineTrivia = #inlineTrivia s
+            })
+        | _ => SOME st
+      val stmts' = rewriteStmts {onStmt = onStmt, onSubgraph = fn sg => sg} (#stmts d)
     in
       Doc {
         source = #source d, eol = #eol d, leadTrivia = #leadTrivia d,
@@ -1480,19 +1649,14 @@ struct
       val found = ref false
       val rew = ref 0
       val ins = ref 0
-      fun editSg (CSubgraph sg) =
+      fun onSubgraph (CSubgraph sg) =
         let
           val match =
             case #idOpt sg of
               SOME (_, cid) => A.idValue (#value cid) = sgName
             | NONE => false
         in
-          if not match then
-            CSubgraph {
-              header = #header sg, idOpt = #idOpt sg, beforeBrace = #beforeBrace sg,
-              openTok = #openTok sg, stmts = List.map editStmt (#stmts sg),
-              trailingTrivia = #trailingTrivia sg, closeTok = #closeTok sg
-            }
+          if not match then CSubgraph sg
           else
             let
               val () = found := true
@@ -1535,12 +1699,7 @@ struct
               }
             end
         end
-      and editStmt (CStmt s) =
-        case #body s of
-          CSubgraphStmt sg =>
-            CStmt {leadTrivia = #leadTrivia s, body = CSubgraphStmt (editSg sg), semi = #semi s, inlineTrivia = #inlineTrivia s}
-        | _ => CStmt s
-      val stmts' = List.map editStmt (#stmts d)
+      val stmts' = rewriteStmts {onStmt = SOME, onSubgraph = onSubgraph} (#stmts d)
     in
       if not (!found) then
         DotError.fail (DotError.DocError, "subgraph '" ^ sgName ^ "' not found")

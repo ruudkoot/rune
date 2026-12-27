@@ -35,6 +35,23 @@ struct
       check ("reject empty :not()", raisesSelectorError ":not()");
       check ("reject invalid An+B", raisesSelectorError ":nth-child(2n foo)");
       check ("reject invalid attr case flag", raisesSelectorError "[a=\"b\" x]");
+      check ("reject nested :has() per Selectors Level 4", raisesSelectorError "div:has(:has(span))");
+      check ("reject pseudo-element inside :not()", raisesSelectorError "div:not(span::before)");
+      check ("reject non-subject pseudo-element", raisesSelectorError "div::before > span");
+      check ("reject subclass after pseudo-element", raisesSelectorError "div::before.foo");
+      check ("forgiving :is() drops pseudo-element branch",
+             CssSelect.toString (CssSelect.parse ":is(div::before, rect)") = ":is(rect)");
+      check ("attr case flag s round-trips distinctly from default",
+             CssSelect.toString (CssSelect.parse "[a=\"b\"]") = "[a=\"b\"]"
+             andalso CssSelect.toString (CssSelect.parse "[a=\"b\" s]") = "[a=\"b\" s]"
+             andalso CssSelect.toString (CssSelect.parse "[a=\"b\" i]") = "[a=\"b\" i]");
+      check ("deeply nested :is() exceeds depth cap cleanly",
+             let
+               val opens = String.concat (List.tabulate (150, fn _ => ":is("))
+               val closes = String.concat (List.tabulate (150, fn _ => ")"))
+             in
+               raisesSelectorError (opens ^ "rect" ^ closes)
+             end);
 
       (* Level 4 specificity *)
       check ("universal (0,0,0)", spec "*" = [{a = 0, b = 0, c = 0}]);
@@ -187,7 +204,48 @@ struct
              andalso queryIds (env, "*|box", doc) = ["xb"]
              andalso queryIds (env, "box", doc) = []
              andalso queryIds (env, "[x|tag=\"v\"]", doc) = ["r1"]
-             andalso queryIds (env, "[tag=\"v\"]", doc) = [])
+             andalso queryIds (env, "[tag=\"v\"]", doc) = []);
+      (* Overflow regression on Int.minInt in An+B formatting and matching *)
+      check ("Int.minInt in nth formats and matches without Overflow",
+             let
+               val minI = Option.valOf Int.minInt
+               val selA = [CssSelect.Complex {
+                 head = [CssSelect.PseudoClass (CssSelect.PcNthChild ({a = minI, b = 1}, NONE))],
+                 tail = []
+               }]
+               val selB = [CssSelect.Complex {
+                 head = [CssSelect.PseudoClass (CssSelect.PcNthChild ({a = 2, b = minI}, NONE))],
+                 tail = []
+               }]
+               val sA = CssSelect.toString selA
+               val sB = CssSelect.toString selB
+               val hitsA = XmlCssSelect.queryAll env (selA, doc)
+               val hitsB = XmlCssSelect.queryAll env (selB, doc)
+             in
+               String.size sA > 0 andalso String.size sB > 0
+               andalso List.length hitsA >= 1
+               andalso List.length hitsB >= 0
+             end);
+      (* Polynomial DP matcher regression: deep nested descendant + wide sibling chains *)
+      check ("deep descendant and wide sibling chains avoid exponential backtracking",
+             let
+               fun nest 0 = "<rect id=\"leaf\"/>"
+                 | nest k = "<g>" ^ nest (k - 1) ^ "</g>"
+               val deepDoc = Xml.parse ("<svg>" ^ nest 24 ^ "</svg>")
+               val sibs = String.concat (List.tabulate (24, fn _ => "<rect/>")) ^ "<path id=\"end\"/>"
+               val wideDoc = Xml.parse ("<svg>" ^ sibs ^ "</svg>")
+               val deepFail = queryIds (CssSelect.defaultMatchEnv,
+                                        "section g g g g g g g g g g g g rect", deepDoc)
+               val deepPass = queryIds (CssSelect.defaultMatchEnv,
+                                        "svg g g g g g g g g g g g g rect", deepDoc)
+               val wideFail = queryIds (CssSelect.defaultMatchEnv,
+                                        "circle ~ rect ~ rect ~ rect ~ rect ~ rect ~ rect ~ rect ~ rect ~ rect ~ path", wideDoc)
+               val widePass = queryIds (CssSelect.defaultMatchEnv,
+                                        "rect ~ rect ~ rect ~ rect ~ rect ~ rect ~ rect ~ rect ~ rect ~ path", wideDoc)
+             in
+               deepFail = [] andalso deepPass = ["leaf"]
+               andalso wideFail = [] andalso widePass = ["end"]
+             end)
     end
 
   val tests =

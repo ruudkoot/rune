@@ -211,7 +211,7 @@ struct
       val nextArc = #nextArc net
       val cap = #cap net
       val maxC = #maxCap net
-      val eps = 1.0e~12 * Real.max (1.0, maxC)
+      val eps = 1.0e~13 * maxC
       val totalFlow = ref 0.0
     in
       if maxC <= 0.0 then
@@ -415,7 +415,7 @@ struct
       val nextArc = #nextArc net
       val cap = #cap net
       val maxC = #maxCap net
-      val eps = 1.0e~12 * Real.max (1.0, maxC)
+      val eps = 1.0e~13 * maxC
     in
       if maxC <= 0.0 then
         {source = src, sink = dst, maxFlow = 0.0, edgeFlows = Vector.tabulate (#m net, fn _ => 0.0)}
@@ -706,7 +706,7 @@ struct
       val nextArc = #nextArc net
       val cap = #cap net
       val maxC = #maxCap net
-      val eps = 1.0e~12 * Real.max (1.0, maxC)
+      val eps = 1.0e~13 * maxC
       val totalFlow = ref 0.0
     in
       if maxC <= 0.0 then
@@ -813,7 +813,7 @@ struct
       val nextArc = #nextArc net
       val cap = #cap net
       val maxC = #maxCap net
-      val eps = 1.0e~12 * Real.max (1.0, maxC)
+      val eps = 1.0e~13 * maxC
 
       (* Run Dinic on net directly to keep residual graph *)
       val level = Array.array (n, ~1)
@@ -1076,6 +1076,7 @@ struct
         else ()
 
       val adj = Array.array (n, ([] : (int * real) list))
+      val adjLen = Array.array (n, 0)
       val () =
         let
           fun addE e =
@@ -1089,7 +1090,9 @@ struct
                  in
                    if u <> v then
                      (Array.update (adj, u, (v, w) :: Array.sub (adj, u));
-                      Array.update (adj, v, (u, w) :: Array.sub (adj, v)))
+                      Array.update (adjLen, u, Array.sub (adjLen, u) + 1);
+                      Array.update (adj, v, (u, w) :: Array.sub (adj, v));
+                      Array.update (adjLen, v, Array.sub (adjLen, v) + 1))
                    else ()
                  end
                else ();
@@ -1098,9 +1101,11 @@ struct
 
       val active = Array.array (n, false)
       val merged = Array.array (n, [])
+      val mergedLen = Array.array (n, 0)
       val () = List.app (fn u =>
         (Array.update (active, u, true);
-         Array.update (merged, u, [u]))) activeNodes
+         Array.update (merged, u, [u]);
+         Array.update (mergedLen, u, 1))) activeNodes
 
       (* Indexed 4-ary max-heap *)
       val hNodes = Array.array (n, 0)
@@ -1227,6 +1232,7 @@ struct
           val () = stampId := !stampId + 1
           val sid = !stampId
           val touched = ref []
+          val cnt = ref 0
           val () = List.app (fn (v, w) =>
             if Array.sub (active, v) andalso v <> u then
               if Array.sub (coalesceStamp, v) = sid then
@@ -1234,18 +1240,20 @@ struct
               else
                 (Array.update (coalesceStamp, v, sid);
                  Array.update (coalesceSum, v, w);
-                 touched := v :: !touched)
+                 touched := v :: !touched;
+                 cnt := !cnt + 1)
             else ()) (Array.sub (adj, u))
           val rebuilt = List.map (fn v => (v, Array.sub (coalesceSum, v))) (!touched)
         in
-          Array.update (adj, u, rebuilt)
+          Array.update (adj, u, rebuilt);
+          Array.update (adjLen, u, !cnt)
         end
 
       val bestCut = ref Real.posInf
       val bestSide = ref [hd activeNodes]
 
       fun phases (remCount : int) : unit =
-        if remCount <= 1 then ()
+        if remCount <= 1 orelse !bestCut <= 0.0 then ()
         else
           let
             val () = hSz := 0
@@ -1291,16 +1299,30 @@ struct
               (bestCut := cutPhase;
                bestSide := Array.sub (merged, t))
             else ();
-            if s >= 0 andalso t >= 0 then
-              (Array.update (active, t, false);
-               Array.update (merged, s, Array.sub (merged, t) @ Array.sub (merged, s));
-               List.app (fn (nbr, w) =>
-                 if Array.sub (active, nbr) andalso nbr <> s then
-                   (Array.update (adj, s, (nbr, w) :: Array.sub (adj, s));
-                    Array.update (adj, nbr, (s, w) :: Array.sub (adj, nbr));
-                    if length (Array.sub (adj, nbr)) > remCount * 2 then coalesceAdj nbr else ())
-                 else ()) (Array.sub (adj, t));
-               coalesceAdj s)
+            if s >= 0 andalso t >= 0 andalso !bestCut > 0.0 then
+              let
+                val ms = Array.sub (merged, s)
+                val mt = Array.sub (merged, t)
+                val ls = Array.sub (mergedLen, s)
+                val lt = Array.sub (mergedLen, t)
+              in
+                Array.update (active, t, false);
+                if lt <= ls then Array.update (merged, s, List.revAppend (mt, ms))
+                else Array.update (merged, s, List.revAppend (ms, mt));
+                Array.update (mergedLen, s, ls + lt);
+                List.app (fn (nbr, w) =>
+                  if Array.sub (active, nbr) andalso nbr <> s then
+                    let val nl = Array.sub (adjLen, nbr) + 1
+                    in
+                      Array.update (adj, s, (nbr, w) :: Array.sub (adj, s));
+                      Array.update (adjLen, s, Array.sub (adjLen, s) + 1);
+                      Array.update (adj, nbr, (s, w) :: Array.sub (adj, nbr));
+                      Array.update (adjLen, nbr, nl);
+                      if nl > remCount * 2 then coalesceAdj nbr else ()
+                    end
+                  else ()) (Array.sub (adj, t));
+                coalesceAdj s
+              end
             else ();
             phases (remCount - 1)
           end
@@ -1348,7 +1370,6 @@ struct
       val n = GraphCsr.viewNodeCount uvw
       val activeNodes = activeNodesList uvw
       val parentArr = Array.array (n, NONE)
-      val treeEdgesRev = ref []
     in
       case activeNodes of
         [] => {nodes = [], treeEdges = [], parent = Array.vector parentArr}
@@ -1356,6 +1377,7 @@ struct
       | r0 :: rest =>
           let
             val () = List.app (fn u => Array.update (parentArr, u, SOME r0)) rest
+            val flArr = Array.array (n, 0.0)
             fun gusfield [] = ()
               | gusfield (s :: rem) =
                   let
@@ -1363,19 +1385,36 @@ struct
                     val cutRes = minStCut (uvw, s, t)
                     val inS = #inSourceSide cutRes
                     val cVal = #cutValue cutRes
+                    val () = Array.update (flArr, s, cVal)
+                    val () = List.app (fn j =>
+                      if j <> s andalso j <> t
+                         andalso Array.sub (parentArr, j) = SOME t
+                         andalso Vector.sub (inS, j)
+                      then Array.update (parentArr, j, SOME s)
+                      else ()) activeNodes
+                    val () =
+                      case Array.sub (parentArr, t) of
+                        SOME pt =>
+                          if Vector.sub (inS, pt) then
+                            (Array.update (parentArr, s, SOME pt);
+                             Array.update (parentArr, t, SOME s);
+                             Array.update (flArr, s, Array.sub (flArr, t));
+                             Array.update (flArr, t, cVal))
+                          else ()
+                      | NONE => ()
                   in
-                    treeEdgesRev := {u = s, v = t, cutValue = cVal} :: !treeEdgesRev;
-                    List.app (fn j =>
-                      if Array.sub (parentArr, j) = SOME t andalso Vector.sub (inS, j) then
-                        Array.update (parentArr, j, SOME s)
-                      else ()) rem;
                     gusfield rem
                   end
             val () = gusfield rest
+            val treeEdges =
+              List.foldr (fn (u, acc) =>
+                case Array.sub (parentArr, u) of
+                  SOME p => {u = u, v = p, cutValue = Array.sub (flArr, u)} :: acc
+                | NONE => acc) [] activeNodes
           in
             {
               nodes = activeNodes,
-              treeEdges = List.rev (!treeEdgesRev),
+              treeEdges = treeEdges,
               parent = Array.vector parentArr
             }
           end
@@ -1478,7 +1517,9 @@ struct
           sumSup := !sumSup + s;
           sumAbs := !sumAbs + Real.abs s
         end) activeNodes
-      val balanced = Real.abs (!sumSup) <= 1.0e~7 * (1.0 + !sumAbs)
+      val balanced =
+        if !sumAbs <= 0.0 then true
+        else Real.abs (!sumSup) <= 1.0e~9 * !sumAbs
 
       val visDyn = DynArray.new (Int.max (16, m), 0)
       val lowerArr = Array.array (m, 0.0)
@@ -1561,8 +1602,8 @@ struct
           val rCap = Array.array (numArcs, 0.0)
           val rCost = Array.array (numArcs, 0.0)
           val edgeFwd = Array.array (m, ~1)
-          val maxScaleRef = ref 1.0
-          val epsCost = ref 1.0e~10
+          val maxScaleRef = ref 0.0
+          val maxCostRef = ref 0.0
 
           val () =
             let
@@ -1581,12 +1622,11 @@ struct
                     (* Shift by lower bound lo *)
                     if Real.abs lo > 0.0 then
                       (Array.update (supplyArr, u, Array.sub (supplyArr, u) - lo);
-                       Array.update (supplyArr, v, Array.sub (supplyArr, v) + lo))
+                       Array.update (supplyArr, v, Array.sub (supplyArr, v) + lo);
+                       if Real.abs lo > !maxScaleRef then maxScaleRef := Real.abs lo else ())
                     else ();
                     if Real.isFinite c' andalso c' > !maxScaleRef then maxScaleRef := c' else ();
-                    if Real.abs w > 1.0 then
-                      epsCost := Real.max (!epsCost, 1.0e~11 * Real.abs w)
-                    else ();
+                    if Real.abs w > !maxCostRef then maxCostRef := Real.abs w else ();
                     Array.update (edgeFwd, e, aFwd);
                     Array.update (toNode, aFwd, v);
                     Array.update (nextArc, aFwd, Array.sub (head, u));
@@ -1603,7 +1643,12 @@ struct
                   end
             in addE 0 end
 
-          val epsFlow = 1.0e~11 * Real.max (1.0, !maxScaleRef)
+          val () = List.app (fn u =>
+            let val sa = Real.abs (Array.sub (supplyArr, u))
+            in if sa > !maxScaleRef then maxScaleRef := sa else () end) activeNodes
+
+          val epsCost = ref (if !maxCostRef <= 0.0 then 1.0e~12 else 1.0e~11 * !maxCostRef)
+          val epsFlow = if !maxScaleRef <= 0.0 then 1.0e~12 else 1.0e~12 * !maxScaleRef
           val pi = Array.array (n, 0.0)
 
           (* Saturate finite-capacity negative-cost arcs first (for self-loops or regular edges) *)
@@ -2147,8 +2192,8 @@ struct
           val arcFlow = Array.array (numArcs, 0.0)
           val arcState = Array.array (numArcs, 0) (* 0=LOWER, 1=TREE, 2=UPPER *)
 
-          val maxCapRef = ref 1.0
-          val maxCostRef = ref 1.0
+          val maxCapRef = ref 0.0
+          val maxCostRef = ref 0.0
 
           val () =
             let
@@ -2166,7 +2211,8 @@ struct
                   in
                     if Real.abs lo > 0.0 then
                       (Array.update (supplyArr, u0, Array.sub (supplyArr, u0) - lo);
-                       Array.update (supplyArr, v0, Array.sub (supplyArr, v0) + lo))
+                       Array.update (supplyArr, v0, Array.sub (supplyArr, v0) + lo);
+                       if Real.abs lo > !maxCapRef then maxCapRef := Real.abs lo else ())
                     else ();
                     if Real.isFinite c' andalso c' > !maxCapRef then maxCapRef := c' else ();
                     if Real.abs w > !maxCostRef then maxCostRef := Real.abs w else ();
@@ -2238,7 +2284,7 @@ struct
               initArt 0
             end
 
-          val epsFlow = 1.0e~11 * Real.max (1.0, !maxCapRef)
+          val epsFlow = if !maxCapRef <= 0.0 then 1.0e~12 else 1.0e~12 * !maxCapRef
 
           fun reducedCost (a : int) : real =
             Array.sub (arcCost, a)
@@ -2698,15 +2744,20 @@ struct
                           val () =
                             if th > 0.0 then
                               let
+                                fun clampFlow (a, f) =
+                                  if f < 0.0 then 0.0
+                                  else
+                                    let val capA = Array.sub (arcCap, a)
+                                    in if Real.isFinite capA andalso f > capA then capA else f end
                                 val () = Array.update (arcFlow, eIn,
-                                  Array.sub (arcFlow, eIn) + (if dirIn = 1 then th else ~th))
+                                  clampFlow (eIn, Array.sub (arcFlow, eIn) + (if dirIn = 1 then th else ~th)))
                                 fun augFirst x =
                                   if x = apex then ()
                                   else
                                     let val a = Array.sub (predArc, x)
                                     in
                                       Array.update (arcFlow, a,
-                                        Array.sub (arcFlow, a) + (if Array.sub (predUp, x) then ~th else th));
+                                        clampFlow (a, Array.sub (arcFlow, a) + (if Array.sub (predUp, x) then ~th else th)));
                                       augFirst (Array.sub (parent, x))
                                     end
                                 fun augSecond x =
@@ -2715,7 +2766,7 @@ struct
                                     let val a = Array.sub (predArc, x)
                                     in
                                       Array.update (arcFlow, a,
-                                        Array.sub (arcFlow, a) + (if Array.sub (predUp, x) then th else ~th));
+                                        clampFlow (a, Array.sub (arcFlow, a) + (if Array.sub (predUp, x) then th else ~th)));
                                       augSecond (Array.sub (parent, x))
                                     end
                               in
@@ -2788,8 +2839,15 @@ struct
                       let val a = k + i
                       in
                         Array.update (arcFlow, a, 0.0);
-                        Array.update (arcCap, a, 0.0);
                         Array.update (arcCost, a, 0.0);
+                        if Array.sub (arcState, a) = 1 then
+                          (* Keep tree artificial arcs strongly feasible: oriented i -> root with posInf cap. *)
+                          (Array.update (arcSrc, a, i);
+                           Array.update (arcDst, a, root);
+                           Array.update (predUp, i, true);
+                           Array.update (arcCap, a, Real.posInf))
+                        else
+                          Array.update (arcCap, a, 0.0);
                         lockArt (i + 1)
                       end
                 in
@@ -2797,7 +2855,7 @@ struct
                   lockArt 0
                 end
               val () = recomputePiAndDepth ()
-              val epsPhase2 = 1.0e~11 * Real.max (1.0, !maxCostRef)
+              val epsPhase2 = if !maxCostRef <= 0.0 then 1.0e~12 else 1.0e~11 * !maxCostRef
               val ok = runSimplex (false, epsPhase2)
             in
               if not ok then
