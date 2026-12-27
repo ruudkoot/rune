@@ -40,9 +40,12 @@ struct
       fun quiet () = if Atomic.exchange (sent, true) then (open' Fiber.yield; quiet ()) else ()
     in times (n, fn () => open' f); Atomic.set (stop, true); over (); quiet (); ignore (Runtime.maskInterrupt false) end
   (* the same where one may be lost: no two of them are kept apart, and a scope
-     takes one of somebody else's for its own where the two come together *)
+     takes one of somebody else's for its own where the two come together. The
+     next is sent once the mask is on, or a second could come before a handler
+     has begun. *)
   fun hammeredMore (n, f) =
-    hammered (n, fn () => (f () handle e => (Atomic.set (sent, false); raise e); Atomic.set (sent, false)))
+    let fun heard () = (ignore (Runtime.maskInterrupt true); Atomic.set (sent, false))
+    in hammered (n, fn () => (f () handle e => (heard (); raise e); heard ())) end
 
   fun mutex () =
     let

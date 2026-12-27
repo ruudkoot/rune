@@ -122,12 +122,9 @@ struct
     in
       times (all, fn () => (Mutex.protect (m, fn () => items := !items + 1); Condition.signal c; List.app Fiber.interrupt victims));
       until (fn () => Atomic.get used = all);
-      (* the last wait of those that use one more than there is *)
-      Atomic.set (stop, true);
-      times (3, fn () => (Mutex.protect (m, fn () => items := !items + 1); Condition.signal c));
-      List.app Fiber.interrupt victims;
-      until (fn () => (Condition.broadcast c; Fiber.yield (); Mutex.protect (m, fn () => !items = 0) orelse Atomic.get used > all));
-      over (); others ();
+      Atomic.set (stop, true); List.app Fiber.interrupt victims; over ();
+      (* the other may want one more than there was *)
+      Mutex.protect (m, fn () => items := !items + 1); Condition.signal c; others ();
       isFree ("free at the end", m)
     end
 
