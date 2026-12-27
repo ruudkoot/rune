@@ -172,4 +172,34 @@ struct
         val () = Scenarios.success (install true)
         val () = need (null (files stage), "uninstall left staged files")
     in say ("PASS install/" ^ name ^ "\n") end
+
+  (* An install from a tree whose build tool is of before a change of the
+     primitives: bin/rune-build.rbc with another fingerprint of the instruction
+     set (docs/bytecode.md). The script and package-runtime each say what to
+     build, and write nothing where the install was to go. The tree is one of
+     links to this one, with a bin/ of its own. *)
+  fun stale () =
+    let val dir = run ^ "/install-checks/stale"
+        val () = openTree dir
+        val () = rmTree dir
+        val tree = dir ^ "/tree"
+        fun link name = Posix.FileSys.symlink {old = fromRoot name, new = tree ^ "/" ^ name}
+        val () = List.app (fn d => mkdirs (tree ^ "/" ^ d)) ["bin", "scripts", "tests/out"]
+        val () = List.app link ["Makefile", "build", "ffi", "lib", "runtime", "share", "src", "tools", "scripts/install.sh",
+                                "bin/rune.rbc", "bin/runevm", "bin/runevm-stack"]
+        val tool = read (fromRoot "bin/rune-build.rbc")
+        val () = write (tree ^ "/bin/rune-build.rbc",
+                        CharVector.mapi (fn (i, c) => if i = 8 then chr (255 - ord c) else c) tool)
+        fun refused label args =
+          let val result = execute dir label root "" args
+              val told = #errors result ^ #output result
+          in need (#status result <> 0, label ^ ": a build tool of another instruction set was taken");
+             List.app (fn text => need (String.isSubstring text told, label ^ ": no `" ^ text ^ "` in: " ^ told))
+               ["bin/rune-build.rbc does not run on", "bytecode of another instruction set", "make bin/rune-build.rbc"];
+             need (not (exists (dir ^ "/stage")), label ^ ": something was written") end
+        val () = refused "install" ["sh", tree ^ "/scripts/install.sh", "--destdir", dir ^ "/stage", "--prefix", "/opt/rune"]
+        val () = refused "package-runtime"
+          ["env", "RUNE_BUILD_ROOT=" ^ tree, fromRoot "bin/runevm", fromRoot "bin/rune-build.rbc",
+           "package-runtime", "--out", dir ^ "/stage/rebuild"]
+    in say "PASS install/stale\n" end
 end

@@ -75,7 +75,8 @@ checks the VM, selected dependency and every retained source hash before it
 publishes a replacement directory.
 
 When portable rebuild bytecode is available, material includes that bytecode,
-a matching VM and generated thin launchers. The independent native bootstrap
+a matching VM and generated thin launchers; bytecode that the VM refuses, made
+before a change of the primitives, is an error that names what to build. The independent native bootstrap
 path remains available from the copied SML sources with MLton. Neither path
 contains generated Python build policy. System GMP has explicitly unknown
 source/build provenance and remains an external relinking requirement.
