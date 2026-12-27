@@ -1162,6 +1162,9 @@ int vm_become(VM *vm, const char *path) {
     next->shared->ret_tramp = vm->shared->ret_tramp;
     next->shared->ret_word = vm->shared->ret_word;   /* (native-frames.md, M4) */
     next->shared->barrier_stub = vm->shared->barrier_stub;   /* (M5) */
+#ifdef RUNE_BARRIER_CARDS
+    heap_cards(next);   /* compiled code goes on in this world with no vm_loop entered, which gives a VM its table */
+#endif
     vm_frames_to_interpreter(next);
     /* the JIT's state goes on, its code for the program before let go when
        it is next asked for (jit_make), which the epoch tells it */
