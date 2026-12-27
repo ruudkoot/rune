@@ -317,6 +317,7 @@ struct
                run : engine -> string list * string list, check : {output : string, dir : string} -> string option,
                result : string -> string}
 
+  val library = "library:"
   fun describe out sources (p : program) : made =
     let
       val words = CommandWords.split (#args p)
@@ -340,10 +341,14 @@ struct
       fun output dir = Hex.encode (Sha256.digestString (read (dir ^ "/stdout")))
     in
       case #kind p of
-        "source" =>
-          {build = SOME (rune [] (List.map (fn s => "sources/" ^ s) (fields #"," (#what p)))), buildDir = "", input = "/dev/null", files = [],
-           run = program words,
-           check = fn _ => NONE, result = output}
+        "source" =>   (* its files, and library:NAME for a library that it uses, of the side's own *)
+          let val (libraries, files) = List.partition (String.isPrefix library) (fields #"," (#what p))
+          in
+            {build = SOME (rune (List.concat (List.map (fn l => ["--library", String.extract (l, size library, NONE)]) libraries))
+                                (List.map (fn s => "sources/" ^ s) files)),
+             buildDir = "", input = "/dev/null", files = [], run = program words,
+             check = fn _ => NONE, result = output}
+          end
       | "perf" =>
           let
             val budget = file ^ "tests/perf/" ^ #what p ^ ".budget"
@@ -406,9 +411,10 @@ struct
       | kind => raise Failed (listFile ^ ": no kind " ^ kind)
     end
 
-  (* tests/perf/operations/fibers.sml makes fibers, which native code does not
-     (docs/runtime.md, Fibers) *)
-  fun runsOn (p : program, engine) = engine <> Native orelse not (String.isSuffix "/fibers.sml" (#what p))
+  (* tests/perf/operations/fibers.sml and concurrent.sml make fibers, which
+     native code does not (docs/runtime.md, Fibers) *)
+  fun runsOn (p : program, engine) =
+    engine <> Native orelse not (List.exists (fn f => String.isSuffix f (#what p)) ["/fibers.sml", "/concurrent.sml"])
 
   (* the instructions, bytes and objects that --count wrote *)
   fun countOf text =
