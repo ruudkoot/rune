@@ -98,6 +98,41 @@ struct
       Expect.that ("free at the end", Mutex.tryLock m)
     end
 
+  (* A signal is given to this fiber, which is first in line, just as an interrupt
+     comes to it, and the item that it tells of is for the other then. This one's
+     turn ends one step later each time: once where it is in line, holds the
+     mutex no more and does not wait yet, for as long as the others need. *)
+  fun signalled () =
+    let
+      val m = Mutex.new () and c = Condition.new () and items = ref 0 and used = ref 0 and lost = ref 0 and n = 250
+      val round = Atomic.new 0 and inLine = Atomic.new 0 and made = Atomic.new 0 and ended = Atomic.new 0 and left = Atomic.new 0
+      fun look i =
+        if !items > 0 then (items := 0; used := !used + 1)
+        else if Atomic.get ended >= i then () else (Condition.wait (c, m); look i)
+      fun reached (count, i) = until (fn () => Atomic.get count >= i)
+      fun rounds f = List.app f (range (1, n))
+      fun spin 0 = () | spin k = spin (k - 1)
+      val () = begin ()
+      val others = fibers (2, fn who => rounds (fn i =>
+        if who = 0 then (reached (round, i); Mutex.protect (m, fn () => (Atomic.set (inLine, i); look i)); Atomic.set (left, i))
+        else (reached (inLine, i); Mutex.protect (m, fn () => items := 1); poke (); Condition.signal c; Atomic.set (made, i))))
+      fun nobody k = Mutex.protect (m, fn () => !items = 0) orelse (k > 0 andalso (Fiber.yield (); nobody (k - 1)))
+    in
+      rounds (fn i =>
+        (Fiber.yield ();
+         Atomic.set (round, i);
+         open' (fn () => (spin i; Mutex.protect (m, fn () => look i)));
+         reached (made, i);
+         if nobody 300 then () else (lost := !lost + 1; Mutex.protect (m, fn () => items := 0));
+         Atomic.set (ended, i); Mutex.protect (m, fn () => Condition.broadcast c);
+         reached (left, i);
+         if Atomic.get sent then open' (fn () => until (fn () => false)) else ()));
+      ignore (Runtime.maskInterrupt false);
+      others ();
+      int ("no signal was lost", 0, fn () => !lost);
+      int ("each item was used", n, fn () => !used)
+    end
+
   fun mvar () =
     let
       val m = MVar.new 0
@@ -197,7 +232,7 @@ struct
 
   val tests =
     Test.describe "caught"
-      [Test.it "free" free, Test.it "mutex" mutex, Test.it "locks" locks, Test.it "condition" condition, Test.it "mvar" mvar, Test.it "actor" actor,
+      [Test.it "free" free, Test.it "mutex" mutex, Test.it "locks" locks, Test.it "condition" condition, Test.it "signalled" signalled, Test.it "mvar" mvar, Test.it "actor" actor,
        Test.it "par" par, Test.it "scope" scope, Test.it "stm" stm]
 end
 
