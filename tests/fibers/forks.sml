@@ -95,13 +95,16 @@ fun give (l : lock) = (_prim "lock_give" : int ref -> unit) l
 val l : lock = ref 0
 val order = ref ""
 fun mark s = order := !order ^ s
-val _ = Fiber.spawn (fn () => (take l; while not (!order = "ready") do Fiber.yield (); give l; mark " one"))
-val () = Fiber.yield ()
+(* (whoever's turn ends where: the one has it before the other asks, which the
+   word tells) *)
+val _ = Fiber.spawn (fn () => (take l; while not (!order = "ready") do Fiber.yield (); mark " one"; give l))
+val () = while !l = 0 do Fiber.yield ()
+val its' = !l
 val _ = Fiber.spawn (fn () => (take l; mark " another"; give l))
-val () = Fiber.yield ()
+val () = while !l = its' do Fiber.yield ()
 val () = say ("a lock: " ^ forked (fn () => (take l; give l; take l; say "  the child has it"; give l; OS.Process.exit OS.Process.success)))
 val () = mark "ready"
-val () = (Fiber.yield (); take l; say ("the parent's:" ^ String.extract (!order, 5, NONE)); give l)
+val () = (take l; say ("the parent's:" ^ String.extract (!order, 5, NONE)); give l)
 
 (* What a fiber writes that waits for room, which another reads: the fork, a
    command and another program wait for it as their fiber, so that it is read,
