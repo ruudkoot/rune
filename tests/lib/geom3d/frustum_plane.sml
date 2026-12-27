@@ -354,12 +354,73 @@ struct
       check ("splitSegment On->On goes to front only", isSome (#front sOnOn) andalso not (isSome (#back sOnOn)))
     end
 
+  fun auditRegressions () =
+    let
+      val plX : Geom3d.plane3 = {normal = Geom3d.unitX, d = 0.0}
+      val eps = 1.0e~7
+
+      val hugeTriPl =
+        Geom3d.planeFromTriangle (
+          Geom3d.origin3,
+          Geom3d.pt3 (1.0e200, 0.0, 0.0),
+          Geom3d.pt3 (0.0, 1.0e200, 0.0))
+      val hugeCollinear1 =
+        Geom3d.planeFromTriangle (
+          Geom3d.origin3,
+          Geom3d.pt3 (1.0e10, 2.0e10, 3.0e10),
+          Geom3d.pt3 (3.0e10, 6.0e10, 9.0e10))
+      val hugeCollinear2 =
+        Geom3d.planeFromTriangle (
+          Geom3d.pt3 (1.0e5, ~2.0e5, 3.0e5),
+          Geom3d.pt3 (1.0e5 + 1.0e10, ~2.0e5 + 2.0e10, 3.0e5 + 3.0e10),
+          Geom3d.pt3 (1.0e5 + 3.0e10, ~2.0e5 + 6.0e10, 3.0e5 + 9.0e10))
+
+      val hugeSeg =
+        Geom3d.splitSegmentByPlane (plX, eps)
+          (Geom3d.pt3 (~1.0e308, 2.0, 0.0), Geom3d.pt3 (1.0e308, 6.0, 0.0))
+
+      val hugeQuad = [
+        Geom3d.pt3 (~1.0e308, 0.0, 0.0),
+        Geom3d.pt3 (1.0e308, 0.0, 0.0),
+        Geom3d.pt3 (1.0e308, 10.0, 0.0),
+        Geom3d.pt3 (~1.0e308, 10.0, 0.0)
+      ]
+      val hugeSplit = Geom3d.splitPolygonByPlane (plX, eps) hugeQuad
+
+      fun isFinitePt ({x, y, z} : Geom3d.point3) =
+        Real.isFinite x andalso Real.isFinite y andalso Real.isFinite z
+    in
+      check ("planeFromTriangle huge scale 1e200 returns unit +Z plane",
+        case hugeTriPl of
+          SOME pl => approxVec3 (1.0e~12, #normal pl, Geom3d.unitZ) andalso approx (1.0e~12, #d pl, 0.0)
+        | NONE => false);
+      check ("planeFromTriangle huge collinear triangles return NONE",
+        not (isSome hugeCollinear1) andalso not (isSome hugeCollinear2));
+      check ("splitSegmentByPlane avoids sA - sB overflow on +/-1e308",
+        case (#front hugeSeg, #back hugeSeg) of
+          (SOME (f0, f1), SOME (b0, b1)) =>
+            approxPt3 (1.0e~12, f0, Geom3d.pt3 (0.0, 4.0, 0.0))
+            andalso approxPt3 (1.0e~12, b1, Geom3d.pt3 (0.0, 4.0, 0.0))
+            andalso isFinitePt f1 andalso isFinitePt b0
+        | _ => false);
+      check ("splitPolygonByPlane avoids sA - sB overflow on +/-1e308 quad",
+        case hugeSplit of
+          Geom3d.Split {front, back} =>
+            List.length front = 4 andalso List.length back = 4
+            andalso List.all isFinitePt front
+            andalso List.all isFinitePt back
+            andalso List.all (fn p => #x p >= ~eps) front
+            andalso List.all (fn p => #x p <= eps) back
+        | _ => false)
+    end
+
   val tests =
     Test.describe "geom3d/frustum_plane"
       [Test.it "clip-segments-all-six-faces" clipSegmentsAllSixFaces,
        Test.it "clip-polygons-and-triangles" clipPolygonsAndTriangles,
        Test.it "planes-and-splitting" planesAndSplitting,
-       Test.it "split-segments" splitSegments]
+       Test.it "split-segments" splitSegments,
+       Test.it "audit-regressions" auditRegressions]
 end
 
 structure Geom3dFrustumPlaneTestsMain =

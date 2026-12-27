@@ -1,7 +1,7 @@
 {
  "signatures": {
   "OGG": {
-   "doc": "IETF RFC 3533 Ogg page/packet framing (`OggS`) and shared Vorbis Comment\nUTF-8 metadata codec over `lib/binary`, `lib/unicode`, and `lib/compress`.\n\nShared identically by `lib/flac` (native `VORBIS_COMMENT` and RFC 9639\nsection 10 Ogg FLAC) and future Ogg audio codecs.\n\n**See also** `CRC32`, `BINARY`, `UTF8`\n\n",
+   "doc": "IETF RFC 3533 Ogg page/packet framing (`OggS`) and shared Vorbis Comment\nUTF-8 metadata codec over `lib/binary`, `lib/unicode`, and `lib/checksum`.\n\nShared identically by `lib/flac` (native `VORBIS_COMMENT` and RFC 9639\nsection 10 Ogg FLAC) and future Ogg audio codecs.\n\n**See also** `CHECKSUM`, `BINARY`, `UTF8`\n\n",
    "page": "sig/OGG.md",
    "members": [
     {
@@ -76,17 +76,31 @@
     },
     {
      "kind": "val",
+     "name": "syncPages",
+     "spec": "val syncPages : limits -> Word8Vector.vector -> page list",
+     "doc": "`syncPages limits bytes` scans `bytes` for valid RFC 3533 `\"OggS\"` pages, skipping leading junk and resynchronizing past corrupted bytes or pages.\n\n**Raises** `OggError` (`LimitExceeded`) if the number of recovered pages exceeds `maxPages`.\n\n",
+     "page": "sig/OGG.md#val-syncpages"
+    },
+    {
+     "kind": "val",
      "name": "encodePage",
      "spec": "val encodePage : page -> Word8Vector.vector",
-     "doc": "`encodePage page` serializes one RFC 3533 Ogg page with computed Ogg CRC-32.\n\n",
+     "doc": "`encodePage page` serializes one RFC 3533 Ogg page with computed Ogg CRC-32.\n\n**Raises** `OggError` (`LimitExceeded`) if `segments` exceeds 255 entries or any segment exceeds 255 bytes.\n\n",
      "page": "sig/OGG.md#val-encodepage"
     },
     {
      "kind": "val",
      "name": "decodePackets",
      "spec": "val decodePackets : limits -> Word8Vector.vector -> packet list",
-     "doc": "`decodePackets limits bytes` decodes all Ogg pages and reassembles logical packets across segment/page boundaries.\n\n",
+     "doc": "`decodePackets limits bytes` decodes all Ogg pages and reassembles logical packets across segment/page boundaries.\n\n**Raises** `OggError` on malformed pages, CRC failure, or limit violations.\n\n",
      "page": "sig/OGG.md#val-decodepackets"
+    },
+    {
+     "kind": "val",
+     "name": "syncPackets",
+     "spec": "val syncPackets : limits -> Word8Vector.vector -> packet list",
+     "doc": "`syncPackets limits bytes` recovers valid Ogg pages via capture-pattern resynchronization and reassembles complete logical packets.\n\nOrphaned continuations and packets broken by dropped pages are discarded.\n\n**Raises** `OggError` (`LimitExceeded`) if page count or packet size exceeds `limits`.\n\n",
+     "page": "sig/OGG.md#val-syncpackets"
     },
     {
      "kind": "val",
@@ -106,7 +120,7 @@
      "kind": "val",
      "name": "encodeVorbisComment",
      "spec": "val encodeVorbisComment : vorbis_comment -> Word8Vector.vector",
-     "doc": "`encodeVorbisComment vc` serializes `vc` into canonical little-endian Vorbis Comment bytes.\n\n**Example** `let val vc = {vendor = \"Rune\", comments = [(\"TITLE\", \"Aria\"), (\"ARTIST\", \"Bach\")]} in parseVorbisComment (encodeVorbisComment vc) = vc end`\n\n",
+     "doc": "`encodeVorbisComment vc` serializes `vc` into canonical little-endian Vorbis Comment bytes.\n\n**Raises** `OggError` (`InvalidComment`) if the vendor or any tag value is invalid UTF-8 or a field name violates RFC 9639 (`0x20..0x7D`, excluding `'='`).\n\n**Example** `let val vc = {vendor = \"Rune\", comments = [(\"TITLE\", \"Aria\"), (\"ARTIST\", \"Bach\")]} in parseVorbisComment (encodeVorbisComment vc) = vc end`\n\n",
      "page": "sig/OGG.md#val-encodevorbiscomment"
     },
     {

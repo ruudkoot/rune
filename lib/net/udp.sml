@@ -69,9 +69,11 @@ struct
       else ()
     end
   fun recvBatch (s as Socket {driver, readDeadline, ...}, slices) =
-    if null slices then [] else #recvBatch driver (handleOf (s, "receive"), slices, !readDeadline)
+    if null slices then (ignore (handleOf (s, "receive")); [])
+    else #recvBatch driver (handleOf (s, "receive"), slices, !readDeadline)
   fun sendBatch (s as Socket {driver, writeDeadline, ...}, datagrams) =
-    if null datagrams then 0 else #sendBatch driver (handleOf (s, "send"), datagrams, !writeDeadline)
+    if null datagrams then (ignore (handleOf (s, "send")); 0)
+    else #sendBatch driver (handleOf (s, "send"), datagrams, !writeDeadline)
 
   fun membership (opt, s as Socket {driver, ...}, {group, interface, source}) =
     let
@@ -90,13 +92,20 @@ struct
   fun set (s as Socket {driver, ...}, k, v) = SockOpt.apply (SockOpt.set (k, v), driver, handleOf (s, "set " ^ SockOpt.name k))
   fun close (Socket {driver, sock, onClose, ...}) =
     let val h = !sock
-    in if h < 0 then () else (let val fs = !onClose in onClose := []; List.app (fn f => f ()) fs end;
-                              sock := ~1; #close driver h)
+    in
+      if h < 0 then ()
+      else (sock := ~1;
+            (let val fs = !onClose in onClose := []; List.app (fn f => f ()) fs end handle _ => ());
+            #close driver h)
     end
   fun isClosed (Socket {sock, ...}) = !sock < 0
   fun release (s as Socket {sock, onClose, ...}) =
     let val h = handleOf (s, "release")
-    in let val fs = !onClose in onClose := []; List.app (fn f => f ()) fs end; sock := ~1; h end
+    in
+      sock := ~1;
+      (let val fs = !onClose in onClose := []; List.app (fn f => f ()) fs end handle _ => ());
+      h
+    end
 end
 
 (* Implements: UDP *)

@@ -170,6 +170,8 @@ val peekByte : t * int -> Word8.word option
 
 `peekByte (pb, i)` peeks at buffered byte `i` (`0`\-based), pulling chunks if needed, or `NONE` at EOF.
 
+**Raises** [`Subscript`](../../basis/sig/GENERAL.md#exn-subscript) if `i < 0`.
+
 ### <a name="val-takeexact"></a>`takeExact`
 
 ```sml
@@ -188,6 +190,8 @@ val takeUpTo : t * int -> Word8Vector.vector
 
 `takeUpTo (pb, n)` consumes and returns up to `n` bytes (`0` bytes only at EOF).
 
+**Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) if `n < 0`.
+
 ### <a name="val-drop"></a>`drop`
 
 ```sml
@@ -195,6 +199,8 @@ val drop : t * IntInf.int -> IntInf.int
 ```
 
 `drop (pb, n)` skips up to `n` bytes and returns the number of bytes actually skipped.
+
+**Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) if `n < 0`.
 
 ---
 

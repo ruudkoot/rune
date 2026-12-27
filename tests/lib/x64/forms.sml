@@ -267,10 +267,208 @@ struct
                                            0wx48, 0wxBA, 0wx10, 0wx32, 0wx54, 0wx76, 0wx98, 0wxBA, 0wxDC, 0wxFE])
     end
 
+  fun encodeBytes ins =
+    let val b = ByteBuf.new 16 val fs = encode (b, ins) in (ByteBuf.toVector b, fs) end
+  fun bytesOf xs = Word8Vector.fromList (List.map Word8.fromInt xs)
+  fun fails ins =
+    let val b = ByteBuf.new 16 in (ignore (encode (b, ins)); false) end handle Encode _ => true
+
+  fun testGotRelocs () =
+    let
+      val z = IntInf.fromInt 0
+      val got = Sym {sym = "foo", add = z, md = AtGotPcRel}
+      val gotTp = Sym {sym = "foo", add = z, md = AtGotTpOff}
+      val tp = Sym {sym = "foo", add = z, md = AtTpOff}
+      fun kindOf ins = case #2 (encodeBytes ins) of [{kind, addend, ...}] => SOME (kind, addend) | _ => NONE
+      val m4 = IntInf.fromInt ~4
+      val m5 = IntInf.fromInt ~5
+      val m8 = IntInf.fromInt ~8
+    in
+      Expect.that ("movq @GOTPCREL(%rip), %rax is REX_GOTPCRELX",
+                   kindOf (Mov (Q, M (Rip got), R rax)) = SOME (REX_GOTPCRELX, m4));
+      Expect.that ("movl @GOTPCREL(%rip), %eax is GOTPCRELX",
+                   kindOf (Mov (L, M (Rip got), R rax)) = SOME (GOTPCRELX, m4));
+      Expect.that ("movl @GOTPCREL(%rip), %r8d is REX_GOTPCRELX",
+                   kindOf (Mov (L, M (Rip got), R r8)) = SOME (REX_GOTPCRELX, m4));
+      Expect.that ("movw @GOTPCREL(%rip), %ax is GOTPCREL",
+                   kindOf (Mov (W, M (Rip got), R rax)) = SOME (GOTPCREL, m4));
+      Expect.that ("movb @GOTPCREL(%rip), %al is GOTPCREL",
+                   kindOf (Mov (B, M (Rip got), R rax)) = SOME (GOTPCREL, m4));
+      Expect.that ("movb @GOTPCREL(%rip), %sil is GOTPCREL",
+                   kindOf (Mov (B, M (Rip got), R rsi)) = SOME (GOTPCREL, m4));
+      Expect.that ("addq @GOTPCREL(%rip), %rax is REX_GOTPCRELX",
+                   kindOf (Alu (ADD, Q, M (Rip got), R rax)) = SOME (REX_GOTPCRELX, m4));
+      Expect.that ("addl @GOTPCREL(%rip), %eax is GOTPCRELX",
+                   kindOf (Alu (ADD, L, M (Rip got), R rax)) = SOME (GOTPCRELX, m4));
+      Expect.that ("addw @GOTPCREL(%rip), %ax is GOTPCREL",
+                   kindOf (Alu (ADD, W, M (Rip got), R rax)) = SOME (GOTPCREL, m4));
+      Expect.that ("addb @GOTPCREL(%rip), %al is GOTPCREL",
+                   kindOf (Alu (ADD, B, M (Rip got), R rax)) = SOME (GOTPCREL, m4));
+      Expect.that ("testq %rax, @GOTPCREL(%rip) is REX_GOTPCRELX",
+                   kindOf (Test (Q, R rax, M (Rip got))) = SOME (REX_GOTPCRELX, m4));
+      Expect.that ("testq @GOTPCREL(%rip), %rax is REX_GOTPCRELX",
+                   kindOf (Test (Q, M (Rip got), R rax)) = SOME (REX_GOTPCRELX, m4));
+      Expect.that ("testl %eax, @GOTPCREL(%rip) is GOTPCRELX",
+                   kindOf (Test (L, R rax, M (Rip got))) = SOME (GOTPCRELX, m4));
+      Expect.that ("testl %r8d, @GOTPCREL(%rip) is REX_GOTPCRELX",
+                   kindOf (Test (L, R r8, M (Rip got))) = SOME (REX_GOTPCRELX, m4));
+      Expect.that ("testw %ax, @GOTPCREL(%rip) is GOTPCREL",
+                   kindOf (Test (W, R rax, M (Rip got))) = SOME (GOTPCREL, m4));
+      Expect.that ("testb %al, @GOTPCREL(%rip) is GOTPCREL",
+                   kindOf (Test (B, R rax, M (Rip got))) = SOME (GOTPCREL, m4));
+      Expect.that ("call/jmp *@GOTPCREL(%rip) are GOTPCRELX",
+                   kindOf (Call (Ind (M (Rip got)))) = SOME (GOTPCRELX, m4)
+                   andalso kindOf (Jmp (Ind (M (Rip got)))) = SOME (GOTPCRELX, m4));
+      Expect.that ("@gottpoff(%rip) is GOTTPOFF",
+                   kindOf (Mov (Q, M (Rip gotTp), R rax)) = SOME (GOTTPOFF, m4));
+      Expect.that ("@tpoff imm and disp are TPOFF32",
+                   kindOf (Alu (ADD, Q, I tp, R rax)) = SOME (TPOFF32, z)
+                   andalso kindOf (Mov (Q, M (Base {base = SOME rax, index = NONE, disp = tp}), R rbx))
+                           = SOME (TPOFF32, z));
+      Expect.that ("RIP-relative with trailing immediates adjust addend",
+                   kindOf (Mov (Q, I (int 5), M (Rip ext))) = SOME (PC32, m8)
+                   andalso kindOf (Alu (ADD, Q, I (int 5), M (Rip ext))) = SOME (PC32, m5)
+                   andalso kindOf (Roundsd (1, M (Rip ext), 0)) = SOME (PC32, m5))
+    end
+
+  fun testTrickyEncodings () =
+    (Expect.that ("r12 as SIB index",
+                  #1 (encodeBytes (Mov (Q, bix (SOME 0, 12, 4, 0), R 0))) = bytesOf [0x4A, 0x8B, 0x04, 0xA0]);
+     Expect.that ("r12 as SIB index without base",
+                  #1 (encodeBytes (Mov (Q, bix (NONE, 12, 2, 0), R 9)))
+                  = bytesOf [0x4E, 0x8B, 0x0C, 0x65, 0x00, 0x00, 0x00, 0x00]);
+     Expect.that ("r12 as SIB index with r13 base disp 0",
+                  #1 (encodeBytes (Mov (Q, bix (SOME 13, 12, 1, 0), R 1))) = bytesOf [0x4B, 0x8B, 0x4C, 0x25, 0x00]);
+     Expect.that ("dil byte REX and no spurious REX on (%rsp)",
+                  #1 (encodeBytes (Mov (B, R rdi, R rax))) = bytesOf [0x40, 0x88, 0xF8]
+                  andalso #1 (encodeBytes (Mov (B, R rax, R rdi))) = bytesOf [0x40, 0x88, 0xC7]
+                  andalso #1 (encodeBytes (Mov (B, I (int 1), R rdi))) = bytesOf [0x40, 0xB7, 0x01]
+                  andalso #1 (encodeBytes (Setcc (Equal, R rdi))) = bytesOf [0x40, 0x0F, 0x94, 0xC7]
+                  andalso #1 (encodeBytes (Mov (B, R rax, base (rsp, 0)))) = bytesOf [0x88, 0x04, 0x24]);
+     Expect.that ("movq $2^31 uses movabs; movq $-2^31 uses imm32; addl $0xffffffff uses imm8",
+                  #1 (encodeBytes (Mov (Q, I (Int (big "2147483648")), R rax)))
+                  = bytesOf [0x48, 0xB8, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x00]
+                  andalso #1 (encodeBytes (Mov (Q, I (Int (big "~2147483648")), R rax)))
+                          = bytesOf [0x48, 0xC7, 0xC0, 0x00, 0x00, 0x00, 0x80]
+                  andalso #1 (encodeBytes (Alu (ADD, L, I (Int (big "4294967295")), R rax)))
+                          = bytesOf [0x83, 0xC0, 0xFF]))
+
+  fun testRejectInvalid () =
+    let
+      val z = IntInf.fromInt 0
+      val a = Word8Array.array (maxLength, 0w0)
+      val fx = ref []
+      val atomicOk =
+        ((ignore (encodeInto (a, 0, fx, Mov (Q, I (Int (big "2147483648")), M (Rip ext)))); false)
+         handle Encode _ => List.null (!fx))
+    in
+      Expect.that ("GP instructions reject XMM operands",
+                   fails (Alu (ADD, Q, R rax, X 0))
+                   andalso fails (Mov (Q, R rax, X 0))
+                   andalso fails (Inc (Q, X 0))
+                   andalso fails (Setcc (Equal, X 0))
+                   andalso fails (Call (Ind (X 0)))
+                   andalso fails (Jmp (Ind (X 0)))
+                   andalso fails (Movzx (B, Q, X 0, rax))
+                   andalso fails (Movsx (B, Q, X 0, rax)));
+      Expect.that ("SSE instructions reject mismatched GP/XMM operands",
+                   fails (Sse (ADDSD, R rax, 0))
+                   andalso fails (MovSd (R rax, X 0))
+                   andalso fails (MovSs (R rax, X 0))
+                   andalso fails (MovD (X 0, X 1))
+                   andalso fails (Cvtsi2sd (Q, X 0, 0))
+                   andalso fails (Cvtsi2ss (Q, X 0, 0))
+                   andalso fails (Cvttsd2si (Q, R 0, 0))
+                   andalso fails (Cvtsd2si (Q, R 0, 0))
+                   andalso fails (Roundsd (0, R 0, 0)));
+      Expect.that ("out-of-range registers, index=%rsp, and bad scale rejected",
+                   fails (Mov (Q, R ~1, R 0))
+                   andalso fails (Mov (Q, R 0, R 16))
+                   andalso fails (Sse (ADDSD, X 16, 0))
+                   andalso fails (Sse (ADDSD, X 0, ~1))
+                   andalso fails (Mov (Q, base (16, 0), R 0))
+                   andalso fails (Mov (Q, bix (SOME 0, 16, 1, 0), R 0))
+                   andalso fails (Mov (Q, bix (SOME 0, 4, 1, 0), R 0))
+                   andalso fails (Mov (Q, bix (SOME 0, 1, 3, 0), R 0))
+                   andalso fails (MovAbs (z, 16))
+                   andalso fails (Push (R 16))
+                   andalso fails (Pop (R ~1)));
+      Expect.that ("invalid operand sizes rejected",
+                   fails (Movzx (B, B, R 0, 0))
+                   andalso fails (Movzx (W, B, R 0, 0))
+                   andalso fails (Movzx (W, W, R 0, 0))
+                   andalso fails (Movzx (L, Q, R 0, 0))
+                   andalso fails (Movsx (B, B, R 0, 0))
+                   andalso fails (Movsx (W, W, R 0, 0))
+                   andalso fails (Movsx (L, L, R 0, 0))
+                   andalso fails (Movsx (L, W, R 0, 0))
+                   andalso fails (Movsx (L, B, R 0, 0))
+                   andalso fails (Lea (B, Base {base = SOME 0, index = NONE, disp = int 0}, 0))
+                   andalso fails (Imul2 (B, R 0, 0))
+                   andalso fails (Imul3 (B, int 1, R 0, 0))
+                   andalso fails (Bit (BT, B, R 0, R 1))
+                   andalso fails (Bit (BT, B, I (int 1), R 1))
+                   andalso fails (Cmov (Equal, B, R 0, 1))
+                   andalso fails (Cvtsi2sd (B, R 0, 0))
+                   andalso fails (Cvtsi2sd (W, R 0, 0))
+                   andalso fails (Cvtsi2ss (W, R 0, 0))
+                   andalso fails (Cvttsd2si (B, X 0, 0))
+                   andalso fails (Cvtsd2si (W, X 0, 0)));
+      Expect.that ("out-of-range immediates, displacements, and counts rejected",
+                   fails (Alu (ADD, Q, I (Int (big "2147483648")), R rax))
+                   andalso fails (Alu (ADD, Q, I (Int (big "~2147483649")), R rax))
+                   andalso fails (Alu (ADD, L, I (Int (big "4294967296")), R rax))
+                   andalso fails (Alu (ADD, W, I (Int (big "65536")), R rax))
+                   andalso fails (Alu (ADD, B, I (Int (big "256")), R rax))
+                   andalso fails (Alu (ADD, B, I (Int (big "~129")), R rax))
+                   andalso fails (Mov (Q, I (Int (big "2147483648")), base (rax, 0)))
+                   andalso fails (Mov (Q, I (Int (big "18446744073709551616")), R rax))
+                   andalso fails (MovAbs (big "18446744073709551616", rax))
+                   andalso fails (MovAbs (big "~9223372036854775809", rax))
+                   andalso fails (Test (Q, I (Int (big "2147483648")), R rax))
+                   andalso fails (Imul3 (Q, Int (big "2147483648"), R rax, rbx))
+                   andalso fails (Push (I (Int (big "2147483648"))))
+                   andalso fails (Mov (Q, M (Base {base = SOME rax, index = NONE, disp = Int (big "2147483648")}), R rbx))
+                   andalso fails (Mov (Q, M (Rip (Int (big "2147483648"))), R rbx))
+                   andalso fails (Mov (Q, M (Base {base = NONE, index = NONE, disp = Int (big "~2147483649")}), R rbx))
+                   andalso fails (Jmp (Short (int 128)))
+                   andalso fails (Jmp (Short (int ~129)))
+                   andalso fails (Jcc (Equal, Short (int 128)))
+                   andalso fails (Call (Near (Int (big "2147483648"))))
+                   andalso fails (Jmp (Near (Int (big "~2147483649"))))
+                   andalso fails (Shift (SHL, Q, Count ~1, R rax))
+                   andalso fails (Shift (SHL, Q, Count 256, R rax))
+                   andalso fails (Bit (BT, Q, I (int ~1), R rax))
+                   andalso fails (Bit (BT, Q, I (int 256), R rax))
+                   andalso fails (Roundsd (~1, X 0, 1))
+                   andalso fails (Roundsd (256, X 0, 1)));
+      Expect.that ("invalid relocation modifiers rejected",
+                   fails (Jmp (Short (Sym {sym = "f", add = z, md = AtPlt})))
+                   andalso fails (Mov (Q, I (Sym {sym = "f", add = z, md = AtGotPcRel}), R rax))
+                   andalso fails (Mov (Q, I (Sym {sym = "f", add = z, md = AtPlt}), R rax))
+                   andalso fails (Alu (ADD, B, I (Sym {sym = "f", add = z, md = AtTpOff}), R rax))
+                   andalso fails (Mov (Q, M (Rip (Sym {sym = "f", add = z, md = AtTpOff})), R rax))
+                   andalso fails (Mov (Q, M (Base {base = SOME rax, index = NONE, disp = Sym {sym = "f", add = z, md = AtGotTpOff}}), R rbx)));
+      Expect.that ("failed encodeInto leaves fixup list unchanged", atomicOk)
+    end
+
+  fun testTextQuoting () =
+    let val z = IntInf.fromInt 0
+    in
+      Expect.eq (fn s => s) ("leading $ symbol quoted", "call \"$foo\"",
+                             fn () => toString (Call (Near (Sym {sym = "$foo", add = z, md = Plain}))));
+      Expect.eq (fn s => s) ("embedded quote and backslash escaped", "call \"a\\\"b\\\\c\"",
+                             fn () => toString (Call (Near (Sym {sym = "a\"b\\c", add = z, md = Plain}))));
+      Expect.eq (fn s => s) ("negative count uses minus sign", "shlq $-1, %rax",
+                             fn () => toString (Shift (SHL, Q, Count ~1, R rax)))
+    end
+
   val tests =
     Test.describe "x64/forms"
       [Test.it "stream" testStream, Test.it "text" testText, Test.it "label-fixup" testLabelFixup,
-       Test.it "wide" testWide]
+       Test.it "wide" testWide, Test.it "got-relocs" testGotRelocs,
+       Test.it "tricky-encodings" testTrickyEncodings, Test.it "reject-invalid" testRejectInvalid,
+       Test.it "text-quoting" testTextQuoting]
 end
 
 structure X64FormsMain = Main (struct val name = "x64/forms" val tests = X64Forms.tests end)

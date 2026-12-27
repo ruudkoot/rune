@@ -164,12 +164,50 @@ struct
       check ("Device CMYK round-trip", near3 1e~12 (rgbBack, (0.2, 0.5, 0.8)))
     end
 
+  fun numericRobustness () =
+    let
+      val nanVal = 0.0 / 0.0
+      val posInf = 1.0 / 0.0
+      val smallM = ((1e~6, 0.0, 0.0), (0.0, 1e~6, 0.0), (0.0, 0.0, 1e~6))
+      val hugeM = ((1e150, 0.0, 0.0), (0.0, 1e150, 0.0), (0.0, 0.0, 1e150))
+      val nanM = ((nanVal, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
+      fun checkDiagInv (m, expected) =
+        case ColorSpace.mat3Invert m of
+          NONE => false
+        | SOME ((a, _, _), (_, e, _), (_, _, k)) =>
+            near (Real.abs expected * 1e~12) (a, expected)
+            andalso near (Real.abs expected * 1e~12) (e, expected)
+            andalso near (Real.abs expected * 1e~12) (k, expected)
+      fun allFinite3 (a, b, c) = Real.isFinite a andalso Real.isFinite b andalso Real.isFinite c
+      fun allFiniteMat ((a, b, c), (d, e, f), (g, h, k)) =
+        allFinite3 (a, b, c) andalso allFinite3 (d, e, f) andalso allFinite3 (g, h, k)
+      val (cc, cm, cy, ck) = ColorSpace.srgbToDeviceCmyk (posInf, 0.0, 0.0)
+    in
+      check ("mat3Invert scales well-conditioned 1e-6*I", checkDiagInv (smallM, 1e6));
+      check ("mat3Invert scales well-conditioned 1e150*I without det overflow", checkDiagInv (hugeM, 1e~150));
+      check ("mat3Invert returns NONE on NaN matrix", not (Option.isSome (ColorSpace.mat3Invert nanM)));
+      check ("xyToXyz handles y=0 and NaN without NaN/inf",
+             allFinite3 (ColorSpace.xyToXyz (0.3, 0.0))
+             andalso allFinite3 (ColorSpace.xyToXyz (nanVal, 0.3)));
+      check ("bradfordMatrix handles zero white point without NaN",
+             allFiniteMat (ColorSpace.bradfordMatrix ((0.0, 0.0, 0.0), ColorSpace.d50Css)));
+      check ("xyzToLab and labToXyz handle zero/NaN white points without NaN",
+             allFinite3 (ColorSpace.xyzToLab (0.0, 0.0, 0.0) (0.5, 0.5, 0.5))
+             andalso allFinite3 (ColorSpace.labToXyz (nanVal, 1.0, 1.0) (50.0, 10.0, ~10.0)));
+      check ("linSrgbToOklab sanitizes non-finite inputs",
+             allFinite3 (ColorSpace.linSrgbToOklab (nanVal, posInf, 0.5)));
+      check ("srgbToDeviceCmyk clamps +inf channel to 1.0",
+             near 1e~12 (cc, 0.0) andalso near 1e~12 (cm, 1.0)
+             andalso near 1e~12 (cy, 1.0) andalso near 1e~12 (ck, 0.0))
+    end
+
   val tests =
     Test.describe "color/color_space"
       [Test.it "white-points" whitePoints,
        Test.it "srgb-luts" srgbLuts,
        Test.it "matrices-and-bradford" matricesAndBradford,
-       Test.it "lab-oklab-cmyk" labOklabCmyk]
+       Test.it "lab-oklab-cmyk" labOklabCmyk,
+       Test.it "numeric-robustness" numericRobustness]
 end
 
 structure ColorSpaceTestsMain =

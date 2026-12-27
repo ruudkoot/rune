@@ -85,6 +85,8 @@ val fromReader : {
 
 `fromReader {size, readAt, close}` wraps a custom random-access reader.
 
+**Raises** [`Subscript`](../../basis/sig/GENERAL.md#exn-subscript) if `size < 0`.
+
 | Field | Type | Description |
 | --- | --- | --- |
 | <a name="fld-fromreader.size"></a>`size` | `IntInf.int` |  |

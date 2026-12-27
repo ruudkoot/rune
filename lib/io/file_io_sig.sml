@@ -30,7 +30,9 @@ sig
 
   (* `readTextBounded (maxBytes, path)` reads `path` as a `string` capped at `maxBytes` bytes.
 
-     Raises: `FileTooLarge` if `path` exceeds `maxBytes`. *)
+     Raises: `FileTooLarge` if `path` exceeds `maxBytes`.
+
+     Raises: `Domain` if `maxBytes < 0`. *)
   val readTextBounded : IntInf.int * string -> string
 
   (* `writeBytes (path, data)` writes `data` directly to `path`. *)

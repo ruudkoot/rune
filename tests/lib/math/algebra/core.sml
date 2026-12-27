@@ -118,6 +118,7 @@ struct
     end
 
   (* ---- 3. MathAlg: IntRing, RatField, Gf2Field, PrimeFieldFn ---- *)
+  structure PF2 = MathPrimeFieldFn (val modulus = IntInf.fromInt 2)
   structure PF5 = MathPrimeFieldFn (val modulus = IntInf.fromInt 5)
   structure PF7 = MathPrimeFieldFn (val modulus = IntInf.fromInt 7)
   structure PF65537 = MathPrimeFieldFn (val modulus = IntInf.fromInt 65537)
@@ -152,6 +153,10 @@ struct
       Expect.eq IntInf.toString ("Z.neg", z 7, fn () => Z.neg (z ~7));
       Expect.eq IntInf.toString ("Z.mul", z ~84, fn () => Z.mul (z ~7, z 12));
       Expect.eq IntInf.toString ("Z.pow-0", z 1, fn () => Z.pow (z 0, z 0));
+      Expect.eq IntInf.toString ("Z.pow-0-big", z 0, fn () => Z.pow (z 0, zpow2 100));
+      Expect.eq IntInf.toString ("Z.pow-1-big", z 1, fn () => Z.pow (z 1, zpow2 100));
+      Expect.eq IntInf.toString ("Z.pow-neg1-even", z 1, fn () => Z.pow (z ~1, zpow2 100));
+      Expect.eq IntInf.toString ("Z.pow-neg1-odd", z ~1, fn () => Z.pow (z ~1, IntInf.+ (zpow2 100, z 1)));
       Expect.eq IntInf.toString ("Z.pow-5", z ~32, fn () => Z.pow (z ~2, z 5));
       expectMathError ("Z.pow-neg", MathError.Domain, fn () => Z.pow (z 2, z ~1));
       Expect.that ("Z.invOpt-1", Z.invOpt (z 1) = SOME (z 1));
@@ -194,6 +199,9 @@ struct
       Expect.equal (Q.equal, Q.toString) ("Q.inv", q (~5, 3), fn () => Q.inv (q (~3, 5)));
       Expect.equal (Q.equal, Q.toString) ("Q.divF", q (3, 2), fn () => Q.divF (q (1, 2), q (1, 3)));
       Expect.equal (Q.equal, Q.toString) ("Q.pow", q (8, 27), fn () => Q.pow (q (2, 3), z 3));
+      Expect.equal (Q.equal, Q.toString) ("Q.pow-0-0", Q.one, fn () => Q.pow (Q.zero, z 0));
+      Expect.equal (Q.equal, Q.toString) ("Q.pow-0-big", Q.zero, fn () => Q.pow (Q.zero, z 1000));
+      Expect.equal (Q.equal, Q.toString) ("Q.pow-neg1-odd", q (~1, 1), fn () => Q.pow (q (~1, 1), z 1001));
       Expect.equal (Q.equal, Q.toString) ("Q.fromRational", q (7, 9), fn () => Q.fromRational (q (7, 9)));
       expectMathError ("Q.inv-0", MathError.DivByZero, fn () => Q.inv Q.zero);
       expectMathError ("Q.divF-0", MathError.DivByZero, fn () => Q.divF (Q.one, Q.zero));
@@ -309,6 +317,49 @@ struct
         Expect.that ("PFGt2p64.frobenius",
           PFGt2p64.equal (PFGt2p64.frobenius (a, 5), a)
           andalso PFGt2p64.equal (PFGt2p64.frobenius (a, 1), PFGt2p64.pow (a, p)))
+      end;
+
+      (* Unreduced IntInf inputs to MathPrimeFieldFn (transparent where type t = IntInf.int) *)
+      let
+        val un5 = PF5.unitNormal (z 5)
+        val un7 = PF5.unitNormal (z 7)
+        val ge = PF5.gcdExt (z 5, z 7)
+      in
+        Expect.that ("PF2.ops",
+          PF2.primRoot = z 1
+          andalso PF2.isZero (PF2.add (z 1, z 1))
+          andalso PF2.isOne (PF2.inv (z 3)));
+        Expect.that ("PF5.unreduced-eq-cmp",
+          PF5.equal (z 0, z 5)
+          andalso PF5.equal (z ~3, z 7)
+          andalso PF5.compare (z 5, z 0) = EQUAL
+          andalso PF5.compare (z ~1, z 4) = EQUAL
+          andalso PF5.isZero (z 5)
+          andalso PF5.isZero (z ~10)
+          andalso PF5.isOne (z 6)
+          andalso PF5.isOne (z ~4));
+        Expect.eq (fn s => s) ("PF5.unreduced-toString-5", "0", fn () => PF5.toString (z 5));
+        Expect.eq (fn s => s) ("PF5.unreduced-toString-7", "2", fn () => PF5.toString (z 7));
+        Expect.eq IntInf.toString ("PF5.unreduced-add", z 0, fn () => PF5.add (z 7, z 8));
+        Expect.eq IntInf.toString ("PF5.unreduced-add-neg", z 2, fn () => PF5.add (z ~1, z ~2));
+        Expect.eq IntInf.toString ("PF5.unreduced-sub", z 3, fn () => PF5.sub (z ~10, z 2));
+        Expect.eq IntInf.toString ("PF5.unreduced-neg-5", z 0, fn () => PF5.neg (z 5));
+        Expect.eq IntInf.toString ("PF5.unreduced-neg-12", z 3, fn () => PF5.neg (z 12));
+        Expect.eq IntInf.toString ("PF5.unreduced-mul", z 4, fn () => PF5.mul (z ~3, z 7));
+        Expect.that ("PF5.unreduced-invOpt-5", PF5.invOpt (z 5) = NONE);
+        Expect.that ("PF5.unreduced-invOpt-7", PF5.invOpt (z 7) = SOME (z 3));
+        Expect.that ("PF5.unreduced-exactDiv-5", PF5.exactDiv (z 1, z 5) = NONE);
+        Expect.that ("PF5.unreduced-exactDiv-7", PF5.exactDiv (z 6, z 7) = SOME (z 3));
+        Expect.that ("PF5.unreduced-unitNormal-5",
+          #unitPart un5 = z 1 andalso #canonical un5 = z 0);
+        Expect.that ("PF5.unreduced-unitNormal-7",
+          #unitPart un7 = z 2 andalso #canonical un7 = z 1);
+        Expect.eq IntInf.toString ("PF5.unreduced-gcd-0", z 0, fn () => PF5.gcd (z 5, z 10));
+        Expect.eq IntInf.toString ("PF5.unreduced-gcd-1", z 1, fn () => PF5.gcd (z 5, z 7));
+        Expect.that ("PF5.unreduced-gcdExt",
+          #g ge = z 1 andalso #u ge = z 0 andalso #v ge = z 3);
+        Expect.eq IntInf.toString ("PF5.unreduced-lcm-0", z 0, fn () => PF5.lcm (z 5, z 7));
+        expectMathError ("PF5.unreduced-inv-5", MathError.DivByZero, fn () => PF5.inv (z 5))
       end;
 
       (* Invalid moduli raise NotPrime or Domain *)
@@ -454,6 +505,14 @@ struct
       Expect.that ("Q[s]/(s^2-2)-toString",
         String.size (#toString qSqrt2 onePlusS) > 0);
 
+      (* polyQuotientRing name regression (must display modulus, not /(0)) *)
+      Expect.eq (fn s => s) ("F5[x]/(x^2+2)-name", "F_5[x]/(x^2 + 2)", fn () => #name qF5);
+      Expect.eq (fn s => s) ("Q[s]/(s^2-2)-name", "Q[s]/(s^2 + -2)", fn () => #name qSqrt2);
+      Expect.that ("F5[x]/(x^2+2)-inv-const",
+        case #invOpt qF5 (Vector.fromList [PF5.fromInt (z 3)]) of
+          SOME v => #equal qF5 (v, Vector.fromList [PF5.fromInt (z 2)])
+        | NONE => false);
+
       (* polyQuotientRing domain errors *)
       expectMathError ("polyQuotientRing-empty", MathError.Domain,
         fn () => RingCtx.polyQuotientRing qField (Vector.fromList [], "x"));
@@ -564,8 +623,47 @@ struct
         fn () => MathBits.sqrtnInt (IntInf.- (IntInf.pow (z 7, 13), z 1), 13));
       Expect.eq IntInf.toString ("sqrtnInt-7p13", z 7,
         fn () => MathBits.sqrtnInt (IntInf.pow (z 7, 13), 13));
+      Expect.eq IntInf.toString ("sqrtnInt-huge-n", z 1,
+        fn () => MathBits.sqrtnInt (z 5, 1000000000));
+      Expect.eq IntInf.toString ("sqrtnInt-2p100-m1", z 1,
+        fn () => MathBits.sqrtnInt (IntInf.- (zpow2 100, z 1), 100));
+      Expect.eq IntInf.toString ("sqrtnInt-2p100", z 2,
+        fn () => MathBits.sqrtnInt (zpow2 100, 100));
+      Expect.eq IntInf.toString ("sqrtnInt-2p100-p1", z 2,
+        fn () => MathBits.sqrtnInt (IntInf.+ (zpow2 100, z 1), 100));
       expectMathError ("sqrtnInt-negx", MathError.Domain, fn () => MathBits.sqrtnInt (z ~1, 2));
       expectMathError ("sqrtnInt-n0", MathError.Domain, fn () => MathBits.sqrtnInt (z 10, 0));
+
+      (* shift / bitTest / bitClear / bitSet / binary / valuation boundary regressions *)
+      Expect.eq IntInf.toString ("shift-zero-huge", z 0, fn () => MathBits.shift (z 0, 1000000000));
+      Expect.eq IntInf.toString ("shift-right-huge", z 0, fn () => MathBits.shift (z ~13, ~1000000000));
+      (case Int.minInt of
+         SOME minI =>
+           Expect.eq IntInf.toString ("shift-right-minInt", z 0, fn () => MathBits.shift (z ~42, minI))
+       | NONE => ());
+      Expect.that ("bitTest-huge-pos", not (MathBits.bitTest (z 5, 1000000000)));
+      Expect.that ("bitTest-huge-neg", MathBits.bitTest (z ~5, 1000000000));
+      Expect.eq IntInf.toString ("bitClear-huge-pos", z 5, fn () => MathBits.bitClear (z 5, 1000000000));
+      Expect.eq IntInf.toString ("bitSet-huge-neg", z ~5, fn () => MathBits.bitSet (z ~5, 1000000000));
+      let
+        val b30 = MathBits.binary (zpow2 30)
+        val b60p5 = MathBits.binary (IntInf.+ (zpow2 60, z 5))
+        val bigOdd3 = IntInf.pow (z 3, 200)
+      in
+        Expect.that ("binary-2p30",
+          List.length b30 = 31 andalso hd b30 = 1 andalso List.all (fn bit => bit = 0) (tl b30));
+        Expect.eq IntInf.toString ("binary-roundtrip-2p60+5",
+          IntInf.+ (zpow2 60, z 5),
+          fn () => MathBits.fromDigits (List.map z b60p5, z 2));
+        Expect.that ("val-small-v-huge-x",
+          MathBits.valuation (IntInf.* (z 2, bigOdd3), z 2) = SOME (1, bigOdd3));
+        Expect.that ("val-2-in-4*big",
+          MathBits.valuation (IntInf.* (z 4, bigOdd3), z 2) = SOME (2, bigOdd3));
+        Expect.that ("val-31",
+          MathBits.valuation (IntInf.* (zpow2 31, z 13), z 2) = SOME (31, z 13));
+        Expect.that ("val-32",
+          MathBits.valuation (IntInf.* (zpow2 32, z 13), z 2) = SOME (32, z 13))
+      end;
 
       (* isSquare, isPower, isPolygonal *)
       Expect.that ("isSquare-neg", MathBits.isSquare (z ~4) = NONE);
@@ -581,8 +679,21 @@ struct
       Expect.that ("isPower-12-NONE", MathBits.isPower (z 12, NONE) = NONE);
       Expect.that ("isPower-64-NONE", MathBits.isPower (z 64, NONE) = SOME (6, z 2));
       Expect.that ("isPower-neg8-NONE", MathBits.isPower (z ~8, NONE) = SOME (3, z ~2));
+      Expect.that ("isPower-neg64-NONE", MathBits.isPower (z ~64, NONE) = SOME (3, z ~4));
+      Expect.that ("isPower-neg1024-NONE", MathBits.isPower (z ~1024, NONE) = SOME (5, z ~4));
       Expect.that ("isPower-neg16-NONE", MathBits.isPower (z ~16, NONE) = NONE);
       Expect.that ("isPower-3p40-NONE", MathBits.isPower (IntInf.pow (z 3, 40), NONE) = SOME (40, z 3));
+      Expect.that ("isPower-mixed-2p6-101p3",
+        MathBits.isPower (IntInf.* (z 64, IntInf.pow (z 101, 3)), NONE) = SOME (3, z 404));
+      Expect.that ("isPower-101p11",
+        MathBits.isPower (IntInf.pow (z 101, 11), NONE) = SOME (11, z 101));
+      Expect.that ("isPower-neg-101p12",
+        MathBits.isPower (IntInf.~ (IntInf.pow (z 101, 12)), NONE)
+        = SOME (3, IntInf.~ (IntInf.pow (z 101, 4))));
+      Expect.that ("isPower-101p11+1",
+        MathBits.isPower (IntInf.+ (IntInf.pow (z 101, 11), z 1), NONE) = NONE);
+      Expect.that ("isPower-101-prime",
+        MathBits.isPower (z 101, NONE) = NONE);
       Expect.that ("isPower-64-SOME2", MathBits.isPower (z 64, SOME 2) = SOME (2, z 8));
       Expect.that ("isPower-64-SOME3", MathBits.isPower (z 64, SOME 3) = SOME (3, z 4));
       Expect.that ("isPower-neg8-SOME2", MathBits.isPower (z ~8, SOME 2) = NONE);

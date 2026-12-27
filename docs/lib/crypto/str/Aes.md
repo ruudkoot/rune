@@ -18,7 +18,7 @@ structure Aes :> AES
 
 Aes: Pure Standard ML FIPS 197 AES-128/192/256 with 32-bit T-tables,
 ECB/CBC/CTR-BE/CTR-LE, constant-time PKCS\#7 unpad, W3C XML Enc 1.1 pad,
-NIST SP 800-38D GCM (4-bit Shoup GHASH), RFC 3610 CCM/CCM\_8, and RFC 3394 /
+NIST SP 800-38D GCM (8-bit Shoup GHASH), RFC 3610 CCM/CCM\_8, and RFC 3394 /
 5649 AES Key Wrap (docs/plans/lib/pki.md, M2).
 
 Note: Table-driven AES trades cache-timing isolation for \~5-10x speed in

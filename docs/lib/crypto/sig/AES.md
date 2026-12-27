@@ -19,12 +19,12 @@ structure Aes :> AES
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`Aes`](../str/Aes.md) | Aes: Pure Standard ML FIPS 197 AES-128/192/256 with 32-bit T-tables, ECB/CBC/CTR-BE/CTR-LE, constant-time PKCS\#7 unpad, W3C XML Enc 1.1 pad, NIST SP 800-38D GCM (4-bit Shoup GHASH), RFC 3610 CCM/CCM\_8, and RFC 3394 / 5649 AES Key Wrap (docs/plans/lib/pki.md, M2). | [lib/crypto/aes.sml](../../../../lib/crypto/aes.sml) |
+| [`Aes`](../str/Aes.md) | Aes: Pure Standard ML FIPS 197 AES-128/192/256 with 32-bit T-tables, ECB/CBC/CTR-BE/CTR-LE, constant-time PKCS\#7 unpad, W3C XML Enc 1.1 pad, NIST SP 800-38D GCM (8-bit Shoup GHASH), RFC 3610 CCM/CCM\_8, and RFC 3394 / 5649 AES Key Wrap (docs/plans/lib/pki.md, M2). | [lib/crypto/aes.sml](../../../../lib/crypto/aes.sml) |
 
 Pure Standard ML FIPS 197 AES-128 / AES-192 / AES-256 block cipher with
 word-level T-tables, ECB, CBC (raw, zero-pad, constant-time PKCS\#7, W3C XML
 Enc 1.1, streaming), big-endian and little-endian CTR, NIST SP 800-38D GCM
-(with 4-bit Shoup GHASH table), RFC 3610 CCM / CCM\_8, and RFC 3394 / 5649
+(with 8-bit Shoup GHASH table), RFC 3610 CCM / CCM\_8, and RFC 3394 / 5649
 AES Key Wrap.
 
 ## Contents
@@ -129,7 +129,7 @@ Expanded FIPS 197 AES round-key schedule (10, 12, or 14 rounds).
 type gcm_key
 ```
 
-Pre-expanded AES-GCM key holding the AES round-key schedule and 4-bit Shoup GHASH table for fast per-record AEAD.
+Pre-expanded AES-GCM key holding the AES round-key schedule and 8-bit Shoup GHASH table for fast per-record AEAD.
 
 ### <a name="type-cbc_state"></a>`cbc_state`
 
@@ -399,7 +399,7 @@ val ctrCryptLE : {key : key, initialCounter : IntInf.int, data : Word8Vector.vec
 val expandGcmKey : key -> gcm_key
 ```
 
-`expandGcmKey k` precomputes the 4-bit Shoup GHASH multiplication table from `k` for amortized multi-record AES-GCM.
+`expandGcmKey k` precomputes the 8-bit Shoup GHASH multiplication table from `k` for amortized multi-record AES-GCM.
 
 ### <a name="val-gcmencryptwith"></a>`gcmEncryptWith`
 

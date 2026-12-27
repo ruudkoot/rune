@@ -72,6 +72,8 @@ val crypt : {key : Word8Vector.vector, counter : Word32.word, nonce12 : Word8Vec
 
 `crypt {key, counter, nonce12, data}` XORs `data` with the RFC 8439 ChaCha20 keystream starting at `counter`.
 
+**Raises** [`CryptoError.CryptoError`](../sig/CRYPTO_ERROR.md#exn-cryptoerror) (`"CHACHA-CTR"`) if the 32-bit block counter would wrap around.
+
 | Field | Type | Description |
 | --- | --- | --- |
 | <a name="fld-crypt.key"></a>`key` | `Word8Vector.vector` |  |

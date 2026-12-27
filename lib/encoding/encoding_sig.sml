@@ -191,10 +191,11 @@ sig
      Example: `decodeBytes (Utf16, encodeString (Utf16, "caf\195\169")) = "caf\195\169"` *)
   val encodeString : scheme * string -> Word8Vector.vector
 
-  (* `encodeStringWith (s, mode, text)` encodes `text` under `s` using `mode`
-     for unrepresentable scalar values.
+  (* `encodeStringWith (s, mode, text)` encodes the strict UTF-8 string `text`
+     under `s` using `mode` for unrepresentable scalar values.
 
-     Raises: `EncodingError` when `mode = EncodeFatal` and a scalar value cannot be represented.
+     Raises: `EncodingError` if `text` is ill-formed UTF-8, or when
+     `mode = EncodeFatal` and a scalar value cannot be represented.
 
      Example: `encodeStringWith (Ascii, EncodeHtmlNumeric, "A\240\159\152\128") = Byte.stringToBytes "A&#128512;"` *)
   val encodeStringWith : scheme * encode_error_mode * string -> Word8Vector.vector

@@ -528,6 +528,133 @@ struct
       ()
     end
 
+  fun raisesSubscript (f : unit -> 'a) : bool =
+    (ignore (f ()); false) handle Subscript => true
+
+  fun testAuditRegressions () =
+    let
+      (* 1. FloatSimplex large-scale equality & strict inequality (must not drop 1/1e10 pivot) *)
+      val stScale = FS.create ()
+      val sx = FS.freshVar stScale
+      val sy = FS.freshVar stScale
+      val () = Expect.that ("float-large-eq-add",
+        FS.addConstraint (stScale, ([(1.0E10, sx), (1.0E10, sy)], ~1.0E10), FS.Eq))
+      val () = Expect.equal (eqFOpt, showFOpt) ("float-large-eq-inf", FS.Optimal (1.0, false),
+        fn () => FS.inf (stScale, ([(1.0, sx), (1.0, sy)], 0.0)))
+      val () = Expect.equal (eqFOpt, showFOpt) ("float-large-eq-sup", FS.Optimal (1.0, false),
+        fn () => FS.sup (stScale, ([(1.0, sx), (1.0, sy)], 0.0)))
+      val () =
+        let val m = FS.checkpoint stScale in
+          Expect.that ("float-large-eq-rejects-origin",
+            not (FS.addConstraint (stScale, ([(1.0, sx)], 0.0), FS.Eq)
+                 andalso FS.addConstraint (stScale, ([(1.0, sy)], 0.0), FS.Eq)));
+          FS.restore (stScale, m)
+        end
+
+      val stStrict = FS.create ()
+      val tx = FS.freshVar stStrict
+      val ty = FS.freshVar stStrict
+      val () = Expect.that ("float-large-gt-add",
+        FS.addConstraint (stStrict, ([(1.0E10, tx), (1.0E10, ty)], 0.0), FS.Gt))
+      val () = Expect.equal (eqFOpt, showFOpt) ("float-large-gt-inf-strict", FS.Optimal (0.0, true),
+        fn () => FS.inf (stStrict, ([(1.0, tx), (1.0, ty)], 0.0)))
+      val () =
+        let val m = FS.checkpoint stStrict in
+          Expect.that ("float-large-gt-unsat-nonpos",
+            not (FS.addConstraint (stStrict, ([(1.0, tx)], 0.0), FS.Le)
+                 andalso FS.addConstraint (stStrict, ([(1.0, ty)], 0.0), FS.Le)));
+          FS.restore (stStrict, m)
+        end
+
+      (* 2. FloatSimplex overflow rollback keeps store intact *)
+      val stOv = FS.create ()
+      val ox = FS.freshVar stOv
+      val () = Expect.that ("float-ov-base", FS.addConstraint (stOv, ([(1.0, ox)], ~2.0), FS.Ge))
+      val () = Expect.that ("float-ov-rejects-inf-rhs",
+        raisesDomain (fn () => FS.addConstraint (stOv, ([(1.0E~8, ox)], 1.0E305), FS.Le)))
+      val () = Expect.equal (eqFOpt, showFOpt) ("float-ov-store-intact", FS.Optimal (2.0, false),
+        fn () => FS.inf (stOv, ([(1.0, ox)], 0.0)))
+
+      (* 3. FloatSimplex large-magnitude feasible LP (relative tolerance avoids 1-ULP failure) *)
+      val stBig = FS.create ()
+      val bx = FS.freshVar stBig
+      val by = FS.freshVar stBig
+      val () = Expect.that ("float-big-c1", FS.addConstraint (stBig, ([(1.0, bx)], ~1.0E9), FS.Ge))
+      val () = Expect.that ("float-big-c2", FS.addConstraint (stBig, ([(1.0, by)], ~1.0E9), FS.Ge))
+      val () = Expect.that ("float-big-c3", FS.addConstraint (stBig, ([(1.0, bx), (1.0, by)], ~2.0E9), FS.Eq))
+      val () = Expect.that ("float-big-inf",
+        case FS.inf (stBig, ([(1.0, bx)], 0.0)) of
+          FS.Optimal (v, false) => Real.abs (v - 1.0E9) <= 1.0
+        | _ => false)
+
+      (* 4. Chvatal's cycling LP (Bland's rule terminates at exact -1) *)
+      val stChv = RS.create ()
+      val c1 = RS.freshVar stChv
+      val c2 = RS.freshVar stChv
+      val c3 = RS.freshVar stChv
+      val c4 = RS.freshVar stChv
+      val () = List.app (fn v => ignore (RS.addConstraint (stChv, ([(qi 1, v)], qi 0), RS.Ge))) [c1, c2, c3, c4]
+      val () = Expect.that ("chvatal-c1",
+        RS.addConstraint (stChv, ([(q (1, 2), c1), (q (~11, 2), c2), (q (~5, 2), c3), (qi 9, c4)], qi 0), RS.Le))
+      val () = Expect.that ("chvatal-c2",
+        RS.addConstraint (stChv, ([(q (1, 2), c1), (q (~3, 2), c2), (q (~1, 2), c3), (qi 1, c4)], qi 0), RS.Le))
+      val () = Expect.that ("chvatal-c3", RS.addConstraint (stChv, ([(qi 1, c1)], qi ~1), RS.Le))
+      val () = Expect.equal (eqROpt, showROpt) ("chvatal-opt", RS.Optimal (qi ~1, false),
+        fn () => RS.inf (stChv, ([(qi ~10, c1), (qi 57, c2), (qi 9, c3), (qi 24, c4)], qi 0)))
+
+      (* 5. Free variable + redundant equality + degenerate LP (SciPy-verified -34/3) *)
+      val stFree = RS.create ()
+      val fx = RS.freshVar stFree
+      val fy = RS.freshVar stFree
+      val fz = RS.freshVar stFree
+      val () = Expect.that ("free-eq1", RS.addConstraint (stFree, ([(qi 1, fx), (qi 1, fy), (qi 1, fz)], qi ~1), RS.Eq))
+      val () = Expect.that ("free-eq2-redundant", RS.addConstraint (stFree, ([(qi 2, fx), (qi 2, fy), (qi 2, fz)], qi ~2), RS.Eq))
+      val () = Expect.that ("free-c1", RS.addConstraint (stFree, ([(qi 1, fx), (qi ~1, fy)], qi ~4), RS.Le))
+      val () = Expect.that ("free-c2", RS.addConstraint (stFree, ([(qi 1, fy), (qi ~1, fz)], qi ~4), RS.Le))
+      val () = Expect.that ("free-c3", RS.addConstraint (stFree, ([(qi 1, fz), (qi ~1, fx)], qi ~4), RS.Le))
+      val () = Expect.that ("free-lb", RS.addConstraint (stFree, ([(qi 1, fx)], qi 10), RS.Ge))
+      val () = Expect.that ("free-ub", RS.addConstraint (stFree, ([(qi 1, fy)], qi ~10), RS.Le))
+      val () = Expect.equal (eqROpt, showROpt) ("free-redundant-opt", RS.Optimal (q (~34, 3), false),
+        fn () => RS.inf (stFree, ([(qi 1, fx), (qi ~2, fy), (qi 3, fz)], qi 0)))
+
+      (* 6. projectWithBudget enforces maxPivots during entailment/redundancy checks *)
+      val stProjB = RS.create ()
+      val px = RS.freshVar stProjB
+      val py = RS.freshVar stProjB
+      val () = ignore (RS.addConstraint (stProjB, ([(qi 1, px)], qi 0), RS.Ge))
+      val () = ignore (RS.addConstraint (stProjB, ([(qi 1, py)], qi 0), RS.Ge))
+      val () = ignore (RS.addConstraint (stProjB, ([(qi 1, px), (qi 1, py)], qi ~10), RS.Le))
+      val () = Expect.that ("projectWithBudget-enforces-maxPivots",
+        (ignore (RS.projectWithBudget {maxPivots = 0, maxNodes = 100, maxIneqs = 100} (stProjB, [px, py])); false)
+        handle RS.BudgetExceeded _ => true)
+
+      (* 7. project opposite-sign inequality pair (-x + 1 <= 0, x - 1 <= 0) collapses cleanly *)
+      val stOpp = RS.create ()
+      val ox1 = RS.freshVar stOpp
+      val ox2 = RS.freshVar stOpp
+      val () = ignore (RS.addConstraint (stOpp, ([(qi ~1, ox1), (qi ~1, ox2)], qi 1), RS.Le))
+      val () = ignore (RS.addConstraint (stOpp, ([(qi 1, ox1), (qi 1, ox2)], qi ~1), RS.Le))
+      val projOpp = RS.project (stOpp, [ox1, ox2])
+      val () = Expect.eq Int.toString ("project-opp-pair-single-eq", 1, fn () => List.length projOpp)
+      val () = Expect.that ("project-opp-pair-is-Eq",
+        case projOpp of [(_, RS.Eq)] => true | _ => false)
+
+      (* 8. Validation on infeasible stores + zero-pivot immediate conflict *)
+      val stInf = RS.create ()
+      val ix = RS.freshVar stInf
+      val () = Expect.that ("inf-set-lb", RS.addConstraint (stInf, ([(qi 1, ix)], qi ~5), RS.Ge))
+      val () = Expect.that ("inf-conflict-zero-pivots",
+        not (RS.addConstraintWithBudget {maxPivots = 0, maxNodes = 0, maxIneqs = 0} (stInf, ([(qi 1, ix)], qi ~2), RS.Le)))
+      val () = Expect.that ("entailed-infeasible-checks-var",
+        raisesSubscript (fn () => RS.entailed (stInf, ([(qi 1, 99)], qi 0), RS.Eq)))
+      val () = Expect.that ("fixedValue-infeasible-checks-var",
+        raisesSubscript (fn () => RS.fixedValue (stInf, 99)))
+      val () = Expect.that ("bbInf-infeasible-checks-obj-var",
+        raisesSubscript (fn () => RS.bbInf (stInf, [], ([(qi 1, 99)], qi 0), qi 0)))
+    in
+      ()
+    end
+
   val tests =
     Test.describe "simplex/unit"
       [Test.it "basic-rational" testBasicRational,
@@ -538,7 +665,8 @@ struct
        Test.it "branch-and-bound" testBranchAndBound,
        Test.it "projection" testProjection,
        Test.it "float-simplex" testFloatSimplex,
-       Test.it "safety-and-budgets" testSafetyAndBudgets]
+       Test.it "safety-and-budgets" testSafetyAndBudgets,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure SimplexTestMain = Main (struct val name = "simplex/unit" val tests = SimplexTest.tests end)

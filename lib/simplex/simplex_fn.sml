@@ -47,6 +47,7 @@ struct
   fun eLe (a, b) = eCompare (a, b) <> GREATER
   fun eGt (a, b) = eCompare (a, b) = GREATER
   fun eGe (a, b) = eCompare (a, b) <> LESS
+  fun extFinite ((v, k) : ext) : bool = F.isFinite v andalso F.isFinite k
 
   val fNegOne : F.num = F.neg F.one
 
@@ -106,6 +107,16 @@ struct
         go r
       end
 
+  fun divRow (d : F.num, r : row) : row =
+    let
+      fun go [] = []
+        | go ((v, c) :: rest) =
+            let val c' = F.div (c, d)
+            in if F.isZero c' then go rest else (v, c') :: go rest end
+    in
+      go r
+    end
+
   fun addScaledRow (r1 : row, s : F.num, r2 : row) : row =
     if F.isZero s then r1
     else
@@ -144,8 +155,27 @@ struct
         go r
       end
 
+  fun rowFinite (r : row) : bool =
+    List.all (fn (_, c) => F.isFinite c) r
+
   fun normalizeTerms (terms : (F.num * var) list) : row =
-    List.foldl (fn ((c, v), acc) => insertTerm (v, c, acc)) [] terms
+    let
+      val sorted = ListSort.sort (fn ((_, v1), (_, v2)) => Int.compare (v1, v2)) terms
+      fun combine ([], acc) = List.rev acc
+        | combine ((c, v) :: rest, []) =
+            if F.isZero c then combine (rest, [])
+            else combine (rest, [(v, c)])
+        | combine ((c, v) :: rest, (v0, c0) :: acc) =
+            if v = v0 then
+              let val sum = F.add (c0, c)
+              in if F.isZero sum then combine (rest, acc) else combine (rest, (v0, sum) :: acc) end
+            else if F.isZero c then
+              combine (rest, (v0, c0) :: acc)
+            else
+              combine (rest, (v, c) :: (v0, c0) :: acc)
+    in
+      combine (sorted, [])
+    end
 
   datatype trail_entry =
       TrailLower of var * ext option
@@ -235,28 +265,36 @@ struct
 
   (* Update non-basic variable j to newVal and propagate delta to all basic rows. *)
   fun updateNonBasic (st : state, j : var, newVal : ext) : unit =
-    let
-      val betaArr = !(#beta st)
-      val basicArr = !(#isBasic st)
-      val rowsArr = !(#rows st)
-      val n = !(#nVars st)
-      val delta = eSub (newVal, Array.sub (betaArr, j))
-      val () = Array.update (betaArr, j, newVal)
-      fun loop r =
-        if r = n then ()
-        else
-          (if Array.sub (basicArr, r) then
-             case lookupRow (Array.sub (rowsArr, r), j) of
-               NONE => ()
-             | SOME a => Array.update (betaArr, r, eAdd (Array.sub (betaArr, r), eScale (a, delta)))
-           else ();
-           loop (Int.+ (r, 1)))
-    in
-      loop 0
-    end
+    if not (extFinite newVal) then raise Domain
+    else
+      let
+        val betaArr = !(#beta st)
+        val basicArr = !(#isBasic st)
+        val rowsArr = !(#rows st)
+        val n = !(#nVars st)
+        val delta = eSub (newVal, Array.sub (betaArr, j))
+        val () = if not (extFinite delta) then raise Domain else ()
+        fun computeUpdates (r, acc) =
+          if r = n then acc
+          else if Array.sub (basicArr, r) then
+            case lookupRow (Array.sub (rowsArr, r), j) of
+              NONE => computeUpdates (Int.+ (r, 1), acc)
+            | SOME a =>
+                let val nextB = eAdd (Array.sub (betaArr, r), eScale (a, delta))
+                in
+                  if not (extFinite nextB) then raise Domain
+                  else computeUpdates (Int.+ (r, 1), (r, nextB) :: acc)
+                end
+          else computeUpdates (Int.+ (r, 1), acc)
+        val updates = computeUpdates (0, [])
+      in
+        Array.update (betaArr, j, newVal);
+        List.app (fn (r, b) => Array.update (betaArr, r, b)) updates
+      end
 
   (* Pivot basic variable i out of the basis and non-basic variable j into it.
-     Preserves all tableau equations and the current assignment beta. *)
+     Preserves all tableau equations and the current assignment beta.
+     Atomic with respect to non-finite / underflowed coefficients. *)
   fun pivot (st : state, i : var, j : var) : unit =
     let
       val basicArr = !(#isBasic st)
@@ -268,27 +306,34 @@ struct
           SOME a => a
         | NONE => raise Fail "SimplexFn.pivot: zero pivot coefficient"
       val invAij = F.div (F.one, aij)
+      val () =
+        if not (F.isFinite invAij) orelse F.isZero invAij then raise Domain
+        else ()
       val negInvAij = F.neg invAij
       val newRowJ = insertTerm (i, invAij, scaleRow (negInvAij, removeRow (rowI, j)))
-      val () = Array.update (basicArr, i, false)
-      val () = Array.update (rowsArr, i, [])
-      val () = Array.update (basicArr, j, true)
-      val () = Array.update (rowsArr, j, newRowJ)
-      fun loop r =
-        if r = n then ()
-        else
-          (if r <> j andalso Array.sub (basicArr, r) then
-             let val rowR = Array.sub (rowsArr, r)
-             in
-               case lookupRow (rowR, j) of
-                 NONE => ()
-               | SOME arj =>
-                   Array.update (rowsArr, r, addScaledRow (removeRow (rowR, j), arj, newRowJ))
-             end
-           else ();
-           loop (Int.+ (r, 1)))
+      val () = if not (rowFinite newRowJ) then raise Domain else ()
+      fun computeUpdates (r, acc) =
+        if r = n then acc
+        else if r <> i andalso r <> j andalso Array.sub (basicArr, r) then
+          let val rowR = Array.sub (rowsArr, r)
+          in
+            case lookupRow (rowR, j) of
+              NONE => computeUpdates (Int.+ (r, 1), acc)
+            | SOME arj =>
+                let val nr = addScaledRow (removeRow (rowR, j), arj, newRowJ)
+                in
+                  if not (rowFinite nr) then raise Domain
+                  else computeUpdates (Int.+ (r, 1), (r, nr) :: acc)
+                end
+          end
+        else computeUpdates (Int.+ (r, 1), acc)
+      val updates = computeUpdates (0, [])
     in
-      loop 0
+      Array.update (basicArr, i, false);
+      Array.update (rowsArr, i, []);
+      Array.update (basicArr, j, true);
+      Array.update (rowsArr, j, newRowJ);
+      List.app (fn (r, nr) => Array.update (rowsArr, r, nr)) updates
     end
 
   (* Update non-basic j so basic i hits targetI, then pivot (i, j). *)
@@ -300,13 +345,22 @@ struct
         case lookupRow (Array.sub (rowsArr, i), j) of
           SOME a => a
         | NONE => raise Fail "SimplexFn.pivotAndUpdate: zero pivot coefficient"
-      val theta = eScale (F.div (F.one, aij), eSub (targetI, Array.sub (betaArr, i)))
+      val invAij = F.div (F.one, aij)
+      val () =
+        if not (F.isFinite invAij) orelse F.isZero invAij then raise Domain
+        else ()
+      val theta = eScale (invAij, eSub (targetI, Array.sub (betaArr, i)))
       val newBetaJ = eAdd (Array.sub (betaArr, j), theta)
+      val () = if not (extFinite newBetaJ) then raise Domain else ()
     in
       updateNonBasic (st, j, newBetaJ);
       pivot (st, i, j);
       Array.update (betaArr, i, targetI);
-      Array.update (betaArr, j, evalRow (st, Array.sub (rowsArr, j)))
+      let val bj = evalRow (st, Array.sub (rowsArr, j))
+      in
+        if not (extFinite bj) then raise Domain
+        else Array.update (betaArr, j, bj)
+      end
     end
 
   (* Dutertre-de Moura feasibility restoration with Bland's anti-cycling rule:
@@ -371,8 +425,6 @@ struct
     in
       loop 0
     end
-
-  fun check (st : state) : bool = checkWithLimit (#maxPivots defaultBudget, st)
 
   fun recomputeBasicBetas (st : state) : unit =
     let
@@ -657,16 +709,41 @@ struct
 
                 fun failConstraint () =
                   (rollbackToMark ();
-                   ignore (check st);
                    pushTrail (st, TrailSetInfeasible);
                    #feasible st := false;
                    false)
+
+                fun scaleRowAndConst (r : row, c : F.num) : row * F.num =
+                  let
+                    fun maxAbs ([], best) = best
+                      | maxAbs ((_, a) :: rest, best) =
+                          let val m = F.abs a
+                          in
+                            if F.compare (m, best) = GREATER then maxAbs (rest, m)
+                            else maxAbs (rest, best)
+                          end
+                    val s = maxAbs (r, F.zero)
+                  in
+                    if F.isZero s then (r, c)
+                    else
+                      let
+                        val c' = F.div (c, s)
+                      in
+                        if F.isFinite c'
+                           andalso List.all (fn (_, a) =>
+                             let val sa = F.div (a, s)
+                             in F.isFinite sa andalso not (F.isZero sa) end) r
+                        then (divRow (s, r), c')
+                        else (r, c)
+                      end
+                  end
 
                 val okBound =
                   (case norm of
                      [(v, c)] =>
                        let
                          val rhs = F.div (F.neg const, c)
+                         val () = if not (F.isFinite rhs) then raise Domain else ()
                          val rel' = if F.compare (c, F.zero) = LESS then flipRel rel else rel
                        in
                          assertBound (st, v, rel', rhs)
@@ -674,27 +751,32 @@ struct
                    | _ =>
                        let
                          val nbRow = expressNonBasic (st, norm)
+                         val () = if not (rowFinite nbRow) then raise Domain else ()
                        in
                          case nbRow of
                            [] => checkConstRel (const, rel)
                          | [(j, c)] =>
                              let
                                val rhs = F.div (F.neg const, c)
+                               val () = if not (F.isFinite rhs) then raise Domain else ()
                                val rel' = if F.compare (c, F.zero) = LESS then flipRel rel else rel
                              in
                                assertBound (st, j, rel', rhs)
                              end
                          | _ =>
                              let
+                               val (scaledRow, scaledConst) = scaleRowAndConst (nbRow, const)
+                               val initBeta = evalRow (st, scaledRow)
+                               val () = if not (extFinite initBeta) then raise Domain else ()
                                val s = allocVar st
                                val basicArr = !(#isBasic st)
                                val rowsArr = !(#rows st)
                                val betaCur = !(#beta st)
                                val () = Array.update (basicArr, s, true)
-                               val () = Array.update (rowsArr, s, nbRow)
-                               val () = Array.update (betaCur, s, evalRow (st, nbRow))
+                               val () = Array.update (rowsArr, s, scaledRow)
+                               val () = Array.update (betaCur, s, initBeta)
                              in
-                               assertBound (st, s, rel, F.neg const)
+                               assertBound (st, s, rel, F.neg scaledConst)
                              end
                        end)
                   handle e => (rollbackToMark (); raise e)
@@ -714,26 +796,40 @@ struct
   fun addConstraint (st : state, lin : lin, rel : rel) : bool =
     addConstraintWithBudget defaultBudget (st, lin, rel)
 
+  fun entailedWithBudget (budget : budget) (st : state, lin as (terms, const) : lin, rel : rel) : bool =
+    let
+      val () = validateBudget budget
+      val n = !(#nVars st)
+      val () =
+        List.app
+          (fn (_, v) => if Int.< (v, 0) orelse Int.>= (v, n) then raise Subscript else ())
+          terms
+      val () = checkLinFinite (terms, const)
+    in
+      if not (!(#feasible st)) then true
+      else
+        let
+          fun negInfeasible negRel =
+            let
+              val m = checkpoint st
+              val sat = addConstraintWithBudget budget (st, lin, negRel)
+                handle e => (restore (st, m); raise e)
+              val () = restore (st, m)
+            in
+              not sat
+            end
+        in
+          case rel of
+            Le => negInfeasible Gt
+          | Lt => negInfeasible Ge
+          | Ge => negInfeasible Lt
+          | Gt => negInfeasible Le
+          | Eq => negInfeasible Lt andalso negInfeasible Gt
+        end
+    end
+
   fun entailed (st : state, lin : lin, rel : rel) : bool =
-    if not (!(#feasible st)) then true
-    else
-      let
-        fun negInfeasible negRel =
-          let
-            val m = checkpoint st
-            val sat = addConstraint (st, lin, negRel)
-            val () = restore (st, m)
-          in
-            not sat
-          end
-      in
-        case rel of
-          Le => negInfeasible Gt
-        | Lt => negInfeasible Ge
-        | Ge => negInfeasible Lt
-        | Gt => negInfeasible Le
-        | Eq => negInfeasible Lt andalso negInfeasible Gt
-      end
+    entailedWithBudget defaultBudget (st, lin, rel)
 
   (* Primal Simplex minimization over symbolic extended numbers with Bland's
      anti-cycling rule (smallest entering j and smallest leaving basic i). *)
@@ -907,8 +1003,8 @@ struct
     supWithBudget defaultBudget (st, lin)
 
   fun fixedValue (st : state, v : var) : F.num option =
-    if not (!(#feasible st)) then NONE
-    else if Int.< (v, 0) orelse Int.>= (v, !(#nVars st)) then raise Subscript
+    if Int.< (v, 0) orelse Int.>= (v, !(#nVars st)) then raise Subscript
+    else if not (!(#feasible st)) then NONE
     else
       let
         val lowerArr = !(#lower st)
@@ -937,12 +1033,26 @@ struct
 
   fun minimize (st : state, (terms, const) : lin) : bool =
     case inf (st, (terms, const)) of
-      Optimal (v, false) => addConstraint (st, (terms, F.sub (const, v)), Eq)
+      Optimal (v, false) =>
+        let
+          val m = checkpoint st
+          val ok = addConstraint (st, (terms, F.sub (const, v)), Eq)
+            handle e => (restore (st, m); raise e)
+        in
+          if ok then true else (restore (st, m); false)
+        end
     | _ => false
 
   fun maximize (st : state, (terms, const) : lin) : bool =
     case sup (st, (terms, const)) of
-      Optimal (v, false) => addConstraint (st, (terms, F.sub (const, v)), Eq)
+      Optimal (v, false) =>
+        let
+          val m = checkpoint st
+          val ok = addConstraint (st, (terms, F.sub (const, v)), Eq)
+            handle e => (restore (st, m); raise e)
+        in
+          if ok then true else (restore (st, m); false)
+        end
     | _ => false
 
   (* Deduplicate a variable list preserving first-occurrence order. *)
@@ -968,6 +1078,10 @@ struct
         List.app
           (fn v => if Int.< (v, 0) orelse Int.>= (v, n0) then raise Subscript else ())
           intVars
+      val () =
+        List.app
+          (fn (_, v) => if Int.< (v, 0) orelse Int.>= (v, n0) then raise Subscript else ())
+          (#1 lin)
     in
       if not (!(#feasible st)) then NONE
       else
@@ -1115,6 +1229,9 @@ struct
     if F.isZero s then ([], F.zero)
     else (scaleRow (s, t), F.mul (s, c))
 
+  fun divLin (d : F.num, (t, c) : raw_lin) : raw_lin =
+    (divRow (d, t), F.div (c, d))
+
   (* Substitute x_v = expr (where expr does not mention v) into target. *)
   fun substVar (v : var, expr : raw_lin, (terms, c) : raw_lin) : raw_lin =
     case lookupRow (terms, v) of
@@ -1128,7 +1245,7 @@ struct
   fun solveFor (v : var, (terms, c) : raw_lin) : raw_lin =
     case lookupRow (terms, v) of
       NONE => raise Fail "SimplexFn.solveFor: missing variable"
-    | SOME a => scaleLin (F.neg (F.div (F.one, a)), (removeRow (terms, v), c))
+    | SOME a => divLin (F.neg a, (removeRow (terms, v), c))
 
   (* Normalize a linear expression so its leading coefficient has |c| = 1.
      For equalities (forcePos = true), make leading coefficient +1.
@@ -1137,13 +1254,7 @@ struct
     case terms of
       [] => ([], c)
     | (_, lead) :: _ =>
-        let
-          val factor =
-            if forcePos then F.div (F.one, lead)
-            else F.div (F.one, F.abs lead)
-        in
-          scaleLin (factor, (terms, c))
-        end
+        divLin (if forcePos then lead else F.abs lead, (terms, c))
 
   fun rowEqual ([] : row, [] : row) : bool = true
     | rowEqual ((v1, c1) :: r1, (v2, c2) :: r2) =
@@ -1155,18 +1266,35 @@ struct
         v1 = v2 andalso F.compare (c1, F.neg c2) = EQUAL andalso rowNegEqual (r1, r2)
     | rowNegEqual _ = false
 
+  fun compareVarSupport ([] : row, [] : row) : order = EQUAL
+    | compareVarSupport ([], _ :: _) = LESS
+    | compareVarSupport (_ :: _, []) = GREATER
+    | compareVarSupport ((v1, _) :: r1, (v2, _) :: r2) =
+        (case Int.compare (v1, v2) of
+           EQUAL => compareVarSupport (r1, r2)
+         | ord => ord)
+
   (* Deduplicate parallel inequalities (keeping the tightest bound for each
      normalized direction) and extract any opposite non-strict pairs that form
-     an exact equality. *)
+     an exact equality. Grouped by exact variable-index support. *)
   fun simplifyIneqs (ineqs : (raw_lin * bool) list) : raw_lin list * (raw_lin * bool) list =
     let
-      (* Insert normalized inequality into bucket list grouped by direction. *)
-      fun insert ((terms, c), strict, acc) =
-        case terms of
-          [] => acc
-        | _ =>
+      val normed =
+        List.mapPartial
+          (fn ((terms, c), strict) =>
+            case terms of
+              [] => NONE
+            | _ => SOME (normLin (false, (terms, c)), strict))
+          ineqs
+      val sorted =
+        ListSort.sort
+          (fn (((t1, _), _), ((t2, _), _)) => compareVarSupport (t1, t2))
+          normed
+
+      fun processGroup (group : (raw_lin * bool) list, eqAcc, ineqAcc) =
+        let
+          fun insert (((nt, nc), strict), acc) =
             let
-              val (nt, nc) = normLin (false, (terms, c))
               fun merge [] = [((nt, nc), strict)]
                 | merge (((t', c'), s') :: rest) =
                     if rowEqual (nt, t') then
@@ -1179,25 +1307,46 @@ struct
             in
               merge acc
             end
+          val deduped = List.foldl insert [] group
 
-      val deduped = List.foldl (fn ((l, s), acc) => insert (l, s, acc)) [] ineqs
+          fun findOpposite (_, _, []) = false
+            | findOpposite (t, c, ((t', c'), s') :: rest) =
+                if not s' andalso rowNegEqual (t, t') andalso F.isZero (F.add (c, c')) then true
+                else findOpposite (t, c, rest)
 
-      (* Detect opposite pairs t + c <= 0 and -t - c <= 0 -> equality t + c = 0. *)
-      fun findOpposite (_, _, []) = false
-        | findOpposite (t, c, ((t', c'), s') :: rest) =
-            if not s' andalso rowNegEqual (t, t') andalso F.isZero (F.add (c, c')) then true
-            else findOpposite (t, c, rest)
+          fun matchesEq (_, _, []) = false
+            | matchesEq (t, c, (te, ce) :: rest) =
+                if (rowEqual (t, te) andalso F.isZero (F.sub (c, ce)))
+                   orelse (rowNegEqual (t, te) andalso F.isZero (F.add (c, ce)))
+                then true
+                else matchesEq (t, c, rest)
 
-      fun splitEqs ([], eqAcc, ineqAcc) = (List.rev eqAcc, List.rev ineqAcc)
-        | splitEqs (((t, c), s) :: rest, eqAcc, ineqAcc) =
-            if not s andalso findOpposite (t, c, rest) then
-              splitEqs (rest, normLin (true, (t, c)) :: eqAcc, ineqAcc)
-            else if not s andalso findOpposite (t, c, List.map (fn l => (l, false)) eqAcc) then
-              splitEqs (rest, eqAcc, ineqAcc)
-            else
-              splitEqs (rest, eqAcc, ((t, c), s) :: ineqAcc)
+          fun splitEqs ([], gEqs, gIneqs) = (gEqs @ eqAcc, gIneqs @ ineqAcc)
+            | splitEqs (((t, c), s) :: rest, gEqs, gIneqs) =
+                if not s andalso matchesEq (t, c, gEqs) then
+                  splitEqs (rest, gEqs, gIneqs)
+                else if not s andalso findOpposite (t, c, rest) then
+                  splitEqs (rest, normLin (true, (t, c)) :: gEqs, gIneqs)
+                else
+                  splitEqs (rest, gEqs, ((t, c), s) :: gIneqs)
+        in
+          splitEqs (deduped, [], [])
+        end
+
+      fun runGroups ([], eqAcc, ineqAcc) = (List.rev eqAcc, List.rev ineqAcc)
+        | runGroups ((item as ((t0, _), _)) :: rest, eqAcc, ineqAcc) =
+            let
+              fun takeSame ([], grp) = (grp, [])
+                | takeSame ((x as ((tx, _), _)) :: xs, grp) =
+                    if compareVarSupport (t0, tx) = EQUAL then takeSame (xs, x :: grp)
+                    else (grp, x :: xs)
+              val (grp, rem) = takeSame (rest, [item])
+              val (eqAcc', ineqAcc') = processGroup (grp, eqAcc, ineqAcc)
+            in
+              runGroups (rem, eqAcc', ineqAcc')
+            end
     in
-      splitEqs (deduped, [], [])
+      runGroups (sorted, [], [])
     end
 
   (* Reduced Row Echelon Form over equalities (pivot variables strictly increasing). *)
@@ -1341,9 +1490,9 @@ struct
                     NONE => go (rest, pos, neg, ((t, c), s) :: zero)
                   | SOME a =>
                       if F.compare (a, F.zero) = GREATER then
-                        go (rest, (scaleLin (F.div (F.one, a), (t, c)), s) :: pos, neg, zero)
+                        go (rest, (divLin (a, (t, c)), s) :: pos, neg, zero)
                       else
-                        go (rest, pos, (scaleLin (F.div (F.one, F.neg a), (t, c)), s) :: neg, zero)
+                        go (rest, pos, (divLin (F.neg a, (t, c)), s) :: neg, zero)
           in
             go (ineqs, [], [], [])
           end
@@ -1366,13 +1515,28 @@ struct
                 [] => (eqs1, ineqs2)
               | evs =>
                   let
-                    fun score v =
-                      let val (p, ng, _) = partitionVar (v, ineqs2)
-                      in Int.* (List.length p, List.length ng) end
+                    val posCnt = Array.array (n, 0)
+                    val negCnt = Array.array (n, 0)
+                    val () =
+                      List.app
+                        (fn ((t, _), _) =>
+                          List.app
+                            (fn (u, a) =>
+                              if not (Array.sub (isKeep, u)) then
+                                if F.compare (a, F.zero) = GREATER then
+                                  Array.update (posCnt, u, Int.+ (Array.sub (posCnt, u), 1))
+                                else
+                                  Array.update (negCnt, u, Int.+ (Array.sub (negCnt, u), 1))
+                              else ())
+                            t)
+                        ineqs2
+                    fun score u =
+                      IntInf.* (IntInf.fromInt (Array.sub (posCnt, u)),
+                                IntInf.fromInt (Array.sub (negCnt, u)))
                     fun pickBest ([], cur) = #1 cur
-                      | pickBest (v :: rest, (bv, bs)) =
-                          let val s = score v
-                          in if Int.< (s, bs) then pickBest (rest, (v, s)) else pickBest (rest, (bv, bs)) end
+                      | pickBest (u :: rest, (bv, bs)) =
+                          let val s = score u
+                          in if IntInf.< (s, bs) then pickBest (rest, (u, s)) else pickBest (rest, (bv, bs)) end
                     val v =
                       case evs of
                         v0 :: rest => pickBest (rest, (v0, score v0))
@@ -1433,29 +1597,34 @@ struct
         val (extraEqs, remIneqs0) =
           List.foldr
             (fn ((l, s), (es, is)) =>
-              if not s andalso entailed (pSt, remapLin l, Eq) then (l :: es, is)
+              if not s andalso entailedWithBudget budget (pSt, remapLin l, Eq) then (l :: es, is)
               else (es, (l, s) :: is))
             ([], [])
             projIneqs0
 
-        val finalEqs = rrefEqs (extraEqs @ projEqs0)
+        fun reduceFinal (eqs0 : raw_lin list, ineqs0 : (raw_lin * bool) list)
+            : raw_lin list * (raw_lin * bool) list =
+          let
+            val fEqs = rrefEqs eqs0
+            val eqPivots =
+              List.mapPartial
+                (fn eq =>
+                  case #1 eq of
+                    [] => NONE
+                  | (pv, _) :: _ => SOME (pv, solveFor (pv, eq)))
+                fEqs
+            val substIneqs =
+              List.map
+                (fn (l, s) =>
+                  (List.foldl (fn ((pv, expr), cur) => substVar (pv, expr, cur)) l eqPivots, s))
+                ineqs0
+            val (extraEqs2, cleanIneqs) = simplifyIneqs substIneqs
+          in
+            if List.null extraEqs2 then (fEqs, cleanIneqs)
+            else reduceFinal (extraEqs2 @ fEqs, cleanIneqs)
+          end
 
-        (* Substitute RREF equalities into remaining inequalities *)
-        val eqPivots =
-          List.mapPartial
-            (fn eq =>
-              case #1 eq of
-                [] => NONE
-              | (pv, _) :: _ => SOME (pv, solveFor (pv, eq)))
-            finalEqs
-
-        val substIneqs =
-          List.map
-            (fn (l, s) =>
-              (List.foldl (fn ((pv, expr), cur) => substVar (pv, expr, cur)) l eqPivots, s))
-            remIneqs0
-
-        val (_, cleanIneqs) = simplifyIneqs substIneqs
+        val (finalEqs, cleanIneqs) = reduceFinal (extraEqs @ projEqs0, remIneqs0)
 
         (* Divide-and-conquer redundancy elimination on cleanIneqs *)
         val rSt = create ()
@@ -1468,7 +1637,7 @@ struct
           case cs of
             [] => []
           | [(l, s)] =>
-              if entailed (rSt, remapLin l, if s then Lt else Le) then []
+              if entailedWithBudget budget (rSt, remapLin l, if s then Lt else Le) then []
               else [(l, s)]
           | _ =>
               let

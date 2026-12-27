@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 19 of 19 entries documented |
+| Documentation | 21 of 21 entries documented |
 | Tests | not listed |
 | Source | [lib/ogg/ogg\_sig.sml](../../../../lib/ogg/ogg_sig.sml) |
 
@@ -22,7 +22,7 @@ structure Ogg :> OGG
 | [`Ogg`](../str/Ogg.md) | Shared IETF RFC 3533 Ogg page/packet container and Vorbis Comment metadata codec (docs/plans/lib/flac.md, M1). | [lib/ogg/ogg.sml](../../../../lib/ogg/ogg.sml) |
 
 IETF RFC 3533 Ogg page/packet framing (`OggS`) and shared Vorbis Comment
-UTF-8 metadata codec over `lib/binary`, `lib/unicode`, and `lib/compress`.
+UTF-8 metadata codec over `lib/binary`, `lib/unicode`, and `lib/checksum`.
 
 Shared identically by `lib/flac` (native `VORBIS_COMMENT` and RFC 9639
 section 10 Ogg FLAC) and future Ogg audio codecs.
@@ -75,8 +75,10 @@ sig
   val <a href="#val-emptycomment">emptyComment</a> : vorbis_comment
   val <a href="#val-isogg">isOgg</a> : Word8Vector.vector -&gt; bool
   val <a href="#val-decodepages">decodePages</a> : limits -&gt; Word8Vector.vector -&gt; page list
+  val <a href="#val-syncpages">syncPages</a> : limits -&gt; Word8Vector.vector -&gt; page list
   val <a href="#val-encodepage">encodePage</a> : page -&gt; Word8Vector.vector
   val <a href="#val-decodepackets">decodePackets</a> : limits -&gt; Word8Vector.vector -&gt; packet list
+  val <a href="#val-syncpackets">syncPackets</a> : limits -&gt; Word8Vector.vector -&gt; packet list
   val <a href="#val-encodepackets">encodePackets</a> : {<a href="#fld-encodepackets.serial">serial</a> : Word32.word, <a href="#fld-encodepackets.packets">packets</a> : (IntInf.int * Word8Vector.vector) list} -&gt; Word8Vector.vector
   val <a href="#val-parsevorbiscomment">parseVorbisComment</a> : Word8Vector.vector -&gt; vorbis_comment
   val <a href="#val-encodevorbiscomment">encodeVorbisComment</a> : vorbis_comment -&gt; Word8Vector.vector
@@ -132,7 +134,7 @@ Complete logical Ogg packet reassembled across one or more segments/pages.
 | Field | Type | Description |
 | --- | --- | --- |
 | <a name="fld-packet.serial"></a>`serial` | `Word32.word` | Logical bitstream serial number. |
-| <a name="fld-packet.granulepos"></a>`granulePos` | `IntInf.int` | Granule position of the page completing this packet. |
+| <a name="fld-packet.granulepos"></a>`granulePos` | `IntInf.int` | Granule position of the completing page (`~1` for earlier packets on a multi-packet page). |
 | <a name="fld-packet.bos"></a>`bos` | `bool` | True if packet began on a BOS page. |
 | <a name="fld-packet.eos"></a>`eos` | `bool` | True if packet ended on an EOS page. |
 | <a name="fld-packet.data"></a>`data` | `Word8Vector.vector` | Reassembled packet bytes. |
@@ -248,6 +250,16 @@ val decodePages : limits -> Word8Vector.vector -> page list
 
 **Raises** [`OggError`](#exn-oggerror) on malformed pages, CRC failure, or limit violations.
 
+### <a name="val-syncpages"></a>`syncPages`
+
+```sml
+val syncPages : limits -> Word8Vector.vector -> page list
+```
+
+`syncPages limits bytes` scans `bytes` for valid RFC 3533 `"OggS"` pages, skipping leading junk and resynchronizing past corrupted bytes or pages.
+
+**Raises** [`OggError`](#exn-oggerror) ([`LimitExceeded`](#con-limitexceeded)) if the number of recovered pages exceeds `maxPages`.
+
 ### <a name="val-encodepage"></a>`encodePage`
 
 ```sml
@@ -256,6 +268,8 @@ val encodePage : page -> Word8Vector.vector
 
 `encodePage page` serializes one RFC 3533 Ogg page with computed Ogg CRC-32.
 
+**Raises** [`OggError`](#exn-oggerror) ([`LimitExceeded`](#con-limitexceeded)) if `segments` exceeds 255 entries or any segment exceeds 255 bytes.
+
 ### <a name="val-decodepackets"></a>`decodePackets`
 
 ```sml
@@ -263,6 +277,20 @@ val decodePackets : limits -> Word8Vector.vector -> packet list
 ```
 
 `decodePackets limits bytes` decodes all Ogg pages and reassembles logical packets across segment/page boundaries.
+
+**Raises** [`OggError`](#exn-oggerror) on malformed pages, CRC failure, or limit violations.
+
+### <a name="val-syncpackets"></a>`syncPackets`
+
+```sml
+val syncPackets : limits -> Word8Vector.vector -> packet list
+```
+
+`syncPackets limits bytes` recovers valid Ogg pages via capture-pattern resynchronization and reassembles complete logical packets.
+
+Orphaned continuations and packets broken by dropped pages are discarded.
+
+**Raises** [`OggError`](#exn-oggerror) ([`LimitExceeded`](#con-limitexceeded)) if page count or packet size exceeds `limits`.
 
 ### <a name="val-encodepackets"></a>`encodePackets`
 
@@ -298,6 +326,8 @@ val encodeVorbisComment : vorbis_comment -> Word8Vector.vector
 ```
 
 `encodeVorbisComment vc` serializes `vc` into canonical little-endian Vorbis Comment bytes.
+
+**Raises** [`OggError`](#exn-oggerror) ([`InvalidComment`](#con-invalidcomment)) if the vendor or any tag value is invalid UTF-8 or a field name violates RFC 9639 (`0x20..0x7D`, excluding `'='`).
 
 **Example** `let val vc = {vendor = "Rune", comments = [("TITLE", "Aria"), ("ARTIST", "Bach")]} in parseVorbisComment (encodeVorbisComment vc) = vc end`
 
@@ -337,7 +367,7 @@ val removeTag : string * vorbis_comment -> vorbis_comment
 
 ## See also
 
-`CRC32`, `BINARY`, `UTF8`
+`CHECKSUM`, `BINARY`, `UTF8`
 
 ---
 

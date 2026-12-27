@@ -61,26 +61,65 @@ struct
   }
 
   val maxCompiledInsts = 200000
+  val maxCompileWork = 400000
+  val maxGen = 1000000000
+  val noCycle = 1000000000
 
   fun numGroups (p : program) : int = #numGroups p
 
-  fun decodeInput (s : string) : int vector * int vector =
+  fun isAsciiStr (s : string) : bool =
     let
       val len = size s
-      fun go (i, cpsAcc, offsAcc) =
-        if i >= len then
-          (Vector.fromList (List.rev cpsAcc), Vector.fromList (List.rev (len :: offsAcc)))
-        else
-          let val b = Char.ord (String.sub (s, i))
-          in
-            if b < 128 then
-              go (i + 1, b :: cpsAcc, i :: offsAcc)
-            else
-              let val (cp, step) = Utf8.next (s, i)
-              in go (i + step, cp :: cpsAcc, i :: offsAcc) end
-          end
+      fun go i = i >= len orelse (Char.ord (String.sub (s, i)) < 128 andalso go (i + 1))
     in
-      go (0, [], [])
+      go 0
+    end
+
+  fun decodeCodePoints (s : string) : int vector =
+    let val len = size s
+    in
+      if isAsciiStr s then
+        Vector.tabulate (len, fn i => Char.ord (String.sub (s, i)))
+      else
+        let
+          fun go (i, acc) =
+            if i >= len then Vector.fromList (List.rev acc)
+            else
+              let val b = Char.ord (String.sub (s, i))
+              in
+                if b < 128 then go (i + 1, b :: acc)
+                else
+                  let val (cp, step) = Utf8.next (s, i)
+                  in go (i + step, cp :: acc) end
+              end
+        in
+          go (0, [])
+        end
+    end
+
+  fun decodeInput (s : string) : int vector * int vector =
+    let val len = size s
+    in
+      if isAsciiStr s then
+        (Vector.tabulate (len, fn i => Char.ord (String.sub (s, i))),
+         Vector.tabulate (len + 1, fn i => i))
+      else
+        let
+          fun go (i, cpsAcc, offsAcc) =
+            if i >= len then
+              (Vector.fromList (List.rev cpsAcc), Vector.fromList (List.rev (len :: offsAcc)))
+            else
+              let val b = Char.ord (String.sub (s, i))
+              in
+                if b < 128 then
+                  go (i + 1, b :: cpsAcc, i :: offsAcc)
+                else
+                  let val (cp, step) = Utf8.next (s, i)
+                  in go (i + step, cp :: cpsAcc, i :: offsAcc) end
+              end
+        in
+          go (0, [], [])
+        end
     end
 
   fun findByteBoundary (offs : int vector, byteOff : int) : int option =
@@ -96,20 +135,27 @@ struct
       val errCode = RegexAst.errCodeOf dialect
       val buf : inst DynArray.t = DynArray.new (64, IMatch)
       val refGroupList : int list ref = ref []
+      val compileWork = ref 0
+
+      fun failSize () =
+        raise RegexAst.SyntaxError {
+          code = errCode,
+          offset = 0,
+          message = "compiled regular expression exceeds size limit"
+        }
+
+      fun tickWork () : unit =
+        let val w = !compileWork + 1
+        in
+          if w > maxCompileWork then failSize ()
+          else compileWork := w
+        end
 
       fun emit (ins : inst) : int =
-        let
-          val pc = DynArray.length buf
+        let val pc = DynArray.length buf
         in
-          if pc >= maxCompiledInsts then
-            raise RegexAst.SyntaxError {
-              code = errCode,
-              offset = 0,
-              message = "compiled regular expression exceeds size limit"
-            }
-          else
-            (DynArray.push (buf, ins);
-             pc)
+          if pc >= maxCompiledInsts then failSize ()
+          else (DynArray.push (buf, ins); pc)
         end
 
       fun patch (pc : int, ins : inst) : unit =
@@ -120,141 +166,161 @@ struct
         else refGroupList := g :: !refGroupList
 
       fun compileExpr (e : RegexAst.expr) : unit =
-        case e of
-          RegexAst.Empty => ()
-        | RegexAst.Char c => ignore (emit (IChar c))
-        | RegexAst.CharCI fc => ignore (emit (ICharCI fc))
-        | RegexAst.Class cls => ignore (emit (IClass cls))
-        | RegexAst.StartAnchor ml => ignore (emit (IAnchorStart ml))
-        | RegexAst.EndAnchor ml => ignore (emit (IAnchorEnd ml))
-        | RegexAst.InputStart => ignore (emit IInputStart)
-        | RegexAst.InputEnd => ignore (emit IInputEnd)
-        | RegexAst.InputEndOptNL => ignore (emit IInputEndOptNL)
-        | RegexAst.WordBoundary pos => ignore (emit (IWordBoundary pos))
-        | RegexAst.Backref (g, ci) => (addRefGroup g; ignore (emit (IBackref (g, ci))))
-        | RegexAst.Capture (g, inner) =>
-            (ignore (emit (ISave (2 * g)));
-             compileExpr inner;
-             ignore (emit (ISave (2 * g + 1))))
-        | RegexAst.Seq es => List.app compileExpr es
-        | RegexAst.Alt [] => ()
-        | RegexAst.Alt [single] => compileExpr single
-        | RegexAst.Alt (first :: rest) =>
-            let
-              val splitPc = emit (ISplit (0, 0))
-              val l1 = DynArray.length buf
-              val () = compileExpr first
-              val jmpPc = emit (IJmp 0)
-              val l2 = DynArray.length buf
-              val () = compileExpr (RegexAst.Alt rest)
-              val lEnd = DynArray.length buf
-            in
-              patch (splitPc, ISplit (l1, l2));
-              patch (jmpPc, IJmp lEnd)
-            end
-        | RegexAst.Repeat {body, min, max, mode} =>
-            (case mode of
-               RegexAst.Greedy => compileRepeat (body, min, max, true)
-             | RegexAst.Reluctant => compileRepeat (body, min, max, false)
-             | RegexAst.Possessive =>
-                 compileExpr (RegexAst.Atomic (RegexAst.Repeat {
-                   body = body, min = min, max = max, mode = RegexAst.Greedy
-                 })))
-        | RegexAst.Atomic inner =>
-            let
-              val insPc = emit (IAtomic (0, 0))
-              val bodyPc = DynArray.length buf
-              val () = compileExpr inner
-              val _ = emit ISubMatch
-              val afterPc = DynArray.length buf
-            in
-              patch (insPc, IAtomic (bodyPc, afterPc))
-            end
-        | RegexAst.Lookahead (positive, inner) =>
-            let
-              val insPc = emit (ILookahead (positive, 0, 0))
-              val bodyPc = DynArray.length buf
-              val () = compileExpr inner
-              val _ = emit ISubMatch
-              val afterPc = DynArray.length buf
-            in
-              patch (insPc, ILookahead (positive, bodyPc, afterPc))
-            end
-        | RegexAst.Lookbehind (positive, width, inner) =>
-            let
-              val insPc = emit (ILookbehind (positive, width, 0, 0))
-              val bodyPc = DynArray.length buf
-              val () = compileExpr inner
-              val _ = emit ISubMatch
-              val afterPc = DynArray.length buf
-            in
-              patch (insPc, ILookbehind (positive, width, bodyPc, afterPc))
-            end
+        (tickWork ();
+         case e of
+           RegexAst.Empty => ()
+         | RegexAst.Char c => ignore (emit (IChar c))
+         | RegexAst.CharCI fc => ignore (emit (ICharCI fc))
+         | RegexAst.Class cls => ignore (emit (IClass cls))
+         | RegexAst.StartAnchor ml => ignore (emit (IAnchorStart ml))
+         | RegexAst.EndAnchor ml => ignore (emit (IAnchorEnd ml))
+         | RegexAst.InputStart => ignore (emit IInputStart)
+         | RegexAst.InputEnd => ignore (emit IInputEnd)
+         | RegexAst.InputEndOptNL => ignore (emit IInputEndOptNL)
+         | RegexAst.WordBoundary pos => ignore (emit (IWordBoundary pos))
+         | RegexAst.Backref (g, ci) => (addRefGroup g; ignore (emit (IBackref (g, ci))))
+         | RegexAst.Capture (g, inner) =>
+             (ignore (emit (ISave (2 * g)));
+              compileExpr inner;
+              ignore (emit (ISave (2 * g + 1))))
+         | RegexAst.Seq es => List.app compileExpr es
+         | RegexAst.Alt [] => ()
+         | RegexAst.Alt [single] => compileExpr single
+         | RegexAst.Alt es =>
+             let
+               val vec = Vector.fromList es
+               val total = Vector.length vec
+               val jmps : int list ref = ref []
+               fun emitRange (lo : int, hi : int) : unit =
+                 if lo + 1 = hi then
+                   (compileExpr (Vector.sub (vec, lo));
+                    if hi < total then
+                      jmps := emit (IJmp 0) :: !jmps
+                    else ())
+                 else
+                   let
+                     val () = tickWork ()
+                     val mid = lo + (hi - lo) div 2
+                     val splitPc = emit (ISplit (0, 0))
+                     val l1 = DynArray.length buf
+                     val () = emitRange (lo, mid)
+                     val l2 = DynArray.length buf
+                     val () = emitRange (mid, hi)
+                   in
+                     patch (splitPc, ISplit (l1, l2))
+                   end
+               val () = emitRange (0, total)
+               val lEnd = DynArray.length buf
+             in
+               List.app (fn jpc => patch (jpc, IJmp lEnd)) (!jmps)
+             end
+         | RegexAst.Repeat {body, min, max, mode} =>
+             (case mode of
+                RegexAst.Greedy => compileRepeat (body, min, max, true)
+              | RegexAst.Reluctant => compileRepeat (body, min, max, false)
+              | RegexAst.Possessive =>
+                  compileExpr (RegexAst.Atomic (RegexAst.Repeat {
+                    body = body, min = min, max = max, mode = RegexAst.Greedy
+                  })))
+         | RegexAst.Atomic inner =>
+             let
+               val insPc = emit (IAtomic (0, 0))
+               val bodyPc = DynArray.length buf
+               val () = compileExpr inner
+               val _ = emit ISubMatch
+               val afterPc = DynArray.length buf
+             in
+               patch (insPc, IAtomic (bodyPc, afterPc))
+             end
+         | RegexAst.Lookahead (positive, inner) =>
+             let
+               val insPc = emit (ILookahead (positive, 0, 0))
+               val bodyPc = DynArray.length buf
+               val () = compileExpr inner
+               val _ = emit ISubMatch
+               val afterPc = DynArray.length buf
+             in
+               patch (insPc, ILookahead (positive, bodyPc, afterPc))
+             end
+         | RegexAst.Lookbehind (positive, width, inner) =>
+             let
+               val insPc = emit (ILookbehind (positive, width, 0, 0))
+               val bodyPc = DynArray.length buf
+               val () = compileExpr inner
+               val _ = emit ISubMatch
+               val afterPc = DynArray.length buf
+             in
+               patch (insPc, ILookbehind (positive, width, bodyPc, afterPc))
+             end)
 
       and compileRepeat (body, min, maxOpt, greedy) =
-        case (min, maxOpt) of
-          (0, SOME 0) => ()
-        | (0, SOME 1) =>
-            let
-              val splitPc = emit (ISplit (0, 0))
-              val lBody = DynArray.length buf
-              val () = compileExpr body
-              val lAfter = DynArray.length buf
-            in
-              if greedy then patch (splitPc, ISplit (lBody, lAfter))
-              else patch (splitPc, ISplit (lAfter, lBody))
-            end
-        | (0, NONE) =>
-            let
-              val splitPc = emit (ISplit (0, 0))
-              val lBody = DynArray.length buf
-              val () = compileExpr body
-              val _ = emit (IJmp splitPc)
-              val lAfter = DynArray.length buf
-            in
-              if greedy then patch (splitPc, ISplit (lBody, lAfter))
-              else patch (splitPc, ISplit (lAfter, lBody))
-            end
-        | (1, NONE) =>
-            let
-              val lBody = DynArray.length buf
-              val () = compileExpr body
-              val splitPc = emit (ISplit (0, 0))
-              val lAfter = DynArray.length buf
-            in
-              if greedy then patch (splitPc, ISplit (lBody, lAfter))
-              else patch (splitPc, ISplit (lAfter, lBody))
-            end
-        | (k, NONE) =>
-            let
-              fun emitReq 0 = ()
-                | emitReq r = (compileExpr body; emitReq (r - 1))
-            in
-              emitReq k;
-              compileRepeat (body, 0, NONE, greedy)
-            end
-        | (k, SOME m) =>
-            let
-              fun emitReq 0 = ()
-                | emitReq r = (compileExpr body; emitReq (r - 1))
-              val () = emitReq k
-              val optCount = m - k
-              fun emitOpt (0, splits) = splits
-                | emitOpt (r, splits) =
-                    let
-                      val sp = emit (ISplit (0, 0))
-                      val lBody = DynArray.length buf
-                      val () = compileExpr body
-                    in
-                      emitOpt (r - 1, (sp, lBody) :: splits)
-                    end
-              val splits = emitOpt (optCount, [])
-              val lAfter = DynArray.length buf
-            in
-              List.app (fn (sp, lBody) =>
-                if greedy then patch (sp, ISplit (lBody, lAfter))
-                else patch (sp, ISplit (lAfter, lBody))) splits
-            end
+        case body of
+          RegexAst.Empty => ()
+        | _ =>
+            (case (min, maxOpt) of
+               (0, SOME 0) => ()
+             | (0, SOME 1) =>
+                 let
+                   val splitPc = emit (ISplit (0, 0))
+                   val lBody = DynArray.length buf
+                   val () = compileExpr body
+                   val lAfter = DynArray.length buf
+                 in
+                   if greedy then patch (splitPc, ISplit (lBody, lAfter))
+                   else patch (splitPc, ISplit (lAfter, lBody))
+                 end
+             | (0, NONE) =>
+                 let
+                   val splitPc = emit (ISplit (0, 0))
+                   val lBody = DynArray.length buf
+                   val () = compileExpr body
+                   val _ = emit (IJmp splitPc)
+                   val lAfter = DynArray.length buf
+                 in
+                   if greedy then patch (splitPc, ISplit (lBody, lAfter))
+                   else patch (splitPc, ISplit (lAfter, lBody))
+                 end
+             | (1, NONE) =>
+                 let
+                   val lBody = DynArray.length buf
+                   val () = compileExpr body
+                   val splitPc = emit (ISplit (0, 0))
+                   val lAfter = DynArray.length buf
+                 in
+                   if greedy then patch (splitPc, ISplit (lBody, lAfter))
+                   else patch (splitPc, ISplit (lAfter, lBody))
+                 end
+             | (k, NONE) =>
+                 let
+                   fun emitReq 0 = ()
+                     | emitReq r = (tickWork (); compileExpr body; emitReq (r - 1))
+                 in
+                   emitReq k;
+                   compileRepeat (body, 0, NONE, greedy)
+                 end
+             | (k, SOME m) =>
+                 let
+                   fun emitReq 0 = ()
+                     | emitReq r = (tickWork (); compileExpr body; emitReq (r - 1))
+                   val () = emitReq k
+                   val optCount = m - k
+                   fun emitOpt (0, splits) = splits
+                     | emitOpt (r, splits) =
+                         let
+                           val () = tickWork ()
+                           val sp = emit (ISplit (0, 0))
+                           val lBody = DynArray.length buf
+                           val () = compileExpr body
+                         in
+                           emitOpt (r - 1, (sp, lBody) :: splits)
+                         end
+                   val splits = emitOpt (optCount, [])
+                   val lAfter = DynArray.length buf
+                 in
+                   List.app (fn (sp, lBody) =>
+                     if greedy then patch (sp, ISplit (lBody, lAfter))
+                     else patch (sp, ISplit (lAfter, lBody))) splits
+                 end)
 
       val anchored = (dialect = RegexAst.Xsd1_1 orelse dialect = RegexAst.IRegexp)
       val _ = emit (ISave 0)
@@ -322,6 +388,44 @@ struct
        endCp = e0}
     end
 
+  fun capsToMatch (numGroups : int, offs : int vector, s0 : int, e0 : int, caps : int vector) : raw_match =
+    let
+      val bStart = Vector.sub (offs, s0)
+      val bEnd = Vector.sub (offs, e0)
+      val groups =
+        Vector.tabulate (numGroups, fn i =>
+          let
+            val gs = Vector.sub (caps, 2 * i)
+            val ge = Vector.sub (caps, 2 * i + 1)
+          in
+            if gs >= 0 andalso ge >= 0 then
+              let
+                val bs = Vector.sub (offs, gs)
+                val be = Vector.sub (offs, ge)
+              in
+                SOME {start = bs, length = be - bs}
+              end
+            else NONE
+          end)
+    in
+      {whole = {start = bStart, length = bEnd - bStart},
+       groups = groups,
+       startCp = s0,
+       endCp = e0}
+    end
+
+  fun nextGen (seen : int array, gen : int ref) : int =
+    let val g = !gen
+    in
+      if g >= maxGen then
+        (Array.modify (fn _ => ~1) seen;
+         gen := 1;
+         0)
+      else
+        (gen := g + 1;
+         g)
+    end
+
   (* ---- Engine 1: Linear-time Thompson NFA (boolean isMatch) ---- *)
 
   fun thompsonIsMatch (prog : program, cps : int vector) : bool =
@@ -333,36 +437,41 @@ struct
       val seen = Array.array (numInsts, ~1)
       val gen = ref 0
 
-      fun addPc (pc : int, pos : int, g : int, outRef : int list ref) : bool =
-        if Array.sub (seen, pc) = g then false
-        else
-          (Array.update (seen, pc, g);
-           case Vector.sub (insts, pc) of
-             IJmp target => addPc (target, pos, g, outRef)
-           | ISplit (p1, p2) =>
-               addPc (p1, pos, g, outRef) orelse addPc (p2, pos, g, outRef)
-           | ISave _ => addPc (pc + 1, pos, g, outRef)
-           | IAnchorStart ml =>
-               if checkAnchorStart (ml, cps, n, pos) then addPc (pc + 1, pos, g, outRef)
-               else false
-           | IAnchorEnd ml =>
-               if checkAnchorEnd (ml, cps, n, pos) then addPc (pc + 1, pos, g, outRef)
-               else false
-           | IInputStart =>
-               if pos = 0 then addPc (pc + 1, pos, g, outRef) else false
-           | IInputEnd =>
-               if pos = n then addPc (pc + 1, pos, g, outRef) else false
-           | IInputEndOptNL =>
-               if checkInputEndOptNL (cps, n, pos) then addPc (pc + 1, pos, g, outRef) else false
-           | IWordBoundary positive =>
-               if checkWordBoundary (positive, cps, n, pos) then addPc (pc + 1, pos, g, outRef)
-               else false
-           | IMatch => true
-           | _ => (outRef := pc :: !outRef; false))
+      fun addPc (startPc : int, pos : int, g : int, outRef : int list ref) : bool =
+        let
+          fun go [] = false
+            | go (pc :: stk) =
+                if Array.sub (seen, pc) = g then go stk
+                else
+                  (Array.update (seen, pc, g);
+                   case Vector.sub (insts, pc) of
+                     IJmp target => go (target :: stk)
+                   | ISplit (p1, p2) => go (p1 :: p2 :: stk)
+                   | ISave _ => go ((pc + 1) :: stk)
+                   | IAnchorStart ml =>
+                       if checkAnchorStart (ml, cps, n, pos) then go ((pc + 1) :: stk)
+                       else go stk
+                   | IAnchorEnd ml =>
+                       if checkAnchorEnd (ml, cps, n, pos) then go ((pc + 1) :: stk)
+                       else go stk
+                   | IInputStart =>
+                       if pos = 0 then go ((pc + 1) :: stk) else go stk
+                   | IInputEnd =>
+                       if pos = n then go ((pc + 1) :: stk) else go stk
+                   | IInputEndOptNL =>
+                       if checkInputEndOptNL (cps, n, pos) then go ((pc + 1) :: stk)
+                       else go stk
+                   | IWordBoundary positive =>
+                       if checkWordBoundary (positive, cps, n, pos) then go ((pc + 1) :: stk)
+                       else go stk
+                   | IMatch => true
+                   | _ => (outRef := pc :: !outRef; go stk))
+        in
+          go [startPc]
+        end
 
       val clistRef = ref []
-      val g0 = !gen
-      val () = gen := g0 + 1
+      val g0 = nextGen (seen, gen)
     in
       if addPc (0, 0, g0, clistRef) then true
       else
@@ -373,8 +482,7 @@ struct
             else
               let
                 val cp = Vector.sub (cps, pos)
-                val g = !gen
-                val () = gen := g + 1
+                val g = nextGen (seen, gen)
                 val nlistRef = ref []
                 fun step [] = false
                   | step (pc :: rest) =
@@ -401,64 +509,68 @@ struct
 
   (* ---- Engine 2: Linear-time Pike VM (leftmost-first captures) ---- *)
 
-  fun pikeFindFirstAt (prog : program, cps : int vector, offs : int vector, startIdx : int) : raw_match option =
+  fun pikeFindFirstWithState (prog : program, cps : int vector, offs : int vector,
+                              startIdx : int, seen : int array, gen : int ref) : raw_match option =
     let
       val insts = #insts prog
-      val numInsts = Vector.length insts
-      val numSlots = #numSlots prog
+      val numGroups = #numGroups prog
+      val numCapSlots = 2 * numGroups
       val anchored = #anchored prog
       val n = Vector.length cps
-      val seen = Array.array (numInsts, ~1)
-      val gen = ref 0
-      val bestMatch : int vector option ref = ref NONE
-      val emptySlots = Vector.tabulate (numSlots, fn _ => ~1)
+      val bestMatch : (int * int * int vector) option ref = ref NONE
+      val emptyCaps = Vector.tabulate (numCapSlots, fn _ => ~1)
 
-      fun setSlot (slots : int vector, k : int, v : int) : int vector =
-        Vector.tabulate (numSlots, fn i => if i = k then v else Vector.sub (slots, i))
+      fun setCapSlot (caps : int vector, k : int, v : int) : int vector =
+        Vector.tabulate (numCapSlots, fn i => if i = k then v else Vector.sub (caps, i))
 
-      (* Priority-ordered epsilon closure; returns true iff IMatch was hit so caller
-         immediately stops exploring any lower-priority branches or threads. *)
-      fun addThread (pc : int, slots : int vector, pos : int, g : int,
-                     outRef : (int * int vector) list ref) : bool =
-        if Array.sub (seen, pc) = g then false
-        else
-          (Array.update (seen, pc, g);
-           case Vector.sub (insts, pc) of
-             IJmp target => addThread (target, slots, pos, g, outRef)
-           | ISplit (p1, p2) =>
-               if addThread (p1, slots, pos, g, outRef) then true
-               else addThread (p2, slots, pos, g, outRef)
-           | ISave k =>
-               addThread (pc + 1, setSlot (slots, k, pos), pos, g, outRef)
-           | IAnchorStart ml =>
-               if checkAnchorStart (ml, cps, n, pos) then
-                 addThread (pc + 1, slots, pos, g, outRef)
-               else false
-           | IAnchorEnd ml =>
-               if checkAnchorEnd (ml, cps, n, pos) then
-                 addThread (pc + 1, slots, pos, g, outRef)
-               else false
-           | IInputStart =>
-               if pos = 0 then addThread (pc + 1, slots, pos, g, outRef) else false
-           | IInputEnd =>
-               if pos = n then addThread (pc + 1, slots, pos, g, outRef) else false
-           | IInputEndOptNL =>
-               if checkInputEndOptNL (cps, n, pos) then
-                 addThread (pc + 1, slots, pos, g, outRef)
-               else false
-           | IWordBoundary positive =>
-               if checkWordBoundary (positive, cps, n, pos) then
-                 addThread (pc + 1, slots, pos, g, outRef)
-               else false
-           | IMatch =>
-               (bestMatch := SOME slots; true)
-           | _ =>
-               (outRef := (pc, slots) :: !outRef; false))
+      (* Priority-ordered iterative epsilon closure; returns true iff IMatch was hit
+         so caller immediately stops exploring lower-priority branches or threads. *)
+      fun addThread (initPc : int, initStart : int, initCaps : int vector,
+                     pos : int, g : int,
+                     outRef : (int * int * int vector) list ref) : bool =
+        let
+          fun go [] = false
+            | go ((pc, s0, caps) :: stk) =
+                if Array.sub (seen, pc) = g then go stk
+                else
+                  (Array.update (seen, pc, g);
+                   case Vector.sub (insts, pc) of
+                     IJmp target => go ((target, s0, caps) :: stk)
+                   | ISplit (p1, p2) =>
+                       go ((p1, s0, caps) :: (p2, s0, caps) :: stk)
+                   | ISave 0 =>
+                       go ((pc + 1, pos, caps) :: stk)
+                   | ISave 1 =>
+                       go ((pc + 1, s0, caps) :: stk)
+                   | ISave k =>
+                       go ((pc + 1, s0, setCapSlot (caps, k - 2, pos)) :: stk)
+                   | IAnchorStart ml =>
+                       if checkAnchorStart (ml, cps, n, pos) then go ((pc + 1, s0, caps) :: stk)
+                       else go stk
+                   | IAnchorEnd ml =>
+                       if checkAnchorEnd (ml, cps, n, pos) then go ((pc + 1, s0, caps) :: stk)
+                       else go stk
+                   | IInputStart =>
+                       if pos = 0 then go ((pc + 1, s0, caps) :: stk) else go stk
+                   | IInputEnd =>
+                       if pos = n then go ((pc + 1, s0, caps) :: stk) else go stk
+                   | IInputEndOptNL =>
+                       if checkInputEndOptNL (cps, n, pos) then go ((pc + 1, s0, caps) :: stk)
+                       else go stk
+                   | IWordBoundary positive =>
+                       if checkWordBoundary (positive, cps, n, pos) then go ((pc + 1, s0, caps) :: stk)
+                       else go stk
+                   | IMatch =>
+                       (bestMatch := SOME (s0, pos, caps); true)
+                   | _ =>
+                       (outRef := (pc, s0, caps) :: !outRef; go stk))
+        in
+          go [(initPc, initStart, initCaps)]
+        end
 
       val clistRef = ref []
-      val g0 = !gen
-      val () = gen := g0 + 1
-      val _ = addThread (0, emptySlots, startIdx, g0, clistRef)
+      val g0 = nextGen (seen, gen)
+      val _ = addThread (0, ~1, emptyCaps, startIdx, g0, clistRef)
 
       fun loop (pos, clist) =
         if pos >= n then !bestMatch
@@ -467,11 +579,10 @@ struct
         else
           let
             val cp = Vector.sub (cps, pos)
-            val g = !gen
-            val () = gen := g + 1
+            val g = nextGen (seen, gen)
             val nlistRef = ref []
             fun stepThreads [] = false
-              | stepThreads ((pc, slots) :: rest) =
+              | stepThreads ((pc, s0, caps) :: rest) =
                   let
                     val ok =
                       case Vector.sub (insts, pc) of
@@ -481,14 +592,14 @@ struct
                       | _ => false
                   in
                     if ok then
-                      if addThread (pc + 1, slots, pos + 1, g, nlistRef) then true
+                      if addThread (pc + 1, s0, caps, pos + 1, g, nlistRef) then true
                       else stepThreads rest
                     else stepThreads rest
                   end
             val matchedNow = stepThreads clist
             val _ =
               if (not anchored) andalso (not matchedNow) andalso (not (Option.isSome (!bestMatch))) then
-                addThread (0, emptySlots, pos + 1, g, nlistRef)
+                addThread (0, ~1, emptyCaps, pos + 1, g, nlistRef)
               else false
           in
             loop (pos + 1, List.rev (!nlistRef))
@@ -496,33 +607,67 @@ struct
     in
       case loop (startIdx, List.rev (!clistRef)) of
         NONE => NONE
-      | SOME slots => SOME (slotsToMatch (#numGroups prog, offs, slots))
+      | SOME (s0, e0, caps) => SOME (capsToMatch (numGroups, offs, s0, e0, caps))
     end
 
-  (* ---- Engine 3: Step-bounded memoized backtracking VM ---- *)
+  fun pikeFindFirstAt (prog : program, cps : int vector, offs : int vector, startIdx : int) : raw_match option =
+    let
+      val seen = Array.array (Vector.length (#insts prog), ~1)
+      val gen = ref 0
+    in
+      pikeFindFirstWithState (prog, cps, offs, startIdx, seen, gen)
+    end
+
+  (* ---- Engine 3: Step-bounded memoized iterative backtracking VM ---- *)
+
+  datatype bt_frame =
+      BtUndoSlot of int * int
+    | BtRestoreSlots of int vector
+    | BtBranch of {
+        splitPc : int,
+        p2 : int,
+        pos : int,
+        eps : (int * int) list,
+        epsDepth : int,
+        rk : int vector
+      }
+    | BtMemoClose of {
+        splitPc : int,
+        pos : int,
+        rk : int vector,
+        myDepth : int,
+        firstMinCycle : int
+      }
+
+  datatype bt_res =
+      BtMatched of int * int vector
+    | BtFailed of int
 
   fun vmFindFirstWithState (prog : program, cps : int vector, offs : int vector,
                             startIdx : int, slots : int array,
-                            memoRef : unit MemoTable.table option ref) : raw_match option =
+                            memoRef : unit MemoTable.table option ref,
+                            stepsRef : int ref, maxStepsLimit : int) : raw_match option =
     let
       val insts = #insts prog
+      val numGroups = #numGroups prog
+      val hasGroups = numGroups > 0
       val numSlots = #numSlots prog
       val anchored = #anchored prog
       val unmatchedEmpty = #unmatchedBackrefEmpty prog
-      val maxSteps = #maxSteps prog
       val refGroups = #refGroups prog
       val numRefGroups = Vector.length refGroups
       val n = Vector.length cps
-      val steps = ref 0
       val memoCap = 65536
-      val emptySlotsVec = Vector.fromList []
+      val emptySlotsVec : int vector = Vector.fromList []
 
       fun captureRefKey () : int vector =
-        Vector.tabulate (2 * numRefGroups, fn idx =>
-          let
-            val g = Vector.sub (refGroups, idx div 2)
-            val slotIdx = 2 * g + (idx mod 2)
-          in Array.sub (slots, slotIdx) end)
+        if numRefGroups = 0 then emptySlotsVec
+        else
+          Vector.tabulate (2 * numRefGroups, fn idx =>
+            let
+              val g = Vector.sub (refGroups, idx div 2)
+              val slotIdx = 2 * g + (idx mod 2)
+            in Array.sub (slots, slotIdx) end)
 
       fun memoHasFailed key : bool =
         case !memoRef of
@@ -552,8 +697,11 @@ struct
             else (Array.update (slots, i, Vector.sub (saved, i)); go (i + 1))
         in go 0 end
 
-      fun memInt (x : int, xs : int list) : bool =
-        List.exists (fn y => y = x) xs
+      fun findEpsDepth (target : int, eps : (int * int) list) : int option =
+        case eps of
+          [] => NONE
+        | (p, d) :: rest =>
+            if p = target then SOME d else findEpsDepth (target, rest)
 
       fun matchBackref (g : int, ci : bool, pos : int) : int option =
         let
@@ -583,139 +731,200 @@ struct
             end
         end
 
-      fun run (pc : int, pos : int, epsVisited : int list, subMode : bool) : (int * int vector) option =
+      fun runLoop (startPc : int, startPos : int, subMode : bool) : bt_res =
         let
-          val st = !steps + 1
-          val () = steps := st
-          val () = if st > maxSteps then raise StepLimitExceeded else ()
-        in
-          case Vector.sub (insts, pc) of
-            IChar c =>
-              if pos < n andalso Vector.sub (cps, pos) = c then run (pc + 1, pos + 1, [], subMode)
-              else NONE
-          | ICharCI fc =>
-              if pos < n andalso RegexClass.foldCodePoint (Vector.sub (cps, pos)) = fc then
-                run (pc + 1, pos + 1, [], subMode)
-              else NONE
-          | IClass cls =>
-              if pos < n andalso RegexClass.matches (cls, Vector.sub (cps, pos)) then
-                run (pc + 1, pos + 1, [], subMode)
-              else NONE
-          | IAnchorStart ml =>
-              if checkAnchorStart (ml, cps, n, pos) then run (pc + 1, pos, epsVisited, subMode)
-              else NONE
-          | IAnchorEnd ml =>
-              if checkAnchorEnd (ml, cps, n, pos) then run (pc + 1, pos, epsVisited, subMode)
-              else NONE
-          | IInputStart =>
-              if pos = 0 then run (pc + 1, pos, epsVisited, subMode) else NONE
-          | IInputEnd =>
-              if pos = n then run (pc + 1, pos, epsVisited, subMode) else NONE
-          | IInputEndOptNL =>
-              if checkInputEndOptNL (cps, n, pos) then run (pc + 1, pos, epsVisited, subMode)
-              else NONE
-          | IWordBoundary positive =>
-              if checkWordBoundary (positive, cps, n, pos) then run (pc + 1, pos, epsVisited, subMode)
-              else NONE
-          | IJmp target =>
-              if memInt (pc, epsVisited) then NONE
-              else run (target, pos, pc :: epsVisited, subMode)
-          | ISplit (p1, p2) =>
-              if memInt (pc, epsVisited) then NONE
-              else if null epsVisited then
-                let val rk = captureRefKey ()
-                in
-                  if memoHasFailed (pc, pos, rk) then NONE
+          fun step (pc : int, pos : int, eps : (int * int) list, epsDepth : int,
+                    stk : bt_frame list) : bt_res =
+            let
+              val st = !stepsRef + 1
+              val () = stepsRef := st
+              val () = if st > maxStepsLimit then raise StepLimitExceeded else ()
+            in
+              case Vector.sub (insts, pc) of
+                IChar c =>
+                  if pos < n andalso Vector.sub (cps, pos) = c then
+                    step (pc + 1, pos + 1, [], 0, stk)
+                  else backtrack (stk, noCycle)
+              | ICharCI fc =>
+                  if pos < n andalso RegexClass.foldCodePoint (Vector.sub (cps, pos)) = fc then
+                    step (pc + 1, pos + 1, [], 0, stk)
+                  else backtrack (stk, noCycle)
+              | IClass cls =>
+                  if pos < n andalso RegexClass.matches (cls, Vector.sub (cps, pos)) then
+                    step (pc + 1, pos + 1, [], 0, stk)
+                  else backtrack (stk, noCycle)
+              | IAnchorStart ml =>
+                  if checkAnchorStart (ml, cps, n, pos) then
+                    step (pc + 1, pos, eps, epsDepth, stk)
+                  else backtrack (stk, noCycle)
+              | IAnchorEnd ml =>
+                  if checkAnchorEnd (ml, cps, n, pos) then
+                    step (pc + 1, pos, eps, epsDepth, stk)
+                  else backtrack (stk, noCycle)
+              | IInputStart =>
+                  if pos = 0 then step (pc + 1, pos, eps, epsDepth, stk)
+                  else backtrack (stk, noCycle)
+              | IInputEnd =>
+                  if pos = n then step (pc + 1, pos, eps, epsDepth, stk)
+                  else backtrack (stk, noCycle)
+              | IInputEndOptNL =>
+                  if checkInputEndOptNL (cps, n, pos) then
+                    step (pc + 1, pos, eps, epsDepth, stk)
+                  else backtrack (stk, noCycle)
+              | IWordBoundary positive =>
+                  if checkWordBoundary (positive, cps, n, pos) then
+                    step (pc + 1, pos, eps, epsDepth, stk)
+                  else backtrack (stk, noCycle)
+              | IJmp target =>
+                  if target > pc then
+                    step (target, pos, eps, epsDepth, stk)
                   else
-                    case run (p1, pos, [pc], subMode) of
-                      SOME res => SOME res
-                    | NONE =>
-                        (case run (p2, pos, [pc], subMode) of
-                           SOME res => SOME res
-                         | NONE => (memoRecordFailed (pc, pos, rk); NONE))
-                end
-              else
-                let val eps' = pc :: epsVisited
+                    (case findEpsDepth (pc, eps) of
+                       SOME d => backtrack (stk, d)
+                     | NONE => step (target, pos, (pc, epsDepth) :: eps, epsDepth + 1, stk))
+              | ISplit (p1, p2) =>
+                  (case findEpsDepth (pc, eps) of
+                     SOME d => backtrack (stk, d)
+                   | NONE =>
+                       let val rk = captureRefKey ()
+                       in
+                         if memoHasFailed (pc, pos, rk) then
+                           backtrack (stk, noCycle)
+                         else
+                           let
+                             val frame = BtBranch {
+                               splitPc = pc, p2 = p2, pos = pos,
+                               eps = eps, epsDepth = epsDepth, rk = rk
+                             }
+                           in
+                             step (p1, pos, (pc, epsDepth) :: eps, epsDepth + 1, frame :: stk)
+                           end
+                       end)
+              | ISave k =>
+                  let
+                    val old = Array.sub (slots, k)
+                    val () = Array.update (slots, k, pos)
+                  in
+                    step (pc + 1, pos, eps, epsDepth, BtUndoSlot (k, old) :: stk)
+                  end
+              | IBackref (g, ci) =>
+                  (case matchBackref (g, ci, pos) of
+                     NONE => backtrack (stk, noCycle)
+                   | SOME pos' =>
+                       if pos' > pos then step (pc + 1, pos', [], 0, stk)
+                       else step (pc + 1, pos', eps, epsDepth, stk))
+              | IAtomic (bodyPc, afterPc) =>
+                  (case findEpsDepth (pc, eps) of
+                     SOME d => backtrack (stk, d)
+                   | NONE =>
+                       let val savedOpt = if hasGroups then SOME (snapshotSlots ()) else NONE
+                       in
+                         case runLoop (bodyPc, pos, true) of
+                           BtFailed _ =>
+                             (case savedOpt of SOME s => restoreSlots s | NONE => ();
+                              backtrack (stk, noCycle))
+                         | BtMatched (pos', _) =>
+                             let
+                               val stk' =
+                                 case savedOpt of
+                                   SOME s => BtRestoreSlots s :: stk
+                                 | NONE => stk
+                             in
+                               if pos' > pos then step (afterPc, pos', [], 0, stk')
+                               else step (afterPc, pos', (pc, epsDepth) :: eps, epsDepth + 1, stk')
+                             end
+                       end)
+              | ILookahead (positive, bodyPc, afterPc) =>
+                  (case findEpsDepth (pc, eps) of
+                     SOME d => backtrack (stk, d)
+                   | NONE =>
+                       let val savedOpt = if hasGroups then SOME (snapshotSlots ()) else NONE
+                       in
+                         case runLoop (bodyPc, pos, true) of
+                           BtFailed _ =>
+                             (case savedOpt of SOME s => restoreSlots s | NONE => ();
+                              if positive then backtrack (stk, noCycle)
+                              else step (afterPc, pos, (pc, epsDepth) :: eps, epsDepth + 1, stk))
+                         | BtMatched _ =>
+                             if positive then
+                               let
+                                 val stk' =
+                                   case savedOpt of
+                                     SOME s => BtRestoreSlots s :: stk
+                                   | NONE => stk
+                               in
+                                 step (afterPc, pos, (pc, epsDepth) :: eps, epsDepth + 1, stk')
+                               end
+                             else
+                               (case savedOpt of SOME s => restoreSlots s | NONE => ();
+                                backtrack (stk, noCycle))
+                       end)
+              | ILookbehind (positive, width, bodyPc, afterPc) =>
+                  (case findEpsDepth (pc, eps) of
+                     SOME d => backtrack (stk, d)
+                   | NONE =>
+                       if pos < width then
+                         if positive then backtrack (stk, noCycle)
+                         else step (afterPc, pos, (pc, epsDepth) :: eps, epsDepth + 1, stk)
+                       else
+                         let val savedOpt = if hasGroups then SOME (snapshotSlots ()) else NONE
+                         in
+                           case runLoop (bodyPc, pos - width, true) of
+                             BtFailed _ =>
+                               (case savedOpt of SOME s => restoreSlots s | NONE => ();
+                                if positive then backtrack (stk, noCycle)
+                                else step (afterPc, pos, (pc, epsDepth) :: eps, epsDepth + 1, stk))
+                           | BtMatched _ =>
+                               if positive then
+                                 let
+                                   val stk' =
+                                     case savedOpt of
+                                       SOME s => BtRestoreSlots s :: stk
+                                     | NONE => stk
+                                 in
+                                   step (afterPc, pos, (pc, epsDepth) :: eps, epsDepth + 1, stk')
+                                 end
+                               else
+                                 (case savedOpt of SOME s => restoreSlots s | NONE => ();
+                                  backtrack (stk, noCycle))
+                         end)
+              | IMatch =>
+                  if subMode then backtrack (stk, noCycle)
+                  else BtMatched (pos, snapshotSlots ())
+              | ISubMatch =>
+                  if subMode then BtMatched (pos, emptySlotsVec)
+                  else backtrack (stk, noCycle)
+            end
+
+          and backtrack ([], curMinD) = BtFailed curMinD
+            | backtrack (BtUndoSlot (k, old) :: rest, curMinD) =
+                (Array.update (slots, k, old);
+                 backtrack (rest, curMinD))
+            | backtrack (BtRestoreSlots saved :: rest, curMinD) =
+                (restoreSlots saved;
+                 backtrack (rest, curMinD))
+            | backtrack (BtBranch {splitPc, p2, pos, eps, epsDepth, rk} :: rest, curMinD) =
+                let
+                  val closeFrame = BtMemoClose {
+                    splitPc = splitPc, pos = pos, rk = rk,
+                    myDepth = epsDepth, firstMinCycle = curMinD
+                  }
                 in
-                  case run (p1, pos, eps', subMode) of
-                    SOME res => SOME res
-                  | NONE => run (p2, pos, eps', subMode)
+                  step (p2, pos, (splitPc, epsDepth) :: eps, epsDepth + 1, closeFrame :: rest)
                 end
-          | ISave k =>
-              let
-                val old = Array.sub (slots, k)
-                val () = Array.update (slots, k, pos)
-              in
-                case run (pc + 1, pos, epsVisited, subMode) of
-                  SOME res => SOME res
-                | NONE => (Array.update (slots, k, old); NONE)
-              end
-          | IBackref (g, ci) =>
-              (case matchBackref (g, ci, pos) of
-                 NONE => NONE
-               | SOME pos' =>
-                   run (pc + 1, pos', if pos' > pos then [] else epsVisited, subMode))
-          | IAtomic (bodyPc, afterPc) =>
-              if memInt (pc, epsVisited) then NONE
-              else
-                let val saved = snapshotSlots ()
+            | backtrack (BtMemoClose {splitPc, pos, rk, myDepth, firstMinCycle} :: rest, curMinD) =
+                let
+                  val combined = Int.min (firstMinCycle, curMinD)
+                  val () =
+                    if combined >= myDepth then
+                      memoRecordFailed (splitPc, pos, rk)
+                    else ()
+                  val propD = if combined >= myDepth then noCycle else combined
                 in
-                  case run (bodyPc, pos, [], true) of
-                    NONE => (restoreSlots saved; NONE)
-                  | SOME (pos', _) =>
-                      let
-                        val nextEps = if pos' > pos then [] else pc :: epsVisited
-                      in
-                        case run (afterPc, pos', nextEps, subMode) of
-                          SOME res => SOME res
-                        | NONE => (restoreSlots saved; NONE)
-                      end
+                  backtrack (rest, propD)
                 end
-          | ILookahead (positive, bodyPc, afterPc) =>
-              if memInt (pc, epsVisited) then NONE
-              else
-                let val saved = snapshotSlots ()
-                in
-                  case run (bodyPc, pos, [], true) of
-                    NONE =>
-                      (restoreSlots saved;
-                       if positive then NONE
-                       else run (afterPc, pos, pc :: epsVisited, subMode))
-                  | SOME _ =>
-                      if positive then
-                        case run (afterPc, pos, pc :: epsVisited, subMode) of
-                          SOME res => SOME res
-                        | NONE => (restoreSlots saved; NONE)
-                      else
-                        (restoreSlots saved; NONE)
-                end
-          | ILookbehind (positive, width, bodyPc, afterPc) =>
-              if memInt (pc, epsVisited) then NONE
-              else if pos < width then
-                if positive then NONE
-                else run (afterPc, pos, pc :: epsVisited, subMode)
-              else
-                let val saved = snapshotSlots ()
-                in
-                  case run (bodyPc, pos - width, [], true) of
-                    NONE =>
-                      (restoreSlots saved;
-                       if positive then NONE
-                       else run (afterPc, pos, pc :: epsVisited, subMode))
-                  | SOME _ =>
-                      if positive then
-                        case run (afterPc, pos, pc :: epsVisited, subMode) of
-                          SOME res => SOME res
-                        | NONE => (restoreSlots saved; NONE)
-                      else
-                        (restoreSlots saved; NONE)
-                end
-          | IMatch =>
-              if subMode then NONE
-              else SOME (pos, snapshotSlots ())
-          | ISubMatch =>
-              if subMode then SOME (pos, emptySlotsVec)
-              else NONE
+        in
+          step (startPc, startPos, [], 0, [])
         end
 
       fun resetSlots () =
@@ -731,9 +940,9 @@ struct
         if sIdx > maxStart then NONE
         else
           (resetSlots ();
-           case run (0, sIdx, [], false) of
-             SOME (_, res) => SOME (slotsToMatch (#numGroups prog, offs, res))
-           | NONE => tryFrom (sIdx + 1))
+           case runLoop (0, sIdx, false) of
+             BtMatched (_, res) => SOME (slotsToMatch (numGroups, offs, res))
+           | BtFailed _ => tryFrom (sIdx + 1))
     in
       if anchored andalso startIdx > 0 then NONE
       else tryFrom startIdx
@@ -743,19 +952,36 @@ struct
     let
       val slots = Array.array (#numSlots prog, ~1)
       val memoRef = ref NONE
+      val stepsRef = ref 0
     in
-      vmFindFirstWithState (prog, cps, offs, startIdx, slots, memoRef)
+      vmFindFirstWithState (prog, cps, offs, startIdx, slots, memoRef, stepsRef, #maxSteps prog)
     end
 
   (* ---- Public dispatchers ---- *)
 
   fun isMatch (prog : program, input : string) : bool =
-    let val (cps, offs) = decodeInput input
+    if #usesBacktrackVm prog then
+      let val (cps, offs) = decodeInput input
+      in Option.isSome (vmFindFirstAt (prog, cps, offs, 0)) end
+    else
+      thompsonIsMatch (prog, decodeCodePoints input)
+
+  fun isMatchEmpty (prog : program, maxStepsOverride : int) : bool =
+    let
+      val emptyCps = Vector.fromList []
     in
       if #usesBacktrackVm prog then
-        Option.isSome (vmFindFirstAt (prog, cps, offs, 0))
+        let
+          val emptyOffs = Vector.fromList [0]
+          val slots = Array.array (#numSlots prog, ~1)
+          val memoRef = ref NONE
+          val stepsRef = ref 0
+        in
+          Option.isSome
+            (vmFindFirstWithState (prog, emptyCps, emptyOffs, 0, slots, memoRef, stepsRef, maxStepsOverride))
+        end
       else
-        thompsonIsMatch (prog, cps)
+        thompsonIsMatch (prog, emptyCps)
     end
 
   fun findFirstAt (prog : program, cps : int vector, offs : int vector, startIdx : int) : raw_match option =
@@ -776,9 +1002,15 @@ struct
       val useVm = #usesBacktrackVm prog
       val slots = if useVm then Array.array (#numSlots prog, ~1) else Array.array (0, ~1)
       val memoRef = ref NONE
+      val stepsRef = ref 0
+      val maxSteps = #maxSteps prog
+      val seen = if useVm then Array.array (0, ~1) else Array.array (Vector.length (#insts prog), ~1)
+      val gen = ref 0
       fun findNext sIdx =
-        if useVm then vmFindFirstWithState (prog, cps, offs, sIdx, slots, memoRef)
-        else pikeFindFirstAt (prog, cps, offs, sIdx)
+        if useVm then
+          vmFindFirstWithState (prog, cps, offs, sIdx, slots, memoRef, stepsRef, maxSteps)
+        else
+          pikeFindFirstWithState (prog, cps, offs, sIdx, seen, gen)
       fun loop (startIdx, acc) =
         if startIdx > n then List.rev acc
         else

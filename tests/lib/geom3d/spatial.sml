@@ -627,13 +627,97 @@ struct
           S.octreeQueryRay (randOct, orig, dir, tMax) = bruteOctRay (randItems, orig, dir, tMax)) rayTests)
     end
 
+  fun auditRegressions () =
+    let
+      fun raisesDomain f = (ignore (f ()); false) handle Domain => true
+
+      (* 1. 500-point KD-tree with heavy duplicate/coincident bands + random points
+         exercising 3-way introselect and median partitioning *)
+      val rand = makeRng 0wx13579BDF
+      val mixedCloud = Vector.tabulate (500, fn idx =>
+        if idx mod 4 = 0 then (idx, G.pt3 (2.0, ~3.0, 5.0))
+        else if idx mod 4 = 1 then (idx, G.pt3 (2.0, rand () * 10.0, 5.0))
+        else (idx, G.pt3 (rand () * 40.0 - 20.0, rand () * 40.0 - 20.0, rand () * 40.0 - 20.0)))
+      val mixedKd = S.buildKdTree mixedCloud
+      val qPt = G.pt3 (2.1, ~2.8, 4.9)
+      val qBox : G.box3 = {minX = ~2.0, minY = ~5.0, minZ = 0.0, maxX = 6.0, maxY = 5.0, maxZ = 8.0}
+
+      (* 2. Octree on huge box coordinates [1e308, 1.5e308] (midpoint1 avoids lo + hi overflow) *)
+      val hugeBoxes = Vector.fromList [
+        (1, {minX = 1.0e308, minY = 1.0e308, minZ = 1.0e308, maxX = 1.1e308, maxY = 1.1e308, maxZ = 1.1e308}),
+        (2, {minX = 1.4e308, minY = 1.4e308, minZ = 1.4e308, maxX = 1.5e308, maxY = 1.5e308, maxZ = 1.5e308})
+      ]
+      val hugeOct = S.buildOctree {maxDepth = 8, maxLeafItems = 1} hugeBoxes
+
+      (* 3. Octree with coincident cluster + distant outlier and huge maxDepth:
+         single-child tightening terminates quickly and answers queries accurately *)
+      val clusterBoxes = Vector.fromList [
+        (1, {minX = 0.0, minY = 0.0, minZ = 0.0, maxX = 1.0e~9, maxY = 1.0e~9, maxZ = 1.0e~9}),
+        (2, {minX = 0.0, minY = 0.0, minZ = 0.0, maxX = 1.0e~9, maxY = 1.0e~9, maxZ = 1.0e~9}),
+        (3, {minX = 0.0, minY = 0.0, minZ = 0.0, maxX = 1.0e~9, maxY = 1.0e~9, maxZ = 1.0e~9}),
+        (4, {minX = 1.0e9, minY = 1.0e9, minZ = 1.0e9, maxX = 1.0e9 + 1.0, maxY = 1.0e9 + 1.0, maxZ = 1.0e9 + 1.0})
+      ]
+      val clusterOct = S.buildOctree {maxDepth = 100000, maxLeafItems = 1} clusterBoxes
+
+      (* 4. Octree ray query with subnormal dir starting on box face *)
+      val faceBox = Vector.fromList [
+        (7, {minX = 1.0, minY = 2.0, minZ = 3.0, maxX = 3.0, maxY = 4.0, maxZ = 5.0})
+      ]
+      val faceOct = S.buildOctree {maxDepth = 4, maxLeafItems = 1} faceBox
+
+      (* 5. Periodic grid with extreme unwrapped separation raises Domain (not Overflow),
+         and near-zero negative coordinate wrapping to fractional 1.0 finds its pair *)
+      val cubic5 : S.cell_box = {
+        a = G.vec3 (5.0, 0.0, 0.0),
+        b = G.vec3 (0.0, 5.0, 0.0),
+        c = G.vec3 (0.0, 0.0, 5.0),
+        periodic = (true, true, true)
+      }
+      val farUnwrapped = Vector.fromList [
+        (1, G.pt3 (0.0, 0.0, 0.0)),
+        (2, G.pt3 (1.0e20, 0.0, 0.0))
+      ]
+      val pgFar = S.buildPeriodicGrid (cubic5, 1.0) farUnwrapped
+
+      val wrapEdgePts = Vector.fromList [
+        (1, G.pt3 (~1.0e~17, 0.0, 0.0)),
+        (2, G.pt3 (0.0, 0.0, 0.0))
+      ]
+      val pgWrap = S.buildPeriodicGrid (cubic5, 1.0) wrapEdgePts
+      val wrapPairs = S.queryPeriodicPairs (pgWrap, 1.0e~12)
+    in
+      check ("500-point mixed duplicate/random kdtree matches brute force",
+        S.kdSize mixedKd = 500
+        andalso sameIdDistList 1.0e~12 (S.kdNearestK (mixedKd, qPt, 20), bruteNearestK (mixedCloud, qPt, 20))
+        andalso sameIdDistList 1.0e~12 (S.kdQueryRadius (mixedKd, qPt, 6.0), bruteRadius (mixedCloud, qPt, 6.0))
+        andalso S.kdQueryBox (mixedKd, qBox) = bruteBox (mixedCloud, qBox));
+      check ("octree handles 1e308 boxes without midpoint overflow",
+        S.octreeQueryBox (hugeOct,
+          {minX = 1.05e308, minY = 1.05e308, minZ = 1.05e308, maxX = 1.2e308, maxY = 1.2e308, maxZ = 1.2e308}) = [1]
+        andalso S.octreeQuerySphere (hugeOct, G.pt3 (1.2e308, 1.2e308, 1.2e308), 0.2e308) = [1]);
+      check ("octree coincident cluster + outlier with maxDepth=100000 terminates cleanly",
+        S.octreeQueryBox (clusterOct,
+          {minX = ~1.0, minY = ~1.0, minZ = ~1.0, maxX = 1.0, maxY = 1.0, maxZ = 1.0}) = [1, 2, 3]
+        andalso S.octreeQueryBox (clusterOct,
+          {minX = 0.5e9, minY = 0.5e9, minZ = 0.5e9, maxX = 2.0e9, maxY = 2.0e9, maxZ = 2.0e9}) = [4]);
+      check ("octreeQueryRay hits with subnormal dir starting on box face",
+        S.octreeQueryRay (faceOct, G.pt3 (1.0, 3.0, 4.0), G.vec3 (Real.minPos, 0.0, 0.0), 100.0) = [7]);
+      check ("queryPeriodicPairs raises Domain on shift integer overflow",
+        raisesDomain (fn () => S.queryPeriodicPairs (pgFar, 1.0)));
+      check ("queryPeriodicPairs handles fractional wrap-to-1.0 boundary without missing pair",
+        case wrapPairs of
+          [{i = 1, j = 2, shift = (0, 0, 0), dist}] => approx 1.0e~12 (dist, 0.0)
+        | _ => false)
+    end
+
   val tests =
     Test.describe "geom3d/spatial"
       [Test.it "validation-and-edge-cases" validationAndEdgeCases,
        Test.it "cell-grid-queries-vs-oracle" cellGridQueriesVsOracle,
        Test.it "periodic-self-images-and-triclinic" periodicSelfImagesAndTriclinic,
        Test.it "kdtree-oracle-and-edge-cases" kdTreeTests,
-       Test.it "octree-oracle-and-edge-cases" octreeTests]
+       Test.it "octree-oracle-and-edge-cases" octreeTests,
+       Test.it "audit-regressions" auditRegressions]
 end
 
 structure Geom3dSpatialTestsMain =

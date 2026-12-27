@@ -1,12 +1,12 @@
 (* IETF RFC 3533 Ogg page/packet framing (`OggS`) and shared Vorbis Comment
-   UTF-8 metadata codec over `lib/binary`, `lib/unicode`, and `lib/compress`.
+   UTF-8 metadata codec over `lib/binary`, `lib/unicode`, and `lib/checksum`.
 
    Shared identically by `lib/flac` (native `VORBIS_COMMENT` and RFC 9639
    section 10 Ogg FLAC) and future Ogg audio codecs.
 
    Area: Audio and MIDI
 
-   See also: `CRC32`, `BINARY`, `UTF8` *)
+   See also: `CHECKSUM`, `BINARY`, `UTF8` *)
 signature OGG =
 sig
   (* ---- Types ---- *)
@@ -25,7 +25,7 @@ sig
   (* Complete logical Ogg packet reassembled across one or more segments/pages. *)
   type packet = {
     serial : Word32.word,        (* Logical bitstream serial number. *)
-    granulePos : IntInf.int,     (* Granule position of the page completing this packet. *)
+    granulePos : IntInf.int,     (* Granule position of the completing page (`~1` for earlier packets on a multi-packet page). *)
     bos : bool,                  (* True if packet began on a BOS page. *)
     eos : bool,                  (* True if packet ended on an EOS page. *)
     data : Word8Vector.vector    (* Reassembled packet bytes. *)
@@ -77,11 +77,27 @@ sig
      Raises: `OggError` on malformed pages, CRC failure, or limit violations. *)
   val decodePages : limits -> Word8Vector.vector -> page list
 
-  (* `encodePage page` serializes one RFC 3533 Ogg page with computed Ogg CRC-32. *)
+  (* `syncPages limits bytes` scans `bytes` for valid RFC 3533 `"OggS"` pages, skipping leading junk and resynchronizing past corrupted bytes or pages.
+
+     Raises: `OggError` (`LimitExceeded`) if the number of recovered pages exceeds `maxPages`. *)
+  val syncPages : limits -> Word8Vector.vector -> page list
+
+  (* `encodePage page` serializes one RFC 3533 Ogg page with computed Ogg CRC-32.
+
+     Raises: `OggError` (`LimitExceeded`) if `segments` exceeds 255 entries or any segment exceeds 255 bytes. *)
   val encodePage : page -> Word8Vector.vector
 
-  (* `decodePackets limits bytes` decodes all Ogg pages and reassembles logical packets across segment/page boundaries. *)
+  (* `decodePackets limits bytes` decodes all Ogg pages and reassembles logical packets across segment/page boundaries.
+
+     Raises: `OggError` on malformed pages, CRC failure, or limit violations. *)
   val decodePackets : limits -> Word8Vector.vector -> packet list
+
+  (* `syncPackets limits bytes` recovers valid Ogg pages via capture-pattern resynchronization and reassembles complete logical packets.
+
+     Orphaned continuations and packets broken by dropped pages are discarded.
+
+     Raises: `OggError` (`LimitExceeded`) if page count or packet size exceeds `limits`. *)
+  val syncPackets : limits -> Word8Vector.vector -> packet list
 
   (* `encodePackets {serial, packets}` packs `(granulePos, data)` packets into compliant RFC 3533 Ogg pages with BOS on page 0 and EOS on the final page.
 
@@ -96,6 +112,8 @@ sig
   val parseVorbisComment : Word8Vector.vector -> vorbis_comment
 
   (* `encodeVorbisComment vc` serializes `vc` into canonical little-endian Vorbis Comment bytes.
+
+     Raises: `OggError` (`InvalidComment`) if the vendor or any tag value is invalid UTF-8 or a field name violates RFC 9639 (`0x20..0x7D`, excluding `'='`).
 
      Example: `let val vc = {vendor = "Rune", comments = [("TITLE", "Aria"), ("ARTIST", "Bach")]} in parseVorbisComment (encodeVorbisComment vc) = vc end` *)
   val encodeVorbisComment : vorbis_comment -> Word8Vector.vector

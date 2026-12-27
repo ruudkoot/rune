@@ -16,7 +16,9 @@
 structure Pretty :> PRETTY
 ```
 
-Pretty: documents laid out strictly (Lindig, "Strictly Pretty", 2000).
+Pretty: documents laid out strictly (Lindig, "Strictly Pretty", 2000)
+with O(1) precomputed flat/broken lookahead summaries and iterative
+traversals.
 
 ## Members
 

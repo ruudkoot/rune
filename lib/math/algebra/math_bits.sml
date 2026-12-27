@@ -10,6 +10,10 @@ struct
   val fourI : IntInf.int = IntInf.fromInt 4
   val eightI : IntInf.int = IntInf.fromInt 8
   val mask30 : IntInf.int = IntInf.- (IntInf.<< (oneI, 0w30), oneI)
+  val smallPrimes100 : IntInf.int list =
+    List.map IntInf.fromInt
+      [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41,
+       43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97]
 
   fun digits (x : IntInf.int, base : IntInf.int) : IntInf.int list =
     if IntInf.< (base, twoI) then
@@ -36,7 +40,24 @@ struct
       List.foldl (fn (d, acc) => IntInf.+ (IntInf.* (acc, base), d)) zeroI ds
 
   fun binary (x : IntInf.int) : int list =
-    List.map IntInf.toInt (digits (x, twoI))
+    let
+      val ax = IntInf.abs x
+      fun emitBits (w : int, count : int, acc : int list) : int list =
+        if count <= 0 then acc
+        else emitBits (w div 2, count - 1, (w mod 2) :: acc)
+      fun emitTop (0, acc) = acc
+        | emitTop (w, acc) = emitTop (w div 2, (w mod 2) :: acc)
+      fun go (y : IntInf.int, acc : int list) : int list =
+        if IntInf.<= (y, mask30) then emitTop (IntInf.toInt y, acc)
+        else
+          let
+            val chunk = IntInf.toInt (IntInf.andb (y, mask30))
+          in
+            go (IntInf.~>> (y, 0w30), emitBits (chunk, 30, acc))
+          end
+    in
+      if ax = zeroI then [] else go (ax, [])
+    end
 
   fun sumDigits (x : IntInf.int, base : IntInf.int) : IntInf.int =
     if IntInf.< (base, twoI) then
@@ -93,18 +114,24 @@ struct
   fun bitTest (x : IntInf.int, n : int) : bool =
     if n < 0 then
       MathError.raiseError (MathError.Domain, "MathBits.bitTest", "bit index must be >= 0")
+    else if n >= bitLength x then
+      IntInf.< (x, zeroI)
     else
       IntInf.andb (IntInf.~>> (x, Word.fromInt n), oneI) <> zeroI
 
   fun bitSet (x : IntInf.int, n : int) : IntInf.int =
     if n < 0 then
       MathError.raiseError (MathError.Domain, "MathBits.bitSet", "bit index must be >= 0")
+    else if IntInf.< (x, zeroI) andalso n >= bitLength x then
+      x
     else
       IntInf.orb (x, IntInf.<< (oneI, Word.fromInt n))
 
   fun bitClear (x : IntInf.int, n : int) : IntInf.int =
     if n < 0 then
       MathError.raiseError (MathError.Domain, "MathBits.bitClear", "bit index must be >= 0")
+    else if IntInf.>= (x, zeroI) andalso n >= bitLength x then
+      x
     else
       IntInf.andb (x, IntInf.notb (IntInf.<< (oneI, Word.fromInt n)))
 
@@ -131,23 +158,33 @@ struct
     IntInf.andb (x, IntInf.notb y)
 
   fun shift (x : IntInf.int, n : int) : IntInf.int =
-    if n >= 0 then IntInf.<< (x, Word.fromInt n)
-    else if IntInf.>= (x, zeroI) then IntInf.~>> (x, Word.fromInt (~n))
-    else IntInf.~ (IntInf.~>> (IntInf.~ x, Word.fromInt (~n)))
+    if x = zeroI orelse n = 0 then x
+    else if n > 0 then IntInf.<< (x, Word.fromInt n)
+    else
+      let
+        val bl = bitLength x
+      in
+        if n <= ~bl then zeroI
+        else if IntInf.>= (x, zeroI) then IntInf.~>> (x, Word.fromInt (~n))
+        else IntInf.~ (IntInf.~>> (IntInf.~ x, Word.fromInt (~n)))
+      end
 
   fun powInf (b : IntInf.int, e : int) : IntInf.int =
-    let
-      fun go (base, k, acc) =
-        if k = 0 then acc
-        else
+    if e = 0 orelse b = oneI then oneI
+    else if b = zeroI then zeroI
+    else
+      let
+        fun go (base, k, acc) =
           let
             val acc' = if k mod 2 = 1 then IntInf.* (acc, base) else acc
+            val k' = k div 2
           in
-            go (IntInf.* (base, base), k div 2, acc')
+            if k' = 0 then acc'
+            else go (IntInf.* (base, base), k', acc')
           end
-    in
-      go (b, e, oneI)
-    end
+      in
+        go (b, e, oneI)
+      end
 
   fun valuation (x : IntInf.int, p : IntInf.int) : (int * IntInf.int) option =
     if IntInf.<= (IntInf.abs p, oneI) then
@@ -155,42 +192,31 @@ struct
     else if x = zeroI then NONE
     else
       let
-        fun strip (u, v) =
+        val (q0, r0) = IntInf.quotRem (x, p)
+      in
+        if r0 <> zeroI then SOME (0, x)
+        else
           let
-            val (q, r) = IntInf.quotRem (u, p)
-          in
-            if r = zeroI then strip (q, v + 1) else (v, u)
-          end
-        (* Exponential squaring blocks for large valuations *)
-        fun stripExp (u, pows) =
-          case pows of
-            [] => (0, u)
-          | (k, pk) :: rest =>
+            fun ascend (u, v, k, pk, stack) =
               let
                 val (q, r) = IntInf.quotRem (u, pk)
               in
                 if r = zeroI then
-                  let
-                    val (vRest, uRest) = stripExp (q, pows)
-                  in
-                    (k + vRest, uRest)
-                  end
+                  ascend (q, v + k, k * 2, IntInf.* (pk, pk), (k, pk) :: stack)
                 else
-                  stripExp (u, rest)
+                  (u, v, stack)
               end
-        fun buildPows (k, pk, acc) =
-          if IntInf.> (IntInf.abs pk, IntInf.abs x) then acc
-          else buildPows (k * 2, IntInf.* (pk, pk), (k, pk) :: acc)
-      in
-        if IntInf.rem (x, p) <> zeroI then SOME (0, x)
-        else
-          let
-            val pows = buildPows (1, p, [])
-            val (v, u) = stripExp (x, pows)
+            val (u1, v1, stack) = ascend (q0, 1, 2, IntInf.* (p, p), [(1, p)])
+            fun descend (u, v, []) = (v, u)
+              | descend (u, v, (k, pk) :: rest) =
+                  let
+                    val (q, r) = IntInf.quotRem (u, pk)
+                  in
+                    if r = zeroI then descend (q, v + k, rest)
+                    else descend (u, v, rest)
+                  end
           in
-            if IntInf.rem (u, p) = zeroI then
-              let val (v2, u2) = strip (u, 0) in SOME (v + v2, u2) end
-            else SOME (v, u)
+            SOME (descend (u1, v1, stack))
           end
       end
 
@@ -267,13 +293,12 @@ struct
       let
         val bits = bitLength x
       in
-        if bits <= n then
-          if IntInf.< (x, IntInf.<< (oneI, Word.fromInt n)) then oneI else twoI
+        if bits <= n then oneI
         else
           let
             val nI = IntInf.fromInt n
             val nm1I = IntInf.fromInt (n - 1)
-            val init = IntInf.<< (oneI, Word.fromInt ((bits + n - 1) div n))
+            val init = IntInf.<< (oneI, Word.fromInt ((bits - 1) div n + 1))
             fun newton g =
               let
                 val gPow = powInf (g, n - 1)
@@ -333,37 +358,106 @@ struct
           let
             val ax = IntInf.abs x
             val neg = IntInf.< (x, zeroI)
-            val maxK = bitLength ax
-            fun nextPrime p =
+            fun gcdInt (a : int, b : int) : int =
+              if b = 0 then a else gcdInt (b, a mod b)
+            fun scanSmall ([], g) = g
+              | scanSmall (q :: qs, g) =
+                  if IntInf.rem (ax, q) = zeroI then
+                    let
+                      val v = case valuation (ax, q) of SOME (v0, _) => v0 | NONE => 0
+                      val g' = if g = 0 then v else gcdInt (g, v)
+                    in
+                      if g' = 1 then 1 else scanSmall (qs, g')
+                    end
+                  else
+                    scanSmall (qs, g)
+            val gSmall = scanSmall (smallPrimes100, 0)
+            fun primeDivisorsInt (m0 : int) : int list =
               let
-                fun isP d =
-                  if d * d > p then true
-                  else if p mod d = 0 then false
-                  else isP (d + 2)
+                fun go (m, d, acc) =
+                  if m <= 1 then List.rev acc
+                  else if d > m div d then List.rev (m :: acc)
+                  else if m mod d = 0 then
+                    let
+                      fun strip z = if z mod d = 0 then strip (z div d) else z
+                    in
+                      go (strip m, d + (if d = 2 then 1 else 2), d :: acc)
+                    end
+                  else
+                    go (m, d + (if d = 2 then 1 else 2), acc)
               in
-                if p = 2 then 3
-                else
-                  let
-                    fun scan q = if isP q then q else scan (q + 2)
-                  in
-                    scan (p + 2)
-                  end
+                go (m0, 2, [])
               end
-            fun extract (cur, p, kAcc) =
-              if p > bitLength cur then (kAcc, cur)
-              else if neg andalso p = 2 then extract (cur, 3, kAcc)
+            fun strip2Int m = if m mod 2 = 0 then strip2Int (m div 2) else m
+            fun isOddPrime (n : int) : bool =
+              let
+                fun loop d =
+                  if d > n div d then true
+                  else if n mod d = 0 then false
+                  else loop (d + 2)
+              in
+                loop 3
+              end
+            fun nextPrime (p : int) : int =
+              if p = 2 then 3
               else
                 let
-                  val r = sqrtnInt (cur, p)
+                  fun scan q = if isOddPrime q then q else scan (q + 2)
                 in
-                  if powInf (r, p) = cur then extract (r, p, kAcc * p)
-                  else extract (cur, nextPrime p, kAcc)
+                  scan (p + 2)
                 end
-            val (k, rootAbs) = extract (ax, 2, 1)
           in
-            if k >= 2 andalso k <= maxK then
-              SOME (k, if neg then IntInf.~ rootAbs else rootAbs)
-            else NONE
+            if gSmall = 1 then NONE
+            else if gSmall > 0 then
+              let
+                val g0 = if neg then strip2Int gSmall else gSmall
+              in
+                if g0 < 2 then NONE
+                else
+                  let
+                    val ps = primeDivisorsInt g0
+                    fun extractByG (cur, _, kAcc, []) = (kAcc, cur)
+                      | extractByG (cur, gRem, kAcc, p :: rest) =
+                          if gRem mod p <> 0 then extractByG (cur, gRem, kAcc, rest)
+                          else
+                            let
+                              val r = sqrtnInt (cur, p)
+                            in
+                              if powInf (r, p) = cur then
+                                extractByG (r, gRem div p, kAcc * p, p :: rest)
+                              else
+                                extractByG (cur, gRem, kAcc, rest)
+                            end
+                    val (k, rootAbs) = extractByG (ax, g0, 1, ps)
+                  in
+                    if k >= 2 then
+                      SOME (k, if neg then IntInf.~ rootAbs else rootAbs)
+                    else NONE
+                  end
+              end
+            else if IntInf.< (ax, IntInf.fromInt 10201) then NONE
+            else
+              let
+                val base101 = IntInf.fromInt 101
+                fun extractLarge (cur, p, kAcc) =
+                  let
+                    val maxP = #1 (logInt (cur, base101))
+                  in
+                    if p > maxP then (kAcc, cur)
+                    else
+                      let
+                        val r = sqrtnInt (cur, p)
+                      in
+                        if powInf (r, p) = cur then extractLarge (r, p, kAcc * p)
+                        else extractLarge (cur, nextPrime p, kAcc)
+                      end
+                  end
+                val (k, rootAbs) = extractLarge (ax, if neg then 3 else 2, 1)
+              in
+                if k >= 2 then
+                  SOME (k, if neg then IntInf.~ rootAbs else rootAbs)
+                else NONE
+              end
           end
 
   fun isPolygonal (x : IntInf.int, s : IntInf.int) : IntInf.int option =

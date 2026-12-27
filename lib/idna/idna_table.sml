@@ -167,8 +167,18 @@ struct
            | _ => Disallowed)
       | _ => Disallowed
 
-  fun isNv8 (cp : int) : bool = statusCode cp = 2
-  fun isXv8 (cp : int) : bool = statusCode cp = 3
+  fun isNv8 (cp : int) : bool =
+    if cp < 0 orelse cp > 0x10FFFF then false
+    else if cp < 0x80 then
+      not (cp = 0x2D orelse cp = 0x2E
+           orelse (cp >= 0x30 andalso cp <= 0x39)
+           orelse (cp >= 0x41 andalso cp <= 0x5A)
+           orelse (cp >= 0x61 andalso cp <= 0x7A))
+    else statusCode cp = 2
+
+  fun isXv8 (cp : int) : bool =
+    if cp < 0x80 orelse cp > 0x10FFFF then false
+    else statusCode cp = 3
 
   fun idna2008Category (cp : int) : idna2008_category =
     if cp < 0 orelse cp > 0x10FFFF then Unassigned

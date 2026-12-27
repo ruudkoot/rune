@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`OGG`](../sig/OGG.md) |
 | Status | required |
-| Members | 19 |
+| Members | 21 |
 | Tests | not listed |
 | Source | [lib/ogg/ogg.sml](../../../../lib/ogg/ogg.sml) |
 
@@ -44,6 +44,8 @@ What each means is on [`OGG`](../sig/OGG.md); the types are this structure's own
 | val | [`parseVorbisComment`](../sig/OGG.md#val-parsevorbiscomment) | `Word8Vector.vector -> vorbis_comment` |
 | val | [`removeTag`](../sig/OGG.md#val-removetag) | `string * vorbis_comment -> vorbis_comment` |
 | val | [`setTag`](../sig/OGG.md#val-settag) | `string * string * vorbis_comment -> vorbis_comment` |
+| val | [`syncPackets`](../sig/OGG.md#val-syncpackets) | `limits -> Word8Vector.vector -> packet list` |
+| val | [`syncPages`](../sig/OGG.md#val-syncpages) | `limits -> Word8Vector.vector -> page list` |
 
 ---
 

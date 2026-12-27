@@ -34,16 +34,20 @@ struct
     fun pow (a : t, n : IntInf.int) : t =
       if IntInf.< (n, zeroI) then
         MathError.raiseError (MathError.Domain, "IntRing.pow", "negative exponent in Z")
+      else if n = zeroI orelse a = oneI then oneI
+      else if a = zeroI then zeroI
+      else if a = IntInf.fromInt (~1) then
+        if IntInf.andb (n, oneI) = zeroI then oneI else a
       else
         let
           fun go (b, e, acc) =
-            if e = zeroI then acc
-            else
-              let
-                val acc' = if IntInf.andb (e, oneI) <> zeroI then IntInf.* (acc, b) else acc
-              in
-                go (IntInf.* (b, b), IntInf.~>> (e, 0w1), acc')
-              end
+            let
+              val acc' = if IntInf.andb (e, oneI) <> zeroI then IntInf.* (acc, b) else acc
+              val e' = IntInf.~>> (e, 0w1)
+            in
+              if e' = zeroI then acc'
+              else go (IntInf.* (b, b), e', acc')
+            end
         in
           go (a, n, oneI)
         end
@@ -111,16 +115,20 @@ struct
     fun pow (a : t, n : IntInf.int) : t =
       if IntInf.< (n, zeroI) then
         MathError.raiseError (MathError.Domain, "RatField.pow", "negative exponent in SEMI_RING.pow")
+      else if n = zeroI orelse a = Rational.one then Rational.one
+      else if Rational.isZero a then Rational.zero
+      else if a = Rational.~ Rational.one then
+        if IntInf.andb (n, oneI) = zeroI then Rational.one else a
       else
         let
           fun go (b, e, acc) =
-            if e = zeroI then acc
-            else
-              let
-                val acc' = if IntInf.andb (e, oneI) <> zeroI then Rational.* (acc, b) else acc
-              in
-                go (Rational.* (b, b), IntInf.~>> (e, 0w1), acc')
-              end
+            let
+              val acc' = if IntInf.andb (e, oneI) <> zeroI then Rational.* (acc, b) else acc
+              val e' = IntInf.~>> (e, 0w1)
+            in
+              if e' = zeroI then acc'
+              else go (Rational.* (b, b), e', acc')
+            end
         in
           go (a, n, Rational.one)
         end
@@ -298,12 +306,16 @@ struct
     val order : IntInf.int = modulus
     val primRoot : t = if validModulus then findPrimRootInf modulus else zeroI
 
-    fun equal (a : t, b : t) : bool = (ensurePrime "equal"; a = b)
-    fun compare (a : t, b : t) : order = (ensurePrime "compare"; IntInf.compare (a, b))
-    fun toString (a : t) : string = (ensurePrime "toString"; MathAlg.IntRing.toString a)
+    fun norm (a : t) : t =
+      if IntInf.>= (a, zeroI) andalso IntInf.< (a, modulus) then a
+      else IntInf.mod (a, modulus)
 
-    fun isZero (a : t) : bool = (ensurePrime "isZero"; a = zeroI)
-    fun isOne (a : t) : bool = (ensurePrime "isOne"; a = oneI)
+    fun equal (a : t, b : t) : bool = (ensurePrime "equal"; norm a = norm b)
+    fun compare (a : t, b : t) : order = (ensurePrime "compare"; IntInf.compare (norm a, norm b))
+    fun toString (a : t) : string = (ensurePrime "toString"; MathAlg.IntRing.toString (norm a))
+
+    fun isZero (a : t) : bool = (ensurePrime "isZero"; norm a = zeroI)
+    fun isOne (a : t) : bool = (ensurePrime "isOne"; norm a = oneI)
 
     fun fromInt (n : IntInf.int) : t =
       (ensurePrime "fromInt"; IntInf.mod (n, modulus))
@@ -311,7 +323,7 @@ struct
     fun add (a : t, b : t) : t =
       let
         val () = ensurePrime "add"
-        val s = IntInf.+ (a, b)
+        val s = IntInf.+ (norm a, norm b)
       in
         if IntInf.>= (s, modulus) then IntInf.- (s, modulus) else s
       end
@@ -319,16 +331,21 @@ struct
     fun sub (a : t, b : t) : t =
       let
         val () = ensurePrime "sub"
-        val d = IntInf.- (a, b)
+        val d = IntInf.- (norm a, norm b)
       in
         if IntInf.< (d, zeroI) then IntInf.+ (d, modulus) else d
       end
 
     fun neg (a : t) : t =
-      (ensurePrime "neg"; if a = zeroI then zeroI else IntInf.- (modulus, a))
+      let
+        val () = ensurePrime "neg"
+        val a0 = norm a
+      in
+        if a0 = zeroI then zeroI else IntInf.- (modulus, a0)
+      end
 
     fun mul (a : t, b : t) : t =
-      (ensurePrime "mul"; IntInf.mod (IntInf.* (a, b), modulus))
+      (ensurePrime "mul"; IntInf.mod (IntInf.* (norm a, norm b), modulus))
 
     fun pow (a : t, n : IntInf.int) : t =
       let
@@ -341,48 +358,71 @@ struct
       end
 
     fun invRaw (oper : string, a : t) : t =
-      if a = zeroI then
-        MathError.raiseError (MathError.DivByZero, "MathPrimeFieldFn." ^ oper, "division by zero")
-      else
-        let
-          val {g, v, ...} = MathAlg.IntRing.gcdExt (modulus, a)
-        in
-          if g <> oneI then
-            MathError.raiseError (MathError.DivByZero, "MathPrimeFieldFn." ^ oper, "element is not invertible")
-          else
-            IntInf.mod (v, modulus)
-        end
+      let
+        val a0 = norm a
+      in
+        if a0 = zeroI then
+          MathError.raiseError (MathError.DivByZero, "MathPrimeFieldFn." ^ oper, "division by zero")
+        else
+          let
+            val {g, v, ...} = MathAlg.IntRing.gcdExt (modulus, a0)
+          in
+            if g <> oneI then
+              MathError.raiseError (MathError.DivByZero, "MathPrimeFieldFn." ^ oper, "element is not invertible")
+            else
+              IntInf.mod (v, modulus)
+          end
+      end
 
     fun inv (a : t) : t = (ensurePrime "inv"; invRaw ("inv", a))
 
     fun invOpt (a : t) : t option =
-      (ensurePrime "invOpt"; if a = zeroI then NONE else SOME (invRaw ("invOpt", a)))
+      let
+        val () = ensurePrime "invOpt"
+        val a0 = norm a
+      in
+        if a0 = zeroI then NONE else SOME (invRaw ("invOpt", a0))
+      end
 
     fun divF (a : t, b : t) : t =
       (ensurePrime "divF"; mul (a, invRaw ("divF", b)))
 
     fun exactDiv (a : t, b : t) : t option =
-      (ensurePrime "exactDiv"; if b = zeroI then NONE else SOME (mul (a, invRaw ("exactDiv", b))))
+      let
+        val () = ensurePrime "exactDiv"
+        val b0 = norm b
+      in
+        if b0 = zeroI then NONE else SOME (mul (a, invRaw ("exactDiv", b0)))
+      end
 
     fun unitNormal (a : t) : {unitPart : t, canonical : t} =
-      (ensurePrime "unitNormal";
-       if a = zeroI then {unitPart = oneI, canonical = zeroI}
-       else {unitPart = a, canonical = oneI})
+      let
+        val () = ensurePrime "unitNormal"
+        val a0 = norm a
+      in
+        if a0 = zeroI then {unitPart = oneI, canonical = zeroI}
+        else {unitPart = a0, canonical = oneI}
+      end
 
     fun divRem (a : t, b : t) : t * t =
       (ensurePrime "divRem"; (mul (a, invRaw ("divRem", b)), zeroI))
 
     fun gcd (a : t, b : t) : t =
-      (ensurePrime "gcd"; if a = zeroI andalso b = zeroI then zeroI else oneI)
+      (ensurePrime "gcd"; if norm a = zeroI andalso norm b = zeroI then zeroI else oneI)
 
     fun gcdExt (a : t, b : t) : {g : t, u : t, v : t} =
-      (ensurePrime "gcdExt";
-       if a <> zeroI then {g = oneI, u = invRaw ("gcdExt", a), v = zeroI}
-       else if b <> zeroI then {g = oneI, u = zeroI, v = invRaw ("gcdExt", b)}
-       else {g = zeroI, u = zeroI, v = zeroI})
+      let
+        val () = ensurePrime "gcdExt"
+        val a0 = norm a
+        val b0 = norm b
+      in
+        if a0 <> zeroI then {g = oneI, u = invRaw ("gcdExt", a0), v = zeroI}
+        else if b0 <> zeroI then {g = oneI, u = zeroI, v = invRaw ("gcdExt", b0)}
+        else {g = zeroI, u = zeroI, v = zeroI}
+      end
 
     fun lcm (a : t, b : t) : t =
-      (ensurePrime "lcm"; if a = zeroI orelse b = zeroI then zeroI else oneI)
+      (ensurePrime "lcm"; if norm a = zeroI orelse norm b = zeroI then zeroI else oneI)
 
     fun fromRational (r : Rational.t) : t =
       let
@@ -396,6 +436,6 @@ struct
       end
 
     fun frobenius (a : t, _ : int) : t =
-      (ensurePrime "frobenius"; IntInf.mod (a, modulus))
+      (ensurePrime "frobenius"; norm a)
   end
 end

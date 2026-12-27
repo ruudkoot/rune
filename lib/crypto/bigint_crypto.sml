@@ -85,44 +85,63 @@ struct
       in if g = i1 then SOME (IntInf.mod (x, m)) else NONE end
 
   fun modSqrt (a0 : IntInf.int, p : IntInf.int) : IntInf.int option =
-    let
-      val a = IntInf.mod (a0, p)
-    in
-      if a = i0 then SOME i0
-      else if p = i2 then SOME a
-      else if modPow (a, IntInf.~>> (IntInf.- (p, i1), 0w1), p) <> i1 then NONE
-      else if IntInf.mod (p, i4) = i3 then
-        (* Fast path for p = 3 (mod 4), including P-256, P-384, P-521, secp256k1, Curve448! *)
-        SOME (modPow (a, IntInf.~>> (IntInf.+ (p, i1), 0w2), p))
-      else
-        (* General Tonelli-Shanks (e.g. Curve25519 p = 5 (mod 8)) *)
-        let
-          fun factor2 (q, s) =
-            if IntInf.andb (q, i1) = i0 then factor2 (IntInf.~>> (q, 0w1), s + 1)
-            else (q, s)
-          val (q, s0) = factor2 (IntInf.- (p, i1), 0)
-          fun findNonRes z =
-            if modPow (z, IntInf.~>> (IntInf.- (p, i1), 0w1), p) = IntInf.- (p, i1) then z
-            else findNonRes (IntInf.+ (z, i1))
-          val z = findNonRes i2
-          val c0 = modPow (z, q, p)
-          val r0 = modPow (a, IntInf.~>> (IntInf.+ (q, i1), 0w1), p)
-          val t0 = modPow (a, q, p)
-          fun lp (m, c, t, r) =
-            if t = i1 then SOME r
-            else
-              let
-                fun findI (i, cur) =
-                  if cur = i1 then i
-                  else findI (i + 1, IntInf.mod (IntInf.* (cur, cur), p))
-                val i = findI (1, IntInf.mod (IntInf.* (t, t), p))
-                val b = modPow (c, IntInf.<< (i1, Word.fromInt (m - i - 1)), p)
-                val b2 = IntInf.mod (IntInf.* (b, b), p)
-              in
-                lp (i, b2, IntInf.mod (IntInf.* (t, b2), p), IntInf.mod (IntInf.* (r, b), p))
-              end
-        in lp (s0, c0, t0, r0) end
-    end
+    if IntInf.<= (p, i0) then raise Domain
+    else if p = i2 then SOME (IntInf.mod (a0, p))
+    else if IntInf.andb (p, i1) = i0 then raise Domain
+    else
+      let
+        val a = IntInf.mod (a0, p)
+      in
+        if a = i0 then SOME i0
+        else if modPow (a, IntInf.~>> (IntInf.- (p, i1), 0w1), p) <> i1 then NONE
+        else if IntInf.mod (p, i4) = i3 then
+          (* Fast path for p = 3 (mod 4), including P-256, P-384, P-521, secp256k1, Curve448! *)
+          let val r = modPow (a, IntInf.~>> (IntInf.+ (p, i1), 0w2), p)
+          in if IntInf.mod (IntInf.* (r, r), p) = a then SOME r else NONE end
+        else
+          (* General Tonelli-Shanks (e.g. Curve25519 p = 5 (mod 8)) *)
+          let
+            fun factor2 (q, s) =
+              if IntInf.andb (q, i1) = i0 then factor2 (IntInf.~>> (q, 0w1), s + 1)
+              else (q, s)
+            val (q, s0) = factor2 (IntInf.- (p, i1), 0)
+            val expHalf = IntInf.~>> (IntInf.- (p, i1), 0w1)
+            val pm1 = IntInf.- (p, i1)
+            fun findNonRes z =
+              if IntInf.>= (z, p) then NONE
+              else if modPow (z, expHalf, p) = pm1 then SOME z
+              else findNonRes (IntInf.+ (z, i1))
+          in
+            case findNonRes i2 of
+              NONE => NONE
+            | SOME z =>
+                let
+                  val c0 = modPow (z, q, p)
+                  val r0 = modPow (a, IntInf.~>> (IntInf.+ (q, i1), 0w1), p)
+                  val t0 = modPow (a, q, p)
+                  fun lp (m, c, t, r) =
+                    if t = i1 then
+                      if IntInf.mod (IntInf.* (r, r), p) = a then SOME r else NONE
+                    else
+                      let
+                        fun findI (i, cur) =
+                          if i >= m then NONE
+                          else if cur = i1 then SOME i
+                          else findI (i + 1, IntInf.mod (IntInf.* (cur, cur), p))
+                      in
+                        case findI (1, IntInf.mod (IntInf.* (t, t), p)) of
+                          NONE => NONE
+                        | SOME i =>
+                            let
+                              val b = modPow (c, IntInf.<< (i1, Word.fromInt (m - i - 1)), p)
+                              val b2 = IntInf.mod (IntInf.* (b, b), p)
+                            in
+                              lp (i, b2, IntInf.mod (IntInf.* (t, b2), p), IntInf.mod (IntInf.* (r, b), p))
+                            end
+                      end
+                in lp (s0, c0, t0, r0) end
+          end
+      end
 
   val smallPrimes : IntInf.int list = List.map IntInf.fromInt [
     2,3,5,7,11,13,17,19,23,29,31,37,41,43,47,53,59,61,67,71,73,79,83,89,97,
@@ -130,6 +149,8 @@ struct
     211,223,227,229,233,239,241,251,257,263,269,271,277,281,283,293,307,311,313,317,331,
     337,347,349,353,359,367,373,379,383,389,397,401,409,419,421,431,433,439,443,449,457,
     461,463,467,479,487,491,499,503,509,521,523,541]
+
+  val detMrBases : IntInf.int list = List.map IntInf.fromInt [2, 3, 5, 7]
 
   fun mrWitness (n : IntInf.int, d : IntInf.int, s : int, a : IntInf.int) : bool =
     let
@@ -159,13 +180,18 @@ struct
           if IntInf.andb (d, i1) = i0 then factor2 (IntInf.~>> (d, 0w1), s + 1)
           else (d, s)
         val (d, s) = factor2 (nm1, 0)
-        (* First test deterministic base 2, then random bases *)
-        fun loop k =
+        fun runRand k =
           if k <= 0 then true
           else
-            let val a = if k = rounds then i2 else CryptoRandom.intInfRange rng (i2, nm2)
-            in if mrWitness (n, d, s, a) then loop (k - 1) else false end
-      in loop (Int.max (1, rounds)) end
+            let val a = CryptoRandom.intInfRange rng (i2, nm2)
+            in if mrWitness (n, d, s, a) then runRand (k - 1) else false end
+        fun runDet ([], rem) = runRand rem
+          | runDet (_, 0) = true
+          | runDet (b :: bs, rem) =
+              if IntInf.>= (b, nm1) then runRand rem
+              else if mrWitness (n, d, s, b) then runDet (bs, rem - 1)
+              else false
+      in runDet (detMrBases, Int.max (1, rounds)) end
 
   fun generatePrime (rng : CryptoRandom.source) (bits : int) : IntInf.int =
     if bits < 16 then raise Domain
@@ -189,7 +215,7 @@ struct
             val () = Word8Array.update (arr, nBytes - 1, Word8.orb (Word8Array.sub (arr, nBytes - 1), 0w1))
             val cand = os2ip (Word8Array.vector arr)
           in
-            if isProbablePrime rng {n = cand, rounds = 20} then cand
+            if isProbablePrime rng {n = cand, rounds = 24} then cand
             else tryOne ()
           end
       in tryOne () end

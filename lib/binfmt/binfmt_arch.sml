@@ -157,11 +157,25 @@ struct
 
   (* ---- In-Buffer Relocation Patcher ---- *)
 
+  val zeroInf = IntInf.fromInt 0
   val minI32 = Option.valOf (IntInf.fromString "~2147483648")
   val maxI32 = Option.valOf (IntInf.fromString "2147483647")
   val maxU32 = Option.valOf (IntInf.fromString "4294967295")
+  val pow20  = IntInf.pow (IntInf.fromInt 2, 20)
+  val pow21  = IntInf.pow (IntInf.fromInt 2, 21)
+  val pow25  = IntInf.pow (IntInf.fromInt 2, 25)
+  val pow26  = IntInf.pow (IntInf.fromInt 2, 26)
   val pow32  = IntInf.pow (IntInf.fromInt 2, 32)
   val pow64  = IntInf.pow (IntInf.fromInt 2, 64)
+
+  fun checkBounds (buf : Word8Array.array, offset : int, width : int) : unit =
+    let val len = Word8Array.length buf
+    in
+      if offset < 0 orelse width < 0 orelse offset > len orelse width > len - offset then
+        BinfmtError.failAt (BinfmtError.InvalidRelocation, "RELOC-OOB", SOME offset,
+                            "relocation patch offset out of buffer bounds")
+      else ()
+    end
 
   fun checkSigned32 (v : IntInf.int) : Word32.word =
     if IntInf.< (v, minI32) orelse IntInf.> (v, maxI32) then
@@ -169,7 +183,7 @@ struct
     else Word32.fromLargeInt (IntInf.mod (v, pow32))
 
   fun checkUnsigned32 (v : IntInf.int) : Word32.word =
-    if IntInf.< (v, IntInf.fromInt 0) orelse IntInf.> (v, maxU32) then
+    if IntInf.< (v, zeroInf) orelse IntInf.> (v, maxU32) then
       BinfmtError.fail (BinfmtError.RelocationOverflow, "RELOC-U32", "unsigned 32-bit relocation overflow")
     else Word32.fromLargeInt v
 
@@ -180,42 +194,83 @@ struct
     in
       case kind of
         RelNone => ()
-      | Abs64 => Binary.setU64 order (buf, offset, IntInf.mod (target, pow64))
-      | Abs32 => Binary.setU32 order (buf, offset, checkUnsigned32 target)
-      | Abs32S => Binary.setU32 order (buf, offset, checkSigned32 target)
-      | PcRel32 => Binary.setU32 order (buf, offset, checkSigned32 rel)
-      | Plt32 => Binary.setU32 order (buf, offset, checkSigned32 rel)
-      | GotPcRel => Binary.setU32 order (buf, offset, checkSigned32 rel)
-      | ImageRel32 => Binary.setU32 order (buf, offset, checkUnsigned32 target)
-      | SecRel32 => Binary.setU32 order (buf, offset, checkUnsigned32 target)
+      | Abs64 =>
+          (checkBounds (buf, offset, 8);
+           Binary.setU64 order (buf, offset, IntInf.mod (target, pow64)))
+      | Abs32 =>
+          (checkBounds (buf, offset, 4);
+           Binary.setU32 order (buf, offset, checkUnsigned32 target))
+      | Abs32S =>
+          (checkBounds (buf, offset, 4);
+           Binary.setU32 order (buf, offset, checkSigned32 target))
+      | PcRel32 =>
+          (checkBounds (buf, offset, 4);
+           Binary.setU32 order (buf, offset, checkSigned32 rel))
+      | Plt32 =>
+          (checkBounds (buf, offset, 4);
+           Binary.setU32 order (buf, offset, checkSigned32 rel))
+      | GotPcRel =>
+          (checkBounds (buf, offset, 4);
+           Binary.setU32 order (buf, offset, checkSigned32 rel))
+      | ImageRel32 =>
+          (checkBounds (buf, offset, 4);
+           Binary.setU32 order (buf, offset, checkUnsigned32 target))
+      | SecRel32 =>
+          (checkBounds (buf, offset, 4);
+           Binary.setU32 order (buf, offset, checkUnsigned32 target))
       | AArch64Call26 =>
           let
-            val imm26 = IntInf.div (rel, IntInf.fromInt 4)
-            val lim = IntInf.pow (IntInf.fromInt 2, 25)
+            val () = checkBounds (buf, offset, 4)
             val () =
-              if IntInf.< (imm26, IntInf.~ lim) orelse IntInf.>= (imm26, lim) then
+              if IntInf.mod (rel, IntInf.fromInt 4) <> zeroInf then
+                BinfmtError.fail (BinfmtError.RelocationOverflow, "RELOC-A64-ALIGN", "AArch64 CALL26 target is not 4-byte aligned")
+              else ()
+            val imm26 = IntInf.div (rel, IntInf.fromInt 4)
+            val () =
+              if IntInf.< (imm26, IntInf.~ pow25) orelse IntInf.>= (imm26, pow25) then
                 BinfmtError.fail (BinfmtError.RelocationOverflow, "RELOC-A64-CALL26", "AArch64 CALL26 overflow")
               else ()
-            val orig = Binary.getU32 order (Word8ArraySlice.vector (Word8ArraySlice.slice (buf, offset, SOME 4)), 0)
+            val orig = Binary.getU32Arr order (buf, offset)
             val mask26 = 0wx03FFFFFF : Word32.word
-            val encoded = Word32.orb (Word32.andb (orig, 0wxFC000000), Word32.andb (Word32.fromLargeInt (IntInf.mod (imm26, IntInf.pow (IntInf.fromInt 2, 26))), mask26))
+            val encoded = Word32.orb (Word32.andb (orig, 0wxFC000000), Word32.andb (Word32.fromLargeInt (IntInf.mod (imm26, pow26)), mask26))
           in Binary.setU32 order (buf, offset, encoded) end
       | AArch64AdrpPage21 =>
           let
+            val () = checkBounds (buf, offset, 4)
             val p4096 = IntInf.fromInt 4096
             val pageDiff = IntInf.- (IntInf.div (target, p4096), IntInf.div (placeAddr, p4096))
-            val u21 = Word32.fromLargeInt (IntInf.mod (pageDiff, IntInf.pow (IntInf.fromInt 2, 21)))
+            val () =
+              if IntInf.< (pageDiff, IntInf.~ pow20) orelse IntInf.>= (pageDiff, pow20) then
+                BinfmtError.fail (BinfmtError.RelocationOverflow, "RELOC-A64-ADRP", "AArch64 ADRP page offset overflow")
+              else ()
+            val u21 = Word32.fromLargeInt (IntInf.mod (pageDiff, pow21))
             val immlo = Word32.andb (u21, 0w3)
             val immhi = Word32.andb (Word32.>> (u21, 0w2), 0wx7FFFF)
-            val orig = Binary.getU32 order (Word8ArraySlice.vector (Word8ArraySlice.slice (buf, offset, SOME 4)), 0)
+            val orig = Binary.getU32Arr order (buf, offset)
             val cleared = Word32.andb (orig, 0wx9F00001F)
             val encoded = Word32.orb (cleared, Word32.orb (Word32.<< (immlo, 0w29), Word32.<< (immhi, 0w5)))
           in Binary.setU32 order (buf, offset, encoded) end
       | AArch64AddLo12 =>
           let
+            val () = checkBounds (buf, offset, 4)
             val lo12 = Word32.fromLargeInt (IntInf.mod (target, IntInf.fromInt 4096))
-            val orig = Binary.getU32 order (Word8ArraySlice.vector (Word8ArraySlice.slice (buf, offset, SOME 4)), 0)
+            val orig = Binary.getU32Arr order (buf, offset)
             val encoded = Word32.orb (Word32.andb (orig, 0wxFFC003FF), Word32.<< (lo12, 0w10))
+          in Binary.setU32 order (buf, offset, encoded) end
+      | Ppc64Rel24 =>
+          let
+            val () = checkBounds (buf, offset, 4)
+            val () =
+              if IntInf.mod (rel, IntInf.fromInt 4) <> zeroInf then
+                BinfmtError.fail (BinfmtError.RelocationOverflow, "RELOC-PPC64-ALIGN", "PowerPC64 REL24 target is not 4-byte aligned")
+              else ()
+            val () =
+              if IntInf.< (rel, IntInf.~ pow25) orelse IntInf.>= (rel, pow25) then
+                BinfmtError.fail (BinfmtError.RelocationOverflow, "RELOC-PPC64-REL24", "PowerPC64 REL24 overflow")
+              else ()
+            val orig = Binary.getU32Arr order (buf, offset)
+            val li = Word32.andb (Word32.fromLargeInt (IntInf.mod (rel, pow26)), 0wx03FFFFFC)
+            val encoded = Word32.orb (Word32.andb (orig, 0wxFC000003), li)
           in Binary.setU32 order (buf, offset, encoded) end
       | _ => BinfmtError.fail (BinfmtError.InvalidRelocation, "RELOC-UNSUP", "unsupported relocation kind for direct patch")
     end

@@ -13,6 +13,10 @@ struct
 
   (* ---- Internal numeric & sorting helpers ---- *)
 
+  fun midpoint1 (lo : real, hi : real) : real =
+    let val s = lo + hi
+    in if Real.isFinite s then 0.5 * s else 0.5 * lo + 0.5 * hi end
+
   fun isFinitePt3 ({x, y, z} : Geom3d.point3) : bool =
     Real.isFinite x andalso Real.isFinite y andalso Real.isFinite z
 
@@ -300,6 +304,62 @@ struct
               loop (lo + 1, #x p0, #y p0, #z p0, #x p0, #y p0, #z p0)
             end
 
+          fun selectMedian (lo : int, hi : int, target : int, axis : int) : unit =
+            let
+              fun cmp ((id1, p1), (id2, p2)) =
+                case Real.compare (coordAxis (p1, axis), coordAxis (p2, axis)) of
+                  EQUAL => Int.compare (id1, id2)
+                | ord => ord
+              fun swap (i, j) =
+                if i = j then ()
+                else
+                  let val t = Array.sub (arr, i)
+                  in
+                    Array.update (arr, i, Array.sub (arr, j));
+                    Array.update (arr, j, t)
+                  end
+              fun medianOf3 (a, b, c) =
+                let
+                  val va = Array.sub (arr, a)
+                  val vb = Array.sub (arr, b)
+                  val vc = Array.sub (arr, c)
+                in
+                  case cmp (va, vb) of
+                    LESS =>
+                      (case cmp (vb, vc) of
+                         LESS => vb
+                       | _ => (case cmp (va, vc) of LESS => vc | _ => va))
+                  | _ =>
+                      (case cmp (va, vc) of
+                         LESS => va
+                       | _ => (case cmp (vb, vc) of LESS => vc | _ => vb))
+                end
+              fun log2Floor (m, acc) =
+                if m <= 1 then acc else log2Floor (m div 2, acc + 1)
+              fun intro (l : int, r : int, depthLim : int) : unit =
+                if r - l <= 16 orelse depthLim <= 0 then
+                  sortSlice (l, r, axis)
+                else
+                  let
+                    val m = l + (r - l) div 2
+                    val piv = medianOf3 (l, m, r - 1)
+                    fun part (lt, i, gt) =
+                      if i >= gt then (lt, gt)
+                      else
+                        case cmp (Array.sub (arr, i), piv) of
+                          LESS => (swap (lt, i); part (lt + 1, i + 1, gt))
+                        | GREATER => (swap (i, gt - 1); part (lt, i, gt - 1))
+                        | EQUAL => part (lt, i + 1, gt)
+                    val (lt, gt) = part (l, l, r)
+                  in
+                    if target < lt then intro (l, lt, depthLim - 1)
+                    else if target >= gt then intro (gt, r, depthLim - 1)
+                    else ()
+                  end
+            in
+              intro (lo, hi, 2 * log2Floor (hi - lo, 0) + 2)
+            end
+
           fun build (lo : int, hi : int) : kd_node =
             if lo >= hi then KdEmpty
             else if hi - lo = 1 then
@@ -322,8 +382,8 @@ struct
                   if dx >= dy andalso dx >= dz then 0
                   else if dy >= dz then 1
                   else 2
-                val () = sortSlice (lo, hi, axis)
                 val mid = lo + (hi - lo) div 2
+                val () = selectMedian (lo, hi, mid, axis)
                 val (id, p) = Array.sub (arr, mid)
               in
                 KdNode {
@@ -539,7 +599,7 @@ struct
       fun splitAxis (lo : real, hi : real) : (real * real) list =
         if hi <= lo then [(lo, hi)]
         else
-          let val mid = 0.5 * (lo + hi)
+          let val mid = midpoint1 (lo, hi)
           in
             if lo < mid andalso mid < hi then [(lo, mid), (mid, hi)]
             else [(lo, hi)]
@@ -553,6 +613,16 @@ struct
           List.map (fn (z0, z1) =>
             {minX = x0, minY = y0, minZ = z0, maxX = x1, maxY = y1, maxZ = z1}) zs) ys)) xs)
     end
+
+  fun unionItemBoxes (firstB : Geom3d.box3, rest : (int * Geom3d.box3) list) : Geom3d.box3 =
+    List.foldl (fn ((_, b), acc : Geom3d.box3) => {
+      minX = Real.min (#minX acc, #minX b),
+      minY = Real.min (#minY acc, #minY b),
+      minZ = Real.min (#minZ acc, #minZ b),
+      maxX = Real.max (#maxX acc, #maxX b),
+      maxY = Real.max (#maxY acc, #maxY b),
+      maxZ = Real.max (#maxZ acc, #maxZ b)
+    }) firstB rest
 
   fun buildOctree {maxDepth : int, maxLeafItems : int}
                   (items : (int * Geom3d.box3) vector) : octree =
@@ -571,14 +641,7 @@ struct
                 if isFiniteBox3 b then (id, b) else raise Domain
               end)
             val (_, firstB) = hd itemList
-            val rootBox = List.foldl (fn ((_, b), acc : Geom3d.box3) => {
-              minX = Real.min (#minX acc, #minX b),
-              minY = Real.min (#minY acc, #minY b),
-              minZ = Real.min (#minZ acc, #minZ b),
-              maxX = Real.max (#maxX acc, #maxX b),
-              maxY = Real.max (#maxY acc, #maxY b),
-              maxZ = Real.max (#maxZ acc, #maxZ b)
-            }) firstB (tl itemList)
+            val rootBox = unionItemBoxes (firstB, tl itemList)
 
             fun buildNode (box : Geom3d.box3, depth : int, elems : (int * Geom3d.box3) list, cnt : int) : oct_node =
               if cnt <= maxLeafItems orelse depth >= maxDepth then
@@ -603,16 +666,26 @@ struct
                       val nonEmpty = List.filter (fn (_, _, c) => c > 0) buckets
                       val totalRefs = List.foldl (fn ((_, _, c), s) => s + c) 0 nonEmpty
                     in
-                      if List.null nonEmpty orelse totalRefs > 4 * cnt
-                         orelse (List.length nonEmpty = 1 andalso sameBox3 (#1 (hd nonEmpty), box))
-                      then
+                      if List.null nonEmpty orelse totalRefs > 4 * cnt then
                         OctLeaf {box = box, items = Vector.fromList elems}
                       else
-                        OctInternal {
-                          box = box,
-                          children = List.map (fn (ob, es, c) =>
-                            buildNode (ob, depth + 1, es, c)) nonEmpty
-                        }
+                        case nonEmpty of
+                          [(ob, es, c)] =>
+                            let
+                              val tight = unionItemBoxes (#2 (hd es), tl es)
+                            in
+                              if sameBox3 (ob, box) orelse sameBox3 (tight, box)
+                                 orelse List.length (childOctBoxes tight) <= 1 then
+                                OctLeaf {box = tight, items = Vector.fromList es}
+                              else
+                                buildNode (tight, depth + 1, es, c)
+                            end
+                        | _ =>
+                            OctInternal {
+                              box = box,
+                              children = List.map (fn (ob, es, c) =>
+                                buildNode (ob, depth + 1, es, c)) nonEmpty
+                            }
                     end
                 end
 
@@ -1072,6 +1145,7 @@ struct
     wrappedPts : Geom3d.point3 vector,
     wraps : (real * real * real) vector,
     wrappedAABB : Geom3d.box3 option,
+    fracSpan : real * real * real,
     coordScale : real,
     hashGrid : cell_grid
   }
@@ -1166,6 +1240,34 @@ struct
                     in
                       loop (1, #x p0, #y p0, #z p0, #x p0, #y p0, #z p0)
                     end
+                val fracSpan =
+                  if n = 0 then (1.0, 1.0, 1.0)
+                  else
+                    let
+                      val v0 = vecFromPt (Vector.sub (wrappedPts, 0))
+                      val f0a = Geom3d.dot3 (ra, v0)
+                      val f0b = Geom3d.dot3 (rb, v0)
+                      val f0c = Geom3d.dot3 (rc, v0)
+                      fun loop (i, minA, maxA, minB, maxB, minC, maxC) =
+                        if i >= n then
+                          (Real.max (1.0, maxA - minA),
+                           Real.max (1.0, maxB - minB),
+                           Real.max (1.0, maxC - minC))
+                        else
+                          let
+                            val vi = vecFromPt (Vector.sub (wrappedPts, i))
+                            val fa = Geom3d.dot3 (ra, vi)
+                            val fb = Geom3d.dot3 (rb, vi)
+                            val fc = Geom3d.dot3 (rc, vi)
+                          in
+                            loop (i + 1,
+                              Real.min (minA, fa), Real.max (maxA, fa),
+                              Real.min (minB, fb), Real.max (maxB, fb),
+                              Real.min (minC, fc), Real.max (maxC, fc))
+                          end
+                    in
+                      loop (1, f0a, f0a, f0b, f0b, f0c, f0c)
+                    end
                 val coordScale =
                   Vector.foldl (fn (p, acc) =>
                     Real.max (acc,
@@ -1184,6 +1286,7 @@ struct
                   wrappedPts = wrappedPts,
                   wraps = wraps,
                   wrappedAABB = wrappedAABB,
+                  fracSpan = fracSpan,
                   coordScale = coordScale,
                   hashGrid = hashGrid
                 }
@@ -1194,7 +1297,7 @@ struct
   fun lexPos (sx : int, sy : int, sz : int) : bool =
     sx > 0 orelse (sx = 0 andalso (sy > 0 orelse (sy = 0 andalso sz > 0)))
 
-  fun queryPeriodicPairs (PGrid {box, ra, rb, rc, origIds, origPts, wrappedPts, wraps, wrappedAABB, coordScale, hashGrid},
+  fun queryPeriodicPairs (PGrid {box, ra, rb, rc, origIds, origPts, wrappedPts, wraps, wrappedAABB, fracSpan, coordScale, hashGrid},
                           cutoff : real)
       : {i : int, j : int, shift : int * int * int, dist : real} list =
     if not (Real.isFinite cutoff) orelse cutoff < 0.0 then raise Domain
@@ -1208,17 +1311,18 @@ struct
             val b = #b box
             val c = #c box
             val (pa, pb, pc) = #periodic box
-            fun axisShiftBound (isPer, rk) =
+            val (spanA, spanB, spanC) = fracSpan
+            fun axisShiftBound (isPer, rk, spK) =
               if not isPer then 0
               else
-                let val bound = Geom3d.norm3 rk * cutoff * (1.0 + 1.0e~12) + 1.0e~12
+                let val bound = Geom3d.norm3 rk * cutoff * (1.0 + 1.0e~12) + spK + 1.0e~12
                 in
                   if not (Real.isFinite bound) orelse bound > 1.0e8 then raise Domain
-                  else Real.floor bound + 2
+                  else Real.floor bound + 1
                 end
-            val ma = axisShiftBound (pa, ra)
-            val mb = axisShiftBound (pb, rb)
-            val mc = axisShiftBound (pc, rc)
+            val ma = axisShiftBound (pa, ra, spanA)
+            val mb = axisShiftBound (pb, rb, spanB)
+            val mc = axisShiftBound (pc, rc, spanC)
             val aabbScale =
               Real.max (coordScale,
                 Real.max (Real.max (Real.abs (#minX aabb), Real.abs (#maxX aabb)),
@@ -1234,15 +1338,24 @@ struct
 
             val out = ref ([] : {i : int, j : int, shift : int * int * int, dist : real} list)
 
+            fun safeShift (isPer, s', wA, wB) =
+              if not isPer then 0
+              else
+                let val dw = wA - wB
+                in
+                  if not (Real.isFinite dw) then raise Domain
+                  else (s' + Real.round dw) handle Overflow => raise Domain
+                end
+
             fun checkAndEmit (idxA, idxB, sx', sy', sz') =
               if idxB < idxA then ()
               else
                 let
                   val (waA, wbA, wcA) = Vector.sub (wraps, idxA)
                   val (waB, wbB, wcB) = Vector.sub (wraps, idxB)
-                  val sx = if pa then sx' + Real.round (waA - waB) else 0
-                  val sy = if pb then sy' + Real.round (wbA - wbB) else 0
-                  val sz = if pc then sz' + Real.round (wcA - wcB) else 0
+                  val sx = safeShift (pa, sx', waA, waB)
+                  val sy = safeShift (pb, sy', wbA, wbB)
+                  val sz = safeShift (pc, sz', wcA, wcB)
                 in
                   if idxA < idxB orelse (idxA = idxB andalso lexPos (sx, sy, sz)) then
                     let

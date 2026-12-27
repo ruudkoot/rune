@@ -1,7 +1,7 @@
 {
  "signatures": {
   "AES": {
-   "doc": "Pure Standard ML FIPS 197 AES-128 / AES-192 / AES-256 block cipher with\nword-level T-tables, ECB, CBC (raw, zero-pad, constant-time PKCS\\#7, W3C XML\nEnc 1.1, streaming), big-endian and little-endian CTR, NIST SP 800-38D GCM\n(with 4-bit Shoup GHASH table), RFC 3610 CCM / CCM\\_8, and RFC 3394 / 5649\nAES Key Wrap.\n\n",
+   "doc": "Pure Standard ML FIPS 197 AES-128 / AES-192 / AES-256 block cipher with\nword-level T-tables, ECB, CBC (raw, zero-pad, constant-time PKCS\\#7, W3C XML\nEnc 1.1, streaming), big-endian and little-endian CTR, NIST SP 800-38D GCM\n(with 8-bit Shoup GHASH table), RFC 3610 CCM / CCM\\_8, and RFC 3394 / 5649\nAES Key Wrap.\n\n",
    "page": "sig/AES.md",
    "members": [
     {
@@ -15,7 +15,7 @@
      "kind": "type",
      "name": "gcm_key",
      "spec": "type gcm_key",
-     "doc": "Pre-expanded AES-GCM key holding the AES round-key schedule and 4-bit Shoup GHASH table for fast per-record AEAD.\n\n",
+     "doc": "Pre-expanded AES-GCM key holding the AES round-key schedule and 8-bit Shoup GHASH table for fast per-record AEAD.\n\n",
      "page": "sig/AES.md#type-gcm_key"
     },
     {
@@ -169,7 +169,7 @@
      "kind": "val",
      "name": "expandGcmKey",
      "spec": "val expandGcmKey : key -> gcm_key",
-     "doc": "`expandGcmKey k` precomputes the 4-bit Shoup GHASH multiplication table from `k` for amortized multi-record AES-GCM.\n\n",
+     "doc": "`expandGcmKey k` precomputes the 8-bit Shoup GHASH multiplication table from `k` for amortized multi-record AES-GCM.\n\n",
      "page": "sig/AES.md#val-expandgcmkey"
     },
     {
@@ -349,7 +349,7 @@
      "kind": "val",
      "name": "crypt",
      "spec": "val crypt : {key : Word8Vector.vector, counter : Word32.word, nonce12 : Word8Vector.vector, data : Word8Vector.vector} -> Word8Vector.vector",
-     "doc": "`crypt {key, counter, nonce12, data}` XORs `data` with the RFC 8439 ChaCha20 keystream starting at `counter`.\n\n",
+     "doc": "`crypt {key, counter, nonce12, data}` XORs `data` with the RFC 8439 ChaCha20 keystream starting at `counter`.\n\n**Raises** `CryptoError.CryptoError` (`\"CHACHA-CTR\"`) if the 32-bit block counter would wrap around.\n\n",
      "page": "sig/CHACHA20.md#val-crypt"
     },
     {
@@ -446,21 +446,21 @@
      "kind": "val",
      "name": "sealCtx",
      "spec": "val sealCtx : ctx * {\n  nonce : Word8Vector.vector,\n  aad : Word8Vector.vector,\n  plaintext : Word8Vector.vector\n} -> {ciphertext : Word8Vector.vector, tag : Word8Vector.vector}",
-     "doc": "`sealCtx (c, {nonce, aad, plaintext})` encrypts and authenticates `plaintext` using pre-expanded `c`.\n\n",
+     "doc": "`sealCtx (c, {nonce, aad, plaintext})` encrypts and authenticates `plaintext` using pre-expanded `c`.\n\n**Raises** `CryptoError.CryptoError` (`\"AEAD-NONCE-LEN\"`) if `nonce` is not 12 bytes.\n\n",
      "page": "sig/CRYPTO_AEAD.md#val-sealctx"
     },
     {
      "kind": "val",
      "name": "openCtx",
      "spec": "val openCtx : ctx * {\n  nonce : Word8Vector.vector,\n  aad : Word8Vector.vector,\n  ciphertext : Word8Vector.vector,\n  tag : Word8Vector.vector\n} -> Word8Vector.vector option",
-     "doc": "`openCtx (c, {nonce, aad, ciphertext, tag})` verifies `tag` in constant time and decrypts using pre-expanded `c`, returning `NONE` on failure.\n\n",
+     "doc": "`openCtx (c, {nonce, aad, ciphertext, tag})` verifies `tag` in constant time and decrypts using `c`.\n\nReturns `NONE` on verification failure or invalid `nonce`/`tag` length.\n\n",
      "page": "sig/CRYPTO_AEAD.md#val-openctx"
     },
     {
      "kind": "val",
      "name": "seal",
      "spec": "val seal : {\n  alg : alg,\n  key : Word8Vector.vector,\n  nonce : Word8Vector.vector,\n  aad : Word8Vector.vector,\n  plaintext : Word8Vector.vector\n} -> {ciphertext : Word8Vector.vector, tag : Word8Vector.vector}",
-     "doc": "`seal {alg, key, nonce, aad, plaintext}` encrypts and authenticates `plaintext` under `alg`.\n\n",
+     "doc": "`seal {alg, key, nonce, aad, plaintext}` encrypts and authenticates `plaintext` under `alg`.\n\n**Raises** `CryptoError.CryptoError` (`\"AEAD-KEY-LEN\"` or `\"AEAD-NONCE-LEN\"`) if key or nonce length is invalid.\n\n",
      "page": "sig/CRYPTO_AEAD.md#val-seal"
     },
     {
@@ -542,7 +542,7 @@
      "kind": "val",
      "name": "tls13ExpandLabel",
      "spec": "val tls13ExpandLabel : {hash : alg, secret : Word8Vector.vector, label : string, context : Word8Vector.vector, length : int} -> Word8Vector.vector",
-     "doc": "`tls13ExpandLabel {hash, secret, label, context, length}` computes RFC 8446 section 7.1 HKDF-Expand-Label.\n\n**Raises** `Size` if `length < 0`, `length > 65535`, `length > 255 * digestSize hash`, or label/context exceeds 255 bytes.\n\n",
+     "doc": "`tls13ExpandLabel {hash, secret, label, context, length}` computes RFC 8446 section 7.1 HKDF-Expand-Label.\n\n**Raises** `Size` if `length < 0`, `length > 65535`, `length > 255 * digestSize hash`, `label` is empty, `\"tls13 \" ^ label` exceeds 255 bytes, or `context` exceeds 255 bytes.\n\n",
      "page": "sig/CRYPTO_HASH.md#val-tls13expandlabel"
     }
    ]
@@ -820,21 +820,21 @@
      "kind": "val",
      "name": "ed25519Verify",
      "spec": "val ed25519Verify : {publicKey32 : Word8Vector.vector, message : Word8Vector.vector, signature64 : Word8Vector.vector} -> bool",
-     "doc": "`ed25519Verify {publicKey32, message, signature64}` verifies an Ed25519 signature strictly enforcing canonical `R`, canonical `A`, and `S < L`.\n\n**Example** `let val kp = Ec.ed25519GenerateKey (CryptoRandom.drbgFromSeed (Byte.stringToBytes \"ed\")) val m = Byte.stringToBytes \"hi\" val s = Ec.ed25519Sign {seed32 = #seed kp, message = m} in Ec.ed25519Verify {publicKey32 = #publicKey kp, message = m, signature64 = s} end`\n\n",
+     "doc": "`ed25519Verify {publicKey32, message, signature64}` verifies an Ed25519 signature strictly.\n\nEnforces canonical `R`, canonical `A`, small-order `A`/`R` rejection, and `S < L`.\n\n**Example** `let val kp = Ec.ed25519GenerateKey (CryptoRandom.drbgFromSeed (Byte.stringToBytes \"ed\")) val m = Byte.stringToBytes \"hi\" val s = Ec.ed25519Sign {seed32 = #seed kp, message = m} in Ec.ed25519Verify {publicKey32 = #publicKey kp, message = m, signature64 = s} end`\n\n",
      "page": "sig/EC.md#val-ed25519verify"
     },
     {
      "kind": "val",
      "name": "ed25519CtxSign",
      "spec": "val ed25519CtxSign : {seed32 : Word8Vector.vector, context : Word8Vector.vector, prehash : bool, message : Word8Vector.vector} -> Word8Vector.vector",
-     "doc": "`ed25519CtxSign {seed32, context, prehash, message}` signs under RFC 8032 `Ed25519ctx` (`prehash = false`) or `Ed25519ph` (`prehash = true`).\n\n",
+     "doc": "`ed25519CtxSign {seed32, context, prehash, message}` signs under RFC 8032 `Ed25519ctx` or `Ed25519ph`.\n\nRequires non-empty `context` (`1..255` bytes) when `prehash = false`, and `0..255` bytes when `prehash = true`.\n\n",
      "page": "sig/EC.md#val-ed25519ctxsign"
     },
     {
      "kind": "val",
      "name": "ed25519CtxVerify",
      "spec": "val ed25519CtxVerify : {publicKey32 : Word8Vector.vector, context : Word8Vector.vector, prehash : bool, message : Word8Vector.vector, signature64 : Word8Vector.vector} -> bool",
-     "doc": "`ed25519CtxVerify {publicKey32, context, prehash, message, signature64}` verifies an `Ed25519ctx` or `Ed25519ph` signature.\n\n",
+     "doc": "`ed25519CtxVerify {publicKey32, context, prehash, message, signature64}` strictly verifies an `Ed25519ctx` or `Ed25519ph` signature.\n\n",
      "page": "sig/EC.md#val-ed25519ctxverify"
     },
     {

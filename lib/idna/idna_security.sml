@@ -98,75 +98,118 @@ struct
   fun labelHasNv8 (s : string) : bool =
     Utf8.foldl (fn (cp, bad) => bad orelse IdnaTable.isNv8 cp orelse IdnaTable.isXv8 cp) false s
 
+  (* Validate a label under IDNA2008 registration rules (enforcing RFC 5892
+     CONTEXTO Appendix A.3-A.9 so dot-spoofing characters such as U+00B7 and
+     U+30FB cannot slip through display checks) plus domain-wide RFC 5893 Bidi
+     rules when the enclosing domain is a Bidi domain. *)
+  fun labelIdna2008Valid (isBidi : bool) (lbl : string) : bool =
+    Idna.isValidWith Idna.idna2008Register lbl
+    andalso (not isBidi orelse null (Idna.checkBidiDomain [[0x05D0], Utf8.explode lbl]))
+
   fun assess (policy : display_policy) (domain : string) : assessment =
     let
       val aRes = Idna.toAsciiResult Idna.default domain
-      val uRes = Idna.toUnicodeResult Idna.default domain
-      val domainValid = null (#errors aRes) andalso null (#errors uRes)
-      val aLabels = String.fields (fn c => c = #".") (#ascii aRes)
-      val uLabels = String.fields (fn c => c = #".") (#unicode uRes)
-      val isBidi =
-        Utf8.foldl (fn (cp, b) => b orelse IdnaTable.isBidiDomainChar cp) false (#unicode uRes)
-
-      fun evalLabel (idx, aLbl, uLbl) : label_assessment =
-        if isAllAscii uLbl then
-          {labelIndex = idx,
-           ascii = aLbl,
-           unicode = uLbl,
-           restriction = UnicodeSecurity.ASCIIOnly,
-           resolvedScripts = UnicodeSecurity.resolvedScripts (stripHyphens uLbl),
-           hasRestrictedChars = false,
-           hasNv8Chars = false,
-           hasMixedNumbers = false,
-           idna2008Valid = domainValid andalso Idna.isValidWith Idna.idna2008Lookup aLbl,
-           safeForUnicodeDisplay = true}
-        else
-          let
-            val stripped = stripHyphens uLbl
-            val restr = UnicodeSecurity.restriction stripped
-            val resScripts = UnicodeSecurity.resolvedScripts stripped
-            val hasRestr = labelHasRestrictedChars uLbl
-            val hasNv8 = labelHasNv8 uLbl
-            val hasMixedNum = labelHasMixedNumbers uLbl
-            val ok2008 = Idna.isValidWith Idna.idna2008Lookup uLbl
-            val okRestr = restrictionRank restr <= restrictionRank (#maxRestriction policy)
-            val safe =
-              domainValid
-              andalso okRestr
-              andalso (not (#rejectRestrictedChars policy) orelse not hasRestr)
-              andalso (not (#rejectNv8Symbols policy) orelse not hasNv8)
-              andalso (not (#rejectMixedNumbers policy) orelse not hasMixedNum)
-              andalso (not (#requireIdna2008 policy) orelse ok2008)
-          in
-            {labelIndex = idx,
-             ascii = aLbl,
-             unicode = uLbl,
-             restriction = restr,
-             resolvedScripts = resScripts,
-             hasRestrictedChars = hasRestr,
-             hasNv8Chars = hasNv8,
-             hasMixedNumbers = hasMixedNum,
-             idna2008Valid = ok2008,
-             safeForUnicodeDisplay = safe}
-          end
-
-      fun zipEval ([], [], _, acc) = List.rev acc
-        | zipEval (a :: ar, u :: ur, idx, acc) =
-            zipEval (ar, ur, idx + 1, evalLabel (idx, a, u) :: acc)
-        | zipEval (a :: ar, [], idx, acc) =
-            zipEval (ar, [], idx + 1, evalLabel (idx, a, a) :: acc)
-        | zipEval ([], u :: ur, idx, acc) =
-            zipEval ([], ur, idx + 1, evalLabel (idx, u, u) :: acc)
-
-      val assessed = zipEval (aLabels, uLabels, 0, [])
-      val worst =
-        List.foldl (fn (l : label_assessment, w) => worseRestriction (#restriction l, w))
-          UnicodeSecurity.ASCIIOnly assessed
     in
-      {isValid = domainValid,
-       isBidiDomain = isBidi,
-       worstRestriction = worst,
-       labels = assessed}
+      if List.exists (fn e => #code e = Idna.InputTooLong) (#errors aRes) then
+        {isValid = false,
+         isBidiDomain = false,
+         worstRestriction = UnicodeSecurity.Unrestricted,
+         labels = []}
+      else
+        let
+          val aLabels = String.fields (fn c => c = #".") (#ascii aRes)
+          val canSkipUnicode =
+            null (#errors aRes)
+            andalso isAllAscii domain
+            andalso not (List.exists (fn l => String.isPrefix "xn--" l) aLabels)
+          val (uStr, uErrs) =
+            if canSkipUnicode then (#ascii aRes, [])
+            else
+              let val uRes = Idna.toUnicodeResult Idna.default domain
+              in (#unicode uRes, #errors uRes) end
+          val domainValid = null (#errors aRes) andalso null uErrs
+          val uLabels = if canSkipUnicode then aLabels else String.fields (fn c => c = #".") uStr
+          val isBidi =
+            if canSkipUnicode then false
+            else Utf8.foldl (fn (cp, b) => b orelse IdnaTable.isBidiDomainChar cp) false uStr
+
+          fun evalLabel (idx, aLbl, uLbl) : label_assessment =
+            if isAllAscii uLbl then
+              let
+                val stripped = stripHyphens uLbl
+                val hasRestr = labelHasRestrictedChars uLbl
+                val hasNv8 = labelHasNv8 uLbl
+                val restr =
+                  if hasRestr then UnicodeSecurity.Unrestricted
+                  else UnicodeSecurity.ASCIIOnly
+                val ok2008 = labelIdna2008Valid isBidi aLbl
+                val okRestr = restrictionRank restr <= restrictionRank (#maxRestriction policy)
+                val safe =
+                  domainValid
+                  andalso okRestr
+                  andalso (not (#rejectRestrictedChars policy) orelse not hasRestr)
+                  andalso (not (#rejectNv8Symbols policy) orelse not hasNv8)
+                  andalso (not (#requireIdna2008 policy) orelse ok2008)
+              in
+                {labelIndex = idx,
+                 ascii = aLbl,
+                 unicode = uLbl,
+                 restriction = restr,
+                 resolvedScripts = UnicodeSecurity.resolvedScripts stripped,
+                 hasRestrictedChars = hasRestr,
+                 hasNv8Chars = hasNv8,
+                 hasMixedNumbers = false,
+                 idna2008Valid = ok2008,
+                 safeForUnicodeDisplay = safe}
+              end
+            else
+              let
+                val stripped = stripHyphens uLbl
+                val restr = UnicodeSecurity.restriction stripped
+                val resScripts = UnicodeSecurity.resolvedScripts stripped
+                val hasRestr = labelHasRestrictedChars uLbl
+                val hasNv8 = labelHasNv8 uLbl
+                val hasMixedNum = labelHasMixedNumbers uLbl
+                val ok2008 = labelIdna2008Valid isBidi uLbl
+                val okRestr = restrictionRank restr <= restrictionRank (#maxRestriction policy)
+                val safe =
+                  domainValid
+                  andalso okRestr
+                  andalso (not (#rejectRestrictedChars policy) orelse not hasRestr)
+                  andalso (not (#rejectNv8Symbols policy) orelse not hasNv8)
+                  andalso (not (#rejectMixedNumbers policy) orelse not hasMixedNum)
+                  andalso (not (#requireIdna2008 policy) orelse ok2008)
+              in
+                {labelIndex = idx,
+                 ascii = aLbl,
+                 unicode = uLbl,
+                 restriction = restr,
+                 resolvedScripts = resScripts,
+                 hasRestrictedChars = hasRestr,
+                 hasNv8Chars = hasNv8,
+                 hasMixedNumbers = hasMixedNum,
+                 idna2008Valid = ok2008,
+                 safeForUnicodeDisplay = safe}
+              end
+
+          fun zipEval ([], [], _, acc) = List.rev acc
+            | zipEval (a :: ar, u :: ur, idx, acc) =
+                zipEval (ar, ur, idx + 1, evalLabel (idx, a, u) :: acc)
+            | zipEval (a :: ar, [], idx, acc) =
+                zipEval (ar, [], idx + 1, evalLabel (idx, a, a) :: acc)
+            | zipEval ([], u :: ur, idx, acc) =
+                zipEval ([], ur, idx + 1, evalLabel (idx, "", u) :: acc)
+
+          val assessed = zipEval (aLabels, uLabels, 0, [])
+          val worst =
+            List.foldl (fn (l : label_assessment, w) => worseRestriction (#restriction l, w))
+              UnicodeSecurity.ASCIIOnly assessed
+        in
+          {isValid = domainValid,
+           isBidiDomain = isBidi,
+           worstRestriction = worst,
+           labels = assessed}
+        end
     end
 
   fun safeDisplay (policy : display_policy) (domain : string) : string =
