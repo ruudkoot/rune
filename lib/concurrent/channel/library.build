@@ -1,0 +1,16 @@
+(* Channels between fibers: a rendezvous, a bounded buffer, a mailbox, and
+   events that choose between channels and times. *)
+requires concurrent/lock end
+exports (signature CHANNEL, structure Channel, signature BUFFER, structure Buffer,
+         signature MAILBOX, structure Mailbox, signature EVENT, structure Event)
+annotate "demand" in
+  channel_rep.sml
+  channel_sig.sml
+  channel.sml
+  buffer_sig.sml
+  buffer.sml
+  mailbox_sig.sml
+  mailbox.sml
+  event_sig.sml
+  event.sml
+end
