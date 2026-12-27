@@ -25,7 +25,7 @@ struct
   fun send (Mailbox {lock, back, receivers, ...}, x) =
     let val was = Lock.mask ()
     in
-      Lock.acquire lock;
+      Lock.acquire (lock, was);
       if give (receivers, x) then () else back := x :: !back;
       Lock.release lock;
       Lock.unmask was
@@ -34,7 +34,7 @@ struct
   fun next (Mailbox {lock, front, back, receivers}, there, park) =
     let val was = Lock.mask ()
     in
-      Lock.acquire lock;
+      Lock.acquire (lock, was);
       case get (front, back) of
         SOME x => (Lock.release lock; Lock.unmask was; there x)
       | NONE =>
@@ -44,6 +44,6 @@ struct
   fun receive m = next (m, fn x => x, Line.park)
   fun receiveUntil (m, t) = next (m, SOME, fn (w, place, was) => Line.parkUntil (w, t, place, was))
   fun tryReceive (Mailbox {lock, front, back, ...}) =
-    let val was = Lock.mask () val () = Lock.acquire lock val x = get (front, back)
+    let val was = Lock.mask () val () = Lock.acquire (lock, was) val x = get (front, back)
     in Lock.release lock; Lock.unmask was; x end
 end

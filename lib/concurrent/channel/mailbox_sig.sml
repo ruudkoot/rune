@@ -6,6 +6,10 @@
    that matters a `BUFFER` has a bound.
 
    A fiber that waits here is interrupted as one that waits at a `CHANNEL` is.
+   In a function that foreign code has called back any operation may raise `Fail`,
+   as there, and `send` and `tryReceive` too, which wait for nobody elsewhere: it
+   has done nothing then. A `send` that always succeeds there is that of an
+   `Actor` (`concurrent/actor`).
 
    Area: Concurrency
 
@@ -22,6 +26,10 @@ sig
   val new : unit -> 'a mailbox
 
   (* `send (m, x)` puts `x` in `m`. It does not wait.
+
+     Raises: `Fail` in a function that foreign code has called back, where
+     another fiber is in the middle of an operation on `m`; `x` was not put in
+     then.
 
      Example: `let val m = new () in send (m, 1); send (m, 2); (receive m,
      receive m) end = (1, 2)` *)

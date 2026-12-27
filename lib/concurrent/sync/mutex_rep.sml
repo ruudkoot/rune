@@ -26,16 +26,18 @@ struct
           NONE => Atomic.set (state, Free)
         | SOME w => if Fiber.unpark (w, ()) then () else next ()
       val was = Lock.mask ()
-      val () = Lock.acquire lock
+      val () = Lock.acquire (lock, was)
       val held = Atomic.get state <> Free
     in if held then next () else (); Lock.release lock; Lock.unmask was; held end
-  fun leave (m as Mutex {state, ...}) = swap (state, Held, Free) orelse leaveWanted m
+  (* let go where nobody wants it *)
+  fun leaveAlone (Mutex {state, ...}) = swap (state, Held, Free)
+  fun leave m = leaveAlone m orelse leaveWanted m
 
   (* With the mask on, and on again as it returns: the caller holds the mutex.
      Where an exception comes in place of that, the mask is given back as
      `was`, and the mutex, had it been handed over by then, handed on. *)
   fun enterWanted (m as Mutex {state, lock, waiting}, was) =
-    (Lock.acquire lock;
+    (Lock.acquire (lock, was);
      case Atomic.exchange (state, Wanted) of
        Free => Lock.release lock
      | _ =>

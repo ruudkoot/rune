@@ -5,7 +5,9 @@
    the order they came. The room is what keeps a fiber that makes values from
    running ahead of one that uses them by more than that.
 
-   A fiber that waits here is interrupted as one that waits at a `CHANNEL` is.
+   A fiber that waits here is interrupted as one that waits at a `CHANNEL` is,
+   and in a function that foreign code has called back any operation may raise
+   `Fail`, as there.
 
    Area: Concurrency
 

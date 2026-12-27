@@ -6,6 +6,9 @@
 
    Those who wait are served in the order in which they came.
 
+   In a function that foreign code has called back any operation may raise `Fail`,
+   as those of a `CHANNEL` may (`concurrent/channel`), and has done nothing then.
+
    Area: Concurrency
 
    Status: extension

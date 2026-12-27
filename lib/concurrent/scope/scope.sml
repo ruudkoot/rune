@@ -32,7 +32,7 @@ struct
 
   (* f raises nothing *)
   fun locked (Scope {lock, ...}, f) =
-    let val was = Lock.mask () val () = Lock.acquire lock val x = f ()
+    let val was = Lock.mask () val () = Lock.acquire (lock, was) val x = f ()
     in Lock.release lock; Lock.unmask was; x end
 
   (* For who holds the lock: every fiber interrupted but the one that asks *)
@@ -97,11 +97,11 @@ struct
       val () = locked (s, fn () => inBody := false)
       (* the interrupt that the body did not come to *)
       val () =
-        if !told then ((ignore (Runtime.maskInterrupt false); Fiber.yield ()) handle SML90.Interrupt => (); ignore (Lock.mask ()))
+        if !told then ((ignore (Runtime.maskInterrupt false); Fiber.yield ()) handle SML90.Interrupt => () | Fail _ => (); ignore (Lock.mask ()))
         else ()
       (* one that comes now is somebody else's, and goes on to the fibers *)
       fun finish raised =
-        (Lock.acquire lock;
+        (Lock.acquire (lock, true);
          if !live = 0 then (over := true; Lock.release lock; raised)
          else
            let val w = Fiber.wait ()
@@ -110,10 +110,17 @@ struct
              Lock.release lock;
              case Line.hold (w, NONE, Line.place (), was) of
                (_, NONE) => finish raised
+             | (_, SOME (e as Fail _)) =>
+                 (* foreign code has called this back: none of the fibers runs
+                    before it returns, and they hear then that they are
+                    cancelled *)
+                 (cancel s;
+                  locked (s, fn () => over := true);
+                  case (raised, !cause, result) of (NONE, NONE, Value _) => SOME e | _ => raised)
              | (_, SOME e) =>
                  (* told as often as it has a turn, it would have the lock at the
                     end of each, and no fiber of the scope could ever leave *)
-                 (cancel s; Fiber.yield (); finish (SOME e))
+                 (cancel s; Fiber.yield () handle Fail _ => (); finish (SOME e))
            end)
       val raised = finish NONE
     in

@@ -24,7 +24,9 @@
    receives.
 
    A `Mailbox` of `concurrent/channel` is the same without the fiber, and any
-   fiber may receive from it; this one takes no lock.
+   fiber may receive from it; this one takes no lock. So `send` is what a function
+   that foreign code has called back can always do: it neither waits nor needs
+   another fiber to go on.
 
    Area: Concurrency
 

@@ -16,6 +16,11 @@
    grain. Where the program has one worker (`Fiber.workers`) nothing is won by a
    task, and it is that share that is lost.
 
+   *In a function that foreign code has called back* no other fiber runs until
+   it returns. So `join` raises `Fail` there where the task is not over, and so
+   does `par` once it has done its first half, whose second is done later:
+   `limit 0` before the call has it do both itself.
+
    Area: Concurrency
 
    Status: extension
@@ -57,8 +62,9 @@ sig
      An interrupt that ends `f`, or that comes while `par` waits for `g`, is
      given to `g` as well (`Fiber.interrupt`), so that `g` ends where it next
      waits; `par` waits for that and raises `SML90.Interrupt`, whatever the two
-     have raised. A second interrupt ends this wait: that is the one case in
-     which `par` raises an exception while `g` may still run.
+     have raised. A second interrupt ends this wait: but for a function that
+     foreign code has called back that is the one case in which `par` raises an
+     exception while `g` may still run.
 
      It raises what `f` or `g` raises.
 
@@ -97,9 +103,10 @@ sig
   (* `limit n` lets `par`, and what is made of it, have at most `n` tasks under
      way at a time in the whole program, and is what the limit was before.
 
-     Past it `par` does both of its functions itself. It is 1000 at first: a bound on what a program takes that divides its work
-     too finely, and no care for the grain. With 0 nothing is done in a fiber of
-     its own but what `fork` is given.
+     Past it `par` does both of its functions itself. It is 1000 at first: a
+     bound on what a program takes that divides its work too finely, and no care
+     for the grain. With 0 nothing is done in a fiber of its own but what `fork`
+     is given.
 
      Example: `let val was = limit 0 val both = par (fn () => 1, fn () => 2) in
      (limit was, both) end = (0, (1, 2))` *)

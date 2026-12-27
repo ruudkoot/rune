@@ -14,11 +14,15 @@
        fun next (lock, count) =
          let
            val was = mask ()
-           val () = acquire lock
+           val () = acquire (lock, was)
            val n = !count
          in count := n + 1; release lock; unmask was; n end
 
    Nothing under the mask may raise an exception of its own.
+
+   *In a function that foreign code has called back* no other fiber runs until
+   it returns, so one that lost its turn with the lock cannot let it go.
+   `acquire` raises `Fail` there, and has given the mask back.
 
    Area: Concurrency
 
@@ -47,18 +51,29 @@ sig
      did. *)
   val unmask : bool -> unit
 
-  (* `acquire l` takes `l`, once nobody else holds it.
+  (* `acquire (l, was)` takes `l`, once nobody else holds it.
 
      Where another fiber does, it has lost its turn within its few
      instructions: the caller gives its own turn away until the lock is free.
-     The caller has masked the interrupt. A fiber that holds `l` and
-     takes it again waits for itself for good. *)
-  val acquire : lock -> unit
+     The caller has masked the interrupt, and `was` is what `mask ()` gave. A
+     fiber that holds `l` and takes it again waits for itself for good.
+
+     Raises: `Fail` where another fiber has `l` and the caller is in a function
+     that foreign code has called back. The mask is then `was` again. A caller
+     that holds other locks lets them go. *)
+  val acquire : lock * bool -> unit
+
+  (* `tryAcquire l` takes `l` where nobody holds it, and is whether it did. The
+     caller has masked the interrupt.
+
+     Example: `let val l = new () val was = mask () val a = tryAcquire l val b =
+     tryAcquire l in release l; unmask was; (a, b) end = (true, false)` *)
+  val tryAcquire : lock -> bool
 
   (* `release l` lets `l`, which the caller holds, go. What the holder wrote is
      there for the next one.
 
-     Example: `let val l = new () val was = mask () in acquire l; release l;
-     acquire l; release l; unmask was; true end` *)
+     Example: `let val l = new () val was = mask () in acquire (l, was); release
+     l; acquire (l, was); release l; unmask was; true end` *)
   val release : lock -> unit
 end

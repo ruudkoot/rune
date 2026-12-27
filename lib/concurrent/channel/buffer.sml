@@ -51,7 +51,7 @@ struct
   fun send (b as Buffer {lock, senders, ...}, x) =
     let val was = Lock.mask ()
     in
-      Lock.acquire lock;
+      Lock.acquire (lock, was);
       if put (b, x) then (Lock.release lock; Lock.unmask was)
       else
         let val w = Fiber.wait () val place = Line.place ()
@@ -60,16 +60,16 @@ struct
   fun receive (b as Buffer {lock, count, receivers, ...}) =
     let val was = Lock.mask ()
     in
-      Lock.acquire lock;
+      Lock.acquire (lock, was);
       if !count > 0 then let val x = get b in Lock.release lock; Lock.unmask was; x end
       else
         let val w = Fiber.wait () val place = Line.place ()
         in Line.add (receivers, w, place); Lock.release lock; Line.park (w, place, was) end
     end
   fun trySend (b as Buffer {lock, ...}, x) =
-    let val was = Lock.mask () val () = Lock.acquire lock val done = put (b, x)
+    let val was = Lock.mask () val () = Lock.acquire (lock, was) val done = put (b, x)
     in Lock.release lock; Lock.unmask was; done end
   fun tryReceive (b as Buffer {lock, count, ...}) =
-    let val was = Lock.mask () val () = Lock.acquire lock val x = if !count > 0 then SOME (get b) else NONE
+    let val was = Lock.mask () val () = Lock.acquire (lock, was) val x = if !count > 0 then SOME (get b) else NONE
     in Lock.release lock; Lock.unmask was; x end
 end

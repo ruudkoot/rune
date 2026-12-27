@@ -7,7 +7,7 @@ struct
   fun send (Channel {lock, receivers, senders, ...}, x) =
     let val was = Lock.mask ()
     in
-      Lock.acquire lock;
+      Lock.acquire (lock, was);
       if give (receivers, x) then (Lock.release lock; Lock.unmask was)
       else
         let val w = Fiber.wait () val place = Line.place ()
@@ -20,7 +20,7 @@ struct
   fun receive (Channel {lock, receivers, senders, ...}) =
     let val was = Lock.mask ()
     in
-      Lock.acquire lock;
+      Lock.acquire (lock, was);
       case get senders of
         SOME x => (Lock.release lock; Lock.unmask was; x)
       | NONE =>

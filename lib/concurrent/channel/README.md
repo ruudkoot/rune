@@ -38,8 +38,8 @@ compiled code does, which was not measured but worked out:
 | `Channel`: a value round a ring, a fiber on | 888 | 1.38 | 2.5 |
 | `Buffer` of 16: a value, one fiber on each side | 407 | 0.99 | 1.1 |
 | `Buffer` of 16: a value, four on each side | 534 | 1.15 | 1.4 |
-| `Event`: a value by a choice of 2 | 1,506 | 2.03 | 3.3 |
-| `Event`: a value by a choice of 8 | 1,858 | 2.18 | 3.3 |
+| `Event`: a value by a choice of 2 | 1,516 | 2.04 | 3.3 |
+| `Event`: a value by a choice of 8 | 1,868 | 2.19 | 3.3 |
 
 Interpreted (`runevm --jit=off`) they take about nine to ten times what the C does, a
 choice fifteen to seventeen.

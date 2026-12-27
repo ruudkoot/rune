@@ -76,7 +76,15 @@ struct
 
   fun sync (Event {locks, branches}) =
     let
-      fun acquire [] = () | acquire ((_, lock) :: rest) = (Lock.acquire lock; acquire rest)
+      val was = Lock.mask ()
+      (* the locks before that of the number n let go *)
+      fun back ((i, lock) :: rest, n) = if i = n then () else (Lock.release lock; back (rest, n))
+        | back ([], _) = ()
+      fun acquire [] = ()
+        | acquire ((n, lock) :: rest) =
+            (if Lock.tryAcquire lock then ()
+             else Lock.acquire (lock, true) handle e => (back (locks, n); Lock.unmask was; raise e);
+             acquire rest)
       fun release [] = () | release ((_, lock) :: rest) = (Lock.release lock; release rest)
       (* the first branch that can happen, or the first time to come; each
          lock taken for its branch, but where all of them are held *)
@@ -86,7 +94,7 @@ struct
             if Line.none there then look (rest, held, now, found)
             else
               let
-                val () = if held then () else Lock.acquire lock
+                val () = if held then () else Lock.acquire (lock, was)
                 val act = meet ()
                 val () = if held then () else Lock.release lock
               in case act of SOME act => Act act | NONE => look (rest, held, now, found) end
@@ -107,7 +115,6 @@ struct
       fun enter ([], _, _) = ()
         | enter (Meet {enter = add, ...} :: rest, give, place) = (add (give, place); enter (rest, give, place))
         | enter (_ :: rest, give, place) = enter (rest, give, place)
-      val was = Lock.mask ()
       fun wait () =
         case (acquire locks; look (branches, true, NONE, Nothing)) of
           Act act => (release locks; Lock.unmask was; act ())

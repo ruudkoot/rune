@@ -1607,15 +1607,15 @@ objects than it may; the test `measurement/operations` holds this tree to them.
 | a hop of a token round 100 fibers, a `Channel` between two | 113 | 5,864 | 1,244 | 918 | - |
 | a value through a `Buffer` of 16, a fiber on each side | 89.6 | 4,027 | 681 | 406 | - |
 | the same, four on each side | 96.8 | 4,448 | 784 | 490 | - |
-| `Event.sync` of a choice of 2 channels | 235 | 11,388 | 2,247 | 1,574 | - |
-| of a choice of 8 | 323 | 15,034 | 2,964 | 1,929 | - |
+| `Event.sync` of a choice of 2 channels | 238 | 11,450 | 2,265 | 1,583 | - |
+| of a choice of 8 | 327 | 15,106 | 2,986 | 1,939 | - |
 | `Task.fork` and `Task.join` | 62 | 4,611 | 2,122 | 2,042 | - |
 | `Task.par` | 108 | 6,467 | 2,467 | 2,334 | - |
 | `Promise.async` and `Promise.await` | 157 | 9,469 | 2,796 | 2,404 | - |
 | `r := !r + 1` in `Mutex.lock` and `Mutex.unlock` | 35 | 1,418 | 218 | 134 | - |
 | the same in `Mutex.protect` | 45 | 1,761 | 297 | 200 | - |
 | a value through an `MVar` | 90 | 4,475 | 955 | 713 | - |
-| a value through a place, a `Mutex` and two of `Condition` | 367 | 17,207 | 3,263 | 2,376 | - |
+| a value through a place, a `Mutex` and two of `Condition` | 371 | 17,257 | 3,277 | 2,384 | - |
 | `Scope.run` of four fibers | 740 | 43,826 | 11,909 | 10,368 | - |
 | a message to an `Actor` and one back | 141 | 7,092 | 1,934 | 1,640 | - |
 | `Stm.atomically` of two variables read and written | 276 | 13,719 | 2,195 | 1,362 | - |

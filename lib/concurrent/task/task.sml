@@ -65,10 +65,13 @@ struct
         NONE => (Lock.unmask was; let val x = f () in (x, g ()) end)
       | SOME (task as Task {fiber, ...}) =>
           let
+            (* g is over after it, but where foreign code has called this back
+               and nothing can be waited for *)
+            fun ended () = ignore (outcome task) handle Fail _ => ()
             (* an interrupt goes on to the other half, which ends as well *)
-            fun told () = (Fiber.interrupt fiber; ignore (outcome task); raise SML90.Interrupt)
+            fun told () = (Fiber.interrupt fiber; ended (); raise SML90.Interrupt)
             fun failed SML90.Interrupt = told ()
-              | failed e = (ignore (outcome task) handle SML90.Interrupt => told (); raise e)
+              | failed e = (ended () handle SML90.Interrupt => told (); raise e)
             val x = (Lock.unmask was; f ()) handle e => failed e
             val y = outcome task handle SML90.Interrupt => told ()
           in (x, O.get y) end

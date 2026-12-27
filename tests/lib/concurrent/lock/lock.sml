@@ -13,7 +13,7 @@ struct
       fun one i () = (f i : unit; if Atomic.fetchAdd (left, ~1) = 1 then ignore (Fiber.unpark (w, ())) else ())
     in List.app (fn i => ignore (Fiber.spawn (one i))) (range (0, n)); Fiber.park w end
   fun locked lock f =
-    let val was = Lock.mask () val () = Lock.acquire lock val x = f ()
+    let val was = Lock.mask () val () = Lock.acquire (lock, was) val x = f ()
     in Lock.release lock; Lock.unmask was; x end
 
   (* two cells that are changed together, in steps that a turn may end between *)
@@ -105,7 +105,7 @@ struct
         let
           val () = ignore (Atomic.fetchAdd (ready, 1))
           val was = Lock.mask ()
-          val () = Lock.acquire lock
+          val () = Lock.acquire (lock, was)
           val w = Fiber.wait () and p = Line.place ()
         in
           Line.add (line, w, p); Lock.release lock;

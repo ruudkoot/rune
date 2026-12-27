@@ -15,7 +15,7 @@ struct
     let
       fun serve () = case Line.take waiting of NONE => () | SOME w => (ignore (Fiber.unpark (w, outcome)); serve ())
       val was = Lock.mask ()
-      val () = Lock.acquire lock
+      val () = Lock.acquire (lock, was)
       val first = not (isSome (Atomic.get state))
     in
       if first then (Atomic.set (state, SOME outcome); serve ()) else ();
@@ -37,7 +37,7 @@ struct
     | NONE =>
         let
           val was = Lock.mask ()
-          val () = Lock.acquire lock
+          val () = Lock.acquire (lock, was)
         in
           case Atomic.get state of
             SOME outcome => (Lock.release lock; Lock.unmask was; there outcome)

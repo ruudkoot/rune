@@ -3902,7 +3902,9 @@ or at none. The tests `just-then`, `signalled` and `given` look for these: in
 round after round one fiber's turn ends one step later, and the other does
 then what is to come between. `sync/caught` is the suite of a fiber that
 catches the user's interrupt, which is raised in it at any call; other fibers
-send it one again and again.
+send it one again and again. `sync/called` is of what a fiber does in a function
+that C calls back, where no other fiber runs: an operation there succeeds, or
+raises `Fail` with nothing held and nothing done.
 
 `concurrent/waiting` counts, at slices of 2 to 1000, what a fiber does while
 the holder of a lock that it wants has no turn: no more than one that yields.
@@ -3947,7 +3949,7 @@ without the edit. By hand it is `bin/rune-test concurrency-mutant ID`.
 
 A row of the tier `library` is a rule of the Standard ML of `lib/concurrent`: a
 lock, a look repeated under it, a mask, or what is done for a fiber that an
-interrupt took away. Its edit is made in a copy of those libraries, a suite is
+interrupt took away or that cannot wait where it is. Its edit is made in a copy of those libraries, a suite is
 compiled over them, at the level that the row's options name, and runs on the
 VM as it is, and has to fail or not to end.
 

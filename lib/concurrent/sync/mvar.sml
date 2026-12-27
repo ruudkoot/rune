@@ -33,7 +33,7 @@ struct
   fun take (MVar {lock, value, takers, putters}) =
     let val was = Lock.mask ()
     in
-      Lock.acquire lock;
+      Lock.acquire (lock, was);
       case !value of
         SOME x => (refill (value, putters); Lock.release lock; Lock.unmask was; x)
       | NONE =>
@@ -43,7 +43,7 @@ struct
   fun read (MVar {lock, value, takers, ...}) =
     let val was = Lock.mask ()
     in
-      Lock.acquire lock;
+      Lock.acquire (lock, was);
       case !value of
         SOME x => (Lock.release lock; Lock.unmask was; x)
       | NONE =>
@@ -53,7 +53,7 @@ struct
   fun put (MVar {lock, value, takers, putters}, x) =
     let val was = Lock.mask ()
     in
-      Lock.acquire lock;
+      Lock.acquire (lock, was);
       case !value of
         NONE => (give (value, takers, x); Lock.release lock; Lock.unmask was)
       | SOME _ =>
@@ -62,16 +62,16 @@ struct
     end
 
   fun tryTake (MVar {lock, value, putters, ...}) =
-    let val was = Lock.mask () val () = Lock.acquire lock val x = !value
+    let val was = Lock.mask () val () = Lock.acquire (lock, was) val x = !value
     in if isSome x then refill (value, putters) else (); Lock.release lock; Lock.unmask was; x end
   fun tryPut (MVar {lock, value, takers, ...}, x) =
-    let val was = Lock.mask () val () = Lock.acquire lock val full = isSome (!value)
+    let val was = Lock.mask () val () = Lock.acquire (lock, was) val full = isSome (!value)
     in if full then () else give (value, takers, x); Lock.release lock; Lock.unmask was; not full end
 
   (* The value taken with the mask on, which is on again as it returns; and the
      exception that came as it was given. *)
   fun obtain (MVar {lock, value, takers, putters}, was) =
-    (Lock.acquire lock;
+    (Lock.acquire (lock, was);
      case !value of
        SOME x => (refill (value, putters); Lock.release lock; (x, NONE))
      | NONE =>

@@ -26,7 +26,8 @@
    to it even; it never meets itself.
 
    A fiber that waits here is interrupted as one that waits at a `CHANNEL` is,
-   and then none of the events has happened.
+   and then none of the events has happened. Nor has one where `sync` raises
+   `Fail`, as it may in a function that foreign code has called back (`CHANNEL`).
 
    Of Concurrent ML's there is no `guard`, no `withNack`, and no event for the
    end of a fiber.

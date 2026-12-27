@@ -17,6 +17,9 @@
    Deviation: `THREAD/no-kill`. There is no `kill`: a thread that is ended
    anywhere leaves what it holds locked and what it changes half changed.
 
+   In a function that foreign code has called back what waits raises `Fail`, since
+   no other thread runs until it returns.
+
    Area: Concurrency
 
    Status: extension

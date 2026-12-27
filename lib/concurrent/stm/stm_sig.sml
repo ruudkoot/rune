@@ -20,6 +20,10 @@
    variables that others write often, may be done again many times, though
    always because another came to its end.
 
+   In a function that foreign code has called back `atomically` may raise `Fail`:
+   where it would wait, and where another fiber lost its turn as its own
+   transaction came to its end. Nothing was written then.
+
    Area: Concurrency
 
    Status: extension

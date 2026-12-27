@@ -18,6 +18,14 @@
    What the fiber of a scope begins with `Fiber.spawn` or `Task.fork` is not of
    the scope.
 
+   *In a function that foreign code has called back* no other fiber runs until
+   it returns, and `run` cannot wait for those of its scope. It is the one case in
+   which it leaves fibers behind. The scope is cancelled and over then, nothing
+   can be begun in it any more, and its fibers get their `SML90.Interrupt` once the
+   foreign function has returned. `fork` and `cancel` of a scope outside the call
+   may raise `Fail` as well, where a fiber of it lost its turn as it began or
+   ended, and have done nothing then.
+
    Area: Concurrency
 
    Status: extension
@@ -47,6 +55,9 @@ sig
      caller just as the scope is cancelled is taken for the scope's.
 
      Raises: `Cancelled` where `cancel` ended it.
+
+     Raises: `Fail` in a function that foreign code has called back, where fibers
+     of the scope have not ended and the body has raised nothing.
 
      Example: `let val n = Atomic.new 0 in run (fn s => List.app (fn i => fork (s, fn
      () => ignore (Atomic.fetchAdd (n, i)))) [1, 2, 3]); Atomic.get n end = 6`

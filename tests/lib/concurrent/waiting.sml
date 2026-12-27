@@ -8,12 +8,12 @@ val (how, n) = case CommandLine.arguments () of [how, n] => (how, valOf (Int.fro
 val lock = Lock.new () and free = Atomic.new false and over = Atomic.new false
 fun yields () = if Atomic.get free then () else (Fiber.yield (); yields ())
 fun spins () = if Atomic.get free then () else spins ()
-fun wait "lock" = (Lock.acquire lock; Lock.release lock)
+fun wait "lock" = (Lock.acquire (lock, false); Lock.release lock)
   | wait "yields" = yields ()
   | wait _ = spins ()
 fun held (0, sum) = sum | held (k, sum) = held (k - 1, sum + 1)
 val was = Lock.mask ()
-val () = Lock.acquire lock
+val () = Lock.acquire (lock, was)
 val _ = Fiber.spawn (fn () => (wait how; Atomic.set (over, true)))
 val sum = held (n, 0)
 val () = (Atomic.set (free, true); Lock.release lock; Lock.unmask was)

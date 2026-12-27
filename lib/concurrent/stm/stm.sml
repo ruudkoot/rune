@@ -74,7 +74,7 @@ struct
     | ws =>
         let
           val was = Lock.mask ()
-          val () = Lock.acquire lock
+          val () = Lock.acquire (lock, was)
           val c = Atomic.get clock
           val good = c = !time orelse unchanged (!reads, !time)
         in
@@ -92,7 +92,7 @@ struct
   fun wait (Tx {time, reads, ...}) =
     let
       val was = Lock.mask ()
-      val () = Lock.acquire lock
+      val () = Lock.acquire (lock, was)
     in
       if unchanged (!reads, !time) then
         let val w = Fiber.wait () val place = Line.place ()

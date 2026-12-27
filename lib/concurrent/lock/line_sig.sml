@@ -8,7 +8,7 @@
        (* wait for the next value *)
        let
          val was = Lock.mask ()
-         val () = Lock.acquire lock
+         val () = Lock.acquire (lock, was)
          val w = Fiber.wait ()
          val p = place ()
        in add (line, w, p); Lock.release lock; park (w, p, was) end

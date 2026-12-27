@@ -45,7 +45,7 @@ struct
     val lock = Lock.new ()
     val listening = ref ([] : thread list)
     fun locked f =
-      let val was = Lock.mask () val () = Lock.acquire lock val x = f () in Lock.release lock; Lock.unmask was; x end
+      let val was = Lock.mask () val () = Lock.acquire (lock, was) val x = f () in Lock.release lock; Lock.unmask was; x end
     fun listen (t as T {hears, ...}, b) =
       if !hears = b then ()
       else locked (fn () => (hears := b; listening := (if b then t :: !listening else List.filter (fn u => u <> t) (!listening))))
@@ -62,7 +62,12 @@ struct
 
     fun testInterrupt () = Fiber.yield ()
     fun apply (t as T {attributes, ...}, a as {broadcast, state, ...} : attributes) =
-      (attributes := a; listen (t, broadcast); ignore (Runtime.maskInterrupt (state = InterruptDefer)))
+      let val was = Runtime.maskInterrupt true
+      in
+        listen (t, broadcast) handle e => (ignore (Runtime.maskInterrupt was); raise e);
+        attributes := a;
+        ignore (Runtime.maskInterrupt (state = InterruptDefer))
+      end
     fun setAttributes list =
       let
         val t as T {attributes, ...} = self ()
@@ -112,7 +117,10 @@ struct
     (* no interrupt ends it *)
     fun wait m =
       let val was = Runtime.maskInterrupt true
-      in Mutexes.lock m; ignore (Runtime.maskInterrupt was) handle e => (Mutexes.unlock m; raise e) end
+      in
+        Mutexes.lock m handle e => (ignore (Runtime.maskInterrupt was); raise e);
+        ignore (Runtime.maskInterrupt was) handle e => (Mutexes.unlock m; raise e)
+      end
     fun lock m = if Mutexes.tryLock m then () else wait m
   end
 
