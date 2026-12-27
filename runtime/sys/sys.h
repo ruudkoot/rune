@@ -270,8 +270,9 @@ int64_t sys_pwrite_fd(int fd, const char *buf, int64_t n, int64_t offset);
 int64_t sys_try_fd(int fd, char *buf, int64_t n, int write);
 /* The same for a write as the process ends: Windows has a way for that, which
    changes the mode of a pipe's end for as long as the write takes, though
-   another process may have that end too. No other thread may be in a call
-   for the descriptor. As sys_write_fd where nothing can be told. */
+   another process may have that end too, but never of descriptors 0 to 2,
+   which are asked for their room alone. No other thread may be in a call for
+   the descriptor. As sys_write_fd where nothing can be told. */
 int64_t sys_last_fd(int fd, const char *buf, int64_t n);
 /* What can be told of a descriptor without a wait: 0 nothing, 1 whether it
    can be read, by sys_poll, 3 that and whether it can be written to. No call

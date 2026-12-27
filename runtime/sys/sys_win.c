@@ -3091,12 +3091,15 @@ static void net_dontwait_end(Sock *s, int toggled) {
 /* A pipe that is asked not to wait takes a write whole or nothing of it. It
    cannot be asked while it holds what nobody has read yet, but says then how
    much room it has (FilePipeLocalInformation), which it understates only
-   where a reader waits, and so holds nothing. The mode is given back. */
+   where a reader waits, and so holds nothing. The mode is given back. That
+   of a standard descriptor stays as it is, since other processes have that
+   end as a rule: of those only the room is asked, and one whose reader waits
+   for as much as the pipe holds has none. */
 static int64_t pipe_last(int fd, HANDLE h, const char *buf, int64_t n) {
     struct { ULONG type, configuration, most, instances, in, readable, out, room, state, end; } pipe;
     int already = flags_of(fd) & FD_NONBLOCKING;
     DWORD mode = PIPE_NOWAIT, went = 0, piece = (DWORD)(n < 65536 ? n : 65536);
-    int asked = already || SetNamedPipeHandleState(h, &mode, NULL, NULL);
+    int asked = already || (fd > 2 && SetNamedPipeHandleState(h, &mode, NULL, NULL));
     if (!asked) {
         if (handle_says(h, &pipe, sizeof pipe, 24) != 0 || !pipe.room) { errno = EAGAIN; return -1; }
         if (piece > pipe.room) piece = pipe.room;

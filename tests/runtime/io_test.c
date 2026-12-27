@@ -708,38 +708,49 @@ static int64_t last(int h, const char *b, int64_t n) {
     CHECK("nothing else stops it", at == n || (k == -1 && errno == EAGAIN));
     return at;
 }
-static void lasts(int p[2]) {
+static void lasts(int p[2], int h) {
     enum { N = 300000 };
     char *b = malloc(N), *got = malloc(N);
     for (int i = 0; i < N; i++) b[i] = (char)(i % 251);
-    SAME("one byte", last(p[1], b, 1), 1);
-    int64_t n = 1 + last(p[1], b + 1, N - 1), had = 0;
+    SAME("one byte", last(h, b, 1), 1);
+    int64_t n = 1 + last(h, b + 1, N - 1), had = 0;
     CHECK("as much as it holds", n >= 4096 && n < N);
-    SAME("full", last(p[1], b + n, 1), 0);
+    SAME("full", last(h, b + n, 1), 0);
     while (had < 10000) { int64_t k = sys_read_fd(p[0], got + had, 10000 - had, NULL); if (k <= 0) break; had += k; }
     SAME("some of it read", had, 10000);
-    int64_t more = last(p[1], b + n, N - n);
+    int64_t more = last(h, b + n, N - n);
     CHECK("has room again", more >= 4096 && more <= 20000);   /* (Linux counts its pages) */
     n += more;
     while (had < n) { int64_t k = sys_read_fd(p[0], got + had, N - had, NULL); if (k <= 0) break; had += k; }
     CHECK("all that went", had == n && memcmp(got, b, (size_t)n) == 0);
     if (flies()) {
-        IoOp *r = op_on(IO_READ, p[0], N);
+        IoOp *r = op_on(IO_READ, p[0], h > 2 ? N : 1000);
         SAME("somebody waits", io_submit(io, r), 0);
         quiet(2);
-        SAME("and it goes", last(p[1], b, 1000), 1000);
+        SAME("and it goes", last(h, b, 1000), 1000);
         CHECK("to who waits", next() == r && r->result == 1000 && memcmp(r->data, b, 1000) == 0);
         io_op_free(r);
     }
     free(b);
     free(got);
 }
+/* the same of a standard descriptor, of which other processes may have the
+   same end (as a rule they have), so that its mode stays as it is */
+static void lasts_standard(int p[2]) {
+    int before = sys_dup(0);
+    if (before < 0) return;
+    SAME("the standard input for once", sys_dup2(p[1], 0), 0);
+    lasts(p, 0);
+    SAME("as it was", sys_dup2(before, 0), 0);
+    shut(before);
+}
 /* (and the pipe waits as it did, for all that comes next) */
 static void pipes_as(int kept) {
     enum { N = 200000 };
     int p[2];
     pipe_of(p, kept);
-    lasts(p);
+    lasts(p, p[1]);
+    lasts_standard(p);
     IoOp *r = op_on(IO_READ, p[0], N), *w = op_on(IO_WRITE, p[1], N);
     memcpy(w->data, "pipe", 4);
     w->n = 4;

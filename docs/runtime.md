@@ -1946,7 +1946,10 @@ the writing end of a pipe on Windows, and nothing on a system that is C's
 alone (`sys_fd_tells`), and there the entries are `NONE`. Only as the run ends
 is a pipe on Windows asked, by its end's mode (`PIPE_NOWAIT`), which another
 process may share, or, while it holds something and refuses that, for the room
-it has (`sys_last_fd`).
+it has (`sys_last_fd`). The mode of the standard descriptors is never changed:
+they are asked for the room alone, and Windows says that there is none where
+the reader waits for as much as the pipe holds. That touches only what other
+fibers write to the standard output after an end in order.
 
 ### The library's locks
 
