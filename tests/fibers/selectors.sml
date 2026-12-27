@@ -4,10 +4,11 @@
    enters it and waits for the pair, the second waits for the first, not for
    the pair; a third forces b, which waits for the pair. Then the pair is
    evaluated and a selector never forced gives its field by a FORCE or a
-   collection alone. Rounds, so that collections find each stage. How many wait
-   goes by the order (each of a round's fibers but one, or fewer where the
-   pair is there before they ask), so that a bound is printed, which holds in
-   every one. *)
+   collection alone. Rounds, so that collections find each stage. Where a turn
+   ends only where a fiber gives way, each of a round's fibers but one waits; in
+   another order the pair may be there before they ask, so that a bound is
+   what holds in every one, and is printed in place of the number where an
+   argument is given. *)
 (* the primitives as they come (src/isa/prims.sml, fibers) *)
 structure Fiber =
 struct
@@ -57,6 +58,9 @@ fun rounds 0 = () | rounds k = (round k; rounds (k - 1))
 val n = 12
 val () = rounds n
 fun want 0 = 0 | want k = 3 * (6 + 4 * k) + 3 * k + want (k - 1)
+fun waited w =
+  if null (CommandLine.arguments ()) then Int.toString w
+  else if w <= 3 * n then "3 times a round at most" else "WRONG " ^ Int.toString w
 val () = print ("fields " ^ (if !sum = want n then "right" else "WRONG " ^ Int.toString (!sum) ^ ", " ^ Int.toString (want n))
-                ^ ", the pairs' bodies ran " ^ Int.toString (!runs) ^ ", waited " ^ (let val w = Fiber.stat Fiber.waits in if w <= 3 * n then "3 times a round at most" else "WRONG " ^ Int.toString w end)
+                ^ ", the pairs' bodies ran " ^ Int.toString (!runs) ^ ", waited " ^ waited (Fiber.stat Fiber.waits)
                 ^ ", live " ^ Int.toString (Fiber.stat Fiber.live) ^ "\n")

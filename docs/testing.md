@@ -3818,10 +3818,14 @@ over is refused. All of these run under
 or their counts are of that order. What the monitor does
 ([runtime.md](runtime.md), *Turns*) is in `fibers/monitor`: programs that hold
 in every order run by its clock at a tenth of a millisecond, at one and at
-its own ten. `spins`, whose fibers compute until another has done something
-and never give way, `naps`, where some sleep beside such ones, and
-`callbacks`, where one is called back by C and keeps the worker until it has
-returned, are among them, and end at `--quantum=0` for the time limit alone;
+its own ten. What goes by the order there -- in `selectors`, how many fibers
+waited -- is a number under `--slice=0`, in the `.expected` file, and a bound
+by the clock: the program is given the argument `clock` where a file
+`NAME.clock` says what it prints then. `spins`, whose fibers compute until
+another has done something and never give way, `naps`, where some sleep beside
+such ones, and `callbacks`, where one is called back by C and keeps the worker
+until it has returned, are among them, and end at `--quantum=0` for the time
+limit alone;
 `concurrency/tsan/fibers/NAME` runs three of them on the VM of the thread
 sanitizer. `fibers/first` is a
 suspension that the program evaluates before its first spawn, `fibers/linked`
