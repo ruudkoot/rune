@@ -1,11 +1,13 @@
-(* libraries: test/unit *)
-(* Mutex, Condition and MVar in the fiber that catches the user's interrupt,
-   which has one raised at any call and not only where it waits: what `protect`
-   and `modify` took is given back wherever it comes. A suite of its own, since a
-   program catches it from then on.
+(* libraries: concurrent/task concurrent/scope test/unit *)
+(* Mutex, Condition and MVar, and Task.par and Scope.run, in the fiber that
+   catches the user's interrupt, which has one raised at any call and not only
+   where it waits: what they took is given back, and what they began is over,
+   wherever it comes. A suite of its own, since a program catches it from then
+   on.
 
    Another fiber interrupts this one again and again, each time once the last
-   was heard and some turns after, so that they come to it everywhere. *)
+   was heard and some turns after, so that they come to it everywhere; and so do
+   those that hand it something, just before they do. *)
 structure CaughtTest =
 struct
   val int = Expect.eq Int.toString
@@ -18,36 +20,29 @@ struct
       val () = List.app (fn i => ignore (Fiber.spawn (fn () => (f i; ignore (Atomic.fetchAdd (over, 1)))))) (range (0, n))
     in fn () => until (fn () => Atomic.get over = n) end
 
+  (* an interrupt for this fiber, unless one is under way that it has not heard *)
+  val me = Fiber.self () and sent = Atomic.new false
+  fun poke () = if Atomic.exchange (sent, true) then () else Fiber.interrupt me
+  (* f with the mask off, and on as it returns, whether it was cut short or not *)
+  fun open' f =
+    (ignore (Runtime.maskInterrupt false); f (); ignore (Runtime.maskInterrupt true))
+    handle SML90.Interrupt => (ignore (Runtime.maskInterrupt true); Atomic.set (sent, false))
+  (* the mask is on from here to the end of `hammered` *)
+  fun begin () = (ignore (Runtime.maskInterrupt true); Atomic.set (sent, false))
   (* `f ()` n times, each cut short by an interrupt or not. None is where the
      runtime ends no turn that does not wait (`runevm --slice=0`). *)
   fun hammered (n, f) =
     let
-      val me = Fiber.self ()
-      val heard = Atomic.new 0 and stop = Atomic.new false
-      fun hammer k =
-        if Atomic.get stop then ()
-        else
-          let val h = Atomic.get heard
-          in
-            Fiber.interrupt me;
-            until (fn () => Atomic.get heard > h orelse Atomic.get stop);
-            times (k mod 13, Fiber.yield);
-            hammer (k + 1)
-          end
-      val was = Runtime.maskInterrupt true
+      val stop = Atomic.new false
+      fun hammer k = if Atomic.get stop then () else (poke (); times (k mod 13 + 1, Fiber.yield); hammer (k + 1))
       val over = fibers (1, fn _ => hammer 0)
-      fun go 0 = ()
-        | go k =
-            (((ignore (Runtime.maskInterrupt false); f (); ignore (Runtime.maskInterrupt true))
-              handle SML90.Interrupt => (ignore (Runtime.maskInterrupt true); ignore (Atomic.fetchAdd (heard, 1))));
-             go (k - 1))
-    in
-      go n;
-      Atomic.set (stop, true);
-      over ();
-      (* the last one, if it was not heard *)
-      ignore (Runtime.maskInterrupt was) handle SML90.Interrupt => ()
-    end
+      (* the last is heard, and none is sent after it *)
+      fun quiet () = if Atomic.exchange (sent, true) then (open' Fiber.yield; quiet ()) else ()
+    in times (n, fn () => open' f); Atomic.set (stop, true); over (); quiet (); ignore (Runtime.maskInterrupt false) end
+  (* the same where one may be lost: no two of them are kept apart, and a scope
+     takes one of somebody else's for its own where the two come together *)
+  fun hammeredMore (n, f) =
+    hammered (n, fn () => (f () handle e => (Atomic.set (sent, false); raise e); Atomic.set (sent, false)))
 
   fun mutex () =
     let
@@ -59,7 +54,8 @@ struct
           Fiber.yield () handle SML90.Interrupt => ();
           total := x + 1; inside := !inside - 1
         end
-      val over = fibers (2, fn _ => times (60, fn () => Mutex.protect (m, add)))
+      val () = begin ()
+      val over = fibers (2, fn _ => times (60, fn () => Mutex.protect (m, fn () => (add (); poke ()))))
       val () = hammered (150, fn () => Mutex.protect (m, fn () => ()))
     in
       over ();
@@ -70,14 +66,15 @@ struct
 
   (* the mutex alone, and nothing that waits in it *)
   fun free () =
-    let val m = Mutex.new () val () = hammered (300, fn () => Mutex.protect (m, fn () => ()))
+    let val m = Mutex.new () val () = begin () val () = hammered (300, fn () => Mutex.protect (m, fn () => ()))
     in Expect.that ("free at the end", Mutex.tryLock m) end
 
   (* lock has the mutex where it returns, and not where it raises *)
   fun locks () =
     let
       val m = Mutex.new () and has = ref false
-      val over = fibers (2, fn _ => times (60, fn () => Mutex.protect (m, Fiber.yield)))
+      val () = begin ()
+      val over = fibers (2, fn _ => times (60, fn () => Mutex.protect (m, fn () => (Fiber.yield (); poke ()))))
       (* the assignment is no call *)
       val () = hammered (150, fn () =>
                 ((Mutex.lock m; has := true; Fiber.yield ()) handle e => (ignore (Runtime.maskInterrupt true); if !has then (has := false; Mutex.unlock m) else (); raise e);
@@ -90,10 +87,11 @@ struct
     let
       val m = Mutex.new () and c = Condition.new () and items = ref 0 and used = Atomic.new 0 and all = 150
       fun look () = if !items > 0 then (items := !items - 1; ignore (Atomic.fetchAdd (used, 1))) else (Condition.wait (c, m); look ())
+      val () = begin ()
       val over = fibers (1, fn _ => let fun go () = if Atomic.get used >= all then () else (Mutex.protect (m, look); go ()) in go () end)
       (* one more than are wanted, for whoever waits last *)
       val made = fibers (1, fn _ => times (all + 1, fn () =>
-                   (Mutex.protect (m, fn () => items := !items + 1); Condition.signal c; until (fn () => Atomic.get used >= all orelse Mutex.protect (m, fn () => !items = 0)))))
+                   (Mutex.protect (m, fn () => items := !items + 1); poke (); Condition.signal c; until (fn () => Atomic.get used >= all orelse Mutex.protect (m, fn () => !items = 0)))))
       val () = hammered (100, fn () => Mutex.protect (m, fn () => if Atomic.get used >= all then () else look ()))
     in
       over (); made ();
@@ -103,13 +101,69 @@ struct
   fun mvar () =
     let
       val m = MVar.new 0
-      val over = fibers (2, fn _ => times (60, fn () => MVar.modify (m, fn x => (Fiber.yield (); x + 1))))
+      val () = begin ()
+      val over = fibers (2, fn _ => times (60, fn () => MVar.modify (m, fn x => (Fiber.yield (); poke (); x + 1))))
       val () = hammered (150, fn () => MVar.modify (m, fn x => x))
     in over (); int ("a value, the others'", 120, fn () => MVar.take m) end
 
+  (* fibers that count themselves, other than this one, which may be cut short
+     between the two, and whether all that began have ended *)
+  fun counted () =
+    let
+      val began = Atomic.new 0 and ended = Atomic.new 0 and left = ref false
+      fun one f () =
+        (ignore (Atomic.fetchAdd (began, 1));
+         (f () handle e => (ignore (Atomic.fetchAdd (ended, 1)); raise e));
+         ignore (Atomic.fetchAdd (ended, 1)))
+      (* f, and then the count, with the mask on *)
+      fun whole f () =
+        let fun count () = (ignore (Runtime.maskInterrupt true); if Atomic.get began <> Atomic.get ended then left := true else ())
+        in f () handle e => (count (); raise e); count () end
+    in (one, whole, fn () => Expect.that ("no fiber was left", not (!left))) end
+
+  (* one interrupt at a time: a second would have par leave *)
+  fun par () =
+    let
+      val (one, whole, over) = counted ()
+      val was = Task.limit 4
+      val () = begin ()
+      val () = hammered (200, whole (fn () => ignore (Task.par (Fiber.yield, one (fn () => times (3, Fiber.yield))))))
+      val now = Atomic.new 0 and most = Atomic.new 0
+      fun hold () =
+        let val n = Atomic.fetchAdd (now, 1) + 1
+        in if n > Atomic.get most then Atomic.set (most, n) else (); times (100, Fiber.yield); ignore (Atomic.fetchAdd (now, ~1)) end
+      fun many 0 = () | many k = ignore (Task.par (fn () => many (k - 1), hold))
+    in
+      over ();
+      (* as many at once as there may be: none was counted that is over *)
+      many 4;
+      if Fiber.workers () = 1 then int ("the room is whole", 4, fn () => Atomic.get most) else ();
+      ignore (Task.limit was)
+    end
+
+  fun scope () =
+    let
+      val (one, whole, over) = counted ()
+      fun body s = (times (3, fn () => Scope.fork (s, one (fn () => times (4, Fiber.yield)))); Fiber.yield ())
+      val () = begin ()
+      val () = hammered (150, whole (fn () => Scope.run body))
+      (* some that are cancelled by a fiber of theirs, whose interrupt comes as the
+         body ends *)
+      val () = begin ()
+      val () = hammeredMore (150, whole (fn () =>
+        Scope.run (fn s => (body s; Scope.fork (s, one (fn () => Scope.cancel s)); Fiber.yield ())) handle Scope.Cancelled => ()))
+    in
+      over ();
+      (* none is left for later *)
+      times (100, Fiber.yield);
+      Scope.check ();
+      int ("a scope after them", 1, fn () => Scope.run (fn _ => 1))
+    end
+
   val tests =
     Test.describe "caught"
-      [Test.it "free" free, Test.it "mutex" mutex, Test.it "locks" locks, Test.it "condition" condition, Test.it "mvar" mvar]
+      [Test.it "free" free, Test.it "mutex" mutex, Test.it "locks" locks, Test.it "condition" condition, Test.it "mvar" mvar,
+       Test.it "par" par, Test.it "scope" scope]
 end
 
 val () = ignore (Runtime.catchInterrupt ())
