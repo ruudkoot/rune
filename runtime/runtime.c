@@ -163,7 +163,7 @@ void vm_grow_stack(VM *vm, size_t need) {
     vm->stack = ns;
     vm->stack_cap = ncap;
     stack_counted(vm, had * sizeof(Value), ncap * sizeof(Value));
-    if (vm->stack_room) { vm->stack_room = vm_room(vm, vm->stack_clean); clean_written(vm); }   /* where the clean part ends now */
+    if (vm_room_left(vm)) { vm_room_set(vm, vm_room(vm, vm->stack_clean)); clean_written(vm); }   /* where the clean part ends now */
     if (vm->raw) raw_area(vm, had);
 }
 
@@ -182,15 +182,29 @@ static void clean_written(VM *vm) {
 #if defined(__GNUC__)
     __atomic_thread_fence(__ATOMIC_SEQ_CST);
 #endif
-    if (vm->interrupt) vm_poll_soon(vm);
+    if (vm_asked(vm)) vm_poll_soon(vm);
 }
 void vm_room_again(VM *vm) {
-    vm->stack_room = vm_room(vm, vm->stack_clean);
+    vm_room_set(vm, vm_room(vm, vm->stack_clean));
     clean_written(vm);
 }
 void vm_poll_soon(VM *vm) {
-    if (!(vm->interrupt & 2) && vm->fiber->interrupt_mask) return;   /* held by the mask, which raises it as it goes */
-    vm->stack_room = 0;
+    /* the user's that the mask holds, which raises it as it goes */
+    if (vm_asked(vm) == 1 && vm->fiber->interrupt_mask && vm->shared->sched.catches == vm->fiber) return;
+    vm_room_set(vm, 0);
+}
+/* what the interrupt's handler does with its bit (sys_interrupt_catch): the
+   request first, then the word that compiled code's calls compare with,
+   which the worker, where it writes that, writes before it reads the
+   request again (clean_written). A 0 that comes late, the request taken
+   already, costs the next call a look and no more */
+void vm_ask_turn(VM *vm) {
+#if defined(__GNUC__)
+    __atomic_fetch_or(&vm->interrupt, INTERRUPT_TURN, __ATOMIC_SEQ_CST);
+    __atomic_store_n(&vm->stack_room, 0, __ATOMIC_SEQ_CST);
+#else
+    (void)vm;
+#endif
 }
 
 void vm_interrupt_bits(VM *vm, int clear, int set) {
@@ -210,10 +224,10 @@ void vm_interrupt_bits(VM *vm, int clear, int set) {
 void vm_limit_passed(VM *vm, int k) {
     if (!(vm->limit_armed & (1 << k))) return;
     vm->limit_armed &= ~(1 << k);
-    vm->fiber->limit_pending |= 1 << k;
+    vm->fiber->pending |= 1 << k;
     if (!vm->fiber->interrupt_mask) {
-        vm_interrupt_bits(vm, 0, INTERRUPT_LIMIT);
-        vm->stack_room = 0;   /* compiled code's calls see it at their room checks (vm.h, M6) */
+        vm_interrupt_bits(vm, 0, INTERRUPT_PENDING);
+        vm_room_set(vm, 0);   /* compiled code's calls see it at their room checks (vm.h, M6) */
     }
 }
 /* the largest frame a function of the program makes, its registers or
@@ -268,7 +282,7 @@ static void stack_give_back(VM *vm) {
     size_t had = vm->stack_cap;
     vm->stack = stack_shrunk(vm->stack, &vm->stack_cap, values, 1024, sizeof(Value));
     if (vm->stack_clean > vm->stack_cap) vm->stack_clean = vm->stack_cap;
-    if (vm->stack_room) { vm->stack_room = vm_room(vm, vm->stack_clean); clean_written(vm); }   /* the stack may have moved */
+    if (vm_room_left(vm)) { vm_room_set(vm, vm_room(vm, vm->stack_clean)); clean_written(vm); }   /* the stack may have moved */
     if (vm->raw) raw_area(vm, had);
     if (vm->frames_cap) vm->frames = stack_shrunk(vm->frames, &vm->frames_cap, frames, 256, sizeof(Frame));
     size_t handlers_had = vm->handlers_cap;
@@ -280,9 +294,9 @@ static void stack_give_back(VM *vm) {
    RAISE raises it: the stack's first; the stack's reserve given back where
    the raise lands below the limit */
 int vm_limit_raise(VM *vm) {
-    int k = (vm->fiber->limit_pending & (1 << LIMIT_STACK)) ? LIMIT_STACK : LIMIT_HEAP;
-    vm->fiber->limit_pending &= ~(1 << k);
-    if (!vm->fiber->limit_pending) vm_interrupt_bits(vm, INTERRUPT_LIMIT, 0);
+    int k = (vm->fiber->pending & (1 << LIMIT_STACK)) ? LIMIT_STACK : LIMIT_HEAP;
+    vm->fiber->pending &= ~(1 << k);
+    if (!vm_pending_bit(vm)) vm_interrupt_bits(vm, INTERRUPT_PENDING, 0);
     Obj *e = vm->limit_exn[k];
     if (!e) vm_fatal(vm, "a limit's exception with none to raise");
     int r = vm_raise(vm, mk_ptr(e));
@@ -305,11 +319,11 @@ void vm_limit_rearm(VM *vm, int k, Obj *exn) {
         if (vm->gc.size > at) vm->gc.size = at;
     }
 }
-/* the mask set (rt_interrupt_mask): a pending limit no longer makes the
+/* the mask set (rt_interrupt_mask): what is pending no longer makes the
    polls slow while it holds it, and does again once it goes */
 void vm_limit_mask(VM *vm, int masked) {
-    if (masked) vm_interrupt_bits(vm, INTERRUPT_LIMIT, 0);
-    else if (vm->fiber->limit_pending) { vm_interrupt_bits(vm, 0, INTERRUPT_LIMIT); vm->stack_room = 0; }
+    if (masked) vm_interrupt_bits(vm, INTERRUPT_PENDING, 0);
+    else if (vm_pending_bit(vm)) { vm_interrupt_bits(vm, 0, INTERRUPT_PENDING); vm_room_set(vm, 0); }
 }
 /* v and what follows it, up to end, made unit: four at a time, which the
    C compiler does in two stores of 16 bytes */
@@ -321,14 +335,14 @@ void vm_claim_stack(VM *vm, size_t need) {
     vm_grow_stack(vm, need);
     size_t to = need + CLEAN_AHEAD < vm->stack_cap ? need + CLEAN_AHEAD : vm->stack_cap;
     if (to <= vm->stack_clean) {   /* claimed already, but for an interrupt's 0 */
-        vm->stack_room = vm_room(vm, vm->stack_clean);
+        vm_room_set(vm, vm_room(vm, vm->stack_clean));
         clean_written(vm);
         return;
     }
     /* from the clean part's end, which an interrupt may have made 0 */
     units(vm->stack + (vm->stack_clean > vm->sp ? vm->stack_clean : vm->sp), vm->stack + to);
     vm->stack_clean = to;
-    vm->stack_room = vm_room(vm, to);
+    vm_room_set(vm, vm_room(vm, to));
     clean_written(vm);
 }
 void vm_stack_ahead(VM *vm, size_t need) {
@@ -340,7 +354,7 @@ void vm_clean_stack(VM *vm) {
     units(vm->stack + vm->sp, vm->stack + to);
     if (to > vm->sp) {
         vm->stack_clean = to;
-        if (vm->stack_room) vm->stack_room = vm_room(vm, to);
+        if (vm_room_left(vm)) vm_room_set(vm, vm_room(vm, to));
         clean_written(vm);
     }
 }
@@ -882,13 +896,16 @@ int vm_raise_loop(VM *vm) {
     return vm_raise(vm, mk_ptr(e));
 }
 
-/* The user's interrupt, taken at a poll where vm_interrupted (D11): the
-   flag cleared and the exception rt_interrupt_catch gave raised, as RAISE
-   raises it, from the instruction the VM is at. The flag is set by no
-   handler but the one installed with the exception, so there is one. */
+/* An interrupt raised in the running fiber, at a poll where vm_interrupted
+   (D11) or where it was to wait (runtime/fiber.c): whatever interrupts wait
+   for it over, and the exception that the program gave for them raised, as
+   RAISE raises it, from the instruction the VM is at. None is told before
+   there is an exception, which is given with what asks for them. */
 int vm_interrupt(VM *vm) {
-    /* the debugger's bit stays, and a pending limit's (vm_limit_passed) */
-    vm_interrupt_bits(vm, ~0, (vm->shared->dbg && vm->shared->dbg->on ? 2 : 0) | (vm->fiber->limit_pending && !vm->fiber->interrupt_mask ? INTERRUPT_LIMIT : 0));
+    vm->fiber->pending &= (uint16_t)~PENDING_INTERRUPT;
+    /* the debugger's bit stays, a pending limit's (vm_limit_passed), the
+       monitor's and what is for another fiber */
+    vm_interrupt_bits(vm, ~(INTERRUPT_TURN | (vm->shared->sched.catches == vm->fiber ? 0 : 1)), (vm->shared->dbg && vm->shared->dbg->on ? 2 : 0) | vm_pending_bit(vm));
     vm_alloc_limit(vm);   /* the allocations' limit, which the interrupt made 0 (D30 B) */
     if (!vm->interrupt_exn) vm_fatal(vm, "an interrupt with no exception to raise");
     return vm_raise(vm, mk_ptr(vm->interrupt_exn));
@@ -926,6 +943,8 @@ VM *vm_new(void) {
     vm->shared->workers = vm;
     vm->shared->fibers = vm->shared->sched.first = vm->fiber;
     vm->fiber->seen = vm->seen = &vm->shared->first_seen;
+    vm->slice_end = UINT64_MAX;
+    vm->shared->quantum = FIBER_QUANTUM;
     vm->shared->ret_word = 1;   /* an immediate, until the JIT's region has the interpreter's return stub */
     vm_view(vm);
     return vm;
@@ -989,6 +1008,7 @@ void vm_init(VM *vm, size_t heap) {
 int vm_release(VM *vm) {
     if (foreign_destroy(vm->shared->foreign)) return -1;
     vm->shared->foreign = NULL;
+    fiber_monitor_stop(vm);
     fiber_io_release(vm);
     dbg_free(vm);
     program_free_meta(&vm->prog);
@@ -1048,6 +1068,11 @@ void vm_exit(VM *vm, int status) {
         fprintf(stderr, "runevm: count: %llu instructions, %llu bytes, %llu objects\n",
                 (unsigned long long)made.instructions, (unsigned long long)made.bytes,
                 (unsigned long long)made.objects);
+    /* the schedule's, where it is the same for every run too */
+    const Fibers *fibers = &vm->shared->sched;
+    if (vm->shared->count && vm->shared->sliced && fibers->bounded)
+        fprintf(stderr, "runevm: fibers: %llu made, %llu switches, %llu at the end of a slice\n",
+                (unsigned long long)fibers->created, (unsigned long long)fibers->switches, (unsigned long long)fibers->preempted);
     if (vm->shared->stats)
         fprintf(stderr, "runevm: %zu collections, %llu bytes allocated, semispace %zu bytes, %zu live, "
                 "copied %llu, max live %zu, gc %lld us, longest %lld us\n",

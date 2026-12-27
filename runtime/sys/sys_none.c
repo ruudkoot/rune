@@ -147,6 +147,7 @@ int sys_topology(struct Topology *t, int what) { (void)t; (void)what; return fai
 char *sys_topology_file(const char *root, const char *path) { (void)root; (void)path; fail(); return NULL; }
 int sys_alarm(int seconds) { (void)seconds; return fail(); }
 void sys_alarm_rings(void) { }
+void sys_interrupt_rings(void) { }
 int sys_pause(void) { return fail(); }
 void sys_exit_now(int status) { _Exit(status); }
 int64_t sys_getpid(void) { return fail(); }

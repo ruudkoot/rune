@@ -6,8 +6,8 @@
 | --- | --- |
 | Status | extension |
 | Implementations | 1 |
-| Documentation | 13 of 13 entries documented |
-| Tests | 34 checks of 10 entries |
+| Documentation | 15 of 15 entries documented |
+| Tests | 49 checks of 12 entries |
 | Source | [lib/basis/fiber\_sig.sml](../../../../lib/basis/fiber_sig.sml) |
 
 ## Synopsis
@@ -29,7 +29,10 @@ The runtime chooses which of those that are ready runs, and for how long:
 a program that needs an order between two of them makes it, by a wait. A
 fiber that has to wait for something parks, which leaves the machine to
 the others, until another gives it what it waits for. The program ends
-when its top level does, whatever the others are at.
+when its top level does, whatever the others are at, or when one of them
+calls [`OS.Process.exit`](../sig/OS_PROCESS.md#val-exit). A child that [`Posix.Process.fork`](../sig/POSIX_PROCESS.md#val-fork) makes begins
+with the fiber that called it alone, and so does the world of an image
+([`Runtime.save`](../sig/RUNTIME.md#val-save)).
 
 Fibers share the values of the program. What two of them use at once is
 kept in the cells of [`ATOMIC`](../sig/ATOMIC.md), or in `ref` cells that a lock made of one
@@ -84,10 +87,12 @@ sig
   val <a href="#val-spawn">spawn</a> : (unit -&gt; unit) -&gt; fiber
   val <a href="#val-self">self</a> : unit -&gt; fiber
   val <a href="#val-yield">yield</a> : unit -&gt; unit
+  val <a href="#val-interrupt">interrupt</a> : fiber -&gt; unit
   val <a href="#val-workers">workers</a> : unit -&gt; int
   type 'a <a href="#type-wait">wait</a>
   val <a href="#val-wait">wait</a> : unit -&gt; 'a wait
   val <a href="#val-park">park</a> : 'a wait -&gt; 'a
+  val <a href="#val-parkuntil">parkUntil</a> : 'a wait * Time.time -&gt; 'a option
   val <a href="#val-unpark">unpark</a> : 'a wait * 'a -&gt; bool
   type 'a <a href="#type-key">key</a>
   val <a href="#val-key">key</a> : unit -&gt; 'a key
@@ -157,12 +162,46 @@ val yield : unit -> unit
 `yield ()` lets the other fibers that are ready run before the caller
 goes on; where there are none it does nothing.
 
+The runtime ends the turn of a fiber that computes for long by itself,
+so nothing has to say [`yield`](#val-yield) for the others' sake.
+
 **Raises** [`Fail`](../sig/GENERAL.md#exn-fail) in a function that foreign code has called back, which
-cannot leave its worker to another fiber.
+cannot leave its worker to another fiber; [`SML90.Interrupt`](../sig/SML90.md#exn-interrupt) where an
+[`interrupt`](#val-interrupt) waits for the caller.
 
 <details><summary>Tests (2)</summary>
 
 For `Fiber`, in [tests/basis/fiber.sml](../../../../tests/basis/fiber.sml): `alone` &middot; `another-comes-to-run`
+
+</details>
+
+### <a name="val-interrupt"></a>`interrupt`
+
+```sml
+val interrupt : fiber -> unit
+```
+
+`interrupt f` makes [`SML90.Interrupt`](../sig/SML90.md#exn-interrupt) wait for the fiber `f`.
+
+It is raised once, from the wait that `f` is in or next comes to: [`park`](#val-park),
+[`parkUntil`](#val-parkuntil), [`yield`](#val-yield), a sleep, an operation of the system's that waits,
+or the force of a suspension that another fiber evaluates. A wait so
+ended is over, and an [`unpark`](#val-unpark) of it is `false`. A fiber that waits for
+nothing is let be until it does, and one that has ended for good.
+
+In the fiber that catches the user's interrupt ([`Runtime.catchInterrupt`](../sig/RUNTIME.md#val-catchinterrupt))
+it is raised where that is: where the fiber next calls a function or
+jumps back, too. Several that wait are one.
+
+It is a request: `f` may handle it and go on, as it may any exception,
+and may put it off, [`Runtime.maskInterrupt`](../sig/RUNTIME.md#val-maskinterrupt) being each fiber's own.
+Where `f` does not handle it, it ends the program as any other does.
+
+**Example** `let val w : int wait = wait () in interrupt (self ()); (park w) handle SML90.Interrupt => 0 end = 0`
+
+<details><summary>Tests (4)</summary>
+
+For `Fiber`, in [tests/basis/fiber.sml](../../../../tests/basis/fiber.sml): `its-own` &middot; `a-value-that-is-there` &middot; `masked` &middot; `another-that-waits`
 
 </details>
 
@@ -229,21 +268,49 @@ Where that was done already it returns at once; where it was not, the
 other fibers run until it is. Either way it takes the value, and a
 second `park w` raises [`Fail`](../sig/GENERAL.md#exn-fail).
 
-Where no fiber is ready to run either, nothing in the program can give
-the value any more, and the program ends with the error "deadlock: no
-fiber can run". A fiber that is parked on a wait that nothing else holds
+Where no fiber is ready to run either, and none waits for anything from
+outside the program -- a time, an operation of the system's -- nothing
+can give the value any more, and the program ends with the error
+"deadlock: no fiber can run". A fiber that is parked on a wait that nothing else holds
 is in the same place, though the others go on: it never runs again,
 none of its handlers either, and its memory is taken back.
 
 **Raises** [`Fail`](../sig/GENERAL.md#exn-fail) where `w` is not the present wait of the calling fiber,
 and where it would have to wait in a function that foreign code has
-called back.
+called back; [`SML90.Interrupt`](../sig/SML90.md#exn-interrupt) where an [`interrupt`](#val-interrupt) comes first.
 
 **Example** `let val w = wait () in ignore (unpark (w, "early")); park w end = "early"`
 
 <details><summary>Tests (8)</summary>
 
 For `Fiber`, in [tests/basis/fiber.sml](../../../../tests/basis/fiber.sml): `given-before-*` &middot; `given-before-another-wait` &middot; `twice` (raises) &middot; `of-the-one-before` (raises) &middot; `of-the-one-before-given` (raises) &middot; `after-one-refused` &middot; `another-gives-each-time` &middot; `another-fibers-wait`
+
+</details>
+
+### <a name="val-parkuntil"></a>`parkUntil`
+
+```sml
+val parkUntil : 'a wait * Time.time -> 'a option
+```
+
+`parkUntil (w, t)` is `SOME x` as `park w` is `x`, and `NONE` where
+the clock of [`Runtime.clock`](../sig/RUNTIME.md#val-clock) reached `t` first.
+
+The wait is over either way: an [`unpark`](#val-unpark) of it that comes after the time
+is `false`.
+
+A time that has passed asks only whether the value is there. Several
+fibers whose times come wake in the order of their times.
+
+**Raises** [`Fail`](../sig/GENERAL.md#exn-fail) where `park w` does.
+
+**Example** `let val w = wait () in ignore (unpark (w, 1)); parkUntil (w, Time.zeroTime) end = SOME 1`
+
+**Example** `let val w : int wait = wait () in (parkUntil (w, Time.+ (Runtime.clock (), Time.fromMilliseconds 1)), unpark (w, 1)) end = (NONE, false)`
+
+<details><summary>Tests (11)</summary>
+
+For `Fiber`, in [tests/basis/fiber.sml](../../../../tests/basis/fiber.sml): `given-before` &middot; `given-before-a-time-that-is-past` &middot; `a-time-that-is-past` &middot; `not-before-the-time` &middot; `the-time-ends-the-wait` &middot; `twice` (raises) &middot; `of-the-one-before` (raises) &middot; `the-next-is-parked-on` &middot; `another-gives-first` &middot; `another-gives-too-late` &middot; `another-each-at-its-time`
 
 </details>
 

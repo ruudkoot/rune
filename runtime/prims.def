@@ -194,14 +194,14 @@ os_close_dir     1  int -> int               Close the stream.
 os_desc_kind     1  int -> int               The kind of a descriptor of the system: 0 file, 1 directory, 2 symbolic link, 3 terminal, 4 pipe, 5 socket, 6 device, ~1 on failure.
 os_poll          3  int list * int list * int -> int list   Wait until one of the descriptors of the system is ready, at most for the given microseconds (a negative time has no limit); the events wanted and then returned are bits: 1 read, 2 write, 4 urgent. [] on failure.
 posix_const      1  string -> int            The value of a named constant of POSIX (an errno, a signal, a flag of open, a bit of a file mode); ~1 when the name is not known.
-posix_fork       1  unit -> int              Make a child process: 0 in it, its number in the parent, ~1 on failure.
+posix_fork       1  (unit -> unit) -> int    Make a child process, which has the calling fiber alone: 0 in it, its number in the parent, ~1 on failure. The function is called in the child as that fiber ends, where it was spawned: its end is the program's there.
 posix_exec       3  string * string list * int -> int   Replace this program with another: the path (searched for on PATH when the third argument is 1) and the arguments; returns ~1, or not at all.
 posix_exece      3  string * string list * string list -> int   The same with the environment given.
 posix_spawn      5  string * string list * string list * int * int list -> int   Start a program as fork, dup2 and exec would, without the fork: the path, the arguments, the environment (given when bit 1 of the fourth argument is set; bit 0 searches PATH) and the descriptors of its standard input, output and error (~1: this process's own); its process, or ~1.
 posix_waitpid    2  int * int -> int list    Wait for a child: [process, 0 exited or 1 signalled or 2 stopped, status or signal]; [] on failure.
 posix_kill       2  int * int -> int         Send a signal to a process.
 posix_alarm      1  int -> int               Ask for SIGALRM in that many seconds, or, in a program that has spawned a fiber and catches the user's interrupt, for that interrupt of the calling fiber; what was left of an earlier one.
-posix_pause      1  unit -> int              Wait for a signal.
+posix_pause      1  unit -> int              Wait for a signal; in a program that has spawned a fiber, the calling one for an interrupt.
 posix_getpid     1  unit -> int              This process.
 posix_getppid    1  unit -> int              Its parent.
 posix_getuid     1  unit -> int              The user.
@@ -638,3 +638,4 @@ fiber_wait_unpark 2  'a ref * 'a -> bool      Give the wait its value and true, 
 fiber_wait_until 3  'a ref * int * (exn * exn) -> bool   Wait as fiber_wait_park does, but no longer than until the clock of rt_clock_ns reads that many microseconds: true where the wait has its value, which fiber_wait_park then gives at once; false where the time came first, and the wait is over. The exceptions as fiber_wait_park's.
 rt_io_backend    1  unit -> string           What the program's operations that wait are answered by: uring, epoll, port or place (runevm --io=), made ready if it was not; "" where the system lets it have none.
 foreign_blocking 2  Word64.word * string -> bool * Word64.word * string * string * int * Word32.word   What the operation of foreign that calls does, for a prepared call that may wait: its fiber waits while a helper thread makes it, and it enters no callback. The prepared call, its encoded arguments; the answer is foreign's.
+fiber_interrupt  2  unit ref * exn -> unit   An interrupt for the fiber, which raises the exception where it waits or next comes to a wait, and in the fiber that called rt_interrupt_catch last at its next poll too, unless its mask holds it; one that waits already stands for this one too. The exception is the program's one for interrupts, rt_interrupt_catch's where that gave it. Nothing for a fiber that has ended.

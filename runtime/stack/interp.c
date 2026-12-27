@@ -45,9 +45,9 @@
    this instruction as RAISE raises (VM.interrupt; D11). Not a do-while:
    NEXT is `continue` in the switch's loop. */
 /* a jump back's poll: the user's interrupt; and a call's, which raises a
-   limit the program catches first (vm_limit_due; vm.h, INTERRUPT_LIMIT) */
+   limit the program catches first (vm_limit_due; vm.h, INTERRUPT_PENDING) */
 #define POLL_BACK() if (vm_interrupted(vm)) { SYNC(); vm_interrupt(vm); RELOAD(); NEXT; } else (void)0
-#define POLL() if (vm->interrupt) { if (vm_limit_due(vm)) { SYNC(); vm_limit_raise(vm); RELOAD(); NEXT; } POLL_BACK(); } else (void)0
+#define POLL() if (vm_asked(vm)) { if (vm_limit_due(vm)) { SYNC(); vm_limit_raise(vm); RELOAD(); NEXT; } POLL_BACK(); } else (void)0
 #define EXPECT(v, kind, what) expect_obj(vm, (v), (kind), (what), sp, pc, count)
 /* D15 C: the general path (stack_apply, runtime/stack/isa_stack.c), the
    closure and n arguments on the stack's top: on in the function it

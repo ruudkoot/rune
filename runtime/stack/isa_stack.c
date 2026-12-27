@@ -8,7 +8,7 @@
 #include "opcodes.h"
 
 const uint32_t isa_fingerprint = STACK_ISA_FINGERPRINT;
-const char isa_image_magic[ISA_IMAGE_MAGIC_SIZE] = "runevm image 18 isa " STACK_ISA_FINGERPRINT_HEX;
+const char isa_image_magic[ISA_IMAGE_MAGIC_SIZE] = "runevm image 19 isa " STACK_ISA_FINGERPRINT_HEX;
 
 /* This VM runs one fiber (runtime/fiber.h): its loop answers no
    PRIM_SWITCHED, and its frames are records beside the stack, which a

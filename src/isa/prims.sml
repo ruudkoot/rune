@@ -377,8 +377,8 @@ struct
           doc = "Wait until one of the descriptors of the system is ready, at most for the given microseconds (a negative time has no limit); the events wanted and then returned are bits: 1 read, 2 write, 4 urgent. [] on failure."},
          {name = "posix_const", arity = 1, ty = "string -> int", effects = anything,
           doc = "The value of a named constant of POSIX (an errno, a signal, a flag of open, a bit of a file mode); ~1 when the name is not known."},
-         {name = "posix_fork", arity = 1, ty = "unit -> int", effects = SavesImage :: anything,
-          doc = "Make a child process: 0 in it, its number in the parent, ~1 on failure."},
+         {name = "posix_fork", arity = 1, ty = "(unit -> unit) -> int", effects = SavesImage :: anything,
+          doc = "Make a child process, which has the calling fiber alone: 0 in it, its number in the parent, ~1 on failure. The function is called in the child as that fiber ends, where it was spawned: its end is the program's there."},
          {name = "posix_exec", arity = 3, ty = "string * string list * int -> int", effects = anything,
           doc = "Replace this program with another: the path (searched for on PATH when the third argument is 1) and the arguments; returns ~1, or not at all."},
          {name = "posix_exece", arity = 3, ty = "string * string list * string list -> int", effects = anything,
@@ -391,8 +391,8 @@ struct
           doc = "Send a signal to a process."},
          {name = "posix_alarm", arity = 1, ty = "int -> int", effects = anything,
           doc = "Ask for SIGALRM in that many seconds, or, in a program that has spawned a fiber and catches the user's interrupt, for that interrupt of the calling fiber; what was left of an earlier one."},
-         {name = "posix_pause", arity = 1, ty = "unit -> int", effects = anything,
-          doc = "Wait for a signal."},
+         {name = "posix_pause", arity = 1, ty = "unit -> int", effects = Switches :: anything,
+          doc = "Wait for a signal; in a program that has spawned a fiber, the calling one for an interrupt."},
          {name = "posix_getpid", arity = 1, ty = "unit -> int", effects = anything,
           doc = "This process."},
          {name = "posix_getppid", arity = 1, ty = "unit -> int", effects = anything,
@@ -1193,7 +1193,9 @@ struct
          {name = "rt_io_backend", arity = 1, ty = "unit -> string", effects = [Allocates, System],
           doc = "What the program's operations that wait are answered by: uring, epoll, port or place (runevm --io=), made ready if it was not; \"\" where the system lets it have none."},
          {name = "foreign_blocking", arity = 2, ty = "Word64.word * string -> bool * Word64.word * string * string * int * Word32.word", effects = Switches :: anything,
-          doc = "What the operation of foreign that calls does, for a prepared call that may wait: its fiber waits while a helper thread makes it, and it enters no callback. The prepared call, its encoded arguments; the answer is foreign's."}]]
+          doc = "What the operation of foreign that calls does, for a prepared call that may wait: its fiber waits while a helper thread makes it, and it enters no callback. The prepared call, its encoded arguments; the answer is foreign's."},
+         {name = "fiber_interrupt", arity = 2, ty = "unit ref * exn -> unit", effects = [System],
+          doc = "An interrupt for the fiber, which raises the exception where it waits or next comes to a wait, and in the fiber that called rt_interrupt_catch last at its next poll too, unless its mask holds it; one that waits already stands for this one too. The exception is the program's one for interrupts, rt_interrupt_catch's where that gave it. Nothing for a fiber that has ended."}]]
 
   (* The compiler's own primitives, which Translate makes for the code of
      functors, of dynamic modules' slots and of open constructors, and

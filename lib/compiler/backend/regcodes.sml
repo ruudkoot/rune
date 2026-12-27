@@ -3,8 +3,8 @@ structure RegCodes =
 struct
   (* the fingerprint of the register instruction set, which its .rbc
      carries; the layout's version is the stack bytecode's *)
-  val fingerprint = 3970966
-  val fingerprintHex = "003c9796"
+  val fingerprint = 7921161
+  val fingerprintHex = "0078de09"
   val HALT = 0
   val MOVE = 1
   val INT = 2
@@ -321,5 +321,5 @@ struct
   (* the image primitives (Isa.imagePrimitive): those that save or restore
      an image, or may make the world another or the fiber that runs, which
      PRIMPUSH calls *)
-  val imagePrims = ["time_sleep", "posix_fork", "posix_waitpid", "posix_read", "posix_write", "rt_save", "rt_restore", "rt_link", "rt_debug_hook", "rt_debug_mode", "rt_debug_step", "net_connect", "net_accept", "net_recv", "net_send", "net_send_bytes", "net_wait", "fiber_spawn", "fiber_yield", "fiber_end", "fiber_wait_park", "fiber_wait_until", "foreign_blocking"]
+  val imagePrims = ["time_sleep", "posix_fork", "posix_waitpid", "posix_pause", "posix_read", "posix_write", "rt_save", "rt_restore", "rt_link", "rt_debug_hook", "rt_debug_mode", "rt_debug_step", "net_connect", "net_accept", "net_recv", "net_send", "net_send_bytes", "net_wait", "fiber_spawn", "fiber_yield", "fiber_end", "fiber_wait_park", "fiber_wait_until", "foreign_blocking"]
 end

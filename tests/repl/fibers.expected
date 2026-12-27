@@ -1,0 +1,40 @@
+- = = val announce = fn : string -> unit
+- val spin = fn : int -> 'a
+- val gate = ref NONE : int Fiber.wait option ref
+- val parks = fn : unit -> unit
+- val parked = ? : Fiber.fiber
+- val it = () : unit
+- spinning
+Interrupt
+- stdIn:1:1: error: unbound variable or constructor: stuck
+- waiting
+Interrupt
+- val stop = ref false : bool ref
+val stopped = ref false : bool ref
+- val computes = fn : int -> unit
+- val busy = ? : Fiber.fiber
+- beside one that computes
+Interrupt
+- waiting beside it
+Interrupt
+- val it = () : unit
+- parked: 3
+val it = () : unit
+- = val mine = fn : int -> int
+val other = fn : int -> int
+val it = () : unit
+- breakpoint 1 at tests/repl/lib/fibers.sml:14
+- stopped at a breakpoint: in mine at tests/repl/lib/fibers.sml:14:13
+   14 |     val a = x + 1
+debug> stopped at a step: in mine at tests/repl/lib/fibers.sml:15:26
+   15 |     val () = Fiber.yield ()
+debug> another: 4
+another: 6
+stopped at a step: in mine at tests/repl/lib/fibers.sml:16:13
+   16 |     val b = a * 2
+debug> stopped at a step: in mine at tests/repl/lib/fibers.sml:17:26
+   17 |     val () = Fiber.yield ()
+debug> stopped at a step: in mine at tests/repl/lib/fibers.sml:18:13
+   18 |     val c = b + 1
+debug> val it = 31 : int
+- 

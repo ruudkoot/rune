@@ -48,6 +48,9 @@ int sys_thread_join(SysThread *t) {
     return 0;
 }
 
+void sys_thread_forget(SysThread *t) { free(t); }
+void sys_thread_hears(SysThread *self) { (void)self; }   /* (the user's interrupt has a thread of its own) */
+
 struct SysLock { SRWLOCK l; };
 struct SysCond { CONDITION_VARIABLE c; };
 

@@ -5657,6 +5657,8 @@ void sys_interrupt_leave(volatile int *flag) {
     free(gone);
 }
 
+void sys_interrupt_rings(void) { if (!interrupt_now()) TerminateProcess(GetCurrentProcess(), SIGNALLED_BY | 2); }
+
 int64_t sys_event_new(void) {
     SECURITY_ATTRIBUTES sa;
     sa.nLength = sizeof sa;

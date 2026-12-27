@@ -8,7 +8,7 @@
 #include "live.h"
 
 const uint32_t isa_fingerprint = REG_ISA_FINGERPRINT;
-const char isa_image_magic[ISA_IMAGE_MAGIC_SIZE] = "runevm image 18 isa " REG_ISA_FINGERPRINT_HEX;
+const char isa_image_magic[ISA_IMAGE_MAGIC_SIZE] = "runevm image 19 isa " REG_ISA_FINGERPRINT_HEX;
 
 static int fail(char *err, size_t errlen, const char *msg) {
     snprintf(err, errlen, "%s", msg);
@@ -840,7 +840,7 @@ int vm_frames_install(VM *vm, const FrameRecord *frames, size_t n, const char **
     vm->func = frames[n - 1].func;
     free(words);
     vm->stack_clean = vm->sp;   /* nothing above it claimed (vm.h, M6) */
-    vm->stack_room = vm_room(vm, vm->sp);
+    vm_room_set(vm, vm_room(vm, vm->sp));
     vm->barrier_at = 0;
     vm_frames_mark_low(vm, 0);
     return 1;

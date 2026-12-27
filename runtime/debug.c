@@ -82,7 +82,7 @@ int dbg_pause(VM *vm) {
     if (d->in_hook || !dbg_in_user(vm)) return 0;
     d->pending = 1;
     dbg_set_on(vm, 1);
-    vm_interrupt_bits(vm, ~0, 2 | (vm->fiber->limit_pending && !vm->fiber->interrupt_mask ? INTERRUPT_LIMIT : 0));   /* the user's taken; a pending limit's stays */
+    vm_interrupt_bits(vm, ~INTERRUPT_TURN, 2 | vm_pending_bit(vm));   /* the user's taken; a pending limit's stays */
     vm_poll_soon(vm);
     return 1;
 }
@@ -183,6 +183,9 @@ static int stop(VM *vm, Debugger *d, int event, uint32_t at, Value exn) {
 int dbg_event(VM *vm, uint32_t pc, uint32_t key) {
     Debugger *d = vm->shared->dbg;
     size_t fp = vm_frame_id(vm);
+    /* the fiber that is stepped waits, and the others go on until it comes
+       back: nothing of theirs is a line of it or an end of its step (D52) */
+    if (d->step != DBG_GO && vm->fiber != d->step_of) return 0;
     if (!frame_keys(d, fp)) return 0;
     uint32_t old = d->frame_key[fp];
     d->frame_key[fp] = key;

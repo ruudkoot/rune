@@ -1,5 +1,6 @@
 benchmark counter-fibers normal
 nostack the stack VM makes no second fiber (docs/runtime.md, Fibers)
+vmargs --slice=0
 instructions 3348703
 bytes 14317
 objects 564

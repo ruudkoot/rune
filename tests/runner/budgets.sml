@@ -96,6 +96,7 @@ struct
                name ^ ": generator produced no program"))
       val doc = args name "runedoc"
       val compile = args name "compile"
+      val vmargs = args name "vmargs"   (* the VM's options: the schedule of a program with fibers, which its counts are of *)
       (* `benchmark NAME PROFILE`: a program of the benchmark suite, on that
          profile's arguments and against its result *)
       fun benchmark [bench, profile] =
@@ -110,7 +111,7 @@ struct
               write (fromRoot input, bench ^ "\n" ^ String.concatWith " " args ^ "\n" ^ read (fromRoot (path ^ expected)));
               execute name ([compiler, target mode] @ List.map (fn s => path ^ s) sources @ ["-o", prefix ^ ".rbc"])
                       (prefix ^ ".compile.out") (prefix ^ ".stderr");
-              executeOn (fromRoot input) name ([vm, "--count", prefix ^ ".rbc"] @ argv) (prefix ^ ".stdout") (prefix ^ ".stderr");
+              executeOn (fromRoot input) name ([vm, "--count"] @ vmargs @ [prefix ^ ".rbc"] @ argv) (prefix ^ ".stdout") (prefix ^ ".stderr");
               need (List.exists (fn l => l = "SUMMARY 1 checks, 0 failed") (readLines (fromRoot (prefix ^ ".stdout"))),
                     name ^ ": the benchmark's result is wrong")
             end
@@ -143,7 +144,7 @@ struct
                        (prefix ^ ".compile.out") (prefix ^ ".stderr");
            need (exists (fromRoot (prefix ^ ".rbc")) andalso OS.FileSys.fileSize (fromRoot (prefix ^ ".rbc")) > 0,
                  name ^ ": compiler produced no bytecode");
-           execute name ([vm, "--count", prefix ^ ".rbc"] @ argv) (prefix ^ ".stdout") (prefix ^ ".stderr"))
+           execute name ([vm, "--count"] @ vmargs @ [prefix ^ ".rbc"] @ argv) (prefix ^ ".stdout") (prefix ^ ".stderr"))
     in counters (fromRoot (prefix ^ ".stderr")) @ (if lives then [mostLive log] else []) end
   fun measure config name argv = measureWith config name argv (args name "generate")
   (* the applications a generated program makes as static interpretation

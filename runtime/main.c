@@ -120,6 +120,11 @@ static void usage(void) {
         "  --intinf-stats  report backend and native arithmetic allocations\n"
         "  --processors=N  what Runtime.processors says: a number, threads (the default: the hardware\n"
         "                  threads the program may use, its quota of time among them) or cores (docs/runtime.md)\n"
+        "  --slice=N       fibers take turns by their count of instructions, N to a slice, at least 2, so that\n"
+        "                  every run of a program switches at the same places; 0: only where they give way\n"
+        "                  themselves (docs/runtime.md, Fibers)\n"
+        "  --quantum=N     without --slice, how many microseconds a fiber runs before the next that is ready\n"
+        "                  gets its turn (10000 is the default); 0: as --slice=0\n"
         "  --io=BACKEND    what serves the operations that fibers wait for: uring or epoll on Linux, port\n"
         "                  on Windows, and no other in its place; without it the first the system gives,\n"
         "                  in that order (docs/runtime.md, Operations that wait)\n"
@@ -241,6 +246,8 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
     size_t intinf_bits = 0, intinf_memory = 0;
     int intinf_mode = INTINF_AUTO, intinf_given = 0, intinf_stats = 0;
     int processors = 0, processors_given = 0;
+    size_t slice = 0, quantum = FIBER_QUANTUM;
+    int sliced = 0;
     int stack_given = 0;   /* --stack-size given: an image restored keeps the smaller of it and its own, else its own */
     int jit_check = 0, jit_given = 0;
     JitOptions jit;
@@ -271,6 +278,11 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
         } else if (strncmp(argv[i], "--processors=", 13) == 0) {
             if (!processors_arg(argv[i] + 13, &processors)) { usage(); return 2; }
             processors_given = 1;
+        } else if (strncmp(argv[i], "--slice=", 8) == 0) {
+            if (!size_arg(argv[i] + 8, &slice) || (slice > 0 && slice < FIBER_SLICE_LEAST)) { usage(); return 2; }
+            sliced = 1;
+        } else if (strncmp(argv[i], "--quantum=", 10) == 0) {
+            if (!size_arg(argv[i] + 10, &quantum) || quantum > 1000000000) { usage(); return 2; }
         } else if (strncmp(argv[i], "--io=", 5) == 0) {
             io = argv[i] + 5;
         } else if (strcmp(argv[i], "--intinf-stats") == 0) intinf_stats = 1;
@@ -420,6 +432,7 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
             vm->shared->intinf_max_bits = intinf_bits; vm->shared->intinf_gmp_memory = intinf_memory;
             vm->shared->intinf_mode = intinf_mode; vm->shared->intinf_stats = intinf_stats;
             vm->shared->processors = processors;
+            vm->shared->sliced = sliced; vm->shared->slice = slice; vm->shared->quantum = (int64_t)quantum;
         }
         if (!vm || !vm_restore(vm, restore, err, sizeof err)) {
             fprintf(stderr, "runevm: --restore: %s\n", vm ? err : "out of memory");
@@ -486,6 +499,7 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
             vm->shared->intinf_max_bits = intinf_bits; vm->shared->intinf_gmp_memory = intinf_memory;
             vm->shared->intinf_mode = intinf_mode; vm->shared->intinf_stats = intinf_stats;
             vm->shared->processors = processors;
+            vm->shared->sliced = sliced; vm->shared->slice = slice; vm->shared->quantum = (int64_t)quantum;
         }
         if (!vm || !vm_resume(vm, resume, err, sizeof err)) {
             fprintf(stderr, "runevm: --resume: %s\n", vm ? err : "out of memory");
@@ -527,6 +541,7 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
     vm->shared->intinf_max_bits = intinf_bits; vm->shared->intinf_gmp_memory = intinf_memory;
     vm->shared->intinf_mode = intinf_mode; vm->shared->intinf_stats = intinf_stats;
     vm->shared->processors = processors;
+    vm->shared->sliced = sliced; vm->shared->slice = slice; vm->shared->quantum = (int64_t)quantum;
     vm_init(vm, heap);
     vm->shared->heap_fill = (unsigned)heap_fill;
 #ifdef RUNE_CENSUS

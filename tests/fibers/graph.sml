@@ -1,6 +1,6 @@
 (* Suspensions of a graph forced by many fibers at once, where a fiber may
-   give way at any call or jump back: on bin/runevm-turns, whose fibers do
-   (runtime/fiber.h, fiber_turn), and on runevm, where the bodies give way
+   give way at any call or jump back: under a slice (runevm --slice), where fibers do
+   (runtime/fiber.h, fiber_turn), and without one, where the bodies give way
    by themselves now and then. What is printed is what holds in every order
    of the turns: each body runs once and each fiber reads the same values;
    of a suspension whose body raises, one fiber has the exception and every

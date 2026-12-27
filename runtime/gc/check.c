@@ -299,7 +299,7 @@ const char *heap_check(VM *vm, const void **at) {
     /* compiled code's limit of allocation where alloc's room ends (vm.h, vm_alloc_limit; native-frames.md, M8),
        or 0 where an interrupt made it so (D30 B) */
     if (!c.failed && vm->alloc_limit != (vm->gc_stress || !vm->alloc.from ? 0 : (uintptr_t)(vm->alloc.from + vm->alloc.size))
-        && !(vm->alloc_limit == 0 && vm->interrupt))
+        && !(vm->alloc_limit == 0 && vm_asked(vm)))
         check_fail(&c, "the limit of compiled code's allocation not where the allocation's room ends", NULL);
 #define CHECK_VALUE(v) check_value(&c, (v), "a root that is no object's")
 #define CHECK_OBJ(o) check_ptr(&c, *(o), "a root that is no object")

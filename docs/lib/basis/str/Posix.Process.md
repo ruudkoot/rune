@@ -64,6 +64,13 @@ What each means is on [`POSIX_PROCESS`](../sig/POSIX_PROCESS.md); the types are 
 
 ### fork
 
+> **Implementation** `Posix.Process.fork/one-fiber`. Of a program with
+> several fibers ([`Fiber`](../str/Fiber.md)) the child has the one that called [`fork`](../sig/POSIX_PROCESS.md#val-fork), as
+> the child of a process with several threads has one. To the child the
+> others have ended: an `unpark` of one of their waits is `false`, and a
+> lock that one of them held stays held, so that a child does best to run
+> another program. It ends when its fiber does, as by [`OS.Process.exit`](../sig/OS_PROCESS.md#val-exit).
+
 > **Implementation** `Posix.Process.fork/a-second-vm-where-there-is-none`.
 > Windows has no [`fork`](../sig/POSIX_PROCESS.md#val-fork). There the VM starts a second one of itself and
 > hands it this one's whole state -- the heap, the stacks, the program,

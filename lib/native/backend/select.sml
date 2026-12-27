@@ -1417,7 +1417,7 @@ struct
                    let val seq = #seq e
                    in N.cmp32MI (seq (), VMR, NL.VM_INTERRUPT, 0); #jcc e (N.NotEqual, sl);
                       N.ld64 (seq (), s0, VMR, NL.VM_FIBER);
-                      N.cmp32MI (seq (), s0, NL.FIBER_LIMIT_PENDING, 0); #jcc e (N.NotEqual, sl);
+                      N.cmp32MI (seq (), s0, NL.FIBER_PENDING, 0); #jcc e (N.NotEqual, sl);
                       movRR (env, #r e b, s1); N.shrRI (seq (), s1, 1);
                       N.ld32 (seq (), #d e d, s0, NL.FIBER_INTERRUPT_MASK);
                       N.st32 (seq (), s0, NL.FIBER_INTERRUPT_MASK, s1);

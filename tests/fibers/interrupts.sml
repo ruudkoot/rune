@@ -1,7 +1,8 @@
 (* The user's interrupt and the alarm where fibers wait (runtime/fiber.c,
-   idle, fiber_cut): where nothing runs the interrupt is the first fiber's,
-   whatever that waits for, and nothing that arrives is lost by it; masked,
-   it waits; and an alarm interrupts the fiber that set it. *)
+   idle, fiber_cut): the interrupt is for the fiber that asked for it last,
+   whatever that waits for and whichever runs, and nothing that arrives is
+   lost by it; masked, it waits; and an alarm interrupts the fiber that set
+   it. *)
 val stat = _prim "fiber_stat" : int -> int
 val live = 0 val ready = 1 val outside = 10
 fun drain () = if stat ready > 0 then (Fiber.yield (); drain ()) else ()
@@ -57,17 +58,12 @@ val () = say ("a write: " ^ caught (fn () => ((_prim "ref_set" : int ref * int -
 val () = reaped pid
 val () = List.app IO.close [infd, outfd]
 
-(* masked, it waits for the mask to go: here, and in a fiber's own mask, the
-   first one's being what counts where nothing runs *)
+(* masked, it waits for the mask to go: that of the fiber it is for *)
 val _ = Runtime.maskInterrupt true
 val pid = soon ()
-val () = say (caught (fn () => (OS.Process.sleep (ms 200); "slept through")))
+val () = say (caught (fn () => (reaped pid; OS.Process.sleep (ms 1); "slept through")))
 val () = say ("the mask gone: " ^ caught (fn () => (ignore (Runtime.maskInterrupt false); "missed")))
-val () = reaped pid
 
-(* an alarm: of the fiber that set it, in what it waits for and in what it
-   does, the others going on; taken back; and set again *)
-val second = Time.fromSeconds 1
 (* f in a fiber of its own, and what waits for what it gives *)
 fun apart f =
   let
@@ -77,8 +73,63 @@ fun apart f =
     ignore (Fiber.spawn (fn () => let val s = caught f in got := SOME s; case !who of SOME w => ignore (Fiber.unpark (w, s)) | NONE => () end));
     get
   end
+(* found by the poll of another, which masks it and goes on: here with the
+   fiber it is for in a park, in what comes back from a poll, and masked *)
+val stop = ref false
+fun busy () = ignore (Fiber.spawn (fn () =>
+  let val _ = Runtime.maskInterrupt true
+      fun spin n = if !stop then () else (if n mod 1000 = 0 then Fiber.yield () else (); spin (n + 1))
+  in spin 1 end))
+val () = busy ()
+val pid = soon ()
+val () = say ("while another runs: " ^ caught (fn () => Int.toString (Fiber.park (Fiber.wait ()))))
+val () = reaped pid
+val pid = soon ()
+val () = say ("and it computes too: " ^ caught (fn () => let fun spin n = spin (n + 1) in spin 0 end))
+val () = reaped pid
+val pid = soon ()
+val _ = Runtime.maskInterrupt true
+val () = say (caught (fn () => (reaped pid; Fiber.yield (); "masked")) ^ ", " ^ caught (fn () => (ignore (Runtime.maskInterrupt false); "missed")))
+
+(* another asks for it, and is kept for that where nothing else has its name;
+   once it has ended this one asks again *)
+val collect = _prim "rt_collect" : unit -> unit
+val a = apart (fn () => (ignore (Runtime.catchInterrupt ()); Int.toString (Fiber.park (Fiber.wait ()))))
+val () = Fiber.yield ()
+val () = collect ()
+val pid = soon ()
+val () = say ("another asked: " ^ a ())
+val () = reaped pid
+val () = say ("again: " ^ Bool.toString (Runtime.catchInterrupt ()))
+val pid = soon ()
+val () = say ("and it is this one's: " ^ caught (fn () => Int.toString (Fiber.park (Fiber.wait ()))))
+val () = reaped pid
+val () = (stop := true; drain ())
+
+(* a pause: of the fiber alone, until an interrupt is for it, whether that is
+   raised in it or its mask keeps it; one for another is none of its *)
+val who = ref (Fiber.self ())
+val a = apart (fn () => (who := Fiber.self (); P.pause (); "WRONG"))
+val () = drain ()
+val pid = soon ()
+val () = say ("a pause: " ^ caught (fn () => (P.pause (); "WRONG")) ^ ", with another's " ^ Int.toString (stat outside) ^ " wait")
+val () = reaped pid
+val () = Fiber.interrupt (!who)
+val () = say ("another's: " ^ a ())
+val a = apart (fn () => (ignore (Runtime.maskInterrupt true); who := Fiber.self (); P.pause ();
+                         "on, " ^ caught (fn () => (Fiber.yield (); "masked")) ^ ", " ^ caught (fn () => (ignore (Runtime.maskInterrupt false); Fiber.yield (); "missed"))))
+val () = drain ()
+val () = Fiber.interrupt (!who)
+val () = say ("a masked one's: " ^ a ())
+
+(* an alarm: of the fiber that set it, in what it waits for and in what it
+   does, the others going on; taken back; and set again *)
+val second = Time.fromSeconds 1
 val a = apart (fn () => (ignore (P.alarm second); OS.Process.sleep (Time.fromSeconds 100000); "slept"))
 val () = say ("an alarm: " ^ a ())
+val a = apart (fn () => (ignore (P.alarm second); P.pause (); "paused"))
+val () = (drain (); Runtime.collect ())   (* nothing names it but what will wake it *)
+val () = say ("in a pause: " ^ a ())
 val a = apart (fn () => (ignore (P.alarm (Time.fromSeconds 100)); let val left = P.alarm Time.zeroTime in "taken back, of " ^ Time.fmt 0 left end))
 val () = say (a ())
 val () = say ("none: " ^ Time.fmt 0 (P.alarm Time.zeroTime))
@@ -88,7 +139,7 @@ val () = say ("in what it does: " ^ a () ^ ", " ^ b ())
 (* and in a park, while another is always ready: a switch that compiled code
    makes by itself, and the place where it would go on is then not where the
    exception goes *)
-val stop = ref false
+val () = stop := false
 val a = apart (fn () => (ignore (P.alarm second); ignore (Fiber.park (Fiber.wait () : int Fiber.wait)); "WRONG"))
 val _ = Fiber.spawn (fn () => let fun spin () = if !stop then () else (Fiber.yield (); spin ()) in spin () end)
 val () = (say ("in a park beside another: " ^ a ()); stop := true; drain ())

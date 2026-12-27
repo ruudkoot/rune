@@ -83,7 +83,7 @@ sig
   val <a href="#val-shared_real_boxes">SHARED_REAL_BOXES</a> : int
   val <a href="#val-shared_linked">SHARED_LINKED</a> : int
   val <a href="#val-fiber_interrupt_mask">FIBER_INTERRUPT_MASK</a> : int
-  val <a href="#val-fiber_limit_pending">FIBER_LIMIT_PENDING</a> : int
+  val <a href="#val-fiber_pending">FIBER_PENDING</a> : int
   val <a href="#val-handler_size">HANDLER_SIZE</a> : int
   val <a href="#val-handler_pc">HANDLER_PC</a> : int
   val <a href="#val-handler_func">HANDLER_FUNC</a> : int
@@ -133,7 +133,7 @@ sig
   val <a href="#val-barrier_cards">BARRIER_CARDS</a> : int
   val <a href="#val-reg_header">REG_HEADER</a> : int
   val <a href="#val-reg_pap">REG_PAP</a> : int
-  val <a href="#val-room_slack">ROOM_SLACK</a> : int
+  val <a href="#val-native_slack">NATIVE_SLACK</a> : int
   val <a href="#val-chunk_size">CHUNK_SIZE</a> : int
   val <a href="#val-gc_card_shift">GC_CARD_SHIFT</a> : int
   val <a href="#val-gc_block_shift">GC_BLOCK_SHIFT</a> : int
@@ -525,13 +525,13 @@ val FIBER_INTERRUPT_MASK : int
 
 [`FIBER_INTERRUPT_MASK`](#val-fiber_interrupt_mask) is `offsetof(Fiber, interrupt_mask)`.
 
-### <a name="val-fiber_limit_pending"></a>`FIBER_LIMIT_PENDING`
+### <a name="val-fiber_pending"></a>`FIBER_PENDING`
 
 ```sml
-val FIBER_LIMIT_PENDING : int
+val FIBER_PENDING : int
 ```
 
-[`FIBER_LIMIT_PENDING`](#val-fiber_limit_pending) is `offsetof(Fiber, limit_pending)`.
+[`FIBER_PENDING`](#val-fiber_pending) is `offsetof(Fiber, pending)`.
 
 ### <a name="val-handler_size"></a>`HANDLER_SIZE`
 
@@ -927,13 +927,13 @@ val REG_PAP : int
 
 [`REG_PAP`](#val-reg_pap) is [`REG_PAP`](#val-reg_pap).
 
-### <a name="val-room_slack"></a>`ROOM_SLACK`
+### <a name="val-native_slack"></a>`NATIVE_SLACK`
 
 ```sml
-val ROOM_SLACK : int
+val NATIVE_SLACK : int
 ```
 
-[`ROOM_SLACK`](#val-room_slack) is [`ROOM_SLACK`](#val-room_slack).
+[`NATIVE_SLACK`](#val-native_slack) is [`NATIVE_SLACK`](#val-native_slack).
 
 ### <a name="val-chunk_size"></a>`CHUNK_SIZE`
 

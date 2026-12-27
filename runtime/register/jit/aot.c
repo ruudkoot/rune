@@ -116,7 +116,7 @@ static uint64_t nat_h_apply(VM *vm, int64_t cbo, int64_t nt) {
         break;
     }
     Value *at = vm->stack + cb + calls[target].need - NATIVE_SLACK;
-    if ((uintptr_t)at > vm->stack_room) {
+    if ((uintptr_t)at > vm_room_left(vm)) {
         /* a limit passed just now, by this call's own arguments: raised at
            the callee's poll, and the frame has room for its unit below */
         if (vm_limit_due(vm)) vm_grow_stack(vm, cb + calls[target].need);
@@ -158,7 +158,7 @@ static const void *nat_h_poll(VM *vm, int64_t entry) {
    before what it wants. */
 static const void *nat_h_growp(VM *vm, const Value *at) {
     jit_h_grow(vm, at + (NATIVE_SLACK - ROOM_SLACK));
-    return vm->interrupt ? nat_h_poll(vm, 1) : JIT_BACK;
+    return vm_asked(vm) ? nat_h_poll(vm, 1) : JIT_BACK;
 }
 
 /* nat_h_apply after the call's poll: a call through the general path may
@@ -167,7 +167,7 @@ static const void *nat_h_growp(VM *vm, const Value *at) {
    nat_h_apply's answer, a function's word (odd) or 0, or twice where the
    poll goes (nat_h_poll). */
 static uint64_t nat_h_applyp(VM *vm, int64_t cbo, int64_t nt) {
-    if (vm->interrupt) {
+    if (vm_asked(vm)) {
         const void *go = nat_h_poll(vm, 1);
         if (go != JIT_BACK) return 2 * (uint64_t)(uintptr_t)go;
     }
@@ -179,7 +179,7 @@ static uint64_t nat_h_applyp(VM *vm, int64_t cbo, int64_t nt) {
    made: its address, or twice where the poll goes and one, which no
    object's address is */
 static uint64_t nat_h_allocp(VM *vm, int kind, int contag, uint32_t n) {
-    if (vm->interrupt) {
+    if (vm_asked(vm)) {
         const void *go = nat_h_poll(vm, 0);
         if (go != JIT_BACK) return 2 * (uint64_t)(uintptr_t)go + 1;
     }
@@ -292,7 +292,7 @@ void nat_load(VM *vm, JitProgram *jit) {
     const LinkedProgram *lp = vm->shared->linked;
     const char *path = lp ? (vm->progname ? vm->progname : "the executable") : vm->shared->jit.native;
     if (!path) return;
-    if (vm->stack_room) vm_room_again(vm);   /* of an image's world, made before anything said that native code runs it (vm_slack) */
+    if (vm_room_left(vm)) vm_room_again(vm);   /* of an image's world, made before anything said that native code runs it (vm_slack) */
     char derived[4096];
     if (!lp && !*path) {
         /* beside the program: P.nat for P.rbc, else the program's name and .nat */

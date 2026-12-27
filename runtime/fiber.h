@@ -33,10 +33,12 @@
    given to that meanwhile is kept with the fiber (value, permit), as for one
    that runs, until it parks. */
 enum { FIBER_RUNS = 0,      /* the worker's (vm->fiber) */
-       FIBER_READY,         /* in the run queue */
+       FIBER_READY,         /* in the run queue: made, or what it waited for came, or a poll ended its turn */
+       FIBER_YIELDS,        /* in the run queue, from its yield, which an interrupt ends */
        FIBER_PARKED,        /* in its present wait (fiber_wait_park, fiber_wait_until) */
        FIBER_WAITS,         /* for a suspension another evaluates (vm_enter_slow) */
        FIBER_ASKS,          /* in an operation, or asleep: what it waits for comes from outside the program */
+       FIBER_PAUSES,        /* until an interrupt comes for it, masked or not (fiber_pause) */
        FIBER_ENDED,         /* a struct with no fiber: kept for the next spawn */
        FIBER_MADE };        /* one taken for a spawn, which has no fiber yet */
 
@@ -101,7 +103,7 @@ static inline void fiber_touch(VM *vm, Fiber *f) { if (!f->touched) fiber_touche
    on the fiber's stack, another fiber runs, and once the operation is over
    the primitive is called again, fiber_answer giving it the record, which
    is the primitive's to free. Nothing else of the first call is kept. It is
-   not called again where the user's interrupt ended the operation before
+   not called again where an interrupt ended the operation before
    anything came of it: `drop`, if the record has one, gives back then what
    the primitive left in it. */
 static inline int fiber_may_wait(const VM *vm) { return vm->shared->sched.bounded && !vm->callback_depth; }
@@ -114,9 +116,9 @@ int fiber_waits_for(VM *vm, int prim, int64_t ns);
 /* the operation the primitive waited for, or NULL where it is called for the
    first time. To be asked first of all */
 struct IoOp *fiber_answer(VM *vm);
-/* Fiber.again: the primitive, from 1; and that the user's interrupt is to be
-   raised as the fiber comes back, or is to wait for it at its next poll */
-enum { AGAIN_PRIM = 0x3FFF, AGAIN_POLL = 0x4000, AGAIN_CUT = 0x8000 };
+/* Fiber.again: the primitive, from 1; that C's errno is to be what it was
+   (Fiber.kept_errno); and that an interrupt is raised as the fiber comes back */
+enum { AGAIN_PRIM = 0x3FFF, AGAIN_ERRNO = 0x4000, AGAIN_CUT = 0x8000 };
 /* so many turns pass between two looks at the context while fibers are ready */
 #define FIBER_LOOK 61
 
@@ -131,31 +133,75 @@ int fiber_close_known(VM *vm, int h, int64_t *result);
 /* a descriptor closed, by that or by sys_close_fd, whose answer it gives:
    whatever closes one that the program may have named closes it here */
 int fiber_close_fd(VM *vm, int fd);
-/* in the child of a fork: what fibers waited for in the parent's operations
-   nobody brings them here, and no alarm is set */
+/* in the child of a fork: the fiber that asked for it is the program's first
+   there, and alone (D52), and no alarm is set. ends: what is to be called as
+   that one ends, where it was spawned: what the program does at its end */
 void fiber_forked(VM *vm);
+void fiber_ends(VM *vm, Value ends);
+/* whether another fiber than the running one is there, which an image does not
+   hold: the unreachable collected first */
+int fiber_others(VM *vm);
 /* and given back as the VM is released, but for a call that a helper is in */
 void fiber_io_release(VM *vm);
 /* the user's interrupt came: for its handler (sys_interrupt_catch) */
 void fiber_interrupted(void *vm);
-/* the bodies of time_sleep and posix_alarm */
+/* and was found, by a poll or a wait of the running fiber that it ended:
+   given to the fiber it is for, where that is another (D53) */
+void fiber_interrupt_given(VM *vm);
+static inline void fiber_interrupt_found(VM *vm) {
+    if ((vm_asked(vm) & 1) && vm->shared->sched.catches != vm->fiber) fiber_interrupt_given(vm);
+}
+/* the bodies of time_sleep, posix_pause and posix_alarm */
 int fiber_sleep(VM *vm, int64_t microseconds);
+int fiber_pause(VM *vm);
 int64_t fiber_alarm(VM *vm, int64_t seconds);
 /* the program is about to be replaced by another (posix_exec), whose alarm
    the system has to keep */
 void fiber_alarm_given(VM *vm);
 
-#ifdef RUNE_FIBER_TURNS
-/* bin/runevm-turns, a VM for the tests alone: from the first spawn on a
-   fiber gives the worker to the next that is ready at every second poll --
-   a call, an ENTER, a jump back -- and goes on later from that instruction,
-   len bytes long, begun again. So a program meets another's turn wherever
-   there is a poll, where runevm's fibers give way where they ask to alone.
-   0: it goes on. Compiled code leaves for the interpreter at each of its
-   polls (INTERRUPT_TURN), whose own poll counts it and whose loop then does
-   that instruction: a call's poll in the code begins the call again. */
+/* ---- preemption (D10) ----
+   A poll -- of a call, an ENTER, a jump back -- may give the worker to the
+   next fiber that is ready, the running one going behind them, to go on
+   later from the poll's instruction, len bytes long, begun again. Nowhere
+   else is a fiber taken from the worker: what a function returns besides its
+   first result travels in globals from its RET to its caller's reads
+   of them, and no poll falls between.
+   1: another fiber runs, the VM where that one goes on. 0: the running one
+   goes on, nobody else being ready, or C's frames of a callback being
+   on the worker's stack (D15).
+
+   A poll does so for one of two reasons. As a rule the monitor asks for it
+   (monitor.c), each quantum of a clock, by a bit of VM.interrupt, which
+   every poll reads as it is: nothing is added to what runs, and where a
+   program switches is another place in every run.
+
+   Under --slice=N, the deterministic schedule, a poll does so once the
+   fiber has run N instructions since it was given the worker (VM.slice_end):
+   the interpreter's loop for it asks at each (runtime/register/loop_words.h,
+   SLICE_OVER), and compiled code asks as the instruction begins, where its
+   count is exact, and leaves the instruction to that loop
+   (runtime/register/jit/compile.c, SLOW_SLICE). So a program makes the same
+   switches on every engine and in every run. */
 int fiber_turn(VM *vm, uint32_t len);
-#endif
+int fiber_asked(VM *vm, uint32_t len);   /* the same, for the monitor */
+/* a slice begins with the instruction after `instructions` */
+static inline void fiber_slice(VM *vm) {
+    if (vm->shared->slice) vm->slice_end = vm->instructions + vm->shared->slice;
+}
+/* the least slice that lets a fiber on: at one instruction it would give way
+   at the poll it came back to, for ever */
+#define FIBER_SLICE_LEAST 2
+
+/* the monitor started, where the program is to have one; and stopped, once
+   it writes nothing more. In the child of a fork its thread is not there.
+   The worker is about to sleep, or is awake again: the monitor need not
+   look meanwhile */
+typedef struct Monitor Monitor;
+void fiber_monitor_start(VM *vm);
+void fiber_monitor_stop(VM *vm);
+void fiber_monitor_forked(VM *vm);
+void fiber_monitor_asleep(Monitor *m);
+void fiber_monitor_awake(Monitor *m);
 
 /* the primitives' bodies, for prims.c */
 int fiber_spawn(VM *vm);
@@ -170,6 +216,7 @@ int fiber_wait(VM *vm);
 int fiber_wait_park(VM *vm);
 int fiber_wait_unpark(VM *vm);
 int fiber_wait_until(VM *vm);
+int fiber_interrupt(VM *vm);
 
 /* The wait w over: the fiber that it was a wait of, or NULL where it was
    over already. Whatever ends a wait ends it here and has won it where a

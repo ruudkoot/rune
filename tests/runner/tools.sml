@@ -1836,10 +1836,10 @@ struct
            (* the image as one of the format before, by its magic *)
            val bytes = read img
            val old = f "format17.img"
-           val () = if String.isPrefix "runevm image 18 isa " bytes
+           val () = if String.isPrefix "runevm image 19 isa " bytes
                     then write (old, "runevm image 17" ^ String.extract (bytes, size "runevm image 18", NONE)) else ()
          in
-           check ("an image of format 18", String.isPrefix "runevm image 18 isa " bytes);
+           check ("an image of format 19", String.isPrefix "runevm image 19 isa " bytes);
            check ("format 17 refused", vmRun ["--restore", old] = 2
                                        andalso contains (f "err", "an image of format 17, which this runevm (format 18) does not read"))
          end);

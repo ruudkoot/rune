@@ -102,6 +102,7 @@ static void copy_over(VMHost *host, VM *vm, int status, int ended) {
 static void copy_thread(SysThread *self, void *arg) {
     Copy *c = arg;
     c->self = self;
+    sys_thread_hears(self);
     c->status = c->o->run(&c->host, c->o->launch);   /* back only where nothing ran */
     wait_for_all(c);
 }

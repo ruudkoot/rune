@@ -5,7 +5,7 @@ struct
   type pid = int
 
   local
-    val fork' = _prim "posix_fork" : unit -> int
+    val fork' = _prim "posix_fork" : (unit -> unit) -> int
     val exec' = _prim "posix_exec" : string * string list * int -> int
     val exece' = _prim "posix_exece" : string * string list * string list -> int
     val waitpid' = _prim "posix_waitpid" : int * int -> int list
@@ -24,10 +24,12 @@ struct
     datatype exit_status = W_EXITED | W_EXITSTATUS of Word8.word | W_SIGNALED of signal | W_STOPPED of signal
     datatype killpid_arg = K_PROC of pid | K_SAME_GROUP | K_GROUP of pid
 
-    (* "returns NONE in the child and SOME pid in the parent" *)
+    (* "returns NONE in the child and SOME pid in the parent". The child has the
+       fiber that asked alone: where that was spawned, its return is the
+       program's end there, with what RuneExit has to do. *)
     fun fork () =
-      case check (fork' ()) of
-        0 => NONE
+      case check (fork' (fn () => RuneExit.run ())) of
+        0 => (RuneExit.forked (); NONE)
       | pid => SOME pid
 
     fun exec (path, args) = (check (exec' (path, args, 0)); raise RuneError.lastError ())

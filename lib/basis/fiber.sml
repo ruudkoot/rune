@@ -36,6 +36,7 @@ struct
       else NONE
   end
   val self = _prim "fiber_self" : unit -> unit ref
+  fun interrupt f = (_prim "fiber_interrupt" : unit ref * exn -> unit) (f, RuneInterrupt.Interrupt)
   val workers = _prim "fiber_workers" : unit -> int
 
   type 'a wait = 'a ref

@@ -12,6 +12,9 @@ SysThread *sys_thread_start(void (*run)(SysThread *self, void *arg), void *arg, 
 void sys_thread_exit(SysThread *self) { (void)self; }
 int sys_thread_join(SysThread *t) { (void)t; errno = ENOSYS; return -1; }
 
+void sys_thread_forget(SysThread *t) { (void)t; }
+void sys_thread_hears(SysThread *self) { (void)self; }
+
 /* one thread, which waits for no other */
 SysLock *sys_lock_new(void) { return malloc(1); }
 void sys_lock_free(SysLock *l) { free(l); }

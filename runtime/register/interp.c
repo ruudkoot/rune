@@ -17,151 +17,51 @@
    compiler has computed goto (__GNUC__), each case goes straight to the
    next; elsewhere, and with -DRUNE_SWITCH, a switch does. A second copy of
    the loop prints every instruction (--trace), so that the first need not
-   ask. */
-#include "reg_words.h"
-#ifdef RUNE_FIBER_TURNS
-#include "fiber.h"
-#endif
+   ask, and a third asks at each poll whether the fiber's slice is over
+   (--slice; slice_loop.c). */
+#include "loop_words.h"
 
-/* the frame on top handed to the driver, where function f has native code
-   (runtime/register/jit.h): the VM made exact first */
-#define HANDOVER(f) \
-    do { \
-        if (jit) { \
-            CodeObject *co_ = &jit->codes[(f)]; \
-            if (JIT_TIERS(vm->shared->jit.mode)) { \
-                /* the work of the frame on top too, the function called: \
-                   counting its caller's here instead was measured worse \
-                   (native-frames.md, M8; runtime/register/README.md, Tiering) */ \
-                CodeObject *me_ = &jit->codes[vm->func]; \
-                if (!me_->entry && ++me_->work >= jit->work_threshold) jit_tier_up(vm, jit, vm->func); \
-                if (!co_->entry && ++co_->calls >= jit->calls_threshold) jit_tier_up(vm, jit, (f)); \
-            } \
-            if (co_->entry && jit->stress && ++vm->jit_own.stress_count % jit->stress == 0) jit_invalidate(vm, jit, (f)); \
-            if (co_->entry) { SYNC(); vm->jit_own.at = co_->entry; vm->jit_own.handed_native++; return RUN_NATIVE; } \
-        } \
-    } while (0)
-/* a JUMP back to t, the head of a loop (M6): the function's counter, its
-   code where the counter says so, and on in the code at t where it has
-   some, the frame being the same */
-#define BACKWARD(t) \
-    do { \
-        if (jit) { \
-            CodeObject *co_ = &jit->codes[vm->func]; \
-            if (!co_->entry && JIT_TIERS(vm->shared->jit.mode) && ++co_->work >= jit->work_threshold) jit_tier_up(vm, jit, vm->func); \
-            if (co_->entry) { \
-                const void *at_ = jit_osr(co_, (t)); \
-                if (at_) { pc = (t); SYNC(); vm->jit_own.at = at_; vm->jit_own.osr_entries++; return RUN_NATIVE; } \
-            } \
-        } \
-    } while (0)
-/* the user's interrupt, where one waits and the mask lets it, raised at
-   this instruction as RAISE raises (VM.interrupt; D11): at a jump back and
-   at a call, before either does anything -- and, at a call alone, a limit
-   the program catches (vm.h, INTERRUPT_LIMIT). The test is of the flag whole,
-   as it was before the debugger, and what it found is the cold path's to
-   tell (poll_slow): the interrupt raised, the mask's wait, or -- where the
-   debugger makes the interrupt a pause, or has put debug mode on -- the
-   instruction, len bytes back, left to the debug loop, uncounted. Not a
-   do-while: NEXT is `continue` in the switch's loop. */
-#define POLL_AT(len, call) \
-    if (vm->interrupt) { \
-        SYNC(); \
-        switch (poll_slow(vm, (len), (call))) { \
-        case 1: RELOAD(); RAISED(); NEXT; \
-        case 2: return RUN_INTERP; \
-        TURNED() \
-        default: break; \
-        } \
-    } else (void)0
-#ifdef RUNE_FIBER_TURNS   /* another fiber's turn (runtime/fiber.h, fiber_turn) */
-#define TURNED() case PRIM_SWITCHED: RELOAD(); RESUME_NATIVE(vm->func, pc); NEXT;
-#else
-#define TURNED()
-#endif
-/* a call's poll, which raises a limit the program catches too (vm_limit_due),
-   and a jump back's, which does not */
-#define POLL(len) POLL_AT((len), 1)
-#define POLL_BACK(len) POLL_AT((len), 0)
 /* 0: on (the mask holds the interrupt, or nothing a jump back raises
    waits); 1: raised; 2: the VM at the instruction's start for the debug
-   loop (runtime/debug.c). Out of the loops' way, so that their code is
+   loop (runtime/debug.c); 3: another fiber runs, for the monitor asked for
+   a turn, and the VM is where that one goes on. Out of the loops' way, so that their code is
    what it was. */
 #if defined(__GNUC__)
 __attribute__((noinline, cold))
 #endif
-static int poll_slow(VM *vm, uint32_t len, int call) {
-#ifdef RUNE_FIBER_TURNS
-    if (fiber_turn(vm, len)) return PRIM_SWITCHED;
-#endif
-    if (!(vm->interrupt & 2) && vm->fiber->interrupt_mask) return 0;
-    if ((vm->interrupt & 2) || ((vm->interrupt & 1) && vm->shared->dbg && vm->shared->dbg->pauses && dbg_pause(vm))) {
+int reg_poll_slow(VM *vm, uint32_t len, int call) {
+    if (vm_debug_leaves(vm)) {
         vm->pc -= len;
         vm->instructions--;
         return 2;
     }
+    fiber_interrupt_found(vm);
+    if (vm_asked(vm) & INTERRUPT_TURN) {
+        vm_interrupt_bits(vm, INTERRUPT_TURN, 0);   /* taken, before the turn */
+        if (fiber_asked(vm, len)) return 3;
+    }
     /* a limit the program catches, at a call alone (vm_limit_due), first */
     if (call && vm_limit_due(vm)) { vm_limit_raise(vm); return 1; }
-    if (!(vm->interrupt & 1)) return 0;
+    if (!vm_interrupted(vm)) return 0;
     vm_interrupt(vm);
     return 1;
 }
-/* the debug loop's look at an instruction (loop_debug, below); nothing in
-   the others */
-#define DBG_CHECK() ((void)0)
-/* a primitive put debug mode on (PRIMPUSH, PRIM_NEW_WORLD): the program to
-   the driver, which runs the debug loop */
-#define DEBUG_BEGUN() do { if (vm->shared->dbg && vm->shared->dbg->on) { SYNC(); return RUN_INTERP; } } while (0)
-/* on at pc in the code of function f, where it has some and a run begins
-   there (M6): a return into a frame that kept no native address, a raise
-   into a handler that kept none */
-#define RESUME_NATIVE(f, at_pc) \
-    do { \
-        if (jit && jit->codes[(f)].entry) { \
-            const void *at_ = jit_osr(&jit->codes[(f)], (at_pc)); \
-            if (at_) { SYNC(); vm->jit_own.at = at_; vm->jit_own.osr_entries++; return RUN_NATIVE; } \
-        } \
-    } while (0)
-/* a return into native code, at the address the frame kept */
-#define RETURN_NATIVE(at_) do { SYNC(); vm->jit_own.at = (at_); vm->jit_own.handed_native++; return RUN_NATIVE; } while (0)
-/* a return into compiled code, at the landing of the return word w, which
-   takes the value v from the VM (the enter stub) with the frame that
-   returns as it is: its landing pops it (native-frames.md, M4) */
-#define RETURN_LANDING(w, v) \
-    do { \
-        if (jit) { \
-            SYNC(); \
-            vm->ret_value = (v); \
-            vm->jit_own.at = (const void *)(uintptr_t)((w) - JIT_RET_BIAS); \
-            vm->jit_own.handed_native++; \
-            return RUN_NATIVE; \
-        } \
-    } while (0)
-/* the program became another (Runtime.restore): the JIT's view of it again */
-#define NEW_PROGRAM() (jit = RUN_JIT && !vm->shared->trace ? jit_program(vm) : NULL)
-/* after a raise (vm_raise, which left the handler it took at hp): on in the
-   handler's native code where it has some, else the next instruction */
-#define RAISED() \
-    do { \
-        if (jit && vm->handlers[vm->hp].native) RETURN_NATIVE(vm->handlers[vm->hp].native); \
-        RESUME_NATIVE(vm->func, pc); \
-        NEXT; \
-    } while (0)
 
 #define LOOP_NAME loop_fast
 #define TRACED 0
+#define SLICED 0
 #include "reg_loop.h"
 #undef LOOP_NAME
 #undef TRACED
+#undef SLICED
 
 #define LOOP_NAME loop_traced
 #define TRACED 1
+#define SLICED 1
 #include "reg_loop.h"
 #undef LOOP_NAME
 #undef TRACED
-
-/* the debug loop (runtime/register/debug_loop.c) */
-int loop_debug(VM *vm, JitProgram *jit);
+#undef SLICED
 
 /* Room on the stack for every frame there is to go as deep as its function
    does: the loop's pushes do not check. A frame made by vm_start or read
@@ -229,7 +129,7 @@ int vm_loop(VM *vm) {
             if (at) { vm->jit_own.at = at; vm->jit_own.osr_entries++; r = RUN_NATIVE; }
         }
         if (r == RUN_NATIVE) r = jit_run(vm, jit, vm->jit_own.at);
-        else r = vm->shared->trace ? loop_traced(vm, jit) : loop_fast(vm, jit);
+        else r = vm->shared->trace ? loop_traced(vm, jit) : vm->shared->slice ? loop_sliced(vm, jit) : loop_fast(vm, jit);
         if (r == RUN_HALT) return 0;
     }
 }

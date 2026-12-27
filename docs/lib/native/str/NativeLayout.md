@@ -29,7 +29,7 @@ What each means is on [`NATIVE_LAYOUT`](../sig/NATIVE_LAYOUT.md); the types are 
 | val | [`CHUNK_SIZE`](../sig/NATIVE_LAYOUT.md#val-chunk_size) | `int` |
 | val | [`CLOSURE_NARY0`](../sig/NATIVE_LAYOUT.md#val-closure_nary0) | `int` |
 | val | [`FIBER_INTERRUPT_MASK`](../sig/NATIVE_LAYOUT.md#val-fiber_interrupt_mask) | `int` |
-| val | [`FIBER_LIMIT_PENDING`](../sig/NATIVE_LAYOUT.md#val-fiber_limit_pending) | `int` |
+| val | [`FIBER_PENDING`](../sig/NATIVE_LAYOUT.md#val-fiber_pending) | `int` |
 | val | [`FRAME_BASE`](../sig/NATIVE_LAYOUT.md#val-frame_base) | `int` |
 | val | [`FRAME_CLOSURE`](../sig/NATIVE_LAYOUT.md#val-frame_closure) | `int` |
 | val | [`FRAME_FUNC`](../sig/NATIVE_LAYOUT.md#val-frame_func) | `int` |
@@ -61,6 +61,7 @@ What each means is on [`NATIVE_LAYOUT`](../sig/NATIVE_LAYOUT.md); the types are 
 | val | [`K_STRING`](../sig/NATIVE_LAYOUT.md#val-k_string) | `int` |
 | val | [`K_THUNK`](../sig/NATIVE_LAYOUT.md#val-k_thunk) | `int` |
 | val | [`K_TUPLE`](../sig/NATIVE_LAYOUT.md#val-k_tuple) | `int` |
+| val | [`NATIVE_SLACK`](../sig/NATIVE_LAYOUT.md#val-native_slack) | `int` |
 | val | [`OBJ_CONTAG`](../sig/NATIVE_LAYOUT.md#val-obj_contag) | `int` |
 | val | [`OBJ_FIELDS`](../sig/NATIVE_LAYOUT.md#val-obj_fields) | `int` |
 | val | [`OBJ_KIND`](../sig/NATIVE_LAYOUT.md#val-obj_kind) | `int` |
@@ -73,7 +74,6 @@ What each means is on [`NATIVE_LAYOUT`](../sig/NATIVE_LAYOUT.md); the types are 
 | val | [`REAL_ROT_SHIFT`](../sig/NATIVE_LAYOUT.md#val-real_rot_shift) | `int` |
 | val | [`REG_HEADER`](../sig/NATIVE_LAYOUT.md#val-reg_header) | `int` |
 | val | [`REG_PAP`](../sig/NATIVE_LAYOUT.md#val-reg_pap) | `int` |
-| val | [`ROOM_SLACK`](../sig/NATIVE_LAYOUT.md#val-room_slack) | `int` |
 | val | [`SHARED_BUILTIN_EXNS`](../sig/NATIVE_LAYOUT.md#val-shared_builtin_exns) | `int` |
 | val | [`SHARED_LINKED`](../sig/NATIVE_LAYOUT.md#val-shared_linked) | `int` |
 | val | [`SHARED_REAL_BOXES`](../sig/NATIVE_LAYOUT.md#val-shared_real_boxes) | `int` |

@@ -1,5 +1,6 @@
 benchmark nqueens-fibers normal
 nostack the stack VM makes no second fiber (docs/runtime.md, Fibers)
+vmargs --slice=0
 instructions 4711749
 bytes 487124
 objects 20142

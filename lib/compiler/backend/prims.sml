@@ -552,7 +552,8 @@ struct
     ("fiber_wait_unpark", 546, 2),
     ("fiber_wait_until", 547, 3),
     ("rt_io_backend", 548, 1),
-    ("foreign_blocking", 549, 2)
+    ("foreign_blocking", 549, 2),
+    ("fiber_interrupt", 550, 2)
   ]
   val byName =
     List.foldl (fn ((n, i, a), m) => StringMap.insert (m, n, (i, a))) StringMap.empty table
@@ -924,7 +925,7 @@ struct
             (* os_desc_kind *) ([1], 1),
             (* os_poll *) ([7, 7, 1], 7),
             (* posix_const *) ([6], 1),
-            (* posix_fork *) ([8], 1),
+            (* posix_fork *) ([6], 1),
             (* posix_exec *) ([6, 7, 1], 1),
             (* posix_exece *) ([6, 7, 7], 1),
             (* posix_spawn *) ([6, 7, 7, 1, 7], 1),
@@ -1301,7 +1302,8 @@ struct
             (* fiber_wait_unpark *) ([6, 0], 5),
             (* fiber_wait_until *) ([6, 1, 6], 5),
             (* rt_io_backend *) ([8], 6),
-            (* foreign_blocking *) ([10, 6], 6)]);
+            (* foreign_blocking *) ([10, 6], 6),
+            (* fiber_interrupt *) ([6, 6], 8)]);
          repsAt i)
   fun repsOf name = case find name of SOME (i, _) => repsAt i | NONE => NONE
   (* what each primitive may do, by its number (effectsAt) or its
@@ -1867,7 +1869,8 @@ struct
             (* fiber_wait_unpark *) (64, 63, 63),
             (* fiber_wait_until *) (79, 63, 63),
             (* rt_io_backend *) (72, 63, 63),
-            (* foreign_blocking *) (79, 63, 63)]);
+            (* foreign_blocking *) (79, 63, 63),
+            (* fiber_interrupt *) (64, 63, 63)]);
          effectsAt i)
   fun effectsOf name = case find name of SOME (i, _) => effectsAt i | NONE => NONE
 end
@@ -2064,7 +2067,7 @@ struct
              (* os_desc_kind *) ([Con ("int", [])], Con ("int", [])),
              (* os_poll *) ([Con ("list", [Con ("int", [])]), Con ("list", [Con ("int", [])]), Con ("int", [])], Con ("list", [Con ("int", [])])),
              (* posix_const *) ([Con ("string", [])], Con ("int", [])),
-             (* posix_fork *) ([Con ("unit", [])], Con ("int", [])),
+             (* posix_fork *) ([Arrow (Con ("unit", []), Con ("unit", []))], Con ("int", [])),
              (* posix_exec *) ([Con ("string", []), Con ("list", [Con ("string", [])]), Con ("int", [])], Con ("int", [])),
              (* posix_exece *) ([Con ("string", []), Con ("list", [Con ("string", [])]), Con ("list", [Con ("string", [])])], Con ("int", [])),
              (* posix_spawn *) ([Con ("string", []), Con ("list", [Con ("string", [])]), Con ("list", [Con ("string", [])]), Con ("int", []), Con ("list", [Con ("int", [])])], Con ("int", [])),
@@ -2441,7 +2444,8 @@ struct
              (* fiber_wait_unpark *) ([Con ("ref", [Var 0]), Var 0], Con ("bool", [])),
              (* fiber_wait_until *) ([Con ("ref", [Var 0]), Con ("int", []), Tuple [Con ("exn", []), Con ("exn", [])]], Con ("bool", [])),
              (* rt_io_backend *) ([Con ("unit", [])], Con ("string", [])),
-             (* foreign_blocking *) ([Con ("Word64.word", []), Con ("string", [])], Tuple [Con ("bool", []), Con ("Word64.word", []), Con ("string", []), Con ("string", []), Con ("int", []), Con ("Word32.word", [])])]
+             (* foreign_blocking *) ([Con ("Word64.word", []), Con ("string", [])], Tuple [Con ("bool", []), Con ("Word64.word", []), Con ("string", []), Con ("string", []), Con ("int", []), Con ("Word32.word", [])]),
+             (* fiber_interrupt *) ([Con ("ref", [Con ("unit", [])]), Con ("exn", [])], Con ("unit", []))]
         in types := SOME v; v end
   (* find name = SOME (parameters, result) *)
   fun find name = case Prims.find name of SOME (i, _) => SOME (Vector.sub (all (), i)) | NONE => NONE
