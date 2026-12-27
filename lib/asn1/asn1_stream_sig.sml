@@ -1,6 +1,7 @@
-(* Constant-memory O(depth) streaming pull reader, pure 1-byte-chunk-invariant
-   push decoder, streaming RFC 7468 PEM frame reader, and symmetric streaming
-   TLV/CER writer for ITU-T X.690 BER, DER, and CER.
+(* Constant-memory O(depth) streaming X.690 BER/DER/CER and PEM codecs.
+
+   Provides a pull reader, a pure 1-byte-chunk-invariant push decoder, a
+   streaming RFC 7468 PEM frame reader, and a symmetric TLV/CER writer.
 
    Area: Data formats *)
 signature ASN1_STREAM =

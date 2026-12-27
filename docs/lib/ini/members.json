@@ -1,7 +1,7 @@
 {
  "signatures": {
   "INI": {
-   "doc": "High-level multi-dialect INI data model, parsing, dialect-aware lookups,\ninterpolation, typed getters, `lib/pretty` layout, `lib/json` bridge,\ndiff/merge, and atomic file persistence.\n\nPreserves section order and multi-valued key order while supporting\ndialect-specific case folding, `[section \"subsection\"]`, Freedesktop\nlocalized keys `Key[locale]`, systemd empty-reset, Git typed values, and\nPython `BasicInterpolation` / `ExtendedInterpolation`.\n\n",
+   "doc": "High-level multi-dialect INI data model, parsing, lookups, interpolation,\ntyped getters, Pretty layout, JSON bridge, diff/merge, and atomic I/O.\n\nPreserves section order and multi-valued key order while supporting\ndialect-specific case folding, `[section \"subsection\"]`, Freedesktop\nlocalized keys `Key[locale]`, systemd empty-reset, Git typed values, and\nPython `BasicInterpolation` / `ExtendedInterpolation`.\n\n",
    "page": "sig/INI.md",
    "members": [
     {
@@ -1598,7 +1598,7 @@
    ]
   },
   "INI_PATH": {
-   "doc": "Structured path expressions for addressing root keys, sections, Git\nsubsections, keys, and multi-valued entry occurrences in INI documents,\nwith RFC 6901 JSON Pointer interoperability.\n\n",
+   "doc": "Structured path expressions for addressing INI root keys, sections,\nsubsections, keys, and indexed entries, with RFC 6901 JSON Pointer support.\n\n",
    "page": "sig/INI_PATH.md",
    "members": [
     {
@@ -1709,7 +1709,7 @@
    ]
   },
   "INI_POS": {
-   "doc": "Source positions, spans, and structured diagnostics for INI lexing,\nparsing, encoding conversion, interpolation, path lookup, lossless editing,\nand emission.\n\nByte offsets use Rune's 63-bit `int` so streaming multi-gigabyte INI inputs\nworks without overflow or heap allocation. Line and column numbers are\n1-based, with columns counted in Unicode scalar values.\n\n",
+   "doc": "Source positions, spans, and structured diagnostics for INI parsing,\nencoding, interpolation, path lookup, lossless editing, and emission.\n\nByte offsets use `IntInf.int` via `SourcePos.pos` so streaming multi-gigabyte\nINI inputs works without overflow. Line and column numbers are 1-based, with\ncolumns counted in Unicode scalar values.\n\n",
    "page": "sig/INI_POS.md",
    "members": [
     {

@@ -16,9 +16,8 @@
 structure Ucum :> UCUM
 ```
 
-Unified Code for Units of Measure (UCUM v2.1, Regenstrief Institute / ISO
-11240\) parser, validator, formatter, canonicalizer, and non-linear special
-unit evaluator over the demand-loaded `UcumData` table.
+Unified Code for Units of Measure (UCUM v2.1) parser, validator, formatter,
+canonicalizer, and non-linear special unit evaluator.
 
 ## Members
 

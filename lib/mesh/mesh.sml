@@ -111,7 +111,8 @@ struct
           if components < 1 then
             MeshError.fail (MeshError.InvalidAttribute, "MESH_CUSTOM_COMPONENTS",
               scope ^ " custom attribute '" ^ k ^ "' has components < 1")
-          else if RealVector.length data <> components * count then
+          else if RealVector.length data mod components <> 0
+                  orelse RealVector.length data div components <> count then
             MeshError.fail (MeshError.InvalidAttribute, "MESH_CUSTOM_LENGTH",
               scope ^ " custom attribute '" ^ k ^ "' length mismatch")
           else
@@ -120,7 +121,8 @@ struct
           if components < 1 then
             MeshError.fail (MeshError.InvalidAttribute, "MESH_CUSTOM_COMPONENTS",
               scope ^ " custom attribute '" ^ k ^ "' has components < 1")
-          else if Vector.length data <> components * count then
+          else if Vector.length data mod components <> 0
+                  orelse Vector.length data div components <> count then
             MeshError.fail (MeshError.InvalidAttribute, "MESH_CUSTOM_LENGTH",
               scope ^ " custom attribute '" ^ k ^ "' length mismatch")
           else ()) attrs
@@ -716,12 +718,52 @@ struct
             Array.vector arr
           end
       val nmOpt = Geom3d.normalMatrix4 xform
+      val nmDeltaMatOpt =
+        case nmOpt of
+          NONE => NONE
+        | SOME nm =>
+            let
+              val c = Geom3d.toCols4 nm
+              val m00 = Vector.sub (c, 0) val m10 = Vector.sub (c, 1) val m20 = Vector.sub (c, 2)
+              val m01 = Vector.sub (c, 4) val m11 = Vector.sub (c, 5) val m21 = Vector.sub (c, 6)
+              val m02 = Vector.sub (c, 8) val m12 = Vector.sub (c, 9) val m22 = Vector.sub (c, 10)
+              val maxNm =
+                Real.max (Real.max (Real.abs m00, Real.max (Real.abs m01, Real.abs m02)),
+                  Real.max (Real.max (Real.abs m10, Real.max (Real.abs m11, Real.abs m12)),
+                    Real.max (Real.abs m20, Real.max (Real.abs m21, Real.abs m22))))
+            in
+              if maxNm <= 0.0 orelse not (Real.isFinite maxNm) then NONE
+              else
+                let
+                  val s00 = m00 / maxNm val s10 = m10 / maxNm val s20 = m20 / maxNm
+                  val s01 = m01 / maxNm val s11 = m11 / maxNm val s21 = m21 / maxNm
+                  val s02 = m02 / maxNm val s12 = m12 / maxNm val s22 = m22 / maxNm
+                  val detS = Geom3d.det3x3 ((s00, s01, s02), (s10, s11, s12), (s20, s21, s22))
+                  val k =
+                    if Real.isFinite detS andalso Real.abs detS > 0.0 then
+                      let val r = Math.pow (Real.abs detS, ~1.0 / 3.0)
+                      in if Real.isFinite r then r else 1.0 end
+                    else 1.0
+                in
+                  SOME (s00 * k, s01 * k, s02 * k,
+                        s10 * k, s11 * k, s12 * k,
+                        s20 * k, s21 * k, s22 * k)
+                end
+            end
       fun xformNormal v =
         case nmOpt of
           NONE => Geom3d.zeroVec3
         | SOME nm =>
-            if Real.== (Geom3d.normSq3 v, 0.0) then Geom3d.zeroVec3
+            if Real.== (#dx v, 0.0) andalso Real.== (#dy v, 0.0) andalso Real.== (#dz v, 0.0) then
+              Geom3d.zeroVec3
             else Geom3d.normalize3 (Geom3d.transformVec4 (nm, v))
+      fun xformNormalDelta v =
+        case nmDeltaMatOpt of
+          NONE => Geom3d.zeroVec3
+        | SOME (a00, a01, a02, a10, a11, a12, a20, a21, a22) =>
+            {dx = a00 * #dx v + a01 * #dy v + a02 * #dz v,
+             dy = a10 * #dx v + a11 * #dy v + a12 * #dz v,
+             dz = a20 * #dx v + a21 * #dy v + a22 * #dz v}
       val normals' = Option.map (fn ns => mapVec3RealVec (xformNormal, ns)) (#normals m)
       val tangents' =
         case #tangents m of
@@ -767,7 +809,7 @@ struct
         Vector.map (fn mt => {
           name = #name mt,
           positionDeltas = mapVec3RealVec (fn v => Geom3d.transformVec4 (xform, v), #positionDeltas mt),
-          normalDeltas = Option.map (fn ns => mapVec3RealVec (xformNormal, ns)) (#normalDeltas mt),
+          normalDeltas = Option.map (fn ns => mapVec3RealVec (xformNormalDelta, ns)) (#normalDeltas mt),
           tangentDeltas = Option.map (fn ts => mapVec3RealVec (fn v => Geom3d.transformVec4 (xform, v), ts)) (#tangentDeltas mt)
         }) (#morphTargets m)
     in
@@ -833,10 +875,15 @@ struct
       val () = loop 0
       val normals' =
         Option.map (fn ns => RealVector.map Real.~ ns) (#normals m)
+      val tangents' =
+        Option.map (fn ts =>
+          RealVector.tabulate (RealVector.length ts, fn i =>
+            if i mod 4 = 3 then ~(RealVector.sub (ts, i))
+            else RealVector.sub (ts, i))) (#tangents m)
     in
       fromRaw {
         name = #name m, positions = #positions m, indices = Array.vector arr,
-        normals = normals', tangents = #tangents m, texcoords0 = #texcoords0 m,
+        normals = normals', tangents = tangents', texcoords0 = #texcoords0 m,
         texcoords1 = #texcoords1 m, colors = #colors m, joints = #joints m,
         weights = #weights m, materialIds = #materialIds m,
         morphTargets = #morphTargets m, customVertexAttrs = #customVertexAttrs m,
@@ -865,13 +912,30 @@ struct
 
   (* ---- Face/vertex normals and MikkTSpace tangents ---- *)
 
+  fun maxAbsVec3 ({dx, dy, dz} : Geom3d.vec3) : real =
+    Real.max (Real.abs dx, Real.max (Real.abs dy, Real.abs dz))
+
+  fun safeUnitTriNormal (p0 : Geom3d.point3, p1 : Geom3d.point3, p2 : Geom3d.point3) : Geom3d.vec3 =
+    let
+      val e1 = Geom3d.diff3 (p1, p0)
+      val e2 = Geom3d.diff3 (p2, p0)
+      val m1 = maxAbsVec3 e1
+      val m2 = maxAbsVec3 e2
+    in
+      if m1 <= 0.0 orelse m2 <= 0.0 orelse not (Real.isFinite m1) orelse not (Real.isFinite m2) then
+        Geom3d.zeroVec3
+      else
+        Geom3d.normalize3 (Geom3d.cross3 (
+          Geom3d.scale3 (1.0 / m1, e1),
+          Geom3d.scale3 (1.0 / m2, e2)))
+    end
+
   fun computeFaceNormals (m : t) : Geom3d.vec3 vector =
     let
       val tCount = triangleCount m
     in
       Vector.tabulate (tCount, fn f =>
-        let val (p0, p1, p2) = trianglePositions (m, f)
-        in Geom3d.normalize3 (Geom3d.triangleNormal3 (p0, p1, p2)) end)
+        safeUnitTriNormal (trianglePositions (m, f)))
     end
 
   fun computeNormalsNoSplit (mode : normal_mode, m : t) : RealVector.vector =
@@ -879,6 +943,16 @@ struct
       val vCount = vertexCount m
       val tCount = triangleCount m
       val acc = RealArray.array (3 * vCount, 0.0)
+      val areaScaleInv =
+        case bounds m of
+          Geom3d.EmptyBox3 => 1.0
+        | Geom3d.Box3 b =>
+            let
+              val s = Real.max (#maxX b - #minX b,
+                        Real.max (#maxY b - #minY b, #maxZ b - #minZ b))
+            in
+              if s > 0.0 andalso Real.isFinite s then 1.0 / s else 1.0
+            end
       fun addTo (vi, w, n : Geom3d.vec3) =
         (RealArray.update (acc, 3 * vi, RealArray.sub (acc, 3 * vi) + w * #dx n);
          RealArray.update (acc, 3 * vi + 1, RealArray.sub (acc, 3 * vi + 1) + w * #dy n);
@@ -891,15 +965,20 @@ struct
             val p0 = vertexPos (m, i0)
             val p1 = vertexPos (m, i1)
             val p2 = vertexPos (m, i2)
-            val rawN = Geom3d.triangleNormal3 (p0, p1, p2)
           in
             case mode of
               AreaWeighted =>
-                (addTo (i0, 1.0, rawN);
-                 addTo (i1, 1.0, rawN);
-                 addTo (i2, 1.0, rawN))
+                let
+                  val e01 = Geom3d.scale3 (areaScaleInv, Geom3d.diff3 (p1, p0))
+                  val e02 = Geom3d.scale3 (areaScaleInv, Geom3d.diff3 (p2, p0))
+                  val rawN = Geom3d.cross3 (e01, e02)
+                in
+                  addTo (i0, 1.0, rawN);
+                  addTo (i1, 1.0, rawN);
+                  addTo (i2, 1.0, rawN)
+                end
             | UniformWeighted =>
-                let val n = Geom3d.normalize3 rawN
+                let val n = safeUnitTriNormal (p0, p1, p2)
                 in
                   addTo (i0, 1.0, n);
                   addTo (i1, 1.0, n);
@@ -907,7 +986,7 @@ struct
                 end
             | _ =>
                 let
-                  val n = Geom3d.normalize3 rawN
+                  val n = safeUnitTriNormal (p0, p1, p2)
                   val e01 = Geom3d.diff3 (p1, p0)
                   val e02 = Geom3d.diff3 (p2, p0)
                   val e12 = Geom3d.diff3 (p2, p1)
@@ -944,6 +1023,11 @@ struct
 
   fun computeCreaseNormals (maxAngle : real, m : t) : t =
     let
+      val () =
+        if not (Real.isFinite maxAngle) orelse maxAngle < 0.0 then
+          MeshError.fail (MeshError.Degenerate, "MESH_BAD_CREASE_ANGLE",
+            "CreaseAngle threshold must be finite and non-negative")
+        else ()
       val vCount = vertexCount m
       val tCount = triangleCount m
       val faceNormals = computeFaceNormals m
@@ -973,17 +1057,18 @@ struct
         in
           initOrig 0
         end
-      fun smoothNeighbors ((f1, _, a1, b1), (f2, _, a2, b2)) =
-        (a1 = a2 orelse a1 = b2 orelse b1 = a2 orelse b1 = b2)
-        andalso
+      fun smoothFaces (f1, f2) =
         let
           val n1 = Vector.sub (faceNormals, f1)
           val n2 = Vector.sub (faceNormals, f2)
         in
-          Real.== (Geom3d.normSq3 n1, 0.0)
-          orelse Real.== (Geom3d.normSq3 n2, 0.0)
-          orelse Geom3d.angle3 (n1, n2) <= maxAngle
+          Geom3d.normSq3 n1 > 0.0
+          andalso Geom3d.normSq3 n2 > 0.0
+          andalso Geom3d.angle3 (n1, n2) <= maxAngle
         end
+      fun smoothNeighbors ((f1, _, a1, b1), (f2, _, a2, b2)) =
+        (a1 = a2 orelse a1 = b2 orelse b1 = a2 orelse b1 = b2)
+        andalso smoothFaces (f1, f2)
       fun processVert v =
         if v >= vCount then ()
         else
@@ -995,20 +1080,59 @@ struct
             else
               let
                 val visited = Array.array (k, false)
+                val spokeMap =
+                  if k <= 16 then IntMap.empty
+                  else
+                    let
+                      fun addSpoke (mp, w, j) =
+                        let val cur = case IntMap.find (mp, w) of SOME xs => xs | NONE => []
+                        in IntMap.insert (mp, w, j :: cur) end
+                      fun build (j, mp) =
+                        if j >= k then mp
+                        else
+                          let val (_, _, a, b) = Vector.sub (inc, j)
+                          in build (j + 1, addSpoke (addSpoke (mp, a, j), b, j)) end
+                    in
+                      build (0, IntMap.empty)
+                    end
                 fun bfs (queue, comp) =
                   case queue of
                     [] => comp
                   | q :: qs =>
                       let
-                        val eQ = Vector.sub (inc, q)
-                        fun scan (j, qAcc, cAcc) =
-                          if j >= k then (qAcc, cAcc)
-                          else if Array.sub (visited, j) then scan (j + 1, qAcc, cAcc)
-                          else if smoothNeighbors (eQ, Vector.sub (inc, j)) then
-                            (Array.update (visited, j, true);
-                             scan (j + 1, j :: qAcc, Vector.sub (inc, j) :: cAcc))
-                          else scan (j + 1, qAcc, cAcc)
-                        val (qs', comp') = scan (0, qs, comp)
+                        val eQ as (fQ, _, aQ, bQ) = Vector.sub (inc, q)
+                        val (qs', comp') =
+                          if k <= 16 then
+                            let
+                              fun scan (j, qAcc, cAcc) =
+                                if j >= k then (qAcc, cAcc)
+                                else if Array.sub (visited, j) then scan (j + 1, qAcc, cAcc)
+                                else if smoothNeighbors (eQ, Vector.sub (inc, j)) then
+                                  (Array.update (visited, j, true);
+                                   scan (j + 1, j :: qAcc, Vector.sub (inc, j) :: cAcc))
+                                else scan (j + 1, qAcc, cAcc)
+                            in
+                              scan (0, qs, comp)
+                            end
+                          else
+                            let
+                              fun visitSpoke (w, qAcc, cAcc) =
+                                case IntMap.find (spokeMap, w) of
+                                  NONE => (qAcc, cAcc)
+                                | SOME js =>
+                                    List.foldl (fn (j, (qa, ca)) =>
+                                      if Array.sub (visited, j) then (qa, ca)
+                                      else
+                                        let val eJ as (fJ, _, _, _) = Vector.sub (inc, j)
+                                        in
+                                          if smoothFaces (fQ, fJ) then
+                                            (Array.update (visited, j, true); (j :: qa, eJ :: ca))
+                                          else (qa, ca)
+                                        end) (qAcc, cAcc) js
+                              val (q1, c1) = visitSpoke (aQ, qs, comp)
+                            in
+                              visitSpoke (bQ, q1, c1)
+                            end
                       in
                         bfs (qs', comp')
                       end
@@ -1131,37 +1255,54 @@ struct
                 val e1 = Geom3d.diff3 (p1, p0)
                 val e2 = Geom3d.diff3 (p2, p0)
                 val e12 = Geom3d.diff3 (p2, p1)
-                val du1 = u1 - u0
-                val dv1 = v1 - v0
-                val du2 = u2 - u0
-                val dv2 = v2 - v0
-                val det = du1 * dv2 - du2 * dv1
+                val du1Raw = u1 - u0
+                val dv1Raw = v1 - v0
+                val du2Raw = u2 - u0
+                val dv2Raw = v2 - v0
+                val uvScale = Real.max (Real.max (Real.abs du1Raw, Real.abs dv1Raw),
+                                        Real.max (Real.abs du2Raw, Real.abs dv2Raw))
+                val posScale = Real.max (maxAbsVec3 e1, maxAbsVec3 e2)
               in
-                if Real.abs det > 1.0e~20 andalso Real.isFinite det then
+                if uvScale > 0.0 andalso Real.isFinite uvScale
+                   andalso posScale > 0.0 andalso Real.isFinite posScale then
                   let
-                    val r = 1.0 / det
-                    val sRaw = {
-                      dx = (dv2 * #dx e1 - dv1 * #dx e2) * r,
-                      dy = (dv2 * #dy e1 - dv1 * #dy e2) * r,
-                      dz = (dv2 * #dz e1 - dv1 * #dz e2) * r
-                    }
-                    val tRaw = {
-                      dx = (du1 * #dx e2 - du2 * #dx e1) * r,
-                      dy = (du1 * #dy e2 - du2 * #dy e1) * r,
-                      dz = (du1 * #dz e2 - du2 * #dz e1) * r
-                    }
-                    val sUnit = Geom3d.normalize3 sRaw
-                    val tUnit = Geom3d.normalize3 tRaw
-                    val a0 = Geom3d.angle3 (e1, e2)
-                    val a1 = Geom3d.angle3 (Geom3d.negVec3 e1, e12)
-                    val a2 = Geom3d.angle3 (Geom3d.negVec3 e2, Geom3d.negVec3 e12)
+                    val invUv = 1.0 / uvScale
+                    val du1 = du1Raw * invUv
+                    val dv1 = dv1Raw * invUv
+                    val du2 = du2Raw * invUv
+                    val dv2 = dv2Raw * invUv
+                    val det = du1 * dv2 - du2 * dv1
                   in
-                    accum (tan1, i0, a0, sUnit);
-                    accum (tan1, i1, a1, sUnit);
-                    accum (tan1, i2, a2, sUnit);
-                    accum (tan2, i0, a0, tUnit);
-                    accum (tan2, i1, a1, tUnit);
-                    accum (tan2, i2, a2, tUnit)
+                    if Real.abs det > 1.0e~20 andalso Real.isFinite det then
+                      let
+                        val invPos = 1.0 / posScale
+                        val e1s = Geom3d.scale3 (invPos, e1)
+                        val e2s = Geom3d.scale3 (invPos, e2)
+                        val sgn = if det < 0.0 then ~1.0 else 1.0
+                        val sRaw = {
+                          dx = (dv2 * #dx e1s - dv1 * #dx e2s) * sgn,
+                          dy = (dv2 * #dy e1s - dv1 * #dy e2s) * sgn,
+                          dz = (dv2 * #dz e1s - dv1 * #dz e2s) * sgn
+                        }
+                        val tRaw = {
+                          dx = (du1 * #dx e2s - du2 * #dx e1s) * sgn,
+                          dy = (du1 * #dy e2s - du2 * #dy e1s) * sgn,
+                          dz = (du1 * #dz e2s - du2 * #dz e1s) * sgn
+                        }
+                        val sUnit = Geom3d.normalize3 sRaw
+                        val tUnit = Geom3d.normalize3 tRaw
+                        val a0 = Geom3d.angle3 (e1, e2)
+                        val a1 = Geom3d.angle3 (Geom3d.negVec3 e1, e12)
+                        val a2 = Geom3d.angle3 (Geom3d.negVec3 e2, Geom3d.negVec3 e12)
+                      in
+                        accum (tan1, i0, a0, sUnit);
+                        accum (tan1, i1, a1, sUnit);
+                        accum (tan1, i2, a2, sUnit);
+                        accum (tan2, i0, a0, tUnit);
+                        accum (tan2, i1, a1, tUnit);
+                        accum (tan2, i2, a2, tUnit)
+                      end
+                    else ()
                   end
                 else ();
                 loopTri (f + 1)
@@ -1180,9 +1321,11 @@ struct
             if i >= vCount then ()
             else
               let
-                val n = {dx = RealVector.sub (ns, 3 * i),
-                         dy = RealVector.sub (ns, 3 * i + 1),
-                         dz = RealVector.sub (ns, 3 * i + 2)}
+                val n = Geom3d.normalize3 {
+                  dx = RealVector.sub (ns, 3 * i),
+                  dy = RealVector.sub (ns, 3 * i + 1),
+                  dz = RealVector.sub (ns, 3 * i + 2)
+                }
                 val t = {dx = RealArray.sub (tan1, 3 * i),
                          dy = RealArray.sub (tan1, 3 * i + 1),
                          dz = RealArray.sub (tan1, 3 * i + 2)}
@@ -1214,82 +1357,94 @@ struct
     | merge [m] = m
     | merge meshes =
         let
-          val hasNormals = List.all (fn m => isSome (#normals m)) meshes
-          val hasTangents = List.all (fn m => isSome (#tangents m)) meshes
-          val hasUv0 = List.all (fn m => isSome (#texcoords0 m)) meshes
-          val hasUv1 = List.all (fn m => isSome (#texcoords1 m)) meshes
-          val hasColors = List.all (fn m => isSome (#colors m)) meshes
-          val hasJoints = List.all (fn m => isSome (#joints m)) meshes
-          val hasWeights = List.all (fn m => isSome (#weights m)) meshes
-          val hasMatIds = List.exists (fn m => isSome (#materialIds m)) meshes
-          val totalV = List.foldl (fn (m, acc) => acc + vertexCount m) 0 meshes
-          val totalT = List.foldl (fn (m, acc) => acc + triangleCount m) 0 meshes
-          val posArr = RealArray.array (3 * totalV, 0.0)
-          val idxArr = Array.array (3 * totalT, 0)
-          val normArr = if hasNormals then SOME (RealArray.array (3 * totalV, 0.0)) else NONE
-          val tangArr = if hasTangents then SOME (RealArray.array (4 * totalV, 0.0)) else NONE
-          val uv0Arr = if hasUv0 then SOME (RealArray.array (2 * totalV, 0.0)) else NONE
-          val uv1Arr = if hasUv1 then SOME (RealArray.array (2 * totalV, 0.0)) else NONE
-          val colArr = if hasColors then SOME (RealArray.array (4 * totalV, 0.0)) else NONE
-          val jntArr = if hasJoints then SOME (Array.array (4 * totalV, 0)) else NONE
-          val wgtArr = if hasWeights then SOME (RealArray.array (4 * totalV, 0.0)) else NONE
-          val matArr = if hasMatIds then SOME (Array.array (totalT, 0)) else NONE
-          fun copyReal (src : RealVector.vector, dst : RealArray.array, dstOff : int) =
-            let
-              val n = RealVector.length src
-              fun loop i =
-                if i >= n then ()
-                else (RealArray.update (dst, dstOff + i, RealVector.sub (src, i)); loop (i + 1))
-            in loop 0 end
-          fun copyInt (src : int vector, dst : int array, dstOff : int, delta : int) =
-            let
-              val n = Vector.length src
-              fun loop i =
-                if i >= n then ()
-                else (Array.update (dst, dstOff + i, Vector.sub (src, i) + delta); loop (i + 1))
-            in loop 0 end
-          fun appMesh (m, vOff, tOff) =
-            let
-              val vc = vertexCount m
-              val tc = triangleCount m
-            in
-              copyReal (#positions m, posArr, 3 * vOff);
-              copyInt (#indices m, idxArr, 3 * tOff, vOff);
-              (case (normArr, #normals m) of (SOME dst, SOME src) => copyReal (src, dst, 3 * vOff) | _ => ());
-              (case (tangArr, #tangents m) of (SOME dst, SOME src) => copyReal (src, dst, 4 * vOff) | _ => ());
-              (case (uv0Arr, #texcoords0 m) of (SOME dst, SOME src) => copyReal (src, dst, 2 * vOff) | _ => ());
-              (case (uv1Arr, #texcoords1 m) of (SOME dst, SOME src) => copyReal (src, dst, 2 * vOff) | _ => ());
-              (case (colArr, #colors m) of (SOME dst, SOME src) => copyReal (src, dst, 4 * vOff) | _ => ());
-              (case (jntArr, #joints m) of (SOME dst, SOME src) => copyInt (src, dst, 4 * vOff, 0) | _ => ());
-              (case (wgtArr, #weights m) of (SOME dst, SOME src) => copyReal (src, dst, 4 * vOff) | _ => ());
-              (case matArr of
-                 NONE => ()
-               | SOME dst =>
-                   (case #materialIds m of
-                      SOME src => copyInt (src, dst, tOff, 0)
-                    | NONE =>
-                        let fun z i = if i >= tc then () else (Array.update (dst, tOff + i, 0); z (i + 1))
-                        in z 0 end));
-              (vOff + vc, tOff + tc)
-            end
-          val _ = List.foldl (fn (m, (vOff, tOff)) => appMesh (m, vOff, tOff)) (0, 0) meshes
+          val nonEmpty = List.filter (fn m => vertexCount m > 0 orelse triangleCount m > 0) meshes
+          val firstName =
+            case List.find (fn m => isSome (#name m)) meshes of
+              SOME m => #name m
+            | NONE => NONE
         in
-          fromRaw {
-            name = #name (hd meshes),
-            positions = RealArray.vector posArr,
-            indices = Array.vector idxArr,
-            normals = Option.map RealArray.vector normArr,
-            tangents = Option.map RealArray.vector tangArr,
-            texcoords0 = Option.map RealArray.vector uv0Arr,
-            texcoords1 = Option.map RealArray.vector uv1Arr,
-            colors = Option.map RealArray.vector colArr,
-            joints = Option.map Array.vector jntArr,
-            weights = Option.map RealArray.vector wgtArr,
-            materialIds = Option.map Array.vector matArr,
-            morphTargets = Vector.fromList [],
-            customVertexAttrs = [],
-            customFaceAttrs = []
-          }
+          case nonEmpty of
+            [] => withName (empty, firstName)
+          | [m] => (case #name m of SOME _ => m | NONE => withName (m, firstName))
+          | active =>
+              let
+                val hasNormals = List.all (fn m => vertexCount m = 0 orelse isSome (#normals m)) active
+                val hasTangents = List.all (fn m => vertexCount m = 0 orelse isSome (#tangents m)) active
+                val hasUv0 = List.all (fn m => vertexCount m = 0 orelse isSome (#texcoords0 m)) active
+                val hasUv1 = List.all (fn m => vertexCount m = 0 orelse isSome (#texcoords1 m)) active
+                val hasColors = List.all (fn m => vertexCount m = 0 orelse isSome (#colors m)) active
+                val hasJoints = List.all (fn m => vertexCount m = 0 orelse isSome (#joints m)) active
+                val hasWeights = List.all (fn m => vertexCount m = 0 orelse isSome (#weights m)) active
+                val hasMatIds = List.exists (fn m => isSome (#materialIds m)) active
+                val totalV = List.foldl (fn (m, acc) => acc + vertexCount m) 0 active
+                val totalT = List.foldl (fn (m, acc) => acc + triangleCount m) 0 active
+                val posArr = RealArray.array (3 * totalV, 0.0)
+                val idxArr = Array.array (3 * totalT, 0)
+                val normArr = if hasNormals then SOME (RealArray.array (3 * totalV, 0.0)) else NONE
+                val tangArr = if hasTangents then SOME (RealArray.array (4 * totalV, 0.0)) else NONE
+                val uv0Arr = if hasUv0 then SOME (RealArray.array (2 * totalV, 0.0)) else NONE
+                val uv1Arr = if hasUv1 then SOME (RealArray.array (2 * totalV, 0.0)) else NONE
+                val colArr = if hasColors then SOME (RealArray.array (4 * totalV, 0.0)) else NONE
+                val jntArr = if hasJoints then SOME (Array.array (4 * totalV, 0)) else NONE
+                val wgtArr = if hasWeights then SOME (RealArray.array (4 * totalV, 0.0)) else NONE
+                val matArr = if hasMatIds then SOME (Array.array (totalT, 0)) else NONE
+                fun copyReal (src : RealVector.vector, dst : RealArray.array, dstOff : int) =
+                  let
+                    val n = RealVector.length src
+                    fun loop i =
+                      if i >= n then ()
+                      else (RealArray.update (dst, dstOff + i, RealVector.sub (src, i)); loop (i + 1))
+                  in loop 0 end
+                fun copyInt (src : int vector, dst : int array, dstOff : int, delta : int) =
+                  let
+                    val n = Vector.length src
+                    fun loop i =
+                      if i >= n then ()
+                      else (Array.update (dst, dstOff + i, Vector.sub (src, i) + delta); loop (i + 1))
+                  in loop 0 end
+                fun appMesh (m, vOff, tOff) =
+                  let
+                    val vc = vertexCount m
+                    val tc = triangleCount m
+                  in
+                    copyReal (#positions m, posArr, 3 * vOff);
+                    copyInt (#indices m, idxArr, 3 * tOff, vOff);
+                    (case (normArr, #normals m) of (SOME dst, SOME src) => copyReal (src, dst, 3 * vOff) | _ => ());
+                    (case (tangArr, #tangents m) of (SOME dst, SOME src) => copyReal (src, dst, 4 * vOff) | _ => ());
+                    (case (uv0Arr, #texcoords0 m) of (SOME dst, SOME src) => copyReal (src, dst, 2 * vOff) | _ => ());
+                    (case (uv1Arr, #texcoords1 m) of (SOME dst, SOME src) => copyReal (src, dst, 2 * vOff) | _ => ());
+                    (case (colArr, #colors m) of (SOME dst, SOME src) => copyReal (src, dst, 4 * vOff) | _ => ());
+                    (case (jntArr, #joints m) of (SOME dst, SOME src) => copyInt (src, dst, 4 * vOff, 0) | _ => ());
+                    (case (wgtArr, #weights m) of (SOME dst, SOME src) => copyReal (src, dst, 4 * vOff) | _ => ());
+                    (case matArr of
+                       NONE => ()
+                     | SOME dst =>
+                         (case #materialIds m of
+                            SOME src => copyInt (src, dst, tOff, 0)
+                          | NONE =>
+                              let fun z i = if i >= tc then () else (Array.update (dst, tOff + i, 0); z (i + 1))
+                              in z 0 end));
+                    (vOff + vc, tOff + tc)
+                  end
+                val _ = List.foldl (fn (m, (vOff, tOff)) => appMesh (m, vOff, tOff)) (0, 0) active
+              in
+                fromRaw {
+                  name = firstName,
+                  positions = RealArray.vector posArr,
+                  indices = Array.vector idxArr,
+                  normals = Option.map RealArray.vector normArr,
+                  tangents = Option.map RealArray.vector tangArr,
+                  texcoords0 = Option.map RealArray.vector uv0Arr,
+                  texcoords1 = Option.map RealArray.vector uv1Arr,
+                  colors = Option.map RealArray.vector colArr,
+                  joints = Option.map Array.vector jntArr,
+                  weights = Option.map RealArray.vector wgtArr,
+                  materialIds = Option.map Array.vector matArr,
+                  morphTargets = Vector.fromList [],
+                  customVertexAttrs = [],
+                  customFaceAttrs = []
+                }
+              end
         end
 
   fun extractSubmesh (m : t, triIndices : int vector) : t =

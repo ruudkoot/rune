@@ -21,10 +21,11 @@ structure Levels :> LEVELS
 | --- | --- | --- |
 | [`Levels`](../str/Levels.md) | The levels: milestone within campaign within nightly, by rule, and the milestone's budget. | [lib/test/runner/levels.sml](../../../../../lib/test/runner/levels.sml) |
 
-The levels of a tree's tests (docs/plans/testing/testing-time.md, D1,
-D4, D5 and M4; docs/testing.md, Levels): `milestone` within `campaign`
-within `nightly`, each a selection the runner makes by rule, and the
-budget of the first.
+Rule-based test levels (`milestone`, `campaign`, `nightly`) and CPU budgeting
+(docs/plans/testing/testing-time.md, D1, D4, D5 and M4; docs/testing.md, Levels).
+
+Selects `milestone` within `campaign` within `nightly` by inventory rules and
+tracks the CPU budget of `milestone`.
 
 - `campaign` is every test of the tags `check` and `nightly` but those
   of `measure` and the hosts' (a test that needs a compiler other than

@@ -52,13 +52,6 @@ struct
 
   (* ---- Tree construction over XmlStream (with XDM text coalescing) ---- *)
 
-  fun addTextNode (txt : string, accRev : node list) : node list =
-    if size txt = 0 then accRev
-    else
-      case accRev of
-        Text prev :: rest => Text (prev ^ txt) :: rest
-      | _ => Text txt :: accRev
-
   (* Coalesce text runs in O(n) by batching consecutive text chunks in a separate
      string list per open element frame, avoiding O(n^2) concatenation on huge
      chunked text nodes! *)
@@ -312,25 +305,35 @@ struct
     escapeNonAscii = false
   }
 
-  fun quoteLiteral (s : string) : string =
-    if not (CharVector.exists (fn c => c = #"\"") s) then "\"" ^ s ^ "\""
-    else if not (CharVector.exists (fn c => c = #"'") s) then "'" ^ s ^ "'"
-    else raise XmlStreamCore.serError "SER-LITERAL" "literal contains both '\"' and '''"
-
-  fun writeNodeTo (wcfg : write_config, ver : XmlName.version, emit : string -> unit) (n : node) : unit =
-    case n of
-      Text s => emit (XmlStreamCore.escapeText (ver, #escapeNonAscii wcfg, s))
-    | Comment body =>
-        (XmlStreamCore.validateComment (ver, body);
-         emit ("<!--" ^ body ^ "-->"))
-    | PI {target, data} =>
-        (XmlStreamCore.validatePI (ver, target, data);
-         if size data = 0 then emit ("<?" ^ target ^ "?>")
-         else emit ("<?" ^ target ^ " " ^ data ^ "?>"))
-    | UnexpandedEntity name =>
-        if XmlName.isName name then emit ("&" ^ name ^ ";")
-        else raise XmlStreamCore.serError "SER-NAME" ("invalid entity name '" ^ name ^ "'")
-    | Element elem => writeElemTo (wcfg, ver, emit) elem
+  fun writeNodesTo (wcfg : write_config, ver : XmlName.version, emit : string -> unit) (nodes : node list) : unit =
+    let
+      val trailingBrackets = ref 0
+      fun writeOne n =
+        case n of
+          Text s =>
+            if size s = 0 then ()
+            else
+              let val (esc, br) = XmlStreamCore.escapeTextWithState (ver, #escapeNonAscii wcfg, !trailingBrackets, s)
+              in trailingBrackets := br; emit esc end
+        | Comment body =>
+            (trailingBrackets := 0;
+             XmlStreamCore.validateComment (ver, body);
+             emit ("<!--" ^ body ^ "-->"))
+        | PI {target, data} =>
+            (trailingBrackets := 0;
+             XmlStreamCore.validatePI (ver, target, data);
+             if size data = 0 then emit ("<?" ^ target ^ "?>")
+             else emit ("<?" ^ target ^ " " ^ data ^ "?>"))
+        | UnexpandedEntity name =>
+            (trailingBrackets := 0;
+             if XmlName.isName name then emit ("&" ^ name ^ ";")
+             else raise XmlStreamCore.serError "SER-NAME" ("invalid entity name '" ^ name ^ "'"))
+        | Element elem =>
+            (trailingBrackets := 0;
+             writeElemTo (wcfg, ver, emit) elem)
+    in
+      List.app writeOne nodes
+    end
 
   and writeElemTo (wcfg : write_config, ver : XmlName.version, emit : string -> unit) (elem : element) : unit =
     let
@@ -349,7 +352,7 @@ struct
             case prefix of
               NONE => emitAttr ("xmlns", uri)
             | SOME p =>
-                if XmlName.isNCName p then emitAttr ("xmlns:" ^ p, uri)
+                if XmlName.isNCName p andalso p <> "xmlns" then emitAttr ("xmlns:" ^ p, uri)
                 else raise XmlStreamCore.serError "SER-NAME" ("invalid namespace prefix '" ^ p ^ "'"))
           (#namespaces elem)
       val () =
@@ -364,7 +367,7 @@ struct
           else emit ("></" ^ qstr ^ ">")
       | cs =>
           (emit ">";
-           List.app (writeNodeTo (wcfg, ver, emit)) cs;
+           writeNodesTo (wcfg, ver, emit) cs;
            emit ("</" ^ qstr ^ ">"))
     end
 
@@ -392,7 +395,7 @@ struct
             val vstr = case ver of XmlName.V1_0 => "1.0" | XmlName.V1_1 => "1.1"
             val encStr =
               case #encoding doc of
-                SOME e => " encoding=\"" ^ e ^ "\""
+                SOME e => (XmlStreamCore.validateEncName e; " encoding=\"" ^ e ^ "\"")
               | NONE => ""
             val sdStr =
               case #standalone doc of
@@ -415,8 +418,8 @@ struct
                 else ()
               val ext =
                 case (publicId, systemId) of
-                  (SOME p, SOME s) => " PUBLIC " ^ quoteLiteral p ^ " " ^ quoteLiteral s
-                | (NONE, SOME s) => " SYSTEM " ^ quoteLiteral s
+                  (SOME p, SOME s) => " PUBLIC " ^ XmlStreamCore.quotePubid p ^ " " ^ XmlStreamCore.quoteLiteral (ver, s)
+                | (NONE, SOME s) => " SYSTEM " ^ XmlStreamCore.quoteLiteral (ver, s)
                 | _ => ""
             in
               emit ("<!DOCTYPE " ^ name ^ ext ^ ">")
@@ -438,7 +441,7 @@ struct
   fun writeFragment wcfg ver nodes =
     let
       val partsRev = ref ([] : string list)
-      val () = List.app (writeNodeTo (wcfg, ver, fn s => partsRev := s :: !partsRev)) nodes
+      val () = writeNodesTo (wcfg, ver, fn s => partsRev := s :: !partsRev) nodes
     in
       String.concat (List.rev (!partsRev))
     end
@@ -462,16 +465,32 @@ struct
           Encoding.Utf16 => Encoding.Utf16BE
         | Encoding.Utf32 => Encoding.Utf32BE
         | s => s
+      val isSelfDetectUtf =
+        case enc of
+          Encoding.Utf8 => true
+        | Encoding.Utf16 => true
+        | Encoding.Utf16BE => true
+        | Encoding.Utf16LE => true
+        | Encoding.Utf32 => true
+        | Encoding.Utf32BE => true
+        | Encoding.Utf32LE => true
+        | _ => false
+      val wcfg' : write_config = {
+        writeXmlDecl = #writeXmlDecl wcfg,
+        emptyElementSyntax = #emptyElementSyntax wcfg,
+        escapeNonAscii = #escapeNonAscii wcfg orelse enc = Encoding.Ascii
+      }
+      val needEncAttr =
+        isSome (#encoding doc) orelse #writeXmlDecl wcfg orelse not isSelfDetectUtf
       val doc' =
-        case #encoding doc of
-          SOME _ => {
-            version = #version doc, encoding = SOME (Encoding.name enc),
-            standalone = #standalone doc, baseUri = #baseUri doc,
-            prolog = #prolog doc, doctype = #doctype doc,
-            root = #root doc, epilog = #epilog doc
-          }
-        | NONE => doc
-      val s = write wcfg doc'
+        if needEncAttr then {
+          version = #version doc, encoding = SOME (Encoding.name enc),
+          standalone = #standalone doc, baseUri = #baseUri doc,
+          prolog = #prolog doc, doctype = #doctype doc,
+          root = #root doc, epilog = #epilog doc
+        }
+        else doc
+      val s = write wcfg' doc'
       val body = Encoding.encodeString (encForChunk, s)
     in
       case bom of
@@ -609,6 +628,17 @@ struct
 
       fun renderAttrs (elem : element) : role Pretty.doc list =
         let
+          val seen = ref (XmlMap.empty : unit XmlMap.map)
+          fun mkAttrDoc (aname, aval) =
+            case XmlMap.find (!seen, aname) of
+              SOME _ => raise XmlStreamCore.serError "SER-DUP-ATTR" ("duplicate attribute '" ^ aname ^ "'")
+            | NONE =>
+                let
+                  val () = seen := XmlMap.insert (!seen, aname, ())
+                  val esc = XmlStreamCore.escapeAttr (ver, false, aval)
+                in
+                  Pretty.concat [Pretty.line, ann AttrNameRole aname, Pretty.text "=", ann AttrValueRole ("\"" ^ esc ^ "\"")]
+                end
           val nsDocs =
             List.map
               (fn {prefix, uri} =>
@@ -617,40 +647,41 @@ struct
                     case prefix of
                       NONE => "xmlns"
                     | SOME p =>
-                        if XmlName.isNCName p then "xmlns:" ^ p
+                        if XmlName.isNCName p andalso p <> "xmlns" then "xmlns:" ^ p
                         else raise XmlStreamCore.serError "SER-NAME" ("invalid namespace prefix '" ^ p ^ "'")
-                  val aval = XmlStreamCore.escapeAttr (ver, false, uri)
                 in
-                  Pretty.concat [Pretty.line, ann AttrNameRole aname, Pretty.text "=", ann AttrValueRole ("\"" ^ aval ^ "\"")]
+                  mkAttrDoc (aname, uri)
                 end)
               (#namespaces elem)
           val attDocs =
             List.map
               (fn {name = aq, value, ...} =>
-                let
-                  val aname = XmlStreamCore.validateQName aq
-                  val aval = XmlStreamCore.escapeAttr (ver, false, value)
-                in
-                  Pretty.concat [Pretty.line, ann AttrNameRole aname, Pretty.text "=", ann AttrValueRole ("\"" ^ aval ^ "\"")]
-                end)
+                mkAttrDoc (XmlStreamCore.validateQName aq, value))
               (#attributes elem)
         in
           nsDocs @ attDocs
         end
 
-      fun nodeInlineDoc (n : node) : role Pretty.doc =
+      fun nodeInlineDoc (brRef : int ref) (n : node) : role Pretty.doc =
         case n of
-          Text s => Pretty.text (XmlStreamCore.escapeText (ver, false, s))
+          Text s =>
+            if size s = 0 then Pretty.empty
+            else
+              let val (esc, br) = XmlStreamCore.escapeTextWithState (ver, false, !brRef, s)
+              in brRef := br; Pretty.text esc end
         | Comment body =>
-            (XmlStreamCore.validateComment (ver, body);
+            (brRef := 0;
+             XmlStreamCore.validateComment (ver, body);
              ann CommentRole ("<!--" ^ body ^ "-->"))
         | PI {target, data} =>
-            (XmlStreamCore.validatePI (ver, target, data);
+            (brRef := 0;
+             XmlStreamCore.validatePI (ver, target, data);
              ann PIRole (if size data = 0 then "<?" ^ target ^ "?>" else "<?" ^ target ^ " " ^ data ^ "?>"))
         | UnexpandedEntity nm =>
-            if XmlName.isName nm then ann EntityRole ("&" ^ nm ^ ";")
-            else raise XmlStreamCore.serError "SER-NAME" ("invalid entity name '" ^ nm ^ "'")
-        | Element e => elemDoc (true, e)
+            (brRef := 0;
+             if XmlName.isName nm then ann EntityRole ("&" ^ nm ^ ";")
+             else raise XmlStreamCore.serError "SER-NAME" ("invalid entity name '" ^ nm ^ "'"))
+        | Element e => (brRef := 0; elemDoc (true, e))
 
       and elemDoc (preserveIn : bool, elem : element) : role Pretty.doc =
         let
@@ -686,11 +717,14 @@ struct
               Pretty.concat [openTagHead, ann TagRole ("></" ^ qstr ^ ">")]
           else if preserve orelse hasNonWsText orelse not hasElementsOrNonText then
             (* Mixed content, text-only leaf, or xml:space="preserve": emit children verbatim! *)
-            Pretty.concat [
-              openTagHead, ann TagRole ">",
-              Pretty.concat (List.map nodeInlineDoc children),
-              ann TagRole ("</" ^ qstr ^ ">")
-            ]
+            let val brRef = ref 0
+            in
+              Pretty.concat [
+                openTagHead, ann TagRole ">",
+                Pretty.concat (List.map (nodeInlineDoc brRef) children),
+                ann TagRole ("</" ^ qstr ^ ">")
+              ]
+            end
           else
             (* Element-only container outside xml:space="preserve": safe to indent! *)
             let
@@ -706,10 +740,11 @@ struct
                   Pretty.concat [openTagHead, ann TagRole ("></" ^ qstr ^ ">")]
               else
                 let
+                  val brRef = ref 0
                   fun childDoc n =
                     case n of
-                      Element e => elemDoc (false, e)
-                    | _ => nodeInlineDoc n
+                      Element e => (brRef := 0; elemDoc (false, e))
+                    | _ => nodeInlineDoc brRef n
                   val bodyDocs =
                     List.map (fn c => Pretty.concat [Pretty.hardline, childDoc c]) kept
                 in
@@ -744,7 +779,10 @@ struct
         if needDecl then
           let
             val vstr = case ver of XmlName.V1_0 => "1.0" | XmlName.V1_1 => "1.1"
-            val encStr = case #encoding doc of SOME e => " encoding=\"" ^ e ^ "\"" | NONE => ""
+            val encStr =
+              case #encoding doc of
+                SOME e => (XmlStreamCore.validateEncName e; " encoding=\"" ^ e ^ "\"")
+              | NONE => ""
             val sdStr = case #standalone doc of SOME true => " standalone=\"yes\"" | SOME false => " standalone=\"no\"" | NONE => ""
           in
             push (ann DeclRole ("<?xml version=\"" ^ vstr ^ "\"" ^ encStr ^ sdStr ^ "?>"))
@@ -758,10 +796,14 @@ struct
           NONE => ()
         | SOME {name, publicId, systemId, ...} =>
             let
+              val () =
+                if not (XmlName.isName name) then
+                  raise XmlStreamCore.serError "SER-NAME" ("invalid DOCTYPE name '" ^ name ^ "'")
+                else ()
               val ext =
                 case (publicId, systemId) of
-                  (SOME p, SOME s) => " PUBLIC " ^ quoteLiteral p ^ " " ^ quoteLiteral s
-                | (NONE, SOME s) => " SYSTEM " ^ quoteLiteral s
+                  (SOME p, SOME s) => " PUBLIC " ^ XmlStreamCore.quotePubid p ^ " " ^ XmlStreamCore.quoteLiteral (ver, s)
+                | (NONE, SOME s) => " SYSTEM " ^ XmlStreamCore.quoteLiteral (ver, s)
                 | _ => ""
             in
               push (ann DeclRole ("<!DOCTYPE " ^ name ^ ext ^ ">"))
@@ -797,13 +839,14 @@ struct
      - Attributes (including xmlns) sorted lexicographically by qualified UTF-8 name
      - PIs formatted as <?target data?> with a space even when data is empty
      - Escapes &, <, >, ", #x9 (&#9;), #xA (&#10;), #xD (&#13;) in both text and attributes *)
-  fun canonicalJamesClark (doc : document) : string =
+  fun canonicalJamesClarkCore (ver : XmlName.version, emitXml11Decl : bool,
+                               prolog : prolog_item list, doctype : doctype_decl option,
+                               nodes : node list, epilog : prolog_item list) : string =
     let
-      val ver = #version doc
       val partsRev = ref ([] : string list)
       fun emit s = partsRev := s :: !partsRev
       val () =
-        if ver = XmlName.V1_1 then emit "<?xml version=\"1.1\"?>" else ()
+        if emitXml11Decl andalso ver = XmlName.V1_1 then emit "<?xml version=\"1.1\"?>" else ()
 
       fun escJC s =
         let
@@ -840,7 +883,7 @@ struct
                   end
                 else
                   case Utf8.decode (s, i) of
-                    NONE => loop (i + 1, seg, acc)
+                    NONE => raise XmlStreamCore.serError "SER-UTF8" "invalid UTF-8 string in canonical XML"
                   | SOME (cp, len) =>
                       if ver = XmlName.V1_1 andalso XmlName.isRestrictedChar (XmlName.V1_1, cp) then
                         let val acc1 = if i > seg then String.substring (s, seg, i - seg) :: acc else acc
@@ -862,10 +905,10 @@ struct
         List.app
           (fn PrologPI {target, data} => emitPI (target, data)
             | PrologComment _ => ())
-          (#prolog doc)
+          prolog
 
       val () =
-        case #doctype doc of
+        case doctype of
           SOME {name, notations = ns as (_ :: _), ...} =>
             let
               val sorted = ListSort.sort (fn (a : XmlDtd.notation_info, b) => String.compare (#name a, #name b)) ns
@@ -911,16 +954,19 @@ struct
           emit ("</" ^ qstr ^ ">")
         end
 
-      val () = emitElem (#root doc)
+      val () = List.app emitNode nodes
 
       val () =
         List.app
           (fn PrologPI {target, data} => emitPI (target, data)
             | PrologComment _ => ())
-          (#epilog doc)
+          epilog
     in
       String.concat (List.rev (!partsRev))
     end
+
+  fun canonicalJamesClark (doc : document) : string =
+    canonicalJamesClarkCore (#version doc, true, #prolog doc, #doctype doc, [Element (#root doc)], #epilog doc)
 
   (* W3C Canonical XML 1.0 / 1.1 and Exclusive XML Canonicalization 1.0 (`xml-exc-c14n#`) *)
   fun canonicalW3cCore (withComments : bool, exclusive : bool, inclusivePrefixes : string list,
@@ -1020,7 +1066,7 @@ struct
       val incDefault = List.exists (fn p => p = "#default") inclusivePrefixes
       val incPrefMap =
         List.foldl
-          (fn (p, m) => if p = "#default" orelse p = "xml" then m else XmlMap.insert (m, p, ()))
+          (fn (p, m) => if p = "#default" orelse p = "xml" orelse size p = 0 then m else XmlMap.insert (m, p, ()))
           (XmlMap.empty : unit XmlMap.map)
           inclusivePrefixes
 
@@ -1059,6 +1105,16 @@ struct
                         else ()
                       end)
                     (XmlMap.toList curPref)
+                (* Emit XML 1.1 prefix undeclarations (xmlns:p="") for previously rendered prefixes removed in curPref *)
+                val () =
+                  List.app
+                    (fn (p, _) =>
+                      case XmlMap.find (curPref, p) of
+                        SOME _ => ()
+                      | NONE =>
+                          (rpRef := XmlMap.remove (!rpRef, p);
+                           outPrefsRev := (p, "") :: !outPrefsRev))
+                    (XmlMap.toList renPref)
               in
                 (edOpt, rd', ListSort.sort (fn ((a, _), (b, _)) => String.compare (a, b)) (!outPrefsRev), !rpRef)
               end
@@ -1087,7 +1143,12 @@ struct
                   List.app
                     (fn (p, _) =>
                       case XmlMap.find (curPref, p) of
-                        NONE => ()
+                        NONE =>
+                          (case XmlMap.find (!rpRef, p) of
+                             SOME _ =>
+                               (rpRef := XmlMap.remove (!rpRef, p);
+                                outPrefsRev := (p, "") :: !outPrefsRev)
+                           | NONE => ())
                       | SOME u =>
                           if size u = 0 then ()
                           else
@@ -1170,7 +1231,7 @@ struct
   fun canonicalNodes (form, inheritedNs) nodes =
     case form of
       JamesClarkXmlTest =>
-        canonicalW3cCore (false, false, [], inheritedNs, [], nodes, [])
+        canonicalJamesClarkCore (XmlName.V1_0, false, [], NONE, nodes, [])
     | W3cC14n1_0 {withComments} =>
         canonicalW3cCore (withComments, false, [], inheritedNs, [], nodes, [])
     | W3cC14n1_1 {withComments} =>
@@ -1180,13 +1241,19 @@ struct
 
   fun inScopeNamespaces (inheritedNs : (string option * string) list, elem : element) : (string option * string) list =
     let
-      fun setBind ({prefix, uri} : XmlStream.ns_decl, acc) =
-        let val rest = List.filter (fn (p, _) => p <> prefix) acc
-        in
-          if uri = "" then rest
-          else (prefix, uri) :: rest
-        end
+      val defRef = ref (NONE : string option)
+      val prefRef = ref (XmlMap.empty : string XmlMap.map)
+      fun applyBind (NONE, uri) =
+            defRef := (if size uri = 0 then NONE else SOME uri)
+        | applyBind (SOME p, uri) =
+            if size uri = 0 then prefRef := XmlMap.remove (!prefRef, p)
+            else prefRef := XmlMap.insert (!prefRef, p, uri)
+      val () = List.app applyBind inheritedNs
+      val () = List.app (fn {prefix, uri} => applyBind (prefix, uri)) (#namespaces elem)
+      val prefList = List.map (fn (p, u) => (SOME p, u)) (XmlMap.toList (!prefRef))
     in
-      List.foldl setBind inheritedNs (#namespaces elem)
+      case !defRef of
+        SOME u => (NONE, u) :: prefList
+      | NONE => prefList
     end
 end

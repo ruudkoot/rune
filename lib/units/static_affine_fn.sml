@@ -1,6 +1,7 @@
-(* Generative functor minting an opaque compile-time affine point/delta pair
-   that prevents meaningless point+point addition at compile time while
-   allowing point+delta and point-point operations.
+(* Generative functor minting an opaque compile-time affine point/delta pair.
+
+   Prevents meaningless point+point addition at compile time while allowing
+   point+delta and point-point operations.
 
    Implements: STATIC_AFFINE_QTY *)
 functor StaticAffineFn (

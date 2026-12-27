@@ -1,6 +1,8 @@
-(* Validated ITU-T X.680 OBJECT IDENTIFIER and RELATIVE-OID values with
-   arbitrary-precision `IntInf.int` arcs, strict minimal X.690 base-128 VLQ
-   codecs, ASN.1 brace notation, and an extensible well-known OID name registry.
+(* Validated ITU-T X.680 `OBJECT IDENTIFIER` and `RELATIVE-OID` codecs.
+
+   Uses arbitrary-precision `IntInf.int` arcs with strict minimal X.690
+   base-128 VLQ codecs, ASN.1 brace notation, and an extensible well-known OID
+   name registry.
 
    Area: Data formats *)
 signature ASN1_OID =

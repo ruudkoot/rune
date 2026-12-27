@@ -21,11 +21,12 @@ structure Run :> RUN
 | --- | --- | --- |
 | [`Run`](../str/Run.md) | A run of commands: directories, the environment, verdicts, retention and the history. | [lib/test/runner/run.sml](../../../../../lib/test/runner/run.sml) |
 
-A run of tests that are commands (docs/plans/unit-testing.md, M3): each
-in a directory of its own of a fixed width under the run's directory, or
-in a directory it names; judged when it ends; its directory removed when
-it passed and kept when it did not; its wall time recorded in the
-history; and every outcome reported.
+Command-based test execution with isolated directories, verdicts, history,
+and retention (docs/plans/unit-testing.md, M3).
+
+Each test runs in a directory of its own under the run's directory (or one it
+names), is judged when it ends, has its directory removed on pass and kept on
+failure, records its wall time in the history, and reports every outcome.
 
 ## Interface
 
@@ -181,9 +182,8 @@ they are up to date (`--no-build`).
 val stale : {make : make, root : string, targets : string list, log : string} -> string list
 ```
 
-`stale {make, root, targets, log}` is the targets of `targets` that
-make would make in the tree `root`: missing, or older than what they
-are made of. Nothing is made.
+`stale {make, root, targets, log}` returns the targets of `targets` that
+make would remake in `root` without building anything.
 
 Make says, as `make -n -k --debug=b`, with each target of `forced`
 taken as old (`-o`), so that a file a forced rule writes counts as it

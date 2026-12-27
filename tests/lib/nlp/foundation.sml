@@ -9,6 +9,7 @@ struct
   structure S = NlpSpan
   structure D = NlpDoc
   structure T = NlpTrie
+  structure Sim = NlpSimilarity
 
   fun isErr cat (E.Error {category = c, ...}) = c = cat
     | isErr _ _ = false
@@ -254,6 +255,10 @@ struct
           lemma = NONE, upos = NONE, xpos = NONE, feats = [],
           head = NONE, deprel = NONE, spaceAfter = false
         }]) d0);
+      raises ("withTokens rejects shorter vector breaking sentence/entity bounds", isErr E.Format, fn () =>
+        ignore (D.withTokens (Vector.fromList [t0]) d2));
+      check ("withTokens succeeds when preserving sentence/entity bounds",
+        Vector.length (D.tokens (D.withTokens (Vector.fromList [t0, t1, t2]) d2)) = 3);
       raises ("withSentences out of bounds token index", isErr E.Format, fn () =>
         D.withSentences (Vector.fromList [{startToken = 0, endToken = 5, span = S.byteSpan (0, 5)}]) d1);
       raises ("withEntities out of bounds token index", isErr E.Format, fn () =>
@@ -310,6 +315,21 @@ struct
       (* Cycle: slot 2 points to 3 with base[3] = 1 (2 = 1 + 1), slot 3 points to 2 with base[2] = 2 (3 = 2 + 1) *)
       val cyclicBlob = makeMalicious (4, 0, [(0, 1, 0), (1, 0, ~1), (2, 2, 3), (3, 1, 2)])
       val oobCheckBlob = makeMalicious (3, 0, [(0, 1, 0), (1, 1, 99), (2, ~1, ~1)])
+      val densePairs = List.tabulate (1500, fn i => ("word_" ^ Int.toString i, i))
+      val denseTrie = T.DaTrie.build densePairs
+      val denseRt = T.DaTrie.deserialize L.defaults (T.DaTrie.serialize denseTrie)
+      val badLim : L.t = {
+        maxInputBytes = 0,
+        maxTokens = #maxTokens L.strict,
+        maxVocabSize = #maxVocabSize L.strict,
+        maxMerges = #maxMerges L.strict,
+        maxAffixRules = #maxAffixRules L.strict,
+        maxCompoundDepth = #maxCompoundDepth L.strict,
+        maxSuggestions = #maxSuggestions L.strict,
+        maxChartLen = #maxChartLen L.strict,
+        maxBeamWidth = #maxBeamWidth L.strict,
+        maxDecompressedBytes = #maxDecompressedBytes L.strict
+      }
     in
       check ("empty DaTrie lookup returns NONE",
         T.DaTrie.size emptyTrie = 0 andalso T.DaTrie.lookup (emptyTrie, "a") = NONE);
@@ -343,7 +363,22 @@ struct
       raises ("DaTrie deserialize rejects cyclic check pointers", isErr E.Format, fn () =>
         T.DaTrie.deserialize L.defaults cyclicBlob);
       raises ("DaTrie deserialize rejects out-of-bounds check pointers", isErr E.Format, fn () =>
-        T.DaTrie.deserialize L.defaults oobCheckBlob)
+        T.DaTrie.deserialize L.defaults oobCheckBlob);
+      raises ("DaTrie deserialize validates limits", isErr E.LimitExceeded, fn () =>
+        T.DaTrie.deserialize badLim blob);
+      check ("DaTrie builds and round-trips 1500 keys accurately",
+        T.DaTrie.size denseRt = 1500
+        andalso List.all (fn (k, v) => T.DaTrie.lookup (denseRt, k) = SOME v) densePairs);
+      (case Int.precision of
+         SOME p =>
+           if p > 32 then
+             let val over32 = Int32.toInt (valOf Int32.maxInt) + 1
+             in
+               raises ("DaTrie serialize rejects >32-bit value with Format", isErr E.Format, fn () =>
+                 ignore (T.DaTrie.serialize (T.DaTrie.build [("big", over32)])))
+             end
+           else ()
+       | NONE => ())
     end
 
   fun testAhoCorasick () =
@@ -423,6 +458,8 @@ struct
       val freqUtf8 = T.SuffixArray.frequentUtf8Substrings
         ("caf\195\169_caf\195\169_\240\159\152\128\240\159\152\128",
          {minLen = 2, maxLen = 4, minFreq = 2, maxResults = 10})
+      val freqRuns = T.SuffixArray.frequentUtf8Substrings
+        ("aaaaabaaaa", {minLen = 2, maxLen = 4, minFreq = 2, maxResults = 10})
     in
       List.app (fn s =>
         let
@@ -443,8 +480,40 @@ struct
       check ("frequentUtf8Substrings preserves UTF-8 multi-byte boundaries",
         List.all (fn (sub, _) => Utf8.isValid sub) freqUtf8
         andalso List.exists (fn (sub, f) => sub = "caf\195\169" andalso f = 2) freqUtf8);
+      check ("frequentUtf8Substrings retains maximum frequency across LCP intervals",
+        List.exists (fn (sub, f) => sub = "aa" andalso f = 7) freqRuns
+        andalso List.exists (fn (sub, f) => sub = "aaa" andalso f = 5) freqRuns);
       raises ("frequentSubstrings rejects invalid bounds", isErr E.Format, fn () =>
         T.SuffixArray.frequentSubstrings (saNeg, {minLen = 0, maxLen = 2, minFreq = 2, maxResults = 5}))
+    end
+
+  fun testSimilarityRegressions () =
+    let
+      val longStr = CharVector.tabulate (1100, fn i => Char.chr (97 + i mod 26))
+      val longStr2 = longStr ^ "z"
+      val nan = 0.0 / 0.0
+      val cosSame = Sim.ngramCosine 2 ("abababababab", "abababababab")
+    in
+      check ("osa is symmetric on asymmetric lengths",
+        Sim.osa ("a", "abcdef") = 5 andalso Sim.osa ("abcdef", "a") = 5);
+      raises ("damerauLevenshtein rejects quadratic DP cell bomb", isErr E.LimitExceeded, fn () =>
+        ignore (Sim.damerauLevenshtein (longStr, longStr2)));
+      raises ("editAlignment rejects quadratic DP cell bomb", isErr E.LimitExceeded, fn () =>
+        ignore (Sim.editAlignment (longStr, longStr2)));
+      raises ("jaroWinklerWith rejects NaN prefixScale", isErr E.Format, fn () =>
+        ignore (Sim.jaroWinklerWith {prefixScale = nan, boostThreshold = 0.7} ("abc", "abd")));
+      raises ("jaroWinklerWith rejects posInf prefixScale", isErr E.Format, fn () =>
+        ignore (Sim.jaroWinklerWith {prefixScale = Real.posInf, boostThreshold = 0.7} ("abc", "abd")));
+      raises ("jaroWinklerWith rejects NaN boostThreshold", isErr E.Format, fn () =>
+        ignore (Sim.jaroWinklerWith {prefixScale = 0.1, boostThreshold = nan} ("abc", "abd")));
+      check ("ngramCosine stays clamped in [0.0, 1.0]",
+        cosSame >= 0.0 andalso cosSame <= 1.0);
+      check ("nysiis drops trailing H after vowel (Sarah = Sara = SAR)",
+        Sim.nysiis "Sarah" = "SAR" andalso Sim.nysiis "Sarah" = Sim.nysiis "Sara");
+      check ("metaphone treats trailing GH as silent (high = H)",
+        Sim.metaphone "high" = "H");
+      check ("doubleMetaphone preserves interior spaces for multi-word rules (San Jose)",
+        Sim.doubleMetaphone "San Jose" = ("SNHS", ""))
     end
 
   val tests =
@@ -455,7 +524,8 @@ struct
        Test.it "doc" testDoc,
        Test.it "da-trie" testDaTrie,
        Test.it "aho-corasick" testAhoCorasick,
-       Test.it "suffix-array-sais" testSuffixArray]
+       Test.it "suffix-array-sais" testSuffixArray,
+       Test.it "similarity-regressions" testSimilarityRegressions]
 end
 
 structure NlpFoundationMain = Main (struct val name = "nlp/foundation" val tests = NlpFoundationTests.tests end)

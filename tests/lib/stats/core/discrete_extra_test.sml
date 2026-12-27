@@ -346,10 +346,111 @@ struct
         fn () => Dist.sampleN stdN (~1, Random.fromSeed 0w1))
     end
 
+  fun testEdgeAndExtremeRegressions () =
+    let
+      val isLimit = isStatsErr StatsError.LimitExceeded
+      val seed = 0wxA1B2C3D4E5F60708
+      val hn2 = Dist.HalfNormal {sigma = 2.0}
+      val hstBig = Dist.HalfStudentT {df = 1.0e14, scale = 2.0}
+      val gum01 = Dist.Gumbel {loc = 0.0, scale = 1.0}
+      val igStiff = Dist.InverseGaussian {mu = 1.0, lambda = 1.0e10}
+
+      val (betaTiny, _) = Dist.sampleN (Dist.BetaDist {alpha = 0.01, beta = 0.01}) (200, Random.fromSeed seed)
+      val (fTiny, _) = Dist.sampleN (Dist.FisherF {df1 = 0.02, df2 = 0.02}) (200, Random.fromSeed 0wxA1B2C3D4E5F60709)
+      val (igTiny, _) = Dist.sampleN (Dist.InverseGamma {shape = 0.01, scale = 1.0}) (200, Random.fromSeed 0wxA1B2C3D4E5F6070A)
+
+      fun allFiniteIn (v : RealVector.vector, pred : real -> bool) : bool =
+        let
+          val n = RealVector.length v
+          fun loop i =
+            if i >= n then true
+            else
+              let val x = RealVector.sub (v, i)
+              in Real.isFinite x andalso pred x andalso loop (i + 1) end
+        in
+          loop 0
+        end
+
+      val (binTiny, _) = Dist.sampleDiscreteN (Dist.Binomial {n = 100, p = 1.0e~20}) (200, Random.fromSeed seed)
+      val (pois30, _) = Dist.sampleDiscreteN (Dist.Poisson {lambda = 30.0}) (16000, Random.fromSeed seed)
+      val (p30Mean, p30Var) = sampleMeanVarInt pois30
+      val p30Se = Math.sqrt (30.0 / 16000.0)
+
+      val catLead = Dist.Categorical {probs = Vector.fromList [0.0, 0.0, 1.0, 0.0]}
+      val catTrail = Dist.Categorical {probs = Vector.fromList [1.0, 1.0, 1.0, 0.0]}
+      val (cLeadS, _) = Dist.sampleDiscreteN catLead (200, Random.fromSeed seed)
+      val (cTrailS, _) = Dist.sampleDiscreteN catTrail (1000, Random.fromSeed seed)
+    in
+      (* Extra continuous family extreme tails, moments, tiny-shape sampling *)
+      check ("HalfNormal(2) quantile(1-1e-15) accurate (no +inf)",
+        approxRel (1.0e~10, 0.0, Dist.quantile hn2 (1.0 - 1.0e~15), 16.053914036067784));
+      check ("HalfStudentT(1e14, 2) mean & variance accurate (no cancellation)",
+        approxRel (1.0e~10, 0.0, Option.valOf (Dist.mean hstBig), 1.5957691216057427)
+        andalso approxRel (1.0e~10, 0.0, Option.valOf (Dist.variance hstBig), 1.4535209105297164));
+      check ("Gumbel(0, 1) logSf(1000) = -1000 (not -inf)",
+        approx (1.0e~12, Dist.logSf gum01 1000.0, ~1000.0));
+      check ("InverseGaussian(1, 1e10) cdf(1.0) matches mpmath",
+        approxRel (1.0e~10, 0.0, Dist.cdf igStiff 1.0, 0.50000199471140196));
+      check ("InverseGaussian(1, 1e10) logCdf(0.999) matches mpmath",
+        approxRel (1.0e~10, 0.0, Dist.logCdf igStiff 0.999, ~5010.5292136744451));
+      check ("InverseGaussian(1, 1e10) median & q(1e-15) match mpmath",
+        approxRel (1.0e~10, 0.0, Dist.quantile igStiff 0.5, 0.99999999995)
+        andalso approxRel (1.0e~9, 0.0, Dist.quantile igStiff 1.0e~15, 0.99992058964992893));
+      check ("Beta(0.01, 0.01) sampleN finite in [0, 1] (no 0/0 NaN)",
+        allFiniteIn (betaTiny, fn x => x >= 0.0 andalso x <= 1.0));
+      check ("FisherF(0.02, 0.02) sampleN non-NaN >= 0",
+        let
+          val n = RealVector.length fTiny
+          fun ok i =
+            if i >= n then true
+            else
+              let val x = RealVector.sub (fTiny, i)
+              in not (Real.isNan x) andalso x >= 0.0 andalso ok (i + 1) end
+        in ok 0 end);
+      check ("InverseGamma(0.01, 1) sampleN non-NaN >= 0",
+        let
+          val n = RealVector.length igTiny
+          fun ok i =
+            if i >= n then true
+            else
+              let val x = RealVector.sub (igTiny, i)
+              in not (Real.isNan x) andalso x >= 0.0 andalso ok (i + 1) end
+        in ok 0 end);
+
+      (* Discrete large-parameter Stirling logPmf accuracy vs 50-digit mpmath *)
+      check ("Binomial(1e8, 0.3) logPmf(3e7) matches mpmath",
+        approxRel (1.0e~12, 0.0, Dist.logPmf (Dist.Binomial {n = 100000000, p = 0.3}) 30000000, ~9.3489550341834419));
+      check ("Poisson(1e8) logPmf(1e8) matches mpmath",
+        approxRel (1.0e~12, 0.0, Dist.logPmf (Dist.Poisson {lambda = 1.0e8}) 100000000, ~10.129278906014189));
+      check ("NegativeBinomial(1e8, 0.5) logPmf(1e8) matches mpmath",
+        approxRel (1.0e~12, 0.0, Dist.logPmf (Dist.NegativeBinomial {r = 1.0e8, p = 0.5}) 100000000, ~10.475852496710828));
+
+      (* Discrete sampling & quantile edge fixes *)
+      check ("Binomial(100, 1e-20) sampleDiscreteN no Overflow & all 0",
+        Vector.foldl (fn (k, ok) => ok andalso k = 0) true binTiny);
+      check ("Poisson(30) PTRS empirical mean & variance accurate",
+        Real.abs (p30Mean - 30.0) <= 5.0 * p30Se
+        andalso approxRel (0.10, 0.0, p30Var, 30.0));
+      check ("Categorical [0, 0, 1, 0] never samples zero-weight categories",
+        Vector.foldl (fn (k, ok) => ok andalso k = 2) true cLeadS
+        andalso Dist.discreteQuantile catLead 0.5 = 2
+        andalso Dist.discreteQuantile catLead 1.0 = 2);
+      check ("Categorical [1, 1, 1, 0] never samples trailing zero-weight category",
+        Vector.foldl (fn (k, ok) => ok andalso k >= 0 andalso k <= 2) true cTrailS
+        andalso Dist.discreteQuantile catTrail 1.0 = 2);
+      Expect.raises ("Geometric(1e-20) discreteQuantile raises LimitExceeded", isLimit,
+        fn () => ignore (Dist.discreteQuantile (Dist.Geometric {p = 1.0e~20}) 0.5));
+      Expect.raises ("Poisson(1e25) sampleDiscrete raises LimitExceeded", isLimit,
+        fn () => ignore (Dist.sampleDiscrete (Dist.Poisson {lambda = 1.0e25}) (Random.fromSeed seed)));
+      Expect.raises ("Poisson(1e25) discreteQuantile raises LimitExceeded", isLimit,
+        fn () => ignore (Dist.discreteQuantile (Dist.Poisson {lambda = 1.0e25}) 0.5))
+    end
+
   val tests =
     Test.describe "stats/core/discrete_extra"
       [Test.it "discrete-all-eight-families" testDiscreteAllEightFamilies,
-       Test.it "continuous-ten-new-families" testContinuousTenNewFamilies]
+       Test.it "continuous-ten-new-families" testContinuousTenNewFamilies,
+       Test.it "edge-and-extreme-regressions" testEdgeAndExtremeRegressions]
 end
 
 structure StatsCoreDiscreteExtraTestsMain =

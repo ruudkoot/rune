@@ -476,7 +476,7 @@
    ]
   },
   "DIM_ANALYSIS": {
-   "doc": "Exact `Rational.t` dimensional analysis engine: Buckingham Pi theorem,\nscaling-law exponent solver, symbolic formula homogeneity checking,\ndimension-matrix rank and independence, and dimensional change of basis.\n\n",
+   "doc": "Exact `Rational.t` dimensional analysis engine (Buckingham Pi, scaling laws,\nformula homogeneity, rank, and change of basis).\n\n",
    "page": "sig/DIM_ANALYSIS.md",
    "members": [
     {
@@ -587,7 +587,7 @@
    ]
   },
   "PHYS_CONST": {
-   "doc": "Complete NIST CODATA 2022 fundamental physical constants (\\~354 entries with\nexact 2019 SI defining values and measured standard uncertainties) plus\nIAU 2015 nominal astronomical constants, exposed as typed `Quantity.t`,\n`UncertainQuantity.t`, and (where exact) `ExactQuantity.t`.\n\n",
+   "doc": "Complete NIST CODATA 2022 fundamental physical constants and IAU 2012/2015\nnominal astronomical constants.\n\nExposes \\~397 entries with exact 2019 SI defining values and measured\nstandard uncertainties as `Quantity.t`, `UncertainQuantity.t`, and\n(where exact) `ExactQuantity.t`.\n\n",
    "page": "sig/PHYS_CONST.md",
    "members": [
     {
@@ -901,7 +901,7 @@
    ]
   },
   "QUANTITY_POLY": {
-   "doc": "Dynamically checked physical quantities parameterized over a scalar type\n`scalar`, separating linear/relative quantities (`t`) from affine\nabsolute-scale points (`point`, such as `20 degC` vs `10 delta_degC`).\n\nPre-instantiated as `Quantity` (`scalar = real`) and `ExactQuantity`\n(`scalar = Rational.t`), and available generically via `QuantityFn`.\n\n",
+   "doc": "Dynamically checked physical quantities parameterized over `scalar`.\n\nSeparates linear/relative quantities (`t`) from affine absolute-scale points\n(`point`, such as `20 degC` vs `10 delta_degC`). Pre-instantiated as\n`Quantity` (`scalar = real`) and `ExactQuantity` (`scalar = Rational.t`),\nand available generically via `QuantityFn`.\n\n",
    "page": "sig/QUANTITY_POLY.md",
    "members": [
     {
@@ -1292,7 +1292,7 @@
    ]
   },
   "QUANTITY_VEC": {
-   "doc": "Lightweight unboxed `RealVector`\\-backed bulk physical quantity arrays\nstoring one shared `Unit.t` per vector for O(1) dimensional checks and\nzero `lib/tensor` dependency.\n\n",
+   "doc": "Lightweight unboxed `RealVector`\\-backed bulk physical quantity arrays.\n\nStores one shared `Unit.t` per vector for O(1) dimensional checks and zero\n`lib/tensor` dependency.\n\n",
    "page": "sig/QUANTITY_VEC.md",
    "members": [
     {
@@ -1543,7 +1543,7 @@
    ]
   },
   "SI_UNITS": {
-   "doc": "Ergonomic pre-constructed `Unit.t` constants across SI 2019, CGS/Gaussian/\nESU/EMU, Imperial, US Customary, Nautical, Astronomical, Atomic/Hartree,\nPlanck, Typography/CSS, IEC binary, affine temperatures, and logarithmic\nscales, plus lossless `lib/calendar` temporal bridges.\n\n",
+   "doc": "Ergonomic pre-constructed `Unit.t` constants across all 13 unit systems\nplus lossless `lib/calendar` temporal bridges.\n\nIncludes SI 2019, CGS/Gaussian/ESU/EMU, Imperial, US Customary, Nautical,\nAstronomical, Atomic/Hartree, Planck, Typography/CSS, IEC binary, affine\ntemperatures, and logarithmic scales.\n\n",
    "page": "sig/SI_UNITS.md",
    "members": [
     {
@@ -2716,7 +2716,7 @@
    ]
   },
   "STATIC_QTY": {
-   "doc": "Ergonomic Standard ML '97 compile-time static dimensional layer using\nconcrete phantom types (`'d qty` for linear/relative quantities and\n`'d point` for affine absolute scales) across 38 standard SI/engineering\ndimensions, avoiding HM difference-list occurs-check and value-restriction\nhazards while providing curated cross-dimension combinators and lossless\nbridges to dynamic `Quantity.t`.\n\n",
+   "doc": "Ergonomic Standard ML '97 compile-time static dimensional layer using\nconcrete phantom types (`'d qty` and `'d point`).\n\nCovers 38 standard SI/engineering dimensions while avoiding HM\ndifference-list occurs-check and value-restriction hazards, with curated\ncross-dimension combinators and lossless bridges to dynamic `Quantity.t`.\n\n",
    "page": "sig/STATIC_QTY.md",
    "members": [
     {
@@ -4164,7 +4164,7 @@
    ]
   },
   "UCUM": {
-   "doc": "Unified Code for Units of Measure (UCUM v2.1, Regenstrief Institute / ISO\n11240\\) parser, validator, formatter, canonicalizer, and non-linear special\nunit evaluator over the demand-loaded `ucum-essence.xml` table.\n\n",
+   "doc": "Unified Code for Units of Measure (UCUM v2.1) parser, validator, formatter,\ncanonicalizer, and non-linear special unit evaluator.\n\nImplements Regenstrief Institute / ISO 11240 UCUM v2.1 over the\ndemand-loaded `ucum-essence.xml` table.\n\n",
    "page": "sig/UCUM.md",
    "members": [
     {
@@ -4268,7 +4268,7 @@
    ]
   },
   "UDUNITS": {
-   "doc": "Unidata UDUNITS-2 and CF-Conventions unit parser, formatter, logarithmic\nunit evaluator, and reference-epoch time-axis codec (`\"seconds since ...\"`,\n`\"days since ...\"`) bridged directly to `lib/calendar`.\n\n",
+   "doc": "Unidata UDUNITS-2 and CF-Conventions unit parser, formatter, and epoch\ntime-axis codec bridged directly to `lib/calendar`.\n\nSupports UDUNITS-2 logarithmic units (`lg(re 1 mW)`) and CF-1.11\nreference-epoch time axes (`\"seconds since ...\"`, `\"days since ...\"`) across\nall seven CF calendars.\n\n",
    "page": "sig/UDUNITS.md",
    "members": [
     {
@@ -4393,7 +4393,7 @@
    ]
   },
   "UNCERTAIN_QUANTITY": {
-   "doc": "GUM (Guide to the Expression of Uncertainty in Measurement) linear Gaussian\nuncertainty propagation for physical quantities with full correlation and\ncovariance tracking via unique independent variable sensitivities.\n\nTracks first-order partial derivatives with respect to independent source\nvariable IDs so self-cancellations (`x - x = 0 +/- 0`, `x / x = 1 +/- 0`)\nand correlated derived expressions propagate exact linear covariance.\n\n",
+   "doc": "GUM linear Gaussian uncertainty propagation with full correlation tracking.\n\nTracks first-order partial derivatives with respect to independent source\nvariable IDs so self-cancellations (`x - x = 0 +/- 0`, `x / x = 1 +/- 0`)\nand correlated derived expressions propagate exact linear covariance.\n\n",
    "page": "sig/UNCERTAIN_QUANTITY.md",
    "members": [
     {
@@ -4763,7 +4763,7 @@
    ]
   },
   "UNIT": {
-   "doc": "Physical unit values with exact symbolic `(Rational.t * pi^p)` and empirical\nconversion factors, SI/IEC prefixes, compound unit terms, affine offset\nscales, logarithmic scales, and UCUM special non-linear scale transforms.\n\n",
+   "doc": "Physical unit values with exact symbolic and empirical conversion factors.\n\nSupports `(Rational.t * pi^p)` and measured conversion factors, SI/IEC\nprefixes, compound unit terms, affine offset scales, logarithmic scales,\nand UCUM special non-linear scale transforms.\n\n",
    "page": "sig/UNIT.md",
    "members": [
     {
@@ -4910,7 +4910,7 @@
      "kind": "val",
      "name": "iecPrefixes",
      "spec": "val iecPrefixes : prefix list",
-     "doc": "All 8 official IEC 80000-13 binary prefixes (`kibi` `2^10` through `quebi` `2^80`).\n\n",
+     "doc": "All 8 official IEC 80000-13 binary prefixes (`kibi` `2^10` through `yobi` `2^80`).\n\n",
      "page": "sig/UNIT.md#val-iecprefixes"
     },
     {
@@ -5161,7 +5161,7 @@
    ]
   },
   "UNITS_REPL": {
-   "doc": "Display-only REPL configuration and automatic `Compiler.addPrettyPrinter`\nhooks for `Dimension.t`, `Unit.t`, `Quantity.t`, `Quantity.point`,\n`ExactQuantity.t`, `UncertainQuantity.t`, and `QuantityVec.t`, activated\nupon `rune-repl --library units` or `:load units`.\n\n**Equivalents** `Pint` / `Astropy Units` / Julia `Unitful.jl` REPL display.\n\n",
+   "doc": "Display-only REPL configuration and automatic `Compiler.addPrettyPrinter`\nhooks for core `lib/units` types.\n\nCovers `Dimension.t`, `Unit.t`, `Quantity.t`, `Quantity.point`,\n`ExactQuantity.t`, `UncertainQuantity.t`, and `QuantityVec.t`, activated\nupon `rune-repl --library units` or `:load units`.\n\n**Equivalents** `Pint` / `Astropy Units` / Julia `Unitful.jl` REPL display.\n\n",
    "page": "sig/UNITS_REPL.md",
    "members": [
     {
@@ -5279,7 +5279,7 @@
    ]
   },
   "UNIT_CONVERT": {
-   "doc": "Unit conversion planning and execution across linear, affine (Point vs\nDelta), logarithmic, UCUM special, and context-equivalent units, plus\nsmart simplification, auto-prefixing, system conversion, and mixed-unit\ndecomposition.\n\n",
+   "doc": "Unit conversion planning and execution across linear, affine, and non-linear\nscales, plus simplification, auto-prefixing, and mixed-unit decomposition.\n\nSupports linear, affine (Point vs Delta), logarithmic, UCUM special, and\ncontext-equivalent conversions, smart simplification, system conversion,\nand mixed-unit decomposition/composition.\n\n",
    "page": "sig/UNIT_CONVERT.md",
    "members": [
     {
@@ -5426,7 +5426,7 @@
      "kind": "val",
      "name": "composeRational",
      "spec": "val composeRational : {parts : (Rational.t * Unit.t) list, dst : Unit.t} -> Rational.t",
-     "doc": "`composeRational {parts, dst}` sums exact mixed-unit `parts` into `dst`; raises `UnitError.Error` (`NonExactConversion`) if any factor is irrational or empirical.\n\n",
+     "doc": "`composeRational {parts, dst}` sums exact mixed-unit `parts` into `dst`.\n\n**Raises** `UnitError.Error` (`NonExactConversion`) if any factor is irrational or empirical.\n\n",
      "page": "sig/UNIT_CONVERT.md#val-composerational"
     }
    ]
@@ -5508,7 +5508,7 @@
    ]
   },
   "UNIT_FORMAT": {
-   "doc": "Human / Pint / SI expression parser and multi-style formatter supporting\nASCII, Unicode superscripts and symbols, `lib/pretty` documents, LaTeX\nmath, LaTeX `siunitx` (`\\qty{...}{...}`), UCUM, UDUNITS-2, mixed compound\nquantities (`5 ft 11 in`), and metrological uncertainty notation.\n\n",
+   "doc": "Human / Pint / SI expression parser and multi-style formatter for units and\nquantities.\n\nSupports ASCII, Unicode superscripts and symbols, `lib/pretty` documents,\nLaTeX math, LaTeX `siunitx` (`\\qty{...}{...}`), UCUM, UDUNITS-2, mixed\ncompound quantities (`5 ft 11 in`), and metrological uncertainty notation.\n\n",
    "page": "sig/UNIT_FORMAT.md",
    "members": [
     {
@@ -5716,7 +5716,7 @@
    ]
   },
   "UNIT_REGISTRY": {
-   "doc": "Immutable persistent unit registries, unit systems (SI, CGS/Gaussian/ESU/EMU,\nImperial, US Customary, Astronomical, Atomic, Planck, Typography, IEC),\nPint/Astropy-style domain equivalency contexts, and declarative registry DSL.\n\n",
+   "doc": "Immutable persistent unit registries, unit systems, and equivalency contexts.\n\nCovers 13 built-in unit systems (SI, CGS/Gaussian/ESU/EMU, Imperial,\nUS Customary, Nautical, Astronomical, Atomic, Planck, Typography, IEC),\nPint/Astropy-style domain equivalency contexts, and a declarative DSL.\n\n",
    "page": "sig/UNIT_REGISTRY.md",
    "members": [
     {
@@ -5953,7 +5953,7 @@
    ]
   },
   "UNIT_SCALAR": {
-   "doc": "Scalar numeric domain contract for functorized physical quantities\n(`QuantityFn`) supporting IEEE-754 `real`, exact `Rational.t`, and\ncaller-defined numeric rings or fields.\n\n",
+   "doc": "Scalar numeric domain contract for functorized physical quantities.\n\nSupports IEEE-754 `real`, exact `Rational.t`, and caller-defined numeric\nrings or fields via `QuantityFn`.\n\n",
    "page": "sig/UNIT_SCALAR.md",
    "members": [
     {

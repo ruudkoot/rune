@@ -1,6 +1,5 @@
-(* Unidata UDUNITS-2 and CF-Conventions unit parser, formatter, logarithmic
-   unit evaluator, and reference-epoch time-axis codec (`"seconds since ..."`,
-   `"days since ..."`) bridged directly to `lib/calendar`.
+(* Unidata UDUNITS-2 and CF-Conventions unit parser, formatter, and epoch
+   time-axis codec bridged directly to `lib/calendar`.
 
    Implements: UDUNITS *)
 structure Udunits :> UDUNITS =
@@ -344,6 +343,25 @@ struct
     else if CharVector.all Ascii.isDigit s then IntInf.fromString s
     else NONE
 
+  fun parseUnsignedIntBounded (s : string, maxVal : int) : int option =
+    case parseUnsignedIntInf s of
+      NONE => NONE
+    | SOME iv =>
+        if iv > IntInf.fromInt maxVal then NONE
+        else SOME (IntInf.toInt iv)
+
+  fun parseStrictReal (s : string) : real option =
+    let
+      val trimmed = Ascii.trim s
+    in
+      if trimmed = "" then NONE
+      else
+        case Real.scan Substring.getc (Substring.full trimmed) of
+          SOME (v, rem) =>
+            if Substring.isEmpty rem then SOME v else NONE
+        | NONE => NONE
+    end
+
   fun parseSignedYear (s : string) : int option =
     if s = "" then NONE
     else
@@ -433,14 +451,14 @@ struct
                 case String.fields (fn c => c = #":") body of
                   [hs] =>
                     if String.size hs = 4 then
-                      (Option.getOpt (Int.fromString (String.substring (hs, 0, 2)), ~1),
-                       Option.getOpt (Int.fromString (String.substring (hs, 2, 2)), ~1))
+                      (Option.getOpt (parseUnsignedIntBounded (String.substring (hs, 0, 2), 23), ~1),
+                       Option.getOpt (parseUnsignedIntBounded (String.substring (hs, 2, 2), 59), ~1))
                     else if String.size hs = 2 orelse String.size hs = 1 then
-                      (Option.getOpt (Int.fromString hs, ~1), 0)
+                      (Option.getOpt (parseUnsignedIntBounded (hs, 23), ~1), 0)
                     else (~1, ~1)
                 | [hs, ms] =>
-                    (Option.getOpt (Int.fromString hs, ~1),
-                     Option.getOpt (Int.fromString ms, ~1))
+                    (Option.getOpt (parseUnsignedIntBounded (hs, 23), ~1),
+                     Option.getOpt (parseUnsignedIntBounded (ms, 59), ~1))
                 | _ => (~1, ~1)
             in
               if hh < 0 orelse hh > 23 orelse mm < 0 orelse mm > 59 then
@@ -476,12 +494,12 @@ struct
             val (hh, mm, ss) =
               case String.fields (fn c => c = #":") hmsCore of
                 [hs, ms] =>
-                  (Option.getOpt (Int.fromString hs, ~1),
-                   Option.getOpt (Int.fromString ms, ~1), 0)
+                  (Option.getOpt (parseUnsignedIntBounded (hs, 23), ~1),
+                   Option.getOpt (parseUnsignedIntBounded (ms, 59), ~1), 0)
               | [hs, ms, ss] =>
-                  (Option.getOpt (Int.fromString hs, ~1),
-                   Option.getOpt (Int.fromString ms, ~1),
-                   Option.getOpt (Int.fromString ss, ~1))
+                  (Option.getOpt (parseUnsignedIntBounded (hs, 23), ~1),
+                   Option.getOpt (parseUnsignedIntBounded (ms, 59), ~1),
+                   Option.getOpt (parseUnsignedIntBounded (ss, 60), ~1))
               | _ => UnitError.fail (UnitError.ParseError, "Malformed HH:MM:SS in CF timestamp: " ^ hmsStr)
             val nanos =
               if fracStr = "" then 0
@@ -494,7 +512,7 @@ struct
                     if fLen >= 9 then String.substring (fracStr, 0, 9)
                     else fracStr ^ CharVector.tabulate (9 - fLen, fn _ => #"0")
                 in
-                  Option.getOpt (Int.fromString padded, ~1)
+                  Option.getOpt (parseUnsignedIntBounded (padded, 999999999), ~1)
                 end
             val todVal =
               TimeOfDay.fromHmsNano {hour = hh, minute = mm, second = ss, nanosecond = nanos}
@@ -543,23 +561,38 @@ struct
     endPos = {byteOffset = IntInf.fromInt (c2 - 1), bitOffset = 0, line = 1, column = c2}
   }
 
+  fun parseSignedIntInf (s : string) : IntInf.int option =
+    let
+      val n = String.size s
+    in
+      if n = 0 then NONE
+      else if String.sub (s, 0) = #"-" then
+        Option.map IntInf.~ (parseUnsignedIntInf (String.extract (s, 1, NONE)))
+      else if String.sub (s, 0) = #"+" then
+        parseUnsignedIntInf (String.extract (s, 1, NONE))
+      else parseUnsignedIntInf s
+    end
+
   fun parseRationalFromFloatStr (s : string) : Rational.t option =
     let
+      val trimmed = Ascii.trim s
+      val (neg, body) =
+        if String.size trimmed > 0 andalso String.sub (trimmed, 0) = #"-" then
+          (true, String.extract (trimmed, 1, NONE))
+        else if String.size trimmed > 0 andalso String.sub (trimmed, 0) = #"+" then
+          (false, String.extract (trimmed, 1, NONE))
+        else (false, trimmed)
       fun splitExp i =
-        if i >= String.size s then (s, 0)
-        else if String.sub (s, i) = #"e" orelse String.sub (s, i) = #"E" then
+        if i >= String.size body then (body, SOME (IntInf.fromInt 0))
+        else if String.sub (body, i) = #"e" orelse String.sub (body, i) = #"E" then
           let
-            val mant = String.substring (s, 0, i)
-            val expS = String.extract (s, i + 1, NONE)
-            val e =
-              if String.size expS > 0 andalso String.sub (expS, 0) = #"+" then
-                Option.getOpt (Int.fromString (String.extract (expS, 1, NONE)), 0)
-              else Option.getOpt (Int.fromString expS, 0)
+            val mant = String.substring (body, 0, i)
+            val expS = String.extract (body, i + 1, NONE)
           in
-            (mant, e)
+            (mant, parseSignedIntInf expS)
           end
         else splitExp (i + 1)
-      val (mant, exp10) = splitExp 0
+      val (mant, expOpt) = splitExp 0
       fun splitDot i =
         if i >= String.size mant then (mant, "")
         else if String.sub (mant, i) = #"." then
@@ -567,17 +600,30 @@ struct
         else splitDot (i + 1)
       val (whole, frac) = splitDot 0
       val digits = whole ^ frac
-      val shift = exp10 - String.size frac
     in
-      if Int.abs shift > 60 then NONE
-      else
-        case IntInf.fromString digits of
-          NONE => NONE
-        | SOME iv =>
-            if shift >= 0 then
-              SOME (Rational.fromIntInf (IntInf.* (iv, IntInf.pow (10, shift))))
+      case expOpt of
+        NONE => NONE
+      | SOME exp10Inf =>
+          let
+            val shiftInf = IntInf.- (exp10Inf, IntInf.fromInt (String.size frac))
+          in
+            if IntInf.abs shiftInf > 60 orelse String.size digits > 120 then NONE
             else
-              SOME (Rational.make (iv, IntInf.pow (10, ~shift)))
+              let val shift = IntInf.toInt shiftInf
+              in
+                case parseUnsignedIntInf digits of
+                  NONE => NONE
+                | SOME iv0 =>
+                    let
+                      val iv = if neg then IntInf.~ iv0 else iv0
+                    in
+                      if shift >= 0 then
+                        SOME (Rational.fromIntInf (IntInf.* (iv, IntInf.pow (10, shift))))
+                      else
+                        SOME (Rational.make (iv, IntInf.pow (10, ~shift)))
+                    end
+              end
+          end
     end
 
   fun isSepUtf8 (s : string, i : int) : bool =
@@ -659,7 +705,9 @@ struct
                 fun takeDigits j = if j < len andalso Ascii.isDigit (String.sub (s, j)) then takeDigits (j + 1) else j
                 val j0 = takeDigits i
                 val j1 =
-                  if j0 < len andalso String.sub (s, j0) = #"." then takeDigits (j0 + 1)
+                  if j0 + 1 < len andalso String.sub (s, j0) = #"."
+                     andalso Ascii.isDigit (String.sub (s, j0 + 1)) then
+                    takeDigits (j0 + 1)
                   else j0
                 val jEnd =
                   if j1 < len andalso (String.sub (s, j1) = #"e" orelse String.sub (s, j1) = #"E") then
@@ -676,7 +724,7 @@ struct
                 val txt = String.substring (s, i, jEnd - i)
                 val sp = mkSpan (i + 1, jEnd + 1)
                 val rv =
-                  case Real.fromString txt of
+                  case parseStrictReal txt of
                     SOME r => r
                   | NONE => UnitError.failAt (UnitError.ParseError, sp, "Invalid number '" ^ txt ^ "'")
                 val qOpt = parseRationalFromFloatStr txt
@@ -729,32 +777,67 @@ struct
           else termCountRef := c
         end
 
+      fun intInfBitLen (x : IntInf.int) : int =
+        let val ax = IntInf.abs x
+        in if ax = 0 then 0 else IntInf.log2 ax + 1 end
+
+      fun checkUnitBounds (sp : SourcePos.span, u : Unit.t) : Unit.t =
+        let
+          val () =
+            if List.length (Unit.terms u) > #maxTerms lim then
+              UnitError.failAt (UnitError.LimitExceeded, sp, "UDUNITS expression exceeds maxTerms")
+            else ()
+          val () =
+            case Unit.factor u of
+              Unit.ExactFactor {rat, ...} =>
+                let val maxB = #maxFactorBits lim
+                in
+                  if intInfBitLen (Rational.num rat) > maxB
+                     orelse intInfBitLen (Rational.den rat) > maxB then
+                    UnitError.failAt (UnitError.LimitExceeded, sp,
+                      "UDUNITS factor exceeds maxFactorBits (" ^ Int.toString maxB ^ ")")
+                  else ()
+                end
+            | Unit.MeasuredFactor _ => ()
+        in
+          u
+        end
+
       fun stripLeadingSpaces (TSpace _ :: rest) = stripLeadingSpaces rest
         | stripLeadingSpaces ts = ts
 
       fun parseSignedNum ts =
         case ts of
           TMinus _ :: TNum (rv, qOpt, sp) :: rest =>
-            (case qOpt of
-              SOME q => (Rational.~ q, ~rv, sp, rest)
-            | NONE => (Rational.fromInt 0, ~rv, sp, rest))
+            (Option.map Rational.~ qOpt, ~rv, sp, rest)
         | TPlus _ :: TNum (rv, qOpt, sp) :: rest =>
-            (Option.getOpt (qOpt, Rational.fromInt 0), rv, sp, rest)
+            (qOpt, rv, sp, rest)
         | TNum (rv, qOpt, sp) :: rest =>
-            (Option.getOpt (qOpt, Rational.fromInt 0), rv, sp, rest)
+            (qOpt, rv, sp, rest)
         | t :: _ => UnitError.failAt (UnitError.ParseError, tokSpan t, "Expected numeric value")
         | [] => UnitError.fail (UnitError.ParseError, "Unexpected end of UDUNITS expression")
+
+      fun requireExactExp (qOpt, rv, sp) : Rational.t =
+        case qOpt of
+          SOME q => q
+        | NONE =>
+            if not (Real.isFinite rv) orelse Real.abs rv > Real.fromInt (#maxExponentNum lim) then
+              UnitError.failAt (UnitError.LimitExceeded, sp, "Exponent exceeds UnitLimits")
+            else
+              UnitError.failAt (UnitError.ParseError, sp, "Exponent must be an exact rational")
 
       fun parseExponent ts =
         case stripLeadingSpaces ts of
           TLParen sp :: rest =>
             let
-              val (q, _, spEnd, r1) = parseSignedNum (stripLeadingSpaces rest)
+              val (qOpt, rv, spEnd, r1) = parseSignedNum (stripLeadingSpaces rest)
+              val q = requireExactExp (qOpt, rv, spEnd)
               val (qFin, rFin) =
                 case stripLeadingSpaces r1 of
                   TSlash _ :: r2 =>
                     let
-                      val (qDen, _, _, r3) = parseSignedNum (stripLeadingSpaces r2)
+                      val (qDenOpt, rvDen, spDen, r3) = parseSignedNum (stripLeadingSpaces r2)
+                      val qDen = requireExactExp (qDenOpt, rvDen, spDen)
                     in
                       if Rational.isZero qDen then
                         UnitError.failAt (UnitError.Overflow, spEnd, "Zero denominator in exponent")
@@ -769,11 +852,15 @@ struct
             end
         | ts' =>
             let
-              val (q, rv, sp, rest) = parseSignedNum ts'
+              val (qOpt, rv, sp, rest) = parseSignedNum ts'
             in
-              case isSignedIntNum (rv, SOME q) of
+              case isSignedIntNum (rv, qOpt) of
                 SOME n => (Rational.fromIntInf n, sp, rest)
-              | NONE => UnitError.failAt (UnitError.ParseError, sp, "Non-integer exponent must be parenthesized")
+              | NONE =>
+                  if not (Real.isFinite rv) orelse Real.abs rv > Real.fromInt (#maxExponentNum lim) then
+                    UnitError.failAt (UnitError.LimitExceeded, sp, "Exponent exceeds UnitLimits")
+                  else
+                    UnitError.failAt (UnitError.ParseError, sp, "Non-integer exponent must be parenthesized")
             end
 
       fun parseAtom (depth : int, ts : tok list) : Unit.t * tok list =
@@ -873,7 +960,18 @@ struct
                   else ()
                 val fac =
                   case qOpt of
-                    SOME q => Unit.factorFromRational q
+                    SOME q =>
+                      let
+                        val maxB = #maxFactorBits lim
+                        val () =
+                          if intInfBitLen (Rational.num q) > maxB
+                             orelse intInfBitLen (Rational.den q) > maxB then
+                            UnitError.failAt (UnitError.LimitExceeded, sp,
+                              "UDUNITS numeric factor exceeds maxFactorBits")
+                          else ()
+                      in
+                        Unit.factorFromRational q
+                      end
                   | NONE => Unit.factorMeasured (rv, 0.0)
                 val sym = Real.toString rv
                 val u = Unit.derived {name = sym, symbol = sym, factor = fac, dim = Dimension.one}
@@ -921,21 +1019,25 @@ struct
       and parseMulDiv (depth : int, ts : tok list) : Unit.t * tok list =
         let
           val (first, rest) = parsePower (depth, ts)
-          fun combineMul (a, b) =
+          fun combineMul (sp, a, b) =
             if Unit.isLog b andalso Unit.isLinear a andalso Unit.isDimensionless a then
               scaleLogUnit (Unit.factorToReal (Unit.factor a), b)
             else if Unit.isLog a andalso Unit.isLinear b andalso Unit.isDimensionless b then
               scaleLogUnit (Unit.factorToReal (Unit.factor b), a)
-            else Unit.mul (a, b)
+            else checkUnitBounds (sp, Unit.mul (a, b))
+          fun combineDiv (sp, a, b) =
+            if Unit.isLog a andalso Unit.isLinear b andalso Unit.isDimensionless b then
+              scaleLogUnit (1.0 / Unit.factorToReal (Unit.factor b), a)
+            else checkUnitBounds (sp, Unit.divOp (a, b))
           fun loop (acc, r) =
             case r of
-              TStar _ :: r1 =>
+              TStar sp :: r1 =>
                 let val (rhs, r2) = parsePower (depth, r1)
-                in loop (combineMul (acc, rhs), r2) end
-            | TSlash _ :: r1 =>
+                in loop (combineMul (sp, acc, rhs), r2) end
+            | TSlash sp :: r1 =>
                 let val (rhs, r2) = parsePower (depth, r1)
-                in loop (Unit.divOp (acc, rhs), r2) end
-            | TSpace _ :: r1 =>
+                in loop (combineDiv (sp, acc, rhs), r2) end
+            | TSpace sp :: r1 =>
                 (case r1 of
                   [] => (acc, [])
                 | TRParen _ :: _ => (acc, r1)
@@ -943,7 +1045,7 @@ struct
                 | TSlash _ :: _ => loop (acc, r1)
                 | _ =>
                     let val (rhs, r2) = parsePower (depth, r1)
-                    in loop (combineMul (acc, rhs), r2) end)
+                    in loop (combineMul (sp, acc, rhs), r2) end)
             | _ => (acc, r)
         in
           loop (first, rest)
@@ -1005,55 +1107,113 @@ struct
       val trimmed = Ascii.trim rhs
       val parts = String.tokens (fn c => c = #"-" orelse c = #" " orelse c = #"T") trimmed
     in
-      (* If it parses directly as a finite real, it's a numeric affine offset (e.g. "273.15"), NOT a date *)
-      case Real.fromString trimmed of
+      (* If the ENTIRE string parses as a finite real, it is a numeric affine offset, NOT a date *)
+      case parseStrictReal trimmed of
         SOME _ => false
       | NONE => List.length parts >= 3
     end
 
-  fun makeAffineOffsetUnit (baseU : Unit.t, offVal : real) : Unit.t =
+  fun makeAffineOffsetUnit (baseU : Unit.t, offVal : real, offRatOpt : Rational.t option) : Unit.t =
     if not (Real.isFinite offVal) then
       UnitError.fail (UnitError.Overflow, "Non-finite affine offset")
     else
       let
-        val f0 = Unit.factorToReal (Unit.factor baseU)
-        val o0 =
+        val (f0Fac, f0RatOpt, o0RatOpt, o0Real) =
           case Unit.scale baseU of
-            Unit.ScaleAffine {offset} => Unit.factorToReal offset
-          | _ => 0.0
-        val newOff = f0 * offVal + o0
+            Unit.ScaleLinear =>
+              let val f = Unit.factor baseU
+              in (f, Unit.factorToRationalOpt f, SOME Rational.zero, 0.0) end
+          | Unit.ScaleAffine {offset} =>
+              let val f = Unit.factor baseU
+              in (f, Unit.factorToRationalOpt f,
+                  Unit.factorToRationalOpt offset, Unit.factorToReal offset) end
+          | Unit.ScaleLog _ =>
+              UnitError.fail (UnitError.LogScaleError,
+                "Cannot apply affine offset to logarithmic unit " ^ Unit.symbol baseU)
+          | Unit.ScaleSpecial {id, toLinear, ...} =>
+              if String.isPrefix "affine_neg:" id then
+                let
+                  val o0R = toLinear 0.0
+                  val slopeR = toLinear 1.0 - o0R
+                  val f0 =
+                    if Real.== (slopeR, 1.0) then Unit.factorOne
+                    else Unit.factorMeasured (slopeR, 0.0)
+                  val f0Q = if Real.== (slopeR, 1.0) then SOME Rational.one else NONE
+                in
+                  (f0, f0Q, NONE, o0R)
+                end
+              else
+                UnitError.fail (UnitError.LogScaleError,
+                  "Cannot apply affine offset to special unit " ^ Unit.symbol baseU)
+        val f0 = Unit.factorToReal f0Fac
       in
-        if Real.== (newOff, 0.0) then
-          Unit.derived {
-            name = Unit.name baseU,
-            symbol = Unit.symbol baseU,
-            factor = Unit.factor baseU,
-            dim = Unit.dimension baseU
-          }
-        else if newOff > 0.0 then
-          let
-            val offFac =
-              case Rational.fromRealExact newOff of
-                SOME q => Unit.factorFromRational q
-              | NONE => Unit.factorMeasured (newOff, 0.0)
-          in
-            Unit.withAffine {
-              name = Unit.symbol baseU ^ " @ " ^ Real.toString offVal,
-              symbol = Unit.symbol baseU ^ "@" ^ Real.toString offVal,
-              factor = Unit.factor baseU,
-              offset = offFac,
-              dim = Unit.dimension baseU
-            }
-          end
-        else
-          Unit.withSpecial {
-            name = Unit.symbol baseU ^ " @ " ^ Real.toString offVal,
-            symbol = Unit.symbol baseU ^ "@" ^ Real.toString offVal,
-            id = "affine_neg:" ^ Unit.symbol baseU ^ "@" ^ Real.toString offVal,
-            dim = Unit.dimension baseU,
-            toLinear = fn x => f0 * x + newOff,
-            fromLinear = fn y => (y - newOff) / f0
-          }
+        case (f0RatOpt, offRatOpt, o0RatOpt) of
+          (SOME qF0, SOME qOff, SOME qO0) =>
+            let
+              val qTot = Rational.+ (Rational.* (qF0, qOff), qO0)
+            in
+              case Rational.sign qTot of
+                0 =>
+                  Unit.derived {
+                    name = Unit.name baseU,
+                    symbol = Unit.symbol baseU,
+                    factor = f0Fac,
+                    dim = Unit.dimension baseU
+                  }
+              | 1 =>
+                  Unit.withAffine {
+                    name = Unit.symbol baseU ^ " @ " ^ Real.toString offVal,
+                    symbol = Unit.symbol baseU ^ "@" ^ Real.toString offVal,
+                    factor = f0Fac,
+                    offset = Unit.factorFromRational qTot,
+                    dim = Unit.dimension baseU
+                  }
+              | _ =>
+                  let
+                    val slope = Rational.toReal qF0
+                    val newOff = Rational.toReal qTot
+                  in
+                    Unit.withSpecial {
+                      name = Unit.symbol baseU ^ " @ " ^ Real.toString offVal,
+                      symbol = Unit.symbol baseU ^ "@" ^ Real.toString offVal,
+                      id = "affine_neg:" ^ Unit.symbol baseU ^ "@" ^ Real.toString offVal,
+                      dim = Unit.dimension baseU,
+                      toLinear = fn x => slope * x + newOff,
+                      fromLinear = fn y => (y - newOff) / slope
+                    }
+                  end
+            end
+        | _ =>
+            let
+              val newOff = f0 * offVal + o0Real
+            in
+              if not (Real.isFinite newOff) then
+                UnitError.fail (UnitError.Overflow, "Non-finite affine offset")
+              else if Real.== (newOff, 0.0) then
+                Unit.derived {
+                  name = Unit.name baseU,
+                  symbol = Unit.symbol baseU,
+                  factor = f0Fac,
+                  dim = Unit.dimension baseU
+                }
+              else if newOff > 0.0 then
+                Unit.withAffine {
+                  name = Unit.symbol baseU ^ " @ " ^ Real.toString offVal,
+                  symbol = Unit.symbol baseU ^ "@" ^ Real.toString offVal,
+                  factor = f0Fac,
+                  offset = Unit.factorMeasured (newOff, 0.0),
+                  dim = Unit.dimension baseU
+                }
+              else
+                Unit.withSpecial {
+                  name = Unit.symbol baseU ^ " @ " ^ Real.toString offVal,
+                  symbol = Unit.symbol baseU ^ "@" ^ Real.toString offVal,
+                  id = "affine_neg:" ^ Unit.symbol baseU ^ "@" ^ Real.toString offVal,
+                  dim = Unit.dimension baseU,
+                  toLinear = fn x => f0 * x + newOff,
+                  fromLinear = fn y => (y - newOff) / f0
+                }
+            end
       end
 
   fun parseWith {limits : UnitLimits.t, calendar : cf_calendar} (spec : string) : parsed =
@@ -1074,13 +1234,14 @@ struct
             let
               val baseU = parseUdUnitExpr (limits, lhs)
               val offVal =
-                case Real.fromString rhs of
+                case parseStrictReal rhs of
                   SOME r => r
                 | NONE =>
                     UnitError.fail (UnitError.ParseError,
                       "Expected numeric offset or CF date after '" ^ kw ^ "', got '" ^ rhs ^ "'")
+              val offRatOpt = parseRationalFromFloatStr rhs
             in
-              UdUnit (makeAffineOffsetUnit (baseU, offVal))
+              UdUnit (makeAffineOffsetUnit (baseU, offVal, offRatOpt))
             end
           else
             let
@@ -1204,21 +1365,30 @@ struct
     else
       let
         val secPerUnit = Unit.factorToReal (Unit.factor u)
-        val nanosReal = offset * secPerUnit * 1.0e9
+        val secsReal = offset * secPerUnit
         val () =
-          if not (Real.isFinite nanosReal) orelse Real.abs nanosReal > 1.0e26 then
+          if not (Real.isFinite secsReal) orelse Real.abs secsReal > 1.0e17 then
             UnitError.fail (UnitError.Overflow, "Time offset overflows representable calendar range")
           else ()
+        val wholeSecs =
+          Real.toLargeInt IEEEReal.TO_ZERO secsReal
+          handle Overflow =>
+            UnitError.fail (UnitError.Overflow, "Time offset overflows IntInf seconds")
+        val fracSecs = secsReal - Real.fromLargeInt wholeSecs
+        val fracNanos =
+          Real.toLargeInt IEEEReal.TO_NEAREST (fracSecs * 1.0e9)
+          handle Overflow =>
+            UnitError.fail (UnitError.Overflow, "Time offset overflows IntInf nanoseconds")
       in
-        Real.toLargeInt IEEEReal.TO_NEAREST nanosReal
-        handle Overflow =>
-          UnitError.fail (UnitError.Overflow, "Time offset overflows IntInf nanoseconds")
+        IntInf.+ (IntInf.* (wholeSecs, nanosPerSecInf), fracNanos)
       end
 
   fun deltaNanosToOffset (u : Unit.t, nanosInf : IntInf.int) : real =
     let
       val secPerUnit = Unit.factorToReal (Unit.factor u)
-      val secs = Real.fromLargeInt nanosInf / 1.0e9
+      val qSecs = IntInf.quot (nanosInf, nanosPerSecInf)
+      val rNanos = IntInf.rem (nanosInf, nanosPerSecInf)
+      val secs = Real.fromLargeInt qSecs + Real.fromLargeInt rNanos / 1.0e9
       val res = secs / secPerUnit
     in
       if Real.isFinite res then res

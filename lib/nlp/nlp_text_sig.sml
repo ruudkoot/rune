@@ -1,5 +1,7 @@
-(* Keyword extraction (RAKE, TextRank), extractive summarization (TextRank, LexRank),
-   Naive Bayes and TF-IDF Logistic Regression classifiers, and VADER sentiment analysis.
+(* Keyword extraction, extractive summarization, text classification, and VADER sentiment.
+
+   Provides RAKE and TextRank keyphrases, TextRank and LexRank summarization,
+   Naive Bayes and TF-IDF Logistic Regression classifiers, and VADER sentiment.
 
    Area: Machine learning and NLP
 

@@ -621,20 +621,31 @@ struct
           val baseAcmr = Real.fromInt baseMisses / Real.fromInt tCount
           val maxAcmr = threshold * baseAcmr
 
-          (* Compute mesh centroid *)
+          (* Compute mesh centroid without overflow *)
           val (mx, my, mz) =
             let
+              val x0 = RealVector.sub (pos, 0)
+              val y0 = RealVector.sub (pos, 1)
+              val z0 = RealVector.sub (pos, 2)
               fun sumV (v, ax, ay, az) =
                 if v >= vCount then
                   let val k = Real.fromInt vCount
-                  in (ax / k, ay / k, az / k) end
+                  in (x0 + ax / k, y0 + ay / k, z0 + az / k) end
                 else
                   sumV (v + 1,
-                    ax + RealVector.sub (pos, 3 * v),
-                    ay + RealVector.sub (pos, 3 * v + 1),
-                    az + RealVector.sub (pos, 3 * v + 2))
+                    ax + (RealVector.sub (pos, 3 * v) - x0),
+                    ay + (RealVector.sub (pos, 3 * v + 1) - y0),
+                    az + (RealVector.sub (pos, 3 * v + 2) - z0))
             in
-              sumV (0, 0.0, 0.0, 0.0)
+              sumV (1, 0.0, 0.0, 0.0)
+            end
+
+          fun safeUnitTriNormal (p0 : Geom3d.point3, p1 : Geom3d.point3, p2 : Geom3d.point3) : Geom3d.vec3 =
+            let
+              val e1 = Geom3d.normalize3 (Geom3d.diff3 (p1, p0))
+              val e2 = Geom3d.normalize3 (Geom3d.diff3 (p2, p0))
+            in
+              Geom3d.normalize3 (Geom3d.cross3 (e1, e2))
             end
 
           (* Try cluster granularities from fine to coarse, keeping first within ACMR threshold *)
@@ -694,12 +705,13 @@ struct
                           if f >= e then
                             let
                               val k = Real.max (1.0, Real.fromInt cnt)
-                              val cx = ax / k - mx
-                              val cy = ay / k - my
-                              val cz = az / k - mz
+                              val cx = ax / k
+                              val cy = ay / k
+                              val cz = az / k
                               val n = Geom3d.normalize3 {dx = nx, dy = ny, dz = nz}
+                              val sc = cx * #dx n + cy * #dy n + cz * #dz n
                             in
-                              cx * #dx n + cy * #dy n + cz * #dz n
+                              if Real.isFinite sc then sc else 0.0
                             end
                           else
                             let
@@ -714,12 +726,12 @@ struct
                               val p0 = pt i0
                               val p1 = pt i1
                               val p2 = pt i2
-                              val n = Geom3d.triangleNormal3 (p0, p1, p2)
+                              val n = safeUnitTriNormal (p0, p1, p2)
                             in
                               acc (f + 1,
-                                ax + (#x p0 + #x p1 + #x p2) / 3.0,
-                                ay + (#y p0 + #y p1 + #y p2) / 3.0,
-                                az + (#z p0 + #z p1 + #z p2) / 3.0,
+                                ax + ((#x p0 - mx) + (#x p1 - mx) + (#x p2 - mx)) / 3.0,
+                                ay + ((#y p0 - my) + (#y p1 - my) + (#y p2 - my)) / 3.0,
+                                az + ((#z p0 - mz) + (#z p1 - mz) + (#z p2 - mz)) / 3.0,
                                 nx + #dx n, ny + #dy n, nz + #dz n,
                                 cnt + 1)
                             end
@@ -824,27 +836,27 @@ struct
       else if n = 1 then (Vector.sub (pts, 0), 0.0)
       else
         let
-          (* Ritter's bounding sphere *)
+          (* Ritter's bounding sphere using scale-safe dist3 *)
           val p0 = Vector.sub (pts, 0)
           fun farthestFrom (target : Geom3d.point3) : Geom3d.point3 * real =
             let
-              fun loop (i, bestP, bestD2) =
-                if i >= n then (bestP, bestD2)
+              fun loop (i, bestP, bestD) =
+                if i >= n then (bestP, bestD)
                 else
                   let
                     val p = Vector.sub (pts, i)
-                    val d2 = Geom3d.normSq3 (Geom3d.diff3 (p, target))
+                    val d = Geom3d.dist3 (p, target)
                   in
-                    if d2 > bestD2 then loop (i + 1, p, d2)
-                    else loop (i + 1, bestP, bestD2)
+                    if d > bestD then loop (i + 1, p, d)
+                    else loop (i + 1, bestP, bestD)
                   end
             in
               loop (0, target, 0.0)
             end
           val (pa, _) = farthestFrom p0
-          val (pb, d2ab) = farthestFrom pa
+          val (pb, dab) = farthestFrom pa
           val initC = Geom3d.lerp3 (pa, pb, 0.5)
-          val initR = 0.5 * Math.sqrt d2ab
+          val initR = 0.5 * dab
           fun refine (i, c, r) =
             if i >= n then (c, r)
             else
@@ -865,8 +877,8 @@ struct
               end
           val (cFinal, rFinal) = refine (0, initC, initR)
           (* Ensure exact containment against rounding *)
-          val (_, maxD2) = farthestFrom cFinal
-          val rSafe = Real.max (rFinal, Math.sqrt maxD2)
+          val (_, maxD) = farthestFrom cFinal
+          val rSafe = Real.max (rFinal, maxD)
         in
           (cFinal, rSafe)
         end
@@ -905,17 +917,19 @@ struct
               val p1 = getPt (Vector.sub (idxs, 3 * f + 1))
               val p2 = getPt (Vector.sub (idxs, 3 * f + 2))
             in
-              {x = (#x p0 + #x p1 + #x p2) / 3.0,
-               y = (#y p0 + #y p1 + #y p2) / 3.0,
-               z = (#z p0 + #z p1 + #z p2) / 3.0}
+              {x = #x p0 + ((#x p1 - #x p0) + (#x p2 - #x p0)) / 3.0,
+               y = #y p0 + ((#y p1 - #y p0) + (#y p2 - #y p0)) / 3.0,
+               z = #z p0 + ((#z p1 - #z p0) + (#z p2 - #z p0)) / 3.0}
             end)
           val triNormals = Vector.tabulate (tCount, fn f =>
             let
               val p0 = getPt (Vector.sub (idxs, 3 * f))
               val p1 = getPt (Vector.sub (idxs, 3 * f + 1))
               val p2 = getPt (Vector.sub (idxs, 3 * f + 2))
+              val e1 = Geom3d.normalize3 (Geom3d.diff3 (p1, p0))
+              val e2 = Geom3d.normalize3 (Geom3d.diff3 (p2, p0))
             in
-              Geom3d.normalize3 (Geom3d.triangleNormal3 (p0, p1, p2))
+              Geom3d.normalize3 (Geom3d.cross3 (e1, e2))
             end)
 
           (* Build vertex -> incident triangles adjacency *)
@@ -961,18 +975,38 @@ struct
             case Mesh.bounds m of
               Geom3d.EmptyBox3 => {minX = 0.0, minY = 0.0, minZ = 0.0, maxX = 1.0, maxY = 1.0, maxZ = 1.0}
             | Geom3d.Box3 b => b
-          val spanX = Real.max (1.0e~12, #maxX bbox - #minX bbox)
-          val spanY = Real.max (1.0e~12, #maxY bbox - #minY bbox)
-          val spanZ = Real.max (1.0e~12, #maxZ bbox - #minZ bbox)
+          val spanX = #maxX bbox - #minX bbox
+          val spanY = #maxY bbox - #minY bbox
+          val spanZ = #maxZ bbox - #minZ bbox
           val meshScale = Real.max (spanX, Real.max (spanY, spanZ))
+          fun safeQuant (v : real, lo : real, hi : real) : int =
+            let
+              val span = hi - lo
+              val frac =
+                if Real.isFinite span then
+                  if span <= 0.0 then 0.5
+                  else
+                    let val r = (v - lo) / span
+                    in if Real.isFinite r then r else 0.5 end
+                else
+                  let val hs = hi * 0.5 - lo * 0.5
+                  in
+                    if hs <= 0.0 orelse not (Real.isFinite hs) then 0.5
+                    else
+                      let val r = (v * 0.5 - lo * 0.5) / hs
+                      in if Real.isFinite r then r else 0.5 end
+                  end
+              val t = frac * 1023.0
+            in
+              if not (Real.isFinite t) orelse t <= 0.0 then 0
+              else if t >= 1023.0 then 1023
+              else Int.max (0, Int.min (1023, Real.floor t))
+            end
           fun quantCoord (c : Geom3d.point3) : int =
             let
-              val ix = Real.floor (((#x c - #minX bbox) / spanX) * 1023.0)
-              val iy = Real.floor (((#y c - #minY bbox) / spanY) * 1023.0)
-              val iz = Real.floor (((#z c - #minZ bbox) / spanZ) * 1023.0)
-              val cx = Int.max (0, Int.min (1023, ix))
-              val cy = Int.max (0, Int.min (1023, iy))
-              val cz = Int.max (0, Int.min (1023, iz))
+              val cx = safeQuant (#x c, #minX bbox, #maxX bbox)
+              val cy = safeQuant (#y c, #minY bbox, #maxY bbox)
+              val cz = safeQuant (#z c, #minZ bbox, #maxZ bbox)
             in
               cx * 1048576 + cy * 1024 + cz
             end
@@ -1114,7 +1148,8 @@ struct
                 let
                   val mVerts = DynArray.new (maxVertices, 0)
                   val mTris = DynArray.new (maxTriangles, 0)
-                  val sumC = ref Geom3d.zeroVec3
+                  val seedC = Vector.sub (triCentroids, s)
+                  val sumCOff = ref Geom3d.zeroVec3
                   val sumN = ref Geom3d.zeroVec3
 
                   fun addTriToMeshlet f =
@@ -1133,7 +1168,7 @@ struct
                       Array.update (emitted, f, true);
                       ensureV i0; ensureV i1; ensureV i2;
                       DynArray.push (mTris, f);
-                      sumC := Geom3d.addVec3 (!sumC, {dx = #x c, dy = #y c, dz = #z c});
+                      sumCOff := Geom3d.addVec3 (!sumCOff, Geom3d.diff3 (c, seedC));
                       sumN := Geom3d.addVec3 (!sumN, n)
                     end
 
@@ -1155,17 +1190,14 @@ struct
                       let
                         val curV = DynArray.length mVerts
                         val curT = Real.fromInt (DynArray.length mTris)
-                        val cent : Geom3d.point3 = {
-                          x = #dx (!sumC) / curT,
-                          y = #dy (!sumC) / curT,
-                          z = #dz (!sumC) / curT
-                        }
+                        val cent : Geom3d.point3 =
+                          Geom3d.add3 (seedC, Geom3d.scale3 (1.0 / curT, !sumCOff))
                         val avgN = Geom3d.normalize3 (!sumN)
                         val stamp = !candStamp + 1
                         val () = candStamp := stamp
 
                         val bestF = ref ~1
-                        val bestScore = ref 1.0e30
+                        val bestScore = ref Real.posInf
 
                         fun evalCand f =
                           if Array.sub (emitted, f) orelse Array.sub (candMark, f) = stamp then ()
@@ -1175,14 +1207,18 @@ struct
                              in
                                if curV + addV <= maxVertices then
                                  let
-                                   val distNorm = Geom3d.dist3 (Vector.sub (triCentroids, f), cent) / meshScale
+                                   val distNorm =
+                                     if meshScale > 0.0 andalso Real.isFinite meshScale then
+                                       let val r = Geom3d.dist3 (Vector.sub (triCentroids, f), cent) / meshScale
+                                       in if Real.isFinite r then r else 0.0 end
+                                     else 0.0
                                    val n = Vector.sub (triNormals, f)
                                    val conePen =
                                      if Real.== (Geom3d.normSq3 avgN, 0.0) orelse Real.== (Geom3d.normSq3 n, 0.0) then 0.0
                                      else 0.5 * (1.0 - Geom3d.dot3 (n, avgN))
                                    val score = Real.fromInt addV + distNorm + coneWeight * conePen
                                  in
-                                   if score < !bestScore then
+                                   if !bestF < 0 orelse score < !bestScore then
                                      (bestScore := score; bestF := f)
                                    else ()
                                  end

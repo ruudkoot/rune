@@ -1,6 +1,5 @@
-(* YAML 1.2.2 standard schemas (Failsafe, JSON, Core), opt-in YAML 1.1 type
-   repository resolution, scalar/collection presentation styles, and safe
-   plain-scalar quoting checks.
+(* YAML 1.2.2 standard schemas (Failsafe, JSON, Core), opt-in YAML 1.1 types,
+   presentation styles, and safe plain-scalar quoting checks.
 
    Area: Data formats *)
 signature YAML_SCHEMA =

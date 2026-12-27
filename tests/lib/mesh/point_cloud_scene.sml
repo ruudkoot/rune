@@ -353,10 +353,111 @@ struct
         andalso !MeshRepl.maxItems > 0)
     end
 
+  fun testSceneAuditRegressions () =
+    let
+      val box = MeshPrim.box {width = 1.0, height = 1.0, depth = 1.0}
+      (* 1. evaluateAnimation with huge timeSec = 1e20 (loop = true), negative wrap, and NaN rejection *)
+      val animScene : MeshScene.scene = {
+        name = SOME "loop_anim",
+        meshes = Vector.fromList [box],
+        materials = Vector.fromList [MeshScene.defaultMaterial],
+        images = Vector.fromList [],
+        textures = Vector.fromList [],
+        samplers = Vector.fromList [],
+        cameras = Vector.fromList [],
+        lights = Vector.fromList [],
+        nodes = Vector.fromList [{
+          name = SOME "mover",
+          transform = MeshScene.identityTransform,
+          children = Vector.fromList [],
+          meshIndex = SOME 0, skinIndex = NONE, cameraIndex = NONE, lightIndex = NONE,
+          morphWeights = NONE, instanceTransforms = NONE
+        }],
+        roots = Vector.fromList [0],
+        skins = Vector.fromList [],
+        animations = Vector.fromList [{
+          name = SOME "slide",
+          channels = Vector.fromList [
+            {
+              targetNode = 0,
+              path = MeshScene.AnimTranslation,
+              interp = MeshScene.AnimLinear,
+              times = RealVector.fromList [0.0, 2.0],
+              values = RealVector.fromList [0.0, 0.0, 0.0,  2.0, 0.0, 0.0]
+            },
+            {
+              targetNode = 0,
+              path = MeshScene.AnimRotation,
+              interp = MeshScene.AnimLinear,
+              times = RealVector.fromList [0.0, 2.0],
+              values = RealVector.fromList [0.0, 0.0, 0.0, 1.0,  0.0, 0.0, 0.0, 1.0]
+            }
+          ]
+        }]
+      }
+      val poseHuge = MeshScene.evaluateAnimation {animIndex = 0, timeSec = 1.0e20, loop = true} animScene
+      val poseNeg = MeshScene.evaluateAnimation {animIndex = 0, timeSec = ~0.5, loop = true} animScene
+      val nanRejected =
+        (ignore (MeshScene.evaluateAnimation {animIndex = 0, timeSec = 0.0 / 0.0, loop = true} animScene); false)
+        handle MeshError.MeshError {category = MeshError.Degenerate, ...} => true
+      val negBoundsOk =
+        case MeshScene.bounds poseNeg animScene of
+          Geom3d.Box3 b => approx (1.0e~9, #minX b, 1.0) andalso approx (1.0e~9, #maxX b, 2.0)
+        | Geom3d.EmptyBox3 => false
+      val hugeBoundsOk =
+        case MeshScene.bounds poseHuge animScene of
+          Geom3d.Box3 b => approx (1.0e~9, #minX b, ~0.5) andalso approx (1.0e~9, #maxX b, 0.5)
+        | Geom3d.EmptyBox3 => false
+
+      (* 2. Deep 500-node hierarchy validated, posed, and flattened iteratively without stack overflow *)
+      val chainLen = 500
+      val stepTrs = MeshScene.TransformTrs {
+        translation = Geom3d.vec3 (1.0, 0.0, 0.0),
+        rotation = Geom3d.quatIdentity,
+        scale = Geom3d.vec3 (1.0, 1.0, 1.0)
+      }
+      val chainNodes = Vector.tabulate (chainLen, fn i => {
+        name = NONE,
+        transform = stepTrs,
+        children = if i + 1 < chainLen then Vector.fromList [i + 1] else Vector.fromList [],
+        meshIndex = if i + 1 = chainLen then SOME 0 else NONE,
+        skinIndex = NONE, cameraIndex = NONE, lightIndex = NONE,
+        morphWeights = NONE, instanceTransforms = NONE
+      })
+      val chainScene : MeshScene.scene = {
+        name = SOME "deep_chain",
+        meshes = Vector.fromList [box],
+        materials = Vector.fromList [MeshScene.defaultMaterial],
+        images = Vector.fromList [],
+        textures = Vector.fromList [],
+        samplers = Vector.fromList [],
+        cameras = Vector.fromList [],
+        lights = Vector.fromList [],
+        nodes = chainNodes,
+        roots = Vector.fromList [0],
+        skins = Vector.fromList [],
+        animations = Vector.fromList []
+      }
+      val () = MeshScene.validate MeshLimits.unlimited chainScene
+      val chainPose = MeshScene.restPose chainScene
+      val chainFlat = MeshScene.flattenToMesh chainPose chainScene
+      val chainOk =
+        Mesh.triangleCount chainFlat = Mesh.triangleCount box
+        andalso (case Mesh.bounds chainFlat of
+                   Geom3d.Box3 b => approx (1.0e~9, #minX b, 499.5) andalso approx (1.0e~9, #maxX b, 500.5)
+                 | Geom3d.EmptyBox3 => false)
+    in
+      check ("MeshScene.evaluateAnimation handles timeSec=1e20 loop, negative wrap, and rejects NaN",
+        hugeBoundsOk andalso negBoundsOk andalso nanRejected);
+      check ("MeshScene iterative validate/restPose/flattenToMesh handles 500-node deep chain",
+        chainOk)
+    end
+
   val tests =
     Test.describe "mesh/point_cloud_scene"
       [Test.it "MeshPointCloud-filters-normals-recon-icp" testPointCloudAndReconstruction,
-       Test.it "MeshScene-skin-anim-validate-and-MeshRepl" testSceneSkinAnimAndRepl]
+       Test.it "MeshScene-skin-anim-validate-and-MeshRepl" testSceneSkinAnimAndRepl,
+       Test.it "MeshScene-audit-regressions" testSceneAuditRegressions]
 end
 
 structure MeshPointCloudSceneTestsMain =

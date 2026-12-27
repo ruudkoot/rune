@@ -18,11 +18,39 @@ struct
     clusterAttrs : DotAttr.cluster_attrs vector
   }
 
+  (* Order-preserving case-insensitive attribute map: O(log K) merge, O(1) snapshot. *)
+  type attr_map = (int * A.attr) StringMap.map * int
+
+  val emptyAttrMap : attr_map = (StringMap.empty, 0)
+
+  fun mergeAttrMap ((m, nextSeq) : attr_map, delta : A.attr list) : attr_map =
+    List.foldl
+      (fn (a as {name, value = _}, (accM, seq)) =>
+         let val k = asciiLower (A.idValue name)
+         in
+           case StringMap.find (accM, k) of
+             SOME (pos, _) => (StringMap.insert (accM, k, (pos, a)), seq)
+           | NONE => (StringMap.insert (accM, k, (seq, a)), seq + 1)
+         end)
+      (m, nextSeq)
+      delta
+
+  fun attrMapToList ((m, _) : attr_map) : A.attr list =
+    if StringMap.isEmpty m then []
+    else
+      let
+        val items = StringMap.values m
+        val sorted = ListSort.sort (fn ((p1, _), (p2, _)) => Int.compare (p1, p2)) items
+      in
+        List.map #2 sorted
+      end
+
   type scope = {
     clusterId : int,
-    nodeDefaults : DotAst.attr list,
-    edgeDefaults : DotAst.attr list,
-    graphDefaults : DotAst.attr list
+    ownsCluster : bool,
+    nodeDefaults : attr_map,
+    edgeDefaults : attr_map,
+    graphDefaults : attr_map
   }
 
   fun portToStr (pOpt : A.port option) : string option =
@@ -34,21 +62,29 @@ struct
     | SOME {id = SOME pid, compass = SOME c} =>
         SOME (A.idValue pid ^ ":" ^ A.compassToString c)
 
-  fun mergeAttrLists (base : A.attr list, delta : A.attr list) : A.attr list =
-    let
-      fun upd (a as {name, value = _}, acc) =
+  fun dedupPts (pts : (int * string option) list) : (int * string option) list =
+    case pts of
+      [] => []
+    | [_] => pts
+    | _ =>
         let
-          val k = asciiLower (A.idValue name)
-          fun go ([], revAcc) = List.rev (a :: revAcc)
-            | go ((x as {name = xn, ...}) :: xs, revAcc) =
-                if asciiLower (A.idValue xn) = k then List.revAppend (revAcc, a :: xs)
-                else go (xs, x :: revAcc)
+          val seen : string option list IntTable.table =
+            IntTable.new (Int.min (64, List.length pts))
+          fun memPort (_ : string option, []) = false
+            | memPort (p, q :: qs) = (p = q) orelse memPort (p, qs)
+          fun go ([], revAcc) = List.rev revAcc
+            | go ((pt as (u, p)) :: rest, revAcc) =
+                (case IntTable.find (seen, u) of
+                   NONE =>
+                     (IntTable.insert (seen, u, [p]);
+                      go (rest, pt :: revAcc))
+                 | SOME ps =>
+                     if memPort (p, ps) then go (rest, revAcc)
+                     else (IntTable.insert (seen, u, p :: ps);
+                           go (rest, pt :: revAcc)))
         in
-          go (acc, [])
+          go (pts, [])
         end
-    in
-      List.foldl upd base delta
-    end
 
   fun toGraphWithLimits (lim : DotLimits.limits) (g : A.graph) : conversion =
     let
@@ -60,20 +96,21 @@ struct
 
       val nodeTable : int StringTable.table = StringTable.new 32
       val nodeNamesArr : string DynArray.t = DynArray.new (16, "")
-      val nodeRawAttrsArr : A.attr list DynArray.t = DynArray.new (16, [])
+      val nodeRawAttrsArr : attr_map DynArray.t = DynArray.new (16, emptyAttrMap)
       val nodeClusterArr : int DynArray.t = DynArray.new (16, 0)
 
+      val clusterTable : int StringTable.table = StringTable.new 16
       val clusterParentsArr : int option DynArray.t = DynArray.new (8, NONE)
       val clusterNamesArr : string option DynArray.t = DynArray.new (8, NONE)
-      val clusterRawAttrsArr : A.attr list DynArray.t = DynArray.new (8, [])
+      val clusterRawAttrsArr : attr_map DynArray.t = DynArray.new (8, emptyAttrMap)
 
       (* Cluster 0 = root graph *)
       val () = DynArray.push (clusterParentsArr, NONE)
       val () = DynArray.push (clusterNamesArr, Option.map A.idValue (#id g))
-      val () = DynArray.push (clusterRawAttrsArr, [])
+      val () = DynArray.push (clusterRawAttrsArr, emptyAttrMap)
 
-      type raw_edge = {src : int, dst : int, attrs : A.attr list}
-      val edgesArr : raw_edge DynArray.t = DynArray.new (16, {src = 0, dst = 0, attrs = []})
+      type raw_edge = {src : int, dst : int, attrs : attr_map}
+      val edgesArr : raw_edge DynArray.t = DynArray.new (16, {src = 0, dst = 0, attrs = emptyAttrMap})
       val strictEdgeMap : int StringTable.table = StringTable.new 32
 
       fun strictKey (u, v) =
@@ -86,12 +123,43 @@ struct
           Int.toString a ^ ":" ^ Int.toString b
         end
 
+      fun checkEdgeOp (opk : A.edge_op) : unit =
+        case (#kind g, opk) of
+          (A.DigraphKind, A.DirectedOp) => ()
+        | (A.GraphKind, A.UndirectedOp) => ()
+        | (A.DigraphKind, A.UndirectedOp) =>
+            DotError.fail (DotError.GraphError, "'--' edge operator is not allowed in a digraph")
+        | (A.GraphKind, A.DirectedOp) =>
+            DotError.fail (DotError.GraphError, "'->' edge operator is not allowed in an undirected graph")
+
+      fun isAncestorCluster (anc : int, c : int) : bool =
+        if anc = c then false
+        else if anc = 0 then c > 0
+        else
+          let
+            fun go cur =
+              case DynArray.sub (clusterParentsArr, cur) of
+                NONE => false
+              | SOME p => if p = anc then true else go p
+          in
+            go c
+          end
+
       fun ensureNode (nid : A.node_id, sc : scope) : int =
         let
           val nm = A.idValue (#id nid)
         in
           case StringTable.find (nodeTable, nm) of
-            SOME idx => idx
+            SOME idx =>
+              let
+                val curC = DynArray.sub (nodeClusterArr, idx)
+                val newC = #clusterId sc
+              in
+                if curC <> newC andalso isAncestorCluster (curC, newC) then
+                  DynArray.update (nodeClusterArr, idx, newC)
+                else ();
+                idx
+              end
           | NONE =>
               let
                 val idx = DynArray.length nodeNamesArr
@@ -109,191 +177,312 @@ struct
         if List.null extra then ()
         else
           let val cur = DynArray.sub (nodeRawAttrsArr, idx)
-          in DynArray.update (nodeRawAttrsArr, idx, mergeAttrLists (cur, extra)) end
+          in DynArray.update (nodeRawAttrsArr, idx, mergeAttrMap (cur, extra)) end
+
+      fun mkPortAttrs (tp : string option, hp : string option) : A.attr list =
+        (case tp of SOME p => [A.attr ("tailport", A.Quoted p)] | NONE => [])
+        @ (case hp of SOME p => [A.attr ("headport", A.Quoted p)] | NONE => [])
 
       fun addEdgeRec (u : int, v : int, tailPort : string option, headPort : string option,
-                      baseDefaults : A.attr list, stmtAttrs : A.attr list) =
-        let
-          val portAttrs =
-            (case tailPort of SOME p => [A.attr ("tailport", A.Quoted p)] | NONE => [])
-            @ (case headPort of SOME p => [A.attr ("headport", A.Quoted p)] | NONE => [])
-          val fullAttrs = mergeAttrLists (mergeAttrLists (baseDefaults, stmtAttrs), portAttrs)
-        in
-          if #strict g then
-            let val key = strictKey (u, v)
-            in
-              case StringTable.find (strictEdgeMap, key) of
-                SOME eIdx =>
-                  let val prev = DynArray.sub (edgesArr, eIdx)
-                  in
-                    DynArray.update (edgesArr, eIdx, {
-                      src = #src prev, dst = #dst prev,
-                      attrs = mergeAttrLists (#attrs prev, stmtAttrs @ portAttrs)
-                    })
-                  end
-              | NONE =>
-                  let
-                    val eIdx = DynArray.length edgesArr
-                    val () = DotLimits.checkEdges (lim, eIdx + 1)
-                  in
-                    StringTable.insert (strictEdgeMap, key, eIdx);
-                    DynArray.push (edgesArr, {src = u, dst = v, attrs = fullAttrs})
-                  end
-            end
-          else
-            let
-              val eIdx = DynArray.length edgesArr
-              val () = DotLimits.checkEdges (lim, eIdx + 1)
-            in
-              DynArray.push (edgesArr, {src = u, dst = v, attrs = fullAttrs})
-            end
-        end
+                      baseDefaults : attr_map, stmtAttrs : A.attr list) =
+        if #strict g then
+          let val key = strictKey (u, v)
+          in
+            case StringTable.find (strictEdgeMap, key) of
+              SOME eIdx =>
+                let
+                  val prev = DynArray.sub (edgesArr, eIdx)
+                  val reversed =
+                    (#kind g = A.GraphKind)
+                    andalso u = #dst prev andalso v = #src prev andalso u <> v
+                  val (tp, hp) = if reversed then (headPort, tailPort) else (tailPort, headPort)
+                  val merged = mergeAttrMap (mergeAttrMap (#attrs prev, mkPortAttrs (tp, hp)), stmtAttrs)
+                in
+                  DynArray.update (edgesArr, eIdx, {
+                    src = #src prev, dst = #dst prev, attrs = merged
+                  })
+                end
+            | NONE =>
+                let
+                  val eIdx = DynArray.length edgesArr
+                  val () = DotLimits.checkEdges (lim, eIdx + 1)
+                  val fullAttrs =
+                    mergeAttrMap (mergeAttrMap (baseDefaults, mkPortAttrs (tailPort, headPort)), stmtAttrs)
+                in
+                  StringTable.insert (strictEdgeMap, key, eIdx);
+                  DynArray.push (edgesArr, {src = u, dst = v, attrs = fullAttrs})
+                end
+          end
+        else
+          let
+            val eIdx = DynArray.length edgesArr
+            val () = DotLimits.checkEdges (lim, eIdx + 1)
+            val fullAttrs =
+              mergeAttrMap (mergeAttrMap (baseDefaults, mkPortAttrs (tailPort, headPort)), stmtAttrs)
+          in
+            DynArray.push (edgesArr, {src = u, dst = v, attrs = fullAttrs})
+          end
 
-      (* Iterative work stack over statements/subgraphs *)
-      datatype work =
-          WStmts of A.stmt list * scope * int (* stmts, scope, depth *)
-        | WEndpoint of {
-            ep : A.edge_endpoint,
+      (* Explicit continuation stack for stack-safe traversal of arbitrary subgraph depth. *)
+      datatype cont =
+          KSubgraphStmt of {
+            rest : A.stmt list,
             sc : scope,
             depth : int,
-            onDone : (int * string option) list -> unit
+            revNodes : (int * string option) list
+          }
+        | KEdgeHead of {
+            stmtRest : A.stmt list,
+            sc : scope,
+            depth : int,
+            revNodes : (int * string option) list,
+            chain : (A.edge_op * A.edge_endpoint) list,
+            flatAttrs : A.attr list
+          }
+        | KEdgeRhs of {
+            stmtRest : A.stmt list,
+            sc : scope,
+            depth : int,
+            prevPts : (int * string option) list,
+            accPtsRev : (int * string option) list,
+            chainTail : (A.edge_op * A.edge_endpoint) list,
+            flatAttrs : A.attr list
           }
 
-      fun evalSubgraph (A.Subgraph {id, stmts}, parentSc : scope, depth : int, allowCluster : bool) : (int * string option) list =
+      fun enterSubgraph (id : A.id option, stmts : A.stmt list, parentSc : scope,
+                         depth : int, allowCluster : bool, stack : cont list) : scope =
         let
           val () = DotLimits.checkSubgraphDepth (lim, depth)
-          val cid =
+          val (cid, owns) =
             case (allowCluster, id) of
               (true, SOME gid) =>
-                let val c = DynArray.length clusterParentsArr
+                let val cname = A.idValue gid
                 in
-                  DynArray.push (clusterParentsArr, SOME (#clusterId parentSc));
-                  DynArray.push (clusterNamesArr, SOME (A.idValue gid));
-                  DynArray.push (clusterRawAttrsArr, []);
-                  c
+                  case StringTable.find (clusterTable, cname) of
+                    SOME existing => (existing, true)
+                  | NONE =>
+                      let val c = DynArray.length clusterParentsArr
+                      in
+                        StringTable.insert (clusterTable, cname, c);
+                        DynArray.push (clusterParentsArr, SOME (#clusterId parentSc));
+                        DynArray.push (clusterNamesArr, SOME cname);
+                        DynArray.push (clusterRawAttrsArr, emptyAttrMap);
+                        (c, true)
+                      end
                 end
-            | _ => #clusterId parentSc
+            | _ => (#clusterId parentSc, false)
           val childSc = {
             clusterId = cid,
+            ownsCluster = owns,
             nodeDefaults = #nodeDefaults parentSc,
             edgeDefaults = #edgeDefaults parentSc,
             graphDefaults = #graphDefaults parentSc
           }
-          val (_, collected) = walkStmts (stmts, childSc, depth, [])
         in
-          collected
+          stepStmts (stmts, childSc, depth, [], stack)
         end
 
-      and evalEndpoint (ep : A.edge_endpoint, sc : scope, depth : int) : (int * string option) list =
-        case ep of
-          A.NodeEndpoint nid =>
-            let val u = ensureNode (nid, sc)
-            in [(u, portToStr (#port nid))] end
-        | A.SubgraphEndpoint sg =>
-            evalSubgraph (sg, sc, depth + 1, false)
+      and stepChain (prevPts : (int * string option) list,
+                     accPtsRev : (int * string option) list,
+                     chain : (A.edge_op * A.edge_endpoint) list,
+                     flatAttrs : A.attr list,
+                     stmtRest : A.stmt list,
+                     sc : scope,
+                     depth : int,
+                     stack : cont list) : scope =
+        case chain of
+          [] => stepStmts (stmtRest, sc, depth, accPtsRev, stack)
+        | (opk, ep) :: tl =>
+            let
+              val () = checkEdgeOp opk
+            in
+              case ep of
+                A.NodeEndpoint nid =>
+                  let
+                    val v = ensureNode (nid, sc)
+                    val pt = (v, portToStr (#port nid))
+                    val () =
+                      List.app (fn (u, tp) =>
+                        addEdgeRec (u, v, tp, #2 pt, #edgeDefaults sc, flatAttrs)) prevPts
+                    val nextAcc = if List.null stack then accPtsRev else pt :: accPtsRev
+                  in
+                    stepChain ([pt], nextAcc, tl, flatAttrs, stmtRest, sc, depth, stack)
+                  end
+              | A.SubgraphEndpoint (A.Subgraph {id, stmts}) =>
+                  enterSubgraph (id, stmts, sc, depth + 1, false,
+                    KEdgeRhs {
+                      stmtRest = stmtRest,
+                      sc = sc,
+                      depth = depth,
+                      prevPts = prevPts,
+                      accPtsRev = accPtsRev,
+                      chainTail = tl,
+                      flatAttrs = flatAttrs
+                    } :: stack)
+            end
 
-      and walkStmts ([], sc : scope, _ : int, revNodes : (int * string option) list) =
-            (sc, List.rev revNodes)
-        | walkStmts (st :: rest, sc, depth, revNodes) =
-            case st of
-              A.NodeStmt {node, attrs} =>
-                let
-                  val u = ensureNode (node, sc)
-                  val () = applyNodeAttrs (u, A.flattenAttrs attrs)
-                in
-                  walkStmts (rest, sc, depth, (u, portToStr (#port node)) :: revNodes)
-                end
-            | A.AttrStmt {target, attrs} =>
-                let
-                  val flat = A.flattenAttrs attrs
-                  val sc' =
-                    case target of
-                      A.NodeTarget => {
-                        clusterId = #clusterId sc,
-                        nodeDefaults = mergeAttrLists (#nodeDefaults sc, flat),
-                        edgeDefaults = #edgeDefaults sc,
-                        graphDefaults = #graphDefaults sc
-                      }
-                    | A.EdgeTarget => {
-                        clusterId = #clusterId sc,
-                        nodeDefaults = #nodeDefaults sc,
-                        edgeDefaults = mergeAttrLists (#edgeDefaults sc, flat),
-                        graphDefaults = #graphDefaults sc
-                      }
-                    | A.GraphTarget =>
-                        let
-                          val cid = #clusterId sc
-                          val prev = DynArray.sub (clusterRawAttrsArr, cid)
-                          val () = DynArray.update (clusterRawAttrsArr, cid, mergeAttrLists (prev, flat))
-                        in
-                          {
-                            clusterId = cid,
-                            nodeDefaults = #nodeDefaults sc,
-                            edgeDefaults = #edgeDefaults sc,
-                            graphDefaults = mergeAttrLists (#graphDefaults sc, flat)
-                          }
-                        end
-                in
-                  walkStmts (rest, sc', depth, revNodes)
-                end
-            | A.GraphAttr a =>
-                let
-                  val cid = #clusterId sc
-                  val prev = DynArray.sub (clusterRawAttrsArr, cid)
-                  val () = DynArray.update (clusterRawAttrsArr, cid, mergeAttrLists (prev, [a]))
-                  val sc' = {
-                    clusterId = cid,
-                    nodeDefaults = #nodeDefaults sc,
-                    edgeDefaults = #edgeDefaults sc,
-                    graphDefaults = mergeAttrLists (#graphDefaults sc, [a])
-                  }
-                in
-                  walkStmts (rest, sc', depth, revNodes)
-                end
-            | A.SubgraphStmt sg =>
-                let
-                  val sgNodes = evalSubgraph (sg, sc, depth + 1, true)
-                in
-                  walkStmts (rest, sc, depth, List.revAppend (sgNodes, revNodes))
-                end
-            | A.EdgeStmt {head, rest = chain, attrs} =>
-                let
-                  val flat = A.flattenAttrs attrs
-                  val headPts = evalEndpoint (head, sc, depth)
-                  fun chainStep (prevPts, [], accPts) = accPts
-                    | chainStep (prevPts, (_, ep) :: tl, accPts) =
-                        let
-                          val nextPts = evalEndpoint (ep, sc, depth)
-                          val () =
-                            List.app (fn (u, tp) =>
-                              List.app (fn (v, hp) =>
-                                addEdgeRec (u, v, tp, hp, #edgeDefaults sc, flat)) nextPts) prevPts
-                        in
-                          chainStep (nextPts, tl, nextPts @ accPts)
-                        end
-                  val allPts = chainStep (headPts, chain, headPts)
-                in
-                  walkStmts (rest, sc, depth, List.revAppend (allPts, revNodes))
-                end
+      and stepStmts (stmts : A.stmt list, sc : scope, depth : int,
+                     revNodes : (int * string option) list, stack : cont list) : scope =
+        case stmts of
+          [] =>
+            (case stack of
+               [] => sc
+             | KSubgraphStmt {rest, sc = psc, depth = pd, revNodes = prev} :: up =>
+                 let
+                   val merged =
+                     if List.null up then prev
+                     else List.revAppend (dedupPts (List.rev revNodes), prev)
+                 in
+                   stepStmts (rest, psc, pd, merged, up)
+                 end
+             | KEdgeHead {stmtRest, sc = psc, depth = pd, revNodes = prev, chain, flatAttrs} :: up =>
+                 let
+                   val headPts = dedupPts (List.rev revNodes)
+                   val acc0 = if List.null up then prev else List.revAppend (headPts, prev)
+                 in
+                   stepChain (headPts, acc0, chain, flatAttrs, stmtRest, psc, pd, up)
+                 end
+             | KEdgeRhs {stmtRest, sc = psc, depth = pd, prevPts, accPtsRev, chainTail, flatAttrs} :: up =>
+                 let
+                   val nextPts = dedupPts (List.rev revNodes)
+                   val () =
+                     List.app (fn (u, tp) =>
+                       List.app (fn (v, hp) =>
+                         addEdgeRec (u, v, tp, hp, #edgeDefaults psc, flatAttrs)) nextPts) prevPts
+                   val acc' = if List.null up then accPtsRev else List.revAppend (nextPts, accPtsRev)
+                 in
+                   stepChain (nextPts, acc', chainTail, flatAttrs, stmtRest, psc, pd, up)
+                 end)
+        | st :: rest =>
+            (case st of
+               A.NodeStmt {node, attrs} =>
+                 let
+                   val u = ensureNode (node, sc)
+                   val () = applyNodeAttrs (u, A.flattenAttrs attrs)
+                   val nextRev =
+                     if List.null stack then revNodes
+                     else (u, portToStr (#port node)) :: revNodes
+                 in
+                   stepStmts (rest, sc, depth, nextRev, stack)
+                 end
+             | A.AttrStmt {target, attrs} =>
+                 let
+                   val flat = A.flattenAttrs attrs
+                   val sc' =
+                     case target of
+                       A.NodeTarget => {
+                         clusterId = #clusterId sc,
+                         ownsCluster = #ownsCluster sc,
+                         nodeDefaults = mergeAttrMap (#nodeDefaults sc, flat),
+                         edgeDefaults = #edgeDefaults sc,
+                         graphDefaults = #graphDefaults sc
+                       }
+                     | A.EdgeTarget => {
+                         clusterId = #clusterId sc,
+                         ownsCluster = #ownsCluster sc,
+                         nodeDefaults = #nodeDefaults sc,
+                         edgeDefaults = mergeAttrMap (#edgeDefaults sc, flat),
+                         graphDefaults = #graphDefaults sc
+                       }
+                     | A.GraphTarget =>
+                         let
+                           val cid = #clusterId sc
+                           val () =
+                             if #ownsCluster sc then
+                               let val prev = DynArray.sub (clusterRawAttrsArr, cid)
+                               in DynArray.update (clusterRawAttrsArr, cid, mergeAttrMap (prev, flat)) end
+                             else ()
+                         in
+                           {
+                             clusterId = cid,
+                             ownsCluster = #ownsCluster sc,
+                             nodeDefaults = #nodeDefaults sc,
+                             edgeDefaults = #edgeDefaults sc,
+                             graphDefaults = mergeAttrMap (#graphDefaults sc, flat)
+                           }
+                         end
+                 in
+                   stepStmts (rest, sc', depth, revNodes, stack)
+                 end
+             | A.GraphAttr a =>
+                 let
+                   val cid = #clusterId sc
+                   val () =
+                     if #ownsCluster sc then
+                       let val prev = DynArray.sub (clusterRawAttrsArr, cid)
+                       in DynArray.update (clusterRawAttrsArr, cid, mergeAttrMap (prev, [a])) end
+                     else ()
+                   val sc' = {
+                     clusterId = cid,
+                     ownsCluster = #ownsCluster sc,
+                     nodeDefaults = #nodeDefaults sc,
+                     edgeDefaults = #edgeDefaults sc,
+                     graphDefaults = mergeAttrMap (#graphDefaults sc, [a])
+                   }
+                 in
+                   stepStmts (rest, sc', depth, revNodes, stack)
+                 end
+             | A.SubgraphStmt (A.Subgraph {id, stmts = sgStmts}) =>
+                 enterSubgraph (id, sgStmts, sc, depth + 1, true,
+                   KSubgraphStmt {rest = rest, sc = sc, depth = depth, revNodes = revNodes} :: stack)
+             | A.EdgeStmt {head, rest = chain, attrs} =>
+                 let
+                   val chainLen = List.length chain
+                   val () =
+                     if chainLen = 0 then
+                       DotError.fail (DotError.GraphError,
+                         "edge statement requires at least one target endpoint")
+                     else ()
+                   val () = DotLimits.checkChainLen (lim, chainLen)
+                   val flat = A.flattenAttrs attrs
+                 in
+                   case head of
+                     A.NodeEndpoint nid =>
+                       let
+                         val u = ensureNode (nid, sc)
+                         val pt = (u, portToStr (#port nid))
+                         val acc0 = if List.null stack then revNodes else pt :: revNodes
+                       in
+                         stepChain ([pt], acc0, chain, flat, rest, sc, depth, stack)
+                       end
+                   | A.SubgraphEndpoint (A.Subgraph {id, stmts = sgStmts}) =>
+                       enterSubgraph (id, sgStmts, sc, depth + 1, false,
+                         KEdgeHead {
+                           stmtRest = rest,
+                           sc = sc,
+                           depth = depth,
+                           revNodes = revNodes,
+                           chain = chain,
+                           flatAttrs = flat
+                         } :: stack)
+                 end)
 
       val rootScope : scope = {
         clusterId = 0,
-        nodeDefaults = [],
-        edgeDefaults = [],
-        graphDefaults = []
+        ownsCluster = true,
+        nodeDefaults = emptyAttrMap,
+        edgeDefaults = emptyAttrMap,
+        graphDefaults = emptyAttrMap
       }
-      val (finalRootSc, _) = walkStmts (#stmts g, rootScope, 0, [])
+      val finalRootSc = stepStmts (#stmts g, rootScope, 0, [], [])
 
       val nNodes = DynArray.length nodeNamesArr
       val nEdges = DynArray.length edgesArr
       val nClusters = DynArray.length clusterParentsArr
 
-      val builder = GraphBuilder.new dir
+      val gLim : GraphLimits.limits = {
+        maxNodes = Int.max (#maxNodes lim, #maxNodes GraphLimits.defaultLimits),
+        maxEdges = Int.max (#maxEdges lim, #maxEdges GraphLimits.defaultLimits),
+        maxCrossings = #maxCrossings GraphLimits.defaultLimits,
+        maxIsoStates = #maxIsoStates GraphLimits.defaultLimits,
+        exactBudget = #exactBudget GraphLimits.defaultLimits
+      }
+      val builder = GraphBuilder.newWithLimits gLim dir
       fun addNodesLoop i =
         if i >= nNodes then ()
         else
           let
-            val na = DotAttr.parseNodeAttrs (DynArray.sub (nodeRawAttrsArr, i))
+            val na = DotAttr.parseNodeAttrs (attrMapToList (DynArray.sub (nodeRawAttrsArr, i)))
             val _ = GraphBuilder.addNode (builder, na)
           in
             addNodesLoop (i + 1)
@@ -305,7 +494,7 @@ struct
         else
           let
             val {src, dst, attrs} = DynArray.sub (edgesArr, i)
-            val ea = DotAttr.parseEdgeAttrs attrs
+            val ea = DotAttr.parseEdgeAttrs (attrMapToList attrs)
             val _ = GraphBuilder.addEdge (builder, {src = src, dst = dst, data = ea})
           in
             addEdgesLoop (i + 1)
@@ -333,8 +522,8 @@ struct
       val clusterNames = DynArray.toVector clusterNamesArr
       val clusterAttrs =
         Vector.tabulate (nClusters, fn c =>
-          DotAttr.parseClusterAttrs (DynArray.sub (clusterRawAttrsArr, c)))
-      val graphAttrs = DotAttr.parseGraphAttrs (#graphDefaults finalRootSc)
+          DotAttr.parseClusterAttrs (attrMapToList (DynArray.sub (clusterRawAttrsArr, c))))
+      val graphAttrs = DotAttr.parseGraphAttrs (attrMapToList (#graphDefaults finalRootSc))
     in
       {
         graph = graph,
@@ -352,6 +541,19 @@ struct
   fun toGraph g =
     let val r = toGraphWithMap g
     in (#graph r, #hierarchy r) end
+
+  datatype cframe =
+      CRoot of {
+        prefix : A.stmt list,
+        doneRev : A.stmt list,
+        pendingKids : GraphHierarchy.cluster_id list
+      }
+    | CSub of {
+        cid : GraphHierarchy.cluster_id,
+        prefix : A.stmt list,
+        doneRev : A.stmt list,
+        pendingKids : GraphHierarchy.cluster_id list
+      }
 
   fun fromGraph {kind, strict, id, graphAttrs, nodeName, nodeAttrs, edgeAttrs,
                  hierarchy, clusterName, clusterAttrs} (g : ('n, 'e) Graph.t) : A.graph =
@@ -378,46 +580,94 @@ struct
           A.NodeStmt {node = A.simpleNode nm, attrs = attrBlocks}
         end
 
+      fun clusterPrefix (h, c, emitted : unit IntTable.table) : A.stmt list =
+        let
+          val cAttrs =
+            case clusterAttrs of
+              SOME f => List.map A.GraphAttr (f c)
+            | NONE => []
+          val direct =
+            List.mapPartial (fn u =>
+              if Graph.hasNode (g, u) andalso not (Option.isSome (IntTable.find (emitted, u))) then
+                (IntTable.insert (emitted, u, ()); SOME (mkNodeStmt u))
+              else NONE)
+              (GraphHierarchy.directNodes (h, c))
+        in
+          cAttrs @ direct
+        end
+
+      fun buildHierarchyStmts (h : GraphHierarchy.t) : A.stmt list =
+        let
+          val emitted : unit IntTable.table = IntTable.new (Graph.nodeCount g + 1)
+          val root = GraphHierarchy.root h
+          fun finishSub (cid, stmts) =
+            let
+              val nmOpt =
+                case clusterName of
+                  SOME f => Option.map A.Ident (f cid)
+                | NONE => SOME (A.Ident ("cluster_" ^ Int.toString cid))
+            in
+              A.SubgraphStmt (A.Subgraph {id = nmOpt, stmts = stmts})
+            end
+          fun loop (frames : cframe list) : A.stmt list =
+            case frames of
+              [] => []
+            | CRoot {prefix, doneRev, pendingKids = []} :: _ =>
+                prefix @ List.rev doneRev
+            | CRoot {prefix, doneRev, pendingKids = ch :: more} :: up =>
+                let
+                  val chPrefix = clusterPrefix (h, ch, emitted)
+                  val chKids = GraphHierarchy.children (h, ch)
+                in
+                  loop (CSub {cid = ch, prefix = chPrefix, doneRev = [], pendingKids = chKids}
+                        :: CRoot {prefix = prefix, doneRev = doneRev, pendingKids = more}
+                        :: up)
+                end
+            | CSub {cid, prefix, doneRev, pendingKids = []} :: up =>
+                let
+                  val stmt = finishSub (cid, prefix @ List.rev doneRev)
+                in
+                  case up of
+                    CRoot {prefix = p, doneRev = d, pendingKids = k} :: rest =>
+                      loop (CRoot {prefix = p, doneRev = stmt :: d, pendingKids = k} :: rest)
+                  | CSub {cid = pc, prefix = p, doneRev = d, pendingKids = k} :: rest =>
+                      loop (CSub {cid = pc, prefix = p, doneRev = stmt :: d, pendingKids = k} :: rest)
+                  | [] => [stmt]
+                end
+            | CSub {cid, prefix, doneRev, pendingKids = ch :: more} :: up =>
+                let
+                  val chPrefix = clusterPrefix (h, ch, emitted)
+                  val chKids = GraphHierarchy.children (h, ch)
+                in
+                  loop (CSub {cid = ch, prefix = chPrefix, doneRev = [], pendingKids = chKids}
+                        :: CSub {cid = cid, prefix = prefix, doneRev = doneRev, pendingKids = more}
+                        :: up)
+                end
+          val rootStmts =
+            loop [CRoot {
+              prefix = clusterPrefix (h, root, emitted),
+              doneRev = [],
+              pendingKids = GraphHierarchy.children (h, root)
+            }]
+          val extraNodes =
+            List.mapPartial (fn (u, _) =>
+              if Option.isSome (IntTable.find (emitted, u)) then NONE
+              else SOME (mkNodeStmt u)) (Graph.nodes g)
+        in
+          rootStmts @ extraNodes
+        end
+
       val nodeStmts =
         case hierarchy of
           NONE =>
             List.map (fn (u, _) => mkNodeStmt u) (Graph.nodes g)
         | SOME h =>
-            if GraphHierarchy.clusterCount h <= 1 then
+            if GraphHierarchy.clusterCount h = 0 then
+              List.map (fn (u, _) => mkNodeStmt u) (Graph.nodes g)
+            else if GraphHierarchy.clusterCount h = 1 andalso not (Option.isSome clusterAttrs) then
               List.map (fn (u, _) => mkNodeStmt u) (Graph.nodes g)
             else
-              let
-                val root = GraphHierarchy.root h
-                fun buildCluster c =
-                  let
-                    val cAttrs =
-                      case clusterAttrs of
-                        SOME f =>
-                          let val xs = f c
-                          in if List.null xs then [] else List.map A.GraphAttr xs end
-                      | NONE => []
-                    val direct =
-                      List.mapPartial (fn u =>
-                        if Graph.hasNode (g, u) then SOME (mkNodeStmt u) else NONE)
-                        (GraphHierarchy.directNodes (h, c))
-                    val kids =
-                      List.map (fn ch => A.SubgraphStmt (buildClusterSubgraph ch))
-                        (GraphHierarchy.children (h, c))
-                  in
-                    cAttrs @ direct @ kids
-                  end
-                and buildClusterSubgraph c =
-                  let
-                    val nmOpt =
-                      case clusterName of
-                        SOME f => Option.map A.Ident (f c)
-                      | NONE => SOME (A.Ident ("cluster_" ^ Int.toString c))
-                  in
-                    A.Subgraph {id = nmOpt, stmts = buildCluster c}
-                  end
-              in
-                buildCluster root
-              end
+              buildHierarchyStmts h
 
       val edgeOp =
         case kind of

@@ -199,6 +199,17 @@ struct
         List.exists (fn c => c = "en") langsLatin
         andalso List.exists (fn c => c = "fr") langsLatin
         andalso List.exists (fn c => c = "de") langsLatin);
+      check ("detectSegments coalesces consecutive same-language windows cleanly",
+        let
+          val unit = "The quick brown fox jumps over the lazy dog in the English park. "
+          val longEn = String.concat (List.tabulate (12, fn _ => unit))
+          val segs = L.detectSegments L.defaultDetector {windowChars = 40} longEn
+          val fullOpt = L.detect L.defaultDetector longEn
+        in
+          List.length segs = 1
+          andalso S.slice (longEn, #1 (hd segs)) = longEn
+          andalso Option.map #iso639_1 fullOpt = SOME (#iso639_1 (#2 (hd segs)))
+        end);
       check ("detectSegments on empty string returns []",
         List.null (L.detectSegments L.defaultDetector {windowChars = 20} ""));
       raises ("detectSegments rejects windowChars <= 0", isErr E.Format, fn () =>

@@ -72,6 +72,23 @@ struct
   fun isFinitePt ({x, y, z} : Geom3d.point3) : bool =
     Real.isFinite x andalso Real.isFinite y andalso Real.isFinite z
 
+  fun isFiniteVec ({dx, dy, dz} : Geom3d.vec3) : bool =
+    Real.isFinite dx andalso Real.isFinite dy andalso Real.isFinite dz
+
+  fun isZeroVec ({dx, dy, dz} : Geom3d.vec3) : bool =
+    Real.== (dx, 0.0) andalso Real.== (dy, 0.0) andalso Real.== (dz, 0.0)
+
+  fun safeUnitTriNormal (a : Geom3d.point3, b : Geom3d.point3, c : Geom3d.point3) : Geom3d.vec3 =
+    let
+      val e1 = Geom3d.normalize3 (Geom3d.diff3 (b, a))
+      val e2 = Geom3d.normalize3 (Geom3d.diff3 (c, a))
+    in
+      Geom3d.normalize3 (Geom3d.cross3 (e1, e2))
+    end
+
+  fun maxAbsVec ({dx, dy, dz} : Geom3d.vec3) : real =
+    Real.max (Real.abs dx, Real.max (Real.abs dy, Real.abs dz))
+
   fun checkFinitePts (code, label, pts : Geom3d.point3 vector) : unit =
     let
       val n = Vector.length pts
@@ -96,15 +113,6 @@ struct
             "transform matrix contains non-finite entries")
     in
       loop 0
-    end
-
-  fun distSq3 (a : Geom3d.point3, b : Geom3d.point3) : real =
-    let
-      val dx = #x a - #x b
-      val dy = #y a - #y b
-      val dz = #z a - #z b
-    in
-      dx * dx + dy * dy + dz * dz
     end
 
   fun midpoint3 (a : Geom3d.point3, b : Geom3d.point3) : Geom3d.point3 =
@@ -196,7 +204,7 @@ struct
                 let
                   fun inner ([], bA, bB, bD) = (bA, bB, bD)
                     | inner (b :: bs, bA, bB, bD) =
-                        let val d = distSq3 (Array.sub (uPts, a), Array.sub (uPts, b))
+                        let val d = Geom3d.dist3 (Array.sub (uPts, a), Array.sub (uPts, b))
                         in
                           if d > bD then inner (bs, a, b, d)
                           else inner (bs, bA, bB, bD)
@@ -205,29 +213,28 @@ struct
                 in
                   bestPair (rest, bA', bB', bD')
                 end
-          val (i0, i1, maxD2) = bestPair (ext, 0, 0, ~1.0)
+          val (i0, i1, maxD) = bestPair (ext, 0, 0, ~1.0)
         in
-          if maxD2 <= 0.0 then NONE
+          if maxD <= 0.0 then NONE
           else
             let
               val a = Array.sub (uPts, i0)
               val b = Array.sub (uPts, i1)
-              val ab = Geom3d.diff3 (b, a)
-              fun bestThird (k, bestK, bestArea2) =
-                if k >= n then (bestK, bestArea2)
-                else if k = i0 orelse k = i1 then bestThird (k + 1, bestK, bestArea2)
+              val abUnit = Geom3d.normalize3 (Geom3d.diff3 (b, a))
+              fun bestThird (k, bestK, bestPerp) =
+                if k >= n then (bestK, bestPerp)
+                else if k = i0 orelse k = i1 then bestThird (k + 1, bestK, bestPerp)
                 else
                   let
                     val c = Array.sub (uPts, k)
-                    val cr = Geom3d.cross3 (ab, Geom3d.diff3 (c, a))
-                    val area2 = Geom3d.normSq3 cr
+                    val perp = Geom3d.norm3 (Geom3d.cross3 (abUnit, Geom3d.diff3 (c, a)))
                   in
-                    if area2 > bestArea2 then bestThird (k + 1, k, area2)
-                    else bestThird (k + 1, bestK, bestArea2)
+                    if perp > bestPerp then bestThird (k + 1, k, perp)
+                    else bestThird (k + 1, bestK, bestPerp)
                   end
-              val (i2, bestArea2) = bestThird (0, ~1, 0.0)
+              val (i2, bestPerp) = bestThird (0, ~1, 0.0)
             in
-              if i2 < 0 orelse bestArea2 <= 0.0 then NONE
+              if i2 < 0 orelse bestPerp <= 0.0 then NONE
               else
                 let
                   val c = Array.sub (uPts, i2)
@@ -263,7 +270,7 @@ struct
     n0 : int ref,
     n1 : int ref,
     n2 : int ref,
-    normLen : real,
+    unitNormal : Geom3d.vec3,
     alive : bool ref,
     outside : int list ref
   }
@@ -315,7 +322,7 @@ struct
             val faces : qh_face DynArray.t = DynArray.new (64, {
               v0 = 0, v1 = 0, v2 = 0,
               n0 = ref 0, n1 = ref 0, n2 = ref 0,
-              normLen = 1.0,
+              unitNormal = Geom3d.zeroVec3,
               alive = ref false,
               outside = ref []
             })
@@ -326,11 +333,11 @@ struct
                 val pa = Array.sub (uPts, a)
                 val pb = Array.sub (uPts, b)
                 val pc = Array.sub (uPts, c)
-                val len = Geom3d.norm3 (Geom3d.triangleNormal3 (pa, pb, pc))
+                val uNorm = safeUnitTriNormal (pa, pb, pc)
                 val f : qh_face = {
                   v0 = a, v1 = b, v2 = c,
                   n0 = ref na, n1 = ref nb, n2 = ref nc,
-                  normLen = if len > 0.0 then len else 1.0,
+                  unitNormal = uNorm,
                   alive = ref true,
                   outside = ref []
                 }
@@ -351,13 +358,19 @@ struct
             fun outwardScore (fid : int, pIdx : int) : real =
               let
                 val f = DynArray.sub (faces, fid)
-                val oVal = Geom3d.orient3d (
-                  Array.sub (uPts, #v0 f),
-                  Array.sub (uPts, #v1 f),
-                  Array.sub (uPts, #v2 f),
-                  Array.sub (uPts, pIdx))
+                val pa = Array.sub (uPts, #v0 f)
+                val pb = Array.sub (uPts, #v1 f)
+                val pc = Array.sub (uPts, #v2 f)
+                val pp = Array.sub (uPts, pIdx)
+                val oVal = Geom3d.orient3d (pa, pb, pc, pp)
               in
-                if oVal < 0.0 then ~oVal / (#normLen f) else ~1.0
+                if oVal < 0.0 then
+                  let val d = Geom3d.dot3 (Geom3d.diff3 (pp, pa), #unitNormal f)
+                  in
+                    if Real.isFinite d andalso d > 0.0 then d
+                    else Real.minNormalPos
+                  end
+                else ~1.0
               end
 
             fun isVisible (fid : int, pIdx : int) : bool =
@@ -1084,25 +1097,42 @@ struct
   fun tetCircumradiusTest (alpha : real)
       (a : Geom3d.point3, b : Geom3d.point3, c : Geom3d.point3, d : Geom3d.point3) : bool =
     let
-      val u = Geom3d.diff3 (a, d)
-      val v = Geom3d.diff3 (b, d)
-      val w = Geom3d.diff3 (c, d)
-      val vw = Geom3d.cross3 (v, w)
-      val wu = Geom3d.cross3 (w, u)
-      val uv = Geom3d.cross3 (u, v)
-      val denom = 2.0 * Geom3d.dot3 (u, vw)
+      val uRaw = Geom3d.diff3 (a, d)
+      val vRaw = Geom3d.diff3 (b, d)
+      val wRaw = Geom3d.diff3 (c, d)
+      val s = Real.max (maxAbsVec uRaw, Real.max (maxAbsVec vRaw, maxAbsVec wRaw))
     in
-      if Real.abs denom <= 1.0e~300 orelse not (Real.isFinite denom) then false
+      if s <= 0.0 orelse not (Real.isFinite s) then false
       else
         let
-          val num =
-            Geom3d.addVec3 (
-              Geom3d.scale3 (Geom3d.normSq3 u, vw),
-              Geom3d.addVec3 (
-                Geom3d.scale3 (Geom3d.normSq3 v, wu),
-                Geom3d.scale3 (Geom3d.normSq3 w, uv)))
+          val invS = 1.0 / s
+          val useInv = Real.isFinite invS andalso invS > 0.0
+          fun scaleV ({dx, dy, dz} : Geom3d.vec3) : Geom3d.vec3 =
+            if useInv then {dx = dx * invS, dy = dy * invS, dz = dz * invS}
+            else {dx = dx / s, dy = dy / s, dz = dz / s}
+          val u = scaleV uRaw
+          val v = scaleV vRaw
+          val w = scaleV wRaw
+          val vw = Geom3d.cross3 (v, w)
+          val wu = Geom3d.cross3 (w, u)
+          val uv = Geom3d.cross3 (u, v)
+          val denom = 2.0 * Geom3d.dot3 (u, vw)
         in
-          Geom3d.norm3 num <= alpha * Real.abs denom
+          if Real.abs denom <= 1.0e~300 orelse not (Real.isFinite denom) then false
+          else
+            let
+              val num =
+                Geom3d.addVec3 (
+                  Geom3d.scale3 (Geom3d.normSq3 u, vw),
+                  Geom3d.addVec3 (
+                    Geom3d.scale3 (Geom3d.normSq3 v, wu),
+                    Geom3d.scale3 (Geom3d.normSq3 w, uv)))
+              val radNorm = Geom3d.norm3 num / Real.abs denom
+              val alphaNorm = alpha / s
+            in
+              if Real.isFinite alphaNorm then radNorm <= alphaNorm
+              else s * radNorm <= alpha
+            end
         end
     end
 
@@ -1241,7 +1271,7 @@ struct
   fun sphereContains (s : bounding_sphere, p : Geom3d.point3) : bool =
     let
       val r = #radius s
-      val tol = 1.0e~12 * Real.max (1.0, r)
+      val tol = 1.0e~12 * r
       val d = Geom3d.dist3 (#center s, p)
     in
       d <= r + tol
@@ -1255,16 +1285,15 @@ struct
 
   fun sphereFrom3 (a : Geom3d.point3, b : Geom3d.point3, c : Geom3d.point3) : bounding_sphere =
     let
-      val ab = Geom3d.diff3 (b, a)
-      val ac = Geom3d.diff3 (c, a)
-      val n = Geom3d.cross3 (ab, ac)
-      val denom = 2.0 * Geom3d.normSq3 n
+      val abRaw = Geom3d.diff3 (b, a)
+      val acRaw = Geom3d.diff3 (c, a)
+      val s = Real.max (maxAbsVec abRaw, maxAbsVec acRaw)
       val fallback =
         let
           val s1 = sphereFrom2 (a, b)
           val s2 = sphereFrom2 (b, c)
           val s3 = sphereFrom2 (c, a)
-          val cands = List.filter (fn (s, pt) => sphereContains (s, pt)) [(s1, c), (s2, a), (s3, b)]
+          val cands = List.filter (fn (sp, pt) => sphereContains (sp, pt)) [(s1, c), (s2, a), (s3, b)]
         in
           case cands of
             [] => s1
@@ -1273,33 +1302,44 @@ struct
                 if #radius sx < #radius sa then x else acc) (best, a) rest)
         end
     in
-      if denom <= 1.0e~300 orelse not (Real.isFinite denom) then fallback
+      if s <= 0.0 orelse not (Real.isFinite s) then fallback
       else
         let
-          val offset = Geom3d.scale3 (1.0 / denom,
-            Geom3d.addVec3 (
-              Geom3d.scale3 (Geom3d.normSq3 ac, Geom3d.cross3 (n, ab)),
-              Geom3d.scale3 (Geom3d.normSq3 ab, Geom3d.cross3 (ac, n))))
-          val center = Geom3d.add3 (a, offset)
-          val rad = Real.max (Geom3d.dist3 (center, a),
-                      Real.max (Geom3d.dist3 (center, b), Geom3d.dist3 (center, c)))
+          val invS = 1.0 / s
+          val useInv = Real.isFinite invS andalso invS > 0.0
+          fun scaleV ({dx, dy, dz} : Geom3d.vec3) : Geom3d.vec3 =
+            if useInv then {dx = dx * invS, dy = dy * invS, dz = dz * invS}
+            else {dx = dx / s, dy = dy / s, dz = dz / s}
+          val ab = scaleV abRaw
+          val ac = scaleV acRaw
+          val n = Geom3d.cross3 (ab, ac)
+          val denom = 2.0 * Geom3d.normSq3 n
         in
-          if Real.isFinite rad andalso rad < #radius fallback then
-            {center = center, radius = rad}
-          else fallback
+          if denom <= 1.0e~300 orelse not (Real.isFinite denom) then fallback
+          else
+            let
+              val offsetNorm = Geom3d.scale3 (1.0 / denom,
+                Geom3d.addVec3 (
+                  Geom3d.scale3 (Geom3d.normSq3 ac, Geom3d.cross3 (n, ab)),
+                  Geom3d.scale3 (Geom3d.normSq3 ab, Geom3d.cross3 (ac, n))))
+              val center = Geom3d.add3 (a, Geom3d.scale3 (s, offsetNorm))
+              val rad = Real.max (Geom3d.dist3 (center, a),
+                          Real.max (Geom3d.dist3 (center, b), Geom3d.dist3 (center, c)))
+            in
+              if Real.isFinite rad andalso rad < #radius fallback then
+                {center = center, radius = rad}
+              else fallback
+            end
         end
     end
 
   fun sphereFrom4 (a : Geom3d.point3, b : Geom3d.point3, c : Geom3d.point3, d : Geom3d.point3)
       : bounding_sphere =
     let
-      val u = Geom3d.diff3 (a, d)
-      val v = Geom3d.diff3 (b, d)
-      val w = Geom3d.diff3 (c, d)
-      val vw = Geom3d.cross3 (v, w)
-      val wu = Geom3d.cross3 (w, u)
-      val uv = Geom3d.cross3 (u, v)
-      val denom = 2.0 * Geom3d.dot3 (u, vw)
+      val uRaw = Geom3d.diff3 (a, d)
+      val vRaw = Geom3d.diff3 (b, d)
+      val wRaw = Geom3d.diff3 (c, d)
+      val s = Real.max (maxAbsVec uRaw, Real.max (maxAbsVec vRaw, maxAbsVec wRaw))
       fun fallback () =
         let
           val s3s = [
@@ -1308,7 +1348,7 @@ struct
             (sphereFrom3 (a, c, d), b),
             (sphereFrom3 (b, c, d), a)
           ]
-          val valid = List.filter (fn (s, pt) => sphereContains (s, pt)) s3s
+          val valid = List.filter (fn (sp, pt) => sphereContains (sp, pt)) s3s
         in
           case valid of
             [] => #1 (hd s3s)
@@ -1317,24 +1357,41 @@ struct
                 if #radius sx < #radius sa then x else acc) (best, d) rest)
         end
     in
-      if Real.abs denom <= 1.0e~300 orelse not (Real.isFinite denom) then fallback ()
+      if s <= 0.0 orelse not (Real.isFinite s) then fallback ()
       else
         let
-          val num = Geom3d.addVec3 (
-            Geom3d.scale3 (Geom3d.normSq3 u, vw),
-            Geom3d.addVec3 (
-              Geom3d.scale3 (Geom3d.normSq3 v, wu),
-              Geom3d.scale3 (Geom3d.normSq3 w, uv)))
-          val cRel = Geom3d.scale3 (1.0 / denom, num)
-          val center = Geom3d.add3 (d, cRel)
-          val rad = Real.max (
-            Real.max (Geom3d.dist3 (center, a), Geom3d.dist3 (center, b)),
-            Real.max (Geom3d.dist3 (center, c), Geom3d.dist3 (center, d)))
+          val invS = 1.0 / s
+          val useInv = Real.isFinite invS andalso invS > 0.0
+          fun scaleV ({dx, dy, dz} : Geom3d.vec3) : Geom3d.vec3 =
+            if useInv then {dx = dx * invS, dy = dy * invS, dz = dz * invS}
+            else {dx = dx / s, dy = dy / s, dz = dz / s}
+          val u = scaleV uRaw
+          val v = scaleV vRaw
+          val w = scaleV wRaw
+          val vw = Geom3d.cross3 (v, w)
+          val wu = Geom3d.cross3 (w, u)
+          val uv = Geom3d.cross3 (u, v)
+          val denom = 2.0 * Geom3d.dot3 (u, vw)
         in
-          if Real.isFinite rad then
-            let val fb = fallback ()
-            in if #radius fb < rad then fb else {center = center, radius = rad} end
-          else fallback ()
+          if Real.abs denom <= 1.0e~300 orelse not (Real.isFinite denom) then fallback ()
+          else
+            let
+              val num = Geom3d.addVec3 (
+                Geom3d.scale3 (Geom3d.normSq3 u, vw),
+                Geom3d.addVec3 (
+                  Geom3d.scale3 (Geom3d.normSq3 v, wu),
+                  Geom3d.scale3 (Geom3d.normSq3 w, uv)))
+              val cRel = Geom3d.scale3 (s, Geom3d.scale3 (1.0 / denom, num))
+              val center = Geom3d.add3 (d, cRel)
+              val rad = Real.max (
+                Real.max (Geom3d.dist3 (center, a), Geom3d.dist3 (center, b)),
+                Real.max (Geom3d.dist3 (center, c), Geom3d.dist3 (center, d)))
+            in
+              if Real.isFinite rad then
+                let val fb = fallback ()
+                in if #radius fb < rad then fb else {center = center, radius = rad} end
+              else fallback ()
+            end
         end
     end
 
@@ -1452,7 +1509,10 @@ struct
       (ax : Geom3d.vec3, ay : Geom3d.vec3, az : Geom3d.vec3) : obb * real * real =
     let
       val n = Vector.length pts
-      val inf = 1.0e300
+      val p0 = pointToVec (Vector.sub (pts, 0))
+      val x0 = Geom3d.dot3 (p0, ax)
+      val y0 = Geom3d.dot3 (p0, ay)
+      val z0 = Geom3d.dot3 (p0, az)
       fun loop (i, minX, maxX, minY, maxY, minZ, maxZ) =
         if i >= n then (minX, maxX, minY, maxY, minZ, maxZ)
         else
@@ -1468,13 +1528,13 @@ struct
               Real.min (minZ, pz), Real.max (maxZ, pz))
           end
       val (minX, maxX, minY, maxY, minZ, maxZ) =
-        loop (0, inf, ~inf, inf, ~inf, inf, ~inf)
+        loop (1, x0, x0, y0, y0, z0, z0)
       val hx = Real.max (0.0, 0.5 * (maxX - minX))
       val hy = Real.max (0.0, 0.5 * (maxY - minY))
       val hz = Real.max (0.0, 0.5 * (maxZ - minZ))
-      val cx = 0.5 * (minX + maxX)
-      val cy = 0.5 * (minY + maxY)
-      val cz = 0.5 * (minZ + maxZ)
+      val cx = 0.5 * minX + 0.5 * maxX
+      val cy = 0.5 * minY + 0.5 * maxY
+      val cz = 0.5 * minZ + 0.5 * maxZ
       val centerVec = Geom3d.addVec3 (
         Geom3d.scale3 (cx, ax),
         Geom3d.addVec3 (Geom3d.scale3 (cy, ay), Geom3d.scale3 (cz, az)))
@@ -1492,8 +1552,13 @@ struct
     end
 
   fun betterObb (cand as (_, volC : real, areaC : real), best as (_, volB : real, areaB : real)) =
-    if volC < volB - 1.0e~12 * Real.max (1.0, volB) then cand
-    else if volB < volC - 1.0e~12 * Real.max (1.0, volC) then best
+    if Real.isFinite volC andalso Real.isFinite volB then
+      if volC < volB * (1.0 - 1.0e~12) then cand
+      else if volB < volC * (1.0 - 1.0e~12) then best
+      else if areaC < areaB then cand
+      else best
+    else if Real.isFinite volC then cand
+    else if Real.isFinite volB then best
     else if areaC < areaB then cand
     else best
 
@@ -1580,34 +1645,57 @@ struct
           (* Candidate 1: world axes *)
           val best0 = fitObbToFrame pts (Geom3d.unitX, Geom3d.unitY, Geom3d.unitZ)
 
-          (* Candidate 2: PCA via Geom3d.symEigen3x3 *)
+          (* Candidate 2: PCA via Geom3d.symEigen3x3 with scale normalization *)
           val cMean = Geom3d.centroid3 samplePts
-          fun accumCov (i, cxx, cxy, cxz, cyy, cyz, czz) =
-            if i >= ns then (cxx, cxy, cxz, cyy, cyz, czz)
+          fun maxCovDelta (i, m) =
+            if i >= ns then m
             else
               let
                 val p = Vector.sub (samplePts, i)
-                val dx = #x p - #x cMean
-                val dy = #y p - #y cMean
-                val dz = #z p - #z cMean
+                val m1 = Real.max (m, Real.abs (#x p - #x cMean))
+                val m2 = Real.max (m1, Real.abs (#y p - #y cMean))
+                val m3 = Real.max (m2, Real.abs (#z p - #z cMean))
               in
-                accumCov (i + 1,
-                  cxx + dx * dx, cxy + dx * dy, cxz + dx * dz,
-                  cyy + dy * dy, cyz + dy * dz, czz + dz * dz)
+                maxCovDelta (i + 1, m3)
               end
-          val (cxx, cxy, cxz, cyy, cyz, czz) = accumCov (0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-          val invN = 1.0 / Real.fromInt (Int.max (1, ns))
-          val covMat : Geom3d.mat3 = (
-            (cxx * invN, cxy * invN, cxz * invN),
-            (cxy * invN, cyy * invN, cyz * invN),
-            (cxz * invN, cyz * invN, czz * invN)
-          )
-          val {vectors = ((_, v01, v02), (_, v11, v12), (_, v21, v22)), ...} =
-            Geom3d.symEigen3x3 covMat
-          val e0 = {dx = v02, dy = v12, dz = v22}
-          val e1 = {dx = v01, dy = v11, dz = v21}
-          val pcaFrame = makeOrthonormalBasis (e0, e1)
-          val best1 = betterObb (fitObbToFrame pts pcaFrame, best0)
+          val covScale = maxCovDelta (0, 0.0)
+          val best1 =
+            if covScale <= 0.0 orelse not (Real.isFinite covScale) then best0
+            else
+              let
+                val invS = 1.0 / covScale
+                val useInv = Real.isFinite invS andalso invS > 0.0
+                fun accumCov (i, cxx, cxy, cxz, cyy, cyz, czz) =
+                  if i >= ns then (cxx, cxy, cxz, cyy, cyz, czz)
+                  else
+                    let
+                      val p = Vector.sub (samplePts, i)
+                      val dx0 = #x p - #x cMean
+                      val dy0 = #y p - #y cMean
+                      val dz0 = #z p - #z cMean
+                      val (dx, dy, dz) =
+                        if useInv then (dx0 * invS, dy0 * invS, dz0 * invS)
+                        else (dx0 / covScale, dy0 / covScale, dz0 / covScale)
+                    in
+                      accumCov (i + 1,
+                        cxx + dx * dx, cxy + dx * dy, cxz + dx * dz,
+                        cyy + dy * dy, cyz + dy * dz, czz + dz * dz)
+                    end
+                val (cxx, cxy, cxz, cyy, cyz, czz) = accumCov (0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+                val invN = 1.0 / Real.fromInt (Int.max (1, ns))
+                val covMat : Geom3d.mat3 = (
+                  (cxx * invN, cxy * invN, cxz * invN),
+                  (cxy * invN, cyy * invN, cyz * invN),
+                  (cxz * invN, cyz * invN, czz * invN)
+                )
+                val {vectors = ((_, v01, v02), (_, v11, v12), (_, v21, v22)), ...} =
+                  Geom3d.symEigen3x3 covMat
+                val e0 = {dx = v02, dy = v12, dz = v22}
+                val e1 = {dx = v01, dy = v11, dz = v21}
+                val pcaFrame = makeOrthonormalBasis (e0, e1)
+              in
+                betterObb (fitObbToFrame pts pcaFrame, best0)
+              end
 
           (* Candidate 3: DiTO-14 extremal slab vertices & base triangle frames *)
           val ditoDirs = [
@@ -1647,7 +1735,7 @@ struct
             if i >= ne then (bA, bB)
             else if j >= ne then findMaxPair (i + 1, i + 2, bA, bB, bD)
             else
-              let val d = distSq3 (Array.sub (extArr, i), Array.sub (extArr, j))
+              let val d = Geom3d.dist3 (Array.sub (extArr, i), Array.sub (extArr, j))
               in
                 if d > bD then findMaxPair (i, j + 1, i, j, d)
                 else findMaxPair (i, j + 1, bA, bB, bD)
@@ -1656,25 +1744,25 @@ struct
           val pA = Array.sub (extArr, ea)
           val pB = Array.sub (extArr, eb)
           val eAB = Geom3d.diff3 (pB, pA)
-          fun findBestThird (i, bC, bArea2) =
+          val eABUnit = Geom3d.normalize3 eAB
+          fun findBestThird (i, bC, bPerp) =
             if i >= ne then bC
             else
               let
                 val pC = Array.sub (extArr, i)
-                val a2 = Geom3d.normSq3 (Geom3d.cross3 (eAB, Geom3d.diff3 (pC, pA)))
+                val perp = Geom3d.norm3 (Geom3d.cross3 (eABUnit, Geom3d.diff3 (pC, pA)))
               in
-                if a2 > bArea2 then findBestThird (i + 1, pC, a2)
-                else findBestThird (i + 1, bC, bArea2)
+                if perp > bPerp then findBestThird (i + 1, pC, perp)
+                else findBestThird (i + 1, bC, bPerp)
               end
           val pC = findBestThird (0, pA, ~1.0)
-          val triNormal = Geom3d.cross3 (eAB, Geom3d.diff3 (pC, pA))
+          val nUnit = safeUnitTriNormal (pA, pB, pC)
           val best2 =
-            if Geom3d.normSq3 triNormal <= 1.0e~24 then
-              if Geom3d.normSq3 eAB <= 1.0e~24 then best1
-              else betterObb (fitObbToFrame pts (makeOrthonormalBasis (eAB, Geom3d.unitY)), best1)
+            if isZeroVec nUnit then
+              if isZeroVec eABUnit then best1
+              else betterObb (fitObbToFrame pts (makeOrthonormalBasis (eABUnit, Geom3d.unitY)), best1)
             else
               let
-                val nUnit = Geom3d.normalize3 triNormal
                 val candEdges = [
                   Geom3d.diff3 (pB, pA),
                   Geom3d.diff3 (pC, pB),
@@ -1704,9 +1792,9 @@ struct
                 List.foldl (fn (q, acc) =>
                   List.foldl (fn ((u, v), acc2) =>
                     let
-                      val fN = Geom3d.cross3 (Geom3d.diff3 (v, u), Geom3d.diff3 (q, u))
+                      val fN = safeUnitTriNormal (u, v, q)
                     in
-                      if Geom3d.normSq3 fN <= 1.0e~24 then acc2
+                      if isZeroVec fN then acc2
                       else
                         let val frame = makeOrthonormalBasis (Geom3d.diff3 (v, u), fN)
                         in betterObb (fitObbToFrame pts frame, acc2) end
@@ -1826,13 +1914,14 @@ struct
           val a = #w v0
           val b = #w v1
           val ab = Geom3d.diff3 (b, a)
-          val lenSq = Geom3d.normSq3 ab
+          val len = Geom3d.norm3 ab
         in
-          if lenSq <= 1.0e~30 then
+          if len <= 0.0 orelse not (Real.isFinite len) then
             {verts = [v0], bary = [1.0], closest = a, inside = false}
           else
             let
-              val tRaw = ~(Geom3d.dot3 (pointToVec a, ab)) / lenSq
+              val u = Geom3d.normalize3 ab
+              val tRaw = ~(Geom3d.dot3 (pointToVec a, u)) / len
             in
               if tRaw <= 0.0 then
                 {verts = [v0], bary = [1.0], closest = a, inside = false}
@@ -1952,11 +2041,30 @@ struct
         Vector.map (fn p => Geom3d.transformPoint4 (xform, p)) pts
       end
 
-  fun gjkRun (ptsA : Geom3d.point3 vector, ptsB : Geom3d.point3 vector)
-      : gjk_result * sup_vert list =
+  fun shapesScale (ptsA : Geom3d.point3 vector, ptsB : Geom3d.point3 vector) : real =
     let
+      fun spanOf pts =
+        let
+          val p0 = Vector.sub (pts, 0)
+          val n = Vector.length pts
+          fun loop (i, m) =
+            if i >= n then m
+            else loop (i + 1, Real.max (m, Geom3d.dist3 (p0, Vector.sub (pts, i))))
+        in
+          loop (1, 0.0)
+        end
+      val s = spanOf ptsA + spanOf ptsB + Geom3d.dist3 (Vector.sub (ptsA, 0), Vector.sub (ptsB, 0))
+    in
+      if Real.isFinite s andalso s > 0.0 then s else Real.minNormalPos
+    end
+
+  fun gjkRun (ptsA : Geom3d.point3 vector, ptsB : Geom3d.point3 vector)
+      : gjk_result * sup_vert list * real =
+    let
+      val scale = shapesScale (ptsA, ptsB)
       val d0Raw = Geom3d.diff3 (Vector.sub (ptsA, 0), Vector.sub (ptsB, 0))
-      val d0 = if Geom3d.normSq3 d0Raw > 1.0e~24 then d0Raw else Geom3d.unitX
+      val d0Unit = Geom3d.normalize3 d0Raw
+      val d0 = if isZeroVec d0Unit then Geom3d.unitX else d0Unit
       val v0 = supportDiff (ptsA, ptsB, d0)
 
       fun finish (verts : sup_vert list, bary : real list, closest : Geom3d.point3, intersecting : bool) =
@@ -1967,26 +2075,26 @@ struct
           val pB = blendPt pairsB
           val dist = if intersecting then 0.0 else Geom3d.norm3 (pointToVec closest)
         in
-          ({intersecting = intersecting, distance = dist, pointA = pA, pointB = pB}, verts)
+          ({intersecting = intersecting, distance = dist, pointA = pA, pointB = pB}, verts, scale)
         end
 
       fun iter (k, simplex : sup_vert list) =
         let
           val {verts, bary, closest, inside} = solveSimplexClosest simplex
-          val distSq = Geom3d.normSq3 (pointToVec closest)
+          val dist = Geom3d.norm3 (pointToVec closest)
         in
-          if inside orelse distSq <= 1.0e~24 then
+          if inside orelse dist <= 1.0e~12 * scale then
             finish (verts, bary, closest, true)
           else if k >= 64 then
             finish (verts, bary, closest, false)
           else
             let
-              val dir = Geom3d.negVec3 (pointToVec closest)
+              val dir = Geom3d.negVec3 (Geom3d.normalize3 (pointToVec closest))
               val vNew = supportDiff (ptsA, ptsB, dir)
-              val progress = distSq - Geom3d.dot3 (pointToVec closest, pointToVec (#w vNew))
+              val progress = Geom3d.dot3 (dir, Geom3d.diff3 (#w vNew, closest))
               val dup = List.exists (fn sv => sameSupVert (sv, vNew)) verts
             in
-              if dup orelse progress <= 1.0e~13 * Real.max (1.0, distSq) then
+              if dup orelse progress <= 1.0e~12 * dist then
                 finish (verts, bary, closest, false)
               else
                 iter (k + 1, vNew :: verts)
@@ -2000,7 +2108,7 @@ struct
     let
       val ptsA = transformVerts ("GJK_INVALID", vertsA, xformA)
       val ptsB = transformVerts ("GJK_INVALID", vertsB, xformB)
-      val (res, _) = gjkRun (ptsA, ptsB)
+      val (res, _, _) = gjkRun (ptsA, ptsB)
     in
       res
     end
@@ -2047,15 +2155,16 @@ struct
     let
       val ptsA = transformVerts ("EPA_INVALID", vertsA, xformA)
       val ptsB = transformVerts ("EPA_INVALID", vertsB, xformB)
-      val (gjk, simplex) = gjkRun (ptsA, ptsB)
+      val (gjk, simplex, scale) = gjkRun (ptsA, ptsB)
     in
       if not (#intersecting gjk) then NONE
       else
         let
+          val epsLen = 1.0e~12 * scale
           fun zeroDepth (nRaw : Geom3d.vec3) : epa_result option =
             let
               val n0 = Geom3d.normalize3 nRaw
-              val n = if Geom3d.normSq3 n0 > 0.0 then n0 else Geom3d.unitY
+              val n = if isZeroVec n0 then Geom3d.unitY else n0
             in
               SOME {
                 penetrationDepth = 0.0,
@@ -2074,10 +2183,10 @@ struct
 
           fun expandTo3 (sv0 : sup_vert, sv1 : sup_vert) : (sup_vert * sup_vert * sup_vert) option =
             let
-              val e = Geom3d.diff3 (#w sv1, #w sv0)
-              val up = if Real.abs (#dx (Geom3d.normalize3 e)) < 0.9 then Geom3d.unitX else Geom3d.unitY
-              val u = Geom3d.normalize3 (Geom3d.cross3 (e, up))
-              val v = Geom3d.normalize3 (Geom3d.cross3 (e, u))
+              val eUnit = Geom3d.normalize3 (Geom3d.diff3 (#w sv1, #w sv0))
+              val up = if Real.abs (#dx eUnit) < 0.9 then Geom3d.unitX else Geom3d.unitY
+              val u = Geom3d.normalize3 (Geom3d.cross3 (eUnit, up))
+              val v = Geom3d.normalize3 (Geom3d.cross3 (eUnit, u))
               val dirs = [
                 u, Geom3d.negVec3 u,
                 v, Geom3d.negVec3 v,
@@ -2087,13 +2196,13 @@ struct
                 | tryDirs (d :: ds) =
                     let
                       val cand = supportDiff (ptsA, ptsB, d)
-                      val cr = Geom3d.cross3 (e, Geom3d.diff3 (#w cand, #w sv0))
+                      val perp = Geom3d.norm3 (Geom3d.cross3 (eUnit, Geom3d.diff3 (#w cand, #w sv0)))
                     in
-                      if Geom3d.normSq3 cr > 1.0e~24 then SOME (sv0, sv1, cand)
+                      if perp > epsLen then SOME (sv0, sv1, cand)
                       else tryDirs ds
                     end
             in
-              tryDirs dirs
+              if isZeroVec eUnit then NONE else tryDirs dirs
             end
 
           fun expandFrom1 (sv0 : sup_vert) : (sup_vert * sup_vert * sup_vert) option =
@@ -2102,7 +2211,7 @@ struct
                 | tryDirs (d :: ds) =
                     let val cand = supportDiff (ptsA, ptsB, d)
                     in
-                      if distSq3 (#w cand, #w sv0) > 1.0e~24 then expandTo3 (sv0, cand)
+                      if Geom3d.dist3 (#w cand, #w sv0) > epsLen then expandTo3 (sv0, cand)
                       else tryDirs ds
                     end
             in
@@ -2114,71 +2223,43 @@ struct
             | PolyTet of sup_vert * sup_vert * sup_vert * sup_vert
             | PolyBipyramid of sup_vert * sup_vert * sup_vert * sup_vert * sup_vert
 
+          fun liftTriToPoly (a : sup_vert, b : sup_vert, c : sup_vert) : init_poly =
+            let
+              val n = safeUnitTriNormal (#w a, #w b, #w c)
+            in
+              if isZeroVec n then PolyDegenerate Geom3d.unitY
+              else
+                let
+                  val dPos = supportDiff (ptsA, ptsB, n)
+                  val dNeg = supportDiff (ptsA, ptsB, Geom3d.negVec3 n)
+                  val oPos = Geom3d.orient3d (#w a, #w b, #w c, #w dPos)
+                  val oNeg = Geom3d.orient3d (#w a, #w b, #w c, #w dNeg)
+                in
+                  if oPos < 0.0 andalso oNeg > 0.0 then
+                    PolyBipyramid (a, b, c, dPos, dNeg)
+                  else if oPos > 0.0 andalso oNeg < 0.0 then
+                    PolyBipyramid (a, b, c, dNeg, dPos)
+                  else if not (Real.== (oPos, 0.0)) then
+                    PolyTet (a, b, c, dPos)
+                  else if not (Real.== (oNeg, 0.0)) then
+                    PolyTet (a, b, c, dNeg)
+                  else
+                    PolyDegenerate n
+                end
+            end
+
           fun buildInitPoly () : init_poly =
             case simplex of
               [s0, s1, s2, s3] => PolyTet (s0, s1, s2, s3)
-            | [s0, s1, s2] =>
-                let
-                  val nRaw = Geom3d.triangleNormal3 (#w s0, #w s1, #w s2)
-                in
-                  if Geom3d.normSq3 nRaw <= 1.0e~28 then PolyDegenerate Geom3d.unitY
-                  else
-                    let
-                      val n = Geom3d.normalize3 nRaw
-                      val dPos = supportDiff (ptsA, ptsB, n)
-                      val dNeg = supportDiff (ptsA, ptsB, Geom3d.negVec3 n)
-                      val oPos = Geom3d.orient3d (#w s0, #w s1, #w s2, #w dPos)
-                      val oNeg = Geom3d.orient3d (#w s0, #w s1, #w s2, #w dNeg)
-                    in
-                      if Real.abs oPos > 1.0e~24 andalso Real.abs oNeg > 1.0e~24 then
-                        if oPos < 0.0 then PolyBipyramid (s0, s1, s2, dPos, dNeg)
-                        else PolyBipyramid (s0, s1, s2, dNeg, dPos)
-                      else if Real.abs oPos > 1.0e~24 then
-                        PolyTet (s0, s1, s2, dPos)
-                      else if Real.abs oNeg > 1.0e~24 then
-                        PolyTet (s0, s1, s2, dNeg)
-                      else
-                        PolyDegenerate n
-                    end
-                end
+            | [s0, s1, s2] => liftTriToPoly (s0, s1, s2)
             | [s0, s1] =>
                 (case expandTo3 (s0, s1) of
                    NONE => PolyDegenerate Geom3d.unitY
-                 | SOME (a, b, c) =>
-                     let
-                       val nRaw = Geom3d.triangleNormal3 (#w a, #w b, #w c)
-                       val n = Geom3d.normalize3 nRaw
-                       val dPos = supportDiff (ptsA, ptsB, n)
-                       val dNeg = supportDiff (ptsA, ptsB, Geom3d.negVec3 n)
-                       val oPos = Geom3d.orient3d (#w a, #w b, #w c, #w dPos)
-                       val oNeg = Geom3d.orient3d (#w a, #w b, #w c, #w dNeg)
-                     in
-                       if Real.abs oPos > 1.0e~24 andalso Real.abs oNeg > 1.0e~24 then
-                         if oPos < 0.0 then PolyBipyramid (a, b, c, dPos, dNeg)
-                         else PolyBipyramid (a, b, c, dNeg, dPos)
-                       else if Real.abs oPos > 1.0e~24 then PolyTet (a, b, c, dPos)
-                       else if Real.abs oNeg > 1.0e~24 then PolyTet (a, b, c, dNeg)
-                       else PolyDegenerate n
-                     end)
+                 | SOME (a, b, c) => liftTriToPoly (a, b, c))
             | [s0] =>
                 (case expandFrom1 s0 of
                    NONE => PolyDegenerate Geom3d.unitY
-                 | SOME (a, b, c) =>
-                     let
-                       val nRaw = Geom3d.triangleNormal3 (#w a, #w b, #w c)
-                       val n = Geom3d.normalize3 nRaw
-                       val dPos = supportDiff (ptsA, ptsB, n)
-                       val dNeg = supportDiff (ptsA, ptsB, Geom3d.negVec3 n)
-                       val oPos = Geom3d.orient3d (#w a, #w b, #w c, #w dPos)
-                       val oNeg = Geom3d.orient3d (#w a, #w b, #w c, #w dNeg)
-                     in
-                       if Real.abs oPos > 1.0e~24 andalso Real.abs oNeg > 1.0e~24 then
-                         if oPos < 0.0 then PolyBipyramid (a, b, c, dPos, dNeg)
-                         else PolyBipyramid (a, b, c, dNeg, dPos)
-                       else if Real.abs oPos > 1.0e~24 then PolyTet (a, b, c, dPos)
-                       else if Real.abs oNeg > 1.0e~24 then PolyTet (a, b, c, dNeg)
-                       else PolyDegenerate n
-                     end)
+                 | SOME (a, b, c) => liftTriToPoly (a, b, c))
             | _ => PolyDegenerate Geom3d.unitY
 
           fun runEpaPoly (vertsInit : sup_vert list, facesInit : (int * int * int * int * int * int) list) =
@@ -2198,10 +2279,8 @@ struct
                   val wa = #w (DynArray.sub (eVerts, a))
                   val wb = #w (DynArray.sub (eVerts, b))
                   val wc = #w (DynArray.sub (eVerts, c))
-                  val nRaw = Geom3d.triangleNormal3 (wa, wb, wc)
-                  val n =
-                    let val u = Geom3d.normalize3 nRaw
-                    in if Geom3d.normSq3 u > 0.0 then u else Geom3d.unitY end
+                  val u = safeUnitTriNormal (wa, wb, wc)
+                  val n = if isZeroVec u then Geom3d.unitY else u
                   val d = Geom3d.dot3 (n, pointToVec wa)
                   val f : epa_face = {
                     v0 = a, v1 = b, v2 = c,
@@ -2238,7 +2317,7 @@ struct
                           loop (i + 1, bestId, bestD)
                       end
                 in
-                  loop (0, ~1, 1.0e300)
+                  loop (0, ~1, Real.posInf)
                 end
 
               fun extractResult fid =
@@ -2284,13 +2363,13 @@ struct
                       val vNew = supportDiff (ptsA, ptsB, n)
                       val wNew = #w vNew
                       val dNew = Geom3d.dot3 (n, pointToVec wNew)
-                      val tol = 1.0e~9 * Real.max (1.0, Real.abs dNew)
+                      val tol = 1.0e~9 * Real.max (scale, Real.abs dNew)
                       val dup =
                         let
                           val nv = DynArray.length eVerts
                           fun chk i =
                             if i >= nv then false
-                            else if distSq3 (#w (DynArray.sub (eVerts, i)), wNew) <= 1.0e~24 then true
+                            else if Geom3d.dist3 (#w (DynArray.sub (eVerts, i)), wNew) <= epsLen then true
                             else chk (i + 1)
                         in chk 0 end
                     in
@@ -2413,7 +2492,7 @@ struct
                   if oVal >= 0.0 then (s0, s1, s2, s3)
                   else (s0, s2, s1, s3)
               in
-                if Real.abs oVal <= 1.0e~28 then zeroDepth Geom3d.unitY
+                if Real.== (oVal, 0.0) then zeroDepth Geom3d.unitY
                 else
                   runEpaPoly ([a, b, c, d], [
                     (0, 1, 2, 1, 2, 3),
@@ -2437,100 +2516,125 @@ struct
 
   (* ---- Separating Axis Theorem (SAT) ---- *)
 
-  fun satBoxTriangle (box : Geom3d.box3, (a, b, c) : Geom3d.point3 * Geom3d.point3 * Geom3d.point3) : bool =
-    let
-      val center = Geom3d.boxCenter3 box
-      val e0 = 0.5 * (#maxX box - #minX box)
-      val e1 = 0.5 * (#maxY box - #minY box)
-      val e2 = 0.5 * (#maxZ box - #minZ box)
-      val v0 = Geom3d.diff3 (a, center)
-      val v1 = Geom3d.diff3 (b, center)
-      val v2 = Geom3d.diff3 (c, center)
-      val f0 = Geom3d.subVec3 (v1, v0)
-      val f1 = Geom3d.subVec3 (v2, v1)
-      val f2 = Geom3d.subVec3 (v0, v2)
+  fun isValidBox3 ({minX, minY, minZ, maxX, maxY, maxZ} : Geom3d.box3) : bool =
+    Real.isFinite minX andalso Real.isFinite minY andalso Real.isFinite minZ
+    andalso Real.isFinite maxX andalso Real.isFinite maxY andalso Real.isFinite maxZ
+    andalso minX <= maxX andalso minY <= maxY andalso minZ <= maxZ
 
-      fun testAxis (ax : Geom3d.vec3) : bool =
-        if Geom3d.normSq3 ax <= 1.0e~30 then true
-        else
-          let
-            val p0 = Geom3d.dot3 (v0, ax)
-            val p1 = Geom3d.dot3 (v1, ax)
-            val p2 = Geom3d.dot3 (v2, ax)
-            val r = e0 * Real.abs (#dx ax) + e1 * Real.abs (#dy ax) + e2 * Real.abs (#dz ax)
-            val minP = Real.min (p0, Real.min (p1, p2))
-            val maxP = Real.max (p0, Real.max (p1, p2))
+  fun isValidObb (oBox : obb) : bool =
+    let
+      val h = #halfExtents oBox
+    in
+      isFinitePt (#center oBox)
+      andalso isFiniteVec (#axisX oBox)
+      andalso isFiniteVec (#axisY oBox)
+      andalso isFiniteVec (#axisZ oBox)
+      andalso isFiniteVec h
+      andalso #dx h >= 0.0 andalso #dy h >= 0.0 andalso #dz h >= 0.0
+    end
+
+  fun satBoxTriangle (box : Geom3d.box3, (a, b, c) : Geom3d.point3 * Geom3d.point3 * Geom3d.point3) : bool =
+    if not (isValidBox3 box andalso isFinitePt a andalso isFinitePt b andalso isFinitePt c) then
+      false
+    else
+      let
+        val center = Geom3d.boxCenter3 box
+        val e0 = 0.5 * (#maxX box - #minX box)
+        val e1 = 0.5 * (#maxY box - #minY box)
+        val e2 = 0.5 * (#maxZ box - #minZ box)
+        val v0 = Geom3d.diff3 (a, center)
+        val v1 = Geom3d.diff3 (b, center)
+        val v2 = Geom3d.diff3 (c, center)
+        val f0 = Geom3d.subVec3 (v1, v0)
+        val f1 = Geom3d.subVec3 (v2, v1)
+        val f2 = Geom3d.subVec3 (v0, v2)
+
+        fun testAxis (axRaw : Geom3d.vec3) : bool =
+          let val ax = Geom3d.normalize3 axRaw
           in
-            minP <= r andalso maxP >= ~r
+            if isZeroVec ax then true
+            else
+              let
+                val p0 = Geom3d.dot3 (v0, ax)
+                val p1 = Geom3d.dot3 (v1, ax)
+                val p2 = Geom3d.dot3 (v2, ax)
+                val r = e0 * Real.abs (#dx ax) + e1 * Real.abs (#dy ax) + e2 * Real.abs (#dz ax)
+                val minP = Real.min (p0, Real.min (p1, p2))
+                val maxP = Real.max (p0, Real.max (p1, p2))
+              in
+                minP <= r andalso maxP >= ~r
+              end
           end
 
-      fun testBoxAxes () =
-        Real.min (#dx v0, Real.min (#dx v1, #dx v2)) <= e0
-        andalso Real.max (#dx v0, Real.max (#dx v1, #dx v2)) >= ~e0
-        andalso Real.min (#dy v0, Real.min (#dy v1, #dy v2)) <= e1
-        andalso Real.max (#dy v0, Real.max (#dy v1, #dy v2)) >= ~e1
-        andalso Real.min (#dz v0, Real.min (#dz v1, #dz v2)) <= e2
-        andalso Real.max (#dz v0, Real.max (#dz v1, #dz v2)) >= ~e2
+        fun testBoxAxes () =
+          Real.min (#dx v0, Real.min (#dx v1, #dx v2)) <= e0
+          andalso Real.max (#dx v0, Real.max (#dx v1, #dx v2)) >= ~e0
+          andalso Real.min (#dy v0, Real.min (#dy v1, #dy v2)) <= e1
+          andalso Real.max (#dy v0, Real.max (#dy v1, #dy v2)) >= ~e1
+          andalso Real.min (#dz v0, Real.min (#dz v1, #dz v2)) <= e2
+          andalso Real.max (#dz v0, Real.max (#dz v1, #dz v2)) >= ~e2
 
-      fun testCrossAxes () =
-        testAxis {dx = 0.0, dy = ~(#dz f0), dz = #dy f0}
-        andalso testAxis {dx = 0.0, dy = ~(#dz f1), dz = #dy f1}
-        andalso testAxis {dx = 0.0, dy = ~(#dz f2), dz = #dy f2}
-        andalso testAxis {dx = #dz f0, dy = 0.0, dz = ~(#dx f0)}
-        andalso testAxis {dx = #dz f1, dy = 0.0, dz = ~(#dx f1)}
-        andalso testAxis {dx = #dz f2, dy = 0.0, dz = ~(#dx f2)}
-        andalso testAxis {dx = ~(#dy f0), dy = #dx f0, dz = 0.0}
-        andalso testAxis {dx = ~(#dy f1), dy = #dx f1, dz = 0.0}
-        andalso testAxis {dx = ~(#dy f2), dy = #dx f2, dz = 0.0}
+        fun testCrossAxes () =
+          testAxis {dx = 0.0, dy = ~(#dz f0), dz = #dy f0}
+          andalso testAxis {dx = 0.0, dy = ~(#dz f1), dz = #dy f1}
+          andalso testAxis {dx = 0.0, dy = ~(#dz f2), dz = #dy f2}
+          andalso testAxis {dx = #dz f0, dy = 0.0, dz = ~(#dx f0)}
+          andalso testAxis {dx = #dz f1, dy = 0.0, dz = ~(#dx f1)}
+          andalso testAxis {dx = #dz f2, dy = 0.0, dz = ~(#dx f2)}
+          andalso testAxis {dx = ~(#dy f0), dy = #dx f0, dz = 0.0}
+          andalso testAxis {dx = ~(#dy f1), dy = #dx f1, dz = 0.0}
+          andalso testAxis {dx = ~(#dy f2), dy = #dx f2, dz = 0.0}
 
-      fun testTriNormal () =
-        testAxis (Geom3d.cross3 (f0, f1))
-    in
-      testCrossAxes () andalso testBoxAxes () andalso testTriNormal ()
-    end
+        fun testTriNormal () =
+          testAxis (safeUnitTriNormal (a, b, c))
+      in
+        testCrossAxes () andalso testBoxAxes () andalso testTriNormal ()
+      end
 
   fun satObbObb (a : obb, b : obb) : bool =
-    let
-      val a0 = #axisX a val a1 = #axisY a val a2 = #axisZ a
-      val b0 = #axisX b val b1 = #axisY b val b2 = #axisZ b
-      val ae0 = #dx (#halfExtents a) val ae1 = #dy (#halfExtents a) val ae2 = #dz (#halfExtents a)
-      val be0 = #dx (#halfExtents b) val be1 = #dy (#halfExtents b) val be2 = #dz (#halfExtents b)
+    if not (isValidObb a andalso isValidObb b) then false
+    else
+      let
+        val a0 = #axisX a val a1 = #axisY a val a2 = #axisZ a
+        val b0 = #axisX b val b1 = #axisY b val b2 = #axisZ b
+        val ae0 = #dx (#halfExtents a) val ae1 = #dy (#halfExtents a) val ae2 = #dz (#halfExtents a)
+        val be0 = #dx (#halfExtents b) val be1 = #dy (#halfExtents b) val be2 = #dz (#halfExtents b)
 
-      val tWorld = Geom3d.diff3 (#center b, #center a)
-      val t0 = Geom3d.dot3 (tWorld, a0)
-      val t1 = Geom3d.dot3 (tWorld, a1)
-      val t2 = Geom3d.dot3 (tWorld, a2)
+        val tWorld = Geom3d.diff3 (#center b, #center a)
+        val t0 = Geom3d.dot3 (tWorld, a0)
+        val t1 = Geom3d.dot3 (tWorld, a1)
+        val t2 = Geom3d.dot3 (tWorld, a2)
 
-      val r00 = Geom3d.dot3 (a0, b0) val r01 = Geom3d.dot3 (a0, b1) val r02 = Geom3d.dot3 (a0, b2)
-      val r10 = Geom3d.dot3 (a1, b0) val r11 = Geom3d.dot3 (a1, b1) val r12 = Geom3d.dot3 (a1, b2)
-      val r20 = Geom3d.dot3 (a2, b0) val r21 = Geom3d.dot3 (a2, b1) val r22 = Geom3d.dot3 (a2, b2)
+        val r00 = Geom3d.dot3 (a0, b0) val r01 = Geom3d.dot3 (a0, b1) val r02 = Geom3d.dot3 (a0, b2)
+        val r10 = Geom3d.dot3 (a1, b0) val r11 = Geom3d.dot3 (a1, b1) val r12 = Geom3d.dot3 (a1, b2)
+        val r20 = Geom3d.dot3 (a2, b0) val r21 = Geom3d.dot3 (a2, b1) val r22 = Geom3d.dot3 (a2, b2)
 
-      val ar00 = Real.abs r00 val ar01 = Real.abs r01 val ar02 = Real.abs r02
-      val ar10 = Real.abs r10 val ar11 = Real.abs r11 val ar12 = Real.abs r12
-      val ar20 = Real.abs r20 val ar21 = Real.abs r21 val ar22 = Real.abs r22
+        val ar00 = Real.abs r00 val ar01 = Real.abs r01 val ar02 = Real.abs r02
+        val ar10 = Real.abs r10 val ar11 = Real.abs r11 val ar12 = Real.abs r12
+        val ar20 = Real.abs r20 val ar21 = Real.abs r21 val ar22 = Real.abs r22
 
-      val eps = 1.0e~12
-      val xr00 = ar00 + eps val xr01 = ar01 + eps val xr02 = ar02 + eps
-      val xr10 = ar10 + eps val xr11 = ar11 + eps val xr12 = ar12 + eps
-      val xr20 = ar20 + eps val xr21 = ar21 + eps val xr22 = ar22 + eps
-    in
-      (* A's 3 local axes *)
-      Real.abs t0 <= ae0 + be0 * ar00 + be1 * ar01 + be2 * ar02
-      andalso Real.abs t1 <= ae1 + be0 * ar10 + be1 * ar11 + be2 * ar12
-      andalso Real.abs t2 <= ae2 + be0 * ar20 + be1 * ar21 + be2 * ar22
-      (* B's 3 local axes *)
-      andalso Real.abs (t0 * r00 + t1 * r10 + t2 * r20) <= ae0 * ar00 + ae1 * ar10 + ae2 * ar20 + be0
-      andalso Real.abs (t0 * r01 + t1 * r11 + t2 * r21) <= ae0 * ar01 + ae1 * ar11 + ae2 * ar21 + be1
-      andalso Real.abs (t0 * r02 + t1 * r12 + t2 * r22) <= ae0 * ar02 + ae1 * ar12 + ae2 * ar22 + be2
-      (* 9 cross-product axes A_i x B_j *)
-      andalso Real.abs (t2 * r10 - t1 * r20) <= ae1 * xr20 + ae2 * xr10 + be1 * xr02 + be2 * xr01
-      andalso Real.abs (t2 * r11 - t1 * r21) <= ae1 * xr21 + ae2 * xr11 + be0 * xr02 + be2 * xr00
-      andalso Real.abs (t2 * r12 - t1 * r22) <= ae1 * xr22 + ae2 * xr12 + be0 * xr01 + be1 * xr00
-      andalso Real.abs (t0 * r20 - t2 * r00) <= ae0 * xr20 + ae2 * xr00 + be1 * xr12 + be2 * xr11
-      andalso Real.abs (t0 * r21 - t2 * r01) <= ae0 * xr21 + ae2 * xr01 + be0 * xr12 + be2 * xr10
-      andalso Real.abs (t0 * r22 - t2 * r02) <= ae0 * xr22 + ae2 * xr02 + be0 * xr11 + be1 * xr10
-      andalso Real.abs (t1 * r00 - t0 * r10) <= ae0 * xr10 + ae1 * xr00 + be1 * xr22 + be2 * xr21
-      andalso Real.abs (t1 * r01 - t0 * r11) <= ae0 * xr11 + ae1 * xr01 + be0 * xr22 + be2 * xr20
-      andalso Real.abs (t1 * r02 - t0 * r12) <= ae0 * xr12 + ae1 * xr02 + be0 * xr21 + be1 * xr20
-    end
+        val eps = 1.0e~12
+        val xr00 = ar00 + eps val xr01 = ar01 + eps val xr02 = ar02 + eps
+        val xr10 = ar10 + eps val xr11 = ar11 + eps val xr12 = ar12 + eps
+        val xr20 = ar20 + eps val xr21 = ar21 + eps val xr22 = ar22 + eps
+      in
+        (* A's 3 local axes *)
+        Real.abs t0 <= ae0 + be0 * ar00 + be1 * ar01 + be2 * ar02
+        andalso Real.abs t1 <= ae1 + be0 * ar10 + be1 * ar11 + be2 * ar12
+        andalso Real.abs t2 <= ae2 + be0 * ar20 + be1 * ar21 + be2 * ar22
+        (* B's 3 local axes *)
+        andalso Real.abs (t0 * r00 + t1 * r10 + t2 * r20) <= ae0 * ar00 + ae1 * ar10 + ae2 * ar20 + be0
+        andalso Real.abs (t0 * r01 + t1 * r11 + t2 * r21) <= ae0 * ar01 + ae1 * ar11 + ae2 * ar21 + be1
+        andalso Real.abs (t0 * r02 + t1 * r12 + t2 * r22) <= ae0 * ar02 + ae1 * ar12 + ae2 * ar22 + be2
+        (* 9 cross-product axes A_i x B_j *)
+        andalso Real.abs (t2 * r10 - t1 * r20) <= ae1 * xr20 + ae2 * xr10 + be1 * xr02 + be2 * xr01
+        andalso Real.abs (t2 * r11 - t1 * r21) <= ae1 * xr21 + ae2 * xr11 + be0 * xr02 + be2 * xr00
+        andalso Real.abs (t2 * r12 - t1 * r22) <= ae1 * xr22 + ae2 * xr12 + be0 * xr01 + be1 * xr00
+        andalso Real.abs (t0 * r20 - t2 * r00) <= ae0 * xr20 + ae2 * xr00 + be1 * xr12 + be2 * xr11
+        andalso Real.abs (t0 * r21 - t2 * r01) <= ae0 * xr21 + ae2 * xr01 + be0 * xr12 + be2 * xr10
+        andalso Real.abs (t0 * r22 - t2 * r02) <= ae0 * xr22 + ae2 * xr02 + be0 * xr11 + be1 * xr10
+        andalso Real.abs (t1 * r00 - t0 * r10) <= ae0 * xr10 + ae1 * xr00 + be1 * xr22 + be2 * xr21
+        andalso Real.abs (t1 * r01 - t0 * r11) <= ae0 * xr11 + ae1 * xr01 + be0 * xr22 + be2 * xr20
+        andalso Real.abs (t1 * r02 - t0 * r12) <= ae0 * xr12 + ae1 * xr02 + be0 * xr21 + be1 * xr20
+      end
 end

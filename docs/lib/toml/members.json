@@ -1,7 +1,7 @@
 {
  "signatures": {
   "TOML": {
-   "doc": "High-level TOML 1.1.0 / 1.0.0 data values, parsing, encoding, `lib/pretty`\nsyntax-annotated layout, `lib/json` interoperability, and native `toml-test`\ntagged-JSON codecs.\n\nTables preserve key insertion order, integers are arbitrary-precision\n`IntInf.int`, floats are IEEE-754 `real`, and all four TOML temporal types\nbridge directly to `lib/calendar` via `TomlDateTime`. Because `value`\ncontains `real`, deterministic total `equal` and `compare` functions are\nprovided explicitly.\n\n",
+   "doc": "High-level TOML 1.1.0 / 1.0.0 data values, parsing, encoding, `lib/pretty`\nlayout, `lib/json` bridges, and `toml-test` tagged-JSON codecs.\n\nTables preserve key insertion order, integers are arbitrary-precision\n`IntInf.int`, floats are IEEE-754 `real`, and all four TOML temporal types\nbridge directly to `lib/calendar` via `TomlDateTime`. Because `value`\ncontains `real`, deterministic total `equal` and `compare` functions are\nprovided explicitly.\n\n",
    "page": "sig/TOML.md",
    "members": [
     {
@@ -127,7 +127,7 @@
      "kind": "val",
      "name": "toJsonStrict",
      "spec": "val toJsonStrict : value -> Json.value",
-     "doc": "`toJsonStrict v` converts `v` into a `Json.value`, raising\n`TomlPos.TomlError` (`Serialization`) on non-finite floats or temporal\nvalues that have no native JSON type.\n\n",
+     "doc": "`toJsonStrict v` converts `v` into a `Json.value`, rejecting values with\nno native JSON representation.\n\n**Raises** `TomlPos.TomlError` (`Serialization`) on non-finite floats or\ntemporal values.\n\n",
      "page": "sig/TOML.md#val-tojsonstrict"
     },
     {
@@ -1393,7 +1393,7 @@
    ]
   },
   "TOML_POS": {
-   "doc": "Source positions, spans, and structured diagnostics for TOML lexing,\nparsing, table provenance checks, date-time validation, path lookup,\nlossless editing, and emission.\n\nByte offsets use Rune's 63-bit `int` so streaming multi-gigabyte TOML\ninputs works without overflow or heap allocation. Line and column numbers\nare 1-based, with columns counted in Unicode scalar values.\n\n",
+   "doc": "Source positions, spans, and structured diagnostics for TOML lexing,\nparsing, provenance checks, date-time validation, editing, and emission.\n\nByte offsets use `IntInf.int` so streaming multi-gigabyte TOML inputs works\nwithout overflow. Line and column numbers are 1-based, with columns counted\nin Unicode scalar values.\n\n",
    "page": "sig/TOML_POS.md",
    "members": [
     {

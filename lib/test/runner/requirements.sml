@@ -3,25 +3,30 @@ structure Requirements :> REQUIREMENTS =
 struct
   type capability = {name : string, probe : string, hint : string}
 
+  fun trim s = Substring.string (Substring.dropl Char.isSpace (Substring.dropr Char.isSpace (Substring.full s)))
+
   val without =
     case OS.Process.getEnv "RUNE_TEST_WITHOUT" of
-      SOME s => String.tokens (fn c => c = #",") s
+      SOME s => List.filter (fn w => w <> "") (List.map trim (String.tokens (fn c => c = #",") s))
     | NONE => []
 
-  (* what each probe found *)
-  val known : (string * bool) list ref = ref []
+  (* what each (name, probe) found *)
+  val known : (string * string * bool) list ref = ref []
 
   fun present (cs : capability list, name) =
-    case List.find (fn (n, _) => n = name) (!known) of
-      SOME (_, ok) => ok
-    | NONE =>
-        let
-          val ok =
-            not (List.exists (fn w => w = name) without)
-            andalso (case List.find (fn c => #name c = name) cs of
-                       SOME c => OS.Process.isSuccess (OS.Process.system ("{ " ^ #probe c ^ "; } > /dev/null 2>&1"))
-                     | NONE => false)
-        in known := (name, ok) :: !known; ok end
+    if List.exists (fn w => w = name) without then false
+    else
+      case List.find (fn c => #name c = name) cs of
+        NONE => false
+      | SOME c =>
+          let val p = #probe c
+          in
+            case List.find (fn (n, pr, _) => n = name andalso pr = p) (!known) of
+              SOME (_, _, ok) => ok
+            | NONE =>
+                let val ok = OS.Process.isSuccess (OS.Process.system ("{ " ^ p ^ "; } > /dev/null 2>&1"))
+                in known := (name, p, ok) :: !known; ok end
+          end
 
   fun missing (cs, names) =
     List.mapPartial (fn n => if present (cs, n) then NONE

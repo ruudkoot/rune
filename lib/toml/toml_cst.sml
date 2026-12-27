@@ -240,7 +240,10 @@ struct
         scanLitStrSpan (s, i)
     end
 
-  fun scanKeyPartSpan (s : string, i : int) : (string * int) =
+  fun unlimitedCfg (cfg : TomlConfig.config) : TomlConfig.config =
+    TomlConfig.withLimits TomlConfig.unlimited cfg
+
+  fun scanKeyPartSpan (cfg : TomlConfig.config, s : string, i : int) : (string * int) =
     let
       val n = String.size s
       val c = String.sub (s, i)
@@ -249,7 +252,7 @@ struct
         let
           val j = scanStringSpan (s, i)
           val raw = slice (s, i, j)
-          val inp = TomlLexer.fromString TomlConfig.v1_1 raw
+          val inp = TomlLexer.fromString (unlimitedCfg cfg) raw
           val (decoded, _, _) = TomlLexer.scanString inp
         in
           (decoded, j)
@@ -265,16 +268,16 @@ struct
         end
     end
 
-  fun scanDottedKeySpan (s : string, i : int) : (string list * int) =
+  fun scanDottedKeySpan (cfg : TomlConfig.config, s : string, i : int) : (string list * int) =
     let
       val n = String.size s
-      val (k0, j0) = scanKeyPartSpan (s, i)
+      val (k0, j0) = scanKeyPartSpan (cfg, s, i)
       fun loop (j, acc) =
         let val j1 = skipWsAt (s, j) in
           if j1 < n andalso String.sub (s, j1) = #"." then
             let
               val j2 = skipWsAt (s, j1 + 1)
-              val (k, j3) = scanKeyPartSpan (s, j2)
+              val (k, j3) = scanKeyPartSpan (cfg, s, j2)
             in
               loop (j3, k :: acc)
             end
@@ -330,7 +333,7 @@ struct
     let
       val wrapped = "_ = " ^ raw ^ "\n"
     in
-      case Toml.getField ("_", Toml.parseWith cfg wrapped) of
+      case Toml.getField ("_", Toml.parseWith (unlimitedCfg cfg) wrapped) of
         SOME v => v
       | NONE => Toml.String ""
     end
@@ -460,7 +463,7 @@ struct
               }
               val isAot = itemPos + 1 < n andalso String.sub (s, itemPos + 1) = #"["
               val hdrInnerStart = skipWsAt (s, itemPos + (if isAot then 2 else 1))
-              val (hdrKeys, afterKeys) = scanDottedKeySpan (s, hdrInnerStart)
+              val (hdrKeys, afterKeys) = scanDottedKeySpan (cfg, s, hdrInnerStart)
               val afterWs = skipWsAt (s, afterKeys)
               val hdrEnd = afterWs + (if isAot then 2 else 1)
               val (wsBeforeCmt, cmtOpt, nl, nextPos) = scanEolTail hdrEnd
@@ -494,7 +497,7 @@ struct
             end
           else
             let
-              val (keyParts, keyEnd) = scanDottedKeySpan (s, itemPos)
+              val (keyParts, keyEnd) = scanDottedKeySpan (cfg, s, itemPos)
               val eqPos = skipWsAt (s, keyEnd)
               val valStart = skipWsAt (s, eqPos + 1)
               val valEnd = scanValueSpan (s, valStart)
@@ -566,18 +569,34 @@ struct
               val vRaw = slice (src, itemStart, vEnd)
               val pv = parseSingleValue (cfg, vRaw)
               val afterWs = skipWsAt (src, vEnd)
-              val (hasComma, afterComma) =
-                if afterWs < limit andalso String.sub (src, afterWs) = #"," then (true, afterWs + 1)
-                else (false, afterWs)
-              val afterCommaWs = skipWsAt (src, afterComma)
-              val (cmtOpt, nextJ) =
-                if afterCommaWs < limit andalso String.sub (src, afterCommaWs) = #"#" then
-                  let
-                    val eol = skipCommentToEol (src, afterCommaWs)
-                  in
-                    (SOME (slice (src, afterCommaWs + 1, eol)), eol)
+              val (hasComma, cmtOpt, nextJ) =
+                if afterWs < limit andalso String.sub (src, afterWs) = #"," then
+                  let val afterCommaWs = skipWsAt (src, afterWs + 1) in
+                    if afterCommaWs < limit andalso String.sub (src, afterCommaWs) = #"#" then
+                      let val eol = skipCommentToEol (src, afterCommaWs)
+                      in (true, SOME (slice (src, afterCommaWs + 1, eol)), eol) end
+                    else (true, NONE, afterWs + 1)
                   end
-                else (NONE, afterComma)
+                else
+                  let
+                    val (cmtOpt1, afterCmt) =
+                      if afterWs < limit andalso String.sub (src, afterWs) = #"#" then
+                        let val eol = skipCommentToEol (src, afterWs)
+                        in (SOME (slice (src, afterWs + 1, eol)), eol) end
+                      else (NONE, afterWs)
+                    val nextTok = skipArrTrivia afterCmt
+                  in
+                    if nextTok < limit andalso String.sub (src, nextTok) = #"," then
+                      let val afterCommaWs = skipWsAt (src, nextTok + 1) in
+                        if isSome cmtOpt1 then
+                          (true, cmtOpt1, nextTok + 1)
+                        else if afterCommaWs < limit andalso String.sub (src, afterCommaWs) = #"#" then
+                          let val eol = skipCommentToEol (src, afterCommaWs)
+                          in (true, SOME (slice (src, afterCommaWs + 1, eol)), eol) end
+                        else (true, NONE, nextTok + 1)
+                      end
+                    else (false, cmtOpt1, afterCmt)
+                  end
               val item : cst_arr_item = {
                 leadingTrivia = trivia,
                 value = CleanVal {span = (itemStart, vEnd), value = pv},
@@ -618,21 +637,40 @@ struct
           else
             let
               val trivia = slice (src, j, kStart)
-              val (kParts, kEnd) = scanDottedKeySpan (src, kStart)
+              val (kParts, kEnd) = scanDottedKeySpan (cfg, src, kStart)
               val eqPos = skipWsAt (src, kEnd)
               val vStart = skipWsAt (src, eqPos + 1)
               val vEnd = scanValueSpan (src, vStart)
               val pv = parseSingleValue (cfg, slice (src, vStart, vEnd))
               val afterWs = skipWsAt (src, vEnd)
-              val (hasComma, afterComma) =
-                if afterWs < limit andalso String.sub (src, afterWs) = #"," then (true, afterWs + 1)
-                else (false, afterWs)
-              val afterCommaWs = skipWsAt (src, afterComma)
-              val (cmtOpt, nextJ) =
-                if afterCommaWs < limit andalso String.sub (src, afterCommaWs) = #"#" then
-                  let val eol = skipCommentToEol (src, afterCommaWs)
-                  in (SOME (slice (src, afterCommaWs + 1, eol)), eol) end
-                else (NONE, afterComma)
+              val (hasComma, cmtOpt, nextJ) =
+                if afterWs < limit andalso String.sub (src, afterWs) = #"," then
+                  let val afterCommaWs = skipWsAt (src, afterWs + 1) in
+                    if afterCommaWs < limit andalso String.sub (src, afterCommaWs) = #"#" then
+                      let val eol = skipCommentToEol (src, afterCommaWs)
+                      in (true, SOME (slice (src, afterCommaWs + 1, eol)), eol) end
+                    else (true, NONE, afterWs + 1)
+                  end
+                else
+                  let
+                    val (cmtOpt1, afterCmt) =
+                      if afterWs < limit andalso String.sub (src, afterWs) = #"#" then
+                        let val eol = skipCommentToEol (src, afterWs)
+                        in (SOME (slice (src, afterWs + 1, eol)), eol) end
+                      else (NONE, afterWs)
+                    val nextTok = skipTblTrivia afterCmt
+                  in
+                    if nextTok < limit andalso String.sub (src, nextTok) = #"," then
+                      let val afterCommaWs = skipWsAt (src, nextTok + 1) in
+                        if isSome cmtOpt1 then
+                          (true, cmtOpt1, nextTok + 1)
+                        else if afterCommaWs < limit andalso String.sub (src, afterCommaWs) = #"#" then
+                          let val eol = skipCommentToEol (src, afterCommaWs)
+                          in (true, SOME (slice (src, afterCommaWs + 1, eol)), eol) end
+                        else (true, NONE, nextTok + 1)
+                      end
+                    else (false, cmtOpt1, afterCmt)
+                  end
               val ent : cst_inline_entry = {
                 leadingTrivia = trivia,
                 keyParts = kParts,
@@ -663,6 +701,18 @@ struct
       lineEnding = #defaultLineEnding d
     }
 
+  fun checkTableKvs (kvs : Toml.table) : unit =
+    let
+      fun loop (_, []) = ()
+        | loop (seen, (k, _) :: rest) =
+            (TomlEmitter.validateUtf8 k;
+             case StringMap.find (seen, k) of
+               SOME () => patchErr (TomlPos.DuplicateKey, "E102", "duplicate table key: " ^ k)
+             | NONE => loop (StringMap.insert (seen, k, ()), rest))
+    in
+      loop (StringMap.empty, kvs)
+    end
+
   fun renderTomlValInline (opts : TomlConfig.emit_config) (v : Toml.value) : string =
     case v of
       Toml.Bool true => "true"
@@ -676,8 +726,28 @@ struct
     | Toml.LocalTime t => TomlDateTime.formatLocalTime t
     | Toml.Array xs => "[" ^ String.concatWith ", " (List.map (renderTomlValInline opts) xs) ^ "]"
     | Toml.Table kvs =>
-        if List.null kvs then "{}"
-        else "{ " ^ String.concatWith ", " (List.map (fn (k, vv) => TomlEmitter.formatKey k ^ " = " ^ renderTomlValInline opts vv) kvs) ^ " }"
+        (checkTableKvs kvs;
+         if List.null kvs then "{}"
+         else "{ " ^ String.concatWith ", " (List.map (fn (k, vv) => TomlEmitter.formatKey k ^ " = " ^ renderTomlValInline opts vv) kvs) ^ " }")
+
+  fun renderLeadingComments (buf : CharBuf.t, trivia : string, itemIndent : string, nl : string) : unit =
+    if String.size trivia = 0 then ()
+    else
+      let
+        val clean = String.translate (fn #"\r" => "" | c => String.str c) trivia
+        val ls = String.fields (fn c => c = #"\n") clean
+      in
+        List.app (fn l =>
+          let
+            val trimmed = Substring.dropl (fn c => c = #" " orelse c = #"\t") (Substring.full l)
+          in
+            if Substring.size trimmed > 0 andalso Substring.sub (trimmed, 0) = #"#" then
+              (CharBuf.pushString (buf, itemIndent);
+               CharBuf.pushSubstring (buf, trimmed);
+               CharBuf.pushString (buf, nl))
+            else ()
+          end) ls
+      end
 
   fun renderCstVal (d : doc, buf : CharBuf.t, v : cst_val) : unit =
     let
@@ -712,6 +782,7 @@ struct
                          let
                            val isLast = List.null rest
                          in
+                           renderLeadingComments (buf, #leadingTrivia it, itemIndent, nl);
                            CharBuf.pushString (buf, itemIndent);
                            renderCstVal (d, buf, #value it);
                            if not isLast orelse trailingComma then CharBuf.pushChar (buf, #",") else ();
@@ -747,6 +818,7 @@ struct
               fun loop [] = ()
                 | loop (e :: rest) =
                     let val isLast = List.null rest in
+                      renderLeadingComments (buf, #leadingTrivia e, itemIndent, nl);
                       CharBuf.pushString (buf, itemIndent);
                       CharBuf.pushString (buf, #keyRaw e);
                       CharBuf.pushString (buf, #eqRaw e);
@@ -1129,7 +1201,7 @@ struct
                 | NONE =>
                     let
                       val keysStr =
-                        List.map (fn TomlPath.Key kk => kk
+                        List.map (fn TomlPath.Key kk => (TomlEmitter.validateUtf8 kk; kk)
                                    | _ => patchErr (TomlPos.Patch, "PT05", "cannot create non-key path inside inline table"))
                           targetSegs
                       val newEnt : cst_inline_entry = {
@@ -1140,8 +1212,19 @@ struct
                         value = makeFreshVal (d, newVal),
                         inlineComment = NONE
                       }
+                      (* If targetSegs replaces existing dotted entries (e.g. a.b = 1, a.c = 2 -> a = 99), strip them cleanly *)
+                      fun replacePrefixed ([], replaced, acc) =
+                            if replaced then List.rev acc else List.rev (newEnt :: acc)
+                        | replacePrefixed (e :: es, replaced, acc) =
+                            let val eSegs = List.map TomlPath.Key (#keyParts e) in
+                              if isPrefix (targetSegs, eSegs) then
+                                if not replaced then replacePrefixed (es, true, newEnt :: acc)
+                                else replacePrefixed (es, true, acc)
+                              else replacePrefixed (es, replaced, e :: acc)
+                            end
                     in
-                      DirtyInlineTable {multiline = multiline, indent = ind, trailingComma = trailingComma, entries = entries @ [newEnt]}
+                      DirtyInlineTable {multiline = multiline, indent = ind, trailingComma = trailingComma,
+                                        entries = replacePrefixed (entries, false, [])}
                     end
               end
           | _ => patchErr (TomlPos.Patch, "PT04", "expected inline table")
@@ -1213,23 +1296,30 @@ struct
             DirtyInlineTable {multiline, indent = ind, trailingComma, entries} =>
               let
                 val targetSegs = TomlPath.Key k :: rest
-                fun rem [] = patchErr (TomlPos.Patch, "PT08", "key not found in inline table: " ^ k)
+                val deletedAny = ref false
+                fun rem [] = []
                   | rem (e :: es) =
                       let val eSegs = List.map TomlPath.Key (#keyParts e) in
-                        if eSegs = targetSegs then es
+                        if isPrefix (targetSegs, eSegs) then
+                          (deletedAny := true; rem es)
                         else
                           case dropPrefix (eSegs, targetSegs) of
                             SOME sub =>
-                              {leadingTrivia = #leadingTrivia e,
-                               keyParts = #keyParts e,
-                               keyRaw = #keyRaw e,
-                               eqRaw = #eqRaw e,
-                               value = deleteInsideVal (d, ind ^ "  ", #value e, sub),
-                               inlineComment = #inlineComment e} :: es
+                              (deletedAny := true;
+                               {leadingTrivia = #leadingTrivia e,
+                                keyParts = #keyParts e,
+                                keyRaw = #keyRaw e,
+                                eqRaw = #eqRaw e,
+                                value = deleteInsideVal (d, ind ^ "  ", #value e, sub),
+                                inlineComment = #inlineComment e} :: es)
                           | NONE => e :: rem es
                       end
+                val entries' = rem entries
               in
-                DirtyInlineTable {multiline = multiline, indent = ind, trailingComma = trailingComma, entries = rem entries}
+                if not (!deletedAny) then
+                  patchErr (TomlPos.Patch, "PT08", "key not found in inline table: " ^ k)
+                else
+                  DirtyInlineTable {multiline = multiline, indent = ind, trailingComma = trailingComma, entries = entries'}
               end
           | _ => patchErr (TomlPos.Patch, "PT04", "expected inline table")
         end
@@ -1272,6 +1362,7 @@ struct
 
   fun buildFreshTableSections (d : doc, basePath : string list, kvs : Toml.table, nextId : int, needLeadingBlank : bool) : cst_section list =
     let
+      val () = checkTableKvs kvs
       val nl = #defaultLineEnding d
       val opts = emitConfigForDoc d
       val hdrTrivia = if needLeadingBlank then nl else ""
@@ -1354,132 +1445,45 @@ struct
     | splitLastSeg (x :: xs) =
         Option.map (fn (p, l) => (x :: p, l)) (splitLastSeg xs)
 
-  (* ---- Core surgical set ---- *)
-  fun set (d : doc, p : TomlPath.path, newVal : Toml.value) : doc =
-    let
-      val () = if TomlPath.isConcrete p then () else patchErr (TomlPos.Path, "PT06", "set requires a concrete path")
-      val segs = TomlPath.segments p
-      val nl = #defaultLineEnding d
-      val () =
-        if List.null segs then patchErr (TomlPos.Patch, "PT09", "cannot replace root table directly with set; use mergeTable or fromValue")
-        else ()
+  fun isDocNonEmpty (d : doc) : bool =
+    String.size (#bomBytes d) > 0
+    orelse String.size (#footerTrivia d) > 0
+    orelse List.exists (fn sec =>
+      case #kind sec of
+        RootSection => not (List.null (#entries sec))
+      | _ => true) (#sections d)
 
-      (* 1. Try updating an existing entry (exact match or prefix into array/inline-table) *)
-      fun tryPatchSections [] = NONE
-        | tryPatchSections (sec :: rest) =
-            let
-              fun tryEntries [] = NONE
-                | tryEntries (e :: es) =
-                    let val fp = entryFullPath (sec, e) in
-                      case dropPrefix (fp, segs) of
-                        SOME rem =>
-                          let
-                            val newCstVal = setInsideVal (d, #indent e, #value e, rem, newVal)
-                            val updatedE : cst_entry = {
-                              cleanLineSpan = NONE,
-                              headerTrivia = #headerTrivia e,
-                              indent = #indent e,
-                              keyParts = #keyParts e,
-                              keyRaw = #keyRaw e,
-                              eqRaw = #eqRaw e,
-                              value = newCstVal,
-                              wsBeforeComment = #wsBeforeComment e,
-                              inlineComment = #inlineComment e,
-                              lineEnding = #lineEnding e
-                            }
-                          in
-                            SOME (updatedE :: es)
-                          end
-                      | NONE => Option.map (fn es' => e :: es') (tryEntries es)
-                    end
-            in
-              case tryEntries (#entries sec) of
-                SOME entries' =>
-                  let
-                    val sec' : cst_section = {
-                      id = #id sec,
-                      cleanSectionSpan = NONE,
-                      kind = #kind sec,
-                      logicalPath = #logicalPath sec,
-                      entries = entries'
-                    }
-                  in
-                    SOME (sec' :: rest)
+  fun countAotAt (secs : cst_section list, prefixSegs : TomlPath.segment list) : int =
+    List.foldl (fn (sec, maxIdx) =>
+      case dropPrefix (prefixSegs, #logicalPath sec) of
+        SOME (TomlPath.Index idx :: _) => Int.max (maxIdx, idx + 1)
+      | _ => maxIdx) 0 secs
+
+  fun resolveSectionNegIndices (d : doc, segs : TomlPath.segment list) : TomlPath.segment list =
+    let
+      fun go (prefixRev, []) = List.rev prefixRev
+        | go (prefixRev, TomlPath.Index i :: rest) =
+            if i < 0 then
+              let
+                val pref = List.rev prefixRev
+                val cnt = countAotAt (#sections d, pref)
+              in
+                if cnt > 0 then
+                  let val norm = cnt + i in
+                    if norm < 0 then patchErr (TomlPos.Patch, "PT02", "array-of-tables index out of bounds")
+                    else go (TomlPath.Index norm :: prefixRev, rest)
                   end
-              | NONE => Option.map (fn rest' => sec :: rest') (tryPatchSections rest)
-            end
+                else
+                  List.revAppend (prefixRev, TomlPath.Index i :: rest)
+              end
+            else go (TomlPath.Index i :: prefixRev, rest)
+        | go (prefixRev, s :: rest) = go (s :: prefixRev, rest)
     in
-      case tryPatchSections (#sections d) of
-        SOME secs' => withDocSections (d, secs', 0, 0)
-      | NONE =>
-          (* 2. Inserting a new key/table! Check if parentPath matches an existing section *)
-          (case splitLastSeg segs of
-             SOME (parentSegs, TomlPath.Key newKey) =>
-               let
-                 fun tryInsertInSec [] = NONE
-                   | tryInsertInSec (sec :: rest) =
-                       if #logicalPath sec = parentSegs then
-                         let
-                           val ind = detectSectionIndent sec
-                           val fixedSec = ensureSectionEndsWithNl (nl, sec)
-                           val newEnt = buildFreshEntry (d, ind, [newKey], newVal)
-                           val sec' : cst_section = {
-                             id = #id fixedSec,
-                             cleanSectionSpan = NONE,
-                             kind = #kind fixedSec,
-                             logicalPath = #logicalPath fixedSec,
-                             entries = #entries fixedSec @ [newEnt]
-                           }
-                         in
-                           SOME (sec' :: rest)
-                         end
-                       else Option.map (fn r => sec :: r) (tryInsertInSec rest)
-               in
-                 case (newVal, tryInsertInSec (#sections d)) of
-                   (Toml.Table subKvs, _) =>
-                     (* For inserting a brand-new Table at a pure-key path, append a [section] block cleanly *)
-                     (case allKeys segs of
-                        SOME ks =>
-                          let
-                            val revSecs = List.rev (#sections d)
-                            val fixedLast =
-                              case revSecs of
-                                [] => []
-                              | last :: earlier => List.rev (ensureSectionEndsWithNl (nl, last) :: earlier)
-                            val nonEmptyBefore = String.size (toString d) > 0
-                            val newSecs = buildFreshTableSections (d, ks, subKvs, maxSectionId (#sections d) + 1, nonEmptyBefore)
-                          in
-                            withDocSections (d, fixedLast @ newSecs, 1, 0)
-                          end
-                      | NONE => patchErr (TomlPos.Patch, "PT10", "cannot create section under non-key path"))
-                 | (_, SOME secs') => withDocSections (d, secs', 1, 0)
-                 | (_, NONE) =>
-                     (* Parent table does not have a section yet; create [parent] section with newKey = newVal *)
-                     (case allKeys parentSegs of
-                        SOME parentKeys =>
-                          let
-                            val revSecs = List.rev (#sections d)
-                            val fixedLast =
-                              case revSecs of
-                                [] => []
-                              | last :: earlier => List.rev (ensureSectionEndsWithNl (nl, last) :: earlier)
-                            val nonEmptyBefore = String.size (toString d) > 0
-                            val newSecs = buildFreshTableSections (d, parentKeys, [(newKey, newVal)], maxSectionId (#sections d) + 1, nonEmptyBefore)
-                          in
-                            withDocSections (d, fixedLast @ newSecs, 1, 0)
-                          end
-                      | NONE => patchErr (TomlPos.Patch, "PT11", "parent path does not exist"))
-               end
-           | _ => patchErr (TomlPos.Patch, "PT12", "cannot insert at path: " ^ TomlPath.toString p))
+      go ([], segs)
     end
 
-  (* ---- Core surgical delete ---- *)
-  fun delete (d : doc, p : TomlPath.path) : doc =
+  fun deleteBySegs (d : doc, segs : TomlPath.segment list) : doc =
     let
-      val () = if TomlPath.isConcrete p then () else patchErr (TomlPos.Path, "PT06", "delete requires a concrete path")
-      val segs = TomlPath.segments p
-      val () = if List.null segs then patchErr (TomlPos.Patch, "PT13", "cannot delete document root") else ()
-
       (* 1. Try deleting an entry or inside an entry's array/inline-table *)
       fun tryDelInSections [] = NONE
         | tryDelInSections (sec :: rest) =
@@ -1541,7 +1545,222 @@ struct
             val secs' = List.mapPartial filterSec (#sections d)
           in
             if !deletedAny then withDocSections (d, secs', 0, 1)
-            else patchErr (TomlPos.Patch, "PT14", "path not found for delete: " ^ TomlPath.toString p)
+            else patchErr (TomlPos.Patch, "PT14", "path not found for delete: " ^ TomlPath.toString (TomlPath.fromSegments segs))
+          end
+    end
+
+  fun delete (d : doc, p : TomlPath.path) : doc =
+    let
+      val () = if TomlPath.isConcrete p then () else patchErr (TomlPos.Path, "PT06", "delete requires a concrete path")
+      val segs0 = TomlPath.segments p
+      val () = if List.null segs0 then patchErr (TomlPos.Patch, "PT13", "cannot delete document root") else ()
+      val segs = resolveSectionNegIndices (d, segs0)
+    in
+      deleteBySegs (d, segs)
+    end
+
+  fun existsAsTableOrSub (d : doc, segs : TomlPath.segment list) : bool =
+    List.exists (fn sec =>
+      (not (List.null (#logicalPath sec)) andalso isPrefix (segs, #logicalPath sec))
+      orelse List.exists (fn e => isPrefix (segs, entryFullPath (sec, e))) (#entries sec))
+      (#sections d)
+
+  fun sharesNonEmptyKeyPrefix (ks1 : string list, ks2 : string list) : bool =
+    case (ks1, ks2) of
+      (a :: _, b :: _) => a = b
+    | _ => false
+
+  (* ---- Core surgical set ---- *)
+  fun set (d : doc, p : TomlPath.path, newVal : Toml.value) : doc =
+    let
+      val () = if TomlPath.isConcrete p then () else patchErr (TomlPos.Path, "PT06", "set requires a concrete path")
+      val segs0 = TomlPath.segments p
+      val nl = #defaultLineEnding d
+      val () =
+        if List.null segs0 then patchErr (TomlPos.Patch, "PT09", "cannot replace root table directly with set; use mergeTable or fromValue")
+        else ()
+      val segs = resolveSectionNegIndices (d, segs0)
+
+      (* 1. Try updating an existing entry (exact match or prefix into array/inline-table) *)
+      fun tryPatchSections [] = NONE
+        | tryPatchSections (sec :: rest) =
+            let
+              fun tryEntries [] = NONE
+                | tryEntries (e :: es) =
+                    let val fp = entryFullPath (sec, e) in
+                      case dropPrefix (fp, segs) of
+                        SOME rem =>
+                          let
+                            val newCstVal = setInsideVal (d, #indent e, #value e, rem, newVal)
+                            val updatedE : cst_entry = {
+                              cleanLineSpan = NONE,
+                              headerTrivia = #headerTrivia e,
+                              indent = #indent e,
+                              keyParts = #keyParts e,
+                              keyRaw = #keyRaw e,
+                              eqRaw = #eqRaw e,
+                              value = newCstVal,
+                              wsBeforeComment = #wsBeforeComment e,
+                              inlineComment = #inlineComment e,
+                              lineEnding = #lineEnding e
+                            }
+                          in
+                            SOME (updatedE :: es)
+                          end
+                      | NONE => Option.map (fn es' => e :: es') (tryEntries es)
+                    end
+            in
+              case tryEntries (#entries sec) of
+                SOME entries' =>
+                  let
+                    val sec' : cst_section = {
+                      id = #id sec,
+                      cleanSectionSpan = NONE,
+                      kind = #kind sec,
+                      logicalPath = #logicalPath sec,
+                      entries = entries'
+                    }
+                  in
+                    SOME (sec' :: rest)
+                  end
+              | NONE => Option.map (fn rest' => sec :: rest') (tryPatchSections rest)
+            end
+    in
+      case tryPatchSections (#sections d) of
+        SOME secs' => withDocSections (d, secs', 0, 0)
+      | NONE =>
+          let
+            (* If segs already names an existing table section / dotted subtable, remove it first to avoid redefining *)
+            val (dWork, isReplacement) =
+              if existsAsTableOrSub (d, segs) then
+                let val dDel = deleteBySegs (d, segs) in
+                  ({cfg = #cfg dDel, source = #source dDel, bomBytes = #bomBytes dDel,
+                    defaultLineEnding = #defaultLineEnding dDel, sections = #sections dDel,
+                    footerTrivia = #footerTrivia dDel, footerSpan = #footerSpan dDel,
+                    insertedCount = #insertedCount d, deletedCount = #deletedCount d}, true)
+                end
+              else (d, false)
+            val insDelta = if isReplacement then 0 else 1
+          in
+            case splitLastSeg segs of
+              SOME (parentSegs, TomlPath.Key newKey) =>
+                let
+                  val () = TomlEmitter.validateUtf8 newKey
+
+                  fun tryInsertInSec [] = NONE
+                    | tryInsertInSec (sec :: rest) =
+                        if #logicalPath sec = parentSegs then
+                          let
+                            val ind = detectSectionIndent sec
+                            val fixedSec = ensureSectionEndsWithNl (nl, sec)
+                            val newEnt = buildFreshEntry (dWork, ind, [newKey], newVal)
+                            val sec' : cst_section = {
+                              id = #id fixedSec,
+                              cleanSectionSpan = NONE,
+                              kind = #kind fixedSec,
+                              logicalPath = #logicalPath fixedSec,
+                              entries = #entries fixedSec @ [newEnt]
+                            }
+                          in
+                            SOME (sec' :: rest)
+                          end
+                        else Option.map (fn r => sec :: r) (tryInsertInSec rest)
+
+                  (* If parent table was defined by dotted keys in an ancestor section, extend it with a dotted key there *)
+                  fun tryInsertDottedInSec [] = NONE
+                    | tryInsertDottedInSec (sec :: rest) =
+                        (case dropPrefix (#logicalPath sec, segs) of
+                           SOME relSegs =>
+                             (case allKeys relSegs of
+                                SOME relKeys =>
+                                  if List.length relKeys >= 2
+                                     andalso List.exists (fn e => sharesNonEmptyKeyPrefix (#keyParts e, relKeys)) (#entries sec) then
+                                    let
+                                      val ind = detectSectionIndent sec
+                                      val newEnt = buildFreshEntry (dWork, ind, relKeys, newVal)
+                                      fun insAfterLast ([], _) = [newEnt]
+                                        | insAfterLast (es, lastIdx) =
+                                            let
+                                              fun go (_, []) = []
+                                                | go (i, e :: tail) =
+                                                    if i = lastIdx then
+                                                      let
+                                                        val eFixed =
+                                                          if String.size (#lineEnding e) > 0 then e
+                                                          else {cleanLineSpan = NONE, headerTrivia = #headerTrivia e,
+                                                                indent = #indent e, keyParts = #keyParts e,
+                                                                keyRaw = #keyRaw e, eqRaw = #eqRaw e,
+                                                                value = #value e, wsBeforeComment = #wsBeforeComment e,
+                                                                inlineComment = #inlineComment e, lineEnding = nl}
+                                                      in
+                                                        eFixed :: newEnt :: tail
+                                                      end
+                                                    else e :: go (i + 1, tail)
+                                            in
+                                              go (0, es)
+                                            end
+                                      fun findLastMatch (_, lastM, []) = lastM
+                                        | findLastMatch (i, lastM, e :: tail) =
+                                            if sharesNonEmptyKeyPrefix (#keyParts e, relKeys) then
+                                              findLastMatch (i + 1, i, tail)
+                                            else findLastMatch (i + 1, lastM, tail)
+                                      val lastIdx = findLastMatch (0, ~1, #entries sec)
+                                      val sec' : cst_section = {
+                                        id = #id sec,
+                                        cleanSectionSpan = NONE,
+                                        kind = #kind sec,
+                                        logicalPath = #logicalPath sec,
+                                        entries = insAfterLast (#entries sec, lastIdx)
+                                      }
+                                    in
+                                      SOME (sec' :: rest)
+                                    end
+                                  else Option.map (fn r => sec :: r) (tryInsertDottedInSec rest)
+                              | NONE => Option.map (fn r => sec :: r) (tryInsertDottedInSec rest))
+                         | NONE => Option.map (fn r => sec :: r) (tryInsertDottedInSec rest))
+                in
+                  case newVal of
+                    Toml.Table subKvs =>
+                      (case allKeys segs of
+                         SOME ks =>
+                           let
+                             val revSecs = List.rev (#sections dWork)
+                             val fixedLast =
+                               case revSecs of
+                                 [] => []
+                               | last :: earlier => List.rev (ensureSectionEndsWithNl (nl, last) :: earlier)
+                             val nonEmptyBefore = isDocNonEmpty dWork
+                             val newSecs = buildFreshTableSections (dWork, ks, subKvs, maxSectionId (#sections dWork) + 1, nonEmptyBefore)
+                           in
+                             withDocSections (dWork, fixedLast @ newSecs, insDelta, 0)
+                           end
+                       | NONE =>
+                           (case tryInsertInSec (#sections dWork) of
+                              SOME secs' => withDocSections (dWork, secs', insDelta, 0)
+                            | NONE => patchErr (TomlPos.Patch, "PT10", "cannot create section under non-key path")))
+                  | _ =>
+                      (case tryInsertInSec (#sections dWork) of
+                         SOME secs' => withDocSections (dWork, secs', insDelta, 0)
+                       | NONE =>
+                           (case tryInsertDottedInSec (#sections dWork) of
+                              SOME secs' => withDocSections (dWork, secs', insDelta, 0)
+                            | NONE =>
+                                (case allKeys parentSegs of
+                                   SOME parentKeys =>
+                                     let
+                                       val revSecs = List.rev (#sections dWork)
+                                       val fixedLast =
+                                         case revSecs of
+                                           [] => []
+                                         | last :: earlier => List.rev (ensureSectionEndsWithNl (nl, last) :: earlier)
+                                       val nonEmptyBefore = isDocNonEmpty dWork
+                                       val newSecs = buildFreshTableSections (dWork, parentKeys, [(newKey, newVal)], maxSectionId (#sections dWork) + 1, nonEmptyBefore)
+                                     in
+                                       withDocSections (dWork, fixedLast @ newSecs, insDelta, 0)
+                                     end
+                                 | NONE => patchErr (TomlPos.Patch, "PT11", "parent path does not exist"))))
+                end
+            | _ => patchErr (TomlPos.Patch, "PT12", "cannot insert at path: " ^ TomlPath.toString p)
           end
     end
 end

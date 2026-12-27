@@ -1,7 +1,9 @@
-(* Unit conversion planning and execution across linear, affine (Point vs
-   Delta), logarithmic, UCUM special, and context-equivalent units, plus
-   smart simplification, auto-prefixing, system conversion, and mixed-unit
-   decomposition.
+(* Unit conversion planning and execution across linear, affine, and non-linear
+   scales, plus simplification, auto-prefixing, and mixed-unit decomposition.
+
+   Supports linear, affine (Point vs Delta), logarithmic, UCUM special, and
+   context-equivalent conversions, smart simplification, system conversion,
+   and mixed-unit decomposition/composition.
 
    Area: Science and engineering *)
 signature UNIT_CONVERT =
@@ -78,6 +80,8 @@ sig
   (* `decomposeRational {value, src, targets}` performs exact integer-quotient greedy decomposition with an exact rational remainder in the final unit. *)
   val decomposeRational : {value : Rational.t, src : Unit.t, targets : Unit.t list} -> (Rational.t * Unit.t) list
 
-  (* `composeRational {parts, dst}` sums exact mixed-unit `parts` into `dst`; raises `UnitError.Error` (`NonExactConversion`) if any factor is irrational or empirical. *)
+  (* `composeRational {parts, dst}` sums exact mixed-unit `parts` into `dst`.
+
+     Raises: `UnitError.Error` (`NonExactConversion`) if any factor is irrational or empirical. *)
   val composeRational : {parts : (Rational.t * Unit.t) list, dst : Unit.t} -> Rational.t
 end

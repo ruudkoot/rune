@@ -486,6 +486,9 @@ struct
       raises ("loadCrfJson rejects trans length mismatch", isErr E.Model, fn () =>
         T.loadCrfJson L.defaults
           "{\"format\":\"rune-nlp-crf-v1\",\"tags\":[\"A\",\"B\"],\"start\":[0,0],\"end\":[0,0],\"trans\":[0],\"features\":[]}");
+      raises ("loadHmmJson rejects duplicate vocab entries", isErr E.Model, fn () =>
+        T.loadHmmJson L.defaults
+          "{\"format\":\"rune-nlp-hmm-v1\",\"smoothing\":1.0,\"tags\":[\"A\"],\"vocab\":[\"x\",\"x\"],\"logInit\":[0],\"logTrans\":[0],\"logUnk\":[0],\"logEmit\":[[]]}");
       raises ("loadHmmJson rejects malformed JSON", isErr E.Format, fn () =>
         T.loadHmmJson L.defaults "{bad");
       raises ("trainPerceptron rejects epochs < 1", isErr E.Format, fn () =>
@@ -553,6 +556,22 @@ struct
         andalso #text (List.nth (mCS, 1)) = "New York");
       check ("substring gazetteer matches inside word when tokenBoundary=false",
         List.length mSub = 1 andalso #text (hd mSub) = "York");
+      check ("case-insensitive gazetteer handles Greek final sigma and German sharp-s cleanly",
+        let
+          val gazFold = T.buildGazetteer {caseSensitive = false, tokenBoundary = false} [
+            ("\206\191\207\130", "GR"),
+            ("Fu\195\159", "DE"),
+            ("s", "S")
+          ]
+          val mGreek = T.matchGazetteer gazFold "\206\159\206\163"
+          val mSharp1 = T.matchGazetteer gazFold "FUSS"
+          val gazSingleS = T.buildGazetteer {caseSensitive = false, tokenBoundary = false} [("s", "S")]
+          val mPartial = T.matchGazetteer gazSingleS "Fu\195\159"
+        in
+          List.length mGreek = 1 andalso #label (hd mGreek) = "GR"
+          andalso List.length mSharp1 = 1 andalso #label (hd mSharp1) = "DE"
+          andalso List.null mPartial
+        end);
       check ("empty text returns no gazetteer matches",
         T.matchGazetteer gazCI "" = []);
       check ("regexMatcher PcreLite extracts EMAIL, DATE, MONEY with exact spans",

@@ -22,7 +22,7 @@ conversion ([`AudioResample`](str/AudioResample.md)).
 
 | Signature |  |
 | --- | --- |
-| [`AUDIO`](sig/AUDIO.md) | Immutable unboxed strided audio buffers, scoped mutable sample buffers, orthogonal sample-format, packing, and speaker-layout descriptors, lossless discrete frame/channel operations, and signal quality metrics. |
+| [`AUDIO`](sig/AUDIO.md) | Immutable unboxed strided audio buffers, scoped mutable sample buffers, orthogonal format/layout descriptors, lossless transforms, and metrics. |
 | [`AUDIO_CONVERT`](sig/AUDIO_CONVERT.md) | Sample-format conversion with deterministic dithering, ITU-R BS.775 channel remixing, and stateless amplitude/gain/fading/mixing utilities over [`Audio.t`](sig/AUDIO.md#type-t). |
 | [`AUDIO_RESAMPLE`](sig/AUDIO_RESAMPLE.md) | High-quality sample-rate conversion over [`Audio.t`](sig/AUDIO.md#type-t): zero-order hold, linear, cubic Hermite, and anti-aliased polyphase Kaiser-windowed sinc resampling. |
 

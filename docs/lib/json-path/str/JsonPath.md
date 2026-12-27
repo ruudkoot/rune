@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`JSON_PATH`](../sig/JSON_PATH.md) |
 | Status | required |
-| Members | 8 |
+| Members | 13 |
 | Tests | not listed |
 | Source | [lib/json/path/json\_path.sml](../../../../lib/json/path/json_path.sml) |
 
@@ -22,13 +22,18 @@ What each means is on [`JSON_PATH`](../sig/JSON_PATH.md); the types are this str
 
 |  | Member | Is |
 | --- | --- | --- |
+| type | [`limits`](../sig/JSON_PATH.md#type-limits) | `{maxDepth : int, maxEvalNodes : int}` |
 | type | [`node`](../sig/JSON_PATH.md#type-node) | `{normalizedPath : string, value : Json.value}` |
 | type | [`query`](../sig/JSON_PATH.md#type-query) | *a type of its own* |
+| val | [`defaultLimits`](../sig/JSON_PATH.md#val-defaultlimits) | `limits` |
 | val | [`exists`](../sig/JSON_PATH.md#val-exists) | `query * Json.value -> bool` |
 | val | [`parse`](../sig/JSON_PATH.md#val-parse) | `string -> query` |
+| val | [`parseWith`](../sig/JSON_PATH.md#val-parsewith) | `limits -> string -> query` |
 | val | [`query`](../sig/JSON_PATH.md#val-query) | `query * Json.value -> Json.value list` |
 | val | [`queryFirst`](../sig/JSON_PATH.md#val-queryfirst) | `query * Json.value -> Json.value option` |
 | val | [`queryNodes`](../sig/JSON_PATH.md#val-querynodes) | `query * Json.value -> node list` |
+| val | [`queryNodesWith`](../sig/JSON_PATH.md#val-querynodeswith) | `limits -> query * Json.value -> node list` |
+| val | [`queryWith`](../sig/JSON_PATH.md#val-querywith) | `limits -> query * Json.value -> Json.value list` |
 | val | [`toString`](../sig/JSON_PATH.md#val-tostring) | `query -> string` |
 
 ---

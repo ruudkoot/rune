@@ -306,8 +306,12 @@ struct
                                  (* Tag UNIVERSAL 0 is reserved for EOC in BER/DER/CER. *)
                                  fail (cfg, Asn1Pos.Indefinite, "E_UNEXPECTED_EOC",
                                        "unexpected EOC (0x00) outside indefinite-length container", offset))
+                        else if b = 0wx20 then
+                          fail (cfg, Asn1Pos.Tag, "E_TAG_ZERO",
+                                "UNIVERSAL 0 constructed tag is reserved and forbidden", offset)
                         else
                           let
+                            val () = checkFitsEnclosing (cfg, frames, off', offset)
                             val cls = decodeClass b
                             val constructed = Word8.andb (b, 0wx20) <> 0wx00
                             val low = Word8.toInt (Word8.andb (b, 0wx1F))
@@ -346,6 +350,7 @@ struct
                                           "unexpected EOC outside indefinite container", startOff))
                     | ReadHighTag {startOff, cls, constructed, acc, octets} =>
                         let
+                          val () = checkFitsEnclosing (cfg, frames, off', offset)
                           val () =
                             if octets = 0 andalso b = 0wx80 then
                               fail (cfg, Asn1Pos.Tag, "E_TAG_NONMIN",
@@ -375,6 +380,8 @@ struct
                             end
                         end
                     | ReadLenFirst {startOff, tag} =>
+                        let val () = checkFitsEnclosing (cfg, frames, off', offset)
+                        in
                         if b = 0wxFF then
                           fail (cfg, Asn1Pos.Length, "E_LEN_RESERVED",
                                 "reserved length octet 0xFF is forbidden", offset)
@@ -388,6 +395,7 @@ struct
                                 fail (cfg, Asn1Pos.Indefinite, "E_PRIM_INDEF",
                                       "indefinite length is forbidden on primitive encodings", offset)
                               else ()
+                            val () = checkFitsEnclosing (cfg, frames, off' + 2, startOff)
                             val frames' = bumpParentChild (cfg, frames, startOff)
                             val topCount' = if null frames then topCount + 1 else topCount
                             val () = checkDepthLimit (cfg, length frames' + 1, startOff)
@@ -421,8 +429,10 @@ struct
                                                         totalOctets = nOcts, readOctets = 0, acc = zero}},
                                   i + 1, evsRev)
                           end
+                        end
                     | ReadLenLong {startOff, tag, totalOctets, readOctets, acc} =>
                         let
+                          val () = checkFitsEnclosing (cfg, frames, off', offset)
                           val () =
                             if readOctets = 0 andalso b = 0wx00 andalso (isDer cfg orelse isCer cfg) then
                               fail (cfg, Asn1Pos.Canonical, "E_LEN_NONMIN",
@@ -478,6 +488,18 @@ struct
 
   (* ---- Pull Reader ---- *)
 
+  type pem_block_state = {
+    label : string,
+    startSpan : Asn1Pos.span,
+    headersRev : (string * string) list,
+    emittedStart : bool,
+    seenBody : bool,
+    seenPad : bool,
+    prevLineLen : int option,
+    dec : push_decoder,
+    carry : string
+  }
+
   datatype reader_src =
       ByteSource of {
         pb : PullBuf.t,
@@ -488,8 +510,9 @@ struct
         cfg : Asn1Config.config,
         ins : TextIO.instream,
         lineNo : int ref,
+        bytesRead : int ref,
         blocksSeen : int ref,
-        inBlock : {label : string, dec : push_decoder, carry : string} option ref,
+        inBlock : pem_block_state option ref,
         eof : bool ref
       }
 
@@ -554,12 +577,12 @@ struct
     else NONE
 
   fun fromPemStream cfg ins : reader = {
-    src = PemSource {cfg = cfg, ins = ins, lineNo = ref 0, blocksSeen = ref 0,
+    src = PemSource {cfg = cfg, ins = ins, lineNo = ref 0, bytesRead = ref 0, blocksSeen = ref 0,
                      inBlock = ref NONE, eof = ref false},
     queue = ref []
   }
 
-  fun pumpPem (cfg, ins, lineNo, blocksSeen, inBlock, eof, queue) =
+  fun pumpPem (cfg, ins, lineNo, bytesRead, blocksSeen, inBlock, eof, queue) =
     if !eof then ()
     else
       case TextIO.inputLine ins of
@@ -573,82 +596,186 @@ struct
         | SOME rawLine =>
             let
               val () = lineNo := !lineNo + 1
+              val () = bytesRead := !bytesRead + size rawLine
+              val () = checkInputLimit (cfg, !bytesRead)
               val line = stripCrLf rawLine
               val trimmed = Ascii.trim line
-              val pos : Asn1Pos.pos = {byteOffset = IntInf.fromInt 0, bitOffset = 0, line = !lineNo, column = 1}
+              val strictPem = Asn1Config.pemModeOf cfg = Asn1Config.PemStrict
+              val pos : Asn1Pos.pos = {byteOffset = IntInf.fromInt (!bytesRead), bitOffset = 0, line = !lineNo, column = 1}
               val sp : Asn1Pos.span = {source = Asn1Config.sourceNameOf cfg, startPos = pos, endPos = pos}
             in
               case !inBlock of
                   NONE =>
                     (case parseBeginLine trimmed of
-                         NONE => pumpPem (cfg, ins, lineNo, blocksSeen, inBlock, eof, queue)
+                         NONE => pumpPem (cfg, ins, lineNo, bytesRead, blocksSeen, inBlock, eof, queue)
                        | SOME label =>
                            let
+                             val () =
+                               if strictPem andalso trimmed <> line then
+                                 fail (cfg, Asn1Pos.Pem, "E_PEM_WS",
+                                       "strict RFC 7468 forbids whitespace around BEGIN line", !bytesRead)
+                               else ()
+                             val () = Asn1Util.pemValidateLabel (label, !lineNo)
                              val () = blocksSeen := !blocksSeen + 1
                              val () =
                                case #maxPemBlocks (Asn1Config.limitsOf cfg) of
                                    SOME lim =>
                                      if !blocksSeen > lim then
                                        fail (cfg, Asn1Pos.Limit, "E_MAX_PEM_BLOCKS",
-                                             "PEM block count exceeds maxPemBlocks", 0)
+                                             "PEM block count exceeds maxPemBlocks", !bytesRead)
                                      else ()
                                  | NONE => ()
                              val dec = makePush (cfg, false)
-                             val () = inBlock := SOME {label = label, dec = dec, carry = ""}
-                             val () = queue := [(PemStart {label = label, headers = []}, sp)]
-                           in () end)
-                | SOME {label, dec, carry} =>
-                    (case parseEndLine trimmed of
-                         SOME endLbl =>
-                           if endLbl <> label then
-                             fail (cfg, Asn1Pos.Pem, "E_PEM_LABEL_MISMATCH",
-                                   "mismatched PEM END label '" ^ endLbl ^ "' (expected '" ^ label ^ "')", 0)
-                           else
-                             let
-                               val (evs1, dec1) =
-                                 if carry = "" then ([], dec)
-                                 else
-                                   case Base64.decode carry of
-                                       NONE => fail (cfg, Asn1Pos.Pem, "E_PEM_B64",
-                                                     "invalid Base64 in PEM block '" ^ label ^ "'", 0)
-                                     | SOME bv => feed (dec, Word8VectorSlice.full bv)
-                               val evs2 = finishPush dec1
-                               val () = inBlock := NONE
-                               val () = queue := evs1 @ evs2 @ [(PemEnd {label = label}, sp)]
-                             in () end
-                       | NONE =>
-                           if trimmed = "" then
-                             pumpPem (cfg, ins, lineNo, blocksSeen, inBlock, eof, queue)
-                           else if Asn1Config.pemModeOf cfg = Asn1Config.PemLenient
-                                   andalso String.isSubstring ":" trimmed
-                                   andalso carry = ""
-                           then pumpPem (cfg, ins, lineNo, blocksSeen, inBlock, eof, queue)
-                           else
-                             let
-                               val combined = carry ^ trimmed
-                               val n = size combined
-                               val fullGroups = (n div 4) * 4
-                               val toDec = String.substring (combined, 0, fullGroups)
-                               val rem = String.substring (combined, fullGroups, n - fullGroups)
-                             in
-                               if fullGroups = 0 then
-                                 (inBlock := SOME {label = label, dec = dec, carry = rem};
-                                  pumpPem (cfg, ins, lineNo, blocksSeen, inBlock, eof, queue))
-                               else
-                                 case Base64.decode toDec of
-                                     NONE =>
-                                       fail (cfg, Asn1Pos.Pem, "E_PEM_B64",
-                                             "invalid Base64 line in PEM block '" ^ label ^ "'", 0)
-                                   | SOME bv =>
-                                       let
-                                         val (evs, dec') = feed (dec, Word8VectorSlice.full bv)
-                                         val () = inBlock := SOME {label = label, dec = dec', carry = rem}
-                                       in
-                                         if null evs then
-                                           pumpPem (cfg, ins, lineNo, blocksSeen, inBlock, eof, queue)
-                                         else queue := evs
-                                       end
-                             end)
+                           in
+                             if strictPem then
+                               (inBlock := SOME {
+                                  label = label, startSpan = sp, headersRev = [],
+                                  emittedStart = true, seenBody = false, seenPad = false,
+                                  prevLineLen = NONE, dec = dec, carry = ""
+                                };
+                                queue := [(PemStart {label = label, headers = []}, sp)])
+                             else
+                               (inBlock := SOME {
+                                  label = label, startSpan = sp, headersRev = [],
+                                  emittedStart = false, seenBody = false, seenPad = false,
+                                  prevLineLen = NONE, dec = dec, carry = ""
+                                };
+                                pumpPem (cfg, ins, lineNo, bytesRead, blocksSeen, inBlock, eof, queue))
+                           end)
+                | SOME {label, startSpan, headersRev, emittedStart, seenBody, seenPad, prevLineLen, dec, carry} =>
+                    let
+                      fun emitStartPrefix () =
+                        if emittedStart then []
+                        else [(PemStart {label = label, headers = List.rev headersRev}, startSpan)]
+                    in
+                      case parseEndLine trimmed of
+                          SOME endLbl =>
+                            let
+                              val () =
+                                if strictPem andalso trimmed <> line then
+                                  fail (cfg, Asn1Pos.Pem, "E_PEM_WS",
+                                        "strict RFC 7468 forbids whitespace around END line", !bytesRead)
+                                else if endLbl <> label then
+                                  fail (cfg, Asn1Pos.Pem, "E_PEM_LABEL_MISMATCH",
+                                        "mismatched PEM END label '" ^ endLbl ^ "' (expected '" ^ label ^ "')", !bytesRead)
+                                else ()
+                              val () =
+                                if strictPem then
+                                  case prevLineLen of
+                                      SOME plen =>
+                                        if plen > 64 then
+                                          fail (cfg, Asn1Pos.Pem, "E_PEM_LINE_WIDTH",
+                                                "strict RFC 7468 final Base64 line exceeds 64 chars", !bytesRead)
+                                        else ()
+                                    | NONE => ()
+                                else ()
+                              val (evs1, dec1) =
+                                if carry = "" then ([], dec)
+                                else
+                                  case Base64.decodeWith Base64.standardStrict carry of
+                                      NONE => fail (cfg, Asn1Pos.Pem, "E_PEM_B64",
+                                                    "invalid Base64 in PEM block '" ^ label ^ "'", !bytesRead)
+                                    | SOME bv => feed (dec, Word8VectorSlice.full bv)
+                              val evs2 = finishPush dec1
+                              val () = inBlock := NONE
+                              val () = queue := emitStartPrefix () @ evs1 @ evs2 @ [(PemEnd {label = label}, sp)]
+                            in () end
+                        | NONE =>
+                            if trimmed = "" then
+                              if strictPem then
+                                fail (cfg, Asn1Pos.Pem, "E_PEM_BLANK",
+                                      "blank line inside strict RFC 7468 PEM body", !bytesRead)
+                              else
+                                (inBlock := SOME {
+                                   label = label, startSpan = startSpan, headersRev = headersRev,
+                                   emittedStart = emittedStart, seenBody = true, seenPad = seenPad,
+                                   prevLineLen = prevLineLen, dec = dec, carry = carry
+                                 };
+                                 pumpPem (cfg, ins, lineNo, bytesRead, blocksSeen, inBlock, eof, queue))
+                            else if not seenBody andalso String.isSubstring ":" trimmed then
+                              if strictPem then
+                                fail (cfg, Asn1Pos.Pem, "E_PEM_HEADER",
+                                      "strict RFC 7468 forbids legacy encapsulation headers", !bytesRead)
+                              else
+                                (case Asn1Util.pemParseHeaderLine trimmed of
+                                     SOME kv =>
+                                       (inBlock := SOME {
+                                          label = label, startSpan = startSpan, headersRev = kv :: headersRev,
+                                          emittedStart = emittedStart, seenBody = false, seenPad = seenPad,
+                                          prevLineLen = prevLineLen, dec = dec, carry = carry
+                                        };
+                                        pumpPem (cfg, ins, lineNo, bytesRead, blocksSeen, inBlock, eof, queue))
+                                   | NONE =>
+                                       fail (cfg, Asn1Pos.Pem, "E_PEM_HEADER",
+                                             "malformed PEM header line", !bytesRead))
+                            else
+                              let
+                                val () =
+                                  if strictPem andalso trimmed <> line then
+                                    fail (cfg, Asn1Pos.Pem, "E_PEM_WS",
+                                          "strict RFC 7468 forbids whitespace on Base64 line", !bytesRead)
+                                  else ()
+                                val () =
+                                  if seenPad then
+                                    fail (cfg, Asn1Pos.Pem, "E_PEM_PAD",
+                                          "unexpected Base64 data after '=' padding", !bytesRead)
+                                  else ()
+                                val () =
+                                  if strictPem then
+                                    case prevLineLen of
+                                        SOME plen =>
+                                          if plen <> 64 then
+                                            fail (cfg, Asn1Pos.Pem, "E_PEM_LINE_WIDTH",
+                                                  "strict RFC 7468 non-final Base64 line must be 64 chars", !bytesRead)
+                                          else ()
+                                      | NONE => ()
+                                  else ()
+                                val combined = carry ^ trimmed
+                                val n = size combined
+                                val fullGroups = (n div 4) * 4
+                                val toDec = String.substring (combined, 0, fullGroups)
+                                val rem = String.substring (combined, fullGroups, n - fullGroups)
+                                val lineHasPad = String.isSubstring "=" toDec
+                                val () =
+                                  if lineHasPad andalso rem <> "" then
+                                    fail (cfg, Asn1Pos.Pem, "E_PEM_PAD",
+                                          "unexpected trailing Base64 characters after '=' padding", !bytesRead)
+                                  else ()
+                                val startEvs = emitStartPrefix ()
+                              in
+                                if fullGroups = 0 then
+                                  let
+                                    val () = inBlock := SOME {
+                                      label = label, startSpan = startSpan, headersRev = headersRev,
+                                      emittedStart = true, seenBody = true, seenPad = seenPad,
+                                      prevLineLen = SOME (size trimmed), dec = dec, carry = rem
+                                    }
+                                  in
+                                    if null startEvs then
+                                      pumpPem (cfg, ins, lineNo, bytesRead, blocksSeen, inBlock, eof, queue)
+                                    else queue := startEvs
+                                  end
+                                else
+                                  case Base64.decodeWith Base64.standardStrict toDec of
+                                      NONE =>
+                                        fail (cfg, Asn1Pos.Pem, "E_PEM_B64",
+                                              "invalid Base64 line in PEM block '" ^ label ^ "'", !bytesRead)
+                                    | SOME bv =>
+                                        let
+                                          val (evs, dec') = feed (dec, Word8VectorSlice.full bv)
+                                          val () = inBlock := SOME {
+                                            label = label, startSpan = startSpan, headersRev = headersRev,
+                                            emittedStart = true, seenBody = true, seenPad = lineHasPad,
+                                            prevLineLen = SOME (size trimmed), dec = dec', carry = rem
+                                          }
+                                          val allEvs = startEvs @ evs
+                                        in
+                                          if null allEvs then
+                                            pumpPem (cfg, ins, lineNo, bytesRead, blocksSeen, inBlock, eof, queue)
+                                          else queue := allEvs
+                                        end
+                              end
+                    end
             end
 
   fun next (r as {src, queue} : reader) =
@@ -687,8 +814,8 @@ struct
                            | ev :: rest => (queue := rest; SOME ev)
                        end
                    end
-             | PemSource {cfg, ins, lineNo, blocksSeen, inBlock, eof} =>
-                 (pumpPem (cfg, ins, lineNo, blocksSeen, inBlock, eof, queue);
+             | PemSource {cfg, ins, lineNo, bytesRead, blocksSeen, inBlock, eof} =>
+                 (pumpPem (cfg, ins, lineNo, bytesRead, blocksSeen, inBlock, eof, queue);
                   case !queue of
                       ev :: rest => (queue := rest; SOME ev)
                     | [] => NONE))
@@ -724,13 +851,15 @@ struct
   type writer = {
     cfg : Asn1Config.config,
     sink : Word8Vector.vector -> unit,
-    stack : writer_frame list ref
+    stack : writer_frame list ref,
+    primAcc : {tag : Asn1Tag.tag, buf : ByteBuf.t} option ref
   }
 
   fun writerToSink cfg sink : writer = {
     cfg = cfg,
     sink = sink,
-    stack = ref []
+    stack = ref [],
+    primAcc = ref NONE
   }
 
   fun writerToBinStream cfg outs =
@@ -745,6 +874,7 @@ struct
     #tagClass t = Asn1Tag.Universal
     andalso (t = Asn1Tag.octetStringTag
              orelse t = Asn1Tag.bitStringTag
+             orelse t = Asn1Tag.objectDescriptorTag
              orelse t = Asn1Tag.utf8StringTag
              orelse t = Asn1Tag.numericStringTag
              orelse t = Asn1Tag.printableStringTag
@@ -772,11 +902,13 @@ struct
         end
       else
         let
+          val isBitStr = Asn1Tag.sameIdentity (tag, Asn1Tag.bitStringTag)
           val cTag : Asn1Tag.tag = {tagClass = #tagClass tag, constructed = true, number = #number tag}
-          val pTag : Asn1Tag.tag = {tagClass = #tagClass tag, constructed = false, number = #number tag}
+          (* ITU-T X.690 s8.23.3 & s9.2: inner segments use UNIVERSAL 3 for BIT STRING
+             and UNIVERSAL 4 (OCTET STRING) for OCTET STRING and all restricted character strings. *)
+          val pTag : Asn1Tag.tag = if isBitStr then Asn1Tag.bitStringTag else Asn1Tag.octetStringTag
           val () = emitBytes (w, Asn1Tag.encodeTag cTag)
           val () = emitBytes (w, Word8Vector.fromList [0wx80])
-          val isBitStr = Asn1Tag.sameIdentity (tag, Asn1Tag.bitStringTag)
           val unused = if isBitStr andalso n > 0 then Word8Vector.sub (bytes, 0) else 0wx00
           val startOff = if isBitStr then 1 else 0
           val payloadLen = n - startOff
@@ -802,59 +934,117 @@ struct
         in () end
     end
 
-  fun writeEvent (w as {cfg, stack, ...} : writer, ev) =
-    case ev of
-        StartConstructed {tag, length, ...} =>
-          let
-            val cTag : Asn1Tag.tag = {tagClass = #tagClass tag, constructed = true, number = #number tag}
-            val useIndef =
-              case Asn1Config.ruleOf cfg of
-                  Asn1Config.Cer => true
-                | Asn1Config.Der => false
-                | _ => (case length of Indefinite => true | Definite _ => false)
-          in
-            if useIndef then
-              (emitBytes (w, Asn1Tag.encodeTag cTag);
-               emitBytes (w, Word8Vector.fromList [0wx80]);
-               stack := WIndef cTag :: !stack)
-            else
-              stack := WDef {tag = cTag, buf = ByteBuf.new 64} :: !stack
-          end
-      | EndConstructed _ =>
-          (case !stack of
-               [] => fail (cfg, Asn1Pos.Serialization, "E_UNBALANCED_END", "EndConstructed without matching StartConstructed", 0)
-             | WIndef _ :: rest =>
-                 (stack := rest;
-                  emitBytes (w, Word8Vector.fromList [0wx00, 0wx00]))
-             | WDef {tag, buf} :: rest =>
-                 let
-                   val () = stack := rest
-                   val body = ByteBuf.toVector buf
-                   val hdr = ByteBuf.new 16
-                   val () = ByteBuf.pushBytes (hdr, Asn1Tag.encodeTag tag)
-                   val () = Asn1Util.pushDefiniteLength (hdr, Word8Vector.length body)
-                 in
-                   emitBytes (w, ByteBuf.toVector hdr);
-                   emitBytes (w, body)
-                 end)
-      | Primitive {tag, bytes, ...} =>
-          if Asn1Config.ruleOf cfg = Asn1Config.Cer then
-            emitCerChunkedPrimitive (w, tag, bytes)
-          else
-            let
-              val b = ByteBuf.new (Word8Vector.length bytes + 16)
-              val () = ByteBuf.pushBytes (b, Asn1Tag.encodeTag tag)
-              val () = Asn1Util.pushDefiniteLength (b, Word8Vector.length bytes)
-              val () = ByteBuf.pushBytes (b, bytes)
-            in
-              emitBytes (w, ByteBuf.toVector b)
-            end
-      | PrimitiveChunk {tag, bytes, ...} =>
-          writeEvent (w, Primitive {tag = tag, bytes = bytes})
-      | PemStart _ => ()
-      | PemEnd _ => ()
+  fun emitPrimitiveComplete (w as {cfg, ...} : writer, tag : Asn1Tag.tag, bytes) =
+    let
+      val () =
+        if #constructed tag then
+          fail (cfg, Asn1Pos.Serialization, "E_PRIM_CONSTR",
+                "Primitive event must have constructed = false", 0)
+        else ()
+    in
+      if Asn1Config.ruleOf cfg = Asn1Config.Cer then
+        emitCerChunkedPrimitive (w, tag, bytes)
+      else
+        let
+          val b = ByteBuf.new (Word8Vector.length bytes + 16)
+          val () = ByteBuf.pushBytes (b, Asn1Tag.encodeTag tag)
+          val () = Asn1Util.pushDefiniteLength (b, Word8Vector.length bytes)
+          val () = ByteBuf.pushBytes (b, bytes)
+        in
+          emitBytes (w, ByteBuf.toVector b)
+        end
+    end
 
-  fun finishWriter ({cfg, stack, ...} : writer) =
-    if null (!stack) then ()
+  fun writeEvent (w as {cfg, stack, primAcc, ...} : writer, ev) =
+    case ev of
+        PrimitiveChunk {tag, bytes, final} =>
+          let
+            val () =
+              if #constructed tag then
+                fail (cfg, Asn1Pos.Serialization, "E_PRIM_CONSTR",
+                      "PrimitiveChunk event must have constructed = false", 0)
+              else ()
+          in
+            case !primAcc of
+                NONE =>
+                  if final then emitPrimitiveComplete (w, tag, bytes)
+                  else
+                    let val b = ByteBuf.new (Int.max (64, Word8Vector.length bytes))
+                    in
+                      ByteBuf.pushBytes (b, bytes);
+                      primAcc := SOME {tag = tag, buf = b}
+                    end
+              | SOME {tag = openTag, buf} =>
+                  if not (Asn1Tag.sameIdentity (openTag, tag)) then
+                    fail (cfg, Asn1Pos.Serialization, "E_CHUNK_TAG_MISMATCH",
+                          "PrimitiveChunk tag does not match open primitive", 0)
+                  else
+                    (ByteBuf.pushBytes (buf, bytes);
+                     if final then
+                       let val full = ByteBuf.toVector buf
+                       in
+                         primAcc := NONE;
+                         emitPrimitiveComplete (w, openTag, full)
+                       end
+                     else ())
+          end
+      | _ =>
+          let
+            val () =
+              if isSome (!primAcc) then
+                fail (cfg, Asn1Pos.Serialization, "E_UNCLOSED_CHUNK",
+                      "non-chunk event received while PrimitiveChunk is unclosed", 0)
+              else ()
+          in
+            case ev of
+                StartConstructed {tag, length, ...} =>
+                  let
+                    val cTag : Asn1Tag.tag = {tagClass = #tagClass tag, constructed = true, number = #number tag}
+                    val useIndef =
+                      case Asn1Config.ruleOf cfg of
+                          Asn1Config.Cer => true
+                        | Asn1Config.Der => false
+                        | _ => (case length of Indefinite => true | Definite _ => false)
+                  in
+                    if useIndef then
+                      (emitBytes (w, Asn1Tag.encodeTag cTag);
+                       emitBytes (w, Word8Vector.fromList [0wx80]);
+                       stack := WIndef cTag :: !stack)
+                    else
+                      stack := WDef {tag = cTag, buf = ByteBuf.new 64} :: !stack
+                  end
+              | EndConstructed {tag = endTag} =>
+                  (case !stack of
+                       [] => fail (cfg, Asn1Pos.Serialization, "E_UNBALANCED_END", "EndConstructed without matching StartConstructed", 0)
+                     | WIndef openTag :: rest =>
+                         if not (Asn1Tag.sameIdentity (openTag, endTag)) then
+                           fail (cfg, Asn1Pos.Serialization, "E_END_TAG_MISMATCH", "EndConstructed tag does not match StartConstructed", 0)
+                         else
+                           (stack := rest;
+                            emitBytes (w, Word8Vector.fromList [0wx00, 0wx00]))
+                     | WDef {tag, buf} :: rest =>
+                         if not (Asn1Tag.sameIdentity (tag, endTag)) then
+                           fail (cfg, Asn1Pos.Serialization, "E_END_TAG_MISMATCH", "EndConstructed tag does not match StartConstructed", 0)
+                         else
+                           let
+                             val () = stack := rest
+                             val body = ByteBuf.toVector buf
+                             val hdr = ByteBuf.new 16
+                             val () = ByteBuf.pushBytes (hdr, Asn1Tag.encodeTag tag)
+                             val () = Asn1Util.pushDefiniteLength (hdr, Word8Vector.length body)
+                           in
+                             emitBytes (w, ByteBuf.toVector hdr);
+                             emitBytes (w, body)
+                           end)
+              | Primitive {tag, bytes, ...} => emitPrimitiveComplete (w, tag, bytes)
+              | PrimitiveChunk _ => ()
+              | PemStart _ => ()
+              | PemEnd _ => ()
+          end
+
+  fun finishWriter ({cfg, stack, primAcc, ...} : writer) =
+    if isSome (!primAcc) then
+      fail (cfg, Asn1Pos.Serialization, "E_UNCLOSED_WRITER", "unclosed PrimitiveChunk in writer", 0)
+    else if null (!stack) then ()
     else fail (cfg, Asn1Pos.Serialization, "E_UNCLOSED_WRITER", "unclosed constructed container in writer", 0)
 end

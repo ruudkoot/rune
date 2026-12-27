@@ -145,6 +145,21 @@ struct
         maxNodes = 1000, maxEdges = 10000, maxCrossings = 1000, maxIsoStates = 1000,
         exactBudget = {maxNodes = 1, maxSteps = 1, maxPivots = 1}
       }
+      (* Disconnected graph: two copies of M4 (chi=4) + isolated vertices *)
+      val m4Edges = [
+        (0, 1), (1, 2), (2, 3), (3, 4), (4, 0),
+        (5, 1), (5, 4), (6, 0), (6, 2), (7, 1), (7, 3), (8, 2), (8, 4), (9, 3), (9, 0),
+        (10, 5), (10, 6), (10, 7), (10, 8), (10, 9)
+      ]
+      val disconnM4 = GraphCsr.fullView (GraphCsr.fromEdgesUnweighted {
+        direction = GraphCsr.Undirected,
+        nodeCount = 24,
+        edges = m4Edges @ List.map (fn (u, v) => (u + 11, v + 11)) m4Edges
+      })
+      val rDisconnM4 = GraphExact.exactColoring GraphLimits.defaultLimits disconnM4
+      (* Filtered view dropping hub vertex 0 of W6 leaves C5 (chi=3) *)
+      val w6NoHub = GraphCsr.filterNodes (fn u => u <> 0) w6
+      val rW6NoHub = GraphExact.exactColoring GraphLimits.defaultLimits w6NoHub
     in
       check ("empty coloring = 0", #numColors rEmpty = 0);
       check ("edgeless coloring = 1",
@@ -157,6 +172,10 @@ struct
         #numColors rPet = 3 andalso isProperColoring (pet, #colors rPet, 3));
       check ("Grotzsch M4 coloring = 4",
         #numColors rM4 = 4 andalso isProperColoring (m4, #colors rM4, 4));
+      check ("Disconnected M4 + M4 + isolated coloring = 4",
+        #numColors rDisconnM4 = 4 andalso isProperColoring (disconnM4, #colors rDisconnM4, 4));
+      check ("Filtered W6 without hub = C5 coloring = 3",
+        #numColors rW6NoHub = 3 andalso isProperColoring (w6NoHub, #colors rW6NoHub, 3));
       check ("Wheel W6 (odd rim) coloring = 4",
         #numColors rW6 = 4 andalso isProperColoring (w6, #colors rW6, 4));
       check ("Wheel W7 (even rim) coloring = 3",
@@ -254,8 +273,103 @@ struct
         maxNodes = 1000, maxEdges = 10000, maxCrossings = 1000, maxIsoStates = 1000,
         exactBudget = {maxNodes = 1, maxSteps = 2, maxPivots = 1}
       }
+
+      (* k = 1 with and without self-loop *)
+      val k1NoLoop = GraphCsr.fullView (GraphCsr.fromEdges {
+        direction = GraphCsr.Directed, nodeCount = 1, edges = []
+      })
+      val k1Loop = GraphCsr.fullView (GraphCsr.fromEdges {
+        direction = GraphCsr.Directed, nodeCount = 1,
+        edges = [{src = 0, dst = 0, weight = 3.5, directed = true}]
+      })
+      (* k = 2 with 4 parallel undirected edges: optimal uses 2 cheapest distinct edges *)
+      val k2Multi = GraphCsr.fullView (GraphCsr.fromEdges {
+        direction = GraphCsr.Undirected, nodeCount = 2,
+        edges = [
+          {src = 0, dst = 1, weight = 10.0, directed = false},
+          {src = 0, dst = 1, weight = 2.0, directed = false},
+          {src = 0, dst = 1, weight = 3.0, directed = false},
+          {src = 0, dst = 1, weight = 7.0, directed = false}
+        ]
+      })
+      (* Held-Karp with negative weights and huge weights *)
+      val negW4 = GraphCsr.fullView (GraphCsr.fromEdges {
+        direction = GraphCsr.Directed, nodeCount = 4,
+        edges = [
+          {src = 0, dst = 1, weight = ~5.0, directed = true},
+          {src = 1, dst = 2, weight = ~5.0, directed = true},
+          {src = 2, dst = 3, weight = ~5.0, directed = true},
+          {src = 3, dst = 0, weight = ~5.0, directed = true},
+          {src = 0, dst = 2, weight = ~1.0, directed = true},
+          {src = 2, dst = 1, weight = ~1.0, directed = true},
+          {src = 1, dst = 3, weight = ~1.0, directed = true}
+        ]
+      })
+      val hugeW3 = GraphCsr.fullView (GraphCsr.fromEdges {
+        direction = GraphCsr.Directed, nodeCount = 3,
+        edges = [
+          {src = 0, dst = 1, weight = 8.0e307, directed = true},
+          {src = 1, dst = 2, weight = 8.0e307, directed = true},
+          {src = 2, dst = 0, weight = 8.0e307, directed = true},
+          {src = 0, dst = 2, weight = 1.5e308, directed = true},
+          {src = 2, dst = 1, weight = 1.5e308, directed = true},
+          {src = 1, dst = 0, weight = 1.5e308, directed = true}
+        ]
+      })
+      (* 15-node Simplex ILP with tiny weights (< 1e-9!) and large offset *)
+      val tinyCyc15 = GraphCsr.fullView (GraphCsr.fromEdges {
+        direction = GraphCsr.Directed, nodeCount = 15,
+        edges =
+          List.tabulate (15, fn i => {src = i, dst = (i + 1) mod 15, weight = 1.0e~11, directed = true})
+          @ List.tabulate (15, fn i => {src = i, dst = (i + 2) mod 15, weight = 5.0e~11, directed = true})
+      })
+      val offsetCyc15 = GraphCsr.fullView (GraphCsr.fromEdges {
+        direction = GraphCsr.Directed, nodeCount = 15,
+        edges =
+          List.tabulate (15, fn i => {src = i, dst = (i + 1) mod 15, weight = 1.0e9 + 1.0e~3, directed = true})
+          @ List.tabulate (15, fn i => {src = i, dst = (i + 2) mod 15, weight = 1.0e9 + 9.0e~3, directed = true})
+      })
+      (* 15-node disconnected union C8 + C7 -> fast NONE *)
+      val disconn15 = GraphCsr.fullView (GraphCsr.fromEdges {
+        direction = GraphCsr.Directed, nodeCount = 15,
+        edges =
+          List.tabulate (8, fn i => {src = i, dst = (i + 1) mod 8, weight = 1.0, directed = true})
+          @ List.tabulate (7, fn i => {src = 8 + i, dst = 8 + ((i + 1) mod 7), weight = 1.0, directed = true})
+      })
+
+      val rK1No = GraphExact.exactTsp GraphLimits.defaultLimits k1NoLoop
+      val rK1Yes = GraphExact.exactTsp GraphLimits.defaultLimits k1Loop
+      val rK2Multi = GraphExact.exactTsp GraphLimits.defaultLimits k2Multi
+      val rNegW4 = GraphExact.exactTsp GraphLimits.defaultLimits negW4
+      val rHugeW3 = GraphExact.exactTsp GraphLimits.defaultLimits hugeW3
+      val rTiny15 = GraphExact.exactTsp GraphLimits.defaultLimits tinyCyc15
+      val rOffset15 = GraphExact.exactTsp GraphLimits.defaultLimits offsetCyc15
+      val rDisconn15 = GraphExact.exactTsp GraphLimits.defaultLimits disconn15
     in
       check ("empty TSP", case rEmpty of SOME r => #tour r = [] andalso approx (1.0e~9, #cost r, 0.0) | NONE => false);
+      check ("k=1 without loop is NONE", not (Option.isSome rK1No));
+      check ("k=1 with loop finds self-loop",
+        case rK1Yes of SOME r => verifyTspTour (k1Loop, r) andalso approx (1.0e~9, #cost r, 3.5) | NONE => false);
+      check ("k=2 multi-edge selects 2 cheapest distinct edges (cost 5.0)",
+        case rK2Multi of
+          SOME r =>
+            verifyTspTour (k2Multi, r)
+            andalso approx (1.0e~9, #cost r, 5.0)
+            andalso (case #edges r of [e1, e2] => e1 <> e2 | _ => false)
+        | NONE => false);
+      check ("Held-Karp negative weights optimal cost = ~20.0",
+        case rNegW4 of SOME r => verifyTspTour (negW4, r) andalso approx (1.0e~7, #cost r, ~20.0) | NONE => false);
+      check ("Held-Karp huge 8e307 weights avoids posInf NONE",
+        case rHugeW3 of SOME r => #edges r = [0, 1, 2] | NONE => false);
+      check ("15-node Simplex ILP tiny 1e-11 weights exact optimal",
+        case rTiny15 of
+          SOME r => verifyTspTour (tinyCyc15, r) andalso approx (1.0e~18, #cost r, 15.0e~11)
+        | NONE => false);
+      check ("15-node Simplex ILP 1e9+1e-3 offset exact optimal",
+        case rOffset15 of
+          SOME r => verifyTspTour (offsetCyc15, r) andalso approx (1.0e~4, #cost r, 15.0 * (1.0e9 + 1.0e~3))
+        | NONE => false);
+      check ("15-node disconnected C8+C7 is NONE", not (Option.isSome rDisconn15));
       check ("Petersen is non-Hamiltonian (NONE)", not (Option.isSome rPet));
       check ("Undirected K2 has no simple 2-cycle (NONE)", not (Option.isSome rK2U));
       check ("Directed K2 has 2-cycle",
@@ -328,6 +442,7 @@ struct
         end
 
       val undirG = GraphCsr.fullView (GraphGen.cycle (GraphCsr.Undirected, 4))
+      val emptyUndirG = GraphCsr.fullView (GraphCsr.empty GraphCsr.Undirected)
       val tinyLim = {
         maxNodes = 1000, maxEdges = 10000, maxCrossings = 1000, maxIsoStates = 1000,
         exactBudget = {maxNodes = 1, maxSteps = 1, maxPivots = 1}
@@ -336,12 +451,69 @@ struct
         {direction = GraphCsr.Directed, n = 10, p = 0.6, selfLoops = false}
         (Random.fromSeed 0w314)
       val randDirVw = GraphCsr.fullView randDir
+
+      (* Tiny weights (< 1e-9) that unscaled FloatSimplex treated as zero *)
+      val tinyFas = GraphCsr.fullView (GraphCsr.fromEdges {
+        direction = GraphCsr.Directed, nodeCount = 3,
+        edges = [
+          {src = 0, dst = 1, weight = 5.0e~11, directed = true},
+          {src = 1, dst = 2, weight = 1.0e~11, directed = true},
+          {src = 2, dst = 0, weight = 5.0e~11, directed = true}
+        ]
+      })
+      (* Sub-1e-7 weight distinction previously pruned by hardcoded eps = 1e-7 *)
+      val closeFas = GraphCsr.fullView (GraphCsr.fromEdges {
+        direction = GraphCsr.Directed, nodeCount = 3,
+        edges = [
+          {src = 0, dst = 1, weight = 1.0 + 2.0e~8, directed = true},
+          {src = 1, dst = 2, weight = 1.0, directed = true},
+          {src = 2, dst = 0, weight = 2.0, directed = true}
+        ]
+      })
+      (* Zero-weight edge + parallel multi-edges *)
+      val zeroMultiFas = GraphCsr.fullView (GraphCsr.fromEdges {
+        direction = GraphCsr.Directed, nodeCount = 2,
+        edges = [
+          {src = 0, dst = 1, weight = 1.0, directed = true},
+          {src = 0, dst = 1, weight = 2.0, directed = true},
+          {src = 1, dst = 0, weight = 2.5, directed = true}
+        ]
+      })
+      val zeroEdgeFas = GraphCsr.fullView (GraphCsr.fromEdges {
+        direction = GraphCsr.Directed, nodeCount = 3,
+        edges = [
+          {src = 0, dst = 1, weight = 4.0, directed = true},
+          {src = 1, dst = 2, weight = 0.0, directed = true},
+          {src = 2, dst = 0, weight = 4.0, directed = true}
+        ]
+      })
+      val revWCyc = GraphCsr.reverseView wCycle
+      val rTinyFas = GraphExact.exactMinFas GraphLimits.defaultLimits tinyFas
+      val rCloseFas = GraphExact.exactMinFas GraphLimits.defaultLimits closeFas
+      val rZeroMulti = GraphExact.exactMinFas GraphLimits.defaultLimits zeroMultiFas
+      val rZeroEdge = GraphExact.exactMinFas GraphLimits.defaultLimits zeroEdgeFas
+      val rRevWCyc = GraphExact.exactMinFas GraphLimits.defaultLimits revWCyc
     in
       check ("DAG minFAS removes 0 edges",
         null (#removedEdges rDag) andalso approx (1.0e~9, #removedWeight rDag, 0.0));
       check ("weighted cycle removes min-weight edge 1 (weight 2.0)",
         #removedEdges rWCyc = [1] andalso approx (1.0e~7, #removedWeight rWCyc, 2.0)
         andalso remainingIsDag (wCycle, #removedEdges rWCyc));
+      check ("reversed weighted cycle removes min-weight edge 1",
+        #removedEdges rRevWCyc = [1] andalso approx (1.0e~7, #removedWeight rRevWCyc, 2.0)
+        andalso remainingIsDag (revWCyc, #removedEdges rRevWCyc));
+      check ("tiny 1e-11 weighted cycle removes min edge 1",
+        #removedEdges rTinyFas = [1] andalso approx (1.0e~18, #removedWeight rTinyFas, 1.0e~11)
+        andalso remainingIsDag (tinyFas, #removedEdges rTinyFas));
+      check ("sub-1e-7 close weights removes exact min edge 1",
+        #removedEdges rCloseFas = [1] andalso approx (1.0e~12, #removedWeight rCloseFas, 1.0)
+        andalso remainingIsDag (closeFas, #removedEdges rCloseFas));
+      check ("parallel multi-edge FAS removes single 2.5 edge over 1.0+2.0",
+        #removedEdges rZeroMulti = [2] andalso approx (1.0e~9, #removedWeight rZeroMulti, 2.5)
+        andalso remainingIsDag (zeroMultiFas, #removedEdges rZeroMulti));
+      check ("zero-weight edge cycle removes weight 0.0 edge",
+        #removedEdges rZeroEdge = [1] andalso approx (1.0e~9, #removedWeight rZeroEdge, 0.0)
+        andalso remainingIsDag (zeroEdgeFas, #removedEdges rZeroEdge));
       check ("self-loop + cycle removes loop + cheapest edge (weight 5.0)",
         #removedEdges rLoop = [0, 3] andalso approx (1.0e~7, #removedWeight rLoop, 5.0)
         andalso remainingIsDag (withLoop, #removedEdges rLoop));
@@ -351,6 +523,9 @@ struct
       check ("exactMinFas rejects undirected graph",
         raisesCode GraphError.InvalidArgument (fn () =>
           GraphExact.exactMinFas GraphLimits.defaultLimits undirG));
+      check ("exactMinFas rejects empty undirected graph",
+        raisesCode GraphError.InvalidArgument (fn () =>
+          GraphExact.exactMinFas GraphLimits.defaultLimits emptyUndirG));
       check ("exactMinFas enforces exactBudget",
         raisesCode GraphError.BudgetExceeded (fn () =>
           GraphExact.exactMinFas tinyLim randDirVw))

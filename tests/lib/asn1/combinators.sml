@@ -91,6 +91,32 @@ struct
                 | NONE => false)
                andalso Asn1Path.existsTlvWithTarget (Asn1Path.parse "/items/*/label", tgt, derTlv)
                andalso length (Asn1Path.getAllTlvWithTarget (Asn1Path.parse "/items/*/label", tgt, derTlv)) = 2)
+      end;
+      (* Audit regressions: same-tag sibling SEQUENCE index->field resolution & >31-bit @app(...) tag *)
+      let
+        val twinSch = Asn1Schema.compileString Asn1Config.der
+          "TwinMod DEFINITIONS ::= BEGIN\n\
+          \  S1 ::= SEQUENCE { x INTEGER }\n\
+          \  S2 ::= SEQUENCE { y UTF8String }\n\
+          \  Pair ::= SEQUENCE { first S1, second S2 }\n\
+          \END\n"
+        val twinTgt = {schema = twinSch, typeName = "Pair"}
+        val twinVal = Asn1Codec.VSequence {
+          fields = [
+            ("first", Asn1Codec.VSequence {fields = [("x", Asn1Codec.VInt (IntInf.fromInt 7))], unknownExtensions = []}),
+            ("second", Asn1Codec.VSequence {fields = [("y", Asn1Codec.VString "hit")], unknownExtensions = []})
+          ],
+          unknownExtensions = []
+        }
+        val twinTlv = Asn1.parseTlvDer (Asn1Codec.encodeDer twinTgt twinVal)
+        val bigTagPath = Asn1Path.parse "@app(99999999999)"
+      in
+        check ("Asn1Path [1]/y resolves second same-tag SEQUENCE sibling",
+               case Asn1Path.getTlvWithTarget (Asn1Path.parse "[1]/y", twinTgt, twinTlv) of
+                   SOME t => Asn1.equal (Asn1.fromTlv Asn1Config.der t, Asn1Build.utf8String "hit")
+                 | NONE => false);
+        check ("Asn1Path parses >31-bit tag number @app(99999999999)",
+               Asn1Path.toString bigTagPath = "@app(99999999999)")
       end
     end
 

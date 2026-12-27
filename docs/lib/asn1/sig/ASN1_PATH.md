@@ -21,9 +21,10 @@ structure Asn1Path :> ASN1_PATH
 | --- | --- | --- |
 | [`Asn1Path`](../str/Asn1Path.md) |  | [lib/asn1/asn1\_path.sml](../../../../lib/asn1/asn1_path.sml) |
 
-Structural path expressions for addressing and updating both untyped TLV
-trees (`[0]/[3]/@ctx(1)`) and schema-resolved ASN.1 trees
-(`/tbsCertificate/validity/notAfter`).
+Structural path expressions for addressing and updating ASN.1 trees.
+
+Addresses both untyped TLV trees (`[0]/[3]/@ctx(1)`) and schema-resolved
+ASN.1 trees (`/tbsCertificate/validity/notAfter`).
 
 ## Interface
 

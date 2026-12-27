@@ -74,6 +74,52 @@ struct
     in ()
     end
 
+  fun testCstEdgeCases () =
+    let
+      fun expectSer (label, f) =
+        Expect.raises (label, fn XmlPos.XmlError e => #category e = XmlPos.Serialization | _ => false, f)
+
+      (* findById and findElements must inspect newly inserted freshElem subtrees *)
+      val d0 = XmlDoc.parse "<root><a/></root>"
+      val inserted = XmlBuild.node (XmlBuild.el "wrap" [XmlBuild.xmlId "w1"] [XmlBuild.node (XmlBuild.el "inner" [XmlBuild.attr ("id", "in1")] [])])
+      val d1 = XmlDoc.appendChild (d0, [], inserted)
+      val () = check ("findById finds freshElem id", XmlDoc.findById (d1, "w1") = SOME [1])
+      val () = check ("findById finds descendant inside freshElem", XmlDoc.findById (d1, "in1") = SOME [1, 0])
+      val () = check ("findElements finds descendant inside freshElem",
+        XmlDoc.findElements (d1, {uri = NONE, localName = "inner"}) = [[1, 0]])
+
+      (* setAttr validates QName, rejects xmlns, and rejects illegal chars immediately *)
+      val () = expectSer ("setAttr rejects invalid QName",
+        fn () => XmlDoc.setAttr (d0, [], {uri = NONE, prefix = NONE, localName = "123 bad"}, "v"))
+      val () = expectSer ("setAttr rejects xmlns",
+        fn () => XmlDoc.setAttr (d0, [], {uri = NONE, prefix = NONE, localName = "xmlns"}, "urn:x"))
+      val () = expectSer ("setAttr rejects NUL in value",
+        fn () => XmlDoc.setAttr (d0, [], XmlBuild.uname "k", "bad\000v"))
+
+      (* XML 1.1 NEL/LS whitespace and RestrictedChar escaping in setAttr *)
+      val src11 = "<?xml version=\"1.1\"?>\194\133<r\194\133a='1'/>"
+      val d11 = XmlDoc.parse src11
+      val () = check ("XML 1.1 NEL whitespace zero-edit verbatim", XmlDoc.toString d11 = src11)
+      val d11Edit = XmlDoc.setAttr (d11, [], XmlBuild.uname "a", "\001\127\194\133\226\128\168")
+      val () = check ("XML 1.1 setAttr RestrictedChar round-trips",
+        Xml.attrVal (#root (XmlDoc.toDocument d11Edit), "a") = SOME "\001\127\194\133\226\128\168")
+
+      (* Entity expanding to sibling element must not desynchronize CST qnames *)
+      val dEnt = XmlDoc.parse "<!DOCTYPE r [<!ENTITY ch \"<b/>\">]><r xmlns=\"urn:u\">&ch;<c xml:id=\"  c1  \"/></r>"
+      val () = check ("CST findById with entity sibling & xml:id whitespace",
+        XmlDoc.findById (dEnt, "c1") = SOME [0])
+      val () = check ("CST findElements with entity sibling",
+        XmlDoc.findElements (dEnt, {uri = SOME "urn:u", localName = "c"}) = [[0]])
+
+      (* ]]+> boundary safety across appendChild, prependChild, and deleteNode *)
+      val dBr1 = XmlDoc.appendChild (XmlDoc.parse "<a>]]</a>", [], Xml.Text ">")
+      val dBr2 = XmlDoc.prependChild (XmlDoc.parse "<a>></a>", [], Xml.Text "]]")
+      val dBr3 = XmlDoc.deleteNode (XmlDoc.parse "<a>]]<b/>></a>", [0])
+      val () = check ("appendChild ]]+> stays well-formed", Xml.textContent (#root (XmlDoc.toDocument dBr1)) = "]]>")
+      val () = check ("prependChild ]]+> stays well-formed", Xml.textContent (#root (XmlDoc.toDocument dBr2)) = "]]>")
+      val () = check ("deleteNode bridging ]]+> stays well-formed", Xml.textContent (#root (XmlDoc.toDocument dBr3)) = "]]>")
+    in () end
+
   fun testEncodingBomAndAtomicFile () =
     let
       val src = "<note><msg>Caf\195\169</msg></note>\n"
@@ -111,6 +157,7 @@ struct
   val tests =
     Test.describe "xml/doc"
       [Test.it "zero-edit-and-minimal-diff" testZeroEditAndMinimalDiff,
+       Test.it "cst-edge-cases" testCstEdgeCases,
        Test.it "encoding-bom-and-atomic-file" testEncodingBomAndAtomicFile]
 end
 

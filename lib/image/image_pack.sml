@@ -14,7 +14,7 @@ struct
     if n < lo then lo else if n > hi then hi else n
 
   fun clamp01 (x : real) : real =
-    if not (Real.isFinite x) then 0.0
+    if Real.isNan x then 0.0
     else if x <= 0.0 then 0.0
     else if x >= 1.0 then 1.0
     else x
@@ -49,7 +49,8 @@ struct
     v * 257
 
   fun u16ToU8Int (v : int) : int =
-    Word.toInt (Word.>> (Word.fromInt (v * 255 + 32895), 0w16))
+    let val c = clampInt (0, 65535, v)
+    in Word.toInt (Word.>> (Word.fromInt (c * 255 + 32895), 0w16)) end
 
   fun u16ToU8 (v : int) : Word8.word =
     Word8.fromInt (u16ToU8Int v)
@@ -242,7 +243,9 @@ struct
         pitch : int,
         byteLen : int
       } : bool =
-    if offset < 0 orelse offset > byteLen then false
+    if height <= 0 orelse rowBytes <= 0 orelse pitch < rowBytes
+       orelse byteLen < 0 orelse offset < 0 orelse offset > byteLen
+    then false
     else
       let
         val avail = byteLen - offset

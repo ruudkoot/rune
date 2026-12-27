@@ -117,14 +117,22 @@ struct
       val (scheme, skip) =
         case #forced d of
           SOME enc =>
-            (* If explicitly Utf8/Utf16/Utf32, strip matching leading BOM if present *)
+            (* Strip matching leading BOM if present for forced UTF encodings *)
             let val (det, detSkip) = detectEncoding buf in
               if enc = Encoding.Utf8 andalso det = Encoding.Utf8 andalso detSkip = 3 then
                 (Encoding.Utf8, 3)
               else if enc = Encoding.Utf16 andalso (det = Encoding.Utf16BE orelse det = Encoding.Utf16LE) then
                 (det, detSkip)
+              else if enc = Encoding.Utf16BE andalso det = Encoding.Utf16BE andalso detSkip = 2 then
+                (Encoding.Utf16BE, 2)
+              else if enc = Encoding.Utf16LE andalso det = Encoding.Utf16LE andalso detSkip = 2 then
+                (Encoding.Utf16LE, 2)
               else if enc = Encoding.Utf32 andalso (det = Encoding.Utf32BE orelse det = Encoding.Utf32LE) then
                 (det, detSkip)
+              else if enc = Encoding.Utf32BE andalso det = Encoding.Utf32BE andalso detSkip = 4 then
+                (Encoding.Utf32BE, 4)
+              else if enc = Encoding.Utf32LE andalso det = Encoding.Utf32LE andalso detSkip = 4 then
+                (Encoding.Utf32LE, 4)
               else (enc, 0)
             end
         | NONE => detectEncoding buf
@@ -240,6 +248,36 @@ struct
           end
     in
       loop 0
+    end
+
+  fun checkStringConfig (cfg : YamlConfig.config, s : string) : unit =
+    let
+      val src = YamlConfig.sourceNameOf cfg
+      val () =
+        case YamlConfig.encodingOf cfg of
+          SOME enc =>
+            if isSupportedYamlEncoding enc then ()
+            else encError (src, 0, "E001", "unsupported YAML encoding: " ^ Encoding.name enc)
+        | NONE => ()
+      val () =
+        case #maxInputBytes (YamlConfig.limitsOf cfg) of
+          SOME lim =>
+            let val sz = String.size s in
+              if sz > lim then
+                let val p : YamlPos.pos = {byteOffset = IntInf.fromInt sz, bitOffset = 0, line = 1, column = 1} in
+                  raise YamlPos.YamlError {
+                    category = YamlPos.Limit,
+                    code = "L001",
+                    message = "input exceeds maxInputBytes limit (" ^ Int.toString lim ^ ")",
+                    span = {source = src, startPos = p, endPos = p},
+                    context = NONE
+                  }
+                end
+              else ()
+            end
+        | NONE => ()
+    in
+      validateUtf8 (src, s)
     end
 
   (* YAML 1.2.2 section 5.1 [1] c-printable *)

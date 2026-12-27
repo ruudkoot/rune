@@ -79,6 +79,11 @@ struct
   fun insertAround (beforeFlag : bool, d : doc, tblPath : TomlPath.path, existingKey : string, newKey : string, v : Toml.value) : doc =
     let
       val () = if TomlPath.isConcrete tblPath then () else patchErr (TomlPos.Path, "PT06", "insert requires concrete table path")
+      val () = TomlEmitter.validateUtf8 newKey
+      val () =
+        if exists (d, TomlPath.child (tblPath, newKey)) then
+          patchErr (TomlPos.DuplicateKey, "PT29", "duplicate key on insert: " ^ newKey)
+        else ()
       val tblSegs = TomlPath.segments tblPath
       val targetSegs = tblSegs @ [TomlPath.Key existingKey]
       val nl = #defaultLineEnding d
@@ -131,6 +136,10 @@ struct
       val tblSegs = TomlPath.segments tblPath
       val targetSegs = tblSegs @ [TomlPath.Key oldKey]
       val () = TomlEmitter.validateUtf8 newKey
+      val () =
+        if newKey <> oldKey andalso exists (d, TomlPath.child (tblPath, newKey)) then
+          patchErr (TomlPos.DuplicateKey, "PT29", "duplicate key on renameKey: " ^ newKey)
+        else ()
       fun patchSecs [] = NONE
         | patchSecs (sec :: rest) =
             let
@@ -179,17 +188,103 @@ struct
   fun mergeTable (d : doc, tblPath : TomlPath.path, entries : Toml.table) : doc =
     List.foldl (fn ((k, v), acc) => set (acc, TomlPath.child (tblPath, k), v)) d entries
 
+  fun insertEntriesInParentOrRoot (d : doc, ks : string list, mkEntries : string * string list -> TomlCst.cst_entry list) : doc =
+    let
+      val nl = #defaultLineEnding d
+      val (parentKs, lastK) =
+        case List.rev ks of
+          [] => patchErr (TomlPos.Patch, "PT26", "empty table key path")
+        | l :: pRev => (List.rev pRev, l)
+      val parentSegs = List.map TomlPath.Key parentKs
+      fun tryInParent [] = NONE
+        | tryInParent (sec :: rest) =
+            if #logicalPath sec = parentSegs then
+              let
+                val ind = TomlCst.detectSectionIndent sec
+                val fixed = TomlCst.ensureSectionEndsWithNl (nl, sec)
+                val ents = mkEntries (ind, [lastK])
+              in
+                SOME ({id = #id fixed, cleanSectionSpan = NONE, kind = #kind fixed,
+                       logicalPath = #logicalPath fixed, entries = #entries fixed @ ents} :: rest,
+                      List.length ents)
+              end
+            else Option.map (fn (r, cnt) => (sec :: r, cnt)) (tryInParent rest)
+    in
+      case tryInParent (#sections d) of
+        SOME (secs', cnt) => TomlCst.withDocSections (d, secs', cnt, 0)
+      | NONE =>
+          (case #sections d of
+             rootSec :: rest =>
+               let
+                 val ind = TomlCst.detectSectionIndent rootSec
+                 val fixed = TomlCst.ensureSectionEndsWithNl (nl, rootSec)
+                 val ents = mkEntries (ind, ks)
+               in
+                 TomlCst.withDocSections (d,
+                   {id = #id fixed, cleanSectionSpan = NONE, kind = #kind fixed,
+                    logicalPath = #logicalPath fixed, entries = #entries fixed @ ents} :: rest,
+                   List.length ents, 0)
+               end
+           | [] => d)
+    end
+
+  fun hasParentEntryOrInline (d : doc, ks : string list) : bool =
+    case List.rev ks of
+      [] => false
+    | [_] => false
+    | _ :: pRev =>
+        let val parentSegs = List.map TomlPath.Key (List.rev pRev) in
+          List.exists (fn sec =>
+            List.exists (fn e =>
+              TomlCst.isPrefix (TomlCst.entryFullPath (sec, e), parentSegs)) (#entries sec))
+            (#sections d)
+        end
+
   fun ensureTable (d : doc, tblPath : TomlPath.path, form : table_form) : doc =
     if exists (d, tblPath) then
       case get (d, tblPath) of
         SOME (Toml.Table _) => d
       | _ => patchErr (TomlPos.Patch, "PT18", "existing value at path is not a table")
     else
-      case form of
-        InlineTable => set (d, tblPath, Toml.Table [])
-      | MultilineInlineTable => set (d, tblPath, Toml.Table [])
-      | StandardHeader => set (d, tblPath, Toml.Table [])
-      | DottedKeys => set (d, tblPath, Toml.Table [])
+      let
+        val segs = TomlPath.segments tblPath
+        val nl = #defaultLineEnding d
+      in
+        case form of
+          StandardHeader => set (d, tblPath, Toml.Table [])
+        | DottedKeys => set (d, tblPath, Toml.Table [])
+        | InlineTable =>
+            (case TomlCst.allKeys segs of
+               SOME ks =>
+                 if List.null ks then d
+                 else if hasParentEntryOrInline (d, ks) then set (d, tblPath, Toml.Table [])
+                 else
+                   insertEntriesInParentOrRoot (d, ks, fn (ind, keyParts) =>
+                     [{cleanLineSpan = NONE, headerTrivia = "", indent = ind,
+                       keyParts = keyParts, keyRaw = TomlEmitter.formatDottedKey keyParts,
+                       eqRaw = " = ", value = TomlCst.DirtyScalar {rendered = "{}", value = Toml.Table []},
+                       wsBeforeComment = "", inlineComment = NONE, lineEnding = nl}])
+             | NONE => set (d, tblPath, Toml.Table []))
+        | MultilineInlineTable =>
+            let
+              val () =
+                case TomlConfig.versionOf (#cfg d) of
+                  TomlConfig.V1_1 => ()
+                | TomlConfig.V1_0 => patchErr (TomlPos.VersionError, "V104", "MultilineInlineTable requires TOML 1.1.0")
+            in
+              case TomlCst.allKeys segs of
+                SOME ks =>
+                  if List.null ks then d
+                  else
+                    insertEntriesInParentOrRoot (d, ks, fn (ind, keyParts) =>
+                      [{cleanLineSpan = NONE, headerTrivia = "", indent = ind,
+                        keyParts = keyParts, keyRaw = TomlEmitter.formatDottedKey keyParts,
+                        eqRaw = " = ",
+                        value = TomlCst.DirtyInlineTable {multiline = true, indent = ind, trailingComma = true, entries = []},
+                        wsBeforeComment = "", inlineComment = NONE, lineEnding = nl}])
+              | NONE => set (d, tblPath, Toml.Table [])
+            end
+      end
 
   fun appendArray (d : doc, arrPath : TomlPath.path, v : Toml.value) : doc =
     set (d, TomlPath.append arrPath, v)
@@ -288,8 +383,13 @@ struct
             | _ => findLast (i + 1, lastMatch, maxIdx, rest)
 
       val (lastPosOpt, maxIdx) = findLast (0, NONE, ~1, secs)
+      val () = TomlCst.checkTableKvs tbl
+      val () =
+        if not (isSome lastPosOpt) andalso exists (d, aotPath) then
+          patchErr (TomlPos.TableRedefinition, "PT28", "cannot append [[table]] to existing non-array-of-tables path: " ^ TomlPath.toString aotPath)
+        else ()
       val newElemIdx = maxIdx + 1
-      val nonEmptyBefore = String.size (toString d) > 0
+      val nonEmptyBefore = TomlCst.isDocNonEmpty d
       val newEntries = List.map (fn (k, v) => TomlCst.buildFreshEntry (d, "", [k], v)) tbl
       val newSec : TomlCst.cst_section = {
         id = TomlCst.maxSectionId secs + 1,
@@ -335,20 +435,28 @@ struct
 
   fun deleteTableAt (d : doc, aotPath : TomlPath.path, idx : int) : doc =
     let
-      val target = TomlPath.index (aotPath, idx)
       val segs = TomlPath.segments aotPath
+      val cnt = TomlCst.countAotAt (#sections d, segs)
+      val normIdx =
+        if idx < 0 andalso cnt > 0 then
+          let val k = cnt + idx in
+            if k < 0 then patchErr (TomlPos.Patch, "PT02", "array-of-tables index out of bounds")
+            else k
+          end
+        else idx
+      val target = TomlPath.index (aotPath, normIdx)
       val d1 = delete (d, target)
-      (* Re-index logicalPath indices > idx down by 1 for remaining AoT elements *)
+      (* Re-index logicalPath indices > normIdx down by 1 for remaining AoT elements *)
       fun reindexSegs lp =
         case TomlCst.dropPrefix (segs, lp) of
           SOME (TomlPath.Index k :: rest) =>
-            if k > idx then segs @ (TomlPath.Index (k - 1) :: rest) else lp
+            if k > normIdx then segs @ (TomlPath.Index (k - 1) :: rest) else lp
         | _ => lp
       fun reindexKind kind =
         case kind of
           TomlCst.ArrayTableSection r =>
             if #path r = (case TomlCst.allKeys segs of SOME ks => ks | NONE => [])
-               andalso #elemIndex r > idx then
+               andalso #elemIndex r > normIdx then
               TomlCst.ArrayTableSection {
                 cleanHeaderSpan = #cleanHeaderSpan r, headerTrivia = #headerTrivia r,
                 indent = #indent r, path = #path r, elemIndex = #elemIndex r - 1,
@@ -424,6 +532,7 @@ struct
 
   fun setHeaderComment (d : doc, p : TomlPath.path, cmtOpt : string option) : doc =
     let
+      val () = Option.app (TomlEmitter.validateCommentText true) cmtOpt
       val segs = TomlPath.segments p
       val nl = #defaultLineEnding d
       fun patch [] = NONE
@@ -483,9 +592,60 @@ struct
                 | NONE => Option.map (fn r => sec :: r) (patch rest)
               end
     in
-      case patch (#sections d) of
-        SOME secs' => TomlCst.withDocSections (d, secs', 0, 0)
-      | NONE => patchErr (TomlPos.Patch, "PT20", "path not found for setHeaderComment: " ^ TomlPath.toString p)
+      if List.null segs then
+        case #sections d of
+          rootSec :: rest =>
+            (case #entries rootSec of
+               e :: es =>
+                 let
+                   val blanks = keepLeadingBlanks (#headerTrivia e, nl)
+                   val newTriv = blanks ^ formatHeaderCommentBlock (#indent e, nl, cmtOpt)
+                   val e' = {cleanLineSpan = NONE, headerTrivia = newTriv, indent = #indent e,
+                             keyParts = #keyParts e, keyRaw = #keyRaw e, eqRaw = #eqRaw e,
+                             value = #value e, wsBeforeComment = #wsBeforeComment e,
+                             inlineComment = #inlineComment e, lineEnding = #lineEnding e}
+                   val root' = {id = #id rootSec, cleanSectionSpan = NONE, kind = #kind rootSec,
+                                logicalPath = #logicalPath rootSec, entries = e' :: es}
+                 in
+                   TomlCst.withDocSections (d, root' :: rest, 0, 0)
+                 end
+             | [] =>
+                 (case rest of
+                    firstSec :: tailSecs =>
+                      let
+                        val newKind =
+                          case #kind firstSec of
+                            TomlCst.StandardSection r =>
+                              let val newTriv = keepLeadingBlanks (#headerTrivia r, nl) ^ formatHeaderCommentBlock (#indent r, nl, cmtOpt) in
+                                TomlCst.StandardSection {cleanHeaderSpan = NONE, headerTrivia = newTriv, indent = #indent r,
+                                                         path = #path r, headerRaw = #headerRaw r, wsBeforeComment = #wsBeforeComment r,
+                                                         inlineComment = #inlineComment r, headerLineEnding = #headerLineEnding r}
+                              end
+                          | TomlCst.ArrayTableSection r =>
+                              let val newTriv = keepLeadingBlanks (#headerTrivia r, nl) ^ formatHeaderCommentBlock (#indent r, nl, cmtOpt) in
+                                TomlCst.ArrayTableSection {cleanHeaderSpan = NONE, headerTrivia = newTriv, indent = #indent r,
+                                                           path = #path r, elemIndex = #elemIndex r, headerRaw = #headerRaw r,
+                                                           wsBeforeComment = #wsBeforeComment r, inlineComment = #inlineComment r,
+                                                           headerLineEnding = #headerLineEnding r}
+                              end
+                          | TomlCst.RootSection => TomlCst.RootSection
+                        val first' = {id = #id firstSec, cleanSectionSpan = NONE, kind = newKind,
+                                      logicalPath = #logicalPath firstSec, entries = #entries firstSec}
+                      in
+                        TomlCst.withDocSections (d, rootSec :: first' :: tailSecs, 0, 0)
+                      end
+                  | [] =>
+                      {cfg = #cfg d, source = #source d, bomBytes = #bomBytes d, defaultLineEnding = nl,
+                       sections = #sections d, footerTrivia = formatHeaderCommentBlock ("", nl, cmtOpt),
+                       footerSpan = NONE, insertedCount = #insertedCount d, deletedCount = #deletedCount d}))
+        | [] =>
+            {cfg = #cfg d, source = #source d, bomBytes = #bomBytes d, defaultLineEnding = nl,
+             sections = [], footerTrivia = formatHeaderCommentBlock ("", nl, cmtOpt),
+             footerSpan = NONE, insertedCount = #insertedCount d, deletedCount = #deletedCount d}
+      else
+        case patch (#sections d) of
+          SOME secs' => TomlCst.withDocSections (d, secs', 0, 0)
+        | NONE => patchErr (TomlPos.Patch, "PT20", "path not found for setHeaderComment: " ^ TomlPath.toString p)
     end
 
   fun inlineComment (d : doc, p : TomlPath.path) : string option =
@@ -508,6 +668,7 @@ struct
 
   fun setInlineComment (d : doc, p : TomlPath.path, cmtOpt : string option) : doc =
     let
+      val () = Option.app (TomlEmitter.validateCommentText false) cmtOpt
       val segs = TomlPath.segments p
       val (ws, stored) =
         case cmtOpt of
@@ -564,6 +725,7 @@ struct
 
   fun setFooterComment (d : doc, cmtOpt : string option) : doc =
     let
+      val () = Option.app (TomlEmitter.validateCommentText true) cmtOpt
       val nl = #defaultLineEnding d
       val newFooter =
         case cmtOpt of
@@ -657,16 +819,54 @@ struct
     end
 
   fun setArrayLayout (d : doc, p : TomlPath.path, layout : array_layout) : doc =
-    replaceEntryRendered (d, p, fn v =>
-      case v of
-        Toml.Array xs =>
-          TomlCst.DirtyArray {
-            layout = layout,
-            indent = "",
-            trailingComma = (layout = MultiLine),
-            items = List.map (fn x => {leadingTrivia = "", value = TomlCst.makeFreshVal (d, x), inlineComment = NONE}) xs
-          }
-      | _ => patchErr (TomlPos.Patch, "PT25", "setArrayLayout target is not an Array"))
+    let
+      val segs = TomlPath.segments p
+      fun patch [] = NONE
+        | patch (sec :: rest) =
+            let
+              fun patchEnt [] = NONE
+                | patchEnt (e :: es) =
+                    if TomlCst.entryFullPath (sec, e) = segs then
+                      let
+                        val ind = #indent e
+                        val newVal =
+                          case #value e of
+                            TomlCst.CleanVal {span = (lo, hi), value = Toml.Array _} =>
+                              (case TomlCst.expandCleanArray (#cfg d, #source d, lo, hi, ind) of
+                                 TomlCst.DirtyArray {items, ...} =>
+                                   TomlCst.DirtyArray {layout = layout, indent = ind, trailingComma = (layout = MultiLine), items = items}
+                               | other => other)
+                          | TomlCst.DirtyArray {items, ...} =>
+                              TomlCst.DirtyArray {layout = layout, indent = ind, trailingComma = (layout = MultiLine), items = items}
+                          | TomlCst.DirtyScalar {value = Toml.Array xs, ...} =>
+                              TomlCst.DirtyArray {
+                                layout = layout, indent = ind, trailingComma = (layout = MultiLine),
+                                items = List.map (fn x => {leadingTrivia = "", value = TomlCst.makeFreshVal (d, x), inlineComment = NONE}) xs
+                              }
+                          | _ => patchErr (TomlPos.Patch, "PT25", "setArrayLayout target is not an Array")
+                      in
+                        SOME ({cleanLineSpan = NONE, headerTrivia = #headerTrivia e, indent = ind,
+                               keyParts = #keyParts e, keyRaw = #keyRaw e, eqRaw = #eqRaw e,
+                               value = newVal, wsBeforeComment = #wsBeforeComment e,
+                               inlineComment = #inlineComment e, lineEnding = #lineEnding e} :: es)
+                      end
+                    else Option.map (fn es' => e :: es') (patchEnt es)
+            in
+              case patchEnt (#entries sec) of
+                SOME es' =>
+                  SOME ({id = #id sec, cleanSectionSpan = NONE, kind = #kind sec,
+                         logicalPath = #logicalPath sec, entries = es'} :: rest)
+              | NONE => Option.map (fn r => sec :: r) (patch rest)
+            end
+    in
+      case patch (#sections d) of
+        SOME secs' => TomlCst.withDocSections (d, secs', 0, 0)
+      | NONE =>
+          (case get (d, p) of
+             SOME (Toml.Array _) => patchErr (TomlPos.Patch, "PT22", "style update requires direct key-value entry: " ^ TomlPath.toString p)
+           | SOME _ => patchErr (TomlPos.Patch, "PT25", "setArrayLayout target is not an Array")
+           | NONE => patchErr (TomlPos.Patch, "PT22", "path not found for style update: " ^ TomlPath.toString p))
+    end
 
   fun setTableForm (d : doc, p : TomlPath.path, form : table_form) : doc =
     let
@@ -679,78 +879,52 @@ struct
         case TomlCst.allKeys segs of
           SOME xs => if List.null xs then patchErr (TomlPos.Patch, "PT26", "cannot change form of root table") else xs
         | NONE => patchErr (TomlPos.Patch, "PT26", "setTableForm requires key-only path")
+      val () =
+        case form of
+          DottedKeys =>
+            if List.null kvs then
+              patchErr (TomlPos.Patch, "PT27", "cannot represent empty table as dotted keys")
+            else ()
+        | MultilineInlineTable =>
+            (case TomlConfig.versionOf (#cfg d) of
+               TomlConfig.V1_1 => ()
+             | TomlConfig.V1_0 => patchErr (TomlPos.VersionError, "V104", "MultilineInlineTable requires TOML 1.1.0"))
+        | _ => ()
       val dWithout = delete (d, p)
       val nl = #defaultLineEnding dWithout
     in
       case form of
         StandardHeader => set (dWithout, p, Toml.Table kvs)
       | InlineTable =>
-          let
-            val opts = TomlCst.emitConfigForDoc dWithout
-            val rendered = TomlCst.renderTomlValInline opts (Toml.Table kvs)
-            val entry : TomlCst.cst_entry = {
-              cleanLineSpan = NONE, headerTrivia = "", indent = "",
-              keyParts = ks, keyRaw = TomlEmitter.formatDottedKey ks, eqRaw = " = ",
-              value = TomlCst.DirtyScalar {rendered = rendered, value = Toml.Table kvs},
-              wsBeforeComment = "", inlineComment = NONE, lineEnding = nl
-            }
-            val secs = #sections dWithout
-            val secs' =
-              case secs of
-                rootSec :: rest =>
-                  let val fixed = TomlCst.ensureSectionEndsWithNl (nl, rootSec) in
-                    {id = #id fixed, cleanSectionSpan = NONE, kind = #kind fixed,
-                     logicalPath = #logicalPath fixed, entries = #entries fixed @ [entry]} :: rest
-                  end
-              | [] => secs
-          in
-            TomlCst.withDocSections (dWithout, secs', 1, 0)
-          end
+          if hasParentEntryOrInline (dWithout, ks) then set (dWithout, p, Toml.Table kvs)
+          else
+            let
+              val opts = TomlCst.emitConfigForDoc dWithout
+              val rendered = TomlCst.renderTomlValInline opts (Toml.Table kvs)
+            in
+              insertEntriesInParentOrRoot (dWithout, ks, fn (ind, keyParts) =>
+                [{cleanLineSpan = NONE, headerTrivia = "", indent = ind,
+                  keyParts = keyParts, keyRaw = TomlEmitter.formatDottedKey keyParts, eqRaw = " = ",
+                  value = TomlCst.DirtyScalar {rendered = rendered, value = Toml.Table kvs},
+                  wsBeforeComment = "", inlineComment = NONE, lineEnding = nl}])
+            end
       | MultilineInlineTable =>
           let
-            val () =
-              case TomlConfig.versionOf (#cfg dWithout) of
-                TomlConfig.V1_1 => ()
-              | TomlConfig.V1_0 => patchErr (TomlPos.VersionError, "V104", "MultilineInlineTable requires TOML 1.1.0")
             val inlineEnts =
               List.map (fn (k, vv) => {
                 leadingTrivia = "", keyParts = [k], keyRaw = TomlEmitter.formatKey k,
                 eqRaw = " = ", value = TomlCst.makeFreshVal (dWithout, vv), inlineComment = NONE
               }) kvs
-            val entry : TomlCst.cst_entry = {
-              cleanLineSpan = NONE, headerTrivia = "", indent = "",
-              keyParts = ks, keyRaw = TomlEmitter.formatDottedKey ks, eqRaw = " = ",
-              value = TomlCst.DirtyInlineTable {multiline = true, indent = "", trailingComma = true, entries = inlineEnts},
-              wsBeforeComment = "", inlineComment = NONE, lineEnding = nl
-            }
-            val secs = #sections dWithout
-            val secs' =
-              case secs of
-                rootSec :: rest =>
-                  let val fixed = TomlCst.ensureSectionEndsWithNl (nl, rootSec) in
-                    {id = #id fixed, cleanSectionSpan = NONE, kind = #kind fixed,
-                     logicalPath = #logicalPath fixed, entries = #entries fixed @ [entry]} :: rest
-                  end
-              | [] => secs
           in
-            TomlCst.withDocSections (dWithout, secs', 1, 0)
+            insertEntriesInParentOrRoot (dWithout, ks, fn (ind, keyParts) =>
+              [{cleanLineSpan = NONE, headerTrivia = "", indent = ind,
+                keyParts = keyParts, keyRaw = TomlEmitter.formatDottedKey keyParts, eqRaw = " = ",
+                value = TomlCst.DirtyInlineTable {multiline = true, indent = ind, trailingComma = true, entries = inlineEnts},
+                wsBeforeComment = "", inlineComment = NONE, lineEnding = nl}])
           end
       | DottedKeys =>
-          let
-            val newEntries =
-              List.map (fn (k, vv) => TomlCst.buildFreshEntry (dWithout, "", ks @ [k], vv)) kvs
-            val secs = #sections dWithout
-            val secs' =
-              case secs of
-                rootSec :: rest =>
-                  let val fixed = TomlCst.ensureSectionEndsWithNl (nl, rootSec) in
-                    {id = #id fixed, cleanSectionSpan = NONE, kind = #kind fixed,
-                     logicalPath = #logicalPath fixed, entries = #entries fixed @ newEntries} :: rest
-                  end
-              | [] => secs
-          in
-            TomlCst.withDocSections (dWithout, secs', List.length newEntries, 0)
-          end
+          insertEntriesInParentOrRoot (dWithout, ks, fn (ind, keyParts) =>
+            List.map (fn (k, vv) => TomlCst.buildFreshEntry (dWithout, ind, keyParts @ [k], vv)) kvs)
     end
 
   (* ---- Atomic persistence ---- *)

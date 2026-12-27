@@ -1,6 +1,5 @@
 (* High-level TOML 1.1.0 / 1.0.0 data values, parsing, encoding, `lib/pretty`
-   syntax-annotated layout, `lib/json` interoperability, and native `toml-test`
-   tagged-JSON codecs.
+   layout, `lib/json` bridges, and `toml-test` tagged-JSON codecs.
 
    Tables preserve key insertion order, integers are arbitrary-precision
    `IntInf.int`, floats are IEEE-754 `real`, and all four TOML temporal types
@@ -104,9 +103,11 @@ sig
      values as strings and mapping non-finite floats to `Json.Null`). *)
   val toJson : value -> Json.value
 
-  (* `toJsonStrict v` converts `v` into a `Json.value`, raising
-     `TomlPos.TomlError` (`Serialization`) on non-finite floats or temporal
-     values that have no native JSON type. *)
+  (* `toJsonStrict v` converts `v` into a `Json.value`, rejecting values with
+     no native JSON representation.
+
+     Raises: `TomlPos.TomlError` (`Serialization`) on non-finite floats or
+     temporal values. *)
   val toJsonStrict : value -> Json.value
 
   (* `fromJson policy j` converts a `Json.value` into a `Toml.value` under

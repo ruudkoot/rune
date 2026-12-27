@@ -21,10 +21,10 @@ structure MathTables :> MATH_TABLES
 | --- | --- | --- |
 | [`MathTables`](../str/MathTables.md) |  | [lib/math/data/math\_tables.sml](../../../../../lib/math/data/math_tables.sml) |
 
-Consolidated pure-lookup hooks for optional external PARI/GP mathematical
-data packages (`seadata`, `elldata`, `galdata`, `galpol`, `nflistdata`,
-`nftables`), bridging [`MathData`](../str/MathData.md) (`lib/math/data`) to pure
-`lib/math/{poly,nf,curve}`.
+Consolidated pure-lookup hooks for external PARI/GP math data packages.
+
+Bridges [`MathData`](../str/MathData.md) (`lib/math/data`) to pure `lib/math/{poly,nf,curve}` for
+`seadata`, `elldata`, `galdata`, `galpol`, `nflistdata`, and `nftables`.
 
 **Equivalents** PARI/GP `datadir`, `seadata`, `elldata`, `galdata`, `galpol`,
 `nflistdata`, `nftables`.

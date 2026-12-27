@@ -21,9 +21,11 @@ structure UnitRegistry :> UNIT_REGISTRY
 | --- | --- | --- |
 | [`UnitRegistry`](../str/UnitRegistry.md) | Immutable persistent unit registries, unit systems, Pint/Astropy-style equivalency contexts, and declarative Pint-style definition DSL. | [lib/units/unit\_registry.sml](../../../../lib/units/unit_registry.sml) |
 
-Immutable persistent unit registries, unit systems (SI, CGS/Gaussian/ESU/EMU,
-Imperial, US Customary, Astronomical, Atomic, Planck, Typography, IEC),
-Pint/Astropy-style domain equivalency contexts, and declarative registry DSL.
+Immutable persistent unit registries, unit systems, and equivalency contexts.
+
+Covers 13 built-in unit systems (SI, CGS/Gaussian/ESU/EMU, Imperial,
+US Customary, Nautical, Astronomical, Atomic, Planck, Typography, IEC),
+Pint/Astropy-style domain equivalency contexts, and a declarative DSL.
 
 ## Contents
 

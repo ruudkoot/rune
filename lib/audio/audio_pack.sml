@@ -184,44 +184,51 @@ struct
     if Real.isNan x then 0
     else Real.round x handle Overflow => if x < 0.0 then ~1073741824 else 1073741823
 
-  fun writeSampleF64ArrWith (scale : scale_mode, fmt : sample_format, a : Word8Array.array, off : int, x : real, ditherLsb : real, truncate : bool) : unit =
+  (* Quantizes `x` (plus `ditherLsb` in target LSB units) to `fmt`, writes it to
+     `a` at `off`, and returns the quantized sample value in signed target LSB units. *)
+  fun writeSampleQuantizedArrWith (scale : scale_mode, fmt : sample_format, a : Word8Array.array, off : int, x : real, ditherLsb : real, truncate : bool) : real =
     let
+      val d = if Real.isFinite ditherLsb then ditherLsb else 0.0
       fun qInt (scaled : real) : int =
-        let val s = scaled + ditherLsb
+        let val s = scaled + d
         in
-          if truncate then Real.trunc s handle Overflow => if s < 0.0 then ~1073741824 else 1073741823
+          if Real.isNan s then 0
+          else if truncate then
+            (Real.trunc s handle Overflow => if s < 0.0 then ~1073741824 else 1073741823)
           else roundToInt s
         end
     in
       case fmt of
         U8 =>
           let
-            val k = case scale of AsymmetricFullScale => 128.0 | Symmetric => 127.0
+            val (k, lo) = case scale of AsymmetricFullScale => (128.0, ~128) | Symmetric => (127.0, ~127)
             val c = clampReal (~1.0, 1.0, x)
-            val u = clampInt (0, 255, qInt (128.0 + c * k))
-          in Word8Array.update (a, off, Word8.fromInt u) end
+            val s = clampInt (lo, 127, qInt (c * k))
+            val u = clampInt (0, 255, 128 + s)
+          in Word8Array.update (a, off, Word8.fromInt u); Real.fromInt (u - 128) end
       | S8 =>
           let
             val (k, lo) = case scale of AsymmetricFullScale => (128.0, ~128) | Symmetric => (127.0, ~127)
             val s = clampInt (lo, 127, qInt (clampReal (~1.0, 1.0, x) * k))
-          in Word8Array.update (a, off, Word8.fromInt (if s < 0 then s + 256 else s)) end
+          in Word8Array.update (a, off, Word8.fromInt (if s < 0 then s + 256 else s)); Real.fromInt s end
       | S16 =>
           let
             val (k, lo) = case scale of AsymmetricFullScale => (32768.0, ~32768) | Symmetric => (32767.0, ~32767)
             val s = clampInt (lo, 32767, qInt (clampReal (~1.0, 1.0, x) * k))
-          in Binary.setU16LE (a, off, s) end
+          in Binary.setU16LE (a, off, s); Real.fromInt s end
       | S24 =>
           let
             val (k, lo) = case scale of AsymmetricFullScale => (8388608.0, ~8388608) | Symmetric => (8388607.0, ~8388607)
             val s = clampInt (lo, 8388607, qInt (clampReal (~1.0, 1.0, x) * k))
-          in Binary.setU24LE (a, off, s) end
+          in Binary.setU24LE (a, off, s); Real.fromInt s end
       | S24In32 =>
           let
             val (k, lo) = case scale of AsymmetricFullScale => (8388608.0, ~8388608) | Symmetric => (8388607.0, ~8388607)
             val s = clampInt (lo, 8388607, qInt (clampReal (~1.0, 1.0, x) * k))
           in
             Word8Array.update (a, off, 0w0);
-            Binary.setU24LE (a, off + 1, s)
+            Binary.setU24LE (a, off + 1, s);
+            Real.fromInt s
           end
       | S32 =>
           let
@@ -229,10 +236,12 @@ struct
               case scale of
                 AsymmetricFullScale => (2147483648.0, minI32)
               | Symmetric => (2147483647.0, IntInf.~ maxI32)
-            val scaled = clampReal (~1.0, 1.0, x) * k + ditherLsb
+            val scaled = clampReal (~1.0, 1.0, x) * k + d
             val mode = if truncate then IEEEReal.TO_ZERO else IEEEReal.TO_NEAREST
             val vInf =
               if Real.isNan scaled then IntInf.fromInt 0
+              else if scaled <= ~2147483648.0 then lo
+              else if scaled >= 2147483647.0 then maxI32
               else Real.toLargeInt mode scaled
             val clamped =
               if IntInf.< (vInf, lo) then lo
@@ -240,10 +249,13 @@ struct
               else vInf
             val uInf = if IntInf.< (clamped, IntInf.fromInt 0) then IntInf.+ (clamped, pow32Inf) else clamped
             val w = Word32.fromLargeInt uInf
-          in Binary.setU32LE (a, off, w) end
-      | F32 => BinaryFloat.setF32LE (a, off, x)
-      | F64 => BinaryFloat.setF64LE (a, off, x)
+          in Binary.setU32LE (a, off, w); Real.fromLargeInt clamped end
+      | F32 => (BinaryFloat.setF32LE (a, off, x); x)
+      | F64 => (BinaryFloat.setF64LE (a, off, x); x)
     end
+
+  fun writeSampleF64ArrWith (scale : scale_mode, fmt : sample_format, a : Word8Array.array, off : int, x : real, ditherLsb : real, truncate : bool) : unit =
+    ignore (writeSampleQuantizedArrWith (scale, fmt, a, off, x, ditherLsb, truncate))
 
   fun writeSampleF64Arr (fmt, a, off, x) =
     writeSampleF64ArrWith (AsymmetricFullScale, fmt, a, off, x, 0.0, false)

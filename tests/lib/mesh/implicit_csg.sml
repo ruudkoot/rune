@@ -301,11 +301,84 @@ struct
         singularErr andalso limitErr)
     end
 
+  fun testAuditRegressions () =
+    let
+      (* 1. Solid voxelization of odd-resolution axis-aligned box must fill center voxel (1,1,1) *)
+      val box = MeshPrim.box {width = 2.0, height = 2.0, depth = 2.0}
+      val vg = MeshImplicit.voxelize {limits = MeshLimits.default, resolution = 3, solid = true} box
+      val centerIdx = 1 + (#nx vg) * (1 + (#ny vg) * 1)
+      val all27Filled =
+        #nx vg = 3 andalso #ny vg = 3 andalso #nz vg = 3
+        andalso Word8Vector.sub (#occupied vg, centerIdx) = 0w1
+        andalso Word8Vector.foldl (fn (b, acc) => if b <> 0w0 then acc + 1 else acc) 0 (#occupied vg) = 27
+
+      (* 2. marchingCubesAffine works at Angstrom scale (1e-10) without false singular rejection *)
+      val nA = 12
+      val ang = 1.0e~10
+      val hA = (3.2 * ang) / Real.fromInt (nA - 1)
+      val axA = Geom3d.vec3 (hA, 0.0, 0.0)
+      val ayA = Geom3d.vec3 (0.2 * hA, hA, 0.0)
+      val azA = Geom3d.vec3 (0.0, ~0.15 * hA, hA)
+      val orgA = Geom3d.vec3 (
+        ~0.5 * Real.fromInt (nA - 1) * (#dx axA + #dx ayA + #dx azA),
+        ~0.5 * Real.fromInt (nA - 1) * (#dy axA + #dy ayA + #dy azA),
+        ~0.5 * Real.fromInt (nA - 1) * (#dz axA + #dz ayA + #dz azA)
+      )
+      val valsA = RealVector.tabulate (nA * nA * nA, fn idx =>
+        let
+          val ix = idx mod nA
+          val rem = idx div nA
+          val iy = rem mod nA
+          val iz = rem div nA
+          val fx = Real.fromInt ix val fy = Real.fromInt iy val fz = Real.fromInt iz
+          val px = #dx orgA + fx * #dx axA + fy * #dx ayA + fz * #dx azA
+          val py = #dy orgA + fx * #dy axA + fy * #dy ayA + fz * #dy azA
+          val pz = #dz orgA + fx * #dz axA + fy * #dz ayA + fz * #dz azA
+        in
+          Geom3d.norm3 {dx = px, dy = py, dz = pz} - ang
+        end)
+      val mAng = MeshImplicit.marchingCubesAffine {isoLevel = 0.0} {
+        counts = (nA, nA, nA), origin = orgA, axes = (axA, ayA, azA),
+        values = valsA, limits = MeshLimits.default
+      }
+      val repAng = MeshRepair.inspect {checkSelfIntersections = false} mAng
+
+      (* 3. Tiny-scale (1e-14) SDF marchingCubes avoids 1e-12 zero-shift distortion *)
+      val sTiny = 1.0e~14
+      val tinySdf = MeshImplicit.sampleSdf {
+        limits = MeshLimits.default,
+        bounds = {minX = ~1.5 * sTiny, minY = ~1.5 * sTiny, minZ = ~1.5 * sTiny,
+                  maxX =  1.5 * sTiny, maxY =  1.5 * sTiny, maxZ =  1.5 * sTiny},
+        nx = 11, ny = 11, nz = 11
+      } (MeshImplicit.sdfSphere {center = Geom3d.origin3, radius = sTiny})
+      val mTinyMc = MeshImplicit.marchingCubes {isoLevel = 0.0} tinySdf
+      val repTinyMc = MeshRepair.inspect {checkSelfIntersections = false} mTinyMc
+
+      (* 4. MC33 cell where trilinear saddle connects already-connected corners must NOT create false tunnel *)
+      val noTunnelGrid : MeshImplicit.sdf_grid = {
+        bounds = {minX = 0.0, minY = 0.0, minZ = 0.0, maxX = 1.0, maxY = 1.0, maxZ = 1.0},
+        nx = 2, ny = 2, nz = 2,
+        (* Corners in (ix, iy, iz) order: [v0, v1, v3, v2, v4, v5, v7, v6] *)
+        values = RealVector.fromList [~0.04, ~0.147, ~0.735, 0.492, 4.276, 0.939, 4.628, ~0.641]
+      }
+      val mNoTunnel = MeshImplicit.marchingCubes {isoLevel = 0.0} noTunnelGrid
+      val repNoTunnel = MeshRepair.inspect {checkSelfIntersections = false} mNoTunnel
+    in
+      check ("voxelize solid=true fills center voxel of odd-resolution box (27/27)", all27Filled);
+      check ("marchingCubesAffine succeeds on Angstrom-scale (1e-10) triclinic sphere",
+        #isWatertight repAng andalso #isManifold repAng andalso Mesh.triangleCount mAng > 0);
+      check ("marchingCubes extracts watertight tiny-scale (1e-14) sphere cleanly",
+        #isWatertight repTinyMc andalso Mesh.triangleCount mTinyMc > 0);
+      check ("MC33 avoids false interior tunnel when bilinear saddle joins same component",
+        #connectedComponents repNoTunnel = 2)
+    end
+
   val tests =
     Test.describe "mesh/implicit_csg"
       [Test.it "MeshImplicit-SDF-MC33-DualContouring" testImplicitSdfAndExtraction,
        Test.it "MeshImplicit-marchingCubesAffine-triclinic" testAffineTriclinicMc33,
-       Test.it "MeshCsg-exact-corefine-and-plane-slicing" testExactCsgAndSlicing]
+       Test.it "MeshCsg-exact-corefine-and-plane-slicing" testExactCsgAndSlicing,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure MeshImplicitCsgTestsMain =

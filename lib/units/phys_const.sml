@@ -1,6 +1,8 @@
 (* Complete NIST CODATA 2022 fundamental physical constants and IAU 2012/2015
-   nominal astronomical constants, projected into `Quantity.t`,
-   `UncertainQuantity.t`, and (when rational) `ExactQuantity.t`.
+   nominal astronomical constants.
+
+   Projects entries into `Quantity.t`, `UncertainQuantity.t`, and (when
+   rational) `ExactQuantity.t`.
 
    Implements: PHYS_CONST *)
 structure PhysConst :> PHYS_CONST =

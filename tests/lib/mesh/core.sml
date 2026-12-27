@@ -449,12 +449,232 @@ struct
         signedVolumeOfMesh swBishop > 0.5 andalso signedVolumeOfMesh swFrenet > 0.5)
     end
 
+  fun testAuditRegressions () =
+    let
+      (* 1. Mesh.transform preserves morph target normalDeltas magnitude *)
+      val baseTri = Mesh.fromRaw {
+        name = SOME "morph_tri",
+        positions = RealVector.fromList [0.0, 0.0, 0.0,  1.0, 0.0, 0.0,  0.0, 1.0, 0.0],
+        indices = Vector.fromList [0, 1, 2],
+        normals = SOME (RealVector.fromList [0.0, 0.0, 1.0,  0.0, 0.0, 1.0,  0.0, 0.0, 1.0]),
+        tangents = NONE,
+        texcoords0 = SOME (RealVector.fromList [0.0, 0.0,  1.0, 0.0,  0.0, 1.0]),
+        texcoords1 = NONE,
+        colors = NONE,
+        joints = NONE,
+        weights = NONE,
+        materialIds = NONE,
+        morphTargets = Vector.fromList [{
+          name = SOME "tiny_delta",
+          positionDeltas = RealVector.fromList [0.0, 0.0, 0.1,  0.0, 0.0, 0.1,  0.0, 0.0, 0.1],
+          normalDeltas = SOME (RealVector.fromList [0.1, 0.0, 0.0,  0.0, 0.2, 0.0,  0.0, 0.0, 0.05]),
+          tangentDeltas = NONE
+        }],
+        customVertexAttrs = [],
+        customFaceAttrs = []
+      }
+      val xformedId = Mesh.transform (Geom3d.identity4, baseTri)
+      val ndId = valOf (#normalDeltas (Vector.sub (#morphTargets (Mesh.toRaw xformedId), 0)))
+      val morphDeltaOk =
+        approx (1.0e~12, RealVector.sub (ndId, 0), 0.1)
+        andalso approx (1.0e~12, RealVector.sub (ndId, 4), 0.2)
+        andalso approx (1.0e~12, RealVector.sub (ndId, 8), 0.05)
+
+      (* 2. Mesh.flipWinding negates tangent handedness w *)
+      val withTan = Mesh.computeTangents baseTri
+      val tanBefore = valOf (Mesh.tangents withTan)
+      val flippedTan = valOf (Mesh.tangents (Mesh.flipWinding withTan))
+      val flipTanOk =
+        approx (1.0e~12, RealVector.sub (flippedTan, 3), ~(RealVector.sub (tanBefore, 3)))
+        andalso approx (1.0e~12, RealVector.sub (flippedTan, 7), ~(RealVector.sub (tanBefore, 7)))
+        andalso approx (1.0e~12, RealVector.sub (flippedTan, 11), ~(RealVector.sub (tanBefore, 11)))
+
+      (* 3. Extreme scale normals & tangents (1e-100 and 1e100) *)
+      val tinyTri = Mesh.transform (Geom3d.scale4 (1.0e~100, 1.0e~100, 1.0e~100), baseTri)
+      val hugeTri = Mesh.transform (Geom3d.scale4 (1.0e100, 1.0e100, 1.0e100), baseTri)
+      val tinyNorms = valOf (Mesh.normals (Mesh.computeVertexNormals Mesh.AreaWeighted tinyTri))
+      val hugeNorms = valOf (Mesh.normals (Mesh.computeVertexNormals Mesh.AreaWeighted hugeTri))
+      val tinyTan = valOf (Mesh.tangents (Mesh.computeTangents (Mesh.computeVertexNormals Mesh.AreaWeighted tinyTri)))
+      val hugeTan = valOf (Mesh.tangents (Mesh.computeTangents (Mesh.computeVertexNormals Mesh.AreaWeighted hugeTri)))
+      val extremeScaleOk =
+        approx (1.0e~12, RealVector.sub (tinyNorms, 2), 1.0)
+        andalso approx (1.0e~12, RealVector.sub (hugeNorms, 2), 1.0)
+        andalso approx (1.0e~12, RealVector.sub (tinyTan, 0), 1.0)
+        andalso approx (1.0e~12, RealVector.sub (hugeTan, 0), 1.0)
+
+      (* 4. CreaseAngle rejects negative and NaN angles *)
+      val badCreaseNeg =
+        (ignore (Mesh.computeVertexNormals (Mesh.CreaseAngle ~0.1) baseTri); false)
+        handle MeshError.MeshError {category = MeshError.Degenerate, ...} => true
+      val badCreaseNan =
+        (ignore (Mesh.computeVertexNormals (Mesh.CreaseAngle (0.0 / 0.0)) baseTri); false)
+        handle MeshError.MeshError {category = MeshError.Degenerate, ...} => true
+
+      (* 5. Mesh.merge ignores Mesh.empty so attributes and name are preserved *)
+      val box = MeshPrim.box {width = 1.0, height = 1.0, depth = 1.0}
+      val mergedEmpty = Mesh.merge [Mesh.empty, box, Mesh.empty]
+      val mergeEmptyOk =
+        Mesh.triangleCount mergedEmpty = Mesh.triangleCount box
+        andalso isSome (Mesh.normals mergedEmpty)
+        andalso isSome (Mesh.texcoords0 mergedEmpty)
+        andalso Mesh.name mergedEmpty = Mesh.name box
+
+      (* 6. PolyMesh.toMesh handles normals = SOME _, faceNormals = NONE without Subscript *)
+      val pmUnindexedNorms = PolyMesh.fromRaw {
+        name = SOME "unindexed_norms",
+        positions = RealVector.fromList [0.0, 0.0, 0.0,  1.0, 0.0, 0.0,  1.0, 1.0, 0.0,  0.0, 1.0, 0.0],
+        normals = SOME (RealVector.fromList [0.0, 0.0, 1.0]),
+        texcoords = SOME (RealVector.fromList [0.0, 0.0]),
+        colors = NONE,
+        faceOffsets = Vector.fromList [0, 4],
+        facePositions = Vector.fromList [0, 1, 2, 3],
+        faceNormals = NONE,
+        faceTexcoords = NONE,
+        faceColors = NONE,
+        faceMaterialIds = NONE,
+        faceSmoothingGroups = NONE
+      }
+      val mUnindexed = PolyMesh.toMesh PolyMesh.Earcut pmUnindexedNorms
+      val unindexedOk =
+        Mesh.triangleCount mUnindexed = 2
+        andalso not (isSome (Mesh.normals mUnindexed))
+        andalso not (isSome (Mesh.texcoords0 mUnindexed))
+
+      (* 7. PolyMesh.faceNormal far from origin & extreme small scale *)
+      val off = 1.0e8
+      val farPoly = PolyMesh.fromRaw {
+        name = NONE,
+        positions = RealVector.fromList [
+          off, off, off,
+          off + 1.0, off, off,
+          off + 1.0, off + 1.0, off,
+          off, off + 1.0, off
+        ],
+        normals = NONE, texcoords = NONE, colors = NONE,
+        faceOffsets = Vector.fromList [0, 4],
+        facePositions = Vector.fromList [0, 1, 2, 3],
+        faceNormals = NONE, faceTexcoords = NONE, faceColors = NONE,
+        faceMaterialIds = NONE, faceSmoothingGroups = NONE
+      }
+      val tinyPoly = PolyMesh.fromRaw {
+        name = NONE,
+        positions = RealVector.fromList [
+          0.0, 0.0, 0.0,
+          1.0e~160, 0.0, 0.0,
+          1.0e~160, 1.0e~160, 0.0,
+          0.0, 1.0e~160, 0.0
+        ],
+        normals = NONE, texcoords = NONE, colors = NONE,
+        faceOffsets = Vector.fromList [0, 4],
+        facePositions = Vector.fromList [0, 1, 2, 3],
+        faceNormals = NONE, faceTexcoords = NONE, faceColors = NONE,
+        faceMaterialIds = NONE, faceSmoothingGroups = NONE
+      }
+      val farTinyNormOk =
+        approxVec3 (1.0e~12, PolyMesh.faceNormal (farPoly, 0), Geom3d.unitZ)
+        andalso approxVec3 (1.0e~12, PolyMesh.faceNormal (tinyPoly, 0), Geom3d.unitZ)
+
+      (* 8. PolyMesh.MinArea with collinear edge vertex & reflex vertex on diagonal *)
+      val colPoly = PolyMesh.fromRaw {
+        name = NONE,
+        positions = RealVector.fromList [
+          0.0, 0.0, 0.0,
+          0.5, 0.0, 0.0,
+          1.0, 0.0, 0.0,
+          1.0, 1.0, 0.0,
+          0.0, 1.0, 0.0
+        ],
+        normals = NONE, texcoords = NONE, colors = NONE,
+        faceOffsets = Vector.fromList [0, 5],
+        facePositions = Vector.fromList [0, 1, 2, 3, 4],
+        faceNormals = NONE, faceTexcoords = NONE, faceColors = NONE,
+        faceMaterialIds = NONE, faceSmoothingGroups = NONE
+      }
+      val mColMin = PolyMesh.toMesh PolyMesh.MinArea colPoly
+      (* Concave notch: reflex vertex 3=(0,0) lies right on segment between 1=(1,-1) and 5=(-1,1)
+         with both edges 2->3 and 3->4 on the same side of diagonal (1,5). *)
+      val reflexPoly = PolyMesh.fromRaw {
+        name = NONE,
+        positions = RealVector.fromList [
+          ~1.0, ~1.0, 0.0,
+           1.0, ~1.0, 0.0,
+           1.0, ~0.5, 0.0,
+           0.0,  0.0, 0.0,
+           1.0,  0.5, 0.0,
+          ~1.0,  1.0, 0.0
+        ],
+        normals = NONE, texcoords = NONE, colors = NONE,
+        faceOffsets = Vector.fromList [0, 6],
+        facePositions = Vector.fromList [0, 1, 2, 3, 4, 5],
+        faceNormals = NONE, faceTexcoords = NONE, faceColors = NONE,
+        faceMaterialIds = NONE, faceSmoothingGroups = NONE
+      }
+      val mReflexMin = PolyMesh.toMesh PolyMesh.MinArea reflexPoly
+      (* Exact area: 2x2 square (4.0) minus notch (1,-0.5)-(0,0)-(1,0.5) (0.5) minus top corner (1,0.5)-(1,1)-(-1,1) (0.5) = 3.0 *)
+      val minAreaOk =
+        approx (1.0e~12, surfaceAreaOfMesh mColMin, 1.0)
+        andalso approx (1.0e~12, surfaceAreaOfMesh mReflexMin, 3.0)
+
+      (* 9. MeshPrim.extrude2d top bevel is symmetric convex fillet (not concave scoop) *)
+      val bevExt = MeshPrim.extrude2d {
+        polygon = {
+          exterior = Vector.fromList [
+            Geom2d.pt (~1.0, ~1.0), Geom2d.pt (1.0, ~1.0),
+            Geom2d.pt (1.0, 1.0), Geom2d.pt (~1.0, 1.0)
+          ],
+          holes = Vector.fromList []
+        },
+        depth = 2.0,
+        bevelSize = 0.2,
+        bevelSegments = 4,
+        capped = true
+      }
+      (* Check mid-bevel ring at bottom (s=2, angle=pi/4 -> z = 0.2*(1-cos(pi/4)) ~ 0.0586)
+         and top (s=2, angle=pi/4 -> z = 1.8 + 0.2*sin(pi/4) ~ 1.9414):
+         both must have max |x| = 0.8 + 0.2*sin(pi/4) ~ 0.9414 (> 0.92, convex!). *)
+      val bevPos = Mesh.positions bevExt
+      val bevV = Mesh.vertexCount bevExt
+      fun maxAbsXInZ (zLo, zHi) =
+        let
+          fun loop (i, m) =
+            if i >= bevV then m
+            else
+              let
+                val x = Real.abs (RealVector.sub (bevPos, 3 * i))
+                val z = RealVector.sub (bevPos, 3 * i + 2)
+              in
+                if z > zLo andalso z < zHi then loop (i + 1, Real.max (m, x))
+                else loop (i + 1, m)
+              end
+        in
+          loop (0, 0.0)
+        end
+      val botMidX = maxAbsXInZ (0.04, 0.08)
+      val topMidX = maxAbsXInZ (1.92, 1.96)
+      val expectedFilletX = 0.8 + 0.2 * Math.sin (Math.pi * 0.25)
+      val topBevelConvexOk =
+        approx (1.0e~6, botMidX, expectedFilletX)
+        andalso approx (1.0e~6, topMidX, expectedFilletX)
+        andalso signedVolumeOfMesh bevExt > 7.5
+    in
+      check ("Mesh.transform preserves morph normalDeltas magnitude", morphDeltaOk);
+      check ("Mesh.flipWinding negates tangent handedness w", flipTanOk);
+      check ("Mesh extreme-scale (1e-100 & 1e100) normals and tangents stay unit finite", extremeScaleOk);
+      check ("Mesh.CreaseAngle rejects negative and NaN angles", badCreaseNeg andalso badCreaseNan);
+      check ("Mesh.merge skips Mesh.empty without dropping attributes or name", mergeEmptyOk);
+      check ("PolyMesh.toMesh handles unindexed normals/UVs without Subscript", unindexedOk);
+      check ("PolyMesh.faceNormal is accurate far from origin and at 1e-160", farTinyNormOk);
+      check ("PolyMesh.MinArea handles collinear edge and reflex-on-diagonal vertices", minAreaOk);
+      check ("MeshPrim.extrude2d top bevel forms symmetric convex quarter-circle fillet", topBevelConvexOk)
+    end
+
   val tests =
     Test.describe "mesh/core"
       [Test.it "MeshError-and-MeshLimits" testErrorAndLimits,
        Test.it "Mesh-core-ops" testMeshCore,
        Test.it "PolyMesh-ops" testPolyMesh,
-       Test.it "MeshPrim-generators" testPrimitives]
+       Test.it "MeshPrim-generators" testPrimitives,
+       Test.it "audit-regressions" testAuditRegressions]
 end
 
 structure MeshCoreTestsMain =

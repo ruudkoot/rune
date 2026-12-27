@@ -252,16 +252,28 @@ struct
       inv * p
     end
 
+  (* Cancellation-free evaluation of `x * ln(mu / x) + (x - mu)` for `x > 0`, `mu > 0`. *)
+  fun dklTerm (x : real, mu : real) : real =
+    let
+      val u = (mu - x) / x
+    in
+      if Real.abs u < 1.0e~4 then
+        let
+          val poly =
+            0.5 + u * (~(1.0 / 3.0) + u * (0.25 + u * (~(1.0 / 5.0)
+              + u * (1.0 / 6.0 + u * (~(1.0 / 7.0) + u * (1.0 / 8.0))))))
+        in
+          ~x * u * u * poly
+        end
+      else if Real.abs u < 0.25 then
+        x * (ln1p u - u)
+      else
+        x * (Math.ln mu - Math.ln x) + (x - mu)
+    end
+
   fun gammaLogPrefix (a, x) =
     if a >= 20.0 then
-      let
-        val u = (x - a) / a
-        val logPart =
-          if Real.abs u < 0.25 then a * (ln1p u - u)
-          else (a - x) + a * Math.ln (x / a)
-      in
-        logPart + 0.5 * Math.ln a - lnSqrtTwoPi - stirlingCorr a
-      end
+      dklTerm (a, x) + 0.5 * Math.ln a - lnSqrtTwoPi - stirlingCorr a
     else
       a * Math.ln x - x - Special.lgamma a
 
@@ -316,9 +328,13 @@ struct
     else if not (Real.isFinite x) then (0.0, Real.negInf)
     else if x < a + 1.0 then
       let
-        val logP = Real.min (0.0, gammaLogPrefix (a, x) + Math.ln (gammaSeriesSum (a, x)))
+        val gs = gammaSeriesSum (a, x)
+        val logP =
+          if gs <= 0.0 orelse not (Real.isFinite gs) then Real.negInf
+          else Real.min (0.0, gammaLogPrefix (a, x) + Math.ln gs)
         val logQ =
-          if logP < ~lnTwo then Special.log1mexp (~logP)
+          if Real.== (logP, Real.negInf) then 0.0
+          else if logP < ~lnTwo then Special.log1mexp (~logP)
           else
             let val p = Math.exp logP
             in if p >= 1.0 then Real.negInf else Math.ln (1.0 - p) end
@@ -327,9 +343,13 @@ struct
       end
     else
       let
-        val logQ = Real.min (0.0, gammaLogPrefix (a, x) + Math.ln (gammaCfVal (a, x)))
+        val gcf = gammaCfVal (a, x)
+        val logQ =
+          if gcf <= 0.0 orelse not (Real.isFinite gcf) then Real.negInf
+          else Real.min (0.0, gammaLogPrefix (a, x) + Math.ln gcf)
         val logP =
-          if logQ < ~lnTwo then Special.log1mexp (~logQ)
+          if Real.== (logQ, Real.negInf) then 0.0
+          else if logQ < ~lnTwo then Special.log1mexp (~logQ)
           else
             let val q = Math.exp logQ
             in if q >= 1.0 then Real.negInf else Math.ln (1.0 - q) end
@@ -337,14 +357,44 @@ struct
         (logP, logQ)
       end
 
-  fun betaCfVal (a, b, x) =
+  fun xMinusLn1p (r : real) : real =
+    if Real.abs r < 1.0e~4 then
+      r * r * (0.5 + r * (~(1.0 / 3.0) + r * (0.25 + r * (~0.2
+        + r * (1.0 / 6.0 + r * (~(1.0 / 7.0) + r * 0.125))))))
+    else r - ln1p r
+
+  (* Cancellation-free ln B(a, b) avoiding lgamma(q) - lgamma(p + q) loss when
+     p < 10 and q >= 20. *)
+  fun lbetaSafe (a : real, b : real) : real =
+    if Real.isNan a orelse Real.isNan b orelse a <= 0.0 orelse b <= 0.0 then nan
+    else if not (Real.isFinite a) orelse not (Real.isFinite b) then Real.negInf
+    else
+      let
+        val p = Real.min (a, b)
+        val q = Real.max (a, b)
+      in
+        if p >= 10.0 then Special.lbeta (a, b)
+        else if q >= 20.0 then
+          let
+            val r = p / q
+            val scSum = if q > 1.0e150 then 0.0 else stirlingCorr (q + p)
+          in
+            Special.lgamma p - p * Math.ln q + q * xMinusLn1p r
+            - (p - 0.5) * ln1p r + stirlingCorr q - scSum
+          end
+        else Special.lbeta (a, b)
+      end
+
+  fun betaCfVal2 (a, b, x, oneMinusX) =
     let
       val tiny = 1.0e~300
       val qab = a + b
       val qap = a + 1.0
       val qam = a - 1.0
       val c0 = 1.0
-      val d0Raw = 1.0 - qab * x / qap
+      val d0Raw =
+        if x > 0.5 then ((1.0 - b) + qab * oneMinusX) / qap
+        else 1.0 - qab * x / qap
       val d0 = 1.0 / (if Real.abs d0Raw < tiny then tiny else d0Raw)
       fun loop (m, c, d, h) =
         if m > 4000 then h
@@ -373,26 +423,50 @@ struct
       loop (1, c0, d0, d0)
     end
 
-  fun logBetaIRaw (a, b, x) =
+  fun logBetaIRaw2 (a, b, x, oneMinusX) =
     let
-      val logFront = a * Math.ln x + b * ln1p (~x) - Special.lbeta (a, b)
-      val cf = betaCfVal (a, b, x)
+      val logX = if x > 0.5 then ln1p (~oneMinusX) else Math.ln x
+      val log1mX = if oneMinusX > 0.5 then ln1p (~x) else Math.ln oneMinusX
+      val logFront = a * logX + b * log1mX - lbetaSafe (a, b)
+      val cf = betaCfVal2 (a, b, x, oneMinusX)
     in
-      Real.min (0.0, logFront + Math.ln (cf / a))
+      if cf <= 0.0 orelse not (Real.isFinite cf) then Real.negInf
+      else Real.min (0.0, logFront + Math.ln (cf / a))
     end
 
-  fun logBetaI (a, b, x) =
+  fun logBetaI2 (a, b, x, oneMinusX) =
     if x <= 0.0 then Real.negInf
-    else if x >= 1.0 then 0.0
-    else if x <= (a + 1.0) / (a + b + 2.0) then logBetaIRaw (a, b, x)
+    else if oneMinusX <= 0.0 then 0.0
     else
       let
-        val logOther = logBetaIRaw (b, a, 1.0 - x)
+        val useDirect =
+          if x <= 0.5 then x <= (a + 1.0) / (a + b + 2.0)
+          else oneMinusX >= (b + 1.0) / (a + b + 2.0)
       in
-        if Real.== (logOther, Real.negInf) then 0.0
-        else if logOther >= 0.0 then Real.negInf
-        else Special.log1mexp (~logOther)
+        if useDirect then logBetaIRaw2 (a, b, x, oneMinusX)
+        else
+          let
+            val logOther = logBetaIRaw2 (b, a, oneMinusX, x)
+          in
+            if Real.== (logOther, Real.negInf) then 0.0
+            else if logOther >= 0.0 then Real.negInf
+            else Special.log1mexp (~logOther)
+          end
       end
+
+  fun logBetaI (a, b, x) = logBetaI2 (a, b, x, 1.0 - x)
+
+  fun safeZ (x : real, loc : real, scale : real) : real =
+    let val d = x - loc
+    in if Real.isFinite d then d / scale else x / scale - loc / scale end
+
+  fun log1pSq (u : real) : real =
+    let val au = Real.abs u
+    in
+      if au > 1.0e100 then 2.0 * Math.ln au
+      else if au > 1.0e8 then 2.0 * Math.ln au + ln1p (1.0 / (au * au))
+      else ln1p (au * au)
+    end
 
   (* ---- Continuous logPdf and pdf ---- *)
 
@@ -403,7 +477,14 @@ struct
       else if Real.== (a, 1.0) then Math.ln rate
       else Real.negInf
     else if not (Real.isFinite x) then Real.negInf
-    else a * Math.ln rate - Special.lgamma a + (a - 1.0) * Math.ln x - rate * x
+    else
+      let val rx = rate * x
+      in
+        if a >= 20.0 andalso Real.isFinite rx andalso rx > 0.0 then
+          gammaLogPrefix (a, rx) - Math.ln x
+        else
+          a * Math.ln rate - Special.lgamma a + (a - 1.0) * Math.ln x - rx
+      end
 
   fun logPdf (d : t) (x : real) : real =
     let val () = validate d
@@ -414,17 +495,18 @@ struct
           Normal {mu, sigma} =>
             if not (Real.isFinite x) then Real.negInf
             else
-              let val z = (x - mu) / sigma
+              let val z = safeZ (x, mu, sigma)
               in ~lnSqrtTwoPi - Math.ln sigma - 0.5 * z * z end
         | Uniform {a, b} =>
-            if x >= a andalso x <= b then ~(Math.ln (b - a)) else Real.negInf
+            if x >= a andalso x <= b then
+              let val span = b - a
+              in if Real.isFinite span then ~(Math.ln span) else ~(Math.ln (0.5 * b - 0.5 * a) + lnTwo) end
+            else Real.negInf
         | StudentT {df} =>
             if not (Real.isFinite x) then Real.negInf
             else
-              Special.lgamma (0.5 * (df + 1.0))
-              - Special.lgamma (0.5 * df)
-              - 0.5 * Math.ln (df * Math.pi)
-              - 0.5 * (df + 1.0) * ln1p ((x * x) / df)
+              ~(lbetaSafe (0.5 * df, 0.5)) - 0.5 * Math.ln df
+              - 0.5 * (df + 1.0) * log1pSq (x / Math.sqrt df)
         | ChiSquare {df} => logPdfGamma (0.5 * df, 0.5, x)
         | FisherF {df1, df2} =>
             if x < 0.0 then Real.negInf
@@ -437,12 +519,16 @@ struct
               let
                 val h1 = 0.5 * df1
                 val h2 = 0.5 * df2
-                val ratio = (df1 / df2) * x
+                val logR = Math.ln df1 - Math.ln df2 + Math.ln x
               in
-                h1 * Math.ln (df1 / df2)
-                + (h1 - 1.0) * Math.ln x
-                - (h1 + h2) * ln1p ratio
-                - Special.lbeta (h1, h2)
+                if logR > 37.0 then
+                  ~h2 * logR - Math.ln x - lbetaSafe (h1, h2)
+                  - (h1 + h2) * safeExp (~logR)
+                else
+                  h1 * (Math.ln df1 - Math.ln df2)
+                  + (h1 - 1.0) * Math.ln x
+                  - (h1 + h2) * Special.log1pexp logR
+                  - lbetaSafe (h1, h2)
               end
         | Exponential {rate} =>
             if x < 0.0 orelse not (Real.isFinite x) then Real.negInf else Math.ln rate - rate * x
@@ -451,19 +537,19 @@ struct
             if x < 0.0 orelse x > 1.0 then Real.negInf
             else if Real.== (x, 0.0) then
               if alpha < 1.0 then Real.posInf
-              else if Real.== (alpha, 1.0) then ~(Special.lbeta (alpha, beta))
+              else if Real.== (alpha, 1.0) then ~(lbetaSafe (alpha, beta))
               else Real.negInf
             else if Real.== (x, 1.0) then
               if beta < 1.0 then Real.posInf
-              else if Real.== (beta, 1.0) then ~(Special.lbeta (alpha, beta))
+              else if Real.== (beta, 1.0) then ~(lbetaSafe (alpha, beta))
               else Real.negInf
             else
-              (alpha - 1.0) * Math.ln x + (beta - 1.0) * ln1p (~x) - Special.lbeta (alpha, beta)
+              (alpha - 1.0) * Math.ln x + (beta - 1.0) * ln1p (~x) - lbetaSafe (alpha, beta)
         | LogNormal {muLog, sigmaLog} =>
             if x <= 0.0 orelse not (Real.isFinite x) then Real.negInf
             else
               let val lx = Math.ln x
-                  val z = (lx - muLog) / sigmaLog
+                  val z = safeZ (lx, muLog, sigmaLog)
               in ~lnSqrtTwoPi - Math.ln sigmaLog - lx - 0.5 * z * z end
         | Weibull {shape, scale} =>
             if x < 0.0 orelse not (Real.isFinite x) then Real.negInf
@@ -472,24 +558,29 @@ struct
               else if Real.== (shape, 1.0) then ~(Math.ln scale)
               else Real.negInf
             else
-              let val z = x / scale
-              in Math.ln shape - Math.ln scale + (shape - 1.0) * Math.ln z - Math.pow (z, shape) end
+              let
+                val logZ = Math.ln x - Math.ln scale
+                val logPow = shape * logZ
+              in
+                if logPow > 709.78 then Real.negInf
+                else Math.ln shape - Math.ln scale + (shape - 1.0) * logZ - safeExp logPow
+              end
         | Cauchy {loc, scale} =>
             if not (Real.isFinite x) then Real.negInf
             else
-              let val z = (x - loc) / scale
-              in ~(Math.ln Math.pi) - Math.ln scale - ln1p (z * z) end
+              let val z = safeZ (x, loc, scale)
+              in ~(Math.ln Math.pi) - Math.ln scale - log1pSq z end
         | Laplace {loc, scale} =>
             if not (Real.isFinite x) then Real.negInf
-            else ~(Math.ln (2.0 * scale)) - Real.abs (x - loc) / scale
+            else ~(Math.ln 2.0 + Math.ln scale) - Real.abs (safeZ (x, loc, scale))
         | Logistic {loc, scale} =>
             if not (Real.isFinite x) then Real.negInf
             else
-              let val az = Real.abs ((x - loc) / scale)
+              let val az = Real.abs (safeZ (x, loc, scale))
               in ~az - Math.ln scale - 2.0 * Special.log1pexp (~az) end
         | Pareto {scale, shape} =>
             if x < scale orelse not (Real.isFinite x) then Real.negInf
-            else Math.ln shape + shape * Math.ln scale - (shape + 1.0) * Math.ln x
+            else Math.ln shape + shape * (Math.ln scale - Math.ln x) - Math.ln x
         | HalfNormal {sigma} =>
             if x < 0.0 orelse not (Real.isFinite x) then Real.negInf
             else
@@ -499,33 +590,43 @@ struct
             if x < 0.0 orelse not (Real.isFinite x) then Real.negInf
             else
               let val z = x / scale
-              in lnTwo - Math.ln Math.pi - Math.ln scale - ln1p (z * z) end
+              in lnTwo - Math.ln Math.pi - Math.ln scale - log1pSq z end
         | HalfStudentT {df, scale} =>
             if x < 0.0 orelse not (Real.isFinite x) then Real.negInf
             else
               let val z = x / scale
               in
                 lnTwo - Math.ln scale
-                + Special.lgamma (0.5 * (df + 1.0))
-                - Special.lgamma (0.5 * df)
-                - 0.5 * Math.ln (df * Math.pi)
-                - 0.5 * (df + 1.0) * ln1p ((z * z) / df)
+                - lbetaSafe (0.5 * df, 0.5) - 0.5 * Math.ln df
+                - 0.5 * (df + 1.0) * log1pSq (z / Math.sqrt df)
               end
         | InverseGamma {shape, scale} =>
             if x <= 0.0 orelse not (Real.isFinite x) then Real.negInf
-            else shape * Math.ln scale - Special.lgamma shape - (shape + 1.0) * Math.ln x - scale / x
+            else
+              let val sx = scale / x
+              in
+                if shape >= 20.0 andalso Real.isFinite sx andalso sx > 0.0 then
+                  gammaLogPrefix (shape, sx) - Math.ln x
+                else
+                  shape * Math.ln scale - Special.lgamma shape - (shape + 1.0) * Math.ln x - sx
+              end
         | InverseGaussian {mu, lambda} =>
             if x <= 0.0 orelse not (Real.isFinite x) then Real.negInf
             else
-              let val diff = x - mu
+              let
+                val rel = (x - mu) / mu
+                val quad =
+                  if Real.isFinite rel then
+                    0.5 * (lambda / x) * rel * rel
+                  else
+                    0.5 * lambda * (x / mu - 2.0 + mu / x) / mu
               in
-                0.5 * (Math.ln lambda - Math.ln (2.0 * Math.pi) - 3.0 * Math.ln x)
-                - (lambda * diff * diff) / (2.0 * mu * mu * x)
+                0.5 * (Math.ln lambda - Math.ln (2.0 * Math.pi) - 3.0 * Math.ln x) - quad
               end
         | Gumbel {loc, scale} =>
             if not (Real.isFinite x) then Real.negInf
             else
-              let val z = (x - loc) / scale
+              let val z = safeZ (x, loc, scale)
               in
                 if ~z > 709.78 then Real.negInf
                 else ~(Math.ln scale) - z - Math.exp (~z)
@@ -543,21 +644,37 @@ struct
 
   (* ---- Continuous cdf, sf, logCdf, logSf ---- *)
 
+  fun studentTLogTail (df, absX) =
+    if not (Real.isFinite absX) then Real.negInf
+    else if Real.== (absX, 0.0) then ~lnTwo
+    else if df >= 1.0e12 andalso absX <= 0.01 * Math.pow (df, 0.25) then
+      let
+        val mills = Math.sqrt (2.0 / Math.pi) / Special.erfcx (absX / sqrtTwo)
+        val corr = (absX * (absX * absX + 1.0) * mills) / (4.0 * df)
+      in
+        Real.min (~lnTwo, Special.logNdtr (~absX) + corr)
+      end
+    else
+      let
+        val u = absX / Math.sqrt df
+      in
+        if u > 1.0e8 then
+          Real.min (~lnTwo,
+            ~0.5 * df * log1pSq u - Math.ln (0.5 * df) - lbetaSafe (0.5 * df, 0.5) - lnTwo)
+        else
+          let val u2 = u * u
+          in logBetaI2 (0.5 * df, 0.5, 1.0 / (1.0 + u2), u2 / (1.0 + u2)) - lnTwo end
+      end
+
   fun studentTCdfSf (df, x) =
     if not (Real.isFinite x) then
       if x > 0.0 then (1.0, 0.0) else (0.0, 1.0)
     else if Real.== (x, 0.0) then (0.5, 0.5)
     else
       let
-        val u = x / Math.sqrt df
-        val u2 = u * u
+        val tail = safeExp (studentTLogTail (df, Real.abs x))
       in
-        if u2 < 1.0 then
-          let val p0 = 0.5 * Special.regBetaI (0.5, 0.5 * df, u2 / (1.0 + u2))
-          in if x >= 0.0 then (0.5 + p0, 0.5 - p0) else (0.5 - p0, 0.5 + p0) end
-        else
-          let val ib = 0.5 * Special.regBetaI (0.5 * df, 0.5, 1.0 / (1.0 + u2))
-          in if x >= 0.0 then (1.0 - ib, ib) else (ib, 1.0 - ib) end
+        if x >= 0.0 then (1.0 - tail, tail) else (tail, 1.0 - tail)
       end
 
   fun invGaussLogCdfSf (mu, lambda, x) =
@@ -566,27 +683,47 @@ struct
     else
       let
         val s = Math.sqrt (lambda / x)
-        val t1 = s * (x / mu - 1.0)
-        val t2 = ~s * (x / mu + 1.0)
-        val eta = 2.0 * lambda / mu
+        val ratio = x / mu
+        val t1 = s * (ratio - 1.0)
+        val t2 = ~s * (ratio + 1.0)
+        val z2 = Real.abs t2 / sqrtTwo
+        val logEx2 =
+          if z2 > 1.0e100 then ~0.5 * Math.ln Math.pi - Math.ln z2
+          else Math.ln (Special.erfcx z2)
+        (* Analytically cancels eta - 0.5*t2^2 = -0.5*t1^2 *)
+        val b = ~0.5 * t1 * t1 - lnTwo + logEx2
         val a = Special.logNdtr t1
-        val b = eta + Special.logNdtr t2
         val lcRaw = Real.min (0.0, logAddExp (a, b))
       in
         if lcRaw < ~lnTwo then
           (lcRaw, Special.log1mexp (~lcRaw))
         else
           let
-            val aSf = Special.logNdtr (~t1)
+            val (aSf, diff) =
+              if t1 >= 0.0 then
+                let
+                  val z1 = t1 / sqrtTwo
+                  val logEx1 =
+                    if z1 > 1.0e100 then ~0.5 * Math.ln Math.pi - Math.ln z1
+                    else Math.ln (Special.erfcx z1)
+                  val aSfVal = ~0.5 * t1 * t1 - lnTwo + logEx1
+                  val dVal =
+                    if z1 > 1.0e100 then ln1p (2.0 / (ratio - 1.0))
+                    else logEx1 - logEx2
+                in
+                  (aSfVal, dVal)
+                end
+              else
+                let val aSfVal = Special.logNdtr (~t1)
+                in (aSfVal, aSfVal - b) end
             val ls =
-              if aSf > b then aSf + Special.log1mexp (aSf - b)
+              if diff > 0.0 then Real.min (0.0, aSf + Special.log1mexp diff)
               else Real.negInf
-            val lsClamped = Real.min (0.0, ls)
             val lc =
-              if Real.== (lsClamped, Real.negInf) then 0.0
-              else Special.log1mexp (~lsClamped)
+              if Real.== (ls, Real.negInf) then 0.0
+              else Special.log1mexp (~ls)
           in
-            (lc, lsClamped)
+            (lc, ls)
           end
       end
 
@@ -596,9 +733,13 @@ struct
       if Real.isNan x then nan
       else
         case d of
-          Normal {mu, sigma} => 0.5 * Special.erfc (~(x - mu) / (sigma * sqrtTwo))
+          Normal {mu, sigma} => 0.5 * Special.erfc (~(safeZ (x, mu, sigma)) / sqrtTwo)
         | Uniform {a, b} =>
-            if x <= a then 0.0 else if x >= b then 1.0 else (x - a) / (b - a)
+            if x <= a then 0.0
+            else if x >= b then 1.0
+            else
+              let val span = b - a
+              in if Real.isFinite span then (x - a) / span else (0.5 * x - 0.5 * a) / (0.5 * b - 0.5 * a) end
         | StudentT {df} => #1 (studentTCdfSf (df, x))
         | ChiSquare {df} =>
             if x <= 0.0 then 0.0 else Special.regGammaP (0.5 * df, 0.5 * x)
@@ -606,8 +747,8 @@ struct
             if x <= 0.0 then 0.0
             else if not (Real.isFinite x) then 1.0
             else
-              let val r = (df1 / df2) * x
-              in Special.regBetaI (0.5 * df1, 0.5 * df2, r / (1.0 + r)) end
+              let val logR = Math.ln df1 - Math.ln df2 + Math.ln x
+              in Special.regBetaI (0.5 * df1, 0.5 * df2, Special.expit logR) end
         | Exponential {rate} =>
             if x <= 0.0 then 0.0 else ~(expm1 (~rate * x))
         | GammaDist {shape, rate} =>
@@ -617,15 +758,21 @@ struct
         | LogNormal {muLog, sigmaLog} =>
             if x <= 0.0 then 0.0
             else if not (Real.isFinite x) then 1.0
-            else 0.5 * Special.erfc (~(Math.ln x - muLog) / (sigmaLog * sqrtTwo))
+            else 0.5 * Special.erfc (~(safeZ (Math.ln x, muLog, sigmaLog)) / sqrtTwo)
         | Weibull {shape, scale} =>
             if x <= 0.0 then 0.0
             else if not (Real.isFinite x) then 1.0
-            else ~(expm1 (~(Math.pow (x / scale, shape))))
+            else
+              let val logU = shape * (Math.ln x - Math.ln scale)
+              in
+                if logU > 709.78 then 1.0
+                else if logU < ~37.0 then safeExp logU
+                else ~(expm1 (~(Math.exp logU)))
+              end
         | Cauchy {loc, scale} =>
             if not (Real.isFinite x) then (if x > 0.0 then 1.0 else 0.0)
             else
-              let val u = (x - loc) / scale
+              let val u = safeZ (x, loc, scale)
               in
                 if u <= ~1.0 then Math.atan (~1.0 / u) / Math.pi
                 else if u >= 1.0 then 1.0 - Math.atan (1.0 / u) / Math.pi
@@ -634,15 +781,17 @@ struct
         | Laplace {loc, scale} =>
             if not (Real.isFinite x) then (if x > 0.0 then 1.0 else 0.0)
             else
-              let val z = (x - loc) / scale
+              let val z = safeZ (x, loc, scale)
               in if z <= 0.0 then 0.5 * safeExp z else 1.0 - 0.5 * safeExp (~z) end
         | Logistic {loc, scale} =>
             if not (Real.isFinite x) then (if x > 0.0 then 1.0 else 0.0)
-            else Special.expit ((x - loc) / scale)
+            else Special.expit (safeZ (x, loc, scale))
         | Pareto {scale, shape} =>
             if x <= scale then 0.0
             else if not (Real.isFinite x) then 1.0
-            else ~(expm1 (~shape * ln1p ((x - scale) / scale)))
+            else
+              let val logR = if x > 2.0 * scale then Math.ln x - Math.ln scale else ln1p ((x - scale) / scale)
+              in ~(expm1 (~shape * logR)) end
         | HalfNormal {sigma} =>
             if x <= 0.0 then 0.0
             else if not (Real.isFinite x) then 1.0
@@ -662,10 +811,13 @@ struct
             else
               let
                 val z = x / scale
-                val u2 = (z * z) / df
+                val u = z / Math.sqrt df
               in
-                if u2 < 1.0 then Special.regBetaI (0.5, 0.5 * df, u2 / (1.0 + u2))
-                else 1.0 - Special.regBetaI (0.5 * df, 0.5, 1.0 / (1.0 + u2))
+                if u < 1.0 then
+                  let val u2 = u * u
+                  in Special.regBetaI (0.5, 0.5 * df, u2 / (1.0 + u2)) end
+                else
+                  1.0 - safeExp (Real.min (0.0, lnTwo + studentTLogTail (df, z)))
               end
         | InverseGamma {shape, scale} =>
             if x <= 0.0 then 0.0
@@ -677,7 +829,7 @@ struct
         | Gumbel {loc, scale} =>
             if not (Real.isFinite x) then (if x > 0.0 then 1.0 else 0.0)
             else
-              let val z = (x - loc) / scale
+              let val z = safeZ (x, loc, scale)
               in if ~z > 709.78 then 0.0 else Math.exp (~(Math.exp (~z))) end
     end
 
@@ -687,9 +839,13 @@ struct
       if Real.isNan x then nan
       else
         case d of
-          Normal {mu, sigma} => 0.5 * Special.erfc ((x - mu) / (sigma * sqrtTwo))
+          Normal {mu, sigma} => 0.5 * Special.erfc (safeZ (x, mu, sigma) / sqrtTwo)
         | Uniform {a, b} =>
-            if x <= a then 1.0 else if x >= b then 0.0 else (b - x) / (b - a)
+            if x <= a then 1.0
+            else if x >= b then 0.0
+            else
+              let val span = b - a
+              in if Real.isFinite span then (b - x) / span else (0.5 * b - 0.5 * x) / (0.5 * b - 0.5 * a) end
         | StudentT {df} => #2 (studentTCdfSf (df, x))
         | ChiSquare {df} =>
             if x <= 0.0 then 1.0 else Special.regGammaQ (0.5 * df, 0.5 * x)
@@ -697,8 +853,8 @@ struct
             if x <= 0.0 then 1.0
             else if not (Real.isFinite x) then 0.0
             else
-              let val r = (df1 / df2) * x
-              in Special.regBetaI (0.5 * df2, 0.5 * df1, 1.0 / (1.0 + r)) end
+              let val logR = Math.ln df1 - Math.ln df2 + Math.ln x
+              in Special.regBetaI (0.5 * df2, 0.5 * df1, Special.expit (~logR)) end
         | Exponential {rate} =>
             if x <= 0.0 then 1.0 else safeExp (~rate * x)
         | GammaDist {shape, rate} =>
@@ -708,15 +864,17 @@ struct
         | LogNormal {muLog, sigmaLog} =>
             if x <= 0.0 then 1.0
             else if not (Real.isFinite x) then 0.0
-            else 0.5 * Special.erfc ((Math.ln x - muLog) / (sigmaLog * sqrtTwo))
+            else 0.5 * Special.erfc (safeZ (Math.ln x, muLog, sigmaLog) / sqrtTwo)
         | Weibull {shape, scale} =>
             if x <= 0.0 then 1.0
             else if not (Real.isFinite x) then 0.0
-            else safeExp (~(Math.pow (x / scale, shape)))
+            else
+              let val logU = shape * (Math.ln x - Math.ln scale)
+              in if logU > 709.78 then 0.0 else safeExp (~(safeExp logU)) end
         | Cauchy {loc, scale} =>
             if not (Real.isFinite x) then (if x > 0.0 then 0.0 else 1.0)
             else
-              let val u = (x - loc) / scale
+              let val u = safeZ (x, loc, scale)
               in
                 if u >= 1.0 then Math.atan (1.0 / u) / Math.pi
                 else if u <= ~1.0 then 1.0 - Math.atan (~1.0 / u) / Math.pi
@@ -725,15 +883,17 @@ struct
         | Laplace {loc, scale} =>
             if not (Real.isFinite x) then (if x > 0.0 then 0.0 else 1.0)
             else
-              let val z = (x - loc) / scale
+              let val z = safeZ (x, loc, scale)
               in if z >= 0.0 then 0.5 * safeExp (~z) else 1.0 - 0.5 * safeExp z end
         | Logistic {loc, scale} =>
             if not (Real.isFinite x) then (if x > 0.0 then 0.0 else 1.0)
-            else Special.expit (~((x - loc) / scale))
+            else Special.expit (~(safeZ (x, loc, scale)))
         | Pareto {scale, shape} =>
             if x <= scale then 1.0
             else if not (Real.isFinite x) then 0.0
-            else safeExp (~shape * Math.ln (x / scale))
+            else
+              let val logR = if x > 2.0 * scale then Math.ln x - Math.ln scale else ln1p ((x - scale) / scale)
+              in safeExp (~shape * logR) end
         | HalfNormal {sigma} =>
             if x <= 0.0 then 1.0
             else if not (Real.isFinite x) then 0.0
@@ -753,10 +913,13 @@ struct
             else
               let
                 val z = x / scale
-                val u2 = (z * z) / df
+                val u = z / Math.sqrt df
               in
-                if u2 < 1.0 then 1.0 - Special.regBetaI (0.5, 0.5 * df, u2 / (1.0 + u2))
-                else Special.regBetaI (0.5 * df, 0.5, 1.0 / (1.0 + u2))
+                if u < 1.0 then
+                  let val u2 = u * u
+                  in 1.0 - Special.regBetaI (0.5, 0.5 * df, u2 / (1.0 + u2)) end
+                else
+                  safeExp (Real.min (0.0, lnTwo + studentTLogTail (df, z)))
               end
         | InverseGamma {shape, scale} =>
             if x <= 0.0 then 1.0
@@ -768,8 +931,12 @@ struct
         | Gumbel {loc, scale} =>
             if not (Real.isFinite x) then (if x > 0.0 then 0.0 else 1.0)
             else
-              let val z = (x - loc) / scale
-              in if ~z > 709.78 then 1.0 else ~(expm1 (~(Math.exp (~z)))) end
+              let val z = safeZ (x, loc, scale)
+              in
+                if ~z > 709.78 then 1.0
+                else if z > 37.0 then safeExp (~z)
+                else ~(expm1 (~(Math.exp (~z))))
+              end
     end
 
   fun logCdf (d : t) (x : real) : real =
@@ -778,77 +945,102 @@ struct
       if Real.isNan x then nan
       else
         case d of
-          Normal {mu, sigma} => Special.logNdtr ((x - mu) / sigma)
+          Normal {mu, sigma} => Special.logNdtr (safeZ (x, mu, sigma))
         | Uniform {a, b} =>
             if x <= a then Real.negInf
             else if x >= b then 0.0
-            else Math.ln ((x - a) / (b - a))
+            else
+              let val span = b - a
+              in
+                if Real.isFinite span then Math.ln ((x - a) / span)
+                else Math.ln ((0.5 * x - 0.5 * a) / (0.5 * b - 0.5 * a))
+              end
         | StudentT {df} =>
             if not (Real.isFinite x) then (if x > 0.0 then 0.0 else Real.negInf)
             else if Real.== (x, 0.0) then ~lnTwo
-            else if x < 0.0 then
-              let
-                val u = ~x / Math.sqrt df
-                val u2 = u * u
-              in
-                if u2 >= 1.0 then
-                  logBetaI (0.5 * df, 0.5, 1.0 / (1.0 + u2)) - lnTwo
-                else
-                  Math.ln (0.5 - 0.5 * Special.regBetaI (0.5, 0.5 * df, u2 / (1.0 + u2)))
-              end
+            else if x < 0.0 then studentTLogTail (df, ~x)
             else
-              let
-                val ls = logCdf (StudentT {df = df}) (~x)
-              in
-                Special.log1mexp (~ls)
-              end
+              let val ls = studentTLogTail (df, x)
+              in if Real.== (ls, Real.negInf) then 0.0 else Special.log1mexp (~ls) end
         | ChiSquare {df} => #1 (logGammaPQ (0.5 * df, 0.5 * x))
         | FisherF {df1, df2} =>
             if x <= 0.0 then Real.negInf
             else if not (Real.isFinite x) then 0.0
             else
-              let val r = (df1 / df2) * x
-              in logBetaI (0.5 * df1, 0.5 * df2, r / (1.0 + r)) end
+              let
+                val h1 = 0.5 * df1
+                val h2 = 0.5 * df2
+                val logR = Math.ln df1 - Math.ln df2 + Math.ln x
+                val loCut = Real.min (700.0, 37.0 + Math.ln (Real.max (1.0, h2 + 1.0)))
+                val hiCut = Real.min (700.0, 37.0 + Math.ln (Real.max (1.0, h1 + 1.0)))
+              in
+                if logR < ~loCut then
+                  Real.min (0.0, h1 * (~(Special.log1pexp (~logR))) - Math.ln h1 - lbetaSafe (h1, h2))
+                else if logR > hiCut then
+                  let val ls = Real.min (0.0, h2 * (~(Special.log1pexp logR)) - Math.ln h2 - lbetaSafe (h2, h1))
+                  in if Real.== (ls, Real.negInf) then 0.0 else Special.log1mexp (~ls) end
+                else
+                  logBetaI2 (h1, h2, Special.expit logR, Special.expit (~logR))
+              end
         | Exponential {rate} =>
             if x <= 0.0 then Real.negInf
             else if not (Real.isFinite x) then 0.0
-            else Special.log1mexp (rate * x)
+            else
+              let val logU = Math.ln rate + Math.ln x
+              in
+                if logU < ~37.0 then logU
+                else if logU > 709.78 then 0.0
+                else Special.log1mexp (rate * x)
+              end
         | GammaDist {shape, rate} => #1 (logGammaPQ (shape, rate * x))
         | BetaDist {alpha, beta} => logBetaI (alpha, beta, x)
         | LogNormal {muLog, sigmaLog} =>
             if x <= 0.0 then Real.negInf
             else if not (Real.isFinite x) then 0.0
-            else Special.logNdtr ((Math.ln x - muLog) / sigmaLog)
+            else Special.logNdtr (safeZ (Math.ln x, muLog, sigmaLog))
         | Weibull {shape, scale} =>
             if x <= 0.0 then Real.negInf
             else if not (Real.isFinite x) then 0.0
             else
-              let val u = Math.pow (x / scale, shape)
-              in if Real.isFinite u then Special.log1mexp u else 0.0 end
+              let val logU = shape * (Math.ln x - Math.ln scale)
+              in
+                if logU < ~37.0 then logU
+                else if logU > 709.78 then 0.0
+                else Special.log1mexp (Math.exp logU)
+              end
         | Cauchy {loc, scale} =>
             if not (Real.isFinite x) then (if x > 0.0 then 0.0 else Real.negInf)
             else
-              let val u = (x - loc) / scale
+              let val u = safeZ (x, loc, scale)
               in
-                if u <= ~1.0 then Math.ln (Math.atan (~1.0 / u) / Math.pi)
+                if u < ~1.0e8 then ~(Math.ln (~u)) - Math.ln Math.pi
+                else if u <= ~1.0 then Math.ln (Math.atan (~1.0 / u) / Math.pi)
                 else if u >= 1.0 then ln1p (~(Math.atan (1.0 / u) / Math.pi))
                 else Math.ln (0.5 + Math.atan u / Math.pi)
               end
         | Laplace {loc, scale} =>
             if not (Real.isFinite x) then (if x > 0.0 then 0.0 else Real.negInf)
             else
-              let val z = (x - loc) / scale
+              let val z = safeZ (x, loc, scale)
               in
                 if z <= 0.0 then z - lnTwo
                 else Special.log1mexp (z + lnTwo)
               end
         | Logistic {loc, scale} =>
             if not (Real.isFinite x) then (if x > 0.0 then 0.0 else Real.negInf)
-            else ~(Special.log1pexp (~((x - loc) / scale)))
+            else ~(Special.log1pexp (~(safeZ (x, loc, scale))))
         | Pareto {scale, shape} =>
             if x <= scale then Real.negInf
             else if not (Real.isFinite x) then 0.0
-            else Special.log1mexp (shape * ln1p ((x - scale) / scale))
+            else
+              let
+                val logR = if x > 2.0 * scale then Math.ln x - Math.ln scale else ln1p ((x - scale) / scale)
+                val logU = Math.ln shape + Math.ln logR
+              in
+                if logU < ~37.0 then logU
+                else if logU > 709.78 then 0.0
+                else Special.log1mexp (shape * logR)
+              end
         | HalfNormal {sigma} =>
             if x <= 0.0 then Real.negInf
             else if not (Real.isFinite x) then 0.0
@@ -873,9 +1065,14 @@ struct
             else
               let
                 val z = x / scale
-                val u2 = (z * z) / df
+                val u = z / Math.sqrt df
               in
-                logBetaI (0.5, 0.5 * df, u2 / (1.0 + u2))
+                if u < 1.0 then
+                  let val u2 = u * u
+                  in logBetaI2 (0.5, 0.5 * df, u2 / (1.0 + u2), 1.0 / (1.0 + u2)) end
+                else
+                  let val ls = Real.min (0.0, lnTwo + studentTLogTail (df, z))
+                  in if Real.== (ls, Real.negInf) then 0.0 else Special.log1mexp (~ls) end
               end
         | InverseGamma {shape, scale} =>
             if x <= 0.0 then Real.negInf
@@ -885,7 +1082,7 @@ struct
         | Gumbel {loc, scale} =>
             if not (Real.isFinite x) then (if x > 0.0 then 0.0 else Real.negInf)
             else
-              let val z = (x - loc) / scale
+              let val z = safeZ (x, loc, scale)
               in if ~z > 709.78 then Real.negInf else ~(Math.exp (~z)) end
     end
 
@@ -895,19 +1092,37 @@ struct
       if Real.isNan x then nan
       else
         case d of
-          Normal {mu, sigma} => Special.logNdtr (~((x - mu) / sigma))
+          Normal {mu, sigma} => Special.logNdtr (~(safeZ (x, mu, sigma)))
         | Uniform {a, b} =>
             if x <= a then 0.0
             else if x >= b then Real.negInf
-            else Math.ln ((b - x) / (b - a))
+            else
+              let val span = b - a
+              in
+                if Real.isFinite span then Math.ln ((b - x) / span)
+                else Math.ln ((0.5 * b - 0.5 * x) / (0.5 * b - 0.5 * a))
+              end
         | StudentT {df} => logCdf (StudentT {df = df}) (~x)
         | ChiSquare {df} => #2 (logGammaPQ (0.5 * df, 0.5 * x))
         | FisherF {df1, df2} =>
             if x <= 0.0 then 0.0
             else if not (Real.isFinite x) then Real.negInf
             else
-              let val r = (df1 / df2) * x
-              in logBetaI (0.5 * df2, 0.5 * df1, 1.0 / (1.0 + r)) end
+              let
+                val h1 = 0.5 * df1
+                val h2 = 0.5 * df2
+                val logR = Math.ln df1 - Math.ln df2 + Math.ln x
+                val loCut = Real.min (700.0, 37.0 + Math.ln (Real.max (1.0, h2 + 1.0)))
+                val hiCut = Real.min (700.0, 37.0 + Math.ln (Real.max (1.0, h1 + 1.0)))
+              in
+                if logR > hiCut then
+                  Real.min (0.0, h2 * (~(Special.log1pexp logR)) - Math.ln h2 - lbetaSafe (h2, h1))
+                else if logR < ~loCut then
+                  let val lc = Real.min (0.0, h1 * (~(Special.log1pexp (~logR))) - Math.ln h1 - lbetaSafe (h1, h2))
+                  in if Real.== (lc, Real.negInf) then 0.0 else Special.log1mexp (~lc) end
+                else
+                  logBetaI2 (h2, h1, Special.expit (~logR), Special.expit logR)
+              end
         | Exponential {rate} =>
             if x <= 0.0 then 0.0
             else if not (Real.isFinite x) then Real.negInf
@@ -917,35 +1132,40 @@ struct
         | LogNormal {muLog, sigmaLog} =>
             if x <= 0.0 then 0.0
             else if not (Real.isFinite x) then Real.negInf
-            else Special.logNdtr (~((Math.ln x - muLog) / sigmaLog))
+            else Special.logNdtr (~(safeZ (Math.ln x, muLog, sigmaLog)))
         | Weibull {shape, scale} =>
             if x <= 0.0 then 0.0
             else if not (Real.isFinite x) then Real.negInf
-            else ~(Math.pow (x / scale, shape))
+            else
+              let val logU = shape * (Math.ln x - Math.ln scale)
+              in if logU > 709.78 then Real.negInf else ~(safeExp logU) end
         | Cauchy {loc, scale} =>
             if not (Real.isFinite x) then (if x > 0.0 then Real.negInf else 0.0)
             else
-              let val u = (x - loc) / scale
+              let val u = safeZ (x, loc, scale)
               in
-                if u >= 1.0 then Math.ln (Math.atan (1.0 / u) / Math.pi)
+                if u > 1.0e8 then ~(Math.ln u) - Math.ln Math.pi
+                else if u >= 1.0 then Math.ln (Math.atan (1.0 / u) / Math.pi)
                 else if u <= ~1.0 then ln1p (~(Math.atan (~1.0 / u) / Math.pi))
                 else Math.ln (0.5 - Math.atan u / Math.pi)
               end
         | Laplace {loc, scale} =>
             if not (Real.isFinite x) then (if x > 0.0 then Real.negInf else 0.0)
             else
-              let val z = (x - loc) / scale
+              let val z = safeZ (x, loc, scale)
               in
                 if z >= 0.0 then ~z - lnTwo
                 else Special.log1mexp (~z + lnTwo)
               end
         | Logistic {loc, scale} =>
             if not (Real.isFinite x) then (if x > 0.0 then Real.negInf else 0.0)
-            else ~(Special.log1pexp ((x - loc) / scale))
+            else ~(Special.log1pexp (safeZ (x, loc, scale)))
         | Pareto {scale, shape} =>
             if x <= scale then 0.0
             else if not (Real.isFinite x) then Real.negInf
-            else ~shape * Math.ln (x / scale)
+            else
+              let val logR = if x > 2.0 * scale then Math.ln x - Math.ln scale else ln1p ((x - scale) / scale)
+              in ~shape * logR end
         | HalfNormal {sigma} =>
             if x <= 0.0 then 0.0
             else if not (Real.isFinite x) then Real.negInf
@@ -956,19 +1176,14 @@ struct
             else
               let val u = x / scale
               in
-                if u <= 1.0 then ln1p (~(2.0 * Math.atan u / Math.pi))
+                if u > 1.0e8 then lnTwo - Math.ln u - Math.ln Math.pi
+                else if u <= 1.0 then ln1p (~(2.0 * Math.atan u / Math.pi))
                 else Math.ln (2.0 * Math.atan (1.0 / u) / Math.pi)
               end
         | HalfStudentT {df, scale} =>
             if x <= 0.0 then 0.0
             else if not (Real.isFinite x) then Real.negInf
-            else
-              let
-                val z = x / scale
-                val u2 = (z * z) / df
-              in
-                logBetaI (0.5 * df, 0.5, 1.0 / (1.0 + u2))
-              end
+            else Real.min (0.0, lnTwo + studentTLogTail (df, x / scale))
         | InverseGamma {shape, scale} =>
             if x <= 0.0 then 0.0
             else if not (Real.isFinite x) then Real.negInf
@@ -977,9 +1192,10 @@ struct
         | Gumbel {loc, scale} =>
             if not (Real.isFinite x) then (if x > 0.0 then Real.negInf else 0.0)
             else
-              let val z = (x - loc) / scale
+              let val z = safeZ (x, loc, scale)
               in
                 if ~z > 709.78 then 0.0
+                else if z > 37.0 then ~z
                 else Special.log1mexp (Math.exp (~z))
               end
     end
@@ -994,11 +1210,12 @@ struct
       let
         val useUpper = p > 0.5
         val qTarget = if useUpper then 1.0 - p else p
+        val logTarget = Math.ln qTarget
         val lgA = Special.lgamma a
-        val x0 =
+        val x0Raw =
           if (not useUpper) andalso (a < 0.5 orelse p < 1.0e~6) then
-            let val est = Math.exp ((Math.ln p + Special.lgamma (a + 1.0)) / a)
-            in if Real.isFinite est andalso est > 0.0 then est else 1.0e~6 end
+            let val lx0 = (logTarget + Special.lgamma (a + 1.0)) / a
+            in if lx0 > ~700.0 then Math.exp lx0 else 1.0e~300 end
           else
             let
               val t = 1.0 / (9.0 * a)
@@ -1006,12 +1223,62 @@ struct
             in
               if w > 0.1 then a * w * w * w
               else
-                let val est = Math.exp ((Math.ln (Real.max (p, 1.0e~300)) + Special.lgamma (a + 1.0)) / a)
-                in if Real.isFinite est andalso est > 0.0 then est else Real.max (1.0e~6, 0.05 * a) end
+                let val lx0 = (logTarget + Special.lgamma (a + 1.0)) / a
+                in if lx0 > ~700.0 then Math.exp lx0 else Real.max (1.0e~300, 0.05 * a) end
             end
+        val x0 = if Real.isFinite x0Raw andalso x0Raw > 0.0 then x0Raw else Real.max (1.0e~300, a)
 
         fun iter (k, x, lo, hi) =
-          if k >= 80 then x
+          if k >= 100 then x
+          else if qTarget < 1.0e~4 orelse x < 1.0e~10 then
+            let
+              val (logP, logQ) = logGammaPQ (a, x)
+              val (err, lo', hi', curLog, sign) =
+                if useUpper then
+                  let val e = logQ - logTarget
+                  in (e, if e > 0.0 then x else lo, if e <= 0.0 then x else hi, logQ, ~1.0) end
+                else
+                  let val e = logP - logTarget
+                  in (e, if e < 0.0 then x else lo, if e >= 0.0 then x else hi, logP, 1.0) end
+            in
+              if Real.abs err <= 1.0e~14
+                 orelse (Real.isFinite hi' andalso hi' - lo' <= 1.0e~15 * Real.max (x, 1.0e~300)) then
+                x
+              else
+                let
+                  val lp = logPdfGamma (a, 1.0, x)
+                  val diffLog = lp + Math.ln x - curLog
+                  val xTry =
+                    if Real.isFinite diffLog andalso diffLog > ~700.0 andalso diffLog < 700.0 then
+                      let
+                        val dLogDLogX = sign * Math.exp diffLog
+                        val stepLogX = Real.max (~20.0, Real.min (20.0, err / dLogDLogX))
+                      in
+                        x * Math.exp (~stepLogX)
+                      end
+                    else nan
+                  val inBounds =
+                    Real.isFinite xTry andalso xTry > lo'
+                    andalso (not (Real.isFinite hi') orelse xTry < hi')
+                in
+                  if Real.isFinite xTry andalso Real.abs (xTry - x) <= 1.0e~15 * Real.max (x, 1.0e~300) then
+                    xTry
+                  else
+                    let
+                      val xNext =
+                        if inBounds then xTry
+                        else if Real.isFinite hi' then
+                          if lo' > 0.0 andalso hi' > 10.0 * lo' then Math.sqrt (lo' * hi')
+                          else if Real.== (lo', 0.0) then (if hi' > 1.0e~290 then hi' * 1.0e~4 else 0.5 * hi')
+                          else 0.5 * (lo' + hi')
+                        else
+                          x * 2.0 + 1.0
+                    in
+                      if Real.abs (xNext - x) <= 1.0e~15 * Real.max (x, 1.0e~300) then xNext
+                      else iter (k + 1, xNext, lo', hi')
+                    end
+                end
+            end
           else
             let
               val f =
@@ -1020,7 +1287,7 @@ struct
               val (lo', hi') = if f < 0.0 then (x, hi) else (lo, x)
             in
               if Real.abs f <= 1.0e~15 * qTarget
-                 orelse (Real.isFinite hi' andalso hi' - lo' <= 1.0e~15 * Real.max (1.0, x)) then
+                 orelse (Real.isFinite hi' andalso hi' - lo' <= 1.0e~15 * Real.max (x, 1.0e~300)) then
                 x
               else
                 let
@@ -1040,16 +1307,23 @@ struct
                   val inBounds =
                     Real.isFinite xTry andalso xTry > lo'
                     andalso (not (Real.isFinite hi') orelse xTry < hi')
-                  val xNext =
-                    if inBounds then xTry
-                    else if Real.isFinite hi' then
-                      if lo' > 0.0 andalso hi' > 10.0 * lo' then Math.sqrt (lo' * hi')
-                      else 0.5 * (lo' + hi')
-                    else
-                      x * 2.0 + 1.0
                 in
-                  if Real.abs (xNext - x) <= 1.0e~15 * Real.max (1.0, x) then xNext
-                  else iter (k + 1, xNext, lo', hi')
+                  if Real.isFinite xTry andalso Real.abs (xTry - x) <= 1.0e~15 * Real.max (x, 1.0e~300) then
+                    xTry
+                  else
+                    let
+                      val xNext =
+                        if inBounds then xTry
+                        else if Real.isFinite hi' then
+                          if lo' > 0.0 andalso hi' > 10.0 * lo' then Math.sqrt (lo' * hi')
+                          else if Real.== (lo', 0.0) then (if hi' > 1.0e~290 then hi' * 1.0e~4 else 0.5 * hi')
+                          else 0.5 * (lo' + hi')
+                        else
+                          x * 2.0 + 1.0
+                    in
+                      if Real.abs (xNext - x) <= 1.0e~15 * Real.max (x, 1.0e~300) then xNext
+                      else iter (k + 1, xNext, lo', hi')
+                    end
                 end
             end
       in
@@ -1064,7 +1338,7 @@ struct
     else if Real.== (a, 1.0) then ~(expm1 (ln1p (~p) / b))
     else
       let
-        val lb = Special.lbeta (a, b)
+        val lb = lbetaSafe (a, b)
         val x0Raw =
           if a > 1.0 andalso b > 1.0 then
             let
@@ -1074,23 +1348,25 @@ struct
               val w =
                 z * Math.sqrt (h + yp) / h
                 - (1.0 / (2.0 * b - 1.0) - 1.0 / (2.0 * a - 1.0)) * (yp + 5.0 / 6.0 - 2.0 / (3.0 * h))
-              val ex = Math.exp (2.0 * w)
+              val ex = if 2.0 * w > 700.0 then Real.posInf else Math.exp (2.0 * w)
             in
-              a / (a + b * ex)
+              if Real.isFinite ex then a / (a + b * ex) else 0.0
             end
           else
-            let val est = Math.exp ((Math.ln p + Math.ln a + lb) / a)
+            let
+              val lx0 = (Math.ln p + Math.ln a + lb) / a
+              val est = if lx0 > ~700.0 then Math.exp lx0 else 0.0
             in
               if Real.isFinite est andalso est > 0.0 andalso est < 1.0 then est
               else a / (a + b)
             end
         val x0 =
           if not (Real.isFinite x0Raw) orelse x0Raw <= 0.0 orelse x0Raw >= 1.0 then
-            a / (a + b)
+            if a < b then (a / b) / (1.0 + a / b) else 1.0 / (1.0 + b / a)
           else x0Raw
 
         fun iter (k, x, lo, hi) =
-          if k >= 80 then x
+          if k >= 100 then x
           else
             let
               val f = Special.regBetaI (a, b, x) - p
@@ -1113,13 +1389,20 @@ struct
                         x - step
                       end
                     else nan
-                  val xNext =
-                    if Real.isFinite xTry andalso xTry > lo' andalso xTry < hi' then xTry
-                    else if lo' > 0.0 andalso hi' > 10.0 * lo' then Math.sqrt (lo' * hi')
-                    else 0.5 * (lo' + hi')
                 in
-                  if Real.abs (xNext - x) <= 1.0e~15 * Real.max (x, 1.0e~300) then xNext
-                  else iter (k + 1, xNext, lo', hi')
+                  if Real.isFinite xTry andalso Real.abs (xTry - x) <= 1.0e~15 * Real.max (x, 1.0e~300) then
+                    xTry
+                  else
+                    let
+                      val xNext =
+                        if Real.isFinite xTry andalso xTry > lo' andalso xTry < hi' then xTry
+                        else if lo' > 0.0 andalso hi' > 10.0 * lo' then Math.sqrt (lo' * hi')
+                        else if Real.== (lo', 0.0) then (if hi' > 1.0e~290 then hi' * 1.0e~4 else 0.5 * hi')
+                        else 0.5 * (lo' + hi')
+                    in
+                      if Real.abs (xNext - x) <= 1.0e~15 * Real.max (x, 1.0e~300) then xNext
+                      else iter (k + 1, xNext, lo', hi')
+                    end
                 end
             end
       in
@@ -1137,6 +1420,14 @@ struct
       1.0 / Math.tan (Math.pi * q)
     else if Real.== (df, 2.0) then
       (1.0 - 2.0 * q) / Math.sqrt (2.0 * q * (1.0 - q))
+    else if q >= 0.25 andalso df <= 1.0e6 then
+      (* Avoid 0.5 - q cancellation near the median by inverting the central Beta CDF directly *)
+      let
+        val pMid = 1.0 - 2.0 * q
+        val y = betaQuantileLeft (0.5, 0.5 * df, pMid)
+      in
+        Math.sqrt (df * (y / (1.0 - y)))
+      end
     else
       let
         val x0 =
@@ -1150,19 +1441,66 @@ struct
               Real.max (1.0e~8, z + g1 + g2)
             end
           else
-            let val est = Math.sqrt df * Math.exp (~((Math.ln (q * df) + Special.lbeta (0.5 * df, 0.5)) / df))
-            in if Real.isFinite est andalso est > 0.0 then est else 1.0 end
+            let
+              val lx0 = ~((Math.ln (q * df) + lbetaSafe (0.5 * df, 0.5)) / df)
+              val est = if lx0 < 700.0 then Math.sqrt df * Math.exp lx0 else Real.posInf
+            in
+              if Real.isFinite est andalso est > 0.0 then est else 1.0
+            end
         val d = StudentT {df = df}
+        val logQ = Math.ln q
 
         fun iter (k, x, lo, hi) =
-          if k >= 80 then x
+          if k >= 100 then x
+          else if q < 1.0e~8 then
+            let
+              val ls = studentTLogTail (df, x)
+              val err = ls - logQ
+              val (lo', hi') = if err > 0.0 then (x, hi) else (lo, x)
+            in
+              if Real.abs err <= 1.0e~14
+                 orelse (Real.isFinite hi' andalso hi' - lo' <= 1.0e~15 * Real.max (x, 1.0e~300)) then
+                x
+              else
+                let
+                  val lp = logPdf d x
+                  val diffLog = lp + Math.ln x - ls
+                  val xTry =
+                    if Real.isFinite diffLog andalso diffLog > ~700.0 andalso diffLog < 700.0 then
+                      let
+                        val stepLogX = Real.max (~20.0, Real.min (20.0, ~(err / Math.exp diffLog)))
+                      in
+                        x * Math.exp (~stepLogX)
+                      end
+                    else nan
+                  val inBounds =
+                    Real.isFinite xTry andalso xTry > lo'
+                    andalso (not (Real.isFinite hi') orelse xTry < hi')
+                in
+                  if Real.isFinite xTry andalso Real.abs (xTry - x) <= 1.0e~15 * Real.max (x, 1.0e~300) then
+                    xTry
+                  else
+                    let
+                      val xNext =
+                        if inBounds then xTry
+                        else if Real.isFinite hi' then
+                          if lo' > 0.0 andalso hi' > 10.0 * lo' then Math.sqrt (lo' * hi')
+                          else 0.5 * (lo' + hi')
+                        else
+                          x * 2.0 + 1.0
+                    in
+                      if Real.abs (xNext - x) <= 1.0e~15 * Real.max (x, 1.0e~300) then xNext
+                      else iter (k + 1, xNext, lo', hi')
+                    end
+                end
+            end
           else
             let
               val f = sf d x - q
               val (lo', hi') = if f > 0.0 then (x, hi) else (lo, x)
             in
               if Real.abs f <= 1.0e~15 * q
-                 orelse (Real.isFinite hi' andalso hi' - lo' <= 1.0e~15 * Real.max (1.0, x)) then
+                 orelse (Real.isFinite hi' andalso hi' - lo' <= 1.0e~15 * Real.max (x, 1.0e~300)) then
                 x
               else
                 let
@@ -1181,16 +1519,22 @@ struct
                   val inBounds =
                     Real.isFinite xTry andalso xTry > lo'
                     andalso (not (Real.isFinite hi') orelse xTry < hi')
-                  val xNext =
-                    if inBounds then xTry
-                    else if Real.isFinite hi' then
-                      if lo' > 0.0 andalso hi' > 10.0 * lo' then Math.sqrt (lo' * hi')
-                      else 0.5 * (lo' + hi')
-                    else
-                      x * 2.0 + 1.0
                 in
-                  if Real.abs (xNext - x) <= 1.0e~15 * Real.max (1.0, x) then xNext
-                  else iter (k + 1, xNext, lo', hi')
+                  if Real.isFinite xTry andalso Real.abs (xTry - x) <= 1.0e~15 * Real.max (x, 1.0e~300) then
+                    xTry
+                  else
+                    let
+                      val xNext =
+                        if inBounds then xTry
+                        else if Real.isFinite hi' then
+                          if lo' > 0.0 andalso hi' > 10.0 * lo' then Math.sqrt (lo' * hi')
+                          else 0.5 * (lo' + hi')
+                        else
+                          x * 2.0 + 1.0
+                    in
+                      if Real.abs (xNext - x) <= 1.0e~15 * Real.max (x, 1.0e~300) then xNext
+                      else iter (k + 1, xNext, lo', hi')
+                    end
                 end
             end
       in
@@ -1234,26 +1578,37 @@ struct
                     if Real.isFinite lp then
                       let
                         val curLog = if useUpper then ls else lc
-                        (* d/dx logF = pdf / F, d/dx logS = -pdf / S *)
-                        val dLogDx = Math.exp (lp - curLog)
-                        val step = if useUpper then ~(errLog / dLogDx) else errLog / dLogDx
+                        val diffLog = lp - curLog
                       in
-                        x - step
+                        if Real.isFinite diffLog andalso diffLog > ~700.0 andalso diffLog < 700.0 then
+                          let
+                            val dLogDx = Math.exp diffLog
+                            val step = if useUpper then ~(errLog / dLogDx) else errLog / dLogDx
+                          in
+                            x - step
+                          end
+                        else nan
                       end
                     else nan
                   val inBounds =
                     Real.isFinite xTry andalso xTry > lo'
                     andalso (not (Real.isFinite hi') orelse xTry < hi')
-                  val xNext =
-                    if inBounds then xTry
-                    else if Real.isFinite hi' then
-                      if lo' > 0.0 andalso hi' > 10.0 * lo' then Math.sqrt (lo' * hi')
-                      else 0.5 * (lo' + hi')
-                    else
-                      x * 2.0
                 in
-                  if Real.abs (xNext - x) <= 1.0e~15 * Real.max (x, 1.0e~300) then xNext
-                  else iter (k + 1, xNext, lo', hi')
+                  if Real.isFinite xTry andalso Real.abs (xTry - x) <= 1.0e~15 * Real.max (x, 1.0e~300) then
+                    xTry
+                  else
+                    let
+                      val xNext =
+                        if inBounds then xTry
+                        else if Real.isFinite hi' then
+                          if lo' > 0.0 andalso hi' > 10.0 * lo' then Math.sqrt (lo' * hi')
+                          else 0.5 * (lo' + hi')
+                        else
+                          x * (1.0 + Real.min (1.0, Real.max (1.0e~4, Math.sqrt (mu / lambda))))
+                    in
+                      if Real.abs (xNext - x) <= 1.0e~15 * Real.max (x, 1.0e~300) then xNext
+                      else iter (k + 1, xNext, lo', hi')
+                    end
                 end
             end
       in
@@ -1275,7 +1630,12 @@ struct
           if Real.== (p, 0.0) then Real.negInf
           else if Real.== (p, 1.0) then Real.posInf
           else mu + sigma * qnorm p
-      | Uniform {a, b} => a + p * (b - a)
+      | Uniform {a, b} =>
+          if Real.== (p, 0.0) then a
+          else if Real.== (p, 1.0) then b
+          else
+            let val span = b - a
+            in if Real.isFinite span then a + p * span else (1.0 - p) * a + p * b end
       | StudentT {df} =>
           if Real.== (p, 0.0) then Real.negInf
           else if Real.== (p, 1.0) then Real.posInf
@@ -1286,9 +1646,12 @@ struct
       | FisherF {df1, df2} =>
           if Real.== (p, 0.0) then 0.0
           else if Real.== (p, 1.0) then Real.posInf
+          else if p <= 0.5 then
+            let val y = betaQuantileLeft (0.5 * df1, 0.5 * df2, p)
+            in (df2 / df1) * (y / (1.0 - y)) end
           else
-            let val y = betaQuantile (0.5 * df1, 0.5 * df2, p)
-            in (df2 * y) / (df1 * (1.0 - y)) end
+            let val oneMinusY = betaQuantileLeft (0.5 * df2, 0.5 * df1, 1.0 - p)
+            in (df2 / df1) * ((1.0 - oneMinusY) / oneMinusY) end
       | Exponential {rate} =>
           if Real.== (p, 0.0) then 0.0
           else if Real.== (p, 1.0) then Real.posInf
@@ -1328,7 +1691,7 @@ struct
           if Real.== (p, 0.0) then 0.0
           else if Real.== (p, 1.0) then Real.posInf
           else if p < 0.5 then sigma * sqrtTwo * Special.erfinv p
-          else sigma * qnorm (0.5 * (1.0 + p))
+          else ~(sigma * qnorm (0.5 * (1.0 - p)))
       | HalfCauchy {scale} =>
           if Real.== (p, 0.0) then 0.0
           else if Real.== (p, 1.0) then Real.posInf
@@ -1337,9 +1700,9 @@ struct
       | HalfStudentT {df, scale} =>
           if Real.== (p, 0.0) then 0.0
           else if Real.== (p, 1.0) then Real.posInf
-          else if p <= 0.5 then
-            let val y = betaQuantile (0.5, 0.5 * df, p)
-            in scale * Math.sqrt (df * y / (1.0 - y)) end
+          else if p <= 0.5 andalso df <= 1.0e6 then
+            let val y = betaQuantileLeft (0.5, 0.5 * df, p)
+            in scale * Math.sqrt (df * (y / (1.0 - y))) end
           else
             scale * studentTQuantileUpper (df, 0.5 * (1.0 - p))
       | InverseGamma {shape, scale} =>
@@ -1357,33 +1720,49 @@ struct
 
   (* ---- Continuous mean and variance ---- *)
 
+  fun betaRatio (a, b) =
+    if a >= b then 1.0 / (1.0 + b / a)
+    else let val r = a / b in r / (1.0 + r) end
+
+  fun halfStudentTMean (df, scale) =
+    if df >= 1000.0 then
+      let
+        val a = 0.5 * df
+        val invA = 1.0 / a
+        val ratio =
+          1.0 + invA * (~0.125 + invA * (1.0 / 128.0 + invA * (5.0 / 1024.0 - 21.0 / 32768.0 * invA)))
+      in
+        scale * Math.sqrt (2.0 / Math.pi) * (df / (df - 1.0)) * ratio
+      end
+    else
+      2.0 * scale * Math.sqrt (df / Math.pi)
+      * Math.exp (Special.lgamma (0.5 * (df + 1.0)) - Special.lgamma (0.5 * df))
+      / (df - 1.0)
+
   fun mean (d : t) : real option =
     let val () = validate d
     in
       case d of
         Normal {mu, ...} => SOME mu
-      | Uniform {a, b} => SOME (0.5 * (a + b))
+      | Uniform {a, b} => SOME (0.5 * a + 0.5 * b)
       | StudentT {df} => if df > 1.0 then SOME 0.0 else NONE
       | ChiSquare {df} => SOME df
       | FisherF {df2, ...} => if df2 > 2.0 then SOME (df2 / (df2 - 2.0)) else NONE
       | Exponential {rate} => SOME (1.0 / rate)
       | GammaDist {shape, rate} => SOME (shape / rate)
-      | BetaDist {alpha, beta} => SOME (alpha / (alpha + beta))
+      | BetaDist {alpha, beta} => SOME (betaRatio (alpha, beta))
       | LogNormal {muLog, sigmaLog} => SOME (Math.exp (muLog + 0.5 * sigmaLog * sigmaLog))
-      | Weibull {shape, scale} => SOME (scale * Special.gamma (1.0 + 1.0 / shape))
+      | Weibull {shape, scale} =>
+          SOME (safeExp (Math.ln scale + Special.lgamma (1.0 + 1.0 / shape)))
       | Cauchy _ => NONE
       | Laplace {loc, ...} => SOME loc
       | Logistic {loc, ...} => SOME loc
       | Pareto {scale, shape} =>
-          if shape > 1.0 then SOME (shape * scale / (shape - 1.0)) else NONE
+          if shape > 1.0 then SOME (scale * (shape / (shape - 1.0))) else NONE
       | HalfNormal {sigma} => SOME (sigma * Math.sqrt (2.0 / Math.pi))
       | HalfCauchy _ => NONE
       | HalfStudentT {df, scale} =>
-          if df > 1.0 then
-            SOME (2.0 * scale * Math.sqrt (df / Math.pi)
-                  * Math.exp (Special.lgamma (0.5 * (df + 1.0)) - Special.lgamma (0.5 * df))
-                  / (df - 1.0))
-          else NONE
+          if df > 1.0 then SOME (halfStudentTMean (df, scale)) else NONE
       | InverseGamma {shape, scale} =>
           if shape > 1.0 then SOME (scale / (shape - 1.0)) else NONE
       | InverseGaussian {mu, ...} => SOME mu
@@ -1395,50 +1774,81 @@ struct
     in
       case d of
         Normal {sigma, ...} => SOME (sigma * sigma)
-      | Uniform {a, b} => SOME ((b - a) * (b - a) / 12.0)
+      | Uniform {a, b} =>
+          let val half = (0.5 * b - 0.5 * a) / Math.sqrt 3.0
+          in SOME (half * half) end
       | StudentT {df} => if df > 2.0 then SOME (df / (df - 2.0)) else NONE
       | ChiSquare {df} => SOME (2.0 * df)
       | FisherF {df1, df2} =>
           if df2 > 4.0 then
-            let val d2m2 = df2 - 2.0
-            in SOME (2.0 * df2 * df2 * (df1 + df2 - 2.0) / (df1 * d2m2 * d2m2 * (df2 - 4.0))) end
+            let
+              val r = df2 / (df2 - 2.0)
+              val fac = ((df1 / (df2 - 4.0)) + (df2 - 2.0) / (df2 - 4.0)) / df1
+            in
+              SOME (2.0 * r * r * fac)
+            end
           else NONE
       | Exponential {rate} => SOME (1.0 / (rate * rate))
-      | GammaDist {shape, rate} => SOME (shape / (rate * rate))
+      | GammaDist {shape, rate} => SOME ((shape / rate) / rate)
       | BetaDist {alpha, beta} =>
-          let val s = alpha + beta
-          in SOME ((alpha * beta) / (s * s * (s + 1.0))) end
+          let
+            val p = betaRatio (alpha, beta)
+            val q = betaRatio (beta, alpha)
+            val s1 = alpha + beta + 1.0
+          in
+            if Real.isFinite s1 then SOME ((p * q) / s1)
+            else SOME (((p * q) / 2.0) / (0.5 * alpha + 0.5 * beta + 0.5))
+          end
       | LogNormal {muLog, sigmaLog} =>
           let val s2 = sigmaLog * sigmaLog
           in SOME (expm1 s2 * Math.exp (2.0 * muLog + s2)) end
       | Weibull {shape, scale} =>
-          let
-            val g1 = Special.gamma (1.0 + 1.0 / shape)
-            val g2 = Special.gamma (1.0 + 2.0 / shape)
-          in
-            SOME (scale * scale * (g2 - g1 * g1))
-          end
+          if shape >= 1000.0 then
+            let
+              (* Cancellation-free zeta series for ln(Gamma(1+2t)) - 2*ln(Gamma(1+t)) *)
+              val t = 1.0 / shape
+              val pi2 = Math.pi * Math.pi
+              val z2 = pi2 / 6.0
+              val z3 = 1.2020569031595942854
+              val z4 = pi2 * pi2 / 90.0
+              val z5 = 1.0369277551433699263
+              val z6 = pi2 * pi2 * pi2 / 945.0
+              val z7 = 1.0083492773819228268
+              val logRatio =
+                t * t * (z2 + t * (~2.0 * z3 + t * (3.5 * z4
+                  + t * (~6.0 * z5 + t * ((31.0 / 3.0) * z6 - 18.0 * z7 * t)))))
+              val g1 = Special.gamma (1.0 + t)
+            in
+              SOME (scale * scale * g1 * g1 * expm1 logRatio)
+            end
+          else
+            let
+              val g1 = Special.gamma (1.0 + 1.0 / shape)
+              val g2 = Special.gamma (1.0 + 2.0 / shape)
+            in
+              SOME (scale * scale * Real.max (0.0, g2 - g1 * g1))
+            end
       | Cauchy _ => NONE
       | Laplace {scale, ...} => SOME (2.0 * scale * scale)
       | Logistic {scale, ...} => SOME (scale * scale * Math.pi * Math.pi / 3.0)
       | Pareto {scale, shape} =>
           if shape > 2.0 then
-            let val sm1 = shape - 1.0
-            in SOME (scale * scale * shape / (sm1 * sm1 * (shape - 2.0))) end
+            let val r = scale / (shape - 1.0)
+            in SOME (r * r * (shape / (shape - 2.0))) end
           else NONE
       | HalfNormal {sigma} => SOME (sigma * sigma * (1.0 - 2.0 / Math.pi))
       | HalfCauchy _ => NONE
       | HalfStudentT {df, scale} =>
           if df > 2.0 then
-            let val m = Option.valOf (mean d)
-            in SOME (scale * scale * df / (df - 2.0) - m * m) end
+            let val m = halfStudentTMean (df, scale)
+            in SOME (Real.max (0.0, scale * scale * (df / (df - 2.0)) - m * m)) end
           else NONE
       | InverseGamma {shape, scale} =>
           if shape > 2.0 then
-            let val sm1 = shape - 1.0
-            in SOME (scale * scale / (sm1 * sm1 * (shape - 2.0))) end
+            let val r = scale / (shape - 1.0)
+            in SOME (r * r / (shape - 2.0)) end
           else NONE
-      | InverseGaussian {mu, lambda} => SOME (mu * mu * mu / lambda)
+      | InverseGaussian {mu, lambda} => SOME ((mu / lambda) * mu * mu)
       | Gumbel {scale, ...} => SOME (scale * scale * Math.pi * Math.pi / 6.0)
     end
 
@@ -1458,55 +1868,61 @@ struct
       (r * Math.cos theta, g2)
     end
 
-  fun drawStdGamma (shape : real, g : Random.gen) : real * Random.gen =
+  fun drawStdGammaGe1 (shape : real, g : Random.gen) : real * Random.gen =
+    let
+      val d = shape - 1.0 / 3.0
+      val c = 1.0 / Math.sqrt (9.0 * d)
+      fun loop curG =
+        let
+          val (z, g1) = drawStdNormal curG
+          val v0 = 1.0 + c * z
+        in
+          if v0 <= 0.0 then loop g1
+          else
+            let
+              val v = v0 * v0 * v0
+              val (u, g2) = randOpen01 g1
+              val z2 = z * z
+            in
+              if u < 1.0 - 0.0331 * z2 * z2 then (d * v, g2)
+              else if Math.ln u < 0.5 * z2 + d * (1.0 - v + Math.ln v) then (d * v, g2)
+              else loop g2
+            end
+        end
+    in
+      loop g
+    end
+
+  fun drawLogStdGamma (shape : real, g : Random.gen) : real * Random.gen =
     if shape >= 1.0 then
-      let
-        val d = shape - 1.0 / 3.0
-        val c = 1.0 / Math.sqrt (9.0 * d)
-        fun loop curG =
-          let
-            val (z, g1) = drawStdNormal curG
-            val v0 = 1.0 + c * z
-          in
-            if v0 <= 0.0 then loop g1
-            else
-              let
-                val v = v0 * v0 * v0
-                val (u, g2) = randOpen01 g1
-                val z2 = z * z
-              in
-                if u < 1.0 - 0.0331 * z2 * z2 then (d * v, g2)
-                else if Math.ln u < 0.5 * z2 + d * (1.0 - v + Math.ln v) then (d * v, g2)
-                else loop g2
-              end
-          end
-      in
-        loop g
-      end
+      let val (x, g1) = drawStdGammaGe1 (shape, g)
+      in (Math.ln x, g1) end
     else
       let
-        val (x, g1) = drawStdGamma (shape + 1.0, g)
+        val (x, g1) = drawStdGammaGe1 (shape + 1.0, g)
         val (u, g2) = randOpen01 g1
       in
-        (x * Math.pow (u, 1.0 / shape), g2)
+        (Math.ln x + Math.ln u / shape, g2)
       end
 
+  fun drawStdGamma (shape : real, g : Random.gen) : real * Random.gen =
+    if shape >= 1.0 then drawStdGammaGe1 (shape, g)
+    else
+      let val (lx, g1) = drawLogStdGamma (shape, g)
+      in (safeExp lx, g1) end
+
   fun drawBeta (alpha : real, beta : real, g : Random.gen) : real * Random.gen =
-    if alpha < 0.2 andalso beta < 0.2 then
+    if alpha < 1.0 orelse beta < 1.0 then
       let
-        val (x1, g1) = drawStdGamma (alpha + 1.0, g)
-        val (u1, g2) = randOpen01 g1
-        val (x2, g3) = drawStdGamma (beta + 1.0, g2)
-        val (u2, g4) = randOpen01 g3
-        val logG1 = Math.ln x1 + Math.ln u1 / alpha
-        val logG2 = Math.ln x2 + Math.ln u2 / beta
+        val (logG1, g1) = drawLogStdGamma (alpha, g)
+        val (logG2, g2) = drawLogStdGamma (beta, g1)
       in
-        (Special.expit (logG1 - logG2), g4)
+        (Special.expit (logG1 - logG2), g2)
       end
     else
       let
-        val (g1, gen1) = drawStdGamma (alpha, g)
-        val (g2, gen2) = drawStdGamma (beta, gen1)
+        val (g1, gen1) = drawStdGammaGe1 (alpha, g)
+        val (g2, gen2) = drawStdGammaGe1 (beta, gen1)
         val s = g1 + g2
       in
         if s > 0.0 then (g1 / s, gen2) else (0.5, gen2)
@@ -1518,12 +1934,23 @@ struct
         let val (z, g') = drawStdNormal g
         in (mu + sigma * z, g') end
     | Uniform {a, b} =>
-        let val (u, g') = Random.real g
-        in (a + (b - a) * u, g') end
+        let
+          val (u, g') = Random.real g
+          val span = b - a
+        in
+          (if Real.isFinite span then a + span * u else (1.0 - u) * a + u * b, g')
+        end
     | StudentT {df} =>
         if Real.== (df, 1.0) then
           let val (u, g') = randOpen01 g
           in (Math.tan (Math.pi * (u - 0.5)), g') end
+        else if df < 0.4 then
+          let
+            val (z, g1) = drawStdNormal g
+            val (lv, g2) = drawLogStdGamma (0.5 * df, g1)
+          in
+            (z * safeExp (~0.5 * (lv + lnTwo - Math.ln df)), g2)
+          end
         else
           let
             val (z, g1) = drawStdNormal g
@@ -1535,12 +1962,20 @@ struct
         let val (v, g') = drawStdGamma (0.5 * df, g)
         in (2.0 * v, g') end
     | FisherF {df1, df2} =>
-        let
-          val (v1, g1) = drawStdGamma (0.5 * df1, g)
-          val (v2, g2) = drawStdGamma (0.5 * df2, g1)
-        in
-          ((v1 / df1) / (v2 / df2), g2)
-        end
+        if df1 < 0.4 orelse df2 < 0.4 then
+          let
+            val (lv1, g1) = drawLogStdGamma (0.5 * df1, g)
+            val (lv2, g2) = drawLogStdGamma (0.5 * df2, g1)
+          in
+            (safeExp ((lv1 - Math.ln df1) - (lv2 - Math.ln df2)), g2)
+          end
+        else
+          let
+            val (v1, g1) = drawStdGamma (0.5 * df1, g)
+            val (v2, g2) = drawStdGamma (0.5 * df2, g1)
+          in
+            ((v1 / df1) / (v2 / df2), g2)
+          end
     | Exponential {rate} =>
         let val (u, g') = randOpen01 g
         in (~(Math.ln u) / rate, g') end
@@ -1580,8 +2015,12 @@ struct
         let val (tVal, g') = sampleValidated (StudentT {df = df}) g
         in (scale * Real.abs tVal, g') end
     | InverseGamma {shape, scale} =>
-        let val (v, g') = drawStdGamma (shape, g)
-        in (scale / v, g') end
+        if shape < 0.2 then
+          let val (lv, g') = drawLogStdGamma (shape, g)
+          in (safeExp (Math.ln scale - lv), g') end
+        else
+          let val (v, g') = drawStdGamma (shape, g)
+          in (scale / v, g') end
     | InverseGaussian {mu, lambda} =>
         let
           val (z, g1) = drawStdNormal g
@@ -1620,15 +2059,65 @@ struct
 
   (* ---- Discrete distributions ---- *)
 
+  val maxIntVal : int = Option.getOpt (Int.maxInt, 1073741823)
+
+  fun safeRoundToInt (opName : string, x : real) : int =
+    if not (Real.isFinite x) then
+      StatsError.fail (StatsError.LimitExceeded, opName ^ ": result exceeds int range")
+    else
+      Real.round x
+      handle Overflow =>
+        StatsError.fail (StatsError.LimitExceeded, opName ^ ": result exceeds int range")
+
+  fun safeFloorToInt (opName : string, x : real) : int =
+    if not (Real.isFinite x) then
+      StatsError.fail (StatsError.LimitExceeded, opName ^ ": result exceeds int range")
+    else
+      Real.floor x
+      handle Overflow =>
+        StatsError.fail (StatsError.LimitExceeded, opName ^ ": result exceeds int range")
+
+  fun safeCeilToInt (opName : string, x : real) : int =
+    if not (Real.isFinite x) then
+      StatsError.fail (StatsError.LimitExceeded, opName ^ ": result exceeds int range")
+    else
+      Real.ceil x
+      handle Overflow =>
+        StatsError.fail (StatsError.LimitExceeded, opName ^ ": result exceeds int range")
+
   fun logChoose (n : int, k : int) : real =
     if k = 0 orelse k = n then 0.0
+    else if n >= 20 then
+      ~(Math.ln (Real.fromInt n + 1.0))
+      - lbetaSafe (Real.fromInt k + 1.0, Real.fromInt (n - k) + 1.0)
     else
       Special.lgamma (Real.fromInt n + 1.0)
       - Special.lgamma (Real.fromInt k + 1.0)
       - Special.lgamma (Real.fromInt (n - k) + 1.0)
 
+  fun poissonLogPmfReal (lambda : real, kf : real) : real =
+    if Real.== (kf, 0.0) then ~lambda
+    else if kf >= 20.0 then
+      dklTerm (kf, lambda) - 0.5 * (Math.ln (2.0 * Math.pi) + Math.ln kf) - stirlingCorr kf
+    else
+      kf * Math.ln lambda - lambda - Special.lgamma (kf + 1.0)
+
+  fun binomLogPmfReal (nf : real, p : real, kf : real) : real =
+    let val nmk = nf - kf
+    in
+      if Real.== (kf, 0.0) then nf * ln1p (~p)
+      else if Real.== (nmk, 0.0) then nf * Math.ln p
+      else if kf >= 20.0 andalso nmk >= 20.0 then
+        0.5 * (Math.ln nf - Math.ln (2.0 * Math.pi) - Math.ln kf - Math.ln nmk)
+        + stirlingCorr nf - stirlingCorr kf - stirlingCorr nmk
+        + dklTerm (kf, nf * p) + dklTerm (nmk, nf * (1.0 - p))
+      else
+        ~(Math.ln (nf + 1.0)) - lbetaSafe (kf + 1.0, nmk + 1.0)
+        + kf * Math.ln p + nmk * ln1p (~p)
+    end
+
   fun hypergeomSupport (popN, succK, drawsN) =
-    (Int.max (0, drawsN + succK - popN), Int.min (drawsN, succK))
+    (Int.max (0, drawsN - (popN - succK)), Int.min (drawsN, succK))
 
   fun hypergeomLogPmfRaw (popN, succK, drawsN, k) =
     logChoose (succK, k) + logChoose (popN - succK, drawsN - k) - logChoose (popN, drawsN)
@@ -1718,14 +2207,11 @@ struct
           if k < 0 orelse k > n then Real.negInf
           else if Real.== (p, 0.0) then (if k = 0 then 0.0 else Real.negInf)
           else if Real.== (p, 1.0) then (if k = n then 0.0 else Real.negInf)
-          else
-            logChoose (n, k)
-            + Real.fromInt k * Math.ln p
-            + Real.fromInt (n - k) * ln1p (~p)
+          else binomLogPmfReal (Real.fromInt n, p, Real.fromInt k)
       | Poisson {lambda} =>
           if k < 0 then Real.negInf
           else if Real.== (lambda, 0.0) then (if k = 0 then 0.0 else Real.negInf)
-          else Real.fromInt k * Math.ln lambda - lambda - Special.lgamma (Real.fromInt k + 1.0)
+          else poissonLogPmfReal (lambda, Real.fromInt k)
       | Geometric {p} =>
           if k < 0 then Real.negInf
           else if Real.== (p, 1.0) then (if k = 0 then 0.0 else Real.negInf)
@@ -1733,6 +2219,16 @@ struct
       | NegativeBinomial {r, p} =>
           if k < 0 then Real.negInf
           else if Real.== (p, 1.0) then (if k = 0 then 0.0 else Real.negInf)
+          else if k = 0 then r * Math.ln p
+          else if r >= 20.0 andalso k >= 20 then
+            let
+              val fk = Real.fromInt k
+              val kr = fk + r
+            in
+              0.5 * (Math.ln r - Math.ln (2.0 * Math.pi) - Math.ln fk - Math.ln kr)
+              + stirlingCorr kr - stirlingCorr fk - stirlingCorr r
+              + dklTerm (r, kr * p) + dklTerm (fk, kr * (1.0 - p))
+            end
           else
             Special.lgamma (Real.fromInt k + r)
             - Special.lgamma (Real.fromInt k + 1.0)
@@ -1782,7 +2278,7 @@ struct
             val fk1 = Real.fromInt (k + 1)
             val fnmk = Real.fromInt (n - k)
           in
-            (logBetaI (fnmk, fk1, 1.0 - p), logBetaI (fk1, fnmk, p))
+            (logBetaI2 (fnmk, fk1, 1.0 - p, p), logBetaI2 (fk1, fnmk, p, 1.0 - p))
           end
     | Poisson {lambda} =>
         if k < 0 then (Real.negInf, 0.0)
@@ -1805,7 +2301,7 @@ struct
         else if Real.== (p, 1.0) then (0.0, Real.negInf)
         else
           let val fk1 = Real.fromInt (k + 1)
-          in (logBetaI (r, fk1, p), logBetaI (fk1, r, 1.0 - p)) end
+          in (logBetaI2 (r, fk1, p, 1.0 - p), logBetaI2 (fk1, r, 1.0 - p, p)) end
     | Hypergeometric {popN, succK, drawsN} => hypergeomLogCdfSf (popN, succK, drawsN, k)
     | DiscreteUniform {lo, hi} =>
         if k < lo then (Real.negInf, 0.0)
@@ -1870,11 +2366,11 @@ struct
       | Binomial {n, p} => Real.fromInt n * p
       | Poisson {lambda} => lambda
       | Geometric {p} => (1.0 - p) / p
-      | NegativeBinomial {r, p} => r * (1.0 - p) / p
+      | NegativeBinomial {r, p} => r * ((1.0 - p) / p)
       | Hypergeometric {popN, succK, drawsN} =>
           if popN = 0 then 0.0
           else (Real.fromInt drawsN * Real.fromInt succK) / Real.fromInt popN
-      | DiscreteUniform {lo, hi} => 0.5 * (Real.fromInt lo + Real.fromInt hi)
+      | DiscreteUniform {lo, hi} => 0.5 * Real.fromInt lo + 0.5 * Real.fromInt hi
       | Categorical {probs} =>
           let
             val n = Vector.length probs
@@ -1895,8 +2391,8 @@ struct
         Bernoulli {p} => p * (1.0 - p)
       | Binomial {n, p} => Real.fromInt n * p * (1.0 - p)
       | Poisson {lambda} => lambda
-      | Geometric {p} => (1.0 - p) / (p * p)
-      | NegativeBinomial {r, p} => r * (1.0 - p) / (p * p)
+      | Geometric {p} => ((1.0 - p) / p) / p
+      | NegativeBinomial {r, p} => (r * ((1.0 - p) / p)) / p
       | Hypergeometric {popN, succK, drawsN} =>
           if popN <= 1 then 0.0
           else
@@ -1942,13 +2438,17 @@ struct
 
   fun bracketUpper (d : discrete_t, p : real, minK : int, guess : int) : int * int =
     let
-      val maxK = Option.getOpt (Int.maxInt, 1073741823)
+      val maxK = maxIntVal
+      val maxStep = maxK div 4
       val g0 = Int.max (minK, guess)
+      fun nextStep step = if step <= maxStep then step * 2 else maxStep
       fun expandUp (k, step) =
-        if discreteCdf d k >= p orelse k >= maxK then k
+        if discreteCdf d k >= p then k
+        else if k >= maxK then
+          StatsError.fail (StatsError.LimitExceeded, "discreteQuantile: quantile exceeds int range")
         else
           let val next = if k <= maxK - step then k + step else maxK
-          in expandUp (next, Int.min (step * 2, 536870912)) end
+          in expandUp (next, nextStep step) end
     in
       if discreteCdf d g0 >= p then
         let
@@ -1956,13 +2456,19 @@ struct
             let val lo = if hi - minK > step then hi - step else minK
             in
               if lo <= minK orelse discreteCdf d lo < p then (lo, hi)
-              else shrinkDown (lo, Int.min (step * 2, 536870912))
+              else shrinkDown (lo, nextStep step)
             end
         in
           shrinkDown (g0, 1)
         end
       else
-        (g0, expandUp (if g0 < maxK then g0 + 1 else maxK, 2))
+        let
+          val startUp =
+            if g0 < maxK then g0 + 1
+            else StatsError.fail (StatsError.LimitExceeded, "discreteQuantile: quantile exceeds int range")
+        in
+          (g0, expandUp (startUp, 2))
+        end
     end
 
   fun discreteQuantile (d : discrete_t) (p : real) : int =
@@ -1988,7 +2494,11 @@ struct
             let
               val m = Real.fromInt n * prob
               val sd = Math.sqrt (m * (1.0 - prob))
-              val guess = Int.max (0, Int.min (n, Real.round (m + sd * qnorm p)))
+              val rawG = m + sd * qnorm p
+              val guess =
+                if rawG <= 0.0 then 0
+                else if rawG >= Real.fromInt n then n
+                else Int.max (0, Int.min (n, Real.round rawG))
             in
               if discreteCdf d guess >= p then
                 bsearchCdf (d, p, 0, guess)
@@ -2002,7 +2512,10 @@ struct
           else
             let
               val sd = Math.sqrt lambda
-              val guess = Int.max (0, Real.round (lambda + sd * qnorm p))
+              val rawG = lambda + sd * qnorm p
+              val guess =
+                if rawG <= 0.0 then 0
+                else safeRoundToInt ("discreteQuantile", rawG)
               val (lo, hi) = bracketUpper (d, p, 0, guess)
             in
               bsearchCdf (d, p, lo, hi)
@@ -2013,12 +2526,16 @@ struct
             StatsError.fail (StatsError.InvalidInput, "discreteQuantile: quantile is infinite at p = 1.0")
           else
             let
-              val k0 = Int.max (0, Real.ceil (ln1p (~p) / ln1p (~prob)) - 1)
+              val rawK = ln1p (~p) / ln1p (~prob)
+              val k0 = Int.max (0, safeCeilToInt ("discreteQuantile", rawK) - 1)
               fun adjDown k =
                 if k > 0 andalso discreteCdf d (k - 1) >= p then adjDown (k - 1)
                 else k
               fun adjUp k =
-                if discreteCdf d k < p then adjUp (k + 1)
+                if discreteCdf d k < p then
+                  if k >= maxIntVal then
+                    StatsError.fail (StatsError.LimitExceeded, "discreteQuantile: quantile exceeds int range")
+                  else adjUp (k + 1)
                 else k
             in
               if k0 > 0 andalso discreteCdf d (k0 - 1) >= p then adjDown (k0 - 1)
@@ -2030,9 +2547,12 @@ struct
             StatsError.fail (StatsError.InvalidInput, "discreteQuantile: quantile is infinite at p = 1.0")
           else
             let
-              val m = r * (1.0 - prob) / prob
+              val m = r * ((1.0 - prob) / prob)
               val sd = Math.sqrt (m / prob)
-              val guess = Int.max (0, Real.round (m + sd * qnorm p))
+              val rawG = m + sd * qnorm p
+              val guess =
+                if rawG <= 0.0 then 0
+                else safeRoundToInt ("discreteQuantile", rawG)
               val (lo, hi) = bracketUpper (d, p, 0, guess)
             in
               bsearchCdf (d, p, lo, hi)
@@ -2049,9 +2569,12 @@ struct
           else if p >= 1.0 then hi
           else
             let
+              val loI = IntInf.fromInt lo
+              val hiI = IntInf.fromInt hi
               val m = Real.fromInt hi - Real.fromInt lo + 1.0
-              val off = Int.max (0, Int.min (hi - lo, Real.ceil (p * m) - 1))
-              val k0 = lo + off
+              val offI = IntInf.- (Real.toLargeInt IEEEReal.TO_POSINF (p * m), IntInf.fromInt 1)
+              val k0I = IntInf.max (loI, IntInf.min (hiI, IntInf.+ (loI, offI)))
+              val k0 = IntInf.toInt k0I
               fun adjDown k =
                 if k > lo andalso discreteCdf d (k - 1) >= p then adjDown (k - 1)
                 else k
@@ -2066,16 +2589,23 @@ struct
           let
             val n = Vector.length probs
             val total = catNormSum probs
-            fun scan (i, acc) =
-              if i >= n - 1 then n - 1
+            fun findLastPos i =
+              if i <= 0 then 0
+              else if Vector.sub (probs, i) > 0.0 then i
+              else findLastPos (i - 1)
+            val lastPos = findLastPos (n - 1)
+            fun scan (i, accW) =
+              if i >= lastPos then lastPos
               else
-                let val acc' = acc + Vector.sub (probs, i) / total
+                let val accW' = accW + Vector.sub (probs, i)
                 in
-                  if acc' >= p then i
-                  else scan (i + 1, acc')
+                  if accW' / total >= p then i
+                  else scan (i + 1, accW')
                 end
           in
-            if p <= 0.0 then 0 else scan (0, 0.0)
+            if p <= 0.0 then 0
+            else if p >= 1.0 then lastPos
+            else scan (0, 0.0)
           end
     end
 
@@ -2094,42 +2624,48 @@ struct
     end
 
   fun drawPoissonPtrs (lambda : real, g : Random.gen) : int * Random.gen =
-    let
-      val slam = Math.sqrt lambda
-      val loglam = Math.ln lambda
-      val b = 0.931 + 2.53 * slam
-      val a = ~0.059 + 0.02483 * b
-      val invAlpha = 1.1239 + 1.1328 / (b - 3.4)
-      val vr = 0.9277 - 3.6224 / (b - 2.0)
-      fun loop curG =
-        let
-          val (u, g1) = randOpen01 curG
-          val (v, g2) = randOpen01 g1
-          val uShift = u - 0.5
-          val us = 0.5 - Real.abs uShift
-          val kf = Real.realFloor ((2.0 * a / us + b) * uShift + lambda + 0.43)
-        in
-          if kf < 0.0 then loop g2
-          else
-            let val k = Real.round kf
-            in
-              if us >= 0.07 andalso v <= vr then (k, g2)
-              else if us < 0.013 andalso v > us then loop g2
-              else
-                let
-                  val lhs = Math.ln v + Math.ln invAlpha - Math.ln (a / (us * us) + b)
-                  val rhs = ~lambda + kf * loglam - Special.lgamma (kf + 1.0)
-                in
-                  if lhs <= rhs then (k, g2) else loop g2
-                end
-            end
-        end
-    in
-      loop g
-    end
+    if not (Real.isFinite lambda) then
+      StatsError.fail (StatsError.LimitExceeded, "sampleDiscrete: Poisson rate overflow")
+    else
+      let
+        (* Scale Hormann PTRS invAlpha up by 1.006 and vr down by / 1.006 so the
+           rejection envelope dominates the Poisson PMF everywhere without overshoot. *)
+        val slam = Math.sqrt lambda
+        val b = 0.931 + 2.53 * slam
+        val a = ~0.059 + 0.02483 * b
+        val envMargin = 1.006
+        val invAlpha = envMargin * (1.1239 + 1.1328 / (b - 3.4))
+        val vr = (0.9277 - 3.6224 / (b - 2.0)) / envMargin
+        val lnInvAlpha = Math.ln invAlpha
+        fun loop curG =
+          let
+            val (u, g1) = randOpen01 curG
+            val (v, g2) = randOpen01 g1
+            val uShift = u - 0.5
+            val us = 0.5 - Real.abs uShift
+            val kf = Real.realFloor ((2.0 * a / us + b) * uShift + lambda + 0.43)
+          in
+            if not (Real.isFinite kf) orelse kf < 0.0 then loop g2
+            else if us >= 0.07 andalso v <= vr then
+              (safeRoundToInt ("sampleDiscrete", kf), g2)
+            else if us < 0.013 andalso v > us then loop g2
+            else
+              let
+                val lhs = Math.ln v + lnInvAlpha - Math.ln (a / (us * us) + b)
+                val rhs = poissonLogPmfReal (lambda, kf)
+              in
+                if lhs <= rhs then (safeRoundToInt ("sampleDiscrete", kf), g2)
+                else loop g2
+              end
+          end
+      in
+        loop g
+      end
 
   fun drawPoisson (lambda : real, g : Random.gen) : int * Random.gen =
     if Real.== (lambda, 0.0) then (0, g)
+    else if not (Real.isFinite lambda) then
+      StatsError.fail (StatsError.LimitExceeded, "sampleDiscrete: Poisson rate exceeds finite range")
     else if lambda < 30.0 then drawPoissonSmall (lambda, g)
     else drawPoissonPtrs (lambda, g)
 
@@ -2139,11 +2675,18 @@ struct
       fun loop (x, sum, curG) =
         let
           val (u, nextG) = randOpen01 curG
-          val geom = Real.floor (Math.ln u / lq) + 1
-          val x' = x + geom
+          val geomF = Math.ln u / lq
         in
-          if x' > n then (sum, nextG)
-          else loop (x', sum + 1, nextG)
+          if not (Real.isFinite geomF) orelse geomF >= Real.fromInt (n - x) then
+            (sum, nextG)
+          else
+            let
+              val geom = Real.floor geomF + 1
+              val x' = x + geom
+            in
+              if x' > n then (sum, nextG)
+              else loop (x', sum + 1, nextG)
+            end
         end
     in
       loop (0, 0, g)
@@ -2160,9 +2703,8 @@ struct
       val c = np + 0.5
       val vr = 0.92 - 4.2 / b
       val alpha = (2.83 + 5.1 / b) * spq
-      val lpq = Math.ln (p / q)
       val m = Real.floor ((r + 1.0) * p)
-      val h = Special.lgamma (Real.fromInt m + 1.0) + Special.lgamma (Real.fromInt (n - m) + 1.0)
+      val logModePmf = binomLogPmfReal (r, p, Real.fromInt m)
       fun loop curG =
         let
           val (u, g1) = randOpen01 curG
@@ -2171,7 +2713,7 @@ struct
           val us = 0.5 - Real.abs uShift
           val kf = Real.realFloor ((2.0 * a / us + b) * uShift + c)
         in
-          if kf < 0.0 orelse kf > r then loop g2
+          if not (Real.isFinite kf) orelse kf < 0.0 orelse kf > r then loop g2
           else
             let val k = Real.round kf
             in
@@ -2179,11 +2721,7 @@ struct
               else
                 let
                   val lv = Math.ln (v * alpha / (a / (us * us) + b))
-                  val rhs =
-                    h
-                    - Special.lgamma (kf + 1.0)
-                    - Special.lgamma (r - kf + 1.0)
-                    + Real.fromInt (k - m) * lpq
+                  val rhs = binomLogPmfReal (r, p, kf) - logModePmf
                 in
                   if lv <= rhs then (k, g2) else loop g2
                 end
@@ -2213,27 +2751,32 @@ struct
     let
       val n = Vector.length probs
       val total = catNormSum probs
-      val arr = RealArray.array (n, 0.0)
-      fun loop (i, acc) =
-        if i >= n then ()
+      fun findLastPos i =
+        if i <= 0 then 0
+        else if Vector.sub (probs, i) > 0.0 then i
+        else findLastPos (i - 1)
+      val lastPos = findLastPos (n - 1)
+      val arr = RealArray.array (n, 1.0)
+      fun loop (i, accW) =
+        if i >= lastPos then ()
         else
-          let val acc' = acc + Vector.sub (probs, i) / total
+          let val accW' = accW + Vector.sub (probs, i)
           in
-            RealArray.update (arr, i, acc');
-            loop (i + 1, acc')
+            RealArray.update (arr, i, accW' / total);
+            loop (i + 1, accW')
           end
       val () = loop (0, 0.0)
-      val () = RealArray.update (arr, n - 1, 1.0)
     in
       RealArray.vector arr
     end
 
+  (* Strictly greater search so zero-weight categories are never sampled even at u = 0.0. *)
   fun bsearchRealVec (cdfVec : RealVector.vector, u : real, lo : int, hi : int) : int =
     if lo >= hi then lo
     else
       let val mid = lo + (hi - lo) div 2
       in
-        if RealVector.sub (cdfVec, mid) >= u then bsearchRealVec (cdfVec, u, lo, mid)
+        if RealVector.sub (cdfVec, mid) > u then bsearchRealVec (cdfVec, u, lo, mid)
         else bsearchRealVec (cdfVec, u, mid + 1, hi)
       end
 
@@ -2262,13 +2805,13 @@ struct
         if Real.== (p, 1.0) then (0, g)
         else
           let val (u, g') = randOpen01 g
-          in (Real.floor (Math.ln u / ln1p (~p)), g') end
+          in (safeFloorToInt ("sampleDiscrete", Math.ln u / ln1p (~p)), g') end
     | NegativeBinomial {r, p} =>
         if Real.== (p, 1.0) then (0, g)
         else
           let
             val (lam, g1) = drawStdGamma (r, g)
-            val scaledLam = lam * (1.0 - p) / p
+            val scaledLam = lam * ((1.0 - p) / p)
           in
             drawPoisson (scaledLam, g1)
           end
@@ -2296,7 +2839,7 @@ struct
                   let val (unpickedMisses, g') = drawHypergeomUrn (popN, kAlt, nAlt, g)
                   in (drawsN - (kAlt - unpickedMisses), g') end
             else
-              let val (u, g') = Random.real g
+              let val (u, g') = randOpen01 g
               in (discreteQuantile d u, g') end
           end
     | DiscreteUniform {lo, hi} => Random.int (lo, hi) g

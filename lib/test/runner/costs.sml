@@ -16,6 +16,9 @@ struct
                tags : string list option, after : string list}
   type total = {name : string, tests : int, cpu : real, wall : real}
 
+  fun cleanReal (r : real) : real =
+    if Real.isFinite r andalso r >= 0.0 then r else 0.0
+
   (* ---- A line of JSON, as Report writes it *)
   fun event line =
     (case Json.decode line of
@@ -24,7 +27,7 @@ struct
            fun get k = Option.map #2 (List.find (fn (x, _) => x = k) fields)
            fun num k =
              case get k of
-               SOME (Json.Number s) => getOpt (Real.fromString s, 0.0)
+               SOME (Json.Number s) => cleanReal (getOpt (Real.fromString s, 0.0))
              | _ => 0.0
            fun strs (Json.Array vs) = SOME (List.mapPartial (fn Json.String s => SOME s | _ => NONE) vs)
              | strs _ = NONE
@@ -47,7 +50,9 @@ struct
     let
       val d = OS.FileSys.openDir path
       fun go acc = case OS.FileSys.readDir d of NONE => acc | SOME n => go (n :: acc)
-    in go [] before OS.FileSys.closeDir d end
+      val res = go [] handle e => (OS.FileSys.closeDir d handle _ => (); raise e)
+      val () = OS.FileSys.closeDir d
+    in res end
     handle OS.SysErr _ => []
 
   fun find {out, run} =
@@ -89,7 +94,8 @@ struct
       fun go acc = case TextIO.inputLine s of
                      NONE => rev acc
                    | SOME l => go (case event l of SOME e => complete e :: acc | NONE => acc)
-      val tests = go [] before TextIO.closeIn s
+      val tests = go [] handle e => (TextIO.closeIn s handle _ => (); raise e)
+      val () = TextIO.closeIn s
     in
       {tests = tests, inventoried = !inventoried}
     end
@@ -108,7 +114,17 @@ struct
       val m = List.foldl (fn (t, m) => List.foldl (fn (name, m) => add (m, name, t)) m (names t)) StringMap.empty tests
     in ListSort.sort byCpu (StringMap.values m) end
 
-  fun unique xs = List.foldr (fn (x, acc) => if List.exists (fn y => y = x) acc then acc else x :: acc) [] xs
+  fun unique xs =
+    case xs of
+      [] => []
+    | [_] => xs
+    | _ =>
+        let
+          fun go ([], _, revAcc) = rev revAcc
+            | go (x :: rest, seen, revAcc) =
+                if StringSet.member (seen, x) then go (rest, seen, revAcc)
+                else go (rest, StringSet.add (seen, x), x :: revAcc)
+        in go (xs, StringSet.empty, []) end
 
   val bySuite = sums (fn (t : test) => [#suite t])
   val byTag = sums (fn (t : test) =>
@@ -128,26 +144,52 @@ struct
       val n = Vector.length v
       val index = Vector.foldli (fn (i, t : test, m) => StringMap.insert (m, #path t, i)) StringMap.empty v
       val preds = Vector.map (fn t : test => List.mapPartial (fn p => StringMap.find (index, p)) (#after t)) v
-      (* the longest chain that ends with a test, and the test before it in
-         that chain; ~1.0 not yet known, ~2.0 on the way (an edge that would
-         close a cycle counts for nothing) *)
-      val finish = Array.array (n, ~1.0)
+      (* 0 = unvisited, 1 = on active stack (cycle edge ignored), 2 = done *)
+      val mark = Array.array (n, 0)
+      val finish = Array.array (n, 0.0)
       val prev = Array.array (n, NONE : int option)
-      fun chain i =
-        let val f = Array.sub (finish, i)
-        in
-          if f >= 0.0 then f
-          else if f < ~1.5 then 0.0
-          else
-            (Array.update (finish, i, ~2.0);
-             let
-               val (best, from) = List.foldl (fn (d, (b, w)) => let val c = chain d in if c > b then (c, SOME d) else (b, w) end)
-                                             (0.0, NONE) (Vector.sub (preds, i))
-               val f = #wall (Vector.sub (v, i)) + best
-             in Array.update (finish, i, f); Array.update (prev, i, from); f end)
-        end
-      val (wall, last) = List.foldl (fn (i, (b, w)) => let val c = chain i in if c > b then (c, SOME i) else (b, w) end)
-                                    (0.0, NONE) (List.tabulate (n, fn i => i))
+      fun runStack [] = ()
+        | runStack ((i, [], best, from) :: up) =
+            let val f = cleanReal (#wall (Vector.sub (v, i))) + best
+            in
+              Array.update (finish, i, f);
+              Array.update (prev, i, from);
+              Array.update (mark, i, 2);
+              case up of
+                [] => ()
+              | (p, rest, pb, pf) :: more =>
+                  if f > pb then runStack ((p, rest, f, SOME i) :: more)
+                  else runStack ((p, rest, pb, pf) :: more)
+            end
+        | runStack ((i, d :: rest, best, from) :: up) =
+            (case Array.sub (mark, d) of
+               2 =>
+                 let val c = Array.sub (finish, d)
+                 in
+                   if c > best then runStack ((i, rest, c, SOME d) :: up)
+                   else runStack ((i, rest, best, from) :: up)
+                 end
+             | 1 => runStack ((i, rest, best, from) :: up)
+             | _ =>
+                 (Array.update (mark, d, 1);
+                  runStack ((d, Vector.sub (preds, d), 0.0, NONE) :: (i, rest, best, from) :: up)))
+      fun computeAll i =
+        if i >= n then ()
+        else
+          (if Array.sub (mark, i) = 0 then
+             (Array.update (mark, i, 1);
+              runStack [(i, Vector.sub (preds, i), 0.0, NONE)])
+           else ();
+           computeAll (i + 1))
+      val () = computeAll 0
+      val (wall, last) =
+        let
+          fun go (i, b, w) =
+            if i >= n then (b, w)
+            else
+              let val c = Array.sub (finish, i)
+              in if c > b then go (i + 1, c, SOME i) else go (i + 1, b, w) end
+        in go (0, 0.0, NONE) end
       fun back (NONE, acc) = acc
         | back (SOME i, acc) = back (Array.sub (prev, i), #path (Vector.sub (v, i)) :: acc)
     in
@@ -181,7 +223,7 @@ struct
         else NONE
 
   (* ---- Text *)
-  fun fix (d, r) = Real.fmt (StringCvt.FIX (SOME d)) r
+  fun fix (d, r) = Real.fmt (StringCvt.FIX (SOME d)) (cleanReal r)
   fun right (w, s) = StringCvt.padLeft #" " w s
   fun left (w, s) = StringCvt.padRight #" " w s
   fun percent (a, b) = if b > 0.0 then fix (1, 100.0 * a / b) else "-"
@@ -199,11 +241,15 @@ struct
                     | SOME l => go (if String.isPrefix "RESULT:" l
                                     then SOME (if String.isSuffix "\n" l then String.substring (l, 0, size l - 1) else l)
                                     else last)
-      val line = go NONE before TextIO.closeIn s
+      val line = go NONE handle e => (TextIO.closeIn s handle _ => (); raise e)
+      val () = TextIO.closeIn s
       fun processors l =
         case String.fields (fn c => c = #"%") l of
           [_, tail] => (case String.tokens (fn c => c = #" " orelse c = #")") tail of
-                          ["of", k] => Int.fromString k
+                          ["of", k] =>
+                            (case Int.fromString k of
+                               SOME n => if n > 0 then SOME n else NONE
+                             | NONE => NONE)
                         | _ => NONE)
         | _ => NONE
     in (line, Option.mapPartial processors line) end
@@ -273,8 +319,10 @@ struct
           ^ fix (1, pathWall) ^ " s of wall, " ^ plural (length chain, "test") ^ "\n"
           ^ String.concat (List.map (fn t : test => "  " ^ right (10, fix (1, #wall t)) ^ "  " ^ #path t ^ "\n") links)
           ^ (case processors of
-               SOME k => "  against the run's CPU over its " ^ Int.toString k ^ " processors: "
-                         ^ fix (1, cpu / real k) ^ " s each\n"
+               SOME k => if k > 0 then
+                           "  against the run's CPU over its " ^ Int.toString k ^ " processors: "
+                           ^ fix (1, cpu / real k) ^ " s each\n"
+                         else ""
              | NONE => "")
         end
     end
@@ -297,8 +345,14 @@ struct
         if #cpu a > #cpu b then LESS else if #cpu b > #cpu a then GREATER else String.compare (#path a, #path b)
       val groups =
         case over of
-          SOME s => [("over", (if Real.== (s, Real.realFloor s) then fix (0, s) else fix (1, s)) ^ " s or more of CPU",
-                      ListSort.sort byCost (List.filter (fn t : test => #cpu t >= s) tests))]
+          SOME s =>
+            let
+              val sClean = cleanReal s
+              val lbl =
+                if Real.isFinite sClean andalso Real.== (sClean, Real.realFloor sClean)
+                then fix (0, sClean) else fix (1, sClean)
+            in [("over", lbl ^ " s or more of CPU",
+                 ListSort.sort byCost (List.filter (fn t : test => #cpu t >= sClean) tests))] end
         | NONE =>
             List.map (fn b => (word b, describe b, ListSort.sort byCost (List.filter (fn t => breach t = SOME b) tests)))
                      [Night, Most, Quick, Unexplained, Unknown]

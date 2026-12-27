@@ -1,6 +1,6 @@
 # ZMTP
 
-ZeroMQ's sockets over ZMTP 3.1 with the NULL mechanism, on the Basis's TCP
+ZeroMQ's sockets over ZMTP 3.1 with the NULL mechanism over `lib/net` TCP
 sockets, and the bytes of that protocol: the greeting, the frames and the
 commands.
 
@@ -10,7 +10,7 @@ commands.
 
 | Signature |  |
 | --- | --- |
-| [`ZMTP`](sig/ZMTP.md) | ZeroMQ's sockets over ZMTP 3.1 with the NULL mechanism, on the Basis's TCP sockets: the kinds a Jupyter kernel and its clients use. |
+| [`ZMTP`](sig/ZMTP.md) | ZeroMQ's sockets over ZMTP 3.1 with the NULL mechanism on `lib/net` TCP sockets: the kinds a Jupyter kernel and its clients use. |
 | [`ZMTP_WIRE`](sig/ZMTP_WIRE.md) | ZMTP 3.1's bytes (rfc.zeromq.org/spec/37): the greeting, frames and commands, and the metadata of READY. |
 
 ---

@@ -21,8 +21,10 @@ structure NlpText :> NLP_TEXT
 | --- | --- | --- |
 | [`NlpText`](../str/NlpText.md) | Keyword extraction (RAKE, TextRank), extractive summarization (TextRank, LexRank), Naive Bayes and TF-IDF Logistic Regression classifiers, and VADER sentiment analysis (docs/plans/lib/nlp.md, M12). | [lib/nlp/nlp\_text.sml](../../../../lib/nlp/nlp_text.sml) |
 
-Keyword extraction (RAKE, TextRank), extractive summarization (TextRank, LexRank),
-Naive Bayes and TF-IDF Logistic Regression classifiers, and VADER sentiment analysis.
+Keyword extraction, extractive summarization, text classification, and VADER sentiment.
+
+Provides RAKE and TextRank keyphrases, TextRank and LexRank summarization,
+Naive Bayes and TF-IDF Logistic Regression classifiers, and VADER sentiment.
 
 ## Interface
 

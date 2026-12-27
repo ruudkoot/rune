@@ -1,7 +1,5 @@
 (* Display-only REPL configuration and automatic `Compiler.addPrettyPrinter`
-   hooks for `Dimension.t`, `Unit.t`, `Quantity.t`, `Quantity.point`,
-   `ExactQuantity.t`, `UncertainQuantity.t`, and `QuantityVec.t`, activated
-   upon `rune-repl --library units` or `:load units`.
+   hooks for core `lib/units` types.
 
    Implements: UNITS_REPL *)
 structure UnitsRepl :> UNITS_REPL =
@@ -101,7 +99,7 @@ struct
           val s =
             case #sigDigits opts of
               NONE => Real.toString x
-            | SOME k => Real.fmt (StringCvt.GEN (SOME (Int.max (1, k)))) x
+            | SOME k => Real.fmt (StringCvt.GEN (SOME (Int.max (1, Int.min (17, k))))) x
         in
           String.map (fn #"~" => #"-" | c => c) s
         end

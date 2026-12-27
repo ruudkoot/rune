@@ -370,28 +370,33 @@ struct
         end
     end
 
-  (* Nearest palette entry for opaque/visible RGB (optionally skipping slot 0 if reserved transparent). *)
-  fun nearestRgbIndex (pal : Word8Vector.vector, startIdx : int,
-                       r : int, g : int, b : int) : int =
+  (* Nearest palette entry for opaque/visible RGB, skipping any entry with alpha < 128 if requested. *)
+  fun nearestRgbIndexSkippingTrans (pal : Word8Vector.vector, skipTrans : bool,
+                                    r : int, g : int, b : int) : int =
     let
       val n = Word8Vector.length pal div 4
-      val s = if startIdx < n then startIdx else 0
       fun loop (i, bestIdx, bestDist) =
         if i >= n then bestIdx
         else
           let
             val base = i * 4
-            val dr = r - Word8.toInt (Word8Vector.sub (pal, base))
-            val dg = g - Word8.toInt (Word8Vector.sub (pal, base + 1))
-            val db = b - Word8.toInt (Word8Vector.sub (pal, base + 2))
-            val d = dr * dr + dg * dg + db * db
+            val pa = Word8.toInt (Word8Vector.sub (pal, base + 3))
           in
-            if d = 0 then i
-            else if d < bestDist then loop (i + 1, i, d)
-            else loop (i + 1, bestIdx, bestDist)
+            if skipTrans andalso pa < 128 then loop (i + 1, bestIdx, bestDist)
+            else
+              let
+                val dr = r - Word8.toInt (Word8Vector.sub (pal, base))
+                val dg = g - Word8.toInt (Word8Vector.sub (pal, base + 1))
+                val db = b - Word8.toInt (Word8Vector.sub (pal, base + 2))
+                val d = dr * dr + dg * dg + db * db
+              in
+                if d = 0 then i
+                else if d < bestDist then loop (i + 1, i, d)
+                else loop (i + 1, bestIdx, bestDist)
+              end
           end
     in
-      loop (s, s, 1000000000)
+      loop (0, 0, 1000000000)
     end
 
   (* Map compact Rgba8 pixels to Indexed8 indices using ditherTag:
@@ -406,10 +411,34 @@ struct
       } : Word8Vector.vector =
     let
       val nColors = Word8Vector.length palette div 4
-      val transSlot =
-        hasTransparent andalso nColors >= 1
-        andalso Word8.toInt (Word8Vector.sub (palette, 3)) < 128
-      val opaqueStart = if transSlot andalso nColors >= 2 then 1 else 0
+      (* Inspect palette alpha structure once: locate any transparent (<128) and semi-alpha (<255) slots. *)
+      val (transSlotOpt, transCount, semiCount, opaqueCount) =
+        let
+          fun scan (i, tOpt, tCnt, sCnt, oCnt) =
+            if i >= nColors then (tOpt, tCnt, sCnt, oCnt)
+            else
+              let val pa = Word8.toInt (Word8Vector.sub (palette, i * 4 + 3))
+              in
+                if pa < 128 then
+                  scan (i + 1, case tOpt of NONE => SOME i | SOME _ => tOpt, tCnt + 1, sCnt, oCnt)
+                else if pa < 255 then
+                  scan (i + 1, tOpt, tCnt, sCnt + 1, oCnt)
+                else
+                  scan (i + 1, tOpt, tCnt, sCnt, oCnt + 1)
+              end
+        in scan (0, NONE, 0, 0, 0) end
+      val allOpaquePal = (transCount = 0 andalso semiCount = 0)
+      val singleTransMode = (hasTransparent andalso transCount = 1 andalso semiCount = 0 andalso opaqueCount >= 1)
+      val singleTransIdx = Option.getOpt (transSlotOpt, 0)
+      val singleTransByte = Word8.fromInt singleTransIdx
+      fun matchPixel (r : int, g : int, b : int, a : int) : int =
+        if allOpaquePal then
+          nearestRgbIndexSkippingTrans (palette, false, r, g, b)
+        else if singleTransMode then
+          if a < 128 then singleTransIdx
+          else nearestRgbIndexSkippingTrans (palette, true, r, g, b)
+        else
+          Word8.toInt (ImagePack.nearestPaletteIndex (palette, r, g, b, a))
       val out = Word8Array.array (width * height, 0w0)
     in
       case ditherTag of
@@ -429,12 +458,7 @@ struct
                         val g = Word8.toInt (Word8Vector.sub (rgbaBytes, off + 1))
                         val b = Word8.toInt (Word8Vector.sub (rgbaBytes, off + 2))
                         val a = Word8.toInt (Word8Vector.sub (rgbaBytes, off + 3))
-                        val idx =
-                          if transSlot andalso a < 128 then 0
-                          else if opaqueStart = 0 andalso a < 255 then
-                            Word8.toInt (ImagePack.nearestPaletteIndex (palette, r, g, b, a))
-                          else
-                            nearestRgbIndex (palette, opaqueStart, r, g, b)
+                        val idx = matchPixel (r, g, b, a)
                       in
                         Word8Array.update (out, rowBase + x, Word8.fromInt idx);
                         loopX (x + 1)
@@ -446,7 +470,7 @@ struct
           end
       | 1 =>
           let
-            val effColors = Int.max (1, nColors - opaqueStart)
+            val effColors = Int.max (1, if singleTransMode then opaqueCount else nColors)
             val spread =
               Real.max (4.0, Real.min (48.0,
                 48.0 / Math.pow (Real.fromInt effColors, 1.0 / 3.0)))
@@ -465,15 +489,15 @@ struct
                         val b0 = Word8.toInt (Word8Vector.sub (rgbaBytes, off + 2))
                         val a0 = Word8.toInt (Word8Vector.sub (rgbaBytes, off + 3))
                       in
-                        if transSlot andalso a0 < 128 then
-                          (Word8Array.update (out, rowBase + x, 0w0); loopX (x + 1))
+                        if singleTransMode andalso a0 < 128 then
+                          (Word8Array.update (out, rowBase + x, singleTransByte); loopX (x + 1))
                         else
                           let
                             val delta = bayerThreshold (x, y) * spread
                             val r = clampInt (0, 255, Real.floor (Real.fromInt r0 + delta + 0.5))
                             val g = clampInt (0, 255, Real.floor (Real.fromInt g0 + delta + 0.5))
                             val b = clampInt (0, 255, Real.floor (Real.fromInt b0 + delta + 0.5))
-                            val idx = nearestRgbIndex (palette, opaqueStart, r, g, b)
+                            val idx = matchPixel (r, g, b, a0)
                           in
                             Word8Array.update (out, rowBase + x, Word8.fromInt idx);
                             loopX (x + 1)
@@ -527,8 +551,8 @@ struct
                         val b0 = Real.fromInt (Word8.toInt (Word8Vector.sub (rgbaBytes, off + 2)))
                         val a0 = Word8.toInt (Word8Vector.sub (rgbaBytes, off + 3))
                       in
-                        if transSlot andalso a0 < 128 then
-                          (Word8Array.update (out, rowBase + x, 0w0); loopX (x + 1))
+                        if singleTransMode andalso a0 < 128 then
+                          (Word8Array.update (out, rowBase + x, singleTransByte); loopX (x + 1))
                         else
                           let
                             val eb = x * 3
@@ -538,7 +562,7 @@ struct
                             val ri = clampInt (0, 255, Real.floor (tr + 0.5))
                             val gi = clampInt (0, 255, Real.floor (tg + 0.5))
                             val bi = clampInt (0, 255, Real.floor (tb + 0.5))
-                            val idx = nearestRgbIndex (palette, opaqueStart, ri, gi, bi)
+                            val idx = matchPixel (ri, gi, bi, a0)
                             val pBase = idx * 4
                             val pr = Real.fromInt (Word8.toInt (Word8Vector.sub (palette, pBase)))
                             val pg = Real.fromInt (Word8.toInt (Word8Vector.sub (palette, pBase + 1)))

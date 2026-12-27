@@ -21,9 +21,8 @@ structure ArchiveTime :> ARCHIVE_TIME
 | --- | --- | --- |
 | [`ArchiveTime`](../str/ArchiveTime.md) | Archive timestamp codecs bridging MS-DOS, NTFS FILETIME, and unsigned 32-bit Unix epoch seconds to `lib/calendar`. | [lib/archive/archive\_time.sml](../../../../lib/archive/archive_time.sml) |
 
-Archive timestamp codecs bridging MS-DOS 16/32-bit timestamps, Windows
-NTFS 100-ns FILETIME ticks, and unsigned 32-bit Unix epoch seconds directly
-to `lib/calendar`.
+Archive timestamp codecs bridging MS-DOS, Windows NTFS FILETIME, and unsigned
+32-bit Unix epoch seconds to `lib/calendar`.
 
 ## Interface
 

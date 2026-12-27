@@ -232,8 +232,7 @@ sig
      Example: `canonicalNodes (W3cExcC14n1_0 {withComments = false, inclusivePrefixes = []}, [(SOME "ex", "http://example.org/")]) (#children (#root (parse "<p xmlns:ex=\"http://example.org/\"><ex:a b=\"2\" a=\"1\"/></p>"))) = "<ex:a xmlns:ex=\"http://example.org/\" a=\"1\" b=\"2\"></ex:a>"` *)
   val canonicalNodes : canonical_form * (string option * string) list -> node list -> string
 
-  (* `inScopeNamespaces (inheritedNs, elem)` computes the updated in-scope
-     namespace bindings active inside `elem` after applying `#namespaces elem`
-     to `inheritedNs`. *)
+  (* `inScopeNamespaces (inheritedNs, elem)` computes the in-scope namespace
+     bindings active inside `elem` after applying `#namespaces elem`. *)
   val inScopeNamespaces : (string option * string) list * element -> (string option * string) list
 end

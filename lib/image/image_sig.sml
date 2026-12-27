@@ -1,6 +1,5 @@
-(* Immutable strided unboxed raster images, scoped mutable pixel buffers,
-   orthogonal color-space and alpha-mode descriptors, and lossless discrete
-   pixel-grid operations.
+(* Immutable strided unboxed raster images, scoped mutable buffers,
+   orthogonal color-space/alpha descriptors, and discrete grid operations.
 
    Each `Image.t` stores pixels in a contiguous unboxed `Word8Vector.vector`
    with explicit byte `offset` and row `pitch`, enabling O(1) zero-copy

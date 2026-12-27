@@ -654,9 +654,8 @@ children.
 val inScopeNamespaces : (string option * string) list * element -> (string option * string) list
 ```
 
-`inScopeNamespaces (inheritedNs, elem)` computes the updated in-scope
-namespace bindings active inside `elem` after applying `#namespaces elem`
-to `inheritedNs`.
+`inScopeNamespaces (inheritedNs, elem)` computes the in-scope namespace
+bindings active inside `elem` after applying `#namespaces elem`.
 
 ---
 

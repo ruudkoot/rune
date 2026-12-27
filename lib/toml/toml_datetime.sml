@@ -70,7 +70,8 @@ struct
     end
 
   fun offsetToLocalPlain ({instant, offset} : offset_datetime) =
-    DateTime.instantToOffsetPlain (instant, offsetMinutes offset * 60)
+    (checkOffset offset;
+     DateTime.instantToOffsetPlain (instant, offsetMinutes offset * 60))
 
   fun isDigit c = c >= #"0" andalso c <= #"9"
   fun digitVal c = Char.ord c - Char.ord #"0"
@@ -330,16 +331,17 @@ struct
     formatLocalDate (DateTime.plainDate p) ^ "T" ^ formatLocalTime (DateTime.plainTime p)
 
   fun formatOffset off =
-    case off of
-      UtcZ => "Z"
-    | UnknownLocal => "-00:00"
-    | FixedOffset m =>
-        let
-          val sign = if m < 0 then "-" else "+"
-          val am = if m < 0 then ~m else m
-        in
-          sign ^ pad2 (am div 60) ^ ":" ^ pad2 (am mod 60)
-        end
+    (checkOffset off;
+     case off of
+       UtcZ => "Z"
+     | UnknownLocal => "-00:00"
+     | FixedOffset m =>
+         let
+           val sign = if m < 0 then "-" else "+"
+           val am = if m < 0 then ~m else m
+         in
+           sign ^ pad2 (am div 60) ^ ":" ^ pad2 (am mod 60)
+         end)
 
   fun formatOffsetDateTime (dt as {offset, ...} : offset_datetime) =
     let

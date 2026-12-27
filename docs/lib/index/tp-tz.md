@@ -47,6 +47,7 @@
 - `Trailers` (con): [HTTP1](../http/sig/HTTP1.md#con-trailers) (`http`), [HTTP2](../http/sig/HTTP2.md#con-trailers) (`http`), [HTTP3](../http/sig/HTTP3.md#con-trailers) (`http`)
 - `trailing_policy` (type): [ASN1_CONFIG](../asn1/sig/ASN1_CONFIG.md#type-trailing_policy) (`asn1`)
 - `TrailingBytes` (con): [PROTO_WIRE](../protobuf/sig/PROTO_WIRE.md#con-trailingbytes) (`protobuf`)
+- `TrailingDotOrSpace` (con): [ARCHIVE_PATH](../archive/sig/ARCHIVE_PATH.md#con-trailingdotorspace) (`archive`)
 - `TrailingHyphen` (con): [IDNA](../idna/sig/IDNA.md#con-trailinghyphen) (`idna`)
 - `trailingOf` (val): [ASN1_CONFIG](../asn1/sig/ASN1_CONFIG.md#val-trailingof) (`asn1`)
 - `trailMark` (val): [PL_TERM](../language/prolog/sig/PL_TERM.md#val-trailmark) (`language/prolog`)

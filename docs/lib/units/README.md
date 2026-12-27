@@ -36,33 +36,33 @@ Buckingham Pi dimensional analysis, and REPL pretty-printing.
 | Signature |  |
 | --- | --- |
 | [`DIMENSION`](sig/DIMENSION.md) | Extensible physical dimensions over exact `Rational.t` exponents paired with safe-by-default ISO 80000 quantity-kind tags. |
-| [`DIM_ANALYSIS`](sig/DIM_ANALYSIS.md) | Exact `Rational.t` dimensional analysis engine: Buckingham Pi theorem, scaling-law exponent solver, symbolic formula homogeneity checking, dimension-matrix rank and independence, and dimensional change of basis. |
-| [`PHYS_CONST`](sig/PHYS_CONST.md) | Complete NIST CODATA 2022 fundamental physical constants (\~354 entries with exact 2019 SI defining values and measured standard uncertainties) plus IAU 2015 nominal astronomical constants, exposed as typed [`Quantity.t`](sig/QUANTITY_POLY.md#type-t), [`UncertainQuantity.t`](sig/UNCERTAIN_QUANTITY.md#type-t), and (where exact) [`ExactQuantity.t`](sig/QUANTITY_POLY.md#type-t). |
-| [`QUANTITY_POLY`](sig/QUANTITY_POLY.md) | Dynamically checked physical quantities parameterized over a scalar type `scalar`, separating linear/relative quantities (`t`) from affine absolute-scale points (`point`, such as `20 degC` vs `10 delta_degC`). |
-| [`QUANTITY_VEC`](sig/QUANTITY_VEC.md) | Lightweight unboxed `RealVector`\-backed bulk physical quantity arrays storing one shared [`Unit.t`](sig/UNIT.md#type-t) per vector for O(1) dimensional checks and zero `lib/tensor` dependency. |
-| [`SI_UNITS`](sig/SI_UNITS.md) | Ergonomic pre-constructed [`Unit.t`](sig/UNIT.md#type-t) constants across SI 2019, CGS/Gaussian/ ESU/EMU, Imperial, US Customary, Nautical, Astronomical, Atomic/Hartree, Planck, Typography/CSS, IEC binary, affine temperatures, and logarithmic scales, plus lossless `lib/calendar` temporal bridges. |
+| [`DIM_ANALYSIS`](sig/DIM_ANALYSIS.md) | Exact `Rational.t` dimensional analysis engine (Buckingham Pi, scaling laws, formula homogeneity, rank, and change of basis). |
+| [`PHYS_CONST`](sig/PHYS_CONST.md) | Complete NIST CODATA 2022 fundamental physical constants and IAU 2012/2015 nominal astronomical constants. |
+| [`QUANTITY_POLY`](sig/QUANTITY_POLY.md) | Dynamically checked physical quantities parameterized over `scalar`. |
+| [`QUANTITY_VEC`](sig/QUANTITY_VEC.md) | Lightweight unboxed `RealVector`\-backed bulk physical quantity arrays. |
+| [`SI_UNITS`](sig/SI_UNITS.md) | Ergonomic pre-constructed [`Unit.t`](sig/UNIT.md#type-t) constants across all 13 unit systems plus lossless `lib/calendar` temporal bridges. |
 | [`STATIC_AFFINE_QTY`](sig/STATIC_AFFINE_QTY.md) | Signature of a freshly minted opaque static affine point/delta pair created by [`StaticAffineFn`](fun/StaticAffineFn.md) (preventing point+point addition at compile time). |
 | [`STATIC_DIM_QTY`](sig/STATIC_DIM_QTY.md) | Signature of a freshly minted opaque static linear dimension created by [`StaticDimFn`](fun/StaticDimFn.md). |
-| [`STATIC_QTY`](sig/STATIC_QTY.md) | Ergonomic Standard ML '97 compile-time static dimensional layer using concrete phantom types (`'d qty` for linear/relative quantities and `'d point` for affine absolute scales) across 38 standard SI/engineering dimensions, avoiding HM difference-list occurs-check and value-restriction hazards while providing curated cross-dimension combinators and lossless bridges to dynamic [`Quantity.t`](sig/QUANTITY_POLY.md#type-t). |
-| [`UCUM`](sig/UCUM.md) | Unified Code for Units of Measure (UCUM v2.1, Regenstrief Institute / ISO 11240\) parser, validator, formatter, canonicalizer, and non-linear special unit evaluator over the demand-loaded `ucum-essence.xml` table. |
-| [`UDUNITS`](sig/UDUNITS.md) | Unidata UDUNITS-2 and CF-Conventions unit parser, formatter, logarithmic unit evaluator, and reference-epoch time-axis codec (`"seconds since ..."`, `"days since ..."`) bridged directly to `lib/calendar`. |
-| [`UNCERTAIN_QUANTITY`](sig/UNCERTAIN_QUANTITY.md) | GUM (Guide to the Expression of Uncertainty in Measurement) linear Gaussian uncertainty propagation for physical quantities with full correlation and covariance tracking via unique independent variable sensitivities. |
-| [`UNIT`](sig/UNIT.md) | Physical unit values with exact symbolic `(Rational.t * pi^p)` and empirical conversion factors, SI/IEC prefixes, compound unit terms, affine offset scales, logarithmic scales, and UCUM special non-linear scale transforms. |
-| [`UNITS_REPL`](sig/UNITS_REPL.md) | Display-only REPL configuration and automatic `Compiler.addPrettyPrinter` hooks for [`Dimension.t`](sig/DIMENSION.md#type-t), [`Unit.t`](sig/UNIT.md#type-t), [`Quantity.t`](sig/QUANTITY_POLY.md#type-t), [`Quantity.point`](sig/QUANTITY_POLY.md#val-point), [`ExactQuantity.t`](sig/QUANTITY_POLY.md#type-t), [`UncertainQuantity.t`](sig/UNCERTAIN_QUANTITY.md#type-t), and [`QuantityVec.t`](sig/QUANTITY_VEC.md#type-t), activated upon `rune-repl --library units` or `:load units`. |
-| [`UNIT_CONVERT`](sig/UNIT_CONVERT.md) | Unit conversion planning and execution across linear, affine (Point vs Delta), logarithmic, UCUM special, and context-equivalent units, plus smart simplification, auto-prefixing, system conversion, and mixed-unit decomposition. |
+| [`STATIC_QTY`](sig/STATIC_QTY.md) | Ergonomic Standard ML '97 compile-time static dimensional layer using concrete phantom types (`'d qty` and `'d point`). |
+| [`UCUM`](sig/UCUM.md) | Unified Code for Units of Measure (UCUM v2.1) parser, validator, formatter, canonicalizer, and non-linear special unit evaluator. |
+| [`UDUNITS`](sig/UDUNITS.md) | Unidata UDUNITS-2 and CF-Conventions unit parser, formatter, and epoch time-axis codec bridged directly to `lib/calendar`. |
+| [`UNCERTAIN_QUANTITY`](sig/UNCERTAIN_QUANTITY.md) | GUM linear Gaussian uncertainty propagation with full correlation tracking. |
+| [`UNIT`](sig/UNIT.md) | Physical unit values with exact symbolic and empirical conversion factors. |
+| [`UNITS_REPL`](sig/UNITS_REPL.md) | Display-only REPL configuration and automatic `Compiler.addPrettyPrinter` hooks for core `lib/units` types. |
+| [`UNIT_CONVERT`](sig/UNIT_CONVERT.md) | Unit conversion planning and execution across linear, affine, and non-linear scales, plus simplification, auto-prefixing, and mixed-unit decomposition. |
 | [`UNIT_ERROR`](sig/UNIT_ERROR.md) | Structured diagnostic error taxonomy, source spans, and caret-underlined formatting shared across `lib/units` and all sibling bridge libraries. |
-| [`UNIT_FORMAT`](sig/UNIT_FORMAT.md) | Human / Pint / SI expression parser and multi-style formatter supporting ASCII, Unicode superscripts and symbols, `lib/pretty` documents, LaTeX math, LaTeX `siunitx` (`\qty{...}{...}`), UCUM, UDUNITS-2, mixed compound quantities (`5 ft 11 in`), and metrological uncertainty notation. |
+| [`UNIT_FORMAT`](sig/UNIT_FORMAT.md) | Human / Pint / SI expression parser and multi-style formatter for units and quantities. |
 | [`UNIT_LIMITS`](sig/UNIT_LIMITS.md) | Unified pre-allocation, parser, rational-growth, and matrix-size DoS limits shared across all parsers, registries, and solvers in `lib/units`. |
-| [`UNIT_REGISTRY`](sig/UNIT_REGISTRY.md) | Immutable persistent unit registries, unit systems (SI, CGS/Gaussian/ESU/EMU, Imperial, US Customary, Astronomical, Atomic, Planck, Typography, IEC), Pint/Astropy-style domain equivalency contexts, and declarative registry DSL. |
-| [`UNIT_SCALAR`](sig/UNIT_SCALAR.md) | Scalar numeric domain contract for functorized physical quantities ([`QuantityFn`](fun/QuantityFn.md)) supporting IEEE-754 `real`, exact `Rational.t`, and caller-defined numeric rings or fields. |
+| [`UNIT_REGISTRY`](sig/UNIT_REGISTRY.md) | Immutable persistent unit registries, unit systems, and equivalency contexts. |
+| [`UNIT_SCALAR`](sig/UNIT_SCALAR.md) | Scalar numeric domain contract for functorized physical quantities. |
 
 ## Functors
 
 | Functor |  |
 | --- | --- |
-| [`QuantityFn`](fun/QuantityFn.md) | Dynamically checked physical quantities parameterized over a [`UNIT_SCALAR`](sig/UNIT_SCALAR.md) numeric domain, enforcing unit compatibility, ISO 80000 quantity-kind policies, and strict separation of linear/relative quantities (`t`) from affine absolute-scale points (`point`). |
+| [`QuantityFn`](fun/QuantityFn.md) | Dynamically checked physical quantities parameterized over [`UNIT_SCALAR`](sig/UNIT_SCALAR.md). |
 | [`StaticDimFn`](fun/StaticDimFn.md) | Generative functor minting an opaque compile-time linear dimension with zero runtime overhead and lossless bridging to dynamic [`Quantity.t`](sig/QUANTITY_POLY.md#type-t). |
-| [`StaticAffineFn`](fun/StaticAffineFn.md) | Generative functor minting an opaque compile-time affine point/delta pair that prevents meaningless point+point addition at compile time while allowing point+delta and point-point operations. |
+| [`StaticAffineFn`](fun/StaticAffineFn.md) | Generative functor minting an opaque compile-time affine point/delta pair. |
 
 ---
 

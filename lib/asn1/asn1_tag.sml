@@ -141,7 +141,7 @@ struct
               fun loop i acc count =
                 if i >= n then
                   tagFail ("E_TAG_TRUNC", "truncated high-tag-number encoding", offset)
-                else if count > 16 then
+                else if count >= 16 then
                   tagFail ("E_TAG_HUGE", "high-tag-number exceeds 16 octets", i)
                 else
                   let

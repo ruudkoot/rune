@@ -79,7 +79,8 @@ sig
 
   (* `withTokens toks doc` returns `doc` with its token vector replaced by `toks`.
 
-     Raises: `NlpError.Error` with `Format` if any token span exceeds `text doc`. *)
+     Raises: `NlpError.Error` with `Format` if any token span exceeds `text doc`
+     or existing sentence/entity token ranges exceed `toks`. *)
   val withTokens : token vector -> t -> t
 
   (* `withSentences sents doc` returns `doc` with its sentence vector replaced by `sents`.

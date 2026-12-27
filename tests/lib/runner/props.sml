@@ -771,9 +771,200 @@ struct
            end
        in (work () before clean base) handle e => (clean base handle _ => (); raise e) end)]
 
+  fun auditRegressionTests () =
+    [Test.it "Scheduler.plan/negative-nan-dups-zero-cpu-and-deep-chain" (fn () =>
+       let
+         val nan = 0.0 / 0.0
+         val inf = 1.0 / 0.0
+         fun mkJob (c, cpus, ds) =
+           {cost = c, cpus = cpus, memory = 0, pools = [], exclusive = false, failedLast = false, deps = ds}
+         (* negative / NaN / inf costs must not falsely trigger cycle error; duplicate deps must work *)
+         val p1 = Scheduler.plan (Vector.fromList [mkJob (~3.0, 1, []), mkJob (nan, 1, [0, 0]), mkJob (inf, 0, [1])])
+         val (_, mk1) = Scheduler.simulate (p1, {cpus = 1, memory = 100})
+         (* 0-CPU job starts alongside a full-CPU job *)
+         val pZero = Scheduler.plan (Vector.fromList [mkJob (10.0, 2, []), mkJob (5.0, 0, [])])
+         val firstZero = Scheduler.admit (Scheduler.start pZero, {cpus = 2, memory = 100})
+         (* self-loop raises Fail *)
+         val selfLoopFails =
+           (ignore (Scheduler.plan (Vector.fromList [mkJob (1.0, 1, [0])])); false)
+           handle Fail _ => true
+         (* 2500-deep chain: stack-safe plan, simulate, and iterative cancel *)
+         val deepN = 2500
+         val deepJobs = Vector.tabulate (deepN, fn i => mkJob (1.0, 1, if i = 0 then [] else [i - 1]))
+         val pDeep = Scheduler.plan deepJobs
+         val sDeep = Scheduler.start pDeep
+         val started0 = Scheduler.admit (sDeep, {cpus = 4, memory = 100})
+         val cancelled = Scheduler.ended (sDeep, 0, false)
+       in
+         Expect.that ("sanitized negative/NaN/inf costs simulate to 0.0", Real.== (mk1, 0.0));
+         Expect.that ("0-CPU job admitted when CPUs are full", firstZero = [0, 1]);
+         Expect.that ("self-loop rejected", selfLoopFails);
+         Expect.that ("2500-deep chain priority and iterative cancel",
+                      Real.== (Scheduler.priority (pDeep, 0), 2500.0)
+                      andalso started0 = [0]
+                      andalso length cancelled = deepN - 1
+                      andalso Scheduler.finished sDeep)
+       end),
+     Test.it "Shards.split/invalid-count-and-nonfinite-cost" (fn () =>
+       let
+         val tests = Test.leaves (Test.describe "" [Test.it "a" ([] : string list), Test.it "b" []])
+         val nan = 0.0 / 0.0
+         val parts = Shards.split {count = 2, cost = fn p => if p = "a" then nan else 1.0 / 0.0, after = fn x => x} tests
+       in
+         Expect.raises ("count = 0 rejected", fn Fail _ => true | _ => false,
+                        fn () => Shards.split {count = 0, cost = fn _ => 1.0, after = fn x => x} tests);
+         Expect.raises ("count < 0 rejected", fn Fail _ => true | _ => false,
+                        fn () => Shards.split {count = ~2, cost = fn _ => 1.0, after = fn x => x} tests);
+         Expect.that ("non-finite costs shard cleanly", List.map length parts = [1, 1])
+       end),
+     Test.it "TestHistory.read/no-trailing-nl-crlf-and-nan" (fn () =>
+       temporary (fn file =>
+         let
+           val s = TextIO.openOut file
+           val () = TextIO.output (s, "a/crlf\t1.500\t1\t2\t1,0\r\nb/nonl\t2.250\t0\t1\t0,1")
+           val () = TextIO.closeOut s
+           val h = TestHistory.read file
+           val h2 = TestHistory.record (h, {path = "c/nan", wall = 0.0 / 0.0, passed = true})
+         in
+           case TestHistory.entries h of
+             [a, b] =>
+               (Expect.that ("CRLF line parsed", #path a = "a/crlf" andalso #verdicts a = [true, false]);
+                Expect.that ("last line without trailing newline preserves last verdict",
+                             #path b = "b/nonl" andalso #verdicts b = [false, true]);
+                Expect.that ("NaN wall sanitized to 0.0",
+                             case TestHistory.cost (h2, "c/nan") of SOME w => Real.== (w, 0.0) | NONE => false))
+           | _ => Expect.fail "expected 2 history entries"
+         end)),
+     Test.it "Expectations.parse/date-validation-and-crlf" (fn () =>
+       let
+         fun bad line = Expect.raises (line, fn Expectations.Parse _ => true | _ => false,
+                                       fn () => Expectations.parse ("e", line))
+         val okLeap = Expectations.parse ("e", "* | a | QUARANTINE | until 2028-02-29: leap day\r\n")
+       in
+         bad "* | a | QUARANTINE | until ----------: dashes\n";
+         bad "* | a | QUARANTINE | until 2026-99-99: bad month\n";
+         bad "* | a | QUARANTINE | until 2026-02-29: non-leap year\n";
+         bad "* | a | QUARANTINE | until 2026-12-319: trailing digit\n";
+         bad "* | a:: | FLAKY | empty label\n";
+         Expect.that ("valid leap-day quarantine with CRLF parses", length okLeap = 1)
+       end),
+     Test.it "Requirements.present/no-cache-poisoning" (fn () =>
+       let
+         val missingFirst = Requirements.present ([], "audit_dyn_cap")
+         val presentSecond = Requirements.present ([{name = "audit_dyn_cap", probe = "true", hint = "h"}], "audit_dyn_cap")
+         val diffProbe = Requirements.present ([{name = "audit_dyn_cap", probe = "false", hint = "h"}], "audit_dyn_cap")
+       in
+         Expect.that ("absent cap does not poison cache for later probe",
+                      not missingFirst andalso presentSecond andalso not diffProbe)
+       end),
+     Test.it "Components.owners/no-exponential-glob-backtracking" (fn () =>
+       let
+         val m = Components.parse "*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*b\tcomp\n"
+         val res = Components.owners (m, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+       in
+         Expect.that ("pathological multi-star glob finishes fast with no match", null res)
+       end),
+     Test.it "Costs.criticalPath/deep-chain-and-negative-wall" (fn () =>
+       let
+         val n = 2500
+         val chain = List.tabulate (n, fn i =>
+           test ("c/" ^ Int.toString i, 1.0, SOME [], if i = 0 then [] else ["c/" ^ Int.toString (i - 1)]))
+         val {wall, tests = path} = Costs.criticalPath chain
+         val neg = Costs.criticalPath [test ("n0", ~5.0, SOME [], []), test ("n1", 2.0, SOME [], ["n0"])]
+       in
+         Expect.that ("2500-deep criticalPath is stack-safe and exact",
+                      Real.abs (wall - 2500.0) < 0.001 andalso length path = n);
+         Expect.that ("negative wall does not trigger cycle bug",
+                      Real.abs (#wall neg - 2.0) < 0.001)
+       end),
+     Test.it "Levels/minint-seed-crlf-and-deep-chain" (fn () =>
+       let
+         val recCrlf = Levels.parse "budget\t50\r\nthreshold\t5\r\nrotate\tp1\t10\r\nrotate\tp2\t10\r\n"
+         val rules = {kind = fn p => if String.isPrefix "way/" p then Levels.Way (String.extract (p, 4, NONE)) else Levels.Small,
+                      host = fn _ => false} : Levels.rules
+         val ts = Test.leaves (Test.describe "" [
+           Test.tag "check" (Test.it "way/p1" ([] : string list)),
+           Test.tag "check" (Test.it "way/p2" [])
+         ])
+         val minSeed = Option.getOpt (Int.minInt, ~1073741824)
+         val taggedMin = Levels.tag {rules = rules, record = recCrlf, seed = minSeed, after = fn x => x} ts
+         (* 2000-deep quick dependency chain *)
+         val deep = List.tabulate (2000, fn i =>
+           let val base = Test.it ("d/" ^ Int.toString i) (if i = 0 then [] else ["d/" ^ Int.toString (i - 1)])
+           in if i = 1999 then Test.tag "quick" (Test.tag "check" base) else Test.tag "check" base end)
+         val taggedDeep = Levels.tag {rules = rules, record = recCrlf, seed = 0, after = fn x => x}
+                                     (Test.leaves (Test.describe "" deep))
+         val quickCount = length (List.filter (fn {meta, ...} => List.exists (fn t => t = "quick") (#tags meta)) taggedDeep)
+       in
+         Expect.that ("Int.minInt seed does not overflow", length taggedMin = 2);
+         Expect.that ("2000-deep quick closure is stack-safe", quickCount = 2000);
+         Expect.raises ("negative budget rejected", fn Fail _ => true | _ => false,
+                        fn () => Levels.parse "budget\t~5\n");
+         Expect.raises ("NaN budget rejected", fn Fail _ => true | _ => false,
+                        fn () => Levels.parse "budget\tnan\n")
+       end),
+     Test.it "Run.tail/bounds-and-makeFirst-empty" (fn () =>
+       temporary (fn file =>
+         let
+           val s = TextIO.openOut file
+           val () = TextIO.output (s, "l1\nl2\nl3\nl4\nl5")
+           val () = TextIO.closeOut s
+           val madeEmpty = Run.makeFirst {make = {command = "make", forced = [], build = true},
+                                          root = OS.FileSys.getDir (), cpus = 1, targets = []}
+         in
+           Expect.that ("tail(0) and tail(~5) return empty string",
+                        Run.tail (0, file) = "" andalso Run.tail (~5, file) = "");
+           Expect.that ("tail(3) returns last 3 lines", Run.tail (3, file) = "l3\nl4\nl5");
+           Expect.that ("makeFirst with no stale targets returns false", not madeEmpty)
+         end)),
+     Test.it "Report/json-xml-escaping-and-zero-cpus" (fn () =>
+       let
+         val dir = OS.FileSys.tmpName ()
+         val () = (OS.FileSys.remove dir; OS.FileSys.mkDir dir)
+         val evFile = OS.Path.concat (dir, "events.jsonl")
+         fun quietly f =
+           let
+             val () = TextIO.flushOut TextIO.stdOut
+             val saved = Posix.IO.dup Posix.FileSys.stdout
+             val null = Posix.FileSys.openf ("/dev/null", Posix.FileSys.O_WRONLY, Posix.FileSys.O.flags [])
+             val () = (Posix.IO.dup2 {old = null, new = Posix.FileSys.stdout}; Posix.IO.close null)
+             fun restore () =
+               (TextIO.flushOut TextIO.stdOut; Posix.IO.dup2 {old = saved, new = Posix.FileSys.stdout}; Posix.IO.close saved)
+           in (f () before restore ()) handle e => (restore (); raise e) end
+         fun clean () =
+           (List.app (fn f => OS.FileSys.remove (OS.Path.concat (dir, f)) handle OS.SysErr _ => ())
+                     ["events.jsonl", "summary.md", "junit.xml"];
+            OS.FileSys.rmDir dir handle OS.SysErr _ => ())
+         fun work () =
+           let
+             val r = quietly (fn () => Report.start {reader = Report.Log, events = evFile, total = 1, about = []})
+             val badStr = "a<b&c>'\"|\r\255"
+             val () = quietly (fn () =>
+               Report.test (r, {path = "s/t", suite = "s", tags = ["check"], verdict = "FAIL", reason = badStr,
+                                wall = Time.fromMilliseconds 10, user = Time.zeroTime, system = Time.zeroTime,
+                                peakResident = 0, outputBytes = 0, kept = [], command = "", rerun = ""}))
+             val ok = quietly (fn () => Report.finish (r, {cpus = 0, freed = 0, keptBytes = 0}))
+             val {tests = evs, ...} = Costs.read {events = evFile, inventory = fn _ => NONE}
+             val jXml =
+               let val s = TextIO.openIn (OS.Path.concat (dir, "junit.xml"))
+               in TextIO.inputAll s before TextIO.closeIn s end
+             val sumMd =
+               let val s = TextIO.openIn (OS.Path.concat (dir, "summary.md"))
+               in TextIO.inputAll s before TextIO.closeIn s end
+           in
+             Expect.that ("failed test makes finish false", not ok);
+             Expect.that ("event with non-UTF-8 byte decodes cleanly as valid JSONL", length evs = 1);
+             Expect.that ("JUnit XML escapes &, <, >, ', \"",
+                          String.isSubstring "&lt;" jXml andalso String.isSubstring "&amp;" jXml
+                          andalso String.isSubstring "&apos;" jXml);
+             Expect.that ("cpus=0 does not emit inf or nan in summary",
+                          not (String.isSubstring "inf" sumMd) andalso not (String.isSubstring "nan" sumMd))
+           end
+       in (work () before clean ()) handle e => (clean (); raise e) end)]
+
   val tests =
     Test.describe "runner/props"
-      (expectationTests () @ costTests () @ componentTests () @ levelTests () @ shardTests () @ retryTests () @
+      (expectationTests () @ costTests () @ componentTests () @ levelTests () @ shardTests () @ retryTests () @ auditRegressionTests () @
       [Test.it "Run.run/preserves-concurrent-output" retention,
        Test.it "Run.run/prunes-read-only-and-goes-on" pruning,
        Test.property "Scheduler.simulate/after-its-dependencies" (prop afterItsDeps),

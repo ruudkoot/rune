@@ -525,7 +525,12 @@ struct
                  else (left := drop (pieces, n); moved := !moved + n; attempt ()))
             handle E.Error {kind, operation, address, transferred} =>
               raise E.Error {kind = kind, operation = operation, address = address, transferred = !moved + transferred}
-      val op' = newOp (l, true, k, attempt, fn () => ())
+      val baseOp = newOp (l, true, k, attempt, fn () => ())
+      val op' = {alive = #alive baseOp, paused = #paused baseOp, eager = #eager baseOp,
+                 try = #try baseOp,
+                 fail = fn {kind, operation, address, transferred} =>
+                   #fail baseOp {kind = kind, operation = operation, address = address,
+                                 transferred = !moved + transferred}}
     in enqueue (l, e, false, op', NetConnImpl.writeDeadlineOf c) end
 
   fun recvFrom (l, s, sl, k) =

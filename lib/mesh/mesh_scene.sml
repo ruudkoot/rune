@@ -532,39 +532,44 @@ struct
               (#children node)
           end)
           (#nodes sc)
-      (* 3-color DFS across all roots and any unvisited nodes to catch cycles and depth overflow. *)
+      (* Iterative 3-color DFS across all roots and any unvisited nodes to catch cycles and depth overflow. *)
       val color = Array.array (nNodes, 0)
-      fun dfs (u : int, depth : int) : unit =
-        (MeshLimits.checkSceneDepth (limits, depth);
-         Array.update (color, u, 1);
-         let
-           val children = #children (Vector.sub (#nodes sc, u))
-           val nC = Vector.length children
-           fun lp k =
-             if k >= nC then ()
-             else
-               let
-                 val c = Vector.sub (children, k)
-                 val st = Array.sub (color, c)
-               in
-                 if st = 1 then
-                   MeshError.fail (MeshError.Topology, "SCENE_CYCLE",
-                     "cycle detected in scene node hierarchy involving node " ^ Int.toString c)
-                 else if st = 0 then
-                   dfs (c, depth + 1)
-                 else ();
-                 lp (k + 1)
-               end
-         in
-           lp 0;
-           Array.update (color, u, 2)
-         end)
-      val () = Vector.app (fn r => if Array.sub (color, r) = 0 then dfs (r, 0) else ()) (#roots sc)
+      fun dfsIter (startNode : int) : unit =
+        let
+          fun pushNode (u : int, depth : int, stack) =
+            (MeshLimits.checkSceneDepth (limits, depth);
+             Array.update (color, u, 1);
+             (u, depth, 0) :: stack)
+          fun loop [] = ()
+            | loop ((u, depth, k) :: rest) =
+                let
+                  val children = #children (Vector.sub (#nodes sc, u))
+                in
+                  if k >= Vector.length children then
+                    (Array.update (color, u, 2); loop rest)
+                  else
+                    let
+                      val c = Vector.sub (children, k)
+                      val st = Array.sub (color, c)
+                    in
+                      if st = 1 then
+                        MeshError.fail (MeshError.Topology, "SCENE_CYCLE",
+                          "cycle detected in scene node hierarchy involving node " ^ Int.toString c)
+                      else if st = 0 then
+                        loop (pushNode (c, depth + 1, (u, depth, k + 1) :: rest))
+                      else
+                        loop ((u, depth, k + 1) :: rest)
+                    end
+                end
+        in
+          loop (pushNode (startNode, 0, []))
+        end
+      val () = Vector.app (fn r => if Array.sub (color, r) = 0 then dfsIter r else ()) (#roots sc)
       val () =
         let
           fun scan u =
             if u >= nNodes then ()
-            else (if Array.sub (color, u) = 0 then dfs (u, 0) else (); scan (u + 1))
+            else (if Array.sub (color, u) = 0 then dfsIter u else (); scan (u + 1))
         in
           scan 0
         end
@@ -638,32 +643,36 @@ struct
     let
       val nNodes = Vector.length (#nodes sc)
       val worldArr = Array.array (nNodes, Geom3d.identity4)
-      val visited = Array.array (nNodes, 0)
-      fun visit (u : int, parentWorld : Geom3d.mat4) : unit =
-        if u < 0 orelse u >= nNodes then ()
-        else if Array.sub (visited, u) <> 0 then ()
-        else
-          let
-            val () = Array.update (visited, u, 1)
-            val localMat = nodeToMat4 (Vector.sub (localTransforms, u))
-            val worldMat = Geom3d.mul4 (parentWorld, localMat)
-            val () = Array.update (worldArr, u, worldMat)
-            val children = #children (Vector.sub (#nodes sc, u))
-            val nC = Vector.length children
-            fun lp k =
-              if k >= nC then ()
-              else (visit (Vector.sub (children, k), worldMat); lp (k + 1))
-          in
-            lp 0;
-            Array.update (visited, u, 2)
-          end
-      val () = Vector.app (fn r => visit (r, Geom3d.identity4)) (#roots sc)
+      val visited = Array.array (nNodes, false)
+      fun visitIter (startNode : int) : unit =
+        let
+          fun loop [] = ()
+            | loop ((u, parentWorld) :: rest) =
+                if u < 0 orelse u >= nNodes orelse Array.sub (visited, u) then
+                  loop rest
+                else
+                  let
+                    val () = Array.update (visited, u, true)
+                    val localMat = nodeToMat4 (Vector.sub (localTransforms, u))
+                    val worldMat = Geom3d.mul4 (parentWorld, localMat)
+                    val () = Array.update (worldArr, u, worldMat)
+                    val children = #children (Vector.sub (#nodes sc, u))
+                    fun pushRev (k, st) =
+                      if k < 0 then st
+                      else pushRev (k - 1, (Vector.sub (children, k), worldMat) :: st)
+                  in
+                    loop (pushRev (Vector.length children - 1, rest))
+                  end
+        in
+          loop [(startNode, Geom3d.identity4)]
+        end
+      val () = Vector.app visitIter (#roots sc)
       val () =
         let
           fun scan u =
             if u >= nNodes then ()
             else
-              (if Array.sub (visited, u) = 0 then visit (u, Geom3d.identity4) else ();
+              (if not (Array.sub (visited, u)) then visitIter u else ();
                scan (u + 1))
         in
           scan 0
@@ -706,6 +715,28 @@ struct
       (k, dt)
     end
 
+  fun wrapAnimTime (timeSec : real, tFirst : real, tLast : real, loop : bool) : real =
+    if not loop then
+      if timeSec <= tFirst then tFirst
+      else if timeSec >= tLast then tLast
+      else timeSec
+    else
+      let
+        val dur = tLast - tFirst
+      in
+        if dur <= 0.0 orelse not (Real.isFinite dur) then tFirst
+        else
+          let
+            val offset = Real.rem (timeSec - tFirst, dur)
+            val w0 = if offset < 0.0 then offset + dur else offset
+            val w = tFirst + w0
+          in
+            if not (Real.isFinite w) orelse w < tFirst then tFirst
+            else if w > tLast then tLast
+            else w
+          end
+      end
+
   fun sampleRealChannel (interp : anim_interp,
                          times : RealVector.vector,
                          values : RealVector.vector,
@@ -735,19 +766,7 @@ struct
           if nT = 1 orelse tLast <= tFirst then SOME (exactKeyframe 0)
           else
             let
-              val tEff =
-                if loop then
-                  let
-                    val dur = tLast - tFirst
-                    val q = Real.fromInt (Real.floor ((timeSec - tFirst) / dur))
-                    val w = timeSec - q * dur
-                  in
-                    if w < tFirst then tFirst else if w > tLast then tLast else w
-                  end
-                else
-                  if timeSec <= tFirst then tFirst
-                  else if timeSec >= tLast then tLast
-                  else timeSec
+              val tEff = wrapAnimTime (timeSec, tFirst, tLast, loop)
             in
               if tEff <= tFirst then SOME (exactKeyframe 0)
               else if tEff >= tLast then SOME (exactKeyframe (nT - 1))
@@ -827,19 +846,7 @@ struct
               if nT = 1 orelse tLast <= tFirst then SOME (readQuat 0)
               else
                 let
-                  val tEff =
-                    if loop then
-                      let
-                        val dur = tLast - tFirst
-                        val q = Real.fromInt (Real.floor ((timeSec - tFirst) / dur))
-                        val w = timeSec - q * dur
-                      in
-                        if w < tFirst then tFirst else if w > tLast then tLast else w
-                      end
-                    else
-                      if timeSec <= tFirst then tFirst
-                      else if timeSec >= tLast then tLast
-                      else timeSec
+                  val tEff = wrapAnimTime (timeSec, tFirst, tLast, loop)
                 in
                   if tEff <= tFirst then SOME (readQuat 0)
                   else if tEff >= tLast then SOME (readQuat ((nT - 1) * 4))
@@ -883,6 +890,7 @@ struct
 
   fun evaluateAnimation {animIndex, timeSec, loop} (sc : scene) : pose =
     let
+      val () = checkFinite ("SCENE_ANIM_NONFINITE_TIME", "timeSec", timeSec)
       val nAnims = Vector.length (#animations sc)
       val () = checkIndex ("SCENE_ANIM_OOB", "animation", animIndex, nAnims)
       val nNodes = Vector.length (#nodes sc)
@@ -1171,7 +1179,6 @@ struct
                                     val () = addJoint (Vector.sub (jointIds, base + 1), w1)
                                     val () = addJoint (Vector.sub (jointIds, base + 2), w2)
                                     val () = addJoint (Vector.sub (jointIds, base + 3), w3)
-                                    val skinMat = Geom3d.fromCols4 (Vector.tabulate (16, fn k => RealArray.sub (acc, k)))
                                     val px = RealArray.sub (posArr, 3 * v)
                                     val py = RealArray.sub (posArr, 3 * v + 1)
                                     val pz = RealArray.sub (posArr, 3 * v + 2)
@@ -1186,52 +1193,58 @@ struct
                                     RealArray.update (posArr, 3 * v, nxPos);
                                     RealArray.update (posArr, 3 * v + 1, nyPos);
                                     RealArray.update (posArr, 3 * v + 2, nzPos);
-                                    (case normArrOpt of
-                                       NONE => ()
-                                     | SOME nArr =>
-                                         let
-                                           val nMat = Option.getOpt (Geom3d.normalMatrix4 skinMat, skinMat)
-                                           val n0 = {
-                                             dx = RealArray.sub (nArr, 3 * v),
-                                             dy = RealArray.sub (nArr, 3 * v + 1),
-                                             dz = RealArray.sub (nArr, 3 * v + 2)
-                                           }
-                                           val n1 = Geom3d.normalize3 (Geom3d.transformVec4 (nMat, n0))
-                                         in
-                                           RealArray.update (nArr, 3 * v, #dx n1);
-                                           RealArray.update (nArr, 3 * v + 1, #dy n1);
-                                           RealArray.update (nArr, 3 * v + 2, #dz n1)
-                                         end);
-                                    (case tangArrOpt of
-                                       NONE => ()
-                                     | SOME tArr =>
-                                         let
-                                           val t0 = {
-                                             dx = RealArray.sub (tArr, 4 * v),
-                                             dy = RealArray.sub (tArr, 4 * v + 1),
-                                             dz = RealArray.sub (tArr, 4 * v + 2)
-                                           }
-                                           val t1 = Geom3d.transformVec4 (skinMat, t0)
-                                           val t2 =
-                                             case normArrOpt of
-                                               NONE => Geom3d.normalize3 t1
-                                             | SOME nArr =>
-                                                 let
-                                                   val n = {
-                                                     dx = RealArray.sub (nArr, 3 * v),
-                                                     dy = RealArray.sub (nArr, 3 * v + 1),
-                                                     dz = RealArray.sub (nArr, 3 * v + 2)
-                                                   }
-                                                   val ortho = Geom3d.subVec3 (t1, Geom3d.scale3 (Geom3d.dot3 (n, t1), n))
-                                                 in
-                                                   if Geom3d.normSq3 ortho <= 1.0e~24 then Geom3d.normalize3 t1
-                                                   else Geom3d.normalize3 ortho
-                                                 end
-                                         in
-                                           RealArray.update (tArr, 4 * v, #dx t2);
-                                           RealArray.update (tArr, 4 * v + 1, #dy t2);
-                                           RealArray.update (tArr, 4 * v + 2, #dz t2)
-                                         end)
+                                    if isSome normArrOpt orelse isSome tangArrOpt then
+                                      let
+                                        val skinMat = Geom3d.fromCols4 (Vector.tabulate (16, fn k => RealArray.sub (acc, k)))
+                                      in
+                                        (case normArrOpt of
+                                           NONE => ()
+                                         | SOME nArr =>
+                                             let
+                                               val nMat = Option.getOpt (Geom3d.normalMatrix4 skinMat, skinMat)
+                                               val n0 = {
+                                                 dx = RealArray.sub (nArr, 3 * v),
+                                                 dy = RealArray.sub (nArr, 3 * v + 1),
+                                                 dz = RealArray.sub (nArr, 3 * v + 2)
+                                               }
+                                               val n1 = Geom3d.normalize3 (Geom3d.transformVec4 (nMat, n0))
+                                             in
+                                               RealArray.update (nArr, 3 * v, #dx n1);
+                                               RealArray.update (nArr, 3 * v + 1, #dy n1);
+                                               RealArray.update (nArr, 3 * v + 2, #dz n1)
+                                             end);
+                                        (case tangArrOpt of
+                                           NONE => ()
+                                         | SOME tArr =>
+                                             let
+                                               val t0 = {
+                                                 dx = RealArray.sub (tArr, 4 * v),
+                                                 dy = RealArray.sub (tArr, 4 * v + 1),
+                                                 dz = RealArray.sub (tArr, 4 * v + 2)
+                                               }
+                                               val t1 = Geom3d.transformVec4 (skinMat, t0)
+                                               val t2 =
+                                                 case normArrOpt of
+                                                   NONE => Geom3d.normalize3 t1
+                                                 | SOME nArr =>
+                                                     let
+                                                       val n = {
+                                                         dx = RealArray.sub (nArr, 3 * v),
+                                                         dy = RealArray.sub (nArr, 3 * v + 1),
+                                                         dz = RealArray.sub (nArr, 3 * v + 2)
+                                                       }
+                                                       val ortho = Geom3d.subVec3 (t1, Geom3d.scale3 (Geom3d.dot3 (n, t1), n))
+                                                     in
+                                                       if Geom3d.normSq3 ortho <= 1.0e~24 then Geom3d.normalize3 t1
+                                                       else Geom3d.normalize3 ortho
+                                                     end
+                                             in
+                                               RealArray.update (tArr, 4 * v, #dx t2);
+                                               RealArray.update (tArr, 4 * v + 1, #dy t2);
+                                               RealArray.update (tArr, 4 * v + 2, #dz t2)
+                                             end)
+                                      end
+                                    else ()
                                   end;
                                 skinVert (v + 1)
                               end
@@ -1270,75 +1283,79 @@ struct
       val nWorlds = Vector.length (#worldTransforms pose)
       val nMorphs = Vector.length (#morphWeights pose)
       val visited = Array.array (nNodes, false)
-      fun bakeNode (u : int, acc : Mesh.t list) : Mesh.t list =
-        if u < 0 orelse u >= nNodes orelse Array.sub (visited, u) then acc
-        else
-          let
-            val () = Array.update (visited, u, true)
-            val node = Vector.sub (#nodes sc, u)
-            val acc' =
-              case #meshIndex node of
-                NONE => acc
-              | SOME mi =>
+      fun bakeIter (startNode : int, initAcc : Mesh.t list) : Mesh.t list =
+        let
+          fun loop ([], acc) = acc
+            | loop (u :: stack, acc) =
+                if u < 0 orelse u >= nNodes orelse Array.sub (visited, u) then
+                  loop (stack, acc)
+                else
                   let
-                    val () = checkIndex ("SCENE_MESH_OOB", "node.meshIndex", mi, nMeshes)
-                    val baseMesh = Vector.sub (#meshes sc, mi)
-                    val mw =
-                      if u < nMorphs then Vector.sub (#morphWeights pose, u)
-                      else #morphWeights node
-                    val acc1 =
-                      case #skinIndex node of
-                        SOME si =>
+                    val () = Array.update (visited, u, true)
+                    val node = Vector.sub (#nodes sc, u)
+                    val acc' =
+                      case #meshIndex node of
+                        NONE => acc
+                      | SOME mi =>
                           let
-                            val () = checkIndex ("SCENE_SKIN_OOB", "node.skinIndex", si, nSkins)
-                            val sk = Vector.sub (#skins sc, si)
-                            val skinned = evaluateSkin {
-                              mesh = baseMesh,
-                              skin = SOME sk,
-                              pose = pose,
-                              morphWeights = mw
-                            }
+                            val () = checkIndex ("SCENE_MESH_OOB", "node.meshIndex", mi, nMeshes)
+                            val baseMesh = Vector.sub (#meshes sc, mi)
+                            val mw =
+                              if u < nMorphs then Vector.sub (#morphWeights pose, u)
+                              else #morphWeights node
                           in
-                            case #instanceTransforms node of
-                              NONE => skinned :: acc
-                            | SOME insts =>
-                                Vector.foldl (fn (im, a) => Mesh.transform (im, skinned) :: a) acc insts
-                          end
-                      | NONE =>
-                          let
-                            val morphed =
-                              case mw of
-                                NONE => baseMesh
-                              | SOME _ =>
-                                  evaluateSkin {
+                            case #skinIndex node of
+                              SOME si =>
+                                let
+                                  val () = checkIndex ("SCENE_SKIN_OOB", "node.skinIndex", si, nSkins)
+                                  val sk = Vector.sub (#skins sc, si)
+                                  val skinned = evaluateSkin {
                                     mesh = baseMesh,
-                                    skin = NONE,
+                                    skin = SOME sk,
                                     pose = pose,
                                     morphWeights = mw
                                   }
-                            val worldMat =
-                              if u < nWorlds then Vector.sub (#worldTransforms pose, u)
-                              else Geom3d.identity4
-                          in
-                            case #instanceTransforms node of
-                              NONE => Mesh.transform (worldMat, morphed) :: acc
-                            | SOME insts =>
-                                Vector.foldl (fn (im, a) =>
-                                  Mesh.transform (Geom3d.mul4 (worldMat, im), morphed) :: a)
-                                  acc insts
+                                in
+                                  case #instanceTransforms node of
+                                    NONE => skinned :: acc
+                                  | SOME insts =>
+                                      Vector.foldl (fn (im, a) => Mesh.transform (im, skinned) :: a) acc insts
+                                end
+                            | NONE =>
+                                let
+                                  val morphed =
+                                    case mw of
+                                      NONE => baseMesh
+                                    | SOME _ =>
+                                        evaluateSkin {
+                                          mesh = baseMesh,
+                                          skin = NONE,
+                                          pose = pose,
+                                          morphWeights = mw
+                                        }
+                                  val worldMat =
+                                    if u < nWorlds then Vector.sub (#worldTransforms pose, u)
+                                    else Geom3d.identity4
+                                in
+                                  case #instanceTransforms node of
+                                    NONE => Mesh.transform (worldMat, morphed) :: acc
+                                  | SOME insts =>
+                                      Vector.foldl (fn (im, a) =>
+                                        Mesh.transform (Geom3d.mul4 (worldMat, im), morphed) :: a)
+                                        acc insts
+                                end
                           end
+                    val children = #children node
+                    fun pushRev (k, st) =
+                      if k < 0 then st
+                      else pushRev (k - 1, Vector.sub (children, k) :: st)
                   in
-                    acc1
+                    loop (pushRev (Vector.length children - 1, stack), acc')
                   end
-            val children = #children node
-            val nC = Vector.length children
-            fun loopChildren (k, a) =
-              if k >= nC then a
-              else loopChildren (k + 1, bakeNode (Vector.sub (children, k), a))
-          in
-            loopChildren (0, acc')
-          end
-      val revList = Vector.foldl (fn (r, acc) => bakeNode (r, acc)) [] (#roots sc)
+        in
+          loop ([startNode], initAcc)
+        end
+      val revList = Vector.foldl (fn (r, acc) => bakeIter (r, acc)) [] (#roots sc)
     in
       List.rev revList
     end

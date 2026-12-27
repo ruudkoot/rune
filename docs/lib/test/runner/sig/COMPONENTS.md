@@ -21,11 +21,11 @@ structure Components :> COMPONENTS
 | --- | --- | --- |
 | [`Components`](../str/Components.md) | The components of a tree: the map of its paths, the tests' tags, and a library's users from the plans of the build files. | [lib/test/runner/components.sml](../../../../../lib/test/runner/components.sml) |
 
-The components of a tree and the tests of each
-(docs/plans/testing/testing-time.md, D2 and M3; docs/testing.md,
-Components): a map from the tree's paths, by glob, to the component
-that owns each, and the tests' tags `component:NAME`, by which a change
-selects the tests of what it touched.
+Component ownership map and dependency reachability for a source tree
+(docs/plans/testing/testing-time.md, D2 and M3; docs/testing.md, Components).
+
+Maps tracked paths by glob to owning components and tags tests with
+`component:NAME`, so a change selects the tests of what it touched.
 
 A map is a file of lines, each a glob, a tab and a component; a line
 that begins with \# and an empty line say nothing. In a glob `*` matches

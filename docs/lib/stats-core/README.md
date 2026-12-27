@@ -32,7 +32,7 @@ This library is Rune-only: compiled, documented, and executed exclusively with
 | Signature |  |
 | --- | --- |
 | [`DIST`](sig/DIST.md) | Continuous and discrete probability distributions: density/PMF, log-density, CDF, survival, log-CDF, log-survival, quantiles, moments, and sampling. |
-| [`STATS_DESC`](sig/STATS_DESC.md) | Zero-tensor, zero-`LinAlg` descriptive statistics in `lib/stats/core`: Hyndman-Fan R1..R9 quantiles, Tukey notched boxplots, histograms, 1D/2D KDE, ECDF with DKW bands, Q-Q plots, correlation/covariance matrices over `RealVector.vector vector`, simple OLS/polynomial fits, and Cleveland LOESS. |
+| [`STATS_DESC`](sig/STATS_DESC.md) | Descriptive statistics, quantiles, KDE, ECDF, Q-Q plots, OLS/polynomial fits, Cleveland LOESS, and correlation/covariance matrices in `lib/stats/core`. |
 | [`STATS_ERROR`](sig/STATS_ERROR.md) | Structured diagnostic error codes and exception shared across `lib/stats/core`, `lib/stats`, `lib/stats/relation`, `lib/stats/io`, and `lib/stats/plot`. |
 | [`STATS_LIMITS`](sig/STATS_LIMITS.md) | Pre-allocation resource bounds for statistical modeling, MCMC, formulas, and codecs in `lib/stats*`, following Rune's canonical `<Lib>Limits` convention. |
 

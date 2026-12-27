@@ -55,6 +55,53 @@ struct
         context = NONE
       }
 
+  fun validateCommentText (allowNewlines : bool) (s : string) : unit =
+    let
+      val () = validateUtf8 s
+      val n = String.size s
+      fun loop i =
+        if i >= n then ()
+        else
+          let
+            val c = String.sub (s, i)
+            val ord = Char.ord c
+          in
+            if ord < 0x80 then
+              if c = #"\n" then
+                if allowNewlines then loop (i + 1)
+                else
+                  raise TomlPos.TomlError {
+                    category = TomlPos.ControlChar,
+                    code = "C002",
+                    message = "newline is not allowed in single-line TOML comment",
+                    span = TomlPos.emptySpan,
+                    context = NONE
+                  }
+              else if c = #"\r" then
+                raise TomlPos.TomlError {
+                  category = TomlPos.ControlChar,
+                  code = "C001",
+                  message = "CR (U+000D) is not allowed in TOML comment",
+                  span = TomlPos.emptySpan,
+                  context = NONE
+                }
+              else if (ord >= 0x00 andalso ord <= 0x08)
+                      orelse (ord >= 0x0B andalso ord <= 0x1F)
+                      orelse ord = 0x7F then
+                raise TomlPos.TomlError {
+                  category = TomlPos.ControlChar,
+                  code = "C002",
+                  message = "control character is not allowed in TOML comment",
+                  span = TomlPos.emptySpan,
+                  context = NONE
+                }
+              else loop (i + 1)
+            else loop (i + 1)
+          end
+    in
+      loop 0
+    end
+
   fun formatBasicString (ver : TomlConfig.version) (s : string) : string =
     let
       val () = validateUtf8 s
@@ -285,11 +332,18 @@ struct
     sink : string -> unit,
     started : bool ref,
     finished : bool ref,
+    pendingNl : bool ref,
     stack : wframe list ref
   }
 
   fun makeWriter (opts : TomlConfig.emit_config) (sink : string -> unit) : writer =
-    {opts = opts, sink = sink, started = ref false, finished = ref false, stack = ref []}
+    {opts = opts, sink = sink, started = ref false, finished = ref false, pendingNl = ref false, stack = ref []}
+
+  fun flushPendingNl (w : writer) : unit =
+    if !(#pendingNl w) then
+      (#sink w (#lineEnding (#opts w));
+       #pendingNl w := false)
+    else ()
 
   fun writeEvent (w : writer, ev : TomlLexer.event) : unit =
     let
@@ -310,7 +364,7 @@ struct
         | _ => serErr ("W002", "unexpected value event in current writer state")
 
       fun afterScalar (topVal : bool) =
-        if topVal then out nl else ()
+        if topVal then #pendingNl w := true else ()
     in
       case ev of
         TomlLexer.DocumentStart =>
@@ -318,21 +372,25 @@ struct
           else #started w := true
       | TomlLexer.DocumentEnd =>
           if not (List.null (!(#stack w))) then serErr ("W004", "unclosed container at DocumentEnd")
-          else #finished w := true
+          else (flushPendingNl w; #finished w := true)
       | TomlLexer.TableHeader ks =>
           if not (List.null (!(#stack w))) then serErr ("W005", "TableHeader only valid at top level")
-          else out ("[" ^ formatKeyParts ks ^ "]" ^ nl)
+          else if List.null ks then serErr ("W010", "empty key list in TableHeader")
+          else (flushPendingNl w; out ("[" ^ formatKeyParts ks ^ "]"); #pendingNl w := true)
       | TomlLexer.ArrayTableHeader ks =>
           if not (List.null (!(#stack w))) then serErr ("W005", "ArrayTableHeader only valid at top level")
-          else out ("[[" ^ formatKeyParts ks ^ "]]" ^ nl)
+          else if List.null ks then serErr ("W010", "empty key list in ArrayTableHeader")
+          else (flushPendingNl w; out ("[[" ^ formatKeyParts ks ^ "]]"); #pendingNl w := true)
       | TomlLexer.Key ks =>
-          (case !(#stack w) of
-             [] => (out (formatKeyParts ks ^ " = "); #stack w := [WTopExpectVal])
-           | WInline (hasElem, false) :: rest =>
-               (if hasElem then out ", " else ();
-                out (formatKeyParts ks ^ " = ");
-                #stack w := WInline (true, true) :: rest)
-           | _ => serErr ("W006", "unexpected Key event in current writer state"))
+          if List.null ks then serErr ("W010", "empty key list in Key event")
+          else
+            (case !(#stack w) of
+               [] => (flushPendingNl w; out (formatKeyParts ks ^ " = "); #stack w := [WTopExpectVal])
+             | WInline (hasElem, false) :: rest =>
+                 (if hasElem then out ", " else ();
+                  out (formatKeyParts ks ^ " = ");
+                  #stack w := WInline (true, true) :: rest)
+             | _ => serErr ("W006", "unexpected Key event in current writer state"))
       | TomlLexer.BoolVal b =>
           let val top = beforeValue ()
           in out (if b then "true" else "false"); afterScalar top end
@@ -340,8 +398,11 @@ struct
           let val top = beforeValue ()
           in out (formatIntRadix (radix, value)); afterScalar top end
       | TomlLexer.FloatVal {raw} =>
-          let val top = beforeValue ()
-          in out raw; afterScalar top end
+          if not (TomlLexer.isValidTomlFloatRaw raw) then
+            serErr ("W011", "invalid TOML float literal in FloatVal: " ^ raw)
+          else
+            let val top = beforeValue ()
+            in out raw; afterScalar top end
       | TomlLexer.StringVal {value, style} =>
           let val top = beforeValue ()
           in out (formatStringWithStyle (#version (#opts w), nl, style, value)); afterScalar top end
@@ -357,7 +418,7 @@ struct
           end
       | TomlLexer.ArrayEnd =>
           (case !(#stack w) of
-             WArray _ :: WTopExpectVal :: rest => (out ("]" ^ nl); #stack w := rest)
+             WArray _ :: WTopExpectVal :: rest => (out "]"; #pendingNl w := true; #stack w := rest)
            | WArray _ :: rest => (out "]"; #stack w := rest)
            | _ => serErr ("W007", "unexpected ArrayEnd event"))
       | TomlLexer.InlineTableStart =>
@@ -369,17 +430,40 @@ struct
           end
       | TomlLexer.InlineTableEnd =>
           (case !(#stack w) of
-             WInline (_, false) :: WTopExpectVal :: rest => (out ("}" ^ nl); #stack w := rest)
+             WInline (_, false) :: WTopExpectVal :: rest => (out "}"; #pendingNl w := true; #stack w := rest)
            | WInline (_, false) :: rest => (out "}"; #stack w := rest)
            | _ => serErr ("W008", "unexpected InlineTableEnd event"))
       | TomlLexer.Comment {text, inline} =>
-          if inline then out (" #" ^ text ^ nl)
-          else out ("#" ^ text ^ nl)
+          let
+            val () = validateCommentText false text
+          in
+            if inline andalso !(#pendingNl w) then
+              (out (" #" ^ text ^ nl); #pendingNl w := false)
+            else
+              let
+                val () = flushPendingNl w
+                val inInline =
+                  case !(#stack w) of
+                    WInline _ :: _ => true
+                  | _ => false
+              in
+                if inInline andalso #version (#opts w) = TomlConfig.V1_0 then
+                  raise TomlPos.TomlError {
+                    category = TomlPos.VersionError,
+                    code = "V105",
+                    message = "comments inside inline tables require TOML 1.1.0",
+                    span = TomlPos.emptySpan,
+                    context = NONE
+                  }
+                else
+                  out ("#" ^ text ^ nl)
+              end
+          end
     end
 
   fun finishWriter (w : writer) : unit =
     if not (List.null (!(#stack w))) then
       serErr ("W009", "unfinished container when finishing TOML writer")
     else
-      #finished w := true
+      (flushPendingNl w; #finished w := true)
 end

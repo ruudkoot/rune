@@ -72,7 +72,24 @@ struct
     IniInput.normalizeCase (IniConfig.keyCaseOf cfg, k)
 
   fun sameSec (cfg, a, b) = normSecKey (cfg, a) = normSecKey (cfg, b)
-  fun sameKey (cfg, a, b) = normKey (cfg, a) = normKey (cfg, b)
+
+  (* Injective canonical string encodings for O(1) StringTable indexing. *)
+  fun canonSecStr (cfg : IniConfig.config, s : section_key) : string =
+    case normSecKey (cfg, s) of
+      Root => "R"
+    | Section {name, subsection = NONE} => "S:" ^ name
+    | Section {name, subsection = SOME sub} =>
+        "U:" ^ Int.toString (String.size name) ^ ":" ^ name ^ ":" ^ sub
+
+  fun canonEntryKeyStr (cfg : IniConfig.config, k : string, ak : IniStream.array_key option) : string =
+    let val nk = normKey (cfg, k)
+    in
+      case ak of
+        NONE => "N:" ^ nk
+      | SOME IniStream.ArrayPush => "P:" ^ nk
+      | SOME (IniStream.ArrayAssoc sub) =>
+          "A:" ^ Int.toString (String.size nk) ^ ":" ^ nk ^ ":" ^ sub
+    end
 
   fun sectionLabel (s : section_key) : string =
     case s of
@@ -83,82 +100,161 @@ struct
   fun empty (cfg : IniConfig.config) : document = {cfg = cfg, sections = []}
   fun configOf (d : document) = #cfg d
 
-  (* ---- Document construction from streaming events ---- *)
+  (* ---- Document construction from streaming events (O(N) amortized) ---- *)
 
-  fun addEntryToList (cfg : IniConfig.config, sp : IniPos.span, entries : entry list, e : entry) : entry list =
+  type sec_acc = {
+    header : section_key,
+    active : bool ref,
+    entriesRev : (int * string * entry) list ref,
+    seq : int ref,
+    seenKeys : unit StringTable.table,
+    latestSeq : int StringTable.table,
+    resetSeq : int StringTable.table
+  }
+
+  fun newSecAcc (hdr : section_key) : sec_acc = {
+    header = hdr,
+    active = ref true,
+    entriesRev = ref [],
+    seq = ref 0,
+    seenKeys = StringTable.new 8,
+    latestSeq = StringTable.new 8,
+    resetSeq = StringTable.new 8
+  }
+
+  fun pushEntryAcc (cfg : IniConfig.config, acc : sec_acc, sp : IniPos.span, ent : entry) : unit =
+    case IniConfig.keyDupPolicyOf cfg of
+      IniConfig.KeepAll =>
+        #entriesRev acc := (0, "", ent) :: !(#entriesRev acc)
+    | IniConfig.KeepFirst =>
+        let val ek = canonEntryKeyStr (cfg, #key ent, #arrayKey ent)
+        in
+          if StringTable.member (#seenKeys acc, ek) then ()
+          else (StringTable.insert (#seenKeys acc, ek, ());
+                #entriesRev acc := (0, ek, ent) :: !(#entriesRev acc))
+        end
+    | IniConfig.ErrorDuplicateKey =>
+        let val ek = canonEntryKeyStr (cfg, #key ent, #arrayKey ent)
+        in
+          if StringTable.member (#seenKeys acc, ek) then
+            err (IniPos.DuplicateKey, "D002", "duplicate key '" ^ #key ent ^ "'", sp)
+          else (StringTable.insert (#seenKeys acc, ek, ());
+                #entriesRev acc := (0, ek, ent) :: !(#entriesRev acc))
+        end
+    | IniConfig.KeepLast =>
+        let
+          val ek = canonEntryKeyStr (cfg, #key ent, #arrayKey ent)
+          val id = !(#seq acc) + 1
+        in
+          #seq acc := id;
+          StringTable.insert (#latestSeq acc, ek, id);
+          #entriesRev acc := (id, ek, ent) :: !(#entriesRev acc)
+        end
+    | IniConfig.SystemdResetOnEmpty =>
+        let
+          val ek = canonEntryKeyStr (cfg, #key ent, #arrayKey ent)
+          val id = !(#seq acc) + 1
+        in
+          #seq acc := id;
+          case #value ent of
+            SOME "" => StringTable.insert (#resetSeq acc, ek, id)
+          | _ => #entriesRev acc := (id, ek, ent) :: !(#entriesRev acc)
+        end
+
+  fun finalizeSecAcc (cfg : IniConfig.config, acc : sec_acc) : section =
     let
-      val kNorm = normKey (cfg, #key e)
-      fun matches (x : entry) =
-        normKey (cfg, #key x) = kNorm andalso #arrayKey x = #arrayKey e
-      val hasDup = List.exists matches entries
+      val rawRev = !(#entriesRev acc)
+      val kept =
+        case IniConfig.keyDupPolicyOf cfg of
+          IniConfig.KeepLast =>
+            List.foldl (fn ((id, ek, e), out) =>
+              case StringTable.find (#latestSeq acc, ek) of
+                SOME latest => if id = latest then e :: out else out
+              | NONE => out) [] rawRev
+        | IniConfig.SystemdResetOnEmpty =>
+            List.foldl (fn ((id, ek, e), out) =>
+              let val cut = Option.getOpt (StringTable.find (#resetSeq acc, ek), ~1)
+              in if id > cut then e :: out else out end) [] rawRev
+        | _ =>
+            List.foldl (fn ((_, _, e), out) => e :: out) [] rawRev
     in
-      case IniConfig.keyDupPolicyOf cfg of
-        IniConfig.KeepAll => entries @ [e]
-      | IniConfig.KeepLast =>
-          if hasDup then List.filter (not o matches) entries @ [e]
-          else entries @ [e]
-      | IniConfig.KeepFirst =>
-          if hasDup then entries else entries @ [e]
-      | IniConfig.ErrorDuplicateKey =>
-          if hasDup then
-            err (IniPos.DuplicateKey, "D002", "duplicate key '" ^ #key e ^ "'", sp)
-          else entries @ [e]
-      | IniConfig.SystemdResetOnEmpty =>
-          (case #value e of
-             SOME "" => List.filter (not o matches) entries
-           | _ => entries @ [e])
+      {header = #header acc, entries = kept}
     end
 
   fun parseReader (cfg : IniConfig.config, r : IniStream.reader) : document =
     let
-      (* Use mutable list of sections in reverse or map? Keep ordered section list cleanly. *)
-      fun findSec (secs : section list, target : section_key) : section option =
-        List.find (fn s => sameSec (cfg, #header s, target)) secs
+      val secTable : sec_acc StringTable.table = StringTable.new 16
+      val secOrderRev : sec_acc list ref = ref []
 
-      fun updateSec (secs : section list, target : section_key, f : section -> section) : section list =
-        List.map (fn s => if sameSec (cfg, #header s, target) then f s else s) secs
+      fun getOrCreateRoot () : sec_acc =
+        let val rk = canonSecStr (cfg, Root)
+        in
+          case StringTable.find (secTable, rk) of
+            SOME acc => acc
+          | NONE =>
+              let val acc = newSecAcc Root
+              in
+                StringTable.insert (secTable, rk, acc);
+                secOrderRev := acc :: !secOrderRev;
+                acc
+              end
+        end
 
-      fun step (ev, sp, (curSec : section_key, ignoreCur : bool, secs : section list)) =
+      fun step (ev, sp, (curAccOpt : sec_acc option, ignoreCur : bool)) =
         case ev of
-          IniStream.StartDocument _ => (curSec, ignoreCur, secs)
-        | IniStream.EndDocument => (curSec, ignoreCur, secs)
-        | IniStream.Comment _ => (curSec, ignoreCur, secs)
-        | IniStream.BlankLine => (curSec, ignoreCur, secs)
+          IniStream.StartDocument _ => (curAccOpt, ignoreCur)
+        | IniStream.EndDocument => (curAccOpt, ignoreCur)
+        | IniStream.Comment _ => (curAccOpt, ignoreCur)
+        | IniStream.BlankLine => (curAccOpt, ignoreCur)
         | IniStream.SectionHeader {name, subsection, ...} =>
             let
               val sk = Section {name = name, subsection = subsection}
-              val exists = Option.isSome (findSec (secs, sk))
+              val ck = canonSecStr (cfg, sk)
             in
-              if not exists then
-                (sk, false, secs @ [{header = sk, entries = []}])
-              else
-                case IniConfig.sectionDupPolicyOf cfg of
-                  IniConfig.MergeSections => (sk, false, secs)
-                | IniConfig.ErrorDuplicateSection =>
-                    err (IniPos.DuplicateSection, "D001",
-                         "duplicate section '" ^ sectionLabel sk ^ "'", sp)
-                | IniConfig.KeepLastSection =>
-                    let val pruned = List.filter (fn s => not (sameSec (cfg, #header s, sk))) secs
-                    in (sk, false, pruned @ [{header = sk, entries = []}]) end
-                | IniConfig.KeepFirstSection =>
-                    (sk, true, secs)
+              case StringTable.find (secTable, ck) of
+                NONE =>
+                  let val acc = newSecAcc sk
+                  in
+                    StringTable.insert (secTable, ck, acc);
+                    secOrderRev := acc :: !secOrderRev;
+                    (SOME acc, false)
+                  end
+              | SOME existing =>
+                  (case IniConfig.sectionDupPolicyOf cfg of
+                     IniConfig.MergeSections => (SOME existing, false)
+                   | IniConfig.ErrorDuplicateSection =>
+                       err (IniPos.DuplicateSection, "D001",
+                            "duplicate section '" ^ sectionLabel sk ^ "'", sp)
+                   | IniConfig.KeepLastSection =>
+                       let
+                         val () = #active existing := false
+                         val acc = newSecAcc sk
+                       in
+                         StringTable.insert (secTable, ck, acc);
+                         secOrderRev := acc :: !secOrderRev;
+                         (SOME acc, false)
+                       end
+                   | IniConfig.KeepFirstSection =>
+                       (SOME existing, true))
             end
         | IniStream.Entry {key, arrayKey, value, rawValue, ...} =>
-            if ignoreCur then (curSec, true, secs)
+            if ignoreCur then (curAccOpt, true)
             else
               let
                 val ent : entry = {key = key, arrayKey = arrayKey, value = value, rawValue = rawValue}
-                val secs1 =
-                  case findSec (secs, curSec) of
-                    NONE => secs @ [{header = curSec, entries = [ent]}]
-                  | SOME _ =>
-                      updateSec (secs, curSec, fn s =>
-                        {header = #header s, entries = addEntryToList (cfg, sp, #entries s, ent)})
+                val acc =
+                  case curAccOpt of
+                    SOME a => a
+                  | NONE => getOrCreateRoot ()
+                val () = pushEntryAcc (cfg, acc, sp, ent)
               in
-                (curSec, false, secs1)
+                (SOME acc, false)
               end
 
-      val (_, _, finalSecs) = IniStream.fold step (Root, false, []) r
+      val _ = IniStream.fold step (NONE, false) r
+      val finalSecs =
+        List.foldl (fn (acc, out) =>
+          if !(#active acc) then finalizeSecAcc (cfg, acc) :: out else out) [] (!secOrderRev)
     in
       {cfg = cfg, sections = finalSecs}
     end
@@ -204,24 +300,21 @@ struct
     let
       val cfg = #cfg d
       val es = entries (d, s)
-      fun collect ([], _, acc) = List.rev acc
-        | collect (e :: rest, seen, acc) =
+      val seen : unit StringTable.table = StringTable.new 16
+      fun collect ([], acc) = List.rev acc
+        | collect (e :: rest, acc) =
             let val nk = normKey (cfg, #key e)
             in
-              if List.exists (fn x => x = nk) seen then collect (rest, seen, acc)
-              else collect (rest, nk :: seen, #key e :: acc)
+              if StringTable.member (seen, nk) then collect (rest, acc)
+              else (StringTable.insert (seen, nk, ()); collect (rest, #key e :: acc))
             end
     in
-      collect (es, [], [])
+      collect (es, [])
     end
 
-  fun lookupDirectEntries (d : document, s : section_key, k : string) : entry list =
-    let
-      val cfg = #cfg d
-      val nk = normKey (cfg, k)
-    in
-      List.filter (fn e => normKey (cfg, #key e) = nk) (entries (d, s))
-    end
+  fun lookupDirectEntriesInSec (cfg : IniConfig.config, sec : section, k : string) : entry list =
+    let val nk = normKey (cfg, k)
+    in List.filter (fn e => normKey (cfg, #key e) = nk) (#entries sec) end
 
   fun defaultSectionKey (cfg : IniConfig.config) : section_key option =
     Option.map sec (IniConfig.defaultSectionOf cfg)
@@ -232,14 +325,20 @@ struct
         | lastOf [x] = SOME x
         | lastOf (_ :: xs) = lastOf xs
     in
-      case lastOf (lookupDirectEntries (d, s, k)) of
-        SOME e => SOME e
-      | NONE =>
-          (case defaultSectionKey (#cfg d) of
-             SOME defSec =>
-               if sameSec (#cfg d, s, defSec) then NONE
-               else lastOf (lookupDirectEntries (d, defSec, k))
-           | NONE => NONE)
+      case findSection (d, s) of
+        NONE => NONE
+      | SOME secRec =>
+          (case lastOf (lookupDirectEntriesInSec (#cfg d, secRec, k)) of
+             SOME e => SOME e
+           | NONE =>
+               (case defaultSectionKey (#cfg d) of
+                  SOME defSec =>
+                    if sameSec (#cfg d, s, defSec) then NONE
+                    else
+                      (case findSection (d, defSec) of
+                         SOME defRec => lastOf (lookupDirectEntriesInSec (#cfg d, defRec, k))
+                       | NONE => NONE)
+                | NONE => NONE))
     end
 
   fun hasKey (d : document, s : section_key, k : string) : bool =
@@ -288,22 +387,28 @@ struct
          | SOME v => SOME (expandIfNeeded (d, s, #key e, v)))
 
   fun getAll (d : document, s : section_key, k : string) : string list =
-    let
-      val direct = lookupDirectEntries (d, s, k)
-      val chosen =
-        if not (List.null direct) then direct
-        else
-          case defaultSectionKey (#cfg d) of
-            SOME defSec =>
-              if sameSec (#cfg d, s, defSec) then []
-              else lookupDirectEntries (d, defSec, k)
-          | NONE => []
-    in
-      List.mapPartial (fn e =>
-        case #value e of
-          NONE => NONE
-        | SOME v => SOME (expandIfNeeded (d, s, #key e, v))) chosen
-    end
+    case findSection (d, s) of
+      NONE => []
+    | SOME secRec =>
+        let
+          val direct = lookupDirectEntriesInSec (#cfg d, secRec, k)
+          val chosen =
+            if not (List.null direct) then direct
+            else
+              case defaultSectionKey (#cfg d) of
+                SOME defSec =>
+                  if sameSec (#cfg d, s, defSec) then []
+                  else
+                    (case findSection (d, defSec) of
+                       SOME defRec => lookupDirectEntriesInSec (#cfg d, defRec, k)
+                     | NONE => [])
+              | NONE => []
+        in
+          List.mapPartial (fn e =>
+            case #value e of
+              NONE => NONE
+            | SOME v => SOME (expandIfNeeded (d, s, #key e, v))) chosen
+        end
 
   fun getOr (d, s, k, fallback) =
     case get (d, s, k) of
@@ -378,7 +483,7 @@ struct
             end
         end
 
-  fun parseSignedIntInf (k : string, raw : string) : IntInf.int =
+  fun parseSignedIntInfBounded (k : string, raw : string, maxSigDigitsOpt : int option) : IntInf.int =
     let
       val s = IniLexer.trimHspace raw
       val n = String.size s
@@ -404,7 +509,7 @@ struct
       val dn = String.size digits
       val () = if dn = 0 then typeErr (k, "invalid integer '" ^ s ^ "'") else ()
       val base = IntInf.fromInt radix
-      fun loop (i, acc) =
+      fun loop (i, sigCount, acc) =
         if i >= dn then acc
         else
           let
@@ -413,23 +518,35 @@ struct
               case Ascii.hexVal c of
                 SOME d => if d < radix then d else typeErr (k, "invalid digit in integer '" ^ s ^ "'")
               | NONE => typeErr (k, "invalid digit in integer '" ^ s ^ "'")
+            val sig1 = if sigCount = 0 andalso dv = 0 then 0 else sigCount + 1
+            val () =
+              case maxSigDigitsOpt of
+                SOME lim =>
+                  if sig1 > lim then typeErr (k, "integer out of platform int range") else ()
+              | NONE => ()
           in
-            loop (i + 1, IntInf.+ (IntInf.* (acc, base), IntInf.fromInt dv))
+            loop (i + 1, sig1, IntInf.+ (IntInf.* (acc, base), IntInf.fromInt dv))
           end
-      val mag = loop (0, IntInf.fromInt 0)
+      val mag = loop (0, 0, IntInf.fromInt 0)
     in
       if neg then IntInf.~ mag else mag
     end
+
+  fun parseSignedIntInf (k : string, raw : string) : IntInf.int =
+    parseSignedIntInfBounded (k, raw, NONE)
 
   fun getIntInf (d, s, k) =
     Option.map (fn v => parseSignedIntInf (k, v)) (get (d, s, k))
 
   fun getInt (d, s, k) =
-    case getIntInf (d, s, k) of
+    case get (d, s, k) of
       NONE => NONE
-    | SOME i =>
-        (SOME (IntInf.toInt i)
-         handle Overflow => typeErr (k, "integer out of platform int range"))
+    | SOME raw =>
+        let val i = parseSignedIntInfBounded (k, raw, SOME 64)
+        in
+          SOME (IntInf.toInt i)
+          handle Overflow => typeErr (k, "integer out of platform int range")
+        end
 
   fun getGitInt (d, s, k) =
     case get (d, s, k) of
@@ -457,26 +574,19 @@ struct
           val t = IniLexer.trimHspace raw
           val n = String.size t
           val () = if n = 0 then typeErr (k, "empty float value") else ()
-          (* Convert ASCII '-' to SML '~' for Real.fromString, and disallow SML '~' *)
+          (* Disallow leading non-hspace whitespace (e.g. \n, \v) and SML '~' *)
           val () =
-            if CharVector.exists (fn c => c = #"~") t then
+            if Char.isSpace (String.sub (t, 0)) orelse CharVector.exists (fn c => c = #"~") t then
               typeErr (k, "invalid float '" ^ t ^ "'")
             else ()
           val smlStr = String.map (fn #"-" => #"~" | c => c) t
         in
-          case StringCvt.scanString Real.scan smlStr of
-            SOME x =>
-              (* Verify entire string was consumed *)
-              let
-                fun validFloatStr () =
-                  case Real.scan Substring.getc (Substring.full smlStr) of
-                    SOME (_, rest) => Substring.isEmpty rest
-                  | NONE => false
-              in
-                if validFloatStr () then SOME x
-                else typeErr (k, "invalid float '" ^ t ^ "'")
-              end
-          | NONE => typeErr (k, "invalid float '" ^ t ^ "'")
+          (case Real.scan Substring.getc (Substring.full smlStr) of
+             SOME (x, rest) =>
+               if Substring.isEmpty rest then SOME x
+               else typeErr (k, "invalid float '" ^ t ^ "'")
+           | NONE => typeErr (k, "invalid float '" ^ t ^ "'"))
+          handle Overflow => typeErr (k, "float overflow '" ^ t ^ "'")
         end
 
   fun splitFreedesktopList (sep : char, raw : string) : string list =
@@ -553,7 +663,9 @@ struct
       val (beforeMod, modOpt) =
         case findCh (#"@", locale, 0) of
           NONE => (locale, NONE)
-        | SOME mi => (String.substring (locale, 0, mi), SOME (String.substring (locale, mi + 1, n - mi - 1)))
+        | SOME mi =>
+            let val m = String.substring (locale, mi + 1, n - mi - 1)
+            in (String.substring (locale, 0, mi), if String.size m = 0 then NONE else SOME m) end
       (* Strip .ENCODING *)
       val base =
         case findCh (#".", beforeMod, 0) of
@@ -562,7 +674,9 @@ struct
       val (lang, countryOpt) =
         case findCh (#"_", base, 0) of
           NONE => (base, NONE)
-        | SOME ui => (String.substring (base, 0, ui), SOME (String.substring (base, ui + 1, String.size base - ui - 1)))
+        | SOME ui =>
+            let val c = String.substring (base, ui + 1, String.size base - ui - 1)
+            in (String.substring (base, 0, ui), if String.size c = 0 then NONE else SOME c) end
     in
       if String.size lang = 0 then []
       else
@@ -643,71 +757,123 @@ struct
   fun merge (base : document, overlay : document) : document =
     let
       val cfg = #cfg base
-      fun applySec (ovSec : section, acc : document) : document =
-        let
-          val hdr = #header ovSec
-          val acc0 =
-            if hasSection (acc, hdr) then acc
-            else {cfg = cfg, sections = #sections acc @ [{header = hdr, entries = []}]}
-          fun applyEnt (e : entry, doc : document) : document =
-            case #value e of
-              NONE =>
-                {cfg = cfg,
-                 sections = List.map (fn sec =>
-                   if sameSec (cfg, #header sec, hdr) then
-                     {header = #header sec, entries = #entries sec @ [e]}
-                   else sec) (#sections doc)}
-            | SOME v =>
-                (case IniConfig.keyDupPolicyOf cfg of
-                   IniConfig.KeepAll => add (doc, hdr, #key e, v)
-                 | IniConfig.SystemdResetOnEmpty =>
-                     if v = "" then remove (doc, hdr, #key e) else add (doc, hdr, #key e, v)
-                 | IniConfig.KeepFirst =>
-                     if hasKey (doc, hdr, #key e) then doc else set (doc, hdr, #key e, v)
-                 | _ => set (doc, hdr, #key e, v))
+      val mergeCfg =
+        case IniConfig.keyDupPolicyOf cfg of
+          IniConfig.ErrorDuplicateKey => IniConfig.withKeyDupPolicy IniConfig.KeepLast cfg
+        | _ => cfg
+      val secTable : sec_acc StringTable.table = StringTable.new 16
+      val secOrderRev : sec_acc list ref = ref []
+
+      fun getOrAddSec (hdr : section_key) : sec_acc =
+        let val ck = canonSecStr (cfg, hdr)
         in
-          List.foldl applyEnt acc0 (#entries ovSec)
+          case StringTable.find (secTable, ck) of
+            SOME acc => acc
+          | NONE =>
+              let val acc = newSecAcc hdr
+              in
+                StringTable.insert (secTable, ck, acc);
+                secOrderRev := acc :: !secOrderRev;
+                acc
+              end
         end
+
+      fun loadDoc (doc : document) =
+        List.app (fn secRec =>
+          let val acc = getOrAddSec (#header secRec)
+          in
+            List.app (fn e => pushEntryAcc (mergeCfg, acc, IniPos.emptySpan, e)) (#entries secRec)
+          end) (#sections doc)
+
+      val () = loadDoc base
+      val () = loadDoc overlay
+      val finalSecs =
+        List.foldl (fn (acc, out) => finalizeSecAcc (mergeCfg, acc) :: out) [] (!secOrderRev)
     in
-      List.foldl applySec base (#sections overlay)
+      {cfg = cfg, sections = finalSecs}
+    end
+
+  fun groupByNormKey (cfg : IniConfig.config, es : entry list) : (string * string * entry list) list =
+    let
+      val tbl : (string * entry list ref) StringTable.table = StringTable.new 16
+      val orderRev : string list ref = ref []
+      val () =
+        List.app (fn e =>
+          let val nk = normKey (cfg, #key e)
+          in
+            case StringTable.find (tbl, nk) of
+              SOME (_, r) => r := e :: !r
+            | NONE =>
+                (StringTable.insert (tbl, nk, (#key e, ref [e]));
+                 orderRev := nk :: !orderRev)
+          end) es
+    in
+      List.foldl (fn (nk, out) =>
+        case StringTable.find (tbl, nk) of
+          SOME (origK, r) => (origK, nk, List.rev (!r)) :: out
+        | NONE => out) [] (!orderRev)
     end
 
   fun diff (oldDoc : document, newDoc : document) : diff_entry list =
     let
       val cfg = #cfg oldDoc
-      val oldSecs = sections oldDoc
-      val newSecs = sections newDoc
+      val oldSecTbl : section StringTable.table = StringTable.new 16
+      val newSecTbl : section StringTable.table = StringTable.new 16
+      val () = List.app (fn s => StringTable.insert (oldSecTbl, canonSecStr (cfg, #header s), s)) (#sections oldDoc)
+      val () = List.app (fn s => StringTable.insert (newSecTbl, canonSecStr (cfg, #header s), s)) (#sections newDoc)
+
       val removedSecs =
-        List.mapPartial (fn s => if hasSection (newDoc, s) then NONE else SOME (RemovedSection s)) oldSecs
+        List.mapPartial (fn s =>
+          if StringTable.member (newSecTbl, canonSecStr (cfg, #header s)) then NONE
+          else SOME (RemovedSection (#header s))) (#sections oldDoc)
       val addedSecs =
-        List.mapPartial (fn s => if hasSection (oldDoc, s) then NONE else SOME (AddedSection s)) newSecs
-      fun diffSec s =
+        List.mapPartial (fn s =>
+          if StringTable.member (oldSecTbl, canonSecStr (cfg, #header s)) then NONE
+          else SOME (AddedSection (#header s))) (#sections newDoc)
+
+      fun expandVals (doc : document, hdr : section_key, es : entry list) : string list =
+        List.mapPartial (fn e =>
+          case #value e of
+            NONE => NONE
+          | SOME v => SOME (expandIfNeeded (doc, hdr, #key e, v))) es
+
+      fun diffSec (oldSec : section, newSec : section) : diff_entry list =
         let
-          val ok = keys (oldDoc, s)
-          val nk = keys (newDoc, s)
+          val hdr = #header oldSec
+          val oldGroups = groupByNormKey (cfg, #entries oldSec)
+          val newGroups = groupByNormKey (cfg, #entries newSec)
+          val oldKeyTbl : (string * entry list) StringTable.table = StringTable.new 16
+          val newKeyTbl : (string * entry list) StringTable.table = StringTable.new 16
+          val () = List.app (fn (k, nk, es) => StringTable.insert (oldKeyTbl, nk, (k, es))) oldGroups
+          val () = List.app (fn (k, nk, es) => StringTable.insert (newKeyTbl, nk, (k, es))) newGroups
           val remKs =
-            List.mapPartial (fn k =>
-              if List.exists (fn k2 => sameKey (cfg, k, k2)) nk then NONE
-              else SOME (RemovedKey (s, k, getAll (oldDoc, s, k)))) ok
+            List.mapPartial (fn (k, nk, es) =>
+              if StringTable.member (newKeyTbl, nk) then NONE
+              else SOME (RemovedKey (hdr, k, expandVals (oldDoc, hdr, es)))) oldGroups
           val addKs =
-            List.mapPartial (fn k =>
-              if List.exists (fn k2 => sameKey (cfg, k, k2)) ok then NONE
-              else SOME (AddedKey (s, k, getAll (newDoc, s, k)))) nk
+            List.mapPartial (fn (k, nk, es) =>
+              if StringTable.member (oldKeyTbl, nk) then NONE
+              else SOME (AddedKey (hdr, k, expandVals (newDoc, hdr, es)))) newGroups
           val chgKs =
-            List.mapPartial (fn k =>
-              if List.exists (fn k2 => sameKey (cfg, k, k2)) ok then
-                let
-                  val ov = getAll (oldDoc, s, k)
-                  val nv = getAll (newDoc, s, k)
-                in
-                  if ov = nv then NONE else SOME (ChangedKey (s, k, ov, nv))
-                end
-              else NONE) nk
+            List.mapPartial (fn (k, nk, nes) =>
+              case StringTable.find (oldKeyTbl, nk) of
+                NONE => NONE
+              | SOME (_, oes) =>
+                  let
+                    val ov = expandVals (oldDoc, hdr, oes)
+                    val nv = expandVals (newDoc, hdr, nes)
+                  in
+                    if ov = nv then NONE else SOME (ChangedKey (hdr, k, ov, nv))
+                  end) newGroups
         in
           remKs @ addKs @ chgKs
         end
+
       val commonChanges =
-        List.concat (List.mapPartial (fn s => if hasSection (newDoc, s) then SOME (diffSec s) else NONE) oldSecs)
+        List.concat (List.mapPartial (fn oldSec =>
+          case StringTable.find (newSecTbl, canonSecStr (cfg, #header oldSec)) of
+            NONE => NONE
+          | SOME newSec => SOME (diffSec (oldSec, newSec))) (#sections oldDoc))
     in
       removedSecs @ addedSecs @ commonChanges
     end
@@ -790,16 +956,25 @@ struct
   fun toDoc (opts : IniConfig.emit_config) (d : document) : role Pretty.doc =
     let
       val secs = orderedSections (opts, d)
+      fun toLexAk ak =
+        case ak of
+          NONE => NONE
+        | SOME IniStream.ArrayPush => SOME IniLexer.ArrayPush
+        | SOME (IniStream.ArrayAssoc sub) => SOME (IniLexer.ArrayAssoc sub)
       fun renderHeader (s : section_key) : role Pretty.doc =
         case s of
           Root => Pretty.empty
         | Section {name, subsection = NONE} =>
-            Pretty.concat [
-              Pretty.annotate (PunctRole, Pretty.text "["),
-              Pretty.annotate (SectionRole, Pretty.text name),
-              Pretty.annotate (PunctRole, Pretty.text "]"),
-              Pretty.hardline
-            ]
+            let
+              val _ = IniEmitter.formatSectionHeader (opts, name, NONE)
+            in
+              Pretty.concat [
+                Pretty.annotate (PunctRole, Pretty.text "["),
+                Pretty.annotate (SectionRole, Pretty.text name),
+                Pretty.annotate (PunctRole, Pretty.text "]"),
+                Pretty.hardline
+              ]
+            end
         | Section {name, subsection = SOME sub} =>
             let
               val full = IniEmitter.formatSectionHeader (opts, name, SOME sub)
@@ -821,6 +996,7 @@ struct
         | SOME (IniStream.ArrayAssoc sub) => k ^ "[" ^ sub ^ "]"
       fun renderEntry (e : entry) : role Pretty.doc =
         let
+          val () = IniEmitter.validateKey (opts, #key e, toLexAk (#arrayKey e))
           val kText = formatStreamKeyWithArray (#key e, #arrayKey e)
           val indDoc = if String.size (#indent opts) > 0 then Pretty.text (#indent opts) else Pretty.empty
         in
@@ -828,11 +1004,13 @@ struct
             NONE => Pretty.concat [indDoc, Pretty.annotate (KeyRole, Pretty.text kText), Pretty.hardline]
           | SOME v =>
               let
-                val sepStr =
-                  if #spaceAroundDelimiter opts then " " ^ String.str (#delimiter opts) ^ " "
-                  else String.str (#delimiter opts)
                 val vStr = IniEmitter.formatValue (opts, v)
-                val vLines = String.fields (fn c => c = #"\n") vStr
+                val sepStr =
+                  if #spaceAroundDelimiter opts then
+                    if String.size vStr = 0 then " " ^ String.str (#delimiter opts)
+                    else " " ^ String.str (#delimiter opts) ^ " "
+                  else String.str (#delimiter opts)
+                val vLines = IniEmitter.splitLines vStr
                 val vDoc =
                   case vLines of
                     [] => Pretty.empty
@@ -880,10 +1058,9 @@ struct
       fun secObj (s : section) : string * Json.value =
         let
           val hdr = #header s
-          val ks = keys (d, hdr)
-          fun keyField k =
+          val grouped = groupByNormKey (cfg, #entries s)
+          fun keyField (origK, _, es) =
             let
-              val es = lookupDirectEntries (d, hdr, k)
               val vals =
                 List.map (fn e =>
                   case #value e of
@@ -902,12 +1079,11 @@ struct
                      | many => Json.Array many)
                 | JsonAlwaysArray => Json.Array vals
             in
-              (k, jv)
+              (origK, jv)
             end
         in
-          (sectionLabel hdr, Json.Object (List.map keyField ks))
+          (sectionLabel hdr, Json.Object (List.map keyField grouped))
         end
-      val _ = cfg
     in
       Json.Object (List.map secObj (#sections d))
     end
@@ -925,8 +1101,36 @@ struct
     case j of
       Json.Object secFields =>
         let
+          val lims = IniConfig.limitsOf cfg
+          val secCount = ref 0
+          val entCount = ref 0
+
+          fun checkSecLim () =
+            let val c = !secCount + 1
+            in
+              secCount := c;
+              case #maxSections lims of
+                SOME lim =>
+                  if c > lim then err (IniPos.Limit, "L005", "section count exceeds maxSections (" ^ Int.toString lim ^ ")", IniPos.emptySpan)
+                  else ()
+              | NONE => ()
+            end
+
+          fun checkEntLim () =
+            let val c = !entCount + 1
+            in
+              entCount := c;
+              case #maxEntries lims of
+                SOME lim =>
+                  if c > lim then err (IniPos.Limit, "L006", "entry count exceeds maxEntries (" ^ Int.toString lim ^ ")", IniPos.emptySpan)
+                  else ()
+              | NONE => ()
+            end
+
           fun parseSecKey (name : string) : section_key =
-            if name = "" then Root
+            if name = "" then
+              if IniConfig.allowRootKeysOf cfg then Root
+              else err (IniPos.MissingSectionHeader, "S012", "dialect forbids root entries in JSON", IniPos.emptySpan)
             else if IniConfig.sectionSyntaxOf cfg = IniConfig.GitSubsection then
               let
                 fun findDot i =
@@ -947,14 +1151,19 @@ struct
               Json.Object kFields =>
                 let
                   val hdr = parseSecKey sName
+                  val () = if hdr <> Root then checkSecLim () else ()
                   fun convField (k, v) : entry list =
                     case v of
                       Json.Array xs =>
                         List.map (fn item =>
-                          let val sv = jsonScalarToOpt item
+                          let
+                            val () = checkEntLim ()
+                            val sv = jsonScalarToOpt item
                           in {key = k, arrayKey = NONE, value = sv, rawValue = sv} end) xs
                     | scalar =>
-                        let val sv = jsonScalarToOpt scalar
+                        let
+                          val () = checkEntLim ()
+                          val sv = jsonScalarToOpt scalar
                         in [{key = k, arrayKey = NONE, value = sv, rawValue = sv}] end
                 in
                   {header = hdr, entries = List.concat (List.map convField kFields)}
@@ -973,20 +1182,31 @@ struct
       fun secSnap (s : section) =
         let
           val nhdr = normSecKey (cfg, #header s)
-          val ks = keys (d, #header s)
-          fun keySnap k =
+          val tbl : entry list ref StringTable.table = StringTable.new 16
+          val keysRev : string list ref = ref []
+          val () =
+            List.app (fn e =>
+              let val ek = canonEntryKeyStr (cfg, #key e, #arrayKey e)
+              in
+                case StringTable.find (tbl, ek) of
+                  SOME r => r := e :: !r
+                | NONE => (StringTable.insert (tbl, ek, ref [e]); keysRev := ek :: !keysRev)
+              end) (#entries s)
+          fun keySnap ek =
             let
-              val nk = normKey (cfg, k)
-              val es = lookupDirectEntries (d, #header s, k)
+              val es =
+                case StringTable.find (tbl, ek) of
+                  SOME r => List.rev (!r)
+                | NONE => []
               val vs =
                 List.map (fn e =>
                   case #value e of
                     NONE => NONE
                   | SOME v => SOME (expandIfNeeded (d, #header s, #key e, v))) es
             in
-              (nk, vs)
+              (ek, vs)
             end
-          val sortedKs = ListSort.sort (fn ((a, _), (b, _)) => String.compare (a, b)) (List.map keySnap ks)
+          val sortedKs = ListSort.sort (fn ((a, _), (b, _)) => String.compare (a, b)) (List.map keySnap (!keysRev))
         in
           (nhdr, sortedKs)
         end

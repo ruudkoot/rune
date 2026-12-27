@@ -70,28 +70,55 @@ struct
     end
 
   val three = IntInf.fromInt 3
+  val four = IntInf.fromInt 4
 
-  fun wellKnownBraceArc idx name =
-    case (idx, name) of
-        (0, "itu-t") => SOME zero
-      | (0, "ccitt") => SOME zero
-      | (0, "iso") => SOME one
-      | (0, "joint-iso-itu-t") => SOME two
-      | (0, "joint-iso-ccitt") => SOME two
-      | (1, "recommendation") => SOME zero
-      | (1, "question") => SOME one
-      | (1, "administration") => SOME two
-      | (1, "network-operator") => SOME three
-      | (1, "standard") => SOME zero
-      | (1, "member-body") => SOME two
-      | (1, "identified-organization") => SOME three
+  fun wellKnownBraceArc (idx, firstArcOpt, name) =
+    case (idx, firstArcOpt, name) of
+        (0, _, "itu-t") => SOME zero
+      | (0, _, "ccitt") => SOME zero
+      | (0, _, "iso") => SOME one
+      | (0, _, "joint-iso-itu-t") => SOME two
+      | (0, _, "joint-iso-ccitt") => SOME two
+      | (1, SOME a0, nm) =>
+          if a0 = zero then
+            (case nm of
+                 "recommendation" => SOME zero
+               | "question" => SOME one
+               | "administration" => SOME two
+               | "network-operator" => SOME three
+               | "identified-organization" => SOME four
+               | _ => NONE)
+          else if a0 = one then
+            (case nm of
+                 "standard" => SOME zero
+               | "registration-authority" => SOME one
+               | "member-body" => SOME two
+               | "identified-organization" => SOME three
+               | _ => NONE)
+          else NONE
       | _ => NONE
+
+  fun isValidAsn1Ident s =
+    let
+      val n = size s
+      fun lp i prevHyphen =
+        if i >= n then not prevHyphen
+        else
+          let val c = String.sub (s, i)
+          in
+            if Ascii.isAlphaNum c then lp (i + 1) false
+            else if c = #"-" then (not prevHyphen) andalso lp (i + 1) true
+            else false
+          end
+    in
+      n > 0 andalso Ascii.isAlpha (String.sub (s, 0)) andalso lp 1 false
+    end
 
   fun parseBraceTokens isRel s =
     let
       val inner = Ascii.trim (String.substring (s, 1, size s - 2))
       val toks = String.tokens Ascii.isSpace inner
-      fun parseTok (idx, tok) =
+      fun parseTok (idx, firstArcOpt, tok) =
         let
           val n = size tok
           fun findLP i =
@@ -101,21 +128,29 @@ struct
         in
           case findLP 0 of
               SOME lp =>
-                if String.sub (tok, n - 1) = #")" andalso lp > 0 then
+                if String.sub (tok, n - 1) = #")" andalso lp > 0
+                   andalso isValidAsn1Ident (String.substring (tok, 0, lp))
+                then
                   parseNonNegDec (String.substring (tok, lp + 1, n - lp - 2))
                 else fail (Asn1Pos.Content, "E_OID_SYNTAX", "malformed brace OID token '" ^ tok ^ "'", 0)
             | NONE =>
                 if Ascii.isDigit (String.sub (tok, 0)) then parseNonNegDec tok
                 else if not isRel then
-                  (case wellKnownBraceArc idx tok of
+                  (case wellKnownBraceArc (idx, firstArcOpt, tok) of
                        SOME v => v
                      | NONE => fail (Asn1Pos.Content, "E_OID_SYNTAX", "unknown OID identifier '" ^ tok ^ "'", 0))
                 else fail (Asn1Pos.Content, "E_OID_SYNTAX", "invalid RELATIVE-OID token '" ^ tok ^ "'", 0)
         end
-      fun mapIdx _ [] = []
-        | mapIdx i (t :: ts) = parseTok (i, t) :: mapIdx (i + 1) ts
+      fun mapIdx _ _ [] = []
+        | mapIdx i firstOpt (t :: ts) =
+            let
+              val v = parseTok (i, firstOpt, t)
+              val firstOpt' = if i = 0 then SOME v else firstOpt
+            in
+              v :: mapIdx (i + 1) firstOpt' ts
+            end
     in
-      mapIdx 0 toks
+      mapIdx 0 NONE toks
     end
 
   fun parse s =
@@ -195,7 +230,7 @@ struct
           fun step j acc octs =
             if j >= n then
               fail (Asn1Pos.Content, "E_OID_TRUNC", "truncated OID base-128 subidentifier", i)
-            else if octs > 64 then
+            else if octs >= 64 then
               fail (Asn1Pos.Limit, "E_OID_ARC_HUGE", "OID subidentifier exceeds 64 octets", j)
             else
               let
@@ -225,7 +260,14 @@ struct
   fun decodeContentWith cfg bytes =
     let
       val lim = #maxOidArcs (Asn1Config.limitsOf cfg)
-      val maxSub = Option.map (fn m => Int.max (1, m - 1)) lim
+      val () =
+        case lim of
+            SOME m =>
+              if m < 2 then
+                fail (Asn1Pos.Limit, "E_OID_MAX_ARCS", "OID arc count exceeds maxOidArcs", 0)
+              else ()
+          | NONE => ()
+      val maxSub = Option.map (fn m => m - 1) lim
       val subs = decodeVlqs (maxSub, bytes)
     in
       case subs of

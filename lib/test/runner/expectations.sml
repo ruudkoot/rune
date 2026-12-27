@@ -17,20 +17,45 @@ struct
 
   fun trim s = Substring.string (Substring.dropl Char.isSpace (Substring.dropr Char.isSpace (Substring.full s)))
 
+  fun isLeapYear y = (y mod 4 = 0 andalso y mod 100 <> 0) orelse (y mod 400 = 0)
+
+  fun daysInMonth (y, m) =
+    case m of
+      1 => 31 | 2 => if isLeapYear y then 29 else 28 | 3 => 31 | 4 => 30
+    | 5 => 31 | 6 => 30 | 7 => 31 | 8 => 31 | 9 => 30 | 10 => 31 | 11 => 30 | 12 => 31
+    | _ => 0
+
+  fun isValidDate d =
+    size d = 10
+    andalso String.sub (d, 4) = #"-"
+    andalso String.sub (d, 7) = #"-"
+    andalso CharVector.all Char.isDigit (String.substring (d, 0, 4))
+    andalso CharVector.all Char.isDigit (String.substring (d, 5, 2))
+    andalso CharVector.all Char.isDigit (String.substring (d, 8, 2))
+    andalso (case (Int.fromString (String.substring (d, 0, 4)),
+                   Int.fromString (String.substring (d, 5, 2)),
+                   Int.fromString (String.substring (d, 8, 2))) of
+               (SOME y, SOME m, SOME day) => m >= 1 andalso m <= 12 andalso day >= 1 andalso day <= daysInMonth (y, m)
+             | _ => false)
+
   (* the date a quarantine lasts until: its reason's "until YYYY-MM-DD" *)
   fun until reason =
     let val r = trim reason
     in
       if String.isPrefix "until " r andalso size r >= 16 then
-        let val d = String.substring (r, 6, 10)
-        in if CharVector.all (fn c => Char.isDigit c orelse c = #"-") d then SOME d else NONE end
+        let
+          val d = String.substring (r, 6, 10)
+          val delimOk = size r = 16 orelse String.sub (r, 16) = #":" orelse Char.isSpace (String.sub (r, 16))
+        in if delimOk andalso isValidDate d then SOME d else NONE end
       else NONE
     end
 
   fun parse (file, text) =
     let
       fun one (number, raw) =
-        let val l = trim (hd (String.fields (fn c => c = #"#") raw))
+        let
+          val raw' = if String.isSuffix "\r" raw then String.substring (raw, 0, size raw - 1) else raw
+          val l = trim (hd (String.fields (fn c => c = #"#") raw'))
         in
           if l = "" then NONE
           else
@@ -55,6 +80,7 @@ struct
                       else raise Parse (where' ^ ": a quarantine says until when: until YYYY-MM-DD: why")
                   | SOME _ => ();
                   if way = "" orelse path = "" then raise Parse (where' ^ ": a way and a path are wanted") else ();
+                  (case label of SOME "" => raise Parse (where' ^ ": an empty label after :: is not allowed") | _ => ());
                   SOME {file = file, number = number, way = way, path = path, label = label, category = category,
                         reason = trim reason}
                 end
@@ -66,9 +92,19 @@ struct
     end
 
   fun read file =
-    let val s = TextIO.openIn file
-    in parse (file, TextIO.inputAll s) before TextIO.closeIn s end
-    handle IO.Io _ => []
+    let
+      val textOpt =
+        let
+          val s = TextIO.openIn file
+          val t = TextIO.inputAll s handle e => (TextIO.closeIn s handle _ => (); raise e)
+          val () = TextIO.closeIn s
+        in SOME t end
+        handle IO.Io _ => NONE
+    in
+      case textOpt of
+        NONE => []
+      | SOME text => parse (file, text)
+    end
 
   val glob = Glob.matches
 
@@ -107,15 +143,20 @@ struct
     | failing _ = false
 
   fun stale (ls, {ways, paths, used, today}) =
-    List.filter
-      (fn l =>
-         case meaning (#category l) of
-           SOME Strict => List.exists (fn w => Glob.matches (#way l, w)) ways
-                          andalso not (List.exists (fn u => #file u = #file l andalso #number u = #number l) used)
-         | SOME Skip => not (List.exists (fn p => Glob.matches (#path l, p)) paths)
-         | SOME Quarantine => (case until (#reason l) of SOME d => today > d | NONE => true)
-         | _ => false)
-      ls
+    let
+      fun lineKey (l : line) = #file l ^ ":" ^ Int.toString (#number l)
+      val usedSet = List.foldl (fn (u, s) => StringSet.add (s, lineKey u)) StringSet.empty used
+    in
+      List.filter
+        (fn l =>
+           case meaning (#category l) of
+             SOME Strict => List.exists (fn w => Glob.matches (#way l, w)) ways
+                            andalso not (StringSet.member (usedSet, lineKey l))
+           | SOME Skip => not (List.exists (fn p => Glob.matches (#path l, p)) paths)
+           | SOME Quarantine => (case until (#reason l) of SOME d => today > d | NONE => true)
+           | _ => false)
+        ls
+    end
 
   fun describe ({file, number, way, path, label, category, reason} : line) =
     file ^ ":" ^ Int.toString number ^ ": " ^ way ^ " | " ^ path ^ (case label of SOME x => "::" ^ x | NONE => "")

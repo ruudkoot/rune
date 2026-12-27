@@ -1,9 +1,8 @@
-(* Schema-driven multi-transfer-syntax encoder, decoder, and transcoder
-   implementing ITU-T X.690 (DER/BER/CER), X.696 (OER/COER), and X.691
-   (UPER/CUPER/APER/CAPER) over a compiled `Asn1Schema.schema`.
+(* Schema-driven ASN.1 encoder, decoder, and transcoder over `Asn1Schema.schema`.
 
-   See `lib/asn1/xer` (`Asn1Xer`) for XER/CXER and `lib/asn1/jer` (`Asn1Jer`)
-   for JER.
+   Implements ITU-T X.690 (DER/BER/CER), X.696 (OER/COER), and X.691
+   (UPER/CUPER/APER/CAPER). See `lib/asn1/xer` (`Asn1Xer`) for XER/CXER and
+   `lib/asn1/jer` (`Asn1Jer`) for JER.
 
    Area: Data formats *)
 signature ASN1_CODEC =

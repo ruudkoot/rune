@@ -23,7 +23,7 @@ struct
 
   fun parseStreamWith (cfg : YamlConfig.config) (s : string) : stream =
     let
-      val () = YamlInput.validateUtf8 (YamlConfig.sourceNameOf cfg, s)
+      val () = YamlInput.checkStringConfig (cfg, s)
       val (bomOpt, text) =
         if String.size s >= 3
            andalso Char.ord (String.sub (s, 0)) = 0xEF
@@ -168,6 +168,24 @@ struct
       root = n, span = YamlNode.spanOf n
     }
 
+  fun formatSignedInt (i : int) : string =
+    String.translate (fn #"~" => "-" | c => String.str c) (Int.toString i)
+
+  fun parseStrictSeqIndex (s : string) : int option =
+    let val n = String.size s in
+      if n = 0 then NONE
+      else if String.sub (s, 0) = #"-" then
+        if n > 1 andalso CharVector.all Ascii.isDigit (String.extract (s, 1, NONE)) then
+          ((case Int.fromString (String.extract (s, 1, NONE)) of
+              SOME k => SOME (~k)
+            | NONE => NONE)
+           handle Overflow => NONE)
+        else NONE
+      else if CharVector.all Ascii.isDigit s then
+        (Int.fromString s handle Overflow => NONE)
+      else NONE
+    end
+
   fun keyMatches (cfg : YamlConfig.config, kNode : YamlCst.cst_node, seg : YamlPath.segment) : bool =
     let val kn = YamlCst.cstToNode kNode in
       case seg of
@@ -178,8 +196,12 @@ struct
       | YamlPath.ValueKey kv => Yaml.equal (nodeValue (cfg, kn), kv)
       | YamlPath.Index i =>
           (case kn of
-             YamlNode.Scalar {value, ...} => value = Int.toString i
+             YamlNode.Scalar {value, ...} => value = formatSignedInt i
            | _ => Yaml.equal (nodeValue (cfg, kn), Yaml.Int (IntInf.fromInt i)))
+      | YamlPath.Append =>
+          (case kn of
+             YamlNode.Scalar {value, ...} => value = "-"
+           | _ => Yaml.equal (nodeValue (cfg, kn), Yaml.String "-"))
       | _ => false
     end
 
@@ -205,7 +227,7 @@ struct
                   case seg of
                     YamlPath.Index i => resolveSeqIndex (List.length items, i)
                   | YamlPath.Key s =>
-                      (case Int.fromString s of SOME i => resolveSeqIndex (List.length items, i) | NONE => NONE)
+                      (case parseStrictSeqIndex s of SOME i => resolveSeqIndex (List.length items, i) | NONE => NONE)
                   | _ => NONE
               in
                 case idxOpt of
@@ -318,18 +340,22 @@ struct
     end
 
   (* Promote the first occurrence of `*anchorName` into `replacement` (preserving
-     `&anchorName` if more aliases remain). *)
-  fun promoteFirstAlias (anchorName : string, replacement : YamlCst.cst_node, keepAnchor : bool,
+     `&anchorName` if more aliases remain), re-rendering at the target's indent. *)
+  fun promoteFirstAlias (opts : YamlConfig.emit_config, anchorName : string,
+                         replacement : YamlCst.cst_node, keepAnchor : bool,
                          root : YamlCst.cst_node) : YamlCst.cst_node =
     let
       val promoted = ref false
-      val replNode = setNodeAnchor (if keepAnchor then SOME anchorName else NONE, replacement)
+      val replAst = YamlCst.cstToNode replacement
+      fun mkReplAt (targetIndent : int) =
+        setNodeAnchor (if keepAnchor then SOME anchorName else NONE,
+                       YamlCst.freshCstFromNode (opts, targetIndent, replAst))
       fun walk (n as YamlCst.CstNode {kind, rawSpan, indent, headerComment, inlineComment, footerComment, triviaDirty, dirty}) =
         if !promoted then n
         else
           case kind of
             YamlCst.CstAlias {name, ...} =>
-              if name = anchorName then (promoted := true; replNode) else n
+              if name = anchorName then (promoted := true; mkReplAt indent) else n
           | YamlCst.CstScalar _ => n
           | YamlCst.CstSeq {anchor, tag, style, items, span} =>
               let
@@ -361,15 +387,20 @@ struct
                 val entries' =
                   List.map (fn e as YamlCst.CstEntry {keyNode, valNode, entrySpan, keySpan, valSpan, headerComment = hc, inlineComment = ic, footerComment = fc, dirty = ed} =>
                     let
-                      val prevProm = !promoted
+                      val prevProm1 = !promoted
+                      val keyNode' = walk keyNode
+                      val keyChanged = !promoted andalso not prevProm1
+                      val prevProm2 = !promoted
                       val valNode' = walk valNode
+                      val valChanged = !promoted andalso not prevProm2
                     in
-                      if !promoted andalso not prevProm then
+                      if keyChanged orelse valChanged then
                         (changed := true;
                          YamlCst.CstEntry {
-                           keyNode = keyNode, valNode = valNode', entrySpan = entrySpan,
+                           keyNode = keyNode', valNode = valNode', entrySpan = entrySpan,
                            keySpan = keySpan, valSpan = valSpan,
-                           headerComment = hc, inlineComment = ic, footerComment = fc, dirty = ed
+                           headerComment = hc, inlineComment = ic, footerComment = fc,
+                           dirty = ed orelse keyChanged
                          })
                       else e
                     end) entries
@@ -408,14 +439,12 @@ struct
   fun updateDocRoot (d : doc, newRoot : YamlCst.cst_node) : doc =
     updateDocRootCounts (d, newRoot, 0, 0)
 
-  fun formatSignedInt (i : int) : string =
-    String.translate (fn #"~" => "-" | c => String.str c) (Int.toString i)
-
   fun segToKeyNode (seg : YamlPath.segment) : YamlNode.node =
     case seg of
       YamlPath.Key s => Yaml.toNode (Yaml.String s)
     | YamlPath.ValueKey v => Yaml.toNode v
     | YamlPath.Index i => Yaml.toNode (Yaml.String (formatSignedInt i))
+    | YamlPath.Append => Yaml.toNode (Yaml.String "-")
     | _ => docError (YamlPos.Path, "P013", "segment cannot be used as a mapping key")
 
   fun setNodeInternal (d : doc, policy : anchor_policy, p : YamlPath.path, newN : YamlNode.node) : doc =
@@ -515,7 +544,7 @@ struct
                         val idxOpt =
                           case seg of
                             YamlPath.Index i => resolveSeqIndex (len, i)
-                          | YamlPath.Key s => (case Int.fromString s of SOME i => resolveSeqIndex (len, i) | NONE => NONE)
+                          | YamlPath.Key s => (case parseStrictSeqIndex s of SOME i => resolveSeqIndex (len, i) | NONE => NONE)
                           | _ => NONE
                       in
                         case idxOpt of
@@ -567,32 +596,11 @@ struct
         else ()
       val cfg = #cfg d
 
-      (* Check anchors defined inside the subtree being deleted *)
-      val rootAfterAnchorHandling =
+      val targetSubtree =
         case findCstNode (cfg, segs, #root d) of
           NONE => docError (YamlPos.Patch, "U007", "path not found for delete: " ^ YamlPath.toDot p)
-        | SOME targetSubtree =>
-            let
-              val definedAnchors = collectAnchorsInNode targetSubtree
-              fun handleAnchor ((aName, aNode), curRoot) =
-                let
-                  val totalUses = countAliasesInNode (aName, curRoot)
-                  val insideUses = countAliasesInNode (aName, targetSubtree)
-                  val externalUses = totalUses - insideUses
-                in
-                  if externalUses <= 0 then curRoot
-                  else
-                    case policy of
-                      InlineBeforeDelete =>
-                        promoteFirstAlias (aName, aNode, externalUses > 1, curRoot)
-                    | _ =>
-                        docError (YamlPos.Anchor, "A007",
-                                  "cannot delete anchored node '&" ^ aName
-                                  ^ "' still referenced by " ^ Int.toString externalUses ^ " alias(es)")
-                end
-            in
-              List.foldl handleAnchor (#root d) definedAnchors
-            end
+        | SOME sub => sub
+      val definedAnchors = collectAnchorsInNode targetSubtree
 
       fun del (ss : YamlPath.segment list, YamlCst.CstNode {
             kind, rawSpan, indent, headerComment, inlineComment, footerComment, triviaDirty, ...
@@ -627,7 +635,7 @@ struct
                    val idxOpt =
                      case lastSeg of
                        YamlPath.Index i => resolveSeqIndex (len, i)
-                     | YamlPath.Key s => (case Int.fromString s of SOME i => resolveSeqIndex (len, i) | NONE => NONE)
+                     | YamlPath.Key s => (case parseStrictSeqIndex s of SOME i => resolveSeqIndex (len, i) | NONE => NONE)
                      | _ => NONE
                  in
                    case idxOpt of
@@ -679,7 +687,7 @@ struct
                    val idxOpt =
                      case seg of
                        YamlPath.Index i => resolveSeqIndex (len, i)
-                     | YamlPath.Key s => (case Int.fromString s of SOME i => resolveSeqIndex (len, i) | NONE => NONE)
+                     | YamlPath.Key s => (case parseStrictSeqIndex s of SOME i => resolveSeqIndex (len, i) | NONE => NONE)
                      | _ => NONE
                  in
                    case idxOpt of
@@ -703,8 +711,25 @@ struct
                        end
                  end
              | _ => docError (YamlPos.Patch, "U004", "cannot descend through scalar or alias"))
+
+      val deletedRoot = del (segs, #root d)
+      fun handleAnchor ((aName, aNode), curRoot) =
+        let
+          val externalUses = countAliasesInNode (aName, curRoot)
+        in
+          if externalUses <= 0 then curRoot
+          else
+            case policy of
+              InlineBeforeDelete =>
+                promoteFirstAlias (#emitOpts d, aName, aNode, externalUses > 1, curRoot)
+            | _ =>
+                docError (YamlPos.Anchor, "A007",
+                          "cannot delete anchored node '&" ^ aName
+                          ^ "' still referenced by " ^ Int.toString externalUses ^ " alias(es)")
+        end
+      val finalRoot = List.foldl handleAnchor deletedRoot definedAnchors
     in
-      updateDocRootCounts (d, del (segs, rootAfterAnchorHandling), 0, 1)
+      updateDocRootCounts (d, finalRoot, 0, 1)
     end
 
   fun delete (d, p) = deleteWithPolicy (d, RejectDanglingAnchor, p)
@@ -747,7 +772,7 @@ struct
                   val idxOpt =
                     case seg of
                       YamlPath.Index i => resolveSeqIndex (List.length items, i)
-                    | YamlPath.Key s => (case Int.fromString s of SOME i => resolveSeqIndex (List.length items, i) | NONE => NONE)
+                    | YamlPath.Key s => (case parseStrictSeqIndex s of SOME i => resolveSeqIndex (List.length items, i) | NONE => NONE)
                     | _ => NONE
                 in
                   case idxOpt of
@@ -957,7 +982,7 @@ struct
                     val idxOpt =
                       case lastSeg of
                         YamlPath.Index i => resolveSeqIndex (List.length items, i)
-                      | YamlPath.Key s => (case Int.fromString s of SOME i => resolveSeqIndex (List.length items, i) | NONE => NONE)
+                      | YamlPath.Key s => (case parseStrictSeqIndex s of SOME i => resolveSeqIndex (List.length items, i) | NONE => NONE)
                       | _ => NONE
                   in
                     case idxOpt of
@@ -1113,11 +1138,15 @@ struct
   fun streamToBytes (strm : stream) : Word8Vector.vector =
     let
       val text = streamToString strm
-      val encoded = Encoding.encodeString (#encoding strm, text)
-      val bomPrefix =
-        case #bom strm of
-          SOME b => Encoding.bomBytes b
-        | NONE => Word8Vector.fromList []
+      val enc = #encoding strm
+      (* Avoid emitting a duplicate BOM when enc is unspecified-endian Utf16/Utf32 *)
+      val (rawEnc, bomPrefix) =
+        case (#bom strm, enc) of
+          (SOME b, Encoding.Utf16) => (Encoding.Utf16BE, Encoding.bomBytes b)
+        | (SOME b, Encoding.Utf32) => (Encoding.Utf32BE, Encoding.bomBytes b)
+        | (SOME b, _) => (enc, Encoding.bomBytes b)
+        | (NONE, _) => (enc, Word8Vector.fromList [])
+      val encoded = Encoding.encodeString (rawEnc, text)
     in
       if Word8Vector.length bomPrefix = 0 then encoded
       else Word8Vector.concat [bomPrefix, encoded]

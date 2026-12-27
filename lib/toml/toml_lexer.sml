@@ -319,6 +319,35 @@ struct
             end
     end
 
+  fun skipUtf8Scalar (inp : input, startP : TomlPos.pos) : unit =
+    let
+      val b0 = Char.ord (String.sub (!(#buf inp), !(#pos inp)))
+    in
+      case Utf8.leadWidth b0 of
+        NONE => failAt (inp, startP, TomlPos.Utf8, "U001", "invalid UTF-8 lead byte")
+      | SOME w =>
+          if not (ensure (inp, w)) then
+            failAt (inp, startP, TomlPos.Utf8, "U002", "truncated UTF-8 sequence at end of input")
+          else
+            let
+              val b = !(#buf inp)
+              val p = !(#pos inp)
+            in
+              case Utf8.decode (b, p) of
+                NONE => failAt (inp, startP, TomlPos.Utf8, "U003", "ill-formed UTF-8 byte sequence")
+              | SOME (_, len) =>
+                  (#pos inp := p + len;
+                   #col inp := !(#col inp) + 1)
+            end
+    end
+
+  fun checkStringLimit (inp : input, startP : TomlPos.pos, len : int) : unit =
+    case #maxStringBytes (TomlConfig.limitsOf (#cfg inp)) of
+      SOME m =>
+        if len > m then failAt (inp, startP, TomlPos.Limit, "L002", "string exceeds maxStringBytes limit")
+        else ()
+    | NONE => ()
+
   fun isDisallowedCommentCtrl (ord : int) : bool =
     (ord >= 0x00 andalso ord <= 0x08)
     orelse (ord >= 0x0B andalso ord <= 0x1F)
@@ -334,43 +363,68 @@ struct
     let
       val startP = curPos inp
       val _ = advanceAscii inp (* '#' *)
-      val buf = CharBuf.new 64
-      fun loop () =
-        case peek inp of
-          NONE => (CharBuf.toString buf, makeSpan (inp, startP))
-        | SOME #"\n" => (CharBuf.toString buf, makeSpan (inp, startP))
-        | SOME #"\r" =>
-            (case peekAt (inp, 1) of
-               SOME #"\n" => (CharBuf.toString buf, makeSpan (inp, startP))
-             | _ => failHere (inp, TomlPos.ControlChar, "C001", "bare CR in comment is not allowed"))
-        | SOME c =>
-            let
-              val ord = Char.ord c
-            in
-              if ord < 0x80 then
-                if isDisallowedCommentCtrl ord then
-                  failHere (inp, TomlPos.ControlChar, "C002", "control character not allowed in comment")
-                else
-                  (CharBuf.pushChar (buf, advanceAscii inp); loop ())
-              else
-                let
-                  val s = consumeUtf8Scalar (inp, curPos inp)
-                in
-                  CharBuf.pushString (buf, s);
-                  loop ()
-                end
-            end
+      val report = TomlConfig.reportCommentsOf (#cfg inp)
       val _ = isInline
     in
-      loop ()
+      if not report then
+        let
+          fun skipLoop () =
+            (maybeCompact inp;
+             case peek inp of
+               NONE => ("", makeSpan (inp, startP))
+             | SOME #"\n" => ("", makeSpan (inp, startP))
+             | SOME #"\r" =>
+                 (case peekAt (inp, 1) of
+                    SOME #"\n" => ("", makeSpan (inp, startP))
+                  | _ => failHere (inp, TomlPos.ControlChar, "C001", "bare CR in comment is not allowed"))
+             | SOME c =>
+                 let
+                   val ord = Char.ord c
+                 in
+                   if ord < 0x80 then
+                     if isDisallowedCommentCtrl ord then
+                       failHere (inp, TomlPos.ControlChar, "C002", "control character not allowed in comment")
+                     else
+                       (ignore (advanceAscii inp); skipLoop ())
+                   else
+                     (skipUtf8Scalar (inp, curPos inp); skipLoop ())
+                 end)
+        in
+          skipLoop ()
+        end
+      else
+        let
+          val buf = CharBuf.new 64
+          fun loop () =
+            (checkStringLimit (inp, startP, CharBuf.length buf);
+             case peek inp of
+               NONE => (CharBuf.toString buf, makeSpan (inp, startP))
+             | SOME #"\n" => (CharBuf.toString buf, makeSpan (inp, startP))
+             | SOME #"\r" =>
+                 (case peekAt (inp, 1) of
+                    SOME #"\n" => (CharBuf.toString buf, makeSpan (inp, startP))
+                  | _ => failHere (inp, TomlPos.ControlChar, "C001", "bare CR in comment is not allowed"))
+             | SOME c =>
+                 let
+                   val ord = Char.ord c
+                 in
+                   if ord < 0x80 then
+                     if isDisallowedCommentCtrl ord then
+                       failHere (inp, TomlPos.ControlChar, "C002", "control character not allowed in comment")
+                     else
+                       (CharBuf.pushChar (buf, advanceAscii inp); loop ())
+                   else
+                     let
+                       val s = consumeUtf8Scalar (inp, curPos inp)
+                     in
+                       CharBuf.pushString (buf, s);
+                       loop ()
+                     end
+                 end)
+        in
+          loop ()
+        end
     end
-
-  fun checkStringLimit (inp : input, startP : TomlPos.pos, len : int) : unit =
-    case #maxStringBytes (TomlConfig.limitsOf (#cfg inp)) of
-      SOME m =>
-        if len > m then failAt (inp, startP, TomlPos.Limit, "L002", "string exceeds maxStringBytes limit")
-        else ()
-    | NONE => ()
 
   fun hexVal c =
     if c >= #"0" andalso c <= #"9" then SOME (Char.ord c - Char.ord #"0")
@@ -558,11 +612,13 @@ struct
                   (CharBuf.toString buf, makeSpan (inp, startP)))
                else if qn = 4 then
                  (CharBuf.pushChar (buf, advanceAscii inp);
+                  checkStringLimit (inp, startP, CharBuf.length buf);
                   ignore (advanceAscii inp); ignore (advanceAscii inp); ignore (advanceAscii inp);
                   (CharBuf.toString buf, makeSpan (inp, startP)))
                else if qn = 5 then
                  (CharBuf.pushChar (buf, advanceAscii inp);
                   CharBuf.pushChar (buf, advanceAscii inp);
+                  checkStringLimit (inp, startP, CharBuf.length buf);
                   ignore (advanceAscii inp); ignore (advanceAscii inp); ignore (advanceAscii inp);
                   (CharBuf.toString buf, makeSpan (inp, startP)))
                else
@@ -617,11 +673,13 @@ struct
                   (CharBuf.toString buf, makeSpan (inp, startP)))
                else if qn = 4 then
                  (CharBuf.pushChar (buf, advanceAscii inp);
+                  checkStringLimit (inp, startP, CharBuf.length buf);
                   ignore (advanceAscii inp); ignore (advanceAscii inp); ignore (advanceAscii inp);
                   (CharBuf.toString buf, makeSpan (inp, startP)))
                else if qn = 5 then
                  (CharBuf.pushChar (buf, advanceAscii inp);
                   CharBuf.pushChar (buf, advanceAscii inp);
+                  checkStringLimit (inp, startP, CharBuf.length buf);
                   ignore (advanceAscii inp); ignore (advanceAscii inp); ignore (advanceAscii inp);
                   (CharBuf.toString buf, makeSpan (inp, startP)))
                else
@@ -858,6 +916,37 @@ struct
       loop (i0, false, IntInf.fromInt 0)
     end
 
+  (* Allocation-free validator for decimal digit runs with TOML underscore rules. *)
+  fun validateDecDigits (inp : input, startP : TomlPos.pos, s : string, i0 : int, iEnd : int, allowLeadingZeros : bool) : unit =
+    let
+      val () = if i0 >= iEnd then failAt (inp, startP, TomlPos.Lexical, "N005", "missing digits in number") else ()
+      val c0 = String.sub (s, i0)
+      val () =
+        if not (isDigit c0) then
+          failAt (inp, startP, TomlPos.Lexical, "N005", "expected digit in number")
+        else if not allowLeadingZeros andalso c0 = #"0" andalso i0 + 1 < iEnd then
+          failAt (inp, startP, TomlPos.Lexical, "N006", "leading zeros are not allowed in decimal numbers")
+        else ()
+      fun loop (i, prevUnder) =
+        if i >= iEnd then
+          if prevUnder then failAt (inp, startP, TomlPos.Lexical, "N003", "trailing underscore in number")
+          else ()
+        else
+          let
+            val c = String.sub (s, i)
+          in
+            if c = #"_" then
+              if prevUnder then failAt (inp, startP, TomlPos.Lexical, "N003", "consecutive underscores in number")
+              else loop (i + 1, true)
+            else if isDigit c then
+              loop (i + 1, false)
+            else
+              failAt (inp, startP, TomlPos.Lexical, "N007", "invalid character in number")
+          end
+    in
+      loop (i0 + 1, false)
+    end
+
   fun validateFloatSyntax (inp : input, startP : TomlPos.pos, s : string) : unit =
     let
       val n = String.size s
@@ -889,15 +978,16 @@ struct
           (SOME d, _) => d
         | (NONE, SOME e) => e
         | (NONE, NONE) => n
-      val _ = parseDecDigits (inp, startP, s, i0, intEnd, false)
+      val () = validateDecDigits (inp, startP, s, i0, intEnd, false)
       val () =
         case dotOpt of
           NONE => ()
         | SOME d =>
             let
               val fracEnd = case expOpt of SOME e => e | NONE => n
-              val _ = parseDecDigits (inp, startP, s, d + 1, fracEnd, true)
-            in () end
+            in
+              validateDecDigits (inp, startP, s, d + 1, fracEnd, true)
+            end
       val () =
         case expOpt of
           NONE => ()
@@ -907,8 +997,9 @@ struct
                 if e + 1 < n andalso (String.sub (s, e + 1) = #"+" orelse String.sub (s, e + 1) = #"-") then
                   e + 2
                 else e + 1
-              val _ = parseDecDigits (inp, startP, s, eStart, n, true)
-            in () end
+            in
+              validateDecDigits (inp, startP, s, eStart, n, true)
+            end
     in
       ()
     end
@@ -1043,5 +1134,73 @@ struct
         case Real.fromString clean of
           SOME r => r
         | NONE => 0.0 / 0.0
+      end
+
+  (* Checks whether a string is a valid TOML float literal (special or finite with '.' or 'e'/'E'). *)
+  fun isValidTomlFloatRaw (s : string) : bool =
+    if s = "inf" orelse s = "+inf" orelse s = "-inf"
+       orelse s = "nan" orelse s = "+nan" orelse s = "-nan" then
+      true
+    else
+      let
+        val n = String.size s
+        fun hasDotOrExp i =
+          if i >= n then false
+          else
+            let val c = String.sub (s, i)
+            in c = #"." orelse c = #"e" orelse c = #"E" orelse hasDotOrExp (i + 1) end
+      in
+        if n = 0 orelse not (hasDotOrExp 0) then false
+        else
+          let
+            val inp = fromString (TomlConfig.withLimits TomlConfig.unlimited TomlConfig.v1_1) s
+          in
+            (validateFloatSyntax (inp, TomlPos.start, s); true)
+            handle TomlPos.TomlError _ => false
+          end
+      end
+
+  (* Strictly parses a JSON / toml-test float string (no whitespace, '~', or trailing junk). *)
+  fun parseStrictFloat (s : string) : real option =
+    if s = "inf" orelse s = "+inf" then SOME Real.posInf
+    else if s = "-inf" then SOME Real.negInf
+    else if s = "nan" orelse s = "+nan" orelse s = "-nan" then SOME (0.0 / 0.0)
+    else
+      let
+        val n = String.size s
+        fun scanDigits i =
+          if i < n andalso isDigit (String.sub (s, i)) then scanDigits (i + 1) else i
+        val i0 =
+          if n > 0 andalso (String.sub (s, 0) = #"+" orelse String.sub (s, 0) = #"-") then 1 else 0
+        val i1 = scanDigits i0
+      in
+        if i1 = i0 then NONE
+        else
+          let
+            val (okFrac, i2) =
+              if i1 < n andalso String.sub (s, i1) = #"." then
+                let val j = scanDigits (i1 + 1) in (j > i1 + 1, j) end
+              else (true, i1)
+          in
+            if not okFrac then NONE
+            else
+              let
+                val (okExp, i3) =
+                  if i2 < n andalso (String.sub (s, i2) = #"e" orelse String.sub (s, i2) = #"E") then
+                    let
+                      val e0 =
+                        if i2 + 1 < n andalso (String.sub (s, i2 + 1) = #"+" orelse String.sub (s, i2 + 1) = #"-") then
+                          i2 + 2
+                        else i2 + 1
+                      val e1 = scanDigits e0
+                    in
+                      (e1 > e0, e1)
+                    end
+                  else (true, i2)
+              in
+                if okExp andalso i3 = n then Real.fromString s
+                else NONE
+              end
+          end
       end
 end

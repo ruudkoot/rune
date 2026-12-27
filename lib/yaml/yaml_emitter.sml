@@ -78,7 +78,8 @@ struct
                    else if cp = 0xA0 then CharBuf.pushString (cb, "\\_")
                    else if cp = 0x2028 then CharBuf.pushString (cb, "\\L")
                    else if cp = 0x2029 then CharBuf.pushString (cb, "\\P")
-                   else if (cp >= 0x80 andalso cp <= 0x9F) orelse cp = 0xFEFF then
+                   else if (cp >= 0x80 andalso cp <= 0x9F) orelse cp = 0xFEFF
+                           orelse cp = 0xFFFE orelse cp = 0xFFFF then
                      CharBuf.pushString (cb, "\\u" ^ hexPad (4, cp))
                    else
                      CharBuf.pushString (cb, String.substring (s, i, len));
@@ -102,7 +103,8 @@ struct
                 NONE => false
               | SOME (cp, len) =>
                   if (cp >= 0x80 andalso cp <= 0x9F) orelse cp = 0xFEFF
-                     orelse cp = 0x2028 orelse cp = 0x2029 then false
+                     orelse cp = 0x2028 orelse cp = 0x2029
+                     orelse cp = 0xFFFE orelse cp = 0xFFFF then false
                   else loop (i + len)
           end
     in
@@ -129,25 +131,29 @@ struct
   fun canLiteralBlock (s : string) : bool =
     let
       val n = String.size s
+      val hasNonNl = ref false
       fun loop i =
-        if i >= n then true
+        if i >= n then !hasNonNl
         else
           let val b = Char.ord (String.sub (s, i)) in
-            if b = 0x0A orelse b = 0x09 orelse (b >= 0x20 andalso b <= 0x7E) then loop (i + 1)
+            if b = 0x0A then loop (i + 1)
+            else if b = 0x09 orelse (b >= 0x20 andalso b <= 0x7E) then
+              (hasNonNl := true; loop (i + 1))
             else if b < 0x80 then false
             else
               case Utf8.decode (s, i) of
                 NONE => false
               | SOME (cp, len) =>
                   if (cp >= 0x80 andalso cp <= 0x9F) orelse cp = 0xFEFF
-                     orelse cp = 0x2028 orelse cp = 0x2029 then false
-                  else loop (i + len)
+                     orelse cp = 0x2028 orelse cp = 0x2029
+                     orelse cp = 0xFFFE orelse cp = 0xFFFF then false
+                  else (hasNonNl := true; loop (i + len))
           end
     in
       n > 0 andalso loop 0
     end
 
-  fun formatLiteralBlock (s : string, indent : int, eol : string) : string =
+  fun formatLiteralBlock (s : string, baseIndent : int, stepIndent : int, eol : string) : string =
     let
       val n = String.size s
       val trailingNls =
@@ -159,14 +165,23 @@ struct
         if trailingNls = 0 then "-"
         else if trailingNls = 1 then ""
         else "+"
+      (* Strip one trailing newline when trailingNls >= 1 because the enclosing
+         document/collection emits the final line break after this scalar. *)
       val body =
-        if trailingNls = 1 then String.substring (s, 0, n - 1)
+        if trailingNls >= 1 then String.substring (s, 0, n - 1)
         else s
-      val needExplicitIndent =
-        String.size body > 0 andalso String.sub (body, 0) = #" "
-      val indHeader = if needExplicitIndent then Int.toString (Int.max (1, Int.min (9, indent))) else ""
       val lines = String.fields (fn c => c = #"\n") body
-      val pref = spaces indent
+      val needExplicitIndent =
+        let
+          fun check [] = false
+            | check (l :: ls) =
+                if String.size l = 0 then check ls
+                else String.sub (l, 0) = #" "
+        in check lines end
+      val relStep = Int.max (1, Int.min (9, stepIndent))
+      val indHeader = if needExplicitIndent then Int.toString relStep else ""
+      val contentIndent = baseIndent + (if needExplicitIndent then relStep else Int.max (1, stepIndent))
+      val pref = spaces contentIndent
       val cb = CharBuf.new (n + 32)
       val () = CharBuf.pushString (cb, "|" ^ indHeader ^ chompInd)
       fun emitLines [] = ()
@@ -198,13 +213,16 @@ struct
       else a ^ t
     end
 
-  fun formatScalar (opts : YamlConfig.emit_config, inFlow : bool, indent : int,
+  fun formatScalar (opts : YamlConfig.emit_config, inFlow : bool, baseIndent : int,
                     style : YamlSchema.scalar_style, value : string,
                     plainImplicit : bool, tag : string option) : string =
     let
       val eol = #lineEnding opts
+      val stepInd = Int.max (1, #indent opts)
       val safe11 = #safeForYaml11 opts
       val hasNewline = CharVector.exists (fn c => c = #"\n") value
+      fun hasFlowInd s =
+        CharVector.exists (fn c => c = #"," orelse c = #"[" orelse c = #"]" orelse c = #"{" orelse c = #"}") s
     in
       case style of
         YamlSchema.DoubleQuoted => formatDoubleQuoted value
@@ -212,25 +230,26 @@ struct
           if canSingleQuote value andalso not hasNewline then formatSingleQuoted value
           else formatDoubleQuoted value
       | YamlSchema.Literal =>
-          if not inFlow andalso canLiteralBlock value then formatLiteralBlock (value, indent, eol)
+          if not inFlow andalso canLiteralBlock value then formatLiteralBlock (value, baseIndent, stepInd, eol)
           else formatDoubleQuoted value
       | YamlSchema.Folded =>
-          if not inFlow andalso canLiteralBlock value then formatLiteralBlock (value, indent, eol)
+          if not inFlow andalso canLiteralBlock value then formatLiteralBlock (value, baseIndent, stepInd, eol)
           else formatDoubleQuoted value
       | YamlSchema.Plain =>
-          if (case tag of SOME _ => false | NONE => plainImplicit)
-             andalso not (YamlSchema.needsQuoting YamlSchema.core {inFlow = inFlow, safeForYaml11 = false, value = value}) then
-            (* Non-string or already plain-safe scalar *)
-            if String.size value = 0 then "\"\"" else value
+          if String.size value = 0 then
+            if plainImplicit andalso not (isSome tag) then "null" else "\"\""
+          else if (case tag of SOME _ => false | NONE => plainImplicit)
+                  andalso not (YamlSchema.needsQuoting YamlSchema.core {inFlow = inFlow, safeForYaml11 = safe11, value = value}) then
+            value
           else if plainImplicit andalso not hasNewline
                   andalso (value = "null" orelse value = "true" orelse value = "false"
                            orelse (case YamlSchema.resolveScalar YamlSchema.core {tag = NONE, style = YamlSchema.Plain, value = value} of
                                      (YamlSchema.StrTag, _) =>
                                        not (YamlSchema.needsQuoting YamlSchema.core {inFlow = inFlow, safeForYaml11 = safe11, value = value})
-                                   | _ => true)) then
+                                   | _ => not (inFlow andalso hasFlowInd value))) then
             value
           else if not inFlow andalso hasNewline andalso canLiteralBlock value then
-            formatLiteralBlock (value, indent, eol)
+            formatLiteralBlock (value, baseIndent, stepInd, eol)
           else if canSingleQuote value andalso not hasNewline
                   andalso not (CharVector.exists (fn c => c = #"'") value) then
             formatSingleQuoted value
@@ -355,10 +374,42 @@ struct
             end
         | YamlParser.Scalar {anchor, tag, value, style, plainImplicit, ...} =>
             let
-              val (inFlow, indent) = prepareNode (w, false, true)
               val props = formatProps (anchor, tag)
+              val isBlockKey =
+                case !(#stack w) of
+                  CtxBlockMap {expectKey = true, ...} :: _ => true
+                | _ => false
+              val parentIndent =
+                case !(#stack w) of
+                  CtxBlockSeq {indent, ...} :: _ => indent
+                | CtxBlockMap {indent, ...} :: _ => indent
+                | _ => 0
+              val isBlockStyle = (style = YamlSchema.Literal orelse style = YamlSchema.Folded)
+              val hasNl = CharVector.exists (fn c => c = #"\n") value
+              val needExplicitKey =
+                isBlockKey
+                andalso (String.size value > 900 orelse String.size props + String.size value > 950
+                         orelse (isBlockStyle andalso canLiteralBlock value))
+              val (inFlow, _) =
+                if needExplicitKey then
+                  (case !(#stack w) of
+                     CtxBlockMap {indent, count, ...} :: rest =>
+                       (if count > 0 then emit (w, eol) else ();
+                        emit (w, spaces indent ^ "? ");
+                        #stack w := CtxBlockMap {indent = indent, expectKey = false, count = count + 1, complexKey = true} :: rest;
+                        (false, indent))
+                   | _ => prepareNode (w, false, true))
+                else
+                  prepareNode (w, false, true)
               val () = if String.size props > 0 then emit (w, props ^ " ") else ()
-              val rendered = formatScalar (#opts w, inFlow, indent + stepIndent w, style, value, plainImplicit, tag)
+              (* Single-line simple keys must never emit multiline block scalars *)
+              val effStyle =
+                if isBlockKey andalso not needExplicitKey andalso (isBlockStyle orelse hasNl) then
+                  YamlSchema.DoubleQuoted
+                else style
+              val rendered =
+                formatScalar (#opts w, inFlow orelse (isBlockKey andalso not needExplicitKey),
+                              parentIndent, effStyle, value, plainImplicit, tag)
             in
               emit (w, rendered)
             end
@@ -407,8 +458,8 @@ struct
             end
         | YamlParser.MappingEnd =>
             (case !(#stack w) of
-               CtxFlowMap _ :: rest => (#stack w := rest; emit (w, "}"))
-             | CtxBlockMap {indent, count, ...} :: rest =>
+               CtxFlowMap {expectKey = true, ...} :: rest => (#stack w := rest; emit (w, "}"))
+             | CtxBlockMap {indent, expectKey = true, count, ...} :: rest =>
                  (#stack w := rest;
                   if count = 0 then emit (w, spaces indent ^ "{}") else ())
              | _ => serError ("E205", "unexpected MappingEnd"))

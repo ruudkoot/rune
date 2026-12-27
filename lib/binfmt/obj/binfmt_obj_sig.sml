@@ -1,6 +1,8 @@
-(* Unified cross-platform binary reader, debugger symbol/source lookup,
-   cross-platform relocatable object builder (ELF, COFF, Mach-O), and mini
-   static linker/relocator (docs/plans/lib/binfmt.md, M8).
+(* Unified binary reader, debugger lookups, cross-platform object builder, and
+   mini static linker (docs/plans/lib/binfmt.md, M8).
+
+   Supports ELF, PE/COFF, Mach-O/Fat, `ar`, and WebAssembly inspection plus
+   ELF, COFF, and Mach-O relocatable object emission and ELF64 static linking.
 
    Area: Compiler and languages
 
@@ -62,10 +64,14 @@ sig
 
   (* ---- Auto-Detecting Reader & Debugger Lookups ---- *)
 
-  (* `parse limits bytes` auto-detects ELF, PE/COFF, Mach-O/Fat, `ar`, or WASM and returns a unified `binary`. *)
+  (* `parse limits bytes` auto-detects ELF, PE/COFF, Mach-O/Fat, `ar`, or WASM and returns a unified `binary`.
+
+     Raises: `BinfmtError.Error` on unrecognized format, malformed headers, or exceeded limits. *)
   val parse : BinfmtLimits.limits -> Word8Vector.vector -> binary
 
-  (* `parseFile limits path` reads `path` from disk and parses it via `parse`. *)
+  (* `parseFile limits path` reads `path` from disk up to `#maxFileBytes limits` and parses it via `parse`.
+
+     Raises: `BinfmtError.Error` if the file exceeds `#maxFileBytes limits` or fails parsing. *)
   val parseFile : BinfmtLimits.limits -> string -> binary
 
   (* `findSection (name, bin)` looks up section `name` in `bin`. *)
@@ -117,16 +123,20 @@ sig
     relocations : build_reloc list
   }
 
-  (* `buildObject spec` emits a native linkable object file (ELF `.o`, Windows COFF `.obj`, or macOS Mach-O `.o`) matching `#target spec`. *)
+  (* `buildObject spec` emits a native linkable object file (ELF `.o`, Windows COFF `.obj`, or macOS Mach-O `.o`) matching `#target spec`.
+
+     Raises: `BinfmtError.Error` on unsupported target format/width, unknown section names, or out-of-range offsets. *)
   val buildObject : object_spec -> Word8Vector.vector
 
   (* ---- Pure-SML Mini Static Linker (ELF64) ---- *)
 
-  (* `linkElf64 {target, baseAddr, entrySymbol, objects, archives}` links multiple ELF64 `.o` objects and `.a` archives into a standalone runnable static ELF64 executable.
+  (* `linkElf64 {target, baseAddr, entrySymbol, objects, archives}` links ELF64 `.o` objects and `.a` archives into a static executable.
 
      Merges `.text`, `.rodata`, and `.data` sections, pulls archive members
-     satisfying undefined references, resolves all symbol addresses, and patches
-     relocations using `BinfmtArch.applyRelocation`. *)
+     satisfying undefined references, resolves local and global symbol addresses,
+     and patches relocations using `BinfmtArch.applyRelocation`.
+
+     Raises: `BinfmtError.Error` on unsupported targets, undefined symbols, out-of-bounds relocation offsets, or relocation overflow. *)
   val linkElf64 : {
     target : BinfmtArch.target,
     baseAddr : IntInf.int,

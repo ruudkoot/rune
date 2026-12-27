@@ -21,10 +21,11 @@ structure TestHistory :> TEST_HISTORY
 | --- | --- | --- |
 | [`TestHistory`](../str/TestHistory.md) | The history of runs: a table by path, read and written as TSV. | [lib/test/runner/history.sml](../../../../../lib/test/runner/history.sml) |
 
-What earlier runs found (docs/plans/unit-testing.md, D13): per test, the
-last wall times and verdicts and how often it flipped, in a table of
-tab-separated lines that each run rewrites. A fresh tree reads a seed
-instead, which only a run of every test may write, since a test missing
+Run history recording recent wall times, verdicts, and flip counts per test
+(docs/plans/unit-testing.md, D13).
+
+Stored as a tab-separated table rewritten on each run. A fresh tree reads a
+seed instead, which only a run of every test may write, since a test missing
 from it would look cheap (HOL4's rule).
 
 ## Interface

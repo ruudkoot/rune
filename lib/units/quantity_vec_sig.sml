@@ -1,6 +1,7 @@
-(* Lightweight unboxed `RealVector`-backed bulk physical quantity arrays
-   storing one shared `Unit.t` per vector for O(1) dimensional checks and
-   zero `lib/tensor` dependency.
+(* Lightweight unboxed `RealVector`-backed bulk physical quantity arrays.
+
+   Stores one shared `Unit.t` per vector for O(1) dimensional checks and zero
+   `lib/tensor` dependency.
 
    Area: Science and engineering *)
 signature QUANTITY_VEC =

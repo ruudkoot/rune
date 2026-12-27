@@ -400,7 +400,7 @@ val pathExists : string -> bool
 val isContained : {rootReal : string, canonicalPath : string} -> bool
 ```
 
-`isContained {rootReal, canonicalPath}` checks whether `canonicalPath` equals `rootReal` or lies strictly beneath `rootReal` (handling `rootReal = "/"` safely).
+`isContained {rootReal, canonicalPath}` checks whether `canonicalPath` equals or lies beneath `rootReal` (handling `"/"` safely).
 
 **Example** `isContained {rootReal = "/", canonicalPath = "/tmp/a"} andalso not (isContained {rootReal = "/tmp/a", canonicalPath = "/tmp/ab"})`
 

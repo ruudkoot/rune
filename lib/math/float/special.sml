@@ -646,23 +646,43 @@ struct
           end
       end
 
+  fun rMinusLn1p r =
+    if Real.abs r < 0.01 then
+      r * r * (0.5 - r * (1.0 / 3.0 - r * (0.25 - r * (0.2 - r * (1.0 / 6.0 - r * (1.0 / 7.0 - r * 0.125))))))
+    else
+      r - ln1p r
+
   fun lbeta (a, b) =
     if Real.isNan a orelse Real.isNan b orelse a <= 0.0 orelse b <= 0.0 then nan
     else if not (Real.isFinite a) orelse not (Real.isFinite b) then Real.negInf
-    else if a >= 10.0 andalso b >= 10.0 then
+    else
       let
         val p = Real.min (a, b)
         val q = Real.max (a, b)
-        val r = p / q
-        val scSum = if q > 1.0e150 then 0.0 else stirlingCorr (p + q)
-        val corr = stirlingCorr p + stirlingCorr q - scSum
       in
-        corr + lnSqrtTwoPi - 0.5 * Math.ln q
-        + (p - 0.5) * (Math.ln r - ln1p r)
-        - q * ln1p r
+        if p >= 10.0 then
+          let
+            val r = p / q
+            val scSum = if q > 1.0e150 then 0.0 else stirlingCorr (p + q)
+            val corr = stirlingCorr p + stirlingCorr q - scSum
+          in
+            corr + lnSqrtTwoPi - 0.5 * Math.ln q
+            + (p - 0.5) * (Math.ln r - ln1p r)
+            - q * ln1p r
+          end
+        else if q >= 20.0 then
+          let
+            val r = p / q
+            val corr =
+              if q > 1.0e150 then 0.0
+              else if q >= 1.0e8 then r / (12.0 * q * (1.0 + r))
+              else stirlingCorr q - stirlingCorr (p + q)
+          in
+            lgamma p - p * Math.ln q + q * rMinusLn1p r - (p - 0.5) * ln1p r + corr
+          end
+        else
+          lgamma a + lgamma b - lgamma (a + b)
       end
-    else
-      lgamma a + lgamma b - lgamma (a + b)
 
   fun beta (a, b) =
     if Real.isNan a orelse Real.isNan b orelse a <= 0.0 orelse b <= 0.0 then nan

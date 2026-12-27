@@ -384,6 +384,10 @@ struct
                                                             r, one, IntInf.fromInt maxOcts))
             val () = B.alignRead (canonical, r)
             val octs = B.readBytes (r, nOcts)
+            val () =
+              if nOcts > 1 andalso Word8Vector.sub (octs, 0) = 0wx00 then
+                fail ("E_PER_INT_NONMIN", "non-minimal constrained PER integer with leading 0x00")
+              else ()
           in Asn1Util.decodeIntInfUnsigned octs end
       val v = IntInf.+ (lo, delta)
       val () =
@@ -435,6 +439,10 @@ struct
       val () = if isFrag orelse len = 0 then fail ("E_PER_INT", "invalid semi-constrained integer length") else ()
       val () = if aligned then B.alignRead (canonical, r) else ()
       val octs = B.readBytes (r, len)
+      val () =
+        if len > 1 andalso Word8Vector.sub (octs, 0) = 0wx00 then
+          fail ("E_PER_INT_NONMIN", "non-minimal semi-constrained PER integer with leading 0x00")
+        else ()
     in IntInf.+ (lo, Asn1Util.decodeIntInfUnsigned octs) end
 
   fun writeUnconstrainedWhole (mode as {aligned, ...}, w, v : IntInf.int) =
@@ -464,6 +472,96 @@ struct
   fun readNormallySmall (mode, r) : IntInf.int =
     if not (B.readBit r) then B.readBitsIntInf (r, 6)
     else readSemiConstrainedWhole (mode, r, zero)
+
+  fun readNormallySmallInt (mode, r) : int =
+    let
+      val v = readNormallySmall (mode, r)
+    in
+      if IntInf.< (v, zero) orelse IntInf.> (v, IntInf.fromInt 1073741823) then
+        T.codecFail (Asn1Pos.Limit, "E_PER_OVERFLOW", "normally-small PER index exceeds supported int range")
+      else IntInf.toInt v
+    end
+
+  (* ITU-T X.691 section 11.9: Normally small length (1..64 in 7 bits, >64 via unconstrained length). *)
+  fun writeNormallySmallLength (mode, w, n : int) =
+    if n < 1 then fail ("E_PER_LEN", "normally-small length must be >= 1")
+    else if n <= 64 then
+      (B.writeBit (w, false); B.writeBitsInt (w, n - 1, 6))
+    else
+      (B.writeBit (w, true); writeUnconstrainedLenHeader (mode, w, n))
+
+  fun readNormallySmallLength (mode, r) : int =
+    if not (B.readBit r) then B.readBitsInt (r, 6) + 1
+    else
+      let
+        val (n, isFrag) = readUnconstrainedLenHeader (mode, r)
+        val () = if isFrag orelse n < 1 then fail ("E_PER_LEN", "invalid normally-small length") else ()
+      in n end
+
+  fun finishOpenTypeRead (canonical, raw : Word8Vector.vector, subR : B.reader) =
+    let
+      val () = B.alignRead (canonical, subR)
+    in
+      if B.remainingBits subR > 0 then
+        if B.bitPos subR = 0 andalso Word8Vector.length raw = 1 andalso Word8Vector.sub (raw, 0) = 0wx00 then ()
+        else fail ("E_PER_TRAILING", "trailing bytes inside PER open type")
+      else ()
+    end
+
+  fun groupExtComps (extComps : P.component list) : P.component list list =
+    let
+      fun stripGrp (c : P.component) : P.component = {
+        name = #name c, typ = #typ c, optional = #optional c,
+        defaultVal = #defaultVal c, extensionGroup = NONE
+      }
+      fun lp ([], curOpt, accRev) =
+            (case curOpt of
+                 NONE => List.rev accRev
+               | SOME (_, grpRev) => List.rev (List.rev grpRev :: accRev))
+        | lp (c :: cs, curOpt, accRev) =
+            let val gid = getOpt (#extensionGroup c, ~1)
+            in
+              case curOpt of
+                  NONE => lp (cs, SOME (gid, [stripGrp c]), accRev)
+                | SOME (g0, grpRev) =>
+                    if g0 = gid andalso gid >= 0 then
+                      lp (cs, SOME (g0, stripGrp c :: grpRev), accRev)
+                    else
+                      lp (cs, SOME (gid, [stripGrp c]), List.rev grpRev :: accRev)
+            end
+    in
+      lp (extComps, NONE, [])
+    end
+
+  fun stripTrailingZeroBitsMin (bs : Asn1.bit_string, minBits : int) =
+    let
+      val tot = Asn1.bitLength bs
+      fun lastOne i =
+        if i < 0 then 0
+        else if Asn1.getBit (bs, i) then i + 1
+        else lastOne (i - 1)
+      val keep = Int.min (tot, Int.max (minBits, lastOne (tot - 1)))
+      val nBytes = (keep + 7) div 8
+      val unused = if keep = 0 then 0 else nBytes * 8 - keep
+      val arr = Word8Array.array (nBytes, 0wx00)
+      fun fill i =
+        if i >= keep then ()
+        else
+          (if Asn1.getBit (bs, i) then
+             let val bi = i div 8
+                 val mask = Word8.<< (0wx01, Word.fromInt (7 - (i mod 8)))
+             in Word8Array.update (arr, bi, Word8.orb (Word8Array.sub (arr, bi), mask)) end
+           else ();
+           fill (i + 1))
+      val () = fill 0
+    in {bytes = Word8Array.vector arr, unusedBits = unused} end
+
+  fun isValidCodePointForTag (tg : Asn1Tag.tag, cp : int) : bool =
+    if cp < 0 orelse cp > 0x10FFFF orelse (cp >= 0xD800 andalso cp <= 0xDFFF) then false
+    else if Asn1Tag.sameIdentity (tg, Asn1Tag.visibleStringTag) then cp >= 32 andalso cp <= 126
+    else if Asn1Tag.sameIdentity (tg, Asn1Tag.ia5StringTag) then cp <= 127
+    else if Asn1Tag.sameIdentity (tg, Asn1Tag.bmpStringTag) then cp <= 0xFFFF
+    else true
 
   (* ---- Fragmented Octets & Open Types (X.691 section 11.9.3.8) ---- *)
 
@@ -624,6 +722,7 @@ struct
                  T.VEnum {value, ...} =>
                    let
                      val sortedRoot = ListSort.sort (fn (a, b) => IntInf.compare (#value a, #value b)) root
+                     val () = if null sortedRoot then fail ("E_PER_ENUM", "empty ENUMERATED root") else ()
                      fun findIdx _ [] = NONE
                        | findIdx i (n :: ns) = if #value n = value then SOME i else findIdx (i + 1) ns
                    in
@@ -641,12 +740,25 @@ struct
                                 | NONE => fail ("E_PER_ENUM", "unknown ENUMERATED extension value"))
                    end
                | _ => fail ("E_PER_TYPE", "expected VEnum"))
-        | P.TBitString _ =>
+        | P.TBitString {named} =>
             (case v of
-                 T.VBitString bs =>
+                 T.VBitString bs0 =>
                    let
-                     val nb = Asn1.bitLength bs
                      val b = Asn1Schema.effectiveBounds (schema, ty0)
+                     val isFixedRoot =
+                       not (#extensible b) andalso
+                       (case (#lower b, #upper b) of (SOME lo, SOME hi) => lo = hi | _ => false)
+                     (* X.691 s16.3: strip trailing zero bits for variable NamedBitList down to lower bound *)
+                     val minKeep =
+                       if #extensible b then 0
+                       else
+                         case #lower b of
+                             SOME lo =>
+                               if IntInf.> (lo, zero) andalso IntInf.< (lo, c65536) then IntInf.toInt lo
+                               else 0
+                           | NONE => 0
+                     val bs = if not (null named) andalso not isFixedRoot then stripTrailingZeroBitsMin (bs0, minKeep) else bs0
+                     val nb = Asn1.bitLength bs
                      fun writeBitsOf () =
                        let fun lp i = if i >= nb then () else (B.writeBit (w, Asn1.getBit (bs, i)); lp (i + 1))
                        in lp 0 end
@@ -660,8 +772,15 @@ struct
                        case (#lower b, #upper b) of
                            (SOME lo, SOME hi) =>
                              if lo = hi andalso IntInf.< (hi, c65536) then
-                               (if aligned andalso IntInf.> (hi, IntInf.fromInt 16) then B.alignWrite w else ();
-                                writeBitsOf ())
+                               let
+                                 val () =
+                                   if IntInf.fromInt nb <> lo then
+                                     fail ("E_PER_SIZE", "BIT STRING does not match fixed SIZE")
+                                   else ()
+                               in
+                                 if aligned andalso IntInf.> (hi, IntInf.fromInt 16) then B.alignWrite w else ();
+                                 writeBitsOf ()
+                               end
                              else if IntInf.< (hi, c65536) then
                                (writeConstrainedWhole (mode, w, IntInf.fromInt nb, lo, hi);
                                 if aligned andalso nb > 0 then B.alignWrite w else ();
@@ -687,8 +806,15 @@ struct
                        case (#lower b, #upper b) of
                            (SOME lo, SOME hi) =>
                              if lo = hi andalso IntInf.< (hi, c65536) then
-                               (if aligned andalso n > 2 then B.alignWrite w else ();
-                                B.writeBytes (w, bv))
+                               let
+                                 val () =
+                                   if IntInf.fromInt n <> lo then
+                                     fail ("E_PER_SIZE", "OCTET STRING does not match fixed SIZE")
+                                   else ()
+                               in
+                                 if aligned andalso n > 2 then B.alignWrite w else ();
+                                 B.writeBytes (w, bv)
+                               end
                              else if IntInf.< (hi, c65536) then
                                (writeConstrainedWhole (mode, w, IntInf.fromInt n, lo, hi);
                                 if aligned andalso n > 0 then B.alignWrite w else ();
@@ -724,16 +850,21 @@ struct
               else
                 let
                   val s = case v of T.VString s => s | _ => fail ("E_PER_TYPE", "expected VString")
-                  val cps = Utf8.explode s
-                  val n = length cps
+                  val cps = Vector.fromList (Utf8.explode s)
+                  val n = Vector.length cps
                   val b = Asn1Schema.effectiveBounds (schema, ty0)
                   val inRoot =
                     not (#extensible b) orelse
                     ((case #lower b of SOME lo => IntInf.>= (IntInf.fromInt n, lo) | NONE => true)
                      andalso (case #upper b of SOME hi => IntInf.<= (IntInf.fromInt n, hi) | NONE => true))
                   val () = if #extensible b then B.writeBit (w, not inRoot) else ()
-                  fun emitChars () =
-                    List.app (fn cp =>
+                  fun emitOneChar cp =
+                    let
+                      val () =
+                        if not (isValidCodePointForTag (tg, cp)) then
+                          fail ("E_PER_CHAR", "character outside string type range")
+                        else ()
+                    in
                       if useTable then
                         case alphOpt of
                             SOME cs =>
@@ -741,29 +872,61 @@ struct
                                    SOME idx => B.writeBitsInt (w, idx, bpc)
                                  | NONE => fail ("E_PER_CHAR", "character outside PER permitted alphabet"))
                           | NONE => B.writeBitsInt (w, cp, bpc)
-                      else B.writeBitsInt (w, cp, bpc)) cps
+                      else
+                        let
+                          val () =
+                            case alphOpt of
+                                SOME cs =>
+                                  if isSome (findIndexInSorted (cp, cs)) then ()
+                                  else fail ("E_PER_CHAR", "character outside PER permitted alphabet")
+                              | NONE => ()
+                        in B.writeBitsInt (w, cp, bpc) end
+                    end
+                  fun emitRange (off, cnt) =
+                    let fun lp i = if i >= cnt then () else (emitOneChar (Vector.sub (cps, off + i)); lp (i + 1))
+                    in lp 0 end
+                  fun emitFragChars () =
+                    let
+                      fun loop off =
+                        let val rem = n - off
+                        in
+                          if rem < 16384 then
+                            (writeUnconstrainedLenHeader (mode, w, rem);
+                             if aligned andalso rem > 0 then B.alignWrite w else ();
+                             emitRange (off, rem))
+                          else
+                            let
+                              val m = Int.min (4, rem div 16384)
+                              val chunkLen = m * 16384
+                              val () = if aligned then B.alignWrite w else ()
+                              val () = (B.writeBit (w, true); B.writeBit (w, true); B.writeBitsInt (w, m, 6))
+                              val () = if aligned then B.alignWrite w else ()
+                              val () = emitRange (off, chunkLen)
+                            in loop (off + chunkLen) end
+                        end
+                    in loop 0 end
                 in
                   if inRoot then
                     case (#lower b, #upper b) of
                         (SOME lo, SOME hi) =>
                           if lo = hi andalso IntInf.< (hi, c65536) then
-                            (if aligned andalso IntInf.toInt hi * bpc >= 16 then B.alignWrite w else ();
-                             emitChars ())
+                            let
+                              val () =
+                                if IntInf.fromInt n <> lo then
+                                  fail ("E_PER_SIZE", "string does not match fixed SIZE")
+                                else ()
+                            in
+                              (* X.691 s30.5.7(a): fixed-length aligned iff ub * b2 > 16 *)
+                              if aligned andalso IntInf.toInt hi * bpc > 16 then B.alignWrite w else ();
+                              emitRange (0, n)
+                            end
                           else if IntInf.< (hi, c65536) then
                             (writeConstrainedWhole (mode, w, IntInf.fromInt n, lo, hi);
                              if aligned andalso IntInf.toInt hi * bpc >= 16 then B.alignWrite w else ();
-                             emitChars ())
-                          else (writeUnconstrainedLenHeader (mode, w, n);
-                                if aligned andalso n > 0 then B.alignWrite w else ();
-                                emitChars ())
-                      | _ =>
-                          (writeUnconstrainedLenHeader (mode, w, n);
-                           if aligned andalso n > 0 then B.alignWrite w else ();
-                           emitChars ())
-                  else
-                    (writeUnconstrainedLenHeader (mode, w, n);
-                     if aligned andalso n > 0 then B.alignWrite w else ();
-                     emitChars ())
+                             emitRange (0, n))
+                          else emitFragChars ()
+                      | _ => emitFragChars ()
+                  else emitFragChars ()
                 end
             end
         | P.TUtcTime =>
@@ -772,6 +935,7 @@ struct
         | P.TGeneralizedTime =>
             (case v of T.VGeneralizedTime g => writeFragmentedOctets (mode, w, Byte.stringToBytes (Asn1Time.formatGeneralizedTimeDer g))
                      | _ => fail ("E_PER_TYPE", "expected VGeneralizedTime"))
+        | P.TTime => (case v of T.VString s => writeFragmentedOctets (mode, w, Byte.stringToBytes s) | _ => fail ("E_PER_TYPE", "expected VString for TIME"))
         | P.TDate => (case v of T.VDate d => writeFragmentedOctets (mode, w, Byte.stringToBytes (Asn1Time.formatDate d)) | _ => fail ("E_PER_TYPE", "expected VDate"))
         | P.TTimeOfDay => (case v of T.VTimeOfDay t => writeFragmentedOctets (mode, w, Byte.stringToBytes (Asn1Time.formatTimeOfDay t)) | _ => fail ("E_PER_TYPE", "expected VTimeOfDay"))
         | P.TDateTime => (case v of T.VDateTime p => writeFragmentedOctets (mode, w, Byte.stringToBytes (Asn1Time.formatDateTime p)) | _ => fail ("E_PER_TYPE", "expected VDateTime"))
@@ -875,13 +1039,24 @@ struct
                        SOME dv => T.equal (fv, T.schemaDefaultToTyped (schema, #typ c, dv))
                      | NONE => false)
               in if omit then NONE else SOME fv end
+      val extGroups = groupExtComps extComps
       val extEncoded =
-        List.map (fn c =>
-          case lookupPresent c of
-              NONE => NONE
-            | SOME fv =>
-                let val sw = B.newWriter 32
-                in encodeInto (mode, schema, #typ c, fv, sw); SOME (B.finishWriter sw) end) extComps
+        List.map (fn grp =>
+          case grp of
+              [c] =>
+                (case lookupPresent c of
+                     NONE => NONE
+                   | SOME fv =>
+                       let val sw = B.newWriter 32
+                       in encodeInto (mode, schema, #typ c, fv, sw); SOME (B.finishWriter sw) end)
+            | _ =>
+                if List.exists (fn c => isSome (lookupPresent c)) grp then
+                  let val sw = B.newWriter 32
+                  in
+                    encodeSeqOrSet (mode, schema, false, grp, false, fields, [], sw);
+                    SOME (B.finishWriter sw)
+                  end
+                else NONE) extGroups
         @ List.map SOME unknownExtensions
       val hasExt = List.exists isSome extEncoded
       val () = if extensible then B.writeBit (w, hasExt) else ()
@@ -901,14 +1076,14 @@ struct
         if hasExt then
           let
             val nExt = length extEncoded
-            val () = writeNormallySmall (mode, w, IntInf.fromInt (nExt - 1))
+            val () = writeNormallySmallLength (mode, w, nExt)
             val () = List.app (fn optRaw => B.writeBit (w, isSome optRaw)) extEncoded
             val () = List.app (fn SOME raw => writeOpenType (mode, w, raw) | NONE => ()) extEncoded
           in () end
         else ()
     in () end
 
-  and encodeListOf (mode, schema, ty0, elemType, sortCanon, xs, w) =
+  and encodeListOf (mode as {aligned, ...}, schema, ty0, elemType, sortCanon, xs, w) =
     let
       val items =
         if sortCanon then
@@ -925,49 +1100,69 @@ struct
         ((case #lower b of SOME lo => IntInf.>= (IntInf.fromInt n, lo) | NONE => true)
          andalso (case #upper b of SOME hi => IntInf.<= (IntInf.fromInt n, hi) | NONE => true))
       val () = if #extensible b then B.writeBit (w, not inRoot) else ()
+      fun emitFragList (remItems, remCount) =
+        if remCount < 16384 then
+          (writeUnconstrainedLenHeader (mode, w, remCount);
+           List.app (fn x => encodeInto (mode, schema, elemType, x, w)) remItems)
+        else
+          let
+            val m = Int.min (4, remCount div 16384)
+            val chunkLen = m * 16384
+            val () = if aligned then B.alignWrite w else ()
+            val () = (B.writeBit (w, true); B.writeBit (w, true); B.writeBitsInt (w, m, 6))
+            fun takeAndEmit (0, ys) = ys
+              | takeAndEmit (k, y :: ys) = (encodeInto (mode, schema, elemType, y, w); takeAndEmit (k - 1, ys))
+              | takeAndEmit (_, []) = []
+            val rest = takeAndEmit (chunkLen, remItems)
+          in emitFragList (rest, remCount - chunkLen) end
     in
       if inRoot then
         case (#lower b, #upper b) of
             (SOME lo, SOME hi) =>
               if lo = hi andalso IntInf.< (hi, c65536) then
-                List.app (fn x => encodeInto (mode, schema, elemType, x, w)) items
+                let
+                  val () =
+                    if IntInf.fromInt n <> lo then
+                      fail ("E_PER_SIZE", "SEQUENCE/SET OF length does not match fixed SIZE")
+                    else ()
+                in List.app (fn x => encodeInto (mode, schema, elemType, x, w)) items end
               else if IntInf.< (hi, c65536) then
                 (writeConstrainedWhole (mode, w, IntInf.fromInt n, lo, hi);
                  List.app (fn x => encodeInto (mode, schema, elemType, x, w)) items)
-              else (writeUnconstrainedLenHeader (mode, w, n);
-                    List.app (fn x => encodeInto (mode, schema, elemType, x, w)) items)
-          | _ =>
-              (writeUnconstrainedLenHeader (mode, w, n);
-               List.app (fn x => encodeInto (mode, schema, elemType, x, w)) items)
-      else
-        (writeUnconstrainedLenHeader (mode, w, n);
-         List.app (fn x => encodeInto (mode, schema, elemType, x, w)) items)
+              else emitFragList (items, n)
+          | _ => emitFragList (items, n)
+      else emitFragList (items, n)
     end
 
   (* ---- PER Decoder ---- *)
 
   fun readBitsAsBitString (r, nb) : Asn1.bit_string =
     let
-      val nBytes = (nb + 7) div 8
-      val unused = if nb = 0 then 0 else nBytes * 8 - nb
-      val arr = Word8Array.array (nBytes, 0wx00)
-      fun lp i =
-        if i >= nb then ()
-        else
-          (if B.readBit r then
-             let val bi = i div 8
-                 val mask = Word8.<< (0wx01, Word.fromInt (7 - (i mod 8)))
-             in Word8Array.update (arr, bi, Word8.orb (Word8Array.sub (arr, bi), mask)) end
-           else ();
-           lp (i + 1))
-      val () = lp 0
-    in {bytes = Word8Array.vector arr, unusedBits = unused} end
+      val () =
+        if nb < 0 then fail ("E_PER_LEN", "negative PER bit string length")
+        else if B.remainingBits r < nb then
+          fail ("E_PER_EOF", "truncated PER bit string")
+        else ()
+      val fullBytes = nb div 8
+      val remBits = nb mod 8
+      val headBytes = if fullBytes > 0 then B.readBytes (r, fullBytes) else Word8Vector.fromList []
+    in
+      if remBits = 0 then {bytes = headBytes, unusedBits = 0}
+      else
+        let
+          val tailVal = Word32.toInt (B.readBitsWord32 (r, remBits))
+          val lastByte = Word8.<< (Word8.fromInt tailVal, Word.fromInt (8 - remBits))
+          val bytes =
+            if fullBytes = 0 then Word8Vector.fromList [lastByte]
+            else Word8Vector.concat [headBytes, Word8Vector.fromList [lastByte]]
+        in {bytes = bytes, unusedBits = 8 - remBits} end
+    end
 
   fun readFragmentedBits (cfg, mode as {aligned, canonical}, r) : Asn1.bit_string =
     let
       val maxFrags = #maxFragments (Asn1Config.limitsOf cfg)
       val maxLen = #maxLengthBytes (Asn1Config.limitsOf cfg)
-      fun loop (bitsRev, totalBits, frags) =
+      fun loop (chunksRev, totalBits, frags) =
         let
           val () =
             case maxFrags of
@@ -977,21 +1172,25 @@ struct
           val total' = totalBits + len
           val () =
             case maxLen of
-                SOME lim => if total' > lim * 8 then T.codecFail (Asn1Pos.Limit, "E_MAX_LENGTH", "PER bit string exceeds maxLengthBytes") else ()
+                SOME lim => if (total' + 7) div 8 > lim then T.codecFail (Asn1Pos.Limit, "E_MAX_LENGTH", "PER bit string exceeds maxLengthBytes") else ()
               | NONE => ()
           val () = if aligned andalso len > 0 then B.alignRead (canonical, r) else ()
-          fun grab 0 acc = acc
-            | grab k acc = grab (k - 1) (B.readBit r :: acc)
-          val bitsRev' = grab len bitsRev
+          val () =
+            if B.remainingBits r < len then fail ("E_PER_EOF", "truncated PER fragmented bit string")
+            else ()
         in
-          if isFrag then loop (bitsRev', total', frags + 1)
+          if isFrag then
+            (* Every non-final PER fragment length is a multiple of 16384 bits (2048 full bytes). *)
+            let val chunkBytes = B.readBytes (r, len div 8)
+            in loop (chunkBytes :: chunksRev, total', frags + 1) end
           else
             let
-              val bits = List.rev bitsRev'
+              val tailBs = readBitsAsBitString (r, len)
+              val allChunks =
+                if Word8Vector.length (#bytes tailBs) = 0 then List.rev chunksRev
+                else List.rev (#bytes tailBs :: chunksRev)
             in
-              case Asn1Build.bitStringFromBools bits of
-                  Asn1.BitString bs => bs
-                | _ => {bytes = Word8Vector.fromList [], unusedBits = 0}
+              {bytes = Word8Vector.concat allChunks, unusedBits = #unusedBits tailBs}
             end
         end
     in loop ([], 0, 0) end
@@ -1028,6 +1227,7 @@ struct
         | P.TEnumerated {root, extensible, extensions} =>
             let
               val sortedRoot = ListSort.sort (fn (a, b) => IntInf.compare (#value a, #value b)) root
+              val () = if null sortedRoot then fail ("E_PER_ENUM", "empty ENUMERATED root") else ()
               val isExt = extensible andalso B.readBit r
             in
               if not isExt then
@@ -1037,7 +1237,7 @@ struct
                 in T.VEnum {name = SOME (#name item), value = #value item} end
               else
                 let
-                  val eIdx = IntInf.toInt (readNormallySmall (mode, r))
+                  val eIdx = readNormallySmallInt (mode, r)
                 in
                   if eIdx < length extensions then
                     let val item = List.nth (extensions, eIdx)
@@ -1103,58 +1303,126 @@ struct
                 | _ => fail ("E_PER_REAL", "invalid REAL content")
             end
         | P.TString tg =>
-            let val (isKM, alphOpt, bpc, useTable) = knownMultParams (aligned, schema, ty0, tg)
+            let
+              val (isKM, alphOpt, bpc, useTable) = knownMultParams (aligned, schema, ty0, tg)
+              val maxLen = #maxLengthBytes (Asn1Config.limitsOf cfg)
+              val maxFrags = #maxFragments (Asn1Config.limitsOf cfg)
             in
               if not isKM then
-                T.VString (Byte.bytesToString (readFragmentedOctets (cfg, mode, r)))
+                let
+                  val raw = readFragmentedOctets (cfg, mode, r)
+                  val s = Byte.bytesToString raw
+                in
+                  if Asn1Config.strictStringsOf cfg andalso Asn1Tag.sameIdentity (tg, Asn1Tag.utf8StringTag) then
+                    T.VString (Asn1Strings.validateUtf8 (s, Asn1Pos.emptySpan))
+                  else T.VString s
+                end
               else
                 let
                   val b = Asn1Schema.effectiveBounds (schema, ty0)
                   val isExt = #extensible b andalso B.readBit r
-                  fun readChars n =
+                  val alphVecOpt = Option.map Vector.fromList alphOpt
+                  fun appendChars (buf, count) =
                     let
-                      val buf = CharBuf.new n
-                      fun lp 0 = CharBuf.toString buf
+                      val () =
+                        if count < 0 then fail ("E_PER_LEN", "negative PER string length")
+                        else if bpc > 0 andalso B.remainingBits r div bpc < count then
+                          fail ("E_PER_EOF", "truncated PER known-multiplier string")
+                        else ()
+                      fun lp 0 = ()
                         | lp k =
                             let
-                              val raw = B.readBitsInt (r, bpc)
+                              val raw =
+                                if bpc <= 24 then B.readBitsInt (r, bpc)
+                                else
+                                  let val v = B.readBitsIntInf (r, bpc)
+                                  in
+                                    if IntInf.> (v, IntInf.fromInt 0x10FFFF) then
+                                      fail ("E_PER_CHAR", "invalid Unicode scalar in PER string")
+                                    else IntInf.toInt v
+                                  end
                               val cp =
                                 if useTable then
-                                  case alphOpt of
-                                      SOME cs =>
-                                        if raw < length cs then List.nth (cs, raw)
+                                  case alphVecOpt of
+                                      SOME vec =>
+                                        if raw < Vector.length vec then Vector.sub (vec, raw)
                                         else fail ("E_PER_CHAR", "PER alphabet index out of range")
                                     | NONE => raw
-                                else raw
+                                else
+                                  let
+                                    val () =
+                                      case alphOpt of
+                                          SOME cs =>
+                                            if isSome (findIndexInSorted (raw, cs)) then ()
+                                            else fail ("E_PER_CHAR", "decoded character outside PER permitted alphabet")
+                                        | NONE => ()
+                                  in raw end
+                              val () =
+                                if not (isValidCodePointForTag (tg, cp)) then
+                                  fail ("E_PER_CHAR", "invalid Unicode scalar in PER string")
+                                else ()
                             in
                               if cp < 128 then CharBuf.pushChar (buf, Char.chr cp)
                               else CharBuf.pushString (buf, Utf8.encode cp);
                               lp (k - 1)
                             end
-                    in lp n end
-                  val n =
-                    if isExt then
-                      let val (l, _) = readUnconstrainedLenHeader (mode, r)
-                      in if aligned andalso l > 0 then B.alignRead (canonical, r) else (); l end
-                    else
-                      case (#lower b, #upper b) of
-                          (SOME lo, SOME hi) =>
-                            if lo = hi andalso IntInf.< (hi, c65536) then
-                              (if aligned andalso IntInf.toInt hi * bpc >= 16 then B.alignRead (canonical, r) else ();
-                               IntInf.toInt hi)
-                            else if IntInf.< (hi, c65536) then
-                              let val l = IntInf.toInt (readConstrainedWhole (mode, r, lo, hi))
-                              in if aligned andalso IntInf.toInt hi * bpc >= 16 then B.alignRead (canonical, r) else (); l end
-                            else
-                              let val (l, _) = readUnconstrainedLenHeader (mode, r)
-                              in if aligned andalso l > 0 then B.alignRead (canonical, r) else (); l end
-                        | _ =>
-                            let val (l, _) = readUnconstrainedLenHeader (mode, r)
-                            in if aligned andalso l > 0 then B.alignRead (canonical, r) else (); l end
-                in T.VString (readChars n) end
+                    in lp count end
+                  fun readFixedOrBoundedChars count =
+                    let
+                      val () =
+                        case maxLen of
+                            SOME lim => if count > lim then T.codecFail (Asn1Pos.Limit, "E_MAX_LENGTH", "PER string exceeds maxLengthBytes") else ()
+                          | NONE => ()
+                      val () =
+                        if bpc > 0 andalso B.remainingBits r div bpc < count then
+                          fail ("E_PER_EOF", "truncated PER known-multiplier string")
+                        else ()
+                      val buf = CharBuf.new (Int.min (count, 65536))
+                      val () = appendChars (buf, count)
+                    in CharBuf.toString buf end
+                  fun readFragChars () =
+                    let
+                      val buf = CharBuf.new 64
+                      fun lp (totalChars, frags) =
+                        let
+                          val () =
+                            case maxFrags of
+                                SOME lim => if frags > lim then T.codecFail (Asn1Pos.Limit, "E_MAX_FRAGMENTS", "PER string fragments exceed maxFragments") else ()
+                              | NONE => ()
+                          val (l, isFrag) = readUnconstrainedLenHeader (mode, r)
+                          val total' = totalChars + l
+                          val () =
+                            case maxLen of
+                                SOME lim => if total' > lim then T.codecFail (Asn1Pos.Limit, "E_MAX_LENGTH", "PER fragmented string exceeds maxLengthBytes") else ()
+                              | NONE => ()
+                          val () = if aligned andalso l > 0 then B.alignRead (canonical, r) else ()
+                          val () = appendChars (buf, l)
+                        in
+                          if isFrag then lp (total', frags + 1)
+                          else CharBuf.toString buf
+                        end
+                    in lp (0, 0) end
+                in
+                  if isExt then T.VString (readFragChars ())
+                  else
+                    case (#lower b, #upper b) of
+                        (SOME lo, SOME hi) =>
+                          if lo = hi andalso IntInf.< (hi, c65536) then
+                            (if aligned andalso IntInf.toInt hi * bpc > 16 then B.alignRead (canonical, r) else ();
+                             T.VString (readFixedOrBoundedChars (IntInf.toInt hi)))
+                          else if IntInf.< (hi, c65536) then
+                            let val l = IntInf.toInt (readConstrainedWhole (mode, r, lo, hi))
+                            in
+                              if aligned andalso IntInf.toInt hi * bpc >= 16 then B.alignRead (canonical, r) else ();
+                              T.VString (readFixedOrBoundedChars l)
+                            end
+                          else T.VString (readFragChars ())
+                      | _ => T.VString (readFragChars ())
+                end
             end
         | P.TUtcTime => T.VUtcTime (Asn1Time.parseUtcTime cfg (Byte.bytesToString (readFragmentedOctets (cfg, mode, r))))
         | P.TGeneralizedTime => T.VGeneralizedTime (Asn1Time.parseGeneralizedTime cfg (Byte.bytesToString (readFragmentedOctets (cfg, mode, r))))
+        | P.TTime => T.VString (Byte.bytesToString (readFragmentedOctets (cfg, mode, r)))
         | P.TDate => T.VDate (Asn1Time.parseDate (Byte.bytesToString (readFragmentedOctets (cfg, mode, r))))
         | P.TTimeOfDay => T.VTimeOfDay (Asn1Time.parseTimeOfDay (Byte.bytesToString (readFragmentedOctets (cfg, mode, r))))
         | P.TDateTime => T.VDateTime (Asn1Time.parseDateTime (Byte.bytesToString (readFragmentedOctets (cfg, mode, r))))
@@ -1187,22 +1455,25 @@ struct
                 in T.VChoice {alternative = #name a, value = decodeFrom (cfg, mode, schema, #typ a, r, depth + 1)} end
               else
                 let
-                  val eIdx = IntInf.toInt (readNormallySmall (mode, r))
+                  val eIdx = readNormallySmallInt (mode, r)
                   val raw = readOpenType (cfg, mode, r)
                 in
                   if eIdx < length extAlts then
                     let
                       val a = List.nth (extAlts, eIdx)
                       val subR = B.newReader raw
-                    in T.VChoice {alternative = #name a, value = decodeFrom (cfg, mode, schema, #typ a, subR, depth + 1)} end
+                      val innerV = decodeFrom (cfg, mode, schema, #typ a, subR, depth + 1)
+                      val () = finishOpenTypeRead (canonical, raw, subR)
+                    in T.VChoice {alternative = #name a, value = innerV} end
                   else fail ("E_PER_CHOICE_EXT", "unknown CHOICE extension index")
                 end
             end
         | _ => T.VOpen {resolved = NONE, raw = readOpenType (cfg, mode, r)}
     end
 
-  and decodeSeqOrSet (cfg, mode, schema, isSet, components, extensible, r, depth) =
+  and decodeSeqOrSet (cfg, mode as {canonical, ...}, schema, isSet, components, extensible, r, depth) =
     let
+      val maxCh = #maxChildren (Asn1Config.limitsOf cfg)
       val rootComps0 = List.filter (fn c => not (isSome (#extensionGroup c))) components
       val rootComps =
         if isSet then
@@ -1211,6 +1482,7 @@ struct
                                       T.canonicalTagOf (schema, #typ b))) rootComps0
         else rootComps0
       val extComps = List.filter (fn c => isSome (#extensionGroup c)) components
+      val extGroups = groupExtComps extComps
       val hasExt = extensible andalso B.readBit r
       val optMap =
         List.map (fn c =>
@@ -1219,7 +1491,18 @@ struct
       fun readRoots ([], _, accRev) = List.rev accRev
         | readRoots (c :: cs, present :: ps, accRev) =
             if present then
-              let val fv = decodeFrom (cfg, mode, schema, #typ c, r, depth + 1)
+              let
+                val fv = decodeFrom (cfg, mode, schema, #typ c, r, depth + 1)
+                val () =
+                  if canonical then
+                    case #defaultVal c of
+                        SOME dv =>
+                          if T.equal (fv, T.schemaDefaultToTyped (schema, #typ c, dv)) then
+                            fail ("E_CPER_DEFAULT_PRESENT",
+                                  "CPER forbids explicitly encoding DEFAULT value for '" ^ #name c ^ "'")
+                          else ()
+                      | NONE => ()
+                  else ()
               in readRoots (cs, ps, (#name c, fv) :: accRev) end
             else
               (case #defaultVal c of
@@ -1231,47 +1514,81 @@ struct
         if not hasExt then ([], [])
         else
           let
-            val nExt = IntInf.toInt (readNormallySmall (mode, r)) + 1
+            val nExt = readNormallySmallLength (mode, r)
+            val () =
+              case maxCh of
+                  SOME lim => if nExt > lim then T.codecFail (Asn1Pos.Limit, "E_MAX_CHILDREN", "PER extension bitmap exceeds maxChildren") else ()
+                | NONE => ()
+            val () =
+              if B.remainingBits r < nExt then fail ("E_PER_EOF", "truncated PER extension bitmap")
+              else ()
             fun readFlags 0 acc = List.rev acc
               | readFlags k acc = readFlags (k - 1) (B.readBit r :: acc)
             val flags = readFlags nExt []
             fun readExts ([], _, fRev, uRev) = (List.rev fRev, List.rev uRev)
-              | readExts (false :: fs, comps, fRev, uRev) =
-                  readExts (fs, case comps of [] => [] | _ :: cs => cs, fRev, uRev)
-              | readExts (true :: fs, comps, fRev, uRev) =
+              | readExts (false :: fs, grps, fRev, uRev) =
+                  readExts (fs, case grps of [] => [] | _ :: gs => gs, fRev, uRev)
+              | readExts (true :: fs, grps, fRev, uRev) =
                   let val raw = readOpenType (cfg, mode, r)
                   in
-                    case comps of
-                        c :: cs =>
-                          let val subR = B.newReader raw
-                              val fv = decodeFrom (cfg, mode, schema, #typ c, subR, depth + 1)
-                          in readExts (fs, cs, (#name c, fv) :: fRev, uRev) end
+                    case grps of
+                        [c] :: gs =>
+                          let
+                            val subR = B.newReader raw
+                            val fv = decodeFrom (cfg, mode, schema, #typ c, subR, depth + 1)
+                            val () = finishOpenTypeRead (canonical, raw, subR)
+                          in readExts (fs, gs, (#name c, fv) :: fRev, uRev) end
+                      | grp :: gs =>
+                          let
+                            val subR = B.newReader raw
+                            val (gFlds, _) = decodeSeqOrSet (cfg, mode, schema, false, grp, false, subR, depth + 1)
+                            val () = finishOpenTypeRead (canonical, raw, subR)
+                          in readExts (fs, gs, List.revAppend (gFlds, fRev), uRev) end
                       | [] => readExts (fs, [], fRev, raw :: uRev)
                   end
-          in readExts (flags, extComps, [], []) end
+          in readExts (flags, extGroups, [], []) end
     in (rootFields @ extFields, unkExts) end
 
   and decodeListOf (cfg, mode, schema, ty0, elemType, r, depth) =
     let
       val maxCh = #maxChildren (Asn1Config.limitsOf cfg)
+      val maxFrags = #maxFragments (Asn1Config.limitsOf cfg)
       val b = Asn1Schema.effectiveBounds (schema, ty0)
       val isExt = #extensible b andalso B.readBit r
-      val cnt =
-        if isExt then #1 (readUnconstrainedLenHeader (mode, r))
-        else
-          case (#lower b, #upper b) of
-              (SOME lo, SOME hi) =>
-                if lo = hi andalso IntInf.< (hi, c65536) then IntInf.toInt hi
-                else if IntInf.< (hi, c65536) then IntInf.toInt (readConstrainedWhole (mode, r, lo, hi))
-                else #1 (readUnconstrainedLenHeader (mode, r))
-            | _ => #1 (readUnconstrainedLenHeader (mode, r))
-      val () =
+      fun checkTotal cnt =
         case maxCh of
             SOME lim => if cnt > lim then T.codecFail (Asn1Pos.Limit, "E_MAX_CHILDREN", "PER list count exceeds maxChildren") else ()
           | NONE => ()
-      fun lp 0 acc = List.rev acc
-        | lp k acc = lp (k - 1) (decodeFrom (cfg, mode, schema, elemType, r, depth + 1) :: acc)
-    in lp cnt [] end
+      fun readN (0, acc) = acc
+        | readN (k, acc) = readN (k - 1, decodeFrom (cfg, mode, schema, elemType, r, depth + 1) :: acc)
+      fun readFragList (accRev, total, frags) =
+        let
+          val () =
+            case maxFrags of
+                SOME lim => if frags > lim then T.codecFail (Asn1Pos.Limit, "E_MAX_FRAGMENTS", "PER list fragments exceed maxFragments") else ()
+              | NONE => ()
+          val (cnt, isFrag) = readUnconstrainedLenHeader (mode, r)
+          val total' = total + cnt
+          val () = checkTotal total'
+          val acc' = readN (cnt, accRev)
+        in
+          if isFrag then readFragList (acc', total', frags + 1)
+          else List.rev acc'
+        end
+    in
+      if isExt then readFragList ([], 0, 0)
+      else
+        case (#lower b, #upper b) of
+            (SOME lo, SOME hi) =>
+              if lo = hi andalso IntInf.< (hi, c65536) then
+                let val cnt = IntInf.toInt hi
+                in checkTotal cnt; List.rev (readN (cnt, [])) end
+              else if IntInf.< (hi, c65536) then
+                let val cnt = IntInf.toInt (readConstrainedWhole (mode, r, lo, hi))
+                in checkTotal cnt; List.rev (readN (cnt, [])) end
+              else readFragList ([], 0, 0)
+          | _ => readFragList ([], 0, 0)
+    end
 
   fun encode (mode, target as {schema, ...} : T.target, v) =
     let

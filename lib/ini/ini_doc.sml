@@ -107,22 +107,31 @@ struct
   fun inferBlockStyle (cfg : IniConfig.config, b : IniCst.block) =
     let
       val emit = IniConfig.emitFor (IniConfig.dialectOf cfg)
+      val defDelim = case IniConfig.delimitersOf cfg of d :: _ => d | [] => #delimiter emit
       val defSpace = if #spaceAroundDelimiter emit then " " else ""
       fun firstEntry [] = NONE
         | firstEntry (IniCst.ItemEntry en :: _) = SOME en
         | firstEntry (_ :: rest) = firstEntry rest
     in
       case firstEntry (#items b) of
-        SOME en => {
-          indent = #indent en,
-          afterKeyWs = if String.size (#afterKeyWs en) > 0 then " " else defSpace,
-          delimiter = Option.getOpt (#delimiter en, #delimiter emit),
-          afterDelimWs = if String.size (#afterDelimWs en) > 0 then " " else defSpace
-        }
+        SOME en =>
+          (case #delimiter en of
+             SOME d => {
+               indent = #indent en,
+               afterKeyWs = if String.size (#afterKeyWs en) > 0 then " " else "",
+               delimiter = d,
+               afterDelimWs = if String.size (#afterDelimWs en) > 0 then " " else ""
+             }
+           | NONE => {
+               indent = #indent en,
+               afterKeyWs = defSpace,
+               delimiter = defDelim,
+               afterDelimWs = defSpace
+             })
       | NONE => {
           indent = #indent emit,
           afterKeyWs = defSpace,
-          delimiter = #delimiter emit,
+          delimiter = defDelim,
           afterDelimWs = defSpace
         }
     end
@@ -153,18 +162,27 @@ struct
                  {header = #header b, headerNode = SOME hn1, items = []}
                end)
 
-  (* Insert a new item before trailing blank lines of a block *)
-  fun appendBeforeTrailingBlanks (src : string, eol : string, items : IniCst.item list, newItem : IniCst.item) : IniCst.item list =
+  (* Insert a new item before trailing blank lines (and before trailing header
+     comments belonging to a following section block when `hasNextBlock` is true). *)
+  fun appendBeforeTrailingBlanks (src : string, eol : string, hasNextBlock : bool,
+                                  items : IniCst.item list, newItem : IniCst.item) : IniCst.item list =
     let
-      fun splitTrail (IniCst.ItemBlank b :: rest, blanksAcc) = splitTrail (rest, IniCst.ItemBlank b :: blanksAcc)
-        | splitTrail (rem, blanksAcc) = (List.rev rem, blanksAcc)
-      val (body, trailBlanks) = splitTrail (List.rev items, [])
+      fun splitTrailComments (IniCst.ItemComment c :: rest, acc) =
+            splitTrailComments (rest, IniCst.ItemComment c :: acc)
+        | splitTrailComments (rem, acc) = (rem, acc)
+      fun splitTrailBlanks (IniCst.ItemBlank b :: rest, acc) =
+            splitTrailBlanks (rest, IniCst.ItemBlank b :: acc)
+        | splitTrailBlanks (rem, acc) = (List.rev rem, acc)
+      val rev0 = List.rev items
+      val (afterComRev, trailComs) =
+        if hasNextBlock then splitTrailComments (rev0, []) else (rev0, [])
+      val (body, trailAll) = splitTrailBlanks (afterComRev, trailComs)
       val body1 =
         case List.rev body of
           [] => [newItem]
         | last :: restRev => List.rev (newItem :: ensureTrailingEolOnItem (src, eol, last) :: restRev)
     in
-      body1 @ trailBlanks
+      body1 @ trailAll
     end
 
   (* Ensure section `s` exists in `d`. *)
@@ -177,8 +195,11 @@ struct
       else
         case s of
           Ini.Root =>
-            let val rootBlk : IniCst.block = {header = Ini.Root, headerNode = NONE, items = []}
-            in withBlocks (d, rootBlk :: #blocks d, 0, 1, 0) end
+            if not (IniConfig.allowRootKeysOf cfg) then
+              patchErr (IniPos.MissingSectionHeader, "S012", "dialect forbids root entries")
+            else
+              let val rootBlk : IniCst.block = {header = Ini.Root, headerNode = NONE, items = []}
+              in withBlocks (d, rootBlk :: #blocks d, 0, 1, 0) end
         | Ini.Section _ =>
             let
               val eol = #lineEnding d
@@ -221,18 +242,65 @@ struct
             end
     end
 
+  fun countKeyMatches (cfg : IniConfig.config, blocks : IniCst.block list, s : Ini.section_key, k : string) : int =
+    List.foldl (fn (b, acc) =>
+      if sameSec (cfg, #header b, s) then
+        List.foldl (fn (IniCst.ItemEntry en, a) => if sameKey (cfg, #key en, k) then a + 1 else a
+                     | (_, a) => a) acc (#items b)
+      else acc) 0 blocks
+
+  fun validateRawOverride (cfg : IniConfig.config, rv : string) : unit =
+    let
+      val () = IniInput.validateUtf8 (NONE, rv)
+      val () =
+        if CharVector.exists (fn c => c = #"\000") rv then
+          IniEmitter.serErr ("SE06", "raw value cannot contain NUL byte")
+        else ()
+      val hasBreak = CharVector.exists (fn c => c = #"\n" orelse c = #"\r") rv
+    in
+      if not hasBreak then ()
+      else
+        case IniConfig.multilineModeOf cfg of
+          IniConfig.NoMultiline =>
+            IniEmitter.serErr ("SE06", "raw value cannot contain newline in single-line dialect")
+        | IniConfig.IndentContinuation _ =>
+            let
+              val lines = IniEmitter.splitLines rv
+              val tail = case lines of _ :: rest => rest | [] => []
+              val bad =
+                List.exists (fn ln =>
+                  String.size ln > 0 andalso not (IniLexer.isHspace (String.sub (ln, 0)))) tail
+            in
+              if bad then IniEmitter.serErr ("SE06", "raw multiline continuation line must be indented")
+              else ()
+            end
+        | IniConfig.BackslashContinuation _ =>
+            let
+              val lines = IniEmitter.splitLines rv
+              fun checkAll [] = ()
+                | checkAll [_] = ()
+                | checkAll (ln :: rest) =
+                    if IniLexer.hasTrailingContinuationBackslash ln then checkAll rest
+                    else IniEmitter.serErr ("SE06", "raw backslash continuation line must end with '\\'")
+            in
+              checkAll lines
+            end
+        | IniConfig.QuotedMultiline =>
+            let
+              val (_, _, unclosed) = IniLexer.decodeValue (cfg, NONE, 0, 1, 1, rv)
+            in
+              if unclosed then IniEmitter.serErr ("SE06", "unterminated raw multiline quoted value")
+              else ()
+            end
+    end
+
   (* Update a specific occurrence `occIdx` (or last occurrence if `NONE`) of key `k` in section `s`. *)
   fun setInternal (d : doc, s : Ini.section_key, k : string, v : string, rawOv : string option, occOpt : int option) : doc =
     let
       val cfg = #cfg d
-      (* Count matching entries across all physical blocks of section s *)
-      fun countMatches (blocks : IniCst.block list) : int =
-        List.foldl (fn (b, acc) =>
-          if sameSec (cfg, #header b, s) then
-            List.foldl (fn (IniCst.ItemEntry en, a) => if sameKey (cfg, #key en, k) then a + 1 else a
-                         | (_, a) => a) acc (#items b)
-          else acc) 0 blocks
-      val totalMatches = countMatches (#blocks d)
+      val () = IniEmitter.validateKeyForConfig (cfg, k, NONE)
+      val () = case rawOv of SOME rv => validateRawOverride (cfg, rv) | NONE => ()
+      val totalMatches = countKeyMatches (cfg, #blocks d, s, k)
     in
       if totalMatches = 0 then
         case occOpt of
@@ -240,6 +308,7 @@ struct
         | NONE =>
             let
               val d1 = ensureSection (d, s)
+              val nBlocks = List.length (#blocks d1)
               (* Find index of last physical block of section s *)
               fun lastBlockIdx ([], _, best) = best
                 | lastBlockIdx (b :: rest, idx, best) =
@@ -252,7 +321,8 @@ struct
                     val bFixed = ensureBlockEndsWithEol (#source d1, #lineEnding d1, b)
                     val style = inferBlockStyle (cfg, bFixed)
                     val en = makeFreshEntry (cfg, style, #lineEnding d1, k, v, rawOv)
-                    val items1 = appendBeforeTrailingBlanks (#source d1, #lineEnding d1, #items bFixed, IniCst.ItemEntry en)
+                    val hasNext = idx + 1 < nBlocks
+                    val items1 = appendBeforeTrailingBlanks (#source d1, #lineEnding d1, hasNext, #items bFixed, IniCst.ItemEntry en)
                   in
                     {header = #header bFixed, headerNode = #headerNode bFixed, items = items1}
                   end
@@ -331,8 +401,10 @@ struct
 
   fun addEntry (d : doc, s : Ini.section_key, k : string, v : string) : doc =
     let
+      val () = IniEmitter.validateKeyForConfig (#cfg d, k, NONE)
       val d1 = ensureSection (d, s)
       val cfg = #cfg d1
+      val nBlocks = List.length (#blocks d1)
       fun lastBlockIdx ([], _, best) = best
         | lastBlockIdx (b :: rest, idx, best) =
             lastBlockIdx (rest, idx + 1, if sameSec (cfg, #header b, s) then idx else best)
@@ -344,7 +416,8 @@ struct
             val bFixed = ensureBlockEndsWithEol (#source d1, #lineEnding d1, b)
             val style = inferBlockStyle (cfg, bFixed)
             val en = makeFreshEntry (cfg, style, #lineEnding d1, k, v, NONE)
-            val items1 = appendBeforeTrailingBlanks (#source d1, #lineEnding d1, #items bFixed, IniCst.ItemEntry en)
+            val hasNext = idx + 1 < nBlocks
+            val items1 = appendBeforeTrailingBlanks (#source d1, #lineEnding d1, hasNext, #items bFixed, IniCst.ItemEntry en)
           in
             {header = #header bFixed, headerNode = #headerNode bFixed, items = items1}
           end
@@ -526,6 +599,16 @@ struct
   fun renameSection (d : doc, oldSec : Ini.section_key, newSec : Ini.section_key) : doc =
     let
       val cfg = #cfg d
+      val () =
+        case newSec of
+          Ini.Root => patchErr (IniPos.Patch, "PT08", "cannot rename section to Root")
+        | Ini.Section _ => ()
+      val () =
+        if IniConfig.sectionDupPolicyOf cfg = IniConfig.ErrorDuplicateSection
+           andalso not (sameSec (cfg, oldSec, newSec))
+           andalso List.exists (fn b => sameSec (cfg, #header b, newSec)) (#blocks d) then
+          patchErr (IniPos.DuplicateSection, "D001", "target section already exists for renameSection")
+        else ()
       val changed = ref 0
       fun updBlock (b : IniCst.block) : IniCst.block =
         if sameSec (cfg, #header b, oldSec) then
@@ -624,7 +707,80 @@ struct
           in
             scanBlocks (#blocks d)
           end
-      | IniPath.IndexTarget (s, k, _) => headerComment (d, IniPath.key (s, k))
+      | IniPath.IndexTarget (s, k, idx) =>
+          let
+            val total = countKeyMatches (cfg, #blocks d, s, k)
+            val eff = if idx < 0 then total + idx else idx
+          in
+            if eff < 0 orelse eff >= total then NONE
+            else
+              let
+                val seen = ref 0
+                fun findInItems ([], prevRev) = NONE
+                  | findInItems (it :: rest, prevRev) =
+                      case it of
+                        IniCst.ItemEntry en =>
+                          if sameKey (cfg, #key en, k) then
+                            let val cur = !seen; val () = seen := cur + 1
+                            in
+                              if cur = eff then
+                                let val cs = collectTrailingComments prevRev
+                                in if List.null cs then NONE else SOME (String.concatWith "\n" cs) end
+                              else findInItems (rest, it :: prevRev)
+                            end
+                          else findInItems (rest, it :: prevRev)
+                      | _ => findInItems (rest, it :: prevRev)
+                fun scanBlocks [] = NONE
+                  | scanBlocks (b :: rest) =
+                      if sameSec (cfg, #header b, s) then
+                        (case findInItems (#items b, []) of
+                           SOME c => SOME c
+                         | NONE => scanBlocks rest)
+                      else scanBlocks rest
+              in
+                scanBlocks (#blocks d)
+              end
+          end
+    end
+
+  fun setHeaderCommentForOcc (d : doc, s : Ini.section_key, k : string, targetOcc : int, cOpt : string option) : doc =
+    let
+      val cfg = #cfg d
+      val eol = #lineEnding d
+      val seen = ref 0
+      val done = ref false
+      fun editItems (items : IniCst.item list) : IniCst.item list =
+        let
+          fun walk ([], prevRev) = List.rev prevRev
+            | walk (it :: rest, prevRev) =
+                case it of
+                  IniCst.ItemEntry en =>
+                    if not (!done) andalso sameKey (cfg, #key en, k) then
+                      let val cur = !seen; val () = seen := cur + 1
+                      in
+                        if cur = targetOcc then
+                          let
+                            val () = done := true
+                            val (baseRev, _) = dropTrailingComments prevRev
+                            val newCs = case cOpt of NONE => [] | SOME txt => makeCommentItems (cfg, #indent en, eol, txt)
+                          in
+                            List.revAppend (baseRev, newCs @ (it :: rest))
+                          end
+                        else walk (rest, it :: prevRev)
+                      end
+                    else walk (rest, it :: prevRev)
+                | _ => walk (rest, it :: prevRev)
+        in
+          walk (items, [])
+        end
+      val blocks1 =
+        List.map (fn b =>
+          if sameSec (cfg, #header b, s) andalso not (!done) then
+            {header = #header b, headerNode = #headerNode b, items = editItems (#items b)}
+          else b) (#blocks d)
+    in
+      if !done then withBlocks (d, blocks1, 1, 0, 0)
+      else patchErr (IniPos.Patch, "PT11", "key not found for setHeaderComment: " ^ k)
     end
 
   fun setHeaderComment (d : doc, p : IniPath.path, cOpt : string option) : doc =
@@ -680,43 +836,44 @@ struct
                   withBlocks (d, mapWithIdx (#blocks d, 0), 1, 0, 0)
                 end
           end
-      | IniPath.KeyTarget (s, k) =>
+      | IniPath.KeyTarget (s, k) => setHeaderCommentForOcc (d, s, k, 0, cOpt)
+      | IniPath.IndexTarget (s, k, idx) =>
           let
-            val done = ref false
-            fun editItems (items : IniCst.item list) : IniCst.item list =
-              let
-                fun walk ([], prevRev) = List.rev prevRev
-                  | walk (it :: rest, prevRev) =
-                      case it of
-                        IniCst.ItemEntry en =>
-                          if not (!done) andalso sameKey (cfg, #key en, k) then
-                            let
-                              val () = done := true
-                              val (baseRev, _) = dropTrailingComments prevRev
-                              val newCs = case cOpt of NONE => [] | SOME txt => makeCommentItems (cfg, #indent en, eol, txt)
-                            in
-                              List.revAppend (baseRev, newCs @ (it :: rest))
-                            end
-                          else walk (rest, it :: prevRev)
-                      | _ => walk (rest, it :: prevRev)
-              in
-                walk (items, [])
-              end
-            val blocks1 =
-              List.map (fn b =>
-                if sameSec (cfg, #header b, s) andalso not (!done) then
-                  {header = #header b, headerNode = #headerNode b, items = editItems (#items b)}
-                else b) (#blocks d)
+            val total = countKeyMatches (cfg, #blocks d, s, k)
+            val eff = if idx < 0 then total + idx else idx
           in
-            if !done then withBlocks (d, blocks1, 1, 0, 0)
-            else patchErr (IniPos.Patch, "PT11", "key not found for setHeaderComment: " ^ k)
+            if eff < 0 orelse eff >= total then
+              patchErr (IniPos.Patch, "PT11", "index " ^ Int.toString idx ^ " out of bounds for setHeaderComment: " ^ k)
+            else setHeaderCommentForOcc (d, s, k, eff, cOpt)
           end
-      | IniPath.IndexTarget (s, k, _) => setHeaderComment (d, IniPath.key (s, k), cOpt)
     end
 
   fun inlineComment (d : doc, p : IniPath.path) : string option =
     let
       val cfg = #cfg d
+      fun findKeyOcc (s, k, targetOcc) =
+        let
+          val seen = ref 0
+          fun findInItems [] = NONE
+            | findInItems (IniCst.ItemEntry en :: rest) =
+                if sameKey (cfg, #key en, k) then
+                  let val cur = !seen; val () = seen := cur + 1
+                  in
+                    if cur = targetOcc then Option.map (fn (_, t) => trimCommentText t) (#inlineComment en)
+                    else findInItems rest
+                  end
+                else findInItems rest
+            | findInItems (_ :: rest) = findInItems rest
+          fun scanBlocks [] = NONE
+            | scanBlocks (b :: rest) =
+                if sameSec (cfg, #header b, s) then
+                  (case findInItems (#items b) of
+                     SOME c => SOME c
+                   | NONE => if !seen > targetOcc then NONE else scanBlocks rest)
+                else scanBlocks rest
+        in
+          scanBlocks (#blocks d)
+        end
     in
       case IniPath.targetOf p of
         IniPath.DocRoot => NONE
@@ -727,26 +884,75 @@ struct
                   SOME hn => Option.map (fn (_, t) => trimCommentText t) (#inlineComment hn)
                 | NONE => NONE)
            | NONE => NONE)
-      | IniPath.KeyTarget (s, k) =>
+      | IniPath.KeyTarget (s, k) => findKeyOcc (s, k, 0)
+      | IniPath.IndexTarget (s, k, idx) =>
           let
-            fun scanBlocks [] = NONE
-              | scanBlocks (b :: rest) =
-                  if sameSec (cfg, #header b, s) then
-                    (case List.find (fn IniCst.ItemEntry en => sameKey (cfg, #key en, k) | _ => false) (#items b) of
-                       SOME (IniCst.ItemEntry en) => Option.map (fn (_, t) => trimCommentText t) (#inlineComment en)
-                     | _ => scanBlocks rest)
-                  else scanBlocks rest
+            val total = countKeyMatches (cfg, #blocks d, s, k)
+            val eff = if idx < 0 then total + idx else idx
           in
-            scanBlocks (#blocks d)
+            if eff < 0 orelse eff >= total then NONE
+            else findKeyOcc (s, k, eff)
           end
-      | IniPath.IndexTarget (s, k, _) => inlineComment (d, IniPath.key (s, k))
+    end
+
+  fun setInlineCommentForOcc (d : doc, s : Ini.section_key, k : string, targetOcc : int,
+                              icVal : (char * string) option) : doc =
+    let
+      val cfg = #cfg d
+      val seen = ref 0
+      val done = ref false
+      fun updItem it =
+        case it of
+          IniCst.ItemEntry en =>
+            if not (!done) andalso sameKey (cfg, #key en, k) then
+              let val cur = !seen; val () = seen := cur + 1
+              in
+                if cur = targetOcc then
+                  let
+                    val () = done := true
+                    val en1 : IniCst.entry_node = {
+                      raw = IniCst.Dirty "",
+                      indent = #indent en, key = #key en, arrayKey = #arrayKey en,
+                      afterKeyWs = #afterKeyWs en, delimiter = #delimiter en, afterDelimWs = #afterDelimWs en,
+                      value = #value en, rawValue = #rawValue en, quoteChar = #quoteChar en,
+                      beforeCommentWs = if String.size (#beforeCommentWs en) > 0 then #beforeCommentWs en else "  ",
+                      inlineComment = icVal, eol = #eol en
+                    }
+                    val txt = IniCst.renderEntryDirty (cfg, en1, #rawValue en)
+                  in
+                    IniCst.ItemEntry {
+                      raw = IniCst.Dirty txt,
+                      indent = #indent en1, key = #key en1, arrayKey = #arrayKey en1,
+                      afterKeyWs = #afterKeyWs en1, delimiter = #delimiter en1, afterDelimWs = #afterDelimWs en1,
+                      value = #value en1, rawValue = #rawValue en1, quoteChar = #quoteChar en1,
+                      beforeCommentWs = #beforeCommentWs en1, inlineComment = icVal, eol = #eol en1
+                    }
+                  end
+                else it
+              end
+            else it
+        | _ => it
+      val blocks1 =
+        List.map (fn b =>
+          if sameSec (cfg, #header b, s) andalso not (!done) then
+            {header = #header b, headerNode = #headerNode b, items = List.map updItem (#items b)}
+          else b) (#blocks d)
+    in
+      if !done then withBlocks (d, blocks1, 1, 0, 0)
+      else patchErr (IniPos.Patch, "PT14", "key not found for setInlineComment: " ^ k)
     end
 
   fun setInlineComment (d : doc, p : IniPath.path, cOpt : string option) : doc =
     let
       val cfg = #cfg d
       val emit = IniConfig.emitFor (IniConfig.dialectOf cfg)
-      val pfx = #commentPrefix emit
+      val pfx =
+        case IniConfig.inlineCommentPrefixesOf cfg of
+          c :: _ => c
+        | [] =>
+            (case IniConfig.commentPrefixesOf cfg of
+               c :: _ => c
+             | [] => #commentPrefix emit)
       val icVal = Option.map (fn txt => (pfx, if String.size txt = 0 then "" else " " ^ txt)) cOpt
     in
       case IniPath.targetOf p of
@@ -781,45 +987,16 @@ struct
             if !done then withBlocks (d, blocks1, 1, 0, 0)
             else patchErr (IniPos.Patch, "PT13", "section not found for setInlineComment")
           end
-      | IniPath.KeyTarget (s, k) =>
+      | IniPath.KeyTarget (s, k) => setInlineCommentForOcc (d, s, k, 0, icVal)
+      | IniPath.IndexTarget (s, k, idx) =>
           let
-            val done = ref false
-            fun updItem it =
-              case it of
-                IniCst.ItemEntry en =>
-                  if not (!done) andalso sameKey (cfg, #key en, k) then
-                    let
-                      val () = done := true
-                      val en1 : IniCst.entry_node = {
-                        raw = IniCst.Dirty "",
-                        indent = #indent en, key = #key en, arrayKey = #arrayKey en,
-                        afterKeyWs = #afterKeyWs en, delimiter = #delimiter en, afterDelimWs = #afterDelimWs en,
-                        value = #value en, rawValue = #rawValue en, quoteChar = #quoteChar en,
-                        beforeCommentWs = if String.size (#beforeCommentWs en) > 0 then #beforeCommentWs en else "  ",
-                        inlineComment = icVal, eol = #eol en
-                      }
-                      val txt = IniCst.renderEntryDirty (cfg, en1, #rawValue en)
-                    in
-                      IniCst.ItemEntry {
-                        raw = IniCst.Dirty txt,
-                        indent = #indent en1, key = #key en1, arrayKey = #arrayKey en1,
-                        afterKeyWs = #afterKeyWs en1, delimiter = #delimiter en1, afterDelimWs = #afterDelimWs en1,
-                        value = #value en1, rawValue = #rawValue en1, quoteChar = #quoteChar en1,
-                        beforeCommentWs = #beforeCommentWs en1, inlineComment = icVal, eol = #eol en1
-                      }
-                    end
-                  else it
-              | _ => it
-            val blocks1 =
-              List.map (fn b =>
-                if sameSec (cfg, #header b, s) andalso not (!done) then
-                  {header = #header b, headerNode = #headerNode b, items = List.map updItem (#items b)}
-                else b) (#blocks d)
+            val total = countKeyMatches (cfg, #blocks d, s, k)
+            val eff = if idx < 0 then total + idx else idx
           in
-            if !done then withBlocks (d, blocks1, 1, 0, 0)
-            else patchErr (IniPos.Patch, "PT14", "key not found for setInlineComment: " ^ k)
+            if eff < 0 orelse eff >= total then
+              patchErr (IniPos.Patch, "PT14", "index " ^ Int.toString idx ^ " out of bounds for setInlineComment: " ^ k)
+            else setInlineCommentForOcc (d, s, k, eff, icVal)
           end
-      | IniPath.IndexTarget (s, k, _) => setInlineComment (d, IniPath.key (s, k), cOpt)
     end
 
   fun footerComment (d : doc) : string option =
@@ -850,29 +1027,13 @@ struct
   fun commentOutKey (d : doc, s : Ini.section_key, k : string) : doc =
     let
       val cfg = #cfg d
-      val emit = IniConfig.emitFor (IniConfig.dialectOf cfg)
-      val pfx = #commentPrefix emit
       val changed = ref 0
       fun updItem it =
         case it of
           IniCst.ItemEntry en =>
             if sameKey (cfg, #key en, k) then
-              let
-                val () = changed := !changed + 1
-                val curStr = IniCst.renderSpan (#source d, #raw en)
-                val body = String.substring (curStr, String.size (#indent en), String.size curStr - String.size (#indent en) - String.size (#eol en))
-                val commented = #indent en ^ String.str pfx ^ " " ^ body ^ #eol en
-                val cn : IniCst.comment_node = {
-                  raw = IniCst.Dirty commented,
-                  indent = #indent en,
-                  prefix = pfx,
-                  text = " " ^ body,
-                  disabledEntry = IniCst.detectDisabledEntry (cfg, " " ^ body),
-                  eol = #eol en
-                }
-              in
-                IniCst.ItemComment cn
-              end
+              (changed := !changed + 1;
+               IniCst.ItemComment (IniCst.commentOutEntry (cfg, #source d, en)))
             else it
         | _ => it
       val blocks1 =
@@ -888,8 +1049,8 @@ struct
   fun uncommentKey (d : doc, s : Ini.section_key, k : string, newValOpt : string option) : doc =
     let
       val cfg = #cfg d
-      (* If already active, optionally update its value *)
-      val isActive = Ini.hasKey (toDocument d, s, k)
+      (* Check direct active entries in physical blocks of `s` (NOT inherited from [DEFAULT]) *)
+      val isActive = countKeyMatches (cfg, #blocks d, s, k) > 0
     in
       if isActive then
         case newValOpt of
@@ -910,10 +1071,14 @@ struct
                          val (decoded, icOpt, _) =
                            IniLexer.decodeValue (cfg, NONE, 0, 1, 1, #afterDelimWs de ^ #rawRest de)
                          val vFinal = Option.getOpt (newValOpt, decoded)
+                         val origRawVal =
+                           IniLexer.trimHspace (case icOpt of
+                             SOME ic => String.substring (#rawRest de, 0, Int.max (0, #startCol ic - 1 - String.size (#afterDelimWs de)))
+                           | NONE => #rawRest de)
                          val rawFinalOpt =
                            case newValOpt of
                              SOME _ => NONE
-                           | NONE => SOME (IniLexer.trimHspace (case icOpt of SOME ic => String.substring (#rawRest de, 0, Int.max (0, #startCol ic - 1 - String.size (#afterDelimWs de))) | NONE => #rawRest de))
+                           | NONE => SOME origRawVal
                          val en0 : IniCst.entry_node = {
                            raw = IniCst.Dirty "",
                            indent = #indent cn,
@@ -924,7 +1089,7 @@ struct
                            afterDelimWs = #afterDelimWs de,
                            value = SOME vFinal,
                            rawValue = SOME (Option.getOpt (rawFinalOpt, vFinal)),
-                           quoteChar = IniCst.detectQuoteChar rawFinalOpt,
+                           quoteChar = IniCst.detectQuoteChar (cfg, SOME origRawVal),
                            beforeCommentWs = if Option.isSome icOpt then " " else "",
                            inlineComment = Option.map (fn ic => (#prefix ic, #text ic)) icOpt,
                            eol = #eol cn
@@ -961,8 +1126,12 @@ struct
 
   fun updateFile (cfg : IniConfig.config) (path : string) (f : doc -> doc) : diff_stats =
     let
-      val origBytes = IniInput.readFileBytesBounded (#maxInputBytes (IniConfig.limitsOf cfg), path)
-      val d0 = parseBytes cfg origBytes
+      val cfg' =
+        case IniConfig.sourceNameOf cfg of
+          SOME _ => cfg
+        | NONE => IniConfig.withSourceName (SOME path) cfg
+      val origBytes = IniInput.readFileBytesBounded (#maxInputBytes (IniConfig.limitsOf cfg'), path)
+      val d0 = parseBytes cfg' origBytes
       val d1 = f d0
       val newBytes = toBytes d1
       val () = if newBytes <> origBytes then IniInput.atomicWriteBytes (path, newBytes) else ()

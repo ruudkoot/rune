@@ -10,7 +10,7 @@ RFC 9485 I-Regexp. Split out of `lib/json` so `lib/json` stays Tier-A
 
 | Signature |  |
 | --- | --- |
-| [`JSON_PATH`](sig/JSON_PATH.md) | RFC 9535 JSONPath (February 2024) query compiler and evaluator supporting child/index/slice/wildcard/union/recursive-descent selectors, typed filter expressions, RFC 9485 I-Regexp `match`/`search` via `lib/regex`, built-in functions, and RFC 9535 normalized paths. |
+| [`JSON_PATH`](sig/JSON_PATH.md) | RFC 9535 JSONPath query compiler and evaluator over `lib/json`. |
 
 ---
 

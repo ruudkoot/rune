@@ -196,6 +196,15 @@ struct
         fn () => MathData.parseDatum (smallByteBdg, "[1, 2, 3, 4, 5]"));
       expectMathError ("parse-depth-bomb", MathError.Budget,
         fn () => MathData.parseDatum (bdg, depthBomb));
+      expectMathError ("parse-exp-paren-depth-bomb", MathError.Budget,
+        fn () => MathData.parseDatum (bdg, "x^" ^ repeatStr ("(", 300) ^ "2" ^ repeatStr (")", 300)));
+      let
+        val digits100 = repeatStr ("9876543210", 10)
+      in
+        Expect.equal (datumEq, datumShow) ("parse-large-int-100-digits",
+          MathData.DInt (zs digits100),
+          fn () => MathData.parseDatum (bdg, digits100))
+      end;
       expectMathError ("parse-empty", MathError.Domain,
         fn () => MathData.parseDatum (bdg, "   \\\\ comment only\n"));
       expectMathError ("parse-unclosed-str", MathError.Domain,
@@ -273,6 +282,20 @@ struct
           fn () => MathData.readPackageText (cfg, MathData.SeaData, "sea2"));
         Expect.eq (fn s => s) ("readPackageText gz", gzPayload,
           fn () => MathData.readPackageText (cfg, MathData.EllData, "ell0"));
+        Expect.eq (fn s => s) ("readPackageText explicit .gz suffix", gzPayload,
+          fn () => MathData.readPackageText (cfg, MathData.EllData, "ell0.gz"));
+        expectMathError ("readPackageText rejects parent traversal", MathError.Domain,
+          fn () => MathData.readPackageText (cfg, MathData.EllData, "../seadata/sea2"));
+        expectMathError ("readPackageText rejects nested traversal", MathError.Domain,
+          fn () => MathData.readPackageText (cfg, MathData.EllData, "sub/../../seadata/sea2"));
+        expectMathError ("readPackageText rejects absolute path", MathError.Domain,
+          fn () => MathData.readPackageText (cfg, MathData.EllData, "/etc/passwd"));
+        expectMathError ("readPackageText rejects empty path", MathError.Domain,
+          fn () => MathData.readPackageText (cfg, MathData.EllData, ""));
+        expectMathError ("readPackageText rejects backslash", MathError.Domain,
+          fn () => MathData.readPackageText (cfg, MathData.EllData, "a\\b"));
+        expectMathError ("readPackageText rejects NUL byte", MathError.Domain,
+          fn () => MathData.readPackageText (cfg, MathData.EllData, "ell0\000.gz"));
         Expect.equal (datumEq, datumShow) ("loadPackageFile plain",
           MathData.DVec (Vector.fromList [MathData.DInt (z 1), MathData.DInt (z 2), MathData.DInt (z 3)]),
           fn () => MathData.loadPackageFile (cfg, MathData.SeaData, "sea2"));
@@ -312,8 +335,12 @@ struct
         val () = FileIo.writeBytes (OS.Path.concat (seaDir, "sea2.gz"),
           Gzip.compress Deflate.Default (Byte.stringToBytes sea2Txt))
 
-        (* elldata ell0 compressed *)
-        val ell0Txt = "[[389,[\"389a1\",[0,1,1,-2,0],[[0,0],[1,0]]]]]\n"
+        (* elldata ell0 compressed with unsorted and split conductors to exercise binary search + merging *)
+        val ell0Txt =
+          "[[389,[\"389a1\",[0,1,1,-2,0],[[0,0],[1,0]]]]," ^
+          "[11,[\"11a1\",[0,-1,1,-10,-20],[]]]," ^
+          "[37,[\"37a1\",[0,0,1,-1,0],[[0,0]]]]," ^
+          "[11,[\"11a2\",[0,-1,1,-7820,-263580],[]]]]\n"
         val () = FileIo.writeBytes (OS.Path.concat (ellDir, "ell0.gz"),
           Gzip.compress Deflate.Default (Byte.stringToBytes ell0Txt))
 
@@ -324,7 +351,12 @@ struct
 
         (* nflistdata & nftables *)
         val () = FileIo.writeText (OS.Path.concat (nflDir, "5/4/0/0"), "[[16, 20, 0, 0, 0, 1], 14400]\n")
-        val () = FileIo.writeText (OS.Path.concat (nflDir, "3/2/QT"), "x^3 - t*x + 1\n")
+        val () = FileIo.writeText (OS.Path.concat (nflDir, "3/2/QT"),
+          "x^3 - t*x + 1\nx^3 + (1/2)*x + 1\nx^3 + x^(-1)\n[[1], [\"bad\"], [0], [1]]\n")
+        val () = FileIo.mkdirs (OS.Path.concat (OS.Path.concat (nflDir, "3"), "3"))
+        val () = FileIo.writeText (OS.Path.concat (nflDir, "3/3/QT"), "x^3 + 2^1000000000\n")
+        val () = FileIo.mkdirs (OS.Path.concat (OS.Path.concat (nflDir, "3"), "4"))
+        val () = FileIo.writeText (OS.Path.concat (nflDir, "3/4/QT"), "(x^10)^1000000000\n")
         val () = FileIo.writeText (OS.Path.concat (nftDir, "A5"), "[[16, 20, 0, 0, 0, 1], 207360000]\n")
 
         val cfg : MathData.config = {dataDir = SOME root, budget = MathBudget.default}
@@ -341,8 +373,13 @@ struct
           fn () => List.length (Option.valOf (eh 389)));
         Expect.eq (fn s => s) ("ellHook(389) name", "389a1",
           fn () => #name (List.hd (Option.valOf (eh 389))));
+        Expect.eq Int.toString ("ellHook(11) merged duplicate groups len", 2,
+          fn () => List.length (Option.valOf (eh 11)));
+        Expect.eq Int.toString ("ellHook(37) len", 1,
+          fn () => List.length (Option.valOf (eh 37)));
         Expect.eq Int.toString ("ellHook(12) in ell0 empty", 0,
           fn () => List.length (Option.valOf (eh 12)));
+        Expect.that ("ellHook(0) = NONE", eh 0 = NONE);
         Expect.that ("ellHook(1001) missing ell1 = NONE", eh 1001 = NONE);
 
         Expect.eq (fn s => s) ("galHook.readPolText", "\"C5_test\"\n",
@@ -351,11 +388,23 @@ struct
           fn () => Vector.length (Option.valOf (#readNames gh 8)));
         Expect.eq Int.toString ("galHook.readBytes len", 9,
           fn () => Word8Vector.length (Option.valOf (#readBytes gh "COS8_1_1")));
+        expectMathError ("galHook.readBytes rejects traversal", MathError.Domain,
+          fn () => #readBytes gh "../seadata/sea2");
+        expectMathError ("galHook.readPolText rejects traversal", MathError.Domain,
+          fn () => #readPolText gh (5, 1, "../../seadata/sea2"));
+        expectMathError ("nfHook.readNfTable rejects traversal", MathError.Domain,
+          fn () => #readNfTable nh "../seadata/sea2");
 
         Expect.eq Int.toString ("nfHook.readA5Bucket(0,0) len", 1,
           fn () => List.length (Option.valOf (#readA5Bucket nh (0, 0))));
-        Expect.eq Int.toString ("nfHook.readQtExprs(3,2,5) len", 1,
+        Expect.that ("nfHook.readA5Bucket negative = NONE", #readA5Bucket nh (~1, 0) = NONE);
+        Expect.eq Int.toString ("nfHook.readQtExprs(3,2,5) filters malformed entries to 1 valid poly", 1,
           fn () => List.length (Option.valOf (#readQtExprs nh (3, 2, z 5))));
+        Expect.that ("nfHook.readQtExprs negative deg = NONE", #readQtExprs nh (~1, 2, z 5) = NONE);
+        expectMathError ("nfHook.readQtExprs constant power bomb rejected by maxBits", MathError.Budget,
+          fn () => #readQtExprs nh (3, 3, z 5));
+        expectMathError ("nfHook.readQtExprs huge degree bomb rejected without overflow", MathError.Budget,
+          fn () => #readQtExprs nh (3, 4, z 5));
         Expect.eq Int.toString ("nfHook.readNfTable(A5) len", 1,
           fn () => List.length (Option.valOf (#readNfTable nh "A5")))
       end)

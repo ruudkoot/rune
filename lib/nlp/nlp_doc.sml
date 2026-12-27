@@ -99,8 +99,15 @@ struct
   fun withTokens (toks : token vector) (d : t) : t =
     let
       val textLen = String.size (#raw d)
+      val tokLen = Vector.length toks
     in
       Vector.app (fn tok => checkByteSpan (textLen, "token", #span tok)) toks;
+      Vector.app
+        (fn s => checkTokenRange (tokLen, "sentence", #startToken s, #endToken s))
+        (#sents d);
+      Vector.app
+        (fn e => checkTokenRange (tokLen, "entity", #startToken e, #endToken e))
+        (#ents d);
       {
         raw = #raw d,
         toks = toks,

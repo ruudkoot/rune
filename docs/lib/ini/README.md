@@ -21,14 +21,14 @@ zipper cursor ([`IniCursor`](str/IniCursor.md)).
 
 | Signature |  |
 | --- | --- |
-| [`INI`](sig/INI.md) | High-level multi-dialect INI data model, parsing, dialect-aware lookups, interpolation, typed getters, `lib/pretty` layout, `lib/json` bridge, diff/merge, and atomic file persistence. |
+| [`INI`](sig/INI.md) | High-level multi-dialect INI data model, parsing, lookups, interpolation, typed getters, Pretty layout, JSON bridge, diff/merge, and atomic I/O. |
 | [`INI_BUILD`](sig/INI_BUILD.md) | Validating SML '97 combinators for constructing INI documents guaranteed to serialize cleanly under a chosen dialect. |
 | [`INI_CONFIG`](sig/INI_CONFIG.md) | Forward-compatible dialect configuration, emission options, and resource bounds for multi-dialect INI parsing, streaming, interpolation, and serialization. |
 | [`INI_CURSOR`](sig/INI_CURSOR.md) | Pure functional Huet zipper over [`IniDoc.doc`](sig/INI_DOC.md#type-doc). |
 | [`INI_DOC`](sig/INI_DOC.md) | Lossless dual physical/logical span-preserving Concrete Syntax Tree (CST) for minimal-diff updates of real-world INI files across all supported dialects. |
 | [`INI_INTERP`](sig/INI_INTERP.md) | Cycle-safe, depth- and byte-bounded variable interpolation for INI values. |
-| [`INI_PATH`](sig/INI_PATH.md) | Structured path expressions for addressing root keys, sections, Git subsections, keys, and multi-valued entry occurrences in INI documents, with RFC 6901 JSON Pointer interoperability. |
-| [`INI_POS`](sig/INI_POS.md) | Source positions, spans, and structured diagnostics for INI lexing, parsing, encoding conversion, interpolation, path lookup, lossless editing, and emission. |
+| [`INI_PATH`](sig/INI_PATH.md) | Structured path expressions for addressing INI root keys, sections, subsections, keys, and indexed entries, with RFC 6901 JSON Pointer support. |
+| [`INI_POS`](sig/INI_POS.md) | Source positions, spans, and structured diagnostics for INI parsing, encoding, interpolation, path lookup, lossless editing, and emission. |
 | [`INI_STREAM`](sig/INI_STREAM.md) | Bounded-memory multi-dialect INI streaming event parser, pure 1-byte-chunk- invariant push decoder, and symmetric streaming event writer. |
 
 ---

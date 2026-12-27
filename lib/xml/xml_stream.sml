@@ -181,9 +181,55 @@ struct
       loop (0, 0)
     end
 
+  fun validateRawChars (ver : XmlName.version, s : string) : unit =
+    let
+      val n = size s
+      fun loop i =
+        if i >= n then ()
+        else
+          let val b = Char.ord (String.sub (s, i))
+          in
+            if b < 0x80 then
+              if XmlName.isChar (ver, b) andalso not (XmlName.isRestrictedChar (ver, b)) then loop (i + 1)
+              else raise serError "SER-CHAR" ("illegal raw XML character U+" ^ Int.fmt StringCvt.HEX b)
+            else
+              case Utf8.decode (s, i) of
+                NONE => raise serError "SER-UTF8" "invalid UTF-8 string passed to XML serializer"
+              | SOME (cp, len) =>
+                  if XmlName.isChar (ver, cp) andalso not (XmlName.isRestrictedChar (ver, cp)) then loop (i + len)
+                  else raise serError "SER-CHAR" ("illegal raw XML character U+" ^ Int.fmt StringCvt.HEX cp)
+          end
+    in
+      loop 0
+    end
+
+  fun validateEncName (e : string) : unit =
+    if XmlInput.isValidEncName e then ()
+    else raise serError "SER-ENCODING" ("invalid XML encoding name '" ^ e ^ "'")
+
+  fun quoteLiteral (ver : XmlName.version, s : string) : string =
+    let
+      val () = validateRawChars (ver, s)
+    in
+      if not (CharVector.exists (fn c => c = #"\"") s) then "\"" ^ s ^ "\""
+      else if not (CharVector.exists (fn c => c = #"'") s) then "'" ^ s ^ "'"
+      else raise serError "SER-LITERAL" "literal contains both '\"' and '''"
+    end
+
+  fun quotePubid (p : string) : string =
+    let
+      val () =
+        if CharVector.all XmlDtdParse.isPubidChar p then ()
+        else raise serError "SER-PUBID" "illegal character in DOCTYPE public identifier"
+    in
+      if not (CharVector.exists (fn c => c = #"\"") p) then "\"" ^ p ^ "\""
+      else if not (CharVector.exists (fn c => c = #"'") p) then "'" ^ p ^ "'"
+      else raise serError "SER-PUBID" "public identifier contains both '\"' and '''"
+    end
+
   fun validateComment (ver : XmlName.version, body : string) : unit =
     let
-      val () = validateTextChars (ver, body)
+      val () = validateRawChars (ver, body)
       val n = size body
       fun check i =
         if i >= n then ()
@@ -205,7 +251,7 @@ struct
         else if Ascii.eqIgnoreCase (target, "xml") then
           raise serError "SER-PI" "PI target 'xml' is reserved"
         else ()
-      val () = validateTextChars (ver, data)
+      val () = validateRawChars (ver, data)
       val () =
         if String.isSubstring "?>" data then
           raise serError "SER-PI" "PI data cannot contain '?>'"
@@ -284,8 +330,10 @@ struct
     doctypeName : string option,
     dtd : XmlDtdCore.dtd_data,
     elemStack : open_elem list,
+    elemDepth : int,
     nsScope : ns_scope,
     entStack : ent_frame list,
+    entDepth : int,
     buf : string,
     idx : int,
     pos : XmlPos.pos,
@@ -327,8 +375,10 @@ struct
     doctypeName = NONE,
     dtd = XmlDtdCore.emptyData,
     elemStack = [],
+    elemDepth = 0,
     nsScope = initialNsScope,
     entStack = [],
+    entDepth = 0,
     buf = "",
     idx = 0,
     pos = XmlPos.start,
@@ -426,22 +476,9 @@ struct
     cfg = #cfg st, input = #input st, headerDone = #headerDone st,
     docVer = #docVer st, standalone = #standalone st, phase = #phase st,
     sawDoctype = #sawDoctype st, doctypeName = #doctypeName st, dtd = #dtd st,
-    elemStack = #elemStack st, nsScope = #nsScope st, entStack = #entStack st,
+    elemStack = #elemStack st, elemDepth = #elemDepth st, nsScope = #nsScope st,
+    entStack = #entStack st, entDepth = #entDepth st,
     buf = buf, idx = idx, pos = pos, tokStart = #tokStart st, mode = mode,
-    pendingTextRev = #pendingTextRev st, pendingTextLen = #pendingTextLen st,
-    pendingTextStart = #pendingTextStart st, pendingTextCdata = #pendingTextCdata st,
-    pendingTextIgnorable = #pendingTextIgnorable st,
-    seenIds = #seenIds st, pendingIdRefs = #pendingIdRefs st,
-    expCount = #expCount st, expBytes = #expBytes st,
-    fragmentMode = #fragmentMode st, finished = #finished st
-  }
-
-  fun withModeTok (st : push_decoder, idx, pos, tokStart, mode) : push_decoder = {
-    cfg = #cfg st, input = #input st, headerDone = #headerDone st,
-    docVer = #docVer st, standalone = #standalone st, phase = #phase st,
-    sawDoctype = #sawDoctype st, doctypeName = #doctypeName st, dtd = #dtd st,
-    elemStack = #elemStack st, nsScope = #nsScope st, entStack = #entStack st,
-    buf = #buf st, idx = idx, pos = pos, tokStart = tokStart, mode = mode,
     pendingTextRev = #pendingTextRev st, pendingTextLen = #pendingTextLen st,
     pendingTextStart = #pendingTextStart st, pendingTextCdata = #pendingTextCdata st,
     pendingTextIgnorable = #pendingTextIgnorable st,
@@ -470,7 +507,8 @@ struct
           {cfg = #cfg st, input = #input st, headerDone = #headerDone st,
            docVer = #docVer st, standalone = #standalone st, phase = #phase st,
            sawDoctype = #sawDoctype st, doctypeName = #doctypeName st, dtd = #dtd st,
-           elemStack = #elemStack st, nsScope = #nsScope st, entStack = f' :: rest,
+           elemStack = #elemStack st, elemDepth = #elemDepth st, nsScope = #nsScope st,
+           entStack = f' :: rest, entDepth = #entDepth st,
            buf = #buf st, idx = #idx st, pos = #pos st, tokStart = #tokStart st, mode = newMode,
            pendingTextRev = #pendingTextRev st, pendingTextLen = #pendingTextLen st,
            pendingTextStart = #pendingTextStart st, pendingTextCdata = #pendingTextCdata st,
@@ -484,7 +522,8 @@ struct
     {cfg = #cfg st, input = #input st, headerDone = #headerDone st,
      docVer = #docVer st, standalone = #standalone st, phase = #phase st,
      sawDoctype = #sawDoctype st, doctypeName = #doctypeName st, dtd = #dtd st,
-     elemStack = #elemStack st, nsScope = #nsScope st, entStack = #entStack st,
+     elemStack = #elemStack st, elemDepth = #elemDepth st, nsScope = #nsScope st,
+     entStack = #entStack st, entDepth = #entDepth st,
      buf = #buf st, idx = #idx st, pos = #pos st, tokStart = tokStart, mode = #mode st,
      pendingTextRev = #pendingTextRev st, pendingTextLen = #pendingTextLen st,
      pendingTextStart = #pendingTextStart st, pendingTextCdata = #pendingTextCdata st,
@@ -507,7 +546,8 @@ struct
             cfg = #cfg st, input = #input st, headerDone = #headerDone st,
             docVer = #docVer st, standalone = #standalone st, phase = #phase st,
             sawDoctype = #sawDoctype st, doctypeName = #doctypeName st, dtd = #dtd st,
-            elemStack = #elemStack st, nsScope = #nsScope st, entStack = #entStack st,
+            elemStack = #elemStack st, elemDepth = #elemDepth st, nsScope = #nsScope st,
+            entStack = #entStack st, entDepth = #entDepth st,
             buf = #buf st, idx = #idx st, pos = #pos st, tokStart = #tokStart st, mode = #mode st,
             pendingTextRev = [], pendingTextLen = 0, pendingTextStart = NONE,
             pendingTextCdata = false, pendingTextIgnorable = false,
@@ -584,7 +624,8 @@ struct
               cfg = #cfg st, input = #input st, headerDone = #headerDone st,
               docVer = #docVer st, standalone = #standalone st, phase = #phase st,
               sawDoctype = #sawDoctype st, doctypeName = #doctypeName st, dtd = #dtd st,
-              elemStack = #elemStack st, nsScope = #nsScope st, entStack = #entStack st,
+              elemStack = #elemStack st, elemDepth = #elemDepth st, nsScope = #nsScope st,
+              entStack = #entStack st, entDepth = #entDepth st,
               buf = #buf st, idx = #idx st, pos = #pos st, tokStart = #tokStart st, mode = #mode st,
               pendingTextRev = txt :: #pendingTextRev st,
               pendingTextLen = newLen,
@@ -731,7 +772,7 @@ struct
       val rawAttrs = readAttrs (iAfterName, 0, XmlMap.empty, [])
 
       (* Check element depth limit *)
-      val newDepth = List.length (#elemStack st) + 1
+      val newDepth = #elemDepth st + 1
       val () =
         case #maxElementDepth limits of
           SOME lim =>
@@ -857,10 +898,22 @@ struct
                     val () = specMapRef := XmlMap.insert (!specMapRef, aname, ())
                     val defOpt = XmlMap.find (attlist, aname)
                     val isXmlIdAttr = xmlIdEnabled andalso aname = "xml:id"
+                    val () =
+                      if isXmlIdAttr then
+                        case defOpt of
+                          SOME def =>
+                            if #attrType def <> XmlDtdCore.Id then
+                              raiseErr (st, XmlPos.Validity, "XMLID-DECL-TYPE",
+                                "xml:id attribute declared in DTD must have type ID", spStart, spEnd)
+                            else ()
+                        | NONE => ()
+                      else ()
                     val declaredType =
-                      case defOpt of
-                        SOME def => #attrType def
-                      | NONE => if isXmlIdAttr then XmlDtdCore.Id else XmlDtdCore.CData
+                      if isXmlIdAttr then XmlDtdCore.Id
+                      else
+                        case defOpt of
+                          SOME def => #attrType def
+                        | NONE => XmlDtdCore.CData
                     val (normVal, nonCdataChanged, _) =
                       XmlDtdParse.normalizeAttrValue {
                         cfg = cfg, ver = ver, dtd = dtd, raw = rawVal, attrType = declaredType,
@@ -868,6 +921,7 @@ struct
                         pos = spStart, stack = entityNamesOf st,
                         expCount = expCountRef, expBytes = expBytesRef
                       }
+                    val idRegisteredRef = ref false
                     val () =
                       if validating then
                         case defOpt of
@@ -901,7 +955,7 @@ struct
                                 }
                               val () =
                                 case #attrType def of
-                                  XmlDtdCore.Id => registerId normVal
+                                  XmlDtdCore.Id => (registerId normVal; idRegisteredRef := true)
                                 | XmlDtdCore.IdRef => pendingIdRefsRef := (normVal, spHere) :: !pendingIdRefsRef
                                 | XmlDtdCore.IdRefs =>
                                     List.app (fn tok => pendingIdRefsRef := (tok, spHere) :: !pendingIdRefsRef)
@@ -911,12 +965,13 @@ struct
                       else ()
                     val finalType = if isXmlIdAttr then XmlDtdCore.Id else declaredType
                     val () =
-                      if isXmlIdAttr andalso not validating then
+                      if isXmlIdAttr then
                         (* xml:id 1.0 section 4: check NCName & ID uniqueness when xmlId is active *)
                         if not (XmlName.isNCName normVal) then
                           raiseErr (st, XmlPos.Validity, "XMLID-INVALID",
                             "xml:id value '" ^ normVal ^ "' is not a valid NCName", spStart, spEnd)
-                        else registerId normVal
+                        else if not (!idRegisteredRef) then registerId normVal
+                        else ()
                       else ()
                   in
                     (aname, normVal, finalType, true)
@@ -924,6 +979,41 @@ struct
                 rawAttrs
 
             (* Synthesize DTD defaulted / #FIXED attributes and enforce #REQUIRED *)
+            val totalAttrCountRef = ref (List.length normalizedSpecAttrs)
+            fun accountDefaultAttr (aname, def : XmlDtdCore.attr_def, v : string) =
+              let
+                val nextCount = !totalAttrCountRef + 1
+                val () = totalAttrCountRef := nextCount
+                val () =
+                  case #maxAttributes limits of
+                    SOME lim =>
+                      if nextCount > lim then
+                        raiseErr (st, XmlPos.Limit, "LIMIT-ATTRIBUTES",
+                          "attribute count (including DTD defaults) exceeded maxAttributes", spStart, spEnd)
+                      else ()
+                  | NONE => ()
+                val added = size v
+                val () =
+                  case #maxExpandedBytes limits of
+                    SOME lim =>
+                      if added > lim - !expBytesRef then
+                        raiseErr (st, XmlPos.Limit, "LIMIT-EXPANDED-BYTES",
+                          "DTD default attribute expansion exceeded maxExpandedBytes", spStart, spEnd)
+                      else expBytesRef := !expBytesRef + added
+                  | NONE => expBytesRef := !expBytesRef + added
+                val isXmlIdDef = xmlIdEnabled andalso aname = "xml:id"
+                val () =
+                  if isXmlIdDef then
+                    if #attrType def <> XmlDtdCore.Id then
+                      raiseErr (st, XmlPos.Validity, "XMLID-DECL-TYPE",
+                        "xml:id attribute declared in DTD must have type ID", spStart, spEnd)
+                    else if not (XmlName.isNCName v) then
+                      raiseErr (st, XmlPos.Validity, "XMLID-INVALID",
+                        "xml:id value '" ^ v ^ "' is not a valid NCName", spStart, spEnd)
+                    else registerId v
+                  else ()
+              in () end
+
             val defaultedAttrs =
               if not hasAttlist then []
               else
@@ -942,6 +1032,7 @@ struct
                          | XmlDtdCore.Implied => acc
                          | XmlDtdCore.Default v =>
                              let
+                               val () = accountDefaultAttr (aname, def, v)
                                val () =
                                  if validating andalso #standalone st = SOME true andalso #external def then
                                    raiseErr (st, XmlPos.Validity, "VC-STANDALONE",
@@ -968,6 +1059,7 @@ struct
                              end
                          | XmlDtdCore.Fixed v =>
                              let
+                               val () = accountDefaultAttr (aname, def, v)
                                val () =
                                  if validating andalso #standalone st = SOME true andalso #external def then
                                    raiseErr (st, XmlPos.Validity, "VC-STANDALONE",
@@ -1154,14 +1246,14 @@ struct
         if isEmpty then (EndElement elemQName, spHere) :: (startEv, spHere) :: evsRev1
         else (startEv, spHere) :: evsRev1
 
-      val (nextStack, nextScope, nextPhase) =
+      val (nextStack, nextDepth, nextScope, nextPhase) =
         if isEmpty then
           let
             val ph =
               if null updatedElemStackParent andalso not (#fragmentMode st) then PhaseEpilog
               else PhaseContent
           in
-            (updatedElemStackParent, #nsScope st, ph)
+            (updatedElemStackParent, #elemDepth st, #nsScope st, ph)
           end
         else
           let
@@ -1170,14 +1262,15 @@ struct
               elemDecl = elemDeclOpt, dfaState = 0
             }
           in
-            (frame :: updatedElemStackParent, newScope, PhaseContent)
+            (frame :: updatedElemStackParent, #elemDepth st + 1, newScope, PhaseContent)
           end
 
       val st' : push_decoder = {
         cfg = #cfg st, input = #input st, headerDone = #headerDone st,
         docVer = #docVer st, standalone = #standalone st, phase = nextPhase,
         sawDoctype = #sawDoctype st, doctypeName = #doctypeName st, dtd = #dtd st,
-        elemStack = nextStack, nsScope = nextScope, entStack = #entStack st,
+        elemStack = nextStack, elemDepth = nextDepth, nsScope = nextScope,
+        entStack = #entStack st, entDepth = #entDepth st,
         buf = #buf st, idx = #idx st, pos = #pos st, tokStart = #tokStart st, mode = LexNormal,
         pendingTextRev = #pendingTextRev st, pendingTextLen = #pendingTextLen st,
         pendingTextStart = #pendingTextStart st, pendingTextCdata = #pendingTextCdata st,
@@ -1215,7 +1308,7 @@ struct
       | top :: rest =>
           let
             val () =
-              if List.length (#elemStack st) <= curEntFloor st then
+              if #elemDepth st <= curEntFloor st then
                 raiseErr (st, XmlPos.WellFormedness, "WFC-ENTITY-BALANCE",
                   "end tag '</" ^ rawName ^ ">' closes element opened outside entity", spStart, spEnd)
               else if #rawName top <> rawName then
@@ -1246,7 +1339,8 @@ struct
               cfg = #cfg st, input = #input st, headerDone = #headerDone st,
               docVer = #docVer st, standalone = #standalone st, phase = nextPhase,
               sawDoctype = #sawDoctype st, doctypeName = #doctypeName st, dtd = #dtd st,
-              elemStack = rest, nsScope = #nsScope top, entStack = #entStack st,
+              elemStack = rest, elemDepth = #elemDepth st - 1, nsScope = #nsScope top,
+              entStack = #entStack st, entDepth = #entDepth st,
               buf = #buf st, idx = #idx st, pos = #pos st, tokStart = #tokStart st, mode = LexNormal,
               pendingTextRev = #pendingTextRev st, pendingTextLen = #pendingTextLen st,
               pendingTextStart = #pendingTextStart st, pendingTextCdata = #pendingTextCdata st,
@@ -1400,7 +1494,7 @@ struct
 
           fun pushEntityFrame (entText : string, entVer : XmlName.version, entBase : string option) =
             let
-              val depth = List.length (#entStack st0) + 1
+              val depth = #entDepth st0 + 1
               val () =
                 case #maxEntityDepth limits of
                   SOME lim =>
@@ -1410,7 +1504,6 @@ struct
                     else ()
                 | NONE => ()
               val nc = #expCount st0 + 1
-              val nb = #expBytes st0 + size entText
               val () =
                 case #maxEntityExpansions limits of
                   SOME lim =>
@@ -1419,24 +1512,25 @@ struct
                         "entity expansion count exceeded", spStart, spEnd)
                     else ()
                 | NONE => ()
-              val () =
+              val addedBytes = size entText
+              val nb =
                 case #maxExpandedBytes limits of
                   SOME lim =>
-                    if nb > lim then
+                    if addedBytes > lim - #expBytes st0 then
                       raiseErr (st0, XmlPos.Limit, "LIMIT-EXPANDED-BYTES",
                         "expanded entity byte limit exceeded", spStart, spEnd)
-                    else ()
-                | NONE => ()
+                    else #expBytes st0 + addedBytes
+                | NONE => #expBytes st0 + addedBytes
               val frame : ent_frame = {
                 name = body, text = entText, idx = 0, ver = entVer,
-                startDepth = List.length (#elemStack st0), baseUri = entBase
+                startDepth = #elemDepth st0, baseUri = entBase
               }
               val st' : push_decoder = {
                 cfg = #cfg st0, input = #input st0, headerDone = #headerDone st0,
                 docVer = #docVer st0, standalone = #standalone st0, phase = #phase st0,
                 sawDoctype = #sawDoctype st0, doctypeName = #doctypeName st0, dtd = #dtd st0,
-                elemStack = #elemStack st0, nsScope = #nsScope st0,
-                entStack = frame :: #entStack st0,
+                elemStack = #elemStack st0, elemDepth = #elemDepth st0, nsScope = #nsScope st0,
+                entStack = frame :: #entStack st0, entDepth = depth,
                 buf = #buf st0, idx = #idx st0, pos = #pos st0, tokStart = #tokStart st0, mode = LexNormal,
                 pendingTextRev = #pendingTextRev st0, pendingTextLen = #pendingTextLen st0,
                 pendingTextStart = #pendingTextStart st0, pendingTextCdata = #pendingTextCdata st0,
@@ -1479,14 +1573,12 @@ struct
                     (case f {publicId = publicId, systemId = resolvedSys, baseUri = entBase} of
                        SOME inp =>
                          let
+                           val maxIn = Option.map IntInf.fromInt (#maxInputBytes (XmlConfig.limitsOf cfg))
                            val (bytes, encOpt, subSys) =
                              case inp of
                                XmlConfig.Bytes {bytes, encoding, systemId = s} => (bytes, encoding, s)
                              | XmlConfig.Stream {stream, close, encoding, systemId = s} =>
-                                 (XmlInput.readAllBinStream
-                                    (stream, close,
-                                     Option.map IntInf.fromInt (#maxInputBytes (XmlConfig.limitsOf cfg)),
-                                     s, body :: entityNamesOf st0),
+                                 (XmlInput.readAllBinStream (stream, close, maxIn, s, body :: entityNamesOf st0),
                                   encoding, s)
                            val nextBase = case subSys of SOME s => SOME s | NONE => SOME resolvedSys
                            val (decl, text) =
@@ -1494,6 +1586,7 @@ struct
                                bytes = bytes, transportEnc = encOpt,
                                vmode = XmlConfig.versionModeOf cfg,
                                docVer = #docVer st0,
+                               maxInputBytes = maxIn,
                                source = nextBase, stack = body :: entityNamesOf st0
                              }
                          in
@@ -1524,7 +1617,38 @@ struct
               end
           | NONE =>
               (case XmlDtdParse.predefinedEntity (cfg, body) of
-                 SOME v => emitText (st0, v, false, true, spStart, spEnd, evsRev0)
+                 SOME v =>
+                   let
+                     val st1 =
+                       if size v > size body + 2 then
+                         let
+                           val added = size v
+                           val nb =
+                             case #maxExpandedBytes limits of
+                               SOME lim =>
+                                 if added > lim - #expBytes st0 then
+                                   raiseErr (st0, XmlPos.Limit, "LIMIT-EXPANDED-BYTES",
+                                     "expanded entity byte limit exceeded", spStart, spEnd)
+                                 else #expBytes st0 + added
+                             | NONE => #expBytes st0 + added
+                         in
+                           {cfg = #cfg st0, input = #input st0, headerDone = #headerDone st0,
+                            docVer = #docVer st0, standalone = #standalone st0, phase = #phase st0,
+                            sawDoctype = #sawDoctype st0, doctypeName = #doctypeName st0, dtd = #dtd st0,
+                            elemStack = #elemStack st0, elemDepth = #elemDepth st0, nsScope = #nsScope st0,
+                            entStack = #entStack st0, entDepth = #entDepth st0,
+                            buf = #buf st0, idx = #idx st0, pos = #pos st0, tokStart = #tokStart st0, mode = #mode st0,
+                            pendingTextRev = #pendingTextRev st0, pendingTextLen = #pendingTextLen st0,
+                            pendingTextStart = #pendingTextStart st0, pendingTextCdata = #pendingTextCdata st0,
+                            pendingTextIgnorable = #pendingTextIgnorable st0,
+                            seenIds = #seenIds st0, pendingIdRefs = #pendingIdRefs st0,
+                            expCount = #expCount st0, expBytes = nb,
+                            fragmentMode = #fragmentMode st0, finished = #finished st0}
+                         end
+                       else st0
+                   in
+                     emitText (st1, v, false, true, spStart, spEnd, evsRev0)
+                   end
                | NONE =>
                    if validating then
                      raiseErr (st0, XmlPos.Validity, "VC-ENTITY-DECLARED",
@@ -1585,7 +1709,8 @@ struct
         cfg = #cfg st, input = #input st, headerDone = #headerDone st,
         docVer = #docVer st, standalone = #standalone st, phase = #phase st,
         sawDoctype = true, doctypeName = SOME (#name res), dtd = #dtd res,
-        elemStack = #elemStack st, nsScope = #nsScope st, entStack = #entStack st,
+        elemStack = #elemStack st, elemDepth = #elemDepth st, nsScope = #nsScope st,
+        entStack = #entStack st, entDepth = #entDepth st,
         buf = #buf st, idx = #idx st, pos = #pos st, tokStart = #tokStart st, mode = LexNormal,
         pendingTextRev = #pendingTextRev st, pendingTextLen = #pendingTextLen st,
         pendingTextStart = #pendingTextStart st, pendingTextCdata = #pendingTextCdata st,
@@ -1607,7 +1732,7 @@ struct
         else
           let
             val () =
-              if List.length (#elemStack st) <> #startDepth f then
+              if #elemDepth st <> #startDepth f then
                 raiseErr (st, XmlPos.WellFormedness, "WFC-ENTITY-BALANCE",
                   "entity '&" ^ #name f ^ ";' has unclosed element(s)", #pos st, #pos st)
               else if #mode st <> LexNormal then
@@ -1618,7 +1743,8 @@ struct
               cfg = #cfg st, input = #input st, headerDone = #headerDone st,
               docVer = #docVer st, standalone = #standalone st, phase = #phase st,
               sawDoctype = #sawDoctype st, doctypeName = #doctypeName st, dtd = #dtd st,
-              elemStack = #elemStack st, nsScope = #nsScope st, entStack = rest,
+              elemStack = #elemStack st, elemDepth = #elemDepth st, nsScope = #nsScope st,
+              entStack = rest, entDepth = #entDepth st - 1,
               buf = #buf st, idx = #idx st, pos = #pos st, tokStart = #tokStart st, mode = #mode st,
               pendingTextRev = #pendingTextRev st, pendingTextLen = #pendingTextLen st,
               pendingTextStart = #pendingTextStart st, pendingTextCdata = #pendingTextCdata st,
@@ -1765,7 +1891,29 @@ struct
                   raiseErr (st, XmlPos.WellFormedness, "WFC-PROLOG-CDATA",
                     "CDATA section is not allowed outside the root element", #tokStart st, p1)
                 else
-                  runLoop (setActiveIdx (st, curIdx + 1, p1, LexCData), isEof, evsRev0)
+                  let
+                    val () =
+                      if XmlConfig.validationOf (#cfg st) = XmlConfig.Validating then
+                        case #elemStack st of
+                          top :: _ =>
+                            (case #elemDecl top of
+                               SOME decl =>
+                                 (case #spec decl of
+                                    XmlDtdCore.EmptySpec =>
+                                      raiseErr (st, XmlPos.Validity, "VC-ELEM-VALID",
+                                        "CDATA section is not allowed inside EMPTY element '" ^ #rawName top ^ "'",
+                                        #tokStart st, p1)
+                                  | XmlDtdCore.ChildrenSpec _ =>
+                                      raiseErr (st, XmlPos.Validity, "VC-ELEM-VALID",
+                                        "CDATA section is not allowed inside element-only element '" ^ #rawName top ^ "'",
+                                        #tokStart st, p1)
+                                  | _ => ())
+                             | NONE => ())
+                        | [] => ()
+                      else ()
+                  in
+                    runLoop (setActiveIdx (st, curIdx + 1, p1, LexCData), isEof, evsRev0)
+                  end
               else if s = "DOCTYPE" then
                 runLoop (setActiveIdx (st, curIdx + 1, p1, LexDoctype {accRev = [], len = 0, sub = DtOuter NONE}), isEof, evsRev0)
               else if String.isPrefix s "--" orelse String.isPrefix s "[CDATA[" orelse String.isPrefix s "DOCTYPE" then
@@ -1981,7 +2129,7 @@ struct
                   let val c = String.sub (curBuf, i)
                   in
                     if c = #";" then SOME i
-                    else if c = #"<" orelse c = #"&" orelse c = #" " orelse c = #"\n" orelse c = #"\t" then
+                    else if c = #"<" orelse c = #"&" orelse c = #" " orelse c = #"\n" orelse c = #"\t" orelse c = #"\r" then
                       raiseErr (st, XmlPos.WellFormedness, "WFC-REF",
                         "unterminated or invalid character/entity reference", #tokStart st, adv (curIdx, i + 1))
                     else scan (i + 1)
@@ -2116,7 +2264,8 @@ struct
           ([], {cfg = #cfg st, input = inp', headerDone = #headerDone st,
                 docVer = #docVer st, standalone = #standalone st, phase = #phase st,
                 sawDoctype = #sawDoctype st, doctypeName = #doctypeName st, dtd = #dtd st,
-                elemStack = #elemStack st, nsScope = #nsScope st, entStack = #entStack st,
+                elemStack = #elemStack st, elemDepth = #elemDepth st, nsScope = #nsScope st,
+                entStack = #entStack st, entDepth = #entDepth st,
                 buf = #buf st, idx = #idx st, pos = #pos st, tokStart = #tokStart st, mode = #mode st,
                 pendingTextRev = #pendingTextRev st, pendingTextLen = #pendingTextLen st,
                 pendingTextStart = #pendingTextStart st, pendingTextCdata = #pendingTextCdata st,
@@ -2142,7 +2291,8 @@ struct
               cfg = #cfg st, input = inp', headerDone = true,
               docVer = #version decl, standalone = #standalone decl, phase = #phase st,
               sawDoctype = #sawDoctype st, doctypeName = #doctypeName st, dtd = #dtd st,
-              elemStack = #elemStack st, nsScope = #nsScope st, entStack = #entStack st,
+              elemStack = #elemStack st, elemDepth = #elemDepth st, nsScope = #nsScope st,
+              entStack = #entStack st, entDepth = #entDepth st,
               buf = text, idx = 0, pos = bodyStartPos, tokStart = bodyStartPos, mode = #mode st,
               pendingTextRev = #pendingTextRev st, pendingTextLen = #pendingTextLen st,
               pendingTextStart = #pendingTextStart st, pendingTextCdata = #pendingTextCdata st,
@@ -2162,7 +2312,8 @@ struct
               cfg = #cfg st, input = inp', headerDone = #headerDone st,
               docVer = #docVer st, standalone = #standalone st, phase = #phase st,
               sawDoctype = #sawDoctype st, doctypeName = #doctypeName st, dtd = #dtd st,
-              elemStack = #elemStack st, nsScope = #nsScope st, entStack = #entStack st,
+              elemStack = #elemStack st, elemDepth = #elemDepth st, nsScope = #nsScope st,
+              entStack = #entStack st, entDepth = #entDepth st,
               buf = buf', idx = idx', pos = #pos st, tokStart = #tokStart st, mode = #mode st,
               pendingTextRev = #pendingTextRev st, pendingTextLen = #pendingTextLen st,
               pendingTextStart = #pendingTextStart st, pendingTextCdata = #pendingTextCdata st,
@@ -2191,7 +2342,8 @@ struct
                 cfg = #cfg st, input = inp', headerDone = true,
                 docVer = #version decl, standalone = #standalone decl, phase = #phase st,
                 sawDoctype = #sawDoctype st, doctypeName = #doctypeName st, dtd = #dtd st,
-                elemStack = #elemStack st, nsScope = #nsScope st, entStack = #entStack st,
+                elemStack = #elemStack st, elemDepth = #elemDepth st, nsScope = #nsScope st,
+                entStack = #entStack st, entDepth = #entDepth st,
                 buf = text, idx = 0, pos = bodyStartPos, tokStart = bodyStartPos, mode = #mode st,
                 pendingTextRev = #pendingTextRev st, pendingTextLen = #pendingTextLen st,
                 pendingTextStart = #pendingTextStart st, pendingTextCdata = #pendingTextCdata st,
@@ -2208,7 +2360,8 @@ struct
                 cfg = #cfg st, input = inp', headerDone = #headerDone st,
                 docVer = #docVer st, standalone = #standalone st, phase = #phase st,
                 sawDoctype = #sawDoctype st, doctypeName = #doctypeName st, dtd = #dtd st,
-                elemStack = #elemStack st, nsScope = #nsScope st, entStack = #entStack st,
+                elemStack = #elemStack st, elemDepth = #elemDepth st, nsScope = #nsScope st,
+                entStack = #entStack st, entDepth = #entDepth st,
                 buf = buf', idx = idx', pos = #pos st, tokStart = #tokStart st, mode = #mode st,
                 pendingTextRev = #pendingTextRev st, pendingTextLen = #pendingTextLen st,
                 pendingTextStart = #pendingTextStart st, pendingTextCdata = #pendingTextCdata st,
@@ -2433,6 +2586,8 @@ struct
     opts : write_options,
     emit : string -> unit,
     wroteDecl : bool ref,
+    wroteAny : bool ref,
+    sawDoctype : bool ref,
     sawRoot : bool ref,
     closedRoot : bool ref,
     stack : (XmlName.qname * string) list ref,
@@ -2444,7 +2599,8 @@ struct
     let
       val w : writer = {
         opts = opts, emit = emit,
-        wroteDecl = ref false, sawRoot = ref false, closedRoot = ref false,
+        wroteDecl = ref false, wroteAny = ref false, sawDoctype = ref false,
+        sawRoot = ref false, closedRoot = ref false,
         stack = ref [], pending = ref NoOpen, trailingBrackets = ref 0
       }
       val () =
@@ -2454,6 +2610,7 @@ struct
             val encStr = Encoding.name (#encoding opts)
           in
             #wroteDecl w := true;
+            #wroteAny w := true;
             emit ("<?xml version=\"" ^ vstr ^ "\" encoding=\"" ^ encStr ^ "\"?>")
           end
         else ()
@@ -2520,17 +2677,20 @@ struct
   fun writeEvent (w : writer, ev : event) : unit =
     let
       val ver = #version (#opts w)
+      val escNonAscii = (#encoding (#opts w) = Encoding.Ascii)
       val emit = #emit w
     in
       case ev of
         XmlDecl {version, encoding, standalone} =>
-          if !(#wroteDecl w) orelse !(#sawRoot w) then ()
+          if !(#wroteDecl w) then ()
+          else if !(#wroteAny w) orelse !(#sawRoot w) then
+            raise serError "SER-XMLDECL" "XML declaration must appear at start of document"
           else
             let
               val vstr = case version of XmlName.V1_0 => "1.0" | XmlName.V1_1 => "1.1"
               val encPart =
                 case encoding of
-                  SOME e => " encoding=\"" ^ e ^ "\""
+                  SOME e => (validateEncName e; " encoding=\"" ^ e ^ "\"")
                 | NONE => ""
               val sdPart =
                 case standalone of
@@ -2539,18 +2699,22 @@ struct
                 | NONE => ""
             in
               #wroteDecl w := true;
+              #wroteAny w := true;
               emit ("<?xml version=\"" ^ vstr ^ "\"" ^ encPart ^ sdPart ^ "?>")
             end
       | Doctype {name, publicId, systemId, ...} =>
           let
             val () = if !(#sawRoot w) then raise serError "SER-DOCTYPE" "DOCTYPE after root element" else ()
+            val () = if !(#sawDoctype w) then raise serError "SER-DOCTYPE" "duplicate DOCTYPE declaration" else ()
             val () = if not (XmlName.isName name) then raise serError "SER-NAME" "invalid DOCTYPE name" else ()
             val ext =
               case (publicId, systemId) of
-                (SOME p, SOME s) => " PUBLIC \"" ^ p ^ "\" \"" ^ s ^ "\""
-              | (NONE, SOME s) => " SYSTEM \"" ^ s ^ "\""
+                (SOME p, SOME s) => " PUBLIC " ^ quotePubid p ^ " " ^ quoteLiteral (ver, s)
+              | (NONE, SOME s) => " SYSTEM " ^ quoteLiteral (ver, s)
               | _ => ""
           in
+            #sawDoctype w := true;
+            #wroteAny w := true;
             emit ("<!DOCTYPE " ^ name ^ ext ^ ">")
           end
       | StartElement {name, namespaces, attributes, ...} =>
@@ -2562,6 +2726,7 @@ struct
                 raise serError "SER-ROOT" "cannot start second root element"
               else ()
             val () = #sawRoot w := true
+            val () = #wroteAny w := true
             val qstr = validateQName name
             val () =
               if null namespaces andalso null attributes then
@@ -2571,32 +2736,29 @@ struct
                   val buf = CharBuf.new 128
                   val () = CharBuf.pushChar (buf, #"<")
                   val () = CharBuf.pushString (buf, qstr)
-                  val seenNames = ref ([] : string list)
-                  fun seenExists k xs =
-                    case xs of
-                      [] => false
-                    | y :: ys => y = k orelse seenExists k ys
+                  val seenNames = ref (XmlMap.empty : unit XmlMap.map)
                   fun addAttr (aname, aval) =
-                    if seenExists aname (!seenNames) then
-                      raise serError "SER-DUP-ATTR" ("duplicate attribute '" ^ aname ^ "'")
-                    else
-                      let
-                        val esc = escapeAttr (ver, false, aval)
-                      in
-                        seenNames := aname :: !seenNames;
-                        CharBuf.pushChar (buf, #" ");
-                        CharBuf.pushString (buf, aname);
-                        CharBuf.pushString (buf, "=\"");
-                        CharBuf.pushString (buf, esc);
-                        CharBuf.pushChar (buf, #"\"")
-                      end
+                    case XmlMap.find (!seenNames, aname) of
+                      SOME _ =>
+                        raise serError "SER-DUP-ATTR" ("duplicate attribute '" ^ aname ^ "'")
+                    | NONE =>
+                        let
+                          val esc = escapeAttr (ver, escNonAscii, aval)
+                        in
+                          seenNames := XmlMap.insert (!seenNames, aname, ());
+                          CharBuf.pushChar (buf, #" ");
+                          CharBuf.pushString (buf, aname);
+                          CharBuf.pushString (buf, "=\"");
+                          CharBuf.pushString (buf, esc);
+                          CharBuf.pushChar (buf, #"\"")
+                        end
                   val () =
                     List.app
                       (fn {prefix, uri} =>
                         case prefix of
                           NONE => addAttr ("xmlns", uri)
                         | SOME p =>
-                            if not (XmlName.isNCName p) then
+                            if not (XmlName.isNCName p) orelse p = "xmlns" then
                               raise serError "SER-NAME" ("invalid namespace prefix '" ^ p ^ "'")
                             else addAttr ("xmlns:" ^ p, uri))
                       namespaces
@@ -2642,7 +2804,7 @@ struct
             val () = closePendingStart w
           in
             if size text > 0 then
-              let val (esc, br) = escapeTextWithState (ver, false, !(#trailingBrackets w), text)
+              let val (esc, br) = escapeTextWithState (ver, escNonAscii, !(#trailingBrackets w), text)
               in #trailingBrackets w := br; emit esc end
             else ()
           end
@@ -2651,6 +2813,7 @@ struct
             val () = #trailingBrackets w := 0
             val () = closePendingStart w
             val () = validateComment (ver, body)
+            val () = #wroteAny w := true
           in
             emit ("<!--" ^ body ^ "-->")
           end
@@ -2659,6 +2822,7 @@ struct
             val () = #trailingBrackets w := 0
             val () = closePendingStart w
             val () = validatePI (ver, target, data)
+            val () = #wroteAny w := true
           in
             if size data = 0 then emit ("<?" ^ target ^ "?>")
             else emit ("<?" ^ target ^ " " ^ data ^ "?>")
@@ -2671,6 +2835,7 @@ struct
               if not (XmlName.isName name) then
                 raise serError "SER-NAME" ("invalid entity reference name '" ^ name ^ "'")
               else ()
+            val () = #wroteAny w := true
           in
             emit ("&" ^ name ^ ";")
           end

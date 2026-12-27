@@ -46,36 +46,56 @@ struct
       go (0, 0, NONE)
     end
 
+  datatype pframe = FNot | FParen | FAnd of filter | FOr of filter
+
   fun parse s =
     let
-      fun orE ts = orRest (andE ts)
-      and orRest (e, "|" :: ts) = let val (e', ts) = andE ts in orRest (Or (e, e'), ts) end
-        | orRest r = r
-      and andE ts = andRest (unary ts)
-      and andRest (e, "&" :: ts) = let val (e', ts) = unary ts in andRest (And (e, e'), ts) end
-        | andRest r = r
-      and unary ("!" :: ts) = let val (e, ts) = unary ts in (Not e, ts) end
-        | unary ("(" :: ts) = (case orE ts of (e, ")" :: ts) => (e, ts) | _ => raise Parse "a ( without its )")
-        | unary (w :: ts) =
+      fun atom w =
+        if String.isPrefix "tag:" w then Tag (String.extract (w, 4, NONE))
+        else if String.isPrefix "way:" w then Tag w
+        else if hasWildcard w then Wild w
+        else Substr w
+      fun expectUnary ("!" :: ts, fs) = expectUnary (ts, FNot :: fs)
+        | expectUnary ("(" :: ts, fs) = expectUnary (ts, FParen :: fs)
+        | expectUnary ([], _) = raise Parse "the filter ends too early"
+        | expectUnary (w :: ts, fs) =
             if w = ")" orelse w = "&" orelse w = "|" then raise Parse ("an unexpected " ^ w)
-            else if String.isPrefix "tag:" w then (Tag (String.extract (w, 4, NONE)), ts)
-            else if String.isPrefix "way:" w then (Tag w, ts)
-            else if hasWildcard w then (Wild w, ts)
-            else (Substr w, ts)
-        | unary [] = raise Parse "the filter ends too early"
+            else reduceUnary (atom w, ts, fs)
+      and reduceUnary (e, ts, FNot :: fs) = reduceUnary (Not e, ts, fs)
+        | reduceUnary (e, ts, FAnd lhs :: fs) = reduceUnary (And (lhs, e), ts, fs)
+        | reduceUnary (e, "&" :: ts, fs) = expectUnary (ts, FAnd e :: fs)
+        | reduceUnary (e, ts, fs) = reduceOr (e, ts, fs)
+      and reduceOr (e, ts, FOr lhs :: fs) = reduceOr (Or (lhs, e), ts, fs)
+        | reduceOr (e, "|" :: ts, fs) = expectUnary (ts, FOr e :: fs)
+        | reduceOr (e, ")" :: ts, FParen :: fs) = reduceUnary (e, ts, fs)
+        | reduceOr (_, _, FParen :: _) = raise Parse "a ( without its )"
+        | reduceOr (e, [], []) = e
+        | reduceOr (_, t :: _, []) = raise Parse ("an unexpected " ^ t)
+        | reduceOr (_, _, _) = raise Parse "the filter ends too early"
     in
       case tokens s of
         [] => All
-      | ts => (case orE ts of (e, []) => e | (_, t :: _) => raise Parse ("an unexpected " ^ t))
+      | ts => expectUnary (ts, [])
     end
 
-  fun matches f {path, tags} =
-    case f of
-      All => true
-    | Substr p => String.isSubstring p path
-    | Wild p => matchWild (p, path)
-    | Tag t => List.exists (fn x => x = t) tags
-    | Not f => not (matches f {path = path, tags = tags})
-    | And (a, b) => matches a {path = path, tags = tags} andalso matches b {path = path, tags = tags}
-    | Or (a, b) => matches a {path = path, tags = tags} orelse matches b {path = path, tags = tags}
+  datatype mcont = KNot | KAnd of filter | KOr of filter
+
+  fun matches f info =
+    let
+      fun eval (All, ks) = apply (true, ks)
+        | eval (Substr p, ks) = apply (String.isSubstring p (#path info), ks)
+        | eval (Wild p, ks) = apply (matchWild (p, #path info), ks)
+        | eval (Tag t, ks) = apply (List.exists (fn x => x = t) (#tags info), ks)
+        | eval (Not a, ks) = eval (a, KNot :: ks)
+        | eval (And (a, b), ks) = eval (a, KAnd b :: ks)
+        | eval (Or (a, b), ks) = eval (a, KOr b :: ks)
+      and apply (v, []) = v
+        | apply (v, KNot :: ks) = apply (not v, ks)
+        | apply (true, KAnd b :: ks) = eval (b, ks)
+        | apply (false, KAnd _ :: ks) = apply (false, ks)
+        | apply (true, KOr _ :: ks) = apply (true, ks)
+        | apply (false, KOr b :: ks) = eval (b, ks)
+    in
+      eval (f, [])
+    end
 end

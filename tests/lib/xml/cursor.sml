@@ -64,7 +64,15 @@ struct
       check ("preserveSpace root", XmlCursor.preserveSpace (XmlCursor.fromDocument doc));
       check ("preserveSpace override", not (XmlCursor.preserveSpace inner));
       check ("xmlLang inherited", XmlCursor.xmlLang inner = SOME "en");
-      check ("xmlLang reset", XmlCursor.xmlLang leaf = NONE)
+      check ("xmlLang reset", XmlCursor.xmlLang leaf = NONE);
+      let
+        val relDoc = Xml.parse "<a xml:base=\"dir/sub/\"><b xml:base=\"../page.xml\"/></a>"
+        val bRel = List.hd (XmlCursor.childElements (XmlCursor.fromDocument relDoc))
+      in
+        check ("stacked relative xml:base without docBaseUri",
+          Option.map Uri.toString (XmlCursor.baseUri bRel) = SOME "dir/page.xml");
+        check ("findById missing returns NONE", not (isSome (XmlCursor.findById (relDoc, "nope"))))
+      end
     end
 
   fun testEditing () =

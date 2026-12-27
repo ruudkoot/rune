@@ -141,29 +141,20 @@ struct
     else if v1 < v2 then GREATER
     else String.compare (s1, s2)
 
-  (* ---- Self-contained PageRank power iteration ---- *)
+  (* ---- Self-contained sparse PageRank power iteration (O(V + E) per iter) ---- *)
 
-  fun pageRank (n : int, weights : real array, damping : real, maxIter : int, tol : real) : real array =
+  fun pageRankSparse
+        (n : int, adj : (int * real) list vector, damping : real, maxIter : int, tol : real)
+        : real array =
     if n <= 0 then Array.array (0, 0.0)
     else
       let
         val nReal = Real.fromInt n
         val rank = Array.array (n, 1.0 / nReal)
         val nextRank = Array.array (n, 0.0)
-        val rowSums = Array.array (n, 0.0)
-        fun computeRowSums i =
-          if i >= n then ()
-          else
-            let
-              val base = i * n
-              fun sumCols (j, acc) =
-                if j >= n then acc
-                else sumCols (j + 1, acc + (if i = j then 0.0 else Array.sub (weights, base + j)))
-            in
-              Array.update (rowSums, i, sumCols (0, 0.0));
-              computeRowSums (i + 1)
-            end
-        val () = computeRowSums 0
+        val rowSums =
+          Vector.tabulate (n, fn i =>
+            List.foldl (fn ((j, w), acc) => if i = j then acc else acc + w) 0.0 (Vector.sub (adj, i)))
 
         fun step iter =
           if iter >= maxIter then ()
@@ -171,30 +162,33 @@ struct
             let
               fun calcDangling (i, acc) =
                 if i >= n then acc
-                else if Array.sub (rowSums, i) <= 0.0 then calcDangling (i + 1, acc + Array.sub (rank, i))
+                else if Vector.sub (rowSums, i) <= 0.0 then calcDangling (i + 1, acc + Array.sub (rank, i))
                 else calcDangling (i + 1, acc)
               val dangling = calcDangling (0, 0.0)
               val baseVal = (1.0 - damping + damping * dangling) / nReal
 
-              fun updateNode j =
+              fun initNext j =
                 if j >= n then ()
+                else (Array.update (nextRank, j, baseVal); initNext (j + 1))
+              val () = initNext 0
+
+              fun pushFrom i =
+                if i >= n then ()
                 else
-                  let
-                    fun sumIn (i, acc) =
-                      if i >= n then acc
-                      else
-                        let val rs = Array.sub (rowSums, i)
-                        in
-                          if i = j orelse rs <= 0.0 then sumIn (i + 1, acc)
-                          else
-                            let val w = Array.sub (weights, i * n + j)
-                            in sumIn (i + 1, acc + (w / rs) * Array.sub (rank, i)) end
-                        end
+                  let val rs = Vector.sub (rowSums, i)
                   in
-                    Array.update (nextRank, j, baseVal + damping * sumIn (0, 0.0));
-                    updateNode (j + 1)
+                    if rs > 0.0 then
+                      let val share = damping * Array.sub (rank, i) / rs
+                      in
+                        List.app (fn (j, w) =>
+                          if i <> j then
+                            Array.update (nextRank, j, Array.sub (nextRank, j) + share * w)
+                          else ()) (Vector.sub (adj, i))
+                      end
+                    else ();
+                    pushFrom (i + 1)
                   end
-              val () = updateNode 0
+              val () = pushFrom 0
 
               fun calcDiff (i, acc) =
                 if i >= n then acc
@@ -230,7 +224,11 @@ struct
         else if maxW < minW then NlpError.fail (NlpError.Format, "RAKE maxWords must be >= minWords")
         else if topK < 0 then NlpError.fail (NlpError.Format, "RAKE topK must be >= 0")
         else ()
-      val sentSpans = NlpSegment.sentenceBreakSpans text
+    in
+      if topK = 0 then []
+      else
+        let
+          val sentSpans = NlpSegment.sentenceBreakSpans text
       val phrasesRev = ref ([] : (string * string list) list)
 
       fun flushPhrase (origRev, normRev) =
@@ -306,8 +304,9 @@ struct
       val ranked =
         ListSort.sort (fn (a, b) => cmpRealDescStrAsc ((#phrase a, #score a), (#phrase b, #score b)))
           (StringMap.foldl (fn ((p, sc), acc) => {phrase = p, score = sc} :: acc) [] dedupMap)
-    in
-      takeK (topK, ranked)
+        in
+          takeK (topK, ranked)
+        end
     end
 
   (* ---- TextRank Keywords ---- *)
@@ -362,7 +361,10 @@ struct
         let
           val termToId =
             Vector.foldli (fn (i, w, m) => StringMap.insert (m, w, i)) StringMap.empty uniqueTerms
-          val adj = Array.array (numNodes * numNodes, 0.0)
+          val adjMaps : real IntMap.map array = Array.array (numNodes, IntMap.empty)
+          fun addUndir (u, v) =
+            (Array.update (adjMaps, u, IntMap.insertWith (op +) (Array.sub (adjMaps, u), v, 1.0));
+             Array.update (adjMaps, v, IntMap.insertWith (op +) (Array.sub (adjMaps, v), u, 1.0)))
           val nAll = Vector.length tokInfo
           fun addEdges i =
             if i >= nAll then ()
@@ -382,12 +384,7 @@ struct
                           if kj then
                             let val idJ = StringMap.lookup (termToId, lfj)
                             in
-                              if idI <> idJ then (
-                                Array.update (adj, idI * numNodes + idJ,
-                                  Array.sub (adj, idI * numNodes + idJ) + 1.0);
-                                Array.update (adj, idJ * numNodes + idI,
-                                  Array.sub (adj, idJ * numNodes + idI) + 1.0)
-                              ) else ()
+                              if idI <> idJ then addUndir (idI, idJ) else ()
                             end
                           else ();
                           inner (j + 1)
@@ -398,7 +395,8 @@ struct
                   end
               end
           val () = addEdges 0
-          val scores = pageRank (numNodes, adj, #damping opts, #maxIter opts, #tol opts)
+          val adjVec = Vector.tabulate (numNodes, fn i => IntMap.toList (Array.sub (adjMaps, i)))
+          val scores = pageRankSparse (numNodes, adjVec, #damping opts, #maxIter opts, #tol opts)
           val termScoreMap =
             Vector.foldli (fn (i, w, m) => StringMap.insert (m, w, Array.sub (scores, i)))
               StringMap.empty uniqueTerms
@@ -495,11 +493,14 @@ struct
       collect (0, 0, [])
     end
 
-  fun rankSummarySentences (opts : summarize_options, sents : (int * string * string list) vector, sim : real array)
+  val maxSummarySents = 2048
+
+  fun rankSummarySentences
+        (opts : summarize_options, sents : (int * string * string list) vector, adj : (int * real) list vector)
       : ranked_sentence list =
     let
       val n = Vector.length sents
-      val ranks = pageRank (n, sim, #damping opts, #maxIter opts, #tol opts)
+      val ranks = pageRankSparse (n, adj, #damping opts, #maxIter opts, #tol opts)
       val items =
         List.tabulate (n, fn i =>
           let val (idx, txt, _) = Vector.sub (sents, i)
@@ -523,10 +524,11 @@ struct
       if n = 0 orelse #topK opts = 0 then []
       else
         let
+          val () = NlpLimits.checkCap ("summarySentences", maxSummarySents, n)
           val sets =
             Vector.map (fn (_, _, ws) =>
               List.foldl (fn (w, s) => StringSet.add (s, w)) StringSet.empty ws) sents
-          val sim = Array.array (n * n, 0.0)
+          val adjArr : (int * real) list array = Array.array (n, [])
           fun fill i =
             if i >= n then ()
             else
@@ -551,8 +553,10 @@ struct
                             else Real.fromInt overlap / Real.fromInt (li + lj)
                           end
                     in
-                      Array.update (sim, i * n + j, w);
-                      Array.update (sim, j * n + i, w);
+                      if w > 0.0 then (
+                        Array.update (adjArr, i, (j, w) :: Array.sub (adjArr, i));
+                        Array.update (adjArr, j, (i, w) :: Array.sub (adjArr, j))
+                      ) else ();
                       col (j + 1)
                     end
               in
@@ -561,7 +565,7 @@ struct
               end
           val () = fill 0
         in
-          rankSummarySentences (opts, sents, sim)
+          rankSummarySentences (opts, sents, Array.vector adjArr)
         end
     end
 
@@ -584,6 +588,7 @@ struct
       if n = 0 orelse #topK opts = 0 then []
       else
         let
+          val () = NlpLimits.checkCap ("summarySentences", maxSummarySents, n)
           val docs = Vector.foldr (fn ((_, _, ws), acc) => ws :: acc) [] sents
           val tfidfOpts : NlpStats.tfidf_options = {
             vocab = NlpStats.defaultVocabOptions,
@@ -593,7 +598,7 @@ struct
           }
           val (_, mat) = NlpStats.fitTransformTfidf tfidfOpts docs
           val rows = Vector.tabulate (n, fn i => NlpStats.csrRow (mat, i))
-          val sim = Array.array (n * n, 0.0)
+          val adjArr : (int * real) list array = Array.array (n, [])
           fun fill i =
             if i >= n then ()
             else
@@ -604,8 +609,10 @@ struct
                   else
                     let val w = Real.max (0.0, sparseDot (ri, Vector.sub (rows, j)))
                     in
-                      Array.update (sim, i * n + j, w);
-                      Array.update (sim, j * n + i, w);
+                      if w > 0.0 then (
+                        Array.update (adjArr, i, (j, w) :: Array.sub (adjArr, i));
+                        Array.update (adjArr, j, (i, w) :: Array.sub (adjArr, j))
+                      ) else ();
                       col (j + 1)
                     end
               in
@@ -614,7 +621,7 @@ struct
               end
           val () = fill 0
         in
-          rankSummarySentences (opts, sents, sim)
+          rankSummarySentences (opts, sents, Array.vector adjArr)
         end
     end
 
@@ -677,9 +684,14 @@ struct
                   case StringMap.find (!vocabCounts, tok) of
                     SOME a => a
                   | NONE =>
-                      let val _ = NlpLimits.checkCap ("vocabSize", #maxVocabSize NlpLimits.defaults,
-                                    StringMap.size (!vocabCounts) + 1)
-                          val a = Array.array (numClasses, 0)
+                      let
+                        val nextV = StringMap.size (!vocabCounts) + 1
+                        val () = NlpLimits.checkCap ("vocabSize", #maxVocabSize NlpLimits.defaults, nextV)
+                        val () =
+                          if numClasses > 0 andalso nextV > 16777216 div numClasses then
+                            NlpError.fail (NlpError.LimitExceeded, "Naive Bayes parameter table exceeds cap")
+                          else ()
+                        val a = Array.array (numClasses, 0)
                       in vocabCounts := StringMap.insert (!vocabCounts, tok, a); a end
               in
                 Array.update (arr, ci, Array.sub (arr, ci) + 1);
@@ -852,6 +864,14 @@ struct
       val numSamples = #rows xMat
       val numFeat = #cols xMat
       val stride = numFeat + 1
+      val () =
+        if numClasses > 0 andalso stride > 16777216 div numClasses then
+          NlpError.fail (
+            NlpError.LimitExceeded,
+            "Logistic parameter table (" ^ Int.toString numClasses ^ "x" ^ Int.toString stride
+            ^ ") exceeds cap 16777216"
+          )
+        else ()
       val dim = numClasses * stride
       val w = Array.array (dim, 0.0)
     in
@@ -1053,6 +1073,7 @@ struct
                 val slope0 = dotArr (g, dir)
                 val slope =
                   if slope0 >= 0.0 then (
+                    histRef := [];
                     Array.copy {src = g, dst = dir, di = 0};
                     Array.modify (fn v => ~v) dir;
                     ~(dotArr (g, g))
@@ -1342,7 +1363,7 @@ struct
                   NONE => acc
                 | SOME k =>
                     let
-                      val w = String.substring (item, 0, k)
+                      val w = CaseFold.toLowerString (String.substring (item, 0, k))
                       val v = parseRealVal (String.substring (item, k + 1, n - k - 1))
                     in
                       StringMap.insert (acc, w, v)
@@ -1506,14 +1527,14 @@ struct
                                          let
                                            val s = scalarIncDec (prevW, v, capDiff) * dec
                                            val vNext =
-                                             if d = 3 andalso Vector.sub (wordsLower, startI - d) = "never"
+                                             if d = 3 andalso prevLw = "never"
                                                 andalso (Vector.sub (wordsLower, startI - 2) = "so"
                                                          orelse Vector.sub (wordsLower, startI - 2) = "this") then
-                                               v + s * 1.25
-                                             else if d = 2 andalso Vector.sub (wordsLower, startI - d) = "never"
+                                               v * 1.5
+                                             else if d = 2 andalso prevLw = "never"
                                                      andalso (Vector.sub (wordsLower, startI - 1) = "so"
                                                               orelse Vector.sub (wordsLower, startI - 1) = "this") then
-                                               v + s * 1.25
+                                               v * 1.25
                                              else
                                                v + s
                                          in

@@ -32,8 +32,8 @@ val d = MathData.parseDatum (MathBudget.default, "[[0, -1, 1, -10, -20], 11]")
 
 | Signature |  |
 | --- | --- |
-| [`MATH_DATA`](sig/MATH_DATA.md) | Bounded pure-SML loader for optional external mathematical data packages (`elldata`, `seadata`, `galdata`, `galpol`, `nflistdata`, `nftables`), supporting plain-text and bounded `.gz` files with zero hardcoded host paths. |
-| [`MATH_TABLES`](sig/MATH_TABLES.md) | Consolidated pure-lookup hooks for optional external PARI/GP mathematical data packages (`seadata`, `elldata`, `galdata`, `galpol`, `nflistdata`, `nftables`), bridging [`MathData`](str/MathData.md) (`lib/math/data`) to pure `lib/math/{poly,nf,curve}`. |
+| [`MATH_DATA`](sig/MATH_DATA.md) | Bounded pure-SML loader for optional external PARI/GP math data packages. |
+| [`MATH_TABLES`](sig/MATH_TABLES.md) | Consolidated pure-lookup hooks for external PARI/GP math data packages. |
 
 ---
 
