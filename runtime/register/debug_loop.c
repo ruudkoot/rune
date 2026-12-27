@@ -19,6 +19,7 @@
 #define BACKWARD(t) ((void)(t))
 #define RESUME_NATIVE(f, at_pc) ((void)(f), (void)(at_pc))
 #define RETURN_NATIVE(at_) ((void)(at_))
+#define FIBER_GOES_ON() ((void)0)   /* (a program with native code has no debugger) */
 #define RETURN_LANDING(w, v) ((void)(w), (void)(v))
 #define RAISED() NEXT
 #define NEW_PROGRAM() ((void)jit)

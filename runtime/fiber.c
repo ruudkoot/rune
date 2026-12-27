@@ -36,12 +36,14 @@
 #define FIBER_STACK_KEPT 256
 #define FIBER_HANDLERS_KEPT 16
 
-/* Whether this VM runs fibers (D2, D3): the register VM's loop and JIT do;
-   the stack VM and native code do not, nor a 32-bit VM, a big-endian one or
-   one without a system under it, which have one fiber, the first. */
+/* Whether this VM runs fibers (D2, D3): the register VM's loop and JIT do,
+   and native code that was made for them (rune --native, of a program that
+   can spawn one: docs/native.md, Fibers); the stack VM and any other native
+   code do not, nor a 32-bit VM, a big-endian one or one without a system
+   under it, which have one fiber, the first. */
 int vm_fibers(const VM *vm) {
 #if UINTPTR_MAX > UINT32_MAX && (!defined(__BYTE_ORDER__) || __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__)
-    return isa_fibers && !vm->shared->jit.native && !vm->shared->linked;
+    return isa_fibers && vm->shared->native_code != NATIVE_CODE_PLAIN;
 #else
     (void)vm;
     return 0;
@@ -108,6 +110,7 @@ static void fiber_on(VM *vm, Fiber *f) {
     __atomic_thread_fence(__ATOMIC_SEQ_CST);   /* (an interrupt's handler makes it 0: vm_clean_stack) */
 #endif
     fiber_slice(vm);
+    vm->shared->sched.polled = 0;
     if (vm_asked(vm) | f->pending) polls_again(vm);
     vm->shared->sched.switches++;
 }
@@ -116,12 +119,15 @@ static inline int fiber_run(VM *vm, Fiber *f) {
     return f->again ? comes_back(vm) : PRIM_SWITCHED;
 }
 /* the running fiber's context saved, and the fiber on the list of those
-   that ran (D40); from here on it may be made runnable */
+   that ran (D40); from here on it may be made runnable. Where native code
+   called the C that leaves, it goes on there (VM.landing), and its frame
+   waits at that place's pc, by which the collector knows what is live */
 static void hold_thunks(VM *vm);
 static inline void fiber_leaves(VM *vm, Fiber *f) {
     if (vm->prog.reruns) hold_thunks(vm);
+    if (vm->landing) vm->pc = vm->landing_pc;
     fiber_save(vm, f);
-    f->at = NULL;
+    f->at = vm->landing;
     f->rounding = vm->rounding;
     fiber_touch(vm, f);
 }
@@ -537,6 +543,10 @@ static inline Fiber *next_fiber(VM *vm) {
     return f ? f : idle(vm);
 }
 
+/* f has raised as it came back: compiled code goes on with it at the handler
+   that vm_raise popped, whose entry is still there, and not where it left --
+   native code's handlers have no other place than that */
+static inline void raised_at(VM *vm, Fiber *f) { f->at = vm->handlers[vm->hp].native; }
 /* The running fiber has come back to a wait that is over (Fiber.again): the
    interrupt that cut it raised, or the primitive that it waits in called
    again, on the arguments it left on its stack, with the operation it waited
@@ -568,15 +578,19 @@ static int comes_back(VM *vm) {
         if (again & AGAIN_CUT) {
             if (op && op->drop) op->drop(op->result, op->data, op->room);   /* (a call that was never made) */
             fiber_op_free(vm, op);
-            f->at = NULL;   /* (one that parked in compiled code would go on there) */
             vm_interrupt(vm);
+            raised_at(vm, f);
             return PRIM_SWITCHED;
         }
         if (!prim) return PRIM_SWITCHED;
         s->answer = op;
         s->coming = 1;
+        vm->landing = f->at;   /* (should it wait once more) */
+        vm->landing_pc = vm->pc;
         int r = prim_table[prim - 1](vm);
+        vm->landing = NULL;
         s->coming = 0;
+        if (r == 1) raised_at(vm, f);
         if (r != PRIM_WAITS) return PRIM_SWITCHED;
         fiber_on(vm, next_fiber(vm));
         if (!vm->fiber->again) return PRIM_SWITCHED;
@@ -785,6 +799,7 @@ static Fiber *fiber_new(VM *vm, size_t need) {
 
 void fiber_dropped(VM *vm, Fiber *f) {
     Fibers *s = &vm->shared->sched;
+    if (f->raw) s->bytes -= f->stack_cap * sizeof *f->raw;
     if (f->stack_cap > FIBER_STACK_KEPT) {
         s->bytes -= f->stack_cap * sizeof *f->stack;
         free(f->stack);
@@ -1029,6 +1044,7 @@ int fiber_spawn(VM *vm) {
         own_thunks(vm);
         files_shared(vm);
         fiber_slice(vm);
+        if (s->polls) vm_ask_turn(vm);
     }
     if (!s->monitored) fiber_monitor_start(vm);
     Fiber *f = fiber_new(vm, need > FIBER_STACK ? need : FIBER_STACK);
@@ -1105,8 +1121,10 @@ int fiber_turn(VM *vm, uint32_t len) {
     turn(vm);
     Fiber *f = next_ready(s), *me = vm->fiber;
     if (!f) { sys_set_errno(why); return 0; }
-    vm->pc -= len;
-    vm->instructions--;
+    if (len) {
+        vm->pc -= len;
+        vm->instructions--;
+    }
     fiber_leaves(vm, me);
     me->kept_errno = why;
     me->again = AGAIN_ERRNO;
@@ -1133,7 +1151,7 @@ static int waits_behind(VM *vm, uint32_t len, int e) {
         if (vm->callback_depth) { file_room(vm, file_standard(vm, i)); continue; }
         if (cut_first(vm)) { (void)vm_interrupt(vm); return 2; }
         vm->pc -= len;
-        vm->instructions--;
+        if (len) vm->instructions--;
         me->kept_errno = e;
         vm_push(vm, mk_imm((int64_t)len));
         lines_up(vm, l, mark, AGAIN_POLL | AGAIN_ERRNO);
@@ -1148,7 +1166,12 @@ static int waits_behind(VM *vm, uint32_t len, int e) {
    print left to it goes first; then the monitor's request (INTERRUPT_TURN),
    which is taken by it, and which another poll takes where the fiber waits.
    The monitor's come seldom, so what is over outside the program is asked
-   after at each; a wait is counted as any other */
+   after at each; a wait is counted as any other.
+
+   Under --slice=N with native code nobody asks but this, once and for all:
+   the request stands again after each, so that every poll comes here, and
+   each Nth of a fiber's is a turn (fiber.h, Preemption). len: 0 for native
+   code, which goes on where it says (VM.landing) and begins nothing again */
 int fiber_asked(VM *vm, uint32_t len) {
     int e = sys_errno();   /* before anything here asks the system, for whoever goes on */
     if (vm->fiber->pending & PENDING_BEHIND) {
@@ -1158,7 +1181,12 @@ int fiber_asked(VM *vm, uint32_t len) {
     }
     if (!(vm_asked(vm) & INTERRUPT_TURN)) return 0;
     vm_interrupt_bits(vm, INTERRUPT_TURN, 0);   /* taken, before the turn */
-    vm->shared->sched.turns = 0;
+    Fibers *s = &vm->shared->sched;
+    if (s->polls) {
+        vm_ask_turn(vm);
+        if (++s->polled < s->polls) return 0;
+        s->polled = 0;
+    } else s->turns = 0;
     return fiber_turn(vm, len);
 }
 

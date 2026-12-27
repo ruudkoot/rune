@@ -212,7 +212,8 @@ void fiber_alarm_given(VM *vm);
 /* ---- preemption (D10) ----
    A poll -- of a call, an ENTER, a jump back -- may give the worker to the
    next fiber that is ready, the running one going behind them, to go on
-   later from the poll's instruction, len bytes long, begun again. Nowhere
+   later from the poll's instruction, len bytes long, begun again (0 of
+   native code made ahead of time, which goes on behind it). Nowhere
    else is a fiber taken from the worker: what a function returns besides its
    first result travels in globals from its RET to its caller's reads
    of them, and no poll falls between.
@@ -231,7 +232,10 @@ void fiber_alarm_given(VM *vm);
    SLICE_OVER), and compiled code asks as the instruction begins, where its
    count is exact, and leaves the instruction to that loop
    (runtime/register/jit/compile.c, SLOW_SLICE). So a program makes the same
-   switches on every engine and in every run. */
+   switches on every engine and in every run. But for a run with native code
+   made ahead of time, which counts no instructions: there N polls are a
+   slice (Fibers.polls), each asking for the next, the same ones in every
+   run. */
 int fiber_turn(VM *vm, uint32_t len);
 /* A poll of which something was asked: the same, for the monitor; and before
    it the wait that a print left to the fiber's next poll, whether another

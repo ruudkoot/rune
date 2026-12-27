@@ -909,8 +909,11 @@ void isa_fiber_frame(VM *vm, Fiber *f, uint32_t start, Value closure) {
 }
 /* A fiber waits at the RESULT of a primitive that switched, whose live
    registers the table of the return points has (live.c), or at its first
-   instruction, where every register is a root */
+   instruction, where every register is a root; or where native code left it,
+   by that place's pc, whose table is native code's alone: of a frame that
+   the interpreter made of such a function (an image's) every slot is one */
 void isa_fiber_top(VM *vm) {
+    if (vm->prog.funcs[vm->func].native_slots && !vm->fiber->at) return;
     vm->top_frame = vm->stack + vm->fp;
     vm->top_live = reg_frame_live(vm, vm->func, vm->pc);
 }

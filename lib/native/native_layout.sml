@@ -65,6 +65,8 @@ sig
   val VM_ALLOC_LIMIT : int
   (* `VM_STACK_ROOM` is `offsetof(VM, stack_room)`. *)
   val VM_STACK_ROOM : int
+  (* `VM_RAW` is `offsetof(VM, raw)`. *)
+  val VM_RAW : int
   (* `VM_RAW_DELTA` is `offsetof(VM, raw_delta)`. *)
   val VM_RAW_DELTA : int
   (* `VM_INTERRUPT` is `offsetof(VM, interrupt)`. *)
@@ -99,6 +101,8 @@ sig
   val VM_DBG : int
   (* `VM_RAISE_MARK` is `offsetof(VM, raise_mark)`. *)
   val VM_RAISE_MARK : int
+  (* `VM_THUNKS` is `offsetof(VM, view.thunks)`. *)
+  val VM_THUNKS : int
   (* `SHARED_BUILTIN_EXNS` is `offsetof(VMShared, builtin_exns)`. *)
   val SHARED_BUILTIN_EXNS : int
   (* `SHARED_REAL_BOXES` is `offsetof(VMShared, real_boxes)`. *)
@@ -212,6 +216,10 @@ sig
   val REG_PAP : int
   (* `NATIVE_SLACK` is `NATIVE_SLACK`. *)
   val NATIVE_SLACK : int
+  (* `NATIVE_FIBER_SLACK` is `NATIVE_FIBER_SLACK`. *)
+  val NATIVE_FIBER_SLACK : int
+  (* `THUNKS_OWNED` is `THUNKS_OWNED`. *)
+  val THUNKS_OWNED : int
   (* `CHUNK_SIZE` is `CHUNK_SIZE`. *)
   val CHUNK_SIZE : int
   (* `GC_CARD_SHIFT` is `GC_CARD_SHIFT`. *)
@@ -236,14 +244,14 @@ end
 
 structure NativeLayout : NATIVE_LAYOUT =
 struct
-  val layoutKey = 342796305
+  val layoutKey = 459397796
   val VM_STACK = 32
   val VM_CHECKED = 224
   val VM_SP = 40
   val VM_STACK_CAP = 48
-  val VM_FRAMES = 1984
+  val VM_FRAMES = 2000
   val VM_FP = 16
-  val VM_FRAMES_CAP = 1992
+  val VM_FRAMES_CAP = 2008
   val VM_FP_LOW = 104
   val VM_HP = 272
   val VM_CONSTS = 144
@@ -262,6 +270,7 @@ struct
   val VM_GC_STRESS = 1144
   val VM_ALLOC_LIMIT = 80
   val VM_STACK_ROOM = 24
+  val VM_RAW = 240
   val VM_RAW_DELTA = 248
   val VM_INTERRUPT = 316
   val VM_FIBER = 120
@@ -279,9 +288,10 @@ struct
   val VM_SHARED = 112
   val VM_DBG = 208
   val VM_RAISE_MARK = 288
-  val SHARED_BUILTIN_EXNS = 1080
-  val SHARED_REAL_BOXES = 1216
-  val SHARED_LINKED = 1072
+  val VM_THUNKS = 228
+  val SHARED_BUILTIN_EXNS = 1096
+  val SHARED_REAL_BOXES = 1232
+  val SHARED_LINKED = 1088
   val FIBER_INTERRUPT_MASK = 88
   val FIBER_PENDING = 92
   val HANDLER_SIZE = 32
@@ -334,6 +344,8 @@ struct
   val REG_HEADER = 3
   val REG_PAP = ~1
   val NATIVE_SLACK = 256
+  val NATIVE_FIBER_SLACK = 96
+  val THUNKS_OWNED = 2
   val CHUNK_SIZE = 2097152
   val GC_CARD_SHIFT = 9
   val GC_BLOCK_SHIFT = 15

@@ -29,6 +29,7 @@
 #include "register/jit/compile.h"
 #include "register/jit/native_layout.h"
 #include "register/live.h"
+#include "fiber.h"
 #include "sys/sys.h"
 #include <math.h>
 #include <stdio.h>
@@ -115,7 +116,8 @@ static uint64_t nat_h_apply(VM *vm, int64_t cbo, int64_t nt) {
         target = stub;
         break;
     }
-    Value *at = vm->stack + cb + calls[target].need - NATIVE_SLACK;
+    size_t slack = vm_slack(vm);
+    Value *at = vm->stack + cb + calls[target].need - slack;
     if ((uintptr_t)at > vm_room_left(vm)) {
         /* a limit passed just now, by this call's own arguments: raised at
            the callee's poll, and the frame has room for its unit below */
@@ -154,11 +156,60 @@ static const void *nat_h_poll(VM *vm, int64_t entry) {
    poll, as tier 2's room check takes it (compile.c, SLOW_GROW): the
    answer nat_h_poll's. The code goes on past its check, never back to it:
    the room's limit stays 0 while an interrupt waits that the poll leaves
-   (vm_poll_soon). The address is native code's, NATIVE_SLACK values
+   (vm_poll_soon). The address is native code's, its slack (vm_slack)
    before what it wants. */
 static const void *nat_h_growp(VM *vm, const Value *at) {
     jit_h_grow(vm, at);
     return vm_asked(vm) ? nat_h_poll(vm, 1) : JIT_BACK;
+}
+
+/* ---- native code made for fibers (NAT_FIBERS; docs/native.md, Fibers) ----
+   Its calls into C that may give the worker to another fiber say where it
+   goes on with the one that made them: at, a landing, which is told what is
+   live there, by its pc. What C leaves the fiber there with is what the
+   code would find where the call came back: the frame, and the values that
+   the code put above it. The answer is nat_h_poll's, and goes for the fiber
+   that runs then: JIT_BACK the same, on where the call was made; else the
+   place, a landing or a handler of its code or the JIT's, or JIT_LEAVE, the
+   interpreter. */
+static inline void nat_leaves(VM *vm, const void *at, uint32_t pc) { vm->landing = at; vm->landing_pc = pc; }
+static inline const void *nat_goes_on(const VM *vm) { return vm->fiber->at ? vm->fiber->at : JIT_LEAVE; }
+/* a primitive that may do so, its arguments pushed */
+static const void *nat_h_switch(VM *vm, int64_t prim, const void *at, uint32_t pc) {
+    const void *native = vm->hp ? vm->handlers[vm->hp - 1].native : NULL;
+    nat_leaves(vm, at, pc);
+    int r = prim_table[prim](vm);
+    vm->landing = NULL;
+    if (r == 0) return JIT_BACK;
+    if (r == 1) return native ? native : JIT_LEAVE;
+    if (r != PRIM_SWITCHED) nat_h_fatal(vm, 5);
+    return nat_goes_on(vm);
+}
+/* A poll, which takes what it finds in the order of the interpreter's
+   (reg_poll_slow), but that a limit that waits is raised before a turn or a
+   wait: the code goes on past the check of the room, which is not claimed
+   then (jit_h_grow). errno is what it was before the poll, which may lie between
+   a primitive that failed and the one that asks why. */
+static const void *nat_h_pollf(VM *vm, int64_t entry, const void *at, uint32_t pc) {
+    const void *native = vm->hp ? vm->handlers[vm->hp - 1].native : NULL;
+    fiber_interrupt_found(vm);
+    if (entry && vm_limit_due(vm)) { vm_limit_raise(vm); return native ? native : JIT_LEAVE; }
+    if ((vm_asked(vm) & INTERRUPT_TURN) || (vm->fiber->pending & PENDING_BEHIND)) {
+        nat_leaves(vm, at, pc);
+        int r = fiber_asked(vm, 0);
+        vm->landing = NULL;
+        if (r == 2) return native ? native : JIT_LEAVE;
+        if (r) return nat_goes_on(vm);
+    }
+    if (!vm_interrupted(vm)) return JIT_BACK;
+    vm_interrupt(vm);
+    return native ? native : JIT_LEAVE;
+}
+static const void *nat_h_growf(VM *vm, const Value *want, const void *at, uint32_t pc) {
+    int why = sys_errno();
+    jit_h_grow(vm, want);
+    sys_set_errno(why);
+    return vm_asked(vm) ? nat_h_pollf(vm, 1, at, pc) : JIT_BACK;
 }
 
 /* nat_h_apply after the call's poll: a call through the general path may
@@ -210,6 +261,10 @@ static uint64_t helper_of(VM *vm, JitProgram *jit, const char *name) {
     if (strcmp(name, "raise") == 0) { const void *(*f)(VM *, int32_t) = jit_h_raise; FN(f); }
     if (strcmp(name, "fatal") == 0) { void (*f)(VM *, int64_t) = nat_h_fatal; FN(f); }
     if (strcmp(name, "store") == 0) { void (*f)(VM *, Value, int64_t, Value) = nat_h_store; FN(f); }
+    if (strcmp(name, "growf") == 0) { const void *(*f)(VM *, const Value *, const void *, uint32_t) = nat_h_growf; FN(f); }
+    if (strcmp(name, "pollf") == 0) { const void *(*f)(VM *, int64_t, const void *, uint32_t) = nat_h_pollf; FN(f); }
+    if (strcmp(name, "switch") == 0) { const void *(*f)(VM *, int64_t, const void *, uint32_t) = nat_h_switch; FN(f); }
+    if (strcmp(name, "raws") == 0) { void (*f)(VM *) = vm_raw_area; FN(f); }
     if (strcmp(name, "applyp") == 0) { uint64_t (*f)(VM *, int64_t, int64_t) = nat_h_applyp; FN(f); }
     if (strcmp(name, "mkreal") == 0) { Value (*f)(VM *, uint64_t) = nat_h_mkreal; FN(f); }
     if (strcmp(name, "mkint64") == 0) { Value (*f)(VM *, int64_t) = nat_h_mkint64; FN(f); }
@@ -283,7 +338,7 @@ static void nat_refuse(VM *vm, const char *path, const char *why) {
    landing, and of each sync its pc and its set, by which the collector
    finds what is live past the 64th in the frame that runs (vm_top_far;
    the first 64's word is VM.top_live) */
-enum { NAT_VERSION = 3, NAT_HEADER = 44, NAT_AARCH64 = 4, NAT_RAW = 8, NAT_ALIGN = JIT_TARGET == 2 ? 4096 : 16 };
+enum { NAT_VERSION = 3, NAT_HEADER = 44, NAT_AARCH64 = 4, NAT_RAW = 8, NAT_FIBERS = 16, NAT_ALIGN = JIT_TARGET == 2 ? 4096 : 16 };
 
 /* the words a mask of a frame of so many slots has past its first */
 static uint32_t nat_words(uint32_t frame) { return frame > 64 ? (frame - 1) / 64 : 0; }
@@ -480,7 +535,18 @@ void nat_load(VM *vm, JitProgram *jit) {
        their callers' native code (D29 B), which a frame the interpreter
        began would not read: refused where the program has begun */
     if (skipped && (flags & 1)) nat_refuse(vm, path, "results in registers, and the program begun");
-    /* flag 8: some keep reals in raw slots (D27 B), beside the stack */
+    /* flag 16: made for fibers. No instruction is counted, so that a slice
+       of --slice=N is N polls */
+    vm->shared->native_code = flags & NAT_FIBERS ? NATIVE_CODE_FIBERS : NATIVE_CODE_PLAIN;
+    if (vm->shared->slice) {
+        vm->shared->sched.polls = vm->shared->slice;
+        vm->shared->slice = 0;
+        vm->slice_end = UINT64_MAX;
+    }
+    if (vm_room_left(vm)) vm_room_again(vm);   /* (vm_slack) */
+    /* flag 8: some keep reals in raw slots (D27 B), beside the stack: the
+       first fiber's area, where another makes its own as it first enters such
+       a function */
     if (flags & NAT_RAW) vm_raw_area(vm);
     if (getenv("RUNE_NATIVE_STATS"))
         fprintf(stderr, "runevm: %s: %u functions, %u bytes of code%s%s\n", path, nnat - skipped, ncode,

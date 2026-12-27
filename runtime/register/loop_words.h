@@ -54,7 +54,7 @@ int reg_poll_slow(VM *vm, uint32_t len, int call);
 #define SLICE_OVER(len) \
     if (SLICED && RARELY(count >= vm->slice_end)) { \
         SYNC(); \
-        if (fiber_turn(vm, (len))) { RELOAD(); count = vm->instructions; RESUME_NATIVE(vm->func, pc); NEXT; } \
+        if (fiber_turn(vm, (len))) { RELOAD(); count = vm->instructions; FIBER_GOES_ON(); NEXT; } \
     } else (void)0
 /* the user's interrupt, where one waits and the mask lets it, raised at
    this instruction as RAISE raises (VM.interrupt; D11): at a jump back and
@@ -72,7 +72,7 @@ int reg_poll_slow(VM *vm, uint32_t len, int call);
         switch (reg_poll_slow(vm, (len), (call))) { \
         case 1: RELOAD(); RAISED(); NEXT; \
         case 2: return RUN_INTERP; \
-        case 3: RELOAD(); count = vm->instructions; RESUME_NATIVE(vm->func, pc); NEXT; \
+        case 3: RELOAD(); count = vm->instructions; FIBER_GOES_ON(); NEXT; \
         default: break; \
         } \
     } else (void)0
@@ -98,6 +98,14 @@ int reg_poll_slow(VM *vm, uint32_t len, int call);
     } while (0)
 /* a return into native code, at the address the frame kept */
 #define RETURN_NATIVE(at_) do { SYNC(); vm->jit_own.at = (at_); vm->jit_own.handed_native++; return RUN_NATIVE; } while (0)
+/* another fiber in the running one's place, the VM reloaded: on where it left
+   compiled code (Fiber.at), which of native code nothing else tells, or in
+   its function's code at pc, or here */
+#define FIBER_GOES_ON() \
+    do { \
+        if (jit && vm->fiber->at) RETURN_NATIVE(vm->fiber->at); \
+        RESUME_NATIVE(vm->func, pc); \
+    } while (0)
 /* a return into compiled code, at the landing of the return word w, which
    takes the value v from the VM (the enter stub) with the frame that
    returns as it is: its landing pops it (native-frames.md, M4) */
