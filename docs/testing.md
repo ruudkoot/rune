@@ -3945,6 +3945,12 @@ milestone that brings it (`waits for M16: ...`; `bin/rune-test list
 
 A build that changes what the VM does per object, for an experiment, keeps
 the second oracle as its acceptance test. The census VM of the heap-layout
+A row of the tier `library` is a rule of the Standard ML of `lib/concurrent`: a
+lock, a look repeated under it, a mask, or what is done for a fiber that an
+interrupt took away. Its edit is made in a copy of those libraries, a suite is
+compiled over them, at the level that the row's options name, and runs on the
+VM as it is, and has to fail or not to end.
+
 roadmap widens every object header by a word and hooks allocation, stores
 and the collector; it subtracts its extra word from the bytes it counts,
 so its `--count` line must equal the stock VM's on every workload, and its

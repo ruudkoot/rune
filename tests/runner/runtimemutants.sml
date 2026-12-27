@@ -16,7 +16,11 @@
    of the edited runtime, under a sanitizer or, for a rule of Windows'
    sources (the tier `windows`), for Windows, and has no VM. An edit of the
    back end (lib/native) is one of the compiler, which is built with it and
-   compiles the program that the VM, as it is, then runs. *)
+   compiles the program that the VM, as it is, then runs.
+
+   A rule of the libraries of lib/concurrent (the tier `library`) is of
+   Standard ML as well: a suite of theirs is compiled over the edited library,
+   and runs on the VM as it is. *)
 structure RuntimeMutants =
 struct
   open Sh
@@ -28,7 +32,7 @@ struct
   val file = "tests/concurrency/mutants.tsv"
   (* the tiers of tests for workers, in their order (docs/testing.md), and
      the suite as it is run on one worker *)
-  val tiers = ["workers", "heap", "tsan", "queues", "directed", "knob", "suite", "io", "windows"]
+  val tiers = ["workers", "heap", "tsan", "queues", "directed", "knob", "suite", "io", "windows", "library"]
 
   (* a text of the table, where a line break is \n, a tab \t and a backslash \\ *)
   fun unescape s =
@@ -64,8 +68,9 @@ struct
   fun runnable (m : mutant) = #run m <> "-"
   val ioTest = "tests/runtime/io_test"
   fun inC (m : mutant) = #1 (program m) = ioTest
+  fun inLibrary (m : mutant) = #tier m = "library"
   (* one of the compiler: its native back end *)
-  fun inCompiler (m : mutant) = String.isSuffix ".sml" (#file m)
+  fun inCompiler (m : mutant) = String.isSuffix ".sml" (#file m) andalso not (inLibrary m)
   (* what a mutant's sources are built into, under the name it has unedited;
      for the compiler's, the VM that runs what it makes *)
   fun built (m : mutant) =
@@ -111,7 +116,9 @@ struct
          else (ok (List.all (fn f => f <> "-") edit, "no edit"); ignore (edited (m, read (#file m))));
          if runnable m then
            (ok (getOpt (Int.fromString (#runs m), 0) > 0, "how many runs? " ^ #runs m);
-            if #tier m = "io" orelse #tier m = "windows" orelse inC m then ok (inC m, "not the test of its tier: " ^ #run m)
+            if inLibrary m <> String.isPrefix "lib/concurrent/" (#file m) then ok (false, "a library's rule is of the tier library: " ^ #file m)
+            else if inLibrary m then ok (exists (fromRoot (#1 (program m) ^ ".sml")), "no suite: " ^ #1 (program m))
+            else if #tier m = "io" orelse #tier m = "windows" orelse inC m then ok (inC m, "not the test of its tier: " ^ #run m)
             else ok (exists (fromRoot (#1 (program m) ^ ".sml")) andalso exists (fromRoot (#1 (program m) ^ ".expected")),
                      "no program with what it prints: " ^ #1 (program m)))
          else ok (#state m = "model", "nothing runs it"))
@@ -195,11 +202,36 @@ struct
     end
     handle CompilerMutants.Failed why => raise Failed why
 
+  (* a suite of lib/concurrent (tests/lib/concurrent/PART/NAME.sml) compiled
+     over the libraries in the directory lib: its part, and what its first line
+     names. Its status *)
+  fun suiteCompiled (lib, levels, src, rbc, log) =
+    let
+      val first = case lines (read src) of l :: _ => l | [] => ""
+      val named = case String.tokens Char.isSpace first of "(*" :: "libraries:" :: rest => List.filter (fn w => w <> "*)") rest | _ => []
+      val part = "concurrent/" ^ OS.Path.file (OS.Path.dir src)
+    in
+      exec {cmd = [fromRoot "bin/runevm", fromRoot "bin/rune.rbc", "--lib", lib] @ levels
+                  @ List.concat (List.map (fn l => ["--library", l]) (part :: named)) @ [src, "-o", rbc],
+            dir = SOME root, stdin = "", stdout = log, stderr = log, timeout = 600}
+    end
+  (* the libraries with the edit: lib/concurrent is a copy, the rest links *)
+  fun editedLibrary (dir, m : mutant) =
+    let
+      val () = (rmTree dir; mkdirs (dir ^ "/lib"))
+      val others = List.filter (fn l => l <> "concurrent") (entries (fromRoot "lib"))
+      fun must cmd = need (exec {cmd = cmd, dir = NONE, stdin = "", stdout = dir ^ "/cp.log", stderr = dir ^ "/cp.log", timeout = 60} = 0,
+                           #id m ^ ": the libraries are not copied: " ^ firstNonEmpty (dir ^ "/cp.log"))
+      val () = must (["ln", "-s"] @ List.map (fn l => fromRoot ("lib/" ^ l)) others @ [dir ^ "/lib/"])
+      val () = must ["cp", "-R", fromRoot "lib/concurrent", dir ^ "/lib/concurrent"]
+    in write (dir ^ "/" ^ #file m, edited (m, read (fromRoot (#file m)))) end
+
   fun compile () =
     let
       (* this system's compiler sees nothing of Windows' sources, and Rune's
-         takes a minute to compile: such an edit is compiled where it is run *)
-      val all = List.filter (fn m => #file m <> "-" andalso #tier m <> "windows" andalso not (inCompiler m)) (mutants ())
+         takes a minute to compile: such an edit is compiled where it is run,
+         and so is a library's *)
+      val all = List.filter (fn m => #file m <> "-" andalso #tier m <> "windows" andalso not (inCompiler m) andalso not (inLibrary m)) (mutants ())
       fun one (m : mutant) =
         let
           val dir = run ^ "/concurrency/compiled/" ^ #id m
@@ -216,47 +248,64 @@ struct
       val m = find id
       val () = need (runnable m, id ^ " has no run")
       val dir = run ^ "/concurrency/mutants/" ^ id
-      val vm = if inCompiler m then fromRoot (built m)
-               else (sources (dir, m); make (dir, m, [dir ^ "/" ^ OS.Path.file (built m)]); dir ^ "/" ^ OS.Path.file (built m))
       val (base, options) = program m
       val inC = inC m
-      (* the program, which --native among a run's options has made with its image *)
-      fun compile (compiler, side) =
+      val (levels, _) = leveled m
+      fun ofRuntime () =
         let
-          val out = dir ^ "/" ^ side ^ ".rbc" and log = dir ^ "/" ^ side ^ ".log"
-          val native = if List.exists (fn o' => o' = "--native") options then ["--native"] else []
-          val status = exec {cmd = compiler @ #1 (leveled m) @ ["--allow-prim"] @ native @ ["-o", out, fromRoot (base ^ ".sml")], dir = SOME root, stdin = "",
-                             stdout = log, stderr = log, timeout = 300}
-        in need (status = 0, base ^ ".sml does not compile: " ^ firstNonEmpty log); out end
-      val made = if inC then "" else (mkdirs dir; compile ([fromRoot "bin/rune"], "program"))
-      val edited = if inCompiler m then compile (CompilerMutants.compiler (compilerOf (dir, m)), "edited") else made
-      fun args program = if inC then [] else [program] @ words (fromRoot (base ^ ".args"))
+          val vm = if inCompiler m then fromRoot (built m)
+                   else (sources (dir, m); make (dir, m, [dir ^ "/" ^ OS.Path.file (built m)]); dir ^ "/" ^ OS.Path.file (built m))
+          (* the program, which --native among a run's options has made with its image *)
+          fun compile (compiler, side) =
+            let
+              val out = dir ^ "/" ^ side ^ ".rbc" and log = dir ^ "/" ^ side ^ ".log"
+              val native = if List.exists (fn o' => o' = "--native") options then ["--native"] else []
+              val status = exec {cmd = compiler @ levels @ ["--allow-prim"] @ native @ ["-o", out, fromRoot (base ^ ".sml")], dir = SOME root,
+                                 stdin = "", stdout = log, stderr = log, timeout = 300}
+            in need (status = 0, base ^ ".sml does not compile: " ^ firstNonEmpty log); out end
+          val made = if inC then "" else (mkdirs dir; compile ([fromRoot "bin/rune"], "program"))
+          val edited = if inCompiler m then compile (CompilerMutants.compiler (compilerOf (dir, m)), "edited") else made
+          fun args program = if inC then [] else [program] @ words (fromRoot (base ^ ".args"))
+        in {control = (fromRoot (built m), args made), mutant = (vm, args edited)} end
+      fun ofLibrary () =
+        let
+          val () = editedLibrary (dir, m)
+          fun side (name, lib) =
+            let val rbc = dir ^ "/" ^ name ^ ".rbc" and log = dir ^ "/" ^ name ^ ".log"
+            in
+              need (suiteCompiled (lib, levels, fromRoot (base ^ ".sml"), rbc, log) = 0, id ^ ": the " ^ name ^ " does not compile: " ^ firstNonEmpty log);
+              (fromRoot "bin/runevm", [rbc])
+            end
+        in {control = side ("control", fromRoot "lib"), mutant = side ("mutant", dir ^ "/lib")} end
+      val {control, mutant} = if inLibrary m then ofLibrary () else ofRuntime ()
       (* what is wrong with a run, if anything *)
-      fun wrong (side, vm, program) k =
+      fun wrong (side, (vm, args)) k =
         let
           val here = dir ^ "/" ^ side ^ "-" ^ Int.toString k
           val () = mkdirs here
           val status = execEnv (setEnv ("TSAN_OPTIONS", "log_path='" ^ here ^ "/tsan'"))
-                         {cmd = [vm] @ options @ args program, dir = SOME here, stdin = "", stdout = here ^ "/out",
-                          stderr = here ^ "/err", timeout = 300}
+                         {cmd = [vm] @ options @ args, dir = SOME here, stdin = "", stdout = here ^ "/out",
+                          stderr = here ^ "/err", timeout = if inLibrary m then 60 else 300}
+          fun failed () = List.find (fn l => String.isPrefix "FAIL" l) (lines (read (here ^ "/out")))
         in
           case LangChecks.tsanReports (here ^ "/err") of
             (report, _) :: _ => SOME report
           | [] =>
               if status = 124 then SOME "it does not end"
+              else if inLibrary m andalso isSome (failed ()) then failed ()
               else if status <> 0 then
                 SOME ("exit " ^ Int.toString status ^ " " ^ firstNonEmpty (if inC andalso firstNonEmpty (here ^ "/err") = "" then here ^ "/out" else here ^ "/err"))
-              else if inC then NONE
+              else if inC orelse inLibrary m then NONE
               else if not (same (here ^ "/out", fromRoot (base ^ ".expected"))) then SOME "another output"
               else NONE
         end
       val runs = valOf (Int.fromString (#runs m))
       fun first side = let fun go k = if k > runs then NONE else case wrong side k of NONE => go (k + 1) | SOME why => SOME (k, why) in go 1 end
-      val () = case first ("control", fromRoot (built m), made) of
+      val () = case first ("control", control) of
                  NONE => ()
-               | SOME (_, why) => raise Failed (id ^ ": the VM without the edit goes wrong: " ^ why)
+               | SOME (_, why) => raise Failed (id ^ ": the " ^ (if inLibrary m then "library" else "VM") ^ " without the edit goes wrong: " ^ why)
     in
-      case (first ("mutant", vm, edited), killed m) of
+      case (first ("mutant", mutant), killed m) of
         (SOME (k, why), true) => say (id ^ " is killed in run " ^ Int.toString k ^ " of " ^ #runs m ^ ": " ^ why ^ "\n")
       | (NONE, false) => say (id ^ " " ^ #state m ^ "\n")
       | (NONE, true) => raise Failed (id ^ " is not killed in " ^ #runs m ^ " runs: " ^ #rule m)
