@@ -14,9 +14,11 @@
    collector sets the header's bits (runevm-gcbits) and on the census VM,
    which interprets and counts as runevm does; each stack build on
    runevm-stack, under --checked, --gc-verify and the low-pause collector.
-   Native code has no part here: it leaves every function that makes,
-   forces or updates a suspension to the JIT (lib/native/backend/select.sml),
-   and the ways `native` of the Haskell suites run programs that mix the two.
+   Native code leaves every function that makes,
+   forces or updates a suspension to the JIT (lib/native/backend/select.sml):
+   `thunks/native` runs the kernels so mixed, made for fibers
+   (docs/native.md) and not, under every collector, and the ways `native` of
+   the Haskell suites the programs of a front end.
    Every run prints the kernel's `.expected` with the arguments of its `.args`; every run of a
    build counts the same instructions, bytes and objects; and the two
    bytecodes at -O1 allocate the same.
@@ -438,6 +440,41 @@ struct
       List.app (fn b => build (b, stackWays)) [("S0", ["--target=stack", "-O0", "--check-casts"])]
     end
 
+  (* the kernels in native code, but those that end otherwise than by
+     printing their .expected, or that save an image, which a run with native
+     code cannot: the same bytes and objects in every run of a build. The
+     instructions are not compared, of which native code counts none *)
+  val nativeWays =
+    [("plain", []), ("verify", ["--gc-verify", "--heap-size", "65536", "--nursery", "4096"]), ("stress", ["--gc-stress", "3"]),
+     ("copy", ["--nursery", "0", "--old-space", "copy", "--gc-stress", "3"]), ("compact", ["--gc-compact", "--gc-stress", "5"]),
+     ("lowpause", ["--gc", "low-pause", "--gc-stress", "2", "--gc-stress-cycles"])]
+  fun native () =
+    let
+      fun each (k, b, env) =
+        let
+          val dir = run ^ "/thunks/native-" ^ b ^ "-" ^ k
+          val () = scratch dir
+          val rbc = dir ^ "/" ^ k ^ ".rbc"
+          val err = dir ^ "/cerr"
+          val status = execEnv env {cmd = ["bin/rune", "--allow-prim", "--lint", "--native", source k, "-o", rbc],
+                                    dir = NONE, stdin = "", stdout = err, stderr = err, timeout = 600}
+          val runs = if status <> 0 then (fail (k, b ^ " does not compile: " ^ firstLine err); [])
+                     else List.map (fn (w, opts) => (w, runIn (dir, w, "bin/runevm", "--native" :: opts, rbc, args k))) nativeWays
+          val expected = fromRoot ("tests/thunks/" ^ k ^ ".expected")
+          fun check (w, (code, out, err)) =
+            if code <> 0 then fail (k, b ^ " " ^ w ^ ": exit " ^ Int.toString code ^ ": " ^ firstNonEmpty err)
+            else if not (same (out, expected)) then fail (k, b ^ " " ^ w ^ ": prints otherwise: " ^ difference (expected, out))
+            else ()
+          val () = List.app check runs
+          val counts = List.map (fn (w, (_, _, err)) => (w, allocation (countIn err))) runs
+        in
+          List.app (fn (w, c) => if c = #2 (hd counts) then () else fail (k, b ^ ": allocates " ^ c ^ " " ^ w ^ ", " ^ #2 (hd counts) ^ " plain")) counts
+        end
+      val ks = List.filter (fn k => not (List.exists (fn x => x = k) ["reenter", "image", "wrongslot", "forget"])) kernels
+    in
+      List.app (fn k => (each (k, "plain", fn e => e); each (k, "fibers", setEnv ("RUNE_NATIVE_FIBERS", "1")))) ks
+    end
+
   fun one k =
     case k of
       "forget" => forget ()
@@ -452,10 +489,14 @@ struct
     | _ => ordinary k
 
   fun command ["thunks-one", k] = SOME (fn () => one k)
+    | command ["thunks-native"] = SOME native
     | command _ = NONE
 
   fun tagged tags t = List.foldl (fn (tag, t) => Test.tag tag t) t tags
   val tree =
     tagged ["check", "test-register-jit", "component:compiler", "component:runtime/jit"]
-      (Test.describe "thunks" (List.map (fn k => Oracles.job (k, ["thunks-one", k], [], 1, 1000, 3600)) kernels))
+      (Test.describe "thunks"
+         (List.map (fn k => Oracles.job (k, ["thunks-one", k], [], 1, 1000, 3600)) kernels
+          @ [tagged ["test-register-native", "component:native"]
+               (Test.requires ["native-host"] (Oracles.job ("native", ["thunks-native"], [], 1, 1000, 3600)))]))
 end
