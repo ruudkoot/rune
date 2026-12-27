@@ -1230,9 +1230,12 @@ JIT_HDRS := runtime/register/jit.h runtime/register/jit/x64.h runtime/register/j
 JIT_HDRS += runtime/register/jit/aot.c runtime/register/jit/native_layout.h
 JIT_HDRS += $(if $(filter yes,$(HOST_AARCH64)),runtime/register/jit/a64.h)
 NEW_LOOP := runtime/main.c $(COPIES_SRCS) runtime/register/interp.c runtime/register/debug_loop.c runtime/register/slice_loop.c runtime/register/isa_regs.c runtime/register/live.c $(JIT_SRCS)
+# The C library comes first of the libraries, as in a native executable
+# (scripts/native-link.sh): the loader looks for each import in them in their
+# order.
 bin/runevm: $(NEW_LOOP) $(GMP_DIR)/intinf.o build/gmp/selected build/librune.a $(VM_HDRS) $(NEW_HDRS) $(JIT_HDRS) bin/rune-build | build/.doctor-vm
 	@mkdir -p bin
-	$(CC) $(CFLAGS) -DRUNE_JIT=$(RUNE_JIT) $(RT_INC) -o $@ $(NEW_LOOP) $(GMP_DIR)/intinf.o build/librune.a $(GMP_LDLIBS) $(VM_LIBS)
+	$(CC) $(CFLAGS) -DRUNE_JIT=$(RUNE_JIT) $(RT_INC) -o $@ $(NEW_LOOP) $(GMP_DIR)/intinf.o build/librune.a -lc $(GMP_LDLIBS) $(VM_LIBS)
 	bin/rune-build record-vm-build --vm $@ --cc '$(CC)' --cflags='$(CFLAGS) $(FFI_FLAGS) -DRUNE_JIT=$(RUNE_JIT)' \
 	  --ldlibs='$(VM_LIBS)' --ffi-prefix='$(FFI_PREFIX)' --config $(GMP_DIR) --out build/gmp/native-build.json --sources $(NEW_SRCS) --headers $(VM_HDRS) $(NEW_HDRS) $(JIT_HDRS)
 
