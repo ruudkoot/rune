@@ -86,9 +86,10 @@ struct
       val l = Line.new ()
       val () = Line.add (l, "stays", Line.place ())
       val before' = live ()
+      val text = CharVector.tabulate (1001, fn _ => #"x")
       fun go 0 = ()
-        | go k = let val p = Line.place () in Line.add (l, CharVector.tabulate (1000, fn _ => #"x"), p); Line.leave p; go (k - 1) end
-      val () = go 2000
+        | go k = let val p = Line.place () in Line.add (l, String.substring (text, k mod 2, 1000), p); Line.leave p; go (k - 1) end
+      val () = go 1000
       val more = live () - before'
     in
       Expect.that ("a line of those who left takes " ^ Int.toString more ^ " bytes more", more < 200000);

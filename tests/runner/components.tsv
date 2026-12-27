@@ -121,6 +121,7 @@ tests/runner/vmoracles.sml	runtime
 tests/runner/portability.sml	runtime
 tests/runner/concurrency.sml	runtime
 tests/runner/fibers.sml	runtime
+tests/runner/concurrent.sml	runtime
 tests/runner/vmstate.sml	runtime
 tests/runner/iotests.sml	runtime
 tests/runner/models.sml	runtime
@@ -364,7 +365,6 @@ tests/runner/math-bomb-bound.sml	compat/pari
 tests/runner/pariconf.sml	compat/pari
 lib/compress/*	compress
 tests/lib/compress/*	compress
-lib/crypto/*	crypto
 lib/concurrent/lock/*	concurrent/lock
 tests/lib/concurrent/lock/*	concurrent/lock
 lib/concurrent/channel/*	concurrent/channel
@@ -383,6 +383,7 @@ lib/concurrent/stm/*	concurrent/stm
 tests/lib/concurrent/stm/*	concurrent/stm
 tests/lib/concurrent/*	concurrent/lock
 examples/concurrent/*	concurrent/scope
+lib/crypto/*	crypto
 tests/lib/crypto/*	crypto
 examples/crypto/*	crypto
 lib/css/*	css
