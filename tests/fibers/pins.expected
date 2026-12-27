@@ -1,7 +1,9 @@
 written: 300000 true, held as wanted, held as wanted
 a small one: 66000 1000 true, held as wanted
+interrupted first: after a part true, all of it there true, held as wanted
 the standard output: true, interrupted true, held as wanted
 a socket: true 600000, held as wanted
 into an array: 3000 true, held as wanted
+in the child of a fork: nothing held; 3000, held as wanted
 closed: an error, held as wanted
 1 fiber is left, 0 waits, 0 held

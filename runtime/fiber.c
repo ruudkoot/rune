@@ -591,8 +591,9 @@ int fiber_waits(VM *vm, int prim, IoOp *op) {
     Fibers *s = &vm->shared->sched;
     Fiber *me = vm->fiber;
     if (cut_first(vm)) {
+        if (op->how & IO_REST) return 0;   /* (some has gone, as the caller says; it is pending still) */
         if (op->drop) op->drop(op->result, op->data, op->room);
-        io_op_free(op);
+        fiber_op_free(vm, op);
         return vm_interrupt(vm);
     }
     op->who = (uint64_t)(uintptr_t)me;
@@ -1451,8 +1452,9 @@ void fiber_forked(VM *vm) {
     /* what the others wait by is the parent's: nothing brings it here */
     for (Fiber *f = vm->shared->fibers; f; f = f->next) {
         if (f->lined) fiber_line_lost(vm, word_by(f->stack[f->sp - 1]));
-        else if (f->state == FIBER_ASKS && !f->timed) {
-            fiber_let_go(vm, word_by(f->stack[f->sp - 1]));
+        else if ((f->state == FIBER_ASKS && !f->timed) || (f->state == FIBER_READY && f->again & AGAIN_PRIM)) {
+            IoOp *op = word_by(f->stack[f->sp - 1]);   /* (NULL: a time, or a line) */
+            if (op) fiber_let_go(vm, op);
             group_lost(f);
         }
     }

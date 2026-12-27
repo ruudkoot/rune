@@ -1233,8 +1233,8 @@ program that runs on in one fiber looks at nothing: its operations go on, but
 nobody hears of their ends before it yields, parks, waits or ends.
 
 *An interrupt* that comes while every fiber waits, or that no poll has taken
-when the last of them begins to, is the first fiber's: its wait is over, its
-operation cancelled, and `Interrupt` raised where it waited, also where a
+when the last of them begins to, goes to the fiber that asked for it: its wait
+is over, its operation cancelled, and `Interrupt` raised where it waited, also where a
 deadlock would be told otherwise. What the operation did before that is not
 lost: a read that has its bytes gives them, a write of which some has gone
 says how much, and the interrupt is raised at the next poll. What a `print`
@@ -1386,7 +1386,8 @@ It comes back at the instruction it left at, where the exception is raised as
 as after any raise, and a later force of that raises `Loop`. An
 interrupt that waits in the fiber already is raised in place of the wait it
 comes to, before anything is begun, and one raise is the end of all that
-wait in it.
+wait in it; but a write of which a part went without a wait says how much, and
+the interrupt waits for the next.
 
 C's `errno` is each fiber's too: where a poll ends a turn it is kept with the
 fiber (`Fiber.kept_errno`), since the primitive that asks for it may come

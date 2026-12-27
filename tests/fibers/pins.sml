@@ -67,6 +67,21 @@ val () = say ("a small one: " ^ filled () ^ " " ^ a () ^ " " ^ Bool.toString (be
               ^ right (during, 1))
 val () = List.app IO.close [infd, outfd]
 
+(* one that is interrupted before it comes to wait: a write of which a part
+   has gone says how much, and the next, of which nothing has, is not begun *)
+val {infd, outfd} = IO.pipe ()
+val given = ref 0
+val a = later (fn () =>
+  let
+    val s = Word8VectorSlice.full (Byte.stringToBytes (text (1, n)))
+    fun go () = (given := !given + IO.writeVec (outfd, s); go ())
+  in Fiber.interrupt (Fiber.self ()); go () end)
+val cut = a ()
+val () = IO.close outfd
+val () = say (cut ^ " first: after a part " ^ Bool.toString (!given > 0 andalso !given < n) ^ ", all of it there "
+              ^ Bool.toString (size (take (infd, 2 * n)) = !given) ^ right (stat held, 0))
+val () = IO.close infd
+
 (* the standard output, by print and by its stream, each fiber's string its
    own no more once it is given; and one that is interrupted as it waits, whose
    string nobody has any more, and which is written all the same *)
@@ -114,6 +129,24 @@ val during = stat held
 val () = work 3
 val () = ignore (S.sendVec (c, Word8VectorSlice.full (Byte.stringToBytes (text (8, 3000)))))
 val () = say ("into an array: " ^ b () ^ right (during, 1))
+(* one that is over as another fiber forks, before its own fiber has had a
+   turn: the child, which has that fiber no more, holds nothing *)
+val child = ref (if holds then "NOT TRIED" else "nothing held")
+val b = later (fn () => Int.toString (S.recvArr (s, Word8ArraySlice.full room)))
+val () = drain ()
+fun forks () =
+  if stat held = 0 then () else if stat outside > 0 then (Fiber.yield (); forks ())
+  else
+    case Posix.Process.fork () of
+      NONE => Posix.Process.exit (if stat held = 0 then 0w0 else 0w1)
+    | SOME pid =>
+        child := (case #2 (Posix.Process.waitpid (Posix.Process.W_CHILD pid, [])) of Posix.Process.W_EXITED => "nothing held" | _ => "WRONG, held")
+val other = later (fn () => (forks (); "over"))
+val () = ignore (S.sendVec (c, Word8VectorSlice.full (Byte.stringToBytes (text (8, 3000)))))
+val () = forks ()
+val _ = other ()
+val () = say ("in the child of a fork: " ^ !child ^ "; " ^ b () ^ right (stat held, 0))
+val () = drain ()
 (* closed as it waits *)
 val b = later (fn () => (ignore (S.recvArr (s, Word8ArraySlice.full room)); "WRONG"))
 val () = drain ()
