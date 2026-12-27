@@ -115,7 +115,10 @@ hides a fault that fibers or workers would not (*Found while writing this roadma
 **In execution since 25 December 2026,** on branch `concurrent-runtime`; M1 to M13 and the first part of M14 have
 landed. Written 28 November 2026 and decided on 25 December: the owner took every decision as recommended but
 D48 (C) and D67 (A), so gate G0 is passed. D26 was changed the same day (M13), and D58's rows over their limit were
-accepted on 27 December. One question waits for G1: what fibers do that wait for each other's suspensions in a ring
+accepted on 27 December. The same day the owner settled what `par` does when a half raises (D59), had the two faults
+of master's native code that M23 mends land with this roadmap and not before it (*Appendix: defects*), and raised the
+budget of `make check` to 13,000 seconds of CPU (`docs/testing.md`, *Levels*), which a roadmap after this one is to
+balance again. One question waits for G1: what fibers do that wait for each other's suspensions in a ring
 (M10). What landed, and where it differs from what is planned here, stands at the end of a milestone's section, under
 **Done**.
 
@@ -13918,6 +13921,12 @@ rule allows. Lands in M21.
 
 **Decided (owner, 2026-12-25).** A, as recommended.
 
+**Settled (owner, 2026-12-27): `par (f, g)` waits for both halves.** Where `f` raises, `g` is not stopped: `par` waits
+until `g` is over and raises `f`'s exception then, and where both raise, `f`'s. So what is raised is the same in
+whatever order the two run, and nothing that `par` began outlives it; the price is that an exception of `f` comes only
+once `g` has ended, and never where `g` never ends. Not taken: interrupting `g`, which is what a `Scope` does, and
+raising at once while `g` runs on, which is what E6's did. The library's documentation is to say so plainly (M21).
+
 #### D60. The example programs and the parallel benchmark suite
 
 What the workers are measured with (M1), and what a reader is shown (M22).
@@ -16656,7 +16665,7 @@ workers are M15's, all alike. What follows is kept for that day.
   program ends with "deadlock: no fiber can run" in 37 of 4,000 runs at two workers and 21 of 4,000 at four, and in
   0 of 8,000 with the two stores made exchanges `[counted]` (E11, `results/E11/b/sb/sb.tsv`).
 * **Rests on:** D58, D59, with D50. The order of cuts is D58's: transactions first, then the shim's asynchronous parts.
-  What `par (f, g)` does with `g` when `f` raises is not settled (D59). A library over the extension is Rune's alone and
+  `par (f, g)` waits for `g` when `f` raises (D59, settled on 2026-12-27). A library over the extension is Rune's alone and
   stays out of the hosts' runs, by the owner's rule of 2026-12-20 (`AGENTS.md`, *Build and verification*).
 * **Gate:** the libraries are not under the standing gate. Their own gate is D58's budgets, in machine instructions
   under the JIT against the same in C behind a primitive call `[counted, one worker]` (E6): channel 1.8 as measured
@@ -16756,8 +16765,8 @@ workers are M15's, all alike. What follows is kept for that day.
     that make, force or update a suspension are among them, so M10's protocol needs nothing here. A callback runs in the
     interpreter above its parked native caller, and D15 holds in it as elsewhere.
   - **A poll keeps what is in registers.** The poll of a jump back or of a branch loses it on master where its call
-    returns (*Appendix: defects*, `native-masked-poll`). The mend is the native-codegen roadmap's; this milestone
-    replaces that code, its poll keeps the values, and the reproducer is one of its tests.
+    returns (*Appendix: defects*, `native-masked-poll`). The mend is this milestone's, which
+    replaces that code: its poll keeps the values, and the reproducer is one of its tests.
   - **Small changes, and the rules written down.** The register allocator and much of the selector are replaced after
     this roadmap. So `select`, `items`, `emit`, `alloc` and `verify` change as little as the milestone allows, and
     `docs/native.md` says what a frame, a landing and a poll keep.
@@ -17958,9 +17967,9 @@ val async  : (unit -> 'a) -> 'a promise
   on the interpreter, and 16 bytes (`rx` against `r` in `data/jit-opt.tsv`, `main.tsv`). `par (f, g)` forks `g`, runs
   `f` in the caller and joins: the order a work-stealing scheduler wants, with `g` left for a thief
   (`programs/README.md`). A promise is one cell, pending with its waiters or settled (`src/models/promise.sml`).
-- **Not settled: `par` when `f` raises.** As prototyped the exception leaves `par` and nobody joins `g`, which runs
-  on (`src/a/fj.sml:25-28`; `conc.sml:97-103`). The rule is D59's, and D59 leaves it open: whether the library
-  waits for `g`, cancels it or lets it run, and which exception is raised when both halves raise.
+- **`par` when `f` raises.** As prototyped the exception leaves `par` and nobody joins `g`, which runs on
+  (`src/a/fj.sml:25-28`; `conc.sml:97-103`). The library waits for `g` and then raises `f`'s exception, also where
+  both raise (D59, settled on 2026-12-27).
 - **Must not assume one worker.** A task's two words are the pair that lost a wake-up on workers, in 37 of 4,000
   runs at two `[counted]` (E11b; the paragraph on what no library may assume in *What they stand on*). In the
   library they are atomic cells: the child's store of the result and the joiner's store of itself go through
@@ -18402,7 +18411,7 @@ cited was opened in the tree at `f97c003e3`, or at master for those three rows, 
 
 | Plan, and its state | What it says that bears on this roadmap | What this roadmap does about it |
 |---|---|---|
-| The native-codegen roadmap: being written (2026-12-26); it starts after this one | An object with raw fields, their number in the high four bits of the header's first byte; a register allocator and a selector of its own for native code; passes that forget what they know of mutable memory where another fiber may have run; the end of the stack bytecode and `runevm-stack`, which it will propose to the owner | **Leaves** it those four bits (D39; M16). **Takes** its rules for the walks over fields and for the copied header (M16, M17), and its findings of two defects on master (*Appendix: defects*), whose mends stay with it. **Asks** nothing. M23 keeps its changes to the back end small. D62 stands: the stack VM stays the oracle of programs without fibers until the owner decides otherwise, and nothing new is built on it |
+| The native-codegen roadmap: being written (2026-12-26); it starts after this one | An object with raw fields, their number in the high four bits of the header's first byte; a register allocator and a selector of its own for native code; passes that forget what they know of mutable memory where another fiber may have run; the end of the stack bytecode and `runevm-stack`, which it will propose to the owner | **Leaves** it those four bits (D39; M16). **Takes** its rules for the walks over fields and for the copied header (M16, M17), and its findings of two defects on master (*Appendix: defects*), of which M23 mends the first and the second's mend stays with it. **Asks** nothing. M23 keeps its changes to the back end small. D62 stands: the stack VM stays the oracle of programs without fibers until the owner decides otherwise, and nothing new is built on it |
 | `docs/plans/jit.md`: done, M1 to M12 (`:26-42`) | Beside what *Where we are* quotes (the driver, the polls, D13's compiling thread): a known call is patched to a direct call once its callee is compiled (`:976-978`); an entry is "published last, with one store" (`:978-979`); thresholds are counts of instructions, "so a run tiers the same way twice" (`:1027-1028`); invalidation clears native addresses "by a walk over the frames and handlers" (`:1828-1832`); D13 as decided: "none now, designed for" (`:1078`) | **Takes** the driver and the polls (D7, D10; M7, M9). **Supersedes** the patch under workers and takes the dual mapping (D56; M6). **Takes** its D13 as decided: no compiling thread (D57; M6, M17). **Leaves** delimited continuations (D61). See the paragraphs on jit.md's promises, below |
 | `docs/plans/native-frames.md`: done 2026-10-20 (`:32-48`) | Frames live in the value stack and the machine stack is untouched (D1 A, `:968-971`). The watermark is held by a return barrier, and "the real word is kept in the VM" (`:861-869`). Whatever wants compiled code to stop sets the stack's limit to 0, so that one compare is the room check and the poll (`:875-885`) | **Takes** its D1: a fiber is a value stack, and a switch moves no machine stack (D6, D7; M7). **Asks** of M5 and M6 that the watermark, the barrier's word and the native return words become a stack's own (D40, D57). **Corrects** the limit as the one way to stop compiled code: a request from another thread is a word of its own (D10; M9) |
 | `docs/plans/heap-layout.md`: done 2026-10-04 (`:39-58`) | Beside D8 (*Where we are*): slots describe themselves and no tier has a map (D5 A, `:4266-4274`), so "a captured stack segment is copied as data with no map" (`:4938-4940`); the allocation state is named the thread's, so that "a nursery per thread is a change of one struct later" (D6, `:4295-4297`); D8 leaves the kind of heap to "the multithreading roadmap" (`:4345-4348`) | **Takes** its D5 for a stack that grows by copying (D6; M7) and its D6 for nurseries per worker (D32; M16). Decides what its D8 left: one shared heap (D33, D34; M16, M17, M20), heaps per process being the follow-up's (D61). **Corrects** "nothing atomic in the fast paths" (`:4357-4358`): the thunk's claim and the forwarding word are atomic under workers (D41, D39; M17). A `ref` still gets no lock word: an atomic cell is a type of its own (D47; M8) |
@@ -19510,13 +19519,25 @@ minor collection (`runtime/gc/cycle.c:7-10`), then never runs, and every collect
 defect or the intended reading of the heap's size is the owner's to say; `docs/runtime.md:176-189` describes the two
 options without it. Found by E1, which lost a sweep to it.
 
-Two more were found on master by the native-codegen roadmap's experiments, which plans their mends; both were seen on
-this branch at `0c92539e8f` on 2026-12-26 with its reproducers `[counted]`.
+Two more were found on master by the native-codegen roadmap's experiments; both were seen on this branch at
+`0c92539e8f` on 2026-12-26 with its reproducers `[counted]`. The first is mended here, by M23; the second's mend is
+planned there.
 
 **`native-masked-poll`: a poll in native code loses the values in registers.** A loop runs with `rune --native` while
 an interrupt waits behind `Runtime.maskInterrupt`. It ends in a segmentation fault; the JIT prints what is expected.
 Cause `[read]`: `pollCode` (`lib/native/backend/select.sml`) tells the call that nothing beside the frame is live, so
-that what a jump back or a branch has in registers is gone where the call returns.
+that what a jump back or a branch has in registers is gone where the call returns. **Mended** in M23, in a commit of its
+own (187be049cc; test `tests/aot/maskedpoll.sml`). It reaches master with this roadmap and not before it (the owner,
+2026-12-27), and so does the next.
+
+**`native-frame-globals`: a full collection may free a global that native code still reads.** In a program with
+suspensions a full collection keeps a global only where code that may still run reads it, and for a frame it works
+that out by walking the bytecode from the frame's pc. The pc of a frame of native code only names the position of its
+call, and no instruction need begin there: the walk reads the bytecode from the middle, and may miss a global that the
+function reads after. The program crashes; the base of this branch does so at every level of optimisation `[run]`.
+Found on 27 December while M23 was built, and on master too. **Mended** in M23, in a commit of its own (799f9df236;
+test `tests/aot/frameglobals.sml`): such a frame keeps every global that its function reads, which cost no memory in
+the twelve nofib programs measured `[counted]`.
 
 **`debug-callback`: with debug mode on, a callback that polls ends without its result.** A `qsort` whose comparison is a
 function of the program leaves its array unsorted, and no comparison ends; the same at `--jit=off`, `baseline` and
