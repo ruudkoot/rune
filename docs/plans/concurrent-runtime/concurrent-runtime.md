@@ -98,7 +98,7 @@ brief did not ask.
 **What the owner answered to the two questions that left open,** the same day:
 - **Native code must support fibers.** D3 left it out because `runeopt`'s never polled. `runeopt` has been retired, and
   the code that `rune --native` makes in its place polls and runs on the register VM. It is a third engine with fibers
-  now, with a milestone of its own, M23, which gate G1 waits for.
+  now, with a milestone of its own, M23, which gate G1 waited for.
 - **M19 waits for a machine to test on, as M20 does.** It groups the workers by the machine's levels, which nothing here
   can show to help. Until then the scheduler is M15's, which treats all workers alike.
 
@@ -112,14 +112,15 @@ hides a fault that fibers or workers would not (*Found while writing this roadma
 
 ## Status
 
-**In execution since 25 December 2026,** on branch `concurrent-runtime`; M1 to M14 and M21 have landed. Written 28 November 2026 and decided on 25 December: the owner took every decision as recommended but D48 (C)
+**In execution since 25 December 2026,** on branch `concurrent-runtime`; M1 to M14, M21 and M23 have landed, and gate G1
+is passed. Written 28 November 2026 and decided on 25 December: the owner took every decision as recommended but D48 (C)
 and D67 (A), so gate G0 is passed. D26 was changed the same day (M13), and D58's rows over their limit were accepted
 on 27 December. The same day the owner settled what `par` does when a half raises (D59), had the two faults of
 master's native code that M23 mends land with this roadmap and not before it (*Appendix: defects*), and raised the
 budget of `make check` to 13,000 seconds of CPU (`docs/testing.md`, *Levels*), which a roadmap after this one is to
 balance again. The owner answered G1's questions as well: the build with fibers is the default build (D2), and fibers
-that wait for each other's suspensions in a ring have `Loop` raised as soon as the ring closes (D41, M10). So G1 asks
-nothing more, and is passed once M23 has landed with its figures within the standing gate. What landed, and where it
+that wait for each other's suspensions in a ring have `Loop` raised as soon as the ring closes (D41, M10). So G1 asked
+nothing more, and was passed on 27 December when M23 landed with its figures within the standing gate. What landed, and where it
 differs from what is planned here, stands at the end of a milestone's section, under **Done**.
 
 | Stage | Milestones | Gate at its end | State |
@@ -127,8 +128,8 @@ differs from what is planned here, stands at the end of a milestone's section, u
 | The owner's calls | | G0 | passed 2026-12-25 |
 | T, tests and measurement | M1 to M3 | | done 2026-12-25, but for the ceiling's figures on an idle machine; prototypes: the protocols' models, and fifteen seeded faults held against eleven techniques (E11) |
 | R, the runtime re-entrant | M4 to M6 | the standing gate, from here on after every milestone | done 2026-12-26; prototypes: N VMs in one process (E1), the JIT's code region (E12) |
-| F, fibers on one worker | M7, M8, M10, M9, M23 | | M7 to M10 done; prototype: fibers on both engines with the count poll, the touched list and lazy stack marking (E2). None in native code (M23) |
-| I, asynchronous I/O on one worker | M11 to M14 | G1 | M11 to M14 done 2026-12-27; prototypes in C outside Rune (E4) |
+| F, fibers on one worker | M7, M8, M10, M9, M23 | | done 2026-12-27; prototype: fibers on both engines with the count poll, the touched list and lazy stack marking (E2) |
+| I, asynchronous I/O on one worker | M11 to M14 | G1, passed 2026-12-27 | done 2026-12-27; prototypes in C outside Rune (E4) |
 | P, workers | M16, M15, M17 | G2 | not started; prototypes: workers over one heap behind a stop, interpreter only (E9); a scheduler outside Rune (E3) |
 | G, the scalable collector | M18 | | not started; a model outside Rune (E5c). M20 waits for a machine (D67) |
 | N, topology | M2 | | done 2026-12-25; prototype: a topology reader over 103 recorded machines (E3). M19 waits for a machine (D67) |
@@ -14936,7 +14937,7 @@ sections below are in the order of their numbers.
 | M12 | The io_uring backend | I | L | M11 | standing, as a build |
 | M13 | Windows: a completion port per worker | I | L | M11 | standing |
 | M14 | The Basis in direct style; buffers and pinning; a thread-safe Basis | I | XL | M11, M13 | standing: the second row with no figure |
-| G1 | *Fibers and asynchronous I/O on one worker, deterministic* | | | M7 to M14, M23 | D2 asked |
+| G1 | *Fibers and asynchronous I/O on one worker, deterministic* | | | M7 to M14, M23 | passed 2026-12-27; D2 answered |
 | M16 | The stop, and today's collector behind it | P | L | G1 | standing; GH for anything above sixteen threads |
 | M15 | The scheduler for workers | P | L | M16, M2 | standing; GH for thresholds and pinning |
 | M17 | Collection in parallel inside the stop; thunks, atomics and the JIT under workers | P | L | M15 | standing, in cycles too; GH |
@@ -16894,6 +16895,44 @@ workers are M15's, all alike. What follows is kept for that day.
   `lib/native/native_image.sml`; `runtime/register/jit/aot.c`, `runtime/register/live.c`,
   `runtime/native/native_offsets.h`, `runtime/fiber.c` (M7's), `runtime/runtime.c`; `tests/aot/`,
   `tests/runner/oracles.sml`; `docs/native.md`, `runtime/register/README.md`.
+
+**Done** (2026-12-27, `4a8b86fd29` to `77507e95b9`).
+- *A program is made for fibers* where its bytecode, or that of a unit it was linked with, names `fiber_spawn` or
+  `rt_link`. A program that names neither has the code it had, but for the mended poll below.
+- *The way back in* is as planned. A primitive that may switch, and a poll's slow path, are made as a call is, with a
+  landing behind them. The fiber that goes on next may be native, the JIT's or interpreted.
+- **An allocation is no poll in such code,** where the plan tried first that it might be one. It ends no turn, for the
+  results' window, and raises no interrupt either: between a step that takes a lock or a message and the one that says
+  so, that interrupt lost what was taken. A loop that allocates and calls nothing polls at its jump back.
+- *A poll at which a fiber left is over when it comes back:* native code goes on past it, where the other engines come to
+  it again. An interrupt that waits by then is raised at once.
+- *The raw area* is a fiber's own, made as the fiber first enters a function that keeps reals there.
+- *The deterministic schedule* counts polls, so `--slice=N` gives another schedule than in the other engines.
+- *What it costs,* machine instructions on x86-64 `[counted]`. For a program made for fibers that has one, forced on the
+  gate's programs: a start 1.000, the median 1.0007, at most 1.010 (`knuth-bendix`, whose raises look whether a fiber
+  owns suspensions; `tailmerge-large`, whose loop now polls), the compiler 1.0024. The compiler's executable is 3.4%
+  larger so. A fiber that gives way to a ready one takes 294 with the loop around it, against 154 at tier 2, which
+  switches in line, and 694 interpreted.
+- *A parked fiber* takes 1,200 bytes where its first function waits or one that it calls, and 2,224 from there to some ten
+  calls; at tier 2 the 2,224 begin at four calls. With a raw area it takes half as much as its stack again. The room
+  past a frame is 96 values: with 80 `tak` ran 3.7% more instructions, with 112 every fiber began at the larger size.
+- *The gate,* cumulative over all milestones so far and with master of 27 December merged in, against the base: medians
+  of twenty-one strict programs 0.995 interpreted, 0.9996 at tier 1, 0.9995 at tier 2 and 1.0003 in native code; the
+  compiler 0.998, 0.996, 0.996 and 0.990; a program's start 0.960, 0.960, 0.960 and 1.003. `logic-10` at tier 2 is
+  still the one program over 1%, at 1.011.
+- *What holds it:* the suite's thirteen programs and the fiber tests, whole and with every other function native, at
+  several slices and under the collector's stress: on Linux at three levels and by the clock too, on Windows and on
+  AArch64 under qemu at `-O1` and fewer slices. Fourteen mutants are each seen by a test.
+- *Two faults of master's native code are mended,* each in a commit of its own (*Appendix: defects*,
+  `native-masked-poll` and `native-frame-globals`).
+- *Three faults of this roadmap's own milestones are mended.* A deep recursion through a closure in the JIT's code, in a
+  run with native code, began again for ever (M7). A suspension of lazy ML's that a fiber waits for could lose, while a
+  low-pause cycle marked, a global that its code reads later (M10). What the interpreter does as another fiber goes on
+  lay in its loops, and made every program half a per cent dearer.
+- *The C library is linked first* into `bin/runevm` and into executables, whose loader had looked for each of its
+  functions in three others before it: 6% fewer instructions for a start of the VM.
+- *Left:* on Windows an executable's code is mapped once, which several workers may not find enough (M16). A frame of
+  native code keeps every global its function reads for as long as it waits.
 
 ## Gates
 
@@ -19625,7 +19664,7 @@ planned there.
 an interrupt waits behind `Runtime.maskInterrupt`. It ends in a segmentation fault; the JIT prints what is expected.
 Cause `[read]`: `pollCode` (`lib/native/backend/select.sml`) tells the call that nothing beside the frame is live, so
 that what a jump back or a branch has in registers is gone where the call returns. **Mended** in M23, in a commit of its
-own (187be049cc; test `tests/aot/maskedpoll.sml`). It reaches master with this roadmap and not before it (the owner,
+own (4a8b86fd29; test `tests/aot/maskedpoll.sml`). It reaches master with this roadmap and not before it (the owner,
 2026-12-27), and so does the next.
 
 **`native-frame-globals`: a full collection may free a global that native code still reads.** In a program with
@@ -19633,7 +19672,7 @@ suspensions a full collection keeps a global only where code that may still run 
 that out by walking the bytecode from the frame's pc. The pc of a frame of native code only names the position of its
 call, and no instruction need begin there: the walk reads the bytecode from the middle, and may miss a global that the
 function reads after. The program crashes; the base of this branch does so at every level of optimisation `[run]`.
-Found on 27 December while M23 was built, and on master too. **Mended** in M23, in a commit of its own (799f9df236;
+Found on 27 December while M23 was built, and on master too. **Mended** in M23, in a commit of its own (840f6f0c2f;
 test `tests/aot/frameglobals.sml`): such a frame keeps every global that its function reads, which cost no memory in
 the twelve nofib programs measured `[counted]`.
 
