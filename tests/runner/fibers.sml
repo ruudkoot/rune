@@ -909,7 +909,8 @@ struct
             in ends ("alone", [], 0, ""); ends ("waits", ["waits"], 2, "deadlock: no fiber can run") end
     in
       case runs of
-        Runs outside => (List.app (whole (true, calmly (engines @ stresses))) programs; List.app (whole (false, calmly engines)) outside;
+        (* (lazyagain calls C where the VM has the foreign functions, and counts more there) *)
+        Runs outside => (List.app (fn k => whole (k <> "lazyagain", calmly (engines @ stresses)) k) programs; List.app (whole (false, calmly engines)) outside;
                          List.app (whole (false, engines)) ["spins", "thunkorder"])   (* and by the clock *)
       | Refuses opts => none opts
     end
