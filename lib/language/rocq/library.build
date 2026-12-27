@@ -1,0 +1,23 @@
+(* Rocq in Rune: the reader of its .vo files, its universes, its kernel and
+   its eraser (docs/plans/language/rtt.md, D2). Rune alone builds it. *)
+requires ocamlmarshal digest language/cic collections end
+exports (signature ROCQ_TABLE,
+         structure RocqNames, signature ROCQ_NAMES,
+         structure RocqDecl, signature ROCQ_DECL,
+         structure RocqVo, signature ROCQ_VO,
+         structure RocqLibraries, signature ROCQ_LIBRARIES)
+annotate "demand" in
+  rocq_table_sig.sml
+  rocq_table_fn.sml
+  rocq_names_sig.sml
+  rocq_names.sml
+  rocq_decl_sig.sml
+  rocq_decl.sml
+  rocq_shapes.sml
+  rocq_segments.sml
+  rocq_reader.sml
+  rocq_vo_sig.sml
+  rocq_vo.sml
+  rocq_libraries_sig.sml
+  rocq_libraries.sml
+end

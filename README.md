@@ -13,6 +13,9 @@
 * **Scheme** (R7RS-small, R6RS, R5RS, R4RS and IEEE Std 1178-1990, with opt-in SRFIs), with **rscheme**;
 * **ANSI Common Lisp** (ANSI INCITS 226-1994 / CLHS, with opt-in modern extensions), with **rlisp**.
 
+A sixth program, **rtt**, is to check proofs of Lean 4 and Rocq with kernels of its own and to compile
+their programs; it is at its beginning ([rtt](docs/rtt.md)).
+
 All five compilers are written in Standard ML. Rune builds unchanged with **MLton** and **Poly/ML**, and compiles itself; SML/NJ and MLKit no longer build it. The bytecode runs on a virtual
 machine in C, which compiles the code that gets hot to machine code as the
 program runs. Its generational garbage collector comes in two kinds, chosen
@@ -31,6 +34,7 @@ make rhc      # the Haskell compiler, bin/rhc (Haskell 2010; 98 by --language=ha
 make rprolog  # the ISO Prolog compiler and REPL, bin/rprolog
 make rscheme  # the Scheme compiler and REPL, bin/rscheme (R7RS-small; --language=r6rs|r5rs|r4rs|ieee)
 make rlisp    # the ANSI Common Lisp compiler and REPL, bin/rlisp
+make rtt      # the checker of Lean's and Rocq's proofs, bin/rtt (at its beginning)
 make check    # the tests of a milestone, with no other host
 make hosts HOSTS=all && make check-hosts   # the SML hosts, and the tests that compare with them
 ```
@@ -112,8 +116,8 @@ Hello, world!
 
 | Path | Contents |
 |---|---|
-| `src/` | the programs built on it: `rune`, the REPL, `rhc`, `rprolog`, `rscheme` and `rlisp`'s drivers (and the built-in REPLs of `rprolog`, `rscheme` and `rlisp`), `runedoc`, `runeffi`, the language server, the Jupyter kernel and the debug adapter; `src/isa/` describes the instruction sets and the primitives |
-| `lib/` | the Basis Library (`lib/basis/`) and the other libraries, among them the language front ends (`lib/language/haskell/`, `prolog/`, `scheme/`, `lisp/`) |
+| `src/` | the programs built on it: `rune`, the REPL, `rhc`, `rprolog`, `rscheme` and `rlisp`'s drivers (and the built-in REPLs of `rprolog`, `rscheme` and `rlisp`), `rtt`, `runedoc`, `runeffi`, the language server, the Jupyter kernel and the debug adapter; `src/isa/` describes the instruction sets and the primitives |
+| `lib/` | the Basis Library (`lib/basis/`) and the other libraries, among them the language front ends (`lib/language/haskell/`, `prolog/`, `scheme/`, `lisp/`) and what rtt is made of (`cic/`, `lean/`, `rocq/`, `box/`) |
 | `lib/compiler/` | the compiler as a library: front end, elaboration, the intermediate representations and their passes, the back ends, units and builds |
 | `runtime/` | the VM in C: the shared runtime and its collector (`gc/`), the register VM and its JIT (`register/`), the stack VM (`stack/`), and what native programs link (`native/`) |
 | `share/` | man pages, shell completions, and the language libraries: rhc's Haskell 2010 and Haskell 98 Reports' Prelude, libraries, runtime layer and `Foreign` C profiles (`share/rhc/`), rprolog's ISO and SWI libraries (`share/rprolog/`), rscheme's standard and SRFI libraries (`share/rscheme/`), and rlisp's ANSI and extension libraries (`share/rlisp/`) |
@@ -146,6 +150,7 @@ Hello, world!
 * [rprolog, the ISO Prolog compiler and REPL](docs/rprolog.md)
 * [rscheme, the multi-standard Scheme compiler and REPL](docs/rscheme.md)
 * [rlisp, the ANSI Common Lisp compiler and REPL](docs/rlisp.md)
+* [rtt, which checks proofs of Lean and Rocq](docs/rtt.md)
 
 **Editors and other front ends**
 

@@ -1,0 +1,19 @@
+(* rtt, which checks proofs of Lean and Rocq with kernels of its own and
+   compiles their programs (docs/rtt.md; docs/plans/language/rtt.md): the
+   checking command, whose build file names nothing of the compiling one, and
+   the compiling command and the driver after it.
+   src/rtt/config.sml, rtt's own version and identity, is what make writes with
+   `scripts/gen-version.sh --config rtt.plan src/rtt/config.sml`
+   (docs/building.md, The compiler's identity). Rune alone builds it. *)
+libraries collections language/cic language/lean language/rocq language/box end
+src/rtt/config.sml
+use src/rtt/check.build
+files
+  src/rtt/lean_census.sml
+  src/rtt/rocq_census.sml
+  src/rtt/read_only.sml
+  src/rtt/compile.sml
+  src/rtt/options.sml
+  src/rtt/main.sml
+end
+src/main/rtt-main.sml

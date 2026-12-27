@@ -11,7 +11,8 @@ non-cryptographic hashing (`Hash`), mutable hash and dense interning tables
 (`HashTableFn`, `StringTable`, `IntTable`, `InternTableFn`, `StringIntern`),
 growable arrays and bounded character buffers (`DynArray`, `CharBuf`),
 persistent FIFO queues (`Queue`), binary min-heap priority queues
-(`PriorityQueue`), O(1) bounded LRU caches (`LruCacheFn`), linear-time glob
+(`PriorityQueue`), O(1) bounded LRU caches (`LruCacheFn`), tables of what has
+been computed already that one bound empties together (`MemoTable`), linear-time glob
 matching (`Glob`), stable and in-place sorting (`ListSort`, `ArraySort`,
 `VectorSort`), binary search (`BinarySearch`), and iterative stack-safe graph
 algorithms (`DigraphOrder`).

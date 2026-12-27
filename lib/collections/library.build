@@ -8,6 +8,7 @@ exports (signature ORD_KEY, signature ORD_MAP, signature ORD_SET,
          signature HASH_KEY, signature HASH_TABLE,
          functor HashTableFn, structure StringTable, structure IntTable,
          signature INTERN_TABLE, functor InternTableFn, structure StringIntern,
+         signature MEMO_TABLE, structure MemoTable,
          signature DYN_ARRAY, structure DynArray,
          signature CHAR_BUF, structure CharBuf,
          signature QUEUE, structure Queue,
@@ -32,6 +33,8 @@ annotate "demand" in
   hash_table.sml
   intern_table_sig.sml
   intern_table.sml
+  memo_table_sig.sml
+  memo_table.sml
   dyn_array_sig.sml
   dyn_array.sml
   char_buf_sig.sml

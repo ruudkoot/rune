@@ -19,6 +19,7 @@ struct
                                                source = "tests/lib/" ^ source ^ ".sml", judge = "props"})
       [("collections.collections", ["collections"], "collections/collections"),
        ("collections.props", ["collections"], "collections/props"),
+       ("collections.memo_table", ["collections"], "collections/memo_table"),
        ("binary.binary", ["binary"], "binary/binary"),
        ("binary.props", ["binary"], "binary/props"),
        ("source.source", ["unicode", "source"], "source/source"),
@@ -49,6 +50,7 @@ struct
        ("json.update", ["collections", "unicode", "pretty", "binary", "source", "io", "json"], "json/update"),
        ("json.combinators", ["collections", "unicode", "pretty", "binary", "source", "io", "json"], "json/combinators"),
        ("json.props", ["collections", "unicode", "pretty", "binary", "source", "io", "json"], "json/props"),
+       ("json.lines", ["collections", "unicode", "pretty", "binary", "source", "io", "json"], "json/lines"),
        ("idna.punycode", ["unicode", "idna"], "idna/punycode"),
        ("idna.tables", ["unicode", "idna"], "idna/tables"),
        ("idna.idna2008", ["unicode", "idna"], "idna/idna2008"),

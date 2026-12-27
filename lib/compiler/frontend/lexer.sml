@@ -58,10 +58,6 @@ struct
       if s = "" then NONE else go (Vector.sub (tbl, Char.ord (String.sub (s, 0))))
     end
 
-  fun hexVal c =
-    if Char.isDigit c then Char.ord c - Char.ord #"0"
-    else Char.ord (Char.toLower c) - Char.ord #"a" + 10
-
   (* A character by its code point, as Unicode writes it: U+03BB. *)
   fun codePoint c = "U+" ^ StringCvt.padLeft #"0" 4 (Int.fmt StringCvt.HEX c)
 
@@ -263,16 +259,13 @@ struct
 
       fun digitsWhile (i, p) = if at i andalso p (ch i) then digitsWhile (i + 1, p) else i
 
-      (* Explicit IntInf operations: the hosts that compile this file type an
-         integer constant as IntInf.int, Rune as well, but only once lib/basis
-         registers IntInf; the sources must not depend on it. *)
-      fun parseInt (s, radix : int) : IntInf.int =
-        let
-          val r = IntInf.fromInt radix
-          fun go (i, acc) =
-            if i >= String.size s then acc
-            else go (i + 1, IntInf.+ (IntInf.* (acc, r), IntInf.fromInt (hexVal (String.sub (s, i)))))
-        in go (0, IntInf.fromInt 0) end
+      (* the number that s, one digit of the radix or more, writes: read by
+         the Basis Library, since a product for each digit takes time quadratic
+         in a long constant's *)
+      fun parseInt (s, radix) : IntInf.int =
+        case StringCvt.scanString (IntInf.scan radix) s of
+          SOME v => v
+        | NONE => Error.bug "Lexer.parseInt: no digits"
 
       (* Lex a numeric literal starting at i (after an optional ~ at negStart). *)
       fun lexNumber (start, i, neg) =
@@ -284,13 +277,13 @@ struct
              andalso (Char.isDigit (ch (i + 2)) orelse (ch (i + 2) = #"x" andalso isHex (ch (i + 3)))) then
             (if ch (i + 2) = #"x" then
                let val j = digitsWhile (i + 3, isHex)
-               in (WORD (parseInt (String.substring (text, i + 3, j - i - 3), 16)), span (start, j), j) end
+               in (WORD (parseInt (String.substring (text, i + 3, j - i - 3), StringCvt.HEX)), span (start, j), j) end
              else
                let val j = digitsWhile (i + 2, Char.isDigit)
-               in (WORD (parseInt (String.substring (text, i + 2, j - i - 2), 10)), span (start, j), j) end)
+               in (WORD (parseInt (String.substring (text, i + 2, j - i - 2), StringCvt.DEC)), span (start, j), j) end)
           else if ch i = #"0" andalso ch (i + 1) = #"x" andalso isHex (ch (i + 2)) then
             let val j = digitsWhile (i + 2, isHex)
-            in finishInt (j, parseInt (String.substring (text, i + 2, j - i - 2), 16)) end
+            in finishInt (j, parseInt (String.substring (text, i + 2, j - i - 2), StringCvt.HEX)) end
           else
             let
               val j = digitsWhile (i, Char.isDigit)
@@ -308,7 +301,7 @@ struct
                       in if Char.isDigit (ch k) then digitsWhile (k, Char.isDigit) else j1 end
                     else j1
                 in (REAL (String.substring (text, start, j2 - start)), span (start, j2), j2) end
-              else finishInt (j, parseInt (String.substring (text, i, j - i), 10))
+              else finishInt (j, parseInt (String.substring (text, i, j - i), StringCvt.DEC))
             end
         end
 
@@ -346,6 +339,7 @@ struct
       and surrogate v = "surrogate " ^ codePoint v ^ " in an escape: a surrogate is no character"
       and lexEscape (start, i, acc) =
         let fun cont c = lexStringBody (start, i + 1, Char.ord c :: acc)
+            fun decimal j = Char.ord (ch j) - 48
         in
           case ch i of
             #"a" => cont #"\a" | #"b" => cont #"\b" | #"t" => cont #"\t"
@@ -363,7 +357,7 @@ struct
              (D9): a deviation, since the Definition's alphabet holds it *)
           | #"u" =>
             if isHex (ch (i + 1)) andalso isHex (ch (i + 2)) andalso isHex (ch (i + 3)) andalso isHex (ch (i + 4)) then
-              let val v = IntInf.toInt (parseInt (String.substring (text, i + 1, 4), 16))
+              let val v = IntInf.toInt (parseInt (String.substring (text, i + 1, 4), StringCvt.HEX))
               in if v >= 0xD800 andalso v <= 0xDFFF then err (i - 1, i + 5, surrogate v)
                  else lexStringBody (start, i + 5, v :: acc)
               end
@@ -372,7 +366,7 @@ struct
           | #"U" =>
             if mode = Source.Ascii then err (i - 1, i + 1, "the escape \\U needs --unicode")
             else if List.all (fn k => isHex (ch (i + k))) [1, 2, 3, 4, 5, 6, 7, 8] then
-              let val v = IntInf.toInt (parseInt (String.substring (text, i + 1, 8), 16))
+              let val v = IntInf.toInt (parseInt (String.substring (text, i + 1, 8), StringCvt.HEX))
               in if v > 1114111 then err (i - 1, i + 9, "\\U escape out of range (the largest code point is 0x10FFFF)")
                  else if v >= 0xD800 andalso v <= 0xDFFF then err (i - 1, i + 9, surrogate v)
                  else lexStringBody (start, i + 9, v :: acc)
@@ -384,7 +378,7 @@ struct
           | c =>
             if Char.isDigit c then
               (if Char.isDigit (ch (i + 1)) andalso Char.isDigit (ch (i + 2)) then
-                 lexStringBody (start, i + 3, IntInf.toInt (parseInt (String.substring (text, i, 3), 10)) :: acc)
+                 lexStringBody (start, i + 3, 100 * decimal i + 10 * decimal (i + 1) + decimal (i + 2) :: acc)
                else err (i - 1, i + 1, "invalid numeric escape"))
             else if formatting i > 0 then
               (* string gap: \ formatting \, where formatting is what white

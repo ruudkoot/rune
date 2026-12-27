@@ -1,0 +1,9 @@
+(* What OCaml's Marshal writes, read back and held to a description of its
+   type. Its first reader is language/rocq, whose .vo files are such values
+   (docs/plans/language/rtt.md, M3). Rune alone builds it. *)
+requires collections end
+exports (structure OCamlMarshal, signature OCAML_MARSHAL)
+annotate "demand" in
+  ocaml_marshal_sig.sml
+  ocaml_marshal.sml
+end

@@ -395,28 +395,22 @@ struct
         if m >= 2 andalso String.sub (body, 0) = #"0" then
           let val p = Ascii.toLowerChar (String.sub (body, 1))
           in
-            if p = #"x" then (16, String.substring (body, 2, m - 2))
-            else if p = #"o" then (8, String.substring (body, 2, m - 2))
-            else if p = #"b" then (2, String.substring (body, 2, m - 2))
-            else (10, body)
+            if p = #"x" then (StringCvt.HEX, String.substring (body, 2, m - 2))
+            else if p = #"o" then (StringCvt.OCT, String.substring (body, 2, m - 2))
+            else if p = #"b" then (StringCvt.BIN, String.substring (body, 2, m - 2))
+            else (StringCvt.DEC, body)
           end
-        else (10, body)
+        else (StringCvt.DEC, body)
+      val below = case radix of StringCvt.HEX => 16 | StringCvt.OCT => 8 | StringCvt.BIN => 2 | StringCvt.DEC => 10
       val dn = String.size digits
       val () = if dn = 0 then typeErr (k, "invalid integer '" ^ s ^ "'") else ()
-      val base = IntInf.fromInt radix
-      fun loop (i, acc) =
-        if i >= dn then acc
-        else
-          let
-            val c = String.sub (digits, i)
-            val dv =
-              case Ascii.hexVal c of
-                SOME d => if d < radix then d else typeErr (k, "invalid digit in integer '" ^ s ^ "'")
-              | NONE => typeErr (k, "invalid digit in integer '" ^ s ^ "'")
-          in
-            loop (i + 1, IntInf.+ (IntInf.* (acc, base), IntInf.fromInt dv))
-          end
-      val mag = loop (0, IntInf.fromInt 0)
+      fun invalid () = typeErr (k, "invalid digit in integer '" ^ s ^ "'")
+      fun isDigit c = case Ascii.hexVal c of SOME d => d < below | NONE => false
+      val () = if CharVector.all isDigit digits then () else invalid ()
+      val mag =
+        case StringCvt.scanString (IntInf.scan radix) digits of
+          SOME v => v
+        | NONE => invalid ()
     in
       if neg then IntInf.~ mag else mag
     end

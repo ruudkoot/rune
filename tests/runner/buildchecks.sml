@@ -1149,7 +1149,8 @@ struct
         else ()
       end
 
-    (* Guard 3: 0 untyped default-Word.word literals >= 0x80000000. *)
+    (* Guard 3: 0 untyped default-Word.word literals >= 0x80000000. An argument
+       of Word.fromLarge is a LargeWord.word. *)
     fun hygieneWord31 () =
       let
         val files = List.concat (List.map (fn d => hygieneWalk (d, isSmlOrSig)) ["lib", "src", "tools", "tests/runner"])
@@ -1211,6 +1212,8 @@ struct
                   in
                     go lo
                   end
+                fun fromLargeArg k =
+                  k >= 3 andalso tokAt (k - 3) = "Word" andalso tokAt (k - 2) = "." andalso tokAt (k - 1) = "fromLarge"
                 fun hasWideInDecl k =
                   let
                     val dk = Vector.sub (depths, k)
@@ -1242,7 +1245,7 @@ struct
                   if k >= n then ()
                   else
                     let val t = tokAt k in
-                      if not (isBigWordLit t) then checkTok (k + 1)
+                      if not (isBigWordLit t) orelse fromLargeArg k then checkTok (k + 1)
                       else
                         let
                           val annotWord = k + 2 < n andalso tokAt (k + 1) = ":" andalso tokAt (k + 2) = "word"

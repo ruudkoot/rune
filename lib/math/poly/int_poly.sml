@@ -74,16 +74,7 @@ struct
     end
 
   fun bitLengthInf (n : IntInf.int) : int =
-    let
-      val mask30 = IntInf.- (IntInf.<< (oneI, 0w30), oneI)
-      fun small (0, acc) = acc
-        | small (w, acc) = small (w div 2, acc + 1)
-      fun go (y, acc) =
-        if IntInf.<= (y, mask30) then acc + small (IntInf.toInt y, 0)
-        else go (IntInf.~>> (y, 0w30), acc + 30)
-    in
-      if n = zeroI then 0 else go (IntInf.abs n, 0)
-    end
+    if n = zeroI then 0 else IntInf.log2 (IntInf.abs n) + 1
 
   fun trim (v : IntInf.int vector) : t =
     let

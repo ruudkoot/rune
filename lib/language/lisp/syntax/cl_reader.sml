@@ -256,14 +256,24 @@ struct
     if null cps then NONE
     else
       let
-        val b = IntInf.fromInt base
-        fun loop ([], acc) = SOME acc
-          | loop (c :: rest, acc) =
+        (* the digits, the last first *)
+        fun values ([], out) = SOME out
+          | values (c :: rest, out) =
               case digitVal (base, c) of
                 NONE => NONE
-              | SOME d => loop (rest, IntInf.+ (IntInf.* (acc, b), IntInf.fromInt d))
+              | SOME d => values (rest, IntInf.fromInt d :: out)
+        (* Each two neighbours become one digit of the base's square, and so
+           on: a product for each digit would take time quadratic in them. *)
+        fun pairs (low :: high :: rest, b, out) = pairs (rest, b, IntInf.+ (IntInf.* (high, b), low) :: out)
+          | pairs ([top], _, out) = List.rev (top :: out)
+          | pairs ([], _, out) = List.rev out
+        fun join ([x], _) = x
+          | join (xs, b) =
+              case pairs (xs, b, []) of
+                [x] => x
+              | ys => join (ys, IntInf.* (b, b))
       in
-        loop (cps, z0)
+        Option.map (fn ds => join (ds, IntInf.fromInt base)) (values (cps, []))
       end
 
   fun powIntInf (base : IntInf.int, exp : int) : IntInf.int =

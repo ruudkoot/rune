@@ -184,6 +184,26 @@ tests/cl/*	rlisp
 examples/hello.lisp	rlisp
 tests/runner/cl*	rlisp
 tests/runner/lisp-bomb-bound.sml	rlisp
+rtt.build	rtt
+rtt.plan	rtt
+src/rtt/*	rtt
+lib/language/cic/*	rtt
+lib/language/lean/*	rtt
+lib/language/rocq/*	rtt
+lib/ocamlmarshal/*	rtt
+lib/language/box/*	rtt
+src/main/rtt-main.sml	rtt
+tests/lib/language/cic/*	rtt
+tests/lib/language/lean/*	rtt
+tests/lib/language/rocq/*	rtt
+tests/lib/ocamlmarshal/*	rtt
+tests/rtt/rocq/*	rtt
+tests/lib/language/box/*	rtt
+tests/rtt/limits/*	rtt
+tests/runner/rtt*	rtt
+tools/corpora/*	rtt
+tests/rtt/arena/*	rtt
+tests/runner/corpora*	rtt
 
 # ---- the tools: the language server, runedoc, the REPL and its protocols
 runelsp.build	lsp

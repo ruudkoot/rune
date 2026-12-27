@@ -92,34 +92,41 @@ struct
         | SOME (#"+", rest) => (false, rest)
         | _ => (false, src)
       val ten = IntInf.fromInt 10
-      (* digits (src, keep, acc, n): the number that acc and the digits at src
-         make (only the first k of them for keep = SOME k), how many digits
-         there are and what follows them *)
-      fun digits (src, keep, acc, n) =
+      (* digits (src, acc, n): the number that acc and the digits at src make,
+         of which only the first six count, how many digits there are and what
+         follows them *)
+      fun digits (src, acc, n) =
         case getc src of
           SOME (c, rest) =>
             if Char.isDigit c then
-              digits (rest, keep,
-                      case keep of
-                        SOME k => if Int.< (n, k) then IntInf.+ (IntInf.* (acc, ten), IntInf.fromInt (Int.- (ord c, 48))) else acc
-                      | NONE => IntInf.+ (IntInf.* (acc, ten), IntInf.fromInt (Int.- (ord c, 48))),
+              digits (rest,
+                      if Int.< (n, 6) then IntInf.+ (IntInf.* (acc, ten), IntInf.fromInt (Int.- (ord c, 48))) else acc,
                       Int.+ (n, 1))
             else (acc, n, src)
         | NONE => (acc, n, src)
       val zero = IntInf.fromInt 0
-      val (whole, wholeDigits, afterWhole) = digits (src, NONE, zero, 0)
+      (* the seconds, and whether there are digits of them *)
+      val (whole, isWhole, afterWhole) =
+        case getc src of
+          SOME (c, _) =>
+            if Char.isDigit c then
+              case IntInf.scan StringCvt.DEC getc src of
+                SOME (n, rest) => (n, true, rest)
+              | NONE => (zero, false, src)
+            else (zero, false, src)
+        | NONE => (zero, false, src)
       (* the fraction in microseconds *)
       val (fraction, fractionDigits, rest) =
         case getc afterWhole of
           SOME (#".", afterPoint) =>
-            let val (f, n, after) = digits (afterPoint, SOME 6, zero, 0)
+            let val (f, n, after) = digits (afterPoint, zero, 0)
             in
               if n = 0 then (zero, 0, afterWhole)
               else (IntInf.* (f, IntInf.pow (ten, Int.- (6, Int.min (n, 6)))), n, after)
             end
         | _ => (zero, 0, afterWhole)
     in
-      if wholeDigits = 0 andalso fractionDigits = 0 then NONE
+      if not isWhole andalso fractionDigits = 0 then NONE
       else
         let
           val total = IntInf.+ (IntInf.* (whole, IntInf.fromInt million), fraction)

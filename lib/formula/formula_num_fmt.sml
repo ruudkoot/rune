@@ -186,22 +186,14 @@ struct
             | #"~" => (true, 1)
             | #"+" => (false, 1)
             | _ => (false, 0)
-          fun readDigits (i, acc) =
-            if i >= n then (i, acc)
-            else
-              let val c = String.sub (s, i)
-              in
-                if Char.isDigit c then
-                  readDigits (i + 1, IntInf.+ (IntInf.* (acc, z10), IntInf.fromInt (Char.ord c - Char.ord #"0")))
-                else (i, acc)
-              end
-          val (i1, intDigs) = readDigits (i0, z0)
-          val (i2, allDigs, fracLen) =
-            if i1 < n andalso String.sub (s, i1) = #"." then
-              let
-                val (j, d) = readDigits (i1 + 1, intDigs)
-              in (j, d, j - (i1 + 1)) end
-            else (i1, intDigs, 0)
+          fun afterDigits i = if i < n andalso Char.isDigit (String.sub (s, i)) then afterDigits (i + 1) else i
+          val i1 = afterDigits i0
+          val i2 = if i1 < n andalso String.sub (s, i1) = #"." then afterDigits (i1 + 1) else i1
+          val fracLen = Int.max (i2 - (i1 + 1), 0)
+          (* the digits of both parts as one number *)
+          val allDigs =
+            Option.getOpt (IntInf.fromString (String.substring (s, i0, i1 - i0)
+                                              ^ String.substring (s, i2 - fracLen, fracLen)), z0)
         in
           if i2 = i0 orelse (i1 = i0 andalso fracLen = 0) then NONE
           else if i2 = n then

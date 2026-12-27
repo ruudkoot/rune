@@ -64,17 +64,14 @@ struct
       let
         val (signTag, mag) =
           if z < 0 then (2, IntInf.~ z) else (1, z)
-        val base = IntInf.fromInt 256
-        fun split (v, acc) =
-          if v = 0 then acc
-          else
-            let
-              val (q, r) = IntInf.quotRem (v, base)
-              val b = Word8.fromInt (IntInf.toInt r)
-            in
-              split (q, b :: acc)
-            end
-        val bytes = Word8Vector.fromList (split (mag, []))
+        (* by way of its hexadecimal text, since a division for each byte
+           takes time quadratic in them *)
+        val text = IntInf.fmt StringCvt.HEX mag
+        val text = if String.size text mod 2 = 1 then "0" ^ text else text
+        fun nibble i =
+          let val c = String.sub (text, i)
+          in if Char.isDigit c then Char.ord c - 48 else Char.ord (Char.toLower c) - 87 end
+        val bytes = Word8Vector.tabulate (String.size text div 2, fn i => Word8.fromInt (16 * nibble (2 * i) + nibble (2 * i + 1)))
       in
         wU8 (buf, signTag);
         wBytes (buf, bytes)
@@ -357,11 +354,13 @@ struct
           let
             val n = rU32Int r
             val bv = rWith (fn br => ByteReader.readBytes (br, n)) r
-            val base = IntInf.fromInt 256
-            val mag =
-              Word8Vector.foldl
-                (fn (b, acc) => IntInf.+ (IntInf.* (acc, base), IntInf.fromInt (Word8.toInt b)))
-                0 bv
+            (* its hexadecimal digits, as a stream *)
+            fun next i =
+              if i >= 2 * Word8Vector.length bv then NONE
+              else
+                let val b = Word8.toInt (Word8Vector.sub (bv, i div 2))
+                in SOME (String.sub ("0123456789abcdef", if i mod 2 = 0 then b div 16 else b mod 16), i + 1) end
+            val mag = case IntInf.scan StringCvt.HEX next 0 of SOME (v, _) => v | NONE => 0
           in
             if tag = 2 then IntInf.~ mag else mag
           end

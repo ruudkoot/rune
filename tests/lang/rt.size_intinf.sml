@@ -24,7 +24,10 @@ val () = List.app attempt
    ("pow", fn () => I.pow (two, 128), fn () => I.pow (two, 127)),
    ("<<", fn () => I.<< (big, 0w28), fn () => I.<< (big, 0w27)),
    ("fromString", fn () => valOf (I.fromString "340282366920938463463374607431768211456"),
-    fn () => valOf (I.fromString "340282366920938463463374607431768211455"))]
+    fn () => valOf (I.fromString "340282366920938463463374607431768211455")),
+   (* a stream of digits without an end *)
+   ("scan", fn () => #1 (valOf (I.scan StringCvt.DEC (fn () => SOME (#"7", ())) ())),
+    fn () => #1 (valOf (I.scan StringCvt.DEC (fn n => if n = 0 then NONE else SOME (#"7", n - 1)) 38)))]
 
 (* and the program carries on *)
 val () = print (I.toString (I.div (I.pow (two, 127), big)) ^ "\n")

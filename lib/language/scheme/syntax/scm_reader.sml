@@ -47,8 +47,12 @@ struct
       end
 
   fun parseIntDigits (r : int, ds : int list) : IntInf.int =
-    let val br = IntInf.fromInt r in
-      List.foldl (fn (d, acc) => IntInf.+ (IntInf.* (acc, br), IntInf.fromInt d)) z0 ds
+    let
+      val radix = case r of 2 => StringCvt.BIN | 8 => StringCvt.OCT | 16 => StringCvt.HEX | _ => StringCvt.DEC
+      fun next [] = NONE
+        | next (d :: rest) = SOME (String.sub ("0123456789abcdef", d), rest)
+    in
+      case IntInf.scan radix next ds of SOME (n, _) => n | NONE => z0
     end
 
   fun stripLeadingZeros (0 :: rest) = stripLeadingZeros rest

@@ -177,6 +177,13 @@ struct
       val () = check ("bignum",
         R.equal (readOne cfg "123456789012345678901234567890",
                  R.DAtom (R.ANum (R.NumInt (Option.valOf (IntInf.fromString "123456789012345678901234567890"))))))
+      (* 50,000 digits: a reader that makes a product for each takes a minute *)
+      val long = "1" ^ CharVector.tabulate (49998, fn _ => #"0") ^ "7"
+      val longValue = IntInf.+ (IntInf.pow (IntInf.fromInt 10, 49999), IntInf.fromInt 7)
+      val () = check ("a long integer", R.equal (readOne cfg ("-" ^ long), R.DAtom (R.ANum (R.NumInt (IntInf.~ longValue)))))
+      val () = check ("a long integer of radix 36",
+        R.equal (readOne cfg ("#36rZ" ^ CharVector.tabulate (30000, fn _ => #"0") ^ "z"),
+                 R.DAtom (R.ANum (R.NumInt (IntInf.+ (IntInf.* (z 35, IntInf.pow (z 36, 30001)), z 35))))))
       val () = check ("4/2 reduces to 2", R.equal (readOne cfg "4/2", R.DAtom (R.ANum (R.NumInt (z 2)))))
       val () = check ("-6/8 reduces to -3/4", R.equal (readOne cfg "-6/8", R.DAtom (R.ANum (R.NumRat (z ~3, z 4)))))
       val () = expectReadErr ("1/0 ratio error", cfg, "1/0")

@@ -420,6 +420,7 @@ A tier or a profile is a tag (`--tier T`, `--profile P`, the old names of
 | `test-rprolog` | rprolog's tests (*rprolog's tests* below): unit suites, interactive REPL and debugger suites, support-layer ABI, ISO 13211-1..4 conformance, SWI-parity extensions, and conformance-table audit |
 | `test-rscheme` | rscheme's tests (*rscheme's tests* below): unit suites, support-layer ABI, interactive REPL and debugger suites, five-standard conformance suites, opt-in 18-SRFI suite, differential oracle runs, and conformance-table audit |
 | `test-rlisp` | rlisp's tests (*rlisp's tests* below): unit suites, support-layer ABI, interactive REPL and restart-debugger suites, ANSI Common Lisp, CLOS/AMOP, and opt-in extension conformance suites, differential oracle runs, and conformance-table audit |
+| `test-rtt` | rtt's tests (*rtt's tests* below): the driver, the rule that checking stands alone, and the suites, checks and examples of its libraries |
 
 The profiles `vm`, `windows` and `portability` hold, almost all of them,
 tests the tag `check` does not, which the level campaign runs; `library`
@@ -556,6 +557,7 @@ tracked path matches. The components are:
 | `basis`, `runtime`, `runtime/gc`, `runtime/register`, `runtime/jit`, `runtime/stack` | the Basis and its tests; the VM and its parts |
 | `native`, `isa` | native code (`lib/native`, `lib/x64`, `lib/link`, `runtime/native`) and its tests; the description of the instruction sets and the reader of the stack bytecode |
 | `rhc`, `rprolog`, `rscheme`, `rlisp` | each language: `src/NAME`, `lib/language/...`, `share/NAME`, its build file and its tests |
+| `rtt` | the checker of Lean's and Rocq's proofs: `src/rtt`, `lib/language/{cic,lean,rocq,box}`, `lib/ocamlmarshal`, its build files and its tests |
 | `lsp`, `doc`, `repl`, `ffi`, `perf`, `dist`, `hosts`, `windows` | the language server, runedoc and the documents, the REPL and its protocols, the foreign functions, the measurements, the distribution, the other compilers, Windows |
 | `test`, `runner` | `lib/test/unit` and `lib/test/property`; `lib/test/runner` |
 | each library | `lib/NAME` with a `library.build`, its tests and examples, by its name (`json`, `xml`, `terminal`, ...) |
@@ -623,7 +625,7 @@ generated programs of functors, `functors/*`, below;
 tests* below; `tests/runner/hslang.sml`, `tests/runner/hsroundtrip.sml`,
 `tests/runner/hsconformance.sml`), and rprolog's (`pl/*`, *rprolog's tests*
 below), and rscheme's (`scm/*`, *rscheme's tests* below), and rlisp's (`cl/*`,
-*rlisp's tests* below). Scenario and protocol policy
+*rlisp's tests* below), and rtt's (`rtt/*`, *rtt's tests* below). Scenario and protocol policy
 is Standard ML. Heap, benchmark, native, terminal and low-level checks also
 have individual SML jobs. Make builds prerequisites; the three retained
 compatibility jobs for generated docs, benchmark coverage and ISA checks
@@ -917,6 +919,51 @@ its own: `lib/image/color-lib-parity` is `lib/image/diff_oracles`'s
 `RUNE_TEST_WITHOUT=pty,qemu` takes those as missing, to see what a machine
 without them gets. `scripts/doctor.sh` keeps its scopes for what must be
 there before anything is built.
+
+### The corpora of rtt
+
+rtt is tested on Lean's exported libraries, Rocq's compiled files and the
+tests of the Lean Kernel Arena. The arena's 400 tests of at most 100 KB are in
+`tests/rtt/arena`, whose directories are the verdicts; everything else is a
+*corpus*, a set of `tools/corpora/corpora.json` that `make corpora
+CORPORA=NAME` fetches by checksum, builds in a sandbox and keeps in
+`${RUNE_CORPORA:-~/.local/rune-corpora}` (`tools/corpora/README.md`). No target
+of make asks for one.
+
+A test finds its corpus with `tests/runner/corpora.sml`. `Corpora.requires
+"lean"` gives it the capability `corpus:lean`, so that where the set is not
+there, or was made from other pins than the table's, the test is skipped with
+the command that makes it (`run: make corpora CORPORA=lean`), and `bin/rune-test
+doctor FILTER` names it; `Corpora.file ("lean", "init.ndjson")` is the path of
+an output for the test's command line, and `Corpora.find` in a job gives the
+directory or the reason. `bin/rune-test corpus lean` is the capability's probe
+and prints either. Such a test is never of the tag `check`: a run that has to be
+complete would fail where there is no corpus.
+
+| The test reads | Its tags | Level |
+|---|---|---|
+| what is in the repository, `arena`, `lean`'s `init.ndjson`, Corelib of `rocq` | `nightly`, `campaign-only` | campaign |
+| `std.ndjson`, Stdlib, Mathlib and what is larger | `measure` | none; by name |
+
+The corpora's own tests are `rtt/corpora/*` (`tests/runner/corporachecks.sml`,
+the tag `test-rtt`), all but the last at the level campaign:
+
+* `table`: the table reads, a table made wrong is refused with a message that
+  names the fault, and the files of `tests/rtt/arena` with those that its
+  `larger.tsv` lists are the table's set `arena`, by their checksums.
+* `absent`: each way in which a set is not there is told apart.
+* `skipped`: what the runner says of a test without its corpus, with
+  the command that makes it.
+* `fetching`: `bin/rune-corpora` on an archive and a repository of its own,
+  without the network: what is taken from `--archives`, what is refused, and
+  that it stops where there is no `bwrap`.
+* `sandbox` (capability `bwrap`): what a build sees and what it
+  cannot do; that two directories of other names get the same bytes; and that a
+  build that fails, or that gives other bytes than the table's, is not kept.
+* `arena` (the corpus `arena`): the files in the repository are the
+  corpus's, byte for byte.
+* `verify/SET` (`measure`): `bin/rune-corpora verify SET`, which reads a set and
+  compares it with the table.
 
 ### Hosts
 
@@ -3267,6 +3314,83 @@ runs in `nightly`) and `make test-lib`:
   `bin/rune-external clconf` runs external Common Lisp conformance and
   benchmark suites (`--conformance`, `--oracles`, `--bench`, `--all`,
   including Paul Dietz's `ansi-test` under `corpus/ansi-test` / `--dir DIR`).
+
+## rtt's tests
+
+rtt, which checks proofs of Lean and Rocq ([rtt.md](rtt.md);
+[plans/language/rtt.md](plans/language/rtt.md)), has the tag `test-rtt`, run by
+`make test-rtt`. All of it is in the tag `check` but what needs a corpus, and
+that in the level milestone but for the suites of Box that take longer
+(`tests/runner/levels.tsv`):
+
+* **The driver (`rtt/driver`, `tests/runner/rttchecks.sml`):** each command and
+  option, the first line and the parts of the report, and the exit code of each
+  answer. A wrong command line, a file that is not there, a file of neither
+  system and an output that cannot be written all end with code 4, never with
+  one that is a verdict. An export of Lean with a line that is wrong, one that
+  was cut and one of a newer format get their verdicts, and `--read-only` prints
+  of a small one what was worked out by hand. So do the `.vo` files of
+  `tests/rtt/rocq/small`, with the libraries they require and without.
+* **The limits (`rtt/limits`):** `rtt check` on a kernel of the test's own
+  (`tests/rtt/limits/check_lean.sml`) that takes memory, time or stack without
+  end, or passes the bound of a table. Each is *out of resources* with code 3,
+  within a declaration and outside of one, while a fault of the kernel's and an
+  exception that claims an acceptance are no verdict.
+* **Checking stands alone (`rtt/check-alone`):** what `rtt check` loads, as
+  `rune --basis-deps` lists it for `src/rtt/check.build` alone, is of the
+  libraries that the test allows, and of none of their folders `erase` and
+  `runtime`; the program's own units are of `src/rtt`; and `rtt.build` is made of
+  that build file. `rtt/check-alone-faults` plants a use of Box with its library
+  and without it, and a unit from outside, and wants each refused.
+* **The libraries (`tests/lib/language/{cic,lean,rocq,box}`):** their suites,
+  their `@check` and `@examples`, which `make test-lib` runs too.
+  `cic/term_store.sml` is the suite of the store of terms, a functor over the
+  signature: every kind of node with all its parts and its range, sharing, what
+  is refused, and letting terms go; then random programs of makers, whose terms
+  are compared between a store that shares and one that does not, and between the
+  store in use and `PlainStore`, node by node. Another implementation is one more
+  application of the functors `StoreSuite` and `Agree`. The packed store is held
+  to a suite of its own as well, past its chunks and its bounds, with its hash
+  and with two that are worth nothing: one that is the same for every node and
+  one with seven values. `cic/kernel_memory.sml` has the tables with a bound of
+  one, full, emptied and emptied at every declaration. `lean/export.sml` is the
+  reader's: each kind of line with what it is read as, a line for every way in
+  which it can be wrong, with the reason and the verdict that `docs/rtt.md`
+  gives it, and files damaged at random -- a byte changed, a piece cut, doubled
+  or moved -- which must be read or refused with a verdict, and the same way by
+  the reader's quick path and by its general one. `lean/arena.sml` reads the 400
+  tests of `tests/rtt/arena`: all are read to their end but the three that are
+  malformed on purpose, which are refused at the right line and column.
+  `rocq/files.sml` holds the declarations and the terms of two small `.vo` files
+  to their sources, `rocq/libraries.sml` finds libraries and refuses those that
+  do not fit one another, and `rocq/damaged.sml` changes each byte of a `.vo`:
+  with its digests as they were the file is refused, always, and with digests
+  made right again it is refused or read, and nothing else happens.
+* **Beside OCaml's reader (`rtt/rocq-*`, `tests/runner/rttrocq.sml`):**
+  `tests/rtt/rocq/vodump.ml` reads a `.vo` with OCaml's `Marshal` and the types of
+  Rocq's own kernel, and prints a line for each declaration, module and proof with
+  a hash of each part, and how many terms of each constructor there are;
+  `vodump.sml` prints the same of what `language/rocq` reads. `rtt/rocq-small`
+  compares them on the small files, for which the lines of the first are kept in
+  the repository. `rtt/rocq-corelib` (`nightly`, `campaign-only`) and
+  `rtt/rocq-stdlib` (`measure`) compile the first with the OCaml of the corpus
+  `rocq` and compare them on all of its files. OCaml's compiler and what it makes
+  run in the corpora's sandbox there, so that these need `bwrap`.
+* **Box (`tests/lib/language/box`):** `rules.box` has for each rule of the lint
+  what it accepts and what it refuses, with the message; `runs.box` has programs
+  with their values, or what they print, or where and why they stop, and each is
+  written as text and read back. `random.sml` makes programs that are right by
+  the way they are made: the lint accepts them, they give a value, and so do
+  their text, a copy with other variables and Peregrine's files of both kinds;
+  one that is damaged in a place is refused or does not get stuck, and a
+  file of Peregrine's with forms exchanged is refused or read to a program that
+  the lint accepts, which gives a value where it has no casts.
+  `peregrine.sml` reads Agda's programs from Peregrine's own tests
+  (`peregrine/PROVENANCE`), writes them back to the byte, and wants the values
+  that Peregrine records of them; `written.box` has programs of Box that go
+  through such files and those that cannot. The comparison with Peregrine's
+  evaluator itself is a run by hand: it needs a build of Peregrine by Rocq and
+  OCaml, of some hours.
 
 ## The three oracles
 

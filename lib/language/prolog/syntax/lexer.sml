@@ -468,24 +468,25 @@ struct
           loop (off0, line0, col0, [])
         end
 
-      (* Scan digits in given base into IntInf.int. *)
-      fun scanDigits (base, digitPred, digitOf, off0, line0, col0, acc0) =
+      (* the number that text writes, digits of the radix and at least one *)
+      fun intOf (radix, text) = Option.getOpt (StringCvt.scanString (IntInf.scan radix) text, IntInf.fromInt 0)
+
+      (* The digits at an offset, and what follows them. *)
+      fun scanDigits (digitPred, off0, line0, col0) =
         let
-          val baseInf = IntInf.fromInt base
-          fun loop (oo, ll, cc, acc, chars) =
+          fun loop (oo, ll, cc, chars) =
             case peekConv (oo, ll, cc) of
               SOME (cp, rawCp, w) =>
                 if digitPred cp then
                   let
                     val (o1, l1, c1) = advanceRaw (oo, ll, cc, rawCp, w)
-                    val acc' = IntInf.+ (IntInf.* (acc, baseInf), IntInf.fromInt (digitOf cp))
                   in
-                    loop (o1, l1, c1, acc', Char.chr cp :: chars)
+                    loop (o1, l1, c1, Char.chr cp :: chars)
                   end
-                else (acc, String.implode (List.rev chars), oo, ll, cc)
-            | NONE => (acc, String.implode (List.rev chars), oo, ll, cc)
+                else (String.implode (List.rev chars), oo, ll, cc)
+            | NONE => (String.implode (List.rev chars), oo, ll, cc)
         in
-          loop (off0, line0, col0, acc0, [])
+          loop (off0, line0, col0, [])
         end
 
       fun scanNumber (startOff, startLine, startCol, firstCp, firstRaw, firstW) =
@@ -493,9 +494,9 @@ struct
           val (off1, line1, col1) = advanceRaw (startOff, startLine, startCol, firstRaw, firstW)
           fun parseDecimal () =
             let
-              val (intVal, restDigits, offD, lineD, colD) =
-                scanDigits (10, isDigit, fn c => c - 48, off1, line1, col1, IntInf.fromInt (firstCp - 48))
+              val (restDigits, offD, lineD, colD) = scanDigits (isDigit, off1, line1, col1)
               val intStr = String.str (Char.chr firstCp) ^ restDigits
+              val intVal = intOf (StringCvt.DEC, intStr)
             in
               (* Check for float: . followed by digit *)
               case peekConv (offD, lineD, colD) of
@@ -509,8 +510,7 @@ struct
                           let
                             val (offF1, lineF1, colF1) =
                               advanceRaw (offAfterDot, lineAfterDot, colAfterDot, rawD1, wD1)
-                            val (_, fracRest, offF, lineF, colF) =
-                              scanDigits (10, isDigit, fn c => c - 48, offF1, lineF1, colF1, IntInf.fromInt 0)
+                            val (fracRest, offF, lineF, colF) = scanDigits (isDigit, offF1, lineF1, colF1)
                             val fracStr = String.str (Char.chr d1) ^ fracRest
                             (* Optional exponent [eE][+-]?d+ *)
                             val (expStr, offE, lineE, colE) =
@@ -534,8 +534,7 @@ struct
                                           if isDigit ed then
                                             let
                                               val (oE3, lE3, cE3) = advanceRaw (oE2, lE2, cE2, rawEd, wEd)
-                                              val (_, expRest, oE4, lE4, cE4) =
-                                                scanDigits (10, isDigit, fn c => c - 48, oE3, lE3, cE3, IntInf.fromInt 0)
+                                              val (expRest, oE4, lE4, cE4) = scanDigits (isDigit, oE3, lE3, cE3)
                                             in
                                               ("e" ^ signStr ^ String.str (Char.chr ed) ^ expRest, oE4, lE4, cE4)
                                             end
@@ -570,8 +569,8 @@ struct
                             let
                               val (offR1, lineR1, colR1) =
                                 advanceRaw (offAfterR, lineAfterR, colAfterR, rawD1, wD1)
-                              val (denVal, _, offR2, lineR2, colR2) =
-                                scanDigits (10, isDigit, fn c => c - 48, offR1, lineR1, colR1, IntInf.fromInt (d1 - 48))
+                              val (denRest, offR2, lineR2, colR2) = scanDigits (isDigit, offR1, lineR1, colR1)
+                              val denVal = intOf (StringCvt.DEC, String.str (Char.chr d1) ^ denRest)
                             in
                               if denVal = IntInf.fromInt 0 then
                                 syntaxErr (file, startOff, offR2, startLine, startCol,
@@ -644,10 +643,9 @@ struct
                       if isBinDigit d then
                         let
                           val (off3, line3, col3) = advanceRaw (off2, line2, col2, rawD, wD)
-                          val (v, _, off4, line4, col4) =
-                            scanDigits (2, isBinDigit, fn c => c - 48, off3, line3, col3, IntInf.fromInt (d - 48))
+                          val (rest, off4, line4, col4) = scanDigits (isBinDigit, off3, line3, col3)
                         in
-                          (T.TokInt v, off4, line4, col4)
+                          (T.TokInt (intOf (StringCvt.BIN, String.str (Char.chr d) ^ rest)), off4, line4, col4)
                         end
                       else parseDecimal ()
                   | NONE => parseDecimal ()
@@ -659,10 +657,9 @@ struct
                       if isOctDigit d then
                         let
                           val (off3, line3, col3) = advanceRaw (off2, line2, col2, rawD, wD)
-                          val (v, _, off4, line4, col4) =
-                            scanDigits (8, isOctDigit, fn c => c - 48, off3, line3, col3, IntInf.fromInt (d - 48))
+                          val (rest, off4, line4, col4) = scanDigits (isOctDigit, off3, line3, col3)
                         in
-                          (T.TokInt v, off4, line4, col4)
+                          (T.TokInt (intOf (StringCvt.OCT, String.str (Char.chr d) ^ rest)), off4, line4, col4)
                         end
                       else parseDecimal ()
                   | NONE => parseDecimal ()
@@ -671,17 +668,14 @@ struct
                 let val (off2, line2, col2) = advanceRaw (off1, line1, col1, rawX, wX) in
                   case peekConv (off2, line2, col2) of
                     SOME (d, rawD, wD) =>
-                      (case hexVal d of
-                         SOME hv =>
-                           let
-                             val (off3, line3, col3) = advanceRaw (off2, line2, col2, rawD, wD)
-                             val (v, _, off4, line4, col4) =
-                               scanDigits (16, isHexDigit, fn c => Option.valOf (hexVal c),
-                                           off3, line3, col3, IntInf.fromInt hv)
-                           in
-                             (T.TokInt v, off4, line4, col4)
-                           end
-                       | NONE => parseDecimal ())
+                      if isHexDigit d then
+                        let
+                          val (off3, line3, col3) = advanceRaw (off2, line2, col2, rawD, wD)
+                          val (rest, off4, line4, col4) = scanDigits (isHexDigit, off3, line3, col3)
+                        in
+                          (T.TokInt (intOf (StringCvt.HEX, String.str (Char.chr d) ^ rest)), off4, line4, col4)
+                        end
+                      else parseDecimal ()
                   | NONE => parseDecimal ()
                 end
             | _ => parseDecimal ()
