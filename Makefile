@@ -3625,7 +3625,7 @@ install:
 	@if [ "$$(id -u)" -eq 0 ]; then \
 	  echo "install: running as root, installing what is in bin/ as it stands"; \
 	else \
-	  $(MAKE) --no-print-directory $(if $(HOST),vm $(HOST) boot bin/runedoc bin/runedoc.rbc $(if $(filter yes,$(NATIVE_HOST)),native-runtime),all repl bin/rune-build bin/rune-build.rbc); \
+	  $(MAKE) --no-print-directory $(if $(HOST),vm $(HOST) boot bin/runedoc bin/runedoc.rbc bin/rune-build bin/rune-build.rbc $(if $(filter yes,$(NATIVE_HOST)),native-runtime),all repl bin/rune-build bin/rune-build.rbc); \
 	fi
 	RUNE_HEAP=$(RUNE_HEAP) SMLNJ=$(SMLNJ) sh scripts/install.sh $(INSTALL_FLAGS)
 
