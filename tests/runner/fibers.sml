@@ -802,7 +802,9 @@ struct
      and the smallest under the collectors' stresses. On Windows the output is
      a pipe, for which the fiber that prints waits: how far the others get
      meanwhile, of a program that ends without them (sieve-fibers), is the
-     machine's, so that what a run counts is not held *)
+     machine's, so that what a run counts is not held. (With its output in a
+     file there, twelve runs count the same; into the pipe they had six
+     counts.) *)
   fun suiteOn m =
     let val {ways, stresses, said, place, turns, ...} = nativeSuite (placed m)
         val said = if m = "windows-native" then (fn _ => "") else said
