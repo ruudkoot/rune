@@ -1,0 +1,13 @@
+(* What fibers share a value with, and wait for each other at: a cell that is
+   full or empty, a mutex and a condition. *)
+requires concurrent/lock end
+exports (signature MVAR, structure MVar, signature MUTEX, structure Mutex, signature CONDITION, structure Condition)
+annotate "demand" in
+  mvar_sig.sml
+  mvar.sml
+  mutex_rep.sml
+  mutex_sig.sml
+  mutex.sml
+  condition_sig.sml
+  condition.sml
+end

@@ -3882,6 +3882,47 @@ profile with a collection every few allocations. Each prints what the form
 without fibers prints, and its normal profile has a budget
 (`tests/perf/NAME-fibers.budget`).
 
+### The libraries of concurrency
+
+A suite of `lib/concurrent` (`tests/lib/concurrent/PART/NAME.sml`) says what
+holds in every order that fibers may run in. `lib/concurrent/PART/NAME` runs it
+once, as any library's; `concurrent/PART/NAME` (`check`;
+`tests/runner/concurrent.sml`) runs it at `-O0`, `-O1` and `-O2` in three
+engines without a slice and at slices of 2, 3, 7, 50 and 1000 instructions, with
+a collection at every allocation and a step of a cycle at every third, with
+the heap checked, and by the clock; one that says when something is to come
+also on each backend that `--io` names. It has to print the same each time, but
+for a test that it leaves out at `-O0`. By
+hand it is `bin/rune-test concurrent-suite PART/NAME`.
+
+Slices of 40 to 51 instructions at `-O2` are there for a scope that never ended.
+It was interrupted at each of its turns, and took its lock each time; a turn was
+about as long as what it did there, so that every one ended while it had the
+lock, and the fibers that wanted to leave the scope found it taken at every turn
+of theirs.
+
+Two fibers that come to one thing at two particular steps do so at few slices
+or at none. The tests `just-then`, `signalled` and `given` look for these: in
+round after round one fiber's turn ends one step later, and the other does
+then what is to come between. `sync/caught` is the suite of a fiber that
+catches the user's interrupt, which is raised in it at any call; other fibers
+send it one again and again. `sync/called` is of what a fiber does in a function
+that C calls back, where no other fiber runs: an operation there succeeds, or
+raises `Fail` with nothing held and nothing done.
+
+A suite that names `--heap-limit` asks for more than some heaps hold, and runs
+under a limit that does not have the room as well.
+
+`concurrent/waiting` counts, at slices of 2 to 1000, what a fiber does while
+the holder of a lock that it wants has no turn: no more than one that yields.
+`concurrent/handlers` has an interrupt wait for a fiber as a handler begins that
+masks it first, and sees that the handler did what it is there for: from `-O1`
+on, whole and with `--units`, where the mask is in line and no poll comes before
+it. At `-O0` it is a call and the interrupt leaves the handler, which is the
+test's control, and `sync/caught` leaves out there what needs it (`SKIP`).
+What each operation costs is held by `measurement/operations`
+([performance.md](performance.md), *An operation's cost*).
+
 ### Mutants of the runtime
 
 `tests/concurrency/mutants.tsv` has a row for each rule that the C of the
@@ -3917,6 +3958,14 @@ compiled at the level that the row names or else at the default,
 up to `runs` times: one run that goes wrong is enough, and a mutant that
 none does fails the test, as does a program that goes wrong on the VM
 without the edit. By hand it is `bin/rune-test concurrency-mutant ID`.
+
+A row of the tier `library` is a rule of the Standard ML of `lib/concurrent`: a
+lock, a look repeated under it, a mask, or what is done for a fiber that an
+interrupt took away or that cannot wait where it is. Its edit is made in a copy of those libraries, a suite is
+compiled over them, at the level that the row's options name, and runs on the
+VM as it is, and has to fail or not to end. Each run after the first has a slice
+of one instruction more, since a change to a library moves the slices at which a
+suite sees something.
 
 A new rule gets a row with the change that brings it. A mutant that nothing
 kills is first a reason to write the test: `blackhole-shade`, the seed

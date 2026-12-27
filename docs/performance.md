@@ -1602,6 +1602,24 @@ objects than it may; the test `measurement/operations` holds this tree to them.
 | of whichever of 8 | 360 | 17,646 | 3,748 | 2,703 | - |
 | a task forked and joined | 61 | 3,985 | 2,063 | 1,991 | - |
 | one of 100 fibers made and waited for together | 44.4 | 2,726 | 1,587 | 1,502 | - |
+| a round trip over two of `Channel` (`lib/concurrent`) | 245 | 12,616 | 2,693 | 1,995 | - |
+| the same over two of `Mailbox` | 241 | 11,956 | 2,626 | 1,933 | - |
+| a hop of a token round 100 fibers, a `Channel` between two | 113 | 5,864 | 1,244 | 918 | - |
+| a value through a `Buffer` of 16, a fiber on each side | 90.1 | 4,048 | 684 | 405 | - |
+| the same, four on each side | 97.8 | 4,493 | 791 | 491 | - |
+| `Event.sync` of a choice of 2 channels | 238 | 11,457 | 2,265 | 1,584 | - |
+| of a choice of 8 | 327 | 15,112 | 2,986 | 1,940 | - |
+| `Task.fork` and `Task.join` | 65 | 4,735 | 2,149 | 2,064 | - |
+| `Task.par` | 111 | 6,590 | 2,494 | 2,356 | - |
+| `Promise.async` and `Promise.await` | 160 | 9,588 | 2,823 | 2,426 | - |
+| `r := !r + 1` in `Mutex.lock` and `Mutex.unlock` | 35 | 1,418 | 218 | 134 | - |
+| the same in `Mutex.protect` | 45 | 1,761 | 297 | 200 | - |
+| a value through an `MVar` | 90 | 4,476 | 956 | 713 | - |
+| a value through a place, a `Mutex` and two of `Condition` | 371 | 17,257 | 3,277 | 2,386 | - |
+| `Scope.run` of four fibers | 752 | 44,302 | 12,014 | 10,445 | - |
+| a message to an `Actor` and one back | 141 | 7,093 | 1,934 | 1,641 | - |
+| `Stm.atomically` of two variables read and written | 276 | 13,719 | 2,195 | 1,362 | - |
+| of one variable read | 76 | 4,337 | 594 | 409 | - |
 
 The atomic operations are locked instructions, whose price in cycles their number
 does not show; each figure is of its loop, as the assignment's is.
@@ -1622,9 +1640,13 @@ has spawned a fiber, a line printed takes 139, a line and a character written to
 standard output 330 and 267, as before; those written to a file, which take the
 stream's lock, 676 and 445, and a character read 200.
 
-The rows of fibers are of the forms that the programs of the benchmark suite have
+The first rows of fibers are of the forms that the programs of the benchmark suite have
 between them (`examples/benchmarks/shared/fibers.sml`, `task-fibers.sml`), and
-native code, which makes no second fiber, has no figure there.
+native code, which makes no second fiber, has no figure there. The rows from
+`Channel` on are of the libraries of `lib/concurrent`, where every lock masks the
+interrupt as well (`tests/perf/operations/concurrent.sml`; 2026-12-27). What the same
+costs written in C in the runtime is on the pages of `concurrent/channel` and
+`concurrent/task`.
 
 A price in cycles or seconds is not among them: it takes a quiet machine and a
 loop long enough to time.

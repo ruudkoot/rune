@@ -112,8 +112,8 @@ hides a fault that fibers or workers would not (*Found while writing this roadma
 
 ## Status
 
-**In execution since 25 December 2026,** on branch `concurrent-runtime`; M1 to M13 and the first part of M14 have
-landed. Written 28 November 2026 and decided on 25 December: the owner took every decision as recommended but D48 (C)
+**In execution since 25 December 2026,** on branch `concurrent-runtime`; M1 to M13, M21 and the first part of M14
+have landed. Written 28 November 2026 and decided on 25 December: the owner took every decision as recommended but D48 (C)
 and D67 (A), so gate G0 is passed. D26 was changed the same day (M13), and D58's rows over their limit were accepted
 on 27 December. The same day the owner settled what `par` does when a half raises (D59), had the two faults of
 master's native code that M23 mends land with this roadmap and not before it (*Appendix: defects*), and raised the
@@ -133,7 +133,7 @@ differs from what is planned here, stands at the end of a milestone's section, u
 | P, workers | M16, M15, M17 | G2 | not started; prototypes: workers over one heap behind a stop, interpreter only (E9); a scheduler outside Rune (E3) |
 | G, the scalable collector | M18 | | not started; a model outside Rune (E5c). M20 waits for a machine (D67) |
 | N, topology | M2 | | done 2026-12-25; prototype: a topology reader over 103 recorded machines (E3). M19 waits for a machine (D67) |
-| L, libraries and examples | M21, M22 | | not started; prototypes: seven libraries on one worker, and thirteen programs that E9 also ran on up to eight workers (E6, E9) |
+| L, libraries and examples | M21, M22 | | M21 done 2026-12-27; prototypes: seven libraries on one worker, and thirteen programs that E9 also ran on up to eight workers (E6, E9) |
 
 What exists outside the tree, on the machine the roadmap was written on (*Measuring*, where the raw data is): the
 prototypes as patches against `f97c003e3`, the standalone prototypes and models, the raw results of eleven
@@ -16716,6 +16716,38 @@ workers are M15's, all alike. What follows is kept for that day.
   - the two modules named `Mutex` are told apart.
 * **Touches:** new libraries under `lib/` (the prototype's proposal is `lib/concurrent/`), new suites under
   `tests/lib/`, `tests/lib/deviations.txt`, `tests/perf/`, `AGENTS.md`, `docs/lib/`, `docs/plans/hol4.md`.
+
+**Done** (2026-12-27, `8ecd7786a6` to `957db2c9cc`).
+- *Eight libraries* under `lib/concurrent`, 1,331 lines of SML beside 1,453 of signatures: `lock` (a lock, and the
+  line of those that wait, which the others are written with), `channel` (a rendezvous, a bounded buffer, a mailbox,
+  and the choice between channels and times), `task` (fork and join, `par`, a loop and a reduction with a grain,
+  promises), `sync` (a mutex, a condition, `MVar`), `scope` (cancellation, a deadline), `actor`, `polyml` (`Thread`,
+  `Mutex` and `ConditionVar`) and `stm`. None was cut. Of Poly/ML's shim `kill` and asynchronous delivery are left
+  out, since a thread ended anywhere leaves its locks held and its data half changed. Two examples over them.
+- *`par (f, g)` waits for both halves* (D59, the owner's word of 27 December): the signature says so first, the README
+  has a table of every case, and each row has a test.
+- *Every critical section masks the interrupt,* and the figures are with the mask. Machine instructions at tier 2 on
+  one worker, against the same in C behind a primitive call `[counted]`: channel 1.36, bounded buffer 0.93 to 1.11,
+  fork and join 1.02, choice 2.04 and 2.19, all within D58's budgets; a transaction of two variables 1,351, against
+  GHC's 1,894 to 2,007. Against a C that switches as cheaply as compiled code does, which was worked out and not
+  measured, the channel is at 2.42 and the choice at 3.33: the rows the owner accepted on 27 December. The limits are
+  in `tests/perf/operations/operations.tsv`, which the tree checks.
+- *What holds them:* each suite states what holds in every order, and runs at three levels of optimisation, at slices
+  from two instructions on, in every engine, under the collector's stress and by the clock. Forty-three mutants of the
+  libraries, each with a lock, a second look or a mask left out, are each seen by a suite of theirs; one more waits
+  for several workers.
+- *Inside a function that foreign code has called back* no fiber can wait: an operation that would have to raises
+  `Fail` there, has done nothing and holds nothing.
+- *At `-O0`* `Lock.mask` is a call, before which a poll may raise an interrupt, so a handler of the program's that
+  masks first may be left with nothing done. From `-O1` on, the default, nothing comes before the mask. `LOCK` says
+  so.
+- *Found on the way and mended,* all in these libraries: a scope interrupted at every turn never ended; an actor lost
+  a message given just as an interrupt came; a buffer whose array the heap had no room for left its lock held; in a
+  callback locks and masks stayed held.
+- *Left:* a `Lock` is not fair. At slices of 3 and 7 instructions, with the library as it was then, two fibers that
+  polled in step kept a third out for good; with today's it was not seen again, by the clock neither, and M15 decides
+  (`impl/M21/fair` of the drafts). Fork and join on two and four workers wait for M16. The pages of `docs/lib` are
+  made at the close.
 
 ### M22. The example programs, the documentation, what this roadmap leaves (L; M, about 1,000 lines of SML and the documents [estimate]; after M21 and M14, and closed last)
 
