@@ -11,12 +11,30 @@
    (docs/plans/garbage-collector-v2.md, M3), and huge chunks (the
    lifting-limits roadmap's D4). Built by make test, and by make test-heap
    with each switch. */
+#define _GNU_SOURCE   /* mlockall and the rest, of Linux alone (below) */
 #include "vm.h"
 #include "gc/gc.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef __linux__
+#include <sys/mman.h>
+#include <sys/resource.h>
+#include <unistd.h>
+#endif
+
+/* a sanitizer has an mlockall of its own, which does nothing */
+#if defined(__SANITIZE_THREAD__) || defined(__SANITIZE_ADDRESS__)
+#define MLOCKALL 0
+#elif defined(__has_feature)
+#if __has_feature(thread_sanitizer) || __has_feature(address_sanitizer)
+#define MLOCKALL 0
+#endif
+#endif
+#ifndef MLOCKALL
+#define MLOCKALL 1
+#endif
 
 static int fails;
 #define CHECK(what, cond) do { if (!(cond)) { printf("FAIL %s (%s:%d)\n", what, __FILE__, __LINE__); fails++; } } while (0)
@@ -916,6 +934,40 @@ int main(void) {
             int zero = 1;
             for (size_t i = 0; again && i < CHUNK_SIZE; i += 512) zero = zero && ((char *)again)[i] == 0;
             CHECK("a chunk given back is taken again at its place, and zero", again == c && zero);
+#ifdef __linux__
+            /* the system made to refuse a mapping of that size, as it does a process with too many: every mapping to
+               come is to stay in memory, of which a process may keep little (none is refused where root runs this) */
+            struct rlimit most, little;
+            getrlimit(RLIMIT_MEMLOCK, &most);
+            little = most;
+            little.rlim_cur = (rlim_t)64 << 10;
+            memset(again, 0x5a, CHUNK_SIZE);
+            again->slot = 1;
+            again->size = CHUNK_SIZE;
+            if (setrlimit(RLIMIT_MEMLOCK, &little) == 0 && mlockall(MCL_FUTURE) == 0) {
+                void *none = mmap(NULL, CHUNK_SIZE, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+                chunk_release(rv, again);
+                munlockall();
+                CHECK("a mapping is refused", none == MAP_FAILED || !MLOCKALL || geteuid() == 0);
+                if (none != MAP_FAILED) munmap(none, CHUNK_SIZE);
+            } else chunk_release(rv, again);
+            setrlimit(RLIMIT_MEMLOCK, &most);
+            again = slot_take(rv);
+            zero = 1;
+            for (size_t i = 0; again && i < CHUNK_SIZE; i += 512) zero = zero && ((char *)again)[i] == 0;
+            CHECK("one given back while the system has no mapping for it is zero too", again == c && zero);
+            /* and what the system will not give is none: no memory, which who asks tells, and not a wait for it */
+            size_t slots = rv->gc.nslots;
+            getrlimit(RLIMIT_DATA, &most);
+            little = most;
+            little.rlim_cur = 4096;
+            chunk_release(rv, again);
+            setrlimit(RLIMIT_DATA, &little);
+            again = slot_take(rv);
+            Chunk *other = chunk_try(rv, 64, CHUNK_OLD, 1);
+            setrlimit(RLIMIT_DATA, &most);
+            CHECK("no memory for a chunk is said, and its place is kept", again == NULL && other == NULL && rv->gc.nslots == slots + 1);
+#endif
             HeapRange *r = &rv->gc.ranges[0];
             CHECK("the nursery is in the range, with room to grow",
                   rv->view.young_from >= r->base && rv->view.young_from < r->base + r->slots * CHUNK_SIZE && rv->gc.nursery_slots == 3);

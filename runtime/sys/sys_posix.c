@@ -3837,7 +3837,19 @@ void *sys_range_reserve(size_t size, size_t align) {
     return at;
 }
 int sys_range_commit(void *p, size_t size) { return mprotect(p, size, PROT_READ | PROT_WRITE) == 0; }
-void sys_range_decommit(void *p, size_t size) { (void)map_none(p, size, 1); }
+/* Fresh pages in place of the part. A process that has as many mappings as
+   the system lets it have is refused them, and chunks given back in
+   alternation make two of each: Linux then drops the pages where they are,
+   which splits no mapping and leaves zeros too. (What MADV_DONTNEED leaves on
+   another system is its own.) */
+int sys_range_decommit(void *p, size_t size) {
+    if (map_none(p, size, 1)) return 1;
+#ifdef __linux__
+    return madvise(p, size, MADV_DONTNEED) == 0;
+#else
+    return 0;
+#endif
+}
 void sys_range_release(void *p, size_t size) { munmap(p, size); }
 void sys_mem_huge(void *p, size_t size) {
 #ifdef MADV_HUGEPAGE

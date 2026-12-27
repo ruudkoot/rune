@@ -363,7 +363,7 @@ void sys_mem_release(void *p, size_t size) {
 /* no address space but what malloc gives: each chunk a block of its own */
 void *sys_range_reserve(size_t size, size_t align) { (void)size; (void)align; return NULL; }
 int sys_range_commit(void *p, size_t size) { (void)p; (void)size; return 0; }
-void sys_range_decommit(void *p, size_t size) { (void)p; (void)size; }
+int sys_range_decommit(void *p, size_t size) { (void)p; (void)size; return 0; }
 void sys_range_release(void *p, size_t size) { (void)p; (void)size; }
 void sys_mem_huge(void *p, size_t size) { (void)p; (void)size; }
 

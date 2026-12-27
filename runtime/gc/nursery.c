@@ -73,8 +73,7 @@ Chunk *slot_take(VM *vm) {
 
 void chunk_release(VM *vm, Chunk *c) {
     if (!c->slot) { sys_mem_release(c, c->size); return; }
-    sys_range_decommit(c, CHUNK_SIZE);
-    slot_free(vm, (char *)c);
+    if (sys_range_decommit(c, CHUNK_SIZE)) slot_free(vm, (char *)c);
 }
 
 void ranges_release(VM *vm) {
@@ -103,8 +102,8 @@ static int nursery_commit(VM *vm, size_t bytes) {
         if (g->huge_pages) sys_mem_huge(base + have, want - have);
         g->nursery->size = want;
     } else if (have - want > NURSERY_KEPT) {
-        sys_range_decommit(base + want + NURSERY_KEPT, have - want - NURSERY_KEPT);
-        g->nursery->size = want + NURSERY_KEPT;
+        /* (memory that is not taken back is the nursery's still, where it is written before it is read) */
+        if (sys_range_decommit(base + want + NURSERY_KEPT, have - want - NURSERY_KEPT)) g->nursery->size = want + NURSERY_KEPT;
     }
     return 1;
 }
@@ -113,8 +112,7 @@ static void nursery_free(VM *vm) {
     GcState *g = &vm->gc;
     if (g->nursery_slots) {
         char *base = (char *)g->nursery;
-        sys_range_decommit(base, g->nursery->size);
-        for (size_t i = g->nursery_slots; i-- > 0; ) slot_free(vm, base + i * CHUNK_SIZE);
+        if (sys_range_decommit(base, g->nursery->size)) for (size_t i = g->nursery_slots; i-- > 0; ) slot_free(vm, base + i * CHUNK_SIZE);
         g->nursery_slots = 0;
     } else sys_mem_release(g->nursery, g->nursery->size);
     g->nursery = NULL;

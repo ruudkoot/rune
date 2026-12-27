@@ -5984,7 +5984,7 @@ void *sys_range_reserve(size_t size, size_t align) {
     return NULL;
 }
 int sys_range_commit(void *p, size_t size) { return VirtualAlloc(p, size, MEM_COMMIT, PAGE_READWRITE) != NULL; }
-void sys_range_decommit(void *p, size_t size) { VirtualFree(p, size, MEM_DECOMMIT); }
+int sys_range_decommit(void *p, size_t size) { return VirtualFree(p, size, MEM_DECOMMIT) != 0; }
 void sys_range_release(void *p, size_t size) { (void)size; VirtualFree(p, 0, MEM_RELEASE); }
 /* large pages are a privilege here, and a mapping's from its start */
 void sys_mem_huge(void *p, size_t size) { (void)p; (void)size; }

@@ -512,10 +512,12 @@ void sys_mem_release(void *p, size_t size);
    readable, writable and zero; decommitted, a part is given back and stays
    the range's (runtime/gc/nursery.c). sys_range_reserve gives NULL where the
    system has no such range, or not one so large; sys_range_commit 0 where it
-   will not give the memory. sys_range_release gives the range back whole. */
+   will not give the memory; sys_range_decommit 0 where the system would not
+   take it back, and what is there is not known: that part is not to be
+   committed again. sys_range_release gives the range back whole. */
 void *sys_range_reserve(size_t size, size_t align);
 int sys_range_commit(void *p, size_t size);
-void sys_range_decommit(void *p, size_t size);
+int sys_range_decommit(void *p, size_t size);
 void sys_range_release(void *p, size_t size);
 /* Memory the heap has: the system asked to use its huge pages for it, where
    it takes such advice; what it does not is as it was. */
