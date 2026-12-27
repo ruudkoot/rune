@@ -184,6 +184,16 @@ otherwise. The code of any other program has nothing of what follows, and
   `runtime/vm.h`): each fiber's stack holds as many past its last frame.
 * **The area of raw slots** (*Reals*, `runtime/register/README.md`) is a
   fiber's own, made as it first enters a function that keeps reals there.
+* **What it costs**, in user instructions on x86-64. A program made so that has
+  one fiber: 1.0007 of what it was at the median of the standing gate's strict
+  programs, 1.010 at most (a loop that allocates and calls nothing polls at
+  its jump back; each raise looks whether fibers own suspensions), 1.0024 for
+  the compiler, whose code is 3.3% larger. A fiber that gives way to another
+  that is ready: 294 with the loop around it, where the JIT, which makes the
+  switch in line, takes 154 and the interpreter 694. A fiber that waits:
+  1,200 bytes where its first function waits or one that it calls, 2,224 from
+  there to some ten calls, as in the JIT from four; and half as much as its
+  stack again where it keeps reals in raw slots.
 
 ## Foreign calls and callbacks
 
