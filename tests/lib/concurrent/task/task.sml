@@ -48,13 +48,46 @@ struct
                   end) [1000, 0]
     end
 
-  (* what par began is over when it raises *)
+  (* The next five and `twice` are the table of lib/concurrent/task/README.md, a
+     row each or two. *)
+  (* both return, whichever is over first, in a fiber of its own or not *)
+  fun both () =
+    List.app (fn (limit, k, l) =>
+                let val was = Task.limit limit
+                    val (a, b) = Task.par (fn () => (times (k, Fiber.yield); 1), fn () => (times (l, Fiber.yield); "two"))
+                in
+                  ignore (Task.limit was);
+                  int ("the first's", 1, fn () => a);
+                  Expect.eq (fn s => s) ("the second's", "two", fn () => b)
+                end)
+             [(1000, 0, 0), (1000, 5, 0), (1000, 0, 5), (0, 0, 0), (0, 2, 2)]
+
+  (* what par began is over when it raises, and was not stopped: the first
+     raises an exception and the second returns or raises one, or the second
+     alone does *)
   fun nothingLeft () =
-    let val over = Atomic.new false
+    let
+      fun one (label, wanted, f, last) =
+        let
+          val over = Atomic.new 0
+          fun counted (k, ends) () = (times (k, Fiber.yield); ignore (Atomic.fetchAdd (over, 1)); ends ())
+        in
+          Expect.raises (label, fn e => exnName e = wanted, fn () => Task.par (counted (0, f), counted (10, last)));
+          int (label ^ ": both came to their end", 2, fn () => Atomic.get over)
+        end
     in
-      (ignore (Task.par (fn () => raise First, fn () => (times (10, Fiber.yield); Atomic.set (over, true)))))
-        handle First => ();
-      Expect.that ("the second is over", Atomic.get over)
+      one ("the first raises", "First", fn () => raise First, fn () => ());
+      one ("both raise", "First", fn () => raise First, fn () => raise Second);
+      one ("the second raises", "Second", fn () => (), fn () => raise Second)
+    end
+
+  (* both done in the caller: the second is not begun *)
+  fun notBegun () =
+    let val was = Task.limit 0 val begun = ref false
+    in
+      Expect.raises ("the first's", fn First => true | _ => false, fn () => Task.par (fn () => raise First, fn () => begun := true));
+      ignore (Task.limit was);
+      Expect.that ("the second was not begun", not (!begun))
     end
 
   fun fib n = if n < 2 then n else fib (n - 1) + fib (n - 2)
@@ -105,7 +138,20 @@ struct
       List.app (fn g => Expect.eq (fn s => s) ("in order, grain " ^ Int.toString g, digits, fn () => text g)) [0, 1, 4, 59, 60];
       Expect.eq (fn s => s) ("of nothing", "", fn () => Task.parReduce (5, 5, 1, fn (i, j) => String.substring (digits, i, j - i), op ^));
       Expect.raises ("the first that raises", fn Fail "20" => true | _ => false,
-                     fn () => Task.parFor (0, 50, 5, fn i => if i >= 20 andalso i mod 5 = 0 then raise Fail (Int.toString i) else ()))
+                     fn () => Task.parFor (0, 50, 5, fn i => if i >= 20 andalso i mod 5 = 0 then raise Fail (Int.toString i) else ()));
+      (* eight pieces of five: the third ends at its third, and no other is stopped *)
+      let
+        val done = Atomic.new 0
+        fun note i = if i = 12 then raise First else (Fiber.yield (); ignore (Atomic.fetchAdd (done, 1)))
+        fun parts (i, j) = if i < j then (note i; parts (i + 1, j)) else ()
+        fun raised (label, f) =
+          (Atomic.set (done, 0);
+           Expect.raises (label, fn First => true | _ => false, f);
+           int (label ^ ": the other pieces were done", 37, fn () => Atomic.get done))
+      in
+        raised ("parFor", fn () => Task.parFor (0, 40, 5, note));
+        raised ("parReduce", fn () => Task.parReduce (0, 40, 5, parts, fn _ => ()))
+      end
     end
 
   (* the fiber of a par is interrupted while it waits for the second half: that
@@ -125,6 +171,25 @@ struct
       times (50, Fiber.yield);
       Fiber.interrupt f;
       Expect.eq (fn s => s) ("par raises", "after the second half", answer)
+    end
+
+  (* the same where the interrupt ends the first half *)
+  fun interruptedFirst () =
+    let
+      val first = Atomic.new false and second = Atomic.new false and ended = Atomic.new false
+      val p : string Atomic.t = Atomic.new "nothing"
+      fun forGood waiting = (Atomic.set (waiting, true); Fiber.park (Fiber.wait () : unit Fiber.wait))
+      val f = Fiber.spawn (fn () =>
+        ignore (Task.par (fn () => forGood first,
+                          fn () => forGood second handle SML90.Interrupt => (times (5, Fiber.yield); Atomic.set (ended, true); raise Second)))
+        handle e => Atomic.set (p, exnName e ^ (if Atomic.get ended then " after the second half" else " before the second half was over")))
+      fun until c = if Atomic.get c then () else (Fiber.yield (); until c)
+      fun answer () = case Atomic.get p of "nothing" => (Fiber.yield (); answer ()) | s => s
+    in
+      until first; until second;
+      times (50, Fiber.yield);
+      Fiber.interrupt f;
+      Expect.eq (fn s => s) ("par raises", "Interrupt after the second half", answer)
     end
 
   (* the same where the first half has raised an exception and par waits for the
@@ -188,7 +253,8 @@ struct
 
   val tests =
     Test.describe "task"
-      [Test.it "fork-join" forkJoin, Test.it "joiners" joiners, Test.it "raises" raises, Test.it "nothing-left" nothingLeft,
+      [Test.it "fork-join" forkJoin, Test.it "joiners" joiners, Test.it "raises" raises, Test.it "both" both, Test.it "nothing-left" nothingLeft,
+       Test.it "not-begun" notBegun, Test.it "interrupted-first" interruptedFirst,
        Test.it "trees" trees, Test.it "limits" limits, Test.it "loops" loops, Test.it "interrupted" interrupted, Test.it "interrupted-late" interruptedLate,
        Test.it "twice" twice,
        Test.it "join-interrupted" joinInterrupted]

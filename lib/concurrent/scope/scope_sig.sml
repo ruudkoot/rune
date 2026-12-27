@@ -9,7 +9,7 @@
    are cancelled, and `run` raises it once they have ended. So no fiber is left
    behind and no exception is lost, and a scope can be begun within another.
 
-   *What a cancelled fiber gets* is `SML90.Interrupt`, raised where it waits or
+   What a cancelled fiber gets is `SML90.Interrupt`, raised where it waits or
    next comes to wait (`Fiber.interrupt`): at a channel, a mutex, a sleep, or a
    scope of its own, which passes it on to its fibers. It may handle it to put
    something in order, and should end then. A fiber that computes for long asks
@@ -18,7 +18,7 @@
    What the fiber of a scope begins with `Fiber.spawn` or `Task.fork` is not of
    the scope.
 
-   *In a function that foreign code has called back* no other fiber runs until
+   In a function that foreign code has called back, no other fiber runs until
    it returns, and `run` cannot wait for those of its scope. It is the one case in
    which it leaves fibers behind. The scope is cancelled and over then, nothing
    can be begun in it any more, and its fibers get their `SML90.Interrupt` once the

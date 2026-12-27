@@ -13,8 +13,7 @@ that raises an exception it does not handle ends the program, as any fiber does.
 What they cost, in machine instructions on x86-64 with the code that `runevm`
 compiles, on one worker:
 
-| | instructions |
-|---|---:|
-| a message there and one back, each side waiting for it | 1,647 |
-| a message sent before it is received | 373 |
-| the same where a hundred thousand wait, their collection included | 827 |
+                                                                        instructions
+    a message there and one back, each side waiting for it                     1,647
+    a message sent before it is received                                         373
+    the same where a hundred thousand wait, their collection included            827

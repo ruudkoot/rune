@@ -19,8 +19,7 @@ opened from `Thread`, does as it did.
 What they cost, in machine instructions on x86-64 with the code that `runevm`
 compiles, on one worker:
 
-| | instructions |
-|---|---:|
-| `Mutex.lock` and `Mutex.unlock`, nobody else there | 128 |
-| a thread forked, and waited for with a mutex and a condition | 3,366 |
-| a thread forked, and interrupted where it waits at a condition | 4,755 |
+                                                                     instructions
+    Mutex.lock and Mutex.unlock, nobody else there                            128
+    a thread forked, and waited for with a mutex and a condition            3,366
+    a thread forked, and interrupted where it waits at a condition          4,755

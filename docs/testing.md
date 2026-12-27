@@ -3888,7 +3888,8 @@ once, as any library's; `concurrent/PART/NAME` (`check`;
 engines without a slice and at slices of 2, 3, 7, 50 and 1000 instructions, with
 a collection at every allocation and a step of a cycle at every third, with
 the heap checked, and by the clock; one that says when something is to come
-also on each backend that `--io` names. It has to print the same each time. By
+also on each backend that `--io` names. It has to print the same each time, but
+for a test that it leaves out at `-O0`. By
 hand it is `bin/rune-test concurrent-suite PART/NAME`.
 
 Slices of 40 to 51 instructions at `-O2` are there for a scope that never ended.
@@ -3911,6 +3912,11 @@ under a limit that does not have the room as well.
 
 `concurrent/waiting` counts, at slices of 2 to 1000, what a fiber does while
 the holder of a lock that it wants has no turn: no more than one that yields.
+`concurrent/handlers` has an interrupt wait for a fiber as a handler begins that
+masks it first, and sees that the handler did what it is there for: from `-O1`
+on, whole and with `--units`, where the mask is in line and no poll comes before
+it. At `-O0` it is a call and the interrupt leaves the handler, which is the
+test's control, and `sync/caught` leaves out there what needs it (`SKIP`).
 What each operation costs is held by `measurement/operations`
 ([performance.md](performance.md), *An operation's cost*).
 

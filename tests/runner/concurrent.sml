@@ -11,10 +11,13 @@
    that says when something is to come (the names `Time`) runs with each
    backend of operations that wait beside, and one that asks for more than the
    heap may hold (it names `--heap-limit`) under such a limit. It prints the
-   same each time.
+   same each time, but for a test that a suite leaves out at -O0 and says so
+   (sync/caught).
 
    `concurrent/waiting` counts what a fiber does that waits for a lock whose
-   holder lost its turn (tests/lib/concurrent/waiting.sml). *)
+   holder lost its turn (tests/lib/concurrent/waiting.sml), and
+   `concurrent/handlers` sees that a handler comes to its mask though an
+   interrupt waits (tests/lib/concurrent/handlers.sml). *)
 structure Concurrent =
 struct
   open Sh
@@ -57,19 +60,25 @@ struct
       val backends = if timed then List.map (fn b => (b, ["--io=" ^ b])) (Fibers.backends dir) else []
       val bounded = if String.isSubstring "--heap-limit" (read src) then [("limit", limited)] else []
       val wanted = ref NONE
-      fun check rbc (w, opts) =
+      (* a test left out counts as one that passed: the first to print, at -O1,
+         leaves out none *)
+      fun told printed =
+        List.mapPartial (fn l => if String.isPrefix "SUMMARY " l then NONE
+                                 else if String.isPrefix "SKIP " l then SOME ("PASS " ^ hd (String.fields (fn c => c = #":") (String.extract (l, 5, NONE))))
+                                 else SOME l) (lines printed)
+      fun check (rbc, may) (w, opts) =
         let
           val (code, out, err) = Thunks.runIn (dir, w, "bin/runevm", opts, rbc, [])
           val printed = read out
-          val wrong = List.filter (fn l => not (String.isPrefix "PASS " l orelse String.isPrefix "SUMMARY " l)) (lines printed)
+          val wrong = List.filter (fn l => not (String.isPrefix "PASS " l orelse String.isPrefix "SUMMARY " l orelse may andalso String.isPrefix "SKIP " l)) (lines printed)
         in
           if code <> 0 orelse not (null wrong) then
             fail (k, w ^ " (" ^ String.concatWith " " opts ^ "): exit " ^ Int.toString code ^ ": "
                      ^ String.concatWith "; " (List.take (wrong, Int.min (3, length wrong))) ^ " " ^ firstNonEmpty err)
           else
             case !wanted of
-              NONE => if String.isPrefix "PASS " printed then wanted := SOME printed else fail (k, w ^ ": it has no test")
-            | SOME s => if s = printed then () else fail (k, w ^ ": prints otherwise: " ^ String.toString printed)
+              NONE => if String.isPrefix "PASS " printed then wanted := SOME (told printed) else fail (k, w ^ ": it has no test")
+            | SOME s => if s = told printed then () else fail (k, w ^ ": prints otherwise: " ^ String.toString printed)
         end
       fun build (b, opts, ways) =
         let
@@ -77,7 +86,7 @@ struct
           val status = RuntimeMutants.suiteCompiled (fromRoot "lib", "--lint" :: opts, src, rbc, err)
         in
           if status <> 0 then fail (k, b ^ " does not compile: " ^ firstLine err)
-          else List.app (fn (w, opts) => check rbc (b ^ "-" ^ w, opts)) ways
+          else List.app (fn (w, opts) => check (rbc, b = "O0") (b ^ "-" ^ w, opts)) ways
         end
     in
       List.app build
@@ -122,14 +131,43 @@ struct
         end
     in if status <> 0 then fail (k, "does not compile: " ^ firstLine err) else List.app one [2, 7, 50, 1000] end
 
+  (* From -O1 on, whole and in units, each handler does what it is there for. At
+     -O0 none does, which shows that the program sees it. *)
+  fun handlers () =
+    let
+      val k = "handlers"
+      val dir = run ^ "/concurrent/" ^ k
+      val () = scratch dir
+      fun build (b, opts, verdict) =
+        let
+          val rbc = dir ^ "/" ^ b ^ ".rbc" and err = dir ^ "/" ^ b ^ ".cerr"
+          fun check (w, opts) =
+            let
+              val (code, out, err) = Thunks.runIn (dir, b ^ "-" ^ w, "bin/runevm", opts, rbc, [])
+              val said = List.map (String.tokens Char.isSpace) (lines (read out))
+            in
+              if code = 0 andalso said = List.map (fn n => [verdict, "handlers/" ^ n]) ["masked", "mutex", "mvar", "scope"] then ()
+              else fail (k, b ^ "-" ^ w ^ ": exit " ^ Int.toString code ^ ", and not " ^ verdict ^ " for each: " ^ String.toString (read out) ^ firstNonEmpty err)
+            end
+        in
+          if RuntimeMutants.suiteCompiled (fromRoot "lib", "--lint" :: opts, fromRoot (folder ^ "/handlers.sml"), rbc, err) <> 0 then
+            fail (k, b ^ " does not compile: " ^ firstLine err)
+          else List.app check engines
+        end
+    in
+      List.app build [("O1", [], "PASS"), ("O2", ["-O2"], "PASS"), ("units", ["--units", "--no-cache"], "PASS"), ("O0", ["-O0"], "FAIL")]
+    end
+
   fun command ["concurrent-suite", k] = SOME (fn () => suite k)
     | command ["concurrent-waiting"] = SOME waiting
+    | command ["concurrent-handlers"] = SOME handlers
     | command _ = NONE
 
   val tree =
     List.foldl (fn (tag, t) => Test.tag tag t)
       (Test.describe "concurrent"
          (List.map (fn k => Test.tag ("component:concurrent/" ^ OS.Path.dir k) (Oracles.job (k, ["concurrent-suite", k], [], 1, 600, 1800))) suites
-          @ [Test.tag "component:concurrent/lock" (Oracles.job ("waiting", ["concurrent-waiting"], [], 1, 600, 600))]))
+          @ [Test.tag "component:concurrent/lock" (Oracles.job ("waiting", ["concurrent-waiting"], [], 1, 600, 600)),
+             Test.tag "component:concurrent/lock" (Oracles.job ("handlers", ["concurrent-handlers"], [], 1, 600, 600))]))
       ["check", "test-lib", "component:runtime"]
 end

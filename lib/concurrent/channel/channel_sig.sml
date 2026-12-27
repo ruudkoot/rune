@@ -18,7 +18,7 @@
    anywhere else. Where a fiber waits for good and nothing else runs the
    program ends, as `Fiber.park` says.
 
-   *In a function that foreign code has called back* no other fiber runs until
+   In a function that foreign code has called back, no other fiber runs until
    it returns (`Fiber.yield`). So what would wait here raises `Fail`, and what
    would not may raise it too: where another fiber lost its turn in the middle
    of an operation on the same structure, nobody else can use that before the

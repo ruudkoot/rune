@@ -15,14 +15,14 @@ back what it held. One that computes asks with `Scope.check`.
 
 `Task.par` and a scope differ in what an exception does: `par` lets the other half
 go on to its end, so that what it raises is the same however the two ran, and a
-scope cancels what is left.
+scope cancels what is left. The page of `concurrent/task` has a table of what
+`par` does in each case.
 
 What they cost, in machine instructions on x86-64 with the code that `runevm`
 compiles, on one worker, everything included:
 
-| | instructions |
-|---|---:|
-| `Scope.run` that begins nothing | 1,340 |
-| `Scope.run` of four fibers | 10,510 |
-| `Scope.first` of four, three of them cancelled | 14,940 |
-| `Scope.runUntil` that begins nothing | 11,690 |
+                                                   instructions
+    Scope.run that begins nothing                         1,340
+    Scope.run of four fibers                             10,510
+    Scope.first of four, three of them cancelled         14,940
+    Scope.runUntil that begins nothing                   11,690

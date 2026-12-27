@@ -22,7 +22,7 @@
    there calls a function of the program or makes an array as large as the
    program asks: `Size` would leave the lock held.
 
-   *In a function that foreign code has called back* no other fiber runs until
+   In a function that foreign code has called back, no other fiber runs until
    it returns, so one that lost its turn with the lock cannot let it go.
    `acquire` raises `Fail` there, and has given the mask back.
 
@@ -41,6 +41,14 @@ sig
 
   (* `mask ()` puts off what may interrupt the calling fiber, and is whether
      that was put off already, for `unmask`.
+
+     A handler that has something to give back masks first, as `handle e =>
+     (ignore (mask ()); ...)`. Compiled at `-O1`, which is the default, or
+     above, nothing comes before the mask. At `-O0` this is a call like any
+     other, and an exception raised there leaves the handler with nothing done:
+     an interrupt, in the fiber that catches the user's; and in any fiber an
+     alarm that it set, a limit that the program catches, and an interrupt where
+     it waits for the reader of what it printed.
 
      Example: `let val was = mask () val again = mask () in unmask again;
      unmask was; (was, again) end = (false, true)` *)

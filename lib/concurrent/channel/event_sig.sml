@@ -12,12 +12,12 @@
                  receive stop,
                  wrap (after (Time.fromSeconds 1), fn () => print "nothing\n")]
 
-   *Which one.* Where several can happen as `sync` is called it is the first of
+   Where several can happen as `sync` is called it is the first of
    them in the order they were given. A loop that is to serve all its channels
    evenly gives them in another order each time. Where none can the fiber waits,
    and it is the one that comes first.
 
-   *Times.* A time is an event that can happen from then on. So where it has
+   A time is an event that can happen from then on. So where it has
    passed as `sync` is called, it is taken if it stands before the others that
    can happen, and not if it stands after them; where a value and the time come
    together while the fiber waits, it is the value.

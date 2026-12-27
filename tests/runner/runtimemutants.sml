@@ -209,10 +209,11 @@ struct
     let
       val first = case lines (read src) of l :: _ => l | [] => ""
       val named = case String.tokens Char.isSpace first of "(*" :: "libraries:" :: rest => List.filter (fn w => w <> "*)") rest | _ => []
-      val part = "concurrent/" ^ OS.Path.file (OS.Path.dir src)
+      (* a program beside the parts' folders names every library that it uses *)
+      val part = case OS.Path.file (OS.Path.dir src) of "concurrent" => [] | p => ["concurrent/" ^ p]
     in
       exec {cmd = [fromRoot "bin/runevm", fromRoot "bin/rune.rbc", "--lib", lib] @ levels
-                  @ List.concat (List.map (fn l => ["--library", l]) (part :: named)) @ [src, "-o", rbc],
+                  @ List.concat (List.map (fn l => ["--library", l]) (part @ named)) @ [src, "-o", rbc],
             dir = SOME root, stdin = "", stdout = log, stderr = log, timeout = 600}
     end
   (* the libraries with the edit: lib/concurrent is a copy, the rest links *)
