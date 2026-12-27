@@ -3915,7 +3915,7 @@ what holds on every VM of a program that has one fiber,
 `tests/fibers/cells.sml` a computation over cells that fibers wait at,
 `tests/fibers/waits.sml` the primitives that a wait is made of, and `tests/errors/err.fiber_wait_type.sml`
 that a parked fiber is given no value of another type. `fibers/suite/NAME`
-are the thirteen programs of the benchmark suite in their form with fibers
+are the fourteen programs of the benchmark suite in their form with fibers
 ([README](../examples/benchmarks/README.md#concurrent-programs)), over
 `Fiber` and `Atomic` alone: at `-O1` and `-O2`, on each of their three
 profiles, in every mode of the JIT and in small heaps, and on the smallest
