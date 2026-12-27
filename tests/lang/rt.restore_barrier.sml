@@ -3,7 +3,7 @@
    program that restores it ran compiled code, whose barrier the image does
    not know: without it a minor collection takes what a frame below has held
    since for looked at, and loses it. The options have the heap checked at
-   every collection. *)
+   every collection, also where `runevm --restore` carries the world on. *)
 val img = "tests/out/rt.restore_barrier.img"
 val sink : int list ref = ref []
 fun churn 0 = () | churn k = (sink := [k]; churn (k - 1))
