@@ -1038,6 +1038,11 @@ no list beside it (`fiber_waits_word`, `Fiber.queue`). `UPDATE` finds the
 bit, gives each of them the value and makes them ready in the order they
 came; a raise looks at the frames it leaves (`vm_thunks_left`) and sends
 those that wait back to the start of their `ENTER`, which raises `Loop`.
+Before a fiber waits it follows who evaluates the suspension, what that one
+waits for, who evaluates that, and so on, and raises `Loop` where this leads
+back to itself (`circle`): a load or two a step, and no step at all for a
+fiber that nobody has waited for (`Fiber.awaited`), through which no ring can
+close.
 Lazy ML's suspensions are not claimed; a fiber of such a program that
 gives way walks its frames and marks the ones they run (`THUNK_HELD`), and
 only a force that meets the mark asks whose it is, of every stack.

@@ -113,14 +113,15 @@ hides a fault that fibers or workers would not (*Found while writing this roadma
 ## Status
 
 **In execution since 25 December 2026,** on branch `concurrent-runtime`; M1 to M13 and the first part of M14 have
-landed. Written 28 November 2026 and decided on 25 December: the owner took every decision as recommended but
-D48 (C) and D67 (A), so gate G0 is passed. D26 was changed the same day (M13), and D58's rows over their limit were
-accepted on 27 December. The same day the owner settled what `par` does when a half raises (D59), had the two faults
-of master's native code that M23 mends land with this roadmap and not before it (*Appendix: defects*), and raised the
+landed. Written 28 November 2026 and decided on 25 December: the owner took every decision as recommended but D48 (C)
+and D67 (A), so gate G0 is passed. D26 was changed the same day (M13), and D58's rows over their limit were accepted
+on 27 December. The same day the owner settled what `par` does when a half raises (D59), had the two faults of
+master's native code that M23 mends land with this roadmap and not before it (*Appendix: defects*), and raised the
 budget of `make check` to 13,000 seconds of CPU (`docs/testing.md`, *Levels*), which a roadmap after this one is to
-balance again. One question waits for G1: what fibers do that wait for each other's suspensions in a ring
-(M10). What landed, and where it differs from what is planned here, stands at the end of a milestone's section, under
-**Done**.
+balance again. The owner answered G1's questions as well: the build with fibers is the default build (D2), and fibers
+that wait for each other's suspensions in a ring have `Loop` raised as soon as the ring closes (D41, M10). So G1 asks
+nothing more, and is passed once M23 has landed with its figures within the standing gate. What landed, and where it
+differs from what is planned here, stands at the end of a milestone's section, under **Done**.
 
 | Stage | Milestones | Gate at its end | State |
 |---|---|---|---|
@@ -9080,6 +9081,11 @@ platform.
 **Decided (owner, 2026-12-25).** B, as recommended: by the standing gate, asked at G1 and at G2 for each platform. A
 build without fibers raises at a spawn, as this section says.
 
+**Decided for G1 (owner, 2026-12-27).** The build with fibers is the default build: `bin/runevm` is the one with
+fibers wherever they are to be had, on 64-bit Linux, on Windows and on AArch64, and what rhc and the other compilers of
+the tree run on is that one too. The builds that have none, for 32 bits, for the big-endian PowerPC and of the stack
+VM, stay as they are. G2 asks again for what workers add.
+
 #### D3. Which engines
 
 Rune has four engines: the stack interpreter, the register interpreter, the JIT's two tiers, and the native code
@@ -12593,6 +12599,11 @@ generated cases, `UPDATE`'s order in C and in compiled code, and `contag` stays 
 (c). Optimised rhc making suspensions so few that neither cost matters. D34 going beyond form (0): a young suspension is
 then private, and the claim is needed only at a publish. Lands in M10 (one worker) and M17 (workers).
 
+**Decided (owner, 2026-12-27), for a ring.** Where fibers wait for each other's suspensions in a ring, `Loop` is raised
+as soon as the ring closes, in the fiber whose force would close it. GHC raises `NonTermination` where a full
+collection finds the blocked threads out of reach: not before one comes, and never where a live thread holds one of
+the suspensions `[run]` (GHC 9.4.7; `impl/G1/ghc-ring` of the drafts).
+
 **Decided (owner, 2026-12-25).** A with rule (a), as recommended. That settles the design. Whether a build that pays the
 claim becomes `runevm` for lazy programs is still asked at G2, on the cycles of M17's own build (D2, D68).
 
@@ -15888,9 +15899,20 @@ and the suite's fiber programs are the second, below.
 - *Found on the way and mended:* the driver could enter compiled code again at the instruction it had just left to the
   interpreter, for ever; one that waited could overwrite the owner's name while a cycle marked, and the owner was
   lost.
-- *Left, for the owner:* fibers that wait for each other's suspensions in a ring are a deadlock, told as such where no
-  other fiber runs, and hang where another does. Following owner to awaited suspension to owner at each wait would
-  raise `Loop` there with no new field.
+- *Fibers that wait for each other's suspensions in a ring* were a deadlock, told as such where no other fiber ran, and
+  hung where another did. Since 27 December (the owner's word, D41) a fiber that is about to wait follows the owner of
+  the suspension to what that one waits for, and so on, and raises `Loop` where that leads back to itself (`circle`,
+  `runtime/fiber.c`). The others of the ring raise it by rule (a), or get their values where a handler inside the
+  suspension takes it. The walk alone made n fibers that join one line cost n * n / 2 steps: 2.6 thousand million
+  instructions for 20,000 of them, against 0.21 without it. A byte in the fiber that says whether anybody has waited for
+  it skips the walk where no ring can close, and the line costs what it did `[counted]`. In lazy ML, whose suspensions
+  run again when they are forced from inside, the one that would close a ring runs again, as the same forces in one
+  fiber do. A ring with a channel's or a lock's wait in it is not seen. Tests `tests/fibers/rings.sml` and
+  `lazyrings.sml`; four mutants. With several workers the walk is M17's to put right.
+- *Found and mended with it:* a suspension of lazy ML's that one fiber evaluated and another waited for, forced by a third
+  inside a callback from C, or after a collection had freed the evaluator, ended the program with "bad function index":
+  the word that names its code still named the fiber that waited (`tests/fibers/lazyagain.sml`). It was in this branch
+  since M10, never on master.
 
 ### M11. The I/O backend interface and a primitive that parks; epoll, the blocking pool, timers (I; XL, about 3,000 lines [estimate], no prototype in Rune; after M7 and M8)
 
@@ -16836,7 +16858,8 @@ M14 and M23 and opens track P. Its exit, each line a test:
   fibers answering the fiber primitives as D2 rules;
 - no document claims that anything runs faster.
 
-**D2 is asked here,** platform by platform, on the gate's figures for one worker: does the concurrent build become
+**D2 is answered** (the owner, 2026-12-27): the build with fibers is `runevm` on every platform that has them. What was
+to be asked, platform by platform, on the gate's figures for one worker: does the concurrent build become
 `runevm` on this platform now, stay beside it, or wait for G2? On the figures there are, it could for strict SML,
 whose programs the barrier's package leaves inside the noise in cycles. For lazy code only M10's wait is in the build
 at this gate, 1.0090 of the instructions of unoptimised Haskell `[counted]` (E2) with no locked instruction; the

@@ -1638,9 +1638,13 @@ its own, and forcing one is one step.
   owner's exception instead is a rule nothing asked for: Haskell 98's errors end the
   program.) A suspension that the program was evaluating when it spawned its first
   fiber is the first fiber's. Inside a foreign callback no fiber can wait, whose C
-  frames lie on the worker's stack, and a force that would is `Loop` there. Fibers that
-  wait for each other in a ring wait as any fibers do that nothing wakes: where no other
-  is ready the run ends, `deadlock: no fiber can run`. The claim needs no atomic
+  frames lie on the worker's stack, and a force that would is `Loop` there. Nor does one
+  where its wait would close a ring, its own suspension being what the owner waits for, or
+  what somebody waits for that the owner waits for: no value could come, whatever else
+  runs, so the force raises `Loop` at once, and the others of the ring raise it by the
+  rule of a raise, above, unless a handler inside the suspension gives it a value. (A ring
+  with another wait in it, a channel's or a lock's, is not seen: where no other fiber is
+  ready the run ends, `deadlock: no fiber can run`.) The claim needs no atomic
   instruction, since one fiber runs at a time and gives way only at a call, a jump back
   or a primitive: `RegVerify` refuses a suspension's code that has one of those before
   its `BLACKHOLE`.
@@ -1668,7 +1672,9 @@ its own, and forcing one is one step.
   its value as above (D55): the body runs once where it does not raise. Its own fiber
   runs it again from inside, as ever, and the inner run's value is what those that wait
   get; and where a raise leaves it, the first of them that comes runs it again, and the
-  others wait for that. `tests/fibers/lazy.sml` holds this. The mark names no evaluator:
+  others wait for that. A force that would close a ring runs it again too, as the same
+  forces in one fiber do. `tests/fibers/lazy.sml`, `lazyrings.sml` and `lazyagain.sml`
+  hold this. The mark names no evaluator:
   where that one is parked for good and nothing holds it, a force before the next full
   collection waits, to the deadlock's message where no other fiber runs, and one after
   it, which has freed the evaluator, runs the code again.

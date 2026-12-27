@@ -59,7 +59,7 @@ structure Fibers =
 struct
   open Sh
 
-  val ordered = ["thunkorder", "graph", "lazygraph"]
+  val ordered = ["thunkorder", "graph", "lazygraph", "rings", "lazyrings", "lazyagain"]
   val programs = ["basic", "channel", "stacks", "cycle", "results", "deep", "dead", "rounding", "parked", "waits", "cells",
                   "thunks", "selectors", "lazy", "held", "thunkdead", "cafs", "both", "cuts", "errnos"] @ ordered
   val everywhere = ["sleeps", "asks", "pipes", "child", "sockets", "behind", "lines", "inside"]   (* on Windows as well *)
@@ -334,7 +334,7 @@ struct
         [("evaluates", [], 0, "evaluates: 10, 9 10; later: 9 10\n", []),
          ("raises", ["raises"], 0, "evaluates: Boom 3, raised Loop raised Loop; later: raised Loop raised Loop\n", []),
          ("left", ["left"], 0, "left: Boom 1, raised Loop; later: raised Loop\n", []),
-         ("ring", ["ring"], 2, "a ring: 3 fibers\n", ["deadlock: no fiber can run"])]
+         ("ring", ["ring"], 0, "raised Loop\nraised Loop\na ring: 1 fibers; later: raised Loop\n", [])]
     in
       List.app (fn b =>
                   case compile ("thunkfirst", dir, b) of
