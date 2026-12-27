@@ -540,7 +540,8 @@ first such collection: the globals its code reads and, through every
 function it calls by name or makes a closure of, theirs, one table to a
 strongly connected group of the call graph (about a millisecond for rhc's
 programs). A collection takes the table of each frame from where it waits
-(the running frame's whole), of each closure and suspension not yet
+(the running frame's whole, and that of a frame of native code, whose pc says
+no more than the position it waits at), of each closure and suspension not yet
 evaluated it marks, and of what the units loaded export; the frames' own
 closures come last, so that one only the frames hold does not keep all its
 function reaches; and it makes unit every global none of those reached. Of a
