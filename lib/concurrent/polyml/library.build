@@ -1,0 +1,9 @@
+(* Poly/ML's threads, for programs written with them. *)
+requires concurrent/lock concurrent/sync end
+exports (signature THREAD, structure Thread, signature UNIVERSAL, structure Universal)
+annotate "demand" in
+  universal_sig.sml
+  universal.sml
+  thread_sig.sml
+  thread.sml
+end
