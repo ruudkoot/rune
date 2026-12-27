@@ -61,8 +61,9 @@ val () = rounds 5
 val heap2 = liveBytes ()
 val () = print ("fibers left " ^ Int.toString (live1 - 1) ^ ", " ^ Int.toString (Fiber.stat Fiber.live - 1) ^ "\n")
 val () = print ("collected all of them " ^ Bool.toString (Fiber.stat Fiber.collected = 6 * 3 * n) ^ "\n")
-(* what a round's fibers held, their structs and first stacks (680 bytes each), and a hundred more *)
-val () = print ("bytes no more " ^ Bool.toString (Fiber.stat Fiber.bytes <= (3 * n + 100) * 680) ^ ", live no more " ^ Bool.toString (heap2 <= heap1 + 256) ^ "\n")
+(* what a round's fibers held, structs and stacks of 1,200 bytes each, which is what one is made with, and a
+   hundred more: a frame of native code may have made some of the stacks grow, and six rounds' are more *)
+val () = print ("bytes no more " ^ Bool.toString (Fiber.stat Fiber.bytes <= (3 * n + 100) * 1200) ^ ", live no more " ^ Bool.toString (heap2 <= heap1 + 256) ^ "\n")
 val () = ignore (Fiber.unpark (valOf (!head), ()))
 val () = Fiber.drain ()
 val () = print ("the chain " ^ Int.toString (!hits) ^ ", woken " ^ Int.toString (!woken) ^ "\n")

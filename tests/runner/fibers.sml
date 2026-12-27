@@ -100,15 +100,16 @@ struct
     @ List.concat (List.map (fn (c, copts) => List.map (fn (e, eopts) => (c ^ "-" ^ e, "bin/runevm", "--gc-verify" :: copts @ eopts)) engines)
                             collections))
 
-  fun compileIn env (k, dir, (b, opts)) =
+  fun compileTo made env (k, dir, (b, opts)) =
     let
-      val rbc = dir ^ "/" ^ b ^ ".rbc"
+      val rbc = dir ^ "/" ^ made b
       val err = dir ^ "/" ^ b ^ ".cerr"
       val status = execEnv env {cmd = ["bin/rune", "--allow-prim", "--lint"] @ opts @ [source k, "-o", rbc], dir = NONE,
                          stdin = "", stdout = err, stderr = err, timeout = 600}
     in
       if status = 0 then SOME rbc else (fail (k, b ^ " does not compile: " ^ firstLine err); NONE)
     end
+  val compileIn = compileTo (fn b => b ^ ".rbc")
   val compile = compileIn (fn e => e)
 
   fun checkWith file k b (w, (code, out, err)) =
@@ -589,17 +590,55 @@ struct
                      (backends dir)
     in List.app each (tl builds) end
 
+  (* where native code runs. Here and on AArch64, whose VM is this machine's
+     or qemu's, it is an image beside the bytecode, which the VM runs; on
+     Windows an executable, on Windows' disk, that has its options from its
+     environment. `target` is what `rune` is asked for; `made` names what it
+     makes; `ran` runs that in the directory dir with stdin in and gives its
+     status *)
+  type place = {target : string, made : string -> string,
+                ran : {dir : string, opts : string list, prog : string, args : string list, stdin : string} -> int}
+  fun onVM (target, vm) : place =
+    {target = target, made = fn b => b ^ ".rbc",
+     ran = fn {dir, opts, prog, args, stdin} =>
+             exec {cmd = [fromRoot vm, "--native"] @ opts @ ["--count", prog] @ args, dir = SOME dir, stdin = stdin,
+                   stdout = dir ^ "/stdout", stderr = dir ^ "/stderr", timeout = 900}}
+  val here = onVM ("--native", "bin/runevm")
+  fun onWindows () : place =
+    let
+      val stages = WindowsDir.directory () ^ "/fibers/native"
+      val at = setEnv ("WSLENV", "RUNEVM_OPTIONS:RUNEVM_NAME:" ^ env ("WSLENV", "")) o setEnv ("RUNEVM_NAME", "prog.rbc")
+    in
+      {target = "--native=x86_64-windows", made = fn b => b ^ ".exe",
+       ran = fn {dir, opts, prog, args, stdin} =>
+               let
+                 (* (the run's own number, or two runs of the tests have one place) *)
+                 val stage = stages ^ "/" ^ SysWord.toString (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))
+                 val () = mkdirs stage
+                 val exe = stage ^ "/" ^ OS.Path.file prog
+                 val () = MatrixLoad.copy (prog, exe)
+                 val () = Posix.FileSys.chmod (exe, Posix.FileSys.S.flags [Posix.FileSys.S.irwxu]) handle OS.SysErr _ => ()
+                 val status = WindowsDir.reached ("fibers/" ^ OS.Path.file dir) (dir ^ "/stdout", dir ^ "/stderr") (fn () =>
+                   execEnv (at o setEnv ("RUNEVM_OPTIONS", String.concatWith " " (opts @ ["--count"])))
+                           {cmd = exe :: args, dir = SOME stage, stdin = stdin, stdout = dir ^ "/stdout", stderr = dir ^ "/stderr", timeout = 900})
+               in rmTree stage; status end}
+    end
+  fun placed "aarch64-native" = onVM ("--native=aarch64-linux", "bin/runevm-aarch64")
+    | placed "windows-native" = onWindows ()
+    | placed m = raise Fail ("no machine " ^ m)
+
   (* native code: each build of a program runs with no turn but a fiber's own
      and at each of `slices`, which native code counts in its polls: under
      every collection a run prints, allocates and switches the same. Then with
      turns that a clock ends. Those of `waiting` have turns of the clock's
      alone, as they have in the other engines (monitor), but for `behind` and
      `lines`, which are held to what they print; and `naps` sleeps, so
-     that how often it switches is the machine's. *)
+     that how often it switches is the machine's. On another machine it is
+     the builds at -O1 alone, whole and by halves, at fewer slices. *)
   val nativePrograms = programs @ turning @ waiting @ ["interrupts"]
-  fun natively k =
+  fun nativelyAt {name, place : place, builds, slices, rarer} k =
     let
-      val dir = run ^ "/fibers/native-" ^ k
+      val dir = run ^ "/fibers/" ^ name ^ "-" ^ k
       val () = scratch dir
       val expected = read (fromRoot ("tests/fibers/" ^ k ^ ".expected"))
       val (inEvery, clock) = let val (file, args) = clocked k in (read (fromRoot ("tests/fibers/" ^ file)), args) end
@@ -612,22 +651,25 @@ struct
          which allocates the most, and where a clock ends the turns; more
          again for those that wait, which do so for longer the longer they
          take, and many more for those of `turning`, which compute for as long
-         as their turns are *)
+         as their turns are; and `rarer` times that where the machine is
+         another, which qemu may be *)
       fun alone n =
         let val n = if member turning then 997 else if outside then 3 * n else n
-        in List.map (fn (c, opts) => (c, "--gc-verify" :: fewer n opts)) collections end
+        in List.map (fn (c, opts) => (c, "--gc-verify" :: fewer (rarer * n) opts)) collections end
       fun build (b, env, opts) =
         let val part = String.size b > 2   (* (a half of its functions is native) *)
         in
         if k = "cafs" andalso b = "N0" then ()
         else
-        case compileIn env (k, dir, (b, "--native" :: opts)) of
+        case compileTo (#made place) env (k, dir, (b, #target place :: opts)) of
           NONE => ()
-        | SOME rbc =>
+        | SOME prog =>
             let
               fun runs args (w, opts) =
-                let val (code, out, err) = Thunks.runIn (dir, b ^ "-" ^ w, "bin/runevm", "--native" :: opts, rbc, args)
-                in (w, (code, read out, read err)) end
+                let val d = dir ^ "/run-" ^ b ^ "-" ^ w
+                    val () = scratch d
+                    val code = #ran place {dir = d, opts = opts, prog = prog, args = args, stdin = ""}
+                in (w, (code, read (d ^ "/stdout"), read (d ^ "/stderr"))) end
               val once = runs []
               fun say (w, what) = fail (k, b ^ " " ^ w ^ ": " ^ what)
               fun printsAs text (w, (code, out, err)) =
@@ -662,7 +704,11 @@ struct
                                                        (("plain", []) :: (if outside orelse part then [] else alone 11))) quanta
             end
         end
-    in List.app build nativeBuilds end
+    in List.app build builds end
+  val natively = nativelyAt {name = "native", place = here, builds = nativeBuilds, slices = slices, rarer = 1}
+  fun nativelyOn m =
+    nativelyAt {name = m, place = placed m, builds = List.filter (fn (b, _, _) => String.isPrefix "N1" b) nativeBuilds, slices = [2, 7, 50],
+                rarer = 7}
 
   (* the suite's programs: the rows of its catalogue that carry the tag *)
   val catalogue = List.filter BenchCatalog.fibers (BenchCatalog.load (fromRoot "examples/benchmarks/manifest.tsv"))
@@ -691,22 +737,23 @@ struct
     | suiteTurns _ = []
   (* the same of native code, which has one engine: its ways, its stresses, its turns *)
   fun natives l = List.mapPartial (fn (w, opts) => if String.isSuffix "-off" w orelse not (List.exists (String.isPrefix "--jit") opts)
-                                                   then SOME (w, "--native" :: List.filter (fn x => x <> "--jit=off") opts) else NONE) l
-  val nativeSuite = {ways = natives suiteWays, stresses = natives suiteStresses,
-                     said = counted,
-                     turns = fn "smoke" => natives (("plain", []) :: suiteStresses) | "normal" => natives [("plain", [])] | _ => []}
-  fun suite name =
+                                                   then SOME (w, List.filter (fn x => x <> "--jit=off") opts) else NONE) l
+  fun nativeSuite place =
+    {ways = natives suiteWays, stresses = natives suiteStresses, said = counted, place = SOME place, slices = slices,
+     turns = fn "smoke" => natives (("plain", []) :: suiteStresses) | "normal" => natives [("plain", [])] | _ => []}
+  fun suiteIn (whence, builds) name =
     let
-      val dir = run ^ "/fibers/suite-" ^ name
+      val dir = run ^ "/fibers/" ^ whence ^ "-" ^ name
       val () = scratch dir
       val rows = List.filter (fn r => #name r = name) catalogue
       fun path file = "examples/benchmarks/" ^ file
-      fun build (b, opts, {ways, stresses, turns, said}) =
+      fun build (b, env, opts, {ways, stresses, turns, said, place, slices}) =
         let
-          val rbc = dir ^ "/" ^ b ^ ".rbc"
+          val prog = dir ^ "/" ^ (case place of SOME (p : place) => #made p b | NONE => b ^ ".rbc")
           val err = dir ^ "/" ^ b ^ ".cerr"
-          val status = exec {cmd = ["bin/rune", "--lint"] @ opts @ List.map path (#sources (hd rows)) @ ["-o", rbc], dir = NONE,
-                             stdin = "", stdout = err, stderr = err, timeout = 600}
+          val status = execEnv env {cmd = ["bin/rune", "--lint"] @ (case place of SOME p => [#target p] | NONE => []) @ opts
+                                          @ List.map path (#sources (hd rows)) @ ["-o", prog], dir = NONE,
+                                    stdin = "", stdout = err, stderr = err, timeout = 600}
           fun profile (r : BenchCatalog.entry) =
             let
               val input = dir ^ "/" ^ #profile r ^ ".in"
@@ -718,8 +765,11 @@ struct
                   val what = b ^ " " ^ #profile r ^ " " ^ n ^ " " ^ w
                   val d = dir ^ "/run-" ^ b ^ "-" ^ #profile r ^ "-" ^ n ^ "-" ^ w
                   val () = scratch d
-                  val code = exec {cmd = [vm] @ slice @ opts @ ["--count", rbc], dir = SOME d, stdin = input,
-                                   stdout = d ^ "/stdout", stderr = d ^ "/stderr", timeout = 900}
+                  val code =
+                    case place of
+                      SOME p => #ran p {dir = d, opts = slice @ opts, prog = prog, args = [], stdin = input}
+                    | NONE => exec {cmd = [vm] @ slice @ opts @ ["--count", prog], dir = SOME d, stdin = input,
+                                    stdout = d ^ "/stdout", stderr = d ^ "/stderr", timeout = 900}
                 in
                   if code <> 0 then fail (name, what ^ ": exit " ^ Int.toString code ^ ": " ^ firstNonEmpty (d ^ "/stderr"))
                   else if read (d ^ "/stdout") <> wanted then fail (name, what ^ ": prints " ^ String.toString (read (d ^ "/stdout")))
@@ -742,8 +792,25 @@ struct
               List.app (fn n => alike (n, turns (#profile r))) slices
             end
         in if status = 0 then List.app profile rows else fail (name, b ^ " does not compile: " ^ firstLine err) end
-      val vms = {ways = suiteWays, stresses = suiteStresses, turns = suiteTurns, said = fn e => e}
-    in List.app build [("O1", [], vms), ("O2", ["-O2"], vms), ("N1", ["--native"], nativeSuite), ("N2", ["--native", "-O2"], nativeSuite)] end
+    in List.app build builds end
+  val suite =
+    let val vms = {ways = suiteWays, stresses = suiteStresses, turns = suiteTurns, said = fn e => e, place = NONE, slices = slices}
+        fun same e = e
+    in suiteIn ("suite", [("O1", same, [], vms), ("O2", same, ["-O2"], vms),
+                          ("N1", same, [], nativeSuite here), ("N2", same, ["-O2"], nativeSuite here)]) end
+  (* its native code on another machine: every argument line, at fewer slices,
+     and the smallest under the collectors' stresses. On Windows the output is
+     a pipe, for which the fiber that prints waits: how far the others get
+     meanwhile, of a program that ends without them (sieve-fibers), is the
+     machine's, so that what a run counts is not held *)
+  fun suiteOn m =
+    let val {ways, stresses, said, place, turns, ...} = nativeSuite (placed m)
+        val said = if m = "windows-native" then (fn _ => "") else said
+        fun some l = List.filter (fn (w, _) => List.exists (fn x => x = w) ["default", "small", "plain", "minor-off", "cycles-off"]) l
+    in suiteIn (m ^ "-suite", [("N1", fn e => e, [], {ways = some ways, stresses = some stresses, said = said, place = place,
+                                                      turns = some o turns, slices = [2, 7, 50]}),
+                               ("N1-odd", setEnv ("RUNE_NATIVE_ONLY", "odd"), [],
+                                {ways = some ways, stresses = some stresses, said = said, place = place, turns = fn _ => [], slices = []})]) end
 
   fun one k =
     if List.exists (fn w => w = k) waiting then
@@ -837,7 +904,9 @@ struct
   fun command ["fibers-one", k] = SOME (fn () => one k)
     | command ["fibers-slices", k] = SOME (fn () => sliceOne k)
     | command ["fibers-native", k] = SOME (fn () => natively k)
+    | command ["fibers-native", "--on", m, k] = SOME (fn () => nativelyOn m k)
     | command ["fibers-suite", name] = SOME (fn () => suite name)
+    | command ["fibers-suite", "--on", m, name] = SOME (fn () => suiteOn m name)
     | command ["fibers-on", m] = SOME (fn () => elsewhere m)
     | command _ = NONE
 
@@ -874,6 +943,14 @@ struct
                   env = NONE, dir = NONE, stdin = NONE, timeout = Time.fromSeconds 1800, cap = 0, cpus = 1, memory = 1000,
                   pools = [], exclusive = false, after = [], judge = failLines} : Run.command Test.tree)
 
+  (* native code on another machine: each program that runs there, and each of the suite *)
+  fun nativeOn (m, needs, tools, programs) =
+    let fun job (n, args) = Test.requires tools (Test.needs needs (Oracles.job (n, args, [], 1, 1000, 3600)))
+    in Test.describe m
+         (List.map (fn k => job (k, ["fibers-native", "--on", m, k])) programs
+          @ [Test.describe "suite" (List.map (fn name => job (name, ["fibers-suite", "--on", m, name])) suitePrograms)])
+    end
+
   fun tagged tags t = List.foldl (fn (tag, t) => Test.tag tag t) t tags
   fun on (m, tools) =
     let val vm = #1 (#2 (valOf (List.find (fn (n, _) => n = m) machines)))
@@ -893,7 +970,10 @@ struct
                     (Test.describe "suite" (List.map (fn name => Oracles.job (name, ["fibers-suite", name], [], 1, 1000, 3600)) suitePrograms))])),
          tagged ["vm", "nightly", "test-register-asan"] (Test.describe "asan" (List.map asan (programs @ waiting))),
          tagged ["vm", "nightly", "portability", "test-portability"]
-           (Test.describe "on" (List.map on [("aarch64", ["qemu"]), ("32", []), ("ppc64", ["qemu"]), ("stack-ppc64", ["qemu"])])),
+           (Test.describe "on" (List.map on [("aarch64", ["qemu"]), ("32", []), ("ppc64", ["qemu"]), ("stack-ppc64", ["qemu"])]
+                                @ [nativeOn ("aarch64-native", ["bin/runevm-aarch64"], ["qemu"], nativePrograms)])),
          tagged ["vm", "nightly", "windows", "test-windows", "component:windows"]
-           (Test.describe "on" (List.map on [("windows", ["windows"]), ("windows-32", ["windows"]), ("windows-stack", ["windows"])]))])
+           (Test.describe "on" (List.map on [("windows", ["windows"]), ("windows-32", ["windows"]), ("windows-stack", ["windows"])]
+                                @ [nativeOn ("windows-native", ["build/x86_64-windows/librunevm.a", "build/x86_64-windows/native-link.txt"], ["windows"],
+                                             programs @ turning @ everywhere)]))])
 end

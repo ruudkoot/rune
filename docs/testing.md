@@ -3894,6 +3894,14 @@ declared to wait (`tests/ffi/blocking.sml`). A new program of `tests/fibers`
 prints figures that no schedule and no collection moves, and gets its name in
 the list of `tests/runner/fibers.sml`.
 
+`fibers/on/aarch64-native/NAME` and `fibers/on/windows-native/NAME` hold the
+programs in the native code of those machines to what `fibers/native` holds
+them to here: an image that the VM for aarch64 runs, and an executable on
+Windows. The builds are those at `-O1`, whole and by halves, with no slice, at
+those of 2, 7 and 50 and by the clock, and the collector's stress collects a
+seventh as often as here. `suite/NAME` under each is a program of
+`fibers/suite`, on its three profiles, with half of its functions native too.
+
 What a program sees is the structure `Fiber`, with its waits and its keys:
 `tests/basis/fiber.sml` has its members, `tests/lang/basis.fiber_alone.sml`
 what holds on every VM of a program that has one fiber,
