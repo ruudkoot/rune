@@ -1571,37 +1571,37 @@ each engine; with two trees, side by side. An operation has a limit in the table
 and the command fails where one costs more bytecode instructions, bytes or
 objects than it may; the test `measurement/operations` holds this tree to them.
 
-| Operation, 2026-12-26 | Bytecode | Interpreter | Tier 1 | Tier 2 | Native |
+| Operation, 2026-12-27 | Bytecode | Interpreter | Tier 1 | Tier 2 | Native |
 |---|---:|---:|---:|---:|---:|
-| a call of the naive `fib` | 7.5 | 339 | 45 | 26 | 18 |
-| `r := !r + 1` | 11 | 397 | 68 | 41 | 20 |
-| `TextIO.output` of a line | 44 | 1,716 | 451 | 327 | 250 |
-| `TextIO.output1` of a character | 37 | 1,269 | 360 | 272 | 199 |
-| `print` of a line | 9 | 351 | 144 | 136 | 120 |
-| `TextIO.output` of a line to a file | 26.19 | 1,186 | 315 | 252 | 189 |
-| `TextIO.output1` of a character to a file | 27.01 | 937 | 200 | 93 | 52 |
-| `BinIO.output1` of a byte to a file | 27.02 | 937 | 200 | 93 | 52 |
-| `TextIO.input1` of a file | 32.02 | 1,494 | 282 | 161 | 117 |
-| `BinIO.input1` of a file | 36.02 | 1,639 | 301 | 171 | 119 |
-| `TextIO.inputLine` of a line of 15 characters | 309 | 13,914 | 3,926 | 2,945 | 2,567 |
-| `TextIO.inputAll`, of 4,000 characters | 104 | 6,408 | 3,361 | 3,259 | 2,114 |
-| a read and a compare-and-swap (`Atomic`), `+ 1` | 17 | 682 | 95 | 71 | 38 |
-| the same on an element of an array | 18 | 754 | 131 | 89 | 49 |
-| `Atomic.fetchAdd` | 9 | 339 | 55 | 41 | 24 |
-| `Atomic.exchange` | 8 | 315 | 50 | 35 | 18 |
-| `r := !r + 1` in a lock, an exchange and a store | 20 | 868 | 119 | 79 | 45 |
+| a call of the naive `fib` | 7.5 | 340 | 45 | 26 | 18 |
+| `r := !r + 1` | 11 | 400 | 68 | 41 | 20 |
+| `TextIO.output` of a line | 44 | 1,739 | 458 | 334 | 255 |
+| `TextIO.output1` of a character | 37 | 1,296 | 362 | 267 | 202 |
+| `print` of a line | 9 | 358 | 145 | 137 | 121 |
+| `TextIO.output` of a line to a file | 26.20 | 1,202 | 318 | 254 | 190 |
+| `TextIO.output1` of a character to a file | 27.01 | 952 | 200 | 94 | 52 |
+| `BinIO.output1` of a byte to a file | 27.01 | 952 | 200 | 94 | 52 |
+| `TextIO.input1` of a file | 34.02 | 1,487 | 271 | 173 | 125 |
+| `BinIO.input1` of a file | 38.02 | 1,630 | 290 | 184 | 127 |
+| `TextIO.inputLine` of a line of 15 characters | 310 | 14,012 | 3,907 | 2,967 | 2,584 |
+| `TextIO.inputAll`, of 4,000 characters | 113 | 6,824 | 3,676 | 3,581 | 2,206 |
+| a read and a compare-and-swap (`Atomic`), `+ 1` | 17 | 682 | 97 | 73 | 38 |
+| the same on an element of an array | 18 | 754 | 133 | 91 | 49 |
+| `Atomic.fetchAdd` | 9 | 340 | 55 | 41 | 24 |
+| `Atomic.exchange` | 8 | 316 | 50 | 35 | 18 |
+| `r := !r + 1` in a lock, an exchange and a store | 20 | 867 | 121 | 81 | 45 |
 | `Runtime.maskInterrupt`, set and put back | 16 | 439 | 91 | 71 | 48 |
-| `Fiber.yield`, another fiber ready | 10 | 438 | 140 | 124 | - |
-| a round trip over two waits (`Fiber`) | 28 | 1,895 | 912 | 900 | - |
-| a round trip over two channels, each with a lock | 160 | 8,494 | 1,967 | 1,532 | - |
-| the same over two mailboxes | 154 | 8,078 | 1,907 | 1,474 | - |
-| a hop of a token round 100 fibers, over channels | 75 | 4,022 | 920 | 714 | - |
-| an item through a buffer of 16 places | 192 | 8,997 | 1,449 | 845 | - |
-| `r := !r + 1` in a mutex | 54 | 2,539 | 367 | 218 | - |
-| a value of whichever of 2 channels has one | 141 | 7,069 | 1,697 | 1,328 | - |
-| of whichever of 8 | 360 | 17,673 | 3,740 | 2,695 | - |
-| a task forked and joined | 58 | 3,827 | 1,998 | 1,931 | - |
-| one of 100 fibers made and waited for together | 41.4 | 2,583 | 1,530 | 1,452 | - |
+| `Fiber.yield`, another fiber ready | 10 | 460 | 146 | 130 | - |
+| a round trip over two waits (`Fiber`) | 28 | 1,925 | 926 | 914 | - |
+| a round trip over two channels, each with a lock | 160 | 8,508 | 1,981 | 1,546 | - |
+| the same over two mailboxes | 154 | 8,091 | 1,920 | 1,487 | - |
+| a hop of a token round 100 fibers, over channels | 75 | 4,031 | 927 | 721 | - |
+| an item through a buffer of 16 places | 192 | 8,974 | 1,450 | 846 | - |
+| `r := !r + 1` in a mutex | 54 | 2,532 | 367 | 218 | - |
+| a value of whichever of 2 channels has one | 141 | 7,070 | 1,705 | 1,336 | - |
+| of whichever of 8 | 360 | 17,646 | 3,748 | 2,703 | - |
+| a task forked and joined | 61 | 3,985 | 2,063 | 1,991 | - |
+| one of 100 fibers made and waited for together | 44.4 | 2,726 | 1,587 | 1,502 | - |
 
 The atomic operations are locked instructions, whose price in cycles their number
 does not show; each figure is of its loop, as the assignment's is.
@@ -1614,6 +1614,13 @@ line printed kept its 9 and went from 246 to 136. No operation of the table beca
 dearer. Opening a file for output did: to open one, write a line and close it went
 from 402 bytecode instructions to 424 and from 1,720 bytes to 5,912, since the
 buffer of 4,096 bytes was allocated by C before, where `--count` does not see it.
+
+What the streams do for a program with several fibers (docs/runtime.md, *The
+library's locks*) costs one without them a look at one word for each read of a
+character: 2 bytecode instructions and 9 of the machine's at tier 2. Once a program
+has spawned a fiber, a line printed takes 139, a line and a character written to the
+standard output 330 and 267, as before; those written to a file, which take the
+stream's lock, 676 and 445, and a character read 200.
 
 The rows of fibers are of the forms that the programs of the benchmark suite have
 between them (`examples/benchmarks/shared/fibers.sml`, `task-fibers.sml`), and
