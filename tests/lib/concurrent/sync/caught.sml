@@ -1,5 +1,5 @@
-(* libraries: concurrent/task concurrent/scope test/unit *)
-(* Mutex, Condition and MVar, and Task.par and Scope.run, in the fiber that
+(* libraries: concurrent/actor concurrent/task concurrent/scope test/unit *)
+(* Mutex, Condition, MVar and Actor, and Task.par and Scope.run, in the fiber that
    catches the user's interrupt, which has one raised at any call and not only
    where it waits: what they took is given back, and what they began is over,
    wherever it comes. A suite of its own, since a program catches it from then
@@ -106,6 +106,21 @@ struct
       val () = hammered (150, fn () => MVar.modify (m, fn x => x))
     in over (); int ("a value, the others'", 120, fn () => MVar.take m) end
 
+  (* no message is lost to an interrupt, and this fiber is told that it has one
+     only where it has: the assignment is no call *)
+  fun actor () =
+    let
+      val self = Actor.self () and sum = ref 0
+      val () = begin ()
+      val over = fibers (2, fn _ => times (60, fn () => (poke (); Actor.send (self, 1))))
+      val () = hammered (100, fn () => sum := !sum + Actor.receive self)
+    in
+      over ();
+      let fun rest () = case Actor.receiveUntil (self, Time.zeroTime) of NONE => () | SOME n => (sum := !sum + n; rest ())
+      in rest () end;
+      int ("every message", 120, fn () => !sum)
+    end
+
   (* fibers that count themselves, other than this one, which may be cut short
      between the two, and whether all that began have ended *)
   fun counted () =
@@ -162,7 +177,7 @@ struct
 
   val tests =
     Test.describe "caught"
-      [Test.it "free" free, Test.it "mutex" mutex, Test.it "locks" locks, Test.it "condition" condition, Test.it "mvar" mvar,
+      [Test.it "free" free, Test.it "mutex" mutex, Test.it "locks" locks, Test.it "condition" condition, Test.it "mvar" mvar, Test.it "actor" actor,
        Test.it "par" par, Test.it "scope" scope]
 end
 

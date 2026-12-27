@@ -1,0 +1,6 @@
+(* Fibers that others send messages to. *)
+exports (signature ACTOR, structure Actor)
+annotate "demand" in
+  actor_sig.sml
+  actor.sml
+end
