@@ -50,4 +50,24 @@ struct
   fun parkUntil (w, t, place, was) =
     let val x = (Lock.unmask was; Fiber.parkUntil (w, t)) handle e => gone (place, e)
     in place := true; x end
+
+  (* What was given is taken however the wait ends. An exception may be raised as
+     the mask goes, before the park, and the wait is then as it was: a time
+     that has passed asks whether it was given something, and ends it. One
+     that the park raised has ended it. *)
+  fun hold (w, until, place, was) =
+    let
+      val given = ref NONE
+      val raised =
+        (Lock.unmask was;
+         given := (case until of NONE => SOME (Fiber.park w) | SOME t => Fiber.parkUntil (w, t));
+         ignore (Lock.mask ());
+         NONE)
+        handle e =>
+          (ignore (Lock.mask ());
+           case !given of
+             NONE => given := (Fiber.parkUntil (w, Time.zeroTime) handle Fail _ => NONE)
+           | SOME _ => ();
+           SOME e)
+    in place := true; (!given, raised) end
 end

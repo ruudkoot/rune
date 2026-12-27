@@ -103,4 +103,15 @@ sig
 
      Raises: `SML90.Interrupt` where an interrupt comes first. *)
   val parkUntil : 'a Fiber.wait * Time.time * place * bool -> 'a option
+
+  (* `hold (w, until, p, was)` is `park (w, p, was)`, or `parkUntil (w, t, p,
+     was)` where `until` is `SOME t`, for who has to know whether it was given
+     something though an exception came: a mutex that was handed to a fiber as
+     it was interrupted has to be handed on.
+
+     It gives what was given, `NONE` where nothing was, and the exception that
+     came, in place of raising it, `NONE` where none did; and as it returns the
+     mask is on again, for the caller to give back as `was`. Neither is there
+     where the time came. *)
+  val hold : 'a Fiber.wait * Time.time option * place * bool -> 'a option * exn option
 end

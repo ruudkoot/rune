@@ -1,0 +1,49 @@
+(* Condition: a line of fibers that each hold a mutex when they come and when
+   they go.
+
+   Implements: CONDITION *)
+structure Condition :> CONDITION where type mutex = MutexRep.mutex =
+struct
+  structure M = MutexRep
+  type mutex = M.mutex
+  datatype condition = Condition of {lock : Lock.lock, waiting : unit Fiber.wait Line.line, count : Line.count}
+  fun new () =
+    let val waiting = Line.new ()
+    in Condition {lock = Lock.new (), waiting = waiting, count = Line.count waiting} end
+
+  fun serve (Condition {lock, waiting, ...}, all) =
+    let
+      fun next () =
+        case Line.take waiting of
+          NONE => ()
+        | SOME w => if Fiber.unpark (w, ()) andalso not all then () else next ()
+      val was = Lock.mask ()
+    in Lock.acquire lock; next (); Lock.release lock; Lock.unmask was end
+  (* A fiber gets in line while it holds the mutex under which it looked. So
+     who has held that mutex since sees it in the count, and who sees nobody
+     has nobody to wake. *)
+  fun signal (c as Condition {count, ...}) = if Line.none count then () else serve (c, false)
+  fun broadcast (c as Condition {count, ...}) = if Line.none count then () else serve (c, true)
+
+  (* in line before the mutex goes, and the mutex again before anything is
+     raised; a signal that a fiber was given as an exception came to it goes to
+     the next *)
+  fun sleep (c as Condition {lock, waiting, ...}, m, until) =
+    let
+      val () = if M.held m then () else raise Fail "Condition.wait: nobody holds the mutex"
+      val was = Lock.mask ()
+      val () = Lock.acquire lock
+      val w = Fiber.wait () val place = Line.place ()
+      val () = Line.add (waiting, w, place)
+      val () = Lock.release lock
+      val () = ignore (M.leave m)
+      val (given, raised) = Line.hold (w, until, place, was)
+      val () = if isSome given andalso isSome raised then signal c else ()
+    in
+      M.enter (m, true);
+      Lock.unmask was;
+      case raised of SOME e => raise e | NONE => isSome given
+    end
+  fun wait (c, m) = ignore (sleep (c, m, NONE))
+  fun waitUntil (c, m, t) = sleep (c, m, SOME t)
+end
