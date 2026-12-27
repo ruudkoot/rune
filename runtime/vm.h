@@ -557,7 +557,8 @@ typedef struct Fiber {
                                 below again, its limit's exception pending or being handled */
     uint8_t timed;           /* what it waits by, the word on top of its stack, is a time (runtime/fiber.c) */
     /* while it is not 0, what is to be raised in it waits (pending, and
-       the user's interrupt, VM.interrupt); an image keeps it */
+       the user's interrupt, VM.interrupt); an image keeps it. 0 or 1, which
+       compiled code gives as a bool */
     int interrupt_mask;
     /* What waits to be raised in this fiber, once the mask lets it: the
        exception of a limit it passed (PENDING_LIMITS, below), at its next

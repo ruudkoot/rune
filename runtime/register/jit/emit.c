@@ -138,6 +138,11 @@ static int bool_for_branch_only(Jit *j, int32_t d) {
     uint64_t after = j->live_in[taken - j->from] | (fall < j->to ? j->live_in[fall - j->from] : 0);
     return !((after >> d) & 1);
 }
+/* Whether nothing reads d after the instruction (tier 2, where what is live
+   is known) */
+static int dead_after(const Jit *j, int32_t d) {
+    return j->live_in && d >= 0 && d < 64 && j->next < j->to && !((j->live_in[j->next - j->from] >> d) & 1);
+}
 /* A comparison of two immediates of one tag into d, the bool in the flags
    for a branch fused onto it (M7): where the section vouches for both
    words in their homes and the bool goes to the branch alone, the words
@@ -1019,10 +1024,10 @@ static int prim_inline(Jit *j, int32_t p, int32_t d, const uint8_t *L, uint32_t 
         as_ld64(A, R_S2, VMR, OFF(fiber));
         as_cmp32_mi(A, R_S2, FIBER_OFF(pending), 0);
         as_jcc(A, CC_NE, slow);
-        as_ld32(A, R_S0, R_S2, FIBER_OFF(interrupt_mask));
+        if (dead_after(j, d)) { as_st32(A, R_S2, FIBER_OFF(interrupt_mask), R_S1); break; }
+        as_ld32(A, R_S0, R_S2, FIBER_OFF(interrupt_mask));   /* 0 or 1, the bool's own payload */
         as_st32(A, R_S2, FIBER_OFF(interrupt_mask), R_S1);
-        as_test_rr(A, R_S0, R_S0);
-        set_bool(j, d, CC_NE);
+        ms_set_reg(M, d, T_CON0, R_S0);
         break;
     /* The arrays of bytes and of reals (heap-layout M8): an element is a
        byte, or the double itself, which goes to a home and comes from one
@@ -1077,7 +1082,7 @@ static int prim_inline(Jit *j, int32_t p, int32_t d, const uint8_t *L, uint32_t 
     case PRIM_word_lt: case PRIM_word_le: case PRIM_word_gt: case PRIM_word_ge:
     case PRIM_real_lt: case PRIM_real_le: case PRIM_real_gt: case PRIM_real_ge: case PRIM_real_eq:
     case PRIM_char_lt: case PRIM_char_le: case PRIM_char_gt: case PRIM_char_ge:
-    case PRIM_atomic_swap: case PRIM_atomic_array_swap: case PRIM_rt_interrupt_mask:
+    case PRIM_atomic_swap: case PRIM_atomic_array_swap:
         j->flags_for = d;
         M->slow[which]->c = 1;
         break;

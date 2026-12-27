@@ -933,7 +933,7 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
     vm->consts_minor = 0;
     for (int i = 0; i < NUM_BUILTIN_EXNS; i++) vm->shared->builtin_exns[i] = get_obj(&s);
     for (int i = 0; i < REAL_BOXES; i++) vm->shared->real_boxes[i] = get_obj(&s);
-    vm->fiber->interrupt_mask = (int)get_u32(&s);
+    vm->fiber->interrupt_mask = get_u32(&s) != 0;
     vm->interrupt_exn = get_obj(&s);
     if (!get_fiber(&s, vm)) return failed(&s, err, errlen, "a bad fiber in the image");
     uint32_t limits = get_u32(&s);
