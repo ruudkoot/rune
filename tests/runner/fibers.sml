@@ -609,11 +609,12 @@ struct
       (* every collector with the heap checked, and as many allocations to a
          collection of the stress as `collections` says, times n: what it says
          at -O1, more at the other levels and in the halves, the most at -O0,
-         which allocates the most, and where a clock ends the turns; and many
-         more for those of `turning`, which compute for as long as their turns
-         are *)
+         which allocates the most, and where a clock ends the turns; more
+         again for those that wait, which do so for longer the longer they
+         take, and many more for those of `turning`, which compute for as long
+         as their turns are *)
       fun alone n =
-        let val n = if member turning then 997 else n
+        let val n = if member turning then 997 else if outside then 3 * n else n
         in List.map (fn (c, opts) => (c, "--gc-verify" :: fewer n opts)) collections end
       fun build (b, env, opts) =
         let val part = String.size b > 2   (* (a half of its functions is native) *)
@@ -689,7 +690,7 @@ struct
     | suiteTurns "normal" = [("off", ["--jit=off"]), ("two", ["--jit=all", "--jit-tier=2"])]
     | suiteTurns _ = []
   (* the same of native code, which has one engine: its ways, its stresses, its turns *)
-  fun natives l = List.mapPartial (fn (w, opts) => if String.isSuffix "-off" w orelse not (List.exists (fn x => x = "--jit=off" orelse x = "--jit=all") opts)
+  fun natives l = List.mapPartial (fn (w, opts) => if String.isSuffix "-off" w orelse not (List.exists (String.isPrefix "--jit") opts)
                                                    then SOME (w, "--native" :: List.filter (fn x => x <> "--jit=off") opts) else NONE) l
   val nativeSuite = {ways = natives suiteWays, stresses = natives suiteStresses,
                      said = counted,

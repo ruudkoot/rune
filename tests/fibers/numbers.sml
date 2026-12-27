@@ -18,13 +18,15 @@ val stat : int -> int = _prim "fiber_stat" : int -> int
 fun drain () = if stat 1 > 0 then (yield (); drain ()) else ()
 val sink = ref ([] : int list)
 
-(* twenty reals, twelve integers of 64 bits and a list, each moved to
-   another's place in every pass, with nothing called *)
+(* twenty reals, each given on in another's place and a quarter more in every
+   pass, so that none is only passed on; then four integers of 64 bits, a
+   list and a real; both with nothing called *)
 fun turned (n, a : real, b : real, c : real, d : real, e : real, f : real, g : real, h : real, i : real, j : real,
             k : real, l : real, m : real, o' : real, p : real, q : real, r : real, s : real, t : real, u : real) =
   if n = 0 then a - 2.0 * b + 3.0 * c - 4.0 * d + 5.0 * e - 6.0 * f + 7.0 * g - 8.0 * h + 9.0 * i - 10.0 * j
                 + 11.0 * k - 12.0 * l + 13.0 * m - 14.0 * o' + 15.0 * p - 16.0 * q + 17.0 * r - 18.0 * s + 19.0 * t - 20.0 * u
-  else turned (n - 1, b, c, d, e, f, g, h, i, j, k, l, m, o', p, q, r, s, t, u, a)
+  else turned (n - 1, b + 0.25, c + 0.25, d + 0.25, e + 0.25, f + 0.25, g + 0.25, h + 0.25, i + 0.25, j + 0.25, k + 0.25,
+               l + 0.25, m + 0.25, o' + 0.25, p + 0.25, q + 0.25, r + 0.25, s + 0.25, t + 0.25, u + 0.25, a + 0.25)
 val negative = Word64.fromLargeInt 0x7FFFFFFFFFFFFFFF
 fun mixed (n, a : Word64.word, b : Word64.word, c : Word64.word, d : Word64.word, l : int list, x : real) =
   if n = 0 then (Word64.xorb (a, Word64.xorb (b, Word64.xorb (c, d))), length l, x)
@@ -33,14 +35,17 @@ fun mixed (n, a : Word64.word, b : Word64.word, c : Word64.word, d : Word64.word
    its callers are native code *)
 val make = _prim "thunk_make" : (unit -> int) -> int _prim "susp"
 val force = _prim "thunk_force" : int _prim "susp" -> int
-fun rests k = let val s = make (fn () => k + 1) in yield (); force s end
+(* (it is a loop, or it would be a part of `deep`, which would be the JIT's as
+   well; and one of eight passes, or none of its code would ever be compiled) *)
+fun rests (0, k) = k
+  | rests (n, k) = let val s = make (fn () => k + 1) in yield (); rests (n - 1, force s) end
 (* the same across calls, waits, and an exception that passes them on *)
 fun deep (0, x : real, y : Int64.int) = if x > 0.0 then raise Odd (x, y) else (x, y)
   | deep (k, x, y) =
       let
         val before' = x * 3.0 val whole = Int64.* (y, 7)
         val w = wait ()
-        val () = if k mod 3 = 0 then (spawn (fn () => ignore (unpark (w, k))); sink := park w :: !sink) else if k mod 3 = 1 then yield () else ignore (rests k)
+        val () = if k mod 3 = 0 then (spawn (fn () => ignore (unpark (w, k))); sink := park w :: !sink) else if k mod 3 = 1 then yield () else ignore (rests (8, k))
         val (x', y') = deep (k - 1, x + 0.25, Int64.+ (y, 1)) handle Odd (x', y') => if k mod 5 = 0 then raise Odd (x' + before', Int64.+ (y', whole)) else (x', y')
       in (x' - before', Int64.- (y', whole)) end
 

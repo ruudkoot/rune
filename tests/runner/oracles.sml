@@ -710,8 +710,9 @@ struct
     else {suite = "-aarch64", option = "--native=aarch64-linux", vm = "bin/runevm-aarch64",
           by = ["qemu-aarch64", "-L", Sh.env ("A64ROOT", "/usr/aarch64-linux-gnu")]}
   val aotSrcs = glob ("tests/aot", ".sml")
-  (* and programs with fibers, whose turns end by a slice *)
-  val fiberSrcs = ["tests/fibers/caught.sml", "tests/fibers/full.sml", "tests/fibers/numbers.sml"]
+  (* and programs with fibers, whose turns end by a slice: those of
+     tests/fibers whose .vmargs says which (windowsjobs.sml has them so too) *)
+  val fiberSrcs = List.filter (fn f => exists (fromRoot (OS.Path.base f ^ ".vmargs"))) (glob ("tests/fibers", ".sml"))
   fun ofFibers src = List.exists (fn s => s = src) fiberSrcs
   val aotLevels = [("O1", []), ("O0", ["-O0"]), ("O2", ["-O2"]), ("O3", ["-O3"]), ("U1", ["--units", "--whole", "--no-cache"])]
   fun aotOne ({suite, option, vm = nativeVm, ...} : nativeFor, src, levels) =
