@@ -2,7 +2,7 @@
    behind catch up with the first at the one it is about to enter. Each body
    runs once and every fiber reads every value: where every third body gives
    way inside, and, on the VM that gives the worker away at the polls
-   (runevm-polls), at an ENTER's own, between the FORCE that saw a suspension
+   (runevm-turns), at an ENTER's own, between the FORCE that saw a suspension
    and the ENTER that finds it evaluated since, or under evaluation. *)
 (* the primitives as they come (src/isa/prims.sml, fibers) *)
 structure Fiber =

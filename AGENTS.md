@@ -176,7 +176,13 @@ keep these invariants:
   ready before its context is saved, and what a worker holds for the running
   one is a line of `FIBER_RUNNING` (`runtime/vm.h`), which the switch moves:
   a new field of the running frame, of the stack or of the handlers goes
-  there or is made again by `fiber_run`. Compiled code has the switch in line
+  there or is made again by `fiber_run`. A suspension under evaluation names
+  its fiber and those that wait for it in field 0 (`thunk_owned`,
+  `runtime/value.h`): what puts one there, updates it or leaves its code by a
+  raise looks at `View.thunks` first, and a collector that reaches one reaches
+  them. Where suspensions run again (`Program.reruns`, lazy ML's) a fiber that
+  leaves marks those it evaluates as held (`hold_thunks`), so that no switch
+  in line is made for such a program. Compiled code has the switch in line
   as well (`switch_to_next`, `runtime/register/jit/emit.c`), which changes
   with `fiber_leaves`, `fiber_run` and the queue; it takes the lines of
   `FIBER_RUNNING` from the table. A primitive that may switch has the

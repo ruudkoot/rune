@@ -90,6 +90,7 @@
 - `NATIVE_LAYOUT` (sig): [`native`](../native/sig/NATIVE_LAYOUT.md)
 - `NATIVE_OBJECT` (sig): [`native`](../native/sig/NATIVE_OBJECT.md)
 - `NATIVE_SEQUENCES` (sig): [`native`](../native/sig/NATIVE_SEQUENCES.md)
+- `NATIVE_SLACK` (val): [NATIVE_LAYOUT](../native/sig/NATIVE_LAYOUT.md#val-native_slack) (`native`)
 - `NativeAsm` (str): [`native`](../native/str/NativeAsm.md)
 - `NativeAsmA64` (str): [`native`](../native/str/NativeAsmA64.md)
 - `nativeEndianness` (val): [SCM_BYTEVEC](../language/scheme/sig/SCM_BYTEVEC.md#val-nativeendianness) (`language/scheme`)

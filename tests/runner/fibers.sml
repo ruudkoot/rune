@@ -22,17 +22,19 @@
    comes and is not compared. They run in every way at -O1 and in every
    engine at the other levels and, on each engine, with each backend of
    operations that wait that the system gives (--io=NAME). `interrupts`, which takes seconds for each run, runs in
-   `modes` alone, and `io` holds --io and RUNEVM_IO to what they say. `behind`
-   waits for nothing but itself to read, and `lines` for a file on the disk, so
-   that one schedule is what each has in every engine, and they are of `slices`
-   too; but they are over Posix and OS, which count at their start what the
-   system has.
+   `modes` alone, and `io` holds --io and RUNEVM_IO to what they say. `looks`,
+   which times how long it computes, runs where turns end by a count and by
+   the clock, with each backend. `behind` waits for nothing but itself to
+   read, and `lines` for a file on the disk, so that one schedule is what each
+   has in every engine, and they are of `slices` too; but they are over Posix
+   and OS, which count at their start what the system has.
 
    Beside that: `ends`, the ways a program with fibers is over; `engines`,
    what the primitives do on the VMs that run no fibers, the stack VM and
    native code; `images`, that an image holds one fiber with what is its
-   own, restored by the program itself and by `runevm --restore`, and that a
-   program of more saves none; `deep` with a
+   own, restored by the program itself and by `runevm --restore`, that a
+   program of more saves none, and that one whose fiber somebody wrote over
+   is refused (`damaged`); `deep` with a
    recursion of a million calls, on a stack given a limit too; `first`, a
    suspension that the program evaluates before its first spawn, with what
    becomes of those that wait for it, and a ring of fibers that wait for
@@ -169,7 +171,7 @@ struct
     let val expected = read (fromRoot ("tests/fibers/" ^ k ^ ".expected"))
     in
       if k = "results" then inSlices (k, 0 :: slices, ["200"], SOME "results in globals: 7200 checks, 0 wrong\n")
-      else if k = "spins" then inSlices (k, slices, [], SOME expected)   (* which never ends without *)
+      else if k = "spins" orelse k = "callbacks" then inSlices (k, slices, [], SOME expected)   (* which never end without *)
       else inSlices (k, 0 :: slices, [], if List.exists (fn x => x = k) ("errnos" :: "behind" :: "lines" :: ordered) then SOME expected else NONE)
     end
 
@@ -388,6 +390,52 @@ struct
                     (("N1", ["--native"]), "bin/runevm", ["--native"]), (("N2", ["--native", "-O2"]), "bin/runevm", ["--native"])]
     end
 
+  (* an image whose fiber somebody wrote over: what it is known by, the wait
+     it has begun, the value that was given to that and what is to be done at
+     its end, which lie on either side of the number that the program keeps
+     as the fiber's own, each a tag and eight bytes *)
+  fun damaged () =
+    let
+      val k = "damaged"
+      val dir = run ^ "/fibers/" ^ k
+      val () = scratch dir
+      fun at opts = exec {cmd = [vm] @ opts, dir = SOME dir, stdin = "", stdout = dir ^ "/stdout", stderr = dir ^ "/stderr", timeout = 60}
+      fun bytes (0, _) = "" | bytes (i, n) = str (Char.chr (n mod 256)) ^ bytes (i - 1, n div 256)
+    in
+      case compile (k, dir, ("O1", [])) of
+        NONE => ()
+      | SOME rbc =>
+          if at [rbc] <> 0 orelse read (dir ^ "/stdout") <> "saved\n" then fail (k, "no image: " ^ firstNonEmpty (dir ^ "/stderr"))
+          else
+            let
+              val image = CachePlant.binary (dir ^ "/damaged.img")
+              val (before', rest) = Substring.position (bytes (8, 2 * 987654321 + 1)) (Substring.full image)
+              val own = Substring.size before' - 1
+              fun part (p, n) = String.substring (image, own + 9 * p, n)
+              val object = ~1 and local' = 0 and wait = 1 and value = 2 and ends = 3
+              fun written (name, p, new) =
+                let val file = "written-" ^ name ^ ".img"
+                in CachePlant.writeBinary (dir ^ "/" ^ file) (String.substring (image, 0, own + 9 * p) ^ new ^ String.extract (image, own + 9 * (p + 1), NONE)); file end
+              fun refused why (name, p, new) =
+                let val code = at ["--restore", written (name, p, new)]
+                in
+                  if code = 2 andalso read (dir ^ "/stdout") = "" andalso String.isSubstring why (read (dir ^ "/stderr")) then ()
+                  else fail (k, name ^ ": exit " ^ Int.toString code ^ ", prints " ^ String.toString (read (dir ^ "/stdout")) ^ ": " ^ firstNonEmpty (dir ^ "/stderr"))
+                end
+              val nowhere = String.implode (List.tabulate (8, fn _ => #"\255"))
+            in
+              if Substring.isEmpty rest then fail (k, "the fiber's own value is not in the image")
+              else
+                (if at ["--restore", "damaged.img"] = 0 andalso read (dir ^ "/stdout") = "restored, true, given\n" then ()
+                 else fail (k, "the image as it was written: " ^ firstNonEmpty (dir ^ "/stderr"));
+                 List.app (refused "a bad fiber in the image")
+                   [("object-string", object, part (value, 9)), ("object-number", object, part (local', 9)), ("object-nothing", object, part (value, 1) ^ nowhere),
+                    ("object-of-none", object, part (wait, 9)), ("wait-string", wait, part (value, 9)), ("wait-number", wait, part (local', 9)),
+                    ("wait-nothing", wait, part (value, 1) ^ nowhere), ("ends-string", ends, part (value, 9))];
+                 refused "the heap of the image is not sound" ("object-outside", object, part (value, 1) ^ bytes (8, 1000000008)))
+            end
+    end
+
   fun images () =
     let
       val k = "images"
@@ -422,7 +470,8 @@ struct
                                 (5, 0, "  restored: caught\n")]
                            end)
                         (modes @ [("slices", ["--slice=7"]), ("clock", [])]))
-        builds
+        builds;
+      damaged ()
     end
 
   (* a recursion of a million calls, whose stack of tens of megabytes grows
@@ -446,9 +495,10 @@ struct
   (* what a clock does (runtime/monitor.c): programs that hold in every
      order, with a turn ended every tenth of a millisecond, every one and
      after the quantum that there is where nothing is said. Where that is
-     never, spins is not over in two seconds, as it is in a few milliseconds
-     anywhere else *)
-  val anywhere = "spins" :: "results" :: "cells" :: "selectors" :: "thunkdead" :: "cafs" :: "errnos" :: "asks" :: "sleeps" :: "forks" :: ordered
+     never, those of `turning` are not over in two seconds, as they are in
+     some milliseconds anywhere else *)
+  val turning = ["spins", "naps", "callbacks"]
+  val anywhere = turning @ ["results", "cells", "selectors", "thunkdead", "cafs", "errnos", "asks", "forks"] @ ordered
   val quanta = [("short", ["--quantum=100"]), ("one", ["--quantum=1000"]), ("own", [])]
   fun monitor () =
     let
@@ -464,7 +514,7 @@ struct
                                               (engines @ [("verify", ["--gc-verify", "--gc-stress", "3", "--jit=all", "--jit-tier=2"]),
                                                           ("low", ["--gc", "low-pause", "--gc-stress", "3", "--gc-stress-cycles"])]))
                                   quanta;
-                         if k <> "spins" then ()
+                         if not (List.exists (fn t => t = k) turning) then ()
                          else List.app (fn (w, opts) =>
                                           let
                                             val d = dir ^ "/never-" ^ b ^ "-" ^ w
@@ -474,6 +524,26 @@ struct
                                        [("quantum", ["--quantum=0"]), ("slice", [calm])]))
                  (tl builds)
     in List.app each anywhere end
+
+  (* what a turn that a poll ends looks at first, whose calls fail *)
+  fun looks () =
+    let
+      val k = "looks"
+      val dir = run ^ "/fibers/" ^ k
+      val () = scratch dir
+      fun each b =
+        case compile (k, dir, b) of
+          NONE => ()
+        | SOME rbc =>
+            List.app (fn io =>
+                        List.app (fn (s, sopts) =>
+                                    List.app (fn (w, wopts) =>
+                                                let val name = #1 b ^ "-" ^ io ^ "-" ^ s ^ "-" ^ w
+                                                in check k (#1 b ^ " " ^ io ^ " " ^ s) (w, Thunks.runIn (dir, name, "bin/runevm", ("--io=" ^ io) :: sopts @ wopts, rbc, [])) end)
+                                             engines)
+                                 (List.map (fn n => (Int.toString n, [sliced n])) [2, 7, 50] @ quanta))
+                     (backends dir)
+    in List.app each (tl builds) end
 
   (* the suite's programs: the rows of its catalogue that carry the tag *)
   val catalogue = List.filter BenchCatalog.fibers (BenchCatalog.load (fromRoot "examples/benchmarks/manifest.tsv"))
@@ -560,7 +630,7 @@ struct
                           else List.map (fn (e, opts) => ("emulated-" ^ e, "bin/runevm", "--emulate-fork" :: opts)) modes)
                   @ List.concat (List.map (fn b => List.map (fn (e, opts) => (b ^ "-" ^ e, "bin/runevm", ("--io=" ^ b) :: opts)) (calmly engines)) (backends dir)))
       end
-    else case k of "interrupts" => waits (k, List.map (fn (w, opts) => (w, "bin/runevm", opts)) modes) | "io" => io () | "ends" => ends () | "first" => first () | "linked" => linked () | "turns" => turns () | "monitor" => monitor () | "engines" => engineless () | "images" => images () | "deep" => deep () | _ => ordinary k
+    else case k of "interrupts" => waits (k, List.map (fn (w, opts) => (w, "bin/runevm", opts)) modes) | "io" => io () | "ends" => ends () | "first" => first () | "linked" => linked () | "turns" => turns () | "monitor" => monitor () | "engines" => engineless () | "images" => images () | "looks" => looks () | "deep" => deep () | _ => ordinary k
 
   (* on the VM of another machine, from a build at -O2: one that runs fibers
      runs every program, interpreted and in the JIT, and counts what runevm
@@ -658,7 +728,7 @@ struct
                       ^ "|| echo \"FAIL fibers." ^ k ^ ": prints otherwise at $q $o\"; done; done"],
                     env = NONE, dir = NONE, stdin = NONE, timeout = Time.fromSeconds 1800, cap = 0, cpus = 2, memory = 1000,
                     pools = [], exclusive = false, after = [], judge = LangChecks.tsanJudge failLines} : Run.command Test.tree))
-      ["spins", "graph", "sleeps"])
+      ["spins", "graph", "naps"])
 
   fun tagged tags t = List.foldl (fn (tag, t) => Test.tag tag t) t tags
   fun on (m, tools) =
@@ -669,8 +739,8 @@ struct
       (Test.describe "fibers"
         [tagged ["check", "test-register", "test-register-jit"]
            (Test.describe ""
-              (List.map (fn k => Oracles.job (k, ["fibers-one", k], [], 1, 1000, 3600)) (programs @ waiting @ ["ends", "engines", "images", "first", "linked", "turns", "monitor", "interrupts"])
-               @ [Test.describe "slices" (List.map (fn k => Oracles.job (k, ["fibers-slices", k], [], 1, 1000, 3600)) ("spins" :: "behind" :: "lines" :: programs))]
+              (List.map (fn k => Oracles.job (k, ["fibers-one", k], [], 1, 1000, 3600)) (programs @ waiting @ ["ends", "engines", "images", "first", "linked", "turns", "monitor", "looks", "interrupts"])
+               @ [Test.describe "slices" (List.map (fn k => Oracles.job (k, ["fibers-slices", k], [], 1, 1000, 3600)) ("spins" :: "callbacks" :: "behind" :: "lines" :: programs))]
                @ [Test.needs ["build/io_test"] (Oracles.job ("io", ["fibers-one", "io"], [], 1, 1000, 3600)),
                   Test.tag "component:perf"
                     (Test.describe "suite" (List.map (fn name => Oracles.job (name, ["fibers-suite", name], [], 1, 1000, 3600)) suitePrograms))])),

@@ -147,6 +147,7 @@ annotate "demand" in
   runeerror.sml
   runelock.sml
   runeexit.sml
+  runeinterrupt.sml
   ospath.sml
   osfilesys.sml
   osio.sml

@@ -366,7 +366,13 @@ what the program read ahead of its standard input and has not taken:
 from where it begins. [`OS.Path`](../str/OS.Path.md) also refreshes its host syntax when an
 image resumes on a different operating system.
 
-**Raises** [`OS.SysErr`](../sig/OS.md#exn-syserr) if the image cannot be written.
+An image holds one fiber ([`Fiber`](../str/Fiber.md)), the one that called [`save`](#val-save), with
+its name, its local values and its mask. While another lives that
+something could still wake there is no image to write; one that has
+ended, or that nothing can wake, is not in the way.
+
+**Raises** [`OS.SysErr`](../sig/OS.md#exn-syserr) if the image cannot be written, with the error
+`busy` where the program has other fibers.
 
 <details><summary>Tests (2)</summary>
 
@@ -403,7 +409,8 @@ Nothing written after the call is reached.
 > program freed -- so a program may restore as often as it likes without
 > growing.
 
-**Raises** [`OS.SysErr`](../sig/OS.md#exn-syserr) if the image cannot be read.
+**Raises** [`OS.SysErr`](../sig/OS.md#exn-syserr) if the image cannot be read, and with the error
+`busy`, before it is, where the program has other fibers.
 
 <details><summary>Tests (3)</summary>
 
@@ -489,11 +496,12 @@ val catchInterrupt : unit -> bool
 ```
 
 `catchInterrupt ()` makes Ctrl-C, the user's interrupt, raise
-[`SML90.Interrupt`](../sig/SML90.md#exn-interrupt) in the program from now on rather than end it.
+[`SML90.Interrupt`](../sig/SML90.md#exn-interrupt) in the fiber that calls it from now on rather than
+end the program.
 
 It is true; it is false where the system has no interrupt to catch,
 and the program goes on as before. The exception is raised where the
-program next jumps back, as a loop does, or calls a function, or in a
+fiber next jumps back, as a loop does, or calls a function, or in a
 read from a terminal that the interrupt cuts short, as a `raise` there
 would raise it: the handlers, the frames and [`trace`](#val-trace) are what they
 would be. A primitive that is running finishes first, but `=`, which
@@ -502,6 +510,11 @@ interrupt is caught even where the program was started with it
 ignored, as a shell starts one in the background, and a world started
 from an image that [`save`](#val-save) wrote catches it as the program that saved it
 did.
+
+In a program of several fibers it is for the one that called this last,
+whichever runs when it comes, and ends a wait that this fiber is in, as
+[`Fiber.interrupt`](../sig/FIBER.md#val-interrupt) does. Once that fiber has ended the interrupt ends the
+program again.
 
 > **Implementation** `RUNTIME.catchInterrupt/polled`. The interrupt is
 > looked at at a jump back and at a call, in the interpreters, in the
@@ -521,7 +534,7 @@ val maskInterrupt : bool -> bool
 ```
 
 `maskInterrupt b` says whether an interrupt waits rather than being
-raised, and is what it said before.
+raised in the calling fiber, and is what it said before.
 
 From `maskInterrupt true` on, one waits until `maskInterrupt false`,
 which raises it, if one came, as it returns; so does the exception of
@@ -535,8 +548,9 @@ in (f () before ignore (maskInterrupt was))
 end
 ```
 
-The mask is off when a program starts, and a world started from an
-image has the mask its program had.
+Each fiber has a mask of its own, off when it starts; it holds the
+user's interrupt, [`Fiber.interrupt`](../sig/FIBER.md#val-interrupt)'s and an alarm's alike. A world
+started from an image has the mask its program had.
 
 **Raises** [`SML90.Interrupt`](../sig/SML90.md#exn-interrupt), from `maskInterrupt false`, where one
 waited.

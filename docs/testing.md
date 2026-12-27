@@ -3811,21 +3811,26 @@ what they refuse, the ring taken away by a filter
 fibers, `fibers/forks` what a child of `fork` has of its parent's fibers,
 with the system's `fork` and the emulated one, under every setting of the
 collector, and `fibers/images` what an image refuses and what it keeps: the
-program saves four worlds and each is carried on by a VM of its own, on
-another machine too (`portability/*`). All of these run under
+program saves five worlds and each is carried on by a VM of its own, on
+another machine too (`portability/*`), and an image whose fiber somebody wrote
+over is refused. All of these run under
 `--slice=0`, where fibers switch only where they say so, since their figures
 or their counts are of that order. What the monitor does
 ([runtime.md](runtime.md), *Turns*) is in `fibers/monitor`: programs that hold
 in every order run by its clock at a tenth of a millisecond, at one and at
-its own ten, `spins`, whose fibers compute until another has done something
-and never give way, among them, and that ends at `--quantum=0` for the time
-limit alone; `concurrency/tsan/fibers/NAME` runs three of them on the VM of the
-thread sanitizer. `fibers/first` is a
+its own ten. `spins`, whose fibers compute until another has done something
+and never give way, `naps`, where some sleep beside such ones, and
+`callbacks`, where one is called back by C and keeps the worker until it has
+returned, are among them, and end at `--quantum=0` for the time limit alone;
+`concurrency/tsan/fibers/NAME` runs three of them on the VM of the thread
+sanitizer. `fibers/first` is a
 suspension that the program evaluates before its first spawn, `fibers/linked`
 a program that grows by the unit with its first suspensions.
 
 `cuts` is one fiber's interrupt for another, in each place where that may
-wait, and `errnos` two whose calls fail for different reasons with a poll
+wait, `looks` one whose call fails before a poll that looks at what comes from
+outside, where a call fails for another reason each time (`--io=epoll`), and
+`errnos` two whose calls fail for different reasons with a poll
 before each asks why; `interrupts` has the user's interrupt and the alarm.
 
 `fibers/slices/NAME` is the oracle `jit` for a program with fibers, under the

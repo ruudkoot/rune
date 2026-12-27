@@ -16,6 +16,11 @@ struct
   fun fromInt (s : int) : status = s
 end
 
+(* The cells here are of the whole program, and any fiber may add to what is
+   done at its end, or ask for that: each changes a list, the count and who
+   ends the program in one step (RuneLock.change), since a turn may end at a
+   call between the look and the change. `told` is set with no call between,
+   and `ending` again only by the fiber that is at the end. *)
 structure RuneExit =
 struct
   (* How far the end of the program has come: whether a fiber has begun it

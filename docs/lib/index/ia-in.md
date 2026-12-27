@@ -975,7 +975,7 @@
 - `InterpSrgb` (con): [COLOR_PALETTE](../color/sig/COLOR_PALETTE.md#con-interpsrgb) (`color`)
 - `interpVm` (val): [CL_EXPAND](../language/lisp/sig/CL_EXPAND.md#val-interpvm) (`language/lisp`)
 - `Interrupt` (exn): [SML90](../basis/sig/SML90.md#exn-interrupt) (`basis`)
-- `interrupt` (val): [SQLITE](../sqlite/sig/SQLITE.md#val-interrupt) (`sqlite`)
+- `interrupt` (val): [FIBER](../basis/sig/FIBER.md#val-interrupt) (`basis`), [SQLITE](../sqlite/sig/SQLITE.md#val-interrupt) (`sqlite`)
 - `interrupt_action` (type): [WAM_INTERP](../language/prolog/sig/WAM_INTERP.md#type-interrupt_action) (`language/prolog`)
 - `Interrupted` (con): [LINE_EDIT](../terminal/sig/LINE_EDIT.md#con-interrupted) (`terminal`)
 - `Intersect` (con): [SQLITE_SQL](../sqlite/sig/SQLITE_SQL.md#con-intersect) (`sqlite`)

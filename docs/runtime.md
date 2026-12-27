@@ -1390,7 +1390,9 @@ wait in it.
 
 C's `errno` is each fiber's too: where a poll ends a turn it is kept with the
 fiber (`Fiber.kept_errno`), since the primitive that asks for it may come
-after that poll. At a wait there is nothing to keep, as a primitive that
+after that poll, and as it was before the turn looked at what comes from
+outside, whose calls fail for reasons of their own; and it is put back where
+nobody is ready and the fiber goes on. At a wait there is nothing to keep, as a primitive that
 waited says itself how it ended.
 
 ## Limits a program catches

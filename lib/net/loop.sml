@@ -386,8 +386,13 @@ struct
              | SOME n => (left := drop (pieces, n); moved := !moved + n; attempt ()))
             handle E.Error {kind, operation, address, ...} =>
               raise E.Error {kind = kind, operation = operation, address = address, transferred = !moved}
-      val (op', fail) = newOp (l, true, k, attempt, fn () => ())
-    in enqueue (l, e, false, op', fail, NetConnImpl.writeDeadlineOf c) end
+      val ({alive, paused, eager, try, fail}, _) = newOp (l, true, k, attempt, fn () => ())
+      (* a write that is cancelled, or ends by its deadline or a close, may
+         have written a part *)
+      fun fail' {kind, operation, address, transferred = _} =
+        fail {kind = kind, operation = operation, address = address, transferred = !moved}
+      val op' = {alive = alive, paused = paused, eager = eager, try = try, fail = fail'}
+    in enqueue (l, e, false, op', fail', NetConnImpl.writeDeadlineOf c) end
 
   fun recvFrom (l, s, sl, k) =
     let

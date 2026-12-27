@@ -94,9 +94,67 @@ struct
       List.app Zmtp.close [router, dealer, rep, req, pub, sub, r2, d2]
     end
 
+  (* a Router and a Dealer that have greeted each other *)
+  fun pair name =
+    let
+      val r = Zmtp.bind (Zmtp.Router, {host = "127.0.0.1", port = 0})
+      val d = Zmtp.connect (Zmtp.Dealer, {host = "127.0.0.1", port = Zmtp.port r}, {identity = SOME name})
+      val () = Zmtp.send (d, ["hello"])
+      val _ = until ([r, d], r)
+      val () = Zmtp.send (r, [name, "ready"])
+      val () = Zmtp.flush (r, second)
+      val _ = until ([d], d)
+    in (r, d) end
+
+  (* Two sockets that one poll finds ready: `wait` ends at the first one's
+     message, and what it read of the other's comes before what is sent
+     after it. *)
+  fun readyAtOnce () =
+    let
+      val (r1, d1) = pair "one"
+      val (r2, d2) = pair "two"
+      fun give (r, name, m) = (Zmtp.send (r, [name, m]); Zmtp.flush (r, second))
+      fun both m =
+        (give (r1, "one", m); give (r2, "two", m); OS.Process.sleep (Time.fromMilliseconds 50))
+      fun all d = case Zmtp.receive d of SOME m => m :: all d | NONE => []
+      fun gather (0, a, b) = (a, b)
+        | gather (k, a, b) =
+            let val () = ignore (Zmtp.wait ([d1, d2], SOME (Time.fromMilliseconds (if k > 3 then 5000 else 50))))
+                val a = a @ all d1
+                val b = b @ all d2
+            in gather (k - 1, a, b) end
+      val () = both "first"
+      val (a, b) = gather (1, [], [])
+      val () = both "later"
+      val (a, b) = gather (4, a, b)
+    in
+      check ("ready at once: the one socket's messages", a = [["first"], ["later"]]);
+      check ("ready at once: the other's", b = [["first"], ["later"]]);
+      List.app Zmtp.close [r1, d1, r2, d2]
+    end
+
+  (* A message larger than the system's buffers, whose flush runs out of
+     time with a part of it written: the rest follows, and no part twice. *)
+  fun flushedInPart () =
+    let
+      val (r, d) = pair "one"
+      val body = CharVector.tabulate (12000000, fn i => Char.chr (i mod 251))
+      val () = Zmtp.send (d, [body])
+      val () = Zmtp.flush (d, SOME (Time.fromMilliseconds 50))
+      val () = Zmtp.send (d, ["after"])
+      fun next () = case until ([r, d], r) of SOME [_, m] => m | _ => ""
+      val got = next ()
+      val after = next ()
+    in
+      check ("flushed in part: the message is whole", got = body);
+      check ("flushed in part: and the next", after = "after");
+      List.app Zmtp.close [r, d]
+    end
+
   val tests =
     Test.describe "zmtp"
-      [Test.it "wire" wire, Test.it "sockets" sockets]
+      [Test.it "wire" wire, Test.it "sockets" sockets, Test.it "ready-at-once" readyAtOnce,
+       Test.it "flushed-in-part" flushedInPart]
 end
 
 structure ZmtpMain = Main (struct val name = "zmtp" val tests = ZmtpTest.tests end)

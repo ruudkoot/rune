@@ -359,14 +359,34 @@ struct
     | deadlineOfTimeout (SOME t) =
         if Time.<= (t, Time.zeroTime) then NetDeadline.now () else NetDeadline.after t
 
+  (* what is left of the slices once n bytes of them are written *)
+  fun unsent (slices, 0) = slices
+    | unsent ([], _) = []
+    | unsent (sl :: rest, n) =
+        let val k = Word8VectorSlice.length sl
+        in if n >= k then unsent (rest, n - k) else Word8VectorSlice.subslice (sl, n, NONE) :: rest end
+
+  (* One poll may find several connections ready, and the loop stops at the
+     first message: the others' bytes are then read, or written, and their
+     functions not yet called. So nothing of a wait is left in the loop when
+     it ends (finish): what was begun is cancelled or has completed, and each
+     function is called, which begins nothing new once the wait is `over`. A
+     read left there would lose its bytes to the next wait's, which reads into
+     the same buffer. *)
   fun runLoopUntil (loop : NetLoop.loop, ss : socket list, timeout : Time.time option, stopCond : unit -> bool) =
     let
       val deadline = deadlineOfTimeout timeout
       val tickets : NetLoop.ticket list ref = ref []
-      fun checkStop () = if stopCond () then NetLoop.stop loop else ()
+      val over = ref false
+      fun checkStop () = if not (!over) andalso stopCond () then NetLoop.stop loop else ()
+      fun finish () =
+        (over := true;
+         List.app NetLoop.cancel (!tickets);
+         NetLoop.runUntil (loop, NetDeadline.now ()))
 
       fun armWrite (p : peer) =
-        if !(#state p) = Closed then checkStop ()
+        if !over then ()
+        else if !(#state p) = Closed then checkStop ()
         else
           case takeAllOut p of
             [] => checkStop ()
@@ -376,16 +396,16 @@ struct
                   NetLoop.write (loop, #conn p, slices, fn out =>
                     case out of
                       NetError.Done () => armWrite p
-                    | NetError.Failed {kind = NetError.Cancelled, ...} =>
-                        (* Re-queue unsent slices if cancelled before completion *)
-                        #outFront p := slices @ normOut p
+                    | NetError.Failed {kind = NetError.Cancelled, transferred, ...} =>
+                        (* what was not written goes before what was queued since *)
+                        #outFront p := unsent (slices, transferred) @ takeAllOut p
                     | NetError.Failed _ => (shut p; checkStop ()))
               in
                 tickets := t :: !tickets
               end
 
       fun armRead (s : socket, p : peer) =
-        if !(#state p) = Closed then ()
+        if !over orelse !(#state p) = Closed then ()
         else
           let
             val t =
@@ -433,8 +453,8 @@ struct
       val () = checkStop ()
       val () =
         NetLoop.runUntil (loop, deadline)
-        handle e => (List.app NetLoop.cancel (!tickets); raise e)
-      val () = List.app NetLoop.cancel (!tickets)
+        handle e => (finish (); raise e)
+      val () = finish ()
     in
       List.app (fn s => #peers s := Queue.fromList (List.filter (fn p => !(#state p) <> Closed) (Queue.toList (!(#peers s))))) ss
     end
