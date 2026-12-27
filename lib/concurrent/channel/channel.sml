@@ -12,7 +12,7 @@ struct
       else
         let val w = Fiber.wait () val place = Line.place ()
         in
-          Line.add (senders, (x, fn () => Fiber.unpark (w, ())), place);
+          Line.add (senders, Sends (x, w), place);
           Lock.release lock;
           Line.park (w, place, was)
         end
@@ -26,7 +26,7 @@ struct
       | NONE =>
           let val w = Fiber.wait () val place = Line.place ()
           in
-            Line.add (receivers, fn x => Fiber.unpark (w, x), place);
+            Line.add (receivers, Receives w, place);
             Lock.release lock;
             Line.park (w, place, was)
           end

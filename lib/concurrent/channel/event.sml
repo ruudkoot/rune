@@ -46,12 +46,12 @@ struct
     Event {locks = [(number, lock)],
            branches = [Meet {lock = lock, there = Line.count receivers,
                              look = fn () => if C.give (receivers, x) then SOME (fn () => ()) else NONE,
-                             enter = fn (give, place) => Line.add (senders, (x, fn () => give (fn () => ())), place)}]}
+                             enter = fn (give, place) => Line.add (senders, C.MaySend (x, fn () => give (fn () => ())), place)}]}
   fun receive (C.Channel {number, lock, receivers, senders}) =
     Event {locks = [(number, lock)],
            branches = [Meet {lock = lock, there = Line.count senders,
                              look = fn () => case C.get senders of NONE => NONE | SOME x => SOME (fn () => x),
-                             enter = fn (give, place) => Line.add (receivers, fn x => give (fn () => x), place)}]}
+                             enter = fn (give, place) => Line.add (receivers, C.MayReceive (fn x => give (fn () => x)), place)}]}
   fun always x = Event {locks = [], branches = [Now (fn () => x)]}
   val never = Event {locks = [], branches = []}
   fun at t = Event {locks = [], branches = [Time {from = fn _ => SOME t, act = fn () => ()}]}
