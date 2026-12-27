@@ -23,8 +23,8 @@
    `concurrent/examples/NAME` is a program of examples/concurrent, which has to
    print examples/concurrent/NAME.expected in every one of these orders, on
    each backend, and `concurrent/on/windows/NAME` the same on Windows.
-   `concurrent/examples/stop` stops the echo server by Ctrl-C with a client in
-   the middle of a connection. *)
+   `concurrent/examples/stop/NAME` stops a server among them by Ctrl-C with a
+   client in the middle of a connection. *)
 structure Concurrent =
 struct
   open Sh
@@ -243,15 +243,16 @@ struct
         else ()
     in rmTree stage end
 
-  (* `echo serve` in a process of its own, and a client here: a line comes back,
-     and as Ctrl-C comes the connection ends and the server says that it
-     stopped *)
-  fun stop () =
+  (* A server, `NAME serve`, in a process of its own, and a client here: what it
+     asks is answered, and as Ctrl-C comes its connection ends and the server says
+     that it stopped. *)
+  val servers = [("echo", ("a line\n", "a line\n")), ("web", ("GET / HTTP/1.1\r\nHost: here\r\n\r\n", "HTTP/1.1 200 OK\r\n"))]
+  fun stop k =
     let
-      val k = "stop"
-      val dir = run ^ "/concurrent/" ^ k
+      val dir = run ^ "/concurrent/stop-" ^ k
+      val prog = dir ^ "/O1.rbc"
+      val (question, answer) = #2 (valOf (List.find (fn (name, _) => name = k) servers))
       val () = scratch dir
-      val prog = dir ^ "/echo.rbc"
       fun must (true, _) = () | must (false, what) = raise Fail what
       fun one (w, opts) =
         let
@@ -271,20 +272,24 @@ struct
                   SOME x => SOME x
                 | NONE => if Time.> (Runtime.clock (), last) then NONE else (OS.Process.sleep (Time.fromMilliseconds 10); look ())
             in look () end
+          (* the port is the last number of the line that the server begins with *)
+          fun port () =
+            let val said = read out
+            in
+              if String.isPrefix "listening on " said andalso String.isSuffix "\n" said
+              then Int.fromString (List.last (String.tokens (not o Char.isDigit) said))
+              else NONE
+            end
           fun talk () =
             let
-              val port =
-                valOf (within (fn () => case String.tokens Char.isSpace (read out) of
-                                          ["listening", "on", "port", n] => if String.isSuffix "\n" (read out) then Int.fromString n else NONE
-                                        | _ => NONE))
-                handle Option => raise Fail "it names no port"
+              val port = case within port of SOME n => n | NONE => raise Fail "it names no port"
               val client : Socket.active INetSock.stream_sock = INetSock.TCP.socket ()
               fun hear () =
                 (must (not (null (#rds (Socket.select {rds = [Socket.sockDesc client], wrs = [], exs = [], timeout = SOME (Time.fromSeconds 30)}))), "it does not answer");
-                 Byte.bytesToString (Socket.recvVec (client, 100)))
+                 Byte.bytesToString (Socket.recvVec (client, 4096)))
               val () = Socket.connect (client, INetSock.toAddr (valOf (NetHostDB.fromString "127.0.0.1"), port))
-              val _ = Socket.sendVec (client, Word8VectorSlice.full (Byte.stringToBytes "a line\n"))
-              val () = must (hear () = "a line\n", "the line does not come back")
+              val _ = Socket.sendVec (client, Word8VectorSlice.full (Byte.stringToBytes question))
+              val () = must (String.isPrefix answer (hear ()), "the answer is another")
               val () = Subprocess.kill (pid, Posix.Signal.int)
               val () = must (hear () = "", "the connection does not end")
               val () = Socket.close client
@@ -299,13 +304,13 @@ struct
           if !ended then () else ((Subprocess.kill (pid, Posix.Signal.kill); ignore (Subprocess.wait (SOME pid))) handle OS.SysErr _ => ())
         end
     in
-      if exampleBuilt ("echo", prog, []) then
+      if exampleBuilt (k, prog, []) then
         List.app one (across (List.map (fn b => (b, ["--io=" ^ b])) (Fibers.backends dir), across (at [2, 50] @ clocks, engines)))
       else ()
     end
 
   fun command ["concurrent-suite", k] = SOME (fn () => suite k)
-    | command ["concurrent-example", "stop"] = SOME stop
+    | command ["concurrent-example", "--stop", k] = SOME (fn () => stop k)
     | command ["concurrent-example", "--on", "windows", k] = SOME (fn () => exampleOnWindows k)
     | command ["concurrent-example", k] = SOME (fn () => example k)
     | command ["concurrent-waiting"] = SOME waiting
@@ -322,7 +327,9 @@ struct
                 Test.tag "component:concurrent/lock" (Oracles.job ("handlers", ["concurrent-handlers"], [], 1, 600, 600)),
                 Test.tag "component:concurrent/scope"
                   (Test.describe "examples"
-                     (List.map (fn k => Oracles.job (k, ["concurrent-example", k], [], 1, 600, 1800)) (examples @ ["stop"])))])),
+                     (List.map (fn k => Oracles.job (k, ["concurrent-example", k], [], 1, 600, 1800)) examples
+                      @ [Test.describe "stop"
+                           (List.map (fn (k, _) => Oracles.job (k, ["concurrent-example", "--stop", k], [], 1, 600, 1800)) servers)]))])),
        tagged ["vm", "nightly", "windows", "test-windows", "component:windows"]
          (Test.requires ["windows"]
             (Test.needs ["bin/runevm.exe", "build/x86_64-windows/librunevm.a", "build/x86_64-windows/native-link.txt"]

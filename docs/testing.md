@@ -3967,9 +3967,10 @@ test's control, and `sync/caught` leaves out there what needs it (`SKIP`).
 whole and in native code, on each backend, at the slices and by the clocks of the
 suites and under collections. `concurrent/on/windows/NAME` (`test-windows`) runs
 it on Windows, interpreted, in the JIT and as an executable, which is held to
-`NAME.expected-exe` where it has something else to say. `concurrent/examples/stop`
-runs `echo serve` in a process of its own, says a line to it, and sends it Ctrl-C with
-the connection open: the connection ends, and the server says that it stopped.
+`NAME.expected-exe` where it has something else to say. `concurrent/examples/stop/NAME`
+runs a server among them (`echo serve`, `web serve`) in a process of its own, asks it
+something, and sends Ctrl-C with the connection open: the connection ends, and the
+server says that it stopped.
 What each operation costs is held by `measurement/operations`
 ([performance.md](performance.md), *An operation's cost*).
 
