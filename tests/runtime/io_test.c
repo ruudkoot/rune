@@ -1831,7 +1831,8 @@ static void wakes_each_other(void) {
 static Io *signalled;
 static volatile sig_atomic_t signals;
 static void on_signal(int n) { (void)n; signals++; if (signalled) io_wake(signalled, NULL); }
-static void send_signal(SysThread *self, void *arg) { (void)self; (void)arg; sys_time_sleep(20000); raise(SIGUSR1); }
+/* (a thread of the runtime's hears of no signal until it says so) */
+static void send_signal(SysThread *self, void *arg) { (void)arg; sys_thread_hears(self); sys_time_sleep(20000); raise(SIGUSR1); }
 #endif
 /* a signal ends the wait it comes to; and one that another thread takes
    ends it too, where its handler wakes the context */
