@@ -658,13 +658,16 @@ int caf_late(VM *vm, void (*visit)(VM *, Value *), void (*visit_obj)(VM *, Obj *
     return any;
 }
 
-/* an object marked whose code may run: all its function reaches */
+/* an object marked whose code may run: all its function reaches. The word
+   is a function's number, or a fiber's name where one of lazy ML's
+   suspensions is held and waited for (value.h, thunk_owned): an immediate
+   too, and no number of 32 bits, which is not to be cut to one */
 void caf_code(VM *vm, Obj *o, void (*visit)(VM *, Value *)) {
     Value fv = obj_fields(o)[0];
     if (!val_is_imm(fv)) return;
     int64_t fid = val_int(fv);
     if (fid <= CLOSURE_NARY(0)) fid = CLOSURE_NARY(fid);   /* a closure of more than one parameter (value.h) */
-    if (fid < 0) return;
+    if (fid < 0 || fid > UINT32_MAX) return;
     take_func(vm, vm->shared->caf, (uint32_t)fid, visit);
 }
 

@@ -688,9 +688,7 @@ static int waits(VM *vm, Obj *o) {
     /* a cycle that marks takes what this one's name replaces in the word as
        it was when the cycle began: who had the suspension, or, of one that is
        held, its code, which its fiber runs in a frame that the cycle has not
-       seen, for the globals it reads. One of the two: a fiber's name is an
-       immediate, as a function's number is, and caf_code would take it for
-       one. */
+       seen, for the globals it reads */
     if (vm->view.marking) {
         if (thunk_owner(w)) gc_fiber_shade(vm, thunk_owner(w));
         else gc_barrier_code(vm, o);
