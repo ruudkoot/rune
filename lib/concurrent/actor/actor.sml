@@ -8,7 +8,8 @@
 
    An actor that catches the user's interrupt may have it raised at any call. So
    there is none between where it takes messages out of the cell, or one of
-   those it has, and where it puts them down or returns with them.
+   those it has, and where it puts them down or returns with them; and where it
+   waits, what it was given is asked for after any exception.
 
    Implements: ACTOR *)
 structure Actor :> ACTOR =
@@ -36,12 +37,27 @@ struct
           in if given then () else send (actor, m); ignore (Runtime.maskInterrupt was) end
     end
 
-  (* a message that was given as an exception came stays *)
-  fun sleep (taken, w, until) =
-    (case until of NONE => SOME (Fiber.park w) | SOME t => Fiber.parkUntil (w, t))
-    handle e =>
-      ((case Fiber.parkUntil (w, Time.zeroTime) of SOME m => taken := [m] | NONE => ()) handle Fail _ => (); raise e)
-  (* the next message where `taken` has none, NONE where the time came *)
+  (* a message, or that the time came, or that another came to the cell first *)
+  datatype 'm answer = Got of 'm | Late | Missed
+  (* A message that was given as an exception came stays: it may have been from
+     the moment the wait is in the cell, so the handler is there before it is. *)
+  fun sleep (inbox, seen, taken, until) =
+    let val w = Fiber.wait ()
+    in
+      (if not (Atomic.compareAndSet (inbox, seen, Waits w)) then Missed
+       else
+         case until of
+           NONE => Got (Fiber.park w)
+         | SOME t => (case Fiber.parkUntil (w, t) of SOME m => Got m | NONE => Late))
+      handle e =>
+        let val was = Runtime.maskInterrupt true
+        in
+          (case Fiber.parkUntil (w, Time.zeroTime) of SOME m => taken := [m] | NONE => ()) handle Fail _ => ();
+          ignore (Runtime.maskInterrupt was);
+          raise e
+        end
+    end
+  (* the next message where `taken` has none *)
   fun next (actor as Actor {inbox, newest, taken, ...}, until) =
     case !newest of
       [] =>
@@ -50,22 +66,20 @@ struct
           case Atomic.value seen of
             Came (_ :: _) =>
               (case Atomic.exchange (inbox, Came []) of
-                 Came [m] => SOME m
+                 Came [m] => Got m
                | Came ms => (newest := ms; next (actor, until))
                | Waits _ => next (actor, until))
-          | _ =>
-              let val w = Fiber.wait ()
-              in if Atomic.compareAndSet (inbox, seen, Waits w) then sleep (taken, w, until) else next (actor, until) end
+          | _ => (case sleep (inbox, seen, taken, until) of Missed => next (actor, until) | answer => answer)
         end
     | ms =>
         (case List.rev ms of
-           m :: rest => (newest := []; taken := rest; SOME m)
+           m :: rest => (newest := []; taken := rest; Got m)
          | [] => next (actor, until))
   fun mine owner = case !owner of SOME f => f = Fiber.self () | NONE => false
   fun receiving (actor as Actor {owner, taken, ...}, until) =
-    if mine owner then case !taken of m :: rest => (taken := rest; SOME m) | [] => next (actor, until)
+    if mine owner then case !taken of m :: rest => (taken := rest; Got m) | [] => next (actor, until)
     else raise Fail "Actor.receive: the actor is another fiber"
 
-  fun receive actor = case receiving (actor, NONE) of SOME m => m | NONE => raise Fail "Actor.receive"
-  fun receiveUntil (actor, t) = receiving (actor, SOME t)
+  fun receive actor = case receiving (actor, NONE) of Got m => m | _ => raise Fail "Actor.receive"
+  fun receiveUntil (actor, t) = case receiving (actor, SOME t) of Got m => SOME m | _ => NONE
 end

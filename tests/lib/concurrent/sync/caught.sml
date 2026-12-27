@@ -156,6 +156,31 @@ struct
       int ("every message", 120, fn () => !sum)
     end
 
+  (* A message is given to this fiber, which waits for it, just as an interrupt
+     comes: this one's turn ends one step later each time, as in `signalled`. *)
+  fun given () =
+    let
+      val self = Actor.self () and n = 200 and got = ref 0 and lost = ref 0
+      val round = Atomic.new 0 and sent' = Atomic.new 0
+      fun reached (count, i) = until (fn () => Atomic.get count >= i)
+      fun spin 0 = () | spin k = spin (k - 1)
+      val () = begin ()
+      val other = fibers (1, fn _ => List.app (fn i => (reached (round, i); poke (); Actor.send (self, i); Atomic.set (sent', i))) (range (1, n)))
+    in
+      List.app (fn i =>
+        (Fiber.yield ();
+         Atomic.set (round, i);
+         open' (fn () => (spin i; got := Actor.receive self));
+         reached (sent', i);
+         if !got = i then ()
+         else case Actor.receiveUntil (self, Time.zeroTime) of SOME k => got := k | NONE => lost := !lost + 1;
+         if Atomic.get sent then open' (fn () => until (fn () => false)) else ())) (range (1, n));
+      ignore (Runtime.maskInterrupt false);
+      other ();
+      int ("no message was lost", 0, fn () => !lost);
+      int ("the last of them", n, fn () => !got)
+    end
+
   (* fibers that count themselves, other than this one, which may be cut short
      between the two, and whether all that began have ended *)
   fun counted () =
@@ -232,7 +257,7 @@ struct
 
   val tests =
     Test.describe "caught"
-      [Test.it "free" free, Test.it "mutex" mutex, Test.it "locks" locks, Test.it "condition" condition, Test.it "signalled" signalled, Test.it "mvar" mvar, Test.it "actor" actor,
+      [Test.it "free" free, Test.it "mutex" mutex, Test.it "locks" locks, Test.it "condition" condition, Test.it "signalled" signalled, Test.it "mvar" mvar, Test.it "actor" actor, Test.it "given" given,
        Test.it "par" par, Test.it "scope" scope, Test.it "stm" stm]
 end
 

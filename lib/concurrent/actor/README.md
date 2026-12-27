@@ -15,5 +15,6 @@ compiles, on one worker:
 
 | | instructions |
 |---|---:|
-| a message there and one back, each side waiting for it | 1,629 |
-| a message sent long before it is received, its collection included | 827 |
+| a message there and one back, each side waiting for it | 1,647 |
+| a message sent before it is received | 373 |
+| the same where a hundred thousand wait, their collection included | 827 |
