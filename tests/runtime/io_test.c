@@ -2842,10 +2842,17 @@ static void leave(void) {
 #endif
 static void own_directory(void) {
 #if defined(_WIN32)
+    /* (a run that was killed left its own there, and the system gives a
+       process's number again: then the next name) */
     char *temp = sys_getenv("TEMP");
-    snprintf(directory, sizeof directory, "%s\\rune-io-%lld", temp ? temp : ".", (long long)sys_getpid());
+    int made = 0;
+    for (int i = 0; !made && i < 100; i++) {
+        snprintf(directory, sizeof directory, "%s\\rune-io-%lld-%d", temp ? temp : ".", (long long)sys_getpid(), i);
+        made = sys_mkdir(directory) == 0;
+        if (!made && sys_errno() != EEXIST) break;
+    }
     free(temp);
-    if (sys_mkdir(directory) != 0 || sys_chdir(directory) != 0) FAIL("no directory %s", directory);
+    if (!made || sys_chdir(directory) != 0) FAIL("no directory %s", directory);
     else atexit(leave);
 #endif
 }
