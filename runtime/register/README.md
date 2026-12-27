@@ -334,8 +334,11 @@ and rebuilt (deoptimisation).
 `PRIM_SWITCHED`, the VM then being another fiber's, at the `RESULT` of the
 primitive that one waited in or at the first instruction of `<fiber
 start>`. The interpreter takes its state from the VM again and goes on
-there, in native code where the function has some and may be entered
-(`RESUME_NATIVE`). Native code makes the switch of `fiber_yield` and of
+there, or hands the VM to the driver where that fiber left compiled code or
+its function has code that may be entered (`FIBER_GOES_ON`, whose work,
+`reg_goes_on`, is a function out of the loops' way: in the loops it cost an
+interpreted program that has no fibers up to half a per cent of its
+instructions, by what the C compiler then made of the rest). Native code makes the switch of `fiber_yield` and of
 `fiber_wait_park` itself (`switch_to_next`, `emit.c`), one sequence for both:
 its homes written back, the fields of `FIBER_RUNNING` moved out of the `VM`
 and the next fiber's into it, the queue changed, and a jump to the landing of
@@ -1291,6 +1294,18 @@ the interpreter. The code of `Runtime.restore` leaves for the driver
 where the world became another (`PRIM_NEW_WORLD`), and `Runtime.link`
 has the JIT's tables grow and goes on (`nat_h_link`).
 
+Code made for fibers (its flag 16; docs/native.md, *Fibers*) gives the worker to
+another fiber where C does, called with the landing where the code goes on
+(`leaves`, `lib/native/backend/emit.sml`; `VM.landing`): `nat_h_switch` for a
+primitive with the effect `Switches`, `nat_h_pollf` and `nat_h_growf` for a
+poll. `fiber_leaves` makes the landing the fiber's `Fiber.at`, its pc the
+frame's, and a wait that is over goes on there as in the JIT's code
+(*A switch of fibers*, above), but for a raise, which goes to the handler's
+address (`raised_at`): native code has no place in the interpreter. The
+area of raw slots (`VM.raw`) is a field of the fiber's (`FIBER_RUNNING`), 0
+until it enters a function that has any; and since the JIT's switch in line
+does not move that one, the JIT makes none in a run with native code.
+
 * **Calls** to a function the image has pass the arguments in registers
   (D29 B: `rdi`, `rsi`, `rdx`, `rcx`, `r8`, `r9`; more, in the callee's
   slots) and jump to its register entry; any other call goes as tier 2's
@@ -1384,7 +1399,9 @@ has the JIT's tables grow and goes on (`nat_h_link`).
   `lib/native/backend/select.sml`). A poll that finds the flag set calls
   `nat_h_poll`, which raises the interrupt as `vm_interrupt` does (a limit
   the program catches first, at a call), into the handler's native code or
-  the interpreter (`tests/aot/interrupt.sml`).
+  the interpreter (`tests/aot/interrupt.sml`). In code made for fibers
+  (below) an allocation polls nothing (`jit_h_alloc`), and the loops are
+  told so.
 * **Raises** are tier 2's in line where the handler has native code,
   `jit_h_raise` where it has not; a handler is pushed in line, with its
   block's address, or by `jit_h_push_handler` where the array is full,

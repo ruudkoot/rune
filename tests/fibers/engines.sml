@@ -1,6 +1,6 @@
-(* Where the VM runs no fibers -- the stack VM, native code -- a program has
-   one: fiber_spawn raises the exception it is given, and the rest answers
-   as it does for a fiber alone. *)
+(* Where the VM runs no fibers -- the stack VM -- a program has one:
+   fiber_spawn raises the exception it is given, and the rest answers as it
+   does for a fiber alone. *)
 (* the primitives as they come (src/isa/prims.sml, fibers) *)
 structure Fiber =
 struct

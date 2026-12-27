@@ -136,6 +136,12 @@ static size_t stack_capacity(VM *vm, size_t cap, size_t first, size_t need, size
     return ncap;
 }
 
+/* an array of the running fiber's stack that took had bytes takes has: the
+   spawned fibers' memory is counted (Fibers.bytes, fiber_new) */
+static void stack_counted(VM *vm, size_t had, size_t has) {
+    Fibers *s = &vm->shared->sched;
+    if (vm->fiber != s->first) s->bytes += has - had;
+}
 /* The raw area as long as the stack, of which it was made at had values,
    its words where they were; and its distance from the stack, which is that
    of their addresses as numbers */
@@ -144,14 +150,9 @@ static void raw_area(VM *vm, size_t had) {
     if (r) vm->raw = r;
     else if (vm->stack_cap > had) vm_no_memory(vm, "stack");
     vm->raw_delta = (uintptr_t)vm->raw - (uintptr_t)vm->stack;
+    stack_counted(vm, had * sizeof *r, vm->stack_cap * sizeof *r);
 }
 void vm_raw_area(VM *vm) { raw_area(vm, 0); }
-/* an array of the running fiber's stack that took had bytes takes has: the
-   spawned fibers' memory is counted (Fibers.bytes, fiber_new) */
-static void stack_counted(VM *vm, size_t had, size_t has) {
-    Fibers *s = &vm->shared->sched;
-    if (vm->fiber != s->first) s->bytes += has - had;
-}
 
 static void clean_written(VM *vm);
 void vm_grow_stack(VM *vm, size_t need) {

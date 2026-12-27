@@ -4696,8 +4696,9 @@ at the same time and may be parted from their work anywhere.
 
 The rows of the form `-fibers` carry the tag `fibers` and run on the register VM
 alone (`rune:new`, `rune:jit`, and in a timing `rune`): no other compiler has the
-two structures, and Rune's stack VM and native code make no second fiber. The
-tests `fibers/suite/NAME` run each on all three profiles in every mode of that VM.
+two structures, and Rune's stack VM makes no second fiber. The
+tests `fibers/suite/NAME` run each on all three profiles in every mode of that VM
+and in native code.
 
 No program reads a clock or draws a number but from the fixed congruence, and
 every value fits a 31-bit int. So a run counts the same each time, and each

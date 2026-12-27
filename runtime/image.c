@@ -1156,7 +1156,7 @@ int vm_become(VM *vm, const char *path) {
     next->shared->intinf_stats = vm->shared->intinf_stats;
     next->shared->io_name = vm->shared->io_name;
     next->shared->sliced = vm->shared->sliced;
-    next->shared->slice = vm->shared->slice;
+    next->shared->slice = vm->shared->slice ? vm->shared->slice : vm->shared->sched.polls;   /* (nat_load) */
     next->shared->quantum = vm->shared->quantum;
     files_flush(vm);
     if (!read_image(next, sys_fopen(path, "rb"), IMAGE_SAVE, &floor, err, sizeof err)) {

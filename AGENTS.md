@@ -176,7 +176,8 @@ keep these invariants:
   through `vm->frames`; a handler, the stack's watermark and the debugger
   hold a frame's id, not its index (native-frames.md, M3).
 * **Fibers** (`runtime/fiber.h`, `runtime/fiber.c`, `runtime/gc/fibers.c`;
-  docs/runtime.md, *Fibers*) are the register VM's. Nothing makes a fiber
+  docs/runtime.md, *Fibers*) are the register VM's, in its loop, in its JIT and in
+  native code made of a program that can have more than one. Nothing makes a fiber
   ready before its context is saved, and what a worker holds for the running
   one is a line of `FIBER_RUNNING` (`runtime/vm.h`), which the switch moves:
   a new field of the running frame, of the stack or of the handlers goes
@@ -190,7 +191,10 @@ keep these invariants:
   as well (`switch_to_next`, `runtime/register/jit/emit.c`), which changes
   with `fiber_leaves`, `fiber_run` and the queue; it takes the lines of
   `FIBER_RUNNING` from the table. A primitive that may switch has the
-  effect `Switches` in `src/isa/prims.sml`, so that `PRIMPUSH` calls it. One
+  effect `Switches` in `src/isa/prims.sml`, so that `PRIMPUSH` calls it, and
+  native code gives it the landing where it goes on (docs/native.md,
+  *Fibers*), as it does at every poll; what native code calls in C without one
+  gives the worker to no other fiber. One
   that may have to wait for something outside the program does not wait in
   the call where `fiber_may_wait` says that others could run: it asks
   `fiber_answer` first, tries without waiting, and gives what is not to be
@@ -207,12 +211,15 @@ keep these invariants:
   interrupt does so in `fiber_cut` alone. A turn ends at a poll and nowhere
   else, in any engine: none falls between a `RET` and its caller's reads of
   `VM.rets`, nor between the entry of a suspension's code and its claim, and
-  what is asked of a worker for the next poll is decided in `fiber_asked`.
+  what is asked of a worker for the next poll is decided in `fiber_asked`. In
+  native code made for fibers an allocation is no poll, though it is one in
+  other native code.
   Other threads write `VM.interrupt`, which changes through
   `vm_interrupt_bits` alone, and `VM.stack_room` and `VM.alloc_limit`, after
   each write of which it is read again. A test that expects counts or what
   one order alone gives runs under `--slice=N`, the deterministic schedule
-  (0: no turn ends by itself), and what holds in every order by the clock too
+  (0: no turn ends by itself; in native code `N` counts polls, another
+  schedule), and what holds in every order by the clock too
   (`fibers/monitor`). A field of an object that the collector does not follow
   has its case in `unscanned_field` (`runtime/image.c`), or an image loses it.
   `bin/rune-test run 'fibers/*'` runs them in every engine under every

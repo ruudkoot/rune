@@ -37,6 +37,7 @@
     X("VM_GC_STRESS", offsetof(VM, gc_stress)) \
     X("VM_ALLOC_LIMIT", offsetof(VM, alloc_limit)) \
     X("VM_STACK_ROOM", offsetof(VM, stack_room)) \
+    X("VM_RAW", offsetof(VM, raw)) \
     X("VM_RAW_DELTA", offsetof(VM, raw_delta)) \
     X("VM_INTERRUPT", offsetof(VM, interrupt)) \
     X("VM_FIBER", offsetof(VM, fiber)) \
@@ -54,6 +55,7 @@
     X("VM_SHARED", offsetof(VM, shared)) \
     X("VM_DBG", offsetof(VM, view.dbg)) \
     X("VM_RAISE_MARK", offsetof(VM, raise_mark)) \
+    X("VM_THUNKS", offsetof(VM, view.thunks)) \
     X("SHARED_BUILTIN_EXNS", offsetof(VMShared, builtin_exns)) \
     X("SHARED_REAL_BOXES", offsetof(VMShared, real_boxes)) \
     X("SHARED_LINKED", offsetof(VMShared, linked)) \

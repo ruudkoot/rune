@@ -710,6 +710,10 @@ struct
     else {suite = "-aarch64", option = "--native=aarch64-linux", vm = "bin/runevm-aarch64",
           by = ["qemu-aarch64", "-L", Sh.env ("A64ROOT", "/usr/aarch64-linux-gnu")]}
   val aotSrcs = glob ("tests/aot", ".sml")
+  (* and programs with fibers, whose turns end by a slice: those of
+     tests/fibers whose .vmargs says which (windowsjobs.sml has them so too) *)
+  val fiberSrcs = List.filter (fn f => exists (fromRoot (OS.Path.base f ^ ".vmargs"))) (glob ("tests/fibers", ".sml"))
+  fun ofFibers src = List.exists (fn s => s = src) fiberSrcs
   val aotLevels = [("O1", []), ("O0", ["-O0"]), ("O2", ["-O2"]), ("O3", ["-O3"]), ("U1", ["--units", "--whole", "--no-cache"])]
   fun aotOne ({suite, option, vm = nativeVm, ...} : nativeFor, src, levels) =
     let
@@ -721,11 +725,13 @@ struct
          what the program allocated; of a program whose interrupt native
          code raises at an allocation's limit, so before the object that
          the bytecode makes before its next poll, no more than that there
-         is a line; nor where the native run is another VM's than bin/runevm
+         is a line, nor of one with fibers, whose turns a slice ends
+         elsewhere in native code; nor where the native run is another VM's than bin/runevm
          (AArch64's under qemu, which may be built without the libffi that
          this machine's has: a program that asks takes another path) *)
       fun allocated file =
-        List.map (fn l => if not (String.isPrefix "runevm: count: " l) then l
+        List.map (fn l => if ofFibers src andalso String.isPrefix "runevm: " l then ""
+                          else if not (String.isPrefix "runevm: count: " l) then l
                           else if n0 = "interrupt" orelse nativeVm <> "bin/runevm" then ""
                           else Substring.string (#2 (Substring.position " instructions" (Substring.full l))))
                  (lines (read (f file)))
@@ -2402,6 +2408,7 @@ struct
           in
             Test.describe "aot"
               (List.map (Test.tag "check") (aot (aotSrcs @ ["tests/register/dead-roots.sml"], name, ["--levels"])
+                                            @ aot (fiberSrcs, fn src => "fibers." ^ name src, ["--levels"])
                                             @ aot (glob ("tests/perf", ".sml"), name, [])
                                             @ [job ("@windows", ["aot-windows"], [], 1, 600, 3600)])
                @ List.map (Test.tag "campaign-only" o Test.tag "nightly")
@@ -2421,6 +2428,7 @@ struct
               Test.describe "exe"
                 (List.map (Test.tag "check")
                    (exeWay ["--mixed"] (List.filter nativeRuns aotSrcs, fn src => "aot." ^ name src)
+                    @ exeWay ["--mixed"] (fiberSrcs, fn src => "fibers." ^ name src)
                     @ exe (glob ("tests/perf", ".sml"), name)
                     @ exe (["examples/hello.sml", "examples/fib.sml", "examples/nqueens.sml", "tests/opt/prims.sml"],
                            fn src => "example." ^ basename src)
@@ -2444,10 +2452,12 @@ struct
             in
               Test.describe ""
                 [Test.describe "aot-aarch64"
-                   (one ("aot-one", ["--levels"]) (aotSrcs, name) @ one ("aot-one", []) (glob ("tests/perf", ".sml"), name)
+                   (one ("aot-one", ["--levels"]) (aotSrcs, name)
+                    @ one ("aot-one", ["--levels"]) (fiberSrcs, fn src => "fibers." ^ name src) @ one ("aot-one", []) (glob ("tests/perf", ".sml"), name)
                     @ one ("aot-one", []) (natively (glob ("tests/lang", ".sml")), fn src => "lang." ^ name src)),
                  Test.describe "exe-aarch64"
                    (one ("exe-one", ["--mixed"]) (natively aotSrcs, fn src => "aot." ^ name src)
+                    @ one ("exe-one", ["--mixed"]) (fiberSrcs, fn src => "fibers." ^ name src)
                     @ one ("exe-one", []) (glob ("tests/perf", ".sml"), name)
                     @ one ("exe-one", []) (["examples/hello.sml", "examples/fib.sml", "examples/nqueens.sml", "tests/opt/prims.sml"],
                                            fn src => "example." ^ basename src)

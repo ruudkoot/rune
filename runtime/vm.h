@@ -645,6 +645,10 @@ typedef struct Fibers {
     int over;                /* the program ends in order, and what the files had been given by then has gone (files_end) */
     Fiber *ender;            /* the one that waits for that, or has: no fiber interrupts it (fiber_interrupt) */
     size_t ends;             /* what the first calls as it ends, where it was spawned: a fork's child (fiber_ends); a handle and one more, 0 for none */
+    /* --slice=N in a program with native code, which counts no
+       instructions: N, the polls to a slice, and how many the running fiber
+       has had (fiber_asked); 0 where instructions are counted */
+    uint64_t polls, polled;
 } Fibers;
 
 /* A worker's copies (above): vm_view makes them, and nothing else writes
@@ -920,6 +924,13 @@ typedef struct VM {
 
     struct VM *next_worker;  /* (FOR_WORKERS) */
 
+    /* ---- native code made for fibers (register/jit/aot.c): where it goes
+       on with the running fiber, and the pc its frame has there, should the
+       C it has called give the worker to another (fiber_leaves, which makes
+       it Fiber.at); NULL while no such call is under way */
+    const void *landing;
+    uint32_t landing_pc;
+
     /* ---- runevm-stack's, which runs no fibers */
     Frame *frames;
     size_t frames_cap;
@@ -1129,7 +1140,11 @@ typedef struct VMShared {
        until the REPL asks for it */
     struct Debugger *dbg;
     VMHost *host;            /* NULL where the process is this VM's: its end the process's (vm_stop) */
+    int native_code;         /* the native code that was loaded (register/jit/aot.c, nat_load): NATIVE_CODE_* */
 } VMShared;
+/* none; of a program that spawns no fiber, whose calls into C may not give
+   the worker to another; and made for fibers, whose may */
+enum { NATIVE_CODE_NONE = 0, NATIVE_CODE_PLAIN = 1, NATIVE_CODE_FIBERS = 2 };
 
 /* The names of the other two structs that are a word of nothing else in the
    runtime, kept short: vm->gc is the shared part's. One that compiled code
@@ -1502,10 +1517,14 @@ void vm_grow_frames(VM *vm);                 /* make room for another frame */
    calls, a fiber's as the first's; most functions' frames want fewer */
 #define ROOM_SLACK 64
 /* the same for native code (rune --native), whose functions want 72 values
-   past their frame (lib/native/backend/emit.sml, need) and whose programs
-   run no fibers yet */
+   past their frame (lib/native/backend/emit.sml, need); and for native code
+   made for fibers, each of whose stacks holds as many past its last frame */
 #define NATIVE_SLACK 256
-static inline size_t vm_slack(const VM *vm) { return vm->shared->jit.native || vm->shared->linked ? NATIVE_SLACK : ROOM_SLACK; }
+#define NATIVE_FIBER_SLACK 96
+static inline size_t vm_slack(const VM *vm) {
+    if (vm->shared->native_code == NATIVE_CODE_FIBERS) return NATIVE_FIBER_SLACK;
+    return vm->shared->jit.native || vm->shared->linked ? NATIVE_SLACK : ROOM_SLACK;
+}
 /* What asks something of the worker (VM.interrupt), and the word that its
    compiled code's calls compare with (VM.stack_room), as the worker reads
    and writes them: other threads write both at any time, the monitor and on

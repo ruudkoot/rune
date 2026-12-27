@@ -26,12 +26,18 @@
    which times how long it computes, runs where turns end by a count and by
    the clock, with each backend. `behind` waits for nothing but itself to
    read, and `lines` for a file on the disk, so that one schedule is what each
-   has in every engine, and they are of `slices` too; but they are over Posix
+   has in every engine, and they are of `slices` too, those of native code
+   as well; but they are over Posix
    and OS, which count at their start what the system has.
 
-   Beside that: `ends`, the ways a program with fibers is over; `engines`,
-   what the primitives do on the VMs that run no fibers, the stack VM and
-   native code; `images`, that an image holds one fiber with what is its
+   `native/NAME` is a program in native code (docs/native.md, Fibers), at
+   each level and with half of its functions left to the JIT: as it is, and at
+   each of `slices`, which count native code's polls, under every collection,
+   which has to change nothing that a run prints or counts; and by the clock.
+
+   Beside that: `ends`, the ways a program with fibers is over, in native
+   code too, as `first` is; `engines`, what the primitives do on the VM that
+   runs no fibers, the stack VM; `images`, that an image holds one fiber with what is its
    own, restored by the program itself and by `runevm --restore`, that a
    program of more saves none, and that one whose fiber somebody wrote over
    is refused (`damaged`); `deep` with a
@@ -54,16 +60,17 @@
    each of the three profiles what the form without fibers prints, and counts
    the same in every mode of the JIT and in small heaps; and on the smallest
    profile under the collectors' stresses. So it does at each of `slices`, on
-   the two smaller profiles (`suiteTurns`). *)
+   the two smaller profiles (`suiteTurns`). And so do its builds of native
+   code (`nativeSuite`). *)
 structure Fibers =
 struct
   open Sh
 
-  val ordered = ["thunkorder", "graph", "lazygraph", "rings", "lazyrings", "lazyagain"]
+  val ordered = ["thunkorder", "graph", "lazygraph", "rings", "lazyrings", "lazyagain", "abandoned", "numbers", "caught", "handed"]
   val programs = ["basic", "channel", "stacks", "cycle", "results", "deep", "dead", "rounding", "parked", "waits", "cells",
                   "thunks", "selectors", "lazy", "held", "thunkdead", "cafs", "both", "cuts", "errnos"] @ ordered
   val everywhere = ["sleeps", "asks", "pipes", "child", "sockets", "behind", "lines", "inside"]   (* on Windows as well *)
-  val waiting = "children" :: "forks" :: "early" :: "streams" :: "cutfiles" :: "leavings" :: "endings" :: "exitcut" :: "endcut" :: "behind_end" :: "shared" :: "polls" :: "pins" :: "locks" :: "ready" :: everywhere
+  val waiting = "children" :: "forks" :: "early" :: "alone" :: "streams" :: "cutfiles" :: "leavings" :: "endings" :: "exitcut" :: "endcut" :: "behind_end" :: "shared" :: "polls" :: "pins" :: "locks" :: "ready" :: everywhere
   fun source k = "tests/fibers/" ^ k ^ ".sml"
   fun fail (k, what) = say ("FAIL fibers." ^ k ^ ": " ^ what ^ "\n")
 
@@ -79,6 +86,10 @@ struct
      ("compact", ["--gc-compact", "--gc-stress", "5"]),
      ("cycles", ["--gc", "low-pause", "--gc-stress", "1", "--gc-stress-cycles"]),
      ("low", ["--gc", "low-pause", "--heap-size", "65536", "--nursery", "8192"])]
+  (* n times as many allocations to a collection of the stress *)
+  fun fewer n ("--gc-stress" :: k :: rest) = "--gc-stress" :: Int.toString (n * valOf (Int.fromString k)) :: fewer n rest
+    | fewer n (x :: rest) = x :: fewer n rest
+    | fewer _ [] = []
   val engines = [("off", ["--jit=off"]), ("one", ["--jit=all"]), ("two", ["--jit=all", "--jit-tier=2"]),
                  ("stress", ["--jit=baseline", "--jit-calls=1", "--jit-work=1", "--jit-stress=5"])]
   (* no turn ends but where a fiber says so (above) *)
@@ -89,15 +100,17 @@ struct
     @ List.concat (List.map (fn (c, copts) => List.map (fn (e, eopts) => (c ^ "-" ^ e, "bin/runevm", "--gc-verify" :: copts @ eopts)) engines)
                             collections))
 
-  fun compile (k, dir, (b, opts)) =
+  fun compileTo made env (k, dir, (b, opts)) =
     let
-      val rbc = dir ^ "/" ^ b ^ ".rbc"
+      val rbc = dir ^ "/" ^ made b
       val err = dir ^ "/" ^ b ^ ".cerr"
-      val status = exec {cmd = ["bin/rune", "--allow-prim", "--lint"] @ opts @ [source k, "-o", rbc], dir = NONE,
+      val status = execEnv env {cmd = ["bin/rune", "--allow-prim", "--lint"] @ opts @ [source k, "-o", rbc], dir = NONE,
                          stdin = "", stdout = err, stderr = err, timeout = 600}
     in
       if status = 0 then SOME rbc else (fail (k, b ^ " does not compile: " ^ firstLine err); NONE)
     end
+  val compileIn = compileTo (fn b => b ^ ".rbc")
+  val compile = compileIn (fn e => e)
 
   fun checkWith file k b (w, (code, out, err)) =
     let val expected = fromRoot ("tests/fibers/" ^ file)
@@ -180,14 +193,17 @@ struct
   (* where the schedule is the least like a program's own: a turn at every
      poll and at every second or third, every engine as it is and with a
      cycle at every allocation, the interpreter with the other collections
-     too *)
+     too; those of native code's own rules with a seventh of the stress *)
   fun turns () =
     let
       fun way (s, c, copts) (e, eopts) = (s ^ "-" ^ c ^ "-" ^ e, "bin/runevm", "--gc-verify" :: ("--slice=" ^ s) :: copts @ eopts)
-      fun each s =
+      fun each (s, collections) =
         List.map (way (s, "plain", [])) engines
         @ List.concat (List.map (fn (c, copts) => List.map (way (s, c, copts)) (if c = "cycles" then engines else [("off", ["--jit=off"])])) collections)
-    in List.app (fn k => List.app (fn s => inWays (each s, "turns-" ^ s ^ "-" ^ k) k) ["2", "3"]) ordered end
+      fun one k =
+        let val stress = if k = "numbers" orelse k = "caught" then List.map (fn (c, copts) => (c, fewer 7 copts)) collections else collections
+        in List.app (fn s => inWays (each (s, stress), "turns-" ^ s ^ "-" ^ k) k) ["2", "3"] end
+    in List.app one ordered end
 
   (* one run that ends in a way of its own: its status, what it prints, and
      what its messages say, in their order *)
@@ -210,6 +226,29 @@ struct
   val modes =
     calmly (engines @ [("deopt", ["--jit=all", "--jit-tier=2", "--deopt-stress=1"]), ("verify", ["--gc-verify", "--gc-stress", "1"]),
                        ("low", ["--gc", "low-pause", "--gc-stress", "1", "--gc-stress-cycles"])])
+
+  (* native code (docs/native.md, Fibers): a program compiled by rune --native
+     at each level, and at -O1 with every other function left to the JIT, the
+     one half and the other, whose fibers park in frames of both *)
+  val nativeBuilds =
+    [("N0", fn e => e, ["-O0"]), ("N1", fn e => e, []), ("N2", fn e => e, ["-O2"]),
+     ("N1-odd", setEnv ("RUNE_NATIVE_ONLY", "odd"), []), ("N1-even", setEnv ("RUNE_NATIVE_ONLY", "even"), [])]
+  val nativeModes =
+    List.map (fn (w, opts) => (w, "--native" :: calm :: opts))
+      [("native", []), ("native-verify", ["--gc-verify", "--gc-stress", "1"]), ("native-low", ["--gc", "low-pause", "--gc-stress", "1", "--gc-stress-cycles"])]
+  (* a run's counts but the instructions: native code counts none, and
+     what the others run of a program may differ by a collection's *)
+  fun counted e =
+    let
+      fun line l =
+        case String.fields (fn c => c = #",") l of
+          first :: rest => if String.isPrefix "runevm: count: " first then String.concatWith "," rest else l
+        | [] => l
+    in String.concatWith "\n" (List.map line (String.fields (fn c => c = #"\n") e)) end
+  (* each build of program k in dir, with the modes it runs in *)
+  fun compiled (k, dir) =
+    List.mapPartial (fn b => Option.map (fn rbc => (#1 b, rbc, modes)) (compile (k, dir, b))) builds
+    @ List.mapPartial (fn (b, env, opts) => Option.map (fn rbc => (b, rbc, nativeModes)) (compileIn env (k, dir, (b, "--native" :: opts)))) nativeBuilds
 
   (* a program whose counts are not compared: at -O1 in the ways given, at
      the other levels in every engine. What waits is the runtime's, and is
@@ -314,15 +353,13 @@ struct
          ("spawned", 2, "begins\n", ["deadlock: no fiber can run", "wait"]),
          ("ended", 2, "begins\nover\n", ["deadlock: no fiber can run", "wait"])]
     in
-      List.app (fn b =>
-                  case compile (k, dir, b) of
-                    SOME rbc =>
-                      List.app (fn (w, opts) =>
-                                  List.app (fn (what, status, printed, messages) =>
-                                              ending (k, dir, #1 b ^ "-" ^ w ^ "-" ^ what, "bin/runevm", opts, rbc, [what], status, printed, messages))
-                                           cases)
-                               modes
-                  | NONE => ()) builds
+      List.app (fn (b, rbc, modes) =>
+                  List.app (fn (w, opts) =>
+                              List.app (fn (what, status, printed, messages) =>
+                                          ending (k, dir, b ^ "-" ^ w ^ "-" ^ what, "bin/runevm", opts, rbc, [what], status, printed, messages))
+                                       cases)
+                           modes)
+               (compiled (k, dir))
     end
 
   fun first () =
@@ -336,20 +373,20 @@ struct
          ("left", ["left"], 0, "left: Boom 1, raised Loop; later: raised Loop\n", []),
          ("ring", ["ring"], 0, "raised Loop\nraised Loop\na ring: 1 fibers; later: raised Loop\n", [])]
     in
-      List.app (fn b =>
-                  case compile ("thunkfirst", dir, b) of
-                    SOME rbc =>
-                      List.app (fn (w, opts) =>
-                                  List.app (fn (what, args, status, printed, messages) =>
-                                              ending (k, dir, #1 b ^ "-" ^ w ^ "-" ^ what, "bin/runevm", opts, rbc, args, status, printed, messages))
-                                           cases)
-                               modes
-                  | NONE => ()) builds
+      List.app (fn (b, rbc, modes) =>
+                  List.app (fn (w, opts) =>
+                              List.app (fn (what, args, status, printed, messages) =>
+                                          ending (k, dir, b ^ "-" ^ w ^ "-" ^ what, "bin/runevm", opts, rbc, args, status, printed, messages))
+                                       cases)
+                           modes)
+               (compiled ("thunkfirst", dir))
     end
 
   (* the units of two files, loaded one after another by
      tests/units/load.sml: the code compiled before the second is there is
-     for a program without suspensions *)
+     for a program without suspensions. And loaded by the same in native
+     code, which is made for fibers since it can take in what spawns them: the
+     units' own code is the JIT's *)
   fun linked () =
     let
       val k = "linked"
@@ -365,16 +402,18 @@ struct
       val printed = read (fromRoot "tests/fibers/linked.expected")
       fun units b = List.map fromRoot (lines (read (dir ^ "/" ^ b ^ ".units/units")))
     in
-      if make ("load", ["tests/units/load.sml"]) then
+      if make ("load", ["tests/units/load.sml"]) andalso make ("load-native", ["--native", "tests/units/load.sml"]) then
         List.app (fn (b, opts) =>
                     if make (b, ["--units", "--no-cache", "--emit-units", dir ^ "/" ^ b ^ ".units"] @ opts @ [source k, "tests/fibers/linked_lazy.sml"]) then
-                      List.app (fn (w, vopts) => ending (k, dir, b ^ "-" ^ w, "bin/runevm", vopts, dir ^ "/load.rbc", units b, 0, printed, [])) modes
+                      List.app (fn (load, modes) =>
+                                  List.app (fn (w, vopts) => ending (k, dir, b ^ "-" ^ w, "bin/runevm", vopts, dir ^ load, units b, 0, printed, [])) modes)
+                               [("/load.rbc", modes), ("/load-native.rbc", nativeModes)]
                     else ())
                  builds
       else ()
     end
 
-  (* the VMs that run no fibers: the stack VM, and native code *)
+  (* the VM that runs no fibers *)
   fun engineless () =
     let
       val k = "engines"
@@ -388,8 +427,7 @@ struct
              ending (k, dir, #1 b ^ "-waits", vm, opts, rbc, ["waits"], 2, printed, ["deadlock: no fiber can run"]))
         | NONE => ()
     in
-      List.app one [(("S0", ["--target=stack", "-O0"]), "bin/runevm-stack", []), (("S2", ["--target=stack", "-O2"]), "bin/runevm-stack", []),
-                    (("N1", ["--native"]), "bin/runevm", ["--native"]), (("N2", ["--native", "-O2"]), "bin/runevm", ["--native"])]
+      List.app one [(("S0", ["--target=stack", "-O0"]), "bin/runevm-stack", []), (("S2", ["--target=stack", "-O2"]), "bin/runevm-stack", [])]
     end
 
   (* an image whose fiber somebody wrote over: what it is known by, the wait
@@ -512,12 +550,13 @@ struct
   val turning = ["spins", "naps", "callbacks"]
   val anywhere = turning @ ["results", "cells", "selectors", "thunkdead", "cafs", "errnos", "asks", "forks"] @ ordered
   val quanta = [("short", ["--quantum=100"]), ("one", ["--quantum=1000"]), ("own", [])]
+  fun clocked k = if exists (fromRoot ("tests/fibers/" ^ k ^ ".clock")) then (k ^ ".clock", ["clock"]) else (k ^ ".expected", [])
   fun monitor () =
     let
       val dir = run ^ "/fibers/monitor"
       val () = scratch dir
       fun each k =
-        let val (file, args) = if exists (fromRoot ("tests/fibers/" ^ k ^ ".clock")) then (k ^ ".clock", ["clock"]) else (k ^ ".expected", []) in
+        let val (file, args) = clocked k in
         List.app (fn (b, opts) =>
                     case compile (k, dir, (k ^ "-" ^ b, opts)) of
                       NONE => ()
@@ -559,6 +598,126 @@ struct
                      (backends dir)
     in List.app each (tl builds) end
 
+  (* where native code runs. Here and on AArch64, whose VM is this machine's
+     or qemu's, it is an image beside the bytecode, which the VM runs; on
+     Windows an executable, on Windows' disk, that has its options from its
+     environment. `target` is what `rune` is asked for; `made` names what it
+     makes; `ran` runs that in the directory dir with stdin in and gives its
+     status *)
+  type place = {target : string, made : string -> string,
+                ran : {dir : string, opts : string list, prog : string, args : string list, stdin : string} -> int}
+  fun onVM (target, vm) : place =
+    {target = target, made = fn b => b ^ ".rbc",
+     ran = fn {dir, opts, prog, args, stdin} =>
+             exec {cmd = [fromRoot vm, "--native"] @ opts @ ["--count", prog] @ args, dir = SOME dir, stdin = stdin,
+                   stdout = dir ^ "/stdout", stderr = dir ^ "/stderr", timeout = 900}}
+  val here = onVM ("--native", "bin/runevm")
+  fun onWindows () : place =
+    let
+      val stages = WindowsDir.directory () ^ "/fibers/native"
+      val at = setEnv ("WSLENV", "RUNEVM_OPTIONS:RUNEVM_NAME:" ^ env ("WSLENV", "")) o setEnv ("RUNEVM_NAME", "prog.rbc")
+    in
+      {target = "--native=x86_64-windows", made = fn b => b ^ ".exe",
+       ran = fn {dir, opts, prog, args, stdin} =>
+               let
+                 (* (the run's own number, or two runs of the tests have one place) *)
+                 val stage = stages ^ "/" ^ SysWord.toString (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))
+                 val () = mkdirs stage
+                 val exe = stage ^ "/" ^ OS.Path.file prog
+                 val () = MatrixLoad.copy (prog, exe)
+                 val () = Posix.FileSys.chmod (exe, Posix.FileSys.S.flags [Posix.FileSys.S.irwxu]) handle OS.SysErr _ => ()
+                 val status = WindowsDir.reached ("fibers/" ^ OS.Path.file dir) (dir ^ "/stdout", dir ^ "/stderr") (fn () =>
+                   execEnv (at o setEnv ("RUNEVM_OPTIONS", String.concatWith " " (opts @ ["--count"])))
+                           {cmd = exe :: args, dir = SOME stage, stdin = stdin, stdout = dir ^ "/stdout", stderr = dir ^ "/stderr", timeout = 900})
+               in rmTree stage; status end}
+    end
+  fun placed "aarch64-native" = onVM ("--native=aarch64-linux", "bin/runevm-aarch64")
+    | placed "windows-native" = onWindows ()
+    | placed m = raise Fail ("no machine " ^ m)
+
+  (* native code: each build of a program runs with no turn but a fiber's own
+     and at each of `slices`, which native code counts in its polls: under
+     every collection a run prints, allocates and switches the same. Then with
+     turns that a clock ends. Those of `waiting` have turns of the clock's
+     alone, as they have in the other engines (monitor), but for `behind` and
+     `lines`, which are held to what they print; and `naps` sleeps, so
+     that how often it switches is the machine's. On another machine it is
+     the builds at -O1 alone, whole and by halves, at fewer slices. *)
+  val nativePrograms = programs @ turning @ waiting @ ["interrupts"]
+  fun nativelyAt {name, place : place, builds, slices, rarer} k =
+    let
+      val dir = run ^ "/fibers/" ^ name ^ "-" ^ k
+      val () = scratch dir
+      val expected = read (fromRoot ("tests/fibers/" ^ k ^ ".expected"))
+      val (inEvery, clock) = let val (file, args) = clocked k in (read (fromRoot ("tests/fibers/" ^ file)), args) end
+      fun member l = List.exists (fn x => x = k) l
+      val outside = member (waiting @ ["interrupts"])   (* (what a run counts is not its own) *)
+      val itself = member ["behind", "lines"]
+      (* every collector with the heap checked, and as many allocations to a
+         collection of the stress as `collections` says, times n: what it says
+         at -O1, more at the other levels and in the halves, the most at -O0,
+         which allocates the most, and where a clock ends the turns; more
+         again for those that wait, which do so for longer the longer they
+         take, and many more for those of `turning`, which compute for as long
+         as their turns are; and `rarer` times that where the machine is
+         another, which qemu may be *)
+      fun alone n =
+        let val n = if member turning then 997 else if outside then 3 * n else n
+        in List.map (fn (c, opts) => (c, "--gc-verify" :: fewer (rarer * n) opts)) collections end
+      fun build (b, env, opts) =
+        let val part = String.size b > 2   (* (a half of its functions is native) *)
+        in
+        if k = "cafs" andalso b = "N0" then ()
+        else
+        case compileTo (#made place) env (k, dir, (b, #target place :: opts)) of
+          NONE => ()
+        | SOME prog =>
+            let
+              fun runs args (w, opts) =
+                let val d = dir ^ "/run-" ^ b ^ "-" ^ w
+                    val () = scratch d
+                    val code = #ran place {dir = d, opts = opts, prog = prog, args = args, stdin = ""}
+                in (w, (code, read (d ^ "/stdout"), read (d ^ "/stderr"))) end
+              val once = runs []
+              fun say (w, what) = fail (k, b ^ " " ^ w ^ ": " ^ what)
+              fun printsAs text (w, (code, out, err)) =
+                if code <> 0 then say (w, "exit " ^ Int.toString code ^ ": " ^ String.toString err)
+                else if out <> text then say (w, "prints " ^ String.toString out)
+                else ()
+              val prints = printsAs expected
+              fun alike [] = ()
+                | alike ((w0, (c0, o0, e0)) :: rest) =
+                    List.app (fn (w, (c, o', e)) =>
+                                if c <> c0 then say (w, "exit " ^ Int.toString c ^ ", and " ^ Int.toString c0 ^ " " ^ w0 ^ ": " ^ String.toString e)
+                                else if o' <> o0 then say (w, "prints " ^ String.toString o' ^ ", and " ^ String.toString o0 ^ " " ^ w0)
+                                else if counted e <> counted e0 then say (w, "says " ^ String.toString e ^ ", and " ^ String.toString e0 ^ " " ^ w0)
+                                else ()) rest
+              (* every collection where turns are shortest and where there are
+                 none, a small heap elsewhere *)
+              fun at n = List.map (fn (c, copts) => once (Int.toString n ^ "-" ^ c, sliced n :: copts))
+                                  (("plain", []) :: (let val ways = alone (if b = "N1" then 1 else if b = "N0" then 11 else 5)
+                                                     in if n = 0 orelse n = 2 orelse n = 7 then ways else [hd ways] end))
+              fun turned n =
+                let val runs = at n
+                in
+                  if n = 0 orelse member (ordered @ turning @ ["errnos", "cells", "selectors", "thunkdead", "cuts", "parked", "cycle", "deep"]) orelse itself
+                  then List.app prints runs else ();
+                  if outside orelse k = "naps" then () else alike runs
+                end
+            in
+              if member turning then () else turned 0;
+              if outside andalso not itself then () else List.app turned (if part then [2, 7] else slices);
+              if not (member anywhere) then ()
+              else List.app (fn (q, qopts) => List.app (fn (w, opts) => printsAs inEvery (runs clock (q ^ "-" ^ w, qopts @ opts)))
+                                                       (("plain", []) :: (if outside orelse part then [] else alone 11))) quanta
+            end
+        end
+    in List.app build builds end
+  val natively = nativelyAt {name = "native", place = here, builds = nativeBuilds, slices = slices, rarer = 1}
+  fun nativelyOn m =
+    nativelyAt {name = m, place = placed m, builds = List.filter (fn (b, _, _) => String.isPrefix "N1" b) nativeBuilds, slices = [2, 7, 50],
+                rarer = 7}
+
   (* the suite's programs: the rows of its catalogue that carry the tag *)
   val catalogue = List.filter BenchCatalog.fibers (BenchCatalog.load (fromRoot "examples/benchmarks/manifest.tsv"))
   val suitePrograms = List.map #name (List.filter (fn r => #profile r = "smoke") catalogue)
@@ -584,31 +743,41 @@ struct
   fun suiteTurns "smoke" = engines @ List.filter (fn (w, _) => w <> "full-off" andalso w <> "compact-off") suiteStresses
     | suiteTurns "normal" = [("off", ["--jit=off"]), ("two", ["--jit=all", "--jit-tier=2"])]
     | suiteTurns _ = []
-  fun suite name =
+  (* the same of native code, which has one engine: its ways, its stresses, its turns *)
+  fun natives l = List.mapPartial (fn (w, opts) => if String.isSuffix "-off" w orelse not (List.exists (String.isPrefix "--jit") opts)
+                                                   then SOME (w, List.filter (fn x => x <> "--jit=off") opts) else NONE) l
+  fun nativeSuite place =
+    {ways = natives suiteWays, stresses = natives suiteStresses, said = counted, place = SOME place, slices = slices,
+     turns = fn "smoke" => natives (("plain", []) :: suiteStresses) | "normal" => natives [("plain", [])] | _ => []}
+  fun suiteIn (whence, builds) name =
     let
-      val dir = run ^ "/fibers/suite-" ^ name
+      val dir = run ^ "/fibers/" ^ whence ^ "-" ^ name
       val () = scratch dir
       val rows = List.filter (fn r => #name r = name) catalogue
       fun path file = "examples/benchmarks/" ^ file
-      fun build (b, opts) =
+      fun build (b, env, opts, {ways, stresses, turns, said, place, slices}) =
         let
-          val rbc = dir ^ "/" ^ b ^ ".rbc"
+          val prog = dir ^ "/" ^ (case place of SOME (p : place) => #made p b | NONE => b ^ ".rbc")
           val err = dir ^ "/" ^ b ^ ".cerr"
-          val status = exec {cmd = ["bin/rune", "--lint"] @ opts @ List.map path (#sources (hd rows)) @ ["-o", rbc], dir = NONE,
-                             stdin = "", stdout = err, stderr = err, timeout = 600}
+          val status = execEnv env {cmd = ["bin/rune", "--lint"] @ (case place of SOME p => [#target p] | NONE => []) @ opts
+                                          @ List.map path (#sources (hd rows)) @ ["-o", prog], dir = NONE,
+                                    stdin = "", stdout = err, stderr = err, timeout = 600}
           fun profile (r : BenchCatalog.entry) =
             let
               val input = dir ^ "/" ^ #profile r ^ ".in"
               val expected = read (fromRoot (path (#expected r)))
               val () = write (input, name ^ "\n" ^ String.concatWith " " (#args r) ^ "\n" ^ expected)
               val wanted = "RESULT " ^ expected ^ "PASS " ^ name ^ "\nSUMMARY 1 checks, 0 failed\n"
-              fun once' (n, turns) (w, opts) =
+              fun once' (n, slice) (w, opts) =
                 let
                   val what = b ^ " " ^ #profile r ^ " " ^ n ^ " " ^ w
                   val d = dir ^ "/run-" ^ b ^ "-" ^ #profile r ^ "-" ^ n ^ "-" ^ w
                   val () = scratch d
-                  val code = exec {cmd = [vm] @ turns @ opts @ ["--count", rbc], dir = SOME d, stdin = input,
-                                   stdout = d ^ "/stdout", stderr = d ^ "/stderr", timeout = 900}
+                  val code =
+                    case place of
+                      SOME p => #ran p {dir = d, opts = slice @ opts, prog = prog, args = [], stdin = input}
+                    | NONE => exec {cmd = [vm] @ slice @ opts @ ["--count", prog], dir = SOME d, stdin = input,
+                                    stdout = d ^ "/stdout", stderr = d ^ "/stderr", timeout = 900}
                 in
                   if code <> 0 then fail (name, what ^ ": exit " ^ Int.toString code ^ ": " ^ firstNonEmpty (d ^ "/stderr"))
                   else if read (d ^ "/stdout") <> wanted then fail (name, what ^ ": prints " ^ String.toString (read (d ^ "/stdout")))
@@ -621,17 +790,37 @@ struct
               fun alike (n, ways) =
                 case List.map (once n) ways of
                   (w0, e0) :: rest =>
-                    List.app (fn (w, e) => if e = e0 then ()
+                    List.app (fn (w, e) => if said e = said e0 then ()
                                            else fail (name, w ^ ": says " ^ String.toString e ^ ", and " ^ w0 ^ " " ^ String.toString e0)) rest
                 | [] => ()
             in
-              alike (0, if #profile r = "smoke" then suiteWays @ suiteStresses else suiteWays);
+              alike (0, if #profile r = "smoke" then ways @ stresses else ways);
               (* by a clock: right as well, and counted otherwise each time *)
-              List.app (fn (q, qopts) => List.app (fn (w, opts) => ignore (once' (q, qopts) (w, opts))) (suiteTurns (#profile r))) quanta;
-              List.app (fn n => alike (n, suiteTurns (#profile r))) slices
+              List.app (fn (q, qopts) => List.app (fn (w, opts) => ignore (once' (q, qopts) (w, opts))) (turns (#profile r))) quanta;
+              List.app (fn n => alike (n, turns (#profile r))) slices
             end
         in if status = 0 then List.app profile rows else fail (name, b ^ " does not compile: " ^ firstLine err) end
-    in List.app build [("O1", []), ("O2", ["-O2"])] end
+    in List.app build builds end
+  val suite =
+    let val vms = {ways = suiteWays, stresses = suiteStresses, turns = suiteTurns, said = fn e => e, place = NONE, slices = slices}
+        fun same e = e
+    in suiteIn ("suite", [("O1", same, [], vms), ("O2", same, ["-O2"], vms),
+                          ("N1", same, [], nativeSuite here), ("N2", same, ["-O2"], nativeSuite here)]) end
+  (* its native code on another machine: every argument line, at fewer slices,
+     and the smallest under the collectors' stresses. On Windows the output is
+     a pipe, for which the fiber that prints waits: how far the others get
+     meanwhile, of a program that ends without them (sieve-fibers), is the
+     machine's, so that what a run counts is not held. (With its output in a
+     file there, twelve runs count the same; into the pipe they had six
+     counts.) *)
+  fun suiteOn m =
+    let val {ways, stresses, said, place, turns, ...} = nativeSuite (placed m)
+        val said = if m = "windows-native" then (fn _ => "") else said
+        fun some l = List.filter (fn (w, _) => List.exists (fn x => x = w) ["default", "small", "plain", "minor-off", "cycles-off"]) l
+    in suiteIn (m ^ "-suite", [("N1", fn e => e, [], {ways = some ways, stresses = some stresses, said = said, place = place,
+                                                      turns = some o turns, slices = [2, 7, 50]}),
+                               ("N1-odd", setEnv ("RUNE_NATIVE_ONLY", "odd"), [],
+                                {ways = some ways, stresses = some stresses, said = said, place = place, turns = fn _ => [], slices = []})]) end
 
   fun one k =
     if List.exists (fn w => w = k) waiting then
@@ -667,7 +856,10 @@ struct
       val () = if windows then (rmTree stage; mkdirs stage) else ()
       val program = if windows then WindowsDir.program (WindowsDir.directory ()) (fromRoot vm) else fromRoot vm
       val plain = String.translate (fn #"\r" => "" | c => str c)
-      (* a run's status, output and messages, the count its last *)
+      (* a run's status, output and messages, the count its last. Where it is
+         compared an IntInf is SML's, here and there: whether GMP does it is
+         each VM's *)
+      val counted = ["--intinf=sml"]
       fun go (name, opts, rbc, args) =
         let
           val stdout = dir ^ "/" ^ name ^ ".out" and stderr = dir ^ "/" ^ name ^ ".err"
@@ -689,11 +881,11 @@ struct
         | SOME rbc =>
             let
               val printed = read (fromRoot ("tests/fibers/" ^ k ^ ".expected"))
-              val here = if counts then countOf (#3 (Thunks.runIn (dir ^ "/" ^ k, "here", "bin/runevm", [calm, "--jit=off"], dir ^ "/" ^ k ^ "/O2.rbc", [])))
+              val here = if counts then countOf (#3 (Thunks.runIn (dir ^ "/" ^ k, "here", "bin/runevm", calm :: "--jit=off" :: counted, dir ^ "/" ^ k ^ "/O2.rbc", [])))
                          else ""
             in
               List.app (fn (w, opts) =>
-                          let val (status, out, err) = go (k ^ "-" ^ w, opts, rbc, [])
+                          let val (status, out, err) = go (k ^ "-" ^ w, if counts then counted @ opts else opts, rbc, [])
                           in
                             if status <> 0 then fail (k, m ^ " " ^ w ^ ": exit " ^ Int.toString status ^ ": " ^ firstNonEmpty err)
                             else if out <> printed then fail (k, m ^ " " ^ w ^ ": prints otherwise: " ^ String.toString out)
@@ -717,14 +909,18 @@ struct
             in ends ("alone", [], 0, ""); ends ("waits", ["waits"], 2, "deadlock: no fiber can run") end
     in
       case runs of
-        Runs outside => (List.app (whole (true, calmly (engines @ stresses))) programs; List.app (whole (false, calmly engines)) outside;
+        (* (lazyagain calls C where the VM has the foreign functions, and counts more there) *)
+        Runs outside => (List.app (fn k => whole (k <> "lazyagain", calmly (engines @ stresses)) k) programs; List.app (whole (false, calmly engines)) outside;
                          List.app (whole (false, engines)) ["spins", "thunkorder"])   (* and by the clock *)
       | Refuses opts => none opts
     end
 
   fun command ["fibers-one", k] = SOME (fn () => one k)
     | command ["fibers-slices", k] = SOME (fn () => sliceOne k)
+    | command ["fibers-native", k] = SOME (fn () => natively k)
+    | command ["fibers-native", "--on", m, k] = SOME (fn () => nativelyOn m k)
     | command ["fibers-suite", name] = SOME (fn () => suite name)
+    | command ["fibers-suite", "--on", m, name] = SOME (fn () => suiteOn m name)
     | command ["fibers-on", m] = SOME (fn () => elsewhere m)
     | command _ = NONE
 
@@ -761,6 +957,14 @@ struct
                   env = NONE, dir = NONE, stdin = NONE, timeout = Time.fromSeconds 1800, cap = 0, cpus = 1, memory = 1000,
                   pools = [], exclusive = false, after = [], judge = failLines} : Run.command Test.tree)
 
+  (* native code on another machine: each program that runs there, and each of the suite *)
+  fun nativeOn (m, needs, tools, programs) =
+    let fun job (n, args) = Test.requires tools (Test.needs needs (Oracles.job (n, args, [], 1, 1000, 3600)))
+    in Test.describe m
+         (List.map (fn k => job (k, ["fibers-native", "--on", m, k])) programs
+          @ [Test.describe "suite" (List.map (fn name => job (name, ["fibers-suite", "--on", m, name])) suitePrograms)])
+    end
+
   fun tagged tags t = List.foldl (fn (tag, t) => Test.tag tag t) t tags
   fun on (m, tools) =
     let val vm = #1 (#2 (valOf (List.find (fn (n, _) => n = m) machines)))
@@ -772,12 +976,18 @@ struct
            (Test.describe ""
               (List.map (fn k => Oracles.job (k, ["fibers-one", k], [], 1, 1000, 3600)) (programs @ waiting @ ["ends", "engines", "images", "first", "linked", "turns", "monitor", "looks", "interrupts"])
                @ [Test.describe "slices" (List.map (fn k => Oracles.job (k, ["fibers-slices", k], [], 1, 1000, 3600)) ("spins" :: "callbacks" :: "behind" :: "lines" :: programs))]
+               @ [tagged ["test-register-native", "component:native"]
+                    (Test.requires ["native-host"]
+                       (Test.describe "native" (List.map (fn k => Oracles.job (k, ["fibers-native", k], [], 1, 1000, 3600)) nativePrograms)))]
                @ [Test.needs ["build/io_test"] (Oracles.job ("io", ["fibers-one", "io"], [], 1, 1000, 3600)),
                   Test.tag "component:perf"
                     (Test.describe "suite" (List.map (fn name => Oracles.job (name, ["fibers-suite", name], [], 1, 1000, 3600)) suitePrograms))])),
          tagged ["vm", "nightly", "test-register-asan"] (Test.describe "asan" (List.map asan (programs @ waiting))),
          tagged ["vm", "nightly", "portability", "test-portability"]
-           (Test.describe "on" (List.map on [("aarch64", ["qemu"]), ("32", []), ("ppc64", ["qemu"]), ("stack-ppc64", ["qemu"])])),
+           (Test.describe "on" (List.map on [("aarch64", ["qemu"]), ("32", []), ("ppc64", ["qemu"]), ("stack-ppc64", ["qemu"])]
+                                @ [nativeOn ("aarch64-native", ["bin/runevm-aarch64"], ["qemu"], nativePrograms)])),
          tagged ["vm", "nightly", "windows", "test-windows", "component:windows"]
-           (Test.describe "on" (List.map on [("windows", ["windows"]), ("windows-32", ["windows"]), ("windows-stack", ["windows"])]))])
+           (Test.describe "on" (List.map on [("windows", ["windows"]), ("windows-32", ["windows"]), ("windows-stack", ["windows"])]
+                                @ [nativeOn ("windows-native", ["build/x86_64-windows/librunevm.a", "build/x86_64-windows/native-link.txt"], ["windows"],
+                                             programs @ turning @ everywhere)]))])
 end

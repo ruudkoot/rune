@@ -238,13 +238,36 @@ struct
      poll (nat_h_growp, aot.c); the code goes on past the check, the
      registers live across it and also's kept *)
   fun claimRoom (env as Env e, at, also) =
-    #safe e {pre = fn _ => movRR (env, at, M.cArg 1), pushed = 0, helper = "growp", sync = true, also = also,
-             post = fn fsz => afterPoll (env, fsz)}
+    case #leaves e of
+      NONE => #safe e {pre = fn _ => movRR (env, at, M.cArg 1), pushed = 0, helper = "growp", sync = true, also = also,
+                       post = fn fsz => afterPoll (env, fsz)}
+    | SOME leaves => leaves {pre = fn _ => movRR (env, at, M.cArg 1), pushed = 0, helper = "growf", arg = 2, also = also,
+                             post = fn () => afterPoll (env, 0), after = fn _ => ()}
+  (* a poll (D30 A): the flag tested; set, nat_h_poll (aot.c) raises the
+     interrupt as the VM raises it, or says to go on -- or, in code made for
+     fibers, nat_h_pollf gives another its turn. uses: what the item that
+     polls reads after it, which where it is the last to read them no
+     register is live with across it *)
+  fun pollCode (env as Env e, uses) =
+    let
+      val back = #lab e ()
+      fun looks _ = N.movRI (#seq e (), M.cArg 1, 0)
+      val sl = #slow e (fn () =>
+                 (case #leaves e of
+                    NONE => #safe e {pre = looks, pushed = 0, helper = "poll", sync = true,
+                                     also = uses, post = fn fsz => afterPoll (env, fsz)}
+                  | SOME leaves => leaves {pre = looks, pushed = 0, helper = "pollf", arg = 2, also = uses,
+                                           post = fn () => afterPoll (env, 0), after = fn _ => ()};
+                  #jmp e back))
+    in N.cmp32MI (#seq e (), VMR, NL.VM_INTERRUPT, 0); #jcc e (N.NotEqual, sl); #bind e back end
 
   fun selectFunc (info : progInfo, f : L.func)
       : {items : item vector, positions : L.pos option vector, handlers : int list, nblocks : int} =
     let
       val () = (items := []; positions := []; here := Option.map (fn sp => (sp, [])) (#pos f))
+      val fibers = #fibers info
+      (* what a room check promises of the stack past the address it compares (vm_slack, vm.h) *)
+      val slack = if fibers then NL.NATIVE_FIBER_SLACK else NL.NATIVE_SLACK
       val reps = #reps f
       fun repOf x = if x < Vector.length reps then Vector.sub (reps, x) else L.RAny
       val nvars = #nvars f
@@ -276,7 +299,12 @@ struct
          allocate in line, whose limit an interrupt makes 0, or call, whose
          room it makes 0 (at the callee's entry, or before the call where the
          VM's protocol makes its frame) -- found as the blocks are selected,
-         read by the jumps back once they all are *)
+         read by the jumps back once they all are. In code made for fibers an
+         allocation is none, of an interrupt nor of a turn (it may lie
+         between a function's return and the reads of its results, and the
+         libraries count on nothing coming between a step that takes a lock
+         and the one that says so), and a loop that allocates and calls
+         nothing polls at its jump back *)
       val nbk = Int.max (List.length blocks, 1)
       val pollsIn = Array.array (nbk, false)
       val selBlock = ref 0
@@ -530,16 +558,29 @@ struct
          is saved, the VM exact; after a raise, the handler's code or the
          interpreter ---- *)
       fun primCall (env as Env e, p, args : field list, d : int option, also : int list) =
-        helperCall (env, p, "P" ^ Int.toString (#primIx info p), args, d, also)
+        case (#leaves e, Prims.switches p) of
+          (SOME leaves, true) =>
+            (* one that may give the worker to another fiber (nat_h_switch,
+               aot.c): its result is where the first argument was once the
+               fiber is back, whoever put it there *)
+            let val fr = #frame e
+            in
+              leaves {pre = fn k => (pushArgs (env, fr + k, args); N.movRI (#seq e (), M.cArg 1, IntInf.fromInt (#primIx info p))),
+                      pushed = List.length args, helper = "switch", arg = 2, also = also,
+                      post = fn () => afterPoll (env, 0), after = fn k => loadSlot (env, fr + k, s1)};
+              case d of SOME d => movRR (env, s1, #d e d) | NONE => ()
+            end
+        | _ => helperCall (env, p, "P" ^ Int.toString (#primIx info p), args, d, also)
+      and pushArgs (env as Env e, at, args : field list) =
+        ignore (List.foldl (fn (FV v, j) => (storeSlot (env, #r e v, j); j + 1)
+                             | (FI c, j) => (N.st64i (#seq e (), BASE, slotAt j, c); j + 1)) at args)
       (* and a helper's of the same protocol *)
       and helperCall (env as Env e, p, helper, args : field list, d : int option, also : int list) =
         let
           val a = #seq e val fr = #frame e
           val kr = ref 0
         in
-          #safe e {pre = fn k => (kr := k;
-                                  ignore (List.foldl (fn (FV v, j) => (storeSlot (env, #r e v, fr + k + j); j + 1)
-                                                       | (FI c, j) => (N.st64i (a (), BASE, slotAt (fr + k + j), c); j + 1)) 0 args)),
+          #safe e {pre = fn k => (kr := k; pushArgs (env, fr + k, args)),
                    pushed = List.length args, helper = helper, sync = true, also = also,
                    post = fn fsz =>
                      let
@@ -648,7 +689,7 @@ struct
           val n = List.length fields
           val fvs = fvs fields
           val d = newG ()
-          val () = polled ()
+          val () = if fibers then () else polled ()
         in
           emitI (memOk (plain ("alloc", fvs, [d], true, fn env as Env e =>
             let
@@ -660,12 +701,15 @@ struct
                              nat_h_allocp takes an interrupt that made it 0
                              before it makes the object, as a jump back
                              takes it, and then says where to go on, an odd
-                             word, in the object's place *)
+                             word, in the object's place. In code made for
+                             fibers it is none *)
                           #safe e {pre = fn _ => (N.movRI (a (), M.cArg 1, IntInf.fromInt kind); N.movRI (a (), M.cArg 2, IntInf.fromInt contag);
                                                   N.movRI (a (), M.cArg 3, IntInf.fromInt n)),
-                                   pushed = 0, helper = "allocp", sync = true, also = fvs,
-                                   post = fn fsz => let val gone = pollGoneTwice (env, fsz)
-                                                    in N.testRI (a (), s0, 1); #jcc e (N.NotEqual, gone) end};
+                                   pushed = 0, helper = if fibers then "alloc" else "allocp", sync = true, also = fvs,
+                                   post = fn fsz =>
+                                            if fibers then ()
+                                            else let val gone = pollGoneTwice (env, fsz)
+                                                 in N.testRI (a (), s0, 1); #jcc e (N.NotEqual, gone) end};
                           movRR (env, s0, dr);
                           (* the header written as the fast path writes it *)
                           #jmp e back))
@@ -1674,7 +1718,7 @@ struct
       fun roomFor (Env e, g, cb, grow) =
         (N.ld64 (#seq e (), s0, VMR, NL.VM_JIT_CALLS);
          N.ld64 (#seq e (), s1, s0, 16 * g + 8);
-         N.leax (#seq e (), s1, BASE, s1, vsize, cb - vsize * NL.NATIVE_SLACK);
+         N.leax (#seq e (), s1, BASE, s1, vsize, cb - vsize * slack);
          N.cmpRM (#seq e (), s1, VMR, NL.VM_STACK_ROOM);
          #jcc e (N.Above, grow))
       fun enter (Env e, g, cb) =
@@ -1767,9 +1811,12 @@ struct
                  it moves the callee's frame down onto this one, its return word
                  kept, once it has allocated what it allocates: a loop through it
                  runs in constant stack *)
+              (* (in code made for fibers the helper gives no turn: its poll,
+                 before anything is made of the call, does) *)
               val bad =
                   #slow e (fn () =>
-                    (N.st64 (seq (), BASE, cbG - 2 * vsize, cr);
+                    (if fibers then pollCode (env, fv :: fvs args) else ();
+                     N.st64 (seq (), BASE, cbG - 2 * vsize, cr);
                      argsToSlots (env, args, cbG);
                      #safe e {pre = fn k => (if k > 0 then raise Unsupported "a register kept across a call's general path" else ();
                                              N.movRI (seq (), M.cArg 1, IntInf.fromInt (cbG div vsize));
@@ -1805,7 +1852,7 @@ struct
               #jcc e (N.AboveEq, bad);
               N.ld64 (seq (), s0, VMR, NL.VM_JIT_CALLS);
               N.ld64x (seq (), tr, s0, s1, 8, 0);
-              N.leax (seq (), tr, BASE, tr, vsize, cb - vsize * NL.NATIVE_SLACK);
+              N.leax (seq (), tr, BASE, tr, vsize, cb - vsize * slack);
               N.cmpRM (seq (), tr, VMR, NL.VM_STACK_ROOM);
               #jcc e (N.Above, grow);
               #bind e back;
@@ -1933,18 +1980,6 @@ struct
       (* ---- the transfers ---- *)
       val nblocks = List.length blocks
       val bodyLab = nblocks
-      (* a poll (D30 A): the flag tested; set, nat_h_poll (aot.c) raises the
-         interrupt as the VM raises it, or says to go on. uses: what the item
-         that polls reads after it, which where it is the last to read them
-         no register is live with across it *)
-      fun pollCode (env as Env e, uses) =
-        let
-          val back = #lab e ()
-          val sl = #slow e (fn () =>
-                     (#safe e {pre = fn _ => N.movRI (#seq e (), M.cArg 1, 0), pushed = 0, helper = "poll", sync = true,
-                               also = uses, post = fn fsz => afterPoll (env, fsz)};
-                      #jmp e back))
-        in N.cmp32MI (#seq e (), VMR, NL.VM_INTERRUPT, 0); #jcc e (N.NotEqual, sl); #bind e back end
       (* each block's successors, the handlers' blocks among them *)
       val succsA = Array.array (nbk, [] : int list)
       val _ = List.foldl (fn ({transfer, ...} : L.block, k) =>
@@ -2200,8 +2235,11 @@ struct
                       that is not the REPL's, with native code, its frame at or
                       above the watermark: popped, its frame the VM's and the
                       code's, the exception at its stack pointer, on at its code
-                      (the allocation pointer kept in its register); else the helper *)
+                      (the allocation pointer kept in its register); else the
+                      helper, and where fibers own the suspensions they evaluate,
+                      of which it lets go those whose code the raise leaves *)
                    N.ld64 (seq (), s1, VMR, NL.VM_DBG); N.testRR (seq (), s1, s1); #jcc e (N.NotEqual, sl);
+                   if fibers then (N.cmp32MI (seq (), VMR, NL.VM_THUNKS, NL.THUNKS_OWNED); #jcc e (N.AboveEq, sl)) else ();
                    N.ld64 (seq (), s1, VMR, NL.VM_HP); N.testRR (seq (), s1, s1); #jcc e (N.Equal, sl);
                    N.cmpRM (seq (), s1, VMR, NL.VM_RAISE_MARK); #jcc e (N.Equal, sl);
                    N.lea (seq (), s0, s1, ~1);
@@ -2259,29 +2297,40 @@ struct
             val seq = #seq e val n = List.length entryGs
             val regs = if inRegs then List.take (argRegs, n) else []
             val back = #lab e ()
+            fun keepArgs () = ignore (List.foldl (fn (r, k) => (storeSlot (env, r, k); k + 1)) 0 regs)
+            fun takeArgs () = ignore (List.foldl (fn (r, k) => (loadSlot (env, k, r); k + 1)) 0 regs)
             val grow = #slow e (fn () =>
-                         (ignore (List.foldl (fn (r, k) => (storeSlot (env, r, k); k + 1)) 0 regs);
+                         (keepArgs ();
                           (* the room claimed: the base itself where the check compares the base; and a call's
                              poll: the room's limit is what the interrupt sets (D30 A) *)
-                          N.lea (seq (), M.cArg 1, BASE, vsize * Int.max (0, #need e - NL.NATIVE_SLACK));
-                          #sync e n;
-                          M.callC (#ins e, #helperOp e "growp");
-                          #reload e ();
-                          afterPoll (env, 0);
-                          ignore (List.foldl (fn (r, k) => (loadSlot (env, k, r); k + 1)) 0 regs);
+                          N.lea (seq (), M.cArg 1, BASE, vsize * Int.max (0, #need e - slack));
+                          if fibers then #entered e {nargs = n, helper = "growf", arg = 2, post = fn () => afterPoll (env, 0)}
+                          else (#sync e n;
+                                M.callC (#ins e, #helperOp e "growp");
+                                #reload e ();
+                                afterPoll (env, 0));
+                          takeArgs ();
                           #jmp e back))
+            (* the fiber's raw area, made as it first enters a function that
+               keeps reals there (VM.raw; the first's as the code is loaded) *)
+            fun ownArea () =
+              let
+                val made = #lab e ()
+                val make = #slow e (fn () => (keepArgs (); M.callC (#ins e, #helperOp e "raws"); takeArgs (); #jmp e made))
+              in N.cmpMI (seq (), VMR, NL.VM_RAW, 0); #jcc e (N.Equal, make); #bind e made end
           in
             (* the VM's entry, then the native one (of up to six parameters:
                more come in the frame's slots) *)
-            ignore (List.foldl (fn (r, k) => (loadSlot (env, k, r); k + 1)) 0 regs);
+            takeArgs ();
             if inRegs then #bind e ~2 else ();
             (* the frame's base against the room's limit, where the frame wants
                no more than the slack *)
-            if #need e <= NL.NATIVE_SLACK then N.cmpRM (seq (), BASE, VMR, NL.VM_STACK_ROOM)
-            else (N.lea (seq (), s1, BASE, vsize * (#need e - NL.NATIVE_SLACK));
+            if #need e <= slack then N.cmpRM (seq (), BASE, VMR, NL.VM_STACK_ROOM)
+            else (N.lea (seq (), s1, BASE, vsize * (#need e - slack));
                   N.cmpRM (seq (), s1, VMR, NL.VM_STACK_ROOM));
             #jcc e (N.Above, grow);
             #bind e back;
+            if fibers andalso #raw e then ownArea () else ();
             if inRegs then parMoves (ListPair.zip (List.map (#d e) entryGs, regs), fn (s, d) => movRR (env, s, d), s0)
             else ()
           end))
