@@ -19686,6 +19686,11 @@ edited only what they interpreted. rscheme and rlisp see such an edit `[run]`; r
 **Mended** in a commit of its own that names nothing of this roadmap (843aea7e87); test `tests/pl/unit/driver.sml`
 (edited-and-compiled-again), where each of the three has a case that fails without it `[run]`.
 
+**`stale-rebuild`: an install takes a relinking tool of before a change of the primitives** (found 2026-12-27 by M14's
+suites). `make` does not build `bin/rune-build.rbc`, so an install by root, which takes `bin/` as it stands, met an old
+one and stopped half-way without saying what to build; `package-runtime` by itself packed it, and an install with
+`HOST=` left the tool out `[run]`. **Mended** in a commit of its own (ed16581947); test `scenarios/install/stale`.
+
 ## Appendix: prototypes
 
 None of this is in the tree, and none of it is code to land: each prototype holds several forms behind switches and
