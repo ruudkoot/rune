@@ -52,6 +52,16 @@ struct
         ("[fe80::1%]:80", "NONE"), ("[fe80::1%4294967296]:80", "NONE"), ("[fe80::1%eth0]:80", "NONE"),
         ("[fe80::1%3%4]:80", "NONE"), ("192.0.2.1%3:80", "NONE"), ("example.com:80", "NONE"), (":80", "NONE"),
         ("", "NONE"), ("UNIX:/x", "NONE"), (" 192.0.2.1:80", "NONE")];
+     check ("oversized port and zone rejected",
+            SockAddr.fromString ("192.0.2.1:" ^ CharVector.tabulate (20000, fn _ => #"9")) = NONE
+            andalso SockAddr.fromString ("[fe80::1%" ^ CharVector.tabulate (20000, fn _ => #"9") ^ "]:80") = NONE
+            andalso SockAddr.fromString ("[" ^ CharVector.tabulate (20000, fn _ => #"a") ^ "]:80") = NONE);
+     check ("long leading zeros in port and numeric zone",
+            Option.map SockAddr.toString (SockAddr.fromString ("192.0.2.1:" ^ CharVector.tabulate (2000, fn _ => #"0") ^ "80"))
+            = SOME "192.0.2.1:80"
+            andalso Option.map SockAddr.toString
+                      (SockAddr.fromString ("[fe80::1%" ^ CharVector.tabulate (2000, fn _ => #"0") ^ "4294967295]:80"))
+                    = SOME "[fe80::1%4294967295]:80");
      check ("flow is not read", SockAddr.fromString "[::1]:80" = SOME (SockAddr.ip (addr "::1", 80))))
 
   fun zones () =
@@ -67,6 +77,22 @@ struct
       same ("a number is not a name", read "[fe80::1%7]:80", "[fe80::1%7]:80");
       same ("a number too large is not a name", show (SockAddr.fromStringWith (fn _ => SOME 0w1) "[fe80::1%99999999999]:80"), "NONE");
       same ("not a zone", read "[fe80::1%eth/0]:80", "NONE");
+      same ("numeric prefix with letters is a name",
+            show (SockAddr.fromStringWith (fn "4294967296eth0" => SOME 0w9 | _ => NONE) "[fe80::1%4294967296eth0]:80"),
+            "[fe80::1%9]:80");
+      check ("zone resolver not called on invalid or IPv4 addresses",
+             let
+               val calls = ref 0
+               fun spy _ = (calls := !calls + 1; SOME 0w1)
+             in
+               SockAddr.fromStringWith spy "[not-an-ip%eth0]:80" = NONE
+               andalso SockAddr.fromStringWith spy "[192.0.2.1%eth0]:80" = NONE
+               andalso SockAddr.fromStringWith spy "[fe80::1%]:80" = NONE
+               andalso SockAddr.fromStringWith spy "[fe80::1%eth/0]:80" = NONE
+               andalso SockAddr.fromStringWith spy "[fe80::1%4294967296]:80" = NONE
+               andalso isSome (SockAddr.fromStringWith spy "[fe80::1%3]:80")
+               andalso !calls = 0
+             end);
       check ("fromString knows no names", SockAddr.fromString "[fe80::1%lo]:80" = NONE)
     end
 

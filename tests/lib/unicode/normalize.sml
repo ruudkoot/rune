@@ -129,10 +129,47 @@ struct
       Expect.that (Int.toString count ^ " code points not in Part 1 are unchanged by NFC, NFD, NFKC, and NFKD", null bad)
     end
 
+  (* canonical reordering stability, long combining-mark DoS safety, and
+     scalar validation in quickCheckList/isNFCList even after an early No *)
+  fun stabilityAndEdges () =
+    let
+      (* 0x0300, 0x0301, 0x0302 all have ccc=230; 0x0323 has ccc=220; 0x0345 has ccc=240 *)
+      val inp = [0x61, 0x0345, 0x0302, 0x0300, 0x0323, 0x0301]
+      val want = [0x61, 0x0323, 0x0302, 0x0300, 0x0301, 0x0345]
+      (* 4000 alternating ccc=230 and ccc=220 marks: must stay stable and not overflow stack *)
+      fun buildMarks (0, acc) = 0x78 :: acc
+        | buildMarks (k, acc) =
+            buildMarks (k - 1, (if k mod 2 = 0 then 0x0301 else 0x0323) :: acc)
+      val bigMarks = buildMarks (4000, [])
+      val bigNfd = Normalize.nfdList bigMarks
+      val bigNfc = Normalize.nfcList bigMarks
+      fun checkOrdered [] = true
+        | checkOrdered [_] = true
+        | checkOrdered (a :: (rest as b :: _)) =
+            Normalize.combiningClass a <= Normalize.combiningClass b andalso checkOrdered rest
+      val isChr = fn Chr => true | _ => false
+    in
+      Expect.that ("reorder preserves relative order of equal combining classes",
+                   Normalize.nfdList inp = want);
+      Expect.that ("4000 combining marks reorder cleanly without stack overflow",
+                   length bigNfd = 4001 andalso hd bigNfd = 0x78
+                   andalso checkOrdered (tl bigNfd)
+                   andalso length bigNfc = 4001 andalso Normalize.isNFCList bigNfc);
+      Expect.raises ("quickCheckList raises Chr even after early No",
+                     isChr, fn () => Normalize.quickCheckList [0x0340, 0xD800]);
+      Expect.raises ("quickCheckNFKCList raises Chr even after early No",
+                     isChr, fn () => Normalize.quickCheckNFKCList [0xFB01, 0xD800]);
+      Expect.raises ("isNFCList raises Chr even after early No",
+                     isChr, fn () => Normalize.isNFCList [0x0340, 0xD800]);
+      Expect.raises ("isNFKCList raises Chr even after early No",
+                     isChr, fn () => Normalize.isNFKCList [0xFB01, 0xD800])
+    end
+
   val tests =
     Test.describe "unicode/normalize"
       (map (fn p as (name, _) => Test.it (String.extract (name, 1, NONE)) (part p)) parts
-       @ [Test.it "Part1-unlisted" unlisted])
+       @ [Test.it "Part1-unlisted" unlisted,
+          Test.it "stability-and-edges" stabilityAndEdges])
 end
 
 structure NormalizeMain = Main (struct val name = "unicode/normalize" val tests = NormalizeTest.tests end)

@@ -18,10 +18,14 @@ sig
   (* `writeBit (w, b)` appends 1 bit (`0` or `1`). *)
   val writeBit : t * int -> unit
 
-  (* `writeBits (w, n, v)` appends the low `n` bits (`0 <= n <= 32`) of `v`. *)
+  (* `writeBits (w, n, v)` appends the low `n` bits (`0 <= n <= 32`) of `v`.
+
+     Raises: `Domain` if `n < 0 orelse n > 32`. *)
   val writeBits : t * int * Word32.word -> unit
 
-  (* `writeBits64 (w, n, v)` appends the low `n` bits (`0 <= n <= 64`) of `v`. *)
+  (* `writeBits64 (w, n, v)` appends the low `n` bits (`0 <= n <= 64`) of `v`.
+
+     Raises: `Domain` if `n < 0 orelse n > 64`. *)
   val writeBits64 : t * int * Word64.word -> unit
 
   (* `alignToByte w` pads `0..7` zero bits to complete the current byte. *)

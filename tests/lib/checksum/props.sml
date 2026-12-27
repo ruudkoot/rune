@@ -113,8 +113,10 @@ struct
           val left = Crc32.combine (Crc32.combine (ca, cb, lb), cc, lc)
           val right = Crc32.combine (ca, Crc32.combine (cb, cc, lc), IntInf.+ (lb, lc))
           val direct = Crc32.compute (Word8Vector.concat [a, b, c])
+          val period = IntInf.fromLarge (Word32.toLargeInt 0wxFFFFFFFF)
+          val periodic = Crc32.combine (ca, cb, IntInf.+ (lb, period))
         in
-          Prop.holds (left = direct andalso right = direct)
+          Prop.holds (left = direct andalso right = direct andalso periodic = Crc32.combine (ca, cb, lb))
         end)
 
   fun propSeededHashChunkAndSnapshot () =
@@ -127,7 +129,29 @@ struct
           val asl = padArr flat
           val str = Byte.bytesToString flat
 
+          fun feedMixed (initFn, updByte, updSlice, updArr, seed) =
+            let
+              fun step (idx, c, st) =
+                case idx mod 3 of
+                  0 => Word8Vector.foldl (fn (b, s) => updByte (s, b)) st c
+                | 1 => updSlice (st, padVec c)
+                | _ =>
+                    let
+                      val a = padArr c
+                      val st' = updArr (st, a)
+                      val (backing, off, ln) = Word8ArraySlice.base a
+                      val () = if ln > 0 then Word8Array.update (backing, off, 0wxFF) else ()
+                    in
+                      st'
+                    end
+              fun loop (_, [], st) = st
+                | loop (i, c :: cs, st) = loop (i + 1, cs, step (i, c, st))
+            in
+              loop (0, chunks, initFn seed)
+            end
+
           val st32 = List.foldl (fn (c, s) => Xxh32.update (s, c)) (Xxh32.init s32) chunks
+          val st32Mix = feedMixed (Xxh32.init, Xxh32.updateByte, Xxh32.updateSlice, Xxh32.updateArraySlice, s32)
           val snap32a = Xxh32.finish st32
           val st32More = Xxh32.update (st32, Byte.stringToBytes "extra")
           val snap32b = Xxh32.finish st32
@@ -136,6 +160,7 @@ struct
           val h32 = Xxh32.hash (s32, flat)
 
           val st64 = List.foldl (fn (c, s) => Xxh64.update (s, c)) (Xxh64.init s64) chunks
+          val st64Mix = feedMixed (Xxh64.init, Xxh64.updateByte, Xxh64.updateSlice, Xxh64.updateArraySlice, s64)
           val snap64a = Xxh64.finish st64
           val st64More = Xxh64.update (st64, Byte.stringToBytes "extra")
           val snap64b = Xxh64.finish st64
@@ -144,6 +169,7 @@ struct
           val h64 = Xxh64.hash (s64, flat)
 
           val stM = List.foldl (fn (c, s) => Murmur2.update (s, c)) (Murmur2.init s32) chunks
+          val stMMix = feedMixed (Murmur2.init, Murmur2.updateByte, Murmur2.updateSlice, Murmur2.updateArraySlice, s32)
           val snapMa = Murmur2.finish stM
           val stMMore = Murmur2.update (stM, Byte.stringToBytes "extra")
           val snapMb = Murmur2.finish stM
@@ -153,18 +179,21 @@ struct
         in
           Prop.holds (
             snap32a = h32 andalso snap32b = h32
+            andalso Xxh32.finish st32Mix = h32
             andalso Xxh32.hashSlice (s32, sl) = h32
             andalso Xxh32.hashString (s32, str) = h32
             andalso Xxh32.finish st32Arr = h32
             andalso Xxh32.finish st32Byte = h32
             andalso Xxh32.finish st32More = Xxh32.hash (s32, Word8Vector.concat [flat, Byte.stringToBytes "extra"])
             andalso snap64a = h64 andalso snap64b = h64
+            andalso Xxh64.finish st64Mix = h64
             andalso Xxh64.hashSlice (s64, sl) = h64
             andalso Xxh64.hashString (s64, str) = h64
             andalso Xxh64.finish st64Arr = h64
             andalso Xxh64.finish st64Byte = h64
             andalso Xxh64.finish st64More = Xxh64.hash (s64, Word8Vector.concat [flat, Byte.stringToBytes "extra"])
             andalso snapMa = hM andalso snapMb = hM
+            andalso Murmur2.finish stMMix = hM
             andalso Murmur2.hashSlice (s32, sl) = hM
             andalso Murmur2.hashString (s32, str) = hM
             andalso Murmur2.finish stMArr = hM

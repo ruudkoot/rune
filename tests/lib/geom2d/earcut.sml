@@ -363,12 +363,48 @@ struct
           end))
     end
 
+  fun robustnessRegressions () =
+    let
+      (* Asymmetric self-intersecting bowtie exercises cureLocalIntersections fallback. *)
+      val bowtie : M.polygon_with_holes = {
+        exterior = Vector.fromList [
+          G.pt (0.0, 0.0), G.pt (6.0, 4.0), G.pt (6.0, 0.0), G.pt (0.0, 2.0)
+        ],
+        holes = Vector.fromList []
+      }
+      val {points = bPts, triangles = bTris} = M.triangulatePolygon bowtie
+      val bNv = Vector.length bPts
+      val bowtieValid =
+        Vector.foldl (fn ((i0, i1, i2), ok) =>
+          ok andalso i0 >= 0 andalso i0 < bNv
+          andalso i1 >= 0 andalso i1 < bNv
+          andalso i2 >= 0 andalso i2 < bNv
+          andalso M.orient2d (Vector.sub (bPts, i0), Vector.sub (bPts, i1), Vector.sub (bPts, i2)) > 0.0)
+          true bTris
+
+      (* Hole whose rightmost vertex coincides with an exterior vertex while its
+         outgoing edge lies collinear with an exterior edge (exercises disambiguateNode prevOf fallback). *)
+      val touchCollinear : M.polygon_with_holes = {
+        exterior = Vector.fromList [
+          G.pt (0.0, 0.0), G.pt (10.0, 0.0), G.pt (10.0, 10.0), G.pt (0.0, 10.0)
+        ],
+        holes = Vector.fromList [
+          Vector.fromList [G.pt (10.0, 0.0), G.pt (6.0, 0.0), G.pt (6.0, 4.0)]
+        ]
+      }
+    in
+      check ("self-intersecting bowtie terminates with valid CCW triangles",
+             bowtieValid andalso Vector.length bTris >= 1);
+      verifyTriangulation ("touching hole with collinear edge", touchCollinear, false, NONE)
+    end
+
   val tests =
     Test.describe "geom2d/earcut"
       [Test.it "degenerate-polygons" degenerateTests,
        Test.it "simple-shapes-and-normalization" simpleShapesAndNormalizationTests,
        Test.it "holes-and-eberly-reflex-bridges" holesAndEberlyBridgeTests,
-       Test.it "law-star-and-holes-earcut" lawStarAndHolesEarcut]
+       Test.it "law-star-and-holes-earcut" lawStarAndHolesEarcut,
+       Test.it "robustness-regressions" robustnessRegressions]
 end
 
 structure Geom2dEarcutTestsMain =

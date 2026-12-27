@@ -104,7 +104,6 @@ struct
   fun next (s, i) =
     let
       val n = String.size s
-      val (c0, k0) = Utf8.next (s, i)
 
       (* Next non-ignored property starting at byte offset pos. *)
       fun nextNonIgn pos =
@@ -185,11 +184,13 @@ struct
                   end
               end
     in
-      case Utf8.decode (s, i) of
-        NONE => i + k0
-      | SOME _ =>
-          let val p0 = propCode c0
-          in go (i + k0, p0, p0, ~1, p0 = pRI) end
+      if i < 0 orelse i >= n then raise Subscript
+      else
+        case Utf8.decode (s, i) of
+          NONE => i + #2 (Utf8.next (s, i))
+        | SOME (c0, k0) =>
+            let val p0 = propCode c0
+            in go (i + k0, p0, p0, ~1, p0 = pRI) end
     end
 
   fun boundaries s =

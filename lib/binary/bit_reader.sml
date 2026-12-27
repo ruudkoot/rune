@@ -88,56 +88,130 @@ struct
           end
     end
 
+  fun hasBits (r : t, n : int) : bool =
+    let
+      val remBuf = !(#bitCnt r)
+    in
+      if n <= remBuf then true
+      else
+        let
+          val needBytes = (n - remBuf + 7) div 8
+        in
+          #len r - !(#bytePos r) >= needBytes
+        end
+    end
+
+  fun lowMask (k : int) : Word.word =
+    Word.- (Word.<< (0w1, Word.fromInt k), 0w1)
+
   fun readBits (r : t, n : int) : Word32.word =
     if n < 0 orelse n > 32 then raise Domain
-    else if remainingBits r < n then raise BitEof
+    else if not (hasBits (r, n)) then raise BitEof
+    else if n = 0 then 0w0
     else
       case #ord r of
         MsbFirst =>
           let
-            fun go (k, acc) =
-              if k >= n then acc
+            fun go (rem : int, acc : Word32.word) : Word32.word =
+              if rem = 0 then acc
               else
-                let val b = Word32.fromInt (readBit r)
-                in go (k + 1, Word32.orb (Word32.<< (acc, 0w1), b)) end
+                let
+                  val () = if !(#bitCnt r) = 0 then refill r else ()
+                  val c = !(#bitCnt r)
+                  val take = if rem < c then rem else c
+                  val shift = c - take
+                  val chunk =
+                    if take = 8 then !(#bitBuf r)
+                    else if shift = 0 then Word.andb (!(#bitBuf r), lowMask take)
+                    else Word.andb (Word.>> (!(#bitBuf r), Word.fromInt shift), lowMask take)
+                  val () = #bitCnt r := shift
+                  val chunk32 = Word32.fromInt (Word.toInt chunk)
+                in
+                  go (rem - take, Word32.orb (Word32.<< (acc, Word.fromInt take), chunk32))
+                end
           in
-            go (0, 0w0)
+            go (n, 0w0)
           end
       | LsbFirst =>
           let
-            fun go (k, acc) =
-              if k >= n then acc
-              else if readBit r = 0 then go (k + 1, acc)
-              else if k = 0 then go (1, Word32.orb (acc, 0w1))
-              else go (k + 1, Word32.orb (acc, Word32.<< (0w1, Word.fromInt k)))
+            fun go (pos : int, rem : int, acc : Word32.word) : Word32.word =
+              if rem = 0 then acc
+              else
+                let
+                  val () = if !(#bitCnt r) = 0 then refill r else ()
+                  val c = !(#bitCnt r)
+                  val take = if rem < c then rem else c
+                  val buf = !(#bitBuf r)
+                  val chunk =
+                    if take = 8 then buf
+                    else Word.andb (buf, lowMask take)
+                  val () =
+                    if take = c then (#bitBuf r := 0w0; #bitCnt r := 0)
+                    else (#bitBuf r := Word.>> (buf, Word.fromInt take); #bitCnt r := c - take)
+                  val chunk32 = Word32.fromInt (Word.toInt chunk)
+                  val placed =
+                    if pos = 0 then chunk32
+                    else Word32.<< (chunk32, Word.fromInt pos)
+                in
+                  go (pos + take, rem - take, Word32.orb (acc, placed))
+                end
           in
-            go (0, 0w0)
+            go (0, n, 0w0)
           end
 
   fun readBits64 (r : t, n : int) : Word64.word =
     if n < 0 orelse n > 64 then raise Domain
-    else if remainingBits r < n then raise BitEof
+    else if not (hasBits (r, n)) then raise BitEof
+    else if n = 0 then 0w0
     else
       case #ord r of
         MsbFirst =>
           let
-            fun go (k, acc) =
-              if k >= n then acc
+            fun go (rem : int, acc : Word64.word) : Word64.word =
+              if rem = 0 then acc
               else
-                let val b = Word64.fromInt (readBit r)
-                in go (k + 1, Word64.orb (Word64.<< (acc, 0w1), b)) end
+                let
+                  val () = if !(#bitCnt r) = 0 then refill r else ()
+                  val c = !(#bitCnt r)
+                  val take = if rem < c then rem else c
+                  val shift = c - take
+                  val chunk =
+                    if take = 8 then !(#bitBuf r)
+                    else if shift = 0 then Word.andb (!(#bitBuf r), lowMask take)
+                    else Word.andb (Word.>> (!(#bitBuf r), Word.fromInt shift), lowMask take)
+                  val () = #bitCnt r := shift
+                  val chunk64 = Word64.fromInt (Word.toInt chunk)
+                in
+                  go (rem - take, Word64.orb (Word64.<< (acc, Word.fromInt take), chunk64))
+                end
           in
-            go (0, 0w0)
+            go (n, 0w0)
           end
       | LsbFirst =>
           let
-            fun go (k, acc) =
-              if k >= n then acc
-              else if readBit r = 0 then go (k + 1, acc)
-              else if k = 0 then go (1, Word64.orb (acc, 0w1))
-              else go (k + 1, Word64.orb (acc, Word64.<< (0w1, Word.fromInt k)))
+            fun go (pos : int, rem : int, acc : Word64.word) : Word64.word =
+              if rem = 0 then acc
+              else
+                let
+                  val () = if !(#bitCnt r) = 0 then refill r else ()
+                  val c = !(#bitCnt r)
+                  val take = if rem < c then rem else c
+                  val buf = !(#bitBuf r)
+                  val chunk =
+                    if take = 8 then buf
+                    else Word.andb (buf, lowMask take)
+                  val () =
+                    if take = c then (#bitBuf r := 0w0; #bitCnt r := 0)
+                    else (#bitBuf r := Word.>> (buf, Word.fromInt take); #bitCnt r := c - take)
+                  val chunk64 = Word64.fromInt (Word.toInt chunk)
+                  val placed =
+                    if pos = 0 then chunk64
+                    else Word64.<< (chunk64, Word.fromInt pos)
+                in
+                  go (pos + take, rem - take, Word64.orb (acc, placed))
+                end
           in
-            go (0, 0w0)
+            go (0, n, 0w0)
           end
 
   fun word64ToInf (u : Word64.word) : IntInf.int =
@@ -157,12 +231,21 @@ struct
 
   fun readSigned (r : t, n : int) : IntInf.int =
     if n < 1 orelse n > 64 then raise Domain
+    else if n <= 29 then
+      let
+        val u = readBits (r, n)
+        val ui = Word32.toInt u
+        val signBit = Word32.<< (0w1, Word.fromInt (n - 1))
+      in
+        if Word32.andb (u, signBit) <> 0w0 then
+          IntInf.fromInt (ui - Word32.toInt (Word32.<< (0w1, Word.fromInt n)))
+        else
+          IntInf.fromInt ui
+      end
     else
       let
         val u = readBits64 (r, n)
-        val isNeg =
-          if n = 1 then Word64.andb (u, 0w1) <> 0w0
-          else Word64.andb (u, Word64.<< (0w1, Word.fromInt (n - 1))) <> 0w0
+        val isNeg = Word64.andb (u, Word64.<< (0w1, Word.fromInt (n - 1))) <> 0w0
         val uInf = word64ToInf u
       in
         if isNeg then IntInf.- (uInf, pow2Inf n) else uInf

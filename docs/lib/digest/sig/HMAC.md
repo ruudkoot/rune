@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 9 |
-| Documentation | 12 of 12 entries documented |
+| Documentation | 13 of 13 entries documented |
 | Tests | not listed |
 | Source | [lib/digest/hmac\_sig.sml](../../../../lib/digest/hmac_sig.sml) |
 
@@ -56,6 +56,7 @@ sig
   val <a href="#val-macparts">macParts</a> : {<a href="#fld-macparts.key">key</a> : Word8Vector.vector, <a href="#fld-macparts.parts">parts</a> : Word8Vector.vector list} -&gt; Word8Vector.vector
   val <a href="#val-machex">macHex</a> : {<a href="#fld-machex.key">key</a> : Word8Vector.vector, <a href="#fld-machex.message">message</a> : Word8Vector.vector} -&gt; string
   val <a href="#val-macstring">macString</a> : {<a href="#fld-macstring.key">key</a> : string, <a href="#fld-macstring.message">message</a> : string} -&gt; Word8Vector.vector
+  val <a href="#val-verify">verify</a> : {<a href="#fld-verify.key">key</a> : Word8Vector.vector, <a href="#fld-verify.message">message</a> : Word8Vector.vector, <a href="#fld-verify.tag">tag</a> : Word8Vector.vector} -&gt; bool
 end
 </pre>
 
@@ -174,6 +175,22 @@ val macString : {key : string, message : string} -> Word8Vector.vector
 | --- | --- | --- |
 | <a name="fld-macstring.key"></a>`key` | `string` |  |
 | <a name="fld-macstring.message"></a>`message` | `string` |  |
+
+### <a name="val-verify"></a>`verify`
+
+```sml
+val verify : {key : Word8Vector.vector, message : Word8Vector.vector, tag : Word8Vector.vector} -> bool
+```
+
+`verify {key, message, tag}` tests in constant time whether `tag` equals `mac {key = key, message = message}`.
+
+**Example** `HmacSha256.verify {key = Byte.stringToBytes "k", message = Byte.stringToBytes "m", tag = HmacSha256.mac {key = Byte.stringToBytes "k", message = Byte.stringToBytes "m"}}`
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-verify.key"></a>`key` | `Word8Vector.vector` |  |
+| <a name="fld-verify.message"></a>`message` | `Word8Vector.vector` |  |
+| <a name="fld-verify.tag"></a>`tag` | `Word8Vector.vector` |  |
 
 ---
 

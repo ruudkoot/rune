@@ -131,10 +131,28 @@ struct
              andalso approx (1.0e~12, #e mDeg, 0.0) andalso approx (1.0e~12, #f mDeg, 0.0))
     end
 
+  fun nonFiniteRegressions () =
+    let
+      val nan = 0.0 / 0.0
+      val ok = Geom2d.boxFromRect {x = 0.0, y = 0.0, width = 100.0, height = 50.0}
+      val nanVb : Geom2d.box = {minX = nan, minY = 0.0, maxX = 100.0, maxY = 50.0}
+      val infVp : Geom2d.box = {minX = 0.0, minY = 0.0, maxX = Real.posInf, maxY = 50.0}
+      val tinyVb : Geom2d.box = {minX = 0.0, minY = 0.0, maxX = 1.0e~200, maxY = 1.0e~200}
+      val hugeVp : Geom2d.box = {minX = 0.0, minY = 0.0, maxX = 1.0e200, maxY = 1.0e200}
+      val m1 = Geom2d.viewBoxMatrix {viewBox = nanVb, viewport = ok, align = Geom2d.XMidYMid, meetOrSlice = Geom2d.Meet}
+      val m2 = Geom2d.viewBoxMatrix {viewBox = ok, viewport = infVp, align = Geom2d.XMidYMid, meetOrSlice = Geom2d.Meet}
+      val m3 = Geom2d.viewBoxMatrix {viewBox = tinyVb, viewport = hugeVp, align = Geom2d.AlignNone, meetOrSlice = Geom2d.Meet}
+    in
+      check ("NaN viewBox returns identity", Geom2d.isIdentityMatrix m1);
+      check ("Inf viewport returns identity", Geom2d.isIdentityMatrix m2);
+      check ("overflowing scale returns identity", Geom2d.isIdentityMatrix m3)
+    end
+
   val tests =
     Test.describe "geom2d/viewbox"
       [Test.it "all-10-aligns-x-meet-slice" allModesWideAndTall,
-       Test.it "reference-vectors-and-degenerate" exactReferenceVectors]
+       Test.it "reference-vectors-and-degenerate" exactReferenceVectors,
+       Test.it "non-finite-regressions" nonFiniteRegressions]
 end
 
 structure Geom2dViewBoxTestsMain = Main (struct val name = "geom2d/viewbox" val tests = Geom2dViewBoxTests.tests end)

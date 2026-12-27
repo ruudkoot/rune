@@ -380,6 +380,7 @@
 - `signedDistance` (val): [MESH_BVH](../mesh/sig/MESH_BVH.md#val-signeddistance) (`mesh`)
 - `SignedEnums` (con): [C_ANALYSIS](../language/c/sig/C_ANALYSIS.md#con-signedenums) (`language/c`)
 - `signEditor` (val): [ODF_PACKAGE](../odf-package/sig/ODF_PACKAGE.md#val-signeditor) (`odf/package`), [OPC](../opc/sig/OPC.md#val-signeditor) (`opc`)
+- `signedLength` (val): [LEB128](../binary/sig/LEB128.md#val-signedlength) (`binary`)
 - `signedPitchBend` (val): [MIDI_MSG](../midi/sig/MIDI_MSG.md#val-signedpitchbend) (`midi`)
 - `signedPlaneDist` (val): [GEOM3D](../geom3d/sig/GEOM3D.md#val-signedplanedist) (`geom3d`)
 - `signedVolume` (val): [MESH_REPAIR](../mesh/sig/MESH_REPAIR.md#val-signedvolume) (`mesh`)

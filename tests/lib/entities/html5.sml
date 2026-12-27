@@ -253,6 +253,71 @@ struct
              | NONE => false)
     end
 
+  fun boundedScanAndAllEntries () =
+    let
+      val entries = Entities.entries
+      val n = Vector.length entries
+      fun checkAll i =
+        if i >= n then true
+        else
+          let
+            val (name, expected) = Vector.sub (entries, i)
+            val s = "pre" ^ name ^ ";post"
+          in
+            case Entities.matchHtmlPrefix (s, 3) of
+              SOME m =>
+                #name m = name
+                andalso #value m = expected
+                andalso #consumed m = String.size name + 1
+                andalso #terminated m
+                andalso checkAll (i + 1)
+            | NONE => false
+          end
+      val longUnknown = CharVector.tabulate (100000, fn _ => #"a") ^ ";"
+      val longCopy = "copy" ^ CharVector.tabulate (100000, fn _ => #"x") ^ ";"
+      val exact31 = "CounterClockwiseContourIntegral;"
+      val over31 = "CounterClockwiseContourIntegralx;"
+      val legacyOver31 = "copy" ^ CharVector.tabulate (28, fn _ => #"x") ^ ";"
+    in
+      check ("all 2125 terminated entries match at nonzero offset", checkAll 0);
+      check ("100k unknown alnum run returns NONE",
+             Entities.matchHtmlPrefix (longUnknown, 0) = NONE);
+      check ("100k alnum run with legacy prefix matches copy",
+             case Entities.matchHtmlPrefix (longCopy, 0) of
+               SOME m => #name m = "copy" andalso #value m = "\194\169"
+                         andalso #consumed m = 4 andalso not (#terminated m)
+             | NONE => false);
+      check ("exact 31-char entity matches",
+             case Entities.matchHtmlPrefix (exact31, 0) of
+               SOME m => #name m = "CounterClockwiseContourIntegral"
+                         andalso #value m = "\226\136\179"
+                         andalso #consumed m = 32 andalso #terminated m
+             | NONE => false);
+      check ("32-char alnum terminated returns NONE",
+             Entities.matchHtmlPrefix (over31, 0) = NONE);
+      check ("32-char alnum with copy prefix matches legacy copy",
+             case Entities.matchHtmlPrefix (legacyOver31, 0) of
+               SOME m => #name m = "copy" andalso #consumed m = 4 andalso not (#terminated m)
+             | NONE => false);
+      check ("digit-leading and 1-char inputs return NONE",
+             Entities.matchHtmlPrefix ("123;", 0) = NONE
+             andalso Entities.matchHtmlPrefix ("0copy", 0) = NONE
+             andalso Entities.matchHtmlPrefix ("a;", 0) = NONE
+             andalso Entities.matchHtmlPrefix ("a", 0) = NONE
+             andalso Entities.matchHtmlPrefix ("xxa", 2) = NONE
+             andalso Entities.matchHtmlPrefix ("xx;", 2) = NONE);
+      check ("shortest 2-char entities",
+             (case Entities.matchHtmlPrefix ("DD;", 0) of
+                SOME m => #name m = "DD" andalso #value m = "\226\133\133"
+                          andalso #consumed m = 3 andalso #terminated m
+              | NONE => false)
+             andalso Entities.matchHtmlPrefix ("DD", 0) = NONE
+             andalso (case Entities.matchHtmlPrefix ("xxlt", 2) of
+                        SOME m => #name m = "lt" andalso #value m = "<"
+                                  andalso #consumed m = 2 andalso not (#terminated m)
+                      | NONE => false))
+    end
+
   val tests =
     Test.describe "entities/html5"
       [Test.it "legacy-entries" legacyEntriesTest,
@@ -261,7 +326,8 @@ struct
        Test.it "match-prefix-legacy" matchPrefixLegacy,
        Test.it "longest-match-preference" longestMatchPreference,
        Test.it "boundary-and-offset-conditions" boundaryAndOffsetConditions,
-       Test.it "attribute-boundary-rules" attributeBoundaryRules]
+       Test.it "attribute-boundary-rules" attributeBoundaryRules,
+       Test.it "bounded-scan-and-all-entries" boundedScanAndAllEntries]
 end
 
 structure Html5EntitiesMain = Main (struct val name = "entities/html5" val tests = Html5EntitiesSuite.tests end)

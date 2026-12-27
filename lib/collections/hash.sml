@@ -46,7 +46,7 @@ struct
             word32 lo
           else
             let
-              val hi = Word32.fromLarge (Word.toLarge (Word.>> (w, 0w32)))
+              val hi = Word32.fromLarge (Word.toLarge (Word.~>> (w, 0w32)))
             in
               combine (word32 lo, word32 hi)
             end

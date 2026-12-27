@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`HMAC`](../sig/HMAC.md) |
 | Status | required |
-| Members | 12 |
+| Members | 13 |
 | Tests | not listed |
 | Source | [lib/digest/hmac\_fn.sml](../../../../lib/digest/hmac_fn.sml) |
 
@@ -36,6 +36,7 @@ What each means is on [`HMAC`](../sig/HMAC.md); the types are this structure's o
 | val | [`update`](../sig/HMAC.md#val-update) | `context * Word8Vector.vector -> context` |
 | val | [`updateSlice`](../sig/HMAC.md#val-updateslice) | `context * Word8VectorSlice.slice -> context` |
 | val | [`updateString`](../sig/HMAC.md#val-updatestring) | `context * string -> context` |
+| val | [`verify`](../sig/HMAC.md#val-verify) | `{key : Word8Vector.vector, message : Word8Vector.vector, tag : Word8Vector.vector} -> bool` |
 
 ---
 

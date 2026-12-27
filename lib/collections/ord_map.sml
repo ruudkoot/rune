@@ -127,87 +127,6 @@ struct
         end
     end
 
-  fun bal (l, k, v, r) =
-    let
-      val (hsl, hl) = case l of E => (0w0, 0w0) | T (hs, _, _, _, _) => (hs, Word.andb (hs, 0w63))
-      val (hsr, hr) = case r of E => (0w0, 0w0) | T (hs, _, _, _, _) => (hs, Word.andb (hs, 0w63))
-    in
-      if hl > hr + 0w1 then
-        (case l of
-           T (_, ll, lk, lv, lr) =>
-             let
-               val (hsll, hll) = case ll of E => (0w0, 0w0) | T (hs, _, _, _, _) => (hs, Word.andb (hs, 0w63))
-               val (hslr, hlr) = case lr of E => (0w0, 0w0) | T (hs, _, _, _, _) => (hs, Word.andb (hs, 0w63))
-             in
-               if hll >= hlr then
-                 let
-                   val hr' = (if hlr > hr then hlr else hr) + 0w1
-                   val h' = (if hll > hr' then hll else hr') + 0w1
-                 in
-                   T ((hsl - hl) + (hsr - hr) + 0w64 + h',
-                      ll, lk, lv,
-                      T ((hslr - hlr) + (hsr - hr) + 0w64 + hr', lr, k, v, r))
-                 end
-               else
-                 (case lr of
-                    T (_, lrl, lrk, lrv, lrr) =>
-                      let
-                        val (hslrl, hlrl) = case lrl of E => (0w0, 0w0) | T (hs, _, _, _, _) => (hs, Word.andb (hs, 0w63))
-                        val (hslrr, hlrr) = case lrr of E => (0w0, 0w0) | T (hs, _, _, _, _) => (hs, Word.andb (hs, 0w63))
-                        val hl' = (if hll > hlrl then hll else hlrl) + 0w1
-                        val hr' = (if hlrr > hr then hlrr else hr) + 0w1
-                        val h' = (if hl' > hr' then hl' else hr') + 0w1
-                      in
-                        T ((hsl - hl) + (hsr - hr) + 0w64 + h',
-                           T ((hsll - hll) + (hslrl - hlrl) + 0w64 + hl', ll, lk, lv, lrl),
-                           lrk, lrv,
-                           T ((hslrr - hlrr) + (hsr - hr) + 0w64 + hr', lrr, k, v, r))
-                      end
-                  | E => mk (l, k, v, r))
-             end
-         | E => mk (l, k, v, r))
-      else if hr > hl + 0w1 then
-        (case r of
-           T (_, rl, rk, rv, rr) =>
-             let
-               val (hsrl, hrl) = case rl of E => (0w0, 0w0) | T (hs, _, _, _, _) => (hs, Word.andb (hs, 0w63))
-               val (hsrr, hrr) = case rr of E => (0w0, 0w0) | T (hs, _, _, _, _) => (hs, Word.andb (hs, 0w63))
-             in
-               if hrr >= hrl then
-                 let
-                   val hl' = (if hl > hrl then hl else hrl) + 0w1
-                   val h' = (if hl' > hrr then hl' else hrr) + 0w1
-                 in
-                   T ((hsl - hl) + (hsr - hr) + 0w64 + h',
-                      T ((hsl - hl) + (hsrl - hrl) + 0w64 + hl', l, k, v, rl),
-                      rk, rv, rr)
-                 end
-               else
-                 (case rl of
-                    T (_, rll, rlk, rlv, rlr) =>
-                      let
-                        val (hsrll, hrll) = case rll of E => (0w0, 0w0) | T (hs, _, _, _, _) => (hs, Word.andb (hs, 0w63))
-                        val (hsrlr, hrlr) = case rlr of E => (0w0, 0w0) | T (hs, _, _, _, _) => (hs, Word.andb (hs, 0w63))
-                        val hl' = (if hl > hrll then hl else hrll) + 0w1
-                        val hr' = (if hrlr > hrr then hrlr else hrr) + 0w1
-                        val h' = (if hl' > hr' then hl' else hr') + 0w1
-                      in
-                        T ((hsl - hl) + (hsr - hr) + 0w64 + h',
-                           T ((hsl - hl) + (hsrll - hrll) + 0w64 + hl', l, k, v, rll),
-                           rlk, rlv,
-                           T ((hsrlr - hrlr) + (hsrr - hrr) + 0w64 + hr', rlr, rk, rv, rr))
-                      end
-                  | E => mk (l, k, v, r))
-             end
-         | E => mk (l, k, v, r))
-      else
-        let
-          val h = (if hl > hr then hl else hr) + 0w1
-        in
-          T ((hsl - hl) + (hsr - hr) + 0w64 + h, l, k, v, r)
-        end
-    end
-
   fun removeMin (T (_, E, k, v, r)) = (k, v, r)
     | removeMin (T (_, l, k, v, r)) =
         let
@@ -569,6 +488,34 @@ struct
 
   fun unionWith f (m1, m2) = unionWith' (f, m1, m2)
 
+  fun foldInterL (_, E, _, acc) = acc
+    | foldInterL (f, T (_, E, k1, v1, E), t2, acc) =
+        (case find (t2, k1) of SOME v2 => insert (acc, k1, f (v1, v2)) | NONE => acc)
+    | foldInterL (f, T (_, l1, k1, v1, r1), t2, acc) =
+        let
+          val acc1 = foldInterL (f, l1, t2, acc)
+          val acc2 =
+            case find (t2, k1) of
+              SOME v2 => insert (acc1, k1, f (v1, v2))
+            | NONE => acc1
+        in
+          foldInterL (f, r1, t2, acc2)
+        end
+
+  fun foldInterR (_, E, _, acc) = acc
+    | foldInterR (f, T (_, E, k2, v2, E), t1, acc) =
+        (case find (t1, k2) of SOME v1 => insert (acc, k2, f (v1, v2)) | NONE => acc)
+    | foldInterR (f, T (_, l2, k2, v2, r2), t1, acc) =
+        let
+          val acc1 = foldInterR (f, l2, t1, acc)
+          val acc2 =
+            case find (t1, k2) of
+              SOME v1 => insert (acc1, k2, f (v1, v2))
+            | NONE => acc1
+        in
+          foldInterR (f, r2, t1, acc2)
+        end
+
   fun interWith' (_, E, _) = E
     | interWith' (_, _, E) = E
     | interWith' (f, t1, T (0w65, E, k2, v2, E)) =
@@ -576,7 +523,11 @@ struct
     | interWith' (f, T (0w65, E, k1, v1, E), t2) =
         (case find (t2, k1) of SOME v2 => T (0w65, E, k1, f (v1, v2), E) | NONE => E)
     | interWith' (f, t1 as T (hs1, l1, k1, v1, r1), t2 as T (hs2, l2, k2, v2, r2)) =
-        if Word.andb (hs1, 0w63) <= Word.andb (hs2, 0w63) then
+        if hs1 <= hs2 andalso (hs1 < 0w1088 orelse hs1 <= Word.>> (hs2, 0w2)) then
+          foldInterL (f, t1, t2, E)
+        else if hs2 < hs1 andalso (hs2 < 0w1088 orelse hs2 <= Word.>> (hs1, 0w2)) then
+          foldInterR (f, t2, t1, E)
+        else if Word.andb (hs1, 0w63) <= Word.andb (hs2, 0w63) then
           let
             val (s2l, mv2, s2r) = split (t2, k1)
             val l' = interWith' (f, l1, s2l)
@@ -609,16 +560,26 @@ struct
 
   fun interWith f (m1, m2) = interWith' (f, m1, m2)
 
+  fun foldRem (E, acc) = acc
+    | foldRem (T (_, E, k, _, E), acc) = remove (acc, k)
+    | foldRem (T (_, l, k, _, r), acc) = foldRem (r, remove (foldRem (l, acc), k))
+
   fun diff (m1, m2) =
     let
       fun go (E, _) = E
         | go (t1, E) = t1
-        | go (t1, T (_, l2, k2, _, r2)) =
-            let
-              val (s1l, _, s1r) = split (t1, k2)
-            in
-              join2 (go (s1l, l2), go (s1r, r2))
-            end
+        | go (t1, T (0w65, E, k2, _, E)) = remove (t1, k2)
+        | go (t1 as T (hs1, _, _, _, _), t2 as T (hs2, l2, k2, _, r2)) =
+            if hs2 <= hs1 andalso (hs2 < 0w1088 orelse hs2 <= Word.>> (hs1, 0w2)) then
+              foldRem (t2, t1)
+            else if hs1 < hs2 andalso (hs1 < 0w1088 orelse hs1 <= Word.>> (hs2, 0w2)) then
+              filteri (fn (k, _) => not (member (t2, k))) t1
+            else
+              let
+                val (s1l, _, s1r) = split (t1, k2)
+              in
+                join2 (go (s1l, l2), go (s1r, r2))
+              end
     in
       go (m1, m2)
     end

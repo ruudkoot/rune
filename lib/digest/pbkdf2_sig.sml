@@ -7,7 +7,7 @@ sig
 
      Raises: `Domain` if `iterations <= 0`.
 
-     Raises: `Size` if `dkLen < 0`.
+     Raises: `Size` if `dkLen < 0`, `dkLen > Word8Vector.maxLen`, or `dkLen > (2^32 - 1) * hLen` (RFC 8018).
 
      Example: `Word8Vector.length (Pbkdf2Sha256.derive {password = Byte.stringToBytes "password", salt = Byte.stringToBytes "salt", iterations = 1, dkLen = 20}) = 20` *)
   val derive : {

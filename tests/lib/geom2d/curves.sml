@@ -262,13 +262,62 @@ struct
       end
     end
 
+  fun extremeCurveRegressions () =
+    let
+      val nan = 0.0 / 0.0
+      val nanLine = Geom2d.SegLine (Geom2d.pt (nan, 0.0), Geom2d.pt (1.0, 0.0))
+      val infLine = Geom2d.SegLine (Geom2d.pt (0.0, 0.0), Geom2d.pt (Real.posInf, 0.0))
+      val hugeArc = Geom2d.SegArc {
+        from = Geom2d.pt (1.0e30, 0.0), rx = 1.0e30, ry = 1.0e30,
+        xAxisRotationDeg = 0.0, largeArc = false, sweep = true,
+        to = Geom2d.pt (0.0, 1.0e30)
+      }
+      val hugeFlat = Geom2d.flattenSegment (0.01, hugeArc)
+      val nanCubic = Geom2d.SegCubic (
+        Geom2d.pt (0.0, 0.0), Geom2d.pt (nan, 1.0),
+        Geom2d.pt (2.0, 1.0), Geom2d.pt (3.0, 0.0)
+      )
+      val nanFlat = Geom2d.flattenSegment (0.01, nanCubic)
+      val qArc = Geom2d.SegArc {
+        from = Geom2d.pt (1.0, 0.0), rx = 1.0, ry = 1.0,
+        xAxisRotationDeg = 0.0, largeArc = false, sweep = true,
+        to = Geom2d.pt (0.0, 1.0)
+      }
+      val smallM = Geom2d.scale (1.0e~7, 1.0e~7)
+      val smallArc = Geom2d.transformSegment (smallM, qArc)
+      val unitQuad = Geom2d.SegQuad (Geom2d.pt (0.0, 0.0), Geom2d.pt (0.5, 1.0), Geom2d.pt (1.0, 0.0))
+      val tinyQuad = Geom2d.SegQuad (Geom2d.pt (0.0, 0.0), Geom2d.pt (0.5e~12, 1.0e~12), Geom2d.pt (1.0e~12, 0.0))
+      val lenUnit = Geom2d.segmentLength unitQuad
+      val lenTiny = Geom2d.segmentLength tinyQuad
+    in
+      check ("startAngleRad/endAngleRad return NONE on NaN/Inf segments",
+             not (isSome (Geom2d.startAngleRad nanLine))
+             andalso not (isSome (Geom2d.endAngleRad nanLine))
+             andalso not (isSome (Geom2d.startAngleRad infLine))
+             andalso not (isSome (Geom2d.endAngleRad infLine)));
+      check ("flattenSegment on 1e30 arc caps steps without Overflow",
+             List.length hugeFlat >= 2
+             andalso List.length hugeFlat <= 65537
+             andalso approxPt (1.0e18, List.hd hugeFlat, Geom2d.pt (1.0e30, 0.0))
+             andalso approxPt (1.0e18, List.last hugeFlat, Geom2d.pt (0.0, 1.0e30)));
+      check ("flattenSegment on NaN cubic terminates immediately with 2 points",
+             List.length nanFlat = 2);
+      check ("transformSegment with scale(1e-7, 1e-7) preserves curved arc",
+             (case smallArc of Geom2d.SegArc a => #rx a > 0.0 andalso #ry a > 0.0 | _ => false)
+             andalso approxPt (1.0e~16, Geom2d.evalSegment (smallArc, 0.5),
+                               Geom2d.applyPoint (smallM, Geom2d.evalSegment (qArc, 0.5))));
+      check ("segmentLength on 1e-12 tiny quadratic maintains relative accuracy",
+             Real.abs (lenTiny - 1.0e~12 * lenUnit) <= 1.0e~20)
+    end
+
   val tests =
     Test.describe "geom2d/curves"
       [Test.it "quad-to-cubic" quadElevation,
        Test.it "tangents-and-svg2-degenerates" tangentsAndSvg2Degenerates,
        Test.it "split-segment" splittingSegments,
        Test.it "flatten-segment" flatteningSegments,
-       Test.it "transform-segment" transformingSegments]
+       Test.it "transform-segment" transformingSegments,
+       Test.it "extreme-curve-regressions" extremeCurveRegressions]
 end
 
 structure Geom2dCurvesTestsMain = Main (struct val name = "geom2d/curves" val tests = Geom2dCurvesTests.tests end)

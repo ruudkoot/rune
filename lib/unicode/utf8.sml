@@ -48,9 +48,8 @@ struct
 
   (* the code point at byte i and its length, or ~1 and the length of the
      maximal subpart of the ill-formed part there *)
-  fun scan (s, i) =
+  fun scan (s, n, i) =
     let
-      val n = String.size s
       fun at j = Char.ord (String.sub (s, j))
     in
       case shape (at i) of
@@ -75,24 +74,38 @@ struct
     end
 
   fun decode (s, i) =
-    if i < 0 orelse i > String.size s then raise Subscript
-    else if i = String.size s then NONE
-    else case scan (s, i) of
-           (~1, _) => NONE
-         | r => SOME r
+    let val n = String.size s
+    in
+      if i < 0 orelse i > n then raise Subscript
+      else if i = n then NONE
+      else case scan (s, n, i) of
+             (~1, _) => NONE
+           | r => SOME r
+    end
 
   fun next (s, i) =
-    if i < 0 orelse i >= String.size s then raise Subscript
-    else case scan (s, i) of
-           (~1, k) => (replacement, k)
-         | r => r
+    let val n = String.size s
+    in
+      if i < 0 orelse i >= n then raise Subscript
+      else case scan (s, n, i) of
+             (~1, k) => (replacement, k)
+           | r => r
+    end
 
   fun foldl f init s =
     let
       val n = String.size s
       fun go (i, acc) =
         if i >= n then acc
-        else let val (c, k) = next (s, i) in go (i + k, f (c, acc)) end
+        else
+          let
+            val (c, k) =
+              case scan (s, n, i) of
+                (~1, m) => (replacement, m)
+              | r => r
+          in
+            go (i + k, f (c, acc))
+          end
     in
       go (0, init)
     end
@@ -100,12 +113,54 @@ struct
   fun isValid s =
     let
       val n = String.size s
-      fun go i = i >= n orelse (case scan (s, i) of (~1, _) => false | (_, k) => go (i + k))
+      fun go i = i >= n orelse (case scan (s, n, i) of (~1, _) => false | (_, k) => go (i + k))
     in
       go 0
     end
 
   fun explode s = rev (foldl (op ::) [] s)
-  fun implode cs = String.concat (map encode cs)
+
+  fun utf8Len c =
+    if not (isScalar c) then raise Chr
+    else if c < 0x80 then 1
+    else if c < 0x800 then 2
+    else if c < 0x10000 then 3
+    else 4
+
+  fun implode cs =
+    let
+      fun total ([], acc) = acc
+        | total (c :: rest, acc) = total (rest, acc + utf8Len c)
+      val n = total (cs, 0)
+    in
+      if n = 0 then ""
+      else
+        let
+          val arr = CharArray.array (n, #"\000")
+          fun fill ([], _) = CharArray.vector arr
+            | fill (c :: rest, i) =
+                if c < 0x80 then
+                  (CharArray.update (arr, i, byte c);
+                   fill (rest, i + 1))
+                else if c < 0x800 then
+                  (CharArray.update (arr, i, byte (0xC0 + c div 64));
+                   CharArray.update (arr, i + 1, byte (0x80 + c mod 64));
+                   fill (rest, i + 2))
+                else if c < 0x10000 then
+                  (CharArray.update (arr, i, byte (0xE0 + c div 4096));
+                   CharArray.update (arr, i + 1, byte (0x80 + c div 64 mod 64));
+                   CharArray.update (arr, i + 2, byte (0x80 + c mod 64));
+                   fill (rest, i + 3))
+                else
+                  (CharArray.update (arr, i, byte (0xF0 + c div 262144));
+                   CharArray.update (arr, i + 1, byte (0x80 + c div 4096 mod 64));
+                   CharArray.update (arr, i + 2, byte (0x80 + c div 64 mod 64));
+                   CharArray.update (arr, i + 3, byte (0x80 + c mod 64));
+                   fill (rest, i + 4))
+        in
+          fill (cs, 0)
+        end
+    end
+
   fun size s = foldl (fn (_, n) => n + 1) 0 s
 end

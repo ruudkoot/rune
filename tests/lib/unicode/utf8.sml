@@ -318,9 +318,27 @@ struct
              andalso Utf8.leadWidth 0x10FFFF = NONE)
     end
 
+  fun implodeEdges () =
+    let
+      val isChr = fn Chr => true | _ => false
+      fun mkBig (0, acc) = acc
+        | mkBig (n, acc) =
+            let val cp = case n mod 4 of 0 => 0x41 | 1 => 0xE9 | 2 => 0x20AC | _ => 0x1F600
+            in mkBig (n - 1, cp :: acc) end
+      val big = mkBig (20000, [])
+      val enc = Utf8.implode big
+    in
+      check ("implode empty", Utf8.implode [] = "");
+      check ("implode 20k code points round-trips", Utf8.explode enc = big andalso Utf8.isValid enc);
+      Expect.raises ("implode negative raises Chr", isChr, fn () => Utf8.implode [0x41, ~1]);
+      Expect.raises ("implode surrogate raises Chr", isChr, fn () => Utf8.implode [0xD800]);
+      Expect.raises ("implode above max raises Chr", isChr, fn () => Utf8.implode [0x110000])
+    end
+
   val tests =
     Test.describe "unicode/utf8"
       [Test.it "round-trip" roundTrip, Test.it "lead-widths" leadWidths,
+       Test.it "implode-edges" implodeEdges,
        Test.it "replacements" replacements,
        Test.it "maximal-subparts" maximalSubparts, Test.it "random-bytes" randomBytes,
        Test.it "widths" widths, Test.it "cluster-widths" clusterWidths]

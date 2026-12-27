@@ -7,10 +7,14 @@ signature HEX =
 sig
   (* `encode v` encodes `v` as lowercase hexadecimal text.
 
+     Raises: `Size` if `2 * Word8Vector.length v > CharArray.maxLen`.
+
      Example: `Hex.encode (Word8Vector.fromList [0wxDE, 0wxAD]) = "dead"` *)
   val encode : Word8Vector.vector -> string
 
   (* `encodeUpper v` encodes `v` as uppercase hexadecimal text.
+
+     Raises: `Size` if `2 * Word8Vector.length v > CharArray.maxLen`.
 
      Example: `Hex.encodeUpper (Word8Vector.fromList [0wxDE, 0wxAD]) = "DEAD"` *)
   val encodeUpper : Word8Vector.vector -> string
@@ -18,10 +22,14 @@ sig
   (* `decode s` decodes even-length hexadecimal text `s` into bytes, or `NONE` if malformed. *)
   val decode : string -> Word8Vector.vector option
 
-  (* `encodeString s` encodes raw bytes of `s` as lowercase hexadecimal text. *)
+  (* `encodeString s` encodes raw bytes of `s` as lowercase hexadecimal text.
+
+     Raises: `Size` if `2 * String.size s > CharArray.maxLen`. *)
   val encodeString : string -> string
 
-  (* `encodeStringUpper s` encodes raw bytes of `s` as uppercase hexadecimal text. *)
+  (* `encodeStringUpper s` encodes raw bytes of `s` as uppercase hexadecimal text.
+
+     Raises: `Size` if `2 * String.size s > CharArray.maxLen`. *)
   val encodeStringUpper : string -> string
 
   (* `decodeString s` decodes hexadecimal text `s` into a raw byte string, or `NONE`. *)

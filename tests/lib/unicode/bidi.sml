@@ -182,12 +182,68 @@ struct
                    List.map #startByte vis = [0, 4, 2])
     end
 
+  fun testUax9Regressions () =
+    let
+      (* P2/P3: unmatched leading PDI must not stop paragraph direction detection *)
+      val rUnmatchedPdi = Bidi.resolveLevels Bidi.DirAuto
+        (Vector.fromList [0x2069, 0x05D0])
+      (* X5c FSI skipping nested isolate LRI..PDI to find RTL Alef *)
+      val rFsiNested = Bidi.resolveLevels Bidi.DirLtr
+        (Vector.fromList [0x2068, 0x2066, 0x0041, 0x2069, 0x05D0, 0x2069])
+      (* Empty FSI followed by RTL still yields RTL paragraph *)
+      val rEmptyFsi = Bidi.resolveLevels Bidi.DirAuto
+        (Vector.fromList [0x2068, 0x2069, 0x05D0])
+      (* Deep nested FSI stress test (2000 FSIs + Alef): must run in O(n) and cap at 125 *)
+      val deepFsi = Vector.tabulate (2001, fn i => if i = 2000 then 0x05D0 else 0x2068)
+      val rDeepFsi = Bidi.resolveLevels Bidi.DirLtr deepFsi
+      (* L2 reorderByLevel edge cases *)
+      val negOnly = Bidi.reorderByLevel (fn x => x) [~1, 0, ~3]
+      val negMix = Bidi.reorderByLevel (fn x => x) [~1, 1, 2]
+      val evenOnly = Bidi.reorderByLevel (fn x => x) [2, 4, 4, 2]
+      val nested234 =
+        List.map #1 (Bidi.reorderByLevel #2 [(#"A", 2), (#"B", 4), (#"C", 4), (#"D", 3)])
+      val sparseHuge =
+        List.map #1 (Bidi.reorderByLevel #2 [(#"a", 0), (#"b", 1), (#"c", 1000000), (#"d", 1000000)])
+      val maxIntOk =
+        case Int.maxInt of
+          NONE => true
+        | SOME m =>
+            let
+              val oddM = if m mod 2 = 1 then m else m - 1
+              val evenM = oddM - 1
+              val r1 = List.map #1 (Bidi.reorderByLevel #2 [(#"a", 0), (#"b", oddM), (#"c", oddM)])
+              val r2 = List.map #1 (Bidi.reorderByLevel #2 [(#"a", 0), (#"b", 1), (#"c", evenM), (#"d", evenM)])
+            in
+              r1 = [#"a", #"c", #"b"] andalso r2 = [#"a", #"c", #"d", #"b"]
+            end
+    in
+      Expect.that ("unmatched leading PDI skipped in P2/P3",
+                   #baseLevel rUnmatchedPdi = 1
+                   andalso Vector.sub (#levels rUnmatchedPdi, 0) = 1
+                   andalso Vector.sub (#levels rUnmatchedPdi, 1) = 1);
+      Expect.that ("FSI skips nested LRI..PDI to resolve RTL",
+                   #baseLevel rFsiNested = 0
+                   andalso Vector.sub (#levels rFsiNested, 2) = 2
+                   andalso Vector.sub (#levels rFsiNested, 4) = 1);
+      Expect.that ("empty FSI before RTL yields baseLevel 1",
+                   #baseLevel rEmptyFsi = 1);
+      Expect.that ("2000 nested FSIs cap at maxDepth 125 in O(n)",
+                   #baseLevel rDeepFsi = 0 andalso Vector.sub (#levels rDeepFsi, 2000) = 125);
+      Expect.that ("reorderByLevel handles negative and even-only levels",
+                   negOnly = [~1, 0, ~3] andalso negMix = [~1, 2, 1] andalso evenOnly = [2, 4, 4, 2]);
+      Expect.that ("reorderByLevel nested levels 2/3/4",
+                   nested234 = [#"A", #"D", #"B", #"C"]);
+      Expect.that ("reorderByLevel sparse high levels and Int.maxInt",
+                   sparseHuge = [#"a", #"c", #"d", #"b"] andalso maxIntOk)
+    end
+
   val tests =
     Test.describe "unicode/bidi"
       [Test.it "version" (fn () => Expect.that ("18.0.0", Bidi.version = "18.0.0")),
        Test.it "bidiClass-all" testBidiClassAll,
        Test.it "mirrors-and-brackets" testMirrorsAndBrackets,
-       Test.it "uax9-algorithm" testUax9Algorithm]
+       Test.it "uax9-algorithm" testUax9Algorithm,
+       Test.it "uax9-regressions" testUax9Regressions]
 end
 
 structure BidiMain = Main (struct val name = "unicode/bidi" val tests = BidiTest.tests end)

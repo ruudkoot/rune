@@ -83,15 +83,22 @@ struct
 
   (* what fromString refuses *)
   fun strict () =
-    List.app (fn s => same ("refused " ^ s, text s, NONE))
-      ["", " 1.2.3.4", "1.2.3.4 ", "01.2.3.4", "1.2.3.04", "00.0.0.0", "1.2.3.00", "1.2.3", "1.2", "1",
-       "1.2.3.4.5", "256.0.0.0", "1.2.3.256", "1.2.3.-1", "1..2.3", ".1.2.3", "1.2.3.", "0x1.2.3.4", "1.2.3.4/32",
-       "1.2.3.4:80", "1234.1.1.1", "+1.2.3.4", "1.2.3.4\n", "\2265.1.1.1",
-       "12345::", "1:2:3:4:5:6:7:8:9", "1:2:3:4:5:6:7", "1::2::3", ":1::", "::1:", ":1:2:3:4:5:6:7:8",
-       "1:2:3:4:5:6:7:8:", "1:::2", ":::", "::1%eth0", "fe80::1%1", "[::1]", "::1.2.3", "::1.2.3.4.5", "::01.2.3.4",
-       "::1.02.3.4", "::1.2.3.04", "1.2.3.4::", "::ffff:1.2.3.256", "g::1", "1:2:3:4:5:6:7:8::",
-       "::1:2:3:4:5:6:7:8", "1:2:3:4:5:6:1.2.3.4:5", "1:2:3:4:5:6:7:1.2.3.4", "1:2:3:4:5:1.2.3.4",
-       "::1.2.3.4:5", "-1::", "::-1", "1 ::", "1:: 2", "::0x1"]
+    (List.app (fn s => same ("refused " ^ s, text s, NONE))
+       ["", " 1.2.3.4", "1.2.3.4 ", "01.2.3.4", "1.2.3.04", "00.0.0.0", "1.2.3.00", "1.2.3", "1.2", "1",
+        "1.2.3.4.5", "256.0.0.0", "1.2.3.256", "1.2.3.-1", "1..2.3", ".1.2.3", "1.2.3.", "0x1.2.3.4", "1.2.3.4/32",
+        "1.2.3.4:80", "1234.1.1.1", "+1.2.3.4", "1.2.3.4\n", "\2265.1.1.1",
+        "12345::", "1:2:3:4:5:6:7:8:9", "1:2:3:4:5:6:7", "1::2::3", ":1::", "::1:", ":1:2:3:4:5:6:7:8",
+        "1:2:3:4:5:6:7:8:", "1:::2", ":::", "::1%eth0", "fe80::1%1", "[::1]", "::1.2.3", "::1.2.3.4.5", "::01.2.3.4",
+        "::1.02.3.4", "::1.2.3.04", "1.2.3.4::", "::ffff:1.2.3.256", "g::1", "1:2:3:4:5:6:7:8::",
+        "::1:2:3:4:5:6:7:8", "1:2:3:4:5:6:1.2.3.4:5", "1:2:3:4:5:6:7:1.2.3.4", "1:2:3:4:5:1.2.3.4",
+        "::1.2.3.4:5", "-1::", "::-1", "1 ::", "1:: 2", "::0x1",
+        "010.0.0.1", "192.168.001.1", "::ffff:010.0.0.1", "::00.0.0.0", "::ffff:0.0.0.00"];
+     check ("oversized IPv6 input rejected",
+            IpAddr.fromString (CharVector.tabulate (20000, fn i => if i mod 2 = 0 then #"1" else #":")) = NONE);
+     check ("oversized numeric input rejected",
+            IpAddr.fromString (CharVector.tabulate (20000, fn _ => #"9")) = NONE);
+     check ("oversized dotted input rejected",
+            IpAddr.fromString ("1.2.3.4" ^ CharVector.tabulate (20000, fn _ => #"0")) = NONE))
 
   (* inet_aton's forms, which glibc reads the same way *)
   fun legacyForms () =
@@ -104,7 +111,15 @@ struct
         ("0X7F.0.0.1", SOME "127.0.0.1"), ("0xffffffff", SOME "255.255.255.255"), ("0x100000000", NONE),
         ("00", SOME "0.0.0.0"), ("0x0", SOME "0.0.0.0"), ("1.2.3.4.", NONE), ("1..2", NONE), ("", NONE),
         ("1.2.3.4 ", NONE), ("00x1", NONE), ("1.2.3.0x", NONE), ("99999999999999999999999", NONE),
+        ("037777777777", SOME "255.255.255.255"), ("040000000000", NONE),
+        ("1.0xffffff", SOME "1.255.255.255"), ("1.0x1000000", NONE),
+        ("1.2.0xffff", SOME "1.2.255.255"), ("1.2.0x10000", NONE),
+        ("0x000000000000000000000001", SOME "0.0.0.1"),
         ("192.0.2.1", SOME "192.0.2.1"), ("::ffff:1.2.3.4", SOME "::ffff:1.2.3.4"), ("::1.2.3.04", NONE)];
+     check ("legacy oversized inputs rejected",
+            IpAddr.fromStringLegacy (CharVector.tabulate (20000, fn _ => #"9")) = NONE
+            andalso IpAddr.fromStringLegacy (CharVector.tabulate (20000, fn _ => #".")) = NONE
+            andalso IpAddr.fromStringLegacy (CharVector.tabulate (20000, fn _ => #"a") ^ ":") = NONE);
      check ("legacy agrees with fromString on strict text",
             List.all (fn s => IpAddr.fromStringLegacy s = IpAddr.fromString s)
                      ["0.0.0.0", "192.0.2.1", "255.255.255.255", "::", "2001:db8::1", "::ffff:10.0.0.1"]))
@@ -176,6 +191,10 @@ struct
                             andalso IpAddr.compare (addr "1::1", addr "1::1") = EQUAL);
      check ("hash of equal addresses", IpAddr.hash (addr "2001:db8::1") = IpAddr.hash (addr "2001:DB8:0::1"));
      check ("hash tells versions apart", IpAddr.hash (addr "1.2.3.4") <> IpAddr.hash (addr "::ffff:1.2.3.4"));
+     check ("hash diffuses bit 31 and upper bits",
+            IpAddr.hash (addr "10.0.0.1") <> IpAddr.hash (addr "138.0.0.1")
+            andalso IpAddr.hash (addr "0.0.0.1") <> IpAddr.hash (addr "128.0.0.1")
+            andalso Word.>> (IpAddr.hash (addr "10.0.0.0"), 0w16) <> Word.>> (IpAddr.hash (addr "10.0.0.1"), 0w16));
      check ("succ", IpAddr.succ (addr "192.0.2.255") = SOME (addr "192.0.3.0")
                     andalso IpAddr.succ IpAddr.broadcast = NONE
                     andalso IpAddr.succ (addr "::ffff:ffff:ffff") = SOME (addr "::1:0:0:0")

@@ -7,17 +7,13 @@ struct
   val size = 20
   val blockSize = 64
 
-  type context = {h : Word32.word vector, pending : Word8Vector.vector, length : IntInf.int}
-
-  val emptyBytes : Word8Vector.vector = Word8Vector.fromList []
-  val i8 : IntInf.int = IntInf.fromInt 8
-  val i64 : IntInf.int = IntInf.fromInt 64
-  val i256 : IntInf.int = IntInf.fromInt 256
+  type state5 = Word32.word * Word32.word * Word32.word * Word32.word * Word32.word
+  type context = {h : state5, pending : string, byteLen : Word64.word}
 
   val empty : context =
-    {h = Vector.fromList [0wx67452301, 0wxefcdab89, 0wx98badcfe, 0wx10325476, 0wxc3d2e1f0],
-     pending = emptyBytes,
-     length = IntInf.fromInt 0}
+    {h = (0wx67452301, 0wxefcdab89, 0wx98badcfe, 0wx10325476, 0wxc3d2e1f0),
+     pending = "",
+     byteLen = 0w0}
 
   infix 6 ++
   fun a ++ b = Word32.+ (a, b)
@@ -25,14 +21,30 @@ struct
   val orb = Word32.orb
   val xorb = Word32.xorb
   val notb = Word32.notb
-  fun rotl (x, n) = orb (Word32.<< (x, Word.fromInt n), Word32.>> (x, Word.fromInt (32 - n)))
+  fun rotl1 x = orb (Word32.<< (x, 0w1), Word32.>> (x, 0w31))
+  fun rotl5 x = orb (Word32.<< (x, 0w5), Word32.>> (x, 0w27))
+  fun rotl30 x = orb (Word32.<< (x, 0w30), Word32.>> (x, 0w2))
 
   fun packBe32 (b0, b1, b2, b3) =
     orb (orb (Word32.<< (b0, 0w24), Word32.<< (b1, 0w16)),
          orb (Word32.<< (b2, 0w8), b3))
 
-  fun compressWords (h : Word32.word vector, w : Word32.word array) =
+  fun compressBlock ((h0, h1, h2, h3, h4) : state5, w : Word32.word array, s : string, off : int) : state5 =
     let
+      fun load t =
+        if t = 16 then ()
+        else
+          let
+            val p = off + 4 * t
+            val b0 = Word32.fromInt (Char.ord (String.sub (s, p)))
+            val b1 = Word32.fromInt (Char.ord (String.sub (s, p + 1)))
+            val b2 = Word32.fromInt (Char.ord (String.sub (s, p + 2)))
+            val b3 = Word32.fromInt (Char.ord (String.sub (s, p + 3)))
+          in
+            Array.update (w, t, packBe32 (b0, b1, b2, b3));
+            load (t + 1)
+          end
+      val () = load 0
       fun expand t =
         if t = 80 then ()
         else
@@ -40,7 +52,7 @@ struct
             val x = xorb (xorb (Array.sub (w, t - 3), Array.sub (w, t - 8)),
                           xorb (Array.sub (w, t - 14), Array.sub (w, t - 16)))
           in
-            Array.update (w, t, rotl (x, 1));
+            Array.update (w, t, rotl1 x);
             expand (t + 1)
           end
       val () = expand 16
@@ -53,171 +65,116 @@ struct
               else if t < 40 then (xorb (xorb (b, c), d), 0wx6ed9eba1)
               else if t < 60 then (xorb (xorb (andb (b, c), andb (b, d)), andb (c, d)), 0wx8f1bbcdc)
               else (xorb (xorb (b, c), d), 0wxca62c1d6)
-            val tmp = rotl (a, 5) ++ f ++ e ++ k ++ Array.sub (w, t)
+            val tmp = rotl5 a ++ f ++ e ++ k ++ Array.sub (w, t)
           in
-            round (t + 1, tmp, a, rotl (b, 30), c, d)
+            round (t + 1, tmp, a, rotl30 b, c, d)
           end
-      fun hv j = Vector.sub (h, j)
-      val (a, b, c, d, e) = round (0, hv 0, hv 1, hv 2, hv 3, hv 4)
+      val (a, b, c, d, e) = round (0, h0, h1, h2, h3, h4)
     in
-      Vector.fromList [hv 0 ++ a, hv 1 ++ b, hv 2 ++ c, hv 3 ++ d, hv 4 ++ e]
+      (h0 ++ a, h1 ++ b, h2 ++ c, h3 ++ d, h4 ++ e)
     end
 
-  fun compressVec (h : Word32.word vector, v : Word8Vector.vector, off : int) =
-    let
-      val w = Array.array (80, 0w0 : Word32.word)
-      fun byte j = Word32.fromInt (Word8.toInt (Word8Vector.sub (v, off + j)))
-      fun load t =
-        if t = 16 then ()
+  fun updateSubstr (c as {h, pending, byteLen} : context, s : string, start : int, n : int) : context =
+    if n = 0 then c
+    else
+      let
+        val plen = String.size pending
+        val newLen = Word64.+ (byteLen, Word64.fromInt n)
+      in
+        if n < 64 - plen then
+          let
+            val chunk =
+              if start = 0 andalso n = String.size s then s
+              else String.substring (s, start, n)
+          in
+            {h = h,
+             pending = if plen = 0 then chunk else pending ^ chunk,
+             byteLen = newLen}
+          end
         else
-          (Array.update (w, t, packBe32 (byte (4 * t), byte (4 * t + 1), byte (4 * t + 2), byte (4 * t + 3)));
-           load (t + 1))
-    in
-      load 0;
-      compressWords (h, w)
-    end
+          let
+            val w = Array.array (80, 0w0 : Word32.word)
+            val (h1, pos, rem) =
+              if plen = 0 then (h, start, n)
+              else
+                let
+                  val take = 64 - plen
+                  val blk = pending ^ String.substring (s, start, take)
+                in
+                  (compressBlock (h, w, blk, 0), start + take, n - take)
+                end
+            val blocks = rem div 64
+            val limit = pos + 64 * blocks
+            fun go (off, hh) =
+              if off = limit then hh
+              else go (off + 64, compressBlock (hh, w, s, off))
+            val h2 = go (pos, h1)
+            val tailLen = rem - 64 * blocks
+            val pending' =
+              if tailLen = 0 then ""
+              else String.substring (s, limit, tailLen)
+          in
+            {h = h2, pending = pending', byteLen = newLen}
+          end
+      end
 
-  fun compressStr (h : Word32.word vector, s : string, off : int) =
-    let
-      val w = Array.array (80, 0w0 : Word32.word)
-      fun byte j = Word32.fromInt (Char.ord (String.sub (s, off + j)))
-      fun load t =
-        if t = 16 then ()
-        else
-          (Array.update (w, t, packBe32 (byte (4 * t), byte (4 * t + 1), byte (4 * t + 2), byte (4 * t + 3)));
-           load (t + 1))
-    in
-      load 0;
-      compressWords (h, w)
-    end
-
-  fun updateSlice (c as {h, pending, length} : context, sl : Word8VectorSlice.slice) : context =
+  fun updateSlice (c : context, sl : Word8VectorSlice.slice) : context =
     let
       val (v, start, n) = Word8VectorSlice.base sl
     in
-      if n = 0 then c
-      else
-        let
-          val plen = Word8Vector.length pending
-          val newLength = IntInf.+ (length, IntInf.fromInt n)
-        in
-          if n < 64 - plen then
-            {h = h,
-             pending = Word8Vector.tabulate (plen + n, fn i =>
-               if i < plen then Word8Vector.sub (pending, i)
-               else Word8Vector.sub (v, start + i - plen)),
-             length = newLength}
-          else
-            let
-              val (h1, pos, rem) =
-                if plen = 0 then (h, start, n)
-                else
-                  let
-                    val take = 64 - plen
-                    val blk = Word8Vector.tabulate (64, fn i =>
-                      if i < plen then Word8Vector.sub (pending, i)
-                      else Word8Vector.sub (v, start + i - plen))
-                  in
-                    (compressVec (h, blk, 0), start + take, n - take)
-                  end
-              val blocks = rem div 64
-              fun go (j, hh) =
-                if j = blocks then hh
-                else go (j + 1, compressVec (hh, v, pos + 64 * j))
-              val h2 = go (0, h1)
-              val tailStart = pos + 64 * blocks
-              val tailLen = rem - 64 * blocks
-              val pending' =
-                if tailLen = 0 then emptyBytes
-                else Word8Vector.tabulate (tailLen, fn i => Word8Vector.sub (v, tailStart + i))
-            in
-              {h = h2, pending = pending', length = newLength}
-            end
-        end
+      updateSubstr (c, Byte.bytesToString v, start, n)
     end
 
   fun update (c : context, v : Word8Vector.vector) : context =
-    updateSlice (c, Word8VectorSlice.full v)
-
-  fun updateString (c as {h, pending, length} : context, s : string) : context =
     let
-      val n = String.size s
+      val s = Byte.bytesToString v
     in
-      if n = 0 then c
-      else
-        let
-          val plen = Word8Vector.length pending
-          val newLength = IntInf.+ (length, IntInf.fromInt n)
-        in
-          if n < 64 - plen then
-            {h = h,
-             pending = Word8Vector.tabulate (plen + n, fn i =>
-               if i < plen then Word8Vector.sub (pending, i)
-               else Word8.fromInt (Char.ord (String.sub (s, i - plen)))),
-             length = newLength}
-          else
-            let
-              val (h1, pos, rem) =
-                if plen = 0 then (h, 0, n)
-                else
-                  let
-                    val take = 64 - plen
-                    val blk = Word8Vector.tabulate (64, fn i =>
-                      if i < plen then Word8Vector.sub (pending, i)
-                      else Word8.fromInt (Char.ord (String.sub (s, i - plen))))
-                  in
-                    (compressVec (h, blk, 0), take, n - take)
-                  end
-              val blocks = rem div 64
-              fun go (j, hh) =
-                if j = blocks then hh
-                else go (j + 1, compressStr (hh, s, pos + 64 * j))
-              val h2 = go (0, h1)
-              val tailStart = pos + 64 * blocks
-              val tailLen = rem - 64 * blocks
-              val pending' =
-                if tailLen = 0 then emptyBytes
-                else Word8Vector.tabulate (tailLen, fn i => Word8.fromInt (Char.ord (String.sub (s, tailStart + i))))
-            in
-              {h = h2, pending = pending', length = newLength}
-            end
-        end
+      updateSubstr (c, s, 0, String.size s)
     end
 
-  fun finishWords ({h, pending, length} : context) : Word32.word vector =
+  fun updateString (c : context, s : string) : context =
+    updateSubstr (c, s, 0, String.size s)
+
+  fun finishState ({h, pending, byteLen} : context) : state5 =
     let
-      val bits = IntInf.* (length, i8)
-      val zeros = IntInf.toInt (IntInf.mod (IntInf.- (IntInf.fromInt 55, IntInf.mod (length, i64)) + i64, i64))
-      fun lenByte i =
-        let
-          fun shift (0, v) = v
-            | shift (k, v) = shift (k - 1, IntInf.div (v, i256))
-        in
-          Word8.fromInt (IntInf.toInt (IntInf.mod (shift (7 - i, bits), i256)))
-        end
-      val pad = Word8Vector.tabulate (1 + zeros + 8, fn i =>
-        if i = 0 then 0wx80
-        else if i <= zeros then 0w0
-        else lenByte (i - 1 - zeros))
-      val final = Word8Vector.concat [pending, pad]
-      val blocks = Word8Vector.length final div 64
-      fun go (j, hh) =
-        if j = blocks then hh
-        else go (j + 1, compressVec (hh, final, 64 * j))
+      val plen = String.size pending
+      val finalLen = if plen < 56 then 64 else 128
+      val bits = Word64.<< (byteLen, 0w3)
+      val lenOff = finalLen - 8
+      val finalBlk = CharVector.tabulate (finalLen, fn i =>
+        if i < plen then String.sub (pending, i)
+        else if i = plen then Char.chr 0x80
+        else if i < lenOff then #"\000"
+        else
+          let
+            val k = i - lenOff
+            val sh = Word.fromInt (56 - 8 * k)
+          in
+            Char.chr (Word64.toInt (Word64.andb (Word64.>> (bits, sh), 0wxFF)))
+          end)
+      val w = Array.array (80, 0w0 : Word32.word)
+      val h1 = compressBlock (h, w, finalBlk, 0)
     in
-      go (0, h)
+      if finalLen = 64 then h1
+      else compressBlock (h1, w, finalBlk, 64)
     end
 
   fun finish (c : context) : Word8Vector.vector =
     let
-      val out = finishWords c
+      val (h0, h1, h2, h3, h4) = finishState c
     in
       Word8Vector.tabulate (20, fn i =>
         let
-          val w = Vector.sub (out, i div 4)
+          val w =
+            case i div 4 of
+              0 => h0
+            | 1 => h1
+            | 2 => h2
+            | 3 => h3
+            | _ => h4
           val shift = Word.fromInt (24 - 8 * (i mod 4))
         in
-          Word8.fromInt (Word32.toInt (Word32.andb (Word32.>> (w, shift), 0wxFF)))
+          Word8.fromInt (Word32.toInt (andb (Word32.>> (w, shift), 0wxFF)))
         end)
     end
 

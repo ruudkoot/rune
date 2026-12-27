@@ -85,15 +85,22 @@
      "kind": "val",
      "name": "digest",
      "spec": "val digest : {outLen : int, key : Word8Vector.vector, data : Word8Vector.vector} -> Word8Vector.vector",
-     "doc": "`digest {outLen, key, data}` computes the BLAKE2 digest or keyed MAC in one shot.\n\n**Example** `Word8Vector.length (Blake2b.digest {outLen = 32, key = Word8Vector.fromList [], data = Word8Vector.fromList []}) = 32`\n\n",
+     "doc": "`digest {outLen, key, data}` computes the BLAKE2 digest or keyed MAC in one shot.\n\n**Raises** `Size` if `outLen` or `key` length is out of range.\n\n**Example** `Word8Vector.length (Blake2b.digest {outLen = 32, key = Word8Vector.fromList [], data = Word8Vector.fromList []}) = 32`\n\n",
      "page": "sig/BLAKE2.md#val-digest"
     },
     {
      "kind": "val",
      "name": "digestHex",
      "spec": "val digestHex : {outLen : int, key : Word8Vector.vector, data : Word8Vector.vector} -> string",
-     "doc": "`digestHex {outLen, key, data}` computes the BLAKE2 digest as lowercase hex.\n\n",
+     "doc": "`digestHex {outLen, key, data}` computes the BLAKE2 digest as lowercase hex.\n\n**Raises** `Size` if `outLen` or `key` length is out of range.\n\n",
      "page": "sig/BLAKE2.md#val-digesthex"
+    },
+    {
+     "kind": "val",
+     "name": "verify",
+     "spec": "val verify : {outLen : int, key : Word8Vector.vector, data : Word8Vector.vector, tag : Word8Vector.vector} -> bool",
+     "doc": "`verify {outLen, key, data, tag}` tests in constant time whether `tag` equals `digest {outLen = outLen, key = key, data = data}`.\n\n**Raises** `Size` if `outLen` or `key` length is out of range.\n\n**Example** `Blake2b.verify {outLen = 32, key = Byte.stringToBytes \"k\", data = Byte.stringToBytes \"m\", tag = Blake2b.digest {outLen = 32, key = Byte.stringToBytes \"k\", data = Byte.stringToBytes \"m\"}}`\n\n",
+     "page": "sig/BLAKE2.md#val-verify"
     }
    ]
   },
@@ -105,14 +112,14 @@
      "kind": "val",
      "name": "equal",
      "spec": "val equal : string * string -> bool",
-     "doc": "`equal (a, b)` tests byte-string equality inspecting every byte when lengths match.\n\n**Example** `ConstantTime.equal (\"abc\", \"abc\") andalso not (ConstantTime.equal (\"abc\", \"abd\"))`\n\n",
+     "doc": "`equal (a, b)` tests byte-string equality in time proportional to `String.size b`, inspecting every byte without early exit.\n\n**Example** `ConstantTime.equal (\"abc\", \"abc\") andalso not (ConstantTime.equal (\"abc\", \"abd\"))`\n\n",
      "page": "sig/CONSTANT_TIME.md#val-equal"
     },
     {
      "kind": "val",
      "name": "equalBytes",
      "spec": "val equalBytes : Word8Vector.vector * Word8Vector.vector -> bool",
-     "doc": "`equalBytes (a, b)` tests `Word8Vector.vector` equality inspecting every byte when lengths match.\n\n",
+     "doc": "`equalBytes (a, b)` tests `Word8Vector.vector` equality in time proportional to `Word8Vector.length b`, inspecting every byte without early exit.\n\n",
      "page": "sig/CONSTANT_TIME.md#val-equalbytes"
     },
     {
@@ -140,21 +147,21 @@
      "kind": "val",
      "name": "selectByte",
      "spec": "val selectByte : Word8.word * Word8.word * Word8.word -> Word8.word",
-     "doc": "`selectByte (cond, a, b)` returns `a` when `cond = 0w1` and `b` when `cond = 0w0`.\n\n**Example** `ConstantTime.selectByte (0w1, 0wxAA, 0wx55) = 0wxAA andalso ConstantTime.selectByte (0w0, 0wxAA, 0wx55) = 0wx55`\n\n",
+     "doc": "`selectByte (cond, a, b)` returns `a` when `cond <> 0w0` and `b` when `cond = 0w0`, without secret-dependent branches.\n\n**Example** `ConstantTime.selectByte (0w1, 0wxAA, 0wx55) = 0wxAA andalso ConstantTime.selectByte (0w0, 0wxAA, 0wx55) = 0wx55`\n\n",
      "page": "sig/CONSTANT_TIME.md#val-selectbyte"
     },
     {
      "kind": "val",
      "name": "selectWord32",
      "spec": "val selectWord32 : Word32.word * Word32.word * Word32.word -> Word32.word",
-     "doc": "`selectWord32 (cond, a, b)` returns `a` when `cond = 0w1` and `b` when `cond = 0w0`.\n\n**Example** `ConstantTime.selectWord32 (0w1, 0w10, 0w20) = 0w10`\n\n",
+     "doc": "`selectWord32 (cond, a, b)` returns `a` when `cond <> 0w0` and `b` when `cond = 0w0`, without secret-dependent branches.\n\n**Example** `ConstantTime.selectWord32 (0w1, 0w10, 0w20) = 0w10`\n\n",
      "page": "sig/CONSTANT_TIME.md#val-selectword32"
     },
     {
      "kind": "val",
      "name": "selectWord64",
      "spec": "val selectWord64 : Word64.word * Word64.word * Word64.word -> Word64.word",
-     "doc": "`selectWord64 (cond, a, b)` returns `a` when `cond = 0w1` and `b` when `cond = 0w0`.\n\n**Example** `ConstantTime.selectWord64 (0w0, 0w10, 0w20) = 0w20`\n\n",
+     "doc": "`selectWord64 (cond, a, b)` returns `a` when `cond <> 0w0` and `b` when `cond = 0w0`, without secret-dependent branches.\n\n**Example** `ConstantTime.selectWord64 (0w0, 0w10, 0w20) = 0w20`\n\n",
      "page": "sig/CONSTANT_TIME.md#val-selectword64"
     },
     {
@@ -391,6 +398,13 @@
      "spec": "val macString : {key : string, message : string} -> Word8Vector.vector",
      "doc": "`macString {key, message}` computes the raw MAC over string inputs and returns raw bytes.\n\n",
      "page": "sig/HMAC.md#val-macstring"
+    },
+    {
+     "kind": "val",
+     "name": "verify",
+     "spec": "val verify : {key : Word8Vector.vector, message : Word8Vector.vector, tag : Word8Vector.vector} -> bool",
+     "doc": "`verify {key, message, tag}` tests in constant time whether `tag` equals `mac {key = key, message = message}`.\n\n**Example** `HmacSha256.verify {key = Byte.stringToBytes \"k\", message = Byte.stringToBytes \"m\", tag = HmacSha256.mac {key = Byte.stringToBytes \"k\", message = Byte.stringToBytes \"m\"}}`\n\n",
+     "page": "sig/HMAC.md#val-verify"
     }
    ]
   },
@@ -402,7 +416,7 @@
      "kind": "val",
      "name": "derive",
      "spec": "val derive : {\n  password : Word8Vector.vector,\n  salt : Word8Vector.vector,\n  iterations : int,\n  dkLen : int\n} -> Word8Vector.vector",
-     "doc": "`derive {password, salt, iterations, dkLen}` derives a `dkLen`\\-byte key.\n\n**Raises** `Domain` if `iterations <= 0`.\n\n**Raises** `Size` if `dkLen < 0`.\n\n**Example** `Word8Vector.length (Pbkdf2Sha256.derive {password = Byte.stringToBytes \"password\", salt = Byte.stringToBytes \"salt\", iterations = 1, dkLen = 20}) = 20`\n\n",
+     "doc": "`derive {password, salt, iterations, dkLen}` derives a `dkLen`\\-byte key.\n\n**Raises** `Domain` if `iterations <= 0`.\n\n**Raises** `Size` if `dkLen < 0`, `dkLen > Word8Vector.maxLen`, or `dkLen > (2^32 - 1) * hLen` (RFC 8018).\n\n**Example** `Word8Vector.length (Pbkdf2Sha256.derive {password = Byte.stringToBytes \"password\", salt = Byte.stringToBytes \"salt\", iterations = 1, dkLen = 20}) = 20`\n\n",
      "page": "sig/PBKDF2.md#val-derive"
     }
    ]
@@ -471,7 +485,7 @@
      "kind": "val",
      "name": "hashBytes",
      "spec": "val hashBytes : Word8Vector.vector * int -> Word8Vector.vector",
-     "doc": "`hashBytes (v, outLen)` absorbs `v` and squeezes `outLen` bytes in one shot.\n\n**Example** `Word8Vector.length (Shake128.hashBytes (Word8Vector.fromList [], 32)) = 32`\n\n",
+     "doc": "`hashBytes (v, outLen)` absorbs `v` and squeezes `outLen` bytes in one shot.\n\n**Raises** `Size` if `outLen < 0`.\n\n**Example** `Word8Vector.length (Shake128.hashBytes (Word8Vector.fromList [], 32)) = 32`\n\n",
      "page": "sig/XOF.md#val-hashbytes"
     }
    ]

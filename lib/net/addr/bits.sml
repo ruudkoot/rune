@@ -67,9 +67,11 @@ struct
     if w = 0w0 then 32
     else
       let
-        fun step ((w, n), s) =
-          if Word32.>> (w, Word.fromInt (32 - s)) = 0w0 then (Word32.<< (w, Word.fromInt s), n + s) else (w, n)
-      in #2 (List.foldl (fn (s, acc) => step (acc, s)) (w, 0) [16, 8, 4, 2, 1]) end
+        val (w, n) = if Word32.>> (w, 0w16) = 0w0 then (Word32.<< (w, 0w16), 16) else (w, 0)
+        val (w, n) = if Word32.>> (w, 0w24) = 0w0 then (Word32.<< (w, 0w8), n + 8) else (w, n)
+        val (w, n) = if Word32.>> (w, 0w28) = 0w0 then (Word32.<< (w, 0w4), n + 4) else (w, n)
+        val (w, n) = if Word32.>> (w, 0w30) = 0w0 then (Word32.<< (w, 0w2), n + 2) else (w, n)
+      in if Word32.>> (w, 0w31) = 0w0 then n + 1 else n end
 
   fun ctz (w : Word32.word) =
     if w = 0w0 then 32 else 31 - clz (Word32.andb (w, 0w0 - w))
@@ -118,28 +120,14 @@ struct
   (* the difference modulo 2^128 *)
   fun sub (x, y) = #1 (add (#1 (add (x, notb y)), one))
 
-  fun pow2 k = span (127 - k, 1)
-
   fun fromWord32 w : bits = (0w0, 0w0, 0w0, w)
-
-  val w16 = IntInf.fromInt 65536
-
-  fun wordToInf (w : Word32.word) =
-    IntInf.+ (IntInf.* (IntInf.fromInt (Word32.toInt (Word32.>> (w, 0w16))), w16),
-              IntInf.fromInt (Word32.toInt (Word32.andb (w, 0wxFFFF))))
-
-  (* the word of a number below 2^32 *)
-  fun infToWord (n : IntInf.int) : Word32.word =
-    Word32.orb (Word32.<< (Word32.fromInt (IntInf.toInt (IntInf.div (n, w16))), 0w16),
-                Word32.fromInt (IntInf.toInt (IntInf.mod (n, w16))))
-
-  fun toInf ((a, b, c, d) : bits) =
-    List.foldl (fn (w, acc) => IntInf.+ (IntInf.* (acc, IntInf.* (w16, w16)), wordToInf w))
-               (IntInf.fromInt 0) [a, b, c, d]
 
   (* A stable merge sort. *)
   fun sort cmp l =
     let
+      fun splitAt (xs, 0, acc) = (List.rev acc, xs)
+        | splitAt (x :: xs, n, acc) = splitAt (xs, n - 1, x :: acc)
+        | splitAt ([], _, acc) = (List.rev acc, [])
       fun merge (xs, ys, acc) =
         case (xs, ys) of
           ([], _) => List.revAppend (acc, ys)
@@ -149,7 +137,9 @@ struct
       fun go (l, n) =
         if n <= 1 then l
         else
-          let val h = n div 2
-          in merge (go (List.take (l, h), h), go (List.drop (l, h), n - h), []) end
+          let
+            val h = n div 2
+            val (left, right) = splitAt (l, h, [])
+          in merge (go (left, h), go (right, n - h), []) end
     in go (l, List.length l) end
 end

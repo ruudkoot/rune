@@ -30,9 +30,20 @@ struct
     let
       val (v, start, len) = Word8VectorSlice.base sl
       val stop = start + len
-      fun lp (i, c) =
+      fun tail (i, c) =
         if i >= stop then c
-        else lp (i + 1, Word8Vector.sub (table, Word8.toInt (Word8.xorb (c, Word8Vector.sub (v, i)))))
+        else tail (i + 1, Word8Vector.sub (table, Word8.toInt (Word8.xorb (c, Word8Vector.sub (v, i)))))
+      fun lp (i, c) =
+        if stop - i >= 4 then
+          let
+            val c1 = Word8Vector.sub (table, Word8.toInt (Word8.xorb (c, Word8Vector.sub (v, i))))
+            val c2 = Word8Vector.sub (table, Word8.toInt (Word8.xorb (c1, Word8Vector.sub (v, i + 1))))
+            val c3 = Word8Vector.sub (table, Word8.toInt (Word8.xorb (c2, Word8Vector.sub (v, i + 2))))
+            val c4 = Word8Vector.sub (table, Word8.toInt (Word8.xorb (c3, Word8Vector.sub (v, i + 3))))
+          in
+            lp (i + 4, c4)
+          end
+        else tail (i, c)
     in
       lp (start, crc0)
     end
@@ -44,9 +55,20 @@ struct
     let
       val (arr, start, len) = Word8ArraySlice.base sl
       val stop = start + len
-      fun lp (i, c) =
+      fun tail (i, c) =
         if i >= stop then c
-        else lp (i + 1, Word8Vector.sub (table, Word8.toInt (Word8.xorb (c, Word8Array.sub (arr, i)))))
+        else tail (i + 1, Word8Vector.sub (table, Word8.toInt (Word8.xorb (c, Word8Array.sub (arr, i)))))
+      fun lp (i, c) =
+        if stop - i >= 4 then
+          let
+            val c1 = Word8Vector.sub (table, Word8.toInt (Word8.xorb (c, Word8Array.sub (arr, i))))
+            val c2 = Word8Vector.sub (table, Word8.toInt (Word8.xorb (c1, Word8Array.sub (arr, i + 1))))
+            val c3 = Word8Vector.sub (table, Word8.toInt (Word8.xorb (c2, Word8Array.sub (arr, i + 2))))
+            val c4 = Word8Vector.sub (table, Word8.toInt (Word8.xorb (c3, Word8Array.sub (arr, i + 3))))
+          in
+            lp (i + 4, c4)
+          end
+        else tail (i, c)
     in
       lp (start, crc0)
     end

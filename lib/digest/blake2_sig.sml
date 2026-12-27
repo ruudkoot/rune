@@ -40,9 +40,20 @@ sig
 
   (* `digest {outLen, key, data}` computes the BLAKE2 digest or keyed MAC in one shot.
 
+     Raises: `Size` if `outLen` or `key` length is out of range.
+
      Example: `Word8Vector.length (Blake2b.digest {outLen = 32, key = Word8Vector.fromList [], data = Word8Vector.fromList []}) = 32` *)
   val digest : {outLen : int, key : Word8Vector.vector, data : Word8Vector.vector} -> Word8Vector.vector
 
-  (* `digestHex {outLen, key, data}` computes the BLAKE2 digest as lowercase hex. *)
+  (* `digestHex {outLen, key, data}` computes the BLAKE2 digest as lowercase hex.
+
+     Raises: `Size` if `outLen` or `key` length is out of range. *)
   val digestHex : {outLen : int, key : Word8Vector.vector, data : Word8Vector.vector} -> string
+
+  (* `verify {outLen, key, data, tag}` tests in constant time whether `tag` equals `digest {outLen = outLen, key = key, data = data}`.
+
+     Raises: `Size` if `outLen` or `key` length is out of range.
+
+     Example: `Blake2b.verify {outLen = 32, key = Byte.stringToBytes "k", data = Byte.stringToBytes "m", tag = Blake2b.digest {outLen = 32, key = Byte.stringToBytes "k", data = Byte.stringToBytes "m"}}` *)
+  val verify : {outLen : int, key : Word8Vector.vector, data : Word8Vector.vector, tag : Word8Vector.vector} -> bool
 end

@@ -15,14 +15,25 @@ struct
     let
       val (v, start, len) = Word8VectorSlice.base sl
       val stop = start + len
-      fun go (i, acc) =
+      fun tail (i, acc) =
         if i >= stop then acc
         else
           let
             val b = Word32.fromInt (Word8.toInt (Word8Vector.sub (v, i)))
           in
-            go (i + 1, Word32.* (Word32.xorb (acc, b), prime))
+            tail (i + 1, Word32.* (Word32.xorb (acc, b), prime))
           end
+      fun go (i, acc) =
+        if stop - i >= 4 then
+          let
+            val h1 = Word32.* (Word32.xorb (acc, Word32.fromInt (Word8.toInt (Word8Vector.sub (v, i)))), prime)
+            val h2 = Word32.* (Word32.xorb (h1, Word32.fromInt (Word8.toInt (Word8Vector.sub (v, i + 1)))), prime)
+            val h3 = Word32.* (Word32.xorb (h2, Word32.fromInt (Word8.toInt (Word8Vector.sub (v, i + 2)))), prime)
+            val h4 = Word32.* (Word32.xorb (h3, Word32.fromInt (Word8.toInt (Word8Vector.sub (v, i + 3)))), prime)
+          in
+            go (i + 4, h4)
+          end
+        else tail (i, acc)
     in
       go (start, h)
     end
@@ -34,14 +45,25 @@ struct
     let
       val (arr, start, len) = Word8ArraySlice.base sl
       val stop = start + len
-      fun go (i, acc) =
+      fun tail (i, acc) =
         if i >= stop then acc
         else
           let
             val b = Word32.fromInt (Word8.toInt (Word8Array.sub (arr, i)))
           in
-            go (i + 1, Word32.* (Word32.xorb (acc, b), prime))
+            tail (i + 1, Word32.* (Word32.xorb (acc, b), prime))
           end
+      fun go (i, acc) =
+        if stop - i >= 4 then
+          let
+            val h1 = Word32.* (Word32.xorb (acc, Word32.fromInt (Word8.toInt (Word8Array.sub (arr, i)))), prime)
+            val h2 = Word32.* (Word32.xorb (h1, Word32.fromInt (Word8.toInt (Word8Array.sub (arr, i + 1)))), prime)
+            val h3 = Word32.* (Word32.xorb (h2, Word32.fromInt (Word8.toInt (Word8Array.sub (arr, i + 2)))), prime)
+            val h4 = Word32.* (Word32.xorb (h3, Word32.fromInt (Word8.toInt (Word8Array.sub (arr, i + 3)))), prime)
+          in
+            go (i + 4, h4)
+          end
+        else tail (i, acc)
     in
       go (start, h)
     end
@@ -55,19 +77,7 @@ struct
     updateSlice (init, sl)
 
   fun computeString (s : string) : value =
-    let
-      val n = String.size s
-      fun go (i, acc) =
-        if i >= n then acc
-        else
-          let
-            val b = Word32.fromInt (Char.ord (String.sub (s, i)))
-          in
-            go (i + 1, Word32.* (Word32.xorb (acc, b), prime))
-          end
-    in
-      go (0, init)
-    end
+    compute (Byte.stringToBytes s)
 end
 
 (* Implements: CHECKSUM where type value = Word64.word *)
@@ -85,14 +95,25 @@ struct
     let
       val (v, start, len) = Word8VectorSlice.base sl
       val stop = start + len
-      fun go (i, acc) =
+      fun tail (i, acc) =
         if i >= stop then acc
         else
           let
             val b = Word64.fromInt (Word8.toInt (Word8Vector.sub (v, i)))
           in
-            go (i + 1, Word64.* (Word64.xorb (acc, b), prime))
+            tail (i + 1, Word64.* (Word64.xorb (acc, b), prime))
           end
+      fun go (i, acc) =
+        if stop - i >= 4 then
+          let
+            val h1 = Word64.* (Word64.xorb (acc, Word64.fromInt (Word8.toInt (Word8Vector.sub (v, i)))), prime)
+            val h2 = Word64.* (Word64.xorb (h1, Word64.fromInt (Word8.toInt (Word8Vector.sub (v, i + 1)))), prime)
+            val h3 = Word64.* (Word64.xorb (h2, Word64.fromInt (Word8.toInt (Word8Vector.sub (v, i + 2)))), prime)
+            val h4 = Word64.* (Word64.xorb (h3, Word64.fromInt (Word8.toInt (Word8Vector.sub (v, i + 3)))), prime)
+          in
+            go (i + 4, h4)
+          end
+        else tail (i, acc)
     in
       go (start, h)
     end
@@ -104,14 +125,25 @@ struct
     let
       val (arr, start, len) = Word8ArraySlice.base sl
       val stop = start + len
-      fun go (i, acc) =
+      fun tail (i, acc) =
         if i >= stop then acc
         else
           let
             val b = Word64.fromInt (Word8.toInt (Word8Array.sub (arr, i)))
           in
-            go (i + 1, Word64.* (Word64.xorb (acc, b), prime))
+            tail (i + 1, Word64.* (Word64.xorb (acc, b), prime))
           end
+      fun go (i, acc) =
+        if stop - i >= 4 then
+          let
+            val h1 = Word64.* (Word64.xorb (acc, Word64.fromInt (Word8.toInt (Word8Array.sub (arr, i)))), prime)
+            val h2 = Word64.* (Word64.xorb (h1, Word64.fromInt (Word8.toInt (Word8Array.sub (arr, i + 1)))), prime)
+            val h3 = Word64.* (Word64.xorb (h2, Word64.fromInt (Word8.toInt (Word8Array.sub (arr, i + 2)))), prime)
+            val h4 = Word64.* (Word64.xorb (h3, Word64.fromInt (Word8.toInt (Word8Array.sub (arr, i + 3)))), prime)
+          in
+            go (i + 4, h4)
+          end
+        else tail (i, acc)
     in
       go (start, h)
     end
@@ -125,17 +157,5 @@ struct
     updateSlice (init, sl)
 
   fun computeString (s : string) : value =
-    let
-      val n = String.size s
-      fun go (i, acc) =
-        if i >= n then acc
-        else
-          let
-            val b = Word64.fromInt (Char.ord (String.sub (s, i)))
-          in
-            go (i + 1, Word64.* (Word64.xorb (acc, b), prime))
-          end
-    in
-      go (0, init)
-    end
+    compute (Byte.stringToBytes s)
 end

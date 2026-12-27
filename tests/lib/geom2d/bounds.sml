@@ -176,12 +176,36 @@ struct
                                | Geom2d.EmptyBox => false))
     end
 
+  fun shiftedLargeOffsetRegressions () =
+    let
+      val off = 1.0e12
+      val shiftedQuad = Geom2d.SegQuad (
+        Geom2d.pt (off, off),
+        Geom2d.pt (off + 5.0, off + 10.0),
+        Geom2d.pt (off + 10.0, off)
+      )
+      val shiftedCubic = Geom2d.SegCubic (
+        Geom2d.pt (off, off),
+        Geom2d.pt (off + 1.0, off + 10.0),
+        Geom2d.pt (off + 2.0, off + 10.0),
+        Geom2d.pt (off + 3.0, off)
+      )
+      val bq = Geom2d.segmentBounds shiftedQuad
+      val bc = Geom2d.segmentBounds shiftedCubic
+    in
+      check ("1e12-shifted quad peak y = off + 5.0",
+             approx (1.0e~3, #maxY bq - off, 5.0) andalso approx (1.0e~3, #minY bq - off, 0.0));
+      check ("1e12-shifted cubic peak y = off + 7.5",
+             approx (1.0e~3, #maxY bc - off, 7.5) andalso approx (1.0e~3, #minY bc - off, 0.0))
+    end
+
   val tests =
     Test.describe "geom2d/bounds"
       [Test.it "line-and-quad-bounds" lineAndQuadBounds,
        Test.it "cubic-bounds-and-numerical-edges" cubicBoundsAndNumericalEdgeCases,
        Test.it "elliptical-arc-bounds" ellipticalArcBounds,
-       Test.it "vector-and-bbox-helpers" vectorAndBBoxHelpers]
+       Test.it "vector-and-bbox-helpers" vectorAndBBoxHelpers,
+       Test.it "shifted-large-offset-regressions" shiftedLargeOffsetRegressions]
 end
 
 structure Geom2dBoundsTestsMain = Main (struct val name = "geom2d/bounds" val tests = Geom2dBoundsTests.tests end)

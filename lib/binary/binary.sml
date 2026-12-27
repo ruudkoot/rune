@@ -671,19 +671,61 @@ struct
 
   (* ---- Big-Endian Base-128 VLQ & FourCC Helpers ---- *)
 
-  val vlqZero = IntInf.fromInt 0
-  val vlqBase = IntInf.fromInt 128
+  val vlqZero : IntInf.int = IntInf.fromInt 0
 
   fun vlqBELength (n : IntInf.int) : int =
     if IntInf.< (n, vlqZero) then raise Domain
+    else if n = vlqZero then 1
+    else (IntInf.log2 n div 7) + 1
+
+  fun w64ToInf (u : Word64.word) : IntInf.int =
+    let
+      val w0 = Word64.toInt (Word64.>> (u, 0w48))
+      val w1 = Word64.toInt (Word64.andb (Word64.>> (u, 0w32), 0wxFFFF))
+      val w2 = Word64.toInt (Word64.andb (Word64.>> (u, 0w16), 0wxFFFF))
+      val w3 = Word64.toInt (Word64.andb (u, 0wxFFFF))
+      val hi = IntInf.+ (IntInf.* (IntInf.fromInt w0, pow16), IntInf.fromInt w1)
+      val lo = IntInf.+ (IntInf.* (IntInf.fromInt w2, pow16), IntInf.fromInt w3)
+    in
+      IntInf.+ (IntInf.* (hi, pow32), lo)
+    end
+
+  fun decodeVlqRange (v : Word8Vector.vector, start : int, count : int) : IntInf.int =
+    if count <= 0 then vlqZero
+    else if count <= 4 then
+      let
+        val stop = start + count
+        fun lp (j, acc) =
+          if j >= stop then IntInf.fromInt acc
+          else
+            let val d = Word8.toInt (Word8.andb (Word8Vector.sub (v, j), 0wx7F))
+            in lp (j + 1, acc * 128 + d) end
+      in
+        lp (start, 0)
+      end
+    else if count <= 9 then
+      let
+        val stop = start + count
+        fun lp (j, acc) =
+          if j >= stop then w64ToInf acc
+          else
+            let val d = Word64.fromInt (Word8.toInt (Word8.andb (Word8Vector.sub (v, j), 0wx7F)))
+            in lp (j + 1, Word64.orb (Word64.<< (acc, 0w7), d)) end
+      in
+        lp (start, 0w0)
+      end
     else
       let
-        fun lp (k, cnt) =
-          let val q = IntInf.quot (k, vlqBase)
-          in if q = vlqZero then cnt else lp (q, cnt + 1) end
-      in lp (n, 1) end
+        val left = count div 2
+        val right = count - left
+        val hi = decodeVlqRange (v, start, left)
+        val lo = decodeVlqRange (v, start + left, right)
+      in
+        IntInf.+ (IntInf.<< (hi, Word.fromInt (7 * right)), lo)
+      end
 
-  fun getVlqBE {maxBytes : int, allowNonMinimal : bool} (v : Word8Vector.vector, i0 : int) : (IntInf.int * int) option =
+  fun getVlqBE {maxBytes : int, allowNonMinimal : bool}
+               (v : Word8Vector.vector, i0 : int) : (IntInf.int * int) option =
     let
       val n = Word8Vector.length v
     in
@@ -691,26 +733,31 @@ struct
       else if (not allowNonMinimal) andalso Word8Vector.sub (v, i0) = 0wx80 then NONE
       else
         let
-          fun lp (j, acc, count) =
-            if j >= n orelse count >= maxBytes then NONE
-            else
-              let
-                val b = Word8Vector.sub (v, j)
-                val low = Word8.toInt (Word8.andb (b, 0wx7F))
-                val acc' = IntInf.+ (IntInf.* (acc, vlqBase), IntInf.fromInt low)
-              in
-                if Word8.andb (b, 0wx80) <> 0wx00 then lp (j + 1, acc', count + 1)
-                else SOME (acc', j + 1)
-              end
-        in lp (i0, vlqZero, 0) end
+          val avail = n - i0
+          val maxCount = if maxBytes < avail then maxBytes else avail
+          val limit = i0 + maxCount
+          fun findEnd j =
+            if j >= limit then ~1
+            else if Word8.andb (Word8Vector.sub (v, j), 0wx80) <> 0w0 then findEnd (j + 1)
+            else j
+          val endIdx = findEnd i0
+        in
+          if endIdx < 0 then NONE
+          else
+            let
+              fun skipZero j =
+                if j >= endIdx then j
+                else if Word8Vector.sub (v, j) = 0wx80 then skipZero (j + 1)
+                else j
+              val effStart = skipZero i0
+              val effCount = endIdx - effStart + 1
+            in
+              SOME (decodeVlqRange (v, effStart, effCount), endIdx + 1)
+            end
+        end
     end
 
   fun fourcc (v : Word8Vector.vector, i : int) : string =
     (checkVec (v, i, 4);
-     String.implode [
-       Char.chr (byteToInt (v, i)),
-       Char.chr (byteToInt (v, i + 1)),
-       Char.chr (byteToInt (v, i + 2)),
-       Char.chr (byteToInt (v, i + 3))
-     ])
+     Byte.unpackStringVec (Word8VectorSlice.slice (v, i, SOME 4)))
 end

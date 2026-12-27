@@ -5,6 +5,11 @@
    Implements: PBKDF2 *)
 functor Pbkdf2Fn (structure Hmac : HMAC) :> PBKDF2 =
 struct
+  val hLen = Hmac.size
+  val emptyBytes : Word8Vector.vector = Word8Vector.fromList []
+  val maxDkLenInf : IntInf.int =
+    IntInf.* (IntInf.- (IntInf.<< (IntInf.fromInt 1, 0w32), IntInf.fromInt 1), IntInf.fromInt hLen)
+
   fun int32BEBytes (n : int) : Word8Vector.vector =
     let
       val w = Word32.fromInt n
@@ -16,22 +21,23 @@ struct
   fun derive {password, salt, iterations, dkLen} : Word8Vector.vector =
     if iterations <= 0 then
       raise Domain
-    else if dkLen < 0 then
+    else if dkLen < 0 orelse dkLen > Word8Vector.maxLen orelse dkLen > Word8Array.maxLen
+            orelse IntInf.> (IntInf.fromInt dkLen, maxDkLenInf) then
       raise Size
     else if dkLen = 0 then
-      Word8Vector.fromList []
+      emptyBytes
     else
       let
-        val hLen = Hmac.size
         val baseSt = Hmac.init password
         val saltSt = Hmac.update (baseSt, salt)
         val numBlocks = (dkLen - 1) div hLen + 1
         val acc = Word8Array.array (hLen, 0w0)
+        val out = Word8Array.array (dkLen, 0w0)
 
         fun xorInto (u : Word8Vector.vector) =
           let
             fun loop i =
-              if i >= hLen then ()
+              if i = hLen then ()
               else
                 let val b = Word8Vector.sub (u, i)
                 in
@@ -42,33 +48,39 @@ struct
             loop 0
           end
 
-        fun computeBlock (blkIdx : int) : Word8Vector.vector =
+        fun computeBlockInto (blkIdx : int, outOff : int, take : int) =
           let
             val u1 = Hmac.finish (Hmac.update (saltSt, int32BEBytes blkIdx))
             fun init i =
-              if i >= hLen then ()
+              if i = hLen then ()
               else
                 (Word8Array.update (acc, i, Word8Vector.sub (u1, i));
                  init (i + 1))
             val () = init 0
             fun iter (k, prevU) =
-              if k >= iterations then ()
+              if k = iterations then ()
               else
                 let val nextU = Hmac.finish (Hmac.update (baseSt, prevU))
                 in xorInto nextU; iter (k + 1, nextU) end
             val () = iter (1, u1)
+            fun cp i =
+              if i = take then ()
+              else (Word8Array.update (out, outOff + i, Word8Array.sub (acc, i)); cp (i + 1))
           in
-            Word8Array.vector acc
+            cp 0
           end
 
-        fun collect (i, revBlocks) =
-          if i > numBlocks then Word8Vector.concat (List.rev revBlocks)
-          else collect (i + 1, computeBlock i :: revBlocks)
-
-        val full = collect (1, [])
+        fun collect (blkIdx, outOff) =
+          let
+            val take = Int.min (hLen, dkLen - outOff)
+            val () = computeBlockInto (blkIdx, outOff, take)
+          in
+            if blkIdx = numBlocks then ()
+            else collect (blkIdx + 1, outOff + hLen)
+          end
+        val () = collect (1, 0)
       in
-        if Word8Vector.length full = dkLen then full
-        else Word8VectorSlice.vector (Word8VectorSlice.slice (full, 0, SOME dkLen))
+        Word8Array.vector out
       end
 end
 

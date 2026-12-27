@@ -49,6 +49,8 @@ val encode : Word8Vector.vector -> string
 
 `encode v` encodes `v` as lowercase hexadecimal text.
 
+**Raises** [`Size`](../../basis/sig/GENERAL.md#exn-size) if `2 * Word8Vector.length v > CharArray.maxLen`.
+
 **Example** `Hex.encode (Word8Vector.fromList [0wxDE, 0wxAD]) = "dead"`
 
 ### <a name="val-encodeupper"></a>`encodeUpper`
@@ -58,6 +60,8 @@ val encodeUpper : Word8Vector.vector -> string
 ```
 
 `encodeUpper v` encodes `v` as uppercase hexadecimal text.
+
+**Raises** [`Size`](../../basis/sig/GENERAL.md#exn-size) if `2 * Word8Vector.length v > CharArray.maxLen`.
 
 **Example** `Hex.encodeUpper (Word8Vector.fromList [0wxDE, 0wxAD]) = "DEAD"`
 
@@ -77,6 +81,8 @@ val encodeString : string -> string
 
 `encodeString s` encodes raw bytes of `s` as lowercase hexadecimal text.
 
+**Raises** [`Size`](../../basis/sig/GENERAL.md#exn-size) if `2 * String.size s > CharArray.maxLen`.
+
 ### <a name="val-encodestringupper"></a>`encodeStringUpper`
 
 ```sml
@@ -84,6 +90,8 @@ val encodeStringUpper : string -> string
 ```
 
 `encodeStringUpper s` encodes raw bytes of `s` as uppercase hexadecimal text.
+
+**Raises** [`Size`](../../basis/sig/GENERAL.md#exn-size) if `2 * String.size s > CharArray.maxLen`.
 
 ### <a name="val-decodestring"></a>`decodeString`
 

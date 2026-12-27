@@ -314,7 +314,7 @@
 - `Verb` (con): [LEMMATIZER](../nlp-morph/sig/LEMMATIZER.md#con-verb) (`nlp/morph`)
 - `verdict` (type): [PROP](../test/property/sig/PROP.md#type-verdict) (`test/property`), [SUPERVISOR](../test/runner/sig/SUPERVISOR.md#type-verdict) (`test/runner`)
 - `VerExact` (con): [SCM_LIBRARY](../language/scheme/sig/SCM_LIBRARY.md#con-verexact) (`language/scheme`), [SCM_R6RS_LIB](../language/scheme/sig/SCM_R6RS_LIB.md#con-verexact) (`language/scheme`)
-- `verify` (val): [PKI_KEY](../pki/sig/PKI_KEY.md#val-verify) (`pki`), [PKI_VERIFY](../pki/sig/PKI_VERIFY.md#val-verify) (`pki`)
+- `verify` (val): [BLAKE2](../digest/sig/BLAKE2.md#val-verify) (`digest`), [HMAC](../digest/sig/HMAC.md#val-verify) (`digest`), [PKI_KEY](../pki/sig/PKI_KEY.md#val-verify) (`pki`), [PKI_VERIFY](../pki/sig/PKI_VERIFY.md#val-verify) (`pki`)
 - `verify_context` (type): [TLS_CONFIG](../tls/sig/TLS_CONFIG.md#type-verify_context) (`tls`)
 - `verify_error` (type): [PKI_VERIFY](../pki/sig/PKI_VERIFY.md#type-verify_error) (`pki`)
 - `verify_options` (type): [PKI_VERIFY](../pki/sig/PKI_VERIFY.md#type-verify_options) (`pki`)

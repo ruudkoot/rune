@@ -118,6 +118,8 @@ val hashBytes : Word8Vector.vector * int -> Word8Vector.vector
 
 `hashBytes (v, outLen)` absorbs `v` and squeezes `outLen` bytes in one shot.
 
+**Raises** [`Size`](../../basis/sig/GENERAL.md#exn-size) if `outLen < 0`.
+
 **Example** `Word8Vector.length (Shake128.hashBytes (Word8Vector.fromList [], 32)) = 32`
 
 ---

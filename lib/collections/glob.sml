@@ -13,6 +13,10 @@ struct
   fun compile (g : string) : part vector =
     let
       val n = String.size g
+      fun findLastClose (k, minIdx) =
+        if k < minIdx then ~1
+        else if String.sub (g, k) = #"]" then k
+        else findLastClose (k - 1, minIdx)
       fun parseClass i =
         let
           fun go (k, acc) =
@@ -25,25 +29,33 @@ struct
         in
           go (i, [])
         end
-      fun go i =
-        if i >= n then []
+      fun go (i, lastClose, acc) =
+        if i >= n then Vector.fromList (List.rev acc)
         else
           case String.sub (g, i) of
-            #"*" => Run :: go (i + 1)
-          | #"?" => One :: go (i + 1)
+            #"*" =>
+              (case acc of
+                 Run :: _ => go (i + 1, lastClose, acc)
+               | _ => go (i + 1, lastClose, Run :: acc))
+          | #"?" => go (i + 1, lastClose, One :: acc)
           | #"[" =>
               let
+                val lc = if lastClose = ~2 then findLastClose (n - 1, i + 2) else lastClose
                 val neg =
                   i + 1 < n
                   andalso (String.sub (g, i + 1) = #"!" orelse String.sub (g, i + 1) = #"^")
+                val start = if neg then i + 2 else i + 1
               in
-                case parseClass (if neg then i + 2 else i + 1) of
-                  SOME (ranges, k) => Class (neg, ranges) :: go k
-                | NONE => Char #"[" :: go (i + 1)
+                if start < lc then
+                  (case parseClass start of
+                     SOME (ranges, k) => go (k, lc, Class (neg, ranges) :: acc)
+                   | NONE => go (i + 1, lc, Char #"[" :: acc))
+                else
+                  go (i + 1, lc, Char #"[" :: acc)
               end
-          | c => Char c :: go (i + 1)
+          | c => go (i + 1, lastClose, Char c :: acc)
     in
-      Vector.fromList (go 0)
+      go (0, ~2, [])
     end
 
   fun asciiLower (c : char) : char =
@@ -167,6 +179,10 @@ struct
     let
       val g = decodeUtf8 pattern
       val n = Vector.length g
+      fun findLastClose (k, minIdx) =
+        if k < minIdx then ~1
+        else if Vector.sub (g, k) = 93 then k
+        else findLastClose (k - 1, minIdx)
       fun parseClass i =
         let
           fun go (k, acc) =
@@ -179,25 +195,33 @@ struct
         in
           go (i, [])
         end
-      fun go i =
-        if i >= n then []
+      fun go (i, lastClose, acc) =
+        if i >= n then Vector.fromList (List.rev acc)
         else
           case Vector.sub (g, i) of
-            42 => CpRun :: go (i + 1)
-          | 63 => CpOne :: go (i + 1)
+            42 =>
+              (case acc of
+                 CpRun :: _ => go (i + 1, lastClose, acc)
+               | _ => go (i + 1, lastClose, CpRun :: acc))
+          | 63 => go (i + 1, lastClose, CpOne :: acc)
           | 91 =>
               let
+                val lc = if lastClose = ~2 then findLastClose (n - 1, i + 2) else lastClose
                 val neg =
                   i + 1 < n
                   andalso (Vector.sub (g, i + 1) = 33 orelse Vector.sub (g, i + 1) = 94)
+                val start = if neg then i + 2 else i + 1
               in
-                case parseClass (if neg then i + 2 else i + 1) of
-                  SOME (ranges, k) => CpClass (neg, ranges) :: go k
-                | NONE => CpChar 91 :: go (i + 1)
+                if start < lc then
+                  (case parseClass start of
+                     SOME (ranges, k) => go (k, lc, CpClass (neg, ranges) :: acc)
+                   | NONE => go (i + 1, lc, CpChar 91 :: acc))
+                else
+                  go (i + 1, lc, CpChar 91 :: acc)
               end
-          | c => CpChar c :: go (i + 1)
+          | c => go (i + 1, lastClose, CpChar c :: acc)
     in
-      Vector.fromList (go 0)
+      go (0, ~2, [])
     end
 
   fun matchCpSeq (ps : compiled_utf8, m : int, getCp : int -> int) : bool =

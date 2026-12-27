@@ -159,26 +159,6 @@ struct
   fun nextOdd (lvl : int) : int =
     if lvl mod 2 = 1 then lvl + 2 else lvl + 1
 
-  fun detectStrongDir (origTypes : int vector, startIdx : int, endIdx : int) : int =
-    let
-      fun scan (i, isoDepth) =
-        if i >= endIdx then 0
-        else
-          let val bc = Vector.sub (origTypes, i)
-          in
-            if isIsolateInit bc then scan (i + 1, isoDepth + 1)
-            else if bc = cPDI then
-              if isoDepth > 0 then scan (i + 1, isoDepth - 1)
-              else 0
-            else if isoDepth > 0 then scan (i + 1, isoDepth)
-            else if bc = cL then 0
-            else if bc = cR orelse bc = cAL then 1
-            else scan (i + 1, 0)
-          end
-    in
-      scan (startIdx, 0)
-    end
-
   fun canonBracket (cp : int) : int =
     if cp = 0x2329 then 0x3008
     else if cp = 0x232A then 0x3009
@@ -188,13 +168,55 @@ struct
                         pStart : int, pEnd : int, baseDir : base_dir,
                         levelsArr : int array) : int =
     let
+      val len = pEnd - pStart
+      (* Single O(len) prepass computing BD8 matching PDIs, X5c FSI directions,
+         and P2-P3 paragraph base direction (skipping unmatched PDIs at depth 0). *)
+      val matchPdi = Array.array (len, ~1)
+      val fsiDir = Array.array (len, 0)
+      val autoParaDir =
+        let
+          fun finish [] = ()
+            | finish ((initIdx, scopeDir) :: rest) =
+                (Array.update (fsiDir, initIdx, if scopeDir = 1 then 1 else 0);
+                 finish rest)
+          fun scan (i, topDir, isoStk) =
+            if i >= len then
+              (finish isoStk; if topDir = 1 then 1 else 0)
+            else
+              let val bc = Vector.sub (origTypes, pStart + i)
+              in
+                if isIsolateInit bc then
+                  scan (i + 1, topDir, (i, ~1) :: isoStk)
+                else if bc = cPDI then
+                  (case isoStk of
+                     (initIdx, scopeDir) :: rest =>
+                       (Array.update (matchPdi, initIdx, i);
+                        Array.update (fsiDir, initIdx, if scopeDir = 1 then 1 else 0);
+                        scan (i + 1, topDir, rest))
+                   | [] =>
+                       scan (i + 1, topDir, []))
+                else if bc = cL orelse bc = cR orelse bc = cAL then
+                  let val d = if bc = cL then 0 else 1
+                  in
+                    case isoStk of
+                      (initIdx, ~1) :: rest =>
+                        scan (i + 1, topDir, (initIdx, d) :: rest)
+                    | [] =>
+                        scan (i + 1, if topDir = ~1 then d else topDir, [])
+                    | _ => scan (i + 1, topDir, isoStk)
+                  end
+                else scan (i + 1, topDir, isoStk)
+              end
+        in
+          scan (0, ~1, [])
+        end
+
       val paraLevel =
         case baseDir of
           DirLtr => 0
         | DirRtl => 1
-        | DirAuto => detectStrongDir (origTypes, pStart, pEnd)
+        | DirAuto => autoParaDir
 
-      val len = pEnd - pStart
       val curTypes = Array.tabulate (len, fn i => Vector.sub (origTypes, pStart + i))
       val curLevels = Array.array (len, paraLevel)
 
@@ -255,11 +277,11 @@ struct
                applyOverride (i, topOv);
                pushExplicit (nextEven topLvl, 0, true))
             else if bc = cFSI then
-              let val fsiDir = detectStrongDir (origTypes, pStart + i + 1, pEnd)
+              let val d = Array.sub (fsiDir, i)
               in
                 Array.update (curLevels, i, topLvl);
                 applyOverride (i, topOv);
-                pushExplicit (if fsiDir = 1 then nextOdd topLvl else nextEven topLvl, 0, true)
+                pushExplicit (if d = 1 then nextOdd topLvl else nextEven topLvl, 0, true)
               end
             else if bc = cPDI then
               (if !overflowIso > 0 then
@@ -308,62 +330,61 @@ struct
             else collect (i + 1, i :: acc)
         in collect (0, []) end
 
-      val levelRuns : (int * int list) vector =
+      val runOfChar = Array.array (len, ~1)
+      val levelRuns : (int * int * int * int list) vector =
         let
-          fun group ([], curLvl, curList, acc) =
-                let val acc' = if List.null curList then acc else (curLvl, List.rev curList) :: acc
+          fun group ([], curLvl, firstIdx, lastIdx, curList, rIdx, acc) =
+                let
+                  val acc' =
+                    if List.null curList then acc
+                    else (curLvl, firstIdx, lastIdx, List.rev curList) :: acc
                 in Vector.fromList (List.rev acc') end
-            | group (idx :: rest, curLvl, curList, acc) =
+            | group (idx :: rest, curLvl, firstIdx, lastIdx, curList, rIdx, acc) =
                 let val lv = Array.sub (curLevels, idx)
                 in
-                  if List.null curList then group (rest, lv, [idx], acc)
-                  else if lv = curLvl then group (rest, curLvl, idx :: curList, acc)
-                  else group (rest, lv, [idx], (curLvl, List.rev curList) :: acc)
+                  if List.null curList then
+                    (Array.update (runOfChar, idx, rIdx);
+                     group (rest, lv, idx, idx, [idx], rIdx, acc))
+                  else if lv = curLvl then
+                    (Array.update (runOfChar, idx, rIdx);
+                     group (rest, curLvl, firstIdx, idx, idx :: curList, rIdx, acc))
+                  else
+                    let val rNext = rIdx + 1
+                    in
+                      Array.update (runOfChar, idx, rNext);
+                      group (rest, lv, idx, idx, [idx], rNext,
+                             (curLvl, firstIdx, lastIdx, List.rev curList) :: acc)
+                    end
                 end
-        in group (nonX9, paraLevel, [], []) end
+        in group (nonX9, paraLevel, ~1, ~1, [], 0, []) end
 
       val nRuns = Vector.length levelRuns
       val runNext = Array.array (nRuns, ~1)
       val runHasPrev = Array.array (nRuns, false)
 
-      fun lastElem [] = ~1
-        | lastElem [x] = x
-        | lastElem (_ :: r) = lastElem r
-
       fun linkRuns r =
         if r >= nRuns then ()
         else
           let
-            val (rLvl, rIdxs) = Vector.sub (levelRuns, r)
-            val lastIdx = lastElem rIdxs
+            val (rLvl, _, lastIdx, _) = Vector.sub (levelRuns, r)
           in
             if lastIdx >= 0 andalso isIsolateInit (Vector.sub (origTypes, pStart + lastIdx)) then
-              let
-                fun findPdi (k, depth) =
-                  if k >= nRuns then ()
-                  else
-                    let
-                      val (kLvl, kIdxs) = Vector.sub (levelRuns, k)
-                      val firstK = case kIdxs of h :: _ => h | [] => ~1
-                      val lastK = lastElem kIdxs
-                      val firstIsPdi =
-                        firstK >= 0 andalso Vector.sub (origTypes, pStart + firstK) = cPDI
-                    in
-                      if firstIsPdi andalso kLvl = rLvl andalso depth = 0 then
-                        (Array.update (runNext, r, k);
-                         Array.update (runHasPrev, k, true))
-                      else
-                        let
-                          val d1 = if firstIsPdi andalso depth > 0 then depth - 1 else depth
-                          val d2 =
-                            if lastK >= 0 andalso isIsolateInit (Vector.sub (origTypes, pStart + lastK))
-                            then d1 + 1 else d1
-                        in
-                          findPdi (k + 1, d2)
-                        end
-                    end
+              let val pdiIdx = Array.sub (matchPdi, lastIdx)
               in
-                findPdi (r + 1, 0)
+                if pdiIdx >= 0 then
+                  let val k = Array.sub (runOfChar, pdiIdx)
+                  in
+                    if k > r then
+                      let val (kLvl, firstK, _, _) = Vector.sub (levelRuns, k)
+                      in
+                        if kLvl = rLvl andalso firstK = pdiIdx then
+                          (Array.update (runNext, r, k);
+                           Array.update (runHasPrev, k, true))
+                        else ()
+                      end
+                    else ()
+                  end
+                else ()
               end
             else ();
             linkRuns (r + 1)
@@ -601,8 +622,7 @@ struct
 
       fun nextNonX9Level (lastRunIdx : int) : int =
         let
-          val (_, lastIdxs) = Vector.sub (levelRuns, lastRunIdx)
-          val lastChar = lastElem lastIdxs
+          val (_, _, lastChar, _) = Vector.sub (levelRuns, lastRunIdx)
           val endsIso = lastChar >= 0 andalso isIsolateInit (Vector.sub (origTypes, pStart + lastChar))
         in
           if endsIso orelse lastRunIdx + 1 >= nRuns then paraLevel
@@ -614,10 +634,10 @@ struct
         else
           (if not (Array.sub (runHasPrev, r)) then
              let
-               val (seqLvl, _) = Vector.sub (levelRuns, r)
+               val (seqLvl, _, _, _) = Vector.sub (levelRuns, r)
                fun gather (k, acc, lastR) =
                  let
-                   val (_, idxs) = Vector.sub (levelRuns, k)
+                   val (_, _, _, idxs) = Vector.sub (levelRuns, k)
                    val acc' = List.revAppend (idxs, acc)
                    val nxt = Array.sub (runNext, k)
                  in
@@ -750,48 +770,84 @@ struct
         let
           val arr = Array.fromList runs
           val n = Array.length arr
-          val maxLvl =
-            Array.foldl (fn (r, m) => Int.max (getLevel r, m)) 0 arr
-          val minOdd =
-            Array.foldl (fn (r, m) =>
-              let val lv = getLevel r
-              in if lv mod 2 = 1 then Int.min (lv, m) else m end)
-              (maxLvl + 1) arr
-          fun revRange (lo, hi) =
-            if lo >= hi then ()
-            else
-              let
-                val a = Array.sub (arr, lo)
-                val b = Array.sub (arr, hi)
-              in
-                Array.update (arr, lo, b);
-                Array.update (arr, hi, a);
-                revRange (lo + 1, hi - 1)
-              end
-          fun pass lvl =
-            if lvl < minOdd then ()
-            else
-              let
-                fun scan i =
-                  if i >= n then ()
-                  else if getLevel (Array.sub (arr, i)) >= lvl then
-                    let
-                      fun findEnd j =
-                        if j < n andalso getLevel (Array.sub (arr, j)) >= lvl then findEnd (j + 1)
-                        else j
-                      val e = findEnd (i + 1)
-                    in
-                      revRange (i, e - 1);
-                      scan e
-                    end
-                  else scan (i + 1)
-              in
-                scan 0;
-                pass (lvl - 1)
-              end
-          val () = if minOdd <= maxLvl then pass maxLvl else ()
+          val lvls = Array.tabulate (n, fn i => getLevel (Array.sub (arr, i)))
+          val minOddOpt =
+            Array.foldl (fn (lv, acc) =>
+              if lv > 0 andalso lv mod 2 = 1 then
+                (case acc of NONE => SOME lv | SOME m => SOME (Int.min (lv, m)))
+              else acc) NONE lvls
         in
-          List.tabulate (n, fn i => Array.sub (arr, i))
+          case minOddOpt of
+            NONE => runs
+          | SOME minOdd =>
+              let
+                fun collectLvls (i, acc) =
+                  if i >= n then acc
+                  else
+                    let val lv = Array.sub (lvls, i)
+                    in collectLvls (i + 1, if lv >= minOdd then lv :: acc else acc) end
+                fun dedupDesc ([], acc) = acc
+                  | dedupDesc (x :: rest, []) = dedupDesc (rest, [x])
+                  | dedupDesc (x :: rest, acc as (y :: _)) =
+                      if x = y then dedupDesc (rest, acc)
+                      else dedupDesc (rest, x :: acc)
+                val sortedAsc = UnicodeUtil.sortBy (op <=) (collectLvls (0, []))
+                val descLvls = dedupDesc (sortedAsc, [])
+
+                fun revRange (lo, hi) =
+                  if lo >= hi then ()
+                  else
+                    let
+                      val a = Array.sub (arr, lo)
+                      val b = Array.sub (arr, hi)
+                      val la = Array.sub (lvls, lo)
+                      val lb = Array.sub (lvls, hi)
+                    in
+                      Array.update (arr, lo, b);
+                      Array.update (arr, hi, a);
+                      Array.update (lvls, lo, lb);
+                      Array.update (lvls, hi, la);
+                      revRange (lo + 1, hi - 1)
+                    end
+
+                fun reverseGe threshold =
+                  let
+                    fun scan i =
+                      if i >= n then ()
+                      else if Array.sub (lvls, i) >= threshold then
+                        let
+                          fun findEnd j =
+                            if j < n andalso Array.sub (lvls, j) >= threshold then findEnd (j + 1)
+                            else j
+                          val e = findEnd (i + 1)
+                        in
+                          revRange (i, e - 1);
+                          scan e
+                        end
+                      else scan (i + 1)
+                  in
+                    scan 0
+                  end
+
+                fun runPasses [] = ()
+                  | runPasses (lvl :: rest) =
+                      let
+                        val nextFloor =
+                          case rest of
+                            nxt :: _ => nxt
+                          | [] => minOdd - 1
+                      in
+                        if (lvl - nextFloor) mod 2 = 1 then reverseGe lvl else ();
+                        runPasses rest
+                      end
+
+                fun toList (i, acc) =
+                  if i < 0 then acc
+                  else toList (i - 1, Array.sub (arr, i) :: acc)
+              in
+                runPasses descLvls;
+                toList (n - 1, [])
+              end
         end
 
   fun reorderVisual (runs : run list) : run list =

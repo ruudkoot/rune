@@ -56,11 +56,19 @@ int main(void) {
   words("split-left", a, 5);
   words("split-right", b, 5);
   printf("split-right-gamma %016llX\n", (unsigned long long) b.gamma);
-  uint64_t ns[] = {1, 6, 1000, 0x8000000000000001ull, 0xFFFFFFFFFFFFFFFFull};
-  for (int j = 0; j < 5; j++) {
+  gen af = {11, golden};
+  gen bf = split(&af);
+  words("split-flip-left", af, 3);
+  words("split-flip-right", bf, 3);
+  printf("split-flip-right-gamma %016llX\n", (unsigned long long) bf.gamma);
+  uint64_t ns[] = {1, 6, 1000, 0x8000000000000000ull, 0x8000000000000001ull, 0xFFFFFFFFFFFFFFFFull};
+  for (int j = 0; j < 6; j++) {
     gen c = {7, golden};
     for (int i = 0; i < 5; i++)
       printf("below-%016llX %016llX\n", (unsigned long long) ns[j], (unsigned long long) below(&c, ns[j]));
   }
+  gen r = {0x61C8864680B583EBull, golden};
+  for (int i = 0; i < 3; i++)
+    printf("below-reject %016llX\n", (unsigned long long) below(&r, 0xFFFFFFFFFFFFFFFFull));
   return 0;
 }
