@@ -1,5 +1,5 @@
-(* libraries: concurrent/actor concurrent/task concurrent/scope test/unit *)
-(* Mutex, Condition, MVar and Actor, and Task.par and Scope.run, in the fiber that
+(* libraries: concurrent/actor concurrent/task concurrent/scope concurrent/stm test/unit *)
+(* Mutex, Condition, MVar, Actor and Stm, and Task.par and Scope.run, in the fiber that
    catches the user's interrupt, which has one raised at any call and not only
    where it waits: what they took is given back, and what they began is over,
    wherever it comes. A suite of its own, since a program catches it from then
@@ -175,10 +175,30 @@ struct
       int ("a scope after them", 1, fn () => Scope.run (fn _ => 1))
     end
 
+  (* all of a transaction or nothing, and its lock is given back *)
+  fun stm () =
+    let
+      val a = Stm.new 0 and b = Stm.new 0 and turn = Stm.new 0 and apart = ref 0
+      fun both t = (Stm.write (t, a, Stm.read (t, a) + 1); Stm.write (t, b, Stm.read (t, b) - 1))
+      (* turns are taken, so that each waits for the other *)
+      fun taking (mine, other) t = if Stm.read (t, turn) <> mine then Stm.retry t else (both t; Stm.write (t, turn, other))
+      val stop = Atomic.new false
+      val () = begin ()
+      val over = fibers (2, fn i =>
+        until (fn () => (if i = 0 then Stm.atomically both else Stm.atomically (fn t => if Atomic.get stop then () else taking (1, 0) t); poke (); Atomic.get stop)))
+      val () = hammered (150, fn () =>
+        (Stm.atomically (taking (0, 1));
+         Stm.atomically (fn t => if Stm.read (t, a) + Stm.read (t, b) = 0 then () else apart := !apart + 1)))
+    in
+      Atomic.set (stop, true); Stm.atomically (fn t => Stm.write (t, turn, 1)); over ();
+      int ("never half of one", 0, fn () => !apart);
+      int ("nor at the end", 0, fn () => Stm.atomically (fn t => Stm.read (t, a) + Stm.read (t, b)))
+    end
+
   val tests =
     Test.describe "caught"
       [Test.it "free" free, Test.it "mutex" mutex, Test.it "locks" locks, Test.it "condition" condition, Test.it "mvar" mvar, Test.it "actor" actor,
-       Test.it "par" par, Test.it "scope" scope]
+       Test.it "par" par, Test.it "scope" scope, Test.it "stm" stm]
 end
 
 val () = ignore (Runtime.catchInterrupt ())

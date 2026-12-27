@@ -1,0 +1,7 @@
+(* Transactions on variables that fibers share. *)
+requires concurrent/lock end
+exports (signature STM, structure Stm)
+annotate "demand" in
+  stm_sig.sml
+  stm.sml
+end
