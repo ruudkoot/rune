@@ -319,6 +319,7 @@ slow	concurrent/channel/channel	16.0
 slow	concurrent/channel/event	45.2
 slow	concurrent/channel/mailbox	16.1
 slow	concurrent/examples/echo	22.2
+slow	concurrent/examples/ring	26.3
 slow	concurrent/examples/soonest	13.2
 slow	concurrent/examples/stop/web	38.5
 slow	concurrent/examples/web	122.9

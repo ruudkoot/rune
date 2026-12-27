@@ -217,6 +217,7 @@ struct
      {build="examples/concurrent/echo.build",libraries=["concurrent/scope"],sources=["examples/concurrent/echo_server.sml","examples/concurrent/echo.sml"],gate=RuneOnly},
      {build="examples/concurrent/web.build",libraries=["concurrent/scope","http","net","net/addr"],sources=["examples/concurrent/web_server.sml","examples/concurrent/web.sml"],gate=RuneOnly},
      {build="examples/concurrent/soonest.build",libraries=["concurrent/channel","concurrent/scope","concurrent/task"],sources=["examples/concurrent/soonest.sml"],gate=RuneOnly},
+     {build="examples/concurrent/ring.build",libraries=["concurrent/actor","concurrent/channel"],sources=["examples/concurrent/ring.sml"],gate=RuneOnly},
      {build="examples/gis/geometry_s2_and_proj.build",libraries=["gis"],sources=["examples/gis/geometry_s2_and_proj.sml"],gate=RuneOnly},
      {build="examples/gis/dggs_h3_s2_and_index.build",libraries=["gis"],sources=["examples/gis/dggs_h3_s2_and_index.sml"],gate=RuneOnly},
      {build="examples/gis/formats_etl_and_geopackage.build",libraries=["binary","json","sqlite","gis","gis/io","gis/sqlite"],sources=["examples/gis/formats_etl_and_geopackage.sml"],gate=RuneOnly},
